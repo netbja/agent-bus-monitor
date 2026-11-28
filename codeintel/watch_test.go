@@ -526,3 +526,33 @@ func TestKillCgroupZombie(t *testing.T) {
 		t.Fatalf("%s %v", m, err)
 	}
 }
+
+// A process in a cgroup nested in the backend's (reviewer-codex): listed
+// by the subtree walk, so a kill the kernel did not act on is not taken for
+// an empty cgroup, and freeze-and-kill reaches it; populated 0 in
+// cgroup.events counts the whole subtree empty.
+func TestKillCgroupNested(t *testing.T) {
+	shortWaits(t)
+	nest := func(files map[string]string, pid int) string {
+		dir := fakeCgroup(t, files)
+		sub := filepath.Join(dir, "inner")
+		os.Mkdir(sub, 0o755)
+		os.WriteFile(filepath.Join(sub, "cgroup.procs"), []byte(strconv.Itoa(pid)+"\n"), 0o644)
+		os.Mkdir(filepath.Join(dir, "not-a-cgroup"), 0o755) // no cgroup.procs: skipped
+		return dir
+	}
+	p := sleeper(t)
+	if m, err := KillCgroup(nest(map[string]string{"cgroup.kill": ""}, p)); err == nil || !strings.Contains(err.Error(), "still alive") {
+		t.Fatalf("a nested process left: %s %v", m, err)
+	}
+	if !procAlive(p) {
+		t.Fatal("killed without freeze-and-kill")
+	}
+	if m, err := KillCgroup(nest(map[string]string{"cgroup.kill": "", "cgroup.freeze": "0", "cgroup.events": "frozen 1\n"}, p)); err != nil || m != cgroot.KillFreeze || procAlive(p) {
+		t.Fatalf("freeze-and-kill of a nested process: %s %v", m, err)
+	}
+	q := sleeper(t)
+	if m, err := KillCgroup(nest(map[string]string{"cgroup.kill": "", "cgroup.events": "populated 0\nfrozen 0\n"}, q)); err != nil || m != cgroot.KillCgroup {
+		t.Fatalf("populated 0: %s %v", m, err)
+	}
+}
