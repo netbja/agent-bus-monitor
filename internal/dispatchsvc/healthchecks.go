@@ -86,7 +86,7 @@ func realHealthChecks(b *bus.Bus, rt dispatch.Runtime, manager service.Manager, 
 		return e, nil
 	}
 	return []dispatch.HealthCheck{
-		healthOutcomeTask("holder", holderCheck(b, holderNow, os.Getenv)),
+		healthOutcomeTask("holder", holderCheck(b, holderNow, os.Getenv, holderLiveTerms(b, os.Getenv))),
 		// The project and the agents are read when the pass runs: the checks
 		// are built before the bus may be (dispatch's flag checks).
 		healthOutcomeTask("holder-draining", func(ctx context.Context) (health.Outcome, error) {

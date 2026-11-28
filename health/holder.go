@@ -32,6 +32,9 @@ type HolderBuild struct {
 type HolderAgent struct {
 	Name, Key, Term string
 	ProvedAgo       time.Duration
+	// Presence is bus.Presence's word for it (cleaning-up-agents §3),
+	// judged by the caller; "" not judged.
+	Presence string
 }
 
 // HolderProof is an agent's last proved identity as {p}:agents records it:
@@ -43,6 +46,7 @@ type HolderProof struct {
 	PID               int
 	IdentTS           int64
 	Alive             bool
+	Presence          string // bus.Presence's word, "" not judged
 }
 
 // WithHolderAgents adds to e the agents proved in a holder terminal (their
@@ -61,7 +65,7 @@ func WithHolderAgents(e HolderEvidence, proofs []HolderProof, redisNow time.Time
 		if !ok || p.PID <= 0 || p.IdentTS <= 0 || p.Alive || p.State == "done" {
 			continue
 		}
-		e.Agents = append(e.Agents, HolderAgent{Name: p.Name, Key: key, Term: term, ProvedAgo: redisNow.Sub(time.UnixMilli(p.IdentTS))})
+		e.Agents = append(e.Agents, HolderAgent{Name: p.Name, Key: key, Term: term, ProvedAgo: redisNow.Sub(time.UnixMilli(p.IdentTS)), Presence: p.Presence})
 	}
 	return e
 }
@@ -112,10 +116,21 @@ func EvaluateHolder(e HolderEvidence) Outcome {
 		return Outcome{Status: OK, Detail: "no holder service for this build"}
 	}
 	if cur.Answers {
-		if w := holderRestarted(e); w != "" {
+		w := holderRestarted(e)
+		g, lost := holderGone(e)
+		switch {
+		case w != "" && g != "":
+			return Outcome{Status: Warn, Detail: w + "; " + g}
+		case w != "":
 			return Outcome{Status: Warn, Detail: w}
+		case g != "" && lost:
+			return Outcome{Status: Warn, Detail: g}
 		}
-		return Outcome{Status: OK, Detail: fmt.Sprintf("holder build %s answers, %d terminal(s)", cur.Raw, cur.Terms)}
+		detail := fmt.Sprintf("holder build %s answers, %d terminal(s)", cur.Raw, cur.Terms)
+		if g != "" { // every agent of a gone build stopped: recorded, no fault
+			detail += "; " + g
+		}
+		return Outcome{Status: OK, Detail: detail}
 	}
 	for _, b := range e.Builds {
 		if b.Answers {
@@ -161,6 +176,62 @@ func holderRestarted(e HolderEvidence) string {
 		return ""
 	}
 	return strings.Join(parts, "; ") + " (agentbus up or self-repair brings them back; nothing is relaunched by itself)"
+}
+
+// holderGone is §6.1's line (cleaning-up-agents, step 3), "" when none: a
+// build no holder of the project answers, whose agents' proved process is
+// gone and not done (WithHolderAgents keeps only those), each named with its
+// presence: "holder build <K> gone: 2 agent(s): docs lost, architect
+// stopped". A parked or running agent is not counted (it was not lost with
+// the build). lost: one of them is lost, or its presence was not judged
+// (never taken for stopped). Read only while a holder answers: with none,
+// no presence can be judged, and the fail says it.
+func holderGone(e HolderEvidence) (string, bool) {
+	if !e.AgentsKnown {
+		return "", false
+	}
+	answers, raw := map[string]bool{}, map[string]string{}
+	for _, b := range e.Builds {
+		answers[b.Key] = answers[b.Key] || b.Answers
+		if b.Raw != "" {
+			raw[b.Key] = b.Raw
+		}
+	}
+	byKey := map[string][]HolderAgent{}
+	for _, a := range e.Agents {
+		if answers[a.Key] || a.Presence == "parked" || a.Presence == "running" {
+			continue
+		}
+		byKey[a.Key] = append(byKey[a.Key], a)
+	}
+	keys := make([]string, 0, len(byKey))
+	for k := range byKey {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var parts []string
+	lost := false
+	for _, k := range keys {
+		as := byKey[k]
+		sort.Slice(as, func(i, j int) bool { return as[i].Name < as[j].Name })
+		names := make([]string, len(as))
+		for i, a := range as {
+			word := a.Presence
+			if word == "" {
+				word = "presence unknown"
+			}
+			if word != "stopped" {
+				lost = true
+			}
+			names[i] = a.Name + " " + word
+		}
+		name := k
+		if r, ok := raw[k]; ok {
+			name = r
+		}
+		parts = append(parts, fmt.Sprintf("holder build %s gone: %d agent(s): %s", name, len(as), strings.Join(names, ", ")))
+	}
+	return strings.Join(parts, "; "), lost
 }
 
 // EvaluateHolderDraining: warn while an older build still holds terminals

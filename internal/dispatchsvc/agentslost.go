@@ -20,16 +20,22 @@ func (s *stallReader) agentsLost(ctx context.Context) (health.Outcome, error) {
 	if err != nil {
 		return health.EvaluateAgentsLost(health.AgentsLostInput{ReadErr: "agents unavailable"}), nil
 	}
+	return health.EvaluateAgentsLost(health.AgentsLostInput{Agents: presenceOf(ctx, s.b, s.getenv, s.liveTerms, snaps)}), nil
+}
+
+// presenceOf judges every agent of snaps (agents-lost, and holder's gone
+// builds): the holder's live terminals (liveTerms nil: not read), what each
+// owes, roles.toml's required and self-repair.
+func presenceOf(ctx context.Context, b *bus.Bus, getenv func(string) string, liveTerms func(context.Context) map[string]bool, snaps map[string]bus.AgentSnapshot) []health.PresenceAgent {
 	var live map[string]bool
-	if s.liveTerms != nil {
-		live = s.liveTerms(ctx)
+	if liveTerms != nil {
+		live = liveTerms(ctx)
 	}
 	var man *rolecfg.Manifest
-	if path, err := rolecfg.ManifestPath(s.getenv); err == nil && path != "" {
+	if path, err := rolecfg.ManifestPath(getenv); err == nil && path != "" {
 		man, _ = rolecfg.Load(path)
 	}
-	in := health.AgentsLostInput{Agents: presenceAgents(snaps, live, s.b.ReadOwes(ctx, snaps), man, config.SelfRepairOn(config.Machine(s.getenv)))}
-	return health.EvaluateAgentsLost(in), nil
+	return presenceAgents(snaps, live, b.ReadOwes(ctx, snaps), man, config.SelfRepairOn(config.Machine(getenv)))
 }
 
 // presenceAgents judges each agent of snaps, sorted by name.
