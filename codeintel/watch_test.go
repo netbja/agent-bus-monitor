@@ -1,0 +1,400 @@
+package codeintel
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/netbja/agent-bus-monitor/cgroot"
+	"github.com/netbja/agent-bus-monitor/dispatch"
+)
+
+// The test binary is also the fake backend and the watchdog (CI_HELPER).
+func TestMain(m *testing.M) {
+	switch os.Getenv("CI_HELPER") {
+	case "backend":
+		fakeBackend()
+	case "watchdog":
+		var o struct {
+			Parent      int
+			ParentStart uint64
+			Cgroup      string
+			Argv        []string
+			Backstop    time.Duration
+		}
+		if err := json.Unmarshal([]byte(os.Getenv("CI_WATCH")), &o); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		var env []string // the backend's helper mode in place of the watchdog's
+		for _, kv := range os.Environ() {
+			if !strings.HasPrefix(kv, "CI_HELPER=") {
+				env = append(env, kv)
+			}
+		}
+		env = append(env, "CI_HELPER="+os.Getenv("CI_HELPER_CHILD"))
+		code, err := Watch(WatchOpts{Parent: o.Parent, ParentStart: o.ParentStart, Cgroup: o.Cgroup, Argv: o.Argv,
+			Backstop: o.Backstop, Env: env, Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr})
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "watch:", err)
+			os.Exit(3)
+		}
+		os.Exit(code)
+	}
+	os.Exit(m.Run())
+}
+
+// fakeBackend forks one child that stays in its group and one that calls
+// setsid, writes "<self> <in-group> <setsid>" to CI_PIDS, then waits, or
+// exits with CI_EXIT after the write.
+func fakeBackend() {
+	in := exec.Command("sleep", "1000")
+	out := exec.Command("sleep", "1000")
+	out.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if in.Start() != nil || out.Start() != nil {
+		os.Exit(4)
+	}
+	pids := fmt.Sprintf("%d %d %d", os.Getpid(), in.Process.Pid, out.Process.Pid)
+	tmp := os.Getenv("CI_PIDS") + ".tmp"
+	os.WriteFile(tmp, []byte(pids), 0o644)
+	os.Rename(tmp, os.Getenv("CI_PIDS"))
+	if c := os.Getenv("CI_EXIT"); c != "" {
+		n, _ := strconv.Atoi(c)
+		os.Exit(n)
+	}
+	select {}
+}
+
+type world struct {
+	t     *testing.T
+	pids  string
+	relay *exec.Cmd
+}
+
+func newWorld(t *testing.T) *world {
+	t.Helper()
+	relay := exec.Command("sleep", "1000")
+	if err := relay.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { relay.Process.Kill(); relay.Wait() })
+	return &world{t: t, pids: filepath.Join(t.TempDir(), "pids"), relay: relay}
+}
+
+// watchdog starts the watchdog on w's relay with start (0: the relay's
+// own), the fake backend as its command.
+func (w *world) watchdog(start uint64, cgroup string, env ...string) *exec.Cmd {
+	return w.watchdogEvery(start, cgroup, 0, env...)
+}
+
+// watchdogEvery is watchdog with its backstop interval (0: the default).
+func (w *world) watchdogEvery(start uint64, cgroup string, backstop time.Duration, env ...string) *exec.Cmd {
+	w.t.Helper()
+	if start == 0 {
+		var err error
+		if start, err = dispatch.ProcStart(w.relay.Process.Pid); err != nil {
+			w.t.Fatal(err)
+		}
+	}
+	spec, _ := json.Marshal(map[string]any{"Parent": w.relay.Process.Pid, "ParentStart": start, "Cgroup": cgroup, "Argv": []string{os.Args[0], "-test.run=^$"}, "Backstop": backstop})
+	c := exec.Command(os.Args[0], "-test.run=^$")
+	c.Env = append(os.Environ(), "CI_HELPER=watchdog", "CI_WATCH="+string(spec), "CI_PIDS="+w.pids)
+	c.Env = append(c.Env, env...)
+	c.Stderr = os.Stderr
+	if err := c.Start(); err != nil {
+		w.t.Fatal(err)
+	}
+	w.t.Cleanup(func() { c.Process.Kill(); c.Wait() })
+	return c
+}
+
+// backendPids waits for the fake backend's pids.
+func (w *world) backendPids() []int {
+	w.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if b, err := os.ReadFile(w.pids); err == nil {
+			var out []int
+			for _, f := range strings.Fields(string(b)) {
+				n, _ := strconv.Atoi(f)
+				out = append(out, n)
+			}
+			for _, p := range out[1:] {
+				pid := p
+				w.t.Cleanup(func() { syscall.Kill(pid, syscall.SIGKILL) })
+			}
+			return out
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	w.t.Fatal("the fake backend never started")
+	return nil
+}
+
+// alive: the pid is a process that has not exited (a zombie has).
+func alive(pid int) bool {
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if err != nil {
+		return syscall.Kill(pid, 0) == nil // no /proc: kill(0)
+	}
+	s := string(b)
+	i := strings.LastIndexByte(s, ')')
+	return i < 0 || len(s) < i+3 || s[i+2] != 'Z'
+}
+
+func deadWithin(pids []int, d time.Duration) bool {
+	deadline := time.Now().Add(d)
+	for time.Now().Before(deadline) {
+		all := true
+		for _, p := range pids {
+			if alive(p) {
+				all = false
+			}
+		}
+		if all {
+			return true
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return false
+}
+
+// The relay SIGKILLed: within 2 s the backend and the child in its group
+// are dead, and the watchdog exits. In soft mode the setsid child escapes,
+// as §5 states (a hard mode kills it through the cgroup). The backstop is
+// an hour, so the OS's exit notice alone ends it; and it does so with the
+// relay reaped or left a zombie.
+func TestWatchRelayKilled(t *testing.T) {
+	for _, reap := range []bool{true, false} {
+		t.Run(fmt.Sprintf("reaped=%v", reap), func(t *testing.T) { relayKilled(t, reap) })
+	}
+}
+
+func relayKilled(t *testing.T, reap bool) {
+	w := newWorld(t)
+	wd := w.watchdogEvery(0, "", time.Hour, "CI_HELPER_CHILD=backend")
+	p := w.backendPids()
+	w.relay.Process.Signal(syscall.SIGKILL)
+	if reap {
+		w.relay.Wait()
+	}
+	if !deadWithin(p[:2], 2*time.Second) {
+		t.Fatalf("backend %d or its child %d alive 2 s after the relay died", p[0], p[1])
+	}
+	done := make(chan error, 1)
+	go func() { done <- wd.Wait() }()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the watchdog outlived its relay")
+	}
+	if !alive(p[2]) {
+		t.Fatal("the setsid child died in soft mode: the test no longer shows the stated escape")
+	}
+}
+
+// The relay dead before the watchdog could pin it (its pid's start is not
+// the one given, as for a recycled pid): no backend is ever started.
+func TestWatchRelayAlreadyGone(t *testing.T) {
+	w := newWorld(t)
+	wd := w.watchdog(1, "", "CI_HELPER_CHILD=backend")
+	err := wd.Wait()
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ExitCode() != 3 {
+		t.Fatalf("watchdog: %v", err)
+	}
+	if _, err := os.Stat(w.pids); err == nil {
+		t.Fatal("a backend started for a relay already gone")
+	}
+}
+
+// The backend's own exit ends the watchdog with its code, and what it left
+// in its group is killed.
+func TestWatchBackendExits(t *testing.T) {
+	w := newWorld(t)
+	wd := w.watchdog(0, "", "CI_HELPER_CHILD=backend", "CI_EXIT=7")
+	p := w.backendPids()
+	err := wd.Wait()
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ExitCode() != 7 {
+		t.Fatalf("watchdog: %v", err)
+	}
+	if !deadWithin(p[1:2], 2*time.Second) {
+		t.Fatal("the backend's child in its group outlived it")
+	}
+}
+
+// A SIGTERM to the watchdog ends the backend too.
+func TestWatchTerminated(t *testing.T) {
+	w := newWorld(t)
+	wd := w.watchdog(0, "", "CI_HELPER_CHILD=backend")
+	p := w.backendPids()
+	wd.Process.Signal(syscall.SIGTERM)
+	done := make(chan error, 1)
+	go func() { done <- wd.Wait() }()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the watchdog did not end on SIGTERM")
+	}
+	if !deadWithin(p[:2], 2*time.Second) {
+		t.Fatal("the backend outlived a terminated watchdog")
+	}
+}
+
+// The backstop alone finds a relay gone when its start time changes (a
+// recycled pid) or its pid is listed no more, while the OS gives no exit
+// notice; a read that fails otherwise proves nothing.
+func TestWatchRelayBackstop(t *testing.T) {
+	self, _ := dispatch.ProcStart(os.Getpid())
+	for name, after := range map[string]func() (uint64, error){
+		"recycled": func() (uint64, error) { return self + 1, nil },
+		"unlisted": func() (uint64, error) { return 0, dispatch.ErrNoProcess },
+	} {
+		var reads atomic.Int32
+		startOf := func(int) (uint64, error) {
+			if reads.Add(1) == 1 {
+				return self, nil // the pin's own read
+			}
+			return after()
+		}
+		gone, stop, err := watchRelay(os.Getpid(), self, startOf, 20*time.Millisecond)
+		if err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-gone:
+		case <-time.After(2 * time.Second):
+			t.Fatalf("%s: the backstop never saw it", name)
+		}
+		stop()
+	}
+	failing := func(int) (uint64, error) { return 0, errors.New("read failed") }
+	if !relayAlive(os.Getpid(), self, failing) {
+		t.Fatal("a failed read counted the relay gone")
+	}
+	if _, _, err := watchRelay(os.Getpid(), self, failing, time.Hour); err == nil {
+		t.Fatal("pinned a relay whose start could not be read")
+	}
+	gone, stop, err := watchRelay(os.Getpid(), self, dispatch.ProcStart, 20*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-gone:
+		t.Fatal("a live relay counted gone")
+	case <-time.After(200 * time.Millisecond):
+	}
+	stop()
+	stop() // twice is harmless
+}
+
+func TestParseParent(t *testing.T) {
+	if pid, start, err := ParseParent("12:345"); err != nil || pid != 12 || start != 345 {
+		t.Fatalf("%d %d %v", pid, start, err)
+	}
+	for _, s := range []string{"", "12", "12:", ":3", "0:3", "-1:3", "a:3", "12:b", "12:0"} {
+		if _, _, err := ParseParent(s); err == nil {
+			t.Errorf("%q accepted", s)
+		}
+	}
+}
+
+// KillCgroup on fake trees: cgroup.kill is written; without it the tree is
+// frozen, each listed pid killed, then thawed; with neither it fails and
+// the caller kills the group.
+func TestKillCgroup(t *testing.T) {
+	kill := t.TempDir()
+	os.WriteFile(filepath.Join(kill, "cgroup.kill"), nil, 0o644)
+	os.WriteFile(filepath.Join(kill, "cgroup.freeze"), []byte("0"), 0o644)
+	if m, err := KillCgroup(kill); err != nil || m != cgroot.KillCgroup {
+		t.Fatalf("%s %v", m, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(kill, "cgroup.kill")); string(b) != "1" {
+		t.Fatalf("cgroup.kill: %q", b)
+	}
+
+	freeze := t.TempDir()
+	var pids []string
+	var procs []int
+	for range 2 {
+		c := exec.Command("sleep", "1000")
+		c.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // out of any group: only the list reaches it
+		if err := c.Start(); err != nil {
+			t.Fatal(err)
+		}
+		go c.Wait()
+		t.Cleanup(func() { c.Process.Kill() })
+		pids = append(pids, strconv.Itoa(c.Process.Pid))
+		procs = append(procs, c.Process.Pid)
+	}
+	os.WriteFile(filepath.Join(freeze, "cgroup.freeze"), []byte("0"), 0o644)
+	os.WriteFile(filepath.Join(freeze, "cgroup.events"), []byte("populated 1\nfrozen 1\n"), 0o644)
+	os.WriteFile(filepath.Join(freeze, "cgroup.procs"), []byte(strings.Join(pids, "\n")+"\n"), 0o644)
+	if m, err := KillCgroup(freeze); err != nil || m != cgroot.KillFreeze {
+		t.Fatalf("%s %v", m, err)
+	}
+	if !deadWithin(procs, 2*time.Second) {
+		t.Fatal("a listed pid survived freeze-and-kill")
+	}
+	if b, _ := os.ReadFile(filepath.Join(freeze, "cgroup.freeze")); string(b) != "0" {
+		t.Fatalf("not thawed: %q", b)
+	}
+
+	if m, err := KillCgroup(t.TempDir()); err == nil || m != cgroot.KillNone {
+		t.Fatalf("neither file: %s %v", m, err)
+	}
+}
+
+// A hard mode, live: only inside a delegated agent cgroup with a
+// whole-cgroup kill (the holder's scope or its delegated service); here the
+// setsid child dies too.
+func TestWatchRelayKilledHard(t *testing.T) {
+	root, _ := cgroot.Self()
+	if root == nil || root.Mode() == cgroot.ModeSoft || root.Kill() == cgroot.KillNone {
+		t.Skip("not in a delegated agent cgroup with a whole-cgroup kill: step 2's live check runs it")
+	}
+	fd, dir, err := root.Child("ci-test-"+strconv.Itoa(os.Getpid()), "", "", "")
+	if err != nil {
+		t.Skip("no child cgroup here: " + err.Error())
+	}
+	syscall.Close(fd)
+	t.Cleanup(func() { os.Remove(dir) })
+	w := newWorld(t)
+	w.watchdog(0, dir, "CI_HELPER_CHILD=backend")
+	p := w.backendPids()
+	w.relay.Process.Signal(syscall.SIGKILL)
+	w.relay.Wait()
+	if !deadWithin(p, 2*time.Second) {
+		t.Fatal("a backend process outlived the relay in a hard mode")
+	}
+}
+
+// end kills the backend's cgroup when it has one, and its process group in
+// any mode.
+func TestEnd(t *testing.T) {
+	c := exec.Command("sleep", "1000")
+	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Process.Kill(); c.Wait() })
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "cgroup.kill"), nil, 0o644)
+	end(c.Process.Pid, dir)
+	if b, _ := os.ReadFile(filepath.Join(dir, "cgroup.kill")); string(b) != "1" {
+		t.Fatalf("the cgroup was not killed: %q", b)
+	}
+	if !deadWithin([]int{c.Process.Pid}, 2*time.Second) {
+		t.Fatal("the group was not killed")
+	}
+}

@@ -252,6 +252,11 @@ func main() {
 		fmt.Fprintf(os.Stderr, "agent-enter: %v\n", err)
 		os.Exit(127)
 	}
+	// code-intel watch is a backend's watchdog (code-intel §5): no project,
+	// no broker; its words after -- are the backend's argv.
+	if len(args) >= 1 && args[0] == "code-intel" {
+		os.Exit(runCodeIntel(args[1:], os.Stderr))
+	}
 	// fake-client is a fake Claude Code for the holder's live check (a test
 	// project's `claude`); it reads its project and agent from the launch.
 	if len(args) >= 1 && args[0] == "fake-client" {
