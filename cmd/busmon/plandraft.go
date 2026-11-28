@@ -35,6 +35,9 @@ type draftView struct {
 	buildOK bool     // its build sheet parsed (none: false)
 	ask     *bus.Ask // the record's ask as this tick read it; nil when not found
 	stale   bool     // the last read failed: shown as last read
+	// askUnread: the record names an ask no successful asks read has
+	// returned yet (a re-draft read on a tick whose asks read failed).
+	askUnread bool
 }
 
 // planTabDraftAsk is the banner's key in the tab's list.
@@ -73,14 +76,17 @@ func (p *planState) foldDraft(r planReads, asks []bus.Ask, asksErr error) {
 					d.build, d.buildOK = b, true
 				}
 			}
-			d.ask = p.draft.ask
+			if a := p.draft.ask; a != nil && a.ID == r.draft.Ask { // only the record's own ask (reviewer-codex on c1)
+				d.ask = a
+			}
+			d.askUnread = d.ask == nil && asksErr != nil
 			p.draft = d
 		}
 	}
 	if !p.draft.has || asksErr != nil {
 		return // the ask kept with the last good asks read
 	}
-	p.draft.ask = nil
+	p.draft.ask, p.draft.askUnread = nil, false
 	if a, ok := findAsk(asks, p.draft.rec.Ask); ok {
 		p.draft.ask = &a
 	}
@@ -89,6 +95,9 @@ func (p *planState) foldDraft(r planReads, asks []bus.Ask, asksErr error) {
 // draftBanner is the banner's state (§12.1, §12.3): awaiting the person's
 // typed yes, or what follows their answer; waiting says the person is to act.
 func draftBanner(d draftView) (text string, waiting bool) {
+	if d.ask == nil && d.askUnread {
+		return "ask " + d.rec.Ask + ": not read yet", false
+	}
 	if d.ask == nil {
 		return "ask " + d.rec.Ask + " not found: the architect asks again (plan draft)", false
 	}

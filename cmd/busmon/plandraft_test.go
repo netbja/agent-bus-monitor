@@ -288,3 +288,35 @@ func TestPlanDraftNarrow(t *testing.T) {
 		t.Fatalf("narrow:\n%s", screen)
 	}
 }
+
+// A re-draft into a new ask, read on a tick whose asks read failed, never
+// pairs the new record with the old ask's answer (reviewer-codex on c1):
+// the ask is unresolved until an asks read succeeds.
+func TestPlanDraftNewAskWithAFailedAsksRead(t *testing.T) {
+	p := draftState(t, draftAsk("yes", "")) // ask A, answered yes
+	if text, _ := draftBanner(p.draft); text != "approved: master loads it" {
+		t.Fatalf("A: %q", text)
+	}
+	next := draftRecord()
+	next.Ask = "1795909999999-0" // the same bytes (same qid), asked again as B
+	p.fold(planReads{polled: true, draftPolled: true, draft: next, hasDraft: true}, nil, nil, nil, errors.New("timeout"))
+	if p.draft.ask != nil {
+		t.Fatalf("B's record paired with ask %s", p.draft.ask.ID)
+	}
+	if text, waiting := draftBanner(p.draft); strings.Contains(text, "approved") || waiting || !strings.Contains(text, "not read yet") {
+		t.Fatalf("B unresolved: %q %v", text, waiting)
+	}
+	// The same record and ask, the asks read failing: the ask read before is kept.
+	q := draftState(t, draftAsk("", ""))
+	q.fold(planReads{polled: true, draftPolled: true, draft: draftRecord(), hasDraft: true}, nil, nil, nil, errors.New("timeout"))
+	if q.draft.ask == nil || q.draft.ask.ID != draftAskID {
+		t.Fatalf("the same ask not kept: %+v", q.draft.ask)
+	}
+	// B's ask read: resolved.
+	b := draftAsk("", "")
+	b.ID = next.Ask
+	p.fold(planReads{}, nil, nil, []bus.Ask{b}, nil)
+	if p.draft.ask == nil || p.draft.ask.ID != next.Ask {
+		t.Fatalf("B not resolved once read: %+v", p.draft.ask)
+	}
+}
