@@ -355,18 +355,6 @@ func TestPlanDraftAskRules(t *testing.T) {
 
 // b1 drafts only with no active plan; a load over a draft never takes the
 // plain path.
-func TestPlanDraftOverAnActivePlanIsStepB2(t *testing.T) {
-	b := draftBus(t)
-	repo := newDraftRepo(t)
-	sha := repo.commit(map[string]string{"docs/plans/v0.22.json": testPlan, "docs/plans/v0.json": draftPlanV0, "BUILD.md": draftBuildMD})
-	if code, _, errw := planAs(t, b, repo.dir, "master", "load", "docs/plans/v0.22.json@"+sha); code != 0 {
-		t.Fatal(errw)
-	}
-	if code, _, errw := planAs(t, b, repo.dir, "architect", "draft", "docs/plans/v0.json@"+sha); code == 0 || !strings.Contains(errw, "step b2") {
-		t.Fatalf("a draft over an active plan: %d %q", code, errw)
-	}
-}
-
 func TestPlanDraftChecksMissions(t *testing.T) {
 	b := draftBus(t)
 	repo := newDraftRepo(t)

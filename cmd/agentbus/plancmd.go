@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,7 +16,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/plan"
 )
 
-const planUsage = "usage: plan show [--json] | plan load <path>@<commit> | plan draft <path>@<commit> [--build <path>] | plan draft show [--json] | plan draft --drop | plan link <task> --pr <n> | plan done <task> | plan note <task> <text...> | plan priority <task> high|normal|low --as <person> | plan ignore <pr> | plan clear"
+const planUsage = "usage: plan show [--json] | plan load <path>@<commit> | plan draft <path>@<commit> [--build <path>|none] | plan draft show [--json] | plan draft --drop | plan link <task> --pr <n> | plan done <task> | plan note <task> <text...> | plan priority <task> high|normal|low --as <person> | plan ignore <pr> | plan clear"
 
 // planWrites are the plan verbs that write it: master's (priority is the
 // person's, by its own rule).
@@ -195,7 +196,7 @@ func planLoad(ctx context.Context, b *bus.Bus, repo, ref string) (string, error)
 	}
 	if drafted {
 		var build []byte
-		if d.BuildPath != "" {
+		if d.BuildPath != "" && d.BuildPath != "none" {
 			if build, err = g.Show(ctx, commit, d.BuildPath); err != nil {
 				if d.Build != "" {
 					return "", fmt.Errorf("%s not found at %s", d.BuildPath, commit[:7])
@@ -203,11 +204,18 @@ func planLoad(ctx context.Context, b *bus.Bus, repo, ref string) (string, error)
 				build = nil // the draft had none: absent here too
 			}
 		}
-		entry, err := b.LoadPlanDraft(ctx, path, commit, data, build, ids, func(qid string) bus.AskQuestion { return adoptionQuestion(f, path, qid) })
+		ov, report, inputs, err := draftLoadPart1(ctx, b, f, d)
 		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("loaded plan %s (%d tasks) from %s@%s, the draft the person approved (%s)", f.Plan, len(f.Tasks), path, commit[:7], entry), nil
+		if afterDraftDerive != nil {
+			afterDraftDerive()
+		}
+		entry, err := b.LoadPlanDraft(ctx, path, commit, data, build, ids, func(qid string) bus.AskQuestion { return adoptionQuestion(f, path, qid, ov) }, inputs)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("loaded plan %s (%d tasks) from %s@%s, the draft the person approved (%s)", f.Plan, len(f.Tasks), path, commit[:7], entry) + report, nil
 	}
 	if f.Checks == plan.ChecksRequired {
 		return "", errors.New("a plan with checks required is loaded only as an approved draft (agentbus plan draft)")
@@ -216,6 +224,78 @@ func planLoad(ctx context.Context, b *bus.Bus, repo, ref string) (string, error)
 		return "", err
 	}
 	return fmt.Sprintf("loaded plan %s (%d tasks) from %s@%s", f.Plan, len(f.Tasks), path, commit[:7]), nil
+}
+
+// afterDraftDerive runs between the load's derive (part 1) and the rest
+// (a test's race, onboarding §8.5).
+var afterDraftDerive func()
+
+// draftLoadPart1 is the load's derive over an active plan (onboarding
+// §8.5, part 1): the raw inputs of every active task the draft omits and
+// does not stop are read first, then the rows are derived. A row whose
+// read failed refuses; an omitted task in hand must be one of the record's
+// stops ("started since the draft" otherwise), and a stop no longer in hand
+// is reported, not refused. It returns what the draft replaces, the
+// report of the stopped tasks for master (§8.6), and the inputs the
+// script compares.
+func draftLoadPart1(ctx context.Context, b *bus.Bus, f plan.File, d bus.PlanDraft) (*overActive, string, []bus.DraftInput, error) {
+	a, active, err := plan.Load(ctx, b)
+	if err != nil || !active {
+		return nil, "", nil, err // none: the script checks the draft replaced none
+	}
+	inDraft := map[string]bool{}
+	for _, t := range f.Tasks {
+		inDraft[t.ID] = true
+	}
+	stops := map[string]bool{}
+	for _, id := range d.StopIDs() {
+		stops[id] = true
+	}
+	var compared []plan.Task
+	for _, t := range a.File.Tasks {
+		if !inDraft[t.ID] && !stops[t.ID] {
+			compared = append(compared, t)
+		}
+	}
+	inputs, err := b.ReadDraftInputs(ctx, plan.DraftInputs(b.Project(), compared))
+	if err != nil {
+		return nil, "", nil, err
+	}
+	in, _ := plan.Read(ctx, b, a.File) // a failed read leaves its rows Unknown, refused below
+	var report strings.Builder
+	var finished []string
+	for _, r := range plan.Derive(a.File, in) {
+		id := r.Task.ID
+		switch {
+		case r.State == plan.Unknown:
+			return nil, "", nil, fmt.Errorf("cannot tell whether %s is in hand: a read failed", id)
+		case inDraft[id]:
+		case plan.InHand(r) && !stops[id]:
+			return nil, "", nil, fmt.Errorf("%s started since the draft: the architect re-drafts", id)
+		case stops[id] && !plan.InHand(r):
+			finished = append(finished, id)
+		}
+	}
+	byID := map[string]plan.Task{}
+	for _, t := range a.File.Tasks {
+		byID[t.ID] = t
+	}
+	for _, id := range d.StopIDs() {
+		t := byID[id]
+		if slices.Contains(finished, id) {
+			fmt.Fprintf(&report, "\nfinished before the load: %s (owner %s, board %s)", id, t.Owner, boardOrNone(t.Board))
+			continue
+		}
+		fmt.Fprintf(&report, "\nstops %s (owner %s, board %s): tell its owner, then close its request (agent-bus-master)", id, t.Owner, boardOrNone(t.Board))
+	}
+	return overOf(a, true, f, d.StopIDs()), report.String(), inputs, nil
+}
+
+func boardOrNone(s string) string {
+	if s == "" {
+		return "none"
+	}
+	return s
 }
 
 // planMissions is onboarding §7.3: a mission task's check is its

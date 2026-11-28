@@ -137,7 +137,7 @@ func TestACLPlanDraftIsAgentWritable(t *testing.T) {
 }
 
 func loadDraft(b *Bus, d PlanDraft) (string, error) {
-	return b.LoadPlanDraft(context.Background(), d.Path, d.Commit, []byte(d.File), []byte(d.Build), []string{"t1"}, adoptQ)
+	return b.LoadPlanDraft(context.Background(), d.Path, d.Commit, []byte(d.File), []byte(d.Build), []string{"t1"}, adoptQ, nil)
 }
 
 func TestLoadPlanDraft(t *testing.T) {
