@@ -39,6 +39,10 @@ type WatchOpts struct {
 	Backstop time.Duration
 }
 
+// spawnAttr is backendAttr; tests start a backend outside any cgroup while
+// its end still reads a fake one.
+var spawnAttr = backendAttr
+
 // errRelayGone: the relay was not alive at start; no backend is started.
 var errRelayGone = errors.New("the relay is gone")
 
@@ -80,7 +84,7 @@ func Watch(o WatchOpts) (int, error) {
 
 	cmd := exec.Command(o.Argv[0], o.Argv[1:]...)
 	cmd.Env, cmd.Stdin, cmd.Stdout, cmd.Stderr = o.Env, o.Stdin, o.Stdout, o.Stderr
-	attr, closeFD, err := backendAttr(o.Cgroup)
+	attr, closeFD, err := spawnAttr(o.Cgroup)
 	if err != nil {
 		return 0, err
 	}
@@ -97,22 +101,31 @@ func Watch(o WatchOpts) (int, error) {
 	case <-gone:
 	case <-sigs:
 	}
-	end(pid, o.Cgroup)
+	cleanup := end(pid, o.Cgroup)
 	err = cmd.Wait()
+	code := 0
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
-		return ee.ExitCode(), nil
+		code, err = ee.ExitCode(), nil
 	}
-	return 0, err
+	if cleanup != nil { // never reported as a clean end (reviewer-codex)
+		return code, cleanup
+	}
+	return code, err
 }
 
-// end kills the backend's cgroup (a hard mode) and its process group. The
-// backend is not reaped yet, so its group's number names no other group.
-func end(pid int, cgroup string) {
+// end kills the backend's cgroup (a hard mode) and its process group, and
+// says when the cgroup could not be emptied. The backend is not reaped yet,
+// so its group's number names no other group.
+func end(pid int, cgroup string) error {
+	var err error
 	if cgroup != "" {
-		_, _ = KillCgroup(cgroup)
+		if _, e := KillCgroup(cgroup); e != nil {
+			err = fmt.Errorf("the backend's cgroup %s was not emptied: %w", cgroup, e)
+		}
 	}
 	_ = syscall.Kill(-pid, syscall.SIGKILL)
+	return err
 }
 
 // relayAlive is false only when the relay is provably gone: its pid listed
@@ -126,38 +139,129 @@ func relayAlive(pid int, start uint64, startOf func(int) (uint64, error)) bool {
 	return err != nil || s == start
 }
 
-// KillCgroup ends every process in dir (code-intel §5): cgroup.kill when
-// the kernel has it (Linux 5.14+); else cgroup.freeze (Linux 5.2+): frozen,
-// no process can fork, so the listed pids are all of them; each gets
-// SIGKILL, then the cgroup is thawed. With neither it fails (KillNone), and
-// the caller's process-group kill is all there is.
+// The waits of a cgroup kill, shortened by tests.
+var (
+	freezeWait = time.Second     // for cgroup.events to say frozen 1
+	emptyWait  = 2 * time.Second // for every listed process to be gone
+)
+
+// KillCgroup ends every process in dir (code-intel §5) and returns the
+// method that did it, only once no process it lists is alive:
+//   - cgroup.kill (Linux 5.14+): write 1;
+//   - else, or when that fails, cgroup.freeze (Linux 5.2+): write 1, and
+//     only once cgroup.events says frozen 1 (no process can fork any more,
+//     so the list is complete) SIGKILL each listed pid; then thaw.
+//
+// A method that cannot be confirmed is an error, never a kill
+// (reviewer-codex); with neither file it is KillNone, and the caller's
+// process-group kill is all there is.
 func KillCgroup(dir string) (cgroot.KillMethod, error) {
+	var errs []error
+	method := cgroot.KillNone
 	if _, err := os.Stat(filepath.Join(dir, "cgroup.kill")); err == nil {
-		return cgroot.KillCgroup, os.WriteFile(filepath.Join(dir, "cgroup.kill"), []byte("1"), 0o644)
+		method = cgroot.KillCgroup
+		err := os.WriteFile(filepath.Join(dir, "cgroup.kill"), []byte("1"), 0o644)
+		if err == nil {
+			err = waitEmpty(dir)
+		}
+		if err == nil {
+			return method, nil
+		}
+		errs = append(errs, fmt.Errorf("cgroup.kill: %w", err))
 	}
-	freeze := filepath.Join(dir, "cgroup.freeze")
-	if _, err := os.Stat(freeze); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, "cgroup.freeze")); err == nil {
+		method = cgroot.KillFreeze
+		err := freezeAndKill(dir)
+		if err == nil {
+			err = waitEmpty(dir)
+		}
+		if err == nil {
+			return method, nil
+		}
+		errs = append(errs, fmt.Errorf("freeze-and-kill: %w", err))
+	}
+	if len(errs) == 0 {
 		return cgroot.KillNone, fmt.Errorf("no cgroup.kill or cgroup.freeze in %s", dir)
 	}
+	return method, errors.Join(errs...)
+}
+
+// freezeAndKill freezes dir, and only once it is frozen SIGKILLs each pid
+// it lists; it thaws at the end either way.
+func freezeAndKill(dir string) error {
+	freeze := filepath.Join(dir, "cgroup.freeze")
 	if err := os.WriteFile(freeze, []byte("1"), 0o644); err != nil {
-		return cgroot.KillFreeze, err
+		return err
 	}
 	defer os.WriteFile(freeze, []byte("0"), 0o644)
-	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+	frozen := false
+	for deadline := time.Now().Add(freezeWait); !frozen && time.Now().Before(deadline); {
 		if b, err := os.ReadFile(filepath.Join(dir, "cgroup.events")); err == nil && hasLine(string(b), "frozen 1") {
-			break
+			frozen = true
+		} else {
+			time.Sleep(10 * time.Millisecond)
 		}
 	}
+	if !frozen {
+		return fmt.Errorf("not frozen after %s: nothing signalled", freezeWait)
+	}
+	pids, err := listed(dir)
+	if err != nil {
+		return err
+	}
+	for _, pid := range pids {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+	}
+	return nil
+}
+
+// waitEmpty waits until no process dir lists is alive.
+func waitEmpty(dir string) error {
+	var left []int
+	for deadline := time.Now().Add(emptyWait); ; time.Sleep(10 * time.Millisecond) {
+		pids, err := listed(dir)
+		if err != nil {
+			return err
+		}
+		left = left[:0]
+		for _, p := range pids {
+			if procAlive(p) {
+				left = append(left, p)
+			}
+		}
+		if len(left) == 0 {
+			return nil
+		}
+		if !time.Now().Before(deadline) {
+			return fmt.Errorf("still alive after %s: %v", emptyWait, left)
+		}
+	}
+}
+
+// listed are the pids in dir's cgroup.procs.
+func listed(dir string) ([]int, error) {
 	b, err := os.ReadFile(filepath.Join(dir, "cgroup.procs"))
 	if err != nil {
-		return cgroot.KillFreeze, err
+		return nil, err
 	}
+	var out []int
 	for _, f := range strings.Fields(string(b)) {
 		if pid, err := strconv.Atoi(f); err == nil && pid > 0 {
-			_ = syscall.Kill(pid, syscall.SIGKILL)
+			out = append(out, pid)
 		}
 	}
-	return cgroot.KillFreeze, nil
+	return out, nil
+}
+
+// procAlive: pid is a process that has not exited (a zombie has).
+func procAlive(pid int) bool {
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if err != nil {
+		return syscall.Kill(pid, 0) == nil // no /proc (macOS), or gone
+	}
+	s := string(b)
+	i := strings.LastIndexByte(s, ')')
+	return i < 0 || len(s) < i+3 || s[i+2] != 'Z'
 }
 
 func hasLine(s, want string) bool {

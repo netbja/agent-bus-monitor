@@ -140,23 +140,12 @@ func (w *world) backendPids() []int {
 	return nil
 }
 
-// alive: the pid is a process that has not exited (a zombie has).
-func alive(pid int) bool {
-	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
-	if err != nil {
-		return syscall.Kill(pid, 0) == nil // no /proc: kill(0)
-	}
-	s := string(b)
-	i := strings.LastIndexByte(s, ')')
-	return i < 0 || len(s) < i+3 || s[i+2] != 'Z'
-}
-
 func deadWithin(pids []int, d time.Duration) bool {
 	deadline := time.Now().Add(d)
 	for time.Now().Before(deadline) {
 		all := true
 		for _, p := range pids {
-			if alive(p) {
+			if procAlive(p) {
 				all = false
 			}
 		}
@@ -197,7 +186,7 @@ func relayKilled(t *testing.T, reap bool) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the watchdog outlived its relay")
 	}
-	if !alive(p[2]) {
+	if !procAlive(p[2]) {
 		t.Fatal("the setsid child died in soft mode: the test no longer shows the stated escape")
 	}
 }
@@ -309,45 +298,115 @@ func TestParseParent(t *testing.T) {
 	}
 }
 
-// KillCgroup on fake trees: cgroup.kill is written; without it the tree is
-// frozen, each listed pid killed, then thawed; with neither it fails and
-// the caller kills the group.
-func TestKillCgroup(t *testing.T) {
-	kill := t.TempDir()
-	os.WriteFile(filepath.Join(kill, "cgroup.kill"), nil, 0o644)
-	os.WriteFile(filepath.Join(kill, "cgroup.freeze"), []byte("0"), 0o644)
-	if m, err := KillCgroup(kill); err != nil || m != cgroot.KillCgroup {
-		t.Fatalf("%s %v", m, err)
+// sleeper is a live process outside the test's group: only a kill by pid
+// reaches it.
+func sleeper(t *testing.T) int {
+	t.Helper()
+	c := exec.Command("sleep", "1000")
+	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(filepath.Join(kill, "cgroup.kill")); string(b) != "1" {
+	go c.Wait()
+	t.Cleanup(func() { c.Process.Kill() })
+	return c.Process.Pid
+}
+
+// fakeCgroup is a cgroup directory as a fake tree: the given files, procs
+// listing pids. A fake kernel acts on nothing written, so a pid listed is
+// killed only by a signal to it.
+func fakeCgroup(t *testing.T, files map[string]string, pids ...int) string {
+	t.Helper()
+	dir := t.TempDir()
+	for f, v := range files {
+		os.WriteFile(filepath.Join(dir, f), []byte(v), 0o644)
+	}
+	var l []string
+	for _, p := range pids {
+		l = append(l, strconv.Itoa(p))
+	}
+	os.WriteFile(filepath.Join(dir, "cgroup.procs"), []byte(strings.Join(l, "\n")), 0o644)
+	return dir
+}
+
+func shortWaits(t *testing.T) {
+	fw, ew := freezeWait, emptyWait
+	freezeWait, emptyWait = 100*time.Millisecond, 200*time.Millisecond
+	t.Cleanup(func() { freezeWait, emptyWait = fw, ew })
+}
+
+// KillCgroup on fake trees, its method returned only once nothing listed
+// is alive (reviewer-codex):
+//   - cgroup.kill written, the cgroup empty: KillCgroup;
+//   - cgroup.kill written, a listed process still alive (the kernel did not
+//     act): freeze-and-kill takes over and kills it;
+//   - cgroup.kill not writable: freeze-and-kill;
+//   - freeze never confirmed (frozen 0, or cgroup.events unreadable):
+//     nothing signalled, an error, thawed;
+//   - neither file: KillNone, an error.
+func TestKillCgroup(t *testing.T) {
+	shortWaits(t)
+	frozen := map[string]string{"cgroup.freeze": "0", "cgroup.events": "populated 1\nfrozen 1\n"}
+	with := func(m map[string]string, k, v string) map[string]string {
+		out := map[string]string{k: v}
+		for a, b := range m {
+			out[a] = b
+		}
+		return out
+	}
+
+	empty := fakeCgroup(t, map[string]string{"cgroup.kill": ""})
+	if m, err := KillCgroup(empty); err != nil || m != cgroot.KillCgroup {
+		t.Fatalf("empty after cgroup.kill: %s %v", m, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(empty, "cgroup.kill")); string(b) != "1" {
 		t.Fatalf("cgroup.kill: %q", b)
 	}
 
-	freeze := t.TempDir()
-	var pids []string
-	var procs []int
-	for range 2 {
-		c := exec.Command("sleep", "1000")
-		c.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // out of any group: only the list reaches it
-		if err := c.Start(); err != nil {
-			t.Fatal(err)
-		}
-		go c.Wait()
-		t.Cleanup(func() { c.Process.Kill() })
-		pids = append(pids, strconv.Itoa(c.Process.Pid))
-		procs = append(procs, c.Process.Pid)
+	p := sleeper(t)
+	ignored := fakeCgroup(t, with(frozen, "cgroup.kill", ""), p)
+	if m, err := KillCgroup(ignored); err != nil || m != cgroot.KillFreeze || procAlive(p) {
+		t.Fatalf("cgroup.kill not acted on: %s %v alive=%v", m, err, procAlive(p))
 	}
-	os.WriteFile(filepath.Join(freeze, "cgroup.freeze"), []byte("0"), 0o644)
-	os.WriteFile(filepath.Join(freeze, "cgroup.events"), []byte("populated 1\nfrozen 1\n"), 0o644)
-	os.WriteFile(filepath.Join(freeze, "cgroup.procs"), []byte(strings.Join(pids, "\n")+"\n"), 0o644)
-	if m, err := KillCgroup(freeze); err != nil || m != cgroot.KillFreeze {
-		t.Fatalf("%s %v", m, err)
+
+	p = sleeper(t)
+	ro := fakeCgroup(t, frozen, p)
+	os.Mkdir(filepath.Join(ro, "cgroup.kill"), 0o755) // exists, cannot be written
+	if m, err := KillCgroup(ro); err != nil || m != cgroot.KillFreeze || procAlive(p) {
+		t.Fatalf("cgroup.kill not writable: %s %v", m, err)
 	}
-	if !deadWithin(procs, 2*time.Second) {
-		t.Fatal("a listed pid survived freeze-and-kill")
+
+	p, q := sleeper(t), sleeper(t)
+	fz := fakeCgroup(t, frozen, p, q)
+	if m, err := KillCgroup(fz); err != nil || m != cgroot.KillFreeze || !deadWithin([]int{p, q}, time.Second) {
+		t.Fatalf("freeze-and-kill: %s %v", m, err)
 	}
-	if b, _ := os.ReadFile(filepath.Join(freeze, "cgroup.freeze")); string(b) != "0" {
+	if b, _ := os.ReadFile(filepath.Join(fz, "cgroup.freeze")); string(b) != "0" {
 		t.Fatalf("not thawed: %q", b)
+	}
+
+	for name, files := range map[string]map[string]string{
+		"frozen 0":          {"cgroup.freeze": "0", "cgroup.events": "populated 1\nfrozen 0\n"},
+		"events unreadable": {"cgroup.freeze": "0"},
+	} {
+		p := sleeper(t)
+		dir := fakeCgroup(t, files, p)
+		m, err := KillCgroup(dir)
+		if err == nil || m != cgroot.KillFreeze || !strings.Contains(err.Error(), "not frozen") {
+			t.Errorf("%s: %s %v", name, m, err)
+		}
+		if !procAlive(p) {
+			t.Errorf("%s: a pid signalled before the freeze was confirmed", name)
+		}
+		if b, _ := os.ReadFile(filepath.Join(dir, "cgroup.freeze")); string(b) != "0" {
+			t.Errorf("%s: not thawed: %q", name, b)
+		}
+	}
+
+	p = sleeper(t)
+	stuck := fakeCgroup(t, map[string]string{"cgroup.kill": ""}, p)
+	if m, err := KillCgroup(stuck); err == nil || m != cgroot.KillCgroup || !strings.Contains(err.Error(), "still alive") {
+		t.Fatalf("cgroup.kill only, not acted on: %s %v", m, err)
 	}
 
 	if m, err := KillCgroup(t.TempDir()); err == nil || m != cgroot.KillNone {
@@ -388,13 +447,82 @@ func TestEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { c.Process.Kill(); c.Wait() })
-	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "cgroup.kill"), nil, 0o644)
-	end(c.Process.Pid, dir)
+	dir := fakeCgroup(t, map[string]string{"cgroup.kill": ""})
+	if err := end(c.Process.Pid, dir); err != nil {
+		t.Fatal(err)
+	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "cgroup.kill")); string(b) != "1" {
 		t.Fatalf("the cgroup was not killed: %q", b)
 	}
 	if !deadWithin([]int{c.Process.Pid}, 2*time.Second) {
 		t.Fatal("the group was not killed")
+	}
+}
+
+// A cgroup that could not be emptied is end's error, never a clean end;
+// the group is killed anyway; soft mode has nothing to report.
+func TestEndReportsACgroupLeft(t *testing.T) {
+	shortWaits(t)
+	c := exec.Command("sleep", "1000")
+	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Process.Kill(); c.Wait() })
+	left := sleeper(t)
+	dir := fakeCgroup(t, map[string]string{"cgroup.kill": ""}, left)
+	err := end(c.Process.Pid, dir)
+	if err == nil || !strings.Contains(err.Error(), "was not emptied") {
+		t.Fatalf("end: %v", err)
+	}
+	if !deadWithin([]int{c.Process.Pid}, 2*time.Second) {
+		t.Fatal("the group was not killed")
+	}
+	g := exec.Command("sleep", "1000")
+	g.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := g.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { g.Process.Kill(); g.Wait() })
+	if err := end(g.Process.Pid, ""); err != nil {
+		t.Fatalf("soft: %v", err)
+	}
+}
+
+// A cgroup left with a live process makes Watch's error, never a clean end
+// (reviewer-codex); the backend's own code still comes back.
+func TestWatchReportsACgroupLeft(t *testing.T) {
+	shortWaits(t)
+	orig := spawnAttr
+	spawnAttr = func(string) (*syscall.SysProcAttr, func(), error) { return orig("") } // born outside, ended through the fake
+	t.Cleanup(func() { spawnAttr = orig })
+	self, err := dispatch.ProcStart(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := fakeCgroup(t, map[string]string{"cgroup.kill": ""}, sleeper(t))
+	code, err := Watch(WatchOpts{Parent: os.Getpid(), ParentStart: self, Cgroup: dir, Argv: []string{"sh", "-c", "exit 4"}, Env: os.Environ()})
+	if err == nil || !strings.Contains(err.Error(), "was not emptied") || code != 4 {
+		t.Fatalf("%d %v", code, err)
+	}
+	clean := fakeCgroup(t, map[string]string{"cgroup.kill": ""})
+	if code, err := Watch(WatchOpts{Parent: os.Getpid(), ParentStart: self, Cgroup: clean, Argv: []string{"sh", "-c", "exit 4"}, Env: os.Environ()}); err != nil || code != 4 {
+		t.Fatalf("emptied: %d %v", code, err)
+	}
+}
+
+// A listed process that has exited but is not reaped (a zombie) counts as
+// gone: the cgroup is empty of live processes.
+func TestKillCgroupZombie(t *testing.T) {
+	shortWaits(t)
+	c := exec.Command("sleep", "1000")
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Wait() })
+	c.Process.Kill()
+	deadWithin([]int{c.Process.Pid}, time.Second) // a zombie now: not reaped until the cleanup
+	if m, err := KillCgroup(fakeCgroup(t, map[string]string{"cgroup.kill": ""}, c.Process.Pid)); err != nil || m != cgroot.KillCgroup {
+		t.Fatalf("%s %v", m, err)
 	}
 }
