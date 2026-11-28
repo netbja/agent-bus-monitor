@@ -99,3 +99,19 @@ func TestParseBuildRefuses(t *testing.T) {
 		}
 	}
 }
+
+// Every heading's text, trimmed, for busmon's summary (onboarding §12.1).
+func TestParseBuildSections(t *testing.T) {
+	b, err := ParseBuild([]byte("# notes: build sheet (v0)\n## Goal\n A notes app. \n## Users\n## Constraints\n## Stack\n## Definition of done\n- [dod-1] a — check: true\n## Out of scope\nsharing,\noffline\n## How to run\nscripts/check.sh\n## How to verify\n## Risks\n## Decisions\n## Done before v0\nx\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for h, want := range map[string]string{"Goal": "A notes app.", "Out of scope": "sharing,\noffline", "How to run": "scripts/check.sh", "Users": "", "Done before v0": "x"} {
+		if got, ok := b.Sections[h]; !ok || got != want {
+			t.Errorf("%s: %q %v", h, got, ok)
+		}
+	}
+	if b.Goal != "A notes app." {
+		t.Errorf("goal %q", b.Goal)
+	}
+}

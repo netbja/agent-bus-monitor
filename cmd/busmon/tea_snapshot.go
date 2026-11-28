@@ -90,6 +90,10 @@ func takeSnapshot(st *shared, now time.Time) snapshot {
 	p := st.plan
 	s.planState = planState{loaded: p.loaded, rec: p.rec, file: p.file, rows: p.rows, partial: p.partial,
 		in:     plan.Inputs{Board: maps.Clone(p.in.Board), Facts: maps.Clone(p.in.Facts)},
-		ledger: maps.Clone(p.ledger)}
+		ledger: maps.Clone(p.ledger), draft: p.draft}
+	if a := p.draft.ask; a != nil { // the poller replaces it, never edits it: a copy of the value
+		cp := *a
+		s.planState.draft.ask = &cp
+	}
 	return s
 }

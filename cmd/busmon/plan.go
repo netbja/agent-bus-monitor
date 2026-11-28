@@ -41,6 +41,9 @@ type planState struct {
 	failed  map[string]bool          // inputs whose latest read failed
 	rows    []plan.Row
 	partial bool // some row derives from a kept value of a failed read
+	// draft is {p}:plan:draft, the plan awaiting the person's yes
+	// (onboarding §12); shown in the tab when no plan is loaded (step c1).
+	draft draftView
 }
 
 // planReads are this tick's plan reads, done before the shared lock.
@@ -56,6 +59,11 @@ type planReads struct {
 	vErr     error
 	missions map[string]mission.State
 	mErr     error
+	// The draft's read (onboarding §12), beside the plan's on its tick.
+	draftPolled bool
+	draft       bus.PlanDraft
+	hasDraft    bool
+	draftErr    error
 }
 
 // readPlan does the plan reads of a requestPoll tick: one GET when no plan
@@ -66,6 +74,7 @@ func readPlan(ctx context.Context, b busReader, cursor string, f plan.File, know
 		return planReads{}
 	}
 	r := planReads{polled: true}
+	readDraft(ctx, b, &r)
 	r.rec, r.has, r.recErr = pr.Plan(ctx)
 	if r.recErr != nil || !r.has {
 		return r
@@ -126,12 +135,13 @@ func (p *planState) fold(r planReads, board map[string]bus.BoardEntry, boardErr 
 		p.failed = map[string]bool{}
 		p.ledger = map[string][]bus.Verdict{}
 	}
+	p.foldDraft(r, asks, asksErr)
 	if r.polled {
 		switch {
 		case r.recErr != nil:
 			p.failed["plan"] = true
 		case !r.has:
-			*p = planState{failed: map[string]bool{}, ledger: p.ledger, cursor: p.cursor}
+			*p = planState{failed: map[string]bool{"draft": p.failed["draft"]}, ledger: p.ledger, cursor: p.cursor, draft: p.draft}
 			return
 		default:
 			p.failed["plan"] = false
@@ -312,6 +322,9 @@ const checkAlteredNote = "(drawn with characters changed: the plan file has it a
 // planTaskDetail is the detail of one task: its row, its board entry and
 // request, its verdicts per subject, its ask and the recorded facts.
 func planTaskDetail(p planState, id string, now time.Time) (title string, body []Line, plain string) {
+	if !p.loaded && p.draft.has { // a proposed task (onboarding §12.1, §12.5)
+		return draftTaskDetail(p.draft, id)
+	}
 	var r plan.Row
 	for _, x := range p.rows {
 		if x.Task.ID == id {

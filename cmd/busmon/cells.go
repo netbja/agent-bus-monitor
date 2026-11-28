@@ -11,6 +11,7 @@ type Seg struct {
 	Text    string
 	Role    Role
 	Bold    bool
+	Italic  bool  // a proposed task (onboarding §12.1)
 	Reverse bool  // the NO_COLOR stand-in for a highlight (active tab)
 	Fade    int   // 1-100: drawn at that intensity, between RoleLine and its colour (true colour only); 0 = full
 	Pill    bool  // drawn on its role's colour (a focused frame's title); with Fade, on that faded colour
@@ -243,6 +244,7 @@ func FitLine(l Line, w int) Line {
 type cellStyle struct {
 	Role     Role
 	Bold     bool
+	Italic   bool
 	Reverse  bool
 	Fade     int
 	Pill     bool
@@ -278,7 +280,7 @@ func drawLine(s cellSink, x, y, w int, l Line, selected bool) {
 	}
 	pos := x
 	lineClusters(FitLine(l, w), func(text string, width int, seg Seg) bool {
-		st := cellStyle{Role: seg.Role, Bold: seg.Bold, Reverse: seg.Reverse, Fade: seg.Fade, Pill: seg.Pill, Off: seg.Off, Track: seg.Track, Lift: seg.Lift, Selected: selected, QR: seg.QR, Soft: seg.Soft, Ink: seg.Ink}
+		st := cellStyle{Role: seg.Role, Bold: seg.Bold, Italic: seg.Italic, Reverse: seg.Reverse, Fade: seg.Fade, Pill: seg.Pill, Off: seg.Off, Track: seg.Track, Lift: seg.Lift, Selected: selected, QR: seg.QR, Soft: seg.Soft, Ink: seg.Ink}
 		// A wide cluster's continuation cells first, then its head.
 		if width > 0 {
 			whole := pos >= 0 && pos+width <= sw
