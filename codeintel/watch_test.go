@@ -145,7 +145,7 @@ func deadWithin(pids []int, d time.Duration) bool {
 	for time.Now().Before(deadline) {
 		all := true
 		for _, p := range pids {
-			if procAlive(p) {
+			if cgroot.ProcAlive(p) {
 				all = false
 			}
 		}
@@ -186,7 +186,7 @@ func relayKilled(t *testing.T, reap bool) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the watchdog outlived its relay")
 	}
-	if !procAlive(p[2]) {
+	if !cgroot.ProcAlive(p[2]) {
 		t.Fatal("the setsid child died in soft mode: the test no longer shows the stated escape")
 	}
 }
@@ -312,6 +312,12 @@ func sleeper(t *testing.T) int {
 	return c.Process.Pid
 }
 
+func shortWaits(t *testing.T) {
+	fw, ew := cgroot.FreezeWait, cgroot.EmptyWait
+	cgroot.FreezeWait, cgroot.EmptyWait = 100*time.Millisecond, 200*time.Millisecond
+	t.Cleanup(func() { cgroot.FreezeWait, cgroot.EmptyWait = fw, ew })
+}
+
 // fakeCgroup is a cgroup directory as a fake tree: the given files, procs
 // listing pids. A fake kernel acts on nothing written, so a pid listed is
 // killed only by a signal to it.
@@ -327,91 +333,6 @@ func fakeCgroup(t *testing.T, files map[string]string, pids ...int) string {
 	}
 	os.WriteFile(filepath.Join(dir, "cgroup.procs"), []byte(strings.Join(l, "\n")), 0o644)
 	return dir
-}
-
-func shortWaits(t *testing.T) {
-	fw, ew := freezeWait, emptyWait
-	freezeWait, emptyWait = 100*time.Millisecond, 200*time.Millisecond
-	t.Cleanup(func() { freezeWait, emptyWait = fw, ew })
-}
-
-// KillCgroup on fake trees, its method returned only once nothing listed
-// is alive (reviewer-codex):
-//   - cgroup.kill written, the cgroup empty: KillCgroup;
-//   - cgroup.kill written, a listed process still alive (the kernel did not
-//     act): freeze-and-kill takes over and kills it;
-//   - cgroup.kill not writable: freeze-and-kill;
-//   - freeze never confirmed (frozen 0, or cgroup.events unreadable):
-//     nothing signalled, an error, thawed;
-//   - neither file: KillNone, an error.
-func TestKillCgroup(t *testing.T) {
-	shortWaits(t)
-	frozen := map[string]string{"cgroup.freeze": "0", "cgroup.events": "populated 1\nfrozen 1\n"}
-	with := func(m map[string]string, k, v string) map[string]string {
-		out := map[string]string{k: v}
-		for a, b := range m {
-			out[a] = b
-		}
-		return out
-	}
-
-	empty := fakeCgroup(t, map[string]string{"cgroup.kill": ""})
-	if m, err := KillCgroup(empty); err != nil || m != cgroot.KillCgroup {
-		t.Fatalf("empty after cgroup.kill: %s %v", m, err)
-	}
-	if b, _ := os.ReadFile(filepath.Join(empty, "cgroup.kill")); string(b) != "1" {
-		t.Fatalf("cgroup.kill: %q", b)
-	}
-
-	p := sleeper(t)
-	ignored := fakeCgroup(t, with(frozen, "cgroup.kill", ""), p)
-	if m, err := KillCgroup(ignored); err != nil || m != cgroot.KillFreeze || procAlive(p) {
-		t.Fatalf("cgroup.kill not acted on: %s %v alive=%v", m, err, procAlive(p))
-	}
-
-	p = sleeper(t)
-	ro := fakeCgroup(t, frozen, p)
-	os.Mkdir(filepath.Join(ro, "cgroup.kill"), 0o755) // exists, cannot be written
-	if m, err := KillCgroup(ro); err != nil || m != cgroot.KillFreeze || procAlive(p) {
-		t.Fatalf("cgroup.kill not writable: %s %v", m, err)
-	}
-
-	p, q := sleeper(t), sleeper(t)
-	fz := fakeCgroup(t, frozen, p, q)
-	if m, err := KillCgroup(fz); err != nil || m != cgroot.KillFreeze || !deadWithin([]int{p, q}, time.Second) {
-		t.Fatalf("freeze-and-kill: %s %v", m, err)
-	}
-	if b, _ := os.ReadFile(filepath.Join(fz, "cgroup.freeze")); string(b) != "0" {
-		t.Fatalf("not thawed: %q", b)
-	}
-
-	for name, files := range map[string]map[string]string{
-		"frozen 0":          {"cgroup.freeze": "0", "cgroup.events": "populated 1\nfrozen 0\n"},
-		"events unreadable": {"cgroup.freeze": "0"},
-	} {
-		p := sleeper(t)
-		dir := fakeCgroup(t, files, p)
-		m, err := KillCgroup(dir)
-		if err == nil || m != cgroot.KillFreeze || !strings.Contains(err.Error(), "not frozen") {
-			t.Errorf("%s: %s %v", name, m, err)
-		}
-		if !procAlive(p) {
-			t.Errorf("%s: a pid signalled before the freeze was confirmed", name)
-		}
-		if b, _ := os.ReadFile(filepath.Join(dir, "cgroup.freeze")); string(b) != "0" {
-			t.Errorf("%s: not thawed: %q", name, b)
-		}
-	}
-
-	p = sleeper(t)
-	stuck := fakeCgroup(t, map[string]string{"cgroup.kill": ""}, p)
-	if m, err := KillCgroup(stuck); err == nil || m != cgroot.KillCgroup || !strings.Contains(err.Error(), "still alive") {
-		t.Fatalf("cgroup.kill only, not acted on: %s %v", m, err)
-	}
-
-	if m, err := KillCgroup(t.TempDir()); err == nil || m != cgroot.KillNone {
-		t.Fatalf("neither file: %s %v", m, err)
-	}
 }
 
 // A hard mode, live: only inside a delegated agent cgroup with a
@@ -522,7 +443,7 @@ func TestKillCgroupZombie(t *testing.T) {
 	t.Cleanup(func() { c.Wait() })
 	c.Process.Kill()
 	deadWithin([]int{c.Process.Pid}, time.Second) // a zombie now: not reaped until the cleanup
-	if m, err := KillCgroup(fakeCgroup(t, map[string]string{"cgroup.kill": ""}, c.Process.Pid)); err != nil || m != cgroot.KillCgroup {
+	if m, err := cgroot.KillAll(fakeCgroup(t, map[string]string{"cgroup.kill": ""}, c.Process.Pid)); err != nil || m != cgroot.KillCgroup {
 		t.Fatalf("%s %v", m, err)
 	}
 }
@@ -542,17 +463,17 @@ func TestKillCgroupNested(t *testing.T) {
 		return dir
 	}
 	p := sleeper(t)
-	if m, err := KillCgroup(nest(map[string]string{"cgroup.kill": ""}, p)); err == nil || !strings.Contains(err.Error(), "still alive") {
+	if m, err := cgroot.KillAll(nest(map[string]string{"cgroup.kill": ""}, p)); err == nil || !strings.Contains(err.Error(), "still alive") {
 		t.Fatalf("a nested process left: %s %v", m, err)
 	}
-	if !procAlive(p) {
+	if !cgroot.ProcAlive(p) {
 		t.Fatal("killed without freeze-and-kill")
 	}
-	if m, err := KillCgroup(nest(map[string]string{"cgroup.kill": "", "cgroup.freeze": "0", "cgroup.events": "frozen 1\n"}, p)); err != nil || m != cgroot.KillFreeze || procAlive(p) {
+	if m, err := cgroot.KillAll(nest(map[string]string{"cgroup.kill": "", "cgroup.freeze": "0", "cgroup.events": "frozen 1\n"}, p)); err != nil || m != cgroot.KillFreeze || cgroot.ProcAlive(p) {
 		t.Fatalf("freeze-and-kill of a nested process: %s %v", m, err)
 	}
 	q := sleeper(t)
-	if m, err := KillCgroup(nest(map[string]string{"cgroup.kill": "", "cgroup.events": "populated 0\nfrozen 0\n"}, q)); err != nil || m != cgroot.KillCgroup {
+	if m, err := cgroot.KillAll(nest(map[string]string{"cgroup.kill": "", "cgroup.events": "populated 0\nfrozen 0\n"}, q)); err != nil || m != cgroot.KillCgroup {
 		t.Fatalf("populated 0: %s %v", m, err)
 	}
 }

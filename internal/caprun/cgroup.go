@@ -1,11 +1,14 @@
 package caprun
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/netbja/agent-bus-monitor/cgroot"
 )
 
 // The command's own cgroup (agent-resource-limits §6 first row, §12.7, step
@@ -30,15 +33,25 @@ func oomKilled(dir string) bool {
 	return false
 }
 
-// removeCgroup kills what is left in dir (a process that left the group,
-// setsid) and removes it, waiting up to a second for it to empty.
-func removeCgroup(dir string) {
-	_ = os.WriteFile(filepath.Join(dir, "cgroup.kill"), []byte("1"), 0o644)
+// endCgroup ends what is left in dir by the method the kernel offers
+// (cgroot.KillAll: cgroup.kill, else freeze-and-kill, confirmed empty),
+// then removes it. A cgroup that cannot be emptied or removed is an error:
+// a process may outlive the run (reviewer-codex on 4c).
+func endCgroup(dir string) error {
+	_, kerr := cgroot.KillAll(dir)
+	var rerr error
 	for deadline := time.Now().Add(time.Second); ; time.Sleep(20 * time.Millisecond) {
-		if err := removeDir(dir); err == nil || os.IsNotExist(err) || time.Now().After(deadline) {
-			return
+		if rerr = removeDir(dir); rerr == nil || os.IsNotExist(rerr) {
+			return nil // removed: nothing is left in it, whatever the kill said
+		}
+		if time.Now().After(deadline) {
+			break
 		}
 	}
+	if kerr != nil {
+		return fmt.Errorf("the command's cgroup %s was not emptied: %w", dir, kerr)
+	}
+	return fmt.Errorf("the command's cgroup %s was not removed: %w", dir, rerr)
 }
 
 // removeDir is rmdir on a cgroup (its files are the kernel's); a test's

@@ -110,7 +110,6 @@ func Run(ctx context.Context, l Limits, argv []string, d Deps) int {
 						fmt.Fprintf(d.Stderr, "agentbus run: no CPU cap (%v)\n", err)
 					}
 				}
-				defer removeCgroup(cg)
 			}
 		}
 	}
@@ -136,6 +135,9 @@ func Run(ctx context.Context, l Limits, argv []string, d Deps) int {
 	}
 	if err != nil {
 		fmt.Fprintln(d.Stderr, "agentbus run:", err)
+		if cg != "" {
+			_ = endCgroup(cg)
+		}
 		return 127
 	}
 	pgid := cmd.Process.Pid
@@ -171,7 +173,19 @@ wait:
 	// The leader is gone; what it left in its group goes with it, so nothing
 	// outlives the run or its time cap (reviewer-codex). Its status is kept.
 	_ = syscall.Kill(-pgid, syscall.SIGKILL)
-	return exitOf(werr, timedOut, cg != "" && oomKilled(cg), l, d.Stderr)
+	if cg == "" {
+		return exitOf(werr, timedOut, false, l, d.Stderr)
+	}
+	// Its cgroup: what left the group (setsid) is ended by the kernel's
+	// method, and a cgroup left behind is never a clean end.
+	code := exitOf(werr, timedOut, oomKilled(cg), l, d.Stderr)
+	if err := endCgroup(cg); err != nil {
+		fmt.Fprintln(d.Stderr, "agentbus run:", err)
+		if code == 0 {
+			code = 1
+		}
+	}
+	return code
 }
 
 // scopeArgv is systemd-run's transient scope for a shell no holder runs (§6,

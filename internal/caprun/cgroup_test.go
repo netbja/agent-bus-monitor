@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/cgroot"
 )
@@ -28,6 +29,7 @@ type fakeRoot struct {
 	fail  error
 	child string // the name asked
 	limit [3]string
+	files map[string]string // the kill files, instead of cgroup.kill alone
 }
 
 func (f *fakeRoot) Mode() cgroot.Mode                      { return cgroot.ModeScope }
@@ -45,8 +47,15 @@ func (f *fakeRoot) Child(name, mem, high, swap string) (int, string, error) {
 	if err := os.Mkdir(p, 0o755); err != nil {
 		return -1, "", err
 	}
-	for file, v := range map[string]string{"memory.max": mem, "memory.swap.max": swap, "memory.events": "low 0\noom_kill 0\n", "cgroup.kill": ""} {
-		if file == "memory.events" || file == "cgroup.kill" || v != "" {
+	files := map[string]string{"memory.max": mem, "memory.swap.max": swap, "memory.events": "low 0\noom_kill 0\n", "cgroup.procs": "", "cgroup.events": "populated 0\n"}
+	for k, v := range f.files {
+		files[k] = v
+	}
+	if f.files == nil {
+		files["cgroup.kill"] = ""
+	}
+	for file, v := range files {
+		if v != "" || file != "memory.max" && file != "memory.swap.max" {
 			os.WriteFile(filepath.Join(p, file), []byte(v), 0o644)
 		}
 	}
@@ -170,5 +179,57 @@ func TestRunWithASoftRoot(t *testing.T) {
 	}
 	if got := strings.TrimSpace(out.String()); got != strconv.Itoa(64<<10) {
 		t.Errorf("ulimit -v = %q, want RLIMIT_AS", got)
+	}
+}
+
+// Where the root kills by freezing (no cgroup.kill: Linux 5.2 to 5.13), a
+// process that left the group (setsid) is ended by freeze-and-kill
+// (reviewer-codex on 4c).
+func TestRunEndsALeftoverByFreezing(t *testing.T) {
+	_, _ = inCgroup(t)
+	fw, ew := cgroot.FreezeWait, cgroot.EmptyWait
+	cgroot.FreezeWait, cgroot.EmptyWait = 200*time.Millisecond, 500*time.Millisecond
+	t.Cleanup(func() { cgroot.FreezeWait, cgroot.EmptyWait = fw, ew })
+	root := &fakeRoot{dir: t.TempDir(), files: map[string]string{"cgroup.freeze": "0", "cgroup.events": "populated 1\nfrozen 1\n"}}
+	d, _, errw := deps(t, inScope)
+	d.Root = func() cgroot.Root { return root }
+	cg := filepath.Join(root.dir, "cmd-"+strconv.Itoa(os.Getpid()))
+	pidf := filepath.Join(t.TempDir(), "pid")
+	t.Setenv("CG", cg)
+	if code := Run(context.Background(), Limits{}, []string{"sh", "-c", `setsid sleep 1000 >/dev/null 2>&1 & echo $! > "$CG/cgroup.procs"; echo $! > ` + pidf}, d); code != 0 {
+		t.Fatalf("exit %d: %s", code, errw)
+	}
+	b, err := os.ReadFile(pidf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	t.Cleanup(func() { syscall.Kill(pid, syscall.SIGKILL) })
+	waitGone(t, pid)
+	if errw.Len() != 0 {
+		t.Errorf("stderr %q", errw)
+	}
+}
+
+// A cgroup that cannot be emptied or removed is said, and a clean exit is
+// not reported as one.
+func TestRunSaysACgroupLeft(t *testing.T) {
+	_, _ = inCgroup(t)
+	fw, ew := cgroot.FreezeWait, cgroot.EmptyWait
+	cgroot.FreezeWait, cgroot.EmptyWait = 100*time.Millisecond, 200*time.Millisecond
+	t.Cleanup(func() { cgroot.FreezeWait, cgroot.EmptyWait = fw, ew })
+	removeDir = os.Remove                                           // a fake tree with files is never removed: the cgroup stays
+	root := &fakeRoot{dir: t.TempDir(), files: map[string]string{}} // neither kill file
+	d, _, errw := deps(t, inScope)
+	d.Root = func() cgroot.Root { return root }
+	cg := filepath.Join(root.dir, "cmd-"+strconv.Itoa(os.Getpid()))
+	t.Setenv("CG", cg)
+	code := Run(context.Background(), Limits{}, []string{"sh", "-c", `setsid sleep 1000 >/dev/null 2>&1 & echo $! > "$CG/cgroup.procs"`}, d)
+	if b, _ := os.ReadFile(filepath.Join(cg, "cgroup.procs")); len(b) > 0 {
+		pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+		syscall.Kill(pid, syscall.SIGKILL)
+	}
+	if code != 1 || !strings.Contains(errw.String(), "agentbus run: the command's cgroup "+cg+" was not emptied") {
+		t.Fatalf("exit %d, stderr %q", code, errw)
 	}
 }
