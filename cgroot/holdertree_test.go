@@ -83,6 +83,14 @@ func TestSetupHolderRefusesANonDelegatedUnit(t *testing.T) {
 	if _, err := SetupHolder(filepath.Join(t.TempDir(), "gone"), 4242, ""); err == nil {
 		t.Fatal("a missing unit cgroup taken")
 	}
+	ro := fakeUnit(t) // subtree_control not writable: refused before anything moves
+	os.Chmod(filepath.Join(ro, "cgroup.subtree_control"), 0o444)
+	if _, err := SetupHolder(ro, 4242, ""); err == nil || !strings.Contains(err.Error(), "not writable") {
+		t.Fatalf("read-only subtree_control: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(ro, "holder")); err == nil {
+		t.Fatal("a tree made under a read-only subtree_control")
+	}
 }
 
 func TestHolderTreeAgent(t *testing.T) {
@@ -115,8 +123,8 @@ func TestHolderTreeAgent(t *testing.T) {
 		t.Fatal("an existing agent cgroup reused")
 	}
 	for _, bad := range []string{"", ".", "..", "a/b", "self"} {
-		if _, err := tr.Agent(bad, "", ""); err == nil {
-			t.Errorf("name %q taken", bad)
+		if _, err := tr.Agent(bad, "", ""); err == nil || !strings.Contains(err.Error(), "invalid agent cgroup name") {
+			t.Errorf("name %q: %v", bad, err)
 		}
 	}
 	// No cap (limits off): no memory.max written, not "uncapped by failure".
@@ -240,5 +248,8 @@ func TestParseMemTotal(t *testing.T) {
 	}
 	if _, err := parseMemTotal([]byte("MemFree: 1 kB\n")); err == nil {
 		t.Fatal("no MemTotal taken")
+	}
+	if _, err := parseMemTotal([]byte("MemTotal: 16 MB\n")); err == nil {
+		t.Fatal("a MemTotal in another unit taken")
 	}
 }
