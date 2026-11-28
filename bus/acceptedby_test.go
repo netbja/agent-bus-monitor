@@ -94,6 +94,19 @@ func TestAcceptRecordsAcceptedBy(t *testing.T) {
 	if got := by("c"); got == nil || got.PID != 7171 || got.PIDStart != 5 || got.Session != "s-proved" {
 		t.Fatalf("the proved session: %+v", got)
 	}
+	// An unverified resume clears it: the old process and session would read
+	// as another process on another session, its owner gone while it works
+	// (foureyes on 4a); with none, the owner is gone only when lost or stopped.
+	if err := b.ReviewRequest(ctx, "c", "coder", "coder/c", ""); err != nil {
+		t.Fatal(err)
+	}
+	b.r.HSet(ctx, AgentsKey(b.Project()), "coder", `{"state":"working","ts":1,"session":"s-new"}`)
+	if err := b.AcceptRequest(ctx, "c", "coder"); err != nil {
+		t.Fatal(err)
+	}
+	if got := by("c"); got != nil {
+		t.Fatalf("an unverified resume kept %+v", got)
+	}
 	// An accept that is refused records nothing (the WIP limit).
 	send("d")
 	if err := b.AcceptRequestLimit(ctx, "d", "coder", 1); err == nil {
@@ -101,5 +114,59 @@ func TestAcceptRecordsAcceptedBy(t *testing.T) {
 	}
 	if got := by("d"); got != nil {
 		t.Fatalf("a refused accept recorded %+v", got)
+	}
+}
+
+// A macOS pid_start (ProcStart in µs since the epoch, 16 digits) survives
+// the accept and every later script's cjson round trip: cjson prints 14
+// significant digits, so a number would come back 1.79e+15, which Go cannot
+// read into a uint64, and Board would drop the request (foureyes on 4a).
+func TestAcceptedByKeepsALargePIDStart(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	const start = uint64(1795903606097123)
+	if _, err := b.Status(ctx, "coder", "working", "x", AgentIdent{Pane: "p1", PID: 4242, PIDStart: start, Session: "s-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Request(ctx, "mac", "master", "coder", "", "do it", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.AcceptRequest(ctx, "mac", "coder"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.ReviewRequest(ctx, "mac", "coder", "coder/mac", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := b.RecordDelivered(ctx, "mac", "coder", DeliveredLink{PR: 1, Head: "abc", Branch: "coder/mac", Base: "dev"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.AcceptRequest(ctx, "mac", "coder"); err != nil { // the resume writes it again
+		t.Fatal(err)
+	}
+	board, err := b.Board(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, ok := board["mac"]
+	if !ok || e.Request == nil {
+		t.Fatalf("the request dropped from the board: %v", board)
+	}
+	if got := e.Request.AcceptedBy; got == nil || got.PID != 4242 || got.PIDStart != start || got.Session != "s-1" {
+		t.Fatalf("accepted_by %+v", got)
+	}
+	if e.Request.Delivered == nil || e.Request.Delivered.PR != 1 {
+		t.Fatalf("delivered %+v", e.Request.Delivered)
+	}
+	// A snapshot whose start is not whole digits (a float some script printed)
+	// proves no process: the record it would replace is cleared, none written.
+	if err := b.ReviewRequest(ctx, "mac", "coder", "coder/mac", ""); err != nil {
+		t.Fatal(err)
+	}
+	b.r.HSet(ctx, AgentsKey(b.Project()), "coder", `{"state":"working","ts":1,"pane":"p5","pid":8181,"pid_start":1.7959036060971e+15,"ident_session":"s-f"}`)
+	if err := b.AcceptRequest(ctx, "mac", "coder"); err != nil {
+		t.Fatal(err)
+	}
+	if board, _ := b.Board(ctx); board["mac"].Request == nil || board["mac"].Request.AcceptedBy != nil {
+		t.Fatalf("a float start: %+v", board["mac"].Request)
 	}
 }

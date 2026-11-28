@@ -82,8 +82,9 @@ type RequestInfo struct {
 	// it is the retro of. A retro is known by this field, never by its name.
 	RetroOf string `json:"retro_of,omitempty"`
 	// AcceptedBy is the process that accepted it last (cleaning-up-agents
-	// §8.1), from the caller's verified snapshot; absent when that snapshot
-	// was unverified, or for a request accepted before the rule.
+	// §8.1), from the caller's verified snapshot; absent when the last accept's
+	// snapshot was unverified (a resume's clears it), or for a request
+	// accepted before the rule.
 	AcceptedBy *AcceptedBy `json:"accepted_by,omitempty"`
 	// Delivered is what agentbus deliver delivered for it (cleaning-up-agents
 	// §8.2): the link the merge queue's pass judges by its pull request.
@@ -93,10 +94,12 @@ type RequestInfo struct {
 // AcceptedBy is the accepting process: its pid, the pid's start time and the
 // session its last proof recorded (AgentSnapshot.IdentSession). A request
 // whose owner now runs as another process on another session has its owner
-// gone (cleaning-up-agents §8.1).
+// gone (cleaning-up-agents §8.1). PIDStart is a JSON string: every board
+// script re-encodes the entry with cjson, which would print a macOS start
+// (µs, 16 digits) as a float Go cannot read.
 type AcceptedBy struct {
 	PID      int    `json:"pid"`
-	PIDStart uint64 `json:"pid_start"`
+	PIDStart uint64 `json:"pid_start,string"`
 	Session  string `json:"session,omitempty"`
 }
 
@@ -592,11 +595,17 @@ if ARGV[3]=='accept' then
   if owner then return redis.error_reply('branch '..ARGV[7]..' belongs to '..owner) end
   r.work_branch=ARGV[7]
  end
- local sraw=redis.call('HGET',KEYS[3],ARGV[2]) -- the accepting process (cleaning-up-agents §8.1): a verified snapshot only
+ -- The accepting process (cleaning-up-agents §8.1): from a verified snapshot
+ -- only, else none (an unverified resume clears the old one). pid_start is
+ -- kept as its digits in a string: cjson prints 14 significant digits, and a
+ -- macOS start (µs since the epoch) would come back 1.79e+15.
+ r.accepted_by=nil
+ local sraw=redis.call('HGET',KEYS[3],ARGV[2])
  if sraw then
   local ok,s=pcall(cjson.decode,sraw)
-  if ok and type(s)=='table' and tonumber(s.pid) and tonumber(s.pid)>0 then
-   r.accepted_by={pid=s.pid,pid_start=s.pid_start or 0,session=s.ident_session}
+  local start=string.match(sraw,'"pid_start":(%d+)[,}]') -- whole digits only: a start already printed as a float is not proof
+  if ok and type(s)=='table' and tonumber(s.pid) and tonumber(s.pid)>0 and start then
+   r.accepted_by={pid=s.pid,pid_start=start,session=s.ident_session}
   end
  end
  e.state='accepted';r.blocked_reason=nil
