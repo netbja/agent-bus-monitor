@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/netbja/agent-bus-monitor/bus"
@@ -17,8 +18,9 @@ import (
 // ◇ proposed, muted and italic. busmon reads {p}:plan:draft beside {p}:plan
 // on the same tick and with the same error rule; it never calls
 // TypedApproval: the approval state comes from the record's ask, which it
-// already reads. It writes nothing for a draft. The draft over an active
-// plan (§12.2) is step c2.
+// already reads. It writes nothing for a draft. Over an active plan (§12.2,
+// step c2) the active plan is shown, the draft's diff under its header and
+// its marks on the rows it stops or carries; D switches to the draft.
 
 // draftReader is the draft's read; a reader without it shows none.
 type draftReader interface {
@@ -38,10 +40,24 @@ type draftView struct {
 	// askUnread: the record names an ask no successful asks read has
 	// returned yet (a re-draft read on a tick whose asks read failed).
 	askUnread bool
+	// diff is the active plan's rows against the draft (§12.2, the
+	// partition of plan.DraftDiff), derived on every fold; diffErr when a
+	// row's read failed (the diff unknown, never guessed).
+	diff    plan.StateDiff
+	diffOK  bool
+	diffErr string
 }
 
 // planTabDraftAsk is the banner's key in the tab's list.
 const planTabDraftAsk = "draft:ask"
+
+// planDraftPage prefixes a proposed task's page key: the page of the
+// draft's task, never the active task of the same id (+ - and the action
+// read the key).
+const planDraftPage = "proposed:"
+
+// glyphDraftStops marks an active task the draft stops (§12.2's mock-up).
+const glyphDraftStops = "◆"
 
 // proposedWhy is what +, - and d say on a draft (§12.1).
 const proposedWhy = "proposed tasks cannot be prioritised or marked done"
@@ -92,6 +108,103 @@ func (p *planState) foldDraft(r planReads, asks []bus.Ask, asksErr error) {
 	}
 }
 
+// foldDraftDiff derives the draft's diff from the rows just derived (§12.2):
+// with a plan loaded and a draft whose file parsed; else none.
+func (p *planState) foldDraftDiff() {
+	d := &p.draft
+	d.diff, d.diffOK, d.diffErr = plan.StateDiff{}, false, ""
+	if !p.loaded || !d.has || !d.fileOK {
+		return
+	}
+	diff, err := plan.DraftDiff(p.file, p.rows, d.file)
+	if err != nil {
+		d.diffErr = err.Error()
+		return
+	}
+	d.diff, d.diffOK = diff, true
+}
+
+// draftMark is an active row's mark of the draft (§12.2): the draft stops
+// it (in hand, absent from the draft) or carries it (in hand, kept).
+func draftMark(p planState, id string) (Seg, bool) {
+	d := p.draft
+	if !d.diffOK {
+		return Seg{}, false
+	}
+	switch {
+	case slices.Contains(d.diff.Stops, id):
+		return Seg{Text: glyphDraftStops + " dropped by the " + Preview(d.rec.Plan) + " draft", Role: RoleAttention}, true
+	case slices.Contains(d.diff.Carried, id):
+		return Seg{Text: "carried to " + Preview(d.rec.Plan), Role: RoleMuted}, true
+	}
+	return Seg{}, false
+}
+
+// draftOverBanner is the banner over the active plan (§12.2), width cells
+// wide: the draft, its state (draftBanner), then the diff's counts, the
+// stopped ids named. Short of room the counts go, the last first, so the
+// stopped tasks stay in view.
+func draftOverBanner(d draftView, width int) Line {
+	text, waiting := draftBanner(d)
+	role := RoleMuted
+	if waiting {
+		role = RoleAttention
+	}
+	sep := " " + GlyphNone + " "
+	l := Line{{Text: "DRAFT " + Preview(d.rec.Plan) + sep + text, Role: role, Bold: waiting}}
+	switch {
+	case !d.fileOK:
+		return append(l, Seg{Text: sep + "its file does not parse: the architect re-drafts", Role: RoleError})
+	case !d.diffOK:
+		return append(l, Seg{Text: sep + "the diff is unknown: " + Preview(d.diffErr), Role: RoleMuted})
+	}
+	var parts []string
+	for _, c := range []struct {
+		word string
+		ids  []string
+	}{{"done", d.diff.Done}, {"carried", d.diff.Carried}, {"kept", d.diff.Kept}, {"dropped", d.diff.Dropped}, {"added", d.diff.Added}} {
+		if len(c.ids) > 0 {
+			parts = append(parts, fmt.Sprintf("%s %d", c.word, len(c.ids)))
+		}
+	}
+	var stops Line
+	if n := len(d.diff.Stops); n > 0 {
+		stops = Line{{Text: sep + fmt.Sprintf("STOPS %d (%s)", n, Preview(strings.Join(d.diff.Stops, ", "))), Role: RoleAttention, Bold: true}}
+	}
+	for n := len(parts); ; n-- {
+		try := append(Line(nil), l...)
+		if n > 0 {
+			try = append(try, Seg{Text: sep + strings.Join(parts[:n], sep), Role: RoleMuted})
+		}
+		if try = append(try, stops...); try.Width() <= width || n == 0 {
+			return FitLine(try, width)
+		}
+	}
+}
+
+// planDraftShown says the Plan tab shows the draft: alone, or over the
+// active plan once D switched to it.
+func (m *Model) planDraftShown() bool {
+	p := m.snap.planState
+	return p.draft.has && (!p.loaded || m.ui.planDraft)
+}
+
+// togglePlanDraft is D (§12.2): the active plan or the draft, only when both
+// exist; otherwise it says why and changes nothing.
+func (m *Model) togglePlanDraft() {
+	p := m.snap.planState
+	switch {
+	case !p.draft.has:
+		m.ui.flash, m.ui.flashErr = "no draft waits: D shows one over the active plan", false
+		return
+	case !p.loaded:
+		m.ui.flash, m.ui.flashErr = "no active plan: the draft is shown alone", false
+		return
+	}
+	m.ui.planDraft = !m.ui.planDraft
+	m.refresh()
+}
+
 // draftBanner is the banner's state (§12.1, §12.3): awaiting the person's
 // typed yes, or what follows their answer; waiting says the person is to act.
 func draftBanner(d draftView) (text string, waiting bool) {
@@ -102,7 +215,7 @@ func draftBanner(d draftView) (text string, waiting bool) {
 		return "ask " + d.rec.Ask + " not found: the architect asks again (plan draft)", false
 	}
 	var ans *bus.AskAnswer
-	for _, q := range d.ask.Questions {
+	for _, q := range d.ask.Questions { // one question, the record's qid (draftQuestion)
 		if q.ID == d.rec.QID {
 			ans = q.Answer
 		}
@@ -236,6 +349,9 @@ func (m *Model) fillPlanDraft(lower int) {
 	if m.layout.Tier == TierNarrow {
 		keysLine = Line{{Text: "↑↓  enter task (check, BUILD.md)", Role: RoleMuted}}
 	}
+	if p := m.snap.planState; p.loaded { // over the active plan: D goes back to it (§12.2)
+		keysLine = append(keysLine, Seg{Text: "  " + GlyphNone + "  D active " + Preview(p.file.Plan), Role: RoleMuted})
+	}
 	if _, detail := planTabWidths(lower, m.layout.Tier); detail {
 		l.SetBottom(planDetailRows)
 	} else {
@@ -284,12 +400,8 @@ func draftLabel(d draftView, waiting bool, width int) Line {
 func draftStrip(d draftView, task string, width int) []Line {
 	sep := Seg{Text: "  ", Role: RoleMuted}
 	var tl Line
-	if task == "" && d.ask != nil { // the banner selected: the question it asks
-		for _, q := range d.ask.Questions {
-			if q.ID == d.rec.QID {
-				tl = Line{{Text: "question  ", Role: RoleMuted}, {Text: Preview(q.Question), Role: RoleText}}
-			}
-		}
+	if task == "" { // the banner selected: the question it asks
+		tl = draftQuestion(d)
 	}
 	for _, t := range d.file.Tasks {
 		if t.ID != task {
@@ -307,6 +419,21 @@ func draftStrip(d draftView, task string, width int) []Line {
 		}
 	}
 	return []Line{planRule(width), FitLine(tl, width), FitLine(draftBuildLine(d), width)}
+}
+
+// draftQuestion is the adoption question the banner stands for. The
+// adoption ask holds one question, the record's qid (§8.1 step 6): the
+// banner and the strip read that one.
+func draftQuestion(d draftView) Line {
+	if d.ask == nil {
+		return nil
+	}
+	for _, q := range d.ask.Questions {
+		if q.ID == d.rec.QID {
+			return Line{{Text: "question  ", Role: RoleMuted}, {Text: Preview(q.Question), Role: RoleText}}
+		}
+	}
+	return nil
 }
 
 // draftBuildLine is the build sheet's summary on one line: the goal, the
@@ -344,7 +471,11 @@ func draftTaskDetail(d draftView, id string) (title string, body []Line, plain s
 			f.add(k, S(RoleText, v))
 		}
 	}
-	add("state", "proposed (the draft "+d.rec.Plan+", not active)")
+	if !d.has { // read since the page opened: master loaded it, or it was dropped
+		add("state", "the draft is gone: master loaded it, or it was dropped")
+	} else {
+		add("state", "proposed (the draft "+d.rec.Plan+", not active)")
+	}
 	for _, t := range d.file.Tasks {
 		if t.ID != id {
 			continue

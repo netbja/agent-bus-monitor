@@ -136,6 +136,7 @@ func (p *planState) fold(r planReads, board map[string]bus.BoardEntry, boardErr 
 		p.ledger = map[string][]bus.Verdict{}
 	}
 	p.foldDraft(r, asks, asksErr)
+	defer p.foldDraftDiff() // on the rows this fold derives, or none (onboarding §12.2)
 	if r.polled {
 		switch {
 		case r.recErr != nil:
@@ -322,8 +323,8 @@ const checkAlteredNote = "(drawn with characters changed: the plan file has it a
 // planTaskDetail is the detail of one task: its row, its board entry and
 // request, its verdicts per subject, its ask and the recorded facts.
 func planTaskDetail(p planState, id string, now time.Time) (title string, body []Line, plain string) {
-	if !p.loaded && p.draft.has { // a proposed task (onboarding §12.1, §12.5)
-		return draftTaskDetail(p.draft, id)
+	if task, ok := strings.CutPrefix(id, planDraftPage); ok { // a proposed task (onboarding §12.1, §12.2, §12.5)
+		return draftTaskDetail(p.draft, task)
 	}
 	var r plan.Row
 	for _, x := range p.rows {

@@ -175,13 +175,15 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 		cmd = m.push(page{kind: ovHelp})
 	case ActPlan:
 		cmd = m.pushPlan()
+	case ActPlanDraft:
+		m.togglePlanDraft()
 	case ActShowDone: // Work: the plan's drawer with DONE shown; the Board and the Plan tab: their done tasks (views-redesign §3, §4)
 		switch m.ui.focus {
 		case PanelBoard:
 			m.ui.boardDone = !m.ui.boardDone
 			m.refresh()
 		case PanelPlan:
-			if !m.snap.planState.loaded && m.snap.planState.draft.has { // a draft: nothing done (onboarding §12.1)
+			if m.planDraftShown() { // a draft: nothing done (onboarding §12.1)
 				m.ui.flash, m.ui.flashErr = proposedWhy, true
 				break
 			}

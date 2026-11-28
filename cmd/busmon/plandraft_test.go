@@ -145,7 +145,7 @@ func TestPlanDraftTab(t *testing.T) {
 		t.Fatalf("selected %q", row.lists.plan.Selected())
 	}
 	page := keys(t, row, kEnter)
-	if p := page.rd.top(); p == nil || p.kind != ovPlanTask || p.key != "api-auth" {
+	if p := page.rd.top(); p == nil || p.kind != ovPlanTask || p.key != planDraftPage+"api-auth" {
 		t.Fatalf("enter on a row: %+v", p)
 	}
 	text := page.grid().plain()
