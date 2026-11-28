@@ -100,6 +100,7 @@ func TestParseStateRefuses(t *testing.T) {
 		{"answered without its ref", edit(`"state": "answered", "typed_ref": "1795900100000-0",`, `"state": "answered",`), "topic goal"},
 		{"answered without its mac", edit(`"typed_ref": "1795900100000-0", "mac": "`+mac64+`"`, `"typed_ref": "1795900100000-0"`), "topic goal"},
 		{"a plain hash for a mac", edit(`"mac": "`+mac64+`"}`, `"mac": "sha256:9f2c"}`), "topic goal"},
+		{"a short mac", edit(`"mac": "`+mac64+`"}`, `"mac": "hmac-sha256:9f2c"}`), "topic goal"},
 		{"repo in greenfield", edit(`"risks": {"state": "open"}`, `"risks": {"state": "repo", "evidence": "go.mod"}`), "topic risks"},
 		{"repo without evidence", strings.Replace(edit(`"risks": {"state": "open"}`, `"risks": {"state": "repo"}`), `"mode": "greenfield"`, `"mode": "existing"`, 1), "topic risks"},
 		{"a round out of order", edit(`{"n": 2,`, `{"n": 3,`), "round"},

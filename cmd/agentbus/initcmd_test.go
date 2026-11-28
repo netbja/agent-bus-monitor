@@ -96,6 +96,11 @@ func TestInitReportDisagreements(t *testing.T) {
 			s.Draft = &onboard.StateDraft{Plan: "v0", QID: "plan-a", Ask: "9-0"}
 			return initFacts{State: s, Plan: &initPlan{Name: "v0", Total: 3}}
 		}(), "", ""},
+		{"a round answered, its ask expired since", func() initFacts {
+			s := initState(onboard.PhaseInterview)
+			s.Rounds = []onboard.Round{{N: 1, File: "r/1.json", Ask: "5-0", Answered: true}}
+			return initFacts{State: s}
+		}(), "", ""},
 		{"graded, approved", initFacts{State: initState(onboard.PhaseGraded), Plan: &initPlan{Name: "v0", Done: 2, Total: 2}, Grade: &bus.Verdict{ID: "8-0", Decision: "approve"}}, "", ""},
 	} {
 		r := initReport(c.f)
@@ -136,6 +141,9 @@ func TestInitReportWaits(t *testing.T) {
 	}
 	if r := initReport(initFacts{State: initState(onboard.PhaseV0), Plan: &initPlan{Name: "v0", Done: 3, Total: 3}, GradeSubject: "grade:demo-v0"}); !hasWait(r, "a reviewer", "the grade on grade:demo-v0") {
 		t.Fatalf("grade waits %+v", r.Waits)
+	}
+	if r := initReport(initFacts{State: initState(onboard.PhaseV0), Plan: &initPlan{Name: "v0", Done: 3, Total: 3}, GradeSubject: "grade:demo-v0", Grade: &bus.Verdict{ID: "8-0", Decision: "reject"}}); hasWait(r, "a reviewer", "the grade") {
+		t.Fatalf("a grade verdict given, still waited for: %+v", r.Waits)
 	}
 }
 
