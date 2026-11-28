@@ -136,6 +136,24 @@ func TestAdoptionQuestionNamesEveryStop(t *testing.T) {
 	if q := adoptionQuestion(f, "docs/plans/v2.json", "plan-x", ov).Question; !strings.Contains(q, "stops nothing in progress") {
 		t.Errorf("%q", q)
 	}
+	// No name fits beside a long path: the count alone, then the path clipped.
+	ov.stops = []string{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+	long := "docs/plans/" + strings.Repeat("p", 250) + ".json"
+	if q := adoptionQuestion(f, long, "plan-x", ov).Question; len([]rune(q)) > 300 || !strings.Contains(q, "STOPS 2 in progress: and 2 more. id plan-x") {
+		t.Errorf("%d %q", len([]rune(q)), q)
+	}
+}
+
+// show says when the active plan is no longer the one the draft replaces.
+func TestPlanDraftShowAfterTheActivePlanChanged(t *testing.T) {
+	w := newActiveWorld(t)
+	mustDraft(t, w.b, w.repo.dir, "architect", w.ref())
+	if err := w.b.ClearPlan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, _ := planAs(t, w.b, w.repo.dir, "", "draft", "show"); code != 0 || !strings.Contains(out, "the draft replaces \"docs/plans/v1.json@"+w.sha+"\": the architect re-drafts") {
+		t.Fatalf("%d %s", code, out)
+	}
 }
 
 // The load over an active plan (§8.5): refused while a dropped task came
@@ -319,7 +337,8 @@ func TestPlanDraftBuildNone(t *testing.T) {
 	ctx := context.Background()
 	repo := newDraftRepo(t)
 	plain := `{"plan":"v9","goal":"g","tasks":[{"id":"a","title":"A","owner":"coder"}]}`
-	sha := repo.commit(map[string]string{"docs/plans/v9.json": plain, "docs/plans/v0.json": draftPlanV0, "BUILD.md": "# How we build\n"})
+	// A file named none at the root is never read as the build sheet.
+	sha := repo.commit(map[string]string{"docs/plans/v9.json": plain, "docs/plans/v0.json": draftPlanV0, "BUILD.md": "# How we build\n", "none": "not a sheet\n"})
 	if code, _, errw := planAs(t, b, repo.dir, "architect", "draft", "docs/plans/v9.json@"+sha); code == 0 || !strings.Contains(errw, "plan draft --build none") {
 		t.Fatalf("a BUILD.md that is no build sheet: %d %q", code, errw)
 	}

@@ -2,7 +2,6 @@ package plan
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/netbja/agent-bus-monitor/bus"
@@ -63,7 +62,7 @@ func ids(f File) map[string]bool {
 }
 
 // StateDiff is the active plan's tasks as derived now, a partition (each
-// counted once), and the draft's new ids.
+// counted once), and the draft's new ids; each list in file order.
 type StateDiff struct {
 	Done    []string // done, kept in the draft or not (§8.6: never "dropped")
 	Carried []string // in hand, in the draft
@@ -96,7 +95,6 @@ func DraftDiff(active File, rows []Row, draft File) (StateDiff, error) {
 		}
 	}
 	d.Added = FileDiff(active, draft).Added
-	slices.Sort(d.Stops)
 	return d, nil
 }
 

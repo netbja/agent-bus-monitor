@@ -132,6 +132,7 @@ func TestPlanLoadDraftComparesTheDroppedTasksInputs(t *testing.T) {
 			b.r.HSet(ctx, PlanFactsKey(b.Project()), "t0", `{"note":"new","at":3}`)
 		}},
 		{"facts field deleted", func(ctx context.Context, b *Bus) { b.r.HDel(ctx, PlanFactsKey(b.Project()), "t0") }},
+		{"board field created empty", func(ctx context.Context, b *Bus) { b.r.HSet(ctx, BoardKey(b.Project()), "t0-impl", "") }},
 		{"mission field", func(ctx context.Context, b *Bus) {
 			b.r.HSet(ctx, MissionsKey(b.Project(), "chg"), "m0", `{"state":"accepted"}`)
 		}},
