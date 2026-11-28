@@ -424,7 +424,7 @@ func (b *Bus) typedReply(ctx context.Context, askID, qid string) (Event, bool, e
 	var found Event
 	ok := false
 	for _, e := range evs {
-		if e.Type == CmdReply && e.Ref == askID && e.QID == qid && e.Typed {
+		if e.Type == CmdReply && e.Ref == askID && e.QID == qid && e.Actionable() { // status-summary §4.3: an intent never approves
 			found, ok = e, true
 		}
 	}

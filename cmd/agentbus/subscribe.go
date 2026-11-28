@@ -38,6 +38,12 @@ type subEvent struct {
 	Needs             string `json:"needs,omitempty"` // a report notice: answer or read (triage-dedupe §3), additive in v1
 	Stale             bool   `json:"stale,omitempty"`
 	AgeS              int64  `json:"age_s,omitempty"`
+	// status-summary §4.3, additive in v1: the person's mode (question,
+	// note, unknown; absent for a directive), a chip's context, and the agent
+	// that drafted a reply the person sent.
+	Intent  string `json:"intent,omitempty"`
+	Context string `json:"context,omitempty"`
+	DraftBy string `json:"draft_by,omitempty"`
 }
 
 func boolPtr(b bool) *bool { return &b }
@@ -49,6 +55,7 @@ func cmdEvent(e bus.Event, rearm *bool) subEvent {
 		Event: "cmd", Rearm: rearm, ID: e.ID, Type: e.Type, From: e.From, Target: e.Target, Ref: e.Ref, Body: e.Message,
 		Task: e.Task, ExpiresAt: e.ExpiresAt, Delivery: e.Delivery, DuplicatePossible: e.Recovered, Attempt: e.Attempt, TextComplete: e.TextComplete,
 		Stale: e.Stale, AgeS: e.AgeS, Human: e.Human, Typed: e.Typed, Needs: e.Needs,
+		Intent: e.Intent, Context: e.Context, DraftBy: e.DraftBy,
 	}
 	if e.Delivery == "missing" || e.Delivery == "expired" {
 		ev.Event = "error"
@@ -98,7 +105,8 @@ func briefLine(ev subEvent) string {
 	if ev.Attempt > 1 {
 		kind += fmt.Sprintf(" attempt=%d", ev.Attempt)
 	}
-	line := ev.ID + " " + from + " [" + kind + "]: " + briefEscaper.Replace(ev.Body)
+	pre, post := bus.IntentTags(ev.Intent, ev.Context, ev.DraftBy) // a question or a note never reads as an order
+	line := ev.ID + " " + from + " [" + kind + "]: " + pre + briefEscaper.Replace(ev.Body) + post
 	if ev.DuplicatePossible {
 		line += " (duplicate?)" // check agentbus request before redoing it
 	}

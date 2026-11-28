@@ -9,6 +9,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/health"
+	"github.com/redis/go-redis/v9"
 )
 
 // personNotices are the notify entries for the person from the dispatcher
@@ -118,5 +119,34 @@ func TestNotifyEventsAnswerGuard(t *testing.T) {
 		"message": `Answer guard: coder has not answered your directive 1793700000000-0 ("x") for 20m (idle). Look at its pane in busmon.`}}}
 	if evs := notifyEvents(notifyFacts{Health: warn, Notices: notice}, nil, nfNow); len(evs) != 1 || evs[0].Kind != "blocked" {
 		t.Fatalf("the notice: %v", evs)
+	}
+}
+
+// status-summary §4.3, against Redis: the dispatcher passes the entry's
+// intent on, so a note is not judged, even one written without wake=no; a
+// question is.
+func TestAnswerGuardReadsIntent(t *testing.T) {
+	w := newStallWorld(t)
+	ctx := context.Background()
+	w.env[config.EnvName("identity.as")] = "charlie"
+	w.s.now = func() time.Time { return time.Now().Add(25 * time.Minute) }
+	r, err := bus.Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { r.Close() })
+	if err := r.XAdd(ctx, &redis.XAddArgs{Stream: bus.StreamKey(w.b.Project(), "cmd"), Values: map[string]any{
+		"from": "charlie", "target": "coder", "type": "directive", "command": "fyi", "text_complete": "yes",
+		"human": "yes", "typed": "yes", "intent": "note"}}).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if out := w.run(w.s.personUnanswered); out.Status != health.OK {
+		t.Fatalf("a note judged: %+v", out)
+	}
+	if _, err := w.b.TypedCmdIntent(ctx, "charlie", "coder", "done?", bus.IntentQuestion, ""); err != nil {
+		t.Fatal(err)
+	}
+	if out := w.run(w.s.personUnanswered); out.Status != health.Warn {
+		t.Fatalf("a question not judged: %+v", out)
 	}
 }

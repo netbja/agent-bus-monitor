@@ -24,7 +24,8 @@ func threadReport(threadID string, evs []bus.Event, now time.Time) string {
 		fmt.Fprintf(&sb, "  %-9s %-9s %s→%s",
 			humanAge(now.Sub(time.UnixMilli(idMS(e.ID)))), e.Type, e.From, e.Target)
 		if e.Message != "" {
-			fmt.Fprintf(&sb, "  %q", e.Message)
+			pre, post := bus.IntentTags(e.Intent, e.Context, e.DraftBy) // status-summary §4.3
+			fmt.Fprintf(&sb, "  %q", pre+e.Message+post)
 		}
 		if e.ID == threadID {
 			sb.WriteString("  (root)")
