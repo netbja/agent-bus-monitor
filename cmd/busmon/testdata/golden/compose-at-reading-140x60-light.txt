@@ -20,7 +20,7 @@
 │    14:24  architect            status     done · spec merged                                                                             │
 │    14:50  ♙ Charlie → coder    directive  review lot 1                                                                                   │
 │    14:51  coder                report     Lot 1 delivered (+197)                                                                         │
-│  ○ 14:52  master  ╭─ Compose ────────────────────────────────────────────────────────────────────────────────────────╮                   │
+│  ○ 14:52  master  ╭─ Compose ────────────────────────────────────────────────────────────────────────── directive ▼ ─╮                   │
 │  ● 14:56  dispatch│ to: @coder                                                                           · directive │                   │
 │  ● 15:00  master  │ Please read @                                                                                    │                   │
 │    15:02  coder   │╭────────────────────────────────────────────────────────────────────────────────────────────────╮│                   │

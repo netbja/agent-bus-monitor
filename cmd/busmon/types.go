@@ -19,6 +19,9 @@ import (
 // busWriter is what the shell sends and reads on demand. *bus.Bus satisfies it.
 type busWriter interface {
 	TypedCmd(ctx context.Context, from, target, command string) (string, error) // the person typed it (person-memory: typed=yes)
+	// TypedCmdIntent is TypedCmd with the compose window's mode and chip
+	// (status-summary §4.2, §4.1): intent question or note, context <kind>:<id>.
+	TypedCmdIntent(ctx context.Context, from, target, command, intent, context string) (string, error)
 	TypedNotify(ctx context.Context, from, message string) (string, error)
 	HumanClose(ctx context.Context, from, target, ref, message string) (string, error)
 	Answer(ctx context.Context, askID, qid, by, choice, text string) (string, int, error)

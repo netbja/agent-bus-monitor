@@ -35,6 +35,10 @@ type textArea struct {
 	rev                int   // bumped by every change of text
 	cached             []row // the rows of revision cachedRev at width cachedW
 	cachedRev, cachedW int
+	// lead is the cells taken at the start of the first row (the context
+	// chip, status-summary §4.1): that row wraps lead cells earlier, and
+	// its columns count from after it. Set through setLead.
+	lead int
 
 	// The edit history (compose-undo): the states before each step, newest
 	// last, at most undoMax; what undo took back, for redo; run is the kind of
@@ -319,11 +323,14 @@ func (t *textArea) set(s string) {
 type row struct{ from, to int }
 
 // wrap is the text's rows at width, in one grapheme pass.
-func wrap(text []rune, width int) []row {
+func wrap(text []rune, width int) []row { return wrapLead(text, width, 0) }
+
+// wrapLead is wrap with lead cells already taken on the first row.
+func wrapLead(text []rune, width, lead int) []row {
 	wrapCalls++
 	width = max(1, width)
 	var out []row
-	from, pos, w := 0, 0, 0
+	from, pos, w := 0, 0, min(lead, width-1)
 	space, afterSpace := -1, 0 // the rune after the row's last space, and the width since
 	g := uniseg.NewGraphemes(string(text))
 	for g.Next() {
@@ -362,7 +369,7 @@ func wrap(text []rune, width int) []row {
 // prepare wraps the text at width when it changed (the update path).
 func (t *textArea) prepare(width int) []row {
 	if t.cached == nil || t.cachedRev != t.rev || t.cachedW != width {
-		t.cached, t.cachedRev, t.cachedW = wrap(t.text, width), t.rev, width
+		t.cached, t.cachedRev, t.cachedW = wrapLead(t.text, width, t.lead), t.rev, width
 	}
 	return t.cached
 }
@@ -372,7 +379,16 @@ func (t *textArea) rowsAt(width int) []row {
 	if t.cached != nil && t.cachedRev == t.rev && t.cachedW == width {
 		return t.cached
 	}
-	return wrap(t.text, width)
+	return wrapLead(t.text, width, t.lead)
+}
+
+// setLead makes the first row start after n cells (0: none); the rows are
+// wrapped again.
+func (t *textArea) setLead(n int) {
+	if t.lead != n {
+		t.lead = n
+		t.cached = nil
+	}
 }
 
 // rowOf is the index of the row holding the cursor.
@@ -381,10 +397,15 @@ func rowOf(rs []row, cur int) int {
 	return clamp(i, 0, len(rs)-1)
 }
 
-// cursorAt is the cursor's visual row and its cell column.
+// cursorAt is the cursor's visual row and its cell column, the first
+// row's counted after its lead.
 func (t *textArea) cursorAt(rs []row) (int, int) {
 	i := rowOf(rs, t.cur)
-	return i, Width(string(t.text[rs[i].from:t.cur]))
+	col := Width(string(t.text[rs[i].from:t.cur]))
+	if rs[i].from == 0 {
+		col += t.lead
+	}
+	return i, col
 }
 
 // clusterStarts are the rune offsets where the clusters of runes [from, to)
@@ -462,8 +483,12 @@ func (t *textArea) del(rs []row) {
 	t.cur = start
 }
 
-// colIn is the rune offset of cell column col in row r.
+// colIn is the rune offset of cell column col in row r (the first row's
+// columns start after its lead).
 func (t *textArea) colIn(r row, col int) int {
+	if r.from == 0 {
+		col = max(0, col-t.lead)
+	}
 	cur, w := r.from, 0
 	g := uniseg.NewGraphemes(string(t.text[r.from:r.to]))
 	for g.Next() {
@@ -580,11 +605,29 @@ type composeState struct {
 	// atLists the listings this window read, dropped with it (§2.1).
 	at      *atPopup
 	atLists map[string]*atList
+	// mode is the message's (status-summary §4.2): "" a directive, or
+	// question or note; it resets when the window closes. chip is the
+	// attached row (§4.1), nil none.
+	mode string
+	chip *contextChip
 }
 
 // composeDraft is the message window's draft, kept while it is closed or
-// shows an answer.
-type composeDraft struct{ to, body string }
+// shows an answer, its chip with it.
+type composeDraft struct {
+	to, body string
+	chip     *contextChip
+}
+
+// setChip attaches ch (nil detaches): the text's first row starts after it.
+func (c *composeState) setChip(ch *contextChip) {
+	c.chip = ch
+	if ch == nil {
+		c.area.setLead(0)
+		return
+	}
+	c.area.setLead(Width(ch.label) + 1)
+}
 
 func newField(s string, limit int) textArea {
 	t := textArea{limit: limit}
@@ -616,6 +659,7 @@ func (m *Model) openMessageCompose(lineText, to string) {
 	}
 	m.ui.compose = &composeState{kind: composeMessage, to: newField(d.to, 64), area: newField(d.body, bus.CmdMaxRunes),
 		onTo: d.to == "" && d.body == "" && to == "" && lineText == ""}
+	m.ui.compose.setChip(d.chip)
 	m.ui.askDraft, m.ui.broadcastDraft = "", ""
 	if m.ui.line != lineNone {
 		m.leaveLine(true)
@@ -664,8 +708,8 @@ func (m *Model) answerDraft(id, qid string) string {
 
 func (m *Model) saveMessageCompose() {
 	if c := m.ui.compose; c != nil && c.kind == composeMessage {
-		m.ui.msgCompose = composeDraft{to: c.to.value(), body: c.area.value()}
-		if strings.TrimSpace(m.ui.msgCompose.body) == "" {
+		m.ui.msgCompose = composeDraft{to: c.to.value(), body: c.area.value(), chip: c.chip}
+		if strings.TrimSpace(m.ui.msgCompose.body) == "" && c.chip == nil {
 			m.nextHeldDraft()
 		}
 	}
@@ -829,6 +873,29 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 			return cmd
 		}
 		return nil
+	case ActComposeMode: // §4.2: a message's mode; an answer, an idea or a memory has none
+		if c.kind == composeMessage {
+			c.mode = nextMode(c.mode)
+		}
+		return nil
+	case ActComposeContext: // §4.1: the row selected under the window, as a chip
+		if c.kind != composeMessage {
+			return nil
+		}
+		ch, ok := contextChip{}, false
+		if p := m.rd.top(); p != nil { // a page open under the window: its own item
+			ch, ok = chipOf(PanelWork, p.key)
+		}
+		if !ok {
+			ch, ok = chipOf(m.ui.focus, m.selectedItem(m.ui.focus).Key)
+		}
+		if !ok {
+			m.ui.flash, m.ui.flashErr = "no row to attach: select a PR, a task, an ask, a thread or an agent under the window", true
+			return nil
+		}
+		c.setChip(&ch)
+		m.layoutCompose()
+		return nil
 	case ActClose:
 		_, _, inText := c.area.selection()
 		_, _, inTo := c.to.selection()
@@ -868,6 +935,8 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 			m.ui.flash, m.ui.flashErr = fmt.Sprintf("limit %d characters", field.limit), true
 		}
 		c.pick = 0
+	case k.Code == keyBackspace && field == &c.area && c.chip != nil && field.cur == 0 && !field.mark: // §4.1: the chip goes
+		c.setChip(nil)
 	case k.Code == keyBackspace:
 		field.edit(deleteKind(field), func() { field.backspace(rs) })
 		c.pick = 0
@@ -991,10 +1060,17 @@ func (m *Model) composeSend() tea.Cmd {
 		return nil
 	}
 	tgt := c.recipient()
+	if tgt == "" && c.mode != "" { // §4.2: a question or a note goes to master unless named
+		tgt = "master"
+	}
 	if tgt != "" && body != "" && m.pauseGate(draftKey(tgt, body), pauseRetry{kind: retryCompose}) {
 		return nil
 	}
-	return m.send(tgt, body, tgt != "", true)
+	ctx := ""
+	if c.chip != nil {
+		ctx = c.chip.ctx
+	}
+	return m.sendAs(tgt, body, tgt != "", true, c.mode, ctx)
 }
 
 // answerToMessage turns an answer whose question changed or closed into a
@@ -1052,12 +1128,18 @@ func (m *Model) composeClick(x, y int) tea.Cmd {
 	return nil
 }
 
-// kindWord is the message's kind after its recipient.
+// kindWord is the message's kind after its recipient: a question or a
+// note with no recipient goes to master (composeSend).
 func (m *Model) kindWord(c *composeState) (string, Role) {
 	switch r := c.recipient(); {
+	case r == "" && c.mode != "":
+		return modeWord(c.mode) + " to master", RoleAttention
 	case r == "":
 		return "broadcast", RoleAttention
 	case r == "all" || m.snap.agents[r] != nil:
+		if c.mode != "" { // §4.2: the row says what is sent
+			return modeWord(c.mode), RoleAttention
+		}
 		return "directive", RoleMuted
 	default:
 		return "unknown recipient", RoleAttention
@@ -1086,7 +1168,15 @@ func (m Model) drawCompose(g *grid) {
 		title = "Remember " + GlyphNone + " your own words"
 	}
 	rows := c.area.rowsAt(tr.W)
-	drawFrame(g, f.X, f.Y, f.W, f.H, Frame{Title: Line{{Text: title, Role: RoleText}}, Focused: true, Hue: panelHue[PanelActivity],
+	hue, label := panelHue[PanelActivity], Line(nil)
+	if c.kind == composeMessage { // §4.2: the mode, top right ("directive ▼", the closed glyph set's ▼ for the spec's ▾); a question or a note in the For you hue, never read as an order
+		label = Line{{Text: modeWord(c.mode) + " " + GlyphDown, Role: RoleMuted}}
+		if c.mode != "" {
+			hue = RoleAttention
+			label = Line{{Text: modeWord(c.mode) + " " + GlyphDown, Role: RoleAttention, Bold: true}}
+		}
+	}
+	drawFrame(g, f.X, f.Y, f.W, f.H, Frame{Title: Line{{Text: title, Role: RoleText}}, Label: label, Focused: true, Hue: hue,
 		Scroll: ScrollState{Total: len(rows), Top: c.area.top, Visible: tr.H}})
 	iw := f.W - 4
 	if c.kind == composeMessage {
@@ -1121,6 +1211,9 @@ func (m Model) drawCompose(g *grid) {
 		placeholder = "topic type importance, then your words " + GlyphNone + " Ctrl+S: remember"
 	}
 	for i, l := range c.area.lines(tr.W, tr.H, !c.onTo || c.kind != composeMessage, placeholder) {
+		if i == 0 && c.chip != nil && c.area.top == 0 { // §4.1: the chip leads the text's first line
+			l = append(Line{{Text: Preview(c.chip.label), Role: RoleAccent, Bold: true}, {Text: " ", Role: RoleText}}, l...)
+		}
 		drawLine(g, tr.X, tr.Y+i, tr.W, l, false)
 	}
 	if cands := m.toCompletionsOf(c); len(cands) > 0 { // under the recipient row, over the text
@@ -1133,10 +1226,9 @@ func (m Model) drawCompose(g *grid) {
 	if c.at != nil {
 		m.drawAtPopup(g)
 	}
-	n := utf8.RuneCountInString(c.area.value())
-	counter := fmt.Sprintf("%d / %d", n, c.area.limit)
+	counter, warn := composeCounter(c.area.value(), c.area.limit) // §4.4: lines; the runes only from 90 % of the limit
 	crole := RoleMuted
-	if n >= c.area.limit {
+	if warn {
 		crole = RoleAttention
 	}
 	if c.at != nil { // the popup's footer: its state or its count (§4.3)

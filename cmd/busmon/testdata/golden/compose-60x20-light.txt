@@ -1,6 +1,6 @@
  agent-bus-monitor  ● bus  ● disp  ● miss  ♙4  ●2  15:04:05 
  paused · resumes in 1h52 (lunch)  claude 5h 62%            
-╭─ Compose ────────────────────────────────────────────────╮
+╭─ Compose ────────────────────────────────── directive ▼ ─╮
 │ to: @coder                                   · directive │
 │ Review lot 1 please: the reader, the ask mode and the    │
 │ cache.                                                   │
@@ -16,5 +16,5 @@
 │                                                          │
 │                                                          │
 │                                                          │
-│ Ctrl+S send   tab recipient   esc close (dra… 67 / 65536 │
+│ Ctrl+S send   tab recipient   esc keep draft   … 2 lines │
 ╰──────────────────────────────────────────────────────────╯

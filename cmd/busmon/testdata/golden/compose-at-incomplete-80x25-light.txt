@@ -2,7 +2,7 @@
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ╭─ For you ───────────────────────────────────────────────────────── 4 decide ─╮
-│ ╭─ Compose ────────────────────────────────────────────────────────────────╮ │
+│ ╭─ Compose ────────────────────────────────────────────────── directive ▼ ─╮ │
 │ │ to: @coder                                                   · directive │m│
 │ │ Please read @c                                                           │m│
 │ │╭────────────────────────────────────────────────────────────────────────╮│m│

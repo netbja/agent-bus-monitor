@@ -80,7 +80,7 @@ var themeChoices = []string{"auto", "dark", "light"}
 // settingChoices are the keys chosen with ←→ among their values, in the
 // page's order (busmon-icons: display.icons joins the theme).
 var settingChoices = map[string][]string{"display.theme": themeChoices, "display.icons": {iconsOff, iconsNerd, iconsFont},
-	"sentinel.reload": {"on", "propose", "off"}, "compose.at_path": {"absolute", "relative"}, "display.work_layout": {"auto", "list", "kanban"}, "display.graphs": {graphsAuto, graphsBlock, graphsBraille, graphsASCII}, "display.rendering": {"auto", "fine", "basic"},
+	"sentinel.reload": {"on", "propose", "off"}, "compose.at_path": {"absolute", "relative"}, "compose.context_key": {"ctrl+o", "ctrl+g", "ctrl+k"}, "display.work_layout": {"auto", "list", "kanban"}, "display.graphs": {graphsAuto, graphsBlock, graphsBraille, graphsASCII}, "display.rendering": {"auto", "fine", "basic"},
 	"display.date_format": quota.DateFormats}
 
 // settingsMsg is the rows read again, after an open or a write.
@@ -236,6 +236,10 @@ func (m *Model) applySettings(key string) string {
 		return "applied and saved"
 	case "compose.at_path": // compose-at-file §5: the next @ pick uses it
 		cur.AtPath = ns.AtPath
+		return "applied and saved"
+	case "compose.context_key": // status-summary §4.1: the next key in the compose window
+		cur.ContextKey = ns.ContextKey
+		setContextKey(cur.ContextKey)
 		return "applied and saved"
 	case "display.confirm_quit": // busmon-quit-confirm: the next q
 		cur.ConfirmQuit = ns.ConfirmQuit
@@ -1074,6 +1078,7 @@ var settingHelps = map[string]string{
 	"display.icons":                "off: none " + GlyphNone + " nerd: a lettered box per provider " + GlyphNone + " agent-font: the maker's logo",
 	"display.limit":                "Activity lines replayed when busmon starts; 0 or below: all history",
 	"compose.at_path":              "the path @ inserts in the compose window: absolute, or relative to the project; a home path is always absolute",
+	"compose.context_key":          "the compose window's key that attaches the selected row as a context chip: ctrl+o, or ctrl+g or ctrl+k where a terminal swallows ctrl+o",
 	"display.confirm_quit":         "q asks before busmon quits (y quits; n, enter or esc stay); off, q quits at once. Ctrl-C always quits at once",
 	"display.follow":               "Activity scrolls with new lines (a wheel up or a selection above the newest lines pauses it); off, it never scrolls by itself and end or G jumps to the newest line once",
 	"attach.prefix":                "agentbus attach's way out: prefix then d detaches, prefix twice sends it to the agent; f1-f12 or ctrl+<letter>; refused unless verified free for every client the project's roles run on",

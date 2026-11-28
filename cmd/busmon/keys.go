@@ -82,6 +82,8 @@ const (
 	ActComposeOpen    // open the compose window
 	ActComposeField   // the window: text <-> recipient
 	ActComposeAsk     // the window: answer the open question in its panel
+	ActComposeContext // the window: attach the selected row as a chip (status-summary §4.1)
+	ActComposeMode    // the window: directive, question, note (status-summary §4.2)
 	ActPasteImage     // the window: paste the clipboard's image (saved locally, its path inserted)
 	ActUndo           // the window: take back the last edit (a paste, a run of typing)
 	ActRedo           // the window: do again what undo took back
@@ -350,7 +352,12 @@ var (
 		{Keys: "Ctrl+V", Help: "paste the clipboard's image (saved 0600 under the cache's agentbus/attachments, its path inserted once; nothing uploaded), else its text (speech-to-text tools paste this way)", Act: ActPasteImage, match: keyIs(keyCtrlV)},
 		{Keys: "Ctrl+Z", Help: "undo the last edit: a paste whole, a run of typing or of deleting (until the window closes)", Act: ActUndo, match: keyIs(keyCtrlZ)},
 		{Keys: "Ctrl+Y", Help: "redo what undo took back (also ctrl+shift+z where the terminal tells it apart)", Act: ActRedo, match: keyIs(keyCtrlY)},
-		{Keys: "esc", Hint: "close (draft kept)", Act: ActClose, match: keyIs(keyEscape)},
+		{Keys: "esc", Hint: "keep draft", Help: "close the window, the draft kept", Act: ActClose, match: keyIs(keyEscape)},
+		// status-summary §4.1, §4.2: the context chip on the person's key
+		// (compose.context_key, setContextKey), the mode on Ctrl+N; after esc, so a narrow
+		// row cuts them first (the frame shows the mode).
+		{Keys: "Ctrl+O", Hint: "context", Help: "attach the row selected under the window as a chip; only its id is sent (compose.context_key; backspace at the text's start removes it)", Act: ActComposeContext, match: func(k Key) bool { return k.Code == contextKey }},
+		{Keys: "Ctrl+N", Hint: "mode", Help: "the message's mode: directive, question (an answer only, no work), or note (read at the next wake, no task)", Act: ActComposeMode, match: keyIs(keyCtrlN)},
 		// Help only: the window's own keys move and select (tea_compose.go), never through the table.
 		{Keys: "shift+" + arrows + GlyphArrowL + GlyphArrowR + " home end", Help: "select text: del or backspace removes it, typing replaces it, esc or a plain move clears it", match: never},
 		{Keys: "pgup pgdn", Help: "a page up or down (with shift: extend the selection)", match: never},

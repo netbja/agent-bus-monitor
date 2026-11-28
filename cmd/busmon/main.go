@@ -722,6 +722,7 @@ func main() {
 		os.Exit(1)
 	}
 	limit := settings.Limit
+	setContextKey(settings.ContextKey) // status-summary §4.1
 	ctxAlert = bus.ContextAlert(os.Getenv)
 	ctxUrgent = bus.ContextUrgent(os.Getenv)
 	memWarnAt = config.Machine(os.Getenv).Float("limits.warn_at")

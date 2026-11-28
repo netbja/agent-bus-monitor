@@ -948,3 +948,25 @@ func TestSettingsPageGraphsUnknown(t *testing.T) {
 		t.Fatalf("dots resolved to %v by %q, want auto's fine", got.Rendering, got.RenderingBy)
 	}
 }
+
+// status-summary §4.1: compose.context_key is on the C page, ctrl+o by
+// default; a new key applies at once, the chip moving to it.
+func TestSettingsPageContextKey(t *testing.T) {
+	t.Cleanup(func() { setContextKey("ctrl+o") })
+	getenv := settingsEnv(t, "", "", map[string]string{"AGENT_BUS_NO_UPDATE_CHECK": "1"})
+	var themed string
+	m := press(t, settingsShell(t, getenv, &themed), 'C')
+	if got := loadBusmonSettings(getenv, settingsFlags{}).ContextKey; got != "ctrl+o" {
+		t.Fatalf("default %q", got)
+	}
+	m = selectSetting(t, m, "compose.context_key")
+	if body := tokLinesText(m.rd.top().body); !strings.Contains(body, "Context chip key") {
+		t.Fatalf("no row:\n%s", body)
+	}
+	m = press(t, m, tea.Key{Code: tea.KeyEnter})
+	m = press(t, m, tea.Key{Code: tea.KeyRight})
+	m = press(t, m, tea.Key{Code: tea.KeyEnter})
+	if !strings.Contains(configText(t, getenv), `context_key = "ctrl+g"`) || m.cfg.settings.ContextKey != "ctrl+g" || contextKey != keyCtrlG {
+		t.Fatalf("context_key: %q %q %v", configText(t, getenv), m.cfg.settings.ContextKey, contextKey)
+	}
+}

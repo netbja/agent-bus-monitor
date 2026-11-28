@@ -2,7 +2,7 @@
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ╭─ For you ───────────────────────────────────────────────────────── 4 decide ─╮
-│ ╭─ Compose ────────────────────────────────────────────────────────────────╮ │
+│ ╭─ Compose ────────────────────────────────────────────────── directive ▼ ─╮ │
 │ │ to: @coder                                                   · directive │m│
 │ │ Review lot 1 please: the reader, the ask mode and the cache.             │m│
 │ │ Thanks                                                                   │m│
@@ -16,9 +16,9 @@
 ╭─│                                                                          │─╮
 │ │                                                                          │ ▲
 │ │                                                                          │ │
-│ │ Ctrl+S send   tab recipient   esc close (draft kept)          67 / 65536 │ │
+│ │ Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context  … 2 lines │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯…┃
 │    15:02 coder             status    working · busmon-charm-b: b1 shell      ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- Ctrl+S send   tab recipient   esc close (draft kept)                           
+ Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   Ctrl+N mode    
