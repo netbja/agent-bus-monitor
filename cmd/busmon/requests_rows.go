@@ -200,6 +200,12 @@ func requestRows(v reqView, open reqOpen, now time.Time, width int) []ListItem {
 				}
 				note = append(note, S(RoleMuted, w))
 			}
+			if o := th.Request.Own; o != "" { // status-summary §4.3: the sender's own idea
+				if len(note) > 0 {
+					note = append(note, S(RoleMuted, " "+GlyphNone+" "))
+				}
+				note = append(note, S(RoleMuted, "own: "+Preview(o)))
+			}
 		}
 		return ListItem{Key: threadKey(th), Selectable: true, Line: fit(c.rowNote(sym, mark, th.From, th.Target, v.self, th.Kind, Preview(subject), note, th.At, now))}
 	}

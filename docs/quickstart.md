@@ -135,21 +135,21 @@ typed by hand, each as its agent (`AGENT_BUS_AGENT=…`), to show what each one 
 
 ```console
 $ export AGENT_BUS_PROJECT=myshop
-$ AGENT_BUS_AGENT=master agentbus request send healthz coder "Add GET /healthz returning 200 ok, with a test."
+$ AGENT_BUS_AGENT=master agentbus request send healthz coder --own "quickstart example" "Add GET /healthz returning 200 ok, with a test."
 1793943942464-0
 $ AGENT_BUS_AGENT=coder agentbus subscribe --drain coder --brief
 1793943942464-0 master [directive task=healthz]: Add GET /healthz returning 200 ok, with a test.
 $ AGENT_BUS_AGENT=coder agentbus request accept healthz
 $ agentbus board
 TASK             OWNER        STATE     BRANCH                   AGE
-healthz          coder        accepted                           0s ago
+healthz          coder        accepted                           0s ago  own: quickstart example
 $ AGENT_BUS_AGENT=coder agentbus request done healthz "GET /healthz added, test green"
 1793943942483-0
 $ AGENT_BUS_AGENT=coder agentbus report coder --to master "healthz done: GET /healthz returns 200 ok, test added"
 1793943942488-0
 $ agentbus board
 TASK             OWNER        STATE     BRANCH                   AGE
-healthz          coder        done                               0s ago
+healthz          coder        done                               0s ago  own: quickstart example
 $ agentbus reports
 1793943942488-0  coder        note  "healthz done: GET /healthz returns 200 ok, test added"  → master pending
 ```

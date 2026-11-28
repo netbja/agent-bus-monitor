@@ -313,7 +313,7 @@ var commands = []cli.Command{
 	{
 		Name: "request", Text: true, Usage: []string{
 			"request [--json]",
-			"request send <task> <target> [--ref <id>] [--ttl <dur>] <body...>",
+			"request send <task> <target> (--ref <id> | --plan <task> | --own <reason>) [--ttl <dur>] <body...>",
 			"request accept <task> [--branch <b>] | request branch <task> <b> | request block <task> <reason...>",
 			"request review <task> [--branch <b>] [--commit <sha>] [--more] [<note...>]",
 			"request done <task> [--commit <sha>] [--branch <b>] <reply...>",
@@ -326,6 +326,8 @@ var commands = []cli.Command{
 		Flags: []cli.Flag{
 			fJSON, fRef,
 			{Long: "ttl", Short: 't', Arg: "<dur>", Help: "deadline for the first acceptance"},
+			{Long: "plan", Arg: "<task>", Help: "send: the request is that task of the loaded plan (one of --ref, --plan, --own)"},
+			{Long: "own", Arg: "<reason>", Help: "send: the request is your own initiative, its reason shown on the board as own: <reason>"},
 			{Long: "commit", Short: 'c', Arg: "<sha>", Help: "done: the delivered commit (missions); review: the head in review, else the branch's tip"},
 			{Long: "branch", Short: 'b', Arg: "<b>", Help: "done: the delivered branch; review: the branch in review (its merge closes the request); accept: the branch you work on (one owner per branch among open requests)"},
 			{Long: "more", Help: "review: a step that is not the last: listed open until it merges; its merge sends the request back to accepted"},

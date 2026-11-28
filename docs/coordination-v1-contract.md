@@ -76,7 +76,8 @@ Package API: `Request(ctx, task, from, target, ref, body, ttl) (string,error)`,
 `AcceptRequest(ctx, task, agent) error`, `BlockRequest(ctx, task, agent, reason)
 error`, `CompleteRequest(ctx, task, agent, body) (string,error)`;
 `Board(ctx)` supplies the optional request data. CLI: `request send <task>
-<target> [--ref T] [--ttl 5m] <body>`, `request accept <task>`, `request block
+<target> (--ref <id> | --plan <task> | --own <reason>) [--ttl 5m] <body>`
+(`RequestFrom`, status-summary §4.3), `request accept <task>`, `request block
 <task> <reason>`, `request done <task> <reply>`, `request [--json]`.
 `board --json` also exposes all fields. Self identity is AGENT_BUS_AGENT.
 

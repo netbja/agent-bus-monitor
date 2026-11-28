@@ -199,3 +199,40 @@ func TestRecentThreadsDropsThreadsOlderThanTheHorizon(t *testing.T) {
 		t.Fatalf("recent = %+v, input %+v", got, in)
 	}
 }
+
+// status-summary §4.3: a request its sender sent on its own initiative says
+// so, with its reason; one from an entry or the plan does not.
+func TestRequestBlockOwn(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	e := bus.BoardEntry{Owner: "coder", State: "requested", Updated: now.Unix(),
+		Request: &bus.RequestInfo{ID: "1-0", From: "master", Target: "coder", Provenance: "own", Reason: "flaky test"}}
+	if got := linesText(requestBlock(boardRequests(map[string]bus.BoardEntry{"t": e})[0], now)); !strings.Contains(got, "own: flaky test") {
+		t.Fatalf("own:\n%s", got)
+	}
+	e.Request.Provenance, e.Request.Reason = "ref:1-0", "stale" // a reason is shown only for own
+	if got := linesText(requestBlock(boardRequests(map[string]bus.BoardEntry{"t": e})[0], now)); strings.Contains(got, "own:") {
+		t.Fatalf("ref shown as own:\n%s", got)
+	}
+}
+
+// The Requests list row carries own: <reason> in its note.
+func TestRequestRowOwn(t *testing.T) {
+	pinLocal(t)
+	now := shellNow
+	own := inHandReq("fix-flake", "coder", 10*time.Minute)
+	own.Own = "flaky test"
+	plain := inHandReq("parser", "docs", 5*time.Minute) // another target: its own row
+	found, others := false, 0
+	for _, it := range requestRows(requestGroups(reqInput{now: now, self: "charlie", reqs: []request{own, plain}}), reqOpen{}, now, 140) {
+		text := it.Line.text()
+		if strings.Contains(text, "fix-flake") && strings.Contains(text, "own: flaky test") {
+			found = true
+		}
+		if strings.Contains(text, "parser") && strings.Contains(text, "own:") {
+			others++
+		}
+	}
+	if !found || others != 0 {
+		t.Fatalf("found=%v others=%d", found, others)
+	}
+}

@@ -107,7 +107,11 @@ func TestRequestCLI(t *testing.T) {
 	ctx := context.Background()
 	defer r.Del(ctx, bus.BoardKey(b.Project()))
 	var out bytes.Buffer
-	if err := runRequest(ctx, b, "sender", []string{"send", "task", "dev", "--ref", "thread", "--ttl", "1m", "do\nthis"}, &out); err != nil {
+	thread, err := b.TypedCmd(ctx, "charlie", "sender", "please do this") // the directive it comes from
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runRequest(ctx, b, "sender", []string{"send", "task", "dev", "--ref", thread, "--ttl", "1m", "do\nthis"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if out.Len() == 0 {
@@ -126,7 +130,7 @@ func TestRequestCLI(t *testing.T) {
 	if err := runRequest(ctx, b, "sender", []string{"--json"}, &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, field := range []string{`"accepted_at":`, `"response_id":`, `"responded_at":`, `"state":"done"`, `"thread":"thread"`} {
+	for _, field := range []string{`"accepted_at":`, `"response_id":`, `"responded_at":`, `"state":"done"`, `"thread":"` + thread + `"`, `"provenance":"ref:` + thread + `"`} {
 		if !strings.Contains(out.String(), field) {
 			t.Fatalf("missing %s: %s", field, out.String())
 		}
@@ -290,7 +294,7 @@ func TestRequestDoneFlags(t *testing.T) {
 func TestRequestDoneRecordsCommit(t *testing.T) {
 	b := dialDispatchMain(t)
 	ctx := context.Background()
-	if err := runRequest(ctx, b, "conductor", []string{"send", "chg-t1-1", "kimi", "go"}, io.Discard); err != nil {
+	if err := runRequest(ctx, b, "conductor", []string{"send", "chg-t1-1", "kimi", "--own", "test", "go"}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if err := runRequest(ctx, b, "kimi", []string{"accept", "chg-t1-1"}, io.Discard); err != nil {

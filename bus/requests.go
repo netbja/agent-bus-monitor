@@ -37,6 +37,11 @@ type RequestInfo struct {
 	// accept --branch or by request branch (code-intel §7): one owner per
 	// branch among open requests. Review's Branch is untouched.
 	WorkBranch string `json:"work_branch,omitempty"`
+	// Provenance is where the request comes from (status-summary §4.3):
+	// ref:<id>, plan:<task> or own, with Reason for own; "" for a request
+	// the system sent (a retro) or one older than the rule.
+	Provenance string `json:"provenance,omitempty"`
+	Reason     string `json:"reason,omitempty"`
 	// ReviewBase is the base tip request review read (board-drift §3.2): a
 	// head already in it is never judged merged. Absent: not judged.
 	ReviewBase string `json:"review_base,omitempty"`
@@ -119,6 +124,12 @@ func (e retroExists) Error() string { return "a retro exists: " + e.name + " for
 // board holds a retro of that task already (open ones only with openOnly):
 // the check and the write are one, so concurrent sends make one retro.
 func (b *Bus) requestBy(ctx context.Context, task, from, target, ref, body string, ttl time.Duration, person bool, retroOf string, openOnly bool) (string, error) {
+	return b.requestProv(ctx, task, from, target, ref, body, ttl, person, retroOf, openOnly, "", "")
+}
+
+// requestProv is requestBy recording the request's provenance and reason
+// (RequestFrom), "" none.
+func (b *Bus) requestProv(ctx context.Context, task, from, target, ref, body string, ttl time.Duration, person bool, retroOf string, openOnly bool, prov, reason string) (string, error) {
 	if !ValidName(task) || !ValidName(from) || !ValidName(target) {
 		return "", fmt.Errorf("invalid task, sender or target")
 	}
@@ -145,7 +156,7 @@ func (b *Bus) requestBy(ctx context.Context, task, from, target, ref, body strin
 		return "", err
 	}
 	id, err := publishRequest.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd"), SwapKey(b.project, target)},
-		task, from, target, ref, body, ttl.Milliseconds(), streamMaxLen, prio, by, retroOf, openOnly).Text()
+		task, from, target, ref, body, ttl.Milliseconds(), streamMaxLen, prio, by, retroOf, openOnly, prov, reason).Text()
 	if err != nil && strings.Contains(err.Error(), "RUNDRAINING") {
 		return "", ErrRunDraining
 	}
@@ -228,7 +239,8 @@ func (b *Bus) planPriorityOf(ctx context.Context, task string) (level, by string
 // publishRequest records a request: KEYS board, cmd, the target's swap;
 // ARGV task, from, target, ref, body, ttl ms, maxlen, then the priority and
 // who set it (planPriorityOf, read by the caller), the task a retro is of
-// and whether only an open retro of it refuses this one ('1').
+// and whether only an open retro of it refuses this one ('1'), then its
+// provenance and reason (status-summary §4.3, "" none).
 var publishRequest = redis.NewScript(`
 if redis.call('EXISTS',KEYS[3])==1 then return redis.error_reply('SWAPPING') end
 if ARGV[10]~='' then
@@ -254,6 +266,8 @@ local e={owner=ARGV[3],state='requested',updated=math.floor(now/1000),request={i
 local prio,by=ARGV[8],ARGV[9]
 if prio=='high' or prio=='low' then e.request.priority=prio;e.request.priority_at=now;if by~='' then e.request.priority_by=by end end
 if ARGV[10]~='' then e.request.retro_of=ARGV[10] end
+if ARGV[12]~='' then e.request.provenance=ARGV[12] end
+if ARGV[13]~='' then e.request.reason=ARGV[13] end
 redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(e))
 return id`)
 

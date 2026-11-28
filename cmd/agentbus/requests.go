@@ -3,17 +3,24 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/forge"
+	"github.com/netbja/agent-bus-monitor/history"
 	"io"
 	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
+
+// requestSendUsage is request send's usage: one source, exactly.
+const requestSendUsage = "usage: request send <task> <target> (--ref <id> | --plan <task> | --own \"<reason>\") [--ttl 5m] <body>\n" +
+	"  --ref: the entry it comes from (the person's directive; never a question or a note), --plan: a task of the loaded plan, --own: your own initiative, with its reason"
 
 func runRequest(ctx context.Context, b *bus.Bus, self string, args []string, out io.Writer) error {
 	args, asJSON := extractBool(args, "--json")
@@ -47,6 +54,8 @@ func runRequest(ctx context.Context, b *bus.Bus, self string, args []string, out
 		return requestNext(ctx, b, self, args[1:], asJSON, out)
 	case "send":
 		args, ref := extractFlag(args[1:], "--ref")
+		args, plan := extractFlag(args, "--plan")
+		args, own := extractFlag(args, "--own")
 		args, ttlArg := extractFlag(args, "--ttl")
 		var ttl time.Duration
 		if ttlArg != "" {
@@ -56,13 +65,21 @@ func runRequest(ctx context.Context, b *bus.Bus, self string, args []string, out
 				return err
 			}
 		}
-		if len(args) < 3 {
-			return fmt.Errorf("usage: request send <task> <target> [--ref T] [--ttl 5m] <body>")
+		// status-summary §4.3: every request names its source, exactly one.
+		n := 0
+		for _, v := range []string{ref, plan, own} {
+			if v != "" {
+				n++
+			}
+		}
+		if len(args) < 3 || n != 1 {
+			return fmt.Errorf("%s", requestSendUsage)
 		}
 		// The person (no AGENT_BUS_AGENT, as deliver recognises them) may
 		// send a task while the run drains; an agent may not (run-budget §3).
 		person := requestGetenv("AGENT_BUS_AGENT") == ""
-		id, err := b.RequestBy(ctx, args[0], self, args[1], ref, strings.Join(args[2:], " "), ttl, person)
+		b.SetEntryArchive(requestArchive(b.Project()))
+		id, err := b.RequestFrom(ctx, args[0], self, args[1], strings.Join(args[2:], " "), ttl, person, bus.Provenance{Ref: ref, Plan: plan, Own: own})
 		if err != nil {
 			return err
 		}
@@ -266,4 +283,38 @@ func atLimitLine(ctx context.Context, b *bus.Bus, target string) {
 		line += "; " + strings.Join(others, ", ")
 	}
 	fmt.Fprintln(requestStderr, line)
+}
+
+// requestArchive is request send's archive of cmd entries (a seam for tests).
+var requestArchive = func(project string) bus.EntryArchive {
+	return archivedEntry(project, historyDir(project, os.Getenv))
+}
+
+// archivedEntry reads one cmd entry from the project's history archive (the
+// days around its id's time), for request send's --ref; no archive on this
+// host reads nothing.
+func archivedEntry(project, dir string) bus.EntryArchive {
+	return func(_ context.Context, id string) (bus.Event, bool, error) {
+		if dir == "" {
+			return bus.Event{}, false, nil
+		}
+		ms, err := strconv.ParseInt(strings.SplitN(id, "-", 2)[0], 10, 64)
+		if err != nil {
+			return bus.Event{}, false, nil
+		}
+		at := time.UnixMilli(ms)
+		es, cut, err := history.ReadDays(dir, at.Add(-24*time.Hour), at.Add(24*time.Hour), 256<<20)
+		if err != nil {
+			return bus.Event{}, false, err
+		}
+		for _, e := range es {
+			if e.Stream == "cmd" && e.ID == id {
+				return bus.ParseEntry(project+":cmd", e.ID, e.F), true, nil
+			}
+		}
+		if cut {
+			return bus.Event{}, false, errors.New("the archive is larger than one read: the entry may be missed")
+		}
+		return bus.Event{}, false, nil
+	}
 }
