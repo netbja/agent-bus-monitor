@@ -17,6 +17,9 @@ import (
 type AnswerCmd struct {
 	ID, From, Target, Type, Text string
 	Human, Typed, NoWake         bool
+	// Intent is the entry's (bus.Event.Intent): a note asks for no answer
+	// (status-summary §4.3); a question, or any other intent, does.
+	Intent string
 }
 
 // AnswerAgent is one agent: its state, and whether its terminal is gone.
@@ -42,9 +45,10 @@ type answerHit struct {
 	Age time.Duration
 }
 
-// personDirective: c is a directive the person typed, which wakes.
+// personDirective: c is a directive the person typed, which wakes, and
+// which is no note.
 func personDirective(c AnswerCmd, person string) bool {
-	return c.Type == "directive" && c.Human && c.Typed && !c.NoWake && c.From == person
+	return c.Type == "directive" && c.Human && c.Typed && !c.NoWake && c.Intent != "note" && c.From == person
 }
 
 // unanswered is the answer guard's judgement per agent, those past After.

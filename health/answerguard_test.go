@@ -142,3 +142,19 @@ func TestPersonUnansweredOrdersAgents(t *testing.T) {
 		t.Fatalf("wakes %+v", w)
 	}
 }
+
+// status-summary §4.3: a note asks for no answer, so it is never judged,
+// even one that wakes; a question asks for one, so it is.
+func TestPersonUnansweredIntent(t *testing.T) {
+	now := time.UnixMilli(1_800_000_000_000)
+	note := personSaid(now.Add(-30*time.Minute), "coder", "fyi")
+	note.Intent = "note"
+	if in := answerInput(now, note); EvaluatePersonUnanswered(in).Status != OK || len(PersonUnansweredWakes(in)) != 0 {
+		t.Fatal("a note judged unanswered")
+	}
+	q := personSaid(now.Add(-30*time.Minute), "coder", "done?")
+	q.Intent = "question"
+	if in := answerInput(now, q); EvaluatePersonUnanswered(in).Status != Warn || len(PersonUnansweredWakes(in)) != 1 {
+		t.Fatal("a question not judged")
+	}
+}

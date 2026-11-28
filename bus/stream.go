@@ -302,9 +302,15 @@ type Event struct {
 	// NeedsRead: the sender says the person must act (triage-dedupe §3);
 	// "" for none, and for any other value read.
 	Needs string
-	For   string // notify: field for — ForPerson marks a dispatcher notice meant for the person (additive)
-	Stale bool   // set by drain only: entry older than the horizon
-	AgeS  int64  // set by drain only: entry age in seconds
+	// Intent: field intent on a person's entry (status-summary §4.3):
+	// IntentNote, IntentQuestion, IntentUnknown for any other value
+	// present; "" only when absent. See Actionable.
+	Intent  string
+	Context string // field context, a chip's <kind>:<id> (ValidContext); "" otherwise
+	DraftBy string // field draft_by, the agent that drafted a reply the person sent (a name); "" otherwise
+	For     string // notify: field for — ForPerson marks a dispatcher notice meant for the person (additive)
+	Stale   bool   // set by drain only: entry older than the horizon
+	AgeS    int64  // set by drain only: entry age in seconds
 }
 
 // ParseEntry turns a raw stream entry into an Event. The kind is derived from
@@ -322,6 +328,13 @@ func ParseEntry(streamKey, id string, fields map[string]string) Event {
 	e.For = fields["for"]
 	if n := fields["needs"]; ValidNeeds(n) {
 		e.Needs = n
+	}
+	e.Intent = intentOf(fields)
+	if c := fields["context"]; ValidContext(c) {
+		e.Context = c
+	}
+	if d := fields["draft_by"]; ValidName(d) {
+		e.DraftBy = d
 	}
 	switch kind {
 	case "status":
@@ -1248,7 +1261,7 @@ func (b *Bus) TypedCmd(ctx context.Context, from, target, command string) (strin
 	if !ValidName(from) {
 		return "", fmt.Errorf("invalid sender %q", from)
 	}
-	return b.cmd(ctx, from, target, CmdDirective, "", command, map[string]interface{}{"human": "yes", "typed": "yes"})
+	return b.TypedCmdIntent(ctx, from, target, command, "", "")
 }
 
 // HumanClose answers a cmd thread on a person's behalf to close it: a reply

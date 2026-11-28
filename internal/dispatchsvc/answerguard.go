@@ -39,7 +39,7 @@ func (s *stallReader) personUnanswered(ctx context.Context) (health.Outcome, err
 	}
 	for _, e := range cmds {
 		in.Cmds = append(in.Cmds, health.AnswerCmd{ID: e.ID, From: e.From, Target: e.Target, Type: e.Type, Text: e.Message,
-			Human: e.Human, Typed: e.Typed, NoWake: e.NoWake})
+			Human: e.Human, Typed: e.Typed, NoWake: e.NoWake, Intent: e.Intent})
 	}
 	var live map[string]bool
 	if s.liveTerms != nil {

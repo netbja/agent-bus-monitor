@@ -183,7 +183,16 @@ func historyLine(e history.Entry, loc *time.Location) string {
 	if n := e.F["needs"]; n != "" && bus.ValidNeeds(n) { // triage-dedupe §3: what the person must do
 		kind += " (needs " + n + ")"
 	}
-	return fmt.Sprintf("%s  %s  %s  %s", stamp(history.At(e)), who, kind, strings.Join(strings.Fields(text), " "))
+	ctx := ""
+	if c := e.F["context"]; bus.ValidContext(c) {
+		ctx = c
+	}
+	by := ""
+	if d := e.F["draft_by"]; bus.ValidName(d) {
+		by = d
+	}
+	pre, post := bus.IntentTags(bus.IntentOf(e.F), ctx, by) // status-summary §4.3, as subscribe --brief
+	return fmt.Sprintf("%s  %s  %s  %s", stamp(history.At(e)), who, kind, pre+strings.Join(strings.Fields(text), " ")+post)
 }
 
 func idTime(id string) time.Time {
