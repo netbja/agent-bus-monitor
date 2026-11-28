@@ -146,7 +146,8 @@ func TestBgWarnSetting(t *testing.T) {
 	if d := loadBusmonSettings(func(string) string { return "" }, settingsFlags{}).BgWarn; d != 30*time.Minute {
 		t.Fatalf("default %v", d)
 	}
-	st := &shared{agents: map[string]*agentState{"coder": bgAgent(shellNow)}, bgWarn: 7 * time.Minute}
+	st := newShared("charlie", s) // as main builds it: the wiring
+	st.agents["coder"] = bgAgent(shellNow)
 	if got := takeSnapshot(st, shellNow).agents["coder"].bgWarnAfter; got != 7*time.Minute {
 		t.Fatalf("snapshot bgWarnAfter %v", got)
 	}
