@@ -1,6 +1,8 @@
 package cgroot
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -140,5 +142,24 @@ func TestKillAll(t *testing.T) {
 
 	if m, err := KillAll(t.TempDir()); err == nil || m != KillNone {
 		t.Fatalf("neither file: %s %v", m, err)
+	}
+}
+
+// A nested cgroup that vanishes mid-walk is empty, never a failed wait; the
+// whole cgroup gone is empty too (the follow-up of step 4c).
+func TestWaitAcrossAVanishingCgroup(t *testing.T) {
+	gone := fmt.Errorf("lstat: %w", os.ErrNotExist)
+	if err := walkGone("/cg/a/cmd-1", "/cg/a", gone); err != filepath.SkipDir {
+		t.Fatalf("a nested cgroup gone: %v", err)
+	}
+	if err := walkGone("/cg/a", "/cg/a", gone); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the root gone: %v", err)
+	}
+	other := errors.New("permission denied")
+	if err := walkGone("/cg/a/cmd-1", "/cg/a", other); err != other {
+		t.Fatalf("another error: %v", err)
+	}
+	if err := waitEmpty(filepath.Join(t.TempDir(), "gone")); err != nil {
+		t.Fatalf("waiting on a cgroup already gone: %v", err)
 	}
 }

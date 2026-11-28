@@ -22,6 +22,7 @@ func TestHolderHelperProcess(t *testing.T) {
 		t.Skip("helper process")
 	}
 	newHolderScopes = func(string, func(string) string) (*holder.Scopes, string) { return nil, "a test" }
+	newHolderCgroups = func(func(string) string) (*holder.Cgroups, string) { return nil, "a test" }
 	if rec := os.Getenv("AGENTBUS_HOLDER_HELPER_SCOPES"); rec != "" { // a fake scope launch, recording its unit
 		newHolderScopes = func(string, func(string) string) (*holder.Scopes, string) {
 			return &holder.Scopes{
