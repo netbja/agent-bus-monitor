@@ -153,6 +153,9 @@ const (
 	ActMemoryEdit     // Memory (F7) or a topic's page: e, the topic file in $EDITOR, checked on save
 	ActMemoryForget   // a topic's page (F7, enter): x, forget the selected observation, after y
 	ActPlanDraft      // the Plan tab: D, the active plan or the draft over it (onboarding §12.2)
+	ActLinkNext       // a page with ids: tab, the next link (status-summary §5.2); enter opens it
+	ActLinkPrev       // a page with ids: shift-tab, the link before
+	ActSources        // a report's page: s, unfold or fold its sources line (status-summary §5.3)
 )
 
 // binding is one row of a mode's key table. The same rows drive the handler
@@ -420,6 +423,9 @@ var (
 		{Keys: "x", Hint: "forget", Help: "a topic's page (F7, enter): forget the selected observation, after y (git history keeps it until agentbus mem person purge)", Act: ActMemoryForget, OnPage: true, match: runeIs('x')},
 		{Keys: "s", Hint: "state", Help: "Ideas (F6) or an idea's page: the state picker under the idea (" + GlyphArrowL + GlyphArrowR + " choose, enter sets it as you, esc cancels)", Act: ActIdeaState, OnPage: true, match: runeIs('s')},
 		{Keys: "tab", Hint: "filter", Help: "Ideas (F6): show one state, then the next, then all", Act: ActIdeaFilter, OnPage: true, match: keyIs(keyTab)},
+		{Keys: "tab", Hint: "link", Help: "a page whose text names ids (a report, a message, an agent's last report): choose the next link, a PR (#841), a board task, a question or an entry (shift-tab the one before); enter or a click opens its page", Act: ActLinkNext, OnPage: true, match: keyIs(keyTab)},
+		{Keys: "shift-tab", Help: "a page whose text names ids: the link before (tab the next)", Act: ActLinkPrev, OnPage: true, match: keyIs(keyBacktab)},
+		{Keys: "s", Hint: "sources", Help: "a report's page: unfold or fold its sources line (" + sourcesMark + "N sources), one source a line, its ids links", Act: ActSources, OnPage: true, match: runeIs('s')},
 		{Keys: "r", Hint: "replay", Help: "About (A): play the packet's run again", Act: ActReplay, OnPage: true, match: runeIs('r')},
 		{Keys: "1-3", Hint: "context", Help: "an item's page (For you): open its n-th Context line, a message attached to it, in full (a click too; on a question's page, where the digits choose an option, a click)", Act: ActContext, OnPage: true, match: runeIs('1', '2', '3')},
 		{Keys: "d", Hint: "done", Help: "the plan (p): show or fold the done tasks", Act: ActShowDone, OnPage: true, match: runeIs('d')},

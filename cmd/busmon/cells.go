@@ -22,6 +22,8 @@ type Seg struct {
 	Soft    bool  // a Pill only with true colour (its Fade then shows); otherwise plain bold text (an unfocused kanban heading)
 	QR      bool  // a QR code's cells: black on white whatever the theme (notify-guided-setup §5.3)
 	Ink     Color // a ramp's colour for this run (tui-rendering §2), over its role's; never without colour
+
+	Link string // the page this run opens: "pr:<n>", "task:<name>", "id:<stream id>" (status-summary §5.2); "" none
 }
 
 type Line []Seg

@@ -69,6 +69,9 @@ type page struct {
 	mem    *memoryView  // ovMemory, ovMemoryTopic: the store as read when the page opened
 	mitems []memoryItem // ovMemory: its selectable rows
 	ctx    []ctxRef     // an item's page: its Context lines, opened by 1-3 or a click (triage-dedupe §5)
+	links  []pageLink   // the body's ids as links, as built (status-summary §5.2)
+	link   int          // the link tab chose, 1-based; 0 none (Enter then opens no link)
+	unfold bool         // ovMessage: the report's sources line unfolded (s, status-summary §5.3)
 	titems []triageRow  // ovTriageSummary: its rows (sel: the selected one)
 	oitems []memoryItem // ovMemoryTopic: its observations, selectable for x
 	forget string       // ovMemoryTopic: the observation x asks about, until y or another key
@@ -471,7 +474,7 @@ func (m *Model) buildPage() bool {
 	switch p.kind {
 	case ovMessage:
 		p.title = detailTitle(p.ev)
-		p.body = withLead(p.lead, detailText(p.ev, p.at, now, p.thread))
+		p.body = withLead(p.lead, detailTextOf(p.ev, p.at, now, p.thread, boardTask(s.board), p.unfold))
 		p.plain, p.threadPlain = detailPlain(p.ev), threadPlain(p.ev, p.thread)
 	case ovAgent:
 		a := s.agents[p.key]
@@ -699,6 +702,11 @@ func (m *Model) buildPage() bool {
 			p.body = append(p.body, lines...)
 		}
 	}
+	p.links = pageLinks(p.body) // the ids as links (status-summary §5.2); tab chooses one
+	if p.link > len(p.links) {
+		p.link = 0
+	}
+	p.body = markLink(p.body, p.links, p.link)
 	p.built, p.dirty = stamp, false
 	m.clampPage(p)
 	return true
@@ -1093,8 +1101,19 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 			}
 		}
 		return nil
+	case ActLinkNext, ActLinkPrev:
+		m.linkStep(p, act == ActLinkNext)
+		return nil
+	case ActSources:
+		if p.kind == ovMessage {
+			p.unfold, p.dirty = !p.unfold, true
+			m.refresh()
+		}
+		return nil
 	case ActAsk:
 		switch {
+		case k.Code == keyEnter && p.link > 0 && p.link <= len(p.links): // the link tab chose (status-summary §5.2)
+			return m.openLink(p.links[p.link-1].ref)
 		case p.kind == ovPlan && k.Code == keyEnter:
 			return m.openPlanItem(p)
 		case p.kind == ovPlanTask && k.Code == keyEnter: // the plan task's own action (busmon-plan-start-ux)
@@ -1294,6 +1313,11 @@ func (m *Model) readerClick(x, y int) tea.Cmd {
 	line := p.top + y - (r.Y + 1)
 	if y <= r.Y || y >= r.Y+1+m.pageRows(p) || x <= r.X || x >= r.X+r.W-1 || line >= len(p.body) { // the plan's detail rows are no body line
 		return nil
+	}
+	for _, l := range p.links { // a link opens its page (status-summary §5.2)
+		if col := x - (r.X + 2); l.line == line && col >= l.x && col < l.x+l.w {
+			return m.openLink(l.ref)
+		}
 	}
 	for _, c := range p.ctx { // a Context line opens in full (triage-dedupe §5)
 		if c.line == line {
@@ -1552,6 +1576,10 @@ func (m Model) pageOffers(act Action) bool {
 		return p.kind == ovHistory || p.kind == ovServiceLog || p.kind == ovAudit && p.audit != nil && p.audit.loaded
 	case ActContext:
 		return len(p.ctx) > 0
+	case ActLinkNext, ActLinkPrev:
+		return len(p.links) > 0
+	case ActSources:
+		return p.kind == ovMessage && hasSources(messageBody(p.ev))
 	case ActReplay:
 		return p.kind == ovAbout
 	case ActShowDone:

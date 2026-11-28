@@ -188,6 +188,14 @@ func detailThread(e bus.Event, th threadState) Line {
 // for a cmd — the thread transcript. Everything it claims is read from the
 // entry; nothing is inferred from silence.
 func detailText(e bus.Event, at, now time.Time, th threadState) []Line {
+	return detailTextOf(e, at, now, th, nil, false)
+}
+
+// detailTextOf is detailText with the body's ids as links, a name a link
+// when isTask says it is a board task, and the sources line folded or open
+// (status-summary §5.2, §5.3). The technical block below links nothing: the
+// entry's own id is no page to open.
+func detailTextOf(e bus.Event, at, now time.Time, th threadState, isTask func(string) bool, sourcesOpen bool) []Line {
 	var b body
 	var rows fields // the technical block, after the body
 	row := rows.add
@@ -201,7 +209,11 @@ func detailText(e bus.Event, at, now time.Time, th threadState) []Line {
 	b.text(Preview(who)).text("  ").
 		seg(RoleMuted, at.Format("2006-01-02 15:04:05")+" ("+humanAge(now.Sub(at))+" ago)").text("\n\n")
 	if text := messageBody(e); text != "" {
-		b.join(renderMarkdown(text, mdWidth))
+		text, src := splitSources(text)
+		b.join(linkLines(renderMarkdown(text, mdWidth), isTask))
+		if src != nil {
+			b.text("\n").join(sourcesLines(src, sourcesOpen, isTask))
+		}
 	} else {
 		b.seg(RoleMuted, "(no text)")
 	}
