@@ -131,7 +131,7 @@ func (p *painter) style(c cellStyle) lipgloss.Style {
 func (p *painter) paint(l Line) string {
 	var sb strings.Builder
 	for _, s := range l {
-		sb.WriteString(p.style(cellStyle{Role: s.Role, Bold: s.Bold, Reverse: s.Reverse, Fade: s.Fade, Pill: s.Pill, Off: s.Off, Track: s.Track, Lift: s.Lift, QR: s.QR, Soft: s.Soft, Ink: s.Ink}).Render(s.Text))
+		sb.WriteString(p.style(cellStyle{Role: s.Role, Bold: s.Bold, Italic: s.Italic, Reverse: s.Reverse, Fade: s.Fade, Pill: s.Pill, Off: s.Off, Track: s.Track, Lift: s.Lift, QR: s.QR, Soft: s.Soft, Ink: s.Ink}).Render(s.Text))
 	}
 	return sb.String()
 }
@@ -157,6 +157,9 @@ func lipFrom(ts Style) lipgloss.Style {
 	}
 	if attr&attrReverse != 0 {
 		s = s.Reverse(true)
+	}
+	if attr&attrItalic != 0 {
+		s = s.Italic(true)
 	}
 	return s
 }

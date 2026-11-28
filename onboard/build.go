@@ -19,6 +19,9 @@ type Build struct {
 	Version string // "v0", "v0.1", …
 	Goal    string
 	DoD     []DoDItem
+	// Sections are every heading's text, trimmed (busmon's summary: Out of
+	// scope, How to run).
+	Sections map[string]string
 }
 
 // DoDItem is one item of the definition of done, with its check (§5.4).
@@ -76,7 +79,11 @@ func ParseBuild(data []byte) (Build, error) {
 	if next < len(Headings) {
 		return Build{}, fmt.Errorf("BUILD.md: no heading %q", "## "+Headings[next])
 	}
-	b.Goal = strings.TrimSpace(strings.Join(sections["Goal"], "\n"))
+	b.Sections = make(map[string]string, len(sections))
+	for h, ls := range sections {
+		b.Sections[h] = strings.TrimSpace(strings.Join(ls, "\n"))
+	}
+	b.Goal = b.Sections["Goal"]
 	if b.Goal == "" {
 		return Build{}, errors.New("BUILD.md: the goal is empty")
 	}

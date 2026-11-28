@@ -36,6 +36,8 @@ func (m *Model) planPriorityTarget() (task, level, why string, ok bool) {
 		task = p.items[p.sel].task
 	case p != nil && p.kind == ovPlanTask:
 		task = p.key
+	case p == nil && m.ui.focus == PanelPlan && !m.snap.planState.loaded && m.snap.planState.draft.has:
+		return "", "", proposedWhy, true // nothing is written for a draft (onboarding §12.1)
 	case p == nil && m.ui.focus == PanelPlan:
 		t, isTask := strings.CutPrefix(m.lists.plan.Selected(), planTabTask)
 		if !isTask {

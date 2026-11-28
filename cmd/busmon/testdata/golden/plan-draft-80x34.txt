@@ -1,0 +1,24 @@
+╭─  1 Activity   2 Board   3 Work   4 Plan    DRAFT v0 ────── awaits your yes ─╮
+│                                                                              │
+│▶ DRAFT · inactive · awaiting typed=yes   ♙ ask 1795901234567-0   enter answe…│
+│                                                                              │
+│Notes API          0/2                                                        │
+│  ◇ api-schema    Schema and mig…  coder  go test ./store/...                 │
+│  ◇ api-auth      Login and sess…  coder  scripts/check.sh auth               │
+│Your steps         0/2                                                        │
+│  ◇ host-account  Create the hos…  ♙ you                                      │
+│  ◇ demo          Try the app on…  ♙ you                                      │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│ ──────────────────────────────────────────────────────────────────────────── │
+│ question  Adopt plan v0 (docs/plans/v0.json, 4 tasks) as the active plan? i… │
+│ BUILD.md  Goal: A private notes app for one person, reachable from a phone.… │
+╰─ ↑↓ select  enter task  ·  proposed tasks cannot be prioritised or marked … ─╯

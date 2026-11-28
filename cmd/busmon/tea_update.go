@@ -181,6 +181,10 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 			m.ui.boardDone = !m.ui.boardDone
 			m.refresh()
 		case PanelPlan:
+			if !m.snap.planState.loaded && m.snap.planState.draft.has { // a draft: nothing done (onboarding §12.1)
+				m.ui.flash, m.ui.flashErr = proposedWhy, true
+				break
+			}
 			m.ui.planDone = !m.ui.planDone
 			m.refresh()
 		default:

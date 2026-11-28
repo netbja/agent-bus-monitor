@@ -319,6 +319,9 @@ func (t *Theme) termStyle(c cellStyle) Style {
 	if c.Bold {
 		style = style.Bold(true)
 	}
+	if c.Italic {
+		style = style.Italic(true)
+	}
 	if c.Reverse {
 		style = style.Reverse(true)
 	}

@@ -30,6 +30,10 @@ func planTabWidths(lower int, tier Tier) (list int, detail bool) {
 func (m *Model) fillPlanTab(lower int) {
 	s, l := &m.snap, &m.lists.plan
 	title := Line{{Text: "Plan", Role: RoleText}}
+	if !s.planState.loaded && s.planState.draft.has { // the draft alone (onboarding §12.1)
+		m.fillPlanDraft(lower)
+		return
+	}
 	if !s.planState.loaded {
 		l.SetItems([]ListItem{{Line: Line{{Text: "no plan loaded (master: agentbus plan load <path>@<commit>)", Role: RoleMuted}}}})
 		l.SetFrame(m.lowerTitle(PanelPlan, title), nil)
@@ -78,6 +82,13 @@ func (m *Model) fillPlanTab(lower int) {
 // with a fold or no task selected, the rule and the keys alone; nil at the
 // narrow tier. View reads it, so it follows the selection between two fills.
 func (m *Model) planTabDetail(width int) []Line {
+	if _, wide := planTabWidths(width, m.layout.Tier); wide && !m.snap.planState.loaded && m.snap.planState.draft.has {
+		task, isTask := strings.CutPrefix(m.lists.plan.Selected(), planTabTask)
+		if !isTask {
+			task = "" // the banner: its question
+		}
+		return draftStrip(m.snap.planState.draft, task, width)
+	}
 	if _, wide := planTabWidths(width, m.layout.Tier); !wide || !m.snap.planState.loaded {
 		return nil
 	}
@@ -95,6 +106,9 @@ func (m *Model) planTabDetail(width int) []Line {
 func (m *Model) openPlanRow(key string) tea.Cmd {
 	if task, ok := strings.CutPrefix(key, planTabTask); ok {
 		return m.push(page{kind: ovPlanTask, key: task})
+	}
+	if key == planTabDraftAsk { // the draft's banner: its ask (onboarding §12.1)
+		return m.pushAsk(m.snap.planState.draft.rec.Ask)
 	}
 	switch strings.TrimPrefix(key, planTabFold) {
 	case "later":

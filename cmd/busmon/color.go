@@ -67,6 +67,7 @@ type attrMask uint8
 const (
 	attrBold attrMask = 1 << iota
 	attrReverse
+	attrItalic
 )
 
 // Style is a cell's colours and attributes, a value: each setter returns a
@@ -83,6 +84,7 @@ func (s Style) Foreground(c Color) Style { s.fg = c; return s }
 func (s Style) Background(c Color) Style { s.bg = c; return s }
 func (s Style) Bold(on bool) Style       { return s.set(attrBold, on) }
 func (s Style) Reverse(on bool) Style    { return s.set(attrReverse, on) }
+func (s Style) Italic(on bool) Style     { return s.set(attrItalic, on) }
 
 func (s Style) set(a attrMask, on bool) Style {
 	if on {
