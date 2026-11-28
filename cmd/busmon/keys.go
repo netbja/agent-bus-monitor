@@ -424,7 +424,7 @@ var (
 		{Keys: "s", Hint: "state", Help: "Ideas (F6) or an idea's page: the state picker under the idea (" + GlyphArrowL + GlyphArrowR + " choose, enter sets it as you, esc cancels)", Act: ActIdeaState, OnPage: true, match: runeIs('s')},
 		{Keys: "tab", Hint: "filter", Help: "Ideas (F6): show one state, then the next, then all", Act: ActIdeaFilter, OnPage: true, match: keyIs(keyTab)},
 		{Keys: "tab", Hint: "link", Help: "a report's page, or an agent's with its last report: choose the next link, a PR (#841), a board task, a question or an entry (shift-tab the one before); enter or a click opens its page", Act: ActLinkNext, OnPage: true, match: keyIs(keyTab)},
-		{Keys: "shift-tab", Help: "a report's page: the link before (tab the next)", Act: ActLinkPrev, OnPage: true, match: keyIs(keyBacktab)},
+		{Keys: "shift-tab", Help: "a report's page, or an agent's with its last report: the link before (tab the next)", Act: ActLinkPrev, OnPage: true, match: keyIs(keyBacktab)},
 		{Keys: "s", Hint: "sources", Help: "a report's page: unfold or fold its sources line (" + sourcesMark + "N sources), one source a line, its ids links", Act: ActSources, OnPage: true, match: runeIs('s')},
 		{Keys: "r", Hint: "replay", Help: "About (A): play the packet's run again", Act: ActReplay, OnPage: true, match: runeIs('r')},
 		{Keys: "1-3", Hint: "context", Help: "an item's page (For you): open its n-th Context line, a message attached to it, in full (a click too; on a question's page, where the digits choose an option, a click)", Act: ActContext, OnPage: true, match: runeIs('1', '2', '3')},
