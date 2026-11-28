@@ -75,6 +75,9 @@ func set(path, name string, v any, asPerson bool) error {
 	if k.PersonEdit && !asPerson {
 		return personEditRefusal(name)
 	}
+	if s, ok := v.(string); ok && k.canon != nil {
+		v = k.canon(s) // the one form, written as every reader compares it
+	}
 	lit, err := literal(k, v)
 	if err != nil {
 		return err

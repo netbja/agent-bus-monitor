@@ -56,6 +56,9 @@ func TestSettingsAttachPrefixGate(t *testing.T) {
 	if file, e := edit(t, claudeOnly, "ctrl+]"); strings.Contains(file, "prefix") || !strings.Contains(e, "ctrl+] is not verified free for claude (free for it: f12)") {
 		t.Fatalf("an unverified key (Claude Code binds ctrl+]): %q, err %q", file, e)
 	}
+	if file, e := edit(t, claudeOnly, "F12"); !strings.Contains(file, `prefix = "f12"`) || e != "" { // case-insensitive, stored lowercase (settings-key-capture (1))
+		t.Fatalf("F12 on Claude Code: %q, err %q", file, e)
+	}
 	if file, e := edit(t, claudeOnly, "f12"); !strings.Contains(file, `prefix = "f12"`) {
 		t.Fatalf("f12 on Claude Code: %q, err %q", file, e)
 	}
