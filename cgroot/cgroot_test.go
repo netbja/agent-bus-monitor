@@ -1,6 +1,7 @@
 package cgroot
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -170,6 +171,10 @@ func TestChildAndUsage(t *testing.T) {
 	}
 	if _, _, err := r.Child("client", "1G", "", ""); err == nil {
 		t.Error("a child named client")
+	}
+	// An existing child is never taken over, with its counts (foureyes on 4c).
+	if _, _, err := r.Child("cmd-42", "4G", "", ""); !errors.Is(err, os.ErrExist) {
+		t.Errorf("an existing child: %v", err)
 	}
 	cur, max, ooms, err := r.Usage()
 	if err != nil || cur != 1048576 || max != 8589934592 || ooms != 1 {

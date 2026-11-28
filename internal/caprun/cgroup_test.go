@@ -44,7 +44,7 @@ func (f *fakeRoot) Child(name, mem, high, swap string) (int, string, error) {
 	}
 	f.child, f.limit = name, [3]string{mem, high, swap}
 	p := filepath.Join(f.dir, name)
-	if err := os.Mkdir(p, 0o755); err != nil {
+	if err := os.Mkdir(p, 0o755); err != nil { // an existing one refused, as cgroot does
 		return -1, "", err
 	}
 	files := map[string]string{"memory.max": mem, "memory.swap.max": swap, "memory.events": "low 0\noom_kill 0\n", "cgroup.procs": "", "cgroup.events": "populated 0\n"}
@@ -231,5 +231,52 @@ func TestRunSaysACgroupLeft(t *testing.T) {
 	}
 	if code != 1 || !strings.Contains(errw.String(), "agentbus run: the command's cgroup "+cg+" was not emptied") {
 		t.Fatalf("exit %d, stderr %q", code, errw)
+	}
+}
+
+// A nested run (a script under run --cap that runs run --cap itself) stays
+// in the outer command's cgroup with RLIMIT_AS: a sibling cmd-<pid2> would
+// leave the outer's memory.max and its end-of-run kill (foureyes on 4c).
+func TestRunNestedStaysInTheOuterCgroup(t *testing.T) {
+	_, _ = inCgroup(t)
+	for _, leaf := range []string{"cmd-4242", "ci-1"} {
+		root := &fakeRoot{dir: t.TempDir()}
+		d, out, errw := deps(t, strings.Replace(inScope, "/client", "/"+leaf, 1))
+		d.Root = func() cgroot.Root { return root }
+		if code := Run(context.Background(), Limits{Mem: 64 << 20, MemText: "64M"}, []string{"sh", "-c", "ulimit -v"}, d); code != 0 {
+			t.Fatalf("%s: exit %d: %s", leaf, code, errw)
+		}
+		if root.child != "" {
+			t.Errorf("%s: a sibling %s was made", leaf, root.child)
+		}
+		if got := strings.TrimSpace(out.String()); got != strconv.Itoa(64<<10) || errw.Len() != 0 {
+			t.Errorf("%s: ulimit -v = %q (want RLIMIT_AS), stderr %q", leaf, got, errw)
+		}
+	}
+}
+
+// A cmd-<pid> left by an earlier run whose pid was reused is never taken
+// with its counts: an empty one is removed and made afresh; one that cannot
+// be removed is refused, and RLIMIT_AS said.
+func TestRunNeverReusesAStaleCgroup(t *testing.T) {
+	_, _ = inCgroup(t)
+	root := &fakeRoot{dir: t.TempDir()}
+	stale := filepath.Join(root.dir, "cmd-"+strconv.Itoa(os.Getpid()))
+	os.Mkdir(stale, 0o755)
+	d, _, errw := deps(t, inScope)
+	d.Root = func() cgroot.Root { return root }
+	if code := Run(context.Background(), Limits{}, []string{"true"}, d); code != 0 || root.child == "" || errw.Len() != 0 {
+		t.Fatalf("an empty stale cgroup: exit %d, child %q, stderr %q", code, root.child, errw)
+	}
+	root = &fakeRoot{dir: t.TempDir()}
+	stale = filepath.Join(root.dir, "cmd-"+strconv.Itoa(os.Getpid()))
+	os.Mkdir(stale, 0o755)
+	os.WriteFile(filepath.Join(stale, "memory.events"), []byte("oom_kill 3\n"), 0o644)
+	removeDir = os.Remove // rmdir, as on a cgroup holding a process: it fails
+	d, _, errw = deps(t, inScope)
+	d.Root = func() cgroot.Root { return root }
+	if code := Run(context.Background(), Limits{Mem: 1 << 30, MemText: "1G"}, []string{"true"}, d); code != 0 || strings.Contains(errw.String(), "memory cap 1G") ||
+		!strings.Contains(errw.String(), "no cgroup for the command") {
+		t.Fatalf("a stale cgroup kept: exit %d, stderr %q", code, errw)
 	}
 }

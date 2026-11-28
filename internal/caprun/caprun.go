@@ -94,13 +94,17 @@ func Run(ctx context.Context, l Limits, argv []string, d Deps) int {
 	}
 	rlimit := l.Mem
 	cg, cgFD := "", -1 // the command's own cgroup (§6 first row), "" none
-	if d.Root != nil {
+	if d.Root != nil && !nested(d.Cgroup()) {
 		if root := d.Root(); root != nil && root.Delegated() {
 			mem, swap := "", ""
 			if l.Mem > 0 {
 				mem, swap = strconv.FormatInt(l.Mem, 10), "0"
 			}
-			fd, path, err := root.Child("cmd-"+strconv.Itoa(os.Getpid()), mem, "", swap)
+			name := "cmd-" + strconv.Itoa(os.Getpid())
+			fd, path, err := root.Child(name, mem, "", swap)
+			if errors.Is(err, os.ErrExist) && removeDir(filepath.Join(root.Path(), name)) == nil {
+				fd, path, err = root.Child(name, mem, "", swap) // an empty one left by a reused pid, removed
+			}
 			if err != nil {
 				fmt.Fprintf(d.Stderr, "agentbus run: no cgroup for the command (%v): its memory cap is RLIMIT_AS\n", err)
 			} else {

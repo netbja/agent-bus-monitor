@@ -14,6 +14,21 @@ import (
 // The command's own cgroup (agent-resource-limits §6 first row, §12.7, step
 // 4c): cmd-<pid> beside the agent's client leaf, made by cgroot's Child.
 
+// nested: this process already runs in a command's own cgroup (cmd-<pid>,
+// or a code-intel backend's ci-<n>). A run there makes no sibling, which
+// would leave the outer command's memory.max and its end-of-run kill: it
+// stays in it, under RLIMIT_AS (no-internal-processes forbids a child
+// with memory on a cgroup that holds processes) (foureyes on 4c).
+func nested(cgroup string) bool {
+	for line := range strings.SplitSeq(cgroup, "\n") {
+		if path, ok := strings.CutPrefix(line, "0::"); ok {
+			leaf := filepath.Base(strings.TrimSpace(path))
+			return strings.HasPrefix(leaf, "cmd-") || strings.HasPrefix(leaf, "ci-")
+		}
+	}
+	return false
+}
+
 // cpuMax is cpu.max for a percentage of one CPU.
 func cpuMax(pct int) string { return strconv.Itoa(pct*1000) + " 100000" }
 
