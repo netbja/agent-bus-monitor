@@ -130,15 +130,15 @@ func TestEvaluateHolderRestarted(t *testing.T) {
 	old := HolderBuild{Key: "k0", Raw: "v0", Unit: true, Answers: true, Terms: 1, Since: time.Hour}
 	gone := HolderBuild{Key: "k7", Raw: "v7", Unit: true} // installed, does not answer
 	e := HolderEvidence{Known: true, Builds: []HolderBuild{cur, old, gone}, AgentsKnown: true, Agents: []HolderAgent{
-		{Name: "coder", Key: "k1", Term: "t3", ProvedAgo: 10 * time.Minute},     // proved before the restart: lost
-		{Name: "foureyes", Key: "k1", Term: "t4", ProvedAgo: 20 * time.Minute},  // lost too
-		{Name: "sentinel", Key: "k1", Term: "t5", ProvedAgo: time.Minute},       // proved after the start: not this restart
-		{Name: "architect", Key: "k0", Term: "t1", ProvedAgo: 30 * time.Minute}, // its build has run for an hour
-		{Name: "docs", Key: "k7", Term: "t1", ProvedAgo: 2 * time.Hour},         // a build that does not answer: the fail's business
+		{Name: "coder", Key: "k1", Term: "t3", ProvedAgo: 10 * time.Minute},                  // proved before the restart: lost
+		{Name: "foureyes", Key: "k1", Term: "t4", ProvedAgo: 20 * time.Minute},               // lost too
+		{Name: "sentinel", Key: "k1", Term: "t5", ProvedAgo: time.Minute},                    // proved after the start: not this restart
+		{Name: "architect", Key: "k0", Term: "t1", ProvedAgo: 30 * time.Minute},              // its build has run for an hour
+		{Name: "docs", Key: "k7", Term: "t1", ProvedAgo: 2 * time.Hour, Presence: "stopped"}, // a build that does not answer: gone (step 3)
 	}}
 	got := EvaluateHolder(e)
 	if got.Status != Warn || !strings.Contains(got.Detail, "restarted") || !strings.Contains(got.Detail, "2 agent(s) lost: coder, foureyes") || !strings.Contains(got.Detail, "v1") ||
-		strings.Contains(got.Detail, "docs") || strings.Contains(got.Detail, "architect") || strings.Contains(got.Detail, "sentinel") {
+		!strings.Contains(got.Detail, "holder build v7 gone: 1 agent(s): docs stopped") || strings.Contains(got.Detail, "architect") || strings.Contains(got.Detail, "sentinel") {
 		t.Fatalf("%+v", got)
 	}
 	// The agents unread: the base judgement alone.
@@ -146,9 +146,9 @@ func TestEvaluateHolderRestarted(t *testing.T) {
 	if got := EvaluateHolder(e); got.Status != OK {
 		t.Fatalf("agents unread: %+v", got)
 	}
-	// No lost agent: OK.
+	// No lost agent: OK, the gone build's stopped agent still named.
 	e.AgentsKnown, e.Agents = true, e.Agents[2:]
-	if got := EvaluateHolder(e); got.Status != OK {
+	if got := EvaluateHolder(e); got.Status != OK || !strings.Contains(got.Detail, "docs stopped") {
 		t.Fatalf("nothing lost: %+v", got)
 	}
 	// A holder that does not answer stays a fail.
@@ -174,14 +174,14 @@ func TestWithHolderAgents(t *testing.T) {
 	pane := "v0.29.0.0123456789/t1"
 	at := now.Add(-5 * time.Minute).UnixMilli()
 	e := WithHolderAgents(HolderEvidence{Known: true}, []HolderProof{
-		{Name: "coder", Pane: pane, State: "idle", PID: 7, IdentTS: at},                    // dead: weighed
+		{Name: "coder", Pane: pane, State: "idle", PID: 7, IdentTS: at, Presence: "lost"},  // dead: weighed, its presence kept
 		{Name: "foureyes", Pane: pane, State: "working", PID: 8, IdentTS: at, Alive: true}, // runs (in the reused t1 or elsewhere): not lost
 		{Name: "docs", Pane: pane, State: "done", PID: 9, IdentTS: at},                     // ended by itself
 		{Name: "sentinel", Pane: pane, State: "idle", IdentTS: at},                         // never proved
 		{Name: "master", Pane: "w1:p2", State: "idle", PID: 10, IdentTS: at},               // a herdr pane
 		{Name: "architect", Pane: pane, State: "idle", PID: 11},                            // no proof time
 	}, now)
-	if !e.AgentsKnown || len(e.Agents) != 1 || e.Agents[0] != (HolderAgent{Name: "coder", Key: "v0.29.0.0123456789", Term: "t1", ProvedAgo: 5 * time.Minute}) {
+	if !e.AgentsKnown || len(e.Agents) != 1 || e.Agents[0] != (HolderAgent{Name: "coder", Key: "v0.29.0.0123456789", Term: "t1", ProvedAgo: 5 * time.Minute, Presence: "lost"}) {
 		t.Fatalf("%+v", e)
 	}
 }
@@ -199,5 +199,40 @@ func TestHolderPane(t *testing.T) {
 		if [2]string{key, term} != want || ok != (want[0] != "") {
 			t.Errorf("%q: %q %q %v", pane, key, term, ok)
 		}
+	}
+}
+
+// A build that no longer answers (cleaning-up-agents §6.1, step 3): its
+// agents whose process is gone are named with their presence; Warn when one
+// is lost, OK with the line when all stopped; a parked or running one is
+// not counted; a presence not judged is never "stopped".
+func TestEvaluateHolderGone(t *testing.T) {
+	cur := HolderBuild{Key: "k1", Raw: "v1", Current: true, Unit: true, Answers: true, Terms: 2, Since: time.Hour}
+	agents := []HolderAgent{
+		{Name: "docs", Key: "k0", Term: "t2", ProvedAgo: time.Hour, Presence: "lost"},
+		{Name: "architect", Key: "k0", Term: "t1", ProvedAgo: time.Hour, Presence: "stopped"},
+		{Name: "security", Key: "k0", Term: "t3", ProvedAgo: time.Hour, Presence: "parked"},
+		{Name: "coder", Key: "k0", Term: "t4", ProvedAgo: time.Hour, Presence: "running"}, // relaunched elsewhere
+		{Name: "sentinel", Key: "k9", Term: "t1", ProvedAgo: time.Hour, Presence: "stopped"},
+	}
+	// k0's unit and socket are gone: its key names it.
+	e := HolderEvidence{Known: true, AgentsKnown: true, Builds: []HolderBuild{cur, {Key: "k9", Raw: "v9", Binary: true}}, Agents: agents}
+	got := EvaluateHolder(e)
+	if got.Status != Warn || !strings.Contains(got.Detail, "holder build k0 gone: 2 agent(s): architect stopped, docs lost") ||
+		!strings.Contains(got.Detail, "holder build v9 gone: 1 agent(s): sentinel stopped") || strings.Contains(got.Detail, "security") || strings.Contains(got.Detail, "coder") {
+		t.Fatalf("%+v", got)
+	}
+	e.Agents = agents[1:]
+	if got := EvaluateHolder(e); got.Status != OK || !strings.Contains(got.Detail, "holder build v1 answers") || !strings.Contains(got.Detail, "architect stopped") {
+		t.Fatalf("all stopped: %+v", got)
+	}
+	e.Agents = []HolderAgent{{Name: "docs", Key: "k0", Term: "t2", ProvedAgo: time.Hour}}
+	if got := EvaluateHolder(e); got.Status != Warn || !strings.Contains(got.Detail, "docs presence unknown") {
+		t.Fatalf("presence not judged: %+v", got)
+	}
+	// A build that answers is no gone build, whatever its agents.
+	e = HolderEvidence{Known: true, AgentsKnown: true, Builds: []HolderBuild{cur}, Agents: []HolderAgent{{Name: "docs", Key: "k1", Term: "t2", ProvedAgo: time.Minute, Presence: "lost"}}}
+	if got := EvaluateHolder(e); strings.Contains(got.Detail, "gone") {
+		t.Fatalf("an answering build: %+v", got)
 	}
 }

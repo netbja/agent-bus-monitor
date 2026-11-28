@@ -194,10 +194,11 @@ func holderEvidence(m service.Manager, paths service.Paths, project, currentRaw 
 // withHolderAgents is health.WithHolderAgents of the agents' snapshots;
 // alive says whether a snapshot's proved process may still run here (false:
 // proved gone).
-func withHolderAgents(e health.HolderEvidence, snaps map[string]bus.AgentSnapshot, redisNow time.Time, alive func(bus.AgentSnapshot) bool) health.HolderEvidence {
+// presence is each agent's bus.Presence word (presenceOf), nil: not judged.
+func withHolderAgents(e health.HolderEvidence, snaps map[string]bus.AgentSnapshot, redisNow time.Time, alive func(bus.AgentSnapshot) bool, presence map[string]string) health.HolderEvidence {
 	proofs := make([]health.HolderProof, 0, len(snaps))
 	for n, s := range snaps {
-		proofs = append(proofs, health.HolderProof{Name: n, Pane: s.Pane, State: s.State, PID: s.PID, IdentTS: s.IdentTS, Alive: alive(s)})
+		proofs = append(proofs, health.HolderProof{Name: n, Pane: s.Pane, State: s.State, PID: s.PID, IdentTS: s.IdentTS, Alive: alive(s), Presence: presence[n]})
 	}
 	return health.WithHolderAgents(e, proofs, redisNow)
 }
@@ -238,15 +239,20 @@ func holderRelaunchPace(getenv func(string) string) time.Duration {
 }
 
 // holderCheck is health holder's run: the evidence, the agents proved in a
-// holder terminal for holder_restarted (unread: the base judgement alone),
-// and self-repair's pace for its queue.
-func holderCheck(b *bus.Bus, evidence func() (health.HolderEvidence, error), getenv func(string) string) func(context.Context) (health.Outcome, error) {
+// holder terminal for holder_restarted and a gone build (cleaning-up-agents
+// §6.1), each with its presence as agents-lost judges it (unread: the base
+// judgement alone), and self-repair's pace for its queue.
+func holderCheck(b *bus.Bus, evidence func() (health.HolderEvidence, error), getenv func(string) string, liveTerms func(context.Context) map[string]bool) func(context.Context) (health.Outcome, error) {
 	return func(ctx context.Context) (health.Outcome, error) {
 		e, err := evidence()
 		if err == nil {
 			if snaps, aerr := b.Agents(ctx); aerr == nil {
 				if now, terr := b.ServerTime(ctx); terr == nil {
-					e = withHolderAgents(e, snaps, now, provedAlive(lifecycle.HostBootID(), dispatch.ProcStart))
+					presence := map[string]string{}
+					for _, a := range presenceOf(ctx, b, getenv, liveTerms, snaps) {
+						presence[a.Name] = a.Presence
+					}
+					e = withHolderAgents(e, snaps, now, provedAlive(lifecycle.HostBootID(), dispatch.ProcStart), presence)
 					e.RelaunchPace = holderRelaunchPace(getenv)
 				}
 			}

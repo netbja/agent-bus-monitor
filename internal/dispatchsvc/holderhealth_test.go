@@ -126,13 +126,13 @@ func TestWithHolderAgentsFromSnapshots(t *testing.T) {
 		"pilot":     {Pane: key + "/t10", State: "idle", PID: 8, IdentTS: at, BootID: "b1"},              // no start time recorded: unproved, never lost
 		"architect": {Pane: key + "/t8", State: "done", PID: 6, PIDStart: 60, IdentTS: at, BootID: "b1"}, // gone, but done by itself
 	}
-	e := withHolderAgents(health.HolderEvidence{Known: true}, snaps, now, provedAlive("b1", start))
+	e := withHolderAgents(health.HolderEvidence{Known: true}, snaps, now, provedAlive("b1", start), map[string]string{"coder": "lost", "docs": "stopped"})
 	var names []string
 	for _, a := range e.Agents {
-		names = append(names, a.Name)
+		names = append(names, a.Name+":"+a.Presence)
 	}
-	if got := strings.Join(names, ","); got != "coder,docs,master" {
-		t.Fatalf("weighed %s", got)
+	if got := strings.Join(names, ","); got != "coder:lost,docs:stopped,master:" {
+		t.Fatalf("weighed %s (each with its presence; master's not judged)", got)
 	}
 }
 
