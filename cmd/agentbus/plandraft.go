@@ -363,6 +363,26 @@ func planDraftDrop(ctx context.Context, b *bus.Bus, caller string) (string, erro
 
 // planDraftShow prints the record, without its bytes, and TypedApproval's
 // result.
+// draftApproval is the person's yes that approves d, or why there is none
+// (plan draft show, init status): the question its inputs give, over the
+// active plan as loaded now. An error wrapping bus.ErrApprovalArchive is a
+// failed read, never a "not approved".
+func draftApproval(ctx context.Context, b *bus.Bus, d bus.PlanDraft) (string, error) {
+	f, err := plan.Parse([]byte(d.File))
+	if err != nil {
+		return "", err
+	}
+	a, active, err := plan.Load(ctx, b)
+	if err != nil {
+		return "", err
+	}
+	ov := overOf(a, active, f, d.StopIDs())
+	if ov.replaces() != d.Replaces {
+		return "", fmt.Errorf("the active plan is %q, the draft replaces %q: the architect re-drafts", ov.replaces(), d.Replaces)
+	}
+	return b.PlanDraftApproved(ctx, d, adoptionQuestion(f, d.Path, d.QID, ov))
+}
+
 func planDraftShow(ctx context.Context, b *bus.Bus, asJSON bool, out io.Writer) error {
 	d, ok, err := b.PlanDraft(ctx)
 	if err != nil {
@@ -371,20 +391,7 @@ func planDraftShow(ctx context.Context, b *bus.Bus, asJSON bool, out io.Writer) 
 	if !ok {
 		return bus.ErrNoDraft
 	}
-	var entry string
-	f, aerr := plan.Parse([]byte(d.File))
-	if aerr == nil {
-		var a plan.Active
-		var active bool
-		if a, active, aerr = plan.Load(ctx, b); aerr == nil {
-			ov := overOf(a, active, f, d.StopIDs())
-			if ov.replaces() != d.Replaces {
-				aerr = fmt.Errorf("the active plan is %q, the draft replaces %q: the architect re-drafts", ov.replaces(), d.Replaces)
-			} else {
-				entry, aerr = b.PlanDraftApproved(ctx, d, adoptionQuestion(f, d.Path, d.QID, ov))
-			}
-		}
-	}
+	entry, aerr := draftApproval(ctx, b, d)
 	if aerr != nil && errors.Is(aerr, bus.ErrApprovalArchive) {
 		return aerr // a failed read is an error, never a "not approved"
 	}
