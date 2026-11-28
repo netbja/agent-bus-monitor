@@ -291,3 +291,34 @@ func TestAgentPageReportLinks(t *testing.T) {
 		t.Fatalf("enter on #841 from the agent's page: %+v", top)
 	}
 }
+
+// tab brings the chosen link's line into view, from below and from above.
+func TestLinkStepScrolls(t *testing.T) {
+	m, _ := linkShell(t, 80, 24)
+	m = pressRun(t, m, tea.Key{Code: 's', Text: "s"}) // the sources open: a link on the last line
+	p := m.rd.top()
+	rows := m.pageRows(p)
+	if len(p.body) <= rows {
+		t.Fatalf("the page fits (%d lines, %d rows): no scroll to test", len(p.body), rows)
+	}
+	seen := func(l pageLink) bool { p := m.rd.top(); return l.line >= p.top && l.line < p.top+rows }
+	p.top = len(p.body) // clamped to the last screen
+	m.clampPage(p)
+	if seen(p.links[0]) {
+		t.Fatal("the first link is in view at the end: no scroll to test")
+	}
+	m = pressRun(t, m, kTab)
+	if !seen(m.rd.top().links[0]) {
+		t.Fatalf("tab: the first link's line %d is out of view (top %d)", m.rd.top().links[0].line, m.rd.top().top)
+	}
+	p = m.rd.top()
+	p.top = 0
+	last := p.links[len(p.links)-1]
+	if seen(last) {
+		t.Fatal("the last link is in view at the top: no scroll to test")
+	}
+	m = pressRun(t, m, kBacktab)
+	if !seen(last) {
+		t.Fatalf("shift-tab to the last: line %d out of view (top %d)", last.line, m.rd.top().top)
+	}
+}
