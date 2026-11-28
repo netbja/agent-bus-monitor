@@ -47,6 +47,9 @@ func TestSetupHolder(t *testing.T) {
 	if tr.Self != filepath.Join(unit, "holder", "self") || tr.Agents != filepath.Join(unit, "holder", "agents") {
 		t.Fatalf("tree %+v", tr)
 	}
+	if fi, err := os.Stat(filepath.Join(unit, "holder", "agents", SharedName, "client")); err != nil || !fi.IsDir() || tr.Shared != filepath.Join(tr.Agents, SharedName) {
+		t.Fatalf("no shared uncapped leaf: %v %+v", err, tr)
+	}
 	if got := read(t, filepath.Join(tr.Self, "cgroup.procs")); got != "4242" {
 		t.Fatalf("the holder not moved into holder/self: %q", got)
 	}
@@ -138,26 +141,21 @@ func TestHolderTreeAgent(t *testing.T) {
 	}
 }
 
-// Cap B that cannot be written: the pane still gets its own client leaf,
-// uncapped, and why; never holder/self (§12.6, r4).
+// A cap that cannot be written sets none: both limits back to max, so what
+// Uncapped says is what applies (reviewer-codex on 4d-1); the pane still
+// gets its own client leaf, never holder/self.
 func TestHolderTreeAgentUncappedWhenTheCapFails(t *testing.T) {
 	tr, err := SetupHolder(fakeUnit(t), 4242, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(tr.Agents, "demo.coder.t3")
-	// memory.max made a directory: the write fails as a refused cap would.
-	if err := os.MkdirAll(filepath.Join(dir, "memory.max"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	os.Remove(filepath.Join(dir, "memory.max"))
-	os.Remove(dir)
-	tr.mkdir = func(p string) error {
+	tr.mkdir = func(p string) error { // memory.swap.max made a directory: its write fails as a refused cap would
 		if err := os.Mkdir(p, 0o755); err != nil {
 			return err
 		}
 		if p == dir {
-			return os.Mkdir(filepath.Join(p, "memory.max"), 0o755)
+			return os.Mkdir(filepath.Join(p, "memory.swap.max"), 0o755)
 		}
 		return nil
 	}
@@ -166,11 +164,14 @@ func TestHolderTreeAgentUncappedWhenTheCapFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer syscall.Close(a.FD)
-	if !strings.Contains(a.Uncapped, "memory.max") {
+	if !strings.HasPrefix(a.Uncapped, "memory.swap.max:") {
 		t.Fatalf("uncapped reason %q", a.Uncapped)
 	}
-	if !strings.HasPrefix(a.Dir, tr.Agents+"/") {
-		t.Fatalf("not under holder/agents: %s", a.Dir)
+	if got := read(t, filepath.Join(dir, "memory.max")); got != "max" {
+		t.Fatalf("memory.max left %q after the swap cap failed: half a cap", got)
+	}
+	if !strings.Contains(a.Uncapped, "memory.swap.max could not go back to max") || strings.Contains(a.Uncapped, "memory.max could not") {
+		t.Fatalf("what still applies, said: %q", a.Uncapped)
 	}
 	var st, want syscall.Stat_t
 	if syscall.Fstat(a.FD, &st) != nil || syscall.Stat(filepath.Join(dir, "client"), &want) != nil || st.Ino != want.Ino {
@@ -178,6 +179,104 @@ func TestHolderTreeAgentUncappedWhenTheCapFails(t *testing.T) {
 	}
 	if got := read(t, filepath.Join(tr.Self, "cgroup.procs")); got != "4242" {
 		t.Fatalf("holder/self holds %q: only the holder", got)
+	}
+	// The children's controllers refused: a note, the cap kept.
+	cdir := filepath.Join(tr.Agents, "demo.coder.t4")
+	tr.mkdir = func(p string) error {
+		if err := os.Mkdir(p, 0o755); err != nil {
+			return err
+		}
+		if p == cdir {
+			return os.Mkdir(filepath.Join(p, "cgroup.subtree_control"), 0o755)
+		}
+		return nil
+	}
+	c, err := tr.Agent("demo.coder.t4", "1073741824", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	syscall.Close(c.FD)
+	if c.Uncapped != "" || !strings.Contains(c.Note, "children's controllers") || read(t, filepath.Join(cdir, "memory.max")) != "1073741824" {
+		t.Fatalf("a controllers refusal: %+v", c)
+	}
+}
+
+// A cgroup that cannot be made leaves nothing behind (foureyes on 4d-1), and
+// the shared uncapped leaf takes the pane: inside holder/agents.
+func TestHolderTreeAgentFailsCleanAndTheSharedLeaf(t *testing.T) {
+	tr, err := SetupHolder(fakeUnit(t), 4242, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(tr.Agents, "demo.coder.t5")
+	tr.mkdir = func(p string) error {
+		if strings.HasSuffix(p, "/client") {
+			return syscall.EACCES
+		}
+		return os.Mkdir(p, 0o755)
+	}
+	tr.rmdir = os.RemoveAll
+	if _, err := tr.Agent("demo.coder.t5", "1073741824", "0"); err == nil {
+		t.Fatal("no client leaf, no error")
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("the failed agent's cgroup left behind: %v", err)
+	}
+	sh, err := tr.SharedLeaf()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(sh.FD)
+	var st, want syscall.Stat_t
+	if !sh.Shared || sh.Dir != filepath.Join(tr.Agents, SharedName) || syscall.Fstat(sh.FD, &st) != nil ||
+		syscall.Stat(filepath.Join(tr.Agents, SharedName, "client"), &want) != nil || st.Ino != want.Ino {
+		t.Fatalf("shared leaf %+v", sh)
+	}
+	if _, err := tr.Agent(SharedName, "", ""); err == nil || !strings.Contains(err.Error(), "invalid agent cgroup name") {
+		t.Fatalf("a terminal took the shared leaf's name: %v", err)
+	}
+}
+
+// A setup step that fails after the holder moved is undone in reverse: the
+// controllers off, the holder back in its unit's root, the cgroups made
+// removed (reviewer-codex on 4d-1).
+func TestSetupHolderUndoesAPartialSetup(t *testing.T) {
+	unit := fakeUnit(t)
+	agents := filepath.Join(unit, "holder", "agents")
+	old, oldRm := cgMkdir, cgRmdir
+	t.Cleanup(func() { cgMkdir, cgRmdir = old, oldRm })
+	cgMkdir = func(p string) error {
+		if err := os.Mkdir(p, 0o755); err != nil {
+			return err
+		}
+		if p == agents { // its subtree_control a directory: the last controllers write fails
+			return os.Mkdir(filepath.Join(p, "cgroup.subtree_control"), 0o755)
+		}
+		return nil
+	}
+	cgRmdir = os.RemoveAll
+	os.WriteFile(filepath.Join(unit, "cgroup.procs"), nil, 0o644) // the holder moved away from it
+	_, err := SetupHolder(unit, 4242, "1G")
+	if err == nil || !strings.Contains(err.Error(), "(undone)") {
+		t.Fatalf("a failed step: %v", err)
+	}
+	if got := read(t, filepath.Join(unit, "cgroup.procs")); got != "4242" {
+		t.Fatalf("the holder not moved back to its unit's root: %q", got)
+	}
+	if got := read(t, filepath.Join(unit, "cgroup.subtree_control")); got != "-memory -pids -cpu" {
+		t.Fatalf("the unit's controllers left on: %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(unit, "holder")); !os.IsNotExist(err) {
+		t.Fatalf("the tree left behind: %v", err)
+	}
+	// Each controller is checked before anything moves.
+	np := fakeUnit(t)
+	os.WriteFile(filepath.Join(np, "cgroup.controllers"), []byte("cpu memory\n"), 0o644)
+	if _, err := SetupHolder(np, 4242, ""); err == nil || !strings.Contains(err.Error(), "pids not delegated") {
+		t.Fatalf("no pids: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(np, "holder")); err == nil {
+		t.Fatal("a tree made without pids")
 	}
 }
 
@@ -221,9 +320,15 @@ func TestHolderTreeRemove(t *testing.T) {
 	if err := tr.Remove(b.Dir); err == nil {
 		t.Fatal("a busy cgroup removed silently")
 	}
-	// Outside holder/agents: refused, nothing removed.
+	// Outside holder/agents, or deeper than one agent: refused, nothing removed.
 	if err := tr.Remove(tr.Self); err == nil {
 		t.Fatal("holder/self removed")
+	}
+	if err := tr.Remove(filepath.Join(b.Dir, "client")); err == nil || !strings.Contains(err.Error(), "not an agent's cgroup") {
+		t.Fatalf("a nested path removed: %v", err)
+	}
+	if err := tr.Remove(tr.Agents); err == nil {
+		t.Fatal("holder/agents itself removed")
 	}
 	_ = strconv.Itoa
 }

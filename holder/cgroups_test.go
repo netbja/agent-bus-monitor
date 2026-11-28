@@ -32,8 +32,11 @@ type fakeTree struct {
 	removed   []string
 	killed    []string
 	fail      map[string]bool // name: the cgroup cannot be made
+	noShared  bool            // the shared leaf cannot be opened either
+	slowKill  time.Duration   // each Kill takes this long
 	uncapped  string          // every agent's Uncapped
 	limitsWhy string          // Limits' why
+	note      string          // every agent's Note
 }
 
 func (f *fakeTree) Agent(name, mem, swap string) (cgroot.AgentCgroup, error) {
@@ -51,7 +54,22 @@ func (f *fakeTree) Agent(name, mem, swap string) (cgroot.AgentCgroup, error) {
 	if err != nil {
 		return cgroot.AgentCgroup{FD: -1}, err
 	}
-	return cgroot.AgentCgroup{FD: fd, Dir: dir, Uncapped: f.uncapped}, nil
+	return cgroot.AgentCgroup{FD: fd, Dir: dir, Uncapped: f.uncapped, Note: f.note}, nil
+}
+
+func (f *fakeTree) SharedLeaf() (cgroot.AgentCgroup, error) {
+	if f.noShared {
+		return cgroot.AgentCgroup{FD: -1}, errors.New("open uncapped/client: no such file or directory")
+	}
+	dir := filepath.Join(f.dir, "uncapped")
+	if err := os.MkdirAll(filepath.Join(dir, "client"), 0o755); err != nil {
+		return cgroot.AgentCgroup{FD: -1}, err
+	}
+	fd, err := syscall.Open(filepath.Join(dir, "client"), syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return cgroot.AgentCgroup{FD: -1}, err
+	}
+	return cgroot.AgentCgroup{FD: fd, Dir: dir, Shared: true}, nil
 }
 
 func (f *fakeTree) Remove(dir string) error {
@@ -92,6 +110,7 @@ func withCgroups(t *testing.T, f *fakeTree, log *bytes.Buffer, setupErr error) (
 			},
 			Limits: func() (string, string, string) { return "1073741824", "0", f.limitsWhy },
 			Kill: func(dir string) error {
+				time.Sleep(f.slowKill)
 				f.mu.Lock()
 				defer f.mu.Unlock()
 				f.killed = append(f.killed, dir)
@@ -140,10 +159,37 @@ func TestDelegatedLaunch(t *testing.T) {
 	}
 }
 
-// A cgroup that cannot be made refuses the start: the pane would be born
-// in holder/self otherwise (§12.6, r4). The number is not taken.
-func TestDelegatedLaunchRefusedWithoutACgroup(t *testing.T) {
-	f := &fakeTree{fail: map[string]bool{"demo.echoer.t1": true}}
+// A terminal's own cgroup that cannot be made: the pane starts in the
+// shared uncapped leaf, said (§12.6; reviewer-codex on 4d-1), and its end
+// leaves that leaf alone. Only when that leaf cannot be opened either is the
+// start refused: a pane is never born in holder/self.
+func TestDelegatedLaunchInTheSharedLeaf(t *testing.T) {
+	f := &fakeTree{fail: map[string]bool{"demo.exiter.t1": true}}
+	var log bytes.Buffer
+	set, fds := withCgroups(t, f, &log, nil)
+	s, sock := newTestHolderWith(t, set)
+	cl := dial(t, sock)
+	e := startRole(t, cl, "exiter")
+	if len(*fds) != 1 || (*fds)[0] < 0 {
+		t.Fatalf("clones %v: not into the shared leaf", *fds)
+	}
+	if got := cgroupOf(s, e.ID); got != "" {
+		t.Fatalf("the shared leaf taken as the terminal's own: %q", got)
+	}
+	f.mu.Lock()
+	text := log.String()
+	f.mu.Unlock()
+	if !strings.Contains(text, "terminal "+e.ID+": no cap B: its own cgroup (mkdir: permission denied): in the shared uncapped leaf") {
+		t.Fatalf("log %q", text)
+	}
+	s.Shutdown() // the exiter's end is waited for
+	if _, removed, killed := f.snapshot(); len(removed) != 0 || len(killed) != 0 {
+		t.Fatalf("the shared leaf killed or removed at a terminal's end: %q %q", killed, removed)
+	}
+}
+
+func TestDelegatedLaunchRefusedWithoutAnyLeaf(t *testing.T) {
+	f := &fakeTree{fail: map[string]bool{"demo.echoer.t1": true}, noShared: true}
 	var log bytes.Buffer
 	set, fds := withCgroups(t, f, &log, nil)
 	_, sock := newTestHolderWith(t, set)
@@ -153,7 +199,7 @@ func TestDelegatedLaunchRefusedWithoutACgroup(t *testing.T) {
 	if err != nil {
 		msg = err.Error()
 	}
-	if r.Term != nil || !strings.Contains(msg, "never in holder/self") || !strings.Contains(msg, "permission denied") {
+	if r.Term != nil || !strings.Contains(msg, "never in holder/self") || !strings.Contains(msg, "the shared leaf") {
 		t.Fatalf("reply %+v %v", r, err)
 	}
 	if len(*fds) != 0 {
@@ -161,6 +207,22 @@ func TestDelegatedLaunchRefusedWithoutACgroup(t *testing.T) {
 	}
 	if lr, _ := cl.Call(List{}); len(lr.Terms) != 0 {
 		t.Fatalf("terminals %+v", lr.Terms)
+	}
+}
+
+// Shutdown waits for every cgroup end, with no scopes set (reviewer-codex
+// on 4d-1).
+func TestDelegatedShutdownWaitsForTheEnds(t *testing.T) {
+	f := &fakeTree{slowKill: 300 * time.Millisecond}
+	var log bytes.Buffer
+	set, _ := withCgroups(t, f, &log, nil)
+	s, sock := newTestHolderWith(t, set)
+	cl := dial(t, sock)
+	e := startRole(t, cl, "echoer")
+	waitScreen(t, cl, e.ID, "hello "+e.ID)
+	s.Shutdown()
+	if _, removed, _ := f.snapshot(); !slices.Equal(removed, []string{filepath.Join(f.dir, "demo.echoer."+e.ID)}) {
+		t.Fatalf("Shutdown returned before the end: removed %q", removed)
 	}
 }
 
@@ -180,16 +242,17 @@ func TestDelegatedLaunchUncapped(t *testing.T) {
 	if !strings.Contains(text, "terminal "+e.ID+": no cap B: memory.max: invalid argument") {
 		t.Fatalf("log %q", text)
 	}
-	// A limit that could not be worked out: said too.
+	// A limit that could not be worked out, and a note of the tree: said too.
 	f.mu.Lock()
-	f.uncapped, f.limitsWhy = "", "limits.agent_memory_max 30%: the RAM is unknown"
+	f.uncapped, f.limitsWhy, f.note = "", "limits.agent_memory_max 30%: the RAM is unknown", "its children's controllers: permission denied"
 	f.mu.Unlock()
 	e2 := startRole(t, cl, "echoer")
 	waitScreen(t, cl, e2.ID, "hello "+e2.ID)
 	f.mu.Lock()
 	text = log.String()
 	f.mu.Unlock()
-	if !strings.Contains(text, "terminal "+e2.ID+": no cap B: limits.agent_memory_max 30%: the RAM is unknown") {
+	if !strings.Contains(text, "terminal "+e2.ID+": no cap B: limits.agent_memory_max 30%: the RAM is unknown") ||
+		!strings.Contains(text, "terminal "+e2.ID+": its children's controllers: permission denied") {
 		t.Fatalf("log %q", text)
 	}
 }
