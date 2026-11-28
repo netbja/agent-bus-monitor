@@ -934,6 +934,17 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus agent-enter -- claude --resume <session>"},
 	},
 	{
+		Name: "code-intel", NoProject: true, Internal: true, Text: true, // its words after -- are a backend's argv
+		Usage:    []string{"code-intel watch --parent <pid>:<start> [--cgroup <dir>] -- <backend argv...>"},
+		Brief:    "a code-intel backend's watchdog",
+		Summary:  "what the code-intel relay starts per backend (code-intel §5): runs the backend in its own process group (and its cgroup in a hard mode), and kills it when the relay dies, SIGKILL included, or the backend exits",
+		Flags: []cli.Flag{
+			{Long: "parent", Arg: "<pid>:<start>", Help: "watch: the relay's pid and start time; the backend ends when it dies"},
+			{Long: "cgroup", Arg: "<dir>", Help: "watch: the backend's own cgroup (ci-<n>) in a hard mode, killed whole at the end"},
+		},
+		Examples: []string{"agentbus code-intel watch --parent 4242:987654 -- gopls mcp"},
+	},
+	{
 		Name: "fake-client", NoProject: true, Internal: true,
 		Usage:    []string{"fake-client claude [Claude Code's options] [prompt]"},
 		Brief:    "a fake Claude Code",
