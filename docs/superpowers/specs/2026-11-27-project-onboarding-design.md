@@ -488,7 +488,8 @@ this order:
    `plan load`.
 2. **Read the build sheet.** It reads `BUILD.md` (or `--build`) at the same commit. When the plan
    has `checks: required`, it is required and checked by `onboard.ParseBuild`. Otherwise it is
-   optional.
+   optional. `--build none` reads none, for a project whose `BUILD.md` is not a build sheet; it is
+   refused for a plan with `checks: required` (foureyes on step b1).
 3. **Check missions** (§7.3).
 4. **Compute the diff and the qid.** When a plan is active, there are two diffs:
    - **The file diff**, `plan.FileDiff(active file, draft file)`, by task id. It reads only the two
@@ -620,6 +621,10 @@ approving entry's id, or why there is none:
    equal `choice`.
 3. Anything else is refused with a reason, and a failed read is an error, never a yes.
 
+A closed ask's record is kept 7 days (`askRetention`), then swept. The adoption check needs the
+kept ask (its `from` and its wording, `adoptionAsk`), so a yes swept with it no longer adopts:
+`plan draft` on the same files asks again, with the same qid and wording (foureyes on step b1).
+
 `RetroApproved` becomes `TypedApproval(rec.AskID, "p<n>", "yes")` after its own lookups. Its tests
 pass unchanged, and they stay the guard against a behaviour change. `SetRetroArchive` is renamed
 `SetApprovalArchive`, and every caller is updated in the same PR. A grep of the open PRs comes
@@ -660,14 +665,14 @@ first: a rename can break a sibling PR's new caller without a conflict.
      - **the dropped tasks' inputs are unchanged since part 1.** Part 1 derived the active rows
        from a snapshot. For every task of the active plan that the draft omits and does not list in
        `stops` (dropped while not in hand, and done tasks left out under §8.6), part 1 records the
-       raw values derive read for it. `plan.DeriveKeys(t Task, fact Fact)` names them:
+       raw values derive read for it. `plan.DeriveKeys(project, t Task)` names them (as built in step b2: the fact's fields add no key):
        - its board field (`{p}:board`, field `t.Board`), raw or absent;
        - its facts field (`{p}:plan:facts`, field `t.ID`);
        - for a mission task, its mission record's field;
        - the verdict ledger's last entry id: any new verdict refuses, because the roll-up of any
          subject may move a task into review;
-       - the merge queue record, raw;
-       - **the asks**: `plan.AsksDigest`, the SHA-1 hex of `{p}:asks`'s fields and values, sorted
+       - the merge queue record, raw (its hash compared by `bus.HashDigest`, as the asks);
+       - **the asks**: `bus.HashDigest` (named `plan.AsksDigest` in r5), the SHA-1 hex of `{p}:asks`'s fields and values, sorted
          by field, each followed by a 0x00. The script computes the same digest with
          `redis.sha1hex`. An ask opened, answered, replaced or swept in the window changes it.
          Derive reads asks for every task (`openAsk`, `answeredAsk`), so the whole hash is
