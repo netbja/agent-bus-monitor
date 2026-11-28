@@ -586,6 +586,7 @@ type agentState struct {
 	obsBusy        bool                // the dispatcher saw its pane running a turn ({p}:observed)
 	auto           bool                // its state was flipped by its client's turn hooks, not declared (auto-state)
 	idleHintAfter  time.Duration       // display.idle_hint_after: idle? after this long seen ready (0 = off)
+	bgWarnAfter    time.Duration       // display.bg_warn_after: the bgN badge warns once a task is this old (0 = never)
 	obsState       string              // the host's status of the terminal at that inspection
 	obsAt          time.Time           // when ({p}:observed at, Redis TIME); zero = not observed
 	clientUpdate   *bus.ClientUpdate   // a newer client installed than this process runs ({p}:observed update)
@@ -649,6 +650,7 @@ type shared struct {
 	guardianNowAt  time.Time     // the local clock at that read: guardianNow advances from it
 	configNote     string        // non-fatal user configuration issue
 	idleHint       time.Duration // display.idle_hint_after, for every agent's idle? flag (auto-state)
+	bgWarn         time.Duration // display.bg_warn_after, for every agent's bgN badge (agents-bg-flags)
 	stuckAfter     time.Duration // dispatch.stuck_after, for every agent's stuck state (agent-screen-blocked §3)
 	cmdHistory     []bus.Event   // bounded retained cmd sample used for waiting/reply correlation
 	cmdOldest      time.Time     // oldest event in the retained sample; zero when none
@@ -1010,6 +1012,7 @@ func newShared(self string, settings busmonSettings) *shared {
 		health:     health{ok: true, since: time.Now()},
 		configNote: settings.Note,
 		idleHint:   settings.IdleHint,
+		bgWarn:     settings.BgWarn,
 		stuckAfter: settings.StuckAfter,
 	}
 }

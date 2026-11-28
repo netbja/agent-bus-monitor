@@ -54,7 +54,7 @@ var applies = map[string]Applies{
 	"display.idle_view_after": AppliesLive, "display.confirm_quit": AppliesLive, "board.no_accept_after": AppliesLive, "board.no_reply_after": AppliesLive,
 	"projects.delete_files": AppliesLive, "projects.delete_backups": AppliesLive,
 	// busmon, read at its start
-	"display.limit": AppliesBusmon, "display.idle_hint_after": AppliesBusmon, "identity.as": AppliesBusmon, "person.name": AppliesBusmon,
+	"display.limit": AppliesBusmon, "display.idle_hint_after": AppliesBusmon, "display.bg_warn_after": AppliesBusmon, "identity.as": AppliesBusmon, "person.name": AppliesBusmon,
 	"updates.check": AppliesBusmon, "updates.auto": AppliesBusmon, "updates.window": AppliesBusmon, "updates.max_wait": AppliesBusmon,
 	// master reads it with agentbus config at its boot
 	"person.language": AppliesAgent,

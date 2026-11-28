@@ -9,9 +9,9 @@
 │  ◆ review coder     by cha╭──────────────────────╮                           │
 ╰───────────────────────────│                      │───────────────────────────╯
 ╭─ Agents ─ 10 agents · 1 wo│     Quit busmon?     │rmant (a shows) · 1-3 of …─╮
-│▶ ♙ foureyes  waiting  6m  │                      │decision on the width rule ▲
-│  ♙ master    waiting  12m │  [ Quit ]  [ Stay ]  │ask                        ┃
-│  ▲ sentinel  blocked  30m │     y / n · esc      │ok                         ▼
+│▶ ♙ foureyes  waiting  6m  │                      │ed a decision on the width…▲
+│  ♙ master    waiting  12m │  [ Quit ]  [ Stay ]  │e my ask                   ┃
+│  ▲ sentinel  blocked  30m │     y / n · esc      │alth ok                    ▼
 ╰───────────────────────────│                      │───────────────────────────╯
 ╭─  1 Activity   2 Board   3╰──────────────────────╯croll on ─ 7 events · fil…─╮
 │    time  from     to       type      message                                 ▲

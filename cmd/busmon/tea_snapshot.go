@@ -77,7 +77,7 @@ func takeSnapshot(st *shared, now time.Time) snapshot {
 	}
 	for n, a := range st.agents {
 		c := *a
-		c.judgedAt, c.idleHintAfter, c.stuckAfter = now, st.idleHint, st.stuckAfter
+		c.judgedAt, c.idleHintAfter, c.stuckAfter, c.bgWarnAfter = now, st.idleHint, st.stuckAfter, st.bgWarn
 		s.agents[n] = &c
 	}
 	if sum, ok := st.plan.summary(now); ok {

@@ -97,14 +97,18 @@ func TestBackgroundMarkSkipsStaleEntries(t *testing.T) {
 	}
 }
 
-// The row carries the mark after the message; the state word stays idle (Q1).
+// The row carries the work as a flag, bg3 and the cron's mark, and the
+// message alone after it (agents-bg-flags); the state word stays idle (Q1).
 func TestObservedBackgroundOnTheAgentRow(t *testing.T) {
 	now := shellNow
 	a := bgAgent(now)
 	a.bgTasks = hooksRecord(now)
 	row := agentRow("", "coder", a, false, TierWide, 160, now).text()
-	if !strings.Contains(row, "turn ended") || !strings.Contains(row, GlyphEllipsis+" 3 bg tasks 14m "+GlyphClock) || !strings.Contains(row, "idle") {
+	if !strings.Contains(row, "bg3"+GlyphClock+" ") || !strings.HasSuffix(strings.TrimRight(row, " "), "turn ended") || !strings.Contains(row, "idle") {
 		t.Fatalf("row %q", row)
+	}
+	if strings.Contains(row, "bg tasks") || strings.Contains(row, "14m") {
+		t.Fatalf("the message column still carries the work: %q", row)
 	}
 }
 

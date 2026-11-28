@@ -54,21 +54,22 @@ func TestPollReadsTheBackground(t *testing.T) {
 	}
 }
 
-// The agent's row: "… 2 checks running 4m" after its message, muted.
+// The agent's row: declared work is the bg? flag, dim, its text on the
+// agent's page; the message alone (agents-bg-flags).
 func TestBackgroundOnTheAgentRow(t *testing.T) {
 	now := shellNow
 	a := &agentState{state: "idle", message: "turn ended", stateAt: now, bg: &bus.Background{Text: "2 checks running", Since: now.Add(-4 * time.Minute)}}
 	row := agentRow("", "master", a, true, TierWide, 160, now)
-	if !strings.Contains(row.text(), "turn ended") || !strings.Contains(row.text(), GlyphEllipsis+" 2 checks running 4m") {
+	if !strings.Contains(row.text(), "bg? ") || !strings.HasSuffix(strings.TrimRight(row.text(), " "), "turn ended") || strings.Contains(row.text(), "2 checks") {
 		t.Fatalf("row %q", row.text())
 	}
 	for _, s := range row {
-		if strings.Contains(s.Text, "2 checks") && s.Role != RoleMuted {
-			t.Errorf("not muted: %+v", s)
+		if s.Text == "bg?" && s.Role != RoleDim {
+			t.Errorf("not dim: %+v", s)
 		}
 	}
 	a.bg = nil
-	if row := agentRow("", "master", a, true, TierWide, 160, now); strings.Contains(row.text(), GlyphEllipsis+" ") {
+	if row := agentRow("", "master", a, true, TierWide, 160, now); strings.Contains(row.text(), "bg?") {
 		t.Fatalf("no record, still shown: %q", row.text())
 	}
 }

@@ -233,6 +233,10 @@ var Keys = append([]*Key{
 	// hint after a working agent's pane is seen ready this long; 0 turns it off.
 	{Name: "display.idle_hint_after", Env: "AGENT_BUS_IDLE_HINT_AFTER", Kind: Duration, Default: 10 * time.Minute, ReadBy: "busmon",
 		env: envStallDuration, file: fileDuration(true)},
+	// busmon's Agents row (agents-bg-flags, the person): the bgN badge turns to
+	// the warning colour once a background task is older than this; 0 keeps it dim.
+	{Name: "display.bg_warn_after", Env: "AGENT_BUS_BG_WARN_AFTER", Kind: Duration, Default: 30 * time.Minute, ReadBy: "busmon",
+		env: envStallDuration, file: fileDuration(true)},
 	// busmon's idle view (spec 2026-11-08-busmon-idle-view-design.md §2): a
 	// calm screen after this long without input; 0 (the default) is off.
 	{Name: "display.idle_view_after", Env: "AGENT_BUS_IDLE_VIEW_AFTER", Kind: Duration, Default: time.Duration(0), ReadBy: "busmon",

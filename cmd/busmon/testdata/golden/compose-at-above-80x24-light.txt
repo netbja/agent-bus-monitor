@@ -9,7 +9,7 @@
 │ │                                                                          │ │
 ╰─│╭────────────────────────────────────────────────────────────────────────╮│─╯
 ╭─││ cmd/                                                                   ││─╮
-│▶││ cmd/busmon/compose.go                                                  ││ ▲
+│▶││ cmd/busmon/compose.go                                                  ││…▲
 │ ││ cmd/busmon/                                                            ││ ┃
 │ ││ cmd/busmon/tea_compose.go                                              ││ ▼
 ╰─││ docs/                                                                  ││─╯

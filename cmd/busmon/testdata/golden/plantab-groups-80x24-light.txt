@@ -9,9 +9,9 @@
 │  Next for you: title h2                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-3 of …─╮
-│▶ ♙ foureyes  waiting  6m   —   escalated   need a decision on the width rule ▲
-│  ♙ master    waiting  12m  —   pilot       see my ask                        ┃
-│  ✓ architect done     40m  —   escalating  spec merged                       ▼
+│▶ ♙ foureyes  waiting  6m   —   escalated        need a decision on the width…▲
+│  ♙ master    waiting  12m  —   pilot            see my ask                   ┃
+│  ✓ architect done     40m  —   escalating       spec merged                  ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Activity   2 Board   3 Work   4 Plan   · v0.29 ──────────────────────────╮
 │▼ Leave herdr            ━━▍─────────    1/5  waits for you                   ▲

@@ -95,7 +95,7 @@ func TestAgentRowShowsTheContextFill(t *testing.T) {
 		{withAlert(freshFill(99), 0), "180k", "99%", RoleText}, // the alert is off: no amber, no red
 	} {
 		a := &agentState{state: "idle", stateAt: now, ctxRaw: c.raw, ctxFill: c.fill}
-		cell := Line(ctxCell(a))
+		cell := Line(ctxCell(a, true))
 		got := cell.text()
 		if c.fill != nil && c.fill.Known() {
 			bar := Line(rampGauge(c.fill.Pct, ctxBarW, ctxRamp(c.fill.AlertAt(ctxAlert)), false)).text()
