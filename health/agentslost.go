@@ -12,6 +12,15 @@ import (
 // client crash, a pane closed by hand). The presence is bus.Presence's,
 // judged by the caller; parked and stopped are never a fault.
 
+// The presence words (cleaning-up-agents §3), here so health's checks read
+// them without importing bus (which imports health); bus.Presence* are these.
+const (
+	PresenceRunning = "running"
+	PresenceParked  = "parked"
+	PresenceStopped = "stopped"
+	PresenceLost    = "lost"
+)
+
 // PresenceAgent is one agent's presence and, when lost, why.
 type PresenceAgent struct {
 	Name, Presence, Reason string
@@ -31,7 +40,7 @@ func EvaluateAgentsLost(in AgentsLostInput) Outcome {
 	}
 	var lost []string
 	for _, a := range in.Agents {
-		if a.Presence == "lost" {
+		if a.Presence == PresenceLost {
 			lost = append(lost, fmt.Sprintf("%s (%s)", a.Name, a.Reason))
 		}
 	}

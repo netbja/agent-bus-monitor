@@ -72,6 +72,10 @@ type deliverDeps struct {
 	// Policy reads the project's single-approval settings (single-approval
 	// §3.1), only when fewer than two reviewers approve the head. nil = off.
 	Policy func() (smallPolicy, error)
+	// RecordDelivered records the delivery link on the board request of the
+	// subject (cleaning-up-agents §8.2): its task and state, "" when none
+	// matched. nil = none.
+	RecordDelivered func(ctx context.Context, subject, author string, l bus.DeliveredLink) (task, state string, err error)
 }
 
 // gitEnvRunner is the real runner for deliver: execRunner without an
@@ -126,8 +130,9 @@ func realDeliverDeps(b *bus.Bus, self, dir string) deliverDeps {
 			return f, err == nil, err
 		},
 		LinkPR: b.PlanLink, LinkRef: b.PlanLinkRef,
-		MayDeliver: deliverRoleCheck(os.Environ()),
-		MarkDue:    b.MarkMergeQueueDue,
+		RecordDelivered: b.RecordDelivered,
+		MayDeliver:      deliverRoleCheck(os.Environ()),
+		MarkDue:         b.MarkMergeQueueDue,
 		Trace: func(ctx context.Context, msg string) error {
 			_, err := b.Report(ctx, self, bus.ReportNote, msg)
 			return err
@@ -448,6 +453,21 @@ func runDeliver(ctx context.Context, d deliverDeps, self string, args []string, 
 		}
 		return 0
 	}
+	// record writes the delivery link on the subject's board request, by the
+	// author of the approve that names the head (cleaning-up-agents §8.2):
+	// nothing matched records nothing, a failure leaves the delivery standing.
+	record := func(prN int) {
+		if d.RecordDelivered == nil || len(approvals) == 0 {
+			return
+		}
+		task, state, err := d.RecordDelivered(ctx, subject, approvals[0].Author, bus.DeliveredLink{PR: prN, Head: h, Branch: o.branch, Base: o.base})
+		switch {
+		case err != nil:
+			fmt.Fprintf(errw, "deliver: the delivery stands, but the request link was not recorded: %v\n", err)
+		case state == "accepted":
+			fmt.Fprintf(out, "recorded on request %s: its merge closes it once its owner is gone; if more steps follow, run agentbus request review %s --more\n", task, task)
+		}
+	}
 	// tell runs once per delivery, never on a dry run or a refusal: it
 	// reports to master, marks the merge queue due and traces an emergency.
 	tell := func(msg string) {
@@ -506,6 +526,7 @@ func runDeliver(ctx context.Context, d deliverDeps, self string, args []string, 
 	// Local: nothing pushed, nothing fetched; the person merges the approved commit.
 	if f.Kind == forge.Local {
 		code := link(0)
+		record(0)
 		cmd := fmt.Sprintf("git switch %s && git merge --no-ff %s", o.base, h)
 		audit("deliver", o.branch, bus.AuditOK, o.branch+" head "+head8+" into "+o.base+", local: the person merges")
 		fmt.Fprintf(out, "delivered %s@%s (local): the person merges with\n  %s\n", o.branch, h, cmd)
@@ -530,6 +551,7 @@ func runDeliver(ctx context.Context, d deliverDeps, self string, args []string, 
 	if prN > 0 {
 		audit("deliver", "pr "+strconv.Itoa(prN), bus.AuditOK, o.branch+" head "+head8+" into "+o.base)
 		code := link(prN)
+		record(prN)
 		fmt.Fprintf(out, "delivered %s: %s\n", o.branch, prURL)
 		tell(fmt.Sprintf("delivered %s@%s: %s", o.branch, h, prURL))
 		return code
@@ -539,6 +561,7 @@ func runDeliver(ctx context.Context, d deliverDeps, self string, args []string, 
 	if f.Kind == forge.None {
 		audit("deliver", o.branch, bus.AuditOK, o.branch+" head "+head8+" into "+o.base+", no forge: the person merges")
 		code := link(0)
+		record(0)
 		fmt.Fprintf(out, "pushed %s@%s (no forge): the person merges it into %s\n", o.branch, h, o.base)
 		tell(fmt.Sprintf("pushed %s@%s (no forge): the person merges it into %s", o.branch, h, o.base))
 		return code
@@ -546,6 +569,7 @@ func runDeliver(ctx context.Context, d deliverDeps, self string, args []string, 
 	// Link mode: the forge's own new-request page.
 	page := linkPage(f, o.base, o.branch)
 	code := link(0)
+	record(0) // no pull request yet: the pass judges the head, as in local mode
 	if page == "" {
 		fmt.Fprintf(out, "pushed %s@%s; page unknown: origin names no owner and repository, open the request on %s by hand\n", o.branch, h, f.Kind)
 		tell(fmt.Sprintf("pushed %s@%s; the request is to open on %s by hand (page unknown)", o.branch, h, f.Kind))
