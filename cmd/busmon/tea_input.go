@@ -175,12 +175,19 @@ func (m *Model) sendLine() tea.Cmd {
 // from the snapshot, and its calls run in a command. Nothing is sent twice:
 // a send in flight takes no other.
 func (m *Model) send(tgt, body string, directed, window bool) tea.Cmd {
+	return m.sendAs(tgt, body, directed, window, "", "")
+}
+
+// sendAs is send with the compose window's mode and chip (status-summary
+// §4.2, §4.1).
+func (m *Model) sendAs(tgt, body string, directed, window bool, intent, chip string) tea.Cmd {
 	if m.ui.sending {
 		m.ui.flash, m.ui.flashErr = "a send is in progress", true
 		return nil
 	}
 	in := sendInput{tgt: tgt, body: body, directed: directed, window: window, known: m.snap.agents[tgt] != nil,
-		holders: m.askHolders(tgt, directed), askDraft: m.ui.askDraft, broadcastDraft: m.ui.broadcastDraft}
+		holders: m.askHolders(tgt, directed), askDraft: m.ui.askDraft, broadcastDraft: m.ui.broadcastDraft,
+		intent: intent, context: chip}
 	if directed && tgt == "all" {
 		in.targets = m.names(false)
 	}

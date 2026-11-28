@@ -8,6 +8,7 @@
    Projects       │     Sparklines (old)                ‹ auto ›
                   │     Rendering                       ‹ auto ›
                   │     @ inserts paths as              ‹ absolute ›
+                  │     Context chip key                ‹ ctrl+o ›
                   │     Date format                     ‹ relative ›
                   │     Work layout                     ‹ auto ›
                   │     Activity auto-scroll            ● on

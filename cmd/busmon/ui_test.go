@@ -47,6 +47,16 @@ func (f *fakeWriter) TypedCmd(_ context.Context, from, target, command string) (
 	return "1-0", f.fail
 }
 
+func (f *fakeWriter) TypedCmdIntent(_ context.Context, from, target, command, intent, context string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sent = append(f.sent, "cmd "+target+" "+command+" intent="+intent+" context="+context)
+	if f.failFor[target] {
+		return "", errors.New("refused")
+	}
+	return "1-0", f.fail
+}
+
 func (f *fakeWriter) TypedNotify(_ context.Context, from, message string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

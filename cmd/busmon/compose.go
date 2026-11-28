@@ -2,8 +2,10 @@ package main
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 )
@@ -113,4 +115,125 @@ func splitRecipient(line string) (to, body string) {
 		return "", line
 	}
 	return "@" + name, strings.TrimSpace(rest)
+}
+
+// The context chip's key (status-summary §4.1): compose.context_key, one
+// of contextKeys; Ctrl+O unless the person chose another.
+var contextKey = keyCtrlO
+
+// contextKeys are the keys compose.context_key may name: Ctrl+O, and two
+// for a terminal that swallows it. None is bound in the compose window.
+var contextKeys = map[string]struct {
+	code  KeyCode
+	label string
+}{"ctrl+o": {keyCtrlO, "Ctrl+O"}, "ctrl+g": {keyCtrlG, "Ctrl+G"}, "ctrl+k": {keyCtrlK, "Ctrl+K"}}
+
+// setContextKey makes name the chip's key, its help and hint showing it;
+// an unknown name keeps Ctrl+O.
+func setContextKey(name string) {
+	k, ok := contextKeys[name]
+	if !ok {
+		k = contextKeys["ctrl+o"]
+	}
+	contextKey = k.code
+	for i := range composeBindings {
+		if composeBindings[i].Act == ActComposeContext {
+			composeBindings[i].Keys = k.label
+		}
+	}
+}
+
+// Compose modes (status-summary §4.2): "" is a directive.
+var composeModes = []string{"", bus.IntentQuestion, bus.IntentNote}
+
+// modeWord is the mode as the frame shows it.
+func modeWord(mode string) string {
+	if mode == "" {
+		return "directive"
+	}
+	return mode
+}
+
+// nextMode is the mode after mode on Ctrl+N.
+func nextMode(mode string) string {
+	i := slices.Index(composeModes, mode)
+	return composeModes[(i+1)%len(composeModes)]
+}
+
+// contextChip is one attached row (§4.1): its <kind>:<id>, sent as the
+// field context, and its label, drawn in the text's first line.
+type contextChip struct{ ctx, label string }
+
+// chipOf is the chip for the row keyed key on panel p, ok false for a row
+// that names nothing to attach: a PR, a board task (a request is its
+// task), an ask, a plan task, a thread or a gate's challenge, an agent.
+func chipOf(p PanelID, key string) (contextChip, bool) {
+	mk := func(kind, id, label string) (contextChip, bool) {
+		c := contextChip{ctx: kind + ":" + id, label: "[" + label + "]"}
+		return c, bus.ValidContext(c.ctx)
+	}
+	if p == PanelBoard && key != "" {
+		return mk("board", key, "board: "+key)
+	}
+	if p == PanelAgents && key != "" {
+		return mk("agent", key, "agent "+key)
+	}
+	switch {
+	case strings.HasPrefix(key, "merge:pr:"):
+		n := strings.TrimPrefix(key, "merge:pr:")
+		return mk("pr", n, "PR #"+n)
+	case strings.HasPrefix(key, "ask:"):
+		id, _, _ := strings.Cut(strings.TrimPrefix(key, "ask:"), ":")
+		return mk("ask", id, "ask "+id)
+	case strings.HasPrefix(key, "req:"):
+		t := strings.TrimPrefix(key, "req:")
+		return mk("board", t, "board: "+t)
+	case strings.HasPrefix(key, planTabTask):
+		t := strings.TrimPrefix(key, planTabTask)
+		return mk("plan", t, "plan "+t)
+	case strings.HasPrefix(key, "thr:"):
+		id := strings.TrimPrefix(key, "thr:")
+		return mk("thread", id, "thread "+id)
+	case strings.HasPrefix(key, "gate:"):
+		parts := strings.SplitN(key, ":", 3)
+		if len(parts) == 3 {
+			return mk("challenge", parts[2], "challenge "+parts[2])
+		}
+	case strings.HasPrefix(key, workAgentPrefix):
+		a := strings.TrimPrefix(key, workAgentPrefix)
+		return mk("agent", a, "agent "+a)
+	}
+	return contextChip{}, false
+}
+
+// groupDigits writes n with a space between each group of three digits:
+// 58 912.
+func groupDigits(n int) string {
+	s := strconv.Itoa(n)
+	var b strings.Builder
+	for i, r := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			b.WriteByte(' ')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// composeCounter is the window's counter (§4.4): the line count, and the
+// rune count against the limit only from 90 % of it, warn true then.
+func composeCounter(text string, limit int) (string, bool) {
+	lines := 0
+	if text != "" {
+		lines = strings.Count(text, "\n") + 1
+	}
+	s := groupDigits(lines) + " lines"
+	if lines == 1 {
+		s = "1 line"
+	}
+	n := utf8.RuneCountInString(text)
+	if limit > 0 && n*10 >= limit*9 {
+		return s + " " + GlyphNone + " " + groupDigits(n) + " / " + groupDigits(limit), true
+	}
+	return s, false
 }

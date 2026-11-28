@@ -183,6 +183,16 @@ var Keys = append([]*Key{
 			}
 			return nil, "want absolute or relative"
 		}},
+	// status-summary §4.1 (the person, Q2): the compose window's key that
+	// attaches the selected row as a context chip; Ctrl+O, or another for a
+	// terminal that swallows it.
+	{Name: "compose.context_key", Kind: String, Default: "ctrl+o", ReadBy: "busmon",
+		file: func(v any) (any, string) {
+			if s, ok := v.(string); ok && (s == "ctrl+o" || s == "ctrl+g" || s == "ctrl+k") {
+				return s, ""
+			}
+			return nil, "want ctrl+o, ctrl+g or ctrl+k"
+		}},
 	// quota settings spec §2.3: how a reset (and any time to come) is written,
 	// by busmon and by the dispatcher's messages. No environment variable: a
 	// service reads config.toml as it is at each message, never a start-time

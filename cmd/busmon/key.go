@@ -40,6 +40,9 @@ const (
 	keyCtrlA
 	keyCtrlC
 	keyCtrlE
+	keyCtrlG
+	keyCtrlK
+	keyCtrlN
 	keyCtrlO
 	keyCtrlP
 	keyCtrlS

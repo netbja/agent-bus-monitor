@@ -106,6 +106,13 @@ func TestPlanTaskStartAction(t *testing.T) {
 	if d.ui.compose == nil || d.ui.compose.area.value() != "my own draft" || len(fw.sent) != 0 {
 		t.Fatalf("with a draft: compose %v", d.ui.compose != nil)
 	}
+	// A chip alone is a draft too (status-summary §4.1, reviewer-codex).
+	d = open("release")
+	d.ui.msgCompose.chip = &contextChip{ctx: "pr:841", label: "[PR #841]"}
+	d = keys(t, d, kEnter)
+	if c := d.ui.compose; c == nil || c.area.value() != "" || c.chip == nil {
+		t.Fatalf("with a chip-only draft: %+v", c)
+	}
 	// Outside a plan task page the keys start nothing, even on a page whose
 	// key is a startable task's id.
 	for _, pg := range []page{{kind: ovAgent, key: "release"}, {kind: ovAgent, key: "coder"}, {kind: ovHelp}, {kind: ovPlan}} {

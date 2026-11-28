@@ -23,6 +23,9 @@ type sendInput struct {
 	holders                  []string // the recipients with an open ask
 	targets                  []string // @all's targets
 	askDraft, broadcastDraft string   // the warnings already given
+	// intent and context: the compose window's mode and chip
+	// (status-summary §4.2, §4.1), "" for a plain directive.
+	intent, context string
 }
 
 // sendPlan is a send decided: held or refused with its flash, or the calls
@@ -36,10 +39,12 @@ type sendPlan struct {
 	directed                 bool
 	targets                  []string // one TypedCmd each; none with notify
 	notify                   bool     // a broadcast
+	intent, context          string   // sent with each target's entry (TypedCmdIntent)
 }
 
 func planSend(in sendInput) sendPlan {
-	p := sendPlan{result: sendSent, askDraft: in.askDraft, broadcastDraft: in.broadcastDraft, tgt: in.tgt, directed: in.directed}
+	p := sendPlan{result: sendSent, askDraft: in.askDraft, broadcastDraft: in.broadcastDraft, tgt: in.tgt, directed: in.directed,
+		intent: in.intent, context: in.context}
 	p.body = normalizeCompose(in.body)
 	refuse := func(msg string) sendPlan {
 		p.result, p.flash, p.flashErr = sendRefused, msg, true
@@ -50,6 +55,9 @@ func planSend(in sendInput) sendPlan {
 	}
 	if in.directed && in.tgt != "all" && (!bus.ValidName(in.tgt) || in.window && !in.known) {
 		return refuse("unknown recipient: " + Preview(in.tgt))
+	}
+	if !in.directed && (in.intent != "" || in.context != "") { // a broadcast's notify carries neither: never dropped silently
+		return refuse("a broadcast carries no mode or context: name a recipient, or remove the chip")
 	}
 	again, answer := "Enter", "Tab"
 	if in.window {
@@ -95,6 +103,10 @@ func (p sendPlan) exec(ctx context.Context, w busWriter, self string) []error {
 	}
 	errs := make([]error, len(p.targets))
 	for i, a := range p.targets {
+		if p.intent != "" || p.context != "" {
+			_, errs[i] = w.TypedCmdIntent(ctx, self, a, p.body, p.intent, p.context)
+			continue
+		}
 		_, errs[i] = w.TypedCmd(ctx, self, a, p.body)
 	}
 	return errs
@@ -123,7 +135,7 @@ func (p sendPlan) outcome(errs []error, pauseNote string) (sendResult, string, b
 	case p.notify:
 		return sendSent, "broadcast sent", false
 	case p.tgt == "all":
-		return sendSent, fmt.Sprintf("directive sent to %d agents", len(p.targets)) + pauseNote, false
+		return sendSent, fmt.Sprintf("%s sent to %d agents", modeWord(p.intent), len(p.targets)) + pauseNote, false
 	}
-	return sendSent, "directive sent to " + p.tgt + pauseNote, false
+	return sendSent, modeWord(p.intent) + " sent to " + p.tgt + pauseNote, false
 }

@@ -166,7 +166,9 @@ KEYS
   Ctrl+V               paste the clipboard's image (saved 0600 under the cache's agentbus/attachments, its path inserted once; nothing uploaded), else its text (speech-to-text tools paste this way)
   Ctrl+Z               undo the last edit: a paste whole, a run of typing or of deleting (until the window closes)
   Ctrl+Y               redo what undo took back (also ctrl+shift+z where the terminal tells it apart)
-  esc                  close (draft kept)
+  esc                  close the window, the draft kept
+  Ctrl+O               attach the row selected under the window as a chip; only its id is sent (compose.context_key; backspace at the text's start removes it)
+  Ctrl+N               the message's mode: directive, question (an answer only, no work), or note (read at the next wake, no task)
   shift+↑↓←→ home end  select text: del or backspace removes it, typing replaces it, esc or a plain move clears it
   pgup pgdn            a page up or down (with shift: extend the selection)
   ^C                   quit (everywhere)

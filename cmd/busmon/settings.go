@@ -32,6 +32,7 @@ type busmonSettings struct {
 	Rendering                   finedraw.Mode // display.rendering resolved (display.graphs mapped; tui-rendering §3)
 	RenderingBy                 string        // what decided it (finedraw.By*), for the settings page
 	AtPath                      string        // compose.at_path: absolute or relative (compose-at-file §5)
+	ContextKey                  string        // compose.context_key: the chip's key (status-summary §4.1)
 	WorkLayout                  string        // display.work_layout: auto, list or kanban (requests-plan-redesign Q1)
 	DateFormat                  string        // display.date_format: relative, iso or clock12 (quota settings §2.3)
 	NoFollow                    bool          // display.follow off: Activity never scrolls by itself (palette spec §8.3); the zero value is the default, on
@@ -68,6 +69,7 @@ func loadBusmonSettings(getenv func(string) string, flags settingsFlags) busmonS
 		NoAcceptAfter: r.Duration("board.no_accept_after"), NoReplyAfter: r.Duration("board.no_reply_after"),
 		Icons:       r.String("display.icons"),
 		AtPath:      r.String("compose.at_path"),
+		ContextKey:  r.String("compose.context_key"),
 		WorkLayout:  r.String("display.work_layout"),
 		DateFormat:  r.String("display.date_format"),
 		NoFollow:    !r.Bool("display.follow"),

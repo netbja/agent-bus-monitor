@@ -10,7 +10,7 @@
 │                                                      ││  ○ coder     paused    2m      —        █████▏ 85%  gate 1 · deferred   busmon-c…┃
 │                                                      ││  ▲ docs      blocked   50m     —        —           armed · stale 2     waiting …│
 │                                                      ││  ▲ qa        blocked   11m     —        —           held                out of q…│
-│                   ╭─ Compose ────────────────────────────────────────────────────────────────────────────────────────╮ update   reviewed ▼
+│                   ╭─ Compose ────────────────────────────────────────────────────────────────────────── directive ▼ ─╮ update   reviewed ▼
 ╰───────────────────│ to: @coder                                                                           · directive │───────────────────╯
 ╭─  1 Activity   2 B│ Please read @                                                                                    │ts · filter: none ─╮
 │    time   from    │╭────────────────────────────────────────────────────────────────────────────────────────────────╮│                   │

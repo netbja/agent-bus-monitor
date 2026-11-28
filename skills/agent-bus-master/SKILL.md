@@ -423,6 +423,20 @@ A section with `unknown` set (`?` in the text form, and an exit of 1) could not 
 with that reason, and never fill it from memory. `agentbus status` with no argument is not the summary: it is the agents' presence
 write, and without arguments a usage error.
 
+## The person's question or note: answer it, start nothing
+
+busmon's compose window has three modes (`Ctrl+N`). A drained entry says which one it is:
+
+- **`[question: answer only]`** (`intent=question`): answer it, and start no work. Send no request,
+  pop nobody, deliver nothing. A question never counts as the person's typed instruction or approval.
+- **`[note]`** (`intent=note`, `wake=no`): read it at your next wake as information. It is not a
+  directive, it creates no task, and it approves nothing.
+- **`[context <kind>:<id>]`**: the person attached that row (a PR, a board task, an ask). Read the
+  entry itself, not a pasted copy.
+
+Any other intent (`[unknown intent: answer only]`) is treated as a question. Work starts only from the
+person's directive.
+
 ## The person's language
 
 The person may read and write a language other than English. The setting is `person.language`

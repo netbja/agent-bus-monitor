@@ -14,7 +14,7 @@
 │                                                      ││  ● release   working   7m      —        —           fallback kimi-alt   tagging  │
 │                                                      ││  ○ ui-kimi   paused    9m      —        —           for you             charlie:…│
 ╰──────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
-╭─ Settings · 2 set here · 1 elsewhere · 1 refused · 69 default ──────────────────────────────────────────────────────────────── esc back ─╮
+╭─ Settings · 2 set here · 1 elsewhere · 1 refused · 70 default ──────────────────────────────────────────────────────────────── esc back ─╮
 │                   │ focus: keys · ← or tab: the groups ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
 │  › Display        │ Display  how busmon looks; theme, icons and fade apply at once                                                       │
 │    Attention      │                                                                                                                      │
@@ -25,6 +25,7 @@
 │    Projects       │     Sparklines (old)                ‹ auto ›                                                                         │
 │                   │     Rendering                       ‹ auto ›                                                                         │
 │                   │     @ inserts paths as              ‹ absolute ›                                                                     │
+│                   │     Context chip key                ‹ ctrl+o ›                                                                       │
 │                   │     Date format                     ‹ relative ›                                                                     │
 │                   │     Work layout                     ‹ auto ›                                                                         │
 │                   │     Activity auto-scroll            ● on                                                                             │
@@ -40,7 +41,6 @@
 │                   │ Icons · display.icons · from config.toml (default: off) · read by busmon · applies live                              │
 │                   │ off: none · nerd: a lettered box per provider · agent-font: the maker's logo                                         │
 │                   │                                                                                                                      │
-│                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │

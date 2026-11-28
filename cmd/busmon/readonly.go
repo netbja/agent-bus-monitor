@@ -87,6 +87,13 @@ func (w roWriter) TypedCmd(ctx context.Context, from, target, command string) (s
 	return w.busWriter.TypedCmd(ctx, from, target, command)
 }
 
+func (w roWriter) TypedCmdIntent(ctx context.Context, from, target, command, intent, context string) (string, error) {
+	if w.ro.on() {
+		return "", errReadOnly
+	}
+	return w.busWriter.TypedCmdIntent(ctx, from, target, command, intent, context)
+}
+
 func (w roWriter) TypedNotify(ctx context.Context, from, message string) (string, error) {
 	if w.ro.on() {
 		return "", errReadOnly
