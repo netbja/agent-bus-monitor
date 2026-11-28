@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/textfmt"
 	"github.com/netbja/agent-bus-monitor/onboard"
 	"github.com/netbja/agent-bus-monitor/plan"
 )
@@ -309,7 +310,7 @@ func draftBuildLine(d draftView) Line {
 		return Line{{Text: "BUILD.md  does not parse", Role: RoleError}}
 	}
 	b := d.build
-	l := Line{{Text: "BUILD.md  ", Role: RoleMuted}, {Text: "Goal: " + Preview(oneLine(b.Goal)), Role: RoleText},
+	l := Line{{Text: "BUILD.md  ", Role: RoleMuted}, {Text: "Goal: " + Preview(textfmt.OneLine(b.Goal)), Role: RoleText},
 		{Text: fmt.Sprintf(" %s Done when: %d checks", GlyphNone, len(b.DoD)), Role: RoleText}}
 	if s := draftSection(b, "Out of scope"); s != "" {
 		l = append(l, Seg{Text: " " + GlyphNone + " Out of scope: " + Preview(s), Role: RoleMuted})
@@ -320,10 +321,10 @@ func draftBuildLine(d draftView) Line {
 	return l
 }
 
-func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
-
 // draftSection is a section of the build sheet's text, on one line.
-func draftSection(b onboard.Build, heading string) string { return oneLine(b.Sections[heading]) }
+func draftSection(b onboard.Build, heading string) string {
+	return textfmt.OneLine(b.Sections[heading])
+}
 
 // draftTaskDetail is a proposed task's page (§12.1 at the narrow tier,
 // §12.5): proposed, its fields, its check in full, and the build sheet.
@@ -363,7 +364,7 @@ func draftTaskDetail(d draftView, id string) (title string, body []Line, plain s
 		}
 	}
 	if d.buildOK {
-		add("BUILD.md", Preview(oneLine(d.build.Goal)))
+		add("BUILD.md", Preview(textfmt.OneLine(d.build.Goal)))
 		items := make([]string, 0, len(d.build.DoD))
 		for _, it := range d.build.DoD {
 			items = append(items, it.ID+" "+it.Item)
