@@ -100,8 +100,10 @@ func onboardRefs(project string) []string {
 func readInitFacts(ctx context.Context, b *bus.Bus, g mission.Git) (initFacts, error) {
 	f := initFacts{Project: b.Project()}
 	for _, ref := range onboardRefs(f.Project) {
-		if _, err := g.ResolveCommit(ctx, ref); err != nil {
-			continue
+		if _, err := g.ResolveCommit(ctx, ref); errors.Is(err, mission.ErrUnknownCommit) {
+			continue // git answered: no such branch
+		} else if err != nil {
+			return f, fmt.Errorf("git: %w", err) // git failed: a read error, never "no onboarding" (both reviewers on d1)
 		}
 		f.Ref = ref
 		raw, err := g.Show(ctx, ref, onboard.StatePath)
@@ -146,7 +148,10 @@ func readInitFacts(ctx context.Context, b *bus.Bus, g mission.Git) (initFacts, e
 		return f, fmt.Errorf("plan: %w", err)
 	}
 	if active {
-		in, _ := plan.Read(ctx, b, a.File) // a failed read leaves rows Unknown: counted in none
+		in, errs := plan.Read(ctx, b, a.File)
+		if len(errs) > 0 { // a failed read: the progress is unknown, never guessed (reviewer-codex on d1)
+			return f, fmt.Errorf("plan %s: %w", a.File.Plan, errors.Join(errs...))
+		}
 		p := initPlan{Name: a.File.Plan, Commit: a.Record.Commit}
 		for _, r := range plan.Derive(a.File, in) {
 			p.Total++

@@ -273,3 +273,29 @@ func TestInitStatusOnABroker(t *testing.T) {
 		t.Fatalf("origin's copy: %d %q %q", code, out, errw)
 	}
 }
+
+// Read errors are exit 2, never "no onboarding" or a progress guessed
+// (both reviewers on d1): git failing (not a repository), and a broker
+// read of the plan's inputs failing.
+func TestInitStatusReadErrors(t *testing.T) {
+	b, rdb := bustest.Open(t)
+	p := b.Project()
+	if code, out, errw := runInitIn(t, b, t.TempDir(), "status"); code != 2 || strings.Contains(out, "no onboarding") || !strings.Contains(errw, "init status: git:") || strings.Contains(errw, "holds no") {
+		t.Fatalf("not a repository: %d %q %q", code, out, errw)
+	}
+	ctx := context.Background()
+	if _, err := b.Status(ctx, "coder", "idle", "x", bus.AgentIdent{}); err != nil { // the project exists on the broker
+		t.Fatal(err)
+	}
+	if err := b.LoadPlan(ctx, "docs/plans/v0.json", "3f9c2ab0", []byte(`{"plan":"v0","tasks":[{"id":"a","title":"A","owner":"coder","board":"a"}]}`), []string{"a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := rdb.Set(ctx, bus.BoardKey(p), "not a hash", 0).Err(); err != nil { // the board's read fails: WRONGTYPE
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { rdb.Del(ctx, bus.BoardKey(p), bus.PlanKey(p)) })
+	dir := initRepo(t, p, strings.ReplaceAll(initStateJSON, "demo", p), "")
+	if code, out, errw := runInitIn(t, b, dir, "status"); code != 2 || !strings.Contains(errw, "plan") {
+		t.Fatalf("a failed plan read: %d %q %q", code, out, errw)
+	}
+}
