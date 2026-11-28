@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/cgroot"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/internal/caprun"
 )
@@ -40,7 +41,10 @@ func runCap(args []string, getenv func(string) string, stdin io.Reader, stdout, 
 		b, _ := os.ReadFile("/proc/self/cgroup")
 		return string(b)
 	}
-	return caprun.Run(context.Background(), l, argv, caprun.Deps{Self: self, Cgroup: cgroup, Stdin: stdin, Stdout: stdout, Stderr: stderr})
+	// In an agent's cgroup (cap B, a scope or holder/agents/<…>), the command
+	// gets cmd-<pid> beside the client leaf (§6 first row, §12.7).
+	root := func() cgroot.Root { r, _ := cgroot.Self(); return r }
+	return caprun.Run(context.Background(), l, argv, caprun.Deps{Self: self, Cgroup: cgroup, Root: root, Stdin: stdin, Stdout: stdout, Stderr: stderr})
 }
 
 // capLimits reads the flags before "--" and the person's limits.command_*

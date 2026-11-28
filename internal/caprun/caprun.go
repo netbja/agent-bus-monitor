@@ -13,10 +13,13 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/netbja/agent-bus-monitor/cgroot"
 )
 
 // HelperArg is the hidden subcommand agentbus re-executes itself with to set
@@ -39,8 +42,9 @@ func (w Where) String() string {
 
 // Classify reads /proc/self/cgroup's text: the unified (0::) line under a
 // holder unit (agentbus-holder.*.service, any depth below it), under a user
-// manager (user@<uid>.service), or neither. A holder is never escaped with
-// systemd-run: caps A and B must keep covering the command.
+// manager (user@<uid>.service), or neither. A holder, and an agent's scope
+// (agentbus-*.scope, §12.5), is never escaped with systemd-run: caps A and B
+// must keep covering the command.
 func Classify(cgroup string) Where {
 	for line := range strings.SplitSeq(cgroup, "\n") {
 		path, ok := strings.CutPrefix(line, "0::")
@@ -50,7 +54,8 @@ func Classify(cgroup string) Where {
 		where := Outside
 		for el := range strings.SplitSeq(path, "/") {
 			switch {
-			case strings.HasPrefix(el, "agentbus-holder.") && strings.HasSuffix(el, ".service"):
+			case strings.HasPrefix(el, "agentbus-holder.") && strings.HasSuffix(el, ".service"),
+				strings.HasPrefix(el, "agentbus-") && strings.HasSuffix(el, ".scope"): // an agent's scope (§12.5)
 				return InHolder
 			case strings.HasPrefix(el, "user@") && strings.HasSuffix(el, ".service"):
 				where = UserManager
@@ -71,8 +76,11 @@ type Limits struct {
 
 // Deps are the process's surroundings.
 type Deps struct {
-	Self           string        // the executable that answers HelperArg
-	Cgroup         func() string // /proc/self/cgroup's text, "" without one
+	Self   string        // the executable that answers HelperArg
+	Cgroup func() string // /proc/self/cgroup's text, "" without one
+	// Root is this process's agent cgroup (cgroot.Self); nil, or a soft
+	// one, is no cap B: RLIMIT_AS or systemd-run, by Cgroup.
+	Root           func() cgroot.Root
 	Stdin          io.Reader
 	Stdout, Stderr io.Writer
 }
@@ -84,10 +92,34 @@ func Run(ctx context.Context, l Limits, argv []string, d Deps) int {
 		fmt.Fprintln(d.Stderr, "agentbus run: no command")
 		return 2
 	}
-	where := Classify(d.Cgroup())
 	rlimit := l.Mem
+	cg, cgFD := "", -1 // the command's own cgroup (§6 first row), "" none
+	if d.Root != nil && !nested(d.Cgroup()) {
+		if root := d.Root(); root != nil && root.Delegated() {
+			mem, swap := "", ""
+			if l.Mem > 0 {
+				mem, swap = strconv.FormatInt(l.Mem, 10), "0"
+			}
+			name := "cmd-" + strconv.Itoa(os.Getpid())
+			fd, path, err := root.Child(name, mem, "", swap)
+			if errors.Is(err, os.ErrExist) && removeDir(filepath.Join(root.Path(), name)) == nil {
+				fd, path, err = root.Child(name, mem, "", swap) // an empty one left by a reused pid, removed
+			}
+			if err != nil {
+				fmt.Fprintf(d.Stderr, "agentbus run: no cgroup for the command (%v): its memory cap is RLIMIT_AS\n", err)
+			} else {
+				cg, cgFD, rlimit = path, fd, 0
+				if l.CPU > 0 {
+					if err := os.WriteFile(filepath.Join(path, "cpu.max"), []byte(cpuMax(l.CPU)), 0o644); err != nil {
+						fmt.Fprintf(d.Stderr, "agentbus run: no CPU cap (%v)\n", err)
+					}
+				}
+			}
+		}
+	}
+	where := Classify(d.Cgroup())
 	cmdArgv := argv
-	if where == UserManager {
+	if where == UserManager { // never with cg: an agent's scope or holder is InHolder
 		if sr, err := exec.LookPath("systemd-run"); err == nil {
 			cmdArgv, rlimit = append(scopeArgv(sr, l), argv...), 0
 		} else {
@@ -98,8 +130,18 @@ func Run(ctx context.Context, l Limits, argv []string, d Deps) int {
 	cmd := exec.Command(d.Self, helper...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = d.Stdin, d.Stdout, d.Stderr
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err := cmd.Start(); err != nil {
+	if cg != "" {
+		cmd.SysProcAttr = cgroupAttr(cgFD) // born in it: no allocation outside the cap
+	}
+	err := cmd.Start()
+	if cgFD >= 0 {
+		_ = syscall.Close(cgFD)
+	}
+	if err != nil {
 		fmt.Fprintln(d.Stderr, "agentbus run:", err)
+		if cg != "" {
+			_ = endCgroup(cg)
+		}
 		return 127
 	}
 	pgid := cmd.Process.Pid
@@ -135,7 +177,19 @@ wait:
 	// The leader is gone; what it left in its group goes with it, so nothing
 	// outlives the run or its time cap (reviewer-codex). Its status is kept.
 	_ = syscall.Kill(-pgid, syscall.SIGKILL)
-	return exitOf(werr, timedOut, l, d.Stderr)
+	if cg == "" {
+		return exitOf(werr, timedOut, false, l, d.Stderr)
+	}
+	// Its cgroup: what left the group (setsid) is ended by the kernel's
+	// method, and a cgroup left behind is never a clean end.
+	code := exitOf(werr, timedOut, oomKilled(cg), l, d.Stderr)
+	if err := endCgroup(cg); err != nil {
+		fmt.Fprintln(d.Stderr, "agentbus run:", err)
+		if code == 0 {
+			code = 1
+		}
+	}
+	return code
 }
 
 // scopeArgv is systemd-run's transient scope for a shell no holder runs (§6,
@@ -157,12 +211,12 @@ func scopeArgv(systemdRun string, l Limits) []string {
 }
 
 // exitOf is the status and the line, by what is known (§6, Exit): the time
-// cap fired, a SIGKILL nobody here sent (the memory cap is not proven: the
+// cap fired, the command's cgroup counted an OOM kill, a SIGKILL nobody here sent (the memory cap is not proven: the
 // kernel names no victim), or the command's own status with no line. Under
 // RLIMIT_AS an allocation fails instead of a kill, and nothing tells that
 // failure from any other: a failing go test is not called a memory problem
 // (foureyes).
-func exitOf(werr error, timedOut bool, l Limits, errw io.Writer) int {
+func exitOf(werr error, timedOut, oom bool, l Limits, errw io.Writer) int {
 	var ee *exec.ExitError
 	if werr != nil && !errors.As(werr, &ee) {
 		fmt.Fprintln(errw, "agentbus run:", werr)
@@ -170,6 +224,10 @@ func exitOf(werr error, timedOut bool, l Limits, errw io.Writer) int {
 	}
 	if timedOut {
 		fmt.Fprintf(errw, "agentbus run: killed at time cap %s\n", l.Time)
+		return 137
+	}
+	if oom { // the command's own cgroup counted an OOM kill: exact (§6, Exit)
+		fmt.Fprintf(errw, "agentbus run: killed at memory cap %s\n", l.MemText)
 		return 137
 	}
 	if ee == nil {

@@ -162,7 +162,7 @@ func (c cgroup) Child(name, mem, high, swap string) (int, string, error) {
 		return -1, "", fmt.Errorf("cgroot: invalid child name %q", name)
 	}
 	p := filepath.Join(c.dir, name)
-	if err := os.Mkdir(p, 0o755); err != nil && !errors.Is(err, os.ErrExist) {
+	if err := os.Mkdir(p, 0o755); err != nil { // an existing one is refused: its counts are another's
 		return -1, "", fmt.Errorf("cgroot: %w", err)
 	}
 	for f, v := range map[string]string{"memory.max": mem, "memory.high": high, "memory.swap.max": swap} {

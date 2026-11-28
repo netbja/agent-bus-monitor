@@ -27,3 +27,9 @@ func execLimited(c cExec, limit bool, lim *syscall.Rlimit) (string, error) {
 	_, _, e := syscall.RawSyscall(syscall.SYS_EXECVE, uintptr(unsafe.Pointer(c.cpath)), uintptr(unsafe.Pointer(&c.cargv[0])), uintptr(unsafe.Pointer(&c.cenvv[0])))
 	return "exec", e
 }
+
+// cgroupAttr starts the helper in the cgroup fd names (CLONE_INTO_CGROUP),
+// in its own process group (tests replace it: a temp dir is no cgroup).
+var cgroupAttr = func(fd int) *syscall.SysProcAttr {
+	return &syscall.SysProcAttr{Setpgid: true, UseCgroupFD: true, CgroupFD: fd}
+}

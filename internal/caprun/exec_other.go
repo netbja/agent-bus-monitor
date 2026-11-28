@@ -14,3 +14,6 @@ func execLimited(c cExec, limit bool, lim *syscall.Rlimit) (string, error) {
 	}
 	return "exec", syscall.Exec(c.path, c.argv, c.envv)
 }
+
+// cgroupAttr outside Linux: no cgroup (cgroot is soft there), a process group only.
+var cgroupAttr = func(int) *syscall.SysProcAttr { return &syscall.SysProcAttr{Setpgid: true} }
