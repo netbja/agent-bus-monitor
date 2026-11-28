@@ -368,6 +368,9 @@ type Bus struct {
 	// approvalArchive reads an ask's archived replies (SetApprovalArchive);
 	// nil: the cmd stream alone.
 	approvalArchive ApprovalArchive
+	// entryArchive reads a cmd entry for a request's --ref
+	// (SetEntryArchive); nil: the cmd stream alone.
+	entryArchive EntryArchive
 }
 
 // Open binds a client to a project. The project is required and must be a valid

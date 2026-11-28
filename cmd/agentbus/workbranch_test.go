@@ -17,7 +17,7 @@ func TestRequestWorkBranchCLI(t *testing.T) {
 	ctx := context.Background()
 	defer r.Del(ctx, bus.BoardKey(b.Project()))
 	for _, task := range []string{"t1", "t2"} {
-		if err := runRequest(ctx, b, "master", []string{"send", task, "dev", "body"}, io.Discard); err != nil {
+		if err := runRequest(ctx, b, "master", []string{"send", task, "dev", "--own", "test", "body"}, io.Discard); err != nil {
 			t.Fatal(err)
 		}
 	}

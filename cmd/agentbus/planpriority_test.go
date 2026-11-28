@@ -40,7 +40,7 @@ func TestPlanPriorityCLI(t *testing.T) {
 	}
 	// roles names the board task roles-impl: a request for it starts high.
 	var out strings.Builder
-	if err := runRequest(ctx, b, "master", []string{"send", "roles-impl", "coder", "build", "it"}, &out); err != nil {
+	if err := runRequest(ctx, b, "master", []string{"send", "roles-impl", "coder", "--own", "test", "build", "it"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	board, _ := b.Board(ctx)

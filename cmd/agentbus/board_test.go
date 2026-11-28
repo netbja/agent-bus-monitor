@@ -32,3 +32,15 @@ func TestBoardTableEmpty(t *testing.T) {
 		t.Fatalf("empty board should say so, got %q", out)
 	}
 }
+
+// status-summary §4.3: the board shows an own request's reason.
+func TestBoardTableOwn(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	out := boardTable(map[string]bus.BoardEntry{
+		"t1": {Owner: "coder", State: "requested", Updated: now.Unix(), Request: &bus.RequestInfo{Provenance: "own", Reason: "flaky test"}},
+		"t2": {Owner: "coder", State: "requested", Updated: now.Unix(), Request: &bus.RequestInfo{Provenance: "ref:1-0"}},
+	}, now)
+	if !strings.Contains(out, "own: flaky test") || strings.Count(out, "own:") != 1 {
+		t.Fatalf("%s", out)
+	}
+}

@@ -173,7 +173,8 @@ A project can add specialist roles from `examples/roles.specialists.toml` (spec
 
 - **Pop** when a task falls in a role's column and is larger than a direct answer, and only if the
   project's `roles.toml` has the role. Send the work as a tracked request
-  (`agentbus request send <task> <role> --ttl 2h <body>`) so it is on the board.
+  (`agentbus request send <task> <role> --ref <the person's directive> --ttl 2h <body>`) so it is on
+  the board.
 - **One specialist at a time**, unless the person asks for more.
 - **Cost:** check `agentbus quota` first. Pop nothing at 75 % or more of the window the role's
   provider uses, unless the person asks.
@@ -739,10 +740,19 @@ owes you.
 chasing it means reading the feed and guessing. A **tracked request** records the answer:
 
 ```bash
-agentbus request send <task> <target> [--ref T] [--ttl 5m] <body>
+agentbus request send <task> <target> (--ref <id> | --plan <task> | --own "<reason>") [--ttl 5m] <body>
 agentbus request                       # EVERY tracked request, done ones included (--json)
 agentbus request next <agent>          # what that agent takes next, before you send it more
 ```
+
+- **Every request names its source, exactly one** (status-summary §4.3):
+  - `--ref <id>`: the entry it comes from, usually the person's directive. The request is threaded on
+    it. A question or a note from the person (`[question: answer only]`, `[note]`) is refused: it
+    starts no tracked work. Answer the question, or ask the person for a directive.
+  - `--plan <task>`: a task of the loaded plan, which the person adopted.
+  - `--own "<reason>"`: your own initiative (a flaky test you found), with a one-line reason. The
+    board and busmon show it as `own: <reason>`. Never label as your own a request that came from a
+    question: no tracked work, approval or delivery may cite one.
 
 - The `<task>` slug **is** the board key, so the request creates the board entry in state
   `requested`. Reusing a slug is refused and hands you the existing request id: a retry

@@ -22,7 +22,7 @@ func wipCmdWorld(t *testing.T, cfg string) (*bus.Bus, *strings.Builder) {
 func wipSend(t *testing.T, b *bus.Bus, task, target string) {
 	t.Helper()
 	var out strings.Builder
-	if err := runRequest(context.Background(), b, "master", []string{"send", task, target, "do", task}, &out); err != nil {
+	if err := runRequest(context.Background(), b, "master", []string{"send", task, target, "--own", "test", "do", task}, &out); err != nil {
 		t.Fatal(err)
 	}
 }

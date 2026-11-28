@@ -30,8 +30,12 @@ func boardTable(m map[string]bus.BoardEntry, now time.Time) string {
 	fmt.Fprintf(&sb, "%-16s %-12s %-9s %-24s %s\n", "TASK", "OWNER", "STATE", "BRANCH", "AGE")
 	for _, t := range tasks {
 		e := m[t]
-		fmt.Fprintf(&sb, "%-16s %-12s %-9s %-24s %s\n",
-			t, e.Owner, e.State, e.Branch, humanAge(now.Sub(time.Unix(e.Updated, 0))))
+		own := ""
+		if q := e.Request; q != nil && q.Provenance == "own" { // status-summary §4.3: the sender's own idea
+			own = "  own: " + strings.Join(strings.Fields(q.Reason), " ")
+		}
+		fmt.Fprintf(&sb, "%-16s %-12s %-9s %-24s %s%s\n",
+			t, e.Owner, e.State, e.Branch, humanAge(now.Sub(time.Unix(e.Updated, 0))), own)
 	}
 	return sb.String()
 }

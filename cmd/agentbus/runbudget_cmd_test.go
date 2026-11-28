@@ -31,12 +31,12 @@ func TestRequestSendWhileDraining(t *testing.T) {
 	requestGetenv = func(k string) string { return env[k] }
 	t.Cleanup(func() { requestGetenv = old })
 	var out strings.Builder
-	err := runRequest(w.ctx, w.b, "master", []string{"send", "t1", "coder", "do", "it"}, &out)
+	err := runRequest(w.ctx, w.b, "master", []string{"send", "t1", "coder", "--own", "test", "do", "it"}, &out)
 	if err == nil || !strings.Contains(err.Error(), "run is draining") {
 		t.Fatalf("an agent's send: %v", err)
 	}
 	delete(env, "AGENT_BUS_AGENT")
-	if err := runRequest(w.ctx, w.b, "charlie", []string{"send", "t2", "coder", "do", "it"}, &out); err != nil {
+	if err := runRequest(w.ctx, w.b, "charlie", []string{"send", "t2", "coder", "--own", "test", "do", "it"}, &out); err != nil {
 		t.Fatalf("the person's send: %v", err)
 	}
 }

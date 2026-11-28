@@ -54,6 +54,10 @@ type request struct {
 	// Parallel is the sender's or the person's exception's reason
 	// (sibling-enforce §3): "" none.
 	Parallel string
+	// Own is the reason of a request its sender sent on its own initiative
+	// (provenance own, status-summary §4.3), shown as own: <reason>; "" for
+	// a request from an entry or the plan.
+	Own string
 }
 
 // msTime converts a Unix-millisecond stamp, keeping 0 as the zero time so
@@ -88,6 +92,9 @@ func boardRequests(m map[string]bus.BoardEntry) []request {
 				r.Parallel = q.Parallel.Reason
 			}
 			r.ClosedUnaccepted = q.ClosedUnaccepted
+			if q.Provenance == "own" {
+				r.Own = q.Reason
+			}
 			if m := q.ClosedOnMerge; m != nil {
 				r.MergedHead, r.MergedBase = m.Head, m.Base
 			}
@@ -236,6 +243,9 @@ func requestBlock(r request, now time.Time) []Line {
 	b.text("   ").seg(colorRole(tone), next).text("\n")
 
 	facts := []string{}
+	if r.Own != "" { // status-summary §4.3: the sender's own idea, in plain sight
+		facts = append(facts, "own: "+Preview(r.Own))
+	}
 	if d, _ := deadlineWords(r, now); d != "" {
 		facts = append(facts, d)
 	}
