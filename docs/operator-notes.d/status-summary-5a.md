@@ -1,4 +1,4 @@
-- **busmon's ids as links, and the folded sources line (status-summary step 5a).** On a message's page and in an
+- **busmon's ids as links, and the folded sources line (status-summary step 5a).** On a report's page and in an
   agent's last report, a PR (`#841`), a board task, an ask id and a stream entry id in the text are links, in the
   accent colour. `Tab` chooses the next (`Shift+Tab` the one before; the chosen one is drawn reversed), and `Enter`
   or a click opens its page: the merge queue's change, the task, the question, or the entry while it is in the

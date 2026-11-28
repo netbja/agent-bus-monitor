@@ -322,3 +322,24 @@ func TestLinkStepScrolls(t *testing.T) {
 		t.Fatalf("shift-tab to the last: line %d out of view (top %d)", last.line, m.rd.top().top)
 	}
 }
+
+// §5.2 names a report's text: a directive naming #841, a task and a
+// sources-like last line links nothing and folds nothing (reviewer-codex).
+func TestOnlyReportsLink(t *testing.T) {
+	m, _ := linkShell(t, 140, 40)
+	m.pop()
+	at := shellNow.Add(-20 * time.Second)
+	d := bus.Event{Kind: "cmd", ID: fmt.Sprintf("%d-0", at.UnixMilli()), From: "master", Target: "coder", Type: bus.CmdDirective,
+		Message: "merge #841 then busmon-charm-b\n↳ status 22:31, board"}
+	m.pushMessage(d, at)
+	p := m.rd.top()
+	if len(p.links) != 0 {
+		t.Fatalf("a directive's page has links: %+v", p.links)
+	}
+	if plain := m.grid().plain(); strings.Contains(plain, "2 sources") || !strings.Contains(plain, "status 22:31, board") {
+		t.Fatalf("a directive's last line was folded:\n%s", plain)
+	}
+	if m.pageOffers(ActSources) || m.pageOffers(ActLinkNext) {
+		t.Fatal("a directive's page offers s or tab")
+	}
+}

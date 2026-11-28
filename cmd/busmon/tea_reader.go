@@ -1579,7 +1579,7 @@ func (m Model) pageOffers(act Action) bool {
 	case ActLinkNext, ActLinkPrev:
 		return len(p.links) > 0
 	case ActSources:
-		return p.kind == ovMessage && hasSources(messageBody(p.ev))
+		return p.kind == ovMessage && p.ev.Kind == "report" && hasSources(messageBody(p.ev))
 	case ActReplay:
 		return p.kind == ovAbout
 	case ActShowDone:
