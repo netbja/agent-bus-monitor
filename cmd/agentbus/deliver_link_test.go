@@ -129,3 +129,17 @@ func TestDeliverNoneRecordsTheHead(t *testing.T) {
 		t.Fatalf("recorded %+v", *got)
 	}
 }
+
+// The link names the base delivered into: the project's dev here.
+func TestDeliverRecordsTheBaseDeliveredInto(t *testing.T) {
+	w := newDeliverWorld(t, "git@github.com:o/r.git")
+	w.deps.ProjectBase = func() (string, bool, error) { return "dev", true, nil }
+	w.onBase("dev")
+	got := withRecord(w, "review", nil)
+	if code, _, errw := w.run("master", "coder/x"); code != 0 {
+		t.Fatalf("exit %d: %s", code, errw)
+	}
+	if len(*got) != 1 || (*got)[0].link.Base != "dev" {
+		t.Fatalf("recorded %+v", *got)
+	}
+}
