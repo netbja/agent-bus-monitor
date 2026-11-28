@@ -316,3 +316,51 @@ func sendCompose(t testing.TB, m Model) Model {
 }
 
 var _ = bus.IntentNote
+
+// A chip alone is a draft (reviewer-codex): the window open or closed, the
+// project switch's guard sees it, and a draft kept after it never
+// overwrites it.
+func TestComposeChipOnlyDraft(t *testing.T) {
+	m := typeText(t, keys(t, fixtureShell(t, 100, 30), 'I'), "@coder")
+	m = keys(t, m, kTab)
+	if m.composeHasDraft() || m.switchDraft() {
+		t.Fatal("an empty window counted a draft")
+	}
+	m.ui.compose.setChip(&contextChip{ctx: "pr:841", label: "[PR #841]"})
+	if !m.composeHasDraft() || !m.switchDraft() {
+		t.Fatal("open: a chip alone is no draft")
+	}
+	m = keys(t, m, kEsc)
+	if m.ui.compose != nil || m.ui.msgCompose.chip == nil || !m.composeHasDraft() || !m.switchDraft() {
+		t.Fatalf("closed: %+v", m.ui.msgCompose)
+	}
+	m.keepMessageDraft(composeDraft{to: "@docs", body: "later"})
+	if m.ui.msgCompose.chip == nil || len(m.ui.heldDrafts) != 1 {
+		t.Fatalf("the chip-only draft was overwritten: %+v %+v", m.ui.msgCompose, m.ui.heldDrafts)
+	}
+	m = keys(t, m, 'I')
+	if c := m.ui.compose; c == nil || c.chip == nil || c.chip.ctx != "pr:841" || c.area.lead == 0 {
+		t.Fatalf("reopened: %+v", c)
+	}
+	if !(composeDraft{}).empty() || (composeDraft{body: " x "}).empty() || (composeDraft{chip: &contextChip{}}).empty() {
+		t.Fatal("empty()")
+	}
+}
+
+// A chip-only window closed with drafts held keeps its own draft: no held
+// one is brought forward over it; an orphaned answer made a message keeps
+// a chip-only draft as the earlier one.
+func TestComposeChipOnlyDraftKept(t *testing.T) {
+	m := keys(t, fixtureShell(t, 100, 30), 'I', kTab)
+	m.ui.heldDrafts = []composeDraft{{to: "@docs", body: "held"}}
+	m.ui.compose.setChip(&contextChip{ctx: "pr:841", label: "[PR #841]"})
+	m = keys(t, m, kEsc)
+	if m.ui.msgCompose.chip == nil || len(m.ui.heldDrafts) != 1 {
+		t.Fatalf("closed: %+v held %+v", m.ui.msgCompose, m.ui.heldDrafts)
+	}
+	m.ui.heldDrafts = nil
+	m.answerToMessage(&composeState{kind: composeAnswer, agent: "coder", area: newField("my answer", answerMaxRunes)})
+	if len(m.ui.heldDrafts) != 1 || m.ui.heldDrafts[0].chip == nil || m.ui.compose.area.value() != "my answer" {
+		t.Fatalf("answer to message: held %+v", m.ui.heldDrafts)
+	}
+}

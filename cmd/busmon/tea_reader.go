@@ -1492,7 +1492,7 @@ func (m *Model) planStart(p *page) {
 		return
 	}
 	m.closeReader()
-	if strings.TrimSpace(m.ui.msgCompose.body) != "" { // an unsent draft is never overwritten
+	if !m.ui.msgCompose.empty() { // an unsent draft, a chip alone included, is never overwritten
 		m.openMessageCompose("", "")
 		m.ui.flash, m.ui.flashErr = "your unsent draft is open: the plan task's text was not put in", false
 		return

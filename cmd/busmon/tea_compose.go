@@ -619,6 +619,10 @@ type composeDraft struct {
 	chip     *contextChip
 }
 
+// empty: the draft holds no text and no chip (reviewer-codex: a chip alone
+// is a draft too).
+func (d composeDraft) empty() bool { return strings.TrimSpace(d.body) == "" && d.chip == nil }
+
 // setChip attaches ch (nil detaches): the text's first row starts after it.
 func (c *composeState) setChip(ch *contextChip) {
 	c.chip = ch
@@ -709,7 +713,7 @@ func (m *Model) answerDraft(id, qid string) string {
 func (m *Model) saveMessageCompose() {
 	if c := m.ui.compose; c != nil && c.kind == composeMessage {
 		m.ui.msgCompose = composeDraft{to: c.to.value(), body: c.area.value(), chip: c.chip}
-		if strings.TrimSpace(m.ui.msgCompose.body) == "" && c.chip == nil {
+		if m.ui.msgCompose.empty() {
 			m.nextHeldDraft()
 		}
 	}
@@ -718,7 +722,7 @@ func (m *Model) saveMessageCompose() {
 // keepMessageDraft keeps d as the message draft, or, while another is kept,
 // after it: a draft is never overwritten.
 func (m *Model) keepMessageDraft(d composeDraft) {
-	if strings.TrimSpace(m.ui.msgCompose.body) == "" {
+	if m.ui.msgCompose.empty() {
 		m.ui.msgCompose = d
 		return
 	}
@@ -779,9 +783,9 @@ func (m *Model) sentCompose() {
 // composeHasDraft: the message window holds a draft (shown or not).
 func (m *Model) composeHasDraft() bool {
 	if c := m.ui.compose; c != nil && c.kind == composeMessage {
-		return strings.TrimSpace(c.area.value()) != "" || len(m.ui.heldDrafts) > 0
+		return strings.TrimSpace(c.area.value()) != "" || c.chip != nil || len(m.ui.heldDrafts) > 0
 	}
-	return strings.TrimSpace(m.ui.msgCompose.body) != "" || len(m.ui.heldDrafts) > 0
+	return !m.ui.msgCompose.empty() || len(m.ui.heldDrafts) > 0
 }
 
 // composeRects are the window's frame and its text area on this screen.
@@ -1078,7 +1082,7 @@ func (m *Model) composeSend() tea.Cmd {
 // and send: a typed answer is never lost.
 func (m *Model) answerToMessage(c *composeState) {
 	delete(m.ui.askDrafts, c.askID+"|"+c.qid)
-	earlier := strings.TrimSpace(m.ui.msgCompose.body) != ""
+	earlier := !m.ui.msgCompose.empty()
 	if earlier { // the window now owns the message draft: the earlier one opens next
 		m.ui.heldDrafts = append([]composeDraft{m.ui.msgCompose}, m.ui.heldDrafts...)
 		m.ui.msgCompose = composeDraft{}
