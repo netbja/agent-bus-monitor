@@ -115,6 +115,10 @@ func planR2Row(p planState, r plan.Row, selected bool, now time.Time, width int,
 	if age != "" {
 		tail = append(tail, Seg{Text: "  " + padLeft(age, 4), Role: RoleMuted})
 	}
+	if mark, ok := draftMark(p, r.Task.ID); ok { // the draft over the plan stops or carries it (onboarding §12.2)
+		mark.Text = "  " + mark.Text
+		tail = append(tail, mark)
+	}
 	titleW := max(8, min(c.title, width-head.Width()-tail.Width()-2))
 	title := Seg{Text: padRight(clip(Preview(r.Task.Title), titleW), titleW), Role: RoleText}
 	if hand, _, _ := planInHand(p); hand != nil && hand.Task.ID == r.Task.ID { // the task in hand (progress-line §2.4)

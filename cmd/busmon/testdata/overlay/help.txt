@@ -39,6 +39,7 @@ KEYS
   R                    where was I? open the project recap
   p P                  the batch's plan in a drawer: NOW, NEXT, LATER, DONE, the progress; enter opens a task, d shows done, esc closes
   d                    Work: the plan with its done tasks (the drawer; d there folds them); Board and Plan: show or fold their done tasks
+  D                    Plan: switch between the active plan and the draft that awaits your yes, when both exist (the draft alone is shown directly)
   V                    Plan: show or hide the Releases column (past releases, the current one, the next one's decided ideas); shown by itself from 130 columns
   U                    tokens: the account windows, every project side by side, this project by agent
   C                    settings: display, attention and your name, changed in config.toml

@@ -114,6 +114,7 @@ type uiState struct {
 	agentsTouched  bool      // the person moved in Agents: stop following the top row
 	boardDone      bool      // d on the Board: its done tasks shown (views-redesign §3)
 	planDone       bool      // d on the Plan tab: DONE shown (views-redesign §4)
+	planDraft      bool      // D on the Plan tab: the draft over the active plan shown (onboarding §12.2)
 	planLater      bool      // Enter on the Plan tab's folded LATER (below the wide tier): open
 	boardBetween   bool      // the Board filtered to the rows between agents (Work's line; views-redesign §3, (a))
 	reqFrom        PanelID   // the lower tab the Requests sub-view was opened from: Esc, the tab bar and the arrows read it, never d/o/+/-

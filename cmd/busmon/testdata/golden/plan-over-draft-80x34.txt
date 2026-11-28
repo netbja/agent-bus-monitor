@@ -1,0 +1,24 @@
+╭─  1 Activity   2 Board   3 Work   4 Plan   · v0.29 ─────── v1 draft waiting ─╮
+│                                                                              │
+│v0.29  ━━━━━━━━━━────────────────────    2/6   4 left · 0 for you             │
+│──────────────────────────────────────────────────────────────────────────────│
+│▶ DRAFT v1 · inactive · awaiting typed=yes · done 2 · STOPS 1 (api-limits)    │
+│                                                                              │
+│▼ NOW  2                                                                      │
+│  ● title api-limits  coder  in progress  ◆ dropped by the v1 draft           │
+│  ○ title web-notes   coder  in review    carried to v1                       │
+│▼ NEXT  2                                                                     │
+│    title web-ci      coder  upcoming                                         │
+│    title old         coder  upcoming                                         │
+│▶ DONE · 2 tasks   (d shows)                                                  │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│ ──────────────────────────────────────────────────────────────────────────── │
+│ question  Adopt plan v0 (docs/plans/v0.json, 4 tasks) as the active plan? i… │
+│ enter: task page   + - priority   d done   D draft v1                        │
+╰──────────────────────────────────────────────────────────────────────────────╯

@@ -152,6 +152,7 @@ const (
 	ActMemoryAdd      // Memory (F7) or a topic's page: a, the person's words in the compose window
 	ActMemoryEdit     // Memory (F7) or a topic's page: e, the topic file in $EDITOR, checked on save
 	ActMemoryForget   // a topic's page (F7, enter): x, forget the selected observation, after y
+	ActPlanDraft      // the Plan tab: D, the active plan or the draft over it (onboarding §12.2)
 )
 
 // binding is one row of a mode's key table. The same rows drive the handler
@@ -289,6 +290,7 @@ var (
 		{Keys: "R", Help: "where was I? open the project recap", Act: ActRecap, match: runeIs('R')},
 		{Keys: "p P", Hint: "plan", Help: "the batch's plan in a drawer: NOW, NEXT, LATER, DONE, the progress; enter opens a task, d shows done, esc closes", Act: ActPlan, match: runeIs('p', 'P')},
 		{Keys: "d", Hint: "done", Help: "Work: the plan with its done tasks (the drawer; d there folds them); Board and Plan: show or fold their done tasks", Act: ActShowDone, Panels: []PanelID{PanelWork, PanelBoard, PanelPlan}, match: runeIs('d')},
+		{Keys: "D", Help: "Plan: switch between the active plan and the draft that awaits your yes, when both exist (the draft alone is shown directly)", Act: ActPlanDraft, Panels: []PanelID{PanelPlan}, match: runeIs('D')},
 		{Keys: "V", Help: "Plan: show or hide the Releases column (past releases, the current one, the next one's decided ideas); shown by itself from 130 columns", Act: ActReleases, Panels: []PanelID{PanelPlan, PanelReleases}, match: runeIs('V')},
 		{Keys: "U", Help: "tokens: the account windows, every project side by side, this project by agent", Act: ActTokens, match: runeIs('U')},
 		{Keys: "C", Help: "settings: display, attention and your name, changed in config.toml", Act: ActSettings, match: runeIs('C')},
