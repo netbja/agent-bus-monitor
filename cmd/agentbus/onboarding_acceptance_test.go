@@ -37,9 +37,17 @@ const acceptanceRound1 = `{"title":"onboarding round 1","questions":[
  {"id":"goal","header":"Goal","question":"What should the notes app do first?","options":[{"label":"Keep notes across restarts"},{"label":"Sync notes"}]}]}`
 
 func TestOnboardingAcceptanceToTheLoad(t *testing.T) {
-	b := draftBus(t)
+	b, rdb := dialMain(t)
 	ctx := context.Background()
 	p := b.Project()
+	// The agents' asks declare them waiting with this process's identity
+	// (statusIdent): the project goes with the test, so no later test on
+	// this broker finds an agent registered against it (foureyes).
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), rdb, p) })
+	t.Setenv("HERDR_ENV", "")
+	if _, err := b.Status(ctx, "master", "idle", "x", bus.AgentIdent{}); err != nil {
+		t.Fatal(err)
+	}
 
 	// 1. init: the architect started, its directive sent.
 	dir := initRepo(t, p, "", "")
@@ -52,9 +60,6 @@ func TestOnboardingAcceptanceToTheLoad(t *testing.T) {
 	}
 
 	// Round 1, asked by the architect (agentbus ask architect --task onboarding).
-	if _, err := b.Status(ctx, "architect", "working", "onboarding round 1", bus.AgentIdent{}); err != nil {
-		t.Fatal(err)
-	}
 	qfile := filepath.Join(t.TempDir(), "round1.json")
 	if err := os.WriteFile(qfile, []byte(acceptanceRound1), 0o600); err != nil {
 		t.Fatal(err)
