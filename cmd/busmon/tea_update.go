@@ -65,6 +65,8 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 		cmd = m.chooseKey(k)
 	case m.ui.del != nil:
 		cmd = m.deleteKey(k)
+	case m.settingsCapturing() != nil: // the raw press, read by its own name (settings-key-capture (2))
+		cmd = m.captureKey(msg)
 	default:
 		cmd = m.modeKey(k)
 	}
