@@ -3,6 +3,7 @@ package holder
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"net"
 	"path/filepath"
 	"strings"
@@ -102,5 +103,18 @@ func TestTermLogFallbacks(t *testing.T) {
 	s.termLog(&w, "t1", "coder", "x")
 	if w.String() != "holder: terminal t1: x\n" || stderr.Len() != 0 {
 		t.Errorf("writer %q, stderr %q", w.String(), stderr.String())
+	}
+}
+
+// A latched screen's line is the terminal's own (logf, termLog's), with its
+// offset only: terminal output may hold secrets.
+func TestLatchLogsThroughTheTerminal(t *testing.T) {
+	var got []string
+	term := &terminal{emuState: newEmuState(0), logf: func(format string, a ...any) { got = append(got, fmt.Sprintf(format, a...)) }}
+	term.mu.Lock()
+	term.latch("invalid", "a gap")
+	term.mu.Unlock()
+	if len(got) != 1 || got[0] != "screen invalid at byte 0: a gap" {
+		t.Fatalf("logged %q", got)
 	}
 }
