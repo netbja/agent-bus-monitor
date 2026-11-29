@@ -13,12 +13,12 @@
 │  ♙ master    waiting  12m  —   pilot            see my ask                   ┃
 │  ▲ sentinel  blocked  30m  —   model≠           health ok                    ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ ♙ foureyes · waiting ──────────────────────────── y copy status · esc back ─╮
-│ Screen · read-only; t attaches, then F12 d detaches                          ▲
-│ row 51                                                                       ┃
-│ row 52                                                                       │
-│ row 53                                                                       │
-│ row 54                                                                       │
-│ row 55                                                                       ▼
+╭─ ♙ foureyes · waiting ────────── read-only; t attaches, then F12 d detaches ─╮
+│ row 76                                                                       ▲
+│ row 77                                                                       │
+│ row 78                                                                       │
+│ row 79                                                                       ┃
+│ row 80                                                                       ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
- ↑↓ j k scroll   y copy status   n p ←→ next/prev   N mark read   esc q close   
+ ♙ waiting · need a decision on the width rule                                  
+ ↑↓ j k scroll   y copy status   n p ←→ next/prev   N mark read   z info        

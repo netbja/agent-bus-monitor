@@ -155,6 +155,7 @@ const (
 	ActPlanDraft      // the Plan tab: D, the active plan or the draft over it (onboarding §12.2)
 	ActLinkNext       // a page with ids: tab, the next link (status-summary §5.2); enter opens it
 	ActLinkPrev       // a page with ids: shift-tab, the link before
+	ActInfoFold       // an agent's page below 30 rows: z, open or fold its Info frame (agent-detail-frames Q3)
 	ActSources        // a report's page: s, unfold or fold its sources line (status-summary §5.3)
 	ActRunAction      // a report's page: 1-3, run its n-th suggested action (status-summary §5.4)
 )
@@ -426,6 +427,7 @@ var (
 		{Keys: "tab", Hint: "filter", Help: "Ideas (F6): show one state, then the next, then all", Act: ActIdeaFilter, OnPage: true, match: keyIs(keyTab)},
 		{Keys: "tab", Hint: "link", Help: "a report's page, or an agent's with its last report: choose the next link, a PR (#841), a board task, a question or an entry (shift-tab the one before); enter or a click opens its page", Act: ActLinkNext, OnPage: true, match: keyIs(keyTab)},
 		{Keys: "shift-tab", Help: "a report's page, or an agent's with its last report: the link before (tab the next)", Act: ActLinkPrev, OnPage: true, match: keyIs(keyBacktab)},
+		{Keys: "z", Hint: "info", Help: "an agent's page in a terminal under 30 rows: open its Info frame, folded to one line (the state, its flags, the status), or fold it again", Act: ActInfoFold, OnPage: true, match: runeIs('z')},
 		{Keys: "s", Hint: "sources", Help: "a report's page: unfold or fold its sources line (" + sourcesMark + "N sources), one source a line, its ids links", Act: ActSources, OnPage: true, match: runeIs('s')},
 		{Keys: "r", Hint: "replay", Help: "About (A): play the packet's run again", Act: ActReplay, OnPage: true, match: runeIs('r')},
 		{Keys: "1-3", Hint: "action", Help: "a report's page with suggested actions (the bar under it): run the n-th; open opens its page, reply shows the text the sender drafted and sends it as your press after y, never as your typed words (enter never runs one)", Act: ActRunAction, OnPage: true, match: runeIs('1', '2', '3')},

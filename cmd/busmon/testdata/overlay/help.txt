@@ -96,6 +96,7 @@ KEYS
   tab                  Ideas (F6): show one state, then the next, then all
   tab                  a report's page, or an agent's with its last report: choose the next link, a PR (#841), a board task, a question or an entry (shift-tab the one before); enter or a click opens its page
   shift-tab            a report's page, or an agent's with its last report: the link before (tab the next)
+  z                    an agent's page in a terminal under 30 rows: open its Info frame, folded to one line (the state, its flags, the status), or fold it again
   s                    a report's page: unfold or fold its sources line (↳ N sources), one source a line, its ids links
   r                    About (A): play the packet's run again
   1-3                  a report's page with suggested actions (the bar under it): run the n-th; open opens its page, reply shows the text the sender drafted and sends it as your press after y, never as your typed words (enter never runs one)
