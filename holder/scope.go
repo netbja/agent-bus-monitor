@@ -101,11 +101,19 @@ func (s *Server) startScoped(c *exec.Cmd, id, role string, ws *pty.Winsize) (*os
 	return nil, fmt.Errorf("%w (%v)", errBeforeExec, werr)
 }
 
-// stopScopes stops units (a terminal's end: in its own goroutine, waited
-// for by Shutdown).
+// stopScopes stops units (the start sweep's and the holder stop's; a
+// terminal's end is stopTermScope's).
 func (s *Server) stopScopes(units ...string) {
 	if err := s.cfg.Scopes.Stop(units...); err != nil {
 		s.scopeLog("%v", err)
+	}
+}
+
+// stopTermScope stops one terminal's scope at its end; a failure is that
+// terminal's line (termLog: AGENT and PROJECT; reviewer-codex on 4d-3).
+func (s *Server) stopTermScope(id, role, unit string) {
+	if err := s.cfg.Scopes.Stop(unit); err != nil {
+		s.termLog(s.scopeW(), id, role, "stopping its scope: %v", err)
 	}
 }
 

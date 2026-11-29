@@ -562,7 +562,7 @@ func (s *Server) start(f Start) Reply {
 		s.recordGroups()
 		if t.scope != "" { // what is left in it, off the pty's group (§12.5)
 			s.scopeStops.Add(1)
-			go func() { defer s.scopeStops.Done(); s.stopScopes(t.scope) }()
+			go func() { defer s.scopeStops.Done(); s.stopTermScope(t.id, t.role, t.scope) }()
 		}
 		if t.cgroup != "" { // the same in a delegated holder's own cgroup (§12.6)
 			s.scopeStops.Add(1)

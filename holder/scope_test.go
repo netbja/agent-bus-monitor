@@ -34,6 +34,7 @@ type fakeScopes struct {
 	rec     string        // where the fake systemd-run writes the unit it was given
 	launch  string        // "enter" (default), "fail", "silent"
 	slow    time.Duration // each Stop takes this long
+	stopErr error         // each Stop fails with it
 }
 
 func (f *fakeScopes) scopes(t *testing.T) *Scopes {
@@ -59,7 +60,7 @@ func (f *fakeScopes) scopes(t *testing.T) *Scopes {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			f.stops = append(f.stops, units...)
-			return nil
+			return f.stopErr
 		},
 		Active: func(key string) (bool, error) {
 			if f.unsure[key] {
@@ -208,6 +209,22 @@ func TestScopeStoppedAtTerminalEnd(t *testing.T) {
 
 // Its own stop (SIGTERM: Shutdown) stops every scope of its build, its
 // terminals' and a stale one the list shows, never another build's.
+// A terminal's own scope stop that fails is that terminal's line (termLog:
+// AGENT and PROJECT in the journal; reviewer-codex on 4d-3).
+func TestScopeStopFailureIsTheTerminals(t *testing.T) {
+	f := &fakeScopes{stopErr: errors.New("Access denied")}
+	_, sock := newTestHolderWith(t, func(c *Config) { c.Scopes = f.scopes(t) })
+	cl := dial(t, sock)
+	x := startRole(t, cl, "exiter")
+	f.waitStopped(t, unitOf("exiter", x.ID))
+	want := "holder: terminal " + x.ID + ": stopping its scope: Access denied\n"
+	for deadline := time.Now().Add(5 * time.Second); !strings.Contains(f.logText(), want); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("log %q, want %q", f.logText(), want)
+		}
+	}
+}
+
 func TestScopesStoppedAtHolderStop(t *testing.T) {
 	other := cgroot.ScopeUnit("demo", "old.0123456789", "coder", "t1") // its holder is not active: the start sweep's to judge, not the stop's
 	f := &fakeScopes{}
