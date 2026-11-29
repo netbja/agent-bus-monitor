@@ -4,5 +4,6 @@
   wrap-up), with its templates held to the readers agentbus uses. A running architect picks it up at its next
   launch (`agentbus up`, or a new pop). `init keep` and `init mac` (step d3) and `init grade` (step f) come
   later: until then the skill stops at those steps and tells master.
-  `agentbus --project <p> config get <setting>` now reads a per-project setting's `[project.<p>]` value (the
-  scope threshold), else the machine's.
+  `agentbus --project <p> config get <setting>` now prints a per-project setting (the scope threshold) as that
+  project's services resolve it: its `[project.<p>]` table, its env file, config.toml, the default; never your
+  shell's environment.

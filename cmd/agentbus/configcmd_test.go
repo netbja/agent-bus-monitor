@@ -428,14 +428,15 @@ func TestConfigGetProject(t *testing.T) {
 	}
 }
 
-// A per-project key the project's env file sets reads that value too, as
-// ProjectValue orders it: the [project.<p>] table, then the env file, then
-// the machine (reviewer-codex on onboarding-e1 r2). A project with no env
-// file reads as one whose file sets nothing.
+// config get --project <p> prints what that project's services resolve, in
+// ProjectValue's order: the [project.<p>] table, the env file, config.toml
+// (where the env file's XDG_CONFIG_HOME puts it), the default; never the
+// invoking shell's environment (reviewer-codex on onboarding-e1 r2, r3). A
+// project with no env file reads as one whose file sets nothing.
 func TestConfigGetProjectEnvFile(t *testing.T) {
 	f := newConfigFixture(t)
 	f.write(t, "config.toml", "[dispatch]\nquota_warn = 70\n")
-	f.write(t, "services/demo.env", "AGENT_BUS_QUOTA_WARN=\"60\"\n")
+	f.write(t, "services/demo.env", "AGENT_BUS_QUOTA_WARN=\"60\"\nXDG_CONFIG_HOME=\""+f.xdg+"\"\n") // as up writes it
 	for _, c := range []struct{ project, want string }{{"demo", "60"}, {"", "70"}, {"nofile", "70"}} {
 		out, errw, code := f.run(t, c.project, "get", "dispatch.quota_warn")
 		if code != 0 || out != c.want+"\n" {
@@ -445,6 +446,30 @@ func TestConfigGetProjectEnvFile(t *testing.T) {
 	f.write(t, "config.toml", "[dispatch]\nquota_warn = 70\n[project.demo.dispatch]\nquota_warn = 50\n")
 	if out, _, _ := f.run(t, "demo", "get", "dispatch.quota_warn"); out != "50\n" {
 		t.Errorf("the table over the env file: %q", out)
+	}
+	// The services never see the invoking shell's environment
+	// (reviewer-codex on r3): a value there does not change theirs.
+	f.write(t, "config.toml", "[dispatch]\nquota_warn = 70\n")
+	f.write(t, "services/demo.env", "XDG_CONFIG_HOME=\""+f.xdg+"\"\n")
+	f.env["AGENT_BUS_QUOTA_WARN"] = "90"
+	if out, _, _ := f.run(t, "demo", "get", "dispatch.quota_warn"); out != "70\n" {
+		t.Errorf("the shell's env read for the services: %q", out)
+	}
+	if out, _, _ := f.run(t, "", "get", "dispatch.quota_warn"); out != "90\n" {
+		t.Errorf("no project: the shell's env is the machine's: %q", out)
+	}
+	delete(f.env, "AGENT_BUS_QUOTA_WARN")
+	// They read config.toml where their env file's XDG_CONFIG_HOME puts it.
+	other := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(other, "agentbus"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(other, "agentbus", "config.toml"), []byte("[dispatch]\nquota_warn = 40\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.write(t, "services/demo.env", "XDG_CONFIG_HOME=\""+other+"\"\n")
+	if out, _, _ := f.run(t, "demo", "get", "dispatch.quota_warn"); out != "40\n" {
+		t.Errorf("the services' own config.toml: %q", out)
 	}
 }
 

@@ -759,7 +759,7 @@ var commands = []cli.Command{
 	{
 		Name: "config", NoProject: true, Usage: []string{"config [--project <p>] [--json]", "config [--project <p>] get <setting>"},
 		Brief:    "show the settings",
-		Summary:  "each setting's effective value and where it comes from (env, config.toml, busmon.toml, default); --project adds what that project's services see; get prints one setting's value alone, for a script (with --project, a per-project setting's value for that project)",
+		Summary:  "each setting's effective value and where it comes from (env, config.toml, busmon.toml, default); --project adds what that project's services see; get prints one setting's value alone, for a script (with --project, a per-project setting as that project's services resolve it)",
 		Flags:    []cli.Flag{fJSON},
 		Examples: []string{"agentbus config", "agentbus config --project agent-bus-monitor", "agentbus config get broker.runtime", "agentbus --project demo config get onboarding.scope_min_tasks"},
 	},

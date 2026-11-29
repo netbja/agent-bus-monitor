@@ -91,9 +91,9 @@ func runConfig(args []string, project string, getenv func(string) string, out, e
 			fmt.Fprintf(errw, "agentbus config: no setting %q\n", args[1])
 			return 2
 		}
-		// --project and a per-project key: that project's value, as
-		// ProjectValue orders it (the [project.<p>] table, then the project's
-		// env file), when one sets it; else the machine's (foureyes and
+		// --project and a per-project key: the value that project's services
+		// resolve, in ProjectValue's order: the [project.<p>] table, the
+		// project's env file, config.toml, the default (foureyes and
 		// reviewer-codex on onboarding-e1). A project with no env file on
 		// this machine has none to read.
 		if project != "" && k.Project {
@@ -102,11 +102,20 @@ func runConfig(args []string, project string, getenv func(string) string, out, e
 				fmt.Fprintf(errw, "agentbus config: %v\n", err)
 				return 1
 			}
-			r := config.ProjectValue(config.Load(config.Path(getenv), "config.toml"), envFile, project, k.Name)
-			if strings.Contains(r.Source, "[project.") || r.Source == "env file" {
-				fmt.Fprintln(out, r.Value)
-				return 0
+			// The services' view, as config --project shows it: config.toml
+			// where their env file's XDG_CONFIG_HOME puts it, never the
+			// invoking shell's environment (reviewer-codex on r3).
+			svcPath := getenv
+			if envFile != nil {
+				svcPath = func(name string) string {
+					if name == "XDG_CONFIG_HOME" {
+						return envFile[name]
+					}
+					return getenv(name)
+				}
 			}
+			fmt.Fprintln(out, config.ProjectValue(config.Load(config.Path(svcPath), "config.toml"), envFile, project, k.Name).Value)
+			return 0
 		}
 		fmt.Fprintln(out, config.Machine(getenv).Get(args[1]).Value)
 		return 0
