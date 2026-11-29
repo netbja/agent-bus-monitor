@@ -1073,7 +1073,10 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 	case ActCopyThread:
 		return m.copy(p.threadPlain, cmp.Or(p.threadWhat, "thread"))
 	case ActNextItem, ActPrevItem:
-		if _, _, ok := m.agentFrames(p); ok && p.focusScreen && (k.Code == keyLeft || k.Code == keyRight) { // the focused screen pans, read-only (Q1)
+		if _, _, ok := m.agentFrames(p); ok && (k.Code == keyLeft || k.Code == keyRight) { // ←/→ act on the focused frame (Q2): the screen pans, read-only (Q1); Info has nothing to pan (n/p still step)
+			if !p.focusScreen {
+				return nil
+			}
 			step := screenPan
 			if k.Code == keyLeft {
 				step = -step

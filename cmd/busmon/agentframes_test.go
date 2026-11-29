@@ -218,3 +218,27 @@ func TestAgentFramesClipAndPan(t *testing.T) {
 		t.Fatal("new output kept the pan")
 	}
 }
+
+// ←/→ act on the focused frame (Q2, reviewer-codex): with Info focused they
+// do nothing, never a step to another item; n still steps.
+func TestAgentFramesArrowsStayOnInfo(t *testing.T) {
+	m := fixtureShell(t, 120, 40)
+	host := fake.New()
+	tm := startTerm(t, host, m.cfg.project, "foureyes")
+	host.SetScreen(tm.ID, strings.Repeat("w", 300)) // wider than the frame: a pan would show
+	m.cfg.terms = host
+	msg, _ := m.pushAgent("foureyes")().(termViewMsg)
+	next, _ := m.Update(msg)
+	m = next.(Model)
+	m.rd.top().fromList, m.rd.top().fromKeys, m.rd.top().fromKey = true, []string{"foureyes", "master"}, "foureyes"
+	for _, k := range []rune{tea.KeyRight, tea.KeyLeft} {
+		m, _ = pressCmd(t, m, tea.Key{Code: k})
+		if p := m.rd.top(); p.key != "foureyes" || p.screenLeft != 0 {
+			t.Fatalf("an arrow on Info moved the page: %s, pan %d", p.key, p.screenLeft)
+		}
+	}
+	m, _ = pressCmd(t, m, 'n')
+	if p := m.rd.top(); p.key != "master" {
+		t.Fatalf("n no longer steps: %s", p.key)
+	}
+}
