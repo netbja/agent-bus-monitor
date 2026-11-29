@@ -8,9 +8,10 @@ import (
 	"testing"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/dispatch"
 )
 
-// cleaning-up-agents §8.5: request reopen, by master (its own launch) or
+// cleaning-up-agents §8.5: request reopen, by master (its own process) or
 // the person (--as), on a request closed on merge.
 func TestRequestReopenCLI(t *testing.T) {
 	b, r := dialMain(t)
@@ -26,27 +27,48 @@ func TestRequestReopenCLI(t *testing.T) {
 		raw = strings.Replace(raw, `"request":{`, `"request":{"closed_on_merge":{"head":"1111111111111111111111111111111111111111","base":"dev","via":"delivery","pr":7,"owner_gone":true,"from":"accepted"},`, 1)
 		r.HSet(ctx, bus.BoardKey(b.Project()), task, raw)
 	}
+	// master's snapshot, verified on this host's boot.
+	if err := r.HSet(ctx, bus.AgentsKey(b.Project()), "master", `{"state":"idle","ts":1700000000000,"pid":4242,"pid_start":77,"boot_id":"boot-here"}`).Err(); err != nil {
+		t.Fatal(err)
+	}
+	defer r.HDel(ctx, bus.AgentsKey(b.Project()), "master")
 	run := func(self string, env map[string]string, args ...string) (string, error) {
-		old := requestDeps
-		defer func() { requestDeps = old }()
+		old, oldHost := requestDeps, reopenHost
+		defer func() { requestDeps, reopenHost = old, oldHost }()
 		requestDeps = requestCallerDeps{Getenv: func(k string) string { return env[k] },
-			AgentCaller: func(context.Context) (string, error) {
-				if env["err"] != "" {
-					return env["caller"], errors.New("no broker")
-				}
-				return env["caller"], nil
-			}}
-		if env["nocaller"] != "" {
-			requestDeps.AgentCaller = nil
+			AgentCaller: func(context.Context) (string, error) { return env["caller"], nil }}
+		reopenHost = func() ([]dispatch.ProcID, string, error) {
+			chain := []dispatch.ProcID{{PID: 900, Start: 1}}
+			switch env["chain"] {
+			case "master":
+				chain = append(chain, dispatch.ProcID{PID: 4242, Start: 77})
+			case "restarted": // master's pid, another start: another process
+				chain = append(chain, dispatch.ProcID{PID: 4242, Start: 78})
+			case "otherpid": // master's start, another pid
+				chain = append(chain, dispatch.ProcID{PID: 4243, Start: 77})
+			}
+			boot := "boot-here"
+			if env["boot"] != "" {
+				boot = env["boot"]
+			}
+			if env["err"] != "" {
+				return nil, "", errors.New("no process table")
+			}
+			return chain, boot, nil
 		}
 		var out bytes.Buffer
 		err := runRequest(ctx, b, self, append([]string{"reopen"}, args...), &out)
 		return out.String(), err
 	}
-	// master is proved by its process ancestry (the agent whose verified pid
-	// is an ancestor), never by AGENT_BUS_AGENT, which any caller sets
+	// master is proved by its own process on this host (its verified pid,
+	// start and boot id), never by AGENT_BUS_AGENT, which any caller sets
 	// (reviewer-codex on 4c-1).
-	master := map[string]string{"AGENT_BUS_AGENT": "master", "caller": b.Project() + "/master"}
+	master := map[string]string{"AGENT_BUS_AGENT": "master", "chain": "master"}
+	with := func(k, v string) map[string]string {
+		m := map[string]string{"AGENT_BUS_AGENT": "master", "chain": "master"}
+		m[k] = v
+		return m
+	}
 	closed("rq")
 	// Another agent is refused, before anything is written; so is master
 	// without a reason, and the person acting from an agent's shell.
@@ -55,23 +77,25 @@ func TestRequestReopenCLI(t *testing.T) {
 		env  map[string]string
 		args []string
 	}{
-		"coder":                         {"coder", map[string]string{"AGENT_BUS_AGENT": "coder"}, []string{"rq", "--reason", "x"}},
-		"no reason":                     {"master", master, []string{"rq"}},
-		"as from agent":                 {"coder", map[string]string{"AGENT_BUS_AGENT": "coder"}, []string{"rq", "--reason", "x", "--as", "ada"}},
-		"as, agent above":               {"anonymous", map[string]string{"caller": "coder"}, []string{"rq", "--reason", "x", "--as", "ada"}},
-		"no task":                       {"master", master, []string{"--reason", "x"}},
-		"master's name, not its launch": {"master", map[string]string{"AGENT_BUS_AGENT": "coder", "caller": b.Project() + "/master"}, []string{"rq", "--reason", "x"}},
-		"master's launch, another name": {"coder", master, []string{"rq", "--reason", "x"}},
-		"coder posing as master":        {"master", map[string]string{"AGENT_BUS_AGENT": "master", "caller": b.Project() + "/coder"}, []string{"rq", "--reason", "x"}},
-		"master of another project":     {"master", map[string]string{"AGENT_BUS_AGENT": "master", "caller": "other/master"}, []string{"rq", "--reason", "x"}},
-		"no agent above":                {"master", map[string]string{"AGENT_BUS_AGENT": "master"}, []string{"rq", "--reason", "x"}},
-		"ancestry unread":               {"master", map[string]string{"AGENT_BUS_AGENT": "master", "err": "1", "caller": b.Project() + "/master"}, []string{"rq", "--reason", "x"}},
-		"a bare name, no project":       {"master", map[string]string{"AGENT_BUS_AGENT": "master", "caller": "master"}, []string{"rq", "--reason", "x"}},
-		"no ancestry reader":            {"master", map[string]string{"AGENT_BUS_AGENT": "master", "nocaller": "1", "caller": b.Project() + "/master"}, []string{"rq", "--reason", "x"}},
+		"coder":                               {"coder", map[string]string{"AGENT_BUS_AGENT": "coder"}, []string{"rq", "--reason", "x"}},
+		"no reason":                           {"master", master, []string{"rq"}},
+		"as from agent":                       {"coder", map[string]string{"AGENT_BUS_AGENT": "coder"}, []string{"rq", "--reason", "x", "--as", "ada"}},
+		"as, agent above":                     {"anonymous", map[string]string{"caller": "coder"}, []string{"rq", "--reason", "x", "--as", "ada"}},
+		"no task":                             {"master", master, []string{"--reason", "x"}},
+		"master's name, not its launch":       {"master", with("AGENT_BUS_AGENT", "coder"), []string{"rq", "--reason", "x"}},
+		"master's launch, another name":       {"coder", master, []string{"rq", "--reason", "x"}},
+		"master not above (a coder, env set)": {"master", with("chain", ""), []string{"rq", "--reason", "x"}},
+		"master's pid, another start":         {"master", with("chain", "restarted"), []string{"rq", "--reason", "x"}},
+		"master's start, another pid":         {"master", with("chain", "otherpid"), []string{"rq", "--reason", "x"}},
+		"another host, same pid and start":    {"master", with("boot", "boot-elsewhere"), []string{"rq", "--reason", "x"}},
+		"ancestry unread":                     {"master", with("err", "1"), []string{"rq", "--reason", "x"}},
 	} {
 		if _, err := run(c.self, c.env, c.args...); err == nil {
 			t.Errorf("%s: reopened", name)
 		}
+	}
+	if _, err := run("master", with("err", "1"), "rq", "--reason", "x"); err == nil || !strings.Contains(err.Error(), "cannot prove that master runs this") {
+		t.Fatalf("ancestry unread: %v", err)
 	}
 	if e, _ := b.Board(ctx); e["rq"].State != "done" {
 		t.Fatalf("refused, yet written: %+v", e["rq"])

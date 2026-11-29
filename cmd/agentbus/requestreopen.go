@@ -4,9 +4,12 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/dispatch"
+	"github.com/netbja/agent-bus-monitor/internal/agentcaller"
 )
 
 // requestReopener is the agent that may reopen a request (cleaning-up-agents
@@ -28,7 +31,7 @@ func requestReopenCmd(ctx context.Context, b *bus.Bus, self string, args []strin
 		return err
 	}
 	if !person {
-		if err := proveReopener(ctx, b.Project(), self); err != nil {
+		if err := proveReopener(ctx, b, self); err != nil {
 			return err
 		}
 	}
@@ -45,22 +48,48 @@ func requestReopenCmd(ctx context.Context, b *bus.Bus, self string, args []strin
 	return err
 }
 
-// proveReopener: the caller is master, by name and by its process ancestry:
-// master's verified pid in this project is an ancestor of this process.
-// AGENT_BUS_AGENT is the caller's to set, so it proves nothing
-// (reviewer-codex on 4c-1); an ancestry that cannot be read proves nothing
-// either.
-func proveReopener(ctx context.Context, project, self string) error {
-	refuse := fmt.Errorf("request reopen: only %s (its own process) or the person (--as <person>) reopens a request", requestReopener)
-	if self != requestReopener || requestDeps.Getenv("AGENT_BUS_AGENT") != requestReopener || requestDeps.AgentCaller == nil {
+// reopenHost is this process's ancestor chain, nearest first, and this
+// host's boot id: what proves master runs this (tests replace it).
+var reopenHost = func() ([]dispatch.ProcID, string, error) {
+	chain := dispatch.Ancestors(os.Getpid())
+	if len(chain) == 0 {
+		return nil, "", agentcaller.ErrNoAncestry
+	}
+	boot, err := dispatch.BootID()
+	return chain, boot, err
+}
+
+// proveReopener: the caller is master, by name and by its own process:
+// master's verified snapshot in this project (pid, pid_start, and a boot id
+// that is this host's) is an ancestor of this process. AGENT_BUS_AGENT is
+// the caller's to set, so it proves nothing (reviewer-codex on 4c-1); a pid
+// and start time name a process only on one host, so a snapshot of another
+// host, or with no boot id, proves nothing either (reviewer-codex, round 2);
+// nor does an ancestry or a snapshot that cannot be read.
+func proveReopener(ctx context.Context, b *bus.Bus, self string) error {
+	refuse := fmt.Errorf("request reopen: only %s (its own process, on this host) or the person (--as <person>) reopens a request", requestReopener)
+	if self != requestReopener || requestDeps.Getenv("AGENT_BUS_AGENT") != requestReopener {
 		return refuse
 	}
-	caller, err := requestDeps.AgentCaller(ctx)
-	switch {
-	case err != nil:
+	cannot := func(err error) error {
 		return fmt.Errorf("request reopen: cannot prove that %s runs this (%v); the person may, with --as <person>", requestReopener, err)
-	case caller != project+"/"+requestReopener:
+	}
+	chain, boot, err := reopenHost()
+	if err != nil {
+		return cannot(err)
+	}
+	snaps, err := b.Agents(ctx)
+	if err != nil {
+		return cannot(err)
+	}
+	s, ok := snaps[requestReopener]
+	if !ok || s.PID <= 0 || s.PIDStart == 0 || s.BootID == "" || s.BootID != boot {
 		return refuse
 	}
-	return nil
+	for _, a := range chain {
+		if a.PID == s.PID && a.Start == s.PIDStart {
+			return nil
+		}
+	}
+	return refuse
 }

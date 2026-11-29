@@ -5,7 +5,8 @@
   one with only a name match: no link from `agentbus deliver`, an approve under the task's own subject
   (or `pr-<task>`) since the request was sent, its head in the base. It is never closed, and a lost
   owner's request is blocked instead. `agentbus request reopen <task> --reason <text>`, by master (proved
-  by its process ancestry, never by `AGENT_BUS_AGENT`) or the person with `--as <person>`, puts a request done with `closed_on_merge` back in
+  by its own process: its verified pid, start and this host's boot id among the caller's ancestors, never
+  by `AGENT_BUS_AGENT`) or the person with `--as <person>`, puts a request done with `closed_on_merge` back in
   the state it was closed from (`closed_on_merge.from`, new; an older branch close counts as review),
   moves the close into `request.reopened` and clears the link that closed it (`delivered`, and
   `review_base` for a review: its next review records a new one); any other done request is refused,
