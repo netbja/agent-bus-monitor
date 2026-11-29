@@ -588,17 +588,17 @@ var Keys = append([]*Key{
 	// (agent-resource-limits §3.2, §8); the person's, per host, read each pass.
 	{Name: "limits.holder_drain_stale_after", Kind: Duration, Default: 6 * time.Hour, ReadBy: "dispatch (health: holder-draining), each pass", MachineOnly: true, PersonOnly: true,
 		file: filePositiveDuration},
-	// Cap A, the holder unit's memory (spec
-	// 2026-11-25-agent-resource-limits-design.md §3, §8; the person's Q1):
-	// systemd's syntax, "off" for no limit. The person's alone and per host
-	// (RAM differs), written into the unit by agentbus up, whose reload
-	// applies it to the running holder at once: below its current use, the
-	// kernel reclaims or kills then.
-	{Name: "limits.holder_memory_max", Kind: String, Default: "70%", ReadBy: "agentbus up (the holder unit's MemoryMax; the running holder's at once)", MachineOnly: true, PersonOnly: true,
+	// Cap A, agentbus.slice's memory over every holder and agent (spec
+	// 2026-11-25-agent-resource-limits-design.md §3, §8, §12.3; the person's
+	// Q1): systemd's syntax, "off" for no limit. The person's alone and per
+	// host (RAM differs), written into the slice by agentbus up, whose reload
+	// applies it to what runs in the slice at once: below its current use,
+	// the kernel reclaims or kills then.
+	{Name: "limits.holder_memory_max", Kind: String, Default: "70%", ReadBy: "agentbus up (agentbus.slice's MemoryMax, over every holder and agent; at once)", MachineOnly: true, PersonOnly: true,
 		file: fileMemoryLimit},
-	{Name: "limits.holder_memory_high", Kind: String, Default: "60%", ReadBy: "agentbus up (the holder unit's MemoryHigh, a soft throttle; the running holder's at once)", MachineOnly: true, PersonOnly: true,
+	{Name: "limits.holder_memory_high", Kind: String, Default: "60%", ReadBy: "agentbus up (agentbus.slice's MemoryHigh, a soft throttle; at once)", MachineOnly: true, PersonOnly: true,
 		file: fileMemoryLimit},
-	{Name: "limits.holder_swap_max", Kind: String, Default: "4G", ReadBy: "agentbus up (the holder unit's MemorySwapMax; the running holder's at once)", MachineOnly: true, PersonOnly: true,
+	{Name: "limits.holder_swap_max", Kind: String, Default: "4G", ReadBy: "agentbus up (agentbus.slice's MemorySwapMax; at once)", MachineOnly: true, PersonOnly: true,
 		file: fileMemoryLimit},
 	// Cap B (agent-resource-limits §8, §12.5): one terminal's scope, its
 	// MemoryMax and MemorySwapMax, read by the holder at each launch; a

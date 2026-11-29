@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/netbja/agent-bus-monitor/cgroot"
 )
 
 // The holder's services (spec 2026-11-10-herdr-exit-design.md, 4.4a): one
@@ -45,9 +47,9 @@ type HolderSpec struct {
 	Limits           HolderLimits
 }
 
-// HolderLimits are cap A, the whole holder unit's memory (agent-resource-limits
-// §3): systemd's values ("70%", "4G"), each "" for no limit. launchd has no
-// equivalent and writes none.
+// HolderLimits are cap A, agentbus.slice's memory over every holder and agent
+// (agent-resource-limits §3, §12.3): systemd's values ("70%", "4G"), each ""
+// for no limit. launchd has no equivalent and writes none.
 type HolderLimits struct{ MemoryMax, MemoryHigh, SwapMax string }
 
 // HolderUnit is an installed holder unit, as its recorded values say.
@@ -377,18 +379,35 @@ func systemdHolderUnit(s HolderSpec) string {
 	fmt.Fprintf(&b, "[Service]\nType=simple\nExecStart=%s\n", strings.Join(words, " "))
 	fmt.Fprintf(&b, "WorkingDirectory=%s\n", pct.Replace(s.WorkDir))
 	fmt.Fprintf(&b, "Restart=on-failure\nRestartSec=%d\nKillMode=control-group\n", holderRestartSec)
-	// Cap A (agent-resource-limits §3): an OOM kill inside the unit leaves the
-	// unit running (systemd's default, stop, took every agent with it on
-	// 2026-11-25). The limits are written as is: systemd expands no specifier
-	// in a memory limit, so "70%" is a percentage of RAM and "70%%" invalid.
+	// An OOM kill inside the unit leaves the unit running (systemd's default,
+	// stop, took every agent with it on 2026-11-25). Cap A is the slice's
+	// (agent-resource-limits §12.3), never the unit's: a cap on the unit would
+	// also hit the agents in it (foureyes r2). The unit delegates its cgroup,
+	// and says so to the holder, which builds holder/self and holder/agents
+	// in it (§12.6).
 	b.WriteString("OOMPolicy=continue\n")
-	for _, l := range [...]struct{ name, v string }{{"MemoryHigh", s.Limits.MemoryHigh}, {"MemoryMax", s.Limits.MemoryMax}, {"MemorySwapMax", s.Limits.SwapMax}} {
-		if l.v != "" {
-			fmt.Fprintf(&b, "%s=%s\n", l.name, l.v)
+	fmt.Fprintf(&b, "Slice=%s\nDelegate=yes\nEnvironment=%s=1\n", cgroot.ScopeSlice, cgroot.DelegatedEnv)
+	return b.String()
+}
+
+// systemdSlice is agentbus.slice with cap A (agent-resource-limits §3,
+// §12.3): every holder unit and every agent's scope sits in it. The limits
+// are written as is: systemd expands no specifier in a memory limit, so
+// "70%" is a percentage of RAM and "70%%" invalid. A reload applies them to
+// what runs in the slice at once.
+func systemdSlice(l HolderLimits) string {
+	var b strings.Builder
+	b.WriteString("# Written by `agentbus up`: cap A, the memory of every agentbus holder and agent on this host (limits.holder_*).\n")
+	b.WriteString("[Unit]\nDescription=agentbus holders and agents\n\n[Slice]\n")
+	for _, x := range [...]struct{ name, v string }{{"MemoryHigh", l.MemoryHigh}, {"MemoryMax", l.MemoryMax}, {"MemorySwapMax", l.SwapMax}} {
+		if x.v != "" {
+			fmt.Fprintf(&b, "%s=%s\n", x.name, x.v)
 		}
 	}
 	return b.String()
 }
+
+func (m Systemd) slicePath() string { return filepath.Join(m.dir(), cgroot.ScopeSlice) }
 
 func (m Systemd) InstallHolder(s HolderSpec) (bool, error) {
 	if err := checkHolderSpec(s); err != nil {
@@ -397,11 +416,59 @@ func (m Systemd) InstallHolder(s HolderSpec) (bool, error) {
 	if err := refuseOtherRaw(m, s); err != nil {
 		return false, err
 	}
-	changed, err := writeIfChanged(m.holderPath(s.Project, BuildKey(s.Raw)), systemdHolderUnit(s))
-	if err != nil || !changed {
-		return changed, err
+	key := BuildKey(s.Raw)
+	if err := m.refuseUndelegatedRewrite(s.Project, key); err != nil {
+		return false, err
+	}
+	sliceChanged, err := writeIfChanged(m.slicePath(), systemdSlice(s.Limits))
+	if err != nil {
+		return false, err
+	}
+	changed, err := writeIfChanged(m.holderPath(s.Project, key), systemdHolderUnit(s))
+	if err != nil {
+		return false, err
+	}
+	if !changed && !sliceChanged {
+		return false, nil
 	}
 	return true, m.ctl("daemon-reload")
+}
+
+// refuseUndelegatedRewrite: the same build key is never re-upped across
+// Slice=/Delegate= (agent-resource-limits §12.3, foureyes r2). A running
+// holder's unit written without them keeps its text, and nothing is written:
+// moving a running unit into the slice or delegating it under its holder is
+// not a reload's act. Only inactive or failed counts as stopped: a
+// manager that cannot say, or says unknown, counts as running.
+func (m Systemd) refuseUndelegatedRewrite(project, key string) error {
+	b, err := os.ReadFile(m.holderPath(project, key))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if lineIn(string(b), "Delegate=yes") && lineIn(string(b), "Slice="+cgroot.ScopeSlice) {
+		return nil
+	}
+	// Only inactive or failed is stopped here: HolderActive's "unknown" is
+	// not (reviewer-codex), as nothing proves the holder gone.
+	out, err := m.Run("--user", "is-active", HolderUnitName(project, key))
+	state := strings.TrimSpace(string(out))
+	if state == "inactive" || state == "failed" {
+		return nil
+	}
+	why := "it runs"
+	if state != "active" {
+		why = fmt.Sprintf("its manager does not say it is stopped (is-active: %q)", firstLine(out, err))
+	}
+	return fmt.Errorf("holder build %s of project %s has a unit without Slice=%s and Delegate=yes and %s: its unit is kept; drain it (agentbus holder drain %s) or update to a new build first",
+		key, project, cgroot.ScopeSlice, why, project)
+}
+
+// lineIn: text holds line as a whole line.
+func lineIn(text, line string) bool {
+	return slices.Contains(strings.Split(text, "\n"), line)
 }
 
 func (m Systemd) StartHolder(project, key string) error {

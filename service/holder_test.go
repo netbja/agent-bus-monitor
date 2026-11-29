@@ -1,11 +1,14 @@
 package service
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/netbja/agent-bus-monitor/cgroot"
 )
 
 func holderPaths(t *testing.T) Paths {
@@ -80,12 +83,12 @@ func TestSystemdHolderUnit(t *testing.T) {
 	}
 }
 
-// Cap A (agent-resource-limits §3; the person's Q1): an OOM kill inside the
-// unit never stops it (OOMPolicy=continue, always written), and the unit's
-// memory is capped by the limits it is given, each line left out when its
-// limit is "" (the key's "off"). A percentage is written as is: systemd reads
-// no specifier in a memory limit, and "70%%" is refused as invalid.
-func TestSystemdHolderUnitMemoryCap(t *testing.T) {
+// Cap A on agentbus.slice (agent-resource-limits §3, §12.3; the person's
+// Q1): the slice holds every holder unit and every agent's scope, so its
+// memory is capped by the limits given, each line left out when its limit
+// is "" (the key's "off"). A percentage is written as is: systemd reads no
+// specifier in a memory limit, and "70%%" is refused as invalid.
+func TestSystemdSliceMemoryCap(t *testing.T) {
 	p := holderPaths(t)
 	raw := "v1.2.3"
 	if _, err := InstallHolderBinary(p, raw, fakeExe(t, "A")); err != nil {
@@ -99,24 +102,37 @@ func TestSystemdHolderUnitMemoryCap(t *testing.T) {
 		want, not []string
 	}{
 		{HolderLimits{MemoryMax: "70%", MemoryHigh: "60%", SwapMax: "4G"},
-			[]string{"OOMPolicy=continue\nMemoryHigh=60%\nMemoryMax=70%\nMemorySwapMax=4G\n"}, []string{"%%"}},
+			[]string{"[Slice]\nMemoryHigh=60%\nMemoryMax=70%\nMemorySwapMax=4G\n"}, []string{"%%"}},
 		{HolderLimits{MemoryMax: "16G", SwapMax: "512M"},
-			[]string{"OOMPolicy=continue\nMemoryMax=16G\nMemorySwapMax=512M\n"}, []string{"MemoryHigh="}},
+			[]string{"[Slice]\nMemoryMax=16G\nMemorySwapMax=512M\n"}, []string{"MemoryHigh="}},
 		{HolderLimits{},
-			[]string{"KillMode=control-group\nOOMPolicy=continue\n"}, []string{"MemoryMax=", "MemoryHigh=", "MemorySwapMax="}},
+			[]string{"[Slice]\n"}, []string{"MemoryMax=", "MemoryHigh=", "MemorySwapMax="}},
 	} {
-		u := systemdHolderUnit(spec(c.limits))
-		if !strings.Contains(u, "[Service]\n") || strings.Index(u, "OOMPolicy=") < strings.Index(u, "[Service]") {
-			t.Errorf("%+v: OOMPolicy not in [Service]:\n%s", c.limits, u)
+		f := &fakeRun{}
+		m := Systemd{Run: f.run, Paths: p}
+		if _, err := m.InstallHolder(spec(c.limits)); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(filepath.Join(p.ConfigHome, "systemd", "user", "agentbus.slice"))
+		if err != nil {
+			t.Fatal(err)
 		}
 		for _, w := range c.want {
-			if !strings.Contains(u, w) {
-				t.Errorf("%+v: unit lacks %q:\n%s", c.limits, w, u)
+			if !strings.Contains(string(b), w) {
+				t.Errorf("%+v: slice lacks %q:\n%s", c.limits, w, b)
 			}
 		}
 		for _, n := range c.not {
+			if strings.Contains(string(b), n) {
+				t.Errorf("%+v: slice has %q:\n%s", c.limits, n, b)
+			}
+		}
+		// The holder unit carries none of cap A (§12.3, foureyes r2: a cap on
+		// the unit would also hit the agents in it).
+		u := systemdHolderUnit(spec(c.limits))
+		for _, n := range []string{"MemoryMax=", "MemoryHigh=", "MemorySwapMax="} {
 			if strings.Contains(u, n) {
-				t.Errorf("%+v: unit has %q:\n%s", c.limits, n, u)
+				t.Errorf("%+v: holder unit has %q:\n%s", c.limits, n, u)
 			}
 		}
 	}
@@ -127,6 +143,107 @@ func TestSystemdHolderUnitMemoryCap(t *testing.T) {
 		if _, err := m.InstallHolder(spec(bad)); err == nil || !strings.Contains(err.Error(), "memory limit") {
 			t.Errorf("%+v installed: %v", bad, err)
 		}
+	}
+}
+
+// A limit changed alone rewrites the slice, not the unit, and reloads:
+// systemd applies a slice's memory limits at the reload, live (§3).
+func TestSystemdSliceChangeReloads(t *testing.T) {
+	p := holderPaths(t)
+	raw := "v1.2.3"
+	if _, err := InstallHolderBinary(p, raw, fakeExe(t, "A")); err != nil {
+		t.Fatal(err)
+	}
+	spec := HolderSpec{Project: "demo", Raw: raw, Paths: p, EnvFile: "/cfg/demo.env", WorkDir: "/work", Limits: HolderLimits{MemoryMax: "70%"}}
+	m := Systemd{Run: (&fakeRun{}).run, Paths: p}
+	if _, err := m.InstallHolder(spec); err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeRun{answers: map[string]string{"--user is-active": "active\n"}}
+	m.Run = f.run
+	if changed, err := m.InstallHolder(spec); err != nil || changed || f.saw("--user daemon-reload") {
+		t.Fatalf("same text: changed %v, %v, calls %q", changed, err, f.calls)
+	}
+	spec.Limits.MemoryMax = "50%"
+	changed, err := m.InstallHolder(spec)
+	if err != nil || !changed || !f.saw("--user daemon-reload") {
+		t.Fatalf("a new limit: changed %v, %v, calls %q", changed, err, f.calls)
+	}
+	if b, _ := os.ReadFile(filepath.Join(p.ConfigHome, "systemd", "user", "agentbus.slice")); !strings.Contains(string(b), "MemoryMax=50%\n") {
+		t.Fatalf("slice:\n%s", b)
+	}
+}
+
+// The delegated holder (§12.6): the unit sits in agentbus.slice, delegates
+// its cgroup (Delegate=yes) and says so to the holder (cgroot.DelegatedEnv),
+// keeps OOMPolicy=continue and its control-group kill.
+func TestSystemdHolderUnitDelegated(t *testing.T) {
+	p := holderPaths(t)
+	raw := "v1.2.3"
+	if _, err := InstallHolderBinary(p, raw, fakeExe(t, "A")); err != nil {
+		t.Fatal(err)
+	}
+	u := systemdHolderUnit(HolderSpec{Project: "demo", Raw: raw, Paths: p, EnvFile: "/cfg/demo.env", WorkDir: "/work"})
+	svc := u[strings.Index(u, "[Service]\n"):]
+	for _, want := range []string{"Slice=agentbus.slice\n", "Delegate=yes\n", "Environment=" + cgroot.DelegatedEnv + "=1\n", "KillMode=control-group\n", "OOMPolicy=continue\n"} {
+		if !strings.Contains(svc, want) {
+			t.Errorf("[Service] lacks %q:\n%s", want, u)
+		}
+	}
+}
+
+// The same build key is never re-upped across Slice=/Delegate= (§12.3,
+// foureyes r2): a running holder's unit written without them is kept, and
+// nothing is written, the slice included; one stopped is rewritten; a
+// manager that cannot say, or says unknown, counts as running.
+func TestSystemdHolderRefusesRunningUndelegated(t *testing.T) {
+	old := "# Written by `agentbus up`\n[Unit]\nX-Agentbus-Project=demo\nX-Agentbus-Build=%s\nX-Agentbus-Build-Raw=v1.2.3\n\n[Service]\nType=simple\nKillMode=control-group\nOOMPolicy=continue\nMemoryMax=70%%\n"
+	running := func() *fakeRun { return &fakeRun{answers: map[string]string{"--user is-active": "active\n"}} }
+	for _, c := range []struct {
+		name    string
+		run     *fakeRun
+		extra   string // lines the old unit already has
+		refused bool
+	}{
+		{"running", running(), "", true},
+		{"running, Delegate only", running(), "Delegate=yes\n", true},
+		{"running, Slice only", running(), "Slice=agentbus.slice\n", true},
+		{"running, already delegated", running(), "Slice=agentbus.slice\nDelegate=yes\n", false},
+		{"cannot say", &fakeRun{out: map[string]fakeOut{"--user is-active": {"Failed to connect to bus\n", true}}}, "", true},
+		{"unknown", &fakeRun{out: map[string]fakeOut{"--user is-active": {"unknown\n", true}}}, "", true}, // reviewer-codex: not proven stopped
+		{"failed", &fakeRun{out: map[string]fakeOut{"--user is-active": {"failed\n", true}}}, "", false},
+		{"stopped", &fakeRun{out: map[string]fakeOut{"--user is-active": {"inactive\n", true}}}, "", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := holderPaths(t)
+			raw := "v1.2.3"
+			key := BuildKey(raw)
+			if _, err := InstallHolderBinary(p, raw, fakeExe(t, "A")); err != nil {
+				t.Fatal(err)
+			}
+			dir := filepath.Join(p.ConfigHome, "systemd", "user")
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			unit := filepath.Join(dir, HolderUnitName("demo", key))
+			before := fmt.Sprintf(old, key) + c.extra
+			if err := os.WriteFile(unit, []byte(before), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			m := Systemd{Run: c.run.run, Paths: p}
+			_, err := m.InstallHolder(HolderSpec{Project: "demo", Raw: raw, Paths: p, EnvFile: "/cfg/demo.env", WorkDir: "/work", Limits: HolderLimits{MemoryMax: "70%"}})
+			b, _ := os.ReadFile(unit)
+			_, slice := os.Stat(filepath.Join(dir, "agentbus.slice"))
+			if !c.refused {
+				if err != nil || string(b) != systemdHolderUnit(HolderSpec{Project: "demo", Raw: raw, Paths: p, EnvFile: "/cfg/demo.env", WorkDir: "/work"}) || slice != nil {
+					t.Fatalf("%s: %v, slice %v, unit:\n%s", c.name, err, slice, b)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), "drain") || string(b) != before || !os.IsNotExist(slice) || c.run.saw("--user daemon-reload") {
+				t.Fatalf("%s: err %v, slice %v, calls %q, unit:\n%s", c.name, err, slice, c.run.calls, b)
+			}
+		})
 	}
 }
 
