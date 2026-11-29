@@ -22,6 +22,7 @@ type HolderBuild struct {
 	Answers  bool          // its socket answers
 	Terms    int           // its terminals, when it answers
 	Since    time.Duration // how long its socket has existed, when it answers
+	Started  time.Time     // its socket's modification time, when it answers: the holder's start (an episode of §6.2)
 	Binary   bool          // its binary copy is on disk
 	Memory   *HolderMemory // its unit's memory, when it answers from one (agent-resource-limits §3.1)
 	Most     *HolderTop    // its agent using the most memory, when observed (step 3e)
@@ -32,6 +33,7 @@ type HolderBuild struct {
 type HolderAgent struct {
 	Name, Key, Term string
 	ProvedAgo       time.Duration
+	IdentTS         int64 // the proof's time (ms, Redis time): the agent's incarnation
 	// Presence is bus.Presence's word for it (cleaning-up-agents §3),
 	// judged by the caller; "" not judged.
 	Presence string
@@ -65,7 +67,7 @@ func WithHolderAgents(e HolderEvidence, proofs []HolderProof, redisNow time.Time
 		if !ok || p.PID <= 0 || p.IdentTS <= 0 || p.Alive || p.State == "done" {
 			continue
 		}
-		e.Agents = append(e.Agents, HolderAgent{Name: p.Name, Key: key, Term: term, ProvedAgo: redisNow.Sub(time.UnixMilli(p.IdentTS)), Presence: p.Presence})
+		e.Agents = append(e.Agents, HolderAgent{Name: p.Name, Key: key, Term: term, ProvedAgo: redisNow.Sub(time.UnixMilli(p.IdentTS)), IdentTS: p.IdentTS, Presence: p.Presence})
 	}
 	return e
 }

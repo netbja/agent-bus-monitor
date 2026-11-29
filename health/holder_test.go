@@ -181,7 +181,7 @@ func TestWithHolderAgents(t *testing.T) {
 		{Name: "master", Pane: "w1:p2", State: "idle", PID: 10, IdentTS: at},               // a herdr pane
 		{Name: "architect", Pane: pane, State: "idle", PID: 11},                            // no proof time
 	}, now)
-	if !e.AgentsKnown || len(e.Agents) != 1 || e.Agents[0] != (HolderAgent{Name: "coder", Key: "v0.29.0.0123456789", Term: "t1", ProvedAgo: 5 * time.Minute, Presence: "lost"}) {
+	if !e.AgentsKnown || len(e.Agents) != 1 || e.Agents[0] != (HolderAgent{Name: "coder", Key: "v0.29.0.0123456789", Term: "t1", ProvedAgo: 5 * time.Minute, IdentTS: at, Presence: "lost"}) {
 		t.Fatalf("%+v", e)
 	}
 }

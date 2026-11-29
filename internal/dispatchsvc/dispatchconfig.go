@@ -19,6 +19,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/mission"
 	"github.com/netbja/agent-bus-monitor/notify"
 	"github.com/netbja/agent-bus-monitor/quota"
+	"github.com/netbja/agent-bus-monitor/rolecfg"
 	"github.com/netbja/agent-bus-monitor/service"
 	"github.com/netbja/agent-bus-monitor/tokens"
 )
@@ -53,14 +54,14 @@ func Config(d Deps, cfg *dispatch.Config) (*dispatch.HostRuntime, error) {
 	cfg.History = serviceHistory(os.Getenv, paths.StateDir(project))        // the streams archived to day files (history)
 	cfg.Backup = serviceBackup(log)                                         // the daily backup when backup.schedule = daily
 	cfg.Observe = dispatch.ObserveEvery
-	cfg.Memory = serviceMemory(project, os.Getenv)                        // each agent's cap, and master told near it (agent-resource-limits step 3e)
-	cfg.Prompt = servicePrompt(os.Getenv, exec.LookPath, notify.RunQuiet) // a pane blocked on its client's prompt (prompt-notify)
-	cfg.Prompt.Skip = promptSkip(b, os.Getenv)                            // never rung twice with a desktop target (notifications)
-	cfg.Notify = serviceNotify(b, os.Getenv)                              // the person's phone and desktop (notifications)
-	cfg.MergeQueue = serviceMergeQueue(b, os.Getenv, target)              // what waits for the person's merge (merge-queue)
-	cfg.Clear = serviceClear(os.Getenv, exec.LookPath, notify.RunQuiet)   // /clear after a declared hand-off (lifecycle part B)
-	cfg.Clear.Decisions = dispatch.NewClearDecisions()                    // why a clear waits: logged, and read by clear-stall
-	h, err := Runtime(project, os.Getenv)                                 // the dispatcher on the project's holder (herdr exit 10b)
+	cfg.Memory = serviceMemory(project, os.Getenv)                                             // each agent's cap, and master told near it (agent-resource-limits step 3e)
+	cfg.Prompt = servicePrompt(os.Getenv, exec.LookPath, notify.RunQuiet)                      // a pane blocked on its client's prompt (prompt-notify)
+	cfg.Prompt.Skip = promptSkip(b, os.Getenv)                                                 // never rung twice with a desktop target (notifications)
+	cfg.Notify = serviceNotify(b, os.Getenv)                                                   // the person's phone and desktop (notifications)
+	cfg.MergeQueue = serviceMergeQueue(b, os.Getenv, target, holderNowOf(b, d.Manager, paths)) // what waits for the person's merge (merge-queue); a holder lost (§6.2)
+	cfg.Clear = serviceClear(os.Getenv, exec.LookPath, notify.RunQuiet)                        // /clear after a declared hand-off (lifecycle part B)
+	cfg.Clear.Decisions = dispatch.NewClearDecisions()                                         // why a clear waits: logged, and read by clear-stall
+	h, err := Runtime(project, os.Getenv)                                                      // the dispatcher on the project's holder (herdr exit 10b)
 	if err != nil {
 		return nil, err
 	}
@@ -322,7 +323,24 @@ func servicePopRetire(getenv func(string) string, missions func(context.Context,
 	r := config.Machine(getenv)
 	after := r.Duration("dispatch.pop_retire_after")
 	return dispatch.PopRetireConfig{On: r.Bool("dispatch.pop_retire") && after > 0, After: after, Missions: missions,
-		ProcStart: dispatch.ProcStart}
+		ProcStart: dispatch.ProcStart, Required: manifestRequired(getenv)}
+}
+
+// manifestRequired is whether a role is required, read from the roles
+// manifest at each call; a manifest that cannot be read makes every role
+// required, so popStranded tells nothing on a guess (cleaning-up-agents §6.2).
+func manifestRequired(getenv func(string) string) func(string) bool {
+	return func(role string) bool {
+		path, err := rolecfg.ManifestPath(getenv)
+		if err != nil || path == "" {
+			return true
+		}
+		man, err := rolecfg.Load(path)
+		if err != nil || man == nil {
+			return true
+		}
+		return man.RoleRequired(role)
+	}
 }
 
 // desktopNotify runs notify-send, bounded to 5 s; nil when it is not on PATH.
