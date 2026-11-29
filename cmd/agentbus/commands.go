@@ -947,14 +947,16 @@ var commands = []cli.Command{
 	},
 	{
 		Name: "code-intel", NoProject: true, Internal: true, Text: true, // its words after -- are a backend's argv
-		Usage:    []string{"code-intel watch --parent <pid>:<start> [--cgroup <dir>] -- <backend argv...>"},
-		Brief:    "a code-intel backend's watchdog",
-		Summary:  "what the code-intel relay starts per backend (code-intel §5): runs the backend in its own process group (and its cgroup in a hard mode), and kills it when the relay dies, SIGKILL included, or the backend exits",
+		Usage:    []string{"code-intel mcp --project <p> --agent <a> --role <r>", "code-intel watch --parent <pid>:<start> [--cgroup <dir>] -- <backend argv...>"},
+		Brief:    "the code-intel relay, its watchdog",
+		Summary:  "mcp is the code-intel relay, the MCP server the launcher declares (code-intel §3, §7): over stdio, its tools offered only when its parent is the agent's verified client and its role is the agent's own, rename never for a read-only role, each call's path in one of the project's worktrees; this step has no backend yet. watch is what the relay starts per backend (§5): runs the backend in its own process group (and its cgroup in a hard mode), and kills it when the relay dies, SIGKILL included, or the backend exits",
 		Flags: []cli.Flag{
+			{Long: "agent", Arg: "<a>", Help: "mcp: the agent the launcher started; never read from the environment"},
+			{Long: "role", Arg: "<r>", Help: "mcp: its role, which must be the agent's own name and a role of roles.toml"},
 			{Long: "parent", Arg: "<pid>:<start>", Help: "watch: the relay's pid and start time; the backend ends when it dies"},
 			{Long: "cgroup", Arg: "<dir>", Help: "watch: the backend's own cgroup (ci-<n>) in a hard mode, killed whole at the end"},
 		},
-		Examples: []string{"agentbus code-intel watch --parent 4242:987654 -- gopls mcp"},
+		Examples: []string{"agentbus code-intel mcp --project demo --agent coder --role coder", "agentbus code-intel watch --parent 4242:987654 -- gopls mcp"},
 	},
 	{
 		Name: "fake-client", NoProject: true, Internal: true,
