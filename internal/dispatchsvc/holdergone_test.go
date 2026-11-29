@@ -63,4 +63,11 @@ func TestHolderCheckNamesAGoneBuild(t *testing.T) {
 	if out, _ := check(ctx); out.Status != health.Warn || !strings.Contains(out.Detail, "docs lost") {
 		t.Fatalf("docs owes an ask: %+v", out)
 	}
+	// The holder's terminals unread (the read failed): docs, whose process is
+	// proved gone, is unjudged and warns, never read as running and dropped
+	// from the line (foureyes on step 3).
+	unread := holderCheck(b, evidence, getenv, func(context.Context) map[string]bool { return nil })
+	if out, _ := unread(ctx); out.Status != health.Warn || !strings.Contains(out.Detail, "holder build "+gone+" gone: 1 agent(s): docs presence unknown") {
+		t.Fatalf("terminals unread: %+v", out)
+	}
 }

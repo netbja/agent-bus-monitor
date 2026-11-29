@@ -241,7 +241,9 @@ func holderRelaunchPace(getenv func(string) string) time.Duration {
 // holderCheck is health holder's run: the evidence, the agents proved in a
 // holder terminal for holder_restarted and a gone build (cleaning-up-agents
 // §6.1), each with its presence as agents-lost judges it (unread: the base
-// judgement alone), and self-repair's pace for its queue.
+// judgement alone; with the holder's terminals unread, none: an agent proved
+// gone is never read as running for want of the read, foureyes on step 3),
+// and self-repair's pace for its queue.
 func holderCheck(b *bus.Bus, evidence func() (health.HolderEvidence, error), getenv func(string) string, liveTerms func(context.Context) map[string]bool) func(context.Context) (health.Outcome, error) {
 	return func(ctx context.Context) (health.Outcome, error) {
 		e, err := evidence()
@@ -249,8 +251,14 @@ func holderCheck(b *bus.Bus, evidence func() (health.HolderEvidence, error), get
 			if snaps, aerr := b.Agents(ctx); aerr == nil {
 				if now, terr := b.ServerTime(ctx); terr == nil {
 					presence := map[string]string{}
-					for _, a := range presenceOf(ctx, b, getenv, liveTerms, snaps) {
-						presence[a.Name] = a.Presence
+					var live map[string]bool
+					if liveTerms != nil {
+						live = liveTerms(ctx)
+					}
+					if live != nil { // read: each agent judged; unread: presence unknown, which warns
+						for _, a := range presenceOf(ctx, b, getenv, func(context.Context) map[string]bool { return live }, snaps) {
+							presence[a.Name] = a.Presence
+						}
 					}
 					e = withHolderAgents(e, snaps, now, provedAlive(lifecycle.HostBootID(), dispatch.ProcStart), presence)
 					e.RelaunchPace = holderRelaunchPace(getenv)

@@ -199,7 +199,7 @@ func holderGone(e HolderEvidence) (string, bool) {
 	}
 	byKey := map[string][]HolderAgent{}
 	for _, a := range e.Agents {
-		if answers[a.Key] || a.Presence == "parked" || a.Presence == "running" {
+		if answers[a.Key] || a.Presence == PresenceParked || a.Presence == PresenceRunning {
 			continue
 		}
 		byKey[a.Key] = append(byKey[a.Key], a)
@@ -220,7 +220,7 @@ func holderGone(e HolderEvidence) (string, bool) {
 			if word == "" {
 				word = "presence unknown"
 			}
-			if word != "stopped" {
+			if word != PresenceStopped {
 				lost = true
 			}
 			names[i] = a.Name + " " + word

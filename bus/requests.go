@@ -81,6 +81,26 @@ type RequestInfo struct {
 	// RetroOf (self-improving loop, additive): on a retro's request, the task
 	// it is the retro of. A retro is known by this field, never by its name.
 	RetroOf string `json:"retro_of,omitempty"`
+	// AcceptedBy is the process that accepted it last (cleaning-up-agents
+	// §8.1), from the caller's verified snapshot; absent when the last accept's
+	// snapshot was unverified (a resume's clears it), or for a request
+	// accepted before the rule.
+	AcceptedBy *AcceptedBy `json:"accepted_by,omitempty"`
+	// Delivered is what agentbus deliver delivered for it (cleaning-up-agents
+	// §8.2): the link the merge queue's pass judges by its pull request.
+	Delivered *DeliveredLink `json:"delivered,omitempty"`
+}
+
+// AcceptedBy is the accepting process: its pid, the pid's start time and the
+// session its last proof recorded (AgentSnapshot.IdentSession). A request
+// whose owner now runs as another process on another session has its owner
+// gone (cleaning-up-agents §8.1). PIDStart is a JSON string: every board
+// script re-encodes the entry with cjson, which would print a macOS start
+// (µs, 16 digits) as a float Go cannot read.
+type AcceptedBy struct {
+	PID      int    `json:"pid"`
+	PIDStart uint64 `json:"pid_start,string"`
+	Session  string `json:"session,omitempty"`
 }
 
 // ErrTaskExists: the board already holds a task of that name (Request).
@@ -424,7 +444,7 @@ func (b *Bus) note(ctx context.Context, task, agent, reportID string, done bool)
 	if done {
 		d = "1"
 	}
-	_, err := requestTransition.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd")}, task, agent, "note", reportID, streamMaxLen, "", "", "0", "", "", d).Text()
+	_, err := requestTransition.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd"), AgentsKey(b.project)}, task, agent, "note", reportID, streamMaxLen, "", "", "0", "", "", d).Text()
 	return requestError(err)
 }
 
@@ -449,7 +469,7 @@ func (b *Bus) transitionRequest(ctx context.Context, task, agent, op, body strin
 	if err := ValidateText(body, CmdMaxRunes); err != nil {
 		return "", err
 	}
-	out, err := requestTransition.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd")}, task, agent, op, body, streamMaxLen, commit, branch, limit, base, more, "", judged, readN).Text()
+	out, err := requestTransition.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd"), AgentsKey(b.project)}, task, agent, op, body, streamMaxLen, commit, branch, limit, base, more, "", judged, readN).Text()
 	return out, requestError(err)
 }
 
@@ -574,6 +594,19 @@ if ARGV[3]=='accept' then
   local owner=branch_owner(ARGV[7])
   if owner then return redis.error_reply('branch '..ARGV[7]..' belongs to '..owner) end
   r.work_branch=ARGV[7]
+ end
+ -- The accepting process (cleaning-up-agents §8.1): from a verified snapshot
+ -- only, else none (an unverified resume clears the old one). pid_start is
+ -- kept as its digits in a string: cjson prints 14 significant digits, and a
+ -- macOS start (µs since the epoch) would come back 1.79e+15.
+ r.accepted_by=nil
+ local sraw=redis.call('HGET',KEYS[3],ARGV[2])
+ if sraw then
+  local ok,s=pcall(cjson.decode,sraw)
+  local start=string.match(sraw,'"pid_start":(%d+)[,}]') -- whole digits only: a start already printed as a float is not proof
+  if ok and type(s)=='table' and tonumber(s.pid) and tonumber(s.pid)>0 and start then
+   r.accepted_by={pid=s.pid,pid_start=start,session=s.ident_session}
+  end
  end
  e.state='accepted';r.blocked_reason=nil
 elseif ARGV[3]=='review' then

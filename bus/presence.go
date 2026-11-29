@@ -3,6 +3,8 @@ package bus
 import (
 	"fmt"
 	"strings"
+
+	"github.com/netbja/agent-bus-monitor/health"
 )
 
 // Presence (cleaning-up-agents §3, spec
@@ -11,10 +13,10 @@ import (
 // must act: an optional role that finished is stopped, not lost. A reader's
 // projection only: the snapshot is never rewritten (putSnapshot).
 const (
-	PresenceRunning = "running" // a live terminal, or no holder read: its declared state shows
-	PresenceParked  = "parked"  // a park record names it and no live terminal holds it (§4.3)
-	PresenceStopped = "stopped" // no terminal, not required, owes nothing
-	PresenceLost    = "lost"    // no terminal, and it owes something or is required
+	PresenceRunning = health.PresenceRunning // a live terminal, or no holder read: its declared state shows
+	PresenceParked  = health.PresenceParked  // a park record names it and no live terminal holds it (§4.3)
+	PresenceStopped = health.PresenceStopped // no terminal, not required, owes nothing
+	PresenceLost    = health.PresenceLost    // no terminal, and it owes something or is required
 )
 
 // Owes is what an agent owes (§3.1), each item read or named in Unknown.
