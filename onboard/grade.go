@@ -83,7 +83,11 @@ func GradeQID(project, planName, commit string, it DoDItem) string {
 func Grade(project, planName string, build Build, v bus.Verdict, person func(qid string) (choice, entry string, err error)) GradeResult {
 	g := GradeResult{Subject: GradeSubject(project, planName), Verdict: v.ID, Decision: v.Decision, Head: v.Head}
 	lines := map[string]plan.Evidence{}
-	for _, e := range plan.EvidenceLines(v.Message + "\n" + v.Full) {
+	text := v.Message // the ledger's one-line copy; Full, when set, is the text as written (plan's evidenceOf, foureyes on f1)
+	if v.Full != "" {
+		text = v.Full
+	}
+	for _, e := range plan.EvidenceLines(text) {
 		if _, seen := lines[e.Item]; !seen { // the first line for an item is its result; an untagged line is no item's
 			lines[e.Item] = e
 		}

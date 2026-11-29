@@ -193,3 +193,26 @@ func TestGradeRecord(t *testing.T) {
 		t.Fatalf("a passing record %+v", rec)
 	}
 }
+
+// A verdict as the ledger stores it (foureyes' probe on f1): Message is the
+// text sanitized to one line, Full the text as written. The grade reads
+// Full when set, else Message, as plan's evidence does; reading the one
+// line first graded dod-1 FAIL on a correct verdict.
+func TestGradeReadsTheFullText(t *testing.T) {
+	text := "dod-1 check: go test ./store/... => exit 0 at " + gHead + "\ndod-3 check: go build ./... => exit 0 at " + gHead
+	v := bus.Verdict{ID: "1795-0", Decision: "approve", Head: gHead, Message: bus.SanitizeReportMessage(text), Full: text}
+	build := Build{DoD: []DoDItem{gradeBuild().DoD[0], gradeBuild().DoD[2]}}
+	if g := Grade("notes", "v0", build, v, nil); !g.Pass {
+		t.Fatalf("a stored verdict: %+v", g.Items)
+	}
+	// Full alone counts: a failing line in Message does not shadow it.
+	v.Message = "dod-1 check: go test ./store/... => exit 1 at " + gHead
+	if g := Grade("notes", "v0", build, v, nil); !g.Pass {
+		t.Fatalf("Message read over Full: %+v", g.Items)
+	}
+	// No Full (a short verdict): Message.
+	short := bus.Verdict{ID: "1795-1", Decision: "approve", Head: gHead, Message: "dod-1 check: go test ./store/... => exit 0 at " + gHead}
+	if g := Grade("notes", "v0", Build{DoD: build.DoD[:1]}, short, nil); !g.Pass {
+		t.Fatalf("Message alone: %+v", g.Items)
+	}
+}
