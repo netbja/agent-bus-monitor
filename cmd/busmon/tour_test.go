@@ -495,3 +495,20 @@ func TestTourCutPageIsNeverMarkedSeen(t *testing.T) {
 		t.Error("a tour with a cut page wrote the marker")
 	}
 }
+
+// Page one says how a project starts (onboarding §12.7): agentbus init, in
+// the person's shell; its meaning changed, so the tour's version moved.
+func TestTourNamesInit(t *testing.T) {
+	var text []string
+	for _, b := range tourBook[0].blocks {
+		for _, p := range b.para {
+			text = append(text, p.text)
+		}
+	}
+	if got := strings.Join(text, " "); !strings.Contains(got, "New project? Run agentbus init in your shell: it interviews you and drafts a plan.") {
+		t.Fatalf("page one: %q", got)
+	}
+	if tourBook[0].since != tourVersion {
+		t.Fatalf("page one changed in %d, the tour is at %d", tourBook[0].since, tourVersion)
+	}
+}
