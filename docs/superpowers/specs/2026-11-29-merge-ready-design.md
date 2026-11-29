@@ -1,6 +1,8 @@
 # busmon: one merge-ready verdict, the popup and the merge detail (merge-ready-ux)
 
-- Status: design note r1, for review (subject `merge-ready-spec`). Not built.
+- Status: design note r2, for review (subject `merge-ready-spec`). Not built.
+  - r2, reviewer-codex r1: `m`'s yes is single-use. It carries a nonce in its ref, expires after
+    `merge.approval_max`, and master's check consumes it and re-reads readiness (§6).
 - Date: 2026-11-29. Author: coder2. Base: origin/dev `55cb90e2`.
 - Source: the person's typed directive, relayed by master as task `merge-ready-ux`
   (cmd 1795978000581-0). Master's overlap check: PR #899 binds approvals to a head
@@ -128,17 +130,33 @@ Under the git fallback (no forge), `CI` is `unknown` and nothing is ever green (
   - **On a green row:** a confirm dialog shows `Merge PR <n> (<head12>)? Type yes`, with a
     text field.
   - **On `yes`:** busmon writes one reply entry, typed=yes, from the person to master, with:
-    - `ref merge:<n>`;
+    - `ref merge:<n>:<nonce>`, where the nonce is 16 random hex digits drawn for this
+      confirmation;
     - `qid <full head>`;
     - `said yes`;
     - the text `approve & merge PR <n> at <head>`.
-  - **Master's verification:** a new read-only verb, `agentbus merge approved <n> <head>`,
-    calls `TypedApproval(ctx, "merge:<n>", <head>, "yes")` and exits 0 only on that entry. Master
-    merges only after it (its skill says so), and only at that head: a push after the yes makes
-    it a different qid.
+
+    Each confirmation is its own ref, so no earlier yes is ever the one checked.
+  - **Master's check, which consumes the yes** (reviewer-codex r1: a stable PR and head pair is
+    replayable). A new verb, `agentbus merge approved <n> <head> <ref>`, master's only
+    (`agentcaller.Refuse` refuses any other agent, and the person has no use for it). It passes
+    only when every step below holds:
+    1. `ref` has the form `merge:<n>:<16 hex>` for this `<n>`;
+    2. `TypedApproval(ctx, ref, head, "yes")` returns its entry (typed=yes, no intent, from the
+       person);
+    3. the entry is at most `merge.approval_max` old (30 minutes) by Redis TIME;
+    4. the item is in `{p}:mergequeue` now, at that head, with `Ready` true. A push, a new
+       conflict, CI turning red or a close since the yes fails it;
+    5. one Lua script `SADD`s `ref` to `{p}:merge:used` and returns 0 when the ref is
+       already there. The yes is consumed: the same ref passes once, ever. The set is trimmed of
+       refs older than a day, which step 3 already makes useless.
+
+    Master merges only after the verb passes, then reports the merge. The person's `m` on a PR
+    that has since been reopened, or on a new head, needs a new yes: a new nonce.
   - **Agents:** an agent caller of the reply path is refused (`agentcaller.Refuse`, the person's
     verbs). No agent path writes typed=yes. The residual risk is the one every typed=yes has: a
-    raw broker write, closed by the ACL (`broker.acl`).
+    raw broker write, closed by the ACL (`broker.acl`). The `{p}:merge:used` set is written only
+    by the verb's script; a forged entry in it can only refuse a merge, never allow one.
 - **`p`:**
   - a picker: `conflict`, `CI`, `request changes`, `other`;
   - then the compose window, prefilled `[problem: <kind>] PR <n> (<head12>): `;
@@ -160,10 +178,16 @@ Under the git fallback (no forge), `CI` is `unknown` and nothing is ever green (
      footer.
    - Goldens: the popup and the detail, green and amber, at 80 and 120 columns.
 3. **`m`, `p` and `agentbus merge approved`.**
-   - The work: the typed reply, the verb, master's skill line.
+   - The work: the typed reply with its nonce, the verb and its consuming script,
+     `merge.approval_max` in `config/keys.go`, master's skill line.
    - Tests:
      - an agent caller is refused;
      - a yes at another head is refused;
+     - the same ref passes once, and the second check is refused (replay);
+     - a yes older than `merge.approval_max` is refused;
+     - an item no longer ready (CI red, a conflict, a new head, gone) is refused, even with a
+       valid yes;
+     - a ref of another PR, or with no nonce, is refused;
      - a reply without typed=yes is not an approval;
      - amber sends nothing;
      - `p` routes per kind.
@@ -178,6 +202,6 @@ Under the git fallback (no forge), `CI` is `unknown` and nothing is ever green (
 3. **Q3, stale approval:** match an older approved head to the PR by the subject's request
    branch, the board entry (recommended); or show nothing for those PRs, as today (`Unapproved`
    count only).
-4. **Q4, the `m` yes:** a confirm with a typed `yes` (recommended, as asked); or the same yes
-   through an ask that master opens per ready PR, so it appears in For you's history as an
-   answer.
+4. **Q4, the `m` yes:** a confirm with a typed `yes`, single-use and valid 30 minutes
+   (`merge.approval_max`, recommended, as asked); or the same yes through an ask that master
+   opens per ready PR, so it appears in For you's history as an answer.
