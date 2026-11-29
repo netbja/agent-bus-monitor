@@ -81,6 +81,7 @@ type Relay struct {
 	// client ends (§5) and sweeps it every SweepEvery.
 	Pool       *Pool
 	SweepEvery time.Duration // 0: SweepEvery
+	WatchEvery time.Duration // the soft memory watch (§6); 0: MemoryWatchEvery
 }
 
 // protocolVersion is the MCP revision the relay speaks when the client asks
@@ -174,21 +175,29 @@ func (r *Relay) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 }
 
 // sweeper re-reads the worktrees every SweepEvery and stops the backends
-// that ended, idled or lost their worktree (§4, §5).
+// that ended, idled or lost their worktree (§4, §5); every WatchEvery it
+// runs the soft memory watch (§6).
 func (r *Relay) sweeper(ctx context.Context, quit, swept chan struct{}) {
 	defer close(swept)
 	every := r.SweepEvery
 	if every <= 0 {
 		every = SweepEvery
 	}
-	t := time.NewTicker(every)
+	watch := r.WatchEvery
+	if watch <= 0 {
+		watch = MemoryWatchEvery
+	}
+	t, mt := time.NewTicker(every), time.NewTicker(watch)
 	defer t.Stop()
+	defer mt.Stop()
 	for {
 		select {
 		case <-quit:
 			return
 		case <-ctx.Done():
 			return
+		case <-mt.C:
+			r.Pool.WatchMemory()
 		case <-t.C:
 			trees, err := r.Trees(ctx)
 			if err != nil {

@@ -62,19 +62,26 @@ type Pool struct {
 	// Env is the backend's whole environment, GOTOOLCHAIN=local added (§4):
 	// nothing else is inherited, so the caller gives PATH and HOME.
 	Env []string
-	// Command builds a backend's process; WatchCommand is the real one.
-	Command  func(s Server, w Worktree, env []string) (*exec.Cmd, error)
+	// Command builds a backend's process, in cgroup when one is given (a
+	// hard mode, §6); WatchCommand is the real one.
+	Command  func(s Server, w Worktree, env []string, cgroup string) (*exec.Cmd, error)
 	IdleStop time.Duration // 0: DefaultIdleStop
 	Max      int           // 0: DefaultMaxBackends
 	Now      func() time.Time
+	// Memory is §6's guard; nil starts no backend.
+	Memory *Memory
 
 	mu      sync.Mutex
 	running map[string]*backend // by the worktree's resolved path
+	killed  map[string]string   // a worktree whose backend the soft watch killed: why
+	ci      int                 // the last ci-<n> tried
 	closed  bool
 }
 
 type backend struct {
 	tree, server string
+	budget       int64  // §6: reserved at its start
+	cgroup       string // its ci-<n> in a hard mode, removed once it is reaped
 	cmd          *exec.Cmd
 	in           io.WriteCloser
 	lines        chan []byte   // the backend's answers and requests; closed at its stdout's end
@@ -88,26 +95,29 @@ type backend struct {
 
 // WatchCommand starts each backend under the watchdog (§5): prefix is the
 // relay's own binary and its watch subcommand, and the relay's (pid, start)
-// is read now.
-func WatchCommand(prefix []string) func(Server, Worktree, []string) (*exec.Cmd, error) {
-	return func(s Server, w Worktree, env []string) (*exec.Cmd, error) {
+// is read now; the watchdog starts the backend in cgroup when one is given.
+func WatchCommand(prefix []string) func(Server, Worktree, []string, string) (*exec.Cmd, error) {
+	return func(s Server, w Worktree, env []string, cgroup string) (*exec.Cmd, error) {
 		pid := os.Getpid()
 		start, err := dispatch.ProcStart(pid)
 		if err != nil {
 			return nil, fmt.Errorf("the relay's start time: %w", err)
 		}
-		argv := watchArgv(prefix, pid, start, s.Argv)
+		argv := watchArgv(prefix, pid, start, cgroup, s.Argv)
 		c := exec.Command(argv[0], argv[1:]...)
 		c.Env = env
 		return c, nil
 	}
 }
 
-// watchArgv is prefix --parent <pid>:<start> -- argv.
-func watchArgv(prefix []string, pid int, start uint64, argv []string) []string {
+// watchArgv is prefix --parent <pid>:<start> [--cgroup <dir>] -- argv.
+func watchArgv(prefix []string, pid int, start uint64, cgroup string, argv []string) []string {
 	out := slices.Clone(prefix)
-	out = append(out, "--parent", fmt.Sprintf("%d:%d", pid, start), "--")
-	return append(out, argv...)
+	out = append(out, "--parent", fmt.Sprintf("%d:%d", pid, start))
+	if cgroup != "" {
+		out = append(out, "--cgroup", cgroup)
+	}
+	return append(append(out, "--"), argv...)
 }
 
 func (p *Pool) now() time.Time {
@@ -152,6 +162,10 @@ func (p *Pool) Call(ctx context.Context, w Worktree, tool string, args map[strin
 		return refuse(fmt.Sprintf("the %s backend has no %s: use grep and the files", s.Name, tool))
 	}
 	b, err := p.get(ctx, s, w)
+	var r refusal
+	if errors.As(err, &r) {
+		return refuse(string(r))
+	}
 	if err != nil {
 		return refuse(fmt.Sprintf("code-intel: the %s backend for %s did not start: %v; use grep and the files", s.Name, w.Path, err))
 	}
@@ -194,6 +208,9 @@ func (p *Pool) get(ctx context.Context, s Server, w Worktree) (*backend, error) 
 	if p.running == nil {
 		p.running = map[string]*backend{}
 	}
+	if why := p.killed[w.Path]; why != "" {
+		return nil, refusal(why)
+	}
 	if b := p.running[w.Path]; b != nil {
 		if b.alive() && b.server == s.Name {
 			b.used = p.now()
@@ -230,8 +247,18 @@ func (p *Pool) start(ctx context.Context, s Server, w Worktree) (*backend, error
 	if p.Command == nil || len(s.Argv) == 0 {
 		return nil, errors.New("no backend command")
 	}
-	env := append(slices.Clone(p.Env), "GOTOOLCHAIN=local")
-	cmd, err := p.Command(s, w, env)
+	cgroup, limits, err := p.admit()
+	if err != nil {
+		return nil, err
+	}
+	started := false
+	defer func() {
+		if !started && cgroup != "" {
+			os.Remove(cgroup)
+		}
+	}()
+	env := append(append(slices.Clone(p.Env), "GOTOOLCHAIN=local"), limits...)
+	cmd, err := p.Command(s, w, env, cgroup)
 	if err != nil {
 		return nil, err
 	}
@@ -247,7 +274,8 @@ func (p *Pool) start(ctx context.Context, s Server, w Worktree) (*backend, error
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	b := &backend{tree: w.Path, server: s.Name, cmd: cmd, in: in, lines: make(chan []byte, 16), done: make(chan struct{}), quit: make(chan struct{})}
+	started = true
+	b := &backend{tree: w.Path, server: s.Name, budget: p.Memory.budget(), cgroup: cgroup, cmd: cmd, in: in, lines: make(chan []byte, 16), done: make(chan struct{}), quit: make(chan struct{})}
 	go func() { // reads to the end whatever comes, so the backend is always reaped (reviewer-codex)
 		sc := bufio.NewScanner(out)
 		sc.Buffer(make([]byte, 64<<10), maxBackendLine)
@@ -263,6 +291,9 @@ func (p *Pool) start(ctx context.Context, s Server, w Worktree) (*backend, error
 		}
 		close(b.lines)
 		cmd.Wait() // after the last read: Wait closes the pipe
+		if b.cgroup != "" {
+			os.Remove(b.cgroup) // emptied by the watchdog before it exits
+		}
 		close(b.done)
 	}()
 	hctx, cancel := context.WithTimeout(ctx, startTimeout)
