@@ -843,6 +843,11 @@ Driving a multi-task plan through an implementer (e.g. `claude-worker`) + a revi
      above, per step) set `agentbus request parallel <task> <reason>` (you as the sender, or the
      person); busmon's Board and Plan rows show it; `--off` forgets no step. A step whose PR was
      closed unmerged: `agentbus request step <task> <branch> --abandon <reason>`.
+   - **A request closed on merge too early goes back.** A request the dispatcher closed on merge
+     (its branch, or its delivery link with its owner gone) that is not finished: `agentbus
+     request reopen <task> --reason <text>` puts it back in the state it was closed from. A
+     dispatcher directive "`<task>` (...): its PR #`<n>` merged; close it ... or say why it stays
+     open" means its owner still holds it: have the owner close it, or answer why it stays open.
    - **A move or a rewrite runs alone.** A package move, a fixture move, a README or guide
      rewrite: while one is in flight, send nothing that touches its files. A pending one waits
      until the in-flight PRs on those files merge. Name it as a move or rewrite in its plan task.

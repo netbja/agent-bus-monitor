@@ -89,6 +89,8 @@ type RequestInfo struct {
 	// Delivered is what agentbus deliver delivered for it (cleaning-up-agents
 	// §8.2): the link the merge queue's pass judges by its pull request.
 	Delivered *DeliveredLink `json:"delivered,omitempty"`
+	// Reopened: request reopen undid a close on merge (§8.5).
+	Reopened *Reopened `json:"reopened,omitempty"`
 }
 
 // AcceptedBy is the accepting process: its pid, the pid's start time and the
@@ -381,6 +383,21 @@ type MergeClose struct {
 	Via       string `json:"via,omitempty"`
 	PR        int    `json:"pr,omitempty"`
 	OwnerGone bool   `json:"owner_gone,omitempty"`
+	// From is the state it was closed from (accepted or review), the state
+	// request reopen restores (§8.5). Absent on an older close: a branch
+	// close was always from review.
+	From string `json:"from,omitempty"`
+}
+
+// Reopened is request reopen's record (cleaning-up-agents §8.5): the close
+// it undid, who reopened it (Person: the person, --as), when (Redis TIME,
+// Unix ms) and why.
+type Reopened struct {
+	ClosedOnMerge *MergeClose `json:"closed_on_merge"`
+	By            string      `json:"by"`
+	Person        bool        `json:"person,omitempty"`
+	At            int64       `json:"at"`
+	Reason        string      `json:"reason"`
 }
 
 // ReviewOpts are request review's facts (board-drift §3.2, §3.4): the
@@ -521,7 +538,9 @@ var requestRefusals = []string{"unknown request", "board task is not a tracked r
 	"step ", "a step is open on ", "request changed since its steps were judged",
 	"only the request's sender or the person may", "no such open step",
 	// code-intel §7: one owner per work branch.
-	"branch ", "only an accepted request records a work branch"}
+	"branch ", "only an accepted request records a work branch",
+	// cleaning-up-agents §8.5: reopen.
+	"only a request closed on merge reopens"}
 
 // refusal is a script refusal, its message unchanged.
 type refusal struct{ msg string }

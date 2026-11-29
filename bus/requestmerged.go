@@ -53,7 +53,7 @@ elseif type(r.open_steps)=='table' and #r.open_steps>0 then
  e.state='accepted'
  out='open'
 else
- r.closed_on_merge={head=ARGV[4],base=ARGV[5],via='branch'}
+ r.closed_on_merge={head=ARGV[4],base=ARGV[5],via='branch',from='review'}
  r.responded_at=now
  e.state='done'
 end

@@ -463,6 +463,7 @@ func (c *mergeQueueChore) deriveRun(ctx context.Context) (bus.MergeQueueRecord, 
 	run := c.runDelivered(ctx, env, vs, judgeBase, now)
 	mc := c.closeOnMerge(ctx, env, branchTips, judgeBase, base)
 	mc.local = f.Kind == forge.Local
+	mc.vs = vs
 	cf.pass = mergequeue.ConflictPass{Base: base, Local: f.Kind == forge.Local, Now: now, Conflicting: res.Conflicting, Open: open}
 	for _, it := range res.Clean {
 		cf.pass.Clean = append(cf.pass.Clean, mergequeue.ConflictField(it.Number, it.Branch))

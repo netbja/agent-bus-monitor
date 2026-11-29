@@ -50,6 +50,8 @@ func runRequest(ctx context.Context, b *bus.Bus, self string, args []string, out
 		return requestParallelCmd(ctx, b, self, args[1:], out)
 	case "step": // sibling-enforce §3 rule 2: an abandoned step
 		return requestStepCmd(ctx, b, self, args[1:], out)
+	case "reopen": // cleaning-up-agents §8.5: a close on merge undone
+		return requestReopenCmd(ctx, b, self, args[1:], out)
 	case "next":
 		return requestNext(ctx, b, self, args[1:], asJSON, out)
 	case "send":
@@ -177,7 +179,7 @@ func runRequest(ctx context.Context, b *bus.Bus, self string, args []string, out
 		}
 		return retroDueLine(ctx, b.RetroDue, args[1], out, os.Stderr)
 	default:
-		return fmt.Errorf("request: want send|accept|review|block|done|priority|parallel|step|next or [--json]")
+		return fmt.Errorf("request: want send|accept|review|block|done|priority|parallel|step|reopen|next or [--json]")
 	}
 }
 

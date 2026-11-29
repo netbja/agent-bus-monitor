@@ -189,3 +189,26 @@ func ApprovedHeads(vs []bus.Verdict) map[string]bool {
 	}
 	return out
 }
+
+// SubjectHead is a subject's approved deciding head and its verdict's time.
+type SubjectHead struct {
+	Head string
+	At   int64
+}
+
+// ApprovedSubjects is each approved subject's deciding head, as the roll-up
+// decides it (one naming no head is left out): the name match of
+// cleaning-up-agents §8.4, a subject equal to a request's task.
+func ApprovedSubjects(vs []bus.Verdict) map[string]SubjectHead {
+	bySubject := map[string][]bus.Verdict{}
+	for _, v := range vs {
+		bySubject[v.Subject] = append(bySubject[v.Subject], v)
+	}
+	out := map[string]SubjectHead{}
+	for s, svs := range bySubject {
+		if state, idx := bus.RollUp(svs); state == "APPROVED" && svs[idx].Head != "" {
+			out[s] = SubjectHead{Head: svs[idx].Head, At: svs[idx].TS}
+		}
+	}
+	return out
+}
