@@ -77,11 +77,6 @@ func (b *Bus) checkProvenance(ctx context.Context, p Provenance) (string, string
 		if !slices.Contains(rec.Tasks, p.Plan) {
 			return "", "", fmt.Errorf("%s is not a task of the loaded plan", p.Plan)
 		}
-		if open, err := b.openPlanRequest(ctx, p.Plan); err != nil {
-			return "", "", err
-		} else if open != "" {
-			return "", "", fmt.Errorf("%s has request %s open: add a step to it (request step), or close it first", p.Plan, open)
-		}
 		return "plan:" + p.Plan, "", nil
 	}
 	r := strings.TrimSpace(p.Own)
@@ -146,25 +141,4 @@ func intentRefusal(e Event) error {
 		what = "carries an intent"
 	}
 	return fmt.Errorf("%s %s from the person: it starts no tracked work; ask the person for a directive", e.ID, what)
-}
-
-// openPlanRequest is the open request sent for plan task (provenance
-// plan:<task>, not done), "" none (plan-lifecycle §A1: a task's work is one
-// request, its slices --more steps; one sent after it closed is a rework).
-func (b *Bus) openPlanRequest(ctx context.Context, task string) (string, error) {
-	board, err := b.Board(ctx)
-	if err != nil {
-		return "", err
-	}
-	var open []string
-	for key, e := range board {
-		if e.Request != nil && e.Request.Provenance == "plan:"+task && e.State != "done" {
-			open = append(open, key)
-		}
-	}
-	slices.Sort(open)
-	if len(open) == 0 {
-		return "", nil
-	}
-	return open[0], nil
 }

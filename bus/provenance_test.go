@@ -187,3 +187,24 @@ func TestRequestFromPlanOneOpenRequest(t *testing.T) {
 		t.Fatalf("the rework, the first done: %v", err)
 	}
 }
+
+// The refusal is the publish script's, beside its write (reviewer-codex): a
+// send that passed every check before it is still refused there.
+func TestPlanOneOpenRequestIsAtomic(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	b.Status(ctx, "master", "idle", "x", AgentIdent{})
+	if err := b.LoadPlan(ctx, "p.json", "c1", []byte(`{"tasks":[{"id":"parser"}]}`), []string{"parser"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.RequestFrom(ctx, "parser-1", "master", "coder", "x", 0, false, Provenance{Plan: "parser"}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := b.requestProv(ctx, "parser-2", "master", "coder", "", "x", 0, false, "", false, "plan:parser", "")
+	if err == nil || err.Error() != "parser has request parser-1 open: add a step to it (request step), or close it first" {
+		t.Fatalf("the script let it through: %v", err)
+	}
+	if board, _ := b.Board(ctx); len(board) != 1 {
+		t.Fatalf("written anyway: %v", board)
+	}
+}
