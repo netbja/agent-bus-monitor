@@ -1,0 +1,258 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/history"
+	"github.com/netbja/agent-bus-monitor/mission"
+	"github.com/netbja/agent-bus-monitor/onboard"
+)
+
+// The answers' verbs (onboarding §5.5, step d3): init keep and init mac are
+// the architect's, with no guard (§4.1: keep copies only the person's typed
+// replies to onboarding asks, mac prints a MAC, never the key); init
+// forget-answers and init --export-answers are the person's, with init's
+// guard.
+
+// defaultExport is --export-answers' path, relative to the repository's top.
+const defaultExport = ".agent-bus/onboarding-answers.md"
+
+// onboardKey is the project's local MAC key, made on first need.
+func onboardKey(d initDeps, project string) ([]byte, error) {
+	dir, err := onboard.CacheDir(d.Getenv)
+	if err != nil {
+		return nil, fmt.Errorf("the onboarding key's directory: %w", err)
+	}
+	return onboard.LoadKey(onboard.KeyPath(dir, project))
+}
+
+// replyEntry is the cmd entry id: the stream's, else the archive's (the
+// stream rolls in about a day).
+func replyEntry(ctx context.Context, b *bus.Bus, dir, id string) (bus.Event, bool, error) {
+	if e, ok, err := b.EntryByID(ctx, "cmd", id); err != nil || ok {
+		return e, ok, err
+	}
+	if dir == "" {
+		return bus.Event{}, false, nil
+	}
+	ms, err := strconv.ParseInt(strings.SplitN(id, "-", 2)[0], 10, 64)
+	if err != nil {
+		return bus.Event{}, false, fmt.Errorf("entry id %q", id)
+	}
+	at := time.UnixMilli(ms)
+	es, cut, err := history.ReadDays(dir, at.Add(-24*time.Hour), at.Add(24*time.Hour), 256<<20)
+	if err != nil {
+		return bus.Event{}, false, fmt.Errorf("the history archive: %w", err)
+	}
+	if cut {
+		return bus.Event{}, false, errors.New("the history archive is larger than one read: the entry may be missed")
+	}
+	for _, e := range es {
+		if e.Stream == "cmd" && e.ID == id {
+			return bus.ParseEntry(b.Project()+":cmd", e.ID, e.F), true, nil
+		}
+	}
+	return bus.Event{}, false, nil
+}
+
+// checkedReply is id as a kept answer, checked (bus.CheckOnboardingReply).
+func checkedReply(ctx context.Context, b *bus.Bus, dir, id string) (bus.OnboardingAnswer, error) {
+	if !validEntryID(id) {
+		return bus.OnboardingAnswer{}, fmt.Errorf("%q is not an entry id (<ms>-<seq>)", id)
+	}
+	e, ok, err := replyEntry(ctx, b, dir, id)
+	if err != nil {
+		return bus.OnboardingAnswer{}, err
+	}
+	if !ok {
+		return bus.OnboardingAnswer{}, fmt.Errorf("no entry %s in the cmd stream or the history archive", id)
+	}
+	return b.CheckOnboardingReply(ctx, e)
+}
+
+func validEntryID(id string) bool {
+	ms, seq, ok := strings.Cut(id, "-")
+	_, e1 := strconv.ParseUint(ms, 10, 64)
+	_, e2 := strconv.ParseUint(seq, 10, 64)
+	return ok && e1 == nil && e2 == nil
+}
+
+// runInitKeep is init keep <reply id>...: every id checked first, then all
+// kept; one refused keeps none. Each kept line names its question and MAC.
+func runInitKeep(ctx context.Context, b *bus.Bus, d initDeps, ids []string, out, errw io.Writer) int {
+	if len(ids) == 0 {
+		fmt.Fprintln(errw, initUsage)
+		return 2
+	}
+	dir := historyDir(b.Project(), d.Getenv)
+	answers := make([]bus.OnboardingAnswer, len(ids))
+	bad := false
+	for i, id := range ids {
+		a, err := checkedReply(ctx, b, dir, id)
+		if err != nil {
+			fmt.Fprintf(errw, "init keep: %v\n", err)
+			bad = true
+		}
+		answers[i] = a
+	}
+	if bad {
+		fmt.Fprintln(errw, "init keep: nothing kept")
+		return 1
+	}
+	key, err := onboardKey(d, b.Project())
+	if err != nil {
+		fmt.Fprintf(errw, "init keep: %v\n", err)
+		return 1
+	}
+	for i, id := range ids {
+		if err := b.KeepOnboardingAnswer(ctx, id, answers[i]); err != nil {
+			fmt.Fprintf(errw, "init keep: %s: %v\n", id, err)
+			return 1
+		}
+		fmt.Fprintf(out, "kept %s (%s, ask %s) %s\n", id, answers[i].QID, answers[i].Ask, onboard.MAC(key, answers[i].Said))
+	}
+	return 0
+}
+
+// runInitMAC is init mac <reply id>: the MAC of the reply's said, read
+// from the checked entry, else from the kept answer when the entry rolled
+// out. The key is never printed.
+func runInitMAC(ctx context.Context, b *bus.Bus, d initDeps, args []string, out, errw io.Writer) int {
+	if len(args) != 1 {
+		fmt.Fprintln(errw, initUsage)
+		return 2
+	}
+	id := args[0]
+	said := ""
+	a, err := checkedReply(ctx, b, historyDir(b.Project(), d.Getenv), id)
+	switch {
+	case err == nil:
+		said = a.Said
+	default:
+		kept, kerr := b.OnboardingAnswerOf(ctx, id)
+		if kerr != nil {
+			fmt.Fprintf(errw, "init mac: %v; and %v\n", err, kerr)
+			return 1
+		}
+		said = kept.Said
+	}
+	key, err := onboardKey(d, b.Project())
+	if err != nil {
+		fmt.Fprintf(errw, "init mac: %v\n", err)
+		return 1
+	}
+	fmt.Fprintln(out, onboard.MAC(key, said))
+	return 0
+}
+
+// runInitForget is init forget-answers: the person's; deletes the kept
+// answers. The key stays: state.json's MACs are still checkable.
+func runInitForget(ctx context.Context, b *bus.Bus, d initDeps, args []string, out, errw io.Writer) int {
+	if len(args) != 0 {
+		fmt.Fprintln(errw, initUsage)
+		return 2
+	}
+	if why := initGuard(ctx, d, "forgetting the onboarding's answers"); why != "" {
+		fmt.Fprintf(errw, "init forget-answers: %s\n", why)
+		return 2
+	}
+	n, err := b.ForgetOnboardingAnswers(ctx)
+	if err != nil {
+		fmt.Fprintf(errw, "init forget-answers: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(out, "forgot %d kept answer(s) of %s\n", n, b.Project())
+	return 0
+}
+
+// runInitExport is init --export-answers [<path>]: the person's; the kept
+// answers as Markdown, only to a path git ignores, never through a link.
+func runInitExport(ctx context.Context, b *bus.Bus, d initDeps, args []string, out, errw io.Writer) int {
+	if len(args) > 1 {
+		fmt.Fprintln(errw, initUsage)
+		return 2
+	}
+	fail := func(code int, format string, a ...any) int {
+		fmt.Fprintf(errw, "init --export-answers: "+format+"\n", a...)
+		return code
+	}
+	if why := initGuard(ctx, d, "exporting the onboarding's answers"); why != "" {
+		return fail(2, "%s", why)
+	}
+	top, err := mission.Git{Repo: d.Repo}.Run(ctx, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return fail(1, "not in the project's repository (%v)", err)
+	}
+	top = strings.TrimSpace(top)
+	path := defaultExport
+	if len(args) == 1 {
+		path = args[0]
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(top, path)
+	}
+	rel, err := filepath.Rel(top, path)
+	if err != nil || rel == "." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || rel == ".." {
+		return fail(1, "%s is not inside the repository %s", path, top)
+	}
+	switch ignored, err := gitIgnores(ctx, top, rel); {
+	case err != nil:
+		return fail(1, "git check-ignore: %v", err)
+	case !ignored:
+		return fail(1, "git does not ignore %s: add this line to %s and run again:\n/%s", rel, filepath.Join(top, ".gitignore"), filepath.ToSlash(rel))
+	}
+	kept, err := b.OnboardingAnswers(ctx)
+	if err != nil {
+		return fail(1, "%v", err)
+	}
+	if len(kept) == 0 {
+		return fail(1, "no kept answers on %s (agentbus init keep keeps them)", b.Project())
+	}
+	var as []onboard.Answer
+	for id, a := range kept {
+		as = append(as, onboard.Answer{ID: id, Ask: a.Ask, QID: a.QID, Said: a.Said, At: a.At})
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fail(1, "%v", err)
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|syscall.O_NOFOLLOW, 0o600)
+	if err != nil {
+		return fail(1, "%v (a link is never followed)", err)
+	}
+	if _, err := io.WriteString(f, onboard.ExportMarkdown(b.Project(), as)); err != nil {
+		f.Close()
+		return fail(1, "%v", err)
+	}
+	if err := f.Close(); err != nil {
+		return fail(1, "%v", err)
+	}
+	fmt.Fprintf(out, "wrote %d answer(s) to %s\n", len(as), path)
+	return 0
+}
+
+// gitIgnores is git check-ignore's verdict on rel in top: exit 0 ignored,
+// 1 not (a tracked file included: answers never overwrite one); anything
+// else, a path through a link among them, an error.
+func gitIgnores(ctx context.Context, top, rel string) (bool, error) {
+	c := exec.CommandContext(ctx, "git", "-C", top, "check-ignore", "-q", "--", rel) // a tracked file is never ignored
+	err := c.Run()
+	var ee *exec.ExitError
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.As(err, &ee) && ee.ExitCode() == 1:
+		return false, nil
+	}
+	return false, err
+}

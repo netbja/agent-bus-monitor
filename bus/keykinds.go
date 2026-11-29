@@ -52,6 +52,9 @@ var keyKinds = map[string]KeyClass{
 	// a head master withdrew (master-idle §3.1): a decision, kept by a
 	// restore so the guard does not ask again; pruned after 72 h.
 	"mergequeue:dropped": KeyRecord,
+	// the person's verbatim onboarding answers (onboarding §5.5): the words
+	// outlive the cmd stream's roll; the architect writes them (init keep).
+	"onboarding:answers": KeyRecord,
 
 	"losable":  KeyRuntime, // the merge-queue pass's finding (cleaning-up-agents §3.1 item 5): fresh for 15 min
 	"services": KeyRuntime, "agents": KeyRuntime, "wake:*": KeyRuntime, "handoff": KeyRuntime,
