@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -52,6 +53,10 @@ type Config struct {
 	// Cgroups is a delegated holder's own tree (§12.6): set up at Listen,
 	// it is used in place of Scopes; nil, none.
 	Cgroups *Cgroups
+	// Journal is journald's native socket (JournalSocket), where the lines
+	// about one terminal go with AGENT and PROJECT (§12.6); "" or absent,
+	// stderr.
+	Journal string
 
 	// ancestors is dispatch.Ancestors; procStart dispatch.ProcStart (tests
 	// replace them).
@@ -84,8 +89,9 @@ const (
 
 // Server is a holder: it owns its terminals' PTYs and is their parent.
 type Server struct {
-	cfg  Config
-	self dispatch.ProcID
+	cfg    Config
+	self   dispatch.ProcID
+	stderr io.Writer // nil: os.Stderr
 
 	mu    sync.Mutex
 	terms map[string]*terminal
@@ -478,13 +484,13 @@ func (s *Server) start(f Start) Reply {
 	if s.tree != nil { // a delegated holder: the pane born in its own cgroup, never holder/self (§12.6)
 		mem, swap, why := s.cfg.Cgroups.Limits()
 		if why != "" {
-			s.cgroupLog("terminal %s: no cap B: %s", id, why)
+			s.termLog(s.cgroupW(), id, f.Role, "no cap B: %s", why)
 		}
 		cg, err := s.tree.Agent(s.cfg.Project+"."+f.Role+"."+id, mem, swap)
 		if err != nil && (mem != "" || swap != "") { // its own cgroup again, uncapped: still its own, killed and removed at its end (§12.6; reviewer-codex on 4d-1)
 			first := err
 			if cg, err = s.tree.Agent(s.cfg.Project+"."+f.Role+"."+id, "", ""); err == nil {
-				s.cgroupLog("terminal %s: no cap B: its cgroup with cap B (%v): uncapped", id, first)
+				s.termLog(s.cgroupW(), id, f.Role, "no cap B: its cgroup with cap B (%v): uncapped", first)
 			} else {
 				err = fmt.Errorf("%v; uncapped: %w", first, err)
 			}
@@ -494,10 +500,10 @@ func (s *Server) start(f Start) Reply {
 			return errReply(CodeFailed, "start %s: no cgroup for terminal %s (%v): not started, never in holder/self", f.Role, id, err)
 		}
 		if cg.Uncapped != "" {
-			s.cgroupLog("terminal %s: no cap B: %s", id, cg.Uncapped)
+			s.termLog(s.cgroupW(), id, f.Role, "no cap B: %s", cg.Uncapped)
 		}
 		if cg.Note != "" {
-			s.cgroupLog("terminal %s: %s", id, cg.Note)
+			s.termLog(s.cgroupW(), id, f.Role, "%s", cg.Note)
 		}
 		trackMu.Lock()
 		f2, err = pty.StartWithAttrs(c, ws, cgroupAttr(cg.FD))
@@ -506,7 +512,7 @@ func (s *Server) start(f Start) Reply {
 			trackMu.Unlock()
 			s.mu.Unlock()
 			if rerr := s.tree.Remove(cg.Dir); rerr != nil {
-				s.cgroupLog("terminal %s: %v", id, rerr)
+				s.termLog(s.cgroupW(), id, f.Role, "%v", rerr)
 			}
 			return errReply(CodeFailed, "start %s: %v", f.Role, err)
 		}
@@ -520,10 +526,10 @@ func (s *Server) start(f Start) Reply {
 		// EnterWait, milliseconds as a rule): the number is taken.
 		sx := exec.Command(argv[0], argv[1:]...)
 		sx.Dir, sx.Env = c.Dir, slices.Clone(c.Env)
-		if f2, err = s.startScoped(sx, id, ws); err == nil {
+		if f2, err = s.startScoped(sx, id, f.Role, ws); err == nil {
 			c, scope = sx, unit
 		} else {
-			s.scopeLog("terminal %s: no scope (%v): it starts without its cap", id, err)
+			s.termLog(s.scopeW(), id, f.Role, "no scope (%v): it starts without its cap", err)
 		}
 	}
 	if f2 == nil {
@@ -539,7 +545,8 @@ func (s *Server) start(f Start) Reply {
 		trackedSet[c.Process.Pid] = true
 		trackMu.Unlock()
 	}
-	t := &terminal{id: id, role: f.Role, scope: scope, cgroup: cgroup, profile: clientProfiles[cmd.Client], pid: c.Process.Pid, cmd: c, pty: f2, alive: true, cols: cols, rows: rows, grace: s.cfg.Grace, kill: s.cfg.kill, others: s.cfg.others, escWait: s.cfg.escWait,
+	role := f.Role
+	t := &terminal{id: id, role: role, logf: func(format string, a ...any) { s.termLog(nil, id, role, format, a...) }, scope: scope, cgroup: cgroup, profile: clientProfiles[cmd.Client], pid: c.Process.Pid, cmd: c, pty: f2, alive: true, cols: cols, rows: rows, grace: s.cfg.Grace, kill: s.cfg.kill, others: s.cfg.others, escWait: s.cfg.escWait,
 		scr: s.newScreen(cols, rows), done: make(chan struct{}), outDone: make(chan struct{}), holdState: holdState{holdMax: s.cfg.holdMax},
 		emuState: newEmuState(s.cfg.stuckAfter)}
 	t.start, _ = s.cfg.procStart(t.pid)
@@ -559,7 +566,7 @@ func (s *Server) start(f Start) Reply {
 		}
 		if t.cgroup != "" { // the same in a delegated holder's own cgroup (§12.6)
 			s.scopeStops.Add(1)
-			go func() { defer s.scopeStops.Done(); s.endCgroup(t.id, t.cgroup) }()
+			go func() { defer s.scopeStops.Done(); s.endCgroup(t.id, t.role, t.cgroup) }()
 		}
 	}
 	go t.waitLoop()

@@ -19,7 +19,8 @@ const tailMax = 1 << 20
 // output, feeds its emulator, and writes the emulator's answers to its
 // queries back (DSR, DA: spec 4.6, S3), viewer or not.
 type terminal struct {
-	onEnd    func() // after the program ended (the server's group record)
+	onEnd    func()                        // after the program ended (the server's group record)
+	logf     func(format string, a ...any) // a line about it (Server.termLog; nil: stderr)
 	id, role string
 	profile  string // the client's agentstate profile ("" none: never prompted)
 	pid      int

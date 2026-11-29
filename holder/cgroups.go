@@ -3,7 +3,6 @@ package holder
 import (
 	"fmt"
 	"io"
-	"os"
 	"syscall"
 
 	"github.com/netbja/agent-bus-monitor/cgroot"
@@ -35,11 +34,19 @@ type CgroupTree interface {
 }
 
 func (s *Server) cgroupLog(format string, a ...any) {
-	var w io.Writer = os.Stderr
-	if s.cfg.Cgroups != nil && s.cfg.Cgroups.Log != nil {
-		w = s.cfg.Cgroups.Log
+	w := s.cgroupW()
+	if w == nil {
+		w = s.errOut()
 	}
 	fmt.Fprintf(w, "holder: "+format+"\n", a...)
+}
+
+// cgroupW is the Cgroups' Log, nil when none is given.
+func (s *Server) cgroupW() io.Writer {
+	if s.cfg.Cgroups == nil {
+		return nil
+	}
+	return s.cfg.Cgroups.Log
 }
 
 // setupCgroups is Listen's: the tree, or why not (said once).
@@ -58,16 +65,16 @@ func (s *Server) setupCgroups() {
 
 // endCgroup kills what is left in a terminal's cgroup, then removes it (a
 // terminal's end: in its own goroutine, waited for by Shutdown).
-func (s *Server) endCgroup(id, dir string) {
+func (s *Server) endCgroup(id, role, dir string) {
 	kill := cgroot.KillAll
 	if k := s.cfg.Cgroups.Kill; k != nil {
 		kill = func(d string) (cgroot.KillMethod, error) { return cgroot.KillCgroup, k(d) }
 	}
 	if _, err := kill(dir); err != nil {
-		s.cgroupLog("terminal %s: what is left in %s: %v", id, dir, err)
+		s.termLog(s.cgroupW(), id, role, "what is left in %s: %v", dir, err)
 	}
 	if err := s.tree.Remove(dir); err != nil {
-		s.cgroupLog("terminal %s: %v", id, err)
+		s.termLog(s.cgroupW(), id, role, "%v", err)
 	}
 }
 

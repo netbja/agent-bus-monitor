@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -261,5 +262,23 @@ func TestHolderConfigTermsFile(t *testing.T) {
 	if want := holderTermsFile(paths, "demo", cfg.Build); cfg.TermsFile != want || !strings.HasPrefix(want, paths.StateDir("demo")) ||
 		!strings.Contains(want, service.BuildKey(cfg.Build)) {
 		t.Fatalf("terms file %q, want %q under %s", cfg.TermsFile, want, paths.StateDir("demo"))
+	}
+}
+
+// The holder's lines about one terminal go to journald's native socket on
+// Linux (resource-limits §12.6), nowhere else: launchd has no journal.
+func TestHolderConfigJournal(t *testing.T) {
+	w := newHolderWorld(t)
+	w.writeEnv(t, map[string]string{"PATH": "/usr/bin:/bin", service.HolderRepoEnv: w.repo, "XDG_RUNTIME_DIR": w.run})
+	cfg, _, err := holderConfig("demo", []string{"--env", w.envFile})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ""
+	if runtime.GOOS == "linux" {
+		want = holder.JournalSocket
+	}
+	if cfg.Journal != want {
+		t.Fatalf("Journal %q, want %q", cfg.Journal, want)
 	}
 }
