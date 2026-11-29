@@ -1,6 +1,8 @@
 # busmon: one merge-ready verdict, the popup and the merge detail (merge-ready-ux)
 
-- Status: design note r2, for review (subject `merge-ready-spec`). Not built.
+- Status: design note r3, for review (subject `merge-ready-spec`). Not built.
+  - r3, reviewer-codex r2: master's check reads readiness only from a successful pass at most
+    10 minutes old, never from items kept after a failed pass (§6 step 4).
   - r2, reviewer-codex r1: `m`'s yes is single-use. It carries a nonce in its ref, expires after
     `merge.approval_max`, and master's check consumes it and re-reads readiness (§6).
 - Date: 2026-11-29. Author: coder2. Base: origin/dev `55cb90e2`.
@@ -145,8 +147,17 @@ Under the git fallback (no forge), `CI` is `unknown` and nothing is ever green (
     2. `TypedApproval(ctx, ref, head, "yes")` returns its entry (typed=yes, no intent, from the
        person);
     3. the entry is at most `merge.approval_max` old (30 minutes) by Redis TIME;
-    4. the item is in `{p}:mergequeue` now, at that head, with `Ready` true. A push, a new
-       conflict, CI turning red or a close since the yes fails it;
+    4. the readiness is current evidence (reviewer-codex r2). A failed pass keeps the earlier
+       `Items` and `ItemsAt`, and only updates `AttemptedAt` and `Reason`, so a stale `Ready`
+       must not pass. The verb requires all of these:
+       - the record's `Reason` is empty: the last pass succeeded;
+       - `AttemptedAt` equals `ItemsAt`: no pass since has failed;
+       - `ItemsAt` is at most two passes old (10 minutes, `2 * mergeQueueEvery`) by Redis TIME;
+       - in that record, the item is present at that head with `Ready` true.
+
+       Any other record refuses with "the merge queue is not current: wait for its next pass".
+       Nothing is consumed then. So a push, a new conflict, CI turning red or a close since the
+       yes fails it, and so does a queue that could not be read;
     5. one Lua script `SADD`s `ref` to `{p}:merge:used` and returns 0 when the ref is
        already there. The yes is consumed: the same ref passes once, ever. The set is trimmed of
        refs older than a day, which step 3 already makes useless.
@@ -187,6 +198,9 @@ Under the git fallback (no forge), `CI` is `unknown` and nothing is ever green (
      - a yes older than `merge.approval_max` is refused;
      - an item no longer ready (CI red, a conflict, a new head, gone) is refused, even with a
        valid yes;
+     - an attempted-but-failed pass (`Reason` set, `AttemptedAt` after `ItemsAt`) with an
+       older `Ready` true is refused and consumes nothing; so is a successful record older
+       than 10 minutes;
      - a ref of another PR, or with no nonce, is refused;
      - a reply without typed=yes is not an approval;
      - amber sends nothing;
