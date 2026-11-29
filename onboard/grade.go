@@ -84,10 +84,8 @@ func Grade(project, planName string, build Build, v bus.Verdict, person func(qid
 	g := GradeResult{Subject: GradeSubject(project, planName), Verdict: v.ID, Decision: v.Decision, Head: v.Head}
 	lines := map[string]plan.Evidence{}
 	for _, e := range plan.EvidenceLines(v.Message + "\n" + v.Full) {
-		if e.Item != "" {
-			if _, seen := lines[e.Item]; !seen { // the first line for an item is its result
-				lines[e.Item] = e
-			}
+		if _, seen := lines[e.Item]; !seen { // the first line for an item is its result; an untagged line is no item's
+			lines[e.Item] = e
 		}
 	}
 	pass := v.Decision == "approve" && v.Head != ""
@@ -115,8 +113,6 @@ func agentResult(lines map[string]plan.Evidence, it DoDItem, v bus.Verdict) (res
 	switch {
 	case !ok:
 		return GradeMissing, "no evidence line for " + it.ID
-	case v.Head == "":
-		return GradeFail, "the verdict names no head (verdict --head)"
 	case e.Check != strings.Join(strings.Fields(it.Check), " "):
 		return GradeFail, "the line ran another check: " + e.Check
 	case e.Exit != 0:

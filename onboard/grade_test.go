@@ -110,6 +110,27 @@ func TestGrade(t *testing.T) {
 	if g := Grade("notes", "v0", build, nohead, person(ChoicePasses)); g.Pass || results(g)["dod-1"] != GradeFail {
 		t.Fatalf("no head: %+v", g)
 	}
+	// Only manual items, no head, the person's passes to their question at
+	// no commit: still no pass (the graded commit is the verdict's head).
+	manual := Build{DoD: build.DoD[3:]}
+	headless := func(qid string) (string, string, error) {
+		if qid == GradeQID("notes", "v0", "", build.DoD[3]) {
+			return ChoicePasses, "1795-9", nil
+		}
+		return "", "", nil
+	}
+	if g := Grade("notes", "v0", manual, nohead, headless); g.Pass {
+		t.Fatalf("manual only, no head: passed %+v", g)
+	}
+	// An empty definition of done is no pass.
+	if g := Grade("notes", "v0", Build{}, all, person(ChoicePasses)); g.Pass {
+		t.Fatal("no item: passed")
+	}
+	// BUILD.md's check with its own whitespace runs: collapsed on both sides.
+	spaced := Build{DoD: []DoDItem{{ID: "dod-1", Item: "x", Check: "go  test   ./store/..."}}}
+	if g := Grade("notes", "v0", spaced, all, nil); !g.Pass {
+		t.Fatalf("whitespace in the sheet's check: %+v", g.Items)
+	}
 	// A failed read of the person's replies: not a pass, and said.
 	g = Grade("notes", "v0", build, all, func(string) (string, string, error) { return "", "", errors.New("broker down") })
 	if g.Pass || g.Items[3].Result != GradeMissing || !strings.Contains(g.Items[3].Why, "broker down") {

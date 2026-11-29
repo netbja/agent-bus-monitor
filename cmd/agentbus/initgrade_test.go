@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os/exec"
 	"strings"
 	"testing"
@@ -98,7 +99,7 @@ func TestInitGrade(t *testing.T) {
 		t.Fatalf("--at an unknown commit: %d %q", code, errw)
 	}
 	pass := "check: go test ./store/... => exit 0 at " + head
-	verdict("approve", pass)
+	first := verdict("approve", pass)
 	// The manual item unanswered: missing, the grade fails; wrap-up refused.
 	code, outs, _ := r.run("grade")
 	if code != 1 || !strings.Contains(outs, "dod-1 pass") || !strings.Contains(outs, "dod-2 missing") || !strings.Contains(outs, "grade "+subject) {
@@ -125,6 +126,10 @@ func TestInitGrade(t *testing.T) {
 		t.Fatalf("a pass to another id: %d %q", code, outs)
 	}
 	askGrade(qid, "passes")
+	// --at the graded commit, once a verdict names it, grades that verdict.
+	if code, outs, _ := r.run("grade", "--at", head); code != 0 || !strings.Contains(outs, "verdict "+first) {
+		t.Fatalf("--at with its verdict: %d %q", code, outs)
+	}
 	code, outs, errs := r.run("grade")
 	if code != 0 || !strings.Contains(outs, "dod-2 pass") || !strings.Contains(outs, "PASS") {
 		t.Fatalf("all pass: %d %q %q", code, outs, errs)
@@ -175,5 +180,27 @@ func TestInitGrade(t *testing.T) {
 	}
 	if code, _, errw := r.run("grade", "extra"); code != 2 || !strings.Contains(errw, "usage") {
 		t.Fatalf("extra: %d %q", code, errw)
+	}
+}
+
+// A failed read of the person's replies (the history archive) is an error,
+// never "not answered" (gradePerson).
+func TestGradePersonArchiveFails(t *testing.T) {
+	b, _ := bustest.Open(t)
+	ctx := context.Background()
+	a, _, err := b.Ask(ctx, bus.AskDef{From: "architect", Title: "Grade v0", Task: "onboarding", Questions: []bus.AskQuestion{
+		{ID: "grade-0123456789abcdef", Header: "dod-2", Question: "does it pass?", Options: []bus.AskOption{{Label: "passes"}, {Label: "fails"}}}}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := b.Answer(ctx, a, "grade-0123456789abcdef", "charlie", "passes", ""); err != nil {
+		t.Fatal(err)
+	}
+	if c, e, err := gradePerson(ctx, b)("grade-0123456789abcdef"); err != nil || c != onboard.ChoicePasses || e == "" {
+		t.Fatalf("read: %q %q %v", c, e, err)
+	}
+	b.SetApprovalArchive(func(context.Context, string) ([]bus.Event, error) { return nil, errors.New("disk") })
+	if c, _, err := gradePerson(ctx, b)("grade-0123456789abcdef"); err == nil || c != "" {
+		t.Fatalf("a failed archive read: %q %v", c, err)
 	}
 }
