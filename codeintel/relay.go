@@ -10,13 +10,15 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"time"
 )
 
 // The relay, agentbus code-intel mcp (code-intel §3, §7): the one MCP server
 // the launcher declares, over stdio, JSON-RPC 2.0, one message per line. It
-// offers only its own tools; this step has no backend yet, so a call that
-// passes the launch check, its arguments and §4's worktree resolution
-// answers that there is none, with the revision it read.
+// offers only its own tools; a call that passes the launch check, its
+// arguments and §4's worktree resolution goes to its worktree's backend
+// (backend.go), or, with no pool, answers that there is none; either way
+// with the revision it read.
 
 // DefaultReadOnlyRoles are code_intel.read_only_roles' default (§9): roles
 // rename is never listed for. The setting itself is the launcher step's.
@@ -75,6 +77,10 @@ type Relay struct {
 	// Owns reports whether branch is this agent's own task branch (§7),
 	// read again at each rename; nil owns nothing.
 	Owns func(ctx context.Context, branch string) (bool, error)
+	// Pool is the backends; nil starts none. Serve closes it when the
+	// client ends (§5) and sweeps it every SweepEvery.
+	Pool       *Pool
+	SweepEvery time.Duration // 0: SweepEvery
 }
 
 // protocolVersion is the MCP revision the relay speaks when the client asks
@@ -138,6 +144,12 @@ type rpcError struct {
 
 // Serve answers in until it closes: the relay ends with its client (§5).
 func (r *Relay) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
+	if r.Pool != nil {
+		quit := make(chan struct{})
+		swept := make(chan struct{})
+		go r.sweeper(ctx, quit, swept)
+		defer func() { close(quit); <-swept; r.Pool.Close() }()
+	}
 	br := bufio.NewReaderSize(in, 64<<10)
 	w := bufio.NewWriter(out)
 	for {
@@ -157,6 +169,33 @@ func (r *Relay) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 		}
 		if err != nil {
 			return err
+		}
+	}
+}
+
+// sweeper re-reads the worktrees every SweepEvery and stops the backends
+// that ended, idled or lost their worktree (§4, §5).
+func (r *Relay) sweeper(ctx context.Context, quit, swept chan struct{}) {
+	defer close(swept)
+	every := r.SweepEvery
+	if every <= 0 {
+		every = SweepEvery
+	}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-quit:
+			return
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			trees, err := r.Trees(ctx)
+			if err != nil {
+				r.Pool.Sweep(nil)
+				continue
+			}
+			r.Pool.Sweep(&trees)
 		}
 	}
 }
@@ -290,6 +329,9 @@ func (r *Relay) call(ctx context.Context, name string, raw json.RawMessage) resu
 	if err != nil {
 		return refuse(fmt.Sprintf("code-intel: the worktrees of %s unreadable: %v", r.Project, err))
 	}
+	if r.Pool != nil { // every call checks each backend's worktree is still listed (§5)
+		r.Pool.Sweep(&trees)
+	}
 	w, err := trees.Resolve(*a.Path)
 	if err != nil {
 		return refuse(err.Error())
@@ -304,9 +346,34 @@ func (r *Relay) call(ctx context.Context, name string, raw json.RawMessage) resu
 		}
 	}
 	res := refuse("no code-intel backend for this worktree yet: use grep and the files")
+	if r.Pool != nil {
+		res = r.Pool.Call(ctx, w, name, a.forward())
+	}
 	res.Content = append(res.Content, content{"text", "read " + describe(rev)})
-	res.Structured = map[string]any{"revision": rev}
+	st := map[string]any{"revision": rev}
+	if res.Structured != nil {
+		st["result"] = res.Structured
+	}
+	res.Structured = st
 	return res
+}
+
+// forward is the arguments as the backend gets them: the ones given.
+func (a args) forward() map[string]any {
+	m := map[string]any{"path": *a.Path}
+	if a.Query != nil {
+		m["query"] = *a.Query
+	}
+	if a.Line != nil {
+		m["line"] = *a.Line
+	}
+	if a.Column != nil {
+		m["column"] = *a.Column
+	}
+	if a.NewName != nil {
+		m["new_name"] = *a.NewName
+	}
+	return m
 }
 
 // ownsTree refuses a rename outside the agent's own task worktree: its
