@@ -346,6 +346,13 @@ func (b *Bus) ReviewRequest(ctx context.Context, task, agent, branch, note strin
 type MergeClose struct {
 	Head string `json:"head"`
 	Base string `json:"base"`
+	// Via is the link that closed it (cleaning-up-agents §8.3): branch (its
+	// review's branch, board-drift) or delivery (agentbus deliver's, its
+	// owner gone); PR the delivery's pull request; OwnerGone the owner was
+	// gone at the close. Absent on a close older than the rule.
+	Via       string `json:"via,omitempty"`
+	PR        int    `json:"pr,omitempty"`
+	OwnerGone bool   `json:"owner_gone,omitempty"`
 }
 
 // ReviewOpts are request review's facts (board-drift §3.2, §3.4): the

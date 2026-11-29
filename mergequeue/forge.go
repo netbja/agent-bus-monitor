@@ -144,3 +144,27 @@ type runError struct {
 
 func (e *runError) Error() string { return fmt.Sprintf("%s failed (%v)", e.name, e.err) }
 func (e *runError) Unwrap() error { return e.err }
+
+// PRMerged is the judgement of a delivery link by its pull request
+// (cleaning-up-agents §8.2): gh pr view <pr>, merged only when its state is
+// MERGED, its head the recorded head and its base the recorded base. A
+// squash merge leaves the head out of the base, so its ancestry proves
+// nothing; the PR does. An error is a judgement not made.
+func PRMerged(ctx context.Context, dir string, env []string, pr int, head, base string) (bool, error) {
+	if pr <= 0 {
+		return false, errors.New("no pull request to read")
+	}
+	out, err := run(ctx, dir, env, "gh", "pr", "view", fmt.Sprint(pr), "--json", "state,headRefOid,baseRefName")
+	if err != nil {
+		return false, err
+	}
+	var v struct {
+		State   string `json:"state"`
+		HeadOid string `json:"headRefOid"`
+		Base    string `json:"baseRefName"`
+	}
+	if err := json.Unmarshal(out, &v); err != nil {
+		return false, errors.New("gh answered something that is not its JSON")
+	}
+	return v.State == "MERGED" && v.HeadOid == head && v.Base == base, nil
+}

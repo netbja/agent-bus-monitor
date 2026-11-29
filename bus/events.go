@@ -45,12 +45,15 @@ const (
 	// EventRequestMerged: a review request's branch merged; the dispatcher
 	// closed it or sent its step back (board-drift §3.3), no reply written.
 	EventRequestMerged = "request-merged"
+	// EventRequestOrphaned: a lost owner's open request no link closes; the
+	// dispatcher blocked it (cleaning-up-agents §8.4), no cmd entry written.
+	EventRequestOrphaned = "request-orphaned"
 )
 
 var eventKinds = map[string]bool{
 	EventWakeTyped: true, EventWakeRefused: true, EventWakeNotLanded: true, EventBlocked: true, EventUnblocked: true,
 	EventDraftWaiting: true, EventBackgroundSkip: true, EventAttach: true, EventDetach: true, EventRelaunch: true,
-	EventHolderStarted: true, EventHolderRestarted: true, EventHolderDraining: true, EventHolderDrained: true, EventHolderGC: true, EventHostOp: true, EventRequestMerged: true,
+	EventHolderStarted: true, EventHolderRestarted: true, EventHolderDraining: true, EventHolderDrained: true, EventHolderGC: true, EventHostOp: true, EventRequestMerged: true, EventRequestOrphaned: true,
 }
 
 // eventsMaxLen caps the stream (XADD MAXLEN ~).
