@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
+	"github.com/redis/go-redis/v9"
 )
 
 // The onboarding's acceptance (spec
@@ -36,7 +38,22 @@ func asAgent(agent string) func(string) string {
 const acceptanceRound1 = `{"title":"onboarding round 1","questions":[
  {"id":"goal","header":"Goal","question":"What should the notes app do first?","options":[{"label":"Keep notes across restarts"},{"label":"Sync notes"}]}]}`
 
-func TestOnboardingAcceptanceToTheLoad(t *testing.T) {
+// acceptanceWalk is the walk's state after the load (steps 1-4).
+type acceptanceWalk struct {
+	b          *bus.Bus
+	rdb        *redis.Client
+	p, dir     string
+	init       *initRun
+	sha, askID string
+	person     func(string) string
+}
+
+func TestOnboardingAcceptanceToTheLoad(t *testing.T) { walkToTheLoad(t) }
+
+// walkToTheLoad is the acceptance's steps 1-4: init, round 1, the draft,
+// the adoption rules, the load.
+func walkToTheLoad(t *testing.T) acceptanceWalk {
+	t.Helper()
 	b, rdb := dialMain(t)
 	ctx := context.Background()
 	p := b.Project()
@@ -192,5 +209,204 @@ func TestOnboardingAcceptanceToTheLoad(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(rec.File), &plan); err != nil || len(plan.Tasks) != 1 || plan.Tasks[0].Title != "Storage" {
 		t.Fatalf("the loaded file is not the edit: %+v %v", plan, err)
+	}
+	return acceptanceWalk{b: b, rdb: rdb, p: p, dir: dir, init: r, sha: sha2, askID: askID, person: person}
+}
+
+// The acceptance's steps 5-6 (onboarding f2b), after the load: plan done's
+// refusals until an approval quotes the check at the merged head, then the
+// grade, its verdict and the wrap-up, the architect's report, two ideas and
+// state.json wrapped.
+func TestOnboardingAcceptanceToTheWrapUp(t *testing.T) {
+	w := walkToTheLoad(t)
+	b, dir, p := w.b, w.dir, w.p
+	ctx := context.Background()
+
+	// 5. plan done on the agent task with a check (store, its PR #7).
+	if code, _, errw := planAs(t, b, dir, "master", "link", "store", "--pr", "7"); code != 0 {
+		t.Fatalf("link: %s", errw)
+	}
+	merged := h2 // the PR merged at H2
+	old := planMergedPR
+	planMergedPR = func(_ context.Context, _ string, _ func(string) string, pr int) (string, error) {
+		if pr != 7 {
+			t.Errorf("read PR %d", pr)
+		}
+		return merged, nil
+	}
+	t.Cleanup(func() { planMergedPR = old })
+	approve := func(head, text string) {
+		t.Helper()
+		if _, err := b.AppendVerdict(ctx, bus.Verdict{Subject: "pr:7", Author: "coder", Reviewer: "foureyes", Decision: "approve", Head: head, Message: text}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refused := func(why, want string) {
+		t.Helper()
+		if code, _, errw := planAs(t, b, dir, "master", "done", "store"); code == 0 || !strings.Contains(errw, want) {
+			t.Fatalf("%s: %d %q, want %q", why, code, errw, want)
+		}
+		if f, _ := b.PlanFacts(ctx); f["store"].Done != 0 {
+			t.Fatalf("%s: recorded done", why)
+		}
+	}
+	refused("no verdict", "was not approved with the check (approved: none)")
+	approve(h1, "approve: looks right")
+	refused("a verdict lacking the evidence line", "(approved: none)")
+	approve(h1, "check: go test ./store/... => exit 0 at "+h1)
+	refused("approved at H1, merged at H2", "ask a reviewer to run the check at "+h2[:7])
+	approve(h2, "check: go test ./store/... => exit 0 at "+h2)
+	if code, out, errw := planAs(t, b, dir, "master", "done", "store"); code != 0 || !strings.Contains(out, "store recorded done at "+h2[:7]) {
+		t.Fatalf("re-reviewed at H2: %d %q %q", code, out, errw)
+	}
+
+	// 6. Every task done: the architect commits v0 and challenges the grade;
+	// the reviewer's verdict quotes each item at the graded commit.
+	subject := "grade:" + p + "-v0"
+	gitAt(t, dir, "checkout", "-q", "onboard/"+p)
+	st := func(phase string) string {
+		return `{"version":1,"cycle":1,"project":"` + p + `","mode":"greenfield","branch":"onboard/` + p + `","base":"main","phase":"` + phase + `",
+ "rounds":[{"n":1,"file":"docs/onboarding/rounds/1.json","ask":"` + w.askID + `","answered":true}],
+ "topics":{"goal":{"state":"open"},"stack":{"state":"open"}},
+ "grade":{"subject":"` + subject + `","verdict":"","result":"","items":[],"next":""}}`
+	}
+	writeAt(t, dir, "docs/onboarding/state.json", st("v0"))
+	gitAt(t, dir, "commit", "-qam", "v0")
+	graded := strings.TrimSpace(gitAt(t, dir, "rev-parse", "HEAD"))
+	ref := "grade-" + p
+	if err := b.OpenChallenge(ctx, "foureyes", ref, bus.FormatGateMeta("architect", subject, "grade v0 at "+graded)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Cmd(ctx, "architect", "foureyes", bus.CmdChallenge, ref, "subject "+subject+": grade v0 at "+graded); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errw := w.init.run("wrap-up"); code == 0 {
+		t.Fatal("wrap-up before the grade's verdict")
+	} else if !strings.Contains(errw, "no verdict on "+subject) {
+		t.Fatalf("wrap-up before the verdict: %q", errw)
+	}
+	gradeID, err := b.AppendVerdict(ctx, bus.Verdict{Subject: subject, Reviewer: "foureyes", Author: "architect", Decision: "approve", Head: graded, Ref: ref,
+		Message: "dod-1 check: go test ./store/... => exit 0 at " + graded})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errw := runInitIn(t, b, dir, "grade"); code != 0 {
+		t.Fatalf("init grade: %d %q %q", code, out, errw)
+	}
+	if code, _, errw := w.init.run("wrap-up"); code != 0 {
+		t.Fatalf("wrap-up: %d %q", code, errw)
+	}
+	ds := architectDirectives(t, b)
+	if last := ds[len(ds)-1]; !strings.Contains(last.Message, "wrap-up, grade "+gradeID) || !last.Human || last.Typed {
+		t.Fatalf("the wrap-up directive: %+v", last)
+	}
+
+	// The architect's wrap-up: its report, two ideas, state.json wrapped.
+	if _, err := b.Report(ctx, "architect", "report", "onboarding "+p+": v0 passed (1/1, grade "+gradeID+")"); err != nil {
+		t.Fatal(err)
+	}
+	for _, title := range []string{"sync notes between devices", "export notes as Markdown"} {
+		if _, err := b.AddIdea(ctx, bus.IdeaDef{Title: title, By: "architect", Source: "onboarding " + p}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeAt(t, dir, "docs/onboarding/state.json", st("wrapped"))
+	gitAt(t, dir, "commit", "-qam", "wrapped")
+	if code, out, errw := runInitIn(t, b, dir, "status"); code != 0 || !strings.Contains(out, "phase wrapped") {
+		t.Fatalf("init status after the wrap-up: %d %q %q", code, out, errw)
+	}
+	ideas, err := b.Ideas(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, i := range ideas {
+		if i.By == "architect" {
+			n++
+		}
+	}
+	if n != 2 {
+		t.Fatalf("%d ideas from the architect, want 2: %+v", n, ideas)
+	}
+	evs, _, err := b.Recent(ctx, []string{"report"}, 20)
+	if err != nil || !slices.ContainsFunc(evs, func(e bus.Event) bool { return e.Agent == "architect" && strings.Contains(e.Message, "v0 passed") }) {
+		t.Fatalf("no wrap-up report: %v %+v", err, evs)
+	}
+}
+
+// The resume test (§14): the architect killed after round 1 is asked; init
+// --resume starts it again with a directive to resume from state.json, and
+// round 1 is not asked again: its ask stays the one open ask, and state.json
+// agrees with the broker.
+func TestOnboardingAcceptanceResume(t *testing.T) {
+	b, rdb := dialMain(t)
+	ctx := context.Background()
+	p := b.Project()
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), rdb, p) })
+	t.Setenv("HERDR_ENV", "")
+	if _, err := b.Status(ctx, "master", "idle", "x", bus.AgentIdent{}); err != nil {
+		t.Fatal(err)
+	}
+	dir := initRepo(t, p, "", "")
+	r := newInitRun(t, b, dir)
+	if code, _, errw := r.run(); code != 0 {
+		t.Fatalf("init: %d %q", code, errw)
+	}
+	qfile := filepath.Join(t.TempDir(), "round1.json")
+	if err := os.WriteFile(qfile, []byte(acceptanceRound1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errw bytes.Buffer
+	if code := runAsk(ctx, b, []string{"architect", "--file", qfile, "--task", "onboarding"}, nil, asAgent("architect"), &out, &errw); code != 0 {
+		t.Fatalf("ask: %d %s", code, errw.String())
+	}
+	askID := strings.Fields(out.String())[0]
+	branch := "onboard/" + p
+	gitAt(t, dir, "checkout", "-q", "-b", branch)
+	writeAt(t, dir, "docs/onboarding/state.json", `{"version":1,"cycle":1,"project":"`+p+`","mode":"greenfield","branch":"`+branch+`","base":"main","phase":"interview",
+ "rounds":[{"n":1,"file":"docs/onboarding/rounds/1.json","ask":"`+askID+`"}],
+ "topics":{"goal":{"state":"open"},"stack":{"state":"open"}}}`)
+	writeAt(t, dir, "docs/onboarding/rounds/1.json", acceptanceRound1)
+	gitAt(t, dir, "add", ".")
+	gitAt(t, dir, "commit", "-q", "-m", "round 1 asked")
+	gitAt(t, dir, "checkout", "-q", "main")
+
+	// The architect is killed.
+	terms, err := r.host.List(ctx, p)
+	if err != nil || len(terms) != 1 {
+		t.Fatalf("terms %+v %v", terms, err)
+	}
+	if err := r.host.Close(ctx, terms[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	// init without --resume refuses; --resume starts the architect again.
+	if code, _, errw := r.run(); code == 0 || !strings.Contains(errw, "--resume") {
+		t.Fatalf("init over an onboarding: %d %q", code, errw)
+	}
+	code, sout, serr := r.run("--resume")
+	if code != 0 || !strings.Contains(sout, "architect: started") || len(r.host.specs) != 2 {
+		t.Fatalf("init --resume: %d %q %q %+v", code, sout, serr, r.host.specs)
+	}
+	ds := architectDirectives(t, b)
+	if last := ds[len(ds)-1]; !strings.Contains(last.Message, "resume from state.json") || !strings.Contains(last.Message, "branch "+branch) {
+		t.Fatalf("the resume directive: %+v", last)
+	}
+	// Round 1 is not asked again: its ask is the architect's one onboarding
+	// ask, still open, and state.json agrees with the broker.
+	asks, err := b.Asks(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mine []bus.Ask
+	for _, a := range asks {
+		if a.From == "architect" && a.Task == "onboarding" {
+			mine = append(mine, a)
+		}
+	}
+	if len(mine) != 1 || mine[0].ID != askID || mine[0].State != "open" {
+		t.Fatalf("the architect's asks: %+v", mine)
+	}
+	if code, sout, serr := runInitIn(t, b, dir, "status"); code != 0 || strings.Contains(sout, "round 1:") || !strings.Contains(sout, "phase interview") {
+		t.Fatalf("init status after the resume: %d %q %q", code, sout, serr)
 	}
 }
