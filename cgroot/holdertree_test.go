@@ -47,9 +47,7 @@ func TestSetupHolder(t *testing.T) {
 	if tr.Self != filepath.Join(unit, "holder", "self") || tr.Agents != filepath.Join(unit, "holder", "agents") {
 		t.Fatalf("tree %+v", tr)
 	}
-	if fi, err := os.Stat(filepath.Join(unit, "holder", "agents", SharedName, "client")); err != nil || !fi.IsDir() || tr.Shared != filepath.Join(tr.Agents, SharedName) {
-		t.Fatalf("no shared uncapped leaf: %v %+v", err, tr)
-	}
+
 	if got := read(t, filepath.Join(tr.Self, "cgroup.procs")); got != "4242" {
 		t.Fatalf("the holder not moved into holder/self: %q", got)
 	}
@@ -201,9 +199,8 @@ func TestHolderTreeAgentUncappedWhenTheCapFails(t *testing.T) {
 	}
 }
 
-// A cgroup that cannot be made leaves nothing behind (foureyes on 4d-1), and
-// the shared uncapped leaf takes the pane: inside holder/agents.
-func TestHolderTreeAgentFailsCleanAndTheSharedLeaf(t *testing.T) {
+// A cgroup that cannot be made leaves nothing behind (foureyes on 4d-1).
+func TestHolderTreeAgentFailsClean(t *testing.T) {
 	tr, err := SetupHolder(fakeUnit(t), 4242, "")
 	if err != nil {
 		t.Fatal(err)
@@ -221,19 +218,6 @@ func TestHolderTreeAgentFailsCleanAndTheSharedLeaf(t *testing.T) {
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Fatalf("the failed agent's cgroup left behind: %v", err)
-	}
-	sh, err := tr.SharedLeaf()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer syscall.Close(sh.FD)
-	var st, want syscall.Stat_t
-	if !sh.Shared || sh.Dir != filepath.Join(tr.Agents, SharedName) || syscall.Fstat(sh.FD, &st) != nil ||
-		syscall.Stat(filepath.Join(tr.Agents, SharedName, "client"), &want) != nil || st.Ino != want.Ino {
-		t.Fatalf("shared leaf %+v", sh)
-	}
-	if _, err := tr.Agent(SharedName, "", ""); err == nil || !strings.Contains(err.Error(), "invalid agent cgroup name") {
-		t.Fatalf("a terminal took the shared leaf's name: %v", err)
 	}
 }
 
@@ -329,6 +313,9 @@ func TestHolderTreeRemove(t *testing.T) {
 	}
 	if err := tr.Remove(tr.Agents); err == nil {
 		t.Fatal("holder/agents itself removed")
+	}
+	if err := tr.Remove(filepath.Join(tr.Unit, "holder")); err == nil || !strings.Contains(err.Error(), "not an agent's cgroup") { // "..": above holder/agents
+		t.Fatalf("holder/ removed: %v", err)
 	}
 	_ = strconv.Itoa
 }

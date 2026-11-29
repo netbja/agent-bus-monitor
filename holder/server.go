@@ -481,14 +481,17 @@ func (s *Server) start(f Start) Reply {
 			s.cgroupLog("terminal %s: no cap B: %s", id, why)
 		}
 		cg, err := s.tree.Agent(s.cfg.Project+"."+f.Role+"."+id, mem, swap)
-		if err != nil { // the shared uncapped leaf: inside cap A, never holder/self (§12.6)
-			shared, serr := s.tree.SharedLeaf()
-			if serr != nil {
-				s.mu.Unlock()
-				return errReply(CodeFailed, "start %s: no cgroup for terminal %s (%v; the shared leaf: %v): not started, never in holder/self", f.Role, id, err, serr)
+		if err != nil && (mem != "" || swap != "") { // its own cgroup again, uncapped: still its own, killed and removed at its end (§12.6; reviewer-codex on 4d-1)
+			first := err
+			if cg, err = s.tree.Agent(s.cfg.Project+"."+f.Role+"."+id, "", ""); err == nil {
+				s.cgroupLog("terminal %s: no cap B: its cgroup with cap B (%v): uncapped", id, first)
+			} else {
+				err = fmt.Errorf("%v; uncapped: %w", first, err)
 			}
-			s.cgroupLog("terminal %s: no cap B: its own cgroup (%v): in the shared uncapped leaf", id, err)
-			cg = shared
+		}
+		if err != nil { // no cgroup of its own at all: refused, never born in holder/self
+			s.mu.Unlock()
+			return errReply(CodeFailed, "start %s: no cgroup for terminal %s (%v): not started, never in holder/self", f.Role, id, err)
 		}
 		if cg.Uncapped != "" {
 			s.cgroupLog("terminal %s: no cap B: %s", id, cg.Uncapped)
@@ -502,18 +505,14 @@ func (s *Server) start(f Start) Reply {
 		if err != nil {
 			trackMu.Unlock()
 			s.mu.Unlock()
-			if !cg.Shared { // the shared leaf is not its own to remove
-				if rerr := s.tree.Remove(cg.Dir); rerr != nil {
-					s.cgroupLog("terminal %s: %v", id, rerr)
-				}
+			if rerr := s.tree.Remove(cg.Dir); rerr != nil {
+				s.cgroupLog("terminal %s: %v", id, rerr)
 			}
 			return errReply(CodeFailed, "start %s: %v", f.Role, err)
 		}
 		trackedSet[c.Process.Pid] = true
 		trackMu.Unlock()
-		if !cg.Shared { // the shared leaf is left alone at the end: other panes may be in it
-			cgroup = cg.Dir
-		}
+		cgroup = cg.Dir
 	} else if sc := s.cfg.Scopes; sc != nil && sc.Argv != nil {
 		unit := cgroot.ScopeUnit(s.cfg.Project, s.ownKey(), f.Role, id)
 		argv := sc.Argv(unit, cmd.Argv)

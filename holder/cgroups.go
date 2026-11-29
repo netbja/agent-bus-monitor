@@ -31,7 +31,6 @@ type Cgroups struct {
 // CgroupTree is the tree the holder asks (cgroot.HolderTree).
 type CgroupTree interface {
 	Agent(name, mem, swap string) (cgroot.AgentCgroup, error)
-	SharedLeaf() (cgroot.AgentCgroup, error) // the uncapped leaf a pane takes when its own cgroup cannot be made
 	Remove(dir string) error
 }
 

@@ -31,17 +31,10 @@ type HolderTree struct {
 	Unit   string // the holder unit's cgroup
 	Self   string // Unit/holder/self: the holder alone
 	Agents string // Unit/holder/agents: one cgroup per terminal
-	// Shared is Agents/uncapped: the uncapped leaf a pane starts in when
-	// its own cgroup cannot be made (§12.6): inside cap A, never holder/self.
-	Shared string
 
 	mkdir func(string) error // seams (tests): the kernel's mkdir and rmdir of a cgroup
 	rmdir func(string) error
 }
-
-// SharedName is the shared uncapped cgroup's name under holder/agents; no
-// terminal's own cgroup takes it.
-const SharedName = "uncapped"
 
 // cgMkdir and cgRmdir are the kernel's mkdir and rmdir of a cgroup (tests:
 // a fake tree's rmdir removes its plain files first).
@@ -51,7 +44,7 @@ var (
 )
 
 // SetupHolder makes the tree in unit, the holder unit's cgroup, for the
-// holder's pid: holder/self, holder/agents and the shared uncapped leaf, the
+// holder's pid: holder/self and holder/agents, the
 // holder moved into holder/self (unit's root then holds no process, cgroup
 // v2's rule), the controllers enabled down to holder/agents, and selfMax
 // (bytes; "" none) as holder/self's memory.max.
@@ -77,7 +70,6 @@ func SetupHolder(unit string, pid int, selfMax string) (*HolderTree, error) {
 	}
 	t := &HolderTree{Unit: unit, Self: filepath.Join(unit, "holder", "self"), Agents: filepath.Join(unit, "holder", "agents"),
 		mkdir: cgMkdir, rmdir: cgRmdir}
-	t.Shared = filepath.Join(t.Agents, SharedName)
 	var undo []func() error // the steps done, undone in reverse on a failure
 	fail := func(err error) (*HolderTree, error) {
 		var left []string
@@ -131,15 +123,6 @@ func SetupHolder(unit string, pid int, selfMax string) (*HolderTree, error) {
 			return fail(err)
 		}
 	}
-	for _, d := range []string{t.Shared, filepath.Join(t.Shared, "client")} {
-		switch err := t.mkdir(d); {
-		case err == nil:
-			d := d
-			undo = append(undo, func() error { return t.rmdir(d) })
-		case !errors.Is(err, os.ErrExist):
-			return fail(err)
-		}
-	}
 	return t, nil
 }
 
@@ -147,14 +130,12 @@ func SetupHolder(unit string, pid int, selfMax string) (*HolderTree, error) {
 // CLONE_INTO_CGROUP (the caller closes it once the pane is started).
 // Uncapped says why cap B is not set (§12.6: the pane still starts in a
 // leaf of holder/agents, inside cap A); "" when it is, or none was asked.
-// Note is anything else said of it (its children's controllers). Shared:
-// the leaf is the shared uncapped one, which a terminal's end leaves alone.
+// Note is anything else said of it (its children's controllers).
 type AgentCgroup struct {
 	FD       int
 	Dir      string
 	Uncapped string
 	Note     string
-	Shared   bool
 }
 
 // Agent makes holder/agents/<name> with cap B, mem and swap (bytes; "" sets
@@ -162,10 +143,9 @@ type AgentCgroup struct {
 // An existing name is refused: its counts would be another's. A cap that
 // cannot be written sets none: both limits go back to max, so what the
 // result says is what applies (reviewer-codex on 4d-1), and Uncapped says
-// why. A cgroup or leaf that cannot be made is removed again and fails: the
-// caller then takes SharedLeaf.
+// why. A cgroup or leaf that cannot be made is removed again and fails.
 func (t *HolderTree) Agent(name, mem, swap string) (AgentCgroup, error) {
-	if name == "" || name == "." || name == ".." || name == "self" || name == SharedName || strings.ContainsAny(name, "/\x00") {
+	if name == "" || name == "." || name == ".." || name == "self" || strings.ContainsAny(name, "/\x00") {
 		return AgentCgroup{FD: -1}, fmt.Errorf("cgroot: invalid agent cgroup name %q", name)
 	}
 	dir := filepath.Join(t.Agents, name)
@@ -208,17 +188,6 @@ func (t *HolderTree) Agent(name, mem, swap string) (AgentCgroup, error) {
 	}
 	a.FD = fd
 	return a, nil
-}
-
-// SharedLeaf is the shared uncapped leaf, for a pane whose own cgroup could
-// not be made (§12.6); a terminal's end neither kills nor removes it.
-func (t *HolderTree) SharedLeaf() (AgentCgroup, error) {
-	client := filepath.Join(t.Shared, "client")
-	fd, err := syscall.Open(client, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_CLOEXEC, 0)
-	if err != nil {
-		return AgentCgroup{FD: -1}, fmt.Errorf("cgroot: open %s: %w", client, err)
-	}
-	return AgentCgroup{FD: fd, Dir: t.Shared, Shared: true}, nil
 }
 
 // Remove removes an agent's cgroups at its terminal's end, the deepest
