@@ -69,6 +69,14 @@ and the subject. Then:
   your own work (status, report, reply, request, thread, board, gate, verdict);
 - decide for the person: a decision goes to master, who asks the person with `agentbus ask`.
 
+**Tasks with a check** (an onboarded project's plan). Run the task's check yourself, on the PR's
+head, in your own copy. Never take the coder's word for it. Approve only on `exit 0`, and put this
+line in your verdict: `check: <check verbatim> => exit <n> at <head sha>`, followed by up to 10 lines
+of output or a screenshot path, and record the verdict with `--head <head sha>`. busmon and
+`plan done` read that line. A new push after your verdict needs a new run and a new verdict. For a
+user-facing task, the check must exercise the running app: a unit test alone is a reject. A diff of
+`scripts/check.sh`, or of a file the check runs, is a reject unless the task is about that check.
+
 ## Hand-back
 
 After each verdict, `agentbus status reviewer-codex idle "<what you reviewed>"` and stop. You do
