@@ -58,6 +58,40 @@ func TestUnitMemory(t *testing.T) {
 	}
 }
 
+// Cap A is agentbus.slice's (§12.3): a holder unit in the slice reads the
+// slice, whether the holder is in the unit's root (scope mode) or in its
+// delegated holder/self leaf (§12.6). A terminal's cgroup under
+// holder/agents is never the holder's.
+func TestUnitMemorySlice(t *testing.T) {
+	root := t.TempDir()
+	slice := "/user.slice/user-1000.slice/user@1000.service/agentbus.slice"
+	unit := slice + "/agentbus-holder.demo.k1.service"
+	writeCgroup(t, root+slice, map[string]string{
+		"memory.current": "9000\n", "memory.max": "20000\n", "memory.swap.current": "5\n", "memory.events": "oom_kill 4\n",
+	})
+	writeCgroup(t, root+unit, map[string]string{"memory.current": "100\n", "memory.max": "max\n", "memory.events": "oom_kill 0\n"})
+	writeCgroup(t, root+unit+"/holder/self", map[string]string{"memory.current": "50\n", "memory.max": "2000\n"})
+	want := UnitMemory{Current: 9000, Max: 20000, SwapCurrent: 5, OOMKills: 4}
+	for _, self := range []string{"0::" + unit + "\n", "0::" + unit + "/holder/self\n"} {
+		if got := unitMemory(self, root); got == nil || *got != want {
+			t.Errorf("unitMemory(%q) = %+v, want the slice's %+v", self, got, want)
+		}
+	}
+	for _, self := range []string{"0::" + unit + "/holder/agents/demo.coder.t2/client\n", "0::" + unit + "/self\n"} {
+		if got := unitMemory(self, root); got != nil {
+			t.Errorf("unitMemory(%q) = %+v, want none", self, got)
+		}
+	}
+	// A slice without a memory controller file (none enabled at the user
+	// manager's level) leaves the unit's own figures.
+	bare := "/user.slice/user-1000.slice/user@1000.service/agentbus.slice/agentbus-holder.demo.k2.service"
+	os.Remove(filepath.Join(root+slice, "memory.current"))
+	writeCgroup(t, root+bare, map[string]string{"memory.current": "77\n"})
+	if got := unitMemory("0::"+bare+"\n", root); got == nil || got.Current != 77 {
+		t.Errorf("no slice figures: %+v", got)
+	}
+}
+
 // The wire's ms and KiB become termhost's duration and bytes.
 func TestProcsOf(t *testing.T) {
 	got := procsOf([]ProcInfo{{PID: 7, PPID: 1, Start: 9, Command: "go", CPUms: 1500, RSSkb: 2048}})

@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/netbja/agent-bus-monitor/cgroot"
 )
 
 // UnitMemory is the holder unit's memory, read by the holder from its own
@@ -30,10 +32,13 @@ func ownUnitMemory() *UnitMemory {
 	return unitMemory(string(b), cgroupRoot)
 }
 
-// unitMemory reads the unit cgroup named by self (/proc/self/cgroup's text)
-// under root: the unified line's path when it ends in a holder unit
-// (agentbus-holder.*.service), or its leaf "holder" below one (cap B, step
-// 4). Four small file reads; nil when anything is missing.
+// unitMemory reads cap A's cgroup for the holder named by self
+// (/proc/self/cgroup's text) under root: the unified line's path when it
+// ends in a holder unit (agentbus-holder.*.service), its leaf "holder" below
+// one, or a delegated holder's own leaf "holder/self" (§12.6). A unit in
+// agentbus.slice reads the slice, cap A over every holder and agent (§12.3),
+// when the slice has its memory files; else the unit. Four small file reads;
+// nil when anything is missing.
 func unitMemory(self, root string) *UnitMemory {
 	var path string
 	for line := range strings.SplitSeq(self, "\n") {
@@ -42,6 +47,9 @@ func unitMemory(self, root string) *UnitMemory {
 			break
 		}
 	}
+	if strings.HasSuffix(path, "/holder/self") {
+		path = filepath.Dir(path)
+	}
 	if filepath.Base(path) == "holder" {
 		path = filepath.Dir(path)
 	}
@@ -49,6 +57,11 @@ func unitMemory(self, root string) *UnitMemory {
 		return nil
 	}
 	dir := filepath.Join(root, path)
+	if slice := filepath.Dir(dir); filepath.Base(slice) == cgroot.ScopeSlice {
+		if _, err := os.Stat(filepath.Join(slice, "memory.current")); err == nil {
+			dir = slice
+		}
+	}
 	read := func(name string) (string, bool) {
 		b, err := os.ReadFile(filepath.Join(dir, name))
 		return strings.TrimSpace(string(b)), err == nil
