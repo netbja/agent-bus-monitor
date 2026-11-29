@@ -114,6 +114,10 @@ func (t *terminal) latch(state, why string) {
 		t.owePending()
 	}
 	// The offset only: terminal output may hold secrets (§7.1 item 7).
+	if t.logf != nil {
+		t.logf("screen %s at byte %d: %s", state, t.parsedSeq, why)
+		return
+	}
 	fmt.Fprintf(os.Stderr, "holder: terminal %s (%s): screen %s at byte %d: %s\n", t.id, t.role, state, t.parsedSeq, why)
 }
 

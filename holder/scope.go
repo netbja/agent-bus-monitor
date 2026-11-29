@@ -39,11 +39,19 @@ type Scopes struct {
 const defaultEnterWait = 5 * time.Second
 
 func (s *Server) scopeLog(format string, a ...any) {
-	w := s.cfg.Scopes.Log
+	w := s.scopeW()
 	if w == nil {
-		w = os.Stderr
+		w = s.errOut()
 	}
 	fmt.Fprintf(w, "holder: "+format+"\n", a...)
+}
+
+// scopeW is the Scopes' Log, nil when none is given.
+func (s *Server) scopeW() io.Writer {
+	if s.cfg.Scopes == nil {
+		return nil
+	}
+	return s.cfg.Scopes.Log
 }
 
 // errBeforeExec: systemd-run ended before its exec (agent-enter never ran).
@@ -55,7 +63,7 @@ var errBeforeExec = errors.New("systemd-run ended before agent-enter ran")
 // closed, and errBeforeExec says to start without a scope. No word within
 // EnterWait: the launch may still be on its way, so it is kept, and said.
 // The caller holds s.mu (the terminal's number is taken).
-func (s *Server) startScoped(c *exec.Cmd, id string, ws *pty.Winsize) (*os.File, error) {
+func (s *Server) startScoped(c *exec.Cmd, id, role string, ws *pty.Winsize) (*os.File, error) {
 	r, w, err := os.Pipe()
 	if err != nil {
 		return nil, err
@@ -84,7 +92,7 @@ func (s *Server) startScoped(c *exec.Cmd, id string, ws *pty.Winsize) (*os.File,
 	case n == 1:
 		return f, nil
 	case errors.Is(rerr, os.ErrDeadlineExceeded):
-		s.scopeLog("terminal %s: no word from agent-enter in %v: its scope launch is kept", id, wait)
+		s.termLog(s.scopeW(), id, role, "no word from agent-enter in %v: its scope launch is kept", wait)
 		return f, nil
 	}
 	werr := c.Wait()
@@ -93,11 +101,19 @@ func (s *Server) startScoped(c *exec.Cmd, id string, ws *pty.Winsize) (*os.File,
 	return nil, fmt.Errorf("%w (%v)", errBeforeExec, werr)
 }
 
-// stopScopes stops units (a terminal's end: in its own goroutine, waited
-// for by Shutdown).
+// stopScopes stops units (the start sweep's and the holder stop's; a
+// terminal's end is stopTermScope's).
 func (s *Server) stopScopes(units ...string) {
 	if err := s.cfg.Scopes.Stop(units...); err != nil {
 		s.scopeLog("%v", err)
+	}
+}
+
+// stopTermScope stops one terminal's scope at its end; a failure is that
+// terminal's line (termLog: AGENT and PROJECT; reviewer-codex on 4d-3).
+func (s *Server) stopTermScope(id, role, unit string) {
+	if err := s.cfg.Scopes.Stop(unit); err != nil {
+		s.termLog(s.scopeW(), id, role, "stopping its scope: %v", err)
 	}
 }
 

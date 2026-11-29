@@ -4,12 +4,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/cgroot"
+	"github.com/netbja/agent-bus-monitor/dispatch"
 	"github.com/netbja/agent-bus-monitor/holder"
 	"github.com/netbja/agent-bus-monitor/service"
 )
@@ -311,4 +313,59 @@ func TestHolderRefusesAMissingEnvFile(t *testing.T) {
 	if !strings.Contains(out.String(), "invalid configuration") {
 		t.Fatalf("no reason given: %q", out.String())
 	}
+}
+
+// A holder process killed outright takes its agents with it (resource-limits
+// §12.6, said plainly): the ptys' master ends die with it and each client is
+// hung up. None survives to be reattached; dispatch reports each one lost
+// (cleaning-up-agents §6.2, holderLosses).
+func TestHolderKilledEndsEveryAgent(t *testing.T) {
+	w := newHolderWorld(t)
+	mark := filepath.Join(w.tmp, "mark")
+	w.writeEnv(t, map[string]string{"PATH": "/usr/bin:/bin:" + w.client(t, "a"), service.HolderRepoEnv: w.repo, "HOLDER_TEST_MARK": mark})
+	cl := w.start(t, w.tmp)
+	type proc struct {
+		pid   int
+		start uint64
+	}
+	var procs []proc
+	for _, role := range []string{"coder", "foureyes"} {
+		r, err := cl.Call(holder.Start{Role: role})
+		if err != nil || r.Term == nil || r.Term.PID == 0 {
+			t.Fatalf("start %s: %+v %v\n%s", role, r, err, w.out.String())
+		}
+		procs = append(procs, proc{r.Term.PID, r.Term.PIDStart})
+	}
+	w.mark(t, mark)
+	for _, p := range procs {
+		if start, err := dispatch.ProcStart(p.pid); err != nil || start != p.start || isZombie(p.pid) {
+			t.Fatalf("agent pid %d not running before the kill: %v", p.pid, err)
+		}
+	}
+	if err := w.cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = w.cmd.Process.Wait()
+	for _, p := range procs {
+		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+			start, err := dispatch.ProcStart(p.pid)
+			if err != nil || start != p.start || isZombie(p.pid) {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("agent pid %d outlived its killed holder\n%s", p.pid, w.out.String())
+			}
+		}
+	}
+}
+
+// isZombie: pid has ended and waits for its reaper.
+func isZombie(pid int) bool {
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if err != nil {
+		return false
+	}
+	s := string(b)
+	i := strings.LastIndexByte(s, ')')
+	return i > 0 && i+2 < len(s) && s[i+2] == 'Z'
 }

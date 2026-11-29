@@ -57,6 +57,11 @@ type upDeps struct {
 	// keeps that build).
 	HolderBuild   func() string
 	HolderAnswers func(project, key string) bool
+	// Linger is loginctl's Linger for this user ("yes", "no", "" unknown;
+	// cgroot.Linger), nil off Linux; EnableLinger runs loginctl
+	// enable-linger (resource-limits §12.1 item 5).
+	Linger       func() string
+	EnableLinger func() error
 	// The team (herdr exit §4.7): Team is the project's terminal host (the
 	// holder), Resumes its {p}:resume records, Notice tells the person why
 	// a record was not used.
@@ -262,6 +267,7 @@ func runUp(args []string, d upDeps, stdout, stderr io.Writer) int {
 		}
 		failed = true
 	}
+	upLinger(d, m, slices.Contains(args, "--yes") || slices.Contains(args, "-y"), stdout)
 	tpl.Tabs = slices.DeleteFunc(tpl.Tabs, isServiceTab)
 	if err := upTeam(d, project, tpl, stdout); err != nil {
 		fmt.Fprintf(stderr, "agentbus up: %v\n", err)
@@ -814,6 +820,8 @@ func realUpDepsIn(stdin io.Reader, stdout, stderr io.Writer) upDeps {
 		Environ:       os.Environ(),
 		HolderBuild:   holder.BuildID,
 		HolderAnswers: func(project, key string) bool { return holder.Ready(os.Getenv, project, key, holderProbeTimeout) },
+		Linger:        realLinger(runtime.GOOS),
+		EnableLinger:  enableLinger,
 		Team:          func(project string) (teamHost, error) { return holder.NewHost(project, holder.BuildID(), os.Getenv) },
 		Resumes: func(project string) (map[string]bus.ResumeRecord, error) {
 			return withProjectBus(project, func(ctx context.Context, b *bus.Bus) (map[string]bus.ResumeRecord, error) {

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -140,7 +141,12 @@ func holderConfig(project string, args []string) (holder.Config, func(string) st
 		return holder.Config{}, nil, err
 	}
 	r := config.Resolver{Getenv: getenv, Files: []*config.File{config.Load(config.Path(getenv), "config.toml")}}
+	journal := "" // the lines about one terminal, with AGENT and PROJECT (resource-limits §12.6)
+	if runtime.GOOS == "linux" {
+		journal = holder.JournalSocket
+	}
 	return holder.Config{
+		Journal:     journal,
 		Pgids:       pgids,
 		TermsFile:   holderTermsFile(paths, project, build),
 		Project:     project,

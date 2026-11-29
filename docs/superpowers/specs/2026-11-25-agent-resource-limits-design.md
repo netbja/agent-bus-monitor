@@ -442,11 +442,16 @@ origin/dev `93727f7b`.
    as a fallback idea for a host without delegation, and is not built here.
 4. **If the holder process is OOM-killed**, systemd restarts it, and agents are reattached or
    reported in busmon (§12.6).
-5. **Linger:** `agentbus up` (which installs the holder unit) shows
-   `loginctl enable-linger $USER` as its own line in the same typed-yes summary, saying what it
-   means: start at boot, survive logout.
-   - `--no-linger` skips it.
-   - If polkit refuses, it prints the exact command and continues.
+5. **Linger** (the person's option 1, typed, 2026-11-29, replacing the typed-yes summary, which
+   `up` does not have): `agentbus up` (which installs the holder unit) prints one status line,
+   `linger: enabled` or `linger: disabled`. Linger means the holder starts at boot and survives
+   logout.
+   - Disabled and `--yes` given: `up` runs `loginctl enable-linger $USER` and prints
+     `linger: enabled (by --yes)`.
+   - Disabled without `--yes`: nothing changes; the line names `agentbus up --yes` and
+     `loginctl enable-linger $USER`.
+   - A refused call (polkit, permission) is printed with its reason, and `up` goes on: its exit
+     is 0 unless a unit failed. No new confirmation mechanism; linger is never disabled.
    - `roles doctor` says `linger off: holder stops at logout` when linger is off.
 6. **Order:**
    - step 1: transient scopes, one per terminal (cap B), with language servers nested in them,
@@ -653,8 +658,8 @@ systemd-run --user --scope --quiet --slice=agentbus.slice --unit=agentbus-<p>-<k
     - a live check on this host in the PR.
 - **4c `agentbus run --cap` and code-intel** take `cgroot.Child`.
 - **4d the delegated holder:** `Delegate=yes`, `holder/self` with `limits.holder_self_max`,
-  `holder/agents/<…>` with `CgroupFD`, journal fields, linger in `up`'s summary (with
-  `--no-linger` and the polkit fallback), and cleanup of empty cgroups.
+  `holder/agents/<…>` with `CgroupFD`, journal fields, linger in `up`'s status line (with
+  `--yes` and the polkit fallback), and cleanup of empty cgroups.
   - Tests: a fake cgroup tree, a fake `systemctl` and `loginctl`, unit text goldens, a holder
     killed in a test leaving every agent reported lost, a failed cap-B creation landing in the
     uncapped `holder/agents` leaf, never `holder/self`, and a live check.
