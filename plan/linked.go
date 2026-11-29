@@ -112,6 +112,21 @@ func reviewAt(in Inputs, head string, own []string) (label, note string, approve
 
 // deriveLinked is r for a merge task with new-rule links (newWorkLinks).
 func deriveLinked(r Row, fact Fact, in Inputs, links []Link) Row {
+	// Its newest fact is its linked work's too (reviewer-codex): a request
+	// just sent over an old done is never read as quiet (plan.Quiet).
+	for _, l := range links {
+		if e, ok := in.Board[l.Task]; ok {
+			r.LastFact = max(r.LastFact, boardTime(e))
+			for _, s := range ownSubjects(l.Task, e.Request) {
+				for _, v := range in.Verdicts[s] {
+					r.LastFact = max(r.LastFact, v.TS)
+				}
+			}
+		}
+	}
+	for _, a := range fact.Attached {
+		r.LastFact = max(r.LastFact, a.At)
+	}
 	overridden := ""
 	if fact.Done > 0 {
 		for _, l := range links {

@@ -3,6 +3,7 @@ package plan
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 )
@@ -132,5 +133,31 @@ func TestDeriveElevenLinkedTasks(t *testing.T) {
 	}
 	if done != 11 {
 		t.Fatalf("%d/11 done", done)
+	}
+}
+
+// The row's newest fact is its linked work's (reviewer-codex): an old done
+// overridden by a request just sent is not quiet.
+func TestDeriveLinkedLastFact(t *testing.T) {
+	now := time.UnixMilli(10 * 24 * 3600 * 1000)
+	old := now.Add(-5 * 24 * time.Hour).UnixMilli()
+	recent := now.Add(-time.Minute).UnixMilli()
+	board := map[string]bus.BoardEntry{
+		"t-1": {State: "done", Request: &bus.RequestInfo{Provenance: "plan:t", CreatedAt: old - 10, Commit: lkH}},
+		"t-2": {State: "accepted", Request: &bus.RequestInfo{Provenance: "plan:t", CreatedAt: recent, AcceptedAt: recent}},
+	}
+	r := rowOf(linkedIn(board), Fact{Done: old, At: old})
+	if r.State != InProgress || r.LastFact != recent || Quiet(r, now) {
+		t.Fatalf("a request just sent over an old done: %s last %d (want %d), quiet %v", r.State, r.LastFact, recent, Quiet(r, now))
+	}
+	// A verdict on the request's own subject and an attachment advance it too.
+	board["t-2"] = bus.BoardEntry{State: "review", Request: &bus.RequestInfo{Provenance: "plan:t", CreatedAt: old}}
+	in := linkedIn(board)
+	in.Verdicts["t-2"] = []bus.Verdict{{ID: "1795000000001-0", Subject: "t-2", Decision: "approve", TS: recent}}
+	if r = rowOf(in, Fact{}); r.LastFact != recent {
+		t.Fatalf("a verdict: last %d, want %d", r.LastFact, recent)
+	}
+	if r = rowOf(linkedIn(map[string]bus.BoardEntry{}), Fact{Attached: []bus.PlanAttachment{{Item: "pr:3", At: recent}}}); r.LastFact != recent {
+		t.Fatalf("an attachment: last %d, want %d", r.LastFact, recent)
 	}
 }
