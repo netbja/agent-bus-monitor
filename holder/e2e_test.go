@@ -261,6 +261,9 @@ func TestHolderStartScreenClose(t *testing.T) {
 	if !r.Screen.BracketedPaste {
 		t.Fatalf("mode 2004 not seen: %+v", r.Screen)
 	}
+	if r.Screen.Cols != 100 || r.Screen.Rows != 30 { // its size as started, for busmon's preview (agent-detail-frames)
+		t.Fatalf("size %dx%d, want 100x30", r.Screen.Cols, r.Screen.Rows)
+	}
 	if r, err := cl.Call(ActivityReq{Term: a.ID}); err != nil || r.Activity.OutputAt <= 0 {
 		t.Fatalf("activity %+v %v", r.Activity, err)
 	}

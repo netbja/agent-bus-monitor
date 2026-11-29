@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -68,6 +69,8 @@ type termView struct {
 	// client's prompt, or stuck); set when the page is drawn, from the
 	// snapshot, not by the read. The screen then shows its last lines only.
 	heading string
+	// cols, rows: the terminal's size, as its holder reports it (0 unknown).
+	cols, rows int
 	// procs: the program names of the agent's descendants, its own process
 	// left out (background-work-visible Q3): read with the screen, in this
 	// page's memory only, never stored.
@@ -127,7 +130,7 @@ func readTermView(ctx context.Context, h termReader, project, agent string, rows
 			}
 		}
 	}
-	return termView{found: true, lines: lines, procs: names}
+	return termView{found: true, lines: lines, procs: names, cols: sc.Cols, rows: sc.Rows}
 }
 
 // termPreviewLines is the page's Screen section: nothing when the agent has
@@ -214,6 +217,9 @@ func (m *Model) gotTermView(msg termViewMsg) tea.Cmd {
 		return nil
 	}
 	v := msg.view
+	if p.term == nil || !slices.Equal(p.term.lines, v.lines) { // new output: the pan back to the left edge (agent-detail-frames Q1)
+		p.screenLeft = 0
+	}
 	p.term, p.dirty = &v, true
 	m.refresh()
 	return termTick(msg.serial)

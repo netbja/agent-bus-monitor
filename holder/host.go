@@ -221,7 +221,7 @@ func (h *Host) Screen(ctx context.Context, id termhost.TermID, lines int) (termh
 	}
 	sc := r.Screen
 	return termhost.Screen{Lines: sc.Lines, Styled: strings.Split(sc.Styled, "\n"), CursorRow: sc.CursorRow,
-		CursorCol: sc.CursorCol, BracketedPaste: sc.BracketedPaste, AltScreen: sc.AltScreen}, nil
+		CursorCol: sc.CursorCol, BracketedPaste: sc.BracketedPaste, AltScreen: sc.AltScreen, Cols: sc.Cols, Rows: sc.Rows}, nil
 }
 
 func msTime(ms int64) time.Time {

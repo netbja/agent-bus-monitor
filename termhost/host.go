@@ -50,6 +50,7 @@ type Screen struct {
 	BracketedPaste bool // the program enabled mode 2004
 	AltScreen      bool
 	FocusReporting bool
+	Cols, Rows     int // the terminal's size; 0 unknown (an older holder)
 }
 
 // Activity is a terminal's recent input and output (spec 4.5).

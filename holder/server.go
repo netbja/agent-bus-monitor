@@ -583,7 +583,7 @@ func (t *terminal) screenInfo(lines int) (*ScreenInfo, string) {
 		out = splitLines(plain)
 	}
 	return &ScreenInfo{Lines: out, Styled: snap.ANSI(), CursorRow: snap.CursorY, CursorCol: snap.CursorX,
-		BracketedPaste: m.BracketedPaste, AltScreen: m.AltScreen}, ScreenOK
+		BracketedPaste: m.BracketedPaste, AltScreen: m.AltScreen, Cols: snap.Cols, Rows: snap.Rows}, ScreenOK
 }
 
 func splitLines(s string) []string {

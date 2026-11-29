@@ -37,4 +37,4 @@
 │ Last seen:       6m ago (any status or report)                                                                       │
 │ Observed:        pane not observed (no dispatch service, or no verified pane)                                        ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
- ↑↓ j k scroll   y copy status   n p ←→ next/prev   N mark read   esc q close   r reply   F5 health   F6 ideas          
+ ↑↓ j k scroll   y copy status   n p ←→ next/prev   f frame   N mark read   esc q close   r reply   F5 health           

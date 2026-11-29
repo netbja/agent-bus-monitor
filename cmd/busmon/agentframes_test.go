@@ -65,9 +65,9 @@ func TestAgentPageIsTwoFrames(t *testing.T) {
 	}
 }
 
-// Each frame scrolls on its own: Info has the focus first; tab gives it to
-// the screen, whose k shows the line before at its bottom, and j back; the
-// other frame never moves.
+// Each frame scrolls on its own: Info has the focus first; f gives it to
+// the screen (the person's Q2: w is the page's answer), whose k shows the
+// line before at its bottom, and j back; the other frame never moves.
 func TestAgentFramesScrollApart(t *testing.T) {
 	m := agentFramesShell(t, 120, 40)
 	p := m.rd.top()
@@ -78,9 +78,9 @@ func TestAgentFramesScrollApart(t *testing.T) {
 	if p = m.rd.top(); p.top != 1 || p.screenUp != 0 {
 		t.Fatalf("j in Info: top %d, screen %d", p.top, p.screenUp)
 	}
-	m, _ = pressCmd(t, m, tea.Key{Code: tea.KeyTab})
+	m, _ = pressCmd(t, m, 'f')
 	if p = m.rd.top(); !p.focusScreen {
-		t.Fatal("tab does not give the screen the focus")
+		t.Fatal("f does not give the screen the focus")
 	}
 	m, _ = pressCmd(t, m, 'k')
 	rows := strings.Split(m.grid().plain(), "\n")
@@ -95,9 +95,9 @@ func TestAgentFramesScrollApart(t *testing.T) {
 	if p = m.rd.top(); p.screenUp != 0 {
 		t.Fatalf("j back: screen %d", p.screenUp)
 	}
-	m, _ = pressCmd(t, m, tea.Key{Code: tea.KeyTab})
+	m, _ = pressCmd(t, m, 'f')
 	if p = m.rd.top(); p.focusScreen {
-		t.Fatal("tab again does not give Info the focus")
+		t.Fatal("f again does not give Info the focus")
 	}
 }
 
@@ -125,5 +125,96 @@ func TestAgentPageTooShortIsOneBody(t *testing.T) {
 	}
 	if p := m.rd.top(); p.screen != nil {
 		t.Fatal("a screen frame kept where none fits")
+	}
+}
+
+// Tab keeps choosing links (Q2); a link it chooses is Info's, which takes
+// the focus. The footer names f frame.
+func TestAgentFramesTabChoosesALinkInInfo(t *testing.T) {
+	m, _ := linkShell(t, 120, 40) // master's last report names #841
+	m.pop()
+	host := fake.New()
+	tm := startTerm(t, host, m.cfg.project, "master")
+	host.SetScreen(tm.ID, "master> waiting")
+	m.cfg.terms = host
+	msg, ok := m.pushAgent("master")().(termViewMsg)
+	if !ok || !msg.view.found {
+		t.Fatalf("read %+v", msg)
+	}
+	next, _ := m.Update(msg)
+	m = next.(Model)
+	if _, _, ok := m.agentFrames(m.rd.top()); !ok {
+		t.Fatal("no frames")
+	}
+	m, _ = pressCmd(t, m, 'f')
+	m, _ = pressCmd(t, m, tea.Key{Code: tea.KeyTab})
+	p := m.rd.top()
+	if p.link != 1 || p.focusScreen {
+		t.Fatalf("tab: link %d, screen focused %v (links %+v)", p.link, p.focusScreen, p.links)
+	}
+	if !strings.Contains(m.grid().plain(), "f frame") {
+		t.Fatalf("the footer does not name f frame:\n%s", m.grid().plain())
+	}
+}
+
+// A terminal wider than the frame (Q1): its size in the title, read-only;
+// each clipped row ends in a dim ›; with the screen focused → and ← pan it,
+// and new output brings it back to the left edge.
+func TestAgentFramesClipAndPan(t *testing.T) {
+	m := fixtureShell(t, 120, 40)
+	host := fake.New()
+	tm := startTerm(t, host, m.cfg.project, "foureyes")
+	wide := "ab" + strings.Repeat("-", 200) + "END"
+	host.SetScreen(tm.ID, "short line", wide)
+	host.SetSize(tm.ID, 220, 50)
+	m.cfg.terms = host
+	read := func(m Model) Model {
+		msg, ok := m.termRead(m.rd.top().serial)().(termViewMsg)
+		if !ok {
+			t.Fatal("no read")
+		}
+		next, _ := m.Update(msg)
+		return next.(Model)
+	}
+	msg, _ := m.pushAgent("foureyes")().(termViewMsg)
+	next, _ := m.Update(msg)
+	m = next.(Model)
+	rows := strings.Split(m.grid().plain(), "\n")
+	if plainRowOf(rows, "read-only "+GlyphNone+" 220x50") < 0 {
+		t.Fatalf("no size in the title:\n%s", strings.Join(rows, "\n"))
+	}
+	r := rows[plainRowOf(rows, "ab---")]
+	if !strings.Contains(r, clipMark) || strings.Contains(r, "END") {
+		t.Fatalf("the wide row is not clipped with %s: %q", clipMark, r)
+	}
+	if strings.Contains(rows[plainRowOf(rows, "short line")], clipMark) {
+		t.Fatal("a row that fits is marked")
+	}
+	m, _ = pressCmd(t, m, 'f')
+	m, _ = pressCmd(t, m, tea.Key{Code: tea.KeyRight})
+	if p := m.rd.top(); p.screenLeft != screenPan {
+		t.Fatalf("→ pans %d", p.screenLeft)
+	}
+	if rows = strings.Split(m.grid().plain(), "\n"); plainRowOf(rows, "ab---") >= 0 {
+		t.Fatal("→ did not move the row")
+	}
+	for i := 0; i < 40; i++ {
+		m, _ = pressCmd(t, m, tea.Key{Code: tea.KeyRight})
+	}
+	if rows = strings.Split(m.grid().plain(), "\n"); plainRowOf(rows, "END") < 0 {
+		t.Fatalf("panned to the end, the row's end is not shown:\n%s", strings.Join(rows, "\n"))
+	}
+	m, _ = pressCmd(t, m, tea.Key{Code: tea.KeyLeft})
+	if p := m.rd.top(); p.screenLeft >= 220 {
+		t.Fatalf("← did not pan back: %d", p.screenLeft)
+	}
+	// The same output read again keeps the pan; new output resets it.
+	m = read(m)
+	if m.rd.top().screenLeft == 0 {
+		t.Fatal("an unchanged read reset the pan")
+	}
+	host.SetScreen(tm.ID, "short line", wide, "new")
+	if m = read(m); m.rd.top().screenLeft != 0 {
+		t.Fatal("new output kept the pan")
 	}
 }

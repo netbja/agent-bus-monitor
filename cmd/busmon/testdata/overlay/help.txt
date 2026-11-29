@@ -82,7 +82,7 @@ KEYS
   n p ←→               the next or previous item of the list the page was opened from, as it was then (reopen to see newer lines)
   enter ! w            answer the agent's open questions (w with none open: write to master)
   t                    in the help: the first-launch tour again; in History (H): the selected entry's thread; on an agent's page: attach to its terminal
-  f                    History (H): filter by @agent, a thread id or words; the Audit list (H, a): show one action, then the next, then all; a service log (F3, enter): its lines holding a word (esc clears it)
+  f                    History (H): filter by @agent, a thread id or words; the Audit list (H, a): show one action, then the next, then all; a service log (F3, enter): its lines holding a word (esc clears it); an agent's page with its terminal: the focus to the other frame (its terminal or Info), whose j k and ←→ then move it
   enter s              on a plan task waiting for you: start the discussion with master (the compose window, prefilled)
   o                    History (H): load the three days before; the recap (R): show For you's items older than a day
   a                    Health (F5): show or hide the fine checks (enter opens a check in place, y copies a For-you check's command); a service log: show or fold the routine none decisions

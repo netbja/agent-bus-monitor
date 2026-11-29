@@ -51,11 +51,14 @@ type page struct {
 
 	term *termView // ovAgent: the last read of its terminal on a holder (termpreview.go); nil none yet
 	// ovAgent with a terminal read: its screen frame (agent-detail-frames):
-	// the lines, the frame's label, how many lines up from the tail it is
-	// scrolled, and whether it has the focus (else Info has it).
-	screen      []Line
+	// the lines (through Preview), the terminal's size (cols, rows; 0
+	// unknown), the frame's label, how many lines up from the tail and
+	// cells right it is moved, and whether it has the focus (else Info).
+	screen      []string
+	screenSize  [2]int
 	screenLabel Line
 	screenUp    int
+	screenLeft  int
 	focusScreen bool
 
 	sel       int        // ovPlan: the selected item; ovRecap: the cursor's row
@@ -510,7 +513,8 @@ func (m *Model) buildPage() bool {
 			v := *p.term
 			v.heading = attentionWords(a)                 // blocked or stuck: the words lead the screen (agent-screen-blocked §3)
 			if v.found && v.err == nil && m.framesFit() { // its own frame above Info (agent-detail-frames)
-				p.screen, p.screenLabel = termScreen(v, width)
+				p.screen, p.screenLabel = termScreen(v)
+				p.screenSize = [2]int{v.cols, v.rows}
 			} else {
 				b.join(termPreviewLines(v, width))
 			}
@@ -931,6 +935,10 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 			return nil
 		}
 	}
+	if _, _, ok := m.agentFrames(p); ok && act == ActFilter { // f: the focus to the other frame (agent-detail-frames Q2; w is the page's answer)
+		p.focusScreen = !p.focusScreen
+		return nil
+	}
 	if p.kind == ovServices && p.svc != nil { // the cards: arrows choose, enter or l opens the log
 		// Side by side the cards are a row, so ←/→ move between them too;
 		// stacked, ←/→ keep their reader meaning (busmon-f3-keys).
@@ -1065,6 +1073,15 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 	case ActCopyThread:
 		return m.copy(p.threadPlain, cmp.Or(p.threadWhat, "thread"))
 	case ActNextItem, ActPrevItem:
+		if _, _, ok := m.agentFrames(p); ok && p.focusScreen && (k.Code == keyLeft || k.Code == keyRight) { // the focused screen pans, read-only (Q1)
+			step := screenPan
+			if k.Code == keyLeft {
+				step = -step
+			}
+			p.screenLeft += step
+			m.clampScreen(p)
+			return nil
+		}
 		if m.walkPage() {
 			return m.walkStep(act == ActNextItem)
 		}
@@ -1126,11 +1143,10 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 		}
 		return nil
 	case ActLinkNext, ActLinkPrev:
-		if _, _, ok := m.agentFrames(p); ok && (k.Code == keyTab || k.Code == keyBacktab) { // the agent page: the focus to the other frame (agent-detail-frames Q2)
-			p.focusScreen = !p.focusScreen
-			return nil
-		}
 		m.linkStep(p, act == ActLinkNext)
+		if _, _, ok := m.agentFrames(p); ok && p.link > 0 { // a link chosen: Info, which holds it, takes the focus (agent-detail-frames Q2)
+			p.focusScreen = false
+		}
 		return nil
 	case ActSources:
 		if p.kind == ovMessage {
@@ -1627,6 +1643,9 @@ func (m Model) pageOffers(act Action) bool {
 	case ActAudit:
 		return p.kind == ovHistory
 	case ActFilter:
+		if _, _, ok := m.agentFrames(p); ok { // f frame (agent-detail-frames)
+			return true
+		}
 		return p.kind == ovHistory || p.kind == ovServiceLog || p.kind == ovAudit && p.audit != nil && p.audit.loaded
 	case ActRunAction:
 		return p.kind == ovMessage && len(shownActions(p.ev)) > 0
@@ -1664,6 +1683,8 @@ func (m Model) pageHint(act Action) string {
 		return "copy " + p.threadWhat
 	case act == ActCopy && p.plainWhat != "":
 		return "copy " + p.plainWhat
+	case act == ActFilter && p.kind == ovAgent && p.screen != nil:
+		return "frame"
 	}
 	return ""
 }

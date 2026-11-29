@@ -65,6 +65,11 @@ type ScreenInfo struct {
 	CursorCol      int      `json:"cursor_col"`
 	BracketedPaste bool     `json:"bracketed_paste"`
 	AltScreen      bool     `json:"alt_screen"`
+	// Cols and Rows are the terminal's size (additive, agent-detail-frames:
+	// busmon's preview says it when the terminal is wider than its frame);
+	// 0 from an older holder.
+	Cols int `json:"cols,omitempty"`
+	Rows int `json:"rows,omitempty"`
 }
 
 // ActivityInfo is a terminal's input and output (spec 4.5; times in ms

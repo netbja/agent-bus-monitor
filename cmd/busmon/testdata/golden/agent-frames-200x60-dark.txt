@@ -57,4 +57,4 @@
 │ Context:         not reported                                                                                                                                                                        │
 │ Fill:            unknown (no fresh reading from its client)                                                                                                                                          ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
- ↑↓ j k scroll   y copy status   n p ←→ next/prev   N mark read   esc q close   r reply   F5 health   F6 ideas                                                                                          
+ ↑↓ j k scroll   y copy status   n p ←→ next/prev   f frame   N mark read   esc q close   r reply   F5 health   F6 ideas                                                                                
