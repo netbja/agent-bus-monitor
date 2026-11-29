@@ -327,6 +327,64 @@ func TestInitReplace(t *testing.T) {
 	}
 }
 
+// unreadHost is a holder whose List or Describe fails.
+type unreadHost struct {
+	*recHost
+	list, describe error
+	noBuilds       bool // Describe answers, with no build: no holder of the project
+}
+
+func (h *unreadHost) List(ctx context.Context, project string) ([]termhost.Term, error) {
+	if h.list != nil {
+		return nil, h.list
+	}
+	return h.recHost.List(ctx, project)
+}
+
+func (h *unreadHost) Describe(ctx context.Context) (termhost.HostInfo, error) {
+	if h.describe != nil {
+		return termhost.HostInfo{}, h.describe
+	}
+	if h.noBuilds {
+		return termhost.HostInfo{}, nil
+	}
+	return h.recHost.Describe(ctx)
+}
+
+// A holder whose terminals cannot be read leaves whether the architect runs
+// unknown, never "not running" (foureyes on d2: a second architect was
+// started beside the running one): refused, nothing started or sent.
+func TestInitUnknownArchitect(t *testing.T) {
+	b, _ := bustest.Open(t)
+	knownProject(t, b)
+	dir := initRepo(t, b.Project(), "", "")
+	for _, c := range []struct {
+		h    *unreadHost
+		want string
+	}{{&unreadHost{list: errors.New("list: timeout")}, "list: timeout"}, {&unreadHost{describe: errors.New("describe: refused")}, "describe: refused"},
+		{&unreadHost{noBuilds: true}, "no holder of the project answers"}} {
+		h := c.h
+		h.recHost = &recHost{Host: fake.New()}
+		if _, err := h.Host.Start(context.Background(), termhost.Spec{Project: b.Project(), Name: "architect"}); err != nil {
+			t.Fatal(err)
+		}
+		var out, errw bytes.Buffer
+		d := initDeps{Repo: dir, Getenv: func(string) string { return "" }, Host: func() (initHost, error) { return h, nil },
+			Roles: func() ([]string, error) { return []string{"master", "architect"}, nil }, Base: func() (string, error) { return "main", nil },
+			Terminal: func() bool { return false }, In: strings.NewReader("")}
+		if code := runInit(context.Background(), b, d, nil, &out, &errw); code != 1 || !strings.Contains(errw.String(), "cannot tell whether the architect runs") ||
+			!strings.Contains(errw.String(), c.want) {
+			t.Fatalf("%+v: %d %q %q", h, code, out.String(), errw.String())
+		}
+		if len(h.specs) != 0 {
+			t.Fatalf("started %v", h.specs)
+		}
+	}
+	if ds := architectDirectives(t, b); len(ds) != 0 {
+		t.Fatalf("sent %+v", ds)
+	}
+}
+
 // A failed start of the architect sends nothing (exit 1).
 func TestInitArchitectStartFails(t *testing.T) {
 	b, _ := bustest.Open(t)
@@ -402,43 +460,78 @@ func TestInitMode(t *testing.T) {
 	}
 }
 
-// wrap-up re-sends the wrap-up directive after a passing grade; without an
-// onboarding, or without an approve verdict on the grade, it is refused.
+// wrap-up re-sends the wrap-up directive after a passing grade: an approve
+// as the newest verdict on grade:<project>-<active plan>, derived from the
+// live plan, never state.json's subject (reviewer-codex on d2: an
+// architect-written subject could name any approved one), with the
+// onboarding at v0, graded or wrapped. Anything else is refused.
 func TestInitWrapUp(t *testing.T) {
-	b, _ := bustest.Open(t)
+	b, rdb := bustest.Open(t)
 	ctx := context.Background()
 	p := b.Project()
 	knownProject(t, b)
 	if code, _, errw := newInitRun(t, b, initRepo(t, p, "", "")).run("wrap-up"); code != 1 || !strings.Contains(errw, "no onboarding") {
 		t.Fatalf("none: %d %q", code, errw)
 	}
-	st := strings.Replace(strings.ReplaceAll(initStateJSON, "demo", p), `"phase":"interview"`, `"phase":"graded","grade":{"subject":"grade:`+p+`-v0","verdict":"","result":"","items":[],"next":""}`, 1)
-	r := newInitRun(t, b, initRepo(t, p, st, ""))
-	if code, _, errw := r.run("wrap-up"); code != 1 || !strings.Contains(errw, "grade:"+p+"-v0") {
-		t.Fatalf("no verdict: %d %q", code, errw)
+	state := func(phase, subject string) string {
+		return strings.Replace(strings.ReplaceAll(initStateJSON, "demo", p), `"phase":"interview"`,
+			`"phase":"`+phase+`","grade":{"subject":"`+subject+`","verdict":"","result":"","items":[],"next":""}`, 1)
 	}
-	if _, err := b.AppendVerdict(ctx, bus.Verdict{Subject: "grade:" + p + "-v0", Reviewer: "foureyes", Author: "architect", Decision: "reject", Message: "dod-2 fails"}); err != nil {
+	approve := func(subject string) string {
+		t.Helper()
+		id, err := b.AppendVerdict(ctx, bus.Verdict{Subject: subject, Reviewer: "foureyes", Author: "architect", Decision: "approve", Message: "ok"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	subject := "grade:" + p + "-v0"
+	r := newInitRun(t, b, initRepo(t, p, state("graded", subject), ""))
+	// No plan loaded: no grade subject to read.
+	approve(subject)
+	if code, _, errw := r.run("wrap-up"); code != 1 || !strings.Contains(errw, "no plan loaded") {
+		t.Fatalf("no plan: %d %q", code, errw)
+	}
+	if err := b.LoadPlan(ctx, "docs/plans/v0.json", "3f9c2ab0", []byte(`{"plan":"v0","tasks":[{"id":"a","title":"A","owner":"coder"}]}`), []string{"a"}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { rdb.Del(ctx, bus.PlanKey(p)) })
+	// state.json names another, approved subject: never trusted.
+	rdb.Del(ctx, bus.VerdictsKey(p))
+	approve("pr-other")
+	spoof := newInitRun(t, b, initRepo(t, p, state("graded", "pr-other"), ""))
+	if code, _, errw := spoof.run("wrap-up"); code != 1 || !strings.Contains(errw, "no verdict on "+subject) {
+		t.Fatalf("a spoofed subject: %d %q", code, errw)
+	}
+	// A phase before v0: no grade yet, whatever the ledger says.
+	approve(subject)
+	if code, _, errw := newInitRun(t, b, initRepo(t, p, state("interview", subject), "")).run("wrap-up"); code != 1 || !strings.Contains(errw, "phase interview") {
+		t.Fatalf("phase interview: %d %q", code, errw)
+	}
+	// The newest verdict a reject: refused.
+	if _, err := b.AppendVerdict(ctx, bus.Verdict{Subject: subject, Reviewer: "foureyes", Author: "architect", Decision: "reject", Message: "dod-2 fails"}); err != nil {
 		t.Fatal(err)
 	}
 	if code, _, errw := r.run("wrap-up"); code != 1 || !strings.Contains(errw, "reject") {
 		t.Fatalf("a reject: %d %q", code, errw)
 	}
-	id, err := b.AppendVerdict(ctx, bus.Verdict{Subject: "grade:" + p + "-v0", Reviewer: "foureyes", Author: "architect", Decision: "approve", Message: "all pass"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	id := approve(subject)
 	if code, _, errw := r.run("wrap-up", "extra"); code != 2 || !strings.Contains(errw, "usage") {
 		t.Fatalf("extra arg: %d %q", code, errw)
 	}
-	if code, _, errw := r.run("wrap-up"); code != 0 {
-		t.Fatalf("wrap-up: %d %q", code, errw)
+	// v0 with an approve: the grade passed while the architect was down (§4.4).
+	for _, phase := range []string{"v0", "graded"} {
+		rr := newInitRun(t, b, initRepo(t, p, state(phase, subject), ""))
+		if code, _, errw := rr.run("wrap-up"); code != 0 {
+			t.Fatalf("wrap-up at %s: %d %q", phase, code, errw)
+		}
+		if len(rr.host.specs) != 1 || rr.host.specs[0].Name != "architect" {
+			t.Fatalf("architect not started: %v", rr.host.specs)
+		}
 	}
 	ds := architectDirectives(t, b)
 	want := "onboarding " + p + ": wrap-up, grade " + id + "; follow the agent-bus-onboard skill"
-	if len(ds) != 1 || ds[0].Message != want || !ds[0].Human || ds[0].Typed {
+	if len(ds) != 2 || ds[1].Message != want || !ds[1].Human || ds[1].Typed {
 		t.Fatalf("directive %+v, want %q", ds, want)
-	}
-	if len(r.host.specs) != 1 || r.host.specs[0].Name != "architect" {
-		t.Fatalf("architect not started: %v", r.host.specs)
 	}
 }

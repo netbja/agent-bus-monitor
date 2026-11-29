@@ -107,16 +107,33 @@ func initSetUp(ctx context.Context, b *bus.Bus, d initDeps) error {
 }
 
 // ensureArchitect is step 6: the architect started, as agentbus pop starts
-// it, unless a live terminal of the holder already runs it.
+// it, unless a live terminal of the holder already runs it. A holder that
+// does not answer, or whose terminals cannot be read, leaves it unknown:
+// refused, never read as "not running", which would start a second
+// architect beside the running one (foureyes on d2). liveFrom reads both as
+// nil for agentbus agents, so it is not used here.
 func ensureArchitect(ctx context.Context, d initDeps, project string, out io.Writer) error {
 	h, err := d.Host()
 	if err != nil {
 		return fmt.Errorf("cannot start the %s: the project's holder: %w (agentbus start %s starts it)", onboardArchitect, err, project)
 	}
-	c, cancel := context.WithTimeout(ctx, 2*time.Second)
-	live := liveFrom(c, h, project)
-	cancel()
-	if live[onboardArchitect] {
+	unknown := func(why string) error {
+		return fmt.Errorf("cannot tell whether the %s runs (%s): agentbus agents shows it, agentbus start %s starts the holder", onboardArchitect, why, project)
+	}
+	c, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	info, err := h.Describe(c)
+	switch {
+	case err != nil:
+		return unknown("the project's holder: " + err.Error())
+	case len(info.Builds) == 0:
+		return unknown("no holder of the project answers")
+	}
+	list, err := h.List(c, project)
+	if err != nil {
+		return unknown("the holder's terminals: " + err.Error())
+	}
+	if liveTerminals(list, project)[onboardArchitect] {
 		return nil
 	}
 	t, err := h.Start(ctx, termhost.Spec{Project: project, Name: onboardArchitect})
@@ -333,8 +350,9 @@ func runInitStart(ctx context.Context, b *bus.Bus, d initDeps, args []string, ou
 }
 
 // runInitWrapUp is agentbus init wrap-up (§4.4): the wrap-up directive sent
-// again, after a passing grade: the newest verdict on the grade's subject
-// an approve (step f holds it to every item).
+// again, after a passing grade: the onboarding at v0, graded or wrapped, and
+// the newest verdict on grade:<project>-<loaded plan> an approve (step f
+// holds it to every item).
 func runInitWrapUp(ctx context.Context, b *bus.Bus, d initDeps, args []string, out, errw io.Writer) int {
 	if len(args) != 0 {
 		fmt.Fprintln(errw, initUsage)
@@ -356,20 +374,35 @@ func runInitWrapUp(ctx context.Context, b *bus.Bus, d initDeps, args []string, o
 	if err != nil {
 		return fail(2, "%v", err)
 	}
-	switch {
-	case f.State == nil:
+	// The grade's subject is derived from the live plan, never read from
+	// state.json, which the architect writes (reviewer-codex on d2).
+	if f.State == nil {
 		return fail(1, "no onboarding (no branch onboard/%s): agentbus init starts one", p)
-	case f.GradeSubject == "":
-		return fail(1, "no grade yet: the wrap-up follows a passing grade")
-	case f.Grade == nil:
-		return fail(1, "no verdict on %s: the wrap-up follows a passing grade", f.GradeSubject)
-	case f.Grade.Decision != "approve":
-		return fail(1, "the grade's verdict %s on %s is %s: the wrap-up follows a passing grade", f.Grade.ID, f.GradeSubject, f.Grade.Decision)
+	}
+	switch f.State.Phase {
+	case onboard.PhaseV0, onboard.PhaseGraded, onboard.PhaseWrapped: // v0: the grade passed while the architect was down (§4.4)
+	default:
+		return fail(1, "the onboarding is at phase %s: the wrap-up follows a passing grade of the loaded plan", f.State.Phase)
+	}
+	if f.Plan == nil {
+		return fail(1, "no plan loaded: the wrap-up follows a passing grade of the loaded plan")
+	}
+	subject := "grade:" + p + "-" + f.Plan.Name // §4.3
+	vs, err := b.Verdicts(ctx, subject)
+	if err != nil {
+		return fail(2, "verdicts: %v", err)
+	}
+	if len(vs) == 0 {
+		return fail(1, "no verdict on %s: the wrap-up follows a passing grade", subject)
+	}
+	grade := vs[len(vs)-1]
+	if grade.Decision != "approve" {
+		return fail(1, "the grade's verdict %s on %s is %s: the wrap-up follows a passing grade", grade.ID, subject, grade.Decision)
 	}
 	if err := ensureArchitect(ctx, d, p, out); err != nil {
 		return fail(1, "%v; nothing sent", err)
 	}
-	text := fmt.Sprintf("onboarding %s: wrap-up, grade %s; follow the agent-bus-onboard skill", p, f.Grade.ID)
+	text := fmt.Sprintf("onboarding %s: wrap-up, grade %s; follow the agent-bus-onboard skill", p, grade.ID)
 	id, err := b.HumanCmd(ctx, personActor(d.Getenv), onboardArchitect, text)
 	if err != nil {
 		return fail(1, "the directive to the architect: %v", err)

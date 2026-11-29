@@ -9,5 +9,7 @@
   holds a file other than `README*`, `LICENSE*`, `.gitignore`, `.gitattributes` at its root (`--existing`
   forces it). It starts the architect as `agentbus pop` does when no live terminal runs it, then sends it one
   `human=yes` directive (never `typed=yes`: agentbus composed it). `init wrap-up` re-sends the wrap-up after an
-  approve on the grade's subject. The setting `onboarding.scope_min_tasks` (10) is the size above which the
-  architect asks a scope round before the draft.
+  approve as the newest verdict on `grade:<project>-<loaded plan>`, the onboarding at `v0`, `graded` or `wrapped`.
+  A holder that does not answer leaves whether the architect runs unknown: refused, nothing sent. The setting
+  `onboarding.scope_min_tasks` (10) is the size above which the architect asks a scope round before the draft;
+  its reader, the `agent-bus-onboard` skill, comes in onboarding step e, so until then it changes nothing.
