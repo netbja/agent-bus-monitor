@@ -100,7 +100,7 @@ INTERNAL COMMANDS
   fake-client:    a fake Claude Code
   statusline:     Claude Code's statusLine
   agent-enter:    enter a scope, run a client
-  code-intel:     a code-intel backend's watchdog
+  code-intel:     the code-intel relay, its watchdog
 
 FLAGS
   -p, --project <project>  project namespace (or AGENT_BUS_PROJECT)

@@ -1,0 +1,333 @@
+package codeintel
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+)
+
+// The relay, agentbus code-intel mcp (code-intel §3, §7): the one MCP server
+// the launcher declares, over stdio, JSON-RPC 2.0, one message per line. It
+// offers only its own tools; this step has no backend yet, so a call that
+// passes the launch check, its arguments and §4's worktree resolution
+// answers that there is none, with the revision it read.
+
+// DefaultReadOnlyRoles are code_intel.read_only_roles' default (§9): roles
+// rename is never listed for. The setting itself is the launcher step's.
+var DefaultReadOnlyRoles = []string{"foureyes", "reviewer-codex"}
+
+// Launch is what the launcher wrote into the client's MCP config (§7): fixed
+// for the relay's life, never read from the environment.
+type Launch struct {
+	Project, Agent, Role string
+}
+
+// Identity is what the launch is checked against: the agent's verified
+// snapshot ({p}:agents, written only through putSnapshot), the relay's
+// parent read from the system, and the roles of the project's roles.toml.
+type Identity struct {
+	Found       bool   // a snapshot exists for the agent
+	SnapPID     int    // its verified pid (0: unverified)
+	SnapStart   uint64 // and that pid's start time
+	ParentPID   int    // the relay's parent
+	ParentStart uint64 // and its start time, read now
+	Roles       []string
+}
+
+// errLaunch is §7's refusal: the relay then offers no tool.
+const errLaunch = "code-intel: launch identity not verified"
+
+// CheckLaunch is §7's check before any tool is offered: the relay's parent
+// is the agent's verified client, same pid and same start; the role is the
+// agent's own name and a role of the project.
+func CheckLaunch(l Launch, id Identity) error {
+	switch {
+	case !id.Found:
+		return fmt.Errorf("%s: no snapshot of %q", errLaunch, l.Agent)
+	case id.SnapPID <= 0 || id.SnapStart == 0:
+		return fmt.Errorf("%s: %q has no verified process", errLaunch, l.Agent)
+	case id.ParentPID != id.SnapPID || id.ParentStart != id.SnapStart:
+		return fmt.Errorf("%s: the relay's parent is not %q's client", errLaunch, l.Agent)
+	case l.Role == "" || l.Role != l.Agent:
+		return fmt.Errorf("%s: role %q is not the agent's name %q", errLaunch, l.Role, l.Agent)
+	case !slices.Contains(id.Roles, l.Role):
+		return fmt.Errorf("%s: %q is no role of the project", errLaunch, l.Role)
+	}
+	return nil
+}
+
+// Relay is one agent's relay.
+type Relay struct {
+	Project  string
+	Role     string
+	ReadOnly []string // roles without rename
+	Identity error    // CheckLaunch's verdict: non-nil offers no tool
+	// Trees lists the project's worktrees, read at each call (§4).
+	Trees func(context.Context) (Trees, error)
+	// Stamp reads a worktree's revision for the answer (§3).
+	Stamp func(context.Context, Worktree) (Revision, error)
+}
+
+// protocolVersion is the MCP revision the relay speaks when the client asks
+// for one it does not know.
+const protocolVersion = "2025-06-18"
+
+var knownVersions = []string{"2024-11-05", "2025-03-26", "2025-06-18"}
+
+// maxLine bounds one message: a longer line is refused whole, unbuffered.
+const maxLine = 1 << 20
+
+// tool is one relay tool as tools/list shows it.
+type tool struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	InputSchema json.RawMessage `json:"inputSchema"`
+}
+
+const (
+	pathSchema = `"path":{"type":"string","description":"the file's absolute path, in one of the project's worktrees"}`
+	posSchema  = `{"type":"object","properties":{` + pathSchema + `,"line":{"type":"integer","minimum":1},"column":{"type":"integer","minimum":1}},"required":["path","line","column"],"additionalProperties":false}`
+)
+
+// tools is §3's table, in its order; rename last.
+var tools = []tool{
+	{"symbols", "Symbols of a file, or matching a query, in its worktree.", json.RawMessage(`{"type":"object","properties":{` + pathSchema + `,"query":{"type":"string"}},"required":["path"],"additionalProperties":false}`)},
+	{"definition", "Where the symbol at a position is defined.", json.RawMessage(posSchema)},
+	{"references", "Every reference to the symbol at a position.", json.RawMessage(posSchema)},
+	{"callers", "The callers of the function at a position.", json.RawMessage(posSchema)},
+	{"implementations", "The implementations of the interface or method at a position.", json.RawMessage(posSchema)},
+	{"rename", "Rename the symbol at a position, in your own task worktree only; git diff is the preview.", json.RawMessage(`{"type":"object","properties":{` + pathSchema + `,"line":{"type":"integer","minimum":1},"column":{"type":"integer","minimum":1},"new_name":{"type":"string"}},"required":["path","line","column","new_name"],"additionalProperties":false}`)},
+}
+
+// offered is the tools this relay lists: none unverified, rename only for a
+// role outside the read-only ones (§7).
+func (r *Relay) offered() []tool {
+	if r.Identity != nil {
+		return []tool{}
+	}
+	var out []tool
+	for _, t := range tools {
+		if t.Name == "rename" && slices.Contains(r.ReadOnly, r.Role) {
+			continue
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+type request struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params"`
+}
+
+type rpcError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+// Serve answers in until it closes: the relay ends with its client (§5).
+func (r *Relay) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
+	br := bufio.NewReaderSize(in, 64<<10)
+	w := bufio.NewWriter(out)
+	for {
+		line, long, err := readLine(br)
+		if len(bytes.TrimSpace(line)) > 0 || long {
+			if resp := r.handle(ctx, line, long); resp != nil {
+				if _, werr := w.Write(append(resp, '\n')); werr != nil {
+					return werr
+				}
+				if werr := w.Flush(); werr != nil {
+					return werr
+				}
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+// readLine is one line without its newline; long reports one past maxLine,
+// whose bytes are read and dropped.
+func readLine(br *bufio.Reader) ([]byte, bool, error) {
+	var buf []byte
+	for {
+		chunk, err := br.ReadSlice('\n')
+		if len(buf)+len(chunk) > maxLine+1 {
+			buf = nil
+			for errors.Is(err, bufio.ErrBufferFull) {
+				_, err = br.ReadSlice('\n')
+			}
+			return nil, true, err
+		}
+		buf = append(buf, chunk...)
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
+		return bytes.TrimRight(buf, "\r\n"), false, err
+	}
+}
+
+// handle answers one message; nil for a notification.
+func (r *Relay) handle(ctx context.Context, line []byte, long bool) []byte {
+	if long {
+		return fail(nil, -32700, "parse error: a message longer than 1 MiB")
+	}
+	if t := bytes.TrimSpace(line); len(t) > 0 && t[0] == '[' {
+		return fail(nil, -32600, "invalid request: batches are not supported")
+	}
+	var q request
+	if err := json.Unmarshal(line, &q); err != nil {
+		return fail(nil, -32700, "parse error")
+	}
+	if q.JSONRPC != "2.0" || q.Method == "" {
+		return fail(q.ID, -32600, "invalid request")
+	}
+	if len(q.ID) == 0 || string(q.ID) == "null" {
+		return nil // a notification (notifications/initialized, cancelled): no reply
+	}
+	switch q.Method {
+	case "initialize":
+		var p struct {
+			ProtocolVersion string `json:"protocolVersion"`
+		}
+		_ = json.Unmarshal(q.Params, &p)
+		v := protocolVersion
+		if slices.Contains(knownVersions, p.ProtocolVersion) {
+			v = p.ProtocolVersion
+		}
+		return ok(q.ID, map[string]any{
+			"protocolVersion": v,
+			"capabilities":    map[string]any{"tools": map[string]any{}},
+			"serverInfo":      map[string]any{"name": "code-intel", "version": "1"},
+			"instructions":    "Code navigation in this project's worktrees. When a tool is absent or refuses, use grep and the files.",
+		})
+	case "ping":
+		return ok(q.ID, map[string]any{})
+	case "tools/list":
+		return ok(q.ID, map[string]any{"tools": r.offered()})
+	case "tools/call":
+		var p struct {
+			Name      string          `json:"name"`
+			Arguments json.RawMessage `json:"arguments"`
+		}
+		if err := json.Unmarshal(q.Params, &p); err != nil || p.Name == "" {
+			return fail(q.ID, -32602, "invalid params: tools/call takes a tool name")
+		}
+		return ok(q.ID, r.call(ctx, p.Name, p.Arguments))
+	}
+	return fail(q.ID, -32601, "method not found: "+q.Method)
+}
+
+// args are every tool's arguments; a tool takes its own.
+type args struct {
+	Path    *string `json:"path"`
+	Query   *string `json:"query"`
+	Line    *int    `json:"line"`
+	Column  *int    `json:"column"`
+	NewName *string `json:"new_name"`
+}
+
+// result is a tools/call answer: a refusal is a tool error the agent reads,
+// not a protocol error.
+type result struct {
+	Content    []content `json:"content"`
+	IsError    bool      `json:"isError"`
+	Structured any       `json:"structuredContent,omitempty"`
+}
+
+type content struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+
+func refuse(text string) result {
+	return result{Content: []content{{"text", text}}, IsError: true}
+}
+
+// call runs one tool: the launch, the tool, its arguments, then the path's
+// worktree and its revision, each failing closed.
+func (r *Relay) call(ctx context.Context, name string, raw json.RawMessage) result {
+	if r.Identity != nil {
+		return refuse(r.Identity.Error())
+	}
+	if !slices.ContainsFunc(r.offered(), func(t tool) bool { return t.Name == name }) {
+		return refuse("unknown tool " + name)
+	}
+	var a args
+	if len(raw) == 0 {
+		raw = []byte("{}")
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&a); err != nil {
+		return refuse("invalid arguments for " + name + ": " + err.Error())
+	}
+	if a.Path == nil || *a.Path == "" {
+		return refuse(name + ": path is required")
+	}
+	if name != "symbols" && (a.Line == nil || a.Column == nil || *a.Line < 1 || *a.Column < 1) {
+		return refuse(name + ": line and column are required, from 1")
+	}
+	if name == "rename" && (a.NewName == nil || strings.TrimSpace(*a.NewName) == "") {
+		return refuse("rename: new_name is required")
+	}
+	trees, err := r.Trees(ctx)
+	if err != nil {
+		return refuse(fmt.Sprintf("code-intel: the worktrees of %s unreadable: %v", r.Project, err))
+	}
+	w, err := trees.Resolve(*a.Path)
+	if err != nil {
+		return refuse(err.Error())
+	}
+	rev, err := r.Stamp(ctx, w)
+	if err != nil {
+		return refuse(fmt.Sprintf("code-intel: the revision of %s unreadable: %v", w.Path, err))
+	}
+	res := refuse("no code-intel backend for this worktree yet: use grep and the files")
+	res.Content = append(res.Content, content{"text", "read " + describe(rev)})
+	res.Structured = map[string]any{"revision": rev}
+	return res
+}
+
+// describe is a revision as the answer's text says it.
+func describe(rev Revision) string {
+	s := rev.Worktree + " at " + rev.Head
+	if rev.Branch != "" {
+		s += " (" + rev.Branch + ")"
+	}
+	if rev.Dirty {
+		s += ", with uncommitted changes"
+	}
+	return s
+}
+
+func ok(id json.RawMessage, v any) []byte {
+	return encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": v})
+}
+
+func fail(id json.RawMessage, code int, msg string) []byte {
+	if len(id) == 0 {
+		id = json.RawMessage("null")
+	}
+	return encode(map[string]any{"jsonrpc": "2.0", "id": id, "error": rpcError{code, msg}})
+}
+
+func encode(v any) []byte {
+	b, err := json.Marshal(v)
+	if err != nil { // only a value of ours: never
+		return []byte(`{"jsonrpc":"2.0","id":null,"error":{"code":-32603,"message":"internal error"}}`)
+	}
+	return b
+}

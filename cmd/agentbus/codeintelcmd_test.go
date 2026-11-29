@@ -2,7 +2,11 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,7 +19,7 @@ import (
 // backend's exit code comes back.
 func TestRunCodeIntelWatch(t *testing.T) {
 	for _, args := range [][]string{
-		nil, {"mcp"}, {"watch"}, {"watch", "--parent"}, {"watch", "--parent", "1:2"},
+		nil, {"lsp"}, {"watch"}, {"watch", "--parent"}, {"watch", "--parent", "1:2"},
 		{"watch", "--parent", "1:2", "--"}, {"watch", "--parent", "x", "--", "true"},
 		{"watch", "--bogus", "1", "--", "true"}, {"watch", "--", "true"},
 	} {
@@ -37,5 +41,147 @@ func TestRunCodeIntelWatch(t *testing.T) {
 	e.Reset()
 	if code := runCodeIntel([]string{"watch", "--parent", stale, "--", "true"}, &e); code != 1 || !strings.Contains(e.String(), "the relay is gone") {
 		t.Fatalf("relay gone: %d %q", code, e.String())
+	}
+}
+
+// code-intel mcp (step 1d): the relay's launch from argv alone, checked
+// against the agent's verified snapshot, its parent and the roles file, then
+// served over stdin and stdout.
+type fakeRelay struct {
+	asked     []string // agents whose snapshot was read
+	pid       int
+	start     uint64
+	found     bool
+	parentPID int
+	parentAt  uint64
+	roles     []string
+	repo      string
+	repoErr   error
+	in        string
+	out, err  bytes.Buffer
+}
+
+func (f *fakeRelay) deps() relayDeps {
+	return relayDeps{
+		Snapshot: func(_ context.Context, project, agent string) (int, uint64, bool, error) {
+			f.asked = append(f.asked, project+"/"+agent)
+			return f.pid, f.start, f.found, nil
+		},
+		Parent: func() (int, uint64, error) { return f.parentPID, f.parentAt, nil },
+		Roles:  func() ([]string, error) { return f.roles, nil },
+		Repo:   func(string) (string, error) { return f.repo, f.repoErr },
+		Env:    os.Environ(),
+		Stdin:  strings.NewReader(f.in), Stdout: &f.out, Stderr: &f.err,
+	}
+}
+
+func verifiedRelay(in string) *fakeRelay {
+	return &fakeRelay{pid: 4242, start: 9, found: true, parentPID: 4242, parentAt: 9,
+		roles: []string{"master", "coder", "foureyes"}, in: in}
+}
+
+const listTools = `{"jsonrpc":"2.0","id":1,"method":"tools/list"}` + "\n"
+
+func TestRunCodeIntelMCPUsage(t *testing.T) {
+	// runCodeIntel routes mcp to the relay: its own usage, before any read.
+	var e bytes.Buffer
+	if code := runCodeIntel([]string{"mcp", "--agent", "coder"}, &e); code != 2 || !strings.Contains(e.String(), "usage: agentbus code-intel mcp") {
+		t.Fatalf("code-intel mcp without its flags: %d %q", code, e.String())
+	}
+	for _, args := range [][]string{
+		{"mcp"}, {"mcp", "--project", "demo", "--agent", "coder"}, {"mcp", "--project", "demo", "--role", "coder"},
+		{"mcp", "--agent", "coder", "--role", "coder"}, {"mcp", "--project", "Demo!", "--agent", "coder", "--role", "coder"},
+		{"mcp", "--project", "demo", "--agent", "coder", "--role", "coder", "--bogus", "x"},
+		{"mcp", "--project", "demo", "--agent", "coder", "--role"},
+		{"mcp", "--project", "demo", "--agent", "coder", "--agent", "master", "--role", "coder"},
+	} {
+		f := verifiedRelay(listTools)
+		if code := runCodeIntelMCP(context.Background(), args[1:], f.deps()); code != 2 || !strings.Contains(f.err.String(), "usage: agentbus code-intel mcp") || f.out.Len() != 0 {
+			t.Errorf("%q: %d %q", args, code, f.err.String())
+		}
+	}
+}
+
+func TestRunCodeIntelMCPLaunch(t *testing.T) {
+	t.Setenv("AGENT_BUS_AGENT", "master") // never read (§7, the person Q3)
+	t.Setenv("AGENT_BUS_PROJECT", "other")
+	argv := []string{"--project", "demo", "--agent", "coder", "--role", "coder"}
+	f := verifiedRelay(listTools)
+	if code := runCodeIntelMCP(context.Background(), argv, f.deps()); code != 0 {
+		t.Fatalf("exit %d %q", code, f.err.String())
+	}
+	if strings.Join(f.asked, ",") != "demo/coder" || !strings.Contains(f.out.String(), `"rename"`) || f.err.Len() != 0 {
+		t.Fatalf("asked %v, out %q, err %q", f.asked, f.out.String(), f.err.String())
+	}
+	// A parent that is not the agent's verified client: served, with no tool,
+	// and the reason on stderr.
+	f = verifiedRelay(listTools)
+	f.parentPID = 1
+	if code := runCodeIntelMCP(context.Background(), argv, f.deps()); code != 0 || !strings.Contains(f.out.String(), `"tools":[]`) ||
+		!strings.Contains(f.err.String(), "launch identity not verified") {
+		t.Fatalf("another parent: %d %q %q", code, f.out.String(), f.err.String())
+	}
+	// A read failure is a refusal too.
+	f = verifiedRelay(listTools)
+	d := f.deps()
+	d.Snapshot = func(context.Context, string, string) (int, uint64, bool, error) {
+		return 0, 0, false, errors.New("broker down")
+	}
+	if code := runCodeIntelMCP(context.Background(), argv, d); code != 0 || !strings.Contains(f.out.String(), `"tools":[]`) ||
+		!strings.Contains(f.err.String(), "broker down") {
+		t.Fatalf("snapshot unreadable: %d %q %q", code, f.out.String(), f.err.String())
+	}
+	f = verifiedRelay(listTools)
+	d = f.deps()
+	d.Roles = func() ([]string, error) { return nil, errors.New("no roles.toml") }
+	if runCodeIntelMCP(context.Background(), argv, d); !strings.Contains(f.out.String(), `"tools":[]`) || !strings.Contains(f.err.String(), "no roles.toml") {
+		t.Fatalf("roles unreadable: %q %q", f.out.String(), f.err.String())
+	}
+	// A reviewer is offered no rename.
+	f = verifiedRelay(listTools)
+	if runCodeIntelMCP(context.Background(), []string{"--project", "demo", "--agent", "foureyes", "--role", "foureyes"}, f.deps()); strings.Contains(f.out.String(), `"rename"`) ||
+		!strings.Contains(f.out.String(), `"symbols"`) {
+		t.Fatalf("foureyes: %q", f.out.String())
+	}
+}
+
+// A call reads the project's real worktrees (its template's working_dir) and
+// answers with the revision; an unknown repository refuses every call.
+func TestRunCodeIntelMCPCall(t *testing.T) {
+	repo := t.TempDir()
+	for _, a := range [][]string{{"init", "-q", "-b", "dev"}, {"-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "x"}} {
+		if out, err := exec.Command("git", append([]string{"-C", repo}, a...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", a, err, out)
+		}
+	}
+	file := filepath.Join(repo, "a.go")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	call := `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"symbols","arguments":{"path":"` + file + `"}}}` + "\n"
+	argv := []string{"--project", "demo", "--agent", "coder", "--role", "coder"}
+	f := verifiedRelay(call)
+	f.repo = repo
+	if code := runCodeIntelMCP(context.Background(), argv, f.deps()); code != 0 {
+		t.Fatalf("exit %d %q", code, f.err.String())
+	}
+	if out := f.out.String(); !strings.Contains(out, "no code-intel backend for this worktree") || !strings.Contains(out, `"branch":"dev"`) ||
+		!strings.Contains(out, `"dirty":true`) {
+		t.Fatalf("call: %q", out)
+	}
+	f = verifiedRelay(call)
+	f.repoErr = errors.New("demo has no working_dir in its template")
+	runCodeIntelMCP(context.Background(), argv, f.deps())
+	if out := f.out.String(); !strings.Contains(out, "worktrees of demo unreadable") || !strings.Contains(out, "no working_dir") {
+		t.Fatalf("no repo: %q", out)
+	}
+}
+
+// git runs for the relay without the caller's GIT_* variables: a GIT_DIR
+// would read another repository.
+func TestRelayGitEnv(t *testing.T) {
+	env := relayGitEnv([]string{"PATH=/bin", "HOME=/h", "GIT_DIR=/x", "GIT_WORK_TREE=/y", "AGENT_BUS_AGENT=master", "LANG=C"})
+	if strings.Join(env, " ") != "PATH=/bin HOME=/h LANG=C" {
+		t.Fatalf("%q", env)
 	}
 }

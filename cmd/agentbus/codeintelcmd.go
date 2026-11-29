@@ -1,21 +1,35 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"strings"
+	"time"
 
+	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/codeintel"
+	"github.com/netbja/agent-bus-monitor/dispatch"
+	"github.com/netbja/agent-bus-monitor/projlist"
+	"github.com/netbja/agent-bus-monitor/rolecfg"
 )
 
-// runCodeIntel is agentbus code-intel (code-intel spec); this step has its
-// watchdog only: code-intel watch --parent <pid>:<start> [--cgroup <dir>]
-// -- <backend argv>, which the relay starts per backend (§5). No project, no
-// broker. It returns the backend's exit code, 2 for a usage error, 1 when
-// the backend could not be started (the relay gone included).
+// runCodeIntel is agentbus code-intel (code-intel spec): mcp, the relay
+// (runCodeIntelMCP), and watch, the watchdog the relay starts per backend
+// (§5): code-intel watch --parent <pid>:<start> [--cgroup <dir>] --
+// <backend argv>. watch has no project and no broker; it returns the
+// backend's exit code, 2 for a usage error, 1 when the backend could not be
+// started (the relay gone included).
 func runCodeIntel(args []string, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "mcp" {
+		d := realRelayDeps()
+		d.Stderr = stderr
+		return runCodeIntelMCP(context.Background(), args[1:], d)
+	}
 	if len(args) == 0 || args[0] != "watch" {
-		fmt.Fprintln(stderr, "usage: agentbus code-intel watch --parent <pid>:<start> [--cgroup <dir>] -- <backend argv...>")
+		fmt.Fprintln(stderr, "usage: agentbus code-intel watch --parent <pid>:<start> [--cgroup <dir>] -- <backend argv...>\n       "+mcpUsage)
 		return 2
 	}
 	o := codeintel.WatchOpts{Env: os.Environ(), Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr}
@@ -54,4 +68,186 @@ func runCodeIntel(args []string, stderr io.Writer) int {
 func codeIntelUsage(stderr io.Writer, why string) int {
 	fmt.Fprintln(stderr, "agentbus code-intel watch: "+why+"\nusage: agentbus code-intel watch --parent <pid>:<start> [--cgroup <dir>] -- <backend argv...>")
 	return 2
+}
+
+const mcpUsage = "usage: agentbus code-intel mcp --project <p> --agent <a> --role <r>"
+
+// relayDeps are what the relay reads at its start, and its stdio.
+type relayDeps struct {
+	// Snapshot is the agent's verified process in {p}:agents.
+	Snapshot func(ctx context.Context, project, agent string) (pid int, start uint64, found bool, err error)
+	// Parent is the relay's parent process, read now.
+	Parent func() (pid int, start uint64, err error)
+	// Roles are the roles of the project's roles.toml.
+	Roles func() ([]string, error)
+	// Repo is the project's repository: its template's working_dir.
+	Repo   func(project string) (string, error)
+	Env    []string // git's environment (relayGitEnv)
+	Stdin  io.Reader
+	Stdout io.Writer
+	Stderr io.Writer
+}
+
+// runCodeIntelMCP is the relay (code-intel §3, §7): --project, --agent and
+// --role from the launcher's argv, never from the environment; the launch
+// checked once, at start, against the agent's verified snapshot, the
+// relay's parent and the roles file. An unverified launch is still served,
+// with no tool, so the client sees why. It returns 0 when its stdin closes
+// (the client ended), 2 for a usage error.
+func runCodeIntelMCP(ctx context.Context, args []string, d relayDeps) int {
+	l, err := parseRelayArgs(args)
+	if err != nil {
+		fmt.Fprintf(d.Stderr, "agentbus code-intel mcp: %v\n%s\n", err, mcpUsage)
+		return 2
+	}
+	r := &codeintel.Relay{Project: l.Project, Role: l.Role, ReadOnly: codeintel.DefaultReadOnlyRoles,
+		Identity: relayIdentity(ctx, l, d),
+		Trees: func(ctx context.Context) (codeintel.Trees, error) {
+			repo, err := d.Repo(l.Project)
+			if err != nil {
+				return codeintel.Trees{}, err
+			}
+			return codeintel.List(ctx, l.Project, repo, d.Env)
+		},
+		Stamp: func(ctx context.Context, w codeintel.Worktree) (codeintel.Revision, error) {
+			return codeintel.Stamp(ctx, w, d.Env)
+		},
+	}
+	if r.Identity != nil {
+		fmt.Fprintln(d.Stderr, r.Identity)
+	}
+	if err := r.Serve(ctx, d.Stdin, d.Stdout); err != nil {
+		fmt.Fprintln(d.Stderr, "agentbus code-intel mcp:", err)
+		return 1
+	}
+	return 0
+}
+
+// parseRelayArgs takes each of the three flags exactly once.
+func parseRelayArgs(args []string) (codeintel.Launch, error) {
+	var l codeintel.Launch
+	seen := map[string]bool{}
+	for len(args) > 0 {
+		f := args[0]
+		var dst *string
+		switch f {
+		case "--project":
+			dst = &l.Project
+		case "--agent":
+			dst = &l.Agent
+		case "--role":
+			dst = &l.Role
+		default:
+			return l, fmt.Errorf("unknown argument %s", f)
+		}
+		if len(args) < 2 {
+			return l, fmt.Errorf("%s without its value", f)
+		}
+		if seen[f] {
+			return l, fmt.Errorf("%s given twice", f)
+		}
+		seen[f], *dst, args = true, args[1], args[2:]
+	}
+	for _, v := range []struct{ flag, val string }{{"--project", l.Project}, {"--agent", l.Agent}, {"--role", l.Role}} {
+		if !bus.ValidName(v.val) {
+			return l, fmt.Errorf("%s %q is not a valid name", v.flag, v.val)
+		}
+	}
+	return l, nil
+}
+
+// relayIdentity reads what CheckLaunch checks; any read that fails is a
+// launch not verified, its reason kept.
+func relayIdentity(ctx context.Context, l codeintel.Launch, d relayDeps) error {
+	not := func(what string, err error) error {
+		return fmt.Errorf("code-intel: launch identity not verified: %s unreadable: %v", what, err)
+	}
+	var id codeintel.Identity
+	var err error
+	if id.SnapPID, id.SnapStart, id.Found, err = d.Snapshot(ctx, l.Project, l.Agent); err != nil {
+		return not("the agent's snapshot", err)
+	}
+	if id.ParentPID, id.ParentStart, err = d.Parent(); err != nil {
+		return not("the relay's parent", err)
+	}
+	if id.Roles, err = d.Roles(); err != nil {
+		return not("the roles file", err)
+	}
+	return codeintel.CheckLaunch(l, id)
+}
+
+// relayGitEnv is the environment the relay's git runs with: the caller's
+// PATH, home, temp dir and locale, and nothing else (no GIT_DIR or
+// GIT_WORK_TREE to read another repository, no agent variable).
+func relayGitEnv(environ []string) []string {
+	var out []string
+	for _, kv := range environ {
+		k, _, _ := strings.Cut(kv, "=")
+		switch {
+		case k == "PATH", k == "HOME", k == "TMPDIR", k == "XDG_CONFIG_HOME", k == "LANG", strings.HasPrefix(k, "LC_"):
+			out = append(out, kv)
+		}
+	}
+	return out
+}
+
+// realRelayDeps reads the broker, the system, the roles file and the
+// project's template.
+func realRelayDeps() relayDeps {
+	return relayDeps{
+		Snapshot: func(ctx context.Context, project, agent string) (int, uint64, bool, error) {
+			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			client, err := bus.ConnectContext(ctx, "")
+			if err != nil {
+				return 0, 0, false, err
+			}
+			defer client.Close()
+			b, err := bus.Open(client, project)
+			if err != nil {
+				return 0, 0, false, err
+			}
+			snaps, err := b.Agents(ctx)
+			if err != nil {
+				return 0, 0, false, err
+			}
+			s, ok := snaps[agent]
+			return s.PID, s.PIDStart, ok, nil
+		},
+		Parent: func() (int, uint64, error) {
+			pid := os.Getppid()
+			start, err := dispatch.ProcStart(pid)
+			return pid, start, err
+		},
+		Roles: func() ([]string, error) {
+			path, err := manifestPath(os.Environ())
+			if err != nil {
+				return nil, err
+			}
+			if path == "" {
+				return nil, errors.New("no roles.toml found")
+			}
+			m, err := rolecfg.Load(path)
+			if err != nil {
+				return nil, err
+			}
+			return m.RoleNames(), nil
+		},
+		Repo: func(project string) (string, error) {
+			rows, err := projlist.Templates(rolecfg.ProjectsDir(os.Getenv))
+			if err != nil {
+				return "", err
+			}
+			for _, r := range rows {
+				if r.Name == project && r.WorkingDir != "" {
+					return r.WorkingDir, nil
+				}
+			}
+			return "", fmt.Errorf("%s has no working_dir in its template", project)
+		},
+		Env:    relayGitEnv(os.Environ()),
+		Stdin:  os.Stdin,
+		Stdout: os.Stdout,
+		Stderr: os.Stderr,
+	}
 }
