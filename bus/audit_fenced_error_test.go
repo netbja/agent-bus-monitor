@@ -55,7 +55,7 @@ func TestFencedActsSurviveABrokenAuditKey(t *testing.T) {
 	b4 := ciLease(t)
 	broken(b4)
 	inReview(t, b4, "t1", ReviewOpts{Branch: "coder/t1", ReviewBase: mBase})
-	if got, err := b4.FencedRequestMerged(ctx, "tok", "t1", "coder/t1", mHead, "dev", 1); err != nil || got != MergedClosed {
+	if got, err := b4.FencedRequestMerged(ctx, "tok", "t1", "coder/t1", mHead, "dev", 1, 0); err != nil || got != MergedClosed {
 		t.Fatalf("close on merge with a broken audit key: %q %v", got, err)
 	}
 }

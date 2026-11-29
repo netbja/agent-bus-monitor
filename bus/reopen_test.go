@@ -22,7 +22,7 @@ func TestCloseRecordsItsFromState(t *testing.T) {
 		t.Fatalf("delivery close from: %+v", c)
 	}
 	inReview(t, b, "t2", ReviewOpts{Branch: "coder/t2", Commit: mHead, ReviewBase: mBase})
-	if v, err := b.FencedRequestMerged(ctx, "tok", "t2", "coder/t2", mHead, "dev", 1); err != nil || v != MergedClosed {
+	if v, err := b.FencedRequestMerged(ctx, "tok", "t2", "coder/t2", mHead, "dev", 1, 0); err != nil || v != MergedClosed {
 		t.Fatalf("branch close: %q %v", v, err)
 	}
 	if c := boardReq(t, b, "t2").Request.ClosedOnMerge; c == nil || c.From != "review" {
@@ -92,7 +92,7 @@ func TestReopenRequest(t *testing.T) {
 	// A branch close goes back to review, with its base cleared so the
 	// next pass does not close it again on the same head; the person may.
 	inReview(t, b, "t2", ReviewOpts{Branch: "coder/t2", Commit: mHead, ReviewBase: mBase})
-	if v, err := b.FencedRequestMerged(ctx, "tok", "t2", "coder/t2", mHead, "dev", 1); err != nil || v != MergedClosed {
+	if v, err := b.FencedRequestMerged(ctx, "tok", "t2", "coder/t2", mHead, "dev", 1, 0); err != nil || v != MergedClosed {
 		t.Fatalf("branch close: %q %v", v, err)
 	}
 	if state, err := b.ReopenRequest(ctx, "t2", "ada", "wrong PR", true); err != nil || state != "review" {

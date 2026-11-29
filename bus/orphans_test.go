@@ -180,7 +180,7 @@ func TestRequestMergedSaysViaBranch(t *testing.T) {
 	b := ciLease(t)
 	ctx := context.Background()
 	inReview(t, b, "t1", ReviewOpts{Branch: "coder/t1", Commit: mHead, ReviewBase: mBase})
-	if out, err := b.FencedRequestMerged(ctx, "tok", "t1", "coder/t1", mHead, "dev", 1); err != nil || out != MergedClosed {
+	if out, err := b.FencedRequestMerged(ctx, "tok", "t1", "coder/t1", mHead, "dev", 1, 0); err != nil || out != MergedClosed {
 		t.Fatalf("%q %v", out, err)
 	}
 	if c := boardReq(t, b, "t1").Request.ClosedOnMerge; c == nil || c.Via != "branch" || c.OwnerGone {

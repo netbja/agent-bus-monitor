@@ -65,7 +65,12 @@ type mergeQueueChore struct {
 	// master-idle §3.1: the git test of delivery (a mergequeue.Delivery,
 	// kept across passes for its cache) and the plan's done subjects.
 	delivered func(ctx context.Context, dir string, env []string, baseTip string, heads []string) (map[string]bool, error)
-	done      func(ctx context.Context, vs []bus.Verdict) (map[string]bool, error)
+	// doneJudged: each done request's commit judged not delivered, at which
+	// base tip ("<tip> <head>"); doneBackfilled: the plan's life judged once
+	// (plan-lifecycle §A2, donemerged.go).
+	doneJudged     map[string]string
+	doneBackfilled bool
+	done           func(ctx context.Context, vs []bus.Verdict) (map[string]bool, error)
 	// serverNow is the broker's clock: the approvals' times are Redis TIME,
 	// so the 72 h window is judged on it (reviewer-codex); nil reads
 	// bus.ServerTime.
@@ -216,7 +221,13 @@ func (c *mergeQueueChore) pass(ctx context.Context, token string) error {
 	// request back to accepted (bus.MergedOpen, sibling-enforce §3.4): its
 	// request-merged event names the listed steps, its audit line says open.
 	for _, m := range mc.closes {
-		if _, err := c.b.FencedRequestMerged(dctx, token, m.task, m.branch, m.head, mc.base, m.reviewN); errors.Is(err, bus.ErrNotHolder) {
+		if _, err := c.b.FencedRequestMerged(dctx, token, m.task, m.branch, m.head, mc.base, m.reviewN, mc.prOf[m.branch]); errors.Is(err, bus.ErrNotHolder) {
+			cancel()
+			return err
+		}
+	}
+	for _, m := range mc.doneMerges { // plan-lifecycle §A2: a done request's merge, fenced, once
+		if _, err := c.b.FencedRequestDoneMerged(dctx, token, m.task, m.head, mc.base, m.pr); errors.Is(err, bus.ErrNotHolder) {
 			cancel()
 			return err
 		}
@@ -471,6 +482,8 @@ func (c *mergeQueueChore) deriveRun(ctx context.Context) (bus.MergeQueueRecord, 
 	}
 	run := c.runDelivered(ctx, env, vs, judgeBase, now)
 	mc := c.closeOnMerge(ctx, env, branchTips, judgeBase, base)
+	mc.prOf = c.branchPRs(ctx, in.PRs)
+	mc.doneMerges = c.doneMerged(ctx, env, judgeBase, now, mc.prOf)
 	mc.local = f.Kind == forge.Local
 	mc.vs = vs
 	cf.pass = mergequeue.ConflictPass{Base: base, Local: f.Kind == forge.Local, Now: now, Conflicting: res.Conflicting, Open: open}
