@@ -336,6 +336,41 @@ func TestWriteInside(t *testing.T) {
 			t.Errorf("%q: written", rel)
 		}
 	}
+	// A hard link at the file is replaced, never written through: the
+	// outside file it shares an inode with is untouched (reviewer-codex r2).
+	shared := filepath.Join(t.TempDir(), "shared")
+	os.WriteFile(shared, []byte("outside data"), 0o600)
+	if err := os.Link(shared, filepath.Join(top, "a", "hard.md")); err != nil {
+		t.Skip("no hard link across these dirs:", err)
+	}
+	if err := writeInside(top, "a/hard.md", "words"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(shared); string(b) != "outside data" {
+		t.Errorf("written through a hard link: %q", b)
+	}
+	if b, _ := os.ReadFile(filepath.Join(top, "a", "hard.md")); string(b) != "words" {
+		t.Errorf("not written: %q", b)
+	}
+	// A directory at the file's name is refused.
+	os.Mkdir(filepath.Join(top, "a", "isdir.md"), 0o700)
+	if err := writeInside(top, "a/isdir.md", "words"); err == nil {
+		t.Error("over a directory")
+	}
+	// A rename that fails (a non-empty directory put there since the
+	// check) leaves no temporary file.
+	beforeRename = func(name string) {
+		if name == "late.md" {
+			os.MkdirAll(filepath.Join(top, "a", "late.md", "x"), 0o700)
+		}
+	}
+	t.Cleanup(func() { beforeRename = nil })
+	if err := writeInside(top, "a/late.md", "words"); err == nil {
+		t.Error("renamed over a directory")
+	}
+	if left, _ := filepath.Glob(filepath.Join(top, "a", ".answers-export-*")); len(left) != 0 {
+		t.Errorf("temporary files left: %v", left)
+	}
 	// A link swapped in between a directory's creation and its open.
 	afterMkdir = func(name string) {
 		if name == "swapped" {

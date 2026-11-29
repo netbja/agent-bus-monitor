@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -235,8 +236,9 @@ func runInitExport(ctx context.Context, b *bus.Bus, d initDeps, args []string, o
 // writeInside writes data to rel under top, opening each component from
 // top's directory with O_NOFOLLOW (openat), so a link anywhere on the path,
 // even one made after git's check, is refused and never followed
-// (reviewer-codex on d3). Missing directories are made 0700, the file is
-// 0600 and replaced whole.
+// (reviewer-codex on d3). Missing directories are made 0700; the file is
+// written fresh, 0600, and renamed over the entry, never written through
+// an existing one.
 func writeInside(top, rel, data string) error {
 	rel = filepath.Clean(rel)
 	parts := strings.Split(rel, string(filepath.Separator))
@@ -265,25 +267,57 @@ func writeInside(top, rel, data string) error {
 		unix.Close(dir)
 		dir = next
 	}
-	fd, err := unix.Openat(dir, parts[len(parts)-1], unix.O_WRONLY|unix.O_CREAT|unix.O_TRUNC|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
+	name := parts[len(parts)-1]
+	var st unix.Stat_t
+	switch err := unix.Fstatat(dir, name, &st, unix.AT_SYMLINK_NOFOLLOW); {
+	case err == nil && uint32(st.Mode)&unix.S_IFMT != unix.S_IFREG:
+		return fmt.Errorf("%s is not a regular file (a link is never followed)", rel)
+	case err != nil && !errors.Is(err, unix.ENOENT):
+		return fmt.Errorf("%s: %w", rel, err)
+	}
+	// A fresh file renamed over the entry: an existing one is replaced, never
+	// written through, so a hard link to a file elsewhere keeps that file
+	// untouched (reviewer-codex r2); a link put there since is replaced too.
+	var rnd [8]byte
+	if _, err := rand.Read(rnd[:]); err != nil {
+		return err
+	}
+	tmp := fmt.Sprintf(".answers-export-%x", rnd)
+	fd, err := unix.Openat(dir, tmp, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
 	if err != nil {
-		return fmt.Errorf("%s: %w (a link is never followed)", rel, err)
+		return fmt.Errorf("%s: %w", rel, err)
 	}
-	f := os.NewFile(uintptr(fd), rel)
-	if err := unix.Fchmod(fd, 0o600); err != nil {
-		f.Close()
-		return err
+	f := os.NewFile(uintptr(fd), tmp)
+	err = unix.Fchmod(fd, 0o600)
+	if err == nil {
+		_, err = io.WriteString(f, data)
 	}
-	if _, err := io.WriteString(f, data); err != nil {
-		f.Close()
-		return err
+	if err == nil {
+		err = f.Sync()
 	}
-	return f.Close()
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil && beforeRename != nil {
+		beforeRename(name)
+	}
+	if err == nil {
+		err = unix.Renameat(dir, tmp, dir, name)
+	}
+	if err != nil {
+		unix.Unlinkat(dir, tmp, 0)
+		return fmt.Errorf("%s: %w", rel, err)
+	}
+	return nil
 }
 
 // afterMkdir is a test's hook between a directory's creation and its open:
 // a link swapped in there is refused too.
 var afterMkdir func(name string)
+
+// beforeRename is a test's hook before the fresh file replaces the entry: a
+// failed rename leaves no temporary file.
+var beforeRename func(name string)
 
 // gitIgnores is git check-ignore's verdict on rel in top: exit 0 ignored,
 // 1 not (a tracked file included: answers never overwrite one); anything
