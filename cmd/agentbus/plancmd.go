@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/health"
 	"github.com/netbja/agent-bus-monitor/mission"
 	"github.com/netbja/agent-bus-monitor/plan"
 )
@@ -345,6 +346,23 @@ type planTaskJSON struct {
 	LastFact  int64    `json:"last_fact,omitempty"`
 }
 
+// planStaleLabel is whether plan show calls the plan stale: the
+// dispatcher's plan-stale record in warn (health.PlanStale), at the broker's
+// time. A failed read says so on errw and calls nothing stale.
+func planStaleLabel(ctx context.Context, b *bus.Bus, errw io.Writer) bool {
+	records, err := b.Health(ctx)
+	if err != nil {
+		fmt.Fprintln(errw, "plan show: health records unreadable: staleness not judged")
+		return false
+	}
+	now, err := b.ServerTime(ctx)
+	if err != nil {
+		fmt.Fprintln(errw, "plan show: server time unavailable: staleness not judged")
+		return false
+	}
+	return health.PlanStale(records, now.UnixMilli())
+}
+
 func planShow(ctx context.Context, b *bus.Bus, asJSON bool, now time.Time, out, errw io.Writer) int {
 	act, ok, err := plan.Load(ctx, b)
 	if err != nil {
@@ -365,6 +383,7 @@ func planShow(ctx context.Context, b *bus.Bus, asJSON bool, now time.Time, out, 
 	if len(errs) > 0 {
 		code = 1
 	}
+	stale := planStaleLabel(ctx, b, errw)
 	if asJSON {
 		js := struct {
 			Plan     string         `json:"plan"`
@@ -377,7 +396,7 @@ func planShow(ctx context.Context, b *bus.Bus, asJSON bool, now time.Time, out, 
 			Total    int            `json:"total"`
 			Tasks    []planTaskJSON `json:"tasks"`
 		}{Plan: act.File.Plan, Goal: act.File.Goal, Path: act.Record.Path, Commit: act.Record.Commit,
-			LoadedAt: act.Record.LoadedAt, Stale: now.Sub(time.UnixMilli(act.Record.LoadedAt)) > plan.StaleAfter, Done: done, Total: total}
+			LoadedAt: act.Record.LoadedAt, Stale: stale, Done: done, Total: total}
 		for _, r := range rows {
 			js.Tasks = append(js.Tasks, planTaskJSON{ID: r.Task.ID, Title: r.Task.Title, Owner: r.Task.Owner, State: string(r.State),
 				Label: rowLabel(r, now), PR: r.PR, Ref: r.Ref, Verdict: r.Verdict, Note: r.Note, Reason: r.Reason, WaitingOn: r.WaitingOn,
@@ -390,8 +409,8 @@ func planShow(ctx context.Context, b *bus.Bus, asJSON bool, now time.Time, out, 
 	}
 	head := fmt.Sprintf("plan %s %d/%d · %s · loaded %s ago (%s)", act.File.Plan, done, total, act.File.Goal,
 		plan.Age(act.Record.LoadedAt, now), short7(act.Record.Commit))
-	if now.Sub(time.UnixMilli(act.Record.LoadedAt)) > plan.StaleAfter {
-		head += " · stale (master: agentbus plan load)"
+	if stale {
+		head += " · stale (master: ask the drafter for the next plan)"
 	}
 	fmt.Fprintln(out, head)
 	for _, s := range plan.Order {

@@ -16,5 +16,8 @@
   - **The old check:** `plan-drift` is gone, with its git-history reading. `agentbus health` lists
     "plan-drift: replaced by plan-stale" once, for one release. Asked for by name, it refuses
     with that line.
-  - **Not changed here:** the 7-day "stale" label in `plan show` and busmon's Plan tab
-    (`plan.StaleAfter`) waits for step 6 (the Plan tab redone, §B).
+  - **The "stale" label follows it:** `plan show` (its header and `"stale"` in `--json`), busmon's
+    header item and the Plan tab's header call the plan stale exactly when the `plan-stale` record
+    reads warn (`health.PlanStale`): a warn not measured lately is unknown, not stale. The 7-day
+    timer (`plan.StaleAfter`) is gone. The label's hint is now "master: ask the drafter for the
+    next plan".

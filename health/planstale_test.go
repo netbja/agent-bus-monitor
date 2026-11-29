@@ -182,3 +182,25 @@ func TestPlanDriftRetired(t *testing.T) {
 		t.Fatalf("a live check named retired: %q", got)
 	}
 }
+
+// The plan's stale label follows plan-stale's record: warn and measured
+// lately is stale; ok, unknown, a fail, no record, or a warn not measured
+// for long is not.
+func TestPlanStaleLabel(t *testing.T) {
+	now := staleNow.UnixMilli()
+	rec := func(st Status, observed time.Duration) map[string]Record {
+		return map[string]Record{"plan-stale": {ID: "plan-stale", Status: st, Since: now - time.Hour.Milliseconds(), ObservedAt: now - observed.Milliseconds()}}
+	}
+	if !PlanStale(rec(Warn, time.Minute), now) {
+		t.Fatal("a fresh warn is not stale")
+	}
+	for name, recs := range map[string]map[string]Record{
+		"ok": rec(OK, time.Minute), "unknown": rec(Unknown, time.Minute), "fail": rec(Fail, time.Minute),
+		"no record": {}, "nil": nil, "a warn not measured for a day": rec(Warn, 24*time.Hour),
+		"another check's warn": {"disk": {ID: "disk", Status: Warn, ObservedAt: now}},
+	} {
+		if PlanStale(recs, now) {
+			t.Errorf("%s: stale", name)
+		}
+	}
+}

@@ -428,7 +428,7 @@ func TestPlanHeaderAtEveryWidth(t *testing.T) {
 		}
 	}
 	p.partial = true
-	p.rec.LoadedAt = shellNow.Add(-plan.StaleAfter - time.Hour).UnixMilli()
+	p.stale = true // plan-stale warns (health.PlanStale)
 	for _, c := range []struct {
 		w    int
 		tier Tier
@@ -438,7 +438,7 @@ func TestPlanHeaderAtEveryWidth(t *testing.T) {
 			t.Errorf("stale and partial at %d: %q", c.w, h)
 		}
 	}
-	if h := planHeader(p, shellNow, 140, TierWide).text(); !strings.Contains(h, "stale: master, agentbus plan load") || !strings.Contains(h, "1 left") {
+	if h := planHeader(p, shellNow, 140, TierWide).text(); !strings.Contains(h, "stale: master asks the drafter") || !strings.Contains(h, "1 left") {
 		t.Errorf("wide keeps the long words: %q", h)
 	}
 	// Below the room for every short form, the count and the first marker
@@ -458,7 +458,7 @@ func TestPlanHeaderLongName(t *testing.T) {
 	p := boardPlan(boardRow("a", plan.Done, "coder"), boardRow("u", plan.Upcoming, "coder"))
 	p.file.Plan = strings.Repeat("n", 30)
 	p.partial = true
-	p.rec.LoadedAt = shellNow.Add(-plan.StaleAfter - time.Hour).UnixMilli()
+	p.stale = true // plan-stale warns (health.PlanStale)
 	for _, w := range []int{40, 45, 60} {
 		h := strings.TrimRight(planHeader(p, shellNow, w, TierNarrow).text(), " ")
 		if !strings.HasSuffix(h, "1/2?   stale "+GlyphNone+" read failed") || !strings.Contains(h, finedraw.Line) || Width(h) > w {

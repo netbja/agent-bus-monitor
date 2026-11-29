@@ -174,11 +174,11 @@ func planHeader(p planState, now time.Time, width int, tier Tier) Line {
 		}
 	}
 	rest := fmt.Sprintf("%d left %s %d for you", total-done, GlyphNone, forYou)
-	stale := p.rec.LoadedAt > 0 && now.Sub(time.UnixMilli(p.rec.LoadedAt)) > plan.StaleAfter
+	stale := p.stale
 	marks := func(long bool) string {
 		var m []string
 		if stale {
-			m = append(m, map[bool]string{true: "stale: master, agentbus plan load", false: "stale"}[long])
+			m = append(m, map[bool]string{true: "stale: master asks the drafter", false: "stale"}[long])
 		}
 		if p.partial {
 			m = append(m, map[bool]string{true: "a read failed: values kept", false: "read failed"}[long])

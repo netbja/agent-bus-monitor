@@ -164,3 +164,14 @@ func PlanStaleWakes(in PlanStaleInput, master string) []StallWake {
 	sum := sha256.Sum256([]byte(strings.Join(keys, "\n")))
 	return []StallWake{{Mark: "plan-stale", Episode: hex.EncodeToString(sum[:8]), Target: master, Text: strings.Join(lines, "; ")}}
 }
+
+// PlanStale is whether the dispatcher's plan-stale record reads warn at
+// nowMs (its effective status: a record not measured lately is unknown,
+// never stale). It is the one rule behind the plan's "stale" label (plan
+// show, busmon's header and Plan tab), so the label and the check never
+// disagree (plan-lifecycle §A5: plan-stale replaced the 7-day label).
+func PlanStale(records map[string]Record, nowMs int64) bool {
+	d, _ := ByID("plan-stale")
+	rec, ok := records[d.ID]
+	return ok && EffectiveStatus(rec, nowMs, d.Interval) == Warn
+}

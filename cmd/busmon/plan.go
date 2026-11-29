@@ -44,6 +44,10 @@ type planState struct {
 	// draft is {p}:plan:draft, the plan awaiting the person's yes
 	// (onboarding §12); shown in the tab when no plan is loaded (step c1).
 	draft draftView
+	// stale: the dispatcher's plan-stale record reads warn (health.PlanStale,
+	// plan-lifecycle §A5), set by takeSnapshot from the health records: the
+	// label never judges the load's age by itself.
+	stale bool
 }
 
 // planReads are this tick's plan reads, done before the shared lock.
@@ -205,7 +209,7 @@ func (p planState) summary(now time.Time) (planSummary, bool) {
 	if !p.loaded {
 		return planSummary{}, false
 	}
-	s := planSummary{name: p.file.Plan, partial: p.partial, stale: now.Sub(time.UnixMilli(p.rec.LoadedAt)) > plan.StaleAfter}
+	s := planSummary{name: p.file.Plan, partial: p.partial, stale: p.stale}
 	s.done, s.total = plan.Count(p.rows)
 	for _, r := range p.rows {
 		if r.State == plan.Waiting {

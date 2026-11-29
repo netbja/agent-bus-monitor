@@ -10,8 +10,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/health"
 )
 
 const testPlan = `{"plan":"v0.22","goal":"one batch","tasks":[
@@ -196,6 +198,53 @@ func TestPlanShowFailsOnAFailedRead(t *testing.T) {
 	code, out, errw := runPlanT(t, b, repo, "show")
 	if code == 0 || !strings.Contains(errw, "board") || !strings.Contains(out, "?") {
 		t.Fatalf("a failed board read: %d\n%s\n%s", code, out, errw)
+	}
+}
+
+// plan show's "stale" follows the dispatcher's plan-stale record
+// (plan-lifecycle §A5), never the load's age: a fresh load is stale while
+// plan-stale warns, and stale no longer once it reads ok.
+func TestPlanShowStaleFollowsPlanStale(t *testing.T) {
+	b, r := dialMain(t)
+	ctx := context.Background()
+	t.Cleanup(func() {
+		r.Del(ctx, bus.PlanKey(b.Project()), bus.PlanFactsKey(b.Project()), bus.HealthKey(b.Project()), bus.ServicesKey(b.Project()), bus.DispatchKey(b.Project()))
+	})
+	t.Setenv("HERDR_ENV", "")
+	repo, sha := planRepo(t, testPlan)
+	b.Status(ctx, "master", "idle", "x", bus.AgentIdent{})
+	if code, _, errw := runPlanT(t, b, repo, "load", "docs/plans/v0.22.json@"+sha); code != 0 {
+		t.Fatal(errw)
+	}
+	if code, out, errw := runPlanT(t, b, repo, "show"); code != 0 || strings.Contains(out, "stale") {
+		t.Fatalf("no plan-stale record: %d\n%s\n%s", code, out, errw)
+	}
+	if err := b.MarkServicesInstalled(ctx, bus.ServicesInstall{Kinds: []string{"dispatch"}, Manager: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := b.AcquireDispatch(ctx, "h", time.Minute); err != nil || !ok {
+		t.Fatalf("AcquireDispatch = %v, %v", ok, err)
+	}
+	put := func(st health.Status) {
+		t.Helper()
+		if err := b.FencedHealthPut(ctx, "h", "master", health.Record{ID: "plan-stale", Status: st, Detail: "plan-stale: x", Fingerprint: string(st)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(health.Warn)
+	code, out, errw := runPlanT(t, b, repo, "show")
+	if code != 0 || !strings.Contains(out, " · stale (master: ask the drafter for the next plan)") {
+		t.Fatalf("plan-stale warns: %d\n%s\n%s", code, out, errw)
+	}
+	if _, js, _ := runPlanT(t, b, repo, "show", "--json"); !strings.Contains(js, `"stale": true`) {
+		t.Fatalf("json: %s", js)
+	}
+	put(health.OK)
+	if _, out, _ := runPlanT(t, b, repo, "show"); strings.Contains(out, "stale") {
+		t.Fatalf("plan-stale ok: %s", out)
+	}
+	if _, js, _ := runPlanT(t, b, repo, "show", "--json"); strings.Contains(js, `"stale"`) {
+		t.Fatalf("json ok: %s", js)
 	}
 }
 
