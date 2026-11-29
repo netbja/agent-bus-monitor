@@ -30,12 +30,17 @@ var errNoLocalReader = errors.New("no reader of the local refs")
 type mergeClosePass struct {
 	base   string
 	closes []mergeClose
+	// What the orphan pass (cleaning-up-agents §8) judges a delivery link
+	// with: the pass's environment, local mode, and the base tip read.
+	env     []string
+	local   bool
+	baseTip string
 }
 
 // closeOnMerge finds the review requests whose head the base tip baseTip
 // holds; a read that fails closes nothing (the next pass judges again).
 func (c *mergeQueueChore) closeOnMerge(ctx context.Context, env []string, tips []mergequeue.Tip, baseTip, base string) mergeClosePass {
-	out := mergeClosePass{base: base}
+	out := mergeClosePass{base: base, env: env, baseTip: baseTip}
 	if baseTip == "" {
 		return out
 	}

@@ -77,6 +77,11 @@ type mergeQueueChore struct {
 	// (the project's state directory); nil checks nothing.
 	conflicts func(ctx context.Context, c mergequeue.ConflictCheck, baseTip string, cands []mergequeue.Candidate) (map[string]mergequeue.Judged, string)
 	scratch   string
+	// Orphan requests (cleaning-up-agents §8): the holder's live terminals
+	// (nil: unread, every agent running), and the pull request's judgement
+	// of a delivery link; nil prMerged judges no PR.
+	liveTerms func(context.Context) map[string]bool
+	prMerged  func(ctx context.Context, dir string, env []string, pr int, head, base string) (bool, error)
 }
 
 // serviceMergeQueue is the dispatch service's chore, in its working
@@ -115,6 +120,7 @@ func serviceMergeQueueChore(b *bus.Bus, getenv func(string) string) *mergeQueueC
 		fetchBase: mergequeue.FetchBase, inBase: mergequeue.InBase,
 		stashes: mergequeue.Stashes, hasCommit: mergequeue.HasCommit, isAncestor: mergequeue.IsAncestor,
 		delivered: delivery.Delivered,
+		liveTerms: holderLiveTerms(b, getenv), prMerged: mergequeue.PRMerged,
 		done: func(ctx context.Context, vs []bus.Verdict) (map[string]bool, error) {
 			return planDoneSubjects(ctx, b, vs)
 		},
@@ -206,6 +212,12 @@ func (c *mergeQueueChore) pass(ctx context.Context, token string) error {
 	// request-merged event names the listed steps, its audit line says open.
 	for _, m := range mc.closes {
 		if _, err := c.b.FencedRequestMerged(dctx, token, m.task, m.branch, m.head, mc.base, m.reviewN); errors.Is(err, bus.ErrNotHolder) {
+			cancel()
+			return err
+		}
+	}
+	if mc.base != "" { // cleaning-up-agents §8: a gone owner's request, after the closes
+		if err := c.orphans(dctx, token, mc); err != nil {
 			cancel()
 			return err
 		}
@@ -450,6 +462,7 @@ func (c *mergeQueueChore) deriveRun(ctx context.Context) (bus.MergeQueueRecord, 
 	}
 	run := c.runDelivered(ctx, env, vs, judgeBase, now)
 	mc := c.closeOnMerge(ctx, env, branchTips, judgeBase, base)
+	mc.local = f.Kind == forge.Local
 	cf.pass = mergequeue.ConflictPass{Base: base, Local: f.Kind == forge.Local, Now: now, Conflicting: res.Conflicting, Open: open}
 	for _, it := range res.Clean {
 		cf.pass.Clean = append(cf.pass.Clean, mergequeue.ConflictField(it.Number, it.Branch))
