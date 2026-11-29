@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/rivo/uniseg"
 
@@ -32,10 +33,23 @@ const clipMark = "›"
 // screenPan is how many cells ←/→ move the focused screen.
 const screenPan = 8
 
-// framesFit: the reader's rectangle holds both frames; else the agent page
-// is one body, its Screen section first, as before.
-func (m *Model) framesFit() bool {
+// foldBelow: in a terminal of fewer rows, Info folds to one line under the
+// screen frame (the person's Q3); z opens it, z folds it again.
+const foldBelow = 30
+
+// infoFolded: p's Info is one line (a short terminal, not opened by z).
+func (m *Model) infoFolded(p *page) bool {
+	return p != nil && p.kind == ovAgent && m.height < foldBelow && !p.infoOpen
+}
+
+// framesFit: the reader's rectangle holds the screen frame and Info (one
+// line when folded); else the agent page is one body, its Screen section
+// first, as before.
+func (m *Model) framesFit(p *page) bool {
 	r := m.readerRect()
+	if m.infoFolded(p) {
+		return r.W >= 6 && r.H-1 >= 3
+	}
 	return r.W >= 6 && screenHeight(r.H) >= 3
 }
 
@@ -58,6 +72,9 @@ func (m *Model) agentFrames(p *page) (scr, info Rect, ok bool) {
 	}
 	r := m.readerRect()
 	h := screenHeight(r.H)
+	if m.infoFolded(p) { // Info one line under the screen (Q3)
+		h = r.H - 1
+	}
 	if h < 3 || r.W < 6 {
 		return Rect{}, Rect{}, false
 	}
@@ -166,7 +183,7 @@ func (m Model) drawAgentFrames(g *grid, p *page, scr, info Rect, title, hints Li
 		}
 		title = append(append(Line{}, title...), S(RoleMuted, fmt.Sprintf(" %s read-only %s %dx%d", GlyphNone, GlyphNone, cols, rows)))
 	}
-	drawFrame(g, scr.X, scr.Y, scr.W, scr.H, Frame{Title: title, Label: p.screenLabel, Focused: p.focusScreen,
+	drawFrame(g, scr.X, scr.Y, scr.W, scr.H, Frame{Title: title, Label: p.screenLabel, Focused: m.screenFocused(p),
 		Scroll: ScrollState{Total: len(p.screen), Top: max(0, len(p.screen)-sr-p.screenUp), Visible: sr}, Hue: RoleAccent})
 	// Bottom-anchored: the last line shown sits on the frame's last row.
 	end := len(p.screen) - p.screenUp
@@ -176,6 +193,10 @@ func (m Model) drawAgentFrames(g *grid, p *page, scr, info Rect, title, hints Li
 			l = screenRow(p.screen[j], p.screenLeft, sw)
 		}
 		drawLine(g, scr.X+2, scr.Y+1+i, sw, l, false)
+	}
+	if m.infoFolded(p) { // one line: the state, its flags, the status
+		drawLine(g, info.X+1, info.Y, info.W-2, p.infoLine, false)
+		return
 	}
 	rows := info.H - 2
 	drawFrame(g, info.X, info.Y, info.W, info.H, Frame{Title: Line{S(RoleText, "Info")}, Label: hints, Focused: !p.focusScreen,
@@ -187,4 +208,23 @@ func (m Model) drawAgentFrames(g *grid, p *page, scr, info Rect, title, hints Li
 		}
 		drawLine(g, info.X+2, info.Y+1+i, info.W-4, l, false)
 	}
+}
+
+// screenFocused: the screen frame takes the keys (focused, or the only
+// frame while Info is folded).
+func (m *Model) screenFocused(p *page) bool { return p.focusScreen || m.infoFolded(p) }
+
+// agentInfoLine is folded Info's one line: the state's glyph and word, the
+// background badge, the status message's first line.
+func agentInfoLine(a *agentState, now time.Time) Line {
+	glyph, word, role, _ := stateLook(a)
+	l := Line{S(role, glyph+" "+word)}
+	if bg := bgBadge(a, now); len(bg) > 0 {
+		l = append(append(l, S(RoleText, " ")), bg...)
+	}
+	msg, _, _ := strings.Cut(strings.TrimSpace(a.message), "\n")
+	if msg != "" {
+		l = append(l, S(RoleMuted, " "+GlyphNone+" "), S(RoleText, Preview(msg)))
+	}
+	return l
 }

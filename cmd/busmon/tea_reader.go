@@ -60,6 +60,8 @@ type page struct {
 	screenUp    int
 	screenLeft  int
 	focusScreen bool
+	infoOpen    bool // z: Info opened in a short terminal (folded otherwise, Q3)
+	infoLine    Line // folded Info's one line
 
 	sel       int        // ovPlan: the selected item; ovRecap: the cursor's row
 	expanded  bool       // ovPlan: the done group is open
@@ -509,10 +511,11 @@ func (m *Model) buildPage() bool {
 		snap, has := s.budgets[a.provider]
 		until, isHeld := held(s.holds, a.provider, now)
 		p.screen, p.screenLabel = nil, nil
+		p.infoLine = agentInfoLine(a, now)
 		if p.term != nil {
 			v := *p.term
-			v.heading = attentionWords(a)                 // blocked or stuck: the words lead the screen (agent-screen-blocked §3)
-			if v.found && v.err == nil && m.framesFit() { // its own frame above Info (agent-detail-frames)
+			v.heading = attentionWords(a)                  // blocked or stuck: the words lead the screen (agent-screen-blocked §3)
+			if v.found && v.err == nil && m.framesFit(p) { // its own frame above Info (agent-detail-frames)
 				p.screen, p.screenLabel = termScreen(v)
 				p.screenSize = [2]int{v.cols, v.rows}
 			} else {
@@ -935,6 +938,11 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 			return nil
 		}
 	}
+	if act == ActInfoFold && p.kind == ovAgent && m.height < foldBelow && p.term != nil && p.term.found { // z: open or fold Info under its terminal (Q3)
+		p.infoOpen, p.dirty = !p.infoOpen, true
+		m.refresh()
+		return nil
+	}
 	if _, _, ok := m.agentFrames(p); ok && act == ActFilter { // f: the focus to the other frame (agent-detail-frames Q2; w is the page's answer)
 		p.focusScreen = !p.focusScreen
 		return nil
@@ -1074,7 +1082,7 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 		return m.copy(p.threadPlain, cmp.Or(p.threadWhat, "thread"))
 	case ActNextItem, ActPrevItem:
 		if _, _, ok := m.agentFrames(p); ok && (k.Code == keyLeft || k.Code == keyRight) { // ←/→ act on the focused frame (Q2): the screen pans, read-only (Q1); Info has nothing to pan (n/p still step)
-			if !p.focusScreen {
+			if !m.screenFocused(p) {
 				return nil
 			}
 			step := screenPan
@@ -1179,7 +1187,7 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 			m.movePlan(p, act, rows)
 			return nil
 		}
-		if p.focusScreen && m.screenRows(p) > 0 { // the screen frame: lines up from its tail
+		if m.screenFocused(p) && m.screenRows(p) > 0 { // the screen frame: lines up from its tail
 			sr := m.screenRows(p)
 			switch act {
 			case ActUp:
@@ -1618,6 +1626,8 @@ func (m Model) pageOffers(act Action) bool {
 			return why == ""
 		}
 		return p.kind == ovAgent
+	case ActInfoFold: // z info, only while Info is folded under a terminal (Q3)
+		return m.infoFolded(p) && p.screen != nil
 	case ActCopyThread:
 		return p.threadPlain != ""
 	case ActMarkAllRead:
@@ -1646,7 +1656,7 @@ func (m Model) pageOffers(act Action) bool {
 	case ActAudit:
 		return p.kind == ovHistory
 	case ActFilter:
-		if _, _, ok := m.agentFrames(p); ok { // f frame (agent-detail-frames)
+		if _, _, ok := m.agentFrames(p); ok && !m.infoFolded(p) { // f frame (agent-detail-frames); folded, the screen is the one frame
 			return true
 		}
 		return p.kind == ovHistory || p.kind == ovServiceLog || p.kind == ovAudit && p.audit != nil && p.audit.loaded

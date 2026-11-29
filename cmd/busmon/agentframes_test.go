@@ -113,10 +113,11 @@ func TestAgentFramesGoldens(t *testing.T) {
 }
 
 // A page too short for both frames is one body, its Screen section first,
-// as before (80x24: the reader has 8 rows).
+// as before (80x24 with Info opened by z: the reader has 8 rows).
 func TestAgentPageTooShortIsOneBody(t *testing.T) {
 	m := agentFramesShell(t, 80, 24)
-	if m.framesFit() {
+	m, _ = pressCmd(t, m, 'z') // Info opened: the two frames do not fit in 8 rows
+	if m.framesFit(m.rd.top()) {
 		t.Fatalf("80x24 fits both frames (reader %+v)", m.readerRect())
 	}
 	plain := m.grid().plain()
@@ -274,6 +275,7 @@ func TestAgentFramesRedactABlockedScreen(t *testing.T) {
 // lines before the facts, as before (foureyes).
 func TestAgentPageTooShortShowsThirtyLines(t *testing.T) {
 	m := agentFramesShell(t, 80, 24)
+	m, _ = pressCmd(t, m, 'z')
 	n := 0
 	for _, l := range m.rd.top().body {
 		if strings.HasPrefix(lineText(l), "row ") {
@@ -282,5 +284,52 @@ func TestAgentPageTooShortShowsThirtyLines(t *testing.T) {
 	}
 	if n != termPageRows {
 		t.Fatalf("%d screen lines in the body, want %d", n, termPageRows)
+	}
+}
+
+// Below 30 rows Info folds to one line under the screen frame (the person's
+// Q3): the state, its flags and the status; the screen takes the keys; the
+// footer says z info; z opens Info (here the one-body page, 8 rows hold no
+// two frames), z folds it again. From 30 rows nothing folds and z does
+// nothing.
+func TestAgentFramesFoldBelowThirtyRows(t *testing.T) {
+	m := agentFramesShell(t, 80, 24)
+	p := m.rd.top()
+	if !m.infoFolded(p) {
+		t.Fatal("Info not folded at 24 rows")
+	}
+	r := m.readerRect()
+	rows := strings.Split(m.grid().plain(), "\n")
+	if last := plainRowOf(rows, "row 80"); last != r.Y+r.H-3 { // the screen's last text row, its border, then the line
+		t.Fatalf("row 80 at %d, want %d:\n%s", last, r.Y+r.H-3, strings.Join(rows, "\n"))
+	}
+	line := rows[r.Y+r.H-1]
+	if !strings.Contains(line, "waiting") || !strings.Contains(line, "need a decision on the width rule") {
+		t.Fatalf("the folded line: %q", line)
+	}
+	footer := rows[len(rows)-1]
+	if !strings.Contains(footer, "z info") || strings.Contains(footer, "f frame") {
+		t.Fatalf("footer %q", footer)
+	}
+	m, _ = pressCmd(t, m, 'k') // the screen has the keys
+	if rows = strings.Split(m.grid().plain(), "\n"); plainRowOf(rows, "row 79") != r.Y+r.H-3 {
+		t.Fatalf("k did not scroll the screen:\n%s", strings.Join(rows, "\n"))
+	}
+	m, _ = pressCmd(t, m, 'z')
+	plain := m.grid().plain()
+	if p = m.rd.top(); !p.infoOpen || m.infoFolded(p) || p.screen != nil || !strings.Contains(plain, "Screen") || strings.Contains(plain, "z info") {
+		t.Fatalf("z did not open Info:\n%s", plain)
+	}
+	m, _ = pressCmd(t, m, 'z')
+	if p = m.rd.top(); !m.infoFolded(p) {
+		t.Fatal("z again did not fold it")
+	}
+	tall := agentFramesShell(t, 120, 40)
+	if tall.infoFolded(tall.rd.top()) || strings.Contains(tall.grid().plain(), "z info") {
+		t.Fatal("folded at 40 rows")
+	}
+	tall, _ = pressCmd(t, tall, 'z')
+	if tall.rd.top().infoOpen {
+		t.Fatal("z acted at 40 rows")
 	}
 }
