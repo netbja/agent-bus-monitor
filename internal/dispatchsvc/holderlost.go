@@ -16,8 +16,10 @@ import (
 
 // A holder build lost (cleaning-up-agents §6.2, step 4c-2): after §8's pass,
 // the merge queue's pass tells master once per episode of a build lost (no
-// holder of its key answers: <K>@gone; or its holder restarted: <K>@<its
-// socket's start, Unix s>), FencedCmdOnce, mark holderlost:<K>, listing each
+// holder of its key answers: <K>@gone:<its agents' newest proof>, so a loss
+// after the build came back is another episode; or its holder restarted:
+// <K>@<its socket's start, Unix s>), mark holderlost:<K>, and each agent
+// named its own mark (bus.HolderLostAgentMark) in the same script, listing each
 // agent lost with it with its presence, its requests and what §8 did, and
 // the line that brings it back. A loss whose agents all stopped owing
 // nothing wakes nobody (a planned switch's notice is step 7's). With master
@@ -59,7 +61,7 @@ func holderLosses(e health.HolderEvidence) []holderLoss {
 		}
 		l := byKey[a.Key]
 		if l == nil {
-			l = &holderLoss{key: a.Key, raw: a.Key, episode: a.Key + "@gone"}
+			l = &holderLoss{key: a.Key, raw: a.Key}
 			if r, ok := raw[a.Key]; ok {
 				l.raw = r
 			}
@@ -72,6 +74,13 @@ func holderLosses(e health.HolderEvidence) []holderLoss {
 	}
 	out := make([]holderLoss, 0, len(byKey))
 	for _, l := range byKey {
+		if !l.restarted { // this loss: its agents as they were proved last
+			var newest int64
+			for _, a := range l.agents {
+				newest = max(newest, a.IdentTS)
+			}
+			l.episode = l.key + "@gone:" + strconv.FormatInt(newest, 10)
+		}
 		sort.Slice(l.agents, func(i, j int) bool { return l.agents[i].Name < l.agents[j].Name })
 		out = append(out, *l)
 	}
@@ -208,7 +217,11 @@ func (c *mergeQueueChore) holderLost(ctx context.Context, token string) error {
 		if !holderLossTellable(l, board, snaps) {
 			continue
 		}
-		_, err := c.b.FencedCmdOnce(ctx, token, bus.HolderLostMark(l.key), l.episode, "dispatch", master, bus.CmdDirective,
+		named := make([]string, len(l.agents))
+		for i, a := range l.agents {
+			named[i] = bus.HolderLostAgentMark(l.key, a.Name, a.IdentTS)
+		}
+		_, err := c.b.FencedCmdOnceMarks(ctx, token, bus.HolderLostMark(l.key), l.episode, named, "dispatch", master, bus.CmdDirective,
 			holderLostText(c.b.Project(), l, board, snaps, pres, resume), false)
 		if errors.Is(err, bus.ErrNotHolder) {
 			return err
@@ -222,6 +235,53 @@ func (c *mergeQueueChore) holderLost(ctx context.Context, token string) error {
 				return err
 			}
 		}
+	}
+	return c.dropHolderLostMarks(ctx, token, e, snaps)
+}
+
+// dropHolderLostMarks drops the marks no loss holds any more: an agent's
+// whose snapshot is gone, or is another incarnation;
+// and a build's (master's and the person's) once no agent's pane and no
+// build of the evidence carry its key. Only a lost lease is returned.
+func (c *mergeQueueChore) dropHolderLostMarks(ctx context.Context, token string, e health.HolderEvidence, snaps map[string]bus.AgentSnapshot) error {
+	marks, err := c.b.QuotaMarks(ctx)
+	if err != nil {
+		return nil
+	}
+	live := map[string]bool{}
+	for _, b := range e.Builds {
+		live[b.Key] = true
+	}
+	for _, s := range snaps {
+		if k, _, ok := health.HolderPane(s.Pane); ok {
+			live[k] = true
+		}
+	}
+	var stale []string
+	for field := range marks {
+		key, agent, ts, ok := bus.HolderLostMarkParts(field)
+		if !ok {
+			continue
+		}
+		if agent != "" {
+			if s, on := snaps[agent]; !on || s.IdentTS != ts { // another pane is another proof: another incarnation
+				stale = append(stale, field)
+			}
+			continue
+		}
+		if !live[key] {
+			stale = append(stale, field)
+			if _, on := marks[bus.HolderLostPersonMark(key)]; on {
+				stale = append(stale, bus.HolderLostPersonMark(key))
+			}
+		}
+	}
+	if len(stale) == 0 {
+		return nil
+	}
+	sort.Strings(stale)
+	if err := c.b.FencedQuotaDel(ctx, token, stale...); errors.Is(err, bus.ErrNotHolder) {
+		return err
 	}
 	return nil
 }

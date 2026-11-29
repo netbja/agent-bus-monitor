@@ -25,8 +25,8 @@ func TestHolderLosses(t *testing.T) {
 	e := health.HolderEvidence{Known: true, AgentsKnown: true,
 		Builds: []health.HolderBuild{{Key: lostK1, Raw: "v0.33.0"}, {Key: lostK2, Raw: "v0.34.0", Current: true, Answers: true, Since: time.Hour, Started: started}},
 		Agents: []health.HolderAgent{
-			{Name: "docs", Key: lostK1, Presence: health.PresenceLost},
-			{Name: "architect", Key: lostK1, Presence: health.PresenceStopped},
+			{Name: "docs", Key: lostK1, IdentTS: 1795000000500, Presence: health.PresenceLost},
+			{Name: "architect", Key: lostK1, IdentTS: 1795000000100, Presence: health.PresenceStopped},
 			{Name: "parked", Key: lostK1, Presence: health.PresenceParked},
 			{Name: "coder", Key: lostK2, ProvedAgo: 2 * time.Hour, Presence: health.PresenceLost}, // proved before the restart
 			{Name: "fresh", Key: lostK2, ProvedAgo: time.Minute, Presence: health.PresenceLost},   // proved after it: not this loss's
@@ -36,7 +36,7 @@ func TestHolderLosses(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	g, r := got[0], got[1]
-	if g.key != lostK1 || g.raw != "v0.33.0" || g.episode != lostK1+"@gone" || g.restarted || len(g.agents) != 2 || g.agents[0].Name != "architect" || g.agents[1].Name != "docs" {
+	if g.key != lostK1 || g.raw != "v0.33.0" || g.episode != lostK1+"@gone:1795000000500" || g.restarted || len(g.agents) != 2 || g.agents[0].Name != "architect" || g.agents[1].Name != "docs" {
 		t.Fatalf("gone %+v", g)
 	}
 	if r.key != lostK2 || r.episode != lostK2+"@1795950000" || !r.restarted || len(r.agents) != 1 || r.agents[0].Name != "coder" {
@@ -194,7 +194,9 @@ func TestMergeQueuePassTellsAHolderLoss(t *testing.T) {
 		t.Fatalf("told %q", told)
 	}
 	marks, _ := b.QuotaMarks(ctx)
-	if marks[bus.HolderLostMark(lostK1)] != lostK1+"@gone" || marks[bus.HolderLostPersonMark(lostK1)] != lostK1+"@gone" {
+	ep := lostK1 + "@gone:1700000000000"
+	if marks[bus.HolderLostMark(lostK1)] != ep || marks[bus.HolderLostPersonMark(lostK1)] != ep ||
+		marks[bus.HolderLostAgentMark(lostK1, "docs", 1700000000000)] != ep || marks[bus.HolderLostAgentMark(lostK1, "master", 1700000000000)] != ep {
 		t.Fatalf("marks %v", marks)
 	}
 	if _, on := marks[bus.HolderLostPersonMark("v0.32.0.abcdef0123")]; on {
@@ -212,5 +214,127 @@ func TestMergeQueuePassTellsAHolderLoss(t *testing.T) {
 	}
 	if person != 1 {
 		t.Fatalf("the person told %d times: %v", person, ns)
+	}
+}
+
+// Gone, answering again, gone again: the second loss is another episode,
+// told too (reviewer-codex, foureyes on 4c-2); the marks of the first,
+// whose agents came back as other incarnations, are dropped.
+func TestMergeQueuePassTellsASecondLossOfTheSameBuild(t *testing.T) {
+	ctx := context.Background()
+	c, b := mqChore(t, "git@github.com:netbja/agent-bus-monitor.git")
+	rdb, err := bus.Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { rdb.Close() })
+	snap := func(ident string) {
+		t.Helper()
+		raw := `{"state":"working","ts":` + ident + `,"pane":"` + lostK1 + `/t-docs","pid":42,"pid_start":5,"ident_ts":` + ident + `,"tier":"pop"}`
+		if err := rdb.HSet(ctx, bus.AgentsKey(b.Project()), "docs", raw).Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := b.FencedPutLosable(ctx, "mq", map[string]bus.Losable{"docs": {}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Request(ctx, "t1", "master", "docs", "", "x", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	roles, _ := filepath.Abs("../../roles.toml")
+	c.getenv = func(k string) string {
+		if k == "ROLES_TOML" {
+			return roles
+		}
+		return ""
+	}
+	gone := func() (health.HolderEvidence, error) {
+		return health.HolderEvidence{Known: true, Builds: []health.HolderBuild{{Key: lostK1, Raw: "v0.33.0"},
+			{Key: lostK2, Raw: "v0.34.0", Current: true, Answers: true, Since: time.Minute, Started: time.Now()}}}, nil
+	}
+	answering := func() (health.HolderEvidence, error) {
+		return health.HolderEvidence{Known: true, Builds: []health.HolderBuild{{Key: lostK1, Raw: "v0.33.0", Current: true, Answers: true, Since: time.Minute, Started: time.Now()}}}, nil
+	}
+	alive := false
+	c.alive = func(bus.AgentSnapshot) bool { return alive }
+	c.liveTerms = func(context.Context) map[string]bool { return map[string]bool{"docs": alive} }
+	told := func() int {
+		t.Helper()
+		ms, err := rdb.XRange(ctx, bus.StreamKey(b.Project(), "cmd"), "-", "+").Result()
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, m := range ms {
+			if s, _ := m.Values["command"].(string); m.Values["from"] == "dispatch" && strings.HasPrefix(s, "Holder build v0.33.0 gone") {
+				n++
+			}
+		}
+		return n
+	}
+	snap("1700000000000")
+	c.holderNow = gone
+	if err := c.pass(ctx, "mq"); err != nil {
+		t.Fatal(err)
+	}
+	if n := told(); n != 1 {
+		t.Fatalf("first loss told %d times", n)
+	}
+	// It comes back: proved again in a new terminal of the same build.
+	snap("1700000500000")
+	alive, c.holderNow = true, answering
+	if err := c.pass(ctx, "mq"); err != nil {
+		t.Fatal(err)
+	}
+	marks, _ := b.QuotaMarks(ctx)
+	if _, on := marks[bus.HolderLostAgentMark(lostK1, "docs", 1700000000000)]; on {
+		t.Fatalf("the first incarnation's mark kept: %v", marks)
+	}
+	if n := told(); n != 1 {
+		t.Fatalf("told while it answers: %d", n)
+	}
+	// Gone again.
+	alive, c.holderNow = false, gone
+	if err := c.pass(ctx, "mq"); err != nil {
+		t.Fatal(err)
+	}
+	if n := told(); n != 2 {
+		t.Fatalf("the second loss told %d times in all, want 2", n)
+	}
+	marks, _ = b.QuotaMarks(ctx)
+	if marks[bus.HolderLostMark(lostK1)] != lostK1+"@gone:1700000500000" || marks[bus.HolderLostAgentMark(lostK1, "docs", 1700000500000)] == "" {
+		t.Fatalf("marks %v", marks)
+	}
+	// Forgotten, its build still in the evidence (its binary copy): the
+	// build's mark kept, the agent's dropped.
+	if err := rdb.HDel(ctx, bus.AgentsKey(b.Project()), "docs").Err(); err != nil {
+		t.Fatal(err)
+	}
+	if err := rdb.HSet(ctx, bus.QuotaKey(b.Project()), bus.HolderLostPersonMark(lostK1), "x").Err(); err != nil {
+		t.Fatal(err)
+	}
+	c.holderNow = func() (health.HolderEvidence, error) {
+		return health.HolderEvidence{Known: true, Builds: []health.HolderBuild{{Key: lostK1, Raw: "v0.33.0", Binary: true},
+			{Key: lostK2, Raw: "v0.34.0", Current: true, Answers: true, Since: time.Minute, Started: time.Now()}}}, nil
+	}
+	if err := c.pass(ctx, "mq"); err != nil {
+		t.Fatal(err)
+	}
+	marks, _ = b.QuotaMarks(ctx)
+	if _, on := marks[bus.HolderLostAgentMark(lostK1, "docs", 1700000500000)]; on || marks[bus.HolderLostMark(lostK1)] == "" || marks[bus.HolderLostPersonMark(lostK1)] == "" {
+		t.Fatalf("with the build still there: %v", marks)
+	}
+	// Its build gone from everything: the build's and the person's dropped.
+	c.holderNow = func() (health.HolderEvidence, error) {
+		return health.HolderEvidence{Known: true, Builds: []health.HolderBuild{{Key: lostK2, Raw: "v0.34.0", Current: true, Answers: true, Since: time.Minute, Started: time.Now()}}}, nil
+	}
+	if err := c.pass(ctx, "mq"); err != nil {
+		t.Fatal(err)
+	}
+	marks, _ = b.QuotaMarks(ctx)
+	for f := range marks {
+		if strings.HasPrefix(f, "holderlost") {
+			t.Fatalf("a mark of a build no longer anywhere: %v", marks)
+		}
 	}
 }

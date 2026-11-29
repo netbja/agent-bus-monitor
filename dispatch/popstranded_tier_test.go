@@ -108,20 +108,33 @@ func TestPopStrandedBootRoleOwningNothing(t *testing.T) {
 func TestPopStrandedSkipsAHolderLostBuild(t *testing.T) {
 	ctx := context.Background()
 	w := newStrandedWorld(t, "docs", "boot", strandedKey+"/t1", func(string) bool { return false })
-	if err := w.r.HSet(ctx, bus.QuotaKey(w.b.Project()), bus.HolderLostMark(strandedKey), strandedKey+"@gone").Err(); err != nil {
-		t.Fatal(err)
+	snaps, _ := w.b.Agents(ctx)
+	ident := snaps["docs"].IdentTS
+	mark := func(field string) {
+		t.Helper()
+		if err := w.r.HSet(ctx, bus.QuotaKey(w.b.Project()), field, strandedKey+"@gone:1").Err(); err != nil {
+			t.Fatal(err)
+		}
 	}
-	w.pass()
-	if got := strandedOf(w, "docs"); len(got) != 0 {
-		t.Fatalf("told twice: %q", got)
-	}
-	// Another build's mark does not skip it.
-	if err := w.r.HDel(ctx, bus.QuotaKey(w.b.Project()), bus.HolderLostMark(strandedKey)).Err(); err != nil {
-		t.Fatal(err)
-	}
-	w.r.HSet(ctx, bus.QuotaKey(w.b.Project()), bus.HolderLostMark("v0.33.0.abcdef0123"), "x@gone")
+	// The build's mark alone, an older incarnation of docs, another agent,
+	// another build: none is this agent in a told loss (foureyes' probe on
+	// 4c-2: a build's mark once silenced every later stranded agent on it).
+	mark(bus.HolderLostMark(strandedKey))
+	mark(bus.HolderLostAgentMark(strandedKey, "docs", ident-1))
+	mark(bus.HolderLostAgentMark(strandedKey, "coder", ident))
+	mark(bus.HolderLostAgentMark("v0.33.0.abcdef0123", "docs", ident))
 	w.pass()
 	if got := strandedOf(w, "docs"); len(got) != 1 {
-		t.Fatalf("another build's mark: %q", got)
+		t.Fatalf("not this agent's told loss, yet skipped: %q", got)
+	}
+	// Named in the told loss, as it is now: skipped (master was told there).
+	w2 := newStrandedWorld(t, "docs", "boot", strandedKey+"/t1", func(string) bool { return false })
+	snaps, _ = w2.b.Agents(ctx)
+	if err := w2.r.HSet(ctx, bus.QuotaKey(w2.b.Project()), bus.HolderLostAgentMark(strandedKey, "docs", snaps["docs"].IdentTS), strandedKey+"@gone:1").Err(); err != nil {
+		t.Fatal(err)
+	}
+	w2.pass()
+	if got := strandedOf(w2, "docs"); len(got) != 0 {
+		t.Fatalf("told twice: %q", got)
 	}
 }

@@ -248,7 +248,7 @@ func (l *loop) popStranded(ctx context.Context, a string, f PopFacts) error {
 		if err != nil {
 			return err
 		}
-		if _, told := marks[bus.HolderLostMark(key)]; told {
+		if _, told := marks[bus.HolderLostAgentMark(key, a, f.Snap.IdentTS)]; told { // named, as it is now, in a told loss
 			l.logOnce("pop-stranded:"+a, map[string]any{"agent": a, "action": "pop-stranded-skip", "reason": "holder build " + key + " lost: told"})
 			return nil
 		}
