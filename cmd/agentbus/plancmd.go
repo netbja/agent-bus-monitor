@@ -17,11 +17,11 @@ import (
 	"github.com/netbja/agent-bus-monitor/plan"
 )
 
-const planUsage = "usage: plan show [--json] | plan load <path>@<commit> | plan draft <path>@<commit> [--build <path>|none] | plan draft show [--json] | plan draft --drop | plan link <task> --pr <n> | plan done <task> | plan note <task> <text...> | plan priority <task> high|normal|low --as <person> | plan ignore <pr> | plan clear"
+const planUsage = "usage: plan show [--json] | plan load <path>@<commit> | plan draft <path>@<commit> [--build <path>|none] | plan draft show [--json] | plan draft --drop | plan link <task> --pr <n> | plan attach <task> req:<task>|pr:<n> | plan done <task> | plan note <task> <text...> | plan priority <task> high|normal|low --as <person> | plan ignore <pr> | plan clear"
 
 // planWrites are the plan verbs that write it: master's (priority is the
 // person's, by its own rule).
-var planWrites = map[string]bool{"load": true, "link": true, "done": true, "note": true, "ignore": true, "clear": true}
+var planWrites = map[string]bool{"load": true, "link": true, "done": true, "note": true, "ignore": true, "clear": true, "attach": true}
 
 // runPlan publishes and reads the project's plan (spec
 // docs/superpowers/specs/2026-10-22-plan-view-design.md). It writes Redis
@@ -87,6 +87,15 @@ func runPlan(ctx context.Context, b *bus.Bus, repo string, getenv func(string) s
 			return fail(err)
 		}
 		fmt.Fprintf(out, "%s linked to #%d\n", rest[0], n)
+		return 0
+	case "attach": // plan-lifecycle §A1 rule 2: the task's work, tied by hand
+		if len(rest) != 2 {
+			break
+		}
+		if err := b.PlanAttach(ctx, rest[0], rest[1]); err != nil {
+			return fail(err)
+		}
+		fmt.Fprintf(out, "%s: %s attached\n", rest[0], rest[1])
 		return 0
 	case "done":
 		if len(rest) != 1 {

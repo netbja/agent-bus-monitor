@@ -186,6 +186,10 @@ func (b *Bus) requestProv(ctx context.Context, task, from, target, ref, body str
 	if err != nil && strings.Contains(err.Error(), "RUNDRAINING") {
 		return "", ErrRunDraining
 	}
+	if err != nil && strings.HasPrefix(err.Error(), "PLANOPEN ") { // plan-lifecycle §A1: a task's work is one request
+		return "", fmt.Errorf("%s has request %s open: add a step to it (request step), or close it first",
+			strings.TrimPrefix(prov, "plan:"), strings.TrimPrefix(err.Error(), "PLANOPEN "))
+	}
 	if err != nil && strings.HasPrefix(err.Error(), "RETROEXISTS ") {
 		f := strings.Fields(err.Error())
 		if len(f) == 3 {
@@ -266,7 +270,9 @@ func (b *Bus) planPriorityOf(ctx context.Context, task string) (level, by string
 // ARGV task, from, target, ref, body, ttl ms, maxlen, then the priority and
 // who set it (planPriorityOf, read by the caller), the task a retro is of
 // and whether only an open retro of it refuses this one ('1'), then its
-// provenance and reason (status-summary §4.3, "" none).
+// provenance and reason (status-summary §4.3, "" none). A plan:<task>
+// provenance is refused while another request of that provenance is open
+// (plan-lifecycle §A1), in the same script as the write (reviewer-codex).
 var publishRequest = redis.NewScript(`
 if redis.call('EXISTS',KEYS[3])==1 then return redis.error_reply('SWAPPING') end
 if ARGV[10]~='' then
@@ -275,6 +281,15 @@ if ARGV[10]~='' then
   local ok,o=pcall(cjson.decode,all[i+1])
   if ok and type(o)=='table' and type(o.request)=='table' and o.request.retro_of==ARGV[10] and (ARGV[11]~='1' or o.state~='done') then
    return redis.error_reply('RETROEXISTS '..all[i]..' '..tostring(o.request.target))
+  end
+ end
+end
+if string.sub(ARGV[12],1,5)=='plan:' then
+ local all=redis.call('HGETALL',KEYS[1])
+ for i=1,#all,2 do
+  local ok,o=pcall(cjson.decode,all[i+1])
+  if ok and type(o)=='table' and type(o.request)=='table' and o.request.provenance==ARGV[12] and o.state~='done' then
+   return redis.error_reply('PLANOPEN '..all[i])
   end
  end
 end
