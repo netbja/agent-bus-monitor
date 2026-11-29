@@ -10,7 +10,8 @@ import (
 )
 
 // requestReopener is the agent that may reopen a request (cleaning-up-agents
-// §8.5), from its own launch; anyone else names the person with --as.
+// §8.5), proved by its process ancestry; anyone else names the person with
+// --as.
 const requestReopener = "master"
 
 // requestReopenCmd: request reopen <task> --reason <text> [--as <person>].
@@ -26,8 +27,10 @@ func requestReopenCmd(ctx context.Context, b *bus.Bus, self string, args []strin
 	if err != nil {
 		return err
 	}
-	if !person && (self != requestReopener || requestDeps.Getenv("AGENT_BUS_AGENT") != requestReopener) {
-		return fmt.Errorf("request reopen: only %s (from its own launch) or the person (--as <person>) reopens a request", requestReopener)
+	if !person {
+		if err := proveReopener(ctx, b.Project(), self); err != nil {
+			return err
+		}
 	}
 	state, err := b.ReopenRequest(ctx, task, by, reason, person)
 	if err != nil {
@@ -40,4 +43,24 @@ func requestReopenCmd(ctx context.Context, b *bus.Bus, self string, args []strin
 	b.AuditAfter(ctx, e)
 	_, err = fmt.Fprintf(out, "%s: reopened, back to %s (its close on merge kept in reopened)\n", task, state)
 	return err
+}
+
+// proveReopener: the caller is master, by name and by its process ancestry:
+// master's verified pid in this project is an ancestor of this process.
+// AGENT_BUS_AGENT is the caller's to set, so it proves nothing
+// (reviewer-codex on 4c-1); an ancestry that cannot be read proves nothing
+// either.
+func proveReopener(ctx context.Context, project, self string) error {
+	refuse := fmt.Errorf("request reopen: only %s (its own process) or the person (--as <person>) reopens a request", requestReopener)
+	if self != requestReopener || requestDeps.Getenv("AGENT_BUS_AGENT") != requestReopener || requestDeps.AgentCaller == nil {
+		return refuse
+	}
+	caller, err := requestDeps.AgentCaller(ctx)
+	switch {
+	case err != nil:
+		return fmt.Errorf("request reopen: cannot prove that %s runs this (%v); the person may, with --as <person>", requestReopener, err)
+	case caller != project+"/"+requestReopener:
+		return refuse
+	}
+	return nil
 }

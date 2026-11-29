@@ -15,13 +15,14 @@ import (
 // review's review_base (its branch kept, judged again at its next review).
 // The WIP limit does not refuse it: a resume.
 
-// reopenScript: KEYS board. ARGV task, by, reason, person ('1').
+// reopenScript: KEYS board, cmd. ARGV task, by, reason, person ('1').
 var reopenScript = redis.NewScript(`
 local raw=redis.call('HGET',KEYS[1],ARGV[1]);if not raw then return redis.error_reply('unknown request') end
 local e=cjson.decode(raw);local r=e.request
 if type(r)~='table' then return redis.error_reply('board task is not a tracked request') end
 local c=r.closed_on_merge
 if e.state~='done' or type(c)~='table' then return redis.error_reply('only a request closed on merge reopens: '..ARGV[1]..' is '..tostring(e.state)) end
+if type(r.id)~='string' or #redis.call('XRANGE',KEYS[2],r.id,r.id)==0 then return redis.error_reply('request body missing; cannot reopen (cmd retention removed it: send the task again)') end
 local from=c.from
 if from==nil and (c.via==nil or c.via=='branch') then from='review' end
 if from~='accepted' and from~='review' then return redis.error_reply('only a request closed on merge reopens: its closed-from state is not recorded') end
@@ -37,7 +38,9 @@ return from`)
 // ReopenRequest reopens task, closed on merge, by by (person: the person,
 // --as); it returns the state restored. Refused on any other request: one
 // not done, done by its owner or the body's loss, or reopened since (its
-// close then moved into reopened), and without a reason.
+// close then moved into reopened); on one whose body the cmd stream no
+// longer holds (no accept could resume it, reviewer-codex); and without a
+// reason.
 func (b *Bus) ReopenRequest(ctx context.Context, task, by, reason string, person bool) (string, error) {
 	if !ValidName(task) || !ValidName(by) {
 		return "", fmt.Errorf("invalid task or name")
@@ -49,6 +52,6 @@ func (b *Bus) ReopenRequest(ctx context.Context, task, by, reason string, person
 	if person {
 		p = "1"
 	}
-	v, err := reopenScript.Run(ctx, b.r, []string{BoardKey(b.project)}, task, by, reason, p).Text()
+	v, err := reopenScript.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd")}, task, by, reason, p).Text()
 	return v, requestError(err)
 }

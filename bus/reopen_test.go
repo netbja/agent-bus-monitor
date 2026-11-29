@@ -2,6 +2,7 @@ package bus
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -69,6 +70,21 @@ func TestReopenRequest(t *testing.T) {
 	}
 	if _, err := b.ReopenRequest(ctx, "t3", "master", "why", false); err == nil || !strings.Contains(err.Error(), "closed on merge") {
 		t.Fatalf("plain done: %v", err)
+	}
+	// Its body gone from the cmd stream (retention): refused, as an accept
+	// would be (reviewer-codex on 4c-1).
+	delivered(t, b, "t6", l)
+	if ok, err := b.FencedRequestMergedDelivery(ctx, "tok", "t6", "accepted", "coder", OwnerRead{Absent: true}, l); err != nil || !ok {
+		t.Fatalf("close t6: %v %v", ok, err)
+	}
+	if err := b.r.XDel(ctx, StreamKey(b.Project(), "cmd"), boardReq(t, b, "t6").Request.ID).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.ReopenRequest(ctx, "t6", "master", "why", false); err == nil || !strings.Contains(err.Error(), "request body missing") || !errors.Is(err, ErrRequestRefused) {
+		t.Fatalf("body missing: %v", err)
+	}
+	if e := boardReq(t, b, "t6"); e.State != "done" {
+		t.Fatalf("body missing, yet reopened: %+v", e)
 	}
 	if _, err := b.ReopenRequest(ctx, "nope", "master", "why", false); err == nil {
 		t.Fatal("unknown reopened")

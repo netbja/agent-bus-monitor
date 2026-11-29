@@ -4,9 +4,10 @@
   whose owner still holds it (parked, or on the accepting session) and whose delivery link merged, and
   one with only a name match: no link from `agentbus deliver`, an approve under the task's own subject
   (or `pr-<task>`) since the request was sent, its head in the base. It is never closed, and a lost
-  owner's request is blocked instead. `agentbus request reopen <task> --reason <text>`, by master from
-  its own launch or the person with `--as <person>`, puts a request done with `closed_on_merge` back in
+  owner's request is blocked instead. `agentbus request reopen <task> --reason <text>`, by master (proved
+  by its process ancestry, never by `AGENT_BUS_AGENT`) or the person with `--as <person>`, puts a request done with `closed_on_merge` back in
   the state it was closed from (`closed_on_merge.from`, new; an older branch close counts as review),
   moves the close into `request.reopened` and clears the link that closed it (`delivered`, and
   `review_base` for a review: its next review records a new one); any other done request is refused,
-  and the WIP limit does not apply. The §6.2 notices come in step 4c-2.
+  and so is one whose body the cmd stream no longer holds; the WIP limit does not apply; an audit line
+  `reopen` records it. The §6.2 notices come in step 4c-2.

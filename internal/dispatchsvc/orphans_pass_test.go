@@ -97,15 +97,17 @@ func TestMergeQueuePassFlagsAMergedOpenRequest(t *testing.T) {
 	ctx := context.Background()
 	c, b := mqChore(t, "git@github.com:netbja/agent-bus-monitor.git")
 	head, named := "6666666666666666666666666666666666666666", "7777777777777777777777777777777777777777"
-	approve := func(subject string) {
+	unmerged := "8888888888888888888888888888888888888888"
+	approveAt := func(subject, h string) {
 		t.Helper()
-		if _, err := b.AppendVerdict(ctx, bus.Verdict{Subject: subject, Author: "docs", Reviewer: "foureyes", Decision: "approve", Head: named}); err != nil {
+		if _, err := b.AppendVerdict(ctx, bus.Verdict{Subject: subject, Author: "docs", Reviewer: "foureyes", Decision: "approve", Head: h}); err != nil {
 			t.Fatal(err)
 		}
 	}
+	approve := func(subject string) { t.Helper(); approveAt(subject, named) }
 	approve("old-name") // before its request: not its approve
 	time.Sleep(5 * time.Millisecond)
-	for _, task := range []string{"live-pr", "named", "old-name", "docs-task"} {
+	for _, task := range []string{"live-pr", "named", "old-name", "docs-task", "pr-newer", "name-newer"} {
 		if _, err := b.Request(ctx, task, "master", "docs", "", "x", time.Hour); err != nil {
 			t.Fatal(err)
 		}
@@ -119,6 +121,14 @@ func TestMergeQueuePassFlagsAMergedOpenRequest(t *testing.T) {
 	time.Sleep(5 * time.Millisecond)
 	approve("named")
 	approve("pr-docs-task") // docs' subject for its PR
+	// Both subjects approved: the newer approve's head is the one judged
+	// (foureyes on 4c-1), whichever subject it is under.
+	approveAt("pr-newer", unmerged)
+	time.Sleep(5 * time.Millisecond)
+	approveAt("pr-pr-newer", named)
+	approveAt("pr-name-newer", unmerged)
+	time.Sleep(5 * time.Millisecond)
+	approveAt("name-newer", named)
 	if err := b.ReviewRequest(ctx, "docs-task", "docs", "", "in review"); err != nil {
 		t.Fatal(err)
 	}
@@ -173,6 +183,8 @@ func TestMergeQueuePassFlagsAMergedOpenRequest(t *testing.T) {
 		"live-pr (accepted, docs running): its PR #9 merged into main; close it (agentbus request done live-pr …) or say why it stays open.",
 		"named (accepted, docs running): head 77777777, approved under its name, merged into main (deliver recorded no link); close it (agentbus request done named …) or say why it stays open.",
 		"docs-task (review, docs running): head 77777777, approved under its name, merged into main (deliver recorded no link); close it (agentbus request done docs-task …) or say why it stays open.",
+		"pr-newer (accepted, docs running): head 77777777, approved under its name, merged into main (deliver recorded no link); close it (agentbus request done pr-newer …) or say why it stays open.",
+		"name-newer (accepted, docs running): head 77777777, approved under its name, merged into main (deliver recorded no link); close it (agentbus request done name-newer …) or say why it stays open.",
 	}
 	sort.Strings(got)
 	sort.Strings(want)
