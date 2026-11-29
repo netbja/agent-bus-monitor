@@ -137,6 +137,27 @@ func popDoneAt(marks map[string]string, agent string, s bus.AgentSnapshot) time.
 	return time.Time{}
 }
 
+// fitFlags is the row's first keep flags: after the first, a flag that does
+// not fit whole in room cells (-1: no limit) is left to the agent's page,
+// never cut, and none after it is drawn.
+func fitFlags(fs []agentFlag, keep, room int) []Seg {
+	var flags []Seg
+	for i, f := range fs {
+		if i == keep {
+			break
+		}
+		if i > 0 {
+			sep := " " + GlyphNone + " "
+			if room >= 0 && Width(Line(flags).text()+sep+f.Word) > room {
+				break
+			}
+			flags = append(flags, Seg{Text: sep, Role: RoleMuted})
+		}
+		flags = append(flags, Seg{Text: f.Word, Role: f.Role})
+	}
+	return flags
+}
+
 func agentFlags(a *agentState, pilot bool) []agentFlag {
 	var fs []agentFlag
 	add := func(w string, r Role, prio, group int) { fs = append(fs, agentFlag{w, r, prio, group}) }
@@ -550,21 +571,11 @@ func agentRow(icons, name string, a *agentState, pilot bool, tier Tier, width in
 	if tier == TierWide {
 		keep = 2
 	}
-	var flags []Seg
-	room := c.flags - bgSlot - 1 // the flags' cells before the badge's slot, their gap out
-	for i, f := range agentFlags(a, pilot) {
-		if i == keep {
-			break
-		}
-		if i > 0 {
-			sep := " " + GlyphNone + " "
-			if c.flags > 0 && Width(Line(flags).text()+sep+f.Word) > room {
-				break // a second flag that does not fit whole is left to the agent's page, never cut
-			}
-			flags = append(flags, Seg{Text: sep, Role: RoleMuted})
-		}
-		flags = append(flags, Seg{Text: f.Word, Role: f.Role})
+	room := -1 // no flags column: nothing left out for room
+	if c.flags > 0 {
+		room = c.flags - bgSlot - 1 // the flags' cells before the badge's slot, their gap out
 	}
+	flags := fitFlags(agentFlags(a, pilot), keep, room)
 	badge := bgBadge(a, now) // its own slot at the flags' end, in every tier (agents-bg-flags)
 	if c.flags > 0 {
 		l = append(l, cell(flags, c.flags-bgSlot)...)

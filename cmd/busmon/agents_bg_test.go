@@ -50,6 +50,15 @@ func TestBgBadge(t *testing.T) {
 			a.obsBgProcs, a.obsBgOldest = 2, now.Add(-9*time.Minute)
 			a.bgWarnAfter = 5 * time.Minute
 		}, "bg?", RoleAttention},
+		"declared, start unknown": {func(a *agentState) {
+			a.bg = &bus.Background{Text: "2 checks"}
+			a.bgWarnAfter = time.Minute
+		}, "bg?", RoleDim},
+		"declared over processes": {func(a *agentState) {
+			a.bg = &bus.Background{Text: "2 checks", Since: now}
+			a.obsBgProcs, a.obsBgOldest = 2, now.Add(-9*time.Minute)
+			a.bgWarnAfter = 5 * time.Minute
+		}, "bg?", RoleDim},
 		"failed":      {func(a *agentState) { a.bgFailed = true; a.bgTasks = hooksRecord(now) }, "bg?", RoleDim},
 		"stale hooks": {func(a *agentState) { a.bgTasks = hooksRecord(now); a.bgTasks.PID = 8 }, "", RoleText},
 	} {
@@ -100,6 +109,19 @@ func TestBgBadgeSlot(t *testing.T) {
 		if !strings.Contains(string([]rune(rows["busy"])[:at]), "escalated") {
 			t.Fatalf("tier %v: the first flag is gone: %q", tier, rows["busy"])
 		}
+		// Whatever the flags' width ("gate N · pilot", N of 1 to 8 digits),
+		// a blank cell parts them from the badge, and on a wide row the
+		// second is whole or absent, never cut (the first alone may be cut
+		// to its cell, as on a medium row).
+		gate := bgAgent(now)
+		gate.bgTasks = hooksRecord(now)
+		for n := 1; n <= 12345678; n = n*10 + n%10 + 1 {
+			gate.gated = n
+			row := []rune(agentRow("", "coder", gate, true, tier, width, now).text())
+			if cut := tier == TierWide && strings.Contains(string(row[:at]), GlyphEllipsis); cut || row[at-1] != ' ' {
+				t.Fatalf("tier %v, gate %d: a flag cut or run into the badge: %q", tier, n, string(row))
+			}
+		}
 	}
 	// narrow: no flags column; the badge comes before the message.
 	a := bgAgent(now)
@@ -107,6 +129,32 @@ func TestBgBadgeSlot(t *testing.T) {
 	row := agentRow("", "coder", a, false, TierNarrow, 60, now).text()
 	if b, m := strings.Index(row, "bg3"), strings.Index(row, "turn ended"); b < 0 || m < b {
 		t.Fatalf("narrow: %q", row)
+	}
+}
+
+// A second flag is kept when it fits its room exactly, left out one cell
+// short, never cut; the first is kept whatever its width.
+func TestFitFlags(t *testing.T) {
+	fs := []agentFlag{{Word: "armed"}, {Word: "stale 2"}}
+	exact := Width("armed " + GlyphNone + " stale 2")
+	words := func(ss []Seg) string { return Line(ss).text() }
+	if got := words(fitFlags(fs, 2, exact)); got != "armed "+GlyphNone+" stale 2" {
+		t.Errorf("exact fit: %q", got)
+	}
+	if got := words(fitFlags(fs, 2, exact-1)); got != "armed" {
+		t.Errorf("one short: %q", got)
+	}
+	if got := words(fitFlags(fs, 2, 1)); got != "armed" {
+		t.Errorf("the first flag left out: %q", got)
+	}
+	if got := words(fitFlags(fs, 2, 0)); got != "armed" {
+		t.Errorf("no room: %q", got)
+	}
+	if got := words(fitFlags(fs, 2, -1)); got != "armed "+GlyphNone+" stale 2" {
+		t.Errorf("no limit: %q", got)
+	}
+	if got := words(fitFlags(fs, 1, -1)); got != "armed" {
+		t.Errorf("keep 1: %q", got)
 	}
 }
 
@@ -180,5 +228,26 @@ func TestBgBadgeGoldens(t *testing.T) {
 			t.Errorf("%v: no bg? on master's row:\n%s", size, plain)
 		}
 		checkGolden(t, fmt.Sprintf("agents-bg-%dx%d-dark.txt", size[0], size[1]), plain+"\n")
+		if size[0] < 140 {
+			continue
+		}
+		// The tasks themselves are on the agent's page: each one's program
+		// (its basename, ? when none was reported) and its age.
+		m.pushAgent("coder")
+		pg := &m.rd.pages[len(m.rd.pages)-1]
+		for i, l := range pg.body {
+			if strings.HasPrefix(lineText(l), "Background") {
+				pg.top = i
+				m.clampPage(pg)
+				break
+			}
+		}
+		page := m.grid().plain()
+		for _, want := range []string{"shell make " + GlyphNone + " running " + GlyphNone + " 14m", "shell ? " + GlyphNone + " running"} {
+			if !strings.Contains(page, want) {
+				t.Errorf("coder's page lacks %q:\n%s", want, page)
+			}
+		}
+		checkGolden(t, "agents-bg-page-140x40-dark.txt", page+"\n")
 	}
 }

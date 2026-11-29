@@ -24,7 +24,7 @@ func bgAgent(now time.Time) *agentState {
 func hooksRecord(now time.Time) *bus.BgTasks {
 	return &bus.BgTasks{Source: "hooks", Event: "Stop", At: now.Add(-4 * time.Minute).UnixMilli(), PID: 7,
 		Tasks: []bus.BgTask{
-			{IDHash: "a", Type: "shell", Status: "running", FirstSeen: now.Add(-14 * time.Minute).UnixMilli()},
+			{IDHash: "a", Type: "shell", Program: "make", Status: "running", FirstSeen: now.Add(-14 * time.Minute).UnixMilli()},
 			{IDHash: "b", Type: "shell", Status: "running", FirstSeen: now.Add(-2 * time.Minute).UnixMilli()},
 			{IDHash: "c", Type: "subagent", AgentType: "Explore", Status: "running", FirstSeen: now.Add(-3 * time.Minute).UnixMilli()},
 		},
@@ -158,7 +158,8 @@ func TestIdleTeamShowsObservedBackground(t *testing.T) {
 }
 
 // The page's Background section: the declared text with its age and who set
-// it, one line per observed task, the source and its report's age, the live
+// it, one line per observed task (its program's basename, or ? when
+// none was reported; a sub-agent its name), the source and its report's age, the live
 // program names, the crons with their schedule, and the ages' origin.
 func TestBackgroundSectionOnThePage(t *testing.T) {
 	now := shellNow
@@ -170,7 +171,8 @@ func TestBackgroundSectionOnThePage(t *testing.T) {
 	for _, want := range []string{
 		"Background",
 		"2 checks running", "4m", "set by coder",
-		"shell " + GlyphNone + " running " + GlyphNone + " 14m",
+		"shell make " + GlyphNone + " running " + GlyphNone + " 14m",
+		"shell ? " + GlyphNone + " running " + GlyphNone + " 2m",
 		"subagent Explore " + GlyphNone + " running " + GlyphNone + " 3m",
 		"from Claude Code's hooks, last report 4m ago",
 		"running under it now: go, make",

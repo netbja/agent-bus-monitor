@@ -52,12 +52,15 @@ func TestBgHookStop(t *testing.T) {
 	if tk[0].Type != "shell" || tk[0].Status != "running" || tk[2].Type != "subagent" || tk[2].AgentType != "Explore" || tk[0].AgentType != "" {
 		t.Fatalf("tasks %+v", tk)
 	}
+	if tk[0].Program != "sleep" || tk[1].Program != "sleep" || tk[2].Program != "" {
+		t.Fatalf("programs %+v", tk)
+	}
 	if tk[0].IDHash != bus.BgIDHash("bfxqkrpvo") {
 		t.Fatalf("id hash %q", tk[0].IDHash)
 	}
-	// Nothing the agent typed: no command, description or raw id anywhere.
+	// Nothing the agent typed but each program's name: no argument, description or raw id.
 	all := strings.ToLower(strings.Join([]string{got[0].r.String()}, ""))
-	for _, w := range []string{"sleep", "bfxqkrpvo", "list current", "seconds"} {
+	for _, w := range []string{"sleep 120", "sleep 90", " 120", " 90", "bfxqkrpvo", "list current", "seconds"} {
 		if strings.Contains(all, w) {
 			t.Fatalf("%q reported: %s", w, all)
 		}

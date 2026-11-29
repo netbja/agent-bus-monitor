@@ -208,6 +208,15 @@ func liveNames(procs []string) []string {
 	return out
 }
 
+// programOf is a task's program as the page shows it: its basename, or ?
+// when the hook reported none (no command, or not a plain name).
+func programOf(t bus.BgTask) string {
+	if t.Program == "" {
+		return "?"
+	}
+	return Preview(t.Program)
+}
+
 // backgroundSection is the agent page's Background section
 // (background-work-visible §3): the declared text, the tasks observed, their
 // source, the programs running under the agent now (v, the page's live read
@@ -237,8 +246,11 @@ func backgroundSection(a *agentState, v *termView, now time.Time) []Line {
 	case hasTasks:
 		for _, t := range r.Tasks {
 			what := Preview(t.Type)
-			if t.AgentType != "" {
+			switch {
+			case t.AgentType != "":
 				what += " " + Preview(t.AgentType)
+			case t.Type != "subagent":
+				what += " " + programOf(t)
 			}
 			line := what + " " + GlyphNone + " " + Preview(t.Status)
 			if t.FirstSeen > 0 {
