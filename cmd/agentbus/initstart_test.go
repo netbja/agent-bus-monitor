@@ -536,20 +536,28 @@ func TestInitWrapUp(t *testing.T) {
 	}
 }
 
-// The origin check never prompts (reviewer-codex on d2 r2): ssh runs as the
-// person's own command (core.sshCommand here) plus -o BatchMode=yes, with no
-// askpass program (SSH_ASKPASS_REQUIRE=never); git's credential helper and
-// askpass are off. A failure is the warning, and init goes on.
+// The origin check never prompts (reviewer-codex on d2 r2, r3): ssh runs as
+// the person's own command (core.sshCommand here) with -o BatchMode=yes
+// right after the program, so it is ssh's first value and a BatchMode=no of
+// theirs cannot win; no askpass program (SSH_ASKPASS_REQUIRE=never); git's
+// credential helper and askpass off. A failure is the warning, and init goes
+// on. A command whose program is not ssh, or that is shell syntax, cannot be
+// proven to honour BatchMode: the check is skipped with a warning, as with
+// GIT_SSH alone.
 func TestInitOriginCheckIsNonInteractive(t *testing.T) {
 	b, _ := bustest.Open(t)
 	knownProject(t, b)
 	dir := initRepo(t, b.Project(), "", "")
 	rec := filepath.Join(t.TempDir(), "ssh.log")
-	fake := filepath.Join(t.TempDir(), "myssh")
-	if err := os.WriteFile(fake, []byte("#!/bin/sh\necho \"argv: $*\" >>"+rec+"\necho \"askpass: ${SSH_ASKPASS:-none} require: ${SSH_ASKPASS_REQUIRE:-none}\" >>"+rec+"\nexit 255\n"), 0o755); err != nil {
-		t.Fatal(err)
+	bin := t.TempDir()
+	script := []byte("#!/bin/sh\necho \"argv: $*\" >>" + rec + "\necho \"askpass: ${SSH_ASKPASS:-none} require: ${SSH_ASKPASS_REQUIRE:-none}\" >>" + rec + "\nexit 255\n")
+	fake, wrap := filepath.Join(bin, "ssh"), filepath.Join(bin, "mywrap")
+	for _, f := range []string{fake, wrap} {
+		if err := os.WriteFile(f, script, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
-	gitAt(t, dir, "config", "core.sshCommand", fake+" -o User=me")
+	gitAt(t, dir, "config", "core.sshCommand", fake+" -o BatchMode=no -o User=me")
 	gitAt(t, dir, "remote", "add", "origin", "ssh://example.invalid/repo.git")
 	t.Setenv("GIT_SSH_COMMAND", "")
 	t.Setenv("SSH_ASKPASS", "/usr/bin/false")
@@ -562,19 +570,34 @@ func TestInitOriginCheckIsNonInteractive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the person's ssh command did not run: %v", err)
 	}
-	if s := string(got); !strings.Contains(s, "-o User=me -o BatchMode=yes") || !strings.Contains(s, "askpass: none require: never") {
+	if s := string(got); !strings.Contains(s, "argv: -o BatchMode=yes -o BatchMode=no -o User=me ") || !strings.Contains(s, "askpass: none require: never") {
 		t.Fatalf("ssh ran as %q", s)
 	}
-	// GIT_SSH alone names a program no option can be added to: the check is
-	// skipped, said, and init goes on.
-	t.Setenv("GIT_SSH", fake)
-	gitAt(t, dir, "config", "--unset", "core.sshCommand")
-	os.Remove(rec)
-	code, _, errw = newInitRun(t, b, dir).run()
-	if code != 0 || !strings.Contains(errw, "GIT_SSH") {
-		t.Fatalf("GIT_SSH: %d %q", code, errw)
-	}
-	if _, err := os.Stat(rec); err == nil {
-		t.Fatal("ssh ran under GIT_SSH")
+	// Not provably ssh: skipped, said, and nothing runs.
+	for _, c := range []struct{ env, config, want string }{
+		{"", wrap + " -o User=me", "not ssh"},
+		{"", "FOO=1 " + fake, "not ssh"},
+		{"", fake + " $X", "shell syntax"},
+		{fake + " -o User=me; " + fake, "", "shell syntax"}, // GIT_SSH_COMMAND, which wins
+		{"", "", "GIT_SSH"},                                 // GIT_SSH alone
+	} {
+		os.Remove(rec)
+		t.Setenv("GIT_SSH_COMMAND", c.env)
+		t.Setenv("GIT_SSH", "")
+		if c.config != "" {
+			gitAt(t, dir, "config", "core.sshCommand", c.config)
+		} else {
+			exec.Command("git", "-C", dir, "config", "--unset", "core.sshCommand").Run()
+		}
+		if c.want == "GIT_SSH" {
+			t.Setenv("GIT_SSH", fake)
+		}
+		code, _, errw := newInitRun(t, b, dir).run()
+		if code != 0 || !strings.Contains(errw, "warning") || !strings.Contains(errw, c.want) {
+			t.Fatalf("%+v: %d %q", c, code, errw)
+		}
+		if _, err := os.Stat(rec); err == nil {
+			t.Fatalf("%+v: ssh ran", c)
+		}
 	}
 }

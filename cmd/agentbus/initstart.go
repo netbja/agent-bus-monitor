@@ -183,9 +183,13 @@ var askpassVars = []string{"GIT_ASKPASS", "SSH_ASKPASS", "SSH_ASKPASS_REQUIRE", 
 // noninteractiveGit is base made safe for a git command that must never
 // prompt (reviewer-codex on d2): git's terminal prompt off, no askpass
 // program, and ssh run as the person's own command (GIT_SSH_COMMAND, else
-// core.sshCommand, else ssh) plus -o BatchMode=yes, so a host key to
-// confirm or a passphrase fails instead of asking. GIT_SSH alone names a
-// program no option can be added to: refused, so the caller skips the read.
+// core.sshCommand, else ssh) with -o BatchMode=yes right after the program,
+// so it is ssh's first value (ssh keeps the first) and a BatchMode=no of
+// theirs cannot win: a host key to confirm or a passphrase fails instead of
+// asking. A command that cannot be proven to honour that is refused, so the
+// caller skips the read: shell syntax (git runs the command through sh), a
+// program that is not ssh (a wrapper may drop the option), or GIT_SSH alone
+// (a program, no options).
 func noninteractiveGit(ctx context.Context, g mission.Git, base []string) ([]string, error) {
 	lookup := func(k string) string {
 		for i := len(base) - 1; i >= 0; i-- {
@@ -210,6 +214,14 @@ func noninteractiveGit(ctx context.Context, g mission.Git, base []string) ([]str
 	if ssh == "" {
 		ssh = "ssh"
 	}
+	if strings.ContainsAny(ssh, "\"'`$;&|<>(){}*?[]~#\\\n") {
+		return nil, fmt.Errorf("the ssh command %q is shell syntax, which cannot be shown to stay non-interactive: origin not read", ssh)
+	}
+	words := strings.Fields(ssh)
+	if path.Base(words[0]) != "ssh" {
+		return nil, fmt.Errorf("the ssh command %q runs %s, not ssh, which may not honour BatchMode: origin not read", ssh, words[0])
+	}
+	ssh = strings.Join(append([]string{words[0], "-o", "BatchMode=yes"}, words[1:]...), " ")
 	env := make([]string, 0, len(base)+3)
 	for _, kv := range base {
 		name, _, _ := strings.Cut(kv, "=")
@@ -217,7 +229,7 @@ func noninteractiveGit(ctx context.Context, g mission.Git, base []string) ([]str
 			env = append(env, kv)
 		}
 	}
-	return append(env, "GIT_TERMINAL_PROMPT=0", "SSH_ASKPASS_REQUIRE=never", "GIT_SSH_COMMAND="+ssh+" -o BatchMode=yes"), nil
+	return append(env, "GIT_TERMINAL_PROMPT=0", "SSH_ASKPASS_REQUIRE=never", "GIT_SSH_COMMAND="+ssh), nil
 }
 
 func hasWord(s, w string) bool {
