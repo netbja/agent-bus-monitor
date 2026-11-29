@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/dispatch"
 )
 
@@ -59,6 +60,9 @@ type fakeRelay struct {
 	repoErr   error
 	in        string
 	out, err  bytes.Buffer
+	board     map[string]bus.BoardEntry
+	helpers   []string // each {p}:helpers write: agent state error
+	helperErr error
 }
 
 func (f *fakeRelay) deps() relayDeps {
@@ -70,8 +74,13 @@ func (f *fakeRelay) deps() relayDeps {
 		Parent: func() (int, uint64, error) { return f.parentPID, f.parentAt, nil },
 		Roles:  func() ([]string, error) { return f.roles, nil },
 		Repo:   func(string) (string, error) { return f.repo, f.repoErr },
-		Env:    os.Environ(),
-		Stdin:  strings.NewReader(f.in), Stdout: &f.out, Stderr: &f.err,
+		Board:  func(context.Context, string) (map[string]bus.BoardEntry, error) { return f.board, nil },
+		Helper: func(_ context.Context, project, agent string, rec bus.HelperRecord) error {
+			f.helpers = append(f.helpers, project+"/"+agent+" "+rec.State+" "+rec.Error)
+			return f.helperErr
+		},
+		Env:   os.Environ(),
+		Stdin: strings.NewReader(f.in), Stdout: &f.out, Stderr: &f.err,
 	}
 }
 
@@ -183,5 +192,85 @@ func TestRelayGitEnv(t *testing.T) {
 	env := relayGitEnv([]string{"PATH=/bin", "HOME=/h", "GIT_DIR=/x", "GIT_WORK_TREE=/y", "AGENT_BUS_AGENT=master", "LANG=C"})
 	if strings.Join(env, " ") != "PATH=/bin HOME=/h LANG=C" {
 		t.Fatalf("%q", env)
+	}
+}
+
+// §8: the relay records its state in {p}:helpers: on (or refused, with the
+// reason) at start, off when its client ends; a failed write is said on
+// stderr and never stops the relay.
+func TestRunCodeIntelMCPHelpers(t *testing.T) {
+	argv := []string{"--project", "demo", "--agent", "coder", "--role", "coder"}
+	f := verifiedRelay(listTools)
+	if code := runCodeIntelMCP(context.Background(), argv, f.deps()); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if strings.Join(f.helpers, "|") != "demo/coder on |demo/coder off " {
+		t.Fatalf("writes %q", f.helpers)
+	}
+	f = verifiedRelay(listTools)
+	f.parentPID = 1
+	runCodeIntelMCP(context.Background(), argv, f.deps())
+	if len(f.helpers) != 2 || !strings.HasPrefix(f.helpers[0], "demo/coder refused code-intel: launch identity not verified") || f.helpers[1] != "demo/coder off " {
+		t.Fatalf("refused: %q", f.helpers)
+	}
+	f = verifiedRelay(listTools)
+	f.helperErr = errors.New("NOPERM")
+	if code := runCodeIntelMCP(context.Background(), argv, f.deps()); code != 0 || !strings.Contains(f.out.String(), `"rename"`) ||
+		!strings.Contains(f.err.String(), "NOPERM") {
+		t.Fatalf("a failed write: %d %q %q", code, f.out.String(), f.err.String())
+	}
+	// A usage error starts no relay: nothing recorded.
+	f = verifiedRelay(listTools)
+	runCodeIntelMCP(context.Background(), argv[:4], f.deps())
+	if len(f.helpers) != 0 {
+		t.Fatalf("usage error recorded %q", f.helpers)
+	}
+}
+
+// §7 through the command: the board read at the rename, for this agent.
+func TestRunCodeIntelMCPRenameOwnership(t *testing.T) {
+	repo := t.TempDir()
+	for _, a := range [][]string{{"init", "-q", "-b", "coder/t1"}, {"-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "x"}} {
+		if out, err := exec.Command("git", append([]string{"-C", repo}, a...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", a, err, out)
+		}
+	}
+	file := filepath.Join(repo, "a.go")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	call := `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"rename","arguments":{"path":"` + file + `","line":1,"column":1,"new_name":"x"}}}` + "\n"
+	argv := []string{"--project", "demo", "--agent", "coder", "--role", "coder"}
+	for name, c := range map[string]struct {
+		board map[string]bus.BoardEntry
+		want  string
+	}{
+		"mine":      {map[string]bus.BoardEntry{"t1": {State: "accepted", Request: &bus.RequestInfo{Target: "coder", WorkBranch: "coder/t1"}}}, "no code-intel backend"},
+		"another's": {map[string]bus.BoardEntry{"t1": {State: "accepted", Request: &bus.RequestInfo{Target: "coder2", WorkBranch: "coder/t1"}}}, "rename refused"},
+		"none":      {nil, "rename refused"},
+	} {
+		f := verifiedRelay(call)
+		f.repo, f.board = repo, c.board
+		runCodeIntelMCP(context.Background(), argv, f.deps())
+		if !strings.Contains(f.out.String(), c.want) {
+			t.Errorf("%s: %q", name, f.out.String())
+		}
+	}
+}
+
+// A refusal kept in {p}:helpers is one line within its bound.
+func TestHelperError(t *testing.T) {
+	if got := helperError("a\n  b\tc"); got != "a b c" {
+		t.Errorf("%q", got)
+	}
+	long := strings.Repeat("é", bus.HelperErrorMax+10)
+	if got := helperError(long); len([]rune(got)) != bus.HelperErrorMax || !strings.HasSuffix(got, "…") {
+		t.Errorf("cut to %d runes: %q", len([]rune(got)), got)
+	}
+	if got := helperError(strings.Repeat("x", bus.HelperErrorMax+1)); len([]rune(got)) != bus.HelperErrorMax {
+		t.Errorf("one over the bound: %d runes", len([]rune(got)))
+	}
+	if exact := strings.Repeat("x", bus.HelperErrorMax); helperError(exact) != exact {
+		t.Error("an error at the bound was cut")
 	}
 }

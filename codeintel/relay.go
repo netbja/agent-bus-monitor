@@ -72,6 +72,9 @@ type Relay struct {
 	Trees func(context.Context) (Trees, error)
 	// Stamp reads a worktree's revision for the answer (§3).
 	Stamp func(context.Context, Worktree) (Revision, error)
+	// Owns reports whether branch is this agent's own task branch (§7),
+	// read again at each rename; nil owns nothing.
+	Owns func(ctx context.Context, branch string) (bool, error)
 }
 
 // protocolVersion is the MCP revision the relay speaks when the client asks
@@ -295,10 +298,32 @@ func (r *Relay) call(ctx context.Context, name string, raw json.RawMessage) resu
 	if err != nil {
 		return refuse(fmt.Sprintf("code-intel: the revision of %s unreadable: %v", w.Path, err))
 	}
+	if name == "rename" { // one writer per file (§7): the agent's own task worktree only
+		if err := r.ownsTree(ctx, w, rev); err != nil {
+			return refuse(err.Error())
+		}
+	}
 	res := refuse("no code-intel backend for this worktree yet: use grep and the files")
 	res.Content = append(res.Content, content{"text", "read " + describe(rev)})
 	res.Structured = map[string]any{"revision": rev}
 	return res
+}
+
+// ownsTree refuses a rename outside the agent's own task worktree: its
+// branch, as read now, the work branch of a request the agent holds and no
+// other open request names.
+func (r *Relay) ownsTree(ctx context.Context, w Worktree, rev Revision) error {
+	if r.Owns == nil {
+		return fmt.Errorf("rename refused: %s is not one of your task worktrees", w.Path)
+	}
+	own, err := r.Owns(ctx, rev.Branch)
+	if err != nil {
+		return fmt.Errorf("rename refused: the board unreadable: %v", err)
+	}
+	if !own {
+		return fmt.Errorf("rename refused: %s is not one of your task worktrees (declare its branch with agentbus request branch <task> <branch>)", w.Path)
+	}
+	return nil
 }
 
 // describe is a revision as the answer's text says it.
