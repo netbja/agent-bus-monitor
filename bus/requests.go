@@ -322,6 +322,34 @@ func (b *Bus) AcceptRequestBranch(ctx context.Context, task, agent string, limit
 	return err
 }
 
+// OwnsWorkBranch reports whether branch is agent's own task branch
+// (code-intel §7, the relay's check at each rename): the work_branch of a
+// request agent holds, accepted or in review, which no other agent's open
+// request (accepted, review or blocked) names as its work_branch or its
+// review branch. The board script that records work_branch refuses the same
+// claim; this reads it again where it is used. A detached head ("") is no
+// one's.
+func OwnsWorkBranch(board map[string]BoardEntry, agent, branch string) bool {
+	if branch == "" || !ValidName(agent) {
+		return false
+	}
+	mine := false
+	for _, e := range board {
+		r := e.Request
+		if r == nil {
+			continue
+		}
+		if r.Target == agent {
+			mine = mine || (e.State == "accepted" || e.State == "review") && r.WorkBranch == branch
+			continue
+		}
+		if (e.State == "accepted" || e.State == "review" || e.State == "blocked") && (r.WorkBranch == branch || r.Branch == branch) {
+			return false
+		}
+	}
+	return mine
+}
+
 // SetWorkBranch is request branch (code-intel §7): the target records its
 // work branch later, while the request is accepted, under AcceptRequestBranch's
 // one-owner rule.

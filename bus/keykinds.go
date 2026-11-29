@@ -64,7 +64,8 @@ var keyKinds = map[string]KeyClass{
 	"pilot": KeyRuntime, "dispatch": KeyRuntime, "conductor": KeyRuntime, "receiver:*": KeyRuntime,
 	"armed:*": KeyRuntime, "swap:*": KeyRuntime, "observed": KeyRuntime, "context": KeyRuntime,
 	"health:daily": KeyRuntime, "notified": KeyRuntime, "mergequeue": KeyRuntime, "ci": KeyRuntime, "conflicts": KeyRuntime, "mergequeue:due": KeyRuntime, "missionops": KeyRuntime, "missionops:results": KeyRuntime,
-	"seen": KeyRuntime, "background:*": KeyRuntime, "bgtasks:*": KeyRuntime,
+	// helpers: each agent's code-intel relay (code-intel §8), rewritten at its next start.
+	"seen": KeyRuntime, "background:*": KeyRuntime, "bgtasks:*": KeyRuntime, "helpers": KeyRuntime,
 	"reboot": KeyRuntime, // the dispatcher's verdict on this boot (reboot-resume §3): judged again after a restore
 }
 

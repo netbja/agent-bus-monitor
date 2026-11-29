@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/codeintel"
@@ -81,7 +80,11 @@ type relayDeps struct {
 	// Roles are the roles of the project's roles.toml.
 	Roles func() ([]string, error)
 	// Repo is the project's repository: its template's working_dir.
-	Repo   func(project string) (string, error)
+	Repo func(project string) (string, error)
+	// Board is the project's board, read at each rename (§7).
+	Board func(ctx context.Context, project string) (map[string]bus.BoardEntry, error)
+	// Helper writes the relay's state, {p}:helpers (§8).
+	Helper func(ctx context.Context, project, agent string, rec bus.HelperRecord) error
 	Env    []string // git's environment (relayGitEnv)
 	Stdin  io.Reader
 	Stdout io.Writer
@@ -112,15 +115,40 @@ func runCodeIntelMCP(ctx context.Context, args []string, d relayDeps) int {
 		Stamp: func(ctx context.Context, w codeintel.Worktree) (codeintel.Revision, error) {
 			return codeintel.Stamp(ctx, w, d.Env)
 		},
+		Owns: func(ctx context.Context, branch string) (bool, error) {
+			board, err := d.Board(ctx, l.Project)
+			if err != nil {
+				return false, err
+			}
+			return bus.OwnsWorkBranch(board, l.Agent, branch), nil
+		},
 	}
+	start := bus.HelperRecord{State: bus.HelperOn}
 	if r.Identity != nil {
 		fmt.Fprintln(d.Stderr, r.Identity)
+		start = bus.HelperRecord{State: bus.HelperRefused, Error: helperError(r.Identity.Error())}
 	}
+	record := func(rec bus.HelperRecord) { // the record never stops the relay (§8)
+		if err := d.Helper(ctx, l.Project, l.Agent, rec); err != nil {
+			fmt.Fprintln(d.Stderr, "agentbus code-intel mcp: {p}:helpers not written:", err)
+		}
+	}
+	record(start)
+	defer record(bus.HelperRecord{State: bus.HelperOff})
 	if err := r.Serve(ctx, d.Stdin, d.Stdout); err != nil {
 		fmt.Fprintln(d.Stderr, "agentbus code-intel mcp:", err)
 		return 1
 	}
 	return 0
+}
+
+// helperError is a refusal as {p}:helpers keeps it: one line, cut to its bound.
+func helperError(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > bus.HelperErrorMax {
+		s = string(r[:bus.HelperErrorMax-1]) + "…"
+	}
+	return s
 }
 
 // parseRelayArgs takes each of the three flags exactly once.
@@ -195,19 +223,8 @@ func relayGitEnv(environ []string) []string {
 // project's template.
 func realRelayDeps() relayDeps {
 	return relayDeps{
-		Snapshot: func(ctx context.Context, project, agent string) (int, uint64, bool, error) {
-			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-			defer cancel()
-			client, err := bus.ConnectContext(ctx, "")
-			if err != nil {
-				return 0, 0, false, err
-			}
-			defer client.Close()
-			b, err := bus.Open(client, project)
-			if err != nil {
-				return 0, 0, false, err
-			}
-			snaps, err := b.Agents(ctx)
+		Snapshot: func(_ context.Context, project, agent string) (int, uint64, bool, error) {
+			snaps, err := withProjectBus(project, func(ctx context.Context, b *bus.Bus) (map[string]bus.AgentSnapshot, error) { return b.Agents(ctx) })
 			if err != nil {
 				return 0, 0, false, err
 			}
@@ -244,6 +261,15 @@ func realRelayDeps() relayDeps {
 				}
 			}
 			return "", fmt.Errorf("%s has no working_dir in its template", project)
+		},
+		Board: func(_ context.Context, project string) (map[string]bus.BoardEntry, error) {
+			return withProjectBus(project, func(ctx context.Context, b *bus.Bus) (map[string]bus.BoardEntry, error) { return b.Board(ctx) })
+		},
+		Helper: func(_ context.Context, project, agent string, rec bus.HelperRecord) error {
+			_, err := withProjectBus(project, func(ctx context.Context, b *bus.Bus) (struct{}, error) {
+				return struct{}{}, b.WriteHelper(ctx, agent, rec)
+			})
+			return err
 		},
 		Env:    relayGitEnv(os.Environ()),
 		Stdin:  os.Stdin,

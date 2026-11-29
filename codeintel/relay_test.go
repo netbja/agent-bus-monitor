@@ -137,6 +137,7 @@ func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }
 
 func relayFor(role string, id error, trees Trees) *Relay {
 	return &Relay{Project: "demo", Role: role, ReadOnly: DefaultReadOnlyRoles, Identity: id,
+		Owns:  func(_ context.Context, branch string) (bool, error) { return branch == "dev", nil },
 		Trees: func(context.Context) (Trees, error) { return trees, nil },
 		Stamp: func(_ context.Context, w Worktree) (Revision, error) {
 			return Revision{Worktree: w.Path, Branch: w.Branch, Head: w.Head, Dirty: true}, nil
@@ -413,5 +414,79 @@ func touch(t *testing.T, files ...string) {
 		if err := os.WriteFile(f, nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// §7: a rename applies only in the agent's own task worktree. The relay asks
+// Owns with the branch read now; refused otherwise, or when the board cannot
+// be read, or with no Owns at all. The read tools ask nothing.
+func TestRelayRenameOwnership(t *testing.T) {
+	dir := resolve(t, t.TempDir())
+	touch(t, filepath.Join(dir, "a.go"))
+	trees := Trees{Project: "demo", List: []Worktree{{Path: dir, Branch: "dev", Head: "aaaa"}}}
+	rename := `{"name":"rename","arguments":{"path":"` + filepath.Join(dir, "a.go") + `","line":1,"column":1,"new_name":"x"}}`
+	var asked []string
+	r := relayFor("coder", nil, trees)
+	r.Stamp = func(_ context.Context, w Worktree) (Revision, error) {
+		return Revision{Worktree: w.Path, Branch: "coder/t1", Head: "bbbb"}, nil
+	}
+	r.Owns = func(_ context.Context, branch string) (bool, error) {
+		asked = append(asked, branch)
+		return branch == "coder/t1", nil
+	}
+	if rev := callRevision(t, serve(t, r).call(1, "tools/call", rename)); rev == nil || len(asked) != 1 || asked[0] != "coder/t1" {
+		t.Fatalf("own branch: %+v asked %v", rev, asked)
+	}
+	for name, owns := range map[string]func(context.Context, string) (bool, error){
+		"not mine":   func(context.Context, string) (bool, error) { return false, nil },
+		"unreadable": func(context.Context, string) (bool, error) { return false, errors.New("broker down") },
+		"no check":   nil,
+	} {
+		r := relayFor("coder", nil, trees)
+		r.Owns = owns
+		resp := serve(t, r).call(1, "tools/call", rename)
+		text, isErr := callText(t, resp)
+		if !isErr || !strings.HasPrefix(text, "rename refused: ") || callRevision(t, resp) != nil {
+			t.Errorf("%s: %v %q", name, isErr, text)
+		}
+		if name == "unreadable" && !strings.Contains(text, "broker down") {
+			t.Errorf("unreadable: %q", text)
+		}
+	}
+	asked = nil
+	r = relayFor("coder", nil, trees)
+	r.Owns = func(_ context.Context, b string) (bool, error) { asked = append(asked, b); return false, nil }
+	serve(t, r).call(1, "tools/call", `{"name":"definition","arguments":{"path":"`+filepath.Join(dir, "a.go")+`","line":1,"column":1}}`)
+	if len(asked) != 0 {
+		t.Errorf("a read tool asked ownership: %v", asked)
+	}
+}
+
+// foureyes on 1d: the line limit's exact boundary, a null id as a
+// notification, a blank new_name.
+func TestRelayEdges(t *testing.T) {
+	c := serve(t, relayFor("coder", nil, Trees{Project: "demo"}))
+	at := func(n int) string { // a ping exactly n bytes long, its newline aside
+		head, tail := `{"jsonrpc":"2.0","id":1,"method":"ping","params":{"pad":"`, `"}}`
+		return head + strings.Repeat("x", n-len(head)-len(tail)) + tail
+	}
+	c.send(at(maxLine))
+	if r := c.read(); r.Error != nil {
+		t.Fatalf("a line of exactly %d bytes: %+v", maxLine, r.Error)
+	}
+	c.send(at(maxLine + 1))
+	if r := c.read(); r.Error == nil || r.Error.Code != -32700 {
+		t.Fatalf("one byte over: %+v", r.Error)
+	}
+	c.send(`{"jsonrpc":"2.0","id":null,"method":"ping"}`)
+	if r := c.call(7, "ping", ""); r.Error != nil { // its reply is the next one read: none for the null id
+		t.Fatalf("after a null id: %+v", r.Error)
+	}
+	dir := resolve(t, t.TempDir())
+	touch(t, filepath.Join(dir, "a.go"))
+	r := serve(t, relayFor("coder", nil, Trees{Project: "demo", List: []Worktree{{Path: dir, Branch: "dev"}}})).
+		call(1, "tools/call", `{"name":"rename","arguments":{"path":"`+filepath.Join(dir, "a.go")+`","line":1,"column":1,"new_name":"  \t "}}`)
+	if text, isErr := callText(t, r); !isErr || !strings.Contains(text, "new_name is required") {
+		t.Fatalf("a blank new_name: %v %q", isErr, text)
 	}
 }
