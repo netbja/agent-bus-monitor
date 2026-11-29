@@ -258,7 +258,7 @@ tier = "pop"
 # alt_profiles: profiles master may pop it on by name (agentbus pop architect --profile
 # claude-fable) for a task complex enough to pay Fable's price; the default stays Opus.
 alt_profiles = ["claude-fable"]
-skills = ["agent-bus", "codebase-design", "domain-modeling", "to-spec"]
+skills = ["agent-bus", "agent-bus-onboard", "codebase-design", "domain-modeling", "to-spec"]
 [roles.architect.tool_rules]
 deny = ["Bash(agentbus deliver *)"]
 

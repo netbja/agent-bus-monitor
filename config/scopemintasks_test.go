@@ -11,7 +11,7 @@ func TestScopeMinTasksKey(t *testing.T) {
 		t.Fatal("onboarding.scope_min_tasks not registered")
 	}
 	if k.Kind != Int || k.Default != 10 || k.Env != "" || !k.MachineOnly || !k.Project || k.Group() != GroupServices || k.Applies() != AppliesRun ||
-		k.ReadBy != "the architect's agent-bus-onboard skill (agentbus config; the skill is onboarding step e, not built yet)" {
+		k.ReadBy != "the architect's agent-bus-onboard skill (agentbus --project <p> config get)" {
 		t.Fatalf("%+v group %q applies %v", k, k.Group(), k.Applies())
 	}
 	for _, good := range []int{1, 10, 40} {

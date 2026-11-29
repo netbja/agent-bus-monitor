@@ -397,6 +397,82 @@ func TestConfigGet(t *testing.T) {
 	}
 }
 
+// config get --project <p> reads a per-project key as that project's
+// services do: its [project.<p>] value when the file sets one, else the
+// machine's (foureyes on onboarding-e1: the architect's skill read the
+// scope threshold machine-wide and missed the project's own). A key that is
+// not per-project, or no --project, reads as before.
+func TestConfigGetProject(t *testing.T) {
+	cfg := t.TempDir()
+	env := map[string]string{"XDG_CONFIG_HOME": cfg, "HOME": t.TempDir()}
+	getenv := func(k string) string { return env[k] }
+	if err := os.MkdirAll(filepath.Join(cfg, "agentbus"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "[onboarding]\nscope_min_tasks = 12\n[broker]\nruntime = \"podman\"\n[project.demo.onboarding]\nscope_min_tasks = 3\n"
+	if err := os.WriteFile(filepath.Join(cfg, "agentbus", "config.toml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		project, key, want string
+	}{
+		{"demo", "onboarding.scope_min_tasks", "3"},   // the project's own
+		{"", "onboarding.scope_min_tasks", "12"},      // no project: the machine's
+		{"other", "onboarding.scope_min_tasks", "12"}, // a project the file does not set
+		{"demo", "broker.runtime", "podman"},          // not per-project: unchanged
+	} {
+		var out, errw bytes.Buffer
+		if code := runConfig([]string{"get", c.key}, c.project, getenv, &out, &errw); code != 0 || out.String() != c.want+"\n" {
+			t.Errorf("%+v: %d %q %q", c, code, out.String(), errw.String())
+		}
+	}
+}
+
+// config get --project <p> prints what that project's services resolve, in
+// ProjectValue's order: the [project.<p>] table, the env file, config.toml
+// (where the env file's XDG_CONFIG_HOME puts it), the default; never the
+// invoking shell's environment (reviewer-codex on onboarding-e1 r2, r3). A
+// project with no env file reads as one whose file sets nothing.
+func TestConfigGetProjectEnvFile(t *testing.T) {
+	f := newConfigFixture(t)
+	f.write(t, "config.toml", "[dispatch]\nquota_warn = 70\n")
+	f.write(t, "services/demo.env", "AGENT_BUS_QUOTA_WARN=\"60\"\nXDG_CONFIG_HOME=\""+f.xdg+"\"\n") // as up writes it
+	for _, c := range []struct{ project, want string }{{"demo", "60"}, {"", "70"}, {"nofile", "70"}} {
+		out, errw, code := f.run(t, c.project, "get", "dispatch.quota_warn")
+		if code != 0 || out != c.want+"\n" {
+			t.Errorf("%q: %d %q %q", c.project, code, out, errw)
+		}
+	}
+	f.write(t, "config.toml", "[dispatch]\nquota_warn = 70\n[project.demo.dispatch]\nquota_warn = 50\n")
+	if out, _, _ := f.run(t, "demo", "get", "dispatch.quota_warn"); out != "50\n" {
+		t.Errorf("the table over the env file: %q", out)
+	}
+	// The services never see the invoking shell's environment
+	// (reviewer-codex on r3): a value there does not change theirs.
+	f.write(t, "config.toml", "[dispatch]\nquota_warn = 70\n")
+	f.write(t, "services/demo.env", "XDG_CONFIG_HOME=\""+f.xdg+"\"\n")
+	f.env["AGENT_BUS_QUOTA_WARN"] = "90"
+	if out, _, _ := f.run(t, "demo", "get", "dispatch.quota_warn"); out != "70\n" {
+		t.Errorf("the shell's env read for the services: %q", out)
+	}
+	if out, _, _ := f.run(t, "", "get", "dispatch.quota_warn"); out != "90\n" {
+		t.Errorf("no project: the shell's env is the machine's: %q", out)
+	}
+	delete(f.env, "AGENT_BUS_QUOTA_WARN")
+	// They read config.toml where their env file's XDG_CONFIG_HOME puts it.
+	other := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(other, "agentbus"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(other, "agentbus", "config.toml"), []byte("[dispatch]\nquota_warn = 40\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.write(t, "services/demo.env", "XDG_CONFIG_HOME=\""+other+"\"\n")
+	if out, _, _ := f.run(t, "demo", "get", "dispatch.quota_warn"); out != "40\n" {
+		t.Errorf("the services' own config.toml: %q", out)
+	}
+}
+
 // Each row says when a change applies (settings-read-when), last, in the
 // table and the JSON, with and without --project.
 func TestConfigSaysWhenAChangeApplies(t *testing.T) {

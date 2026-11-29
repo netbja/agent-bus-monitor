@@ -81,14 +81,41 @@ type configDoc struct {
 }
 
 func runConfig(args []string, project string, getenv func(string) string, out, errw io.Writer) int {
-	if len(args) > 0 && args[0] == "get" { // one setting's value alone, for a script (scripts/bootstrap: broker.runtime)
+	if len(args) > 0 && args[0] == "get" { // one setting's value alone, for a script (scripts/bootstrap: broker.runtime; the onboard skill: onboarding.scope_min_tasks)
 		if len(args) != 2 {
 			fmt.Fprintln(errw, "usage: agentbus config get <setting>")
 			return 2
 		}
-		if _, ok := config.Lookup(args[1]); !ok {
+		k, ok := config.Lookup(args[1])
+		if !ok {
 			fmt.Fprintf(errw, "agentbus config: no setting %q\n", args[1])
 			return 2
+		}
+		// --project and a per-project key: the value that project's services
+		// resolve, in ProjectValue's order: the [project.<p>] table, the
+		// project's env file, config.toml, the default (foureyes and
+		// reviewer-codex on onboarding-e1). A project with no env file on
+		// this machine has none to read.
+		if project != "" && k.Project {
+			envFile, _, err := projectEnv(project, getenv)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				fmt.Fprintf(errw, "agentbus config: %v\n", err)
+				return 1
+			}
+			// The services' view, as config --project shows it: config.toml
+			// where their env file's XDG_CONFIG_HOME puts it, never the
+			// invoking shell's environment (reviewer-codex on r3).
+			svcPath := getenv
+			if envFile != nil {
+				svcPath = func(name string) string {
+					if name == "XDG_CONFIG_HOME" {
+						return envFile[name]
+					}
+					return getenv(name)
+				}
+			}
+			fmt.Fprintln(out, config.ProjectValue(config.Load(config.Path(svcPath), "config.toml"), envFile, project, k.Name).Value)
+			return 0
 		}
 		fmt.Fprintln(out, config.Machine(getenv).Get(args[1]).Value)
 		return 0
@@ -272,6 +299,13 @@ func plainFile(name, beside string) configFile {
 	return configFile{Name: name, Path: path, State: state}
 }
 
+// noEnvFile is projectEnv's error for a project whose services were never
+// set up here: its own message, and errors.Is os.ErrNotExist.
+type noEnvFile struct{ msg string }
+
+func (e noEnvFile) Error() string { return e.msg }
+func (e noEnvFile) Unwrap() error { return os.ErrNotExist }
+
 // projectEnv reads the project's env file: only the registry's env names and
 // the two per-project facts are kept, never another line of it.
 func projectEnv(project string, getenv func(string) string) (map[string]string, *configProject, error) {
@@ -282,7 +316,7 @@ func projectEnv(project string, getenv func(string) string) (map[string]string, 
 	path := paths.EnvFile(project)
 	all, err := service.LoadEnvFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil, fmt.Errorf("no env file for project %s at %s: agentbus up has not set up its services on this machine", project, path)
+		return nil, nil, noEnvFile{fmt.Sprintf("no env file for project %s at %s: agentbus up has not set up its services on this machine", project, path)}
 	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s: %w", path, err)
