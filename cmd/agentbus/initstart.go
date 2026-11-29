@@ -458,7 +458,7 @@ func runInitWrapUp(ctx context.Context, b *bus.Bus, d initDeps, args []string, o
 	if f.Plan == nil {
 		return fail(1, "no plan loaded: the wrap-up follows a passing grade of the loaded plan")
 	}
-	subject := "grade:" + p + "-" + f.Plan.Name // §4.3
+	subject := onboard.GradeSubject(p, f.Plan.Name) // §4.3
 	vs, err := b.Verdicts(ctx, subject)
 	if err != nil {
 		return fail(2, "verdicts: %v", err)
@@ -467,8 +467,15 @@ func runInitWrapUp(ctx context.Context, b *bus.Bus, d initDeps, args []string, o
 		return fail(1, "no verdict on %s: the wrap-up follows a passing grade", subject)
 	}
 	grade := vs[len(vs)-1]
-	if grade.Decision != "approve" {
-		return fail(1, "the grade's verdict %s on %s is %s: the wrap-up follows a passing grade", grade.ID, subject, grade.Decision)
+	// onboard.Grade, every item (§11.1): an approve alone is not a pass.
+	g, err := initGradeOf(ctx, b, mission.Git{Repo: d.Repo}, f.Plan.Name, grade)
+	switch {
+	case errors.Is(err, errGradeNoHead):
+		return fail(1, "the grade's verdict %s on %s: %v; the wrap-up follows a passing grade", grade.ID, subject, err)
+	case err != nil:
+		return fail(2, "%v", err)
+	case !g.Pass:
+		return fail(1, "the grade %s on %s does not pass (%s): the wrap-up follows a passing grade", grade.ID, subject, notPassing(g))
 	}
 	if err := ensureArchitect(ctx, d, p, out); err != nil {
 		return fail(1, "%v; nothing sent", err)

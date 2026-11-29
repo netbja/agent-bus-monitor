@@ -20,7 +20,7 @@ import (
 // --resume, --replace and wrap-up (§4.1, §4.4, initstart.go); the answers'
 // verbs follow (d3).
 
-const initUsage = "usage: init [--existing] [--resume | --replace] | init status [--json] [--build] | init wrap-up"
+const initUsage = "usage: init [--existing] [--resume | --replace] | init status [--json] [--build] | init grade [--at <commit>] [--json] | init wrap-up"
 
 // onboardTask is the task every onboarding ask carries (§5.1).
 const onboardTask = "onboarding"
@@ -30,6 +30,8 @@ func runInit(ctx context.Context, b *bus.Bus, d initDeps, args []string, out, er
 	switch {
 	case len(args) > 0 && args[0] == "wrap-up":
 		return runInitWrapUp(ctx, b, d, args[1:], out, errw)
+	case len(args) > 0 && args[0] == "grade":
+		return runInitGrade(ctx, b, d, args[1:], out, errw)
 	case len(args) == 0 || args[0] != "status":
 		return runInitStart(ctx, b, d, args, out, errw)
 	}
@@ -83,7 +85,9 @@ type initFacts struct {
 	Plan                  *initPlan
 	Grade                 *bus.Verdict // the newest verdict on the grade's subject
 	GradeSubject          string
-	Build                 string // BUILD.md: the draft record's, else the branch's
+	Graded                *onboard.GradeResult // onboard.Grade of that verdict
+	GradeErr              string               // why it could not be graded
+	Build                 string               // BUILD.md: the draft record's, else the branch's
 }
 
 // initPlan is the loaded plan's progress (plan.Derive).
@@ -182,6 +186,12 @@ func readInitFacts(ctx context.Context, b *bus.Bus, g mission.Git) (initFacts, e
 		if len(vs) > 0 {
 			v := vs[len(vs)-1]
 			f.Grade = &v
+			planName := strings.TrimPrefix(f.GradeSubject, "grade:"+f.Project+"-")
+			if gr, err := initGradeOf(ctx, b, g, planName, v); err != nil {
+				f.GradeErr = err.Error()
+			} else {
+				f.Graded = &gr
+			}
 		}
 	}
 	return f, nil
@@ -199,6 +209,10 @@ type initStatus struct {
 	Topics        map[string]string `json:"topics,omitempty"`
 	Disagreements []initDisagree    `json:"disagreements"`
 	Plan          *initPlan         `json:"plan,omitempty"`
+	// Grade is onboard.Grade of the newest verdict on the grade's subject
+	// (§11.1); GradeError why it could not be graded.
+	Grade      *onboard.GradeResult `json:"grade,omitempty"`
+	GradeError string               `json:"grade_error,omitempty"`
 }
 
 // initWait is one thing that waits, and on whom.
@@ -216,7 +230,7 @@ type initDisagree struct {
 
 // initReport holds state.json to the live facts (§4.2, §6.3).
 func initReport(f initFacts) initStatus {
-	r := initStatus{Exists: f.State != nil, Ref: f.Ref, Plan: f.Plan, Waits: []initWait{}, Disagreements: []initDisagree{}}
+	r := initStatus{Exists: f.State != nil, Ref: f.Ref, Plan: f.Plan, Waits: []initWait{}, Disagreements: []initDisagree{}, Grade: f.Graded, GradeError: f.GradeErr}
 	s := f.State
 	if s != nil {
 		r.Cycle, r.Phase, r.Mode, r.Base = s.Cycle, s.Phase, s.Mode, s.Base
@@ -309,8 +323,10 @@ func initReport(f initFacts) initStatus {
 		switch {
 		case f.Grade == nil:
 			dis("grade", "phase "+s.Phase, "no verdict on "+f.GradeSubject)
-		case f.Grade.Decision != "approve":
-			dis("grade", "phase "+s.Phase, "verdict "+f.Grade.ID+" is "+f.Grade.Decision)
+		case f.Graded == nil:
+			dis("grade", "phase "+s.Phase, "verdict "+f.Grade.ID+" not graded: "+f.GradeErr)
+		case !f.Graded.Pass:
+			dis("grade", "phase "+s.Phase, "the grade does not pass: "+notPassing(*f.Graded))
 		}
 	}
 	return r
@@ -325,6 +341,12 @@ func printInitReport(out io.Writer, r initStatus) {
 	}
 	if p := r.Plan; p != nil {
 		fmt.Fprintf(out, "active plan %s@%s: %d done, %d in hand, %d remaining\n", p.Name, shortSHA(p.Commit), p.Done, p.InHand, p.Total-p.Done-p.InHand)
+	}
+	if r.Grade != nil {
+		printGrade(out, *r.Grade)
+	}
+	if r.GradeError != "" {
+		fmt.Fprintf(out, "grade: not read: %s\n", r.GradeError)
 	}
 	if len(r.Waits) > 0 {
 		fmt.Fprintln(out, "waits:")

@@ -20,9 +20,9 @@ work and approves nothing. Only the person's typed answers decide.
 The spec is `docs/superpowers/specs/2026-11-27-project-onboarding-design.md` in agent-bus-monitor.
 This skill is its working form, and the spec wins where they differ.
 
-Three commands this skill names come with later build steps: `agentbus init keep` and
-`agentbus init mac` (step d3), and `agentbus init grade` (step f). If your agentbus answers one of
-them with a usage error, stop at that step and tell master. Never write a topic, a MAC or a grade
+Two commands this skill names come with a later build step: `agentbus init keep` and
+`agentbus init mac` (step d3). If your agentbus answers one of them with a usage error, stop at
+that step and tell master. Never write a topic, a MAC or a grade
 by hand instead.
 
 Read [the shared memory index](../../docs/memory/INDEX.md) first, and the notes the onboarding
@@ -363,10 +363,14 @@ When master reports the plan 100% done:
 2. Ask the manual (`person`) items in one ask, one question per item. The options are `passes`,
    `fails` and `criterion is wrong`, plus free text. Each question's id is
    `onboard.GradeQID` (`grade-` + 16 hex of the project, plan, graded commit, item id, item text
-   and check). A pass from another grade, commit or item text does not count.
-3. On the verdict, run `agentbus --project <project> init grade --json`. Never move `state.json` to
-   `graded` on your own reading. Copy the verdict under BUILD.md's `## Grade v0`, with its id,
-   and record `grade.items` (each item's result and evidence).
+   and check): read it, never compute it, with `agentbus --project <project> init grade --at <sha>
+   --json` (`items[].qid` of the manual items). A pass from another grade, commit or item text
+   answers another id and does not count. Tell the grader the reply entries to cite.
+3. On the verdict, run `agentbus --project <project> init grade --json`: exit 0 is the pass, every
+   item PASS; exit 1 is not. Never move `state.json` to `graded` on your own reading. Copy the
+   verdict under BUILD.md's `## Grade v0`, with its id, and record `grade` from the JSON: `subject`,
+   `verdict`, `result`, and `items` (each `id`, `result`, `evidence`; an item `missing` is recorded
+   `fail` with no evidence).
    - **Every item PASS**: set `graded`, then go to the wrap-up.
    - **Any FAIL, `fails` or `criterion is wrong`**: write one v0.1 draft. Each FAIL becomes a fix
      task with the same check. Each criterion-wrong item becomes a BUILD.md change, from the

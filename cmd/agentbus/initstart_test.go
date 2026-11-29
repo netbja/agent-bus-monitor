@@ -477,16 +477,31 @@ func TestInitWrapUp(t *testing.T) {
 		return strings.Replace(strings.ReplaceAll(initStateJSON, "demo", p), `"phase":"interview"`,
 			`"phase":"`+phase+`","grade":{"subject":"`+subject+`","verdict":"","result":"","items":[],"next":""}`, 1)
 	}
-	approve := func(subject string) string {
+	// A sheet of one agent item, and a grade's verdict at the repository's
+	// graded commit with its evidence line: every item passes (§11.1).
+	sheet := strings.Replace(strings.ReplaceAll(gradeSheet, "demo", p), "- [dod-2] the app works on the phone — check: person: open the app on the phone, add a note, see it after a restart\n", "", 1)
+	repo := func(phase, subject string) (string, string) {
 		t.Helper()
-		id, err := b.AppendVerdict(ctx, bus.Verdict{Subject: subject, Reviewer: "foureyes", Author: "architect", Decision: "approve", Message: "ok"})
+		dir := initRepo(t, p, state(phase, subject), sheet)
+		out, err := exec.Command("git", "-C", dir, "rev-parse", "onboard/"+p).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return dir, strings.TrimSpace(string(out))
+	}
+	gradeOf := func(subject, decision, head string) string {
+		t.Helper()
+		id, err := b.AppendVerdict(ctx, bus.Verdict{Subject: subject, Reviewer: "foureyes", Author: "architect", Decision: decision, Head: head,
+			Message: "dod-1 check: go test ./store/... => exit 0 at " + head})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return id
 	}
 	subject := "grade:" + p + "-v0"
-	r := newInitRun(t, b, initRepo(t, p, state("graded", subject), ""))
+	dir, head := repo("graded", subject)
+	approve := func(subject string) string { t.Helper(); return gradeOf(subject, "approve", head) }
+	r := newInitRun(t, b, dir)
 	// No plan loaded: no grade subject to read.
 	approve(subject)
 	if code, _, errw := r.run("wrap-up"); code != 1 || !strings.Contains(errw, "no plan loaded") {
@@ -499,29 +514,38 @@ func TestInitWrapUp(t *testing.T) {
 	// state.json names another, approved subject: never trusted.
 	rdb.Del(ctx, bus.VerdictsKey(p))
 	approve("pr-other")
-	spoof := newInitRun(t, b, initRepo(t, p, state("graded", "pr-other"), ""))
+	spoofDir, _ := repo("graded", "pr-other")
+	spoof := newInitRun(t, b, spoofDir)
 	if code, _, errw := spoof.run("wrap-up"); code != 1 || !strings.Contains(errw, "no verdict on "+subject) {
 		t.Fatalf("a spoofed subject: %d %q", code, errw)
 	}
 	// A phase before v0: no grade yet, whatever the ledger says.
 	approve(subject)
-	if code, _, errw := newInitRun(t, b, initRepo(t, p, state("interview", subject), "")).run("wrap-up"); code != 1 || !strings.Contains(errw, "phase interview") {
+	early, _ := repo("interview", subject)
+	if code, _, errw := newInitRun(t, b, early).run("wrap-up"); code != 1 || !strings.Contains(errw, "phase interview") {
 		t.Fatalf("phase interview: %d %q", code, errw)
 	}
 	// The newest verdict a reject: refused.
-	if _, err := b.AppendVerdict(ctx, bus.Verdict{Subject: subject, Reviewer: "foureyes", Author: "architect", Decision: "reject", Message: "dod-2 fails"}); err != nil {
-		t.Fatal(err)
-	}
+	gradeOf(subject, "reject", head)
 	if code, _, errw := r.run("wrap-up"); code != 1 || !strings.Contains(errw, "reject") {
 		t.Fatalf("a reject: %d %q", code, errw)
 	}
-	id := approve(subject)
+	// An approve whose line is missing: not a pass, though it approves.
+	if _, err := b.AppendVerdict(ctx, bus.Verdict{Subject: subject, Reviewer: "foureyes", Author: "architect", Decision: "approve", Head: head, Message: "ok"}); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errw := r.run("wrap-up"); code != 1 || !strings.Contains(errw, "dod-1 missing") {
+		t.Fatalf("an approve without the evidence: %d %q", code, errw)
+	}
 	if code, _, errw := r.run("wrap-up", "extra"); code != 2 || !strings.Contains(errw, "usage") {
 		t.Fatalf("extra arg: %d %q", code, errw)
 	}
-	// v0 with an approve: the grade passed while the architect was down (§4.4).
+	// v0 with a passing grade: the grade passed while the architect was down (§4.4).
+	var id string
 	for _, phase := range []string{"v0", "graded"} {
-		rr := newInitRun(t, b, initRepo(t, p, state(phase, subject), ""))
+		pdir, phead := repo(phase, subject)
+		id = gradeOf(subject, "approve", phead)
+		rr := newInitRun(t, b, pdir)
 		if code, _, errw := rr.run("wrap-up"); code != 0 {
 			t.Fatalf("wrap-up at %s: %d %q", phase, code, errw)
 		}
