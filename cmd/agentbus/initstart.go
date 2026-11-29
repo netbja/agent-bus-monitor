@@ -12,6 +12,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
@@ -148,7 +149,8 @@ func ensureArchitect(ctx context.Context, d initDeps, project string, out io.Wri
 // remoteOnboard reads whether origin holds branch onboard/<project>, with
 // git ls-remote of that one ref: no fetch, no ref written (§4.1 step 4).
 // mergequeue.RemoteTips lists every head but refuses an origin without the
-// base, which a new project's may lack. It never prompts: see
+// base, which a new project's may lack. It never prompts: it runs in a
+// session of its own, with no controlling terminal, and see
 // noninteractiveGit. has is false with no origin remote; err is a remote
 // that cannot be read, or one it cannot read without a possible prompt.
 func remoteOnboard(ctx context.Context, repo, project string) (has bool, err error) {
@@ -169,6 +171,13 @@ func remoteOnboard(ctx context.Context, repo, project string) (has bool, err err
 	cmd := exec.CommandContext(c, "git", "-c", "credential.helper=", "-c", "core.askPass=", "ls-remote", "--heads", "origin", "refs/heads/onboard/"+project)
 	cmd.Dir = repo
 	cmd.Env = env
+	// Its own session: no controlling terminal, so nothing it runs (ssh,
+	// or a wrapper of any name) can open /dev/tty to prompt
+	// (reviewer-codex on d2 r4); stdin is nil and the askpass programs are
+	// gone. The whole session is killed at the timeout.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 5 * time.Second
 	var o, e bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &o, &e
 	if err := cmd.Run(); err != nil {

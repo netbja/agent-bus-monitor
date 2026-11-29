@@ -550,7 +550,8 @@ func TestInitOriginCheckIsNonInteractive(t *testing.T) {
 	dir := initRepo(t, b.Project(), "", "")
 	rec := filepath.Join(t.TempDir(), "ssh.log")
 	bin := t.TempDir()
-	script := []byte("#!/bin/sh\necho \"argv: $*\" >>" + rec + "\necho \"askpass: ${SSH_ASKPASS:-none} require: ${SSH_ASKPASS_REQUIRE:-none}\" >>" + rec + "\nexit 255\n")
+	script := []byte("#!/bin/sh\necho \"argv: $*\" >>" + rec + "\necho \"askpass: ${SSH_ASKPASS:-none} require: ${SSH_ASKPASS_REQUIRE:-none}\" >>" + rec +
+		"\necho \"sid: $(cut -d' ' -f6 /proc/$$/stat)\" >>" + rec + "\nexit 255\n")
 	fake, wrap := filepath.Join(bin, "ssh"), filepath.Join(bin, "mywrap")
 	for _, f := range []string{fake, wrap} {
 		if err := os.WriteFile(f, script, 0o755); err != nil {
@@ -572,6 +573,14 @@ func TestInitOriginCheckIsNonInteractive(t *testing.T) {
 	}
 	if s := string(got); !strings.Contains(s, "argv: -o BatchMode=yes -o BatchMode=no -o User=me ") || !strings.Contains(s, "askpass: none require: never") {
 		t.Fatalf("ssh ran as %q", s)
+	}
+	// Its own session (setsid): no controlling terminal to prompt on,
+	// whatever the program is (reviewer-codex r4: a wrapper named ssh).
+	if st, err := os.ReadFile("/proc/self/stat"); err == nil {
+		_, rest, _ := strings.Cut(string(st), ") ") // the fields after "(comm)": state, ppid, pgrp, session
+		if f := strings.Fields(rest); len(f) > 3 && strings.Contains(string(got), "sid: "+f[3]+"\n") {
+			t.Fatalf("ssh ran in the test's session %s: %q", f[3], got)
+		}
 	}
 	// Not provably ssh: skipped, said, and nothing runs.
 	for _, c := range []struct{ env, config, want string }{
