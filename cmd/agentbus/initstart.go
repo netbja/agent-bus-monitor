@@ -208,7 +208,7 @@ func noninteractiveGit(ctx context.Context, g mission.Git, base []string) ([]str
 		}
 		return ""
 	}
-	ssh := lookup("GIT_SSH_COMMAND")
+	ssh := strings.TrimSpace(lookup("GIT_SSH_COMMAND")) // blanks are unset (foureyes on d2 r5)
 	if ssh == "" {
 		out, err := g.Run(ctx, "config", "core.sshCommand")
 		var ee *exec.ExitError

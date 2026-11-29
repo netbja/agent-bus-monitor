@@ -582,6 +582,16 @@ func TestInitOriginCheckIsNonInteractive(t *testing.T) {
 			t.Fatalf("ssh ran in the test's session %s: %q", f[3], got)
 		}
 	}
+	// A GIT_SSH_COMMAND of blanks is unset (foureyes on d2 r5: it panicked):
+	// core.sshCommand is used.
+	os.Remove(rec)
+	t.Setenv("GIT_SSH_COMMAND", "  \t ")
+	if code, _, errw := newInitRun(t, b, dir).run(); code != 0 || !strings.Contains(errw, "warning: cannot read origin") {
+		t.Fatalf("blank GIT_SSH_COMMAND: %d %q", code, errw)
+	}
+	if got, err := os.ReadFile(rec); err != nil || !strings.Contains(string(got), "argv: -o BatchMode=yes -o BatchMode=no -o User=me ") {
+		t.Fatalf("blank GIT_SSH_COMMAND: core.sshCommand not used: %q %v", got, err)
+	}
 	// Not provably ssh: skipped, said, and nothing runs.
 	for _, c := range []struct{ env, config, want string }{
 		{"", wrap + " -o User=me", "not ssh"},
