@@ -33,6 +33,9 @@ type Input struct {
 	PRs      []PR // the forge's open PRs; nil under the git fallback
 	Tips     []Tip
 	Merged   func(head string) bool // the git fallback: head is in the base (ancestor, or its contents are)
+	// ChecksRead: the PRs' rollups were read (gh reads them for the CI loop
+	// only); false, every PR's CI is "not read" (merge-ready §4).
+	ChecksRead bool
 }
 
 // Result is the queue, and the open PRs not on an approved head (counted, so a
@@ -55,6 +58,9 @@ type Result struct {
 	// Clean are the items git judged clean this pass (the conflict check):
 	// their conflict hand-off, if any, is resolved (conflict-owner §4 step 1).
 	Clean []bus.MergeItem
+	// Blocked are the conflicting approved PRs as the items they would be,
+	// for the person's amber rows (merge-ready §4); the conflict check fills it.
+	Blocked []bus.MergeItem
 }
 
 // approved is a subject's deciding approve.
@@ -137,6 +143,7 @@ func Derive(in Input) Result {
 			continue
 		}
 		it := bus.MergeItem{Number: pr.Number, Title: pr.Title, URL: pr.URL, Branch: pr.Branch, Head: pr.Head, CIRed: ciRed(pr)}
+		it.CI, it.CIWhy = ciState(pr, in.ChecksRead)
 		if pr.Conflicting {
 			res.Conflicting = append(res.Conflicting, bus.MergeConflict{Number: pr.Number, Base: pr.Base, Branch: pr.Branch, Head: pr.Head})
 			it.Subjects, it.Approvals, it.Approvers, it.ApprovedAt = a.subjects, a.approvals, a.approvers, a.at
@@ -150,7 +157,7 @@ func Derive(in Input) Result {
 		if a == nil || (in.Merged != nil && in.Merged(tp.Head)) {
 			continue
 		}
-		add(bus.MergeItem{Branch: tp.Branch, Head: tp.Head}, a)
+		add(bus.MergeItem{Branch: tp.Branch, Head: tp.Head, CI: CIUnread, CIWhy: "no CI reader"}, a)
 	}
 	sort.SliceStable(res.Items, func(i, j int) bool { return res.Items[i].ApprovedAt < res.Items[j].ApprovedAt })
 	return res

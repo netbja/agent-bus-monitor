@@ -215,3 +215,42 @@ func TestMergeQueueDueMark(t *testing.T) {
 		t.Fatalf("class %v", c)
 	}
 }
+
+// merge-ready §3, §4: the verdict's fields ride on each item, the blocked
+// rows beside the items; both written on a success and kept through a failed
+// pass, as the items are; a corrupt blocked field is an error, never empty.
+func TestMergeQueueVerdictAndBlocked(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	if ok, err := b.AcquireDispatch(ctx, "mq", time.Minute); err != nil || !ok {
+		t.Fatalf("AcquireDispatch %v %v", ok, err)
+	}
+	item := MergeItem{Number: 309, Branch: "feat/x", Head: "abc", CI: "unread", CIWhy: "ci.loop off", Conflict: "clean",
+		Mergeable: true, Reasons: []string{"CI not read: ci.loop off"}}
+	blocked := MergeItem{Number: 310, Branch: "feat/y", Head: "def", CI: "green", Conflict: "conflict", ConflictWhy: "",
+		Reasons: []string{"conflict with dev"}}
+	green := MergeItem{Number: 311, Branch: "feat/z", Head: "123", CI: "none", Conflict: "clean", Ready: true, Mergeable: true, Note: "no CI"}
+	if err := b.FencedPutMergeQueue(ctx, "mq", MergeQueueRecord{Source: "gh", Items: []MergeItem{item, green}, Blocked: []MergeItem{blocked}}); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := b.MergeQueue(ctx)
+	if err != nil || !reflect.DeepEqual(rec.Items, []MergeItem{item, green}) || !reflect.DeepEqual(rec.Blocked, []MergeItem{blocked}) {
+		t.Fatalf("round trip: %+v %v", rec, err)
+	}
+	if err := b.FencedPutMergeQueue(ctx, "mq", MergeQueueRecord{Source: "gh", Reason: "gh timed out"}); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ = b.MergeQueue(ctx); len(rec.Blocked) != 1 || rec.Blocked[0].Number != 310 || len(rec.Items) != 2 {
+		t.Fatalf("a failed pass keeps the blocked rows: %+v", rec)
+	}
+	if err := b.FencedPutMergeQueue(ctx, "mq", MergeQueueRecord{Source: "gh"}); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ = b.MergeQueue(ctx); rec.Blocked == nil || len(rec.Blocked) != 0 {
+		t.Fatalf("a success with none: an empty list: %+v", rec.Blocked)
+	}
+	b.r.HSet(ctx, MergeQueueKey(b.project), "blocked", "{not json")
+	if _, err := b.MergeQueue(ctx); err == nil || !strings.Contains(err.Error(), "blocked") {
+		t.Fatalf("a corrupt blocked field: %v", err)
+	}
+}
