@@ -44,6 +44,8 @@ func TestReadiness(t *testing.T) {
 		{"every reason, in order", func(it *bus.MergeItem) {
 			it.Conflict, it.CI, it.CIWhy, it.Approvers, it.Title = ConflictFound, CIUnread, "checks pending", it.Approvers[:1], "x [wip]"
 		}, false, false, []string{"conflict with dev", "CI not read: checks pending", "1 approval", "[wip] in the title"}, ""},
+		// No CI on an amber row: the note is green's only, never beside reasons.
+		{"no CI and one approval", func(it *bus.MergeItem) { it.CI, it.Approvers = CINone, it.Approvers[:1] }, false, false, []string{"1 approval"}, ""},
 		// CI not read beside a blocker: the blocker decides.
 		{"CI not read and one approval", func(it *bus.MergeItem) { it.CI, it.CIWhy, it.Approvers = CIUnread, "x", it.Approvers[:1] }, false, false,
 			[]string{"CI not read: x", "1 approval"}, ""},

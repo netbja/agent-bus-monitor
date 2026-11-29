@@ -84,6 +84,21 @@ func TestMergeQueuePassJudgesRows(t *testing.T) {
 	if rec = pass(); len(rec.Items) != 0 || len(rec.Blocked) != 1 || rec.Blocked[0].Conflict != mergequeue.ConflictFound {
 		t.Fatalf("flagged, no check: %+v", rec)
 	}
+	// Flagged, git could not judge it (its own why): blocked on the forge's word.
+	c.conflicts = judgeAs(&calls, map[string]mergequeue.Judged{"#309": {Why: "the head is absent here"}}, "")
+	if rec = pass(); len(rec.Items) != 0 || len(rec.Blocked) != 1 || rec.Blocked[0].Conflict != mergequeue.ConflictFound || rec.Blocked[0].Mergeable {
+		t.Fatalf("flagged, not judged: %+v", rec)
+	}
+	// Flagged onto another base: never judged here, blocked on the forge's word.
+	c.github = func(context.Context, string, []string, bool) ([]mergequeue.PR, error) {
+		return []mergequeue.PR{{Number: 309, Title: "request priority", Branch: "feat/request-priority", Head: mqHead, Base: "release", Conflicting: true}}, nil
+	}
+	if rec = pass(); len(rec.Items) != 0 || len(rec.Blocked) != 1 || rec.Blocked[0].Conflict != mergequeue.ConflictFound {
+		t.Fatalf("flagged onto release: %+v", rec)
+	}
+	c.github = func(context.Context, string, []string, bool) ([]mergequeue.PR, error) {
+		return []mergequeue.PR{{Number: 309, Title: "request priority", Branch: "feat/request-priority", Head: mqHead, Base: "main", Conflicting: true}}, nil
+	}
 	// No conflict check at all: unknown, flagged still blocked.
 	c.conflicts = nil
 	if rec = pass(); len(rec.Blocked) != 1 || rec.Blocked[0].Conflict != mergequeue.ConflictFound {
