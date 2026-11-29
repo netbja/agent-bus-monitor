@@ -1,6 +1,9 @@
 # busmon: one merge-ready verdict, the popup and the merge detail (merge-ready-ux)
 
-- Status: design note r4, for review (subject `merge-ready-spec`). Not built.
+- Status: design note r5, for review (subject `merge-ready-spec`). Not built.
+  - r5, foureyes r4: the typed reply's writer is named. It is a new
+    `bus.TypedMergeApproval`, busmon only, held by a guard test; `agentcaller.Refuse` covers
+    only master's verb (§6).
   - r4, reviewer-codex r3: a head is ready only when git judged it clean in this pass; an
     unjudged candidate is amber, `conflict not checked` (§3, §4).
   - r3, reviewer-codex r2: master's check reads readiness only from a successful pass at most
@@ -146,7 +149,19 @@ Under the git fallback (no forge), `CI` is `unknown` and nothing is ever green (
   - **On an amber row:** nothing is sent; the footer says `m: not ready — <first reason>`.
   - **On a green row:** a confirm dialog shows `Merge PR <n> (<head12>)? Type yes`, with a
     text field.
-  - **On `yes`:** busmon writes one reply entry, typed=yes, from the person to master, with:
+  - **On `yes`:** busmon writes one reply entry, typed=yes, from the person to master, through
+    a new bus writer (foureyes r4: none exists today; `Answer` needs an ask record, and
+    `TypedCmd` writes directives, not replies):
+
+    ```go
+    // TypedMergeApproval writes the person's typed yes to merge PR n at head: a reply to
+    // master, typed=yes, human=yes, ref merge:<n>:<nonce> (16 hex from crypto/rand), qid head,
+    // said yes. It returns the ref and the entry id. busmon only (guard test below).
+    func (b *Bus) TypedMergeApproval(ctx context.Context, person string, n int, head string) (ref, id string, err error)
+    ```
+
+    It refuses a `person` that is not `ValidName`, an `n` under 1, and a `head` that is not a
+    full hex sha. The entry carries:
     - `ref merge:<n>:<nonce>`, where the nonce is 16 random hex digits drawn for this
       confirmation;
     - `qid <full head>`;
@@ -179,10 +194,19 @@ Under the git fallback (no forge), `CI` is `unknown` and nothing is ever green (
 
     Master merges only after the verb passes, then reports the merge. The person's `m` on a PR
     that has since been reopened, or on a new head, needs a new yes: a new nonce.
-  - **Agents:** an agent caller of the reply path is refused (`agentcaller.Refuse`, the person's
-    verbs). No agent path writes typed=yes. The residual risk is the one every typed=yes has: a
-    raw broker write, closed by the ACL (`broker.acl`). The `{p}:merge:used` set is written only
-    by the verb's script; a forged entry in it can only refuse a merge, never allow one.
+  - **Agents** (foureyes r4: `agentcaller.Refuse` guards CLI verbs, not busmon's writes):
+    - **The writer is busmon's only.** No `agentbus` verb calls `TypedMergeApproval`, so no
+      agent command line reaches it. A guard test, `TestOnlyBusmonWritesMergeApprovals`, holds
+      it: an AST walk of every non-test `.go` file fails on a call outside `cmd/busmon/`, the
+      way `TestOnlyBusmonWritesAsThePerson` (`config/wiplimit_test.go`) holds `SetAsPerson`.
+    - **busmon is the person's tool**, run in their terminal, never an agent's. The trust is the
+      same as busmon's typed directives (`TypedCmd`, `TypedCmdIntent`) and ask answers.
+    - **What stays:** an agent writing the entry to the broker directly. That is every
+      typed=yes's residual risk, closed by the ACL (`broker.acl`), and this adds nothing to it.
+    - **The verb is master's.** `agentbus merge approved` is refused to any other agent
+      (`agentcaller.Refuse`, the `AGENT_BUS_AGENT` rule). The `{p}:merge:used` set is written
+      only by the verb's script, and a forged entry in it can only refuse a merge, never allow
+      one.
 - **`p`:**
   - a picker: `conflict`, `CI`, `request changes`, `other`;
   - then the compose window, prefilled `[problem: <kind>] PR <n> (<head12>): `;
@@ -206,10 +230,14 @@ Under the git fallback (no forge), `CI` is `unknown` and nothing is ever green (
      footer.
    - Goldens: the popup and the detail, green and amber, at 80 and 120 columns.
 3. **`m`, `p` and `agentbus merge approved`.**
-   - The work: the typed reply with its nonce, the verb and its consuming script,
+   - The work: `bus.TypedMergeApproval` (the typed reply with its nonce) and its guard test,
+     the verb and its consuming script,
      `merge.approval_max` in `config/keys.go`, master's skill line.
    - Tests:
-     - an agent caller is refused;
+     - an agent caller of the verb is refused;
+     - `TestOnlyBusmonWritesMergeApprovals` fails on a call of `TypedMergeApproval` outside
+       `cmd/busmon/` (a planted caller);
+     - `TypedMergeApproval` refuses a bad person, PR number or head; two calls give two refs;
      - a yes at another head is refused;
      - the same ref passes once, and the second check is refused (replay);
      - a yes older than `merge.approval_max` is refused;
