@@ -23,6 +23,8 @@ func TestMain(m *testing.M) {
 	switch os.Getenv("CI_HELPER") {
 	case "backend":
 		fakeBackend()
+	case "mcp":
+		fakeMCP()
 	case "watchdog":
 		var o struct {
 			Parent      int

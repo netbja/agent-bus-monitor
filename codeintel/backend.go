@@ -1,0 +1,412 @@
+package codeintel
+
+// The backends (code-intel §3, §5): one per worktree, each a child of the
+// relay under its watchdog, spoken to over MCP on its stdio. The relay
+// forwards only the tools a server entry maps; every other backend tool is
+// never listed and never called. A backend stops with the relay, when its
+// worktree leaves the project's list, after code_intel.idle_stop unused, and
+// when one more would pass code_intel.max_backends (the least recently used
+// first).
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/netbja/agent-bus-monitor/dispatch"
+)
+
+// §9's defaults; the settings themselves are the launcher step's.
+const (
+	DefaultIdleStop    = 15 * time.Minute
+	DefaultMaxBackends = 2
+	// SweepEvery is §4's re-read of the project's worktrees.
+	SweepEvery = 30 * time.Second
+)
+
+var (
+	startTimeout = 30 * time.Second // the backend's initialize
+	callTimeout  = 2 * time.Minute  // one forwarded call
+	stopWait     = 2 * time.Second  // SIGTERM to SIGKILL
+)
+
+// maxBackendLine bounds one message from a backend; a longer one ends it.
+const maxBackendLine = 16 << 20
+
+// Server is one entry of code_intel.servers (§3, §9): the markers that
+// select it at a worktree's root, its argv, and the relay tools it answers,
+// each to its backend tool. A relay tool it does not map is refused, never
+// sent.
+type Server struct {
+	Name    string
+	Markers []string
+	Argv    []string
+	Tools   map[string]string
+}
+
+// Pool is one relay's backends, by worktree.
+type Pool struct {
+	Servers []Server
+	Env     []string // the backend's environment, GOTOOLCHAIN=local added (§4)
+	// Command builds a backend's process; WatchCommand is the real one.
+	Command  func(s Server, w Worktree, env []string) (*exec.Cmd, error)
+	IdleStop time.Duration // 0: DefaultIdleStop
+	Max      int           // 0: DefaultMaxBackends
+	Now      func() time.Time
+
+	mu      sync.Mutex
+	running map[string]*backend // by the worktree's resolved path
+	closed  bool
+}
+
+type backend struct {
+	tree, server string
+	cmd          *exec.Cmd
+	in           io.WriteCloser
+	lines        chan []byte   // the backend's messages; closed at its stdout's end
+	done         chan struct{} // closed once it is reaped
+	call         sync.Mutex    // one request in flight
+	next         int
+	used         time.Time
+}
+
+// WatchCommand starts each backend under the watchdog (§5): prefix is the
+// relay's own binary and its watch subcommand, and the relay's (pid, start)
+// is read now.
+func WatchCommand(prefix []string) func(Server, Worktree, []string) (*exec.Cmd, error) {
+	return func(s Server, w Worktree, env []string) (*exec.Cmd, error) {
+		pid := os.Getpid()
+		start, err := dispatch.ProcStart(pid)
+		if err != nil {
+			return nil, fmt.Errorf("the relay's start time: %w", err)
+		}
+		argv := watchArgv(prefix, pid, start, s.Argv)
+		c := exec.Command(argv[0], argv[1:]...)
+		c.Env = env
+		return c, nil
+	}
+}
+
+// watchArgv is prefix --parent <pid>:<start> -- argv.
+func watchArgv(prefix []string, pid int, start uint64, argv []string) []string {
+	out := slices.Clone(prefix)
+	out = append(out, "--parent", fmt.Sprintf("%d:%d", pid, start), "--")
+	return append(out, argv...)
+}
+
+func (p *Pool) now() time.Time {
+	if p.Now != nil {
+		return p.Now()
+	}
+	return time.Now()
+}
+
+// serverFor is the first server whose marker is a file at the worktree's
+// root.
+func (p *Pool) serverFor(tree string) (Server, bool) {
+	for _, s := range p.Servers {
+		for _, m := range s.Markers {
+			if fi, err := os.Stat(filepath.Join(tree, m)); err == nil && !fi.IsDir() {
+				return s, true
+			}
+		}
+	}
+	return Server{}, false
+}
+
+func (p *Pool) markers() string {
+	var ms []string
+	for _, s := range p.Servers {
+		ms = append(ms, s.Markers...)
+	}
+	if len(ms) == 0 {
+		return "none configured"
+	}
+	return strings.Join(ms, ", ")
+}
+
+// Call forwards one relay tool to w's backend, started when none runs.
+func (p *Pool) Call(ctx context.Context, w Worktree, tool string, args map[string]any) result {
+	s, ok := p.serverFor(w.Path)
+	if !ok {
+		return refuse(fmt.Sprintf("no code-intel backend for this worktree (markers: %s): use grep and the files", p.markers()))
+	}
+	bt := s.Tools[tool]
+	if bt == "" {
+		return refuse(fmt.Sprintf("the %s backend has no %s: use grep and the files", s.Name, tool))
+	}
+	b, err := p.get(ctx, s, w)
+	if err != nil {
+		return refuse(fmt.Sprintf("code-intel: the %s backend for %s did not start: %v; use grep and the files", s.Name, w.Path, err))
+	}
+	cctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	raw, err := b.request(cctx, "tools/call", map[string]any{"name": bt, "arguments": args})
+	if err != nil {
+		p.drop(b)
+		return refuse(fmt.Sprintf("code-intel: the %s backend for %s failed: %v; use grep and the files", s.Name, w.Path, err))
+	}
+	var res result
+	var in struct {
+		Content    []content       `json:"content"`
+		IsError    bool            `json:"isError"`
+		Structured json.RawMessage `json:"structuredContent"`
+	}
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return refuse(fmt.Sprintf("code-intel: the %s backend's answer unreadable: %v", s.Name, err))
+	}
+	for _, c := range in.Content { // text only: nothing else is the agent's to read here
+		if c.Type == "text" {
+			res.Content = append(res.Content, c)
+		}
+	}
+	res.IsError = in.IsError
+	if len(in.Structured) > 0 && string(in.Structured) != "null" {
+		res.Structured = in.Structured
+	}
+	return res
+}
+
+// get is w's running backend for s, or a new one, the least recently used
+// stopped first when the pool is full.
+func (p *Pool) get(ctx context.Context, s Server, w Worktree) (*backend, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return nil, errors.New("the relay is ending")
+	}
+	if p.running == nil {
+		p.running = map[string]*backend{}
+	}
+	if b := p.running[w.Path]; b != nil {
+		if b.alive() && b.server == s.Name {
+			b.used = p.now()
+			return b, nil
+		}
+		b.stop()
+		delete(p.running, w.Path)
+	}
+	max := p.Max
+	if max <= 0 {
+		max = DefaultMaxBackends
+	}
+	for len(p.running) >= max {
+		var lru *backend
+		for _, b := range p.running {
+			if lru == nil || b.used.Before(lru.used) {
+				lru = b
+			}
+		}
+		lru.stop()
+		delete(p.running, lru.tree)
+	}
+	b, err := p.start(ctx, s, w)
+	if err != nil {
+		return nil, err
+	}
+	b.used = p.now()
+	p.running[w.Path] = b
+	return b, nil
+}
+
+// start runs s in w and completes MCP's handshake.
+func (p *Pool) start(ctx context.Context, s Server, w Worktree) (*backend, error) {
+	if p.Command == nil || len(s.Argv) == 0 {
+		return nil, errors.New("no backend command")
+	}
+	env := append(slices.Clone(p.Env), "GOTOOLCHAIN=local")
+	cmd, err := p.Command(s, w, env)
+	if err != nil {
+		return nil, err
+	}
+	cmd.Dir = w.Path
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	b := &backend{tree: w.Path, server: s.Name, cmd: cmd, in: in, lines: make(chan []byte, 16), done: make(chan struct{})}
+	go func() {
+		sc := bufio.NewScanner(out)
+		sc.Buffer(make([]byte, 64<<10), maxBackendLine)
+		for sc.Scan() {
+			if line := bytes.TrimSpace(sc.Bytes()); len(line) > 0 {
+				b.lines <- slices.Clone(line)
+			}
+		}
+		close(b.lines)
+		cmd.Wait() // after the last read: Wait closes the pipe
+		close(b.done)
+	}()
+	hctx, cancel := context.WithTimeout(ctx, startTimeout)
+	defer cancel()
+	if _, err := b.request(hctx, "initialize", map[string]any{
+		"protocolVersion": protocolVersion,
+		"capabilities":    map[string]any{},
+		"clientInfo":      map[string]any{"name": "agentbus-code-intel", "version": "1"},
+	}); err != nil {
+		b.stop()
+		return nil, fmt.Errorf("initialize: %w", err)
+	}
+	if err := b.send(map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"}); err != nil {
+		b.stop()
+		return nil, err
+	}
+	return b, nil
+}
+
+func (b *backend) alive() bool {
+	select {
+	case <-b.done:
+		return false
+	default:
+		return true
+	}
+}
+
+func (b *backend) send(v any) error {
+	line, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	_, err = b.in.Write(append(line, '\n'))
+	return err
+}
+
+// request sends one request and waits for its answer. A request from the
+// backend is answered "method not found": the relay offers it nothing.
+func (b *backend) request(ctx context.Context, method string, params any) (json.RawMessage, error) {
+	b.call.Lock()
+	defer b.call.Unlock()
+	b.next++
+	id := b.next
+	if err := b.send(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params}); err != nil {
+		return nil, fmt.Errorf("the backend's stdin: %w", err)
+	}
+	for {
+		var line []byte
+		select {
+		case l, open := <-b.lines:
+			if !open {
+				return nil, errors.New("the backend ended")
+			}
+			line = l
+		case <-ctx.Done():
+			return nil, fmt.Errorf("no answer: %w", ctx.Err())
+		}
+		var m struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+			Result json.RawMessage `json:"result"`
+			Error  *rpcError       `json:"error"`
+		}
+		if json.Unmarshal(line, &m) != nil {
+			continue // not a message: skipped
+		}
+		if m.Method != "" {
+			if len(m.ID) > 0 && string(m.ID) != "null" {
+				_ = b.send(map[string]any{"jsonrpc": "2.0", "id": m.ID, "error": rpcError{-32601, "method not found"}})
+			}
+			continue
+		}
+		if string(m.ID) != fmt.Sprint(id) {
+			continue // a late answer to an abandoned request
+		}
+		if m.Error != nil {
+			return nil, fmt.Errorf("%s: %s", method, m.Error.Message)
+		}
+		return m.Result, nil
+	}
+}
+
+// stop ends the backend: its stdin closed and its process (the watchdog,
+// which kills the backend's group and cgroup) terminated, then killed after
+// stopWait.
+func (b *backend) stop() {
+	b.in.Close()
+	if !b.alive() {
+		return
+	}
+	_ = b.cmd.Process.Signal(syscall.SIGTERM)
+	select {
+	case <-b.done:
+		return
+	case <-time.After(stopWait):
+	}
+	_ = b.cmd.Process.Kill()
+	select {
+	case <-b.done:
+	case <-time.After(stopWait):
+	}
+}
+
+// drop stops b if it still holds its worktree.
+func (p *Pool) drop(b *backend) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.running[b.tree] == b {
+		delete(p.running, b.tree)
+	}
+	b.stop()
+}
+
+// Sweep stops every backend that ended, sat unused past idle_stop, or whose
+// worktree trees no longer lists (§5); with trees nil (unreadable) none is
+// stopped for its worktree.
+func (p *Pool) Sweep(trees *Trees) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	idle := p.IdleStop
+	if idle <= 0 {
+		idle = DefaultIdleStop
+	}
+	now := p.now()
+	for tree, b := range p.running {
+		gone := trees != nil && !slices.ContainsFunc(trees.List, func(w Worktree) bool { return w.Path == tree })
+		if gone || !b.alive() || now.Sub(b.used) > idle {
+			b.stop()
+			delete(p.running, tree)
+		}
+	}
+}
+
+// Close stops every backend; the pool starts none after.
+func (p *Pool) Close() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.closed = true
+	for tree, b := range p.running {
+		b.stop()
+		delete(p.running, tree)
+	}
+}
+
+// Running is the worktrees with a backend, sorted.
+func (p *Pool) Running() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var out []string
+	for t := range p.running {
+		out = append(out, t)
+	}
+	slices.Sort(out)
+	return out
+}
