@@ -91,11 +91,19 @@ func runConfig(args []string, project string, getenv func(string) string, out, e
 			fmt.Fprintf(errw, "agentbus config: no setting %q\n", args[1])
 			return 2
 		}
-		// --project and a per-project key: that project's [project.<p>]
-		// value when the file sets one, as its services read it; else the
-		// machine's (foureyes on onboarding-e1).
+		// --project and a per-project key: that project's value, as
+		// ProjectValue orders it (the [project.<p>] table, then the project's
+		// env file), when one sets it; else the machine's (foureyes and
+		// reviewer-codex on onboarding-e1). A project with no env file on
+		// this machine has none to read.
 		if project != "" && k.Project {
-			if r := config.ProjectValue(config.Load(config.Path(getenv), "config.toml"), nil, project, k.Name); strings.Contains(r.Source, "[project.") {
+			envFile, _, err := projectEnv(project, getenv)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				fmt.Fprintf(errw, "agentbus config: %v\n", err)
+				return 1
+			}
+			r := config.ProjectValue(config.Load(config.Path(getenv), "config.toml"), envFile, project, k.Name)
+			if strings.Contains(r.Source, "[project.") || r.Source == "env file" {
 				fmt.Fprintln(out, r.Value)
 				return 0
 			}
@@ -282,6 +290,13 @@ func plainFile(name, beside string) configFile {
 	return configFile{Name: name, Path: path, State: state}
 }
 
+// noEnvFile is projectEnv's error for a project whose services were never
+// set up here: its own message, and errors.Is os.ErrNotExist.
+type noEnvFile struct{ msg string }
+
+func (e noEnvFile) Error() string { return e.msg }
+func (e noEnvFile) Unwrap() error { return os.ErrNotExist }
+
 // projectEnv reads the project's env file: only the registry's env names and
 // the two per-project facts are kept, never another line of it.
 func projectEnv(project string, getenv func(string) string) (map[string]string, *configProject, error) {
@@ -292,7 +307,7 @@ func projectEnv(project string, getenv func(string) string) (map[string]string, 
 	path := paths.EnvFile(project)
 	all, err := service.LoadEnvFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil, fmt.Errorf("no env file for project %s at %s: agentbus up has not set up its services on this machine", project, path)
+		return nil, nil, noEnvFile{fmt.Sprintf("no env file for project %s at %s: agentbus up has not set up its services on this machine", project, path)}
 	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s: %w", path, err)

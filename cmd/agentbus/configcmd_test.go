@@ -428,6 +428,26 @@ func TestConfigGetProject(t *testing.T) {
 	}
 }
 
+// A per-project key the project's env file sets reads that value too, as
+// ProjectValue orders it: the [project.<p>] table, then the env file, then
+// the machine (reviewer-codex on onboarding-e1 r2). A project with no env
+// file reads as one whose file sets nothing.
+func TestConfigGetProjectEnvFile(t *testing.T) {
+	f := newConfigFixture(t)
+	f.write(t, "config.toml", "[dispatch]\nquota_warn = 70\n")
+	f.write(t, "services/demo.env", "AGENT_BUS_QUOTA_WARN=\"60\"\n")
+	for _, c := range []struct{ project, want string }{{"demo", "60"}, {"", "70"}, {"nofile", "70"}} {
+		out, errw, code := f.run(t, c.project, "get", "dispatch.quota_warn")
+		if code != 0 || out != c.want+"\n" {
+			t.Errorf("%q: %d %q %q", c.project, code, out, errw)
+		}
+	}
+	f.write(t, "config.toml", "[dispatch]\nquota_warn = 70\n[project.demo.dispatch]\nquota_warn = 50\n")
+	if out, _, _ := f.run(t, "demo", "get", "dispatch.quota_warn"); out != "50\n" {
+		t.Errorf("the table over the env file: %q", out)
+	}
+}
+
 // Each row says when a change applies (settings-read-when), last, in the
 // table and the JSON, with and without --project.
 func TestConfigSaysWhenAChangeApplies(t *testing.T) {
