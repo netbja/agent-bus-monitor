@@ -3,12 +3,17 @@ package holder
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
+	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/netbja/agent-bus-monitor/cgroot"
 )
 
 // fakeJournal listens where journald's native socket would be and returns
@@ -111,10 +116,52 @@ func TestTermLogFallbacks(t *testing.T) {
 func TestLatchLogsThroughTheTerminal(t *testing.T) {
 	var got []string
 	term := &terminal{emuState: newEmuState(0), logf: func(format string, a ...any) { got = append(got, fmt.Sprintf(format, a...)) }}
-	term.mu.Lock()
-	term.latch("invalid", "a gap")
-	term.mu.Unlock()
-	if len(got) != 1 || got[0] != "screen invalid at byte 0: a gap" {
-		t.Fatalf("logged %q", got)
+	stderr := captureStderr(t, func() {
+		term.mu.Lock()
+		term.latch("invalid", "a gap")
+		term.mu.Unlock()
+	})
+	if len(got) != 1 || got[0] != "screen invalid at byte 0: a gap" || stderr != "" {
+		t.Fatalf("logged %q, stderr %q (never both: foureyes on 4d-3)", got, stderr)
+	}
+}
+
+// captureStderr is what f writes to os.Stderr.
+func captureStderr(t *testing.T, f func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stderr
+	os.Stderr = w
+	f()
+	os.Stderr = old
+	w.Close()
+	b, _ := io.ReadAll(r)
+	return string(b)
+}
+
+// busyTree is a delegated holder's tree whose removal fails.
+type busyTree struct{}
+
+func (busyTree) Agent(string, string, string) (cgroot.AgentCgroup, error) {
+	return cgroot.AgentCgroup{}, errors.New("unused")
+}
+func (busyTree) Remove(string) error { return errors.New("busy") }
+
+// The terminal's end carries its role into the journal (AGENT), at the
+// cgroup end and at its scope's stop (foureyes, reviewer-codex on 4d-3).
+func TestTerminalEndLinesCarryTheRole(t *testing.T) {
+	sock, next := fakeJournal(t)
+	s := &Server{cfg: Config{Project: "demo", Journal: sock, Cgroups: &Cgroups{Kill: func(string) error { return nil }}}, tree: busyTree{}}
+	s.endCgroup("t4", "coder", "/x")
+	if got := next(); got["AGENT"] != "coder" || got["PROJECT"] != "demo" || got["MESSAGE"] != "holder: terminal t4: busy" {
+		t.Fatalf("cgroup end: %q", got)
+	}
+	s.cfg.Scopes = &Scopes{Stop: func(...string) error { return errors.New("Access denied") }}
+	s.stopTermScope("t5", "foureyes", "u.scope")
+	if got := next(); got["AGENT"] != "foureyes" || got["MESSAGE"] != "holder: terminal t5: stopping its scope: Access denied" {
+		t.Fatalf("scope stop: %q", got)
 	}
 }

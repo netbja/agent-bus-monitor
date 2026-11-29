@@ -72,3 +72,10 @@ func TestUpRunsLinger(t *testing.T) {
 		}
 	}
 }
+
+// loginctl never asks for a password: polkit's refusal is said instead.
+func TestLingerArgv(t *testing.T) {
+	if got := strings.Join(lingerArgv("ada"), " "); got != "--no-ask-password enable-linger ada" {
+		t.Fatalf("%q", got)
+	}
+}

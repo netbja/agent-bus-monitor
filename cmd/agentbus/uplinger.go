@@ -56,6 +56,12 @@ func realLinger(goos string) func() string {
 	}
 }
 
+// lingerArgv is loginctl's: never a password prompt, so a refusal that
+// wants authentication is printed and up goes on (foureyes on 4d-3).
+func lingerArgv(user string) []string {
+	return []string{"--no-ask-password", "enable-linger", user}
+}
+
 // enableLinger runs loginctl enable-linger for this user; its own words on
 // a failure.
 func enableLinger() error {
@@ -63,7 +69,7 @@ func enableLinger() error {
 	if err != nil {
 		return err
 	}
-	out, err := exec.Command("loginctl", "enable-linger", u.Username).CombinedOutput()
+	out, err := exec.Command("loginctl", lingerArgv(u.Username)...).CombinedOutput()
 	if err != nil {
 		if s := textfmt.OneLine(string(out)); s != "" {
 			return fmt.Errorf("%s", s)
