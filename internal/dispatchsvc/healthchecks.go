@@ -71,6 +71,18 @@ func healthOutcomeTask(id string, run func(context.Context) (health.Outcome, err
 	return dispatch.HealthCheck{Definition: d, Run: run}
 }
 
+// holderNowOf reads the holder's evidence of b's project: units, sockets and
+// binary copies of its builds; an error when any is unavailable.
+func holderNowOf(b *bus.Bus, manager service.Manager, paths service.Paths) func() (health.HolderEvidence, error) {
+	return func() (health.HolderEvidence, error) {
+		e := holderEvidence(manager, paths, b.Project(), holder.BuildID(), realHolderProbe(os.Getenv))
+		if !e.Known {
+			return e, errors.New("holder units, sockets or binary copies unavailable")
+		}
+		return e, nil
+	}
+}
+
 func realHealthChecks(b *bus.Bus, rt dispatch.Runtime, manager service.Manager, paths service.Paths) []dispatch.HealthCheck {
 	var usageMu sync.Mutex
 	github := newGitHubCheck()
@@ -78,13 +90,7 @@ func realHealthChecks(b *bus.Bus, rt dispatch.Runtime, manager service.Manager, 
 	runawayThresholds, runawayThresholdsOK := runawayThresholdsFromEnv(os.Getenv)
 	// The holder's three checks read one evidence (herdr exit 4.4a): units,
 	// sockets and binary copies of this project's builds.
-	holderNow := func() (health.HolderEvidence, error) {
-		e := holderEvidence(manager, paths, b.Project(), holder.BuildID(), realHolderProbe(os.Getenv))
-		if !e.Known {
-			return e, errors.New("holder units, sockets or binary copies unavailable")
-		}
-		return e, nil
-	}
+	holderNow := holderNowOf(b, manager, paths)
 	return []dispatch.HealthCheck{
 		healthOutcomeTask("holder", holderCheck(b, holderNow, os.Getenv, holderLiveTerms(b, os.Getenv))),
 		// The project and the agents are read when the pass runs: the checks

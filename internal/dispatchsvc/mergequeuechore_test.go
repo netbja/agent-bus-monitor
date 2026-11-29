@@ -525,7 +525,7 @@ func TestMergeQueueChoreUsesTheProjectBase(t *testing.T) {
 // mark, so a delivered PR is passed for at once.
 func TestServiceMergeQueueReadsTheDueMark(t *testing.T) {
 	b, _ := bustest.Open(t)
-	cfg := serviceMergeQueue(b, func(string) string { return "" }, nil)
+	cfg := serviceMergeQueue(b, func(string) string { return "" }, nil, nil)
 	if cfg.Pass == nil {
 		t.Skip("no chore in this directory")
 	}

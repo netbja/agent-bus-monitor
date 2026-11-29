@@ -82,17 +82,22 @@ type mergeQueueChore struct {
 	// of a delivery link; nil prMerged judges no PR.
 	liveTerms func(context.Context) map[string]bool
 	prMerged  func(ctx context.Context, dir string, env []string, pr int, head, base string) (bool, error)
+	// holderNow is the holder's evidence (§6.2's notices), nil: none read;
+	// alive whether a snapshot's proved process may still run (nil: the
+	// host's, provedAlive).
+	holderNow func() (health.HolderEvidence, error)
+	alive     func(bus.AgentSnapshot) bool
 }
 
 // serviceMergeQueue is the dispatch service's chore, in its working
 // directory; target is the services' escalation target (the CI loop's
-// master).
-func serviceMergeQueue(b *bus.Bus, getenv func(string) string, target *string) dispatch.MergeQueueConfig {
+// master); holderNow the holder's evidence, for §6.2's notices.
+func serviceMergeQueue(b *bus.Bus, getenv func(string) string, target *string, holderNow func() (health.HolderEvidence, error)) dispatch.MergeQueueConfig {
 	c := serviceMergeQueueChore(b, getenv)
 	if c == nil {
 		return dispatch.MergeQueueConfig{}
 	}
-	c.master = target
+	c.master, c.holderNow = target, holderNow
 	return dispatch.MergeQueueConfig{Every: mergeQueueEvery, Pass: c.pass, Due: b.MergeQueueDue} // a delivery's mark runs a pass at once (merge-popup-setting)
 }
 
@@ -221,6 +226,10 @@ func (c *mergeQueueChore) pass(ctx context.Context, token string) error {
 			cancel()
 			return err
 		}
+	}
+	if err := c.holderLost(dctx, token); err != nil { // §6.2: after §8's pass, what it did
+		cancel()
+		return err
 	}
 	cancel()
 	wctx, wcancel := context.WithTimeout(ctx, write)

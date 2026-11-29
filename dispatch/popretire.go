@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/health"
 )
 
 // A pop's end (spec docs/superpowers/specs/2026-11-03-pop-auto-retire-design.md):
@@ -33,6 +34,11 @@ type PopRetireConfig struct {
 	// End, when set, ends a done pop as `retire --forget` does, every write
 	// fenced by token (the service's popEnd); nil: master is told to run it.
 	End func(ctx context.Context, token, role string, episode int64) PopEnd
+	// Required says whether a role is required (self-repair's); nil: no
+	// manifest read, every role but a pop taken as required. Any other tier
+	// is judged for popStranded only, never ended here (cleaning-up-agents
+	// §6.2; §9 is its own step).
+	Required func(role string) bool
 }
 
 // PopEnd is what End did: Ended; Wait, nothing done and nobody told (a turn
@@ -113,7 +119,15 @@ func (l *loop) popRetirePass(ctx context.Context, snaps map[string]bus.AgentSnap
 		// The cheap part of §2 first, from the snapshot alone: a pop, declared
 		// idle or done long enough (or whose process is gone: closed by hand,
 		// pop-closed-by-hand), not already told for this episode.
-		if s.Tier != "pop" || now.Sub(time.UnixMilli(s.TS)) < c.After ||
+		if s.Tier != "pop" { // another tier: stranded only, once its process is gone
+			if s.Tier == "" || a == l.cfg.EscalateTo || c.Required == nil || c.Required(a) ||
+				now.Sub(time.UnixMilli(s.TS)) < c.After || !ProcGone(&s, c.ProcStart) {
+				continue
+			}
+			names = append(names, a)
+			continue
+		}
+		if now.Sub(time.UnixMilli(s.TS)) < c.After ||
 			marks[bus.PopDoneMark(a)] == strconv.FormatInt(PopEpisode(&s), 10) {
 			continue
 		}
@@ -138,6 +152,12 @@ func (l *loop) popRetire(ctx context.Context, a string, now time.Time) error {
 	c := l.cfg.PopRetire
 	f := ReadPopFacts(ctx, l.b, l.rt, a, PopReadOptions{Now: now, RetireAfter: c.After, Missions: c.Missions, ProcStart: c.ProcStart})
 	if f.Snap == nil {
+		return nil
+	}
+	if f.Snap.Tier != "pop" { // stranded only (§6.2): never judged done here
+		if f.Closed && len(f.OwnedTasks) > 0 && len(f.Unknown) == 0 {
+			return l.popStranded(ctx, a, f)
+		}
 		return nil
 	}
 	switch l.heldReason(a, f.Snap) { // this pass's view, beside the marks ReadPopFacts read
@@ -225,6 +245,16 @@ func (l *loop) popStranded(ctx context.Context, a string, f PopFacts) error {
 	if cannot := l.recipientCannotAct(a); cannot != "" { // as pop-done's: the mark kept for when master can act (reviewer-codex)
 		l.logOnce("pop-stranded:"+a, map[string]any{"agent": a, "action": "pop-stranded-wait", "reason": cannot})
 		return nil
+	}
+	if key, _, ok := health.HolderPane(f.Snap.Pane); ok { // its build's loss told master already (§6.2)
+		marks, err := l.b.QuotaMarks(ctx)
+		if err != nil {
+			return err
+		}
+		if _, told := marks[bus.HolderLostMark(key)]; told {
+			l.logOnce("pop-stranded:"+a, map[string]any{"agent": a, "action": "pop-stranded-skip", "reason": "holder build " + key + " lost: told"})
+			return nil
+		}
 	}
 	back := "agentbus --project " + l.b.Project() + " pop " + a
 	if r, err := l.b.ResumeOf(ctx, a); err == nil && r != nil && bus.ValidSessionID(r.Session) {

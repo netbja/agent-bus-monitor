@@ -22,6 +22,7 @@ type HolderBuild struct {
 	Answers  bool          // its socket answers
 	Terms    int           // its terminals, when it answers
 	Since    time.Duration // how long its socket has existed, when it answers
+	Started  time.Time     // its socket's modification time, when it answers: the holder's start (an episode of §6.2)
 	Binary   bool          // its binary copy is on disk
 	Memory   *HolderMemory // its unit's memory, when it answers from one (agent-resource-limits §3.1)
 	Most     *HolderTop    // its agent using the most memory, when observed (step 3e)

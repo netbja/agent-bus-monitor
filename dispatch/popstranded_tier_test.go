@@ -1,0 +1,114 @@
+package dispatch
+
+import (
+	"context"
+	"io"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/netbja/agent-bus-monitor/bus"
+)
+
+// cleaning-up-agents §6.2 (step 4c-2): popStranded applies to any tier but
+// a required one (self-repair's), and skips an agent whose holder build
+// carries a holderlost:<K> mark (master was told in that notice).
+
+const strandedKey = "v0.34.0.abcdef0123"
+
+// newStrandedWorld is newPopWorld with the pane and the agent's name given.
+func newStrandedWorld(t *testing.T, name, tier, pane string, required func(string) bool) *popWorld {
+	t.Helper()
+	b, r := dialRun(t)
+	ctx := context.Background()
+	if ok, err := b.AcquireDispatch(ctx, "pop-holder", time.Minute); err != nil || !ok {
+		t.Fatalf("AcquireDispatch = %v, %v", ok, err)
+	}
+	who := bus.AgentIdent{Pane: pane, PID: testPID, PIDStart: testStart, Client: "codex", Provider: "openai", Tier: tier}
+	if _, err := b.Status(ctx, name, "idle", "review sent", who); err != nil {
+		t.Fatal(err)
+	}
+	w := &popWorld{t: t, b: b, r: r}
+	w.rt = newFakeRT(func(string, int) Inspection { return readyIn() })
+	w.l = &loop{b: b, rt: w.rt, token: "pop-holder", last: map[string]string{},
+		cfg: Config{EscalateTo: "master", Log: io.Discard, PopRetire: PopRetireConfig{On: true, Required: required,
+			Missions: func(context.Context, string) ([]string, error) { return nil, nil }}}}
+	if _, err := b.Request(ctx, "t1", "master", name, "", "x", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(2 * time.Millisecond)
+	if _, err := b.Status(ctx, name, "working", "on it", bus.AgentIdent{}); err != nil {
+		t.Fatal(err)
+	}
+	w.l.cfg.PopRetire.ProcStart = func(pid int) (uint64, error) {
+		if pid == testPID {
+			return 0, ErrNoProcess
+		}
+		return testStart, nil
+	}
+	w.rt.script = func(string, int) Inspection { return Inspection{Gone: true} }
+	return w
+}
+
+func strandedOf(w *popWorld, name string) []string {
+	var out []string
+	for _, d := range w.directives() {
+		if strings.Contains(d, name+" has no terminal and owns open requests") {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+func TestPopStrandedAnyTierButRequired(t *testing.T) {
+	none := func(string) bool { return false }
+	for _, c := range []struct {
+		name, agent, tier string
+		required          func(string) bool
+		want              int
+	}{
+		{"an optional boot role", "docs", "boot", none, 1},
+		{"a pop", "docs", "pop", none, 1},
+		{"a required boot role", "docs", "boot", func(a string) bool { return a == "docs" }, 0},
+		{"no manifest read: every non-pop is taken as required", "docs", "boot", nil, 0},
+		{"a pop, no manifest read", "docs", "pop", nil, 1},
+		{"no tier (older than v0.20)", "docs", "", none, 0},
+		{"the escalation target itself", "master", "boot", none, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := newStrandedWorld(t, c.agent, c.tier, "w1:p3", c.required)
+			w.pass()
+			w.pass()
+			if got := strandedOf(w, c.agent); len(got) != c.want {
+				t.Fatalf("stranded %q, want %d", got, c.want)
+			}
+			// A boot role is never judged done or ended here (§9 is its own step).
+			for _, d := range w.directives() {
+				if c.tier != "pop" && (strings.Contains(d, "agentbus retire") || strings.Contains(d, "was ended")) {
+					t.Fatalf("a %s role told to retire: %q", c.tier, d)
+				}
+			}
+		})
+	}
+}
+
+func TestPopStrandedSkipsAHolderLostBuild(t *testing.T) {
+	ctx := context.Background()
+	w := newStrandedWorld(t, "docs", "boot", strandedKey+"/t1", func(string) bool { return false })
+	if err := w.r.HSet(ctx, bus.QuotaKey(w.b.Project()), bus.HolderLostMark(strandedKey), strandedKey+"@gone").Err(); err != nil {
+		t.Fatal(err)
+	}
+	w.pass()
+	if got := strandedOf(w, "docs"); len(got) != 0 {
+		t.Fatalf("told twice: %q", got)
+	}
+	// Another build's mark does not skip it.
+	if err := w.r.HDel(ctx, bus.QuotaKey(w.b.Project()), bus.HolderLostMark(strandedKey)).Err(); err != nil {
+		t.Fatal(err)
+	}
+	w.r.HSet(ctx, bus.QuotaKey(w.b.Project()), bus.HolderLostMark("v0.33.0.abcdef0123"), "x@gone")
+	w.pass()
+	if got := strandedOf(w, "docs"); len(got) != 1 {
+		t.Fatalf("another build's mark: %q", got)
+	}
+}

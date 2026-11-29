@@ -35,9 +35,10 @@ func TestHolderEvidence(t *testing.T) {
 	hm := &fakeHolders{Manager: cmdtest.NewManager(), Active: map[string]bool{cur: true, old: true},
 		Units: []service.HolderUnit{{Project: "demo", Key: cur, Raw: "v3"}, {Project: "demo", Key: old, Raw: "v2"},
 			{Project: "other", Key: gone, Raw: "v1"}}}
+	startCur, startOld := time.Now().Add(-time.Minute), time.Now().Add(-30*time.Hour)
 	probe := holderProbe{
-		sockets: func(project string) (map[string]time.Duration, error) {
-			return map[string]time.Duration{cur: time.Minute, old: 30 * time.Hour}, nil
+		sockets: func(project string) (map[string]time.Time, error) {
+			return map[string]time.Time{cur: startCur, old: startOld}, nil
 		},
 		answer: func(project, key string) ([]holder.TermInfo, bool) {
 			switch key {
@@ -74,7 +75,7 @@ func TestHolderEvidence(t *testing.T) {
 	if m := by["v2"].Memory; m != nil {
 		t.Errorf("v2 memory %+v", m)
 	}
-	if b := by["v2"]; b.Current || !b.Unit || !b.Answers || b.Terms != 2 || b.Since != 30*time.Hour || b.Binary {
+	if b := by["v2"]; b.Current || !b.Unit || !b.Answers || b.Terms != 2 || b.Since < 30*time.Hour || b.Since > 30*time.Hour+time.Minute || !b.Started.Equal(startOld) || b.Binary {
 		t.Errorf("v2 %+v", b)
 	}
 	// v1's binary copy is run by another project's unit: never this project's leftover.

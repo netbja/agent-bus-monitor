@@ -22,9 +22,10 @@ import (
 )
 
 // holderProbe reads the holder sockets of a project: which build keys have
-// one (and since when), and whether each answers, with its terminals.
+// one (and since when: the socket's modification time, its holder's start),
+// and whether each answers, with its terminals.
 type holderProbe struct {
-	sockets func(project string) (map[string]time.Duration, error)
+	sockets func(project string) (map[string]time.Time, error)
 	answer  func(project, key string) (terms []holder.TermInfo, ok bool)
 	// memory is an answering holder's unit memory (agent-resource-limits
 	// §3.1); ok false without a cgroup or an answer. nil: not read.
@@ -35,7 +36,7 @@ type holderProbe struct {
 // directory checked, holder.ProjectDir) and asks each over its socket.
 func realHolderProbe(getenv func(string) string) holderProbe {
 	return holderProbe{
-		sockets: func(project string) (map[string]time.Duration, error) {
+		sockets: func(project string) (map[string]time.Time, error) {
 			dir, err := holder.ProjectDir(getenv, project)
 			if err != nil {
 				return nil, err
@@ -44,10 +45,10 @@ func realHolderProbe(getenv func(string) string) holderProbe {
 			if err != nil {
 				return nil, err
 			}
-			out := map[string]time.Duration{}
+			out := map[string]time.Time{}
 			for key, sock := range socks {
 				if info, err := os.Lstat(sock); err == nil {
-					out[key] = time.Since(info.ModTime())
+					out[key] = info.ModTime()
 				}
 			}
 			return out, nil
@@ -145,10 +146,10 @@ func holderEvidence(m service.Manager, paths service.Paths, project, currentRaw 
 	if err != nil {
 		return health.HolderEvidence{}
 	}
-	for key, age := range socks {
+	for key, started := range socks {
 		if terms, ok := probe.answer(project, key); ok {
 			b := get(key)
-			b.Answers, b.Terms, b.Since = true, len(terms), age
+			b.Answers, b.Terms, b.Since, b.Started = true, len(terms), time.Since(started), started
 			if probe.memory != nil {
 				if m, ok := probe.memory(project, key); ok {
 					b.Memory = m

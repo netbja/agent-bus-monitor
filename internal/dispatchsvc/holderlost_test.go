@@ -1,0 +1,198 @@
+package dispatchsvc
+
+import (
+	"context"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/health"
+)
+
+// cleaning-up-agents §6.2 (step 4c-2): a holder build lost tells master once
+// per episode, after §8's pass, each agent with its presence, its requests
+// and what §8 did.
+
+const (
+	lostK1 = "v0.33.0.abcdef0123"
+	lostK2 = "v0.34.0.abcdef0123"
+)
+
+func TestHolderLosses(t *testing.T) {
+	started := time.UnixMilli(1795950000123)
+	e := health.HolderEvidence{Known: true, AgentsKnown: true,
+		Builds: []health.HolderBuild{{Key: lostK1, Raw: "v0.33.0"}, {Key: lostK2, Raw: "v0.34.0", Current: true, Answers: true, Since: time.Hour, Started: started}},
+		Agents: []health.HolderAgent{
+			{Name: "docs", Key: lostK1, Presence: health.PresenceLost},
+			{Name: "architect", Key: lostK1, Presence: health.PresenceStopped},
+			{Name: "parked", Key: lostK1, Presence: health.PresenceParked},
+			{Name: "coder", Key: lostK2, ProvedAgo: 2 * time.Hour, Presence: health.PresenceLost}, // proved before the restart
+			{Name: "fresh", Key: lostK2, ProvedAgo: time.Minute, Presence: health.PresenceLost},   // proved after it: not this loss's
+		}}
+	got := holderLosses(e)
+	if len(got) != 2 {
+		t.Fatalf("%+v", got)
+	}
+	g, r := got[0], got[1]
+	if g.key != lostK1 || g.raw != "v0.33.0" || g.episode != lostK1+"@gone" || g.restarted || len(g.agents) != 2 || g.agents[0].Name != "architect" || g.agents[1].Name != "docs" {
+		t.Fatalf("gone %+v", g)
+	}
+	if r.key != lostK2 || r.episode != lostK2+"@1795950000" || !r.restarted || len(r.agents) != 1 || r.agents[0].Name != "coder" {
+		t.Fatalf("restarted %+v", r)
+	}
+	// Agents unread: nothing.
+	e.AgentsKnown = false
+	if got := holderLosses(e); len(got) != 0 {
+		t.Fatalf("unread agents: %+v", got)
+	}
+}
+
+func TestHolderLostText(t *testing.T) {
+	loss := holderLoss{key: lostK1, raw: "v0.33.0", episode: lostK1 + "@gone",
+		agents: []health.HolderAgent{{Name: "architect", Presence: health.PresenceStopped}, {Name: "docs", Presence: health.PresenceLost}, {Name: "sentinel", Presence: health.PresenceLost}, {Name: "x"}}}
+	pres := map[string]health.PresenceAgent{"docs": {Name: "docs", Presence: health.PresenceLost, Reason: "owns t1 (accepted)"},
+		"sentinel": {Name: "sentinel", Presence: health.PresenceLost, Reason: "required: self-repair relaunches it"}}
+	req := func(target, state string, r bus.RequestInfo) bus.BoardEntry {
+		r.Target = target
+		return bus.BoardEntry{State: state, Request: &r}
+	}
+	snaps := map[string]bus.AgentSnapshot{"docs": {IdentTS: 1000}}
+	board := map[string]bus.BoardEntry{
+		"t1":   req("docs", "accepted", bus.RequestInfo{}),
+		"t2":   req("docs", "done", bus.RequestInfo{RespondedAt: 2000, ClosedOnMerge: &bus.MergeClose{Head: "ec39b1f9aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Base: "dev", Via: "delivery", PR: 794, OwnerGone: true}}),
+		"t3":   req("docs", "blocked", bus.RequestInfo{BlockedReason: "owner lost: owns t3 (accepted)"}),
+		"t4":   req("docs", "requested", bus.RequestInfo{}),
+		"old":  req("docs", "done", bus.RequestInfo{RespondedAt: 500, ClosedOnMerge: &bus.MergeClose{Head: "ec39b1f9aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Base: "dev", OwnerGone: true}}), // before its last proof
+		"mine": req("docs", "done", bus.RequestInfo{RespondedAt: 3000}),                                                                                                    // done by itself
+		"loc":  req("docs", "done", bus.RequestInfo{RespondedAt: 3000, ClosedOnMerge: &bus.MergeClose{Head: "abcdef12bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Base: "dev", Via: "delivery", OwnerGone: true}}),
+	}
+	resume := func(a string) string {
+		if a == "docs" {
+			return "c2bf3f3b-1111-2222-3333-444455556666"
+		}
+		return ""
+	}
+	want := "Holder build v0.33.0 gone (unplanned). Agents:\n" +
+		"- architect (stopped): nothing owed.\n" +
+		"- docs (lost): loc (done): closed on merge, head abcdef12 in dev; t1 (accepted): open; t2 (done): closed on merge, #794 head ec39b1f9 in dev; t3 (blocked): blocked, owner lost; t4 (requested): open. Bring docs back: agentbus --project demo pop docs --resume c2bf3f3b-1111-2222-3333-444455556666\n" +
+		"- sentinel (lost): nothing owed; required: self-repair relaunches it.\n" +
+		"- x (presence unknown): nothing owed."
+	if got := holderLostText("demo", loss, board, snaps, pres, resume); got != want {
+		t.Fatalf("got\n%s\nwant\n%s", got, want)
+	}
+	loss.restarted = true
+	loss.agents = loss.agents[1:2]
+	if got := holderLostText("demo", loss, map[string]bus.BoardEntry{}, snaps, pres, func(string) string { return "" }); got != "Holder build v0.33.0 restarted (unplanned). Agents:\n- docs (lost): nothing owed. Bring docs back: agentbus --project demo pop docs" {
+		t.Fatalf("restarted: %q", got)
+	}
+}
+
+// Told only when an agent is lost or a request is touched: a loss whose
+// agents all stopped owing nothing wakes nobody.
+func TestHolderLossTellable(t *testing.T) {
+	stopped := holderLoss{agents: []health.HolderAgent{{Name: "architect", Presence: health.PresenceStopped}}}
+	lost := holderLoss{agents: []health.HolderAgent{{Name: "docs", Presence: health.PresenceLost}}}
+	unknown := holderLoss{agents: []health.HolderAgent{{Name: "docs"}}}
+	snaps := map[string]bus.AgentSnapshot{"architect": {IdentTS: 1000}}
+	if holderLossTellable(stopped, map[string]bus.BoardEntry{}, snaps) {
+		t.Fatal("all stopped, nothing owed: told")
+	}
+	if !holderLossTellable(lost, map[string]bus.BoardEntry{}, snaps) || !holderLossTellable(unknown, map[string]bus.BoardEntry{}, snaps) {
+		t.Fatal("a lost or unjudged agent: not told")
+	}
+	closed := map[string]bus.BoardEntry{"t2": {State: "done", Request: &bus.RequestInfo{Target: "architect", RespondedAt: 2000, ClosedOnMerge: &bus.MergeClose{Head: "ec39b1f9aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Base: "dev", OwnerGone: true}}}}
+	if !holderLossTellable(stopped, closed, snaps) {
+		t.Fatal("a request §8 closed since its proof: not told")
+	}
+	closed["t2"].Request.RespondedAt = 500
+	if holderLossTellable(stopped, closed, snaps) {
+		t.Fatal("an older close: told")
+	}
+	open := map[string]bus.BoardEntry{"t1": {State: "requested", Request: &bus.RequestInfo{Target: "architect"}}}
+	if !holderLossTellable(stopped, open, snaps) {
+		t.Fatal("an open request: not told")
+	}
+}
+
+// Inside the merge queue's pass: a gone build tells master once (two
+// passes), the person once when master was lost with it; a build whose
+// agents all stopped owing nothing tells nobody.
+func TestMergeQueuePassTellsAHolderLoss(t *testing.T) {
+	ctx := context.Background()
+	c, b := mqChore(t, "git@github.com:netbja/agent-bus-monitor.git")
+	rdb, err := bus.Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { rdb.Close() })
+	snap := func(name, key, tier string) {
+		t.Helper()
+		raw := `{"state":"working","ts":1700000000000,"pane":"` + key + `/t-` + name + `","pid":42,"pid_start":5,"ident_ts":1700000000000,"tier":"` + tier + `"}`
+		if err := rdb.HSet(ctx, bus.AgentsKey(b.Project()), name, raw).Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snap("docs", lostK1, "pop")
+	snap("master", lostK1, "boot")
+	snap("architect", lostK2, "pop") // stopped, owes nothing: its build's loss wakes nobody
+	// Their losable work read: none (unread, each would be lost on it).
+	if err := b.FencedPutLosable(ctx, "mq", map[string]bus.Losable{"docs": {}, "master": {}, "architect": {}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Request(ctx, "t1", "master", "docs", "", "x", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.AcceptRequest(ctx, "t1", "docs"); err != nil {
+		t.Fatal(err)
+	}
+	c.holderNow = func() (health.HolderEvidence, error) {
+		return health.HolderEvidence{Known: true, Builds: []health.HolderBuild{{Key: lostK1, Raw: "v0.33.0"}, {Key: lostK2, Raw: "v0.34.0"},
+			{Key: "v0.35.0.abcdef0123", Raw: "v0.35.0", Current: true, Answers: true, Since: time.Minute, Started: time.Now()}}}, nil
+	}
+	c.alive = func(bus.AgentSnapshot) bool { return false }
+	roles, _ := filepath.Abs("../../roles.toml")
+	c.getenv = func(k string) string {
+		if k == "ROLES_TOML" {
+			return roles
+		}
+		return ""
+	}
+	c.liveTerms = func(context.Context) map[string]bool { return map[string]bool{} }
+	for range 2 {
+		if err := c.pass(ctx, "mq"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ms, err := rdb.XRange(ctx, bus.StreamKey(b.Project(), "cmd"), "-", "+").Result()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var told []string
+	for _, m := range ms {
+		if s, _ := m.Values["command"].(string); m.Values["from"] == "dispatch" && m.Values["target"] == "master" && strings.HasPrefix(s, "Holder build") {
+			told = append(told, s)
+		}
+	}
+	if len(told) != 1 || !strings.HasPrefix(told[0], "Holder build v0.33.0 gone (unplanned). Agents:\n- docs (lost): t1 (blocked): blocked, owner lost. Bring docs back: agentbus --project "+b.Project()+" pop docs\n- master (lost): nothing owed; required: ") {
+		t.Fatalf("told %q", told)
+	}
+	marks, _ := b.QuotaMarks(ctx)
+	if marks[bus.HolderLostMark(lostK1)] != lostK1+"@gone" || marks[bus.HolderLostPersonMark(lostK1)] != lostK1+"@gone" {
+		t.Fatalf("marks %v", marks)
+	}
+	if _, on := marks[bus.HolderLostMark(lostK2)]; on {
+		t.Fatalf("a stopped-only loss told: %v", marks)
+	}
+	ns, _ := rdb.XRange(ctx, bus.StreamKey(b.Project(), "notify"), "-", "+").Result()
+	person := 0
+	for _, m := range ns {
+		if s, _ := m.Values["message"].(string); m.Values["for"] == bus.ForPerson && s == "holder build v0.33.0 lost with master in it; master is told when it returns." {
+			person++
+		}
+	}
+	if person != 1 {
+		t.Fatalf("the person told %d times: %v", person, ns)
+	}
+}
