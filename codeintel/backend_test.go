@@ -109,7 +109,8 @@ func fakePool(t *testing.T, tools map[string]string, env ...string) (*Pool, stri
 	p := &Pool{
 		Servers: []Server{{Name: "fake", Markers: []string{"go.mod"}, Argv: []string{os.Args[0], "-test.run=^$"}, Tools: tools}},
 		Env:     []string{"PATH=" + os.Getenv("PATH")},
-		Command: func(s Server, w Worktree, benv []string) (*exec.Cmd, error) {
+		Memory:  &Memory{Root: &fakeRoot{mode: cgroot.ModeSoft}, SoftOK: true, Cap: 1 << 50, Client: os.Getpid()},
+		Command: func(s Server, w Worktree, benv []string, cgroup string) (*exec.Cmd, error) {
 			spec, _ := json.Marshal(map[string]any{"Parent": os.Getpid(), "ParentStart": start, "Argv": s.Argv})
 			c := exec.Command(os.Args[0], "-test.run=^$")
 			c.Env = append(slices.Clone(benv), "CI_HELPER=watchdog", "CI_HELPER_CHILD=mcp", "CI_WATCH="+string(spec), "CI_CALLS="+calls)
@@ -375,8 +376,13 @@ func TestPoolServerChanges(t *testing.T) {
 }
 
 func TestWatchArgv(t *testing.T) {
-	got := watchArgv([]string{"/bin/agentbus", "code-intel", "watch"}, 42, 99, []string{"gopls", "mcp"})
+	got := watchArgv([]string{"/bin/agentbus", "code-intel", "watch"}, 42, 99, "", []string{"gopls", "mcp"})
 	want := []string{"/bin/agentbus", "code-intel", "watch", "--parent", "42:99", "--", "gopls", "mcp"}
+	if !slices.Equal(got, want) {
+		t.Errorf("%q", got)
+	}
+	got = watchArgv([]string{"/bin/agentbus", "code-intel", "watch"}, 42, 99, "/sys/fs/cgroup/a/ci-1", []string{"gopls", "mcp"})
+	want = []string{"/bin/agentbus", "code-intel", "watch", "--parent", "42:99", "--cgroup", "/sys/fs/cgroup/a/ci-1", "--", "gopls", "mcp"}
 	if !slices.Equal(got, want) {
 		t.Errorf("%q", got)
 	}
