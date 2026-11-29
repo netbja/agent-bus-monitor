@@ -1,6 +1,8 @@
 # busmon: one merge-ready verdict, the popup and the merge detail (merge-ready-ux)
 
-- Status: design note r3, for review (subject `merge-ready-spec`). Not built.
+- Status: design note r4, for review (subject `merge-ready-spec`). Not built.
+  - r4, reviewer-codex r3: a head is ready only when git judged it clean in this pass; an
+    unjudged candidate is amber, `conflict not checked` (§3, §4).
   - r3, reviewer-codex r2: master's check reads readiness only from a successful pass at most
     10 minutes old, never from items kept after a failed pass (§6 step 4).
   - r2, reviewer-codex r1: `m`'s yes is single-use. It carries a nonce in its ref, expires after
@@ -72,11 +74,12 @@ func Readiness(it bus.MergeItem) Verdict
 - **Ready** when all of these hold:
   - `len(it.Approvers) >= 2`;
   - `it.CI == CIGreen` (§4);
-  - not conflicting;
+  - `it.ConflictState == ConflictClean` (§4): git judged the head clean against the base in
+    this pass. Not conflicting is not enough;
   - not stale;
   - the title has no `[wip]` (any case).
 - **Otherwise amber**, with the reasons in this fixed order:
-  1. `conflict with <base>`;
+  1. `conflict with <base>`; `conflict not checked: <why>`;
   2. `CI red: <names>`; `CI running`; `CI not read`;
   3. `stale approval: approved at <short head>, now <short head>`;
   4. `1 approval`;
@@ -96,9 +99,21 @@ func Readiness(it bus.MergeItem) Verdict
   - `red`: `CIRed` is not empty;
   - `running`: a check is still running and none failed;
   - `unknown`: not read, the rollup cut, or no checks at all.
-- **Conflicting approved PRs become rows:** `Flagged` items are written with `Conflict: true`,
-  so the person sees them amber ("conflict with dev"), not absent. Master still gets them
-  rebased, as today.
+- **`MergeItem.ConflictState`** (reviewer-codex r3). A successful pass can leave a candidate
+  unjudged. `checkConflicts` keeps such an item, with `Judged.Why` or a PR onto another base,
+  as an ordinary item and notes it in the record's `ConflictCheck`. That fails nothing, so
+  `Reason` stays empty. The state, per item:
+  - `clean`: git judged this head clean against the base tip in this pass (the item is in
+    `Result.Clean`);
+  - `conflict`: git or the forge says it conflicts;
+  - `unknown`: anything else. That covers a `Judged.Why`, a PR onto another base, a failed
+    conflict check (its `why`, for every candidate), and no git judgement at all.
+
+  Only `clean` can be ready. `unknown` is amber, with the reason `conflict not checked: <why>`,
+  the item's own note from `ConflictCheck`.
+- **Conflicting approved PRs become rows:** `Flagged` items are written with
+  `ConflictState: conflict`, so the person sees them amber ("conflict with dev"), not absent.
+  Master still gets them rebased, as today.
 - **Stale approvals become rows:** an open PR whose own head is not approved, but whose branch
   has an approved deciding head, is written as an item with `Stale: <that head>`. "Its branch"
   is the subject's recorded branch: the board entry of the request that names the subject
@@ -179,9 +194,11 @@ Under the git fallback (no forge), `CI` is `unknown` and nothing is ever green (
 ## 7. Build steps (one PR each, in order)
 
 1. **mergequeue + bus: the verdict.**
-   - The work: `Readiness`; `MergeItem.CI`, `.Conflict`, `.Stale`, `.Ready`, `.Reasons`;
+   - The work: `Readiness`; `MergeItem.CI`, `.ConflictState`, `.Stale`, `.Ready`, `.Reasons`;
      conflicting and stale rows written by the pass.
    - Tests: one per reason and the order of reasons; two approvals green; one approval amber;
+     a successful pass with an unjudged candidate (`Judged.Why`, another base, a failed
+     check) keeps it amber, `conflict not checked`, and never `Ready`;
      a cut rollup is `unknown`; a stale branch matched by its board entry; an old record read as
      "not computed".
 2. **busmon: the popup row and the detail.**
