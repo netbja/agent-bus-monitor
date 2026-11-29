@@ -78,3 +78,42 @@ func TestSettingsAttachPrefixCapture(t *testing.T) {
 		t.Fatalf("the text entry:\n%s", body)
 	}
 }
+
+// An accepted key disarms the capture at once (reviewer-codex): while its
+// write is in flight, a second key starts no second write, and the first
+// key is what lands.
+func TestSettingsAttachPrefixCaptureOneWrite(t *testing.T) {
+	dir := t.TempDir()
+	roles := filepath.Join(dir, "roles.toml")
+	body := "schema_version = 2\n[defaults]\nprofile = \"p0\"\n[profiles.p0]\nclient = \"codex\"\nprovider = \"x\"\nmodel = \"m\"\n[roles.coder]\ntier = \"boot\"\n"
+	if err := os.WriteFile(roles, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	getenv := settingsEnv(t, "", "", map[string]string{"AGENT_BUS_NO_UPDATE_CHECK": "1", "ROLES_TOML": roles})
+	var themed string
+	m := press(t, settingsShell(t, getenv, &themed), 'C')
+	m = showGroup(t, m, config.GroupDisplay)
+	m = press(t, selectSetting(t, m, "attach.prefix"), tea.Key{Code: tea.KeyEnter})
+	next, write := m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyF12}))
+	m = next.(Model)
+	if write == nil {
+		t.Fatal("F12 started no write")
+	}
+	if s := m.rd.top().set; s.capture || !s.busy {
+		t.Fatalf("still armed during the write: capture %v busy %v", s.capture, s.busy)
+	}
+	for _, k := range []tea.Key{{Code: tea.KeyF11}, {Code: 'x', Mod: tea.ModCtrl}} {
+		next, cmd := m.Update(tea.KeyPressMsg(k))
+		m = next.(Model)
+		if cmd != nil {
+			if _, ok := cmd().(settingsMsg); ok {
+				t.Fatalf("%v during the write started a second one", k)
+			}
+		}
+	}
+	next, _ = m.Update(write())
+	m = next.(Model)
+	if file := configText(t, getenv); !strings.Contains(file, `prefix = "f12"`) || m.rd.top().set.edit != "" {
+		t.Fatalf("file %q edit %q", file, m.rd.top().set.edit)
+	}
+}

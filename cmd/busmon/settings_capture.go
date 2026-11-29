@@ -13,8 +13,8 @@ import (
 // key tables do not name. The key is judged at once by the setting's rule
 // and busmon's per-client check (settingRefusal) and written only when both
 // pass; a refused key keeps the old value, says why and the capture stays
-// armed. e switches to the text entry, for a key an SSH session or tmux
-// does not pass through.
+// armed. An accepted one disarms it before its write runs. e switches to
+// the text entry, for a key an SSH session or tmux does not pass through.
 
 // captureKeys are the settings whose value is a key name.
 var captureKeys = map[string]bool{"attach.prefix": true}
@@ -74,6 +74,10 @@ func (m *Model) captureKey(msg tea.KeyPressMsg) tea.Cmd {
 		s.err = why
 		return nil
 	}
+	// Accepted: disarmed now, before the write runs, so a key pressed
+	// while it is in flight reaches settingsKey's busy guard and starts no
+	// second write (reviewer-codex). The row shows the key being written.
+	s.capture, s.text = false, name
 	key, path := s.edit, config.Path(m.settingsGetenv())
 	return m.settingsCmd(func() error { return config.SetAsPerson(path, key, name) }, key)
 }
