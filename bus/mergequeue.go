@@ -45,6 +45,18 @@ type MergeItem struct {
 	// "CI red" mark, ci-loop §8 Q8): empty when none failed, and when the
 	// checks were not read (ci.loop off, a cut rollup, the git fallback).
 	CIRed []string `json:"ci_red,omitempty"`
+	// The merge-ready verdict (spec docs/superpowers/specs/2026-11-29-merge-ready-design.md
+	// §3, §4), all additive, computed once by the dispatcher's pass (mergequeue.Judge) and
+	// only read by busmon. A record written before them has no CI and no Conflict state, and
+	// reads amber.
+	CI          string   `json:"ci,omitempty"`           // green, red, unread or none (mergequeue's CI states)
+	CIWhy       string   `json:"ci_why,omitempty"`       // unread: why ("ci.loop off", "checks pending"…)
+	Conflict    string   `json:"conflict,omitempty"`     // clean (git judged it, this pass), conflict or unknown
+	ConflictWhy string   `json:"conflict_why,omitempty"` // unknown: why, this item's own note
+	Ready       bool     `json:"ready,omitempty"`        // green: every proof holds
+	Mergeable   bool     `json:"mergeable,omitempty"`    // the person's m allowed: ready, or amber on CI not read alone
+	Reasons     []string `json:"reasons,omitempty"`      // amber: each reason, in the verdict's fixed order
+	Note        string   `json:"note,omitempty"`         // a dim note on a green row ("no CI")
 }
 
 // MergeConflict is an approved PR the forge reports conflicting with its own
@@ -205,6 +217,10 @@ type MergeQueueRecord struct {
 	// every candidate was judged and every write went through. It never
 	// makes the queue's pass a failure.
 	ConflictCheck string `json:"conflict_check,omitempty"`
+	// Blocked are the approved PRs that are not in Items but the person sees
+	// amber (merge-ready §4): today the conflicting ones, as the items they
+	// would be, with their verdict. Additive; written with Items, on a success.
+	Blocked []MergeItem `json:"blocked,omitempty"`
 }
 
 // MergeQueue reads the cache; a missing key is the zero record (unknown).
@@ -232,6 +248,11 @@ func (b *Bus) MergeQueue(ctx context.Context) (MergeQueueRecord, error) {
 			return MergeQueueRecord{}, fmt.Errorf("merge queue: a corrupt items field: %w", err)
 		}
 	}
+	if s := h["blocked"]; s != "" {
+		if err := json.Unmarshal([]byte(s), &rec.Blocked); err != nil {
+			return MergeQueueRecord{}, fmt.Errorf("merge queue: a corrupt blocked field: %w", err)
+		}
+	}
 	return rec, nil
 }
 
@@ -239,7 +260,8 @@ func (b *Bus) MergeQueue(ctx context.Context) (MergeQueueRecord, error) {
 // token, ARGV[2] "1" a success, ARGV[3] source, ARGV[4] reason, ARGV[5] items
 // (JSON, kept opaque), ARGV[6] unapproved, ARGV[7] ttl ms, ARGV[8] forge,
 // ARGV[9] base, ARGV[10] conflicting (JSON), ARGV[11] undelivered (JSON),
-// ARGV[13] the CI loop's failure, ARGV[14] the conflict check's.
+// ARGV[13] the CI loop's failure, ARGV[14] the conflict check's, ARGV[15]
+// the blocked rows (JSON, merge-ready §4).
 // A failure writes the attempt, the source and the reason only. Either way
 // KEYS[3], the dropped heads, loses each drop older than ARGV[12] ms (a
 // corrupt one too).
@@ -248,7 +270,7 @@ local t = redis.call('TIME')
 local now = tostring(tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000))
 redis.call('HSET', KEYS[2], 'attempted_at', now, 'source', ARGV[3], 'reason', ARGV[4], 'forge', ARGV[8], 'base', ARGV[9], 'ci', ARGV[13], 'conflict_check', ARGV[14])
 if ARGV[2] == '1' then
-  redis.call('HSET', KEYS[2], 'items_at', now, 'items', ARGV[5], 'unapproved', ARGV[6], 'conflicting', ARGV[10], 'undelivered', ARGV[11])
+  redis.call('HSET', KEYS[2], 'items_at', now, 'items', ARGV[5], 'unapproved', ARGV[6], 'conflicting', ARGV[10], 'undelivered', ARGV[11], 'blocked', ARGV[15])
 end
 redis.call('PEXPIRE', KEYS[2], ARGV[7])
 local drops = redis.call('HGETALL', KEYS[3])
@@ -288,10 +310,18 @@ func (b *Bus) FencedPutMergeQueue(ctx context.Context, token string, rec MergeQu
 	if err != nil {
 		return err
 	}
+	blocked := rec.Blocked
+	if blocked == nil {
+		blocked = []MergeItem{}
+	}
+	bjs, err := json.Marshal(blocked)
+	if err != nil {
+		return err
+	}
 	ok := "0"
 	if rec.Reason == "" {
 		ok = "1"
 	}
 	return notHolder(mergeQueuePut.Run(ctx, b.r, []string{DispatchKey(b.project), MergeQueueKey(b.project), MergeQueueDroppedKey(b.project)},
-		token, ok, rec.Source, rec.Reason, string(js), rec.Unapproved, MergeQueueTTL.Milliseconds(), rec.Forge, rec.Base, string(cjs), string(ujs), MergeDropKeep.Milliseconds(), rec.CI, rec.ConflictCheck).Err())
+		token, ok, rec.Source, rec.Reason, string(js), rec.Unapproved, MergeQueueTTL.Milliseconds(), rec.Forge, rec.Base, string(cjs), string(ujs), MergeDropKeep.Milliseconds(), rec.CI, rec.ConflictCheck, string(bjs)).Err())
 }

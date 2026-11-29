@@ -1,6 +1,10 @@
 # busmon: one merge-ready verdict, the popup and the merge detail (merge-ready-ux)
 
-- Status: design note r6, for review (subject `merge-ready-spec`). Not built.
+- Status: design note r7, built from step 1a (subject `merge-ready-1a`). r6 merged as #904.
+  - r7: the person's answers (§8.1) folded in. They give `m` on `CI not read` alone (§3, §6),
+    `none` as green, the routing of `p`, the approval's audit record, and the stale and
+    rewritten approvals of step 1b. The field names are as built: `Conflict`, not
+    `ConflictState`, and `Blocked`, a list beside `Items`.
   - r6, reviewer-codex r5: the `m` confirm refuses an agent-run busmon with
     `agentcaller.Refuse` (env and ancestry), with a test that it writes nothing (§6).
   - r5, foureyes r4, should-fix and note: §6 step 2 says what `TypedApproval` returns and what it
@@ -69,72 +73,81 @@
   read is an error, never a yes. typed=yes is written only by busmon's person paths
   (`TypedCmd`, `Answer`). `agentcaller.Refuse` refuses agent callers of the person's CLI verbs.
 
-## 3. The verdict (`mergequeue.Readiness`, one function)
+## 3. The verdict (`mergequeue.Readiness`, one function; the person's answers, §8.1)
 
 ```go
 type Verdict struct {
-	Ready   bool
-	Reasons []string // amber only, in this order; each a fixed phrase
+	Ready     bool     // green: no reason
+	Mergeable bool     // the person's m allowed: ready, or amber on "CI not read" alone
+	Reasons   []string // amber, in the fixed order below; each a fixed phrase
+	Note      string   // green's dim note: "no CI"
 }
-func Readiness(it bus.MergeItem) Verdict
+func Readiness(it bus.MergeItem, base string) Verdict
+func Judge(rec *bus.MergeQueueRecord) // every row's verdict, stored on the row
 ```
 
-- **Ready** when all of these hold:
+- **Ready (green)** when all of these hold:
   - `len(it.Approvers) >= 2`;
-  - `it.CI == CIGreen` (§4);
-  - `it.ConflictState == ConflictClean` (§4): git judged the head clean against the base in
-    this pass. Not conflicting is not enough;
-  - not stale;
+  - `it.CI` is `green`, or `none`: no CI at all is no blocker, and shows a dim `no CI` note
+    (Q1);
+  - `it.Conflict == clean`: git judged the head clean against the base in this pass. Not
+    conflicting is not enough (reviewer-codex r3);
+  - not stale, not on a rewritten head (step 1b);
   - the title has no `[wip]` (any case).
 - **Otherwise amber**, with the reasons in this fixed order:
-  1. `conflict with <base>`; `conflict not checked: <why>`;
-  2. `CI red: <names>`; `CI running`; `CI not read`;
-  3. `stale approval: approved at <short head>, now <short head>`;
-  4. `1 approval`;
+  1. `conflict with <base>`; `conflict not checked[: <why>]`;
+  2. `CI red: <names>`; `CI not read[: <why>]`, where why is `ci.loop off`, `checks pending`,
+     `checks list cut`, `CI read failed` or `no CI reader`;
+  3. `stale approval: approved at <short>, now <short>`; `approval on rewritten head` (step 1b);
+  4. `<n> approval(s)` under two;
   5. `[wip] in the title`.
-
-  "Two approvals" is the person's rule here. A head with one approval (single-approval) is
-  amber, `1 approval`. It stays mergeable by hand outside busmon, as today.
-- **Computed once:** the dispatcher's pass calls `Readiness` for each row it writes and stores
-  it on the item (`MergeItem.Ready`, `MergeItem.Reasons`, both additive). The popup and the
-  detail read those two fields and never re-derive. A record written before them has no `Ready`
-  field, and busmon reads it as amber: "verdict not computed yet".
+- **`m` (Q1):** allowed on green, and on an amber whose only reason is `CI not read`. In that
+  case the typed-yes prompt states the reason first. Every other reason disables `m`
+  (`Mergeable` false), and the footer says the first one.
+- **Computed once:** the pass calls `Judge` on the record just before its write, after the CI
+  loop's outcome is known. It stores `Ready`, `Mergeable`, `Reasons` and `Note` on each row.
+  The popup and the detail read them and never re-derive. A record written before them has no
+  `CI` and no `Conflict` state. It reads amber, `conflict not checked` and `CI not read`, and
+  is never mergeable.
 
 ## 4. What the pass adds (all additive in `{p}:mergequeue`)
 
-- **`MergeItem.CI`:**
-  - `green`: every check of the head's rollup completed and none failed;
-  - `red`: `CIRed` is not empty;
-  - `running`: a check is still running and none failed;
-  - `unknown`: not read, the rollup cut, or no checks at all.
-- **`MergeItem.ConflictState`** (reviewer-codex r3). A successful pass can leave a candidate
-  unjudged. `checkConflicts` keeps such an item, with `Judged.Why` or a PR onto another base,
-  as an ordinary item and notes it in the record's `ConflictCheck`. That fails nothing, so
-  `Reason` stays empty. The state, per item:
-  - `clean`: git judged this head clean against the base tip in this pass (the item is in
-    `Result.Clean`);
-  - `conflict`: git or the forge says it conflicts;
-  - `unknown`: anything else. That covers a `Judged.Why`, a PR onto another base, a failed
-    conflict check (its `why`, for every candidate), and no git judgement at all.
+- **`MergeItem.CI` and `CIWhy`** (Q1, green only with evidence):
+  - `green`: the rollup was read, and every check of the head finished, none failed;
+  - `red`: a check failed (`CIRed`), even while another still runs;
+  - `unread`: the rollup was not read, which gh does only for the CI loop (`ci.loop off`),
+    or it is cut (`checks list cut`), or a check still runs and none failed
+    (`checks pending`). A git-fallback branch has `no CI reader`;
+  - `none`: the rollup was read and lists no check at all, so the project configures no CI.
+    That is a limit: a push whose checks the forge has not registered yet reads `none` until
+    the next pass.
+  - **The CI loop's failure:** a record whose own `CI` field is set (the CI loop's writes or
+    its base read failed this pass, foureyes r4) makes a `green` or `none` row `unread`,
+    `CI read failed`, so an old green rollup never stands. That field is not the new
+    `MergeItem.CI`.
+- **`MergeItem.Conflict` and `ConflictWhy`** (reviewer-codex r3). A successful pass can leave a
+  candidate unjudged, and that fails nothing, so `Reason` stays empty. The state, per item:
+  - `clean`: git judged this head clean against the base tip in this pass;
+  - `conflict`: git, or the forge's flag, says it conflicts;
+  - `unknown`: anything else. That covers a `Judged.Why` (that why), a PR onto another base
+    (`onto <b>: not checked against <base>`), the whole check failed (its why, for every
+    item), and no checker at all (`conflict check not run`).
 
-  Only `clean` can be ready. `unknown` is amber, with the reason `conflict not checked: <why>`.
-  `<why>` is kept per item: the pass writes `MergeItem.ConflictWhy`, additive, from the same
-  `notes` it joins into the record's one `ConflictCheck` string. That is the note keyed `#<n>`
-  (or the branch), a failed check's `why`, or "not checked against <base>". busmon never parses
-  `ConflictCheck`.
-- **Conflicting approved PRs become rows:** `Flagged` items are written with
-  `ConflictState: conflict`, so the person sees them amber ("conflict with dev"), not absent.
-  Master still gets them rebased, as today.
-- **Stale approvals become rows:** an open PR whose own head is not approved, but whose branch
-  has an approved deciding head, is written as an item with `Stale: <that head>`. "Its branch"
-  is the subject's recorded branch: the board entry of the request that names the subject
-  (Q3).
+  `ConflictWhy` is written per item, so busmon never parses the record's `ConflictCheck`.
+- **`MergeQueueRecord.Blocked`:** the conflicting approved PRs, as the items they would be,
+  with `Conflict: conflict` and their verdict. The person sees them amber ("conflict with
+  dev"), not absent. They are a list of their own, so nothing that reads `Items` today
+  changes, and `Conflicting` stays as it is. Master still gets them rebased. Written with
+  `Items`, on a success only.
+- **Stale and rewritten approvals become blocked rows (step 1b, Q3).** An approval is linked
+  to an open PR by the request's branch **and** subject on the board, never the branch alone.
+  An approved head that is not the PR's current one is judged in one of two ways:
+  - `stale approval` when it is an ancestor of the current head (`git merge-base
+    --is-ancestor`), or the merge queue lists it as superseded;
+  - `approval on rewritten head` otherwise.
+
+  Both are amber with `m` disabled, and the verdict names the approved head and its reviewers.
 - **`Title` is already there**, so `[wip]` needs nothing new.
-
-Under the git fallback (no forge), `CI` is `unknown` and nothing is ever green (Q1). So is
-every item of a record whose own `CI` field is set: that field says the CI loop's writes
-failed (foureyes r4), and an old green rollup must not stand. It is a different field from
-the new `MergeItem.CI`.
 
 ## 5. busmon
 
@@ -157,9 +170,11 @@ the new `MergeItem.CI`.
 ## 6. The keys
 
 - **`m`** (person only, busmon):
-  - **On an amber row:** nothing is sent; the footer says `m: not ready — <first reason>`.
-  - **On a green row:** a confirm dialog shows `Merge PR <n> (<head12>)? Type yes`, with a
-    text field.
+  - **On a row that is not `Mergeable`:** nothing is sent; the footer says
+    `m: not ready — <first reason>`.
+  - **On a mergeable row:** a confirm dialog shows `Merge PR <n> (<head12>)? Type yes`, with a
+    text field. On an amber row whose only reason is `CI not read` (Q1), the dialog first
+    states that reason: `CI not read: <why>.`, on its own line above the question.
   - **On `yes`:** busmon writes one reply entry, typed=yes, from the person to master, through
     a new bus writer (foureyes r4: none exists today; `Answer` needs an ask record, and
     `TypedCmd` writes directives, not replies):
@@ -197,7 +212,8 @@ the new `MergeItem.CI`.
        - the record's `Reason` is empty: the last pass succeeded;
        - `AttemptedAt` equals `ItemsAt`: no pass since has failed;
        - `ItemsAt` is at most two passes old (10 minutes, `2 * mergeQueueEvery`) by Redis TIME;
-       - in that record, the item is present at that head with `Ready` true.
+       - in that record, the item is present at that head with `Mergeable` true: green, or
+         amber on `CI not read` alone (Q1).
 
        Any other record refuses with "the merge queue is not current: wait for its next pass".
        Nothing is consumed then. So a push, a new conflict, CI turning red or a close since the
@@ -206,7 +222,13 @@ the new `MergeItem.CI`.
        already there. The yes is consumed: the same ref passes once, ever. The set is trimmed of
        refs older than a day, which step 3 already makes useless.
 
-    Master merges only after the verb passes, then reports the merge. The person's `m` on a PR
+    Master merges only after the verb passes, then reports the merge. On a refusal (a new
+    head, a used or expired yes, a queue not current, not mergeable), master pushes nothing and
+    tells the person why (Q4).
+  - **The record (Q4):** each approval is recorded in the audit log, one line per state with
+    the PR, the head, the time, `typed=yes`, and `used` or `expired`. That covers the write
+    (`TypedMergeApproval`), its use (the verb's consumption) and its expiry (the verb's refusal
+    past `merge.approval_max`). For you's history shows them. The person's `m` on a PR
     that has since been reopened, or on a new head, needs a new yes: a new nonce.
   - **Agents** (foureyes r4: `agentcaller.Refuse` guards CLI verbs, not busmon's writes):
     - **The writer is busmon's only.** No `agentbus` verb calls `TypedMergeApproval`, so no
@@ -230,26 +252,45 @@ the new `MergeItem.CI`.
       (`agentcaller.Refuse`, the `AGENT_BUS_AGENT` rule). The `{p}:merge:used` set is written
       only by the verb's script, and a forged entry in it can only refuse a merge, never allow
       one.
-- **`p`:**
-  - a picker: `conflict`, `CI`, `request changes`, `other`;
-  - then the compose window, prefilled `[problem: <kind>] PR <n> (<head12>): `;
-  - it goes to the PR's author when the item names one (the request owner of its branch) and
-    the kind is `request changes` or `CI`; to master otherwise (Q2);
-  - typed=yes, as every busmon directive.
+- **`p` (Q2):**
+  - a picker: `conflict`, `CI red`, `request changes`, `other`;
+  - then the compose window, prefilled `[problem: <kind>] PR <n> (<full head>): `, followed by
+    the person's free text;
+  - **`request changes` and `CI red`:** sent to the PR's author, the request owner of its
+    branch, woken. A copy goes to master with `wake=no`;
+  - **`conflict` and `other`:** sent to master, woken;
+  - typed=yes, as every busmon directive. It is the person's message, never a ci-loop
+    hand-off.
 - **`i`** stays as it is. **Enter** (popup) opens the detail, as today.
 
 ## 7. Build steps (one PR each, in order)
 
-1. **mergequeue + bus: the verdict.**
-   - The work: `Readiness`; `MergeItem.CI`, `.ConflictState`, `.ConflictWhy`, `.Stale`, `.Ready`, `.Reasons`;
-     conflicting and stale rows written by the pass.
-   - Tests: one per reason and the order of reasons; two approvals green; one approval amber;
-     a successful pass with an unjudged candidate (`Judged.Why`, another base, a failed
-     check) keeps it amber, `conflict not checked: <its own note>`, and never `Ready`; a
-     record whose `CI` field is set makes every item `CI not read`, an old green rollup
-     included;
-     a cut rollup is `unknown`; a stale branch matched by its board entry; an old record read as
-     "not computed".
+1. **mergequeue + bus: the verdict, in two PRs.**
+   - **1a** (this PR):
+     - the work: `Readiness`, `Judge`; `MergeItem.CI`, `.CIWhy`, `.Conflict`, `.ConflictWhy`,
+       `.Ready`, `.Mergeable`, `.Reasons`, `.Note`; `MergeQueueRecord.Blocked` for the
+       conflicting rows;
+     - tests:
+       - one per reason, and their order;
+       - two approvals green, one approval amber;
+       - `m` allowed on `CI not read` alone, and not beside a blocker;
+       - `none` green with its note;
+       - each CI state from the rollup;
+       - a successful pass with an unjudged candidate (`Judged.Why`, another base, a failed
+         check, no checker) keeps it amber, `conflict not checked: <its own why>`, never
+         mergeable;
+       - a conflicting PR is a blocked row;
+       - a failed CI loop makes a green row `CI not read: CI read failed`;
+       - an old record reads amber and not mergeable;
+       - `Blocked` round-trips, is kept through a failed pass, and a corrupt one is an error.
+   - **1b:**
+     - the work: stale and rewritten approvals (§4, Q3), linked by branch and subject;
+       `git merge-base --is-ancestor`; the approved head and reviewers on the row;
+     - tests:
+       - an ancestor head is `stale`;
+       - a non-ancestor is `rewritten`;
+       - a branch match with another subject is no link;
+       - `m` is disabled on both.
 2. **busmon: the popup row and the detail.**
    - The work: the badge, the 2-line title, the sort, the verdict line, the wrapped checks, the
      footer.
@@ -273,14 +314,18 @@ the new `MergeItem.CI`.
      - an item no longer ready (CI red, a conflict, a new head, gone) is refused, even with a
        valid yes;
      - an attempted-but-failed pass (`Reason` set, `AttemptedAt` after `ItemsAt`) with an
-       older `Ready` true is refused and consumes nothing; so is a successful record older
+       older `Mergeable` true is refused and consumes nothing; so is a successful record older
        than 10 minutes;
      - a ref of another PR, or with no nonce, is refused;
      - a reply without typed=yes is not an approval;
      - amber sends nothing;
-     - `p` routes per kind.
+     - `p` routes per kind: the author woken with master's copy `wake=no`, or master woken;
+     - the CI-not-read prompt states the reason first;
+     - each approval's write, use and expiry is one audit line.
 
 ## 8. Questions for the person (one ask, before step 1)
+
+Answered: see §8.1. The questions as they were asked:
 
 1. **Q1, CI unknown:** a PR whose CI was not read (ci.loop off, no checks, the git fallback)
    reads amber `CI not read` (recommended: green only on proof); or ready on two approvals and
@@ -293,3 +338,34 @@ the new `MergeItem.CI`.
 4. **Q4, the `m` yes:** a confirm with a typed `yes`, single-use and valid 30 minutes
    (`merge.approval_max`, recommended, as asked); or the same yes through an ask that master
    opens per ready PR, so it appears in For you's history as an answer.
+
+## 8.1 The person's answers (typed, relayed by master, cmd 1795982916948-0)
+
+1. **Q1, CI: green only with evidence.**
+   - CI green is green.
+   - CI red is amber, with `m` disabled.
+   - CI unread (ci.loop off, the read failed, checks pending) is amber, with `m` still
+     allowed. The typed-yes prompt states the reason first.
+   - No CI at all (no workflow, no check configured) is not a blocker: green, with a dim
+     `no CI` note.
+   - The other amber reasons (conflict, `[wip]`, stale approval) keep `m` disabled.
+2. **Q2, `p`:** `request changes` and `CI red` go to the PR's author, woken, with a copy to
+   master (`wake=no`). `conflict` and `other` go to master, woken. The message carries:
+   - the PR number;
+   - the head;
+   - the category;
+   - the person's free text;
+   - typed=yes.
+
+   It is not a ci-loop hand-off.
+3. **Q3, stale approval:** approvals are linked to a PR by the request's branch **and** subject
+   on the board, not the branch alone. An approved head that is not the current one is:
+   - `stale` when it is an ancestor of the current head, or the merge queue lists it as
+     superseded;
+   - otherwise, `approval on rewritten head`.
+
+   Both are amber with `m` disabled, and the verdict shows the approved head and its reviewers.
+4. **Q4, `m`:** the typed yes in busmon is a single-use approval bound to the PR number and the
+   head, valid `merge.approval_max` (30 minutes). It is void if the head changes, once used, or
+   once expired. Master refuses to push on a mismatch and says why. Each approval is recorded
+   (PR, head, time, typed=yes, used or expired) in For you's history and the audit log.

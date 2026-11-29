@@ -244,6 +244,7 @@ func (c *mergeQueueChore) pass(ctx context.Context, token string) error {
 		return err
 	}
 	cancel()
+	mergequeue.Judge(&rec) // merge-ready §3: each row's verdict, after the CI loop's outcome (rec.CI)
 	wctx, wcancel := context.WithTimeout(ctx, write)
 	defer wcancel()
 	if err := c.b.FencedPutMergeQueue(wctx, token, rec); err != nil {
@@ -408,7 +409,7 @@ func (c *mergeQueueChore) deriveRun(ctx context.Context) (bus.MergeQueueRecord, 
 		if err != nil {
 			return fail(source, err.Error())
 		}
-		in.PRs, ci.prs = prs, prs
+		in.PRs, ci.prs, in.ChecksRead = prs, prs, ci.on
 		branchTips = remote
 		for _, pr := range prs { // drafts and heads in review too: a fix under review keeps its field (§4)
 			open[mergequeue.ConflictField(pr.Number, pr.Branch)] = true
@@ -492,7 +493,7 @@ func (c *mergeQueueChore) deriveRun(ctx context.Context) (bus.MergeQueueRecord, 
 		cf.pass.Clean = append(cf.pass.Clean, mergequeue.ConflictField(it.Number, it.Branch))
 	}
 	return bus.MergeQueueRecord{Source: source, Forge: forgeKind, Base: base, Items: res.Items, Unapproved: res.Unapproved, Conflicting: res.Conflicting,
-		Undelivered: undelivered, ConflictCheck: conflictCheck}, run, ci, cf, mc
+		Undelivered: undelivered, ConflictCheck: conflictCheck, Blocked: res.Blocked}, run, ci, cf, mc
 }
 
 // checkConflicts judges the approved heads and the forge-flagged PRs with
@@ -501,7 +502,12 @@ func (c *mergeQueueChore) deriveRun(ctx context.Context) (bus.MergeQueueRecord, 
 // PR git finds clean is an item again; one git could not judge stays as the
 // forge said. why says what was not judged, "" when all were.
 func (c *mergeQueueChore) checkConflicts(ctx context.Context, env []string, res mergequeue.Result, baseTip, base string, fetch bool) (mergequeue.Result, string) {
-	if c.conflicts == nil || len(res.Items)+len(res.Flagged) == 0 {
+	if len(res.Items)+len(res.Flagged) == 0 {
+		return res, ""
+	}
+	if c.conflicts == nil { // merge-ready §4: no git judgement is no clean
+		res.Items = unknownConflict(res.Items, "conflict check not run")
+		res.Blocked = append(res.Blocked, foundConflict(res.Flagged)...)
 		return res, ""
 	}
 	type cand struct {
@@ -511,10 +517,13 @@ func (c *mergeQueueChore) checkConflicts(ctx context.Context, env []string, res 
 	var all []cand
 	var notes []string
 	items, conflicting := []bus.MergeItem{}, []bus.MergeConflict{}
-	keep := func(it bus.MergeItem, flagged bool) { // as the forge said
+	var blocked []bus.MergeItem
+	keep := func(it bus.MergeItem, flagged bool, why string) { // as the forge said; never clean without git's word
 		if flagged {
 			conflicting = append(conflicting, bus.MergeConflict{Number: it.Number, Base: res.Bases[it.Number], Branch: it.Branch, Head: it.Head})
+			blocked = append(blocked, foundConflict([]bus.MergeItem{it})...)
 		} else {
+			it.Conflict, it.ConflictWhy = mergequeue.ConflictUnknown, why
 			items = append(items, it)
 		}
 	}
@@ -525,14 +534,14 @@ func (c *mergeQueueChore) checkConflicts(ctx context.Context, env []string, res 
 		for _, it := range list.its {
 			if b := res.Bases[it.Number]; b != "" && b != base { // onto another base: never judged against this one (reviewer-codex)
 				notes = append(notes, fmt.Sprintf("#%d onto %s: not checked against %s", it.Number, b, base))
-				keep(it, list.flagged)
+				keep(it, list.flagged, fmt.Sprintf("onto %s: not checked against %s", b, base))
 				continue
 			}
 			all = append(all, cand{it, list.flagged})
 		}
 	}
 	if len(all) == 0 {
-		res.Items, res.Conflicting, res.Flagged = items, conflicting, nil
+		res.Items, res.Conflicting, res.Flagged, res.Blocked = items, conflicting, nil, blocked
 		return res, strings.Join(capNotes(notes), "; ")
 	}
 	sort.SliceStable(all, func(i, j int) bool { return all[i].it.ApprovedAt < all[j].it.ApprovedAt })
@@ -548,6 +557,8 @@ func (c *mergeQueueChore) checkConflicts(ctx context.Context, env []string, res 
 	}
 	judged, why := c.conflicts(ctx, mergequeue.ConflictCheck{Dir: c.dir, Scratch: c.scratch, Env: env, Fetch: fetch, Call: mergeQueueCall}, baseTip, cands)
 	if why != "" {
+		res.Items = unknownConflict(res.Items, why)
+		res.Blocked = append(res.Blocked, foundConflict(res.Flagged)...)
 		return res, strings.Join(capNotes(append([]string{why}, notes...)), "; ")
 	}
 	for _, cd := range all {
@@ -556,18 +567,42 @@ func (c *mergeQueueChore) checkConflicts(ctx context.Context, env []string, res 
 		switch {
 		case j.Why != "":
 			notes = append(notes, k+": "+j.Why)
-			keep(cd.it, cd.flagged)
+			keep(cd.it, cd.flagged, j.Why)
 		case j.Conflict:
 			cf.BaseTip, cf.Files = baseTip, j.Files
 			conflicting = append(conflicting, cf)
+			blocked = append(blocked, foundConflict([]bus.MergeItem{cd.it})...)
 		default:
+			cd.it.Conflict = mergequeue.ConflictClean
 			items = append(items, cd.it)
 			res.Clean = append(res.Clean, cd.it)
 		}
 	}
 	sort.SliceStable(items, func(i, j int) bool { return items[i].ApprovedAt < items[j].ApprovedAt })
-	res.Items, res.Conflicting, res.Flagged = items, conflicting, nil
+	res.Items, res.Conflicting, res.Flagged, res.Blocked = items, conflicting, nil, blocked
 	return res, strings.Join(capNotes(notes), "; ")
+}
+
+// unknownConflict marks items not judged by git, why each: never clean
+// without git's word (merge-ready §4).
+func unknownConflict(items []bus.MergeItem, why string) []bus.MergeItem {
+	out := make([]bus.MergeItem, len(items))
+	for i, it := range items {
+		it.Conflict, it.ConflictWhy = mergequeue.ConflictUnknown, why
+		out[i] = it
+	}
+	return out
+}
+
+// foundConflict marks approved PRs that conflict (by git or the forge) for
+// the person's blocked rows.
+func foundConflict(items []bus.MergeItem) []bus.MergeItem {
+	out := make([]bus.MergeItem, len(items))
+	for i, it := range items {
+		it.Conflict, it.ConflictWhy = mergequeue.ConflictFound, ""
+		out[i] = it
+	}
+	return out
 }
 
 // capNotes keeps the first conflictNotes, then says how many more.
