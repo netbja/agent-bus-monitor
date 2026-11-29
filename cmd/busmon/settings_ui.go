@@ -40,6 +40,7 @@ type settingsPage struct {
 	edit    string      // the key being edited ("" = none)
 	list    *optionList // the edited key's fixed list, open (nil = none)
 	text    string      // the editor's text
+	capture bool        // the edited key waits for a key press (settings-key-capture (2))
 	choice  int         // a key of settingChoices: the option under the cursor
 	confirm string      // the key a d waits a y for
 	reset   []string    // the keys a D waits a y for (nil = none)
@@ -177,9 +178,9 @@ func (m *Model) gotSettings(msg settingsMsg) {
 	case msg.err != nil && errors.As(msg.err, &refused):
 		s.err = refused.Why // the editor stays open
 	case msg.err != nil:
-		s.err, s.edit, s.confirm, s.reset, s.list = msg.err.Error(), "", "", nil, nil
+		s.err, s.edit, s.confirm, s.reset, s.list, s.capture = msg.err.Error(), "", "", nil, nil, false
 	case len(msg.keys) > 0:
-		s.err, s.edit, s.confirm, s.reset, s.list = "", "", "", nil, nil
+		s.err, s.edit, s.confirm, s.reset, s.list, s.capture = "", "", "", nil, nil, false
 		var said []string
 		for _, k := range msg.keys {
 			if w := m.applySettings(k); indexOf(said, w) < 0 {
@@ -426,6 +427,8 @@ func (m *Model) settingsKey(act Action, k Key) tea.Cmd {
 			s.edit, s.list = row.Key, newOptionList(key.Choices(), row.Value)
 		case rowChoices(row) != nil:
 			s.edit, s.choice = row.Key, max(0, indexOf(rowChoices(row), row.Value))
+		case captureKeys[row.Key]: // a key name: the next key press, the text entry on e
+			s.edit, s.capture, s.err = row.Key, true, ""
 		default:
 			s.edit, s.text = row.Key, editText(key, row.Value)
 		}
@@ -497,7 +500,7 @@ func (m *Model) settingsEditKey(k Key, row settingRow) tea.Cmd {
 	s := m.rd.top().set
 	path := config.Path(m.settingsGetenv())
 	if k.Code == keyEscape {
-		s.edit, s.err, s.list = "", "", nil
+		s.edit, s.err, s.list, s.capture = "", "", nil, false
 		return nil
 	}
 	if s.list != nil && s.edit == row.Key { // a key with a fixed list (language-picker)
@@ -1013,6 +1016,9 @@ func settingControl(s *settingsPage, r settingRow) Line {
 	if s.edit == r.Key && s.list != nil {
 		return Line{S(RoleAccent, "[ "+Preview(s.list.filter)+" ]"), S(RoleMuted, "  type to filter")}
 	}
+	if s.edit == r.Key && s.capture {
+		return Line{S(RoleAccent, "[ press a key… ]"), S(RoleMuted, "  Esc cancels · e types it · never ctrl+c/z/s/q")}
+	}
 	if s.edit == r.Key {
 		if choices := rowChoices(r); choices != nil {
 			return Line{S(RoleMuted, GlyphArrowL+" "), {Text: choices[s.choice], Role: RoleAccent, Bold: true}, S(RoleMuted, " "+GlyphArrowR)}
@@ -1081,7 +1087,7 @@ var settingHelps = map[string]string{
 	"compose.context_key":          "the compose window's key that attaches the selected row as a context chip: ctrl+o, or ctrl+g or ctrl+k where a terminal swallows ctrl+o",
 	"display.confirm_quit":         "q asks before busmon quits (y quits; n, enter or esc stay); off, q quits at once. Ctrl-C always quits at once",
 	"display.follow":               "Activity scrolls with new lines (a wheel up or a selection above the newest lines pauses it); off, it never scrolls by itself and end or G jumps to the newest line once",
-	"attach.prefix":                "agentbus attach's way out: prefix then d detaches, prefix twice sends it to the agent; f1-f12 or ctrl+<letter>; refused unless verified free for every client the project's roles run on",
+	"attach.prefix":                "agentbus attach's way out: prefix then d detaches, prefix twice sends it to the agent; f1-f12 or ctrl+<letter>; refused unless verified free for every client the project's roles run on. Enter, then press the key (Esc cancels; e types its name, for SSH or tmux)",
 	"display.date_format":          dateFormatHelp(),
 	"display.work_layout":          "the Work tab (3): auto is the list below 130 columns of busmon's pane and the Kanban from 130; list or kanban keeps one",
 	"display.graphs":               "replaced by display.rendering, kept this release: when display.rendering is not set, block is basic, braille fine, ascii ascii",

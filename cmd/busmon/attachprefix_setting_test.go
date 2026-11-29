@@ -43,6 +43,7 @@ func TestSettingsAttachPrefixGate(t *testing.T) {
 		m := press(t, settingsShell(t, getenv, &themed), 'C')
 		m = showGroup(t, m, config.GroupDisplay)
 		m = press(t, selectSetting(t, m, "attach.prefix"), tea.Key{Code: tea.KeyEnter})
+		m = press(t, m, 'e') // the text entry, the capture's fallback (settings-key-capture (2))
 		for range 8 {
 			m = press(t, m, tea.Key{Code: tea.KeyBackspace})
 		}
