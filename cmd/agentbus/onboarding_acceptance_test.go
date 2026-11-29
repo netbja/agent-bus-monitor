@@ -12,6 +12,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
+	"github.com/netbja/agent-bus-monitor/onboard"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -264,13 +265,16 @@ func TestOnboardingAcceptanceToTheWrapUp(t *testing.T) {
 	// the reviewer's verdict quotes each item at the graded commit.
 	subject := "grade:" + p + "-v0"
 	gitAt(t, dir, "checkout", "-q", "onboard/"+p)
-	st := func(phase string) string {
+	// st is state.json at phase with grade (the empty record before the
+	// grade's verdict).
+	st := func(phase, grade string) string {
 		return `{"version":1,"cycle":1,"project":"` + p + `","mode":"greenfield","branch":"onboard/` + p + `","base":"main","phase":"` + phase + `",
  "rounds":[{"n":1,"file":"docs/onboarding/rounds/1.json","ask":"` + w.askID + `","answered":true}],
  "topics":{"goal":{"state":"open"},"stack":{"state":"open"}},
- "grade":{"subject":"` + subject + `","verdict":"","result":"","items":[],"next":""}}`
+ "grade":` + grade + `}`
 	}
-	writeAt(t, dir, "docs/onboarding/state.json", st("v0"))
+	noGrade := `{"subject":"` + subject + `","verdict":"","result":"","items":[],"next":""}`
+	writeAt(t, dir, "docs/onboarding/state.json", st("v0", noGrade))
 	gitAt(t, dir, "commit", "-qam", "v0")
 	graded := strings.TrimSpace(gitAt(t, dir, "rev-parse", "HEAD"))
 	ref := "grade-" + p
@@ -290,8 +294,13 @@ func TestOnboardingAcceptanceToTheWrapUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code, out, errw := runInitIn(t, b, dir, "grade"); code != 0 {
-		t.Fatalf("init grade: %d %q %q", code, out, errw)
+	code, gout, gerr := runInitIn(t, b, dir, "grade", "--json")
+	if code != 0 {
+		t.Fatalf("init grade: %d %q %q", code, gout, gerr)
+	}
+	var graded0 onboard.GradeResult
+	if err := json.Unmarshal([]byte(gout), &graded0); err != nil || !graded0.Pass || graded0.Verdict != gradeID {
+		t.Fatalf("init grade --json: %+v %v (%s)", graded0, err, gout)
 	}
 	if code, _, errw := w.init.run("wrap-up"); code != 0 {
 		t.Fatalf("wrap-up: %d %q", code, errw)
@@ -310,10 +319,28 @@ func TestOnboardingAcceptanceToTheWrapUp(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	writeAt(t, dir, "docs/onboarding/state.json", st("wrapped"))
+	// state.json wrapped keeps the grade's record: its verdict, result, each
+	// item's result and evidence, and next (§6.3, §14(f); reviewer-codex).
+	rec, err := json.Marshal(graded0.Record("v1: sync and export, from the ideas"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeAt(t, dir, "docs/onboarding/state.json", st("wrapped", string(rec)))
 	gitAt(t, dir, "commit", "-qam", "wrapped")
 	if code, out, errw := runInitIn(t, b, dir, "status"); code != 0 || !strings.Contains(out, "phase wrapped") {
 		t.Fatalf("init status after the wrap-up: %d %q %q", code, out, errw)
+	}
+	var committed struct {
+		Phase string             `json:"phase"`
+		Grade onboard.StateGrade `json:"grade"`
+	}
+	if err := json.Unmarshal([]byte(gitAt(t, dir, "show", "HEAD:docs/onboarding/state.json")), &committed); err != nil {
+		t.Fatal(err)
+	}
+	g := committed.Grade
+	if committed.Phase != "wrapped" || g.Subject != subject || g.Verdict != gradeID || g.Result != onboard.GradePass || g.Next == "" ||
+		len(g.Items) != 1 || g.Items[0].ID != "dod-1" || g.Items[0].Result != onboard.GradePass || !strings.Contains(g.Items[0].Evidence, gradeID) {
+		t.Fatalf("the wrapped grade record: %+v", committed)
 	}
 	ideas, err := b.Ideas(ctx)
 	if err != nil {
