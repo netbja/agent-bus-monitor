@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -489,5 +490,26 @@ func flood(t *testing.T, env ...string) {
 	}
 	if !deadWithin([]int{pid}, 2*time.Second) {
 		t.Fatal("the backend outlived Close")
+	}
+}
+
+// A backend that died while idle is started again by the next call, never
+// reused (foureyes r1).
+func TestPoolRestartsAnIdleDeath(t *testing.T) {
+	p, _ := fakePool(t, refsTools)
+	w := goTree(t)
+	ctx := context.Background()
+	first := answered(t, p.Call(ctx, w, "references", map[string]any{"path": w.Path})).PID
+	p.mu.Lock()
+	b := p.running[w.Path]
+	p.mu.Unlock()
+	syscall.Kill(first, syscall.SIGKILL)
+	select { // its watchdog sees the backend's exit and ends
+	case <-b.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the watchdog did not end")
+	}
+	if next := answered(t, p.Call(ctx, w, "references", map[string]any{"path": w.Path})).PID; next == first {
+		t.Error("the dead backend answered")
 	}
 }

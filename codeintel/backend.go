@@ -59,7 +59,9 @@ type Server struct {
 // Pool is one relay's backends, by worktree.
 type Pool struct {
 	Servers []Server
-	Env     []string // the backend's environment, GOTOOLCHAIN=local added (§4)
+	// Env is the backend's whole environment, GOTOOLCHAIN=local added (§4):
+	// nothing else is inherited, so the caller gives PATH and HOME.
+	Env []string
 	// Command builds a backend's process; WatchCommand is the real one.
 	Command  func(s Server, w Worktree, env []string) (*exec.Cmd, error)
 	IdleStop time.Duration // 0: DefaultIdleStop
