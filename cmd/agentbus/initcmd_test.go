@@ -199,7 +199,7 @@ func runInitIn(t *testing.T, b *bus.Bus, dir string, args ...string) (int, strin
 		}
 		return ""
 	}
-	code := runInit(context.Background(), b, dir, getenv, args, &out, &errw)
+	code := runInit(context.Background(), b, initDeps{Repo: dir, Getenv: getenv}, args, &out, &errw)
 	return code, out.String(), errw.String()
 }
 
@@ -217,9 +217,9 @@ func TestInitStatusOnABroker(t *testing.T) {
 	}
 	// One: its phase, mode and topics, and round 1's ask missing from the broker.
 	dir := initRepo(t, p, st, "# demo: build sheet (v0)\n")
-	code, out, errw := runInitIn(t, b, dir)
+	code, out, errw := runInitIn(t, b, dir, "bogus")
 	if code != 2 || !strings.Contains(errw, "usage") {
-		t.Fatalf("no verb: %d %q", code, errw)
+		t.Fatalf("an unknown verb: %d %q", code, errw)
 	}
 	code, out, errw = runInitIn(t, b, dir, "status")
 	if code != 0 {

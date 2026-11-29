@@ -84,6 +84,10 @@ func (b *Bus) LoadPlan(ctx context.Context, path, commit string, file []byte, ta
 	return draftErr(planLoad.Run(ctx, b.r, []string{PlanKey(b.project), PlanFactsKey(b.project), PlanIgnoreKey(b.project), PlanDraftKey(b.project)}, string(rec)).Err())
 }
 
+// ProjectKnown: the broker holds a key of this project, so it was set up
+// (onboarding §4.1 step 2: agentbus init refuses a project it would create).
+func (b *Bus) ProjectKnown(ctx context.Context) (bool, error) { return b.hasProjectKind(ctx) }
+
 func (b *Bus) hasProjectKind(ctx context.Context) (bool, error) {
 	keys, err := ProjectKeys(ctx, b.r, b.project)
 	if err != nil {

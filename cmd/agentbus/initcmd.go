@@ -16,20 +16,24 @@ import (
 
 // agentbus init (spec
 // docs/superpowers/specs/2026-11-27-project-onboarding-design.md §4). Step
-// d1 builds init status, read only (§4.2); init itself, its flags and the
-// answers' verbs follow (d2, d3).
+// d1 built init status, read only (§4.2); d2 init itself, --existing,
+// --resume, --replace and wrap-up (§4.1, §4.4, initstart.go); the answers'
+// verbs follow (d3).
 
-const initUsage = "usage: init status [--json] [--build]"
+const initUsage = "usage: init [--existing] [--resume | --replace] | init status [--json] [--build] | init wrap-up"
 
 // onboardTask is the task every onboarding ask carries (§5.1).
 const onboardTask = "onboarding"
 
-// runInit is agentbus init's verbs; repo is the project's repository.
-func runInit(ctx context.Context, b *bus.Bus, repo string, getenv func(string) string, args []string, out, errw io.Writer) int {
-	if len(args) == 0 || args[0] != "status" {
-		fmt.Fprintln(errw, initUsage)
-		return 2
+// runInit is agentbus init's verbs; d.Repo is the project's repository.
+func runInit(ctx context.Context, b *bus.Bus, d initDeps, args []string, out, errw io.Writer) int {
+	switch {
+	case len(args) > 0 && args[0] == "wrap-up":
+		return runInitWrapUp(ctx, b, d, args[1:], out, errw)
+	case len(args) == 0 || args[0] != "status":
+		return runInitStart(ctx, b, d, args, out, errw)
 	}
+	repo, getenv := d.Repo, d.Getenv
 	rest, asJSON := extractBool(args[1:], "--json")
 	rest, build := extractBool(rest, "--build")
 	if len(rest) != 0 {

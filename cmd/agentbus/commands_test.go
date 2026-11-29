@@ -129,6 +129,7 @@ var foreignFlags = []string{
 	"--no-renames", "--numstat", // git diff, deliver's size class (single-approval §3.2)
 	"--is-ancestor", // git merge-base, request review's base check (board-drift §3.2)
 	"--heads",       // git ls-remote, request review's open-step judgement (sibling-enforce §3.1)
+	"--name-only",   // git log, init's mode detection (onboarding §4.1 step 5)
 }
 
 // Every flag an agentbus command reads (a "--x" literal in a non-test file of
