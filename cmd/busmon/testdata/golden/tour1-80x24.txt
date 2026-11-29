@@ -9,7 +9,7 @@
 │  ◆│                                                                      │   │
 ╰───│   For you     what needs you: questions, waits, merges               │───╯
 ╭─ A│   Agents      each agent, its state and how fresh it is              │ …─╮
-│▶ ♙│   1 Activity  everything said on the bus, live                       │le ▲
+│▶ ♙│   1 Activity  everything said on the bus, live                       │th…▲
 │  ♙│   2 Board     who owns which task                                    │   ┃
 │  ▲│   3 Work      who owes what: you, the team, what comes next, ideas   │   ▼
 ╰───│   4 Plan      the plan's roadmap: now, next, later                   │───╯

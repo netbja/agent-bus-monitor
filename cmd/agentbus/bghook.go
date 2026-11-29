@@ -12,7 +12,8 @@ import (
 // Claude Code's Stop and SubagentStop carry background_tasks and
 // session_crons (recorded in testdata/hooks); the hook reports them, cleaned,
 // as the agent's {p}:bgtasks record; SessionStart forgets it. A task's
-// command and description, a cron's prompt and every raw id stay here.
+// command line and description, a cron's prompt and every raw id stay here:
+// of the command, only its program's basename leaves (bus.BgProgram).
 
 // hookTask and hookCron are what the payload carries that the hook reads.
 type hookTask struct {
@@ -20,6 +21,7 @@ type hookTask struct {
 	Type      string `json:"type"`
 	Status    string `json:"status"`
 	AgentType string `json:"agent_type"`
+	Command   string `json:"command"` // read for its program's basename only
 }
 
 type hookCron struct {
@@ -52,7 +54,7 @@ func bgReportOf(event, stopped string, tasks []hookTask, crons []hookCron) bgRep
 		if stopped != "" && t.ID == stopped {
 			continue
 		}
-		bt := bus.BgTask{IDHash: bus.BgIDHash(t.ID), Type: bus.BgLabel(bus.BgTaskTypes, t.Type), Status: bus.BgLabel(bus.BgTaskStatuses, t.Status)}
+		bt := bus.BgTask{IDHash: bus.BgIDHash(t.ID), Type: bus.BgLabel(bus.BgTaskTypes, t.Type), Status: bus.BgLabel(bus.BgTaskStatuses, t.Status), Program: bus.BgProgram(t.Command)}
 		if bt.Type == "subagent" {
 			bt.AgentType = bus.BgAgentType(t.AgentType)
 		}

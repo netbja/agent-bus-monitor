@@ -112,6 +112,47 @@ func backgroundText(a *agentState, now time.Time) string {
 	return t
 }
 
+// bgSlot is the cells the Agents row keeps for the badge at the end of its
+// flags (agents-bg-flags): "bg3◷" and its gap. Kept when the agent has none,
+// so the badge never moves and the flags before it never push it out.
+const bgSlot = 5
+
+// bgBadge is the Agents row's background badge (agents-bg-flags, the
+// person): "bgN" with the hooks' exact count of tasks, "bg?" when only the
+// count is unknown (the agent declared work, the process tree saw some, or
+// the read failed); "◷" after it, or alone, for scheduled wakeups. Dim, in the
+// warning colour once the oldest known work is older than a.bgWarnAfter (0:
+// never). The tasks themselves, their kind and age, are on the agent's page.
+func bgBadge(a *agentState, now time.Time) []Seg {
+	if a == nil {
+		return nil
+	}
+	if a.bgFailed {
+		return []Seg{{Text: "bg?", Role: RoleDim}}
+	}
+	r := liveTasks(a, now)
+	word, since := "", time.Time{}
+	switch n, oldest := observedProcs(a, now); {
+	case r != nil && len(r.Tasks) > 0:
+		word, since = "bg"+strconv.Itoa(len(r.Tasks)), oldestTask(r)
+	case a.bg != nil:
+		word, since = "bg?", a.bg.Since
+	case n > 0:
+		word, since = "bg?", oldest
+	}
+	if r != nil && len(r.Crons) > 0 {
+		word += GlyphClock
+	}
+	if word == "" {
+		return nil
+	}
+	role := RoleDim
+	if a.bgWarnAfter > 0 && !since.IsZero() && now.Sub(since) >= a.bgWarnAfter {
+		role = RoleAttention
+	}
+	return []Seg{{Text: word, Role: role}}
+}
+
 // hasBackground: the agent has running work to show, declared or observed
 // (a cron alone is not running work).
 func hasBackground(a *agentState, now time.Time) bool {
@@ -167,6 +208,15 @@ func liveNames(procs []string) []string {
 	return out
 }
 
+// programOf is a task's program as the page shows it: its basename, or ?
+// when the hook reported none (no command, or not a plain name).
+func programOf(t bus.BgTask) string {
+	if t.Program == "" {
+		return "?"
+	}
+	return Preview(t.Program)
+}
+
 // backgroundSection is the agent page's Background section
 // (background-work-visible §3): the declared text, the tasks observed, their
 // source, the programs running under the agent now (v, the page's live read
@@ -196,8 +246,11 @@ func backgroundSection(a *agentState, v *termView, now time.Time) []Line {
 	case hasTasks:
 		for _, t := range r.Tasks {
 			what := Preview(t.Type)
-			if t.AgentType != "" {
+			switch {
+			case t.AgentType != "":
 				what += " " + Preview(t.AgentType)
+			case t.Type != "subagent":
+				what += " " + programOf(t)
 			}
 			line := what + " " + GlyphNone + " " + Preview(t.Status)
 			if t.FirstSeen > 0 {

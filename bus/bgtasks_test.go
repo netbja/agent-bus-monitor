@@ -17,7 +17,7 @@ func TestBgTasks(t *testing.T) {
 	if _, ok, err := b.BgTasks(ctx, "coder"); err != nil || ok {
 		t.Fatalf("an absent record read %v %v", ok, err)
 	}
-	two := []BgTask{{IDHash: BgIDHash("a"), Type: "shell", Status: "running"}, {IDHash: BgIDHash("s"), Type: "subagent", AgentType: "Explore", Status: "running"}}
+	two := []BgTask{{IDHash: BgIDHash("a"), Type: "shell", Program: "make", Status: "running"}, {IDHash: BgIDHash("s"), Type: "subagent", AgentType: "Explore", Status: "running"}}
 	crons := []BgCron{{IDHash: BgIDHash("c"), Schedule: "*/30 * * * *", Recurring: true}}
 	if err := b.WriteBgTasks(ctx, "coder", "Stop", 42, two, crons); err != nil {
 		t.Fatal(err)
@@ -27,7 +27,7 @@ func TestBgTasks(t *testing.T) {
 		t.Fatalf("record %+v %v %v", r, ok, err)
 	}
 	first := r.Tasks[0].FirstSeen
-	if first == 0 || r.Tasks[1].AgentType != "Explore" || r.Crons[0].Schedule != "*/30 * * * *" || !r.Crons[0].Recurring {
+	if first == 0 || r.Tasks[0].Program != "make" || r.Tasks[1].Program != "" || r.Tasks[1].AgentType != "Explore" || r.Crons[0].Schedule != "*/30 * * * *" || !r.Crons[0].Recurring {
 		t.Fatalf("fields %+v", r)
 	}
 	if ttl := b.r.PTTL(ctx, BgTasksKey(b.Project(), "coder")).Val(); ttl <= 0 || ttl > time.Hour {
@@ -76,6 +76,8 @@ func TestBgTasksRefusesRawText(t *testing.T) {
 		{IDHash: BgIDHash("a"), Type: "make all", Status: "running"},
 		{IDHash: BgIDHash("a"), Type: "shell", Status: strings.Repeat("x", 40)},
 		{IDHash: BgIDHash("a"), Type: "subagent", AgentType: "rm -rf", Status: "running"},
+		{IDHash: BgIDHash("a"), Type: "shell", Program: "make test", Status: "running"},
+		{IDHash: BgIDHash("a"), Type: "shell", Program: "/usr/bin/make", Status: "running"},
 	} {
 		if err := b.WriteBgTasks(ctx, "coder", "Stop", 1, []BgTask{bad}, nil); err == nil {
 			t.Errorf("%+v written", bad)
@@ -108,5 +110,31 @@ func TestBgTasksOf(t *testing.T) {
 	}
 	if got, err := b.BgTasksOf(ctx, nil); err != nil || len(got) != 0 {
 		t.Fatalf("no agents: %+v %v", got, err)
+	}
+}
+
+// A task's program is argv[0]'s basename, nothing else (agents-bg-flags, the
+// person's choice): leading NAME=value assignments are skipped unread, the path
+// stripped, the arguments dropped; a word that is not a plain name gives ""
+// (the page then shows "?").
+func TestBgProgram(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"sleep 120", "sleep"},
+		{"/usr/bin/make test -j8", "make"},
+		{"./scripts/run.sh --fast", "run.sh"},
+		{"  go   test ./...", "go"},
+		{"TOKEN=s3cr3t FOO=1 make", "make"},
+		{"TOKEN=s3cr3t", ""},
+		{"", ""},
+		{"\"my prog\" x", ""},
+		{"(cd x && make)", ""},
+		{"echo$(id)", ""},
+		{strings.Repeat("a", 40), ""},
+		{"/", ""},
+		{"g++ -O2 a.c", "g++"},
+	} {
+		if got := BgProgram(c.in); got != c.want {
+			t.Errorf("BgProgram(%q) = %q, want %q", c.in, got, c.want)
+		}
 	}
 }

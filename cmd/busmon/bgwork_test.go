@@ -24,7 +24,7 @@ func bgAgent(now time.Time) *agentState {
 func hooksRecord(now time.Time) *bus.BgTasks {
 	return &bus.BgTasks{Source: "hooks", Event: "Stop", At: now.Add(-4 * time.Minute).UnixMilli(), PID: 7,
 		Tasks: []bus.BgTask{
-			{IDHash: "a", Type: "shell", Status: "running", FirstSeen: now.Add(-14 * time.Minute).UnixMilli()},
+			{IDHash: "a", Type: "shell", Program: "make", Status: "running", FirstSeen: now.Add(-14 * time.Minute).UnixMilli()},
 			{IDHash: "b", Type: "shell", Status: "running", FirstSeen: now.Add(-2 * time.Minute).UnixMilli()},
 			{IDHash: "c", Type: "subagent", AgentType: "Explore", Status: "running", FirstSeen: now.Add(-3 * time.Minute).UnixMilli()},
 		},
@@ -97,14 +97,18 @@ func TestBackgroundMarkSkipsStaleEntries(t *testing.T) {
 	}
 }
 
-// The row carries the mark after the message; the state word stays idle (Q1).
+// The row carries the work as a flag, bg3 and the cron's mark, and the
+// message alone after it (agents-bg-flags); the state word stays idle (Q1).
 func TestObservedBackgroundOnTheAgentRow(t *testing.T) {
 	now := shellNow
 	a := bgAgent(now)
 	a.bgTasks = hooksRecord(now)
 	row := agentRow("", "coder", a, false, TierWide, 160, now).text()
-	if !strings.Contains(row, "turn ended") || !strings.Contains(row, GlyphEllipsis+" 3 bg tasks 14m "+GlyphClock) || !strings.Contains(row, "idle") {
+	if !strings.Contains(row, "bg3"+GlyphClock+" ") || !strings.HasSuffix(strings.TrimRight(row, " "), "turn ended") || !strings.Contains(row, "idle") {
 		t.Fatalf("row %q", row)
+	}
+	if strings.Contains(row, "bg tasks") || strings.Contains(row, "14m") {
+		t.Fatalf("the message column still carries the work: %q", row)
 	}
 }
 
@@ -154,7 +158,8 @@ func TestIdleTeamShowsObservedBackground(t *testing.T) {
 }
 
 // The page's Background section: the declared text with its age and who set
-// it, one line per observed task, the source and its report's age, the live
+// it, one line per observed task (its program's basename, or ? when
+// none was reported; a sub-agent its name), the source and its report's age, the live
 // program names, the crons with their schedule, and the ages' origin.
 func TestBackgroundSectionOnThePage(t *testing.T) {
 	now := shellNow
@@ -166,7 +171,8 @@ func TestBackgroundSectionOnThePage(t *testing.T) {
 	for _, want := range []string{
 		"Background",
 		"2 checks running", "4m", "set by coder",
-		"shell " + GlyphNone + " running " + GlyphNone + " 14m",
+		"shell make " + GlyphNone + " running " + GlyphNone + " 14m",
+		"shell ? " + GlyphNone + " running " + GlyphNone + " 2m",
 		"subagent Explore " + GlyphNone + " running " + GlyphNone + " 3m",
 		"from Claude Code's hooks, last report 4m ago",
 		"running under it now: go, make",

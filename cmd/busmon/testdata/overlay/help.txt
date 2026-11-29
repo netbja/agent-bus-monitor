@@ -278,6 +278,7 @@ STATES
   pilot                holds the pilot lease (the master).
   armed                a receiver lease is live: something subscribes for this agent. A lease, not a state.
   stale N              N addressed entries older than the 24h horizon; they wake no one.
+  bgN  bg?             the last flag, in its own slot: N background tasks its hooks counted; bg? when the count is unknown (declared work, processes seen, or a failed read); ◷ a scheduled wakeup. Dim, amber once the oldest is older than display.bg_warn_after. The tasks are on its page.
   wake:<value>         a wake state this busmon does not know, shown as stored.
 
   activity types

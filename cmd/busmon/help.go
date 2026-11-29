@@ -91,6 +91,7 @@ func helpText() []Line {
 	row("pilot", "holds the pilot lease (the master).")
 	row("armed", "a receiver lease is live: something subscribes for this agent. A lease, not a state.")
 	row("stale N", "N addressed entries older than the 24h horizon; they wake no one.")
+	row("bgN  bg?", "the last flag, in its own slot: N background tasks its hooks counted; bg? when the count is unknown (declared work, processes seen, or a failed read); "+GlyphClock+" a scheduled wakeup. Dim, amber once the oldest is older than display.bg_warn_after. The tasks are on its page.")
 	row("wake:<value>", "a wake state this busmon does not know, shown as stored.")
 	blank()
 	sub("activity types")

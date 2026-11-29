@@ -137,6 +137,27 @@ func popDoneAt(marks map[string]string, agent string, s bus.AgentSnapshot) time.
 	return time.Time{}
 }
 
+// fitFlags is the row's first keep flags: after the first, a flag that does
+// not fit whole in room cells (-1: no limit) is left to the agent's page,
+// never cut, and none after it is drawn.
+func fitFlags(fs []agentFlag, keep, room int) []Seg {
+	var flags []Seg
+	for i, f := range fs {
+		if i == keep {
+			break
+		}
+		if i > 0 {
+			sep := " " + GlyphNone + " "
+			if room >= 0 && Width(Line(flags).text()+sep+f.Word) > room {
+				break
+			}
+			flags = append(flags, Seg{Text: sep, Role: RoleMuted})
+		}
+		flags = append(flags, Seg{Text: f.Word, Role: f.Role})
+	}
+	return flags
+}
+
 func agentFlags(a *agentState, pilot bool) []agentFlag {
 	var fs []agentFlag
 	add := func(w string, r Role, prio, group int) { fs = append(fs, agentFlag{w, r, prio, group}) }
@@ -395,15 +416,15 @@ func updatedCell(a *agentState, tier Tier, now time.Time) []Seg {
 }
 
 // agentCols are the column widths per tier (trailing gap included); the
-// message takes the rest.
+// message takes the rest. flags ends with the background badge's slot (bgSlot).
 type agentCols struct{ glyph, icon, name, state, updated, queue, ctx, mem, cpu, flags int }
 
 func agentColsFor(tier Tier) agentCols {
 	switch tier {
 	case TierWide:
-		return agentCols{glyph: 2, name: 10, state: 10, updated: 20, queue: 9, ctx: 12, mem: 6, cpu: 6, flags: 20}
+		return agentCols{glyph: 2, name: 10, state: 10, updated: 20, queue: 9, ctx: 12, mem: 6, cpu: 6, flags: 20 + bgSlot}
 	case TierMedium:
-		return agentCols{glyph: 2, name: 10, state: 9, updated: 5, queue: 4, flags: 12}
+		return agentCols{glyph: 2, name: 10, state: 9, updated: 5, queue: 4, flags: 12 + bgSlot}
 	}
 	return agentCols{glyph: 2, name: 10, state: 9, updated: 5, queue: 4} // narrow: the flag joins the message
 }
@@ -425,8 +446,9 @@ func agentColsFit(icons string, tier Tier, width int) (agentCols, Tier) {
 	if tier == TierWide && width < wideBarRow {
 		c.updated = 8              // "updated" and its gap
 		c.mem, c.cpu = 0, 0        // mem and cpu only on a full wide row: the message keeps its room
+		c.ctx = ctxPctCells        // the fill's percent alone: its cells pay for the badge's slot (agents-bg-flags)
 		if width < wideBarRow-35 { // narrower still: the queue and flags take their medium widths
-			c.queue, c.flags = 6, 12
+			c.queue, c.flags = 6, 12+bgSlot
 		}
 		return c, TierMedium
 	}
@@ -461,6 +483,10 @@ var ctxUrgent = 90.0 // set in main from the environment and config.toml
 // ctxBarW is the context fill's bar (tui-rendering §4.5).
 const ctxBarW = 6
 
+// ctxPctCells is the ctx column without its bar, "100%" and its gap: on a wide
+// row too narrow for mem and cpu, the bar's cells go to the background badge.
+const ctxPctCells = 5
+
 // ctxRamp is the context fill's ramp: amber from the alert threshold, red
 // from the urgent one; none with the alert off.
 func ctxRamp(alert float64) rampSpec {
@@ -482,9 +508,13 @@ func ctxPctRole(pct, alert float64) Role {
 // ctxCell is the ctx column: when the fill is known, a bar on the context
 // ramp and the fill in percent (tui-rendering §4.5); else the raw tokens.
 // Unknown is no percent, never 0.
-func ctxCell(a *agentState) []Seg {
+func ctxCell(a *agentState, bar bool) []Seg {
 	if pct, alert, ok := knownFill(a); ok {
-		return append(rampGauge(pct, ctxBarW, ctxRamp(alert), false), Seg{Text: " "}, Seg{Text: fmt.Sprintf("%.0f%%", pct), Role: ctxPctRole(pct, alert)})
+		p := Seg{Text: fmt.Sprintf("%.0f%%", pct), Role: ctxPctRole(pct, alert)}
+		if !bar {
+			return []Seg{p}
+		}
+		return append(rampGauge(pct, ctxBarW, ctxRamp(alert), false), Seg{Text: " "}, p)
 	}
 	if n, ok := parseCtx(a.ctxRaw); ok {
 		return []Seg{{Text: formatTokens(n), Role: RoleText}}
@@ -531,7 +561,7 @@ func agentRow(icons, name string, a *agentState, pilot bool, tier Tier, width in
 	l = append(l, cell(updatedCell(a, barTier, now), c.updated)...)
 	l = append(l, cell([]Seg{queueCell(a, tier)}, c.queue)...)
 	if c.ctx > 0 {
-		l = append(l, cell(ctxCell(a), c.ctx)...)
+		l = append(l, cell(ctxCell(a, c.ctx > ctxPctCells), c.ctx)...)
 	}
 	if c.mem > 0 {
 		l = append(l, cell(memCell(a, now), c.mem)...)
@@ -541,28 +571,27 @@ func agentRow(icons, name string, a *agentState, pilot bool, tier Tier, width in
 	if tier == TierWide {
 		keep = 2
 	}
-	var flags []Seg
-	for i, f := range agentFlags(a, pilot) {
-		if i == keep {
-			break
-		}
-		if i > 0 {
-			flags = append(flags, Seg{Text: " " + GlyphNone + " ", Role: RoleMuted})
-		}
-		flags = append(flags, Seg{Text: f.Word, Role: f.Role})
-	}
+	room := -1 // no flags column: nothing left out for room
 	if c.flags > 0 {
-		l = append(l, cell(flags, c.flags)...)
-	} else if len(flags) > 0 {
-		l = append(l, append(flags, Seg{Text: " "})...)
+		room = c.flags - bgSlot - 1 // the flags' cells before the badge's slot, their gap out
+	}
+	flags := fitFlags(agentFlags(a, pilot), keep, room)
+	badge := bgBadge(a, now) // its own slot at the flags' end, in every tier (agents-bg-flags)
+	if c.flags > 0 {
+		l = append(l, cell(flags, c.flags-bgSlot)...)
+		l = append(l, cell(badge, bgSlot)...)
+	} else {
+		if len(flags) > 0 {
+			l = append(l, append(flags, Seg{Text: " "})...)
+		}
+		if len(badge) > 0 {
+			l = append(l, append(badge, Seg{Text: " "})...)
+		}
 	}
 	if a.auto { // a turn flip keeps the agent's last message: not its word now (auto-state)
 		l = append(l, Seg{Text: Preview(a.message) + " (turn)", Role: RoleMuted})
 	} else {
-		l = append(l, Seg{Text: Preview(a.message), Role: RoleText})
-	}
-	if t := backgroundText(a, now); t != "" {
-		l = append(l, Seg{Text: "  " + t, Role: RoleMuted})
+		l = append(l, Seg{Text: Preview(a.message), Role: RoleText}) // the message alone: the work is the badge's
 	}
 	return FitLine(l, width)
 }

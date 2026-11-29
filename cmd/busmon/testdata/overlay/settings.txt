@@ -15,6 +15,7 @@
                   │     Ask before q quits              ● on
                   │     Activity lines at start         25
                   │     Idle? hint after                10m
+                  │     bgN badge warns after           30m
                   │     Screensaver (idle view) after   off
                   │     Board: no acceptance after      30m
                   │     Board: no reply after           2h

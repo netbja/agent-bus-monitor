@@ -9,7 +9,7 @@
 │  ◆│ agent is woken and reads it. @all reaches every agent; tab completes │   │
 ╰───│ a name.                                                              │───╯
 ╭─ A│                                                                      │ …─╮
-│▶ ♙│   i     the line: @coder please rebase                               │le ▲
+│▶ ♙│   i     the line: @coder please rebase                               │th…▲
 │  ♙│   I ^O  the compose window, several lines; Ctrl+S sends              │   ┃
 │  ▲│                                                                      │   ▼
 ╰───│ Text without @name is a broadcast nobody reads: busmon asks for a    │───╯

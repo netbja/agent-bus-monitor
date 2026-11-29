@@ -9,14 +9,14 @@
 │  ◆ review coder     by charlie  look at b1                                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-8 of …─╮
-│▶ ♙ 󰬖 foureyes  waiting  6m   —   escalated   need a decision on the width ru…▲
-│  ♙ 󰬈 master    waiting  12m  —   pilot       see my ask                      ┃
-│  ▲ 󰬈 sentinel  blocked  30m  —   model≠      health ok                       ┃
-│  ✓ 󰬖 architect done     40m  —   escalating  spec merged                     ┃
-│  ○ 󰬈 coder     paused   2m   —   gate 1      busmon-charm-b: b1 shell        ┃
-│  ▲ 󰬎 docs      blocked  50m  —   armed       waiting for the PR              │
-│  ▲ 󰬟 qa        blocked  11m  —   held        out of quota                    │
-│  ○ 󰬟 ui-grok   quota    3m   —   swapping    reviewed                        ▼
+│▶ ♙ 󰬖 foureyes  waiting  6m   —   escalated        need a decision on the wid…▲
+│  ♙ 󰬈 master    waiting  12m  —   pilot            see my ask                 ┃
+│  ▲ 󰬈 sentinel  blocked  30m  —   model≠           health ok                  ┃
+│  ✓ 󰬖 architect done     40m  —   escalating       spec merged                ┃
+│  ○ 󰬈 coder     paused   2m   —   gate 1           busmon-charm-b: b1 shell   ┃
+│  ▲ 󰬎 docs      blocked  50m  —   armed            waiting for the PR         │
+│  ▲ 󰬟 qa        blocked  11m  —   held             out of quota               │
+│  ○ 󰬟 ui-grok   quota    3m   —   swapping         reviewed                   ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Tokens · today · anthropic 62% 5h · xai held 40m ──────────────── esc back ─╮
 │ Accounts                                                                     ▲

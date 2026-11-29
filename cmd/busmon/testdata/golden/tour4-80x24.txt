@@ -9,7 +9,7 @@
 │  ◆│   R      where was I? the recap since your last visit                │   │
 ╰───│   p P    the plan, in a drawer (d shows what is done)                │───╯
 ╭─ A│   f      filter Activity                                             │ …─╮
-│▶ ♙│   + -    Requests: a tracked request's priority; agents take high    │le ▲
+│▶ ♙│   + -    Requests: a tracked request's priority; agents take high    │th…▲
 │  ♙│          first                                                       │   ┃
 │  ▲│   F1 ?   help, every key                                             │   ▼
 ╰───│   F2 F3  requests, services                                          │───╯

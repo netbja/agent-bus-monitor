@@ -20,8 +20,10 @@ import (
 // clears the other. Written by the agent's own Stop and SubagentStop hooks,
 // dropped at SessionStart; it lives an hour after its last write.
 //
-// Never stored: a task's command or description, a cron's prompt, a task's
-// raw id (only its digest, which keeps first_seen across turn ends).
+// Never stored: a task's command line or description, a cron's prompt, a
+// task's raw id (only its digest, which keeps first_seen across turn ends).
+// Of the command, only its program's basename is kept (argv[0], path stripped,
+// no argument: the person's choice, agents-bg-flags).
 
 // BgTasksKey is an agent's observed background tasks.
 func BgTasksKey(project, agent string) string { return project + ":bgtasks:" + agent }
@@ -44,6 +46,7 @@ type BgTask struct {
 	IDHash    string `json:"id_hash"`
 	Type      string `json:"type"`
 	AgentType string `json:"agent_type,omitempty"` // a subagent's, [A-Za-z0-9_-]{1,32}
+	Program   string `json:"program,omitempty"`    // argv[0]'s basename (BgProgram), "" when none
 	Status    string `json:"status"`
 	FirstSeen int64  `json:"first_seen"` // Redis TIME, Unix ms: when agentbus first saw it
 }
@@ -68,6 +71,31 @@ var (
 	bgCronRE  = regexp.MustCompile(`^(\S+ ){4}\S+$`)            // the five-field shape
 	bgCronOK  = regexp.MustCompile(`^[0-9*/,\- A-Za-z]{1,64}$`) // and only cron's characters
 )
+
+var (
+	bgProgRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._+-]{0,31}$`) // a program's basename
+	bgEnvRE  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)            // a leading NAME=value
+)
+
+// BgProgram is a command's program as stored: the basename of its first word
+// after any leading NAME=value assignments (skipped unread: a value can be a
+// secret), or "" when that word is not a plain name of up to 32 characters
+// (quoted, a subshell, an expansion). Never an argument.
+func BgProgram(command string) string {
+	for _, w := range strings.Fields(command) {
+		if bgEnvRE.MatchString(w) {
+			continue
+		}
+		if i := strings.LastIndexByte(w, '/'); i >= 0 {
+			w = w[i+1:]
+		}
+		if bgProgRE.MatchString(w) {
+			return w
+		}
+		return ""
+	}
+	return ""
+}
 
 // BgTaskTypes are Claude Code's task types (its hook reference, 2026-11-18);
 // any other is stored as "other" (Claude falls back to its raw discriminant).
@@ -107,7 +135,7 @@ func BgSchedule(s string) bool {
 func validBgRecord(tasks []BgTask, crons []BgCron) error {
 	for _, t := range tasks {
 		if !bgHashRE.MatchString(t.IDHash) || !BgTaskTypes[t.Type] || !BgTaskStatuses[t.Status] ||
-			(t.AgentType != "" && !bgAgentRE.MatchString(t.AgentType)) {
+			(t.AgentType != "" && !bgAgentRE.MatchString(t.AgentType)) || (t.Program != "" && !bgProgRE.MatchString(t.Program)) {
 			return fmt.Errorf("background task not sanitised: %+v", t)
 		}
 	}

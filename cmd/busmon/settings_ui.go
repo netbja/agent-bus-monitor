@@ -1087,6 +1087,7 @@ var settingHelps = map[string]string{
 	"display.graphs":               "replaced by display.rendering, kept this release: when display.rendering is not set, block is basic, braille fine, ascii ascii",
 	"display.rendering":            "how fine bars, gauges and sparklines draw: fine (eighths and braille), basic (whole cells and blocks); auto is fine; a locale without UTF-8 draws ascii whatever is set",
 	"display.idle_hint_after":      "flags idle? on a working agent whose pane looks ready this long; 0 is off",
+	"display.bg_warn_after":        "the Agents row's bgN badge turns to the warning colour once a background task is older than this; 0 keeps it dim",
 	"display.idle_view_after":      "the screensaver: a calm screen after this long without input; 0 = off",
 	"board.no_accept_after":        "the Board flags a tracked request not accepted this long after it was sent; 0 = off",
 	"board.no_reply_after":         "the Board flags an accepted request with no reply this long; 0 = off",

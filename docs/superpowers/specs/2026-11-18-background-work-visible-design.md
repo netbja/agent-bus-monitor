@@ -156,8 +156,11 @@ compare.
 ## 4. What is stored, and what never is
 
 **Never in Redis:**
-- a task's `command`, `description` or a cron's `prompt` (they can hold anything the agent
-  typed, secrets included);
+- a task's `command` line, `description` or a cron's `prompt` (they can hold anything the agent
+  typed, secrets included). Of the command, only its program's basename is kept, as the task's
+  `program`: `argv[0]` after any leading `NAME=value` (skipped unread), its path stripped, no
+  argument, up to 32 characters of `[A-Za-z0-9._+-]`, else nothing, and the page shows `?`
+  (`bus.BgProgram`; the person's choice, agents-bg-flags, 2026-11-29);
 - a process's arguments;
 - screen text (the rule `bus/observed.go` states).
 
@@ -265,8 +268,8 @@ Each of the dispatcher's two actions (`auto-clear`, `pop-retire`) has its own ep
 
 1. **Hooks (step 1):**
    - a recorded Claude `Stop` payload with two shell tasks and a sub-agent writes three tasks,
-     their types and first-seen times, and no command or description (a test greps every key
-     written for the payload's words);
+     their types and first-seen times, each shell task's program basename, and no command
+     line, argument or description (a test greps every key written for the payload's words);
    - a second Stop keeps first-seen by id hash; an empty list clears the entry;
    - a `SubagentStop` refreshes the parent's entry, keyed to the parent, its `at` the event's time,
      its `pid` the parent's (no drop at a sub-agent's stop);
