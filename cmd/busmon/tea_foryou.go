@@ -190,7 +190,7 @@ func foldLines(s snapshot, feed []feedLine, out []attentionItem) []attentionItem
 		}
 		reportID := lineReportID(fl)
 		it := attentionItem{Rank: rankReport, Key: "report:" + reportID, Agent: sender(fl.ev), Text: text, At: fl.at,
-			EventID: ids[0], IDs: ids, Needs: needs, Unread: unread, Held: lineIDs(fl)}
+			EventID: ids[0], IDs: ids, Needs: needs, Unread: unread, Held: lineIDs(fl), Bar: actionBarText(shownActions(fl.ev))}
 		sig := sender(fl.ev) + "|" + fmt.Sprint(named)
 		if j, ok := own[sig]; ok {
 			out[j] = it // the feed is in order: the newer replaces

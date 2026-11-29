@@ -214,6 +214,9 @@ func detailTextOf(e bus.Event, at, now time.Time, th threadState, isTask func(st
 		if src != nil {
 			b.text("\n").join(sourcesLines(src, sourcesOpen, isTask))
 		}
+		if acts := shownActions(e); len(acts) > 0 { // the bar under the report: its number keys run them (§5.4)
+			b.text("\n\n").join([]Line{actionBar(acts, mdWidth)})
+		}
 	} else if text != "" {
 		b.join(renderMarkdown(text, mdWidth))
 	} else {

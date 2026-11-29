@@ -311,6 +311,8 @@ type Event struct {
 	For     string // notify: field for — ForPerson marks a dispatcher notice meant for the person (additive)
 	Stale   bool   // set by drain only: entry older than the horizon
 	AgeS    int64  // set by drain only: entry age in seconds
+
+	RawActions string // report: field actions as written; Actions() reads it (status-summary §5.4)
 }
 
 // ParseEntry turns a raw stream entry into an Event. The kind is derived from
@@ -342,6 +344,7 @@ func ParseEntry(streamKey, id string, fields map[string]string) Event {
 	case "report":
 		e.Agent, e.RKind, e.Message, e.Full = fields["agent"], fields["kind"], fields["message"], fields["full"]
 		e.To = addressees(fields["to"])
+		e.RawActions = fields["actions"]
 	case "notify":
 		e.From, e.Message = fields["from"], fields["message"]
 	case "cmd":
@@ -455,10 +458,10 @@ func (b *Bus) Status(ctx context.Context, agent, state, message string, who Agen
 // restore fidelity without flooding the flat viewers. Oversize/invalid UTF-8
 // is rejected before publishing; new retained text is exact, not sanitized.
 func (b *Bus) Report(ctx context.Context, agent, kind, message string) (string, error) {
-	return b.report(ctx, agent, kind, message, "", "", "")
+	return b.report(ctx, agent, kind, message, "", "", "", nil)
 }
 
-func (b *Bus) report(ctx context.Context, agent, kind, message, to, needs, task string) (string, error) {
+func (b *Bus) report(ctx context.Context, agent, kind, message, to, needs, task string, actions []ReportAction) (string, error) {
 	if !ValidName(agent) {
 		return "", fmt.Errorf("invalid agent %q", agent)
 	}
@@ -484,6 +487,13 @@ func (b *Bus) report(ctx context.Context, agent, kind, message, to, needs, task 
 	}
 	if task != "" {
 		values["task"] = task
+	}
+	if len(actions) > 0 {
+		raw, err := encodeReportActions(actions)
+		if err != nil {
+			return "", err
+		}
+		values["actions"] = raw
 	}
 	return b.addVoidingHandoff(ctx, "report", agent, values)
 }
@@ -518,12 +528,20 @@ func (b *Bus) ReportNeeds(ctx context.Context, agent, kind, message string, to [
 // caller checks the request first (CheckReportTask) and notes it after
 // (NoteRequest), with the id this returns.
 func (b *Bus) ReportTask(ctx context.Context, agent, kind, message string, to []string, needs, task string) (string, error) {
+	return b.ReportActions(ctx, agent, kind, message, to, needs, task, nil)
+}
+
+// ReportActions is ReportTask with up to ReportActionsMax suggested actions
+// (report --action, status-summary §5.4), field actions; none writes no
+// field. An action of no known kind, or more than the limit, is refused
+// before anything is written.
+func (b *Bus) ReportActions(ctx context.Context, agent, kind, message string, to []string, needs, task string, actions []ReportAction) (string, error) {
 	for _, t := range to {
 		if !ValidName(t) {
 			return "", fmt.Errorf("invalid addressee %q", t)
 		}
 	}
-	return b.report(ctx, agent, kind, message, strings.Join(to, ","), needs, task)
+	return b.report(ctx, agent, kind, message, strings.Join(to, ","), needs, task, actions)
 }
 
 // ReportNotice is the directive report --to sends one addressee, its ref

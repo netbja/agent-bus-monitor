@@ -1033,6 +1033,13 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 		return nil
 	case ActCopy:
 		return m.copy(p.plain, cmp.Or(p.plainWhat, "text"))
+	case ActRunAction: // 1-3 on a report with actions: the n-th (§5.4); Enter never runs one
+		if acts := shownActions(p.ev); p.kind == ovMessage {
+			if n := int(k.Rune - '1'); n >= 0 && n < len(acts) {
+				return m.runAction(p.ev, acts[n])
+			}
+		}
+		return nil
 	case ActContext: // 1-3: the n-th Context line in full
 		if n := int(k.Rune - '1'); n >= 0 && n < len(p.ctx) {
 			return m.openFeedLine(p.ctx[n].id)
@@ -1574,6 +1581,8 @@ func (m Model) pageOffers(act Action) bool {
 		return p.kind == ovHistory
 	case ActFilter:
 		return p.kind == ovHistory || p.kind == ovServiceLog || p.kind == ovAudit && p.audit != nil && p.audit.loaded
+	case ActRunAction:
+		return p.kind == ovMessage && len(shownActions(p.ev)) > 0
 	case ActContext:
 		return len(p.ctx) > 0
 	case ActLinkNext, ActLinkPrev:

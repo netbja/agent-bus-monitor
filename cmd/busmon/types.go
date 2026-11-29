@@ -23,6 +23,10 @@ type busWriter interface {
 	// (status-summary §4.2, §4.1): intent question or note, context <kind>:<id>.
 	TypedCmdIntent(ctx context.Context, from, target, command, intent, context string) (string, error)
 	TypedNotify(ctx context.Context, from, message string) (string, error)
+	// DraftReply sends a report's reply action the person pressed: the
+	// sender's drafted words, human=yes and draft_by, never typed (§5.4).
+	DraftReply(ctx context.Context, from, target, text, draftBy, ref string) (string, error)
+	AuditOpen(ctx context.Context, by, reportID, arg string) error // a pressed open action's audit line
 	HumanClose(ctx context.Context, from, target, ref, message string) (string, error)
 	Answer(ctx context.Context, askID, qid, by, choice, text string) (string, int, error)
 	Asks(ctx context.Context) ([]bus.Ask, error)

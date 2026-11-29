@@ -38,17 +38,18 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus -p demo summary", "agentbus summary --all", "agentbus -p demo summary --json"},
 	},
 	{
-		Name: "report", Text: true, Usage: []string{"report <agent> [--auto] [--needs answer|read] [--to <agent>]... [--task <task> [--done]] <message...>"},
+		Name: "report", Text: true, Usage: []string{"report <agent> [--auto] [--needs answer|read] [--to <agent>]... [--task <task> [--done]] [--action open:<id>|reply:<text>]... <message...>"},
 		Brief:   "publish a report",
 		Summary: "publish a report (full text kept) and print its id; --to also tells who waits for it",
 		Flags: []cli.Flag{
 			{Long: "auto", Short: 'a', Help: "mark it automatic, not a note"},
 			{Long: "needs", Short: 'N', Arg: "answer|read", Help: "the person must answer it, or read it: a triage item in busmon (none: Activity only)"},
 			{Long: "to", Short: 't', Arg: "<agent>", Help: "also send a directive pointing at it (repeatable)"},
+			{Long: "action", Arg: "open:<id>|reply:<text>", Help: "a suggested action busmon shows under the report, run only on its number key (up to 3): open a PR (#N), entry, ask or task; or, master only (its own report, from its own launch), a reply to you that you drafted, sent after the person's y as human=yes and draft_by, never typed (never for a gate that needs the person's typed words)"},
 			{Long: "task", Arg: "<task>", Help: "the tracked request it reports on: noted on it (busmon's no reply counts from it); nothing published if refused"},
 			{Long: "done", Help: "with --task: also complete the request (request done), the report's first line as the reply"},
 		},
-		Examples: []string{"agentbus -p demo report coder -t master \"task 3 done\"", "agentbus -p demo report coder -t master --task parser --done \"parser done: merged as #12\"", "agentbus -p demo report master --needs answer -t charlie \"Merge order for 694-696?\""},
+		Examples: []string{"agentbus -p demo report coder -t master \"task 3 done\"", "agentbus -p demo report coder -t master --task parser --done \"parser done: merged as #12\"", "agentbus -p demo report master --needs answer -t charlie \"Merge order for 694-696?\"", "agentbus -p demo report master -t charlie --action open:#841 --action \"reply:yes, merge #841\" \"#841 is ready\""},
 	},
 	{
 		Name: "reports", Usage: []string{"reports [--json] [<id>]", "reports --unread [--to <target>] [--json]"},

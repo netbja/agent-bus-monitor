@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/dispatch"
 )
 
 // reportHeadline is what the table shows of a report (report-one-row §4):
@@ -82,7 +84,8 @@ var sendNotice = func(ctx context.Context, b *bus.Bus, from, to, id, text, needs
 }
 
 // sendReport is `agentbus report <agent> [--auto] [--needs answer|read] [--to <name>]...
-// [--task <t> [--done]] <message>`: the report, its addressees named on it
+// [--task <t> [--done]] [--action <kind>:<arg>]... <message>`: the report (with up to
+// three suggested actions, status-summary §5.4), its addressees named on it
 // (busmon-reply-target), then one notice per addressee, since a report wakes
 // nobody. It returns the entry id. --task (board-drift §4) names the tracked
 // request: checked before anything is published (a refusal publishes
@@ -119,8 +122,29 @@ func sendReport(ctx context.Context, b *bus.Bus, rest []string, stderr io.Writer
 		}
 		to = append(to, t)
 	}
+	var actions []bus.ReportAction
+	for {
+		var a string
+		if rest, a = extractFlag(rest, "--action"); a == "" {
+			break
+		}
+		act, err := bus.ParseReportAction(a)
+		if err != nil {
+			return "", fmt.Errorf("report: --action: %w", err)
+		}
+		actions = append(actions, act)
+	}
+	if len(actions) > bus.ReportActionsMax {
+		return "", fmt.Errorf("report: --action: at most %d", bus.ReportActionsMax)
+	}
+	if slices.Contains(rest, "--action") { // no value after it: never a report silently without its action
+		return "", errors.New("report: --action takes <kind>:<arg>: open:<id> or reply:<text>")
+	}
+	if err := replyActionsByMaster(ctx, b, actions, rest, os.Getenv); err != nil {
+		return "", err
+	}
 	if len(rest) < 2 {
-		return "", errors.New("usage: report <agent> [--auto] [--needs answer|read] [--to <agent>]... [--task <task> [--done]] <message>")
+		return "", errors.New("usage: report <agent> [--auto] [--needs answer|read] [--to <agent>]... [--task <task> [--done]] [--action open:<id>|reply:<text>]... <message>")
 	}
 	for _, t := range to {
 		if !bus.ValidName(t) {
@@ -154,7 +178,7 @@ func sendReport(ctx context.Context, b *bus.Bus, rest []string, stderr io.Writer
 			return "", fmt.Errorf("report: --done %s: step %s of %s is not merged yet: done once it merges, or ask %s to abandon it", task, pending, task, from)
 		}
 	}
-	id, err := b.ReportTask(ctx, rest[0], kind, msg, to, needs, task)
+	id, err := b.ReportActions(ctx, rest[0], kind, msg, to, needs, task, actions)
 	if err != nil {
 		return "", err
 	}
@@ -180,4 +204,54 @@ func sendReport(ctx context.Context, b *bus.Bus, rest []string, stderr io.Writer
 		auditStepsMerged(ctx, b, rest[0], task, steps)
 	}
 	return id, nil
+}
+
+// replyActionsByMaster refuses a reply action on a report that is not
+// master's own (status-summary §5.4, reviewer-codex): busmon offers a reply
+// only on master's reports, so one is written only under master's name, by
+// master's launch (AGENT_BUS_AGENT=master), and from a process that runs
+// under master's verified client (masterLaunch): an AGENT_BUS_AGENT set by
+// hand in another agent's terminal does not pass. An open action is
+// anyone's. An agent writing the entry straight to the broker (the shared
+// agent ACL user) is the residual §5.4 names: busmon then sends at most a
+// human=yes draft, never typed, to master itself.
+func replyActionsByMaster(ctx context.Context, b *bus.Bus, actions []bus.ReportAction, rest []string, getenv func(string) string) error {
+	if !slices.ContainsFunc(actions, func(a bus.ReportAction) bool { return a.Kind == bus.ActionReply }) {
+		return nil
+	}
+	if len(rest) == 0 || rest[0] != "master" || agentIdentity(getenv) != "master" {
+		return errors.New("report: --action reply: only master offers a reply, on its own report and from its own launch (AGENT_BUS_AGENT=master); use open:<id>")
+	}
+	if err := masterLaunch(ctx, b); err != nil {
+		return fmt.Errorf("report: --action reply: %w; use open:<id>", err)
+	}
+	return nil
+}
+
+// masterLaunch proves this process runs under master's verified client:
+// the pid, start and boot id {p}:agents holds for master (written only
+// through putSnapshot, from the holder's proof) are this host's and alive,
+// and that pid is an ancestor of this process. The process tree is the trusted source; no
+// variable the caller sets stands in for it. A seam for the tests.
+var masterLaunch = func(ctx context.Context, b *bus.Bus) error {
+	snaps, err := b.Agents(ctx)
+	if err != nil {
+		return fmt.Errorf("master's identity unreadable: %w", err)
+	}
+	s, ok := snaps["master"]
+	if !ok || s.PID <= 0 || s.PIDStart == 0 {
+		return errors.New("master has no verified process")
+	}
+	// A pid and its start name one process on one host only (dispatch/ident.go):
+	// a remote master's pid can match an unrelated local one (reviewer-codex).
+	if here, err := dispatch.BootID(); err != nil || s.BootID != here { // BootID errors rather than return "": an empty one never matches
+		return errors.New("master's verified process is not on this host")
+	}
+	if start, err := dispatch.ProcStart(s.PID); err != nil || start != s.PIDStart {
+		return errors.New("master's verified process is not running")
+	}
+	if _, ok := dispatch.AncestorAmong([]int{s.PID}, os.Getpid()); !ok {
+		return errors.New("this process does not run under master's verified client")
+	}
+	return nil
 }
