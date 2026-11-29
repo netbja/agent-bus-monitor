@@ -128,7 +128,7 @@ agentbus challenge <target> [--ref R] <why...>          # prints: "challenge <re
 agentbus challenge claude2 confirm you backed up the DB # auto-generates a ref, PRINTS it — capture it
 agentbus reply   --ref <R> <target> <answer...>         # answer a challenge you received
 agentbus verdict (--pr N | --subject S) [--ref R] [--head SHA] <target> <approve|reject> [msg...]   # records to {p}:verdicts; --ref resolves the gate (best-effort)
-agentbus verdict --pr 25 --ref k3f9q claude2 approve looks good
+agentbus verdict --pr 25 --head "$(git rev-parse HEAD)" --ref k3f9q claude2 approve looks good   # an approve names its head; a reject may omit it
 agentbus verdict --subject roles --head "$(git rev-parse HEAD)" coder approve read at this commit   # --head: the FULL sha you read; deliver needs it
 agentbus verdicts --pr 25                                          # roll-up 4-eyes state: APPROVED/REJECTED/PENDING (exit 0/3/2)
 
@@ -492,7 +492,7 @@ agentbus gate claude2                       # exit != 0, lists: k3f9q  reviewer|
 agentbus reply --ref k3f9q claude2 rollback script tested, snapshot taken
 
 # a SECOND reviewer (4 eyes) resolves it
-agentbus verdict --pr 25 --ref k3f9q claude2 approve verified
+agentbus verdict --pr 25 --head "$(git rev-parse HEAD)" --ref k3f9q claude2 approve verified
 ```
 `verdict` records to the `{p}:verdicts` ledger unconditionally; if `--ref` names no open gate it prints a `notice:` to stderr and still succeeds (best-effort resolution — no longer fatal). Query state with `agentbus verdicts --pr 25`.
 

@@ -152,6 +152,11 @@ func TestPassChecksAndOpensReview(t *testing.T) {
 	if _, ok := open["chg-t1-1"]; !ok || !strings.Contains(open["chg-t1-1"], "--ref chg-t1-1") {
 		t.Fatalf("gate: %v", open)
 	}
+	// The answer line names the head it reviews, the subject's own sha
+	// (plan-lifecycle §A2: an approval names its head).
+	if !strings.Contains(open["chg-t1-1"], "--head "+sha+" ") {
+		t.Fatalf("the answer line names no --head %s: %v", sha, open["chg-t1-1"])
+	}
 }
 
 func TestPassRejectsOutOfScope(t *testing.T) {
