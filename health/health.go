@@ -127,7 +127,8 @@ var Catalogue = []Definition{
 	{ID: "holder-draining", Title: "Holder draining", Interval: 5 * time.Minute, Deadline: 5 * time.Second, Remediation: "An older build's holder still holds agents after an upgrade (it drains, it is never restarted). They move to the current build when relaunched; nothing is automatic. Past limits.holder_drain_stale_after (6h) it fails, naming the agents still in the old build: agentbus holder drain <project> relaunches them onto the current build, one at a time (agentbus --project <project> reload <agent> for one). Never service restart holder: it restarts the current build and kills its agents. The old build is never stopped by itself (agent-resource-limits §3.2).", Order: 34, Handler: "master"},
 	{ID: "holder-memory", Title: "Holder memory", Interval: time.Minute, Deadline: 5 * time.Second, Remediation: "The holders and agents (agentbus.slice, or the holder unit before it) use limits.warn_at of their memory cap or more, or the kernel OOM-killed a process in it since the last pass (agent-resource-limits §3.1). At the cap one process is killed, never the holder (OOMPolicy=continue). Look for a runaway: agentbus agents, then the agent's own process; the person may raise limits.holder_memory_max. Unknown: no cgroup (launchd, the supervised holder), no memory cap on this host.", Order: 35, Handler: "master"},
 	{ID: "holder-leftovers", Title: "Holder leftovers", Interval: time.Hour, Deadline: 10 * time.Second, Remediation: "An older holder build that no longer runs still has its unit or binary copy: the gc did not remove it. Run agentbus --project <project> service gc; it never touches a running build.", Order: 35, Person: []Status{Warn, Fail}, Command: "agentbus --project <project> service gc"},
-	{ID: "plan-drift", Title: "Plan drift", Interval: 10 * time.Minute, Deadline: 10 * time.Second, Remediation: "A pull request merged on origin/main since the plan's load that no task links, a task whose merge came from another branch than its board records, or a task linked to a PR while a later PR of its branch merged. Master links each merge to its task (agentbus plan link <task> --pr <n>) or ignores it (agentbus plan ignore <pr>). Read from local git: unknown while origin/main was last fetched more than an hour ago; nothing fetches it for the check. Never a fail: it wakes master.", Order: 32, Handler: "master"},
+	// The plan's safety net (plan-lifecycle §A5; judgement in planstale.go): plan-drift's successor.
+	{ID: "plan-stale", Title: "Stale plan", Interval: 10 * time.Minute, Deadline: 10 * time.Second, Remediation: "The loaded plan has had no open task for plan.stale_after (24h), or a release tag vX.Y.0 closed it that long ago, and no draft of the next plan is recorded. Master asks the drafter (the architect) for the next plan: agentbus plan draft, then the person's yes. A recorded draft silences it. The tags are read from the checkout, never fetched. Never a fail: it wakes master once per episode.", Order: 32, Handler: "master"},
 	// Claude Code's login expiry (login-updates spec r9 §3.4; read by the dispatcher's loop, dispatch/loginexpiry.go).
 	{ID: "login-expiry", Title: "Login expiry", Interval: 5 * time.Minute, Deadline: 5 * time.Second, Remediation: "Each Claude Code agent's login expiry, read by the dispatcher from one field of its config directory's credentials once an hour. A warning is a login that expires within dispatch.login_expiry_warn (3 days; 0 turns warnings off), a fail one that has expired: run /login in that agent's pane. The person is told once per agent and expiry on their channels, never by this check. Unknown gives the reason no expiry was read (no file, not owned, no field…); nothing else of the file is read.", Order: 37, Handler: "dispatch"},
 	{ID: "review-queue", Title: "Review queue", Interval: time.Minute, Deadline: 5 * time.Second, Remediation: "The team is idle while a review is owed: a gate its reviewer read and left open, or a subject one reviewer approved and another, who reviewed it before, has not. Master re-challenges the reviewer, or records that one approval is enough. Never a fail: it wakes master, not sentinel.", Order: 26, Handler: "master"},
@@ -154,6 +155,19 @@ func Definitions() []Definition {
 	out := append([]Definition(nil), Catalogue...)
 	sort.Slice(out, func(i, j int) bool { return out[i].Order < out[j].Order })
 	return out
+}
+
+// Retired are the checks removed from the catalogue, each with what
+// replaced it: agentbus health names one once, for one release, so a script
+// or a habit that asks for it learns why it is gone (plan-lifecycle §A5).
+var Retired = map[string]string{"plan-drift": "plan-stale"}
+
+// RetiredLine is the line that names a retired check, "" for any other id.
+func RetiredLine(id string) string {
+	if by, ok := Retired[id]; ok {
+		return id + ": replaced by " + by
+	}
+	return ""
 }
 
 func ByID(id string) (Definition, bool) {

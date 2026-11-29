@@ -20,14 +20,14 @@ func TestWarnDigest(t *testing.T) {
 	records := map[string]Record{
 		"disk":         rec("disk", Warn, 50*time.Hour, "data at 91%"),
 		"backup":       rec("backup", Warn, 23*time.Hour, "no backup today"),   // under 24 h: not yet
-		"plan-drift":   rec("plan-drift", Warn, 30*time.Hour, "plan-drift: 1 merges not in the plan: #460"),
+		"plan-stale":   rec("plan-stale", Warn, 30*time.Hour, "plan-stale: plan v0.34 has had no open task for 30h"),
 		"merge-queue":  rec("merge-queue", Fail, 72*time.Hour, "a fail is sentinel's other path"),
 		"context": rec("context", Warn, 9*24*time.Hour, "at or above 80%: coder 85%"),
 		"review-queue": rec("review-queue", Warn, 40*time.Hour, "accepted, but for an older warn"),
 	}
-	stale := records["plan-drift"]
+	stale := records["plan-stale"]
 	stale.ObservedAt = h(3 * time.Hour) // not measured lately: unknown, not warn
-	records["plan-drift"] = stale
+	records["plan-stale"] = stale
 	records["notifications"] = rec("notifications", Warn, 26*time.Hour, "no channel")
 	staleSvc := rec("services", Warn, 30*time.Hour, "stale: not measured for days")
 	staleSvc.ObservedAt = h(72 * time.Hour) // unknown, not warn
@@ -48,7 +48,7 @@ func TestWarnDigest(t *testing.T) {
 			t.Errorf("digest lacks %q:\n%s", want, text)
 		}
 	}
-	for _, not := range []string{"disk", "backup", "plan-drift", "merge-queue", "services"} {
+	for _, not := range []string{"disk", "backup", "plan-stale", "merge-queue", "services"} {
 		if strings.Contains(text, not+" warn") {
 			t.Errorf("digest lists %s:\n%s", not, text)
 		}

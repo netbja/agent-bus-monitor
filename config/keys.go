@@ -588,6 +588,11 @@ var Keys = append([]*Key{
 	// (agent-resource-limits §3.2, §8); the person's, per host, read each pass.
 	{Name: "limits.holder_drain_stale_after", Kind: Duration, Default: 6 * time.Hour, ReadBy: "dispatch (health: holder-draining), each pass", MachineOnly: true, PersonOnly: true,
 		file: filePositiveDuration},
+	// plan-stale (plan-lifecycle §A5): how long a plan with no open task, or
+	// a release tag that closed it, waits for a draft of the next plan before
+	// the check warns; the person's "N days", per host, read each pass.
+	{Name: "plan.stale_after", Kind: Duration, Default: 24 * time.Hour, ReadBy: "dispatch (health: plan-stale), each pass", MachineOnly: true,
+		file: filePositiveDuration},
 	// Cap A, agentbus.slice's memory over every holder and agent (spec
 	// 2026-11-25-agent-resource-limits-design.md §3, §8, §12.3; the person's
 	// Q1): systemd's syntax, "off" for no limit. The person's alone and per
