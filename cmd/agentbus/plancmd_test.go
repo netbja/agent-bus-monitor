@@ -71,7 +71,7 @@ func TestPlanWritesAreMasters(t *testing.T) {
 		return code, errw.String()
 	}
 	for _, args := range [][]string{{"load", "docs/plans/v0.22.json@" + sha}, {"link", "roles", "--pr", "4"}, {"done", "roles"},
-		{"note", "roles", "x"}, {"ignore", "12"}, {"clear"}} {
+		{"note", "roles", "x"}, {"ignore", "12"}, {"attach", "roles", "pr:5"}, {"clear"}} {
 		if code, errw := as("coder", args...); code == 0 || !strings.Contains(errw, "master's") {
 			t.Errorf("coder %v: %d %q", args, code, errw)
 		}
@@ -265,5 +265,32 @@ func TestPlanWriteRefusedInMain(t *testing.T) {
 	}
 	if n, _ := r.Exists(ctx, bus.PlanFactsKey(b.Project())).Result(); n != 0 {
 		t.Fatal("the refused note was written")
+	}
+}
+
+// plan attach <task> <item> (plan-lifecycle §A1 rule 2): master ties a
+// request (req:<task>) or a PR (pr:<n>) to a task; an item that is neither,
+// or a missing argument, is refused.
+func TestPlanAttachCommand(t *testing.T) {
+	b, r := dialMain(t)
+	ctx := context.Background()
+	t.Cleanup(func() {
+		r.Del(ctx, bus.PlanKey(b.Project()), bus.PlanFactsKey(b.Project()), bus.PlanIgnoreKey(b.Project()))
+	})
+	repo, sha := planRepo(t, testPlan)
+	b.Status(ctx, "master", "idle", "x", bus.AgentIdent{})
+	if code, _, errw := runPlanT(t, b, repo, "load", "docs/plans/v0.22.json@"+sha); code != 0 {
+		t.Fatalf("load: %s", errw)
+	}
+	if code, out, errw := runPlanT(t, b, repo, "attach", "roles", "pr:817"); code != 0 || out != "roles: pr:817 attached\n" {
+		t.Fatalf("attach: %d %q %q", code, out, errw)
+	}
+	if facts, _ := b.PlanFacts(ctx); len(facts["roles"].Attached) != 1 || facts["roles"].Attached[0].Item != "pr:817" {
+		t.Fatalf("facts %+v", facts["roles"])
+	}
+	for _, args := range [][]string{{"attach", "roles", "#817"}, {"attach", "roles"}, {"attach"}} {
+		if code, _, _ := runPlanT(t, b, repo, args...); code == 0 {
+			t.Errorf("%v accepted", args)
+		}
 	}
 }

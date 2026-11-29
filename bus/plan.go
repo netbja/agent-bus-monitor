@@ -49,9 +49,12 @@ type PlanFact struct {
 	// Priority (views-redesign §4, step 4b): the person's "high", "normal" or
 	// "low", over the plan file's; absent = the file's. It is no progress, so At
 	// keeps its time.
-	Priority   string `json:"priority,omitempty"`
-	PriorityBy string `json:"priority_by,omitempty"`
-	PriorityAt int64  `json:"priority_at,omitempty"` // Redis TIME, Unix ms
+	Priority string `json:"priority,omitempty"`
+	// Attached (plan-lifecycle §A1 rule 2): the requests and PRs tied to the
+	// task by hand (plan attach), in the order attached.
+	Attached   []PlanAttachment `json:"attached,omitempty"`
+	PriorityBy string           `json:"priority_by,omitempty"`
+	PriorityAt int64            `json:"priority_at,omitempty"` // Redis TIME, Unix ms
 	// Head is the merged head plan done recorded for a task with a check
 	// (onboarding §9.3); its done counts only at the head its approving
 	// verdict checked (§9.2). Absent on every other done.
@@ -61,6 +64,13 @@ type PlanFact struct {
 	// answered; plan done writes them, derive reads them.
 	Approved    string `json:"approved,omitempty"`
 	ApprovedQID string `json:"approved_qid,omitempty"`
+}
+
+// PlanAttachment is one item tied to a task by plan attach: req:<task> (a
+// board entry) or pr:<n>, and when (Redis TIME, Unix ms).
+type PlanAttachment struct {
+	Item string `json:"item"`
+	At   int64  `json:"at"`
 }
 
 // PlanNoteMax bounds a task's note (one line).
@@ -236,6 +246,27 @@ func (b *Bus) PlanDoneApproved(ctx context.Context, task, entry, qid string) err
 	return err
 }
 
+// PlanAttach ties item to task (plan-lifecycle §A1 rule 2, plan attach):
+// req:<task> (a board entry) or pr:<n>; one already attached is left.
+func (b *Bus) PlanAttach(ctx context.Context, task, item string) error {
+	if !validAttachment(item) {
+		return fmt.Errorf("an item is req:<task> or pr:<n>, not %q", item)
+	}
+	return b.planFact(ctx, task, "attach", item)
+}
+
+// validAttachment: req:<a valid name> or pr:<a positive number>.
+func validAttachment(item string) bool {
+	if k, ok := strings.CutPrefix(item, "req:"); ok {
+		return ValidName(k)
+	}
+	if s, ok := strings.CutPrefix(item, "pr:"); ok {
+		n, err := strconv.Atoi(s)
+		return err == nil && n > 0 && strconv.Itoa(n) == s
+	}
+	return false
+}
+
 // PlanNote records a one-line note on a task.
 func (b *Bus) PlanNote(ctx context.Context, task, note string) error {
 	if note == "" || len([]rune(note)) > PlanNoteMax || strings.ContainsAny(note, "\r\n") {
@@ -308,7 +339,12 @@ elseif ARGV[2] == 'done' then
   f.approved = nil; f.approved_qid = nil
 elseif ARGV[2] == 'pdone' then
   f.done = now; f.approved = ARGV[3]; f.approved_qid = ARGV[4]; f.head = nil
-elseif ARGV[2] == 'note' then f.note = ARGV[3] end
+elseif ARGV[2] == 'note' then f.note = ARGV[3]
+elseif ARGV[2] == 'attach' then
+  if type(f.attached) ~= 'table' then f.attached = {} end
+  for _, a in ipairs(f.attached) do if a.item == ARGV[3] then return 0 end end
+  f.attached[#f.attached + 1] = {item = ARGV[3], at = now}
+end
 f.at = now
 redis.call('HSET', KEYS[2], ARGV[1], cjson.encode(f))
 return 1`)

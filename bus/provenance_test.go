@@ -153,3 +153,37 @@ func TestRequestFromPlanAndOwn(t *testing.T) {
 		t.Fatalf("a refused request was written: %v", board)
 	}
 }
+
+// A task's work is one request (plan-lifecycle §A1): a second --plan
+// request for a task is refused while one is open, naming it; once that one
+// is done, a new one is a rework and is sent.
+func TestRequestFromPlanOneOpenRequest(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	b.Status(ctx, "master", "idle", "x", AgentIdent{})
+	if err := b.LoadPlan(ctx, "p.json", "c1", []byte(`{"tasks":[{"id":"parser"},{"id":"lexer"}]}`), []string{"parser", "lexer"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.RequestFrom(ctx, "parser-1", "master", "coder", "x", 0, false, Provenance{Plan: "parser"}); err != nil {
+		t.Fatal(err)
+	}
+	want := "parser has request parser-1 open: add a step to it (request step), or close it first"
+	if _, err := b.RequestFrom(ctx, "parser-2", "master", "coder", "x", 0, false, Provenance{Plan: "parser"}); err == nil || err.Error() != want {
+		t.Fatalf("a second while one is open: %v", err)
+	}
+	if _, err := b.RequestFrom(ctx, "lexer-1", "master", "coder", "x", 0, false, Provenance{Plan: "lexer"}); err != nil {
+		t.Fatalf("another task's: %v", err)
+	}
+	if err := b.AcceptRequest(ctx, "parser-1", "coder"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.RequestFrom(ctx, "parser-2", "master", "coder", "x", 0, false, Provenance{Plan: "parser"}); err == nil || err.Error() != want {
+		t.Fatalf("a second while one is accepted: %v", err)
+	}
+	if _, err := b.CompleteRequest(ctx, "parser-1", "coder", "done"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.RequestFrom(ctx, "parser-2", "master", "coder", "x", 0, false, Provenance{Plan: "parser"}); err != nil {
+		t.Fatalf("the rework, the first done: %v", err)
+	}
+}

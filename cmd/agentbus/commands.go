@@ -531,6 +531,7 @@ var commands = []cli.Command{
 			"plan draft <path>@<commit> [--build <path>|none] | plan draft show [--json] | plan draft --drop",
 			"plan link <task> (--pr <n> | --ref <branch>@<sha>) | plan done <task> | plan note <task> <text...> | plan clear",
 			"plan ignore <pr>",
+			"plan attach <task> (req:<task> | pr:<n>)",
 			"plan priority <task> high|normal|low --as <person>",
 		},
 		Brief:   "the batch's plan",
