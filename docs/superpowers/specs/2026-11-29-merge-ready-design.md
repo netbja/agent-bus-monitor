@@ -1,6 +1,9 @@
 # busmon: one merge-ready verdict, the popup and the merge detail (merge-ready-ux)
 
 - Status: design note r5, for review (subject `merge-ready-spec`). Not built.
+  - r5, foureyes r4, should-fix and note: §6 step 2 says what `TypedApproval` returns and what it
+    does not check; the yes's age is the id's Redis time; `ConflictWhy` is kept per item; a
+    record whose `CI` is set makes every item `unknown`.
   - r5, foureyes r4: the typed reply's writer is named. It is a new
     `bus.TypedMergeApproval`, busmon only, held by a guard test; `agentcaller.Refuse` covers
     only master's verb (§6).
@@ -58,7 +61,7 @@
   (`tea_dialogs.go` `drawReminder`) and the detail (`mergequeue.go` `mergePage`) draw them.
 - **`CIRed` empty** means either "none failed" or "not read": ci.loop is off, the rollup is cut,
   or the git fallback is in use. Green and unknown cannot be told apart today.
-- **`bus.TypedApproval(askID, qid, choice)`** returns the last reply entry with typed=yes and no
+- **`bus.TypedApproval(askID, qid, choice)`** returns the id of the last reply entry with typed=yes and no
   intent (`Actionable`), with `ref` askID and `qid` qid, from the cmd stream or the archive, that
   says `choice`. While an ask record with that id is kept, its answer must agree too. A failed
   read is an error, never a yes. typed=yes is written only by busmon's person paths
@@ -112,8 +115,11 @@ func Readiness(it bus.MergeItem) Verdict
   - `unknown`: anything else. That covers a `Judged.Why`, a PR onto another base, a failed
     conflict check (its `why`, for every candidate), and no git judgement at all.
 
-  Only `clean` can be ready. `unknown` is amber, with the reason `conflict not checked: <why>`,
-  the item's own note from `ConflictCheck`.
+  Only `clean` can be ready. `unknown` is amber, with the reason `conflict not checked: <why>`.
+  `<why>` is kept per item: the pass writes `MergeItem.ConflictWhy`, additive, from the same
+  `notes` it joins into the record's one `ConflictCheck` string. That is the note keyed `#<n>`
+  (or the branch), a failed check's `why`, or "not checked against <base>". busmon never parses
+  `ConflictCheck`.
 - **Conflicting approved PRs become rows:** `Flagged` items are written with
   `ConflictState: conflict`, so the person sees them amber ("conflict with dev"), not absent.
   Master still gets them rebased, as today.
@@ -123,7 +129,10 @@ func Readiness(it bus.MergeItem) Verdict
   (Q3).
 - **`Title` is already there**, so `[wip]` needs nothing new.
 
-Under the git fallback (no forge), `CI` is `unknown` and nothing is ever green (Q1).
+Under the git fallback (no forge), `CI` is `unknown` and nothing is ever green (Q1). So is
+every item of a record whose own `CI` field is set: that field says the CI loop's writes
+failed (foureyes r4), and an old green rollup must not stand. It is a different field from
+the new `MergeItem.CI`.
 
 ## 5. busmon
 
@@ -174,9 +183,12 @@ Under the git fallback (no forge), `CI` is `unknown` and nothing is ever green (
     (`agentcaller.Refuse` refuses any other agent, and the person has no use for it). It passes
     only when every step below holds:
     1. `ref` has the form `merge:<n>:<16 hex>` for this `<n>`;
-    2. `TypedApproval(ctx, ref, head, "yes")` returns its entry (typed=yes, no intent, from the
-       person);
-    3. the entry is at most `merge.approval_max` old (30 minutes) by Redis TIME;
+    2. `TypedApproval(ctx, ref, head, "yes")` returns the entry's id: the last reply with that
+       ref and qid, typed=yes and no intent. It checks neither the sender nor the target. That
+       the yes is the person's rests on its one writer, `TypedMergeApproval`, busmon only (the
+       Agents bullet below);
+    3. the entry is at most `merge.approval_max` old (30 minutes). Its age is Redis TIME
+       minus the id's millisecond part, which Redis wrote;
     4. the readiness is current evidence (reviewer-codex r2). A failed pass keeps the earlier
        `Items` and `ItemsAt`, and only updates `AttemptedAt` and `Reason`, so a stale `Ready`
        must not pass. The verb requires all of these:
@@ -218,11 +230,13 @@ Under the git fallback (no forge), `CI` is `unknown` and nothing is ever green (
 ## 7. Build steps (one PR each, in order)
 
 1. **mergequeue + bus: the verdict.**
-   - The work: `Readiness`; `MergeItem.CI`, `.ConflictState`, `.Stale`, `.Ready`, `.Reasons`;
+   - The work: `Readiness`; `MergeItem.CI`, `.ConflictState`, `.ConflictWhy`, `.Stale`, `.Ready`, `.Reasons`;
      conflicting and stale rows written by the pass.
    - Tests: one per reason and the order of reasons; two approvals green; one approval amber;
      a successful pass with an unjudged candidate (`Judged.Why`, another base, a failed
-     check) keeps it amber, `conflict not checked`, and never `Ready`;
+     check) keeps it amber, `conflict not checked: <its own note>`, and never `Ready`; a
+     record whose `CI` field is set makes every item `CI not read`, an old green rollup
+     included;
      a cut rollup is `unknown`; a stale branch matched by its board entry; an old record read as
      "not computed".
 2. **busmon: the popup row and the detail.**
