@@ -2,6 +2,7 @@ package dispatchsvc
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -141,5 +142,26 @@ func TestBranchPRsReadTheLastRecord(t *testing.T) {
 	got := c.branchPRs(ctx, []mergequeue.PR{{Number: 43, Branch: "feat/both"}, {Number: 0, Branch: "feat/none"}})
 	if got["feat/old"] != 41 || got["feat/both"] != 43 || got["feat/none"] != 0 {
 		t.Fatalf("%v", got)
+	}
+}
+
+// A plan read that fails judges nothing and leaves the backfill to come:
+// an older plan's requests are judged once the read works (reviewer-codex).
+func TestDoneMergedPlanReadFails(t *testing.T) {
+	ctx := context.Background()
+	c, b := mqChore(t, "git@github.com:netbja/agent-bus-monitor.git")
+	doneWith(t, b, "shipped", dmShipped, "coder/shipped")
+	var judged []string
+	c.delivered = func(_ context.Context, _ string, _ []string, _ string, heads []string) (map[string]bool, error) {
+		judged = append(judged, heads...)
+		return map[string]bool{dmShipped: true}, nil
+	}
+	c.planRead = func(context.Context) (int64, error) { return 0, errors.New("broker down") }
+	if got := c.doneMerged(ctx, nil, cmReviewBase, time.Now(), nil); got != nil || c.doneBackfilled || len(judged) != 0 {
+		t.Fatalf("a failed plan read: %+v, backfilled %v, judged %v", got, c.doneBackfilled, judged)
+	}
+	c.planRead = func(context.Context) (int64, error) { return 0, nil }
+	if got := c.doneMerged(ctx, nil, cmReviewBase, time.Now(), nil); len(got) != 1 || !c.doneBackfilled {
+		t.Fatalf("the read back: %+v, backfilled %v", got, c.doneBackfilled)
 	}
 }

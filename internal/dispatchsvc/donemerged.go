@@ -103,9 +103,11 @@ func (c *mergeQueueChore) doneMerged(ctx context.Context, env []string, baseTip 
 	if err != nil {
 		return nil
 	}
-	planAt := int64(0)
-	if rec, has, err := c.b.Plan(ctx); err == nil && has {
-		planAt = rec.LoadedAt
+	// The plan's age bounds the backfill: a read that fails judges nothing
+	// this pass, and the backfill is not marked done (reviewer-codex).
+	planAt, err := c.planLoadedAt(ctx)
+	if err != nil {
+		return nil
 	}
 	var cands []doneMergeCand
 	for _, cd := range doneMergeCands(board, doneMergeSince(now, planAt, c.doneBackfilled), doneMergeLimit) {
@@ -141,4 +143,17 @@ func (c *mergeQueueChore) doneMerged(ctx context.Context, env []string, baseTip 
 		}
 	}
 	return out
+}
+
+// planLoadedAt is the active plan's load (Unix ms), 0 with no plan; a seam
+// for tests (planRead).
+func (c *mergeQueueChore) planLoadedAt(ctx context.Context) (int64, error) {
+	if c.planRead != nil {
+		return c.planRead(ctx)
+	}
+	rec, has, err := c.b.Plan(ctx)
+	if err != nil || !has {
+		return 0, err
+	}
+	return rec.LoadedAt, nil
 }

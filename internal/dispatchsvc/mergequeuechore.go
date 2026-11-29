@@ -70,6 +70,7 @@ type mergeQueueChore struct {
 	// (plan-lifecycle §A2, donemerged.go).
 	doneJudged     map[string]string
 	doneBackfilled bool
+	planRead       func(ctx context.Context) (int64, error) // the plan's load (tests; nil reads the broker)
 	done           func(ctx context.Context, vs []bus.Verdict) (map[string]bool, error)
 	// serverNow is the broker's clock: the approvals' times are Redis TIME,
 	// so the 72 h window is judged on it (reviewer-codex); nil reads
