@@ -195,7 +195,7 @@ func TestSystemdHolderUnitDelegated(t *testing.T) {
 // The same build key is never re-upped across Slice=/Delegate= (§12.3,
 // foureyes r2): a running holder's unit written without them is kept, and
 // nothing is written, the slice included; one stopped is rewritten; a
-// manager that cannot say counts as running.
+// manager that cannot say, or says unknown, counts as running.
 func TestSystemdHolderRefusesRunningUndelegated(t *testing.T) {
 	old := "# Written by `agentbus up`\n[Unit]\nX-Agentbus-Project=demo\nX-Agentbus-Build=%s\nX-Agentbus-Build-Raw=v1.2.3\n\n[Service]\nType=simple\nKillMode=control-group\nOOMPolicy=continue\nMemoryMax=70%%\n"
 	running := func() *fakeRun { return &fakeRun{answers: map[string]string{"--user is-active": "active\n"}} }
@@ -210,6 +210,8 @@ func TestSystemdHolderRefusesRunningUndelegated(t *testing.T) {
 		{"running, Slice only", running(), "Slice=agentbus.slice\n", true},
 		{"running, already delegated", running(), "Slice=agentbus.slice\nDelegate=yes\n", false},
 		{"cannot say", &fakeRun{out: map[string]fakeOut{"--user is-active": {"Failed to connect to bus\n", true}}}, "", true},
+		{"unknown", &fakeRun{out: map[string]fakeOut{"--user is-active": {"unknown\n", true}}}, "", true}, // reviewer-codex: not proven stopped
+		{"failed", &fakeRun{out: map[string]fakeOut{"--user is-active": {"failed\n", true}}}, "", false},
 		{"stopped", &fakeRun{out: map[string]fakeOut{"--user is-active": {"inactive\n", true}}}, "", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {

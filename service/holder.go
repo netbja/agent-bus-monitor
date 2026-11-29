@@ -438,7 +438,8 @@ func (m Systemd) InstallHolder(s HolderSpec) (bool, error) {
 // Slice=/Delegate= (agent-resource-limits §12.3, foureyes r2). A running
 // holder's unit written without them keeps its text, and nothing is written:
 // moving a running unit into the slice or delegating it under its holder is
-// not a reload's act. A manager that cannot say counts as running.
+// not a reload's act. Only inactive or failed counts as stopped: a
+// manager that cannot say, or says unknown, counts as running.
 func (m Systemd) refuseUndelegatedRewrite(project, key string) error {
 	b, err := os.ReadFile(m.holderPath(project, key))
 	if os.IsNotExist(err) {
@@ -450,13 +451,16 @@ func (m Systemd) refuseUndelegatedRewrite(project, key string) error {
 	if lineIn(string(b), "Delegate=yes") && lineIn(string(b), "Slice="+cgroot.ScopeSlice) {
 		return nil
 	}
-	active, err := m.HolderActive(project, key)
-	if err == nil && !active {
+	// Only inactive or failed is stopped here: HolderActive's "unknown" is
+	// not (reviewer-codex), as nothing proves the holder gone.
+	out, err := m.Run("--user", "is-active", HolderUnitName(project, key))
+	state := strings.TrimSpace(string(out))
+	if state == "inactive" || state == "failed" {
 		return nil
 	}
 	why := "it runs"
-	if err != nil {
-		why = "its manager cannot say it is stopped (" + err.Error() + ")"
+	if state != "active" {
+		why = fmt.Sprintf("its manager does not say it is stopped (is-active: %q)", firstLine(out, err))
 	}
 	return fmt.Errorf("holder build %s of project %s has a unit without Slice=%s and Delegate=yes and %s: its unit is kept; drain it (agentbus holder drain %s) or update to a new build first",
 		key, project, cgroot.ScopeSlice, why, project)
