@@ -16,6 +16,10 @@ import (
 // pid_start and ts, or still absent: a respawn between the read and the
 // write is another owner) and, for a close, the link recorded.
 
+// MergedOpenMark is the {p}:quota mark of §8.4's flag to master, its
+// episode the head that merged: one directive per request and head.
+func MergedOpenMark(task string) string { return "merged-open:" + task }
+
 // OwnerRead is the owner's registration as the pass read it: absent, or
 // its pid, the pid's start and the snapshot's ts.
 type OwnerRead struct {
@@ -69,7 +73,7 @@ local d=r.delivered
 if type(d)~='table' or d.head~=ARGV[10] or tostring(tonumber(d.pr) or 0)~=ARGV[9] or d.base~=ARGV[11] then return '' end
 if not same_owner(KEYS[5],ARGV[4],5) then return '' end
 local t=redis.call('TIME');local now=t[1]*1000+math.floor(t[2]/1000)
-local c={head=ARGV[10],base=ARGV[11],via='delivery',owner_gone=true}
+local c={head=ARGV[10],base=ARGV[11],via='delivery',owner_gone=true,from=ARGV[3]}
 if tonumber(ARGV[9])>0 then c.pr=tonumber(ARGV[9]) end
 r.closed_on_merge=c
 r.responded_at=now
@@ -85,7 +89,7 @@ return 'closed'`)
 // in local mode), its owner gone. It writes nothing, and says false, when
 // the request is no longer in state, owned by owner, without review_more
 // and holding l, or when the owner's registration is no longer read. It
-// writes closed_on_merge {head, base, via: delivery, pr, owner_gone}, done,
+// writes closed_on_merge {head, base, via: delivery, pr, owner_gone, from}, done,
 // responded_at from TIME, one request-merged event and no reply.
 func (b *Bus) FencedRequestMergedDelivery(ctx context.Context, token, task, state, owner string, read OwnerRead, l DeliveredLink) (bool, error) {
 	if !ValidName(task) || !ValidName(owner) || !ValidHead(l.Head) || l.Base == "" || l.PR < 0 || (state != "accepted" && state != "review") {

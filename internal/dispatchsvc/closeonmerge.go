@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sort"
 
+	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/mergequeue"
 )
 
@@ -35,6 +36,7 @@ type mergeClosePass struct {
 	env     []string
 	local   bool
 	baseTip string
+	vs      []bus.Verdict // the verdicts the pass read: a name match's approved heads (§8.4)
 }
 
 // closeOnMerge finds the review requests whose head the base tip baseTip
