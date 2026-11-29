@@ -217,7 +217,7 @@ func treeSum(rows []procRow, root int) int64 {
 	var top *procRow
 	for i, r := range rows {
 		kids[r.ppid] = append(kids[r.ppid], r)
-		if r.pid == root && top == nil {
+		if r.pid == root {
 			top = &rows[i]
 		}
 	}

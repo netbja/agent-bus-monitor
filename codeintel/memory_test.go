@@ -20,13 +20,17 @@ import (
 const gib = int64(1) << 30
 
 // fakeRoot is an agent's cgroup root in a temporary directory: Child makes
-// the directory and writes the limit files as cgroot does.
+// the directory and records the limits cgroot writes there (kept aside, so
+// the directory empties as a real cgroup's does).
 type fakeRoot struct {
 	mode cgroot.Mode
 	kill cgroot.KillMethod
 	dir  string
 	max  uint64
 	why  string
+
+	mu     sync.Mutex
+	limits map[string]map[string]string // by child name
 }
 
 func (r *fakeRoot) Mode() cgroot.Mode       { return r.mode }
@@ -45,9 +49,12 @@ func (r *fakeRoot) Child(name, mem, high, swap string) (int, string, error) {
 	if err := os.Mkdir(p, 0o755); err != nil {
 		return -1, "", err
 	}
-	for f, v := range map[string]string{"memory.max": mem, "memory.high": high, "memory.swap.max": swap} {
-		os.WriteFile(filepath.Join(p, f), []byte(v), 0o644)
+	r.mu.Lock()
+	if r.limits == nil {
+		r.limits = map[string]map[string]string{}
 	}
+	r.limits[name] = map[string]string{"memory.max": mem, "memory.high": high, "memory.swap.max": swap}
+	r.mu.Unlock()
 	fd, err := syscall.Open(p, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_CLOEXEC, 0)
 	return fd, p, err
 }
@@ -163,16 +170,40 @@ func TestMemoryCapReached(t *testing.T) {
 	answered(t, p.Call(ctx, b, "references", refsArgs)) // 6 + 1 + 2 ≤ 10
 	rss.set(7*gib, 1*gib)
 	res := p.Call(ctx, c, "references", refsArgs) // 7 + 2 + 2 > 10
-	refused(t, res, "memory cap reached (9.0G + 2.0G > 10.0G): code-intel unavailable, use grep")
+	if want := "memory cap reached (9.0G + 2.0G > 10.0G): code-intel unavailable, use grep"; !res.IsError || len(res.Content) != 1 || res.Content[0].Text != want {
+		t.Fatalf("want exactly %q, got %+v", want, res) // said as is, never wrapped
+	}
 	if got := p.Running(); !slices.Equal(got, sorted(a.Path, b.Path)) || len(callsOf(t, calls)) != 2 {
 		t.Fatalf("running %v, calls %v", got, callsOf(t, calls))
 	}
 	answered(t, p.Call(ctx, a, "references", refsArgs)) // a running backend needs no room
-	rss.set(5*gib, 3*gib)                               // above its budget: nothing reserved for it
+	rss.set(9*gib, 3*gib)                               // above their budget: nothing reserved for them, never less
+	refused(t, p.Call(ctx, c, "references", refsArgs), "memory cap reached (9.0G + 2.0G > 10.0G)")
+	rss.set(5*gib, 3*gib)
 	answered(t, p.Call(ctx, c, "references", refsArgs)) // 5 + 0 + 2 ≤ 10
 	if _, err := (&Memory{Root: softRoot(), TreeRSS: func(int) (int64, error) { return 0, errors.New("no /proc") }, Cap: gib}).usage(); err == nil {
 		t.Error("an unreadable usage read as 0")
 	}
+}
+
+// A backend that died idle, not yet swept, reserves nothing.
+func TestMemoryDeadBackendReservesNothing(t *testing.T) {
+	rss := &rssTable{}
+	p, _, _ := guarded(t, &Memory{Root: softRoot(), SoftOK: true, Cap: 10 * gib, Budget: 2 * gib, TreeRSS: rss.read})
+	ctx := context.Background()
+	a, b := goTree(t), goTree(t)
+	pid := answered(t, p.Call(ctx, a, "references", refsArgs)).PID
+	syscall.Kill(pid, syscall.SIGKILL)
+	p.mu.Lock()
+	ba := p.running[a.Path]
+	p.mu.Unlock()
+	select {
+	case <-ba.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the backend's watchdog did not end")
+	}
+	rss.set(7*gib, 0) // 7 + 2 ≤ 10; with a's budget, 11
+	answered(t, p.Call(ctx, b, "references", refsArgs))
 }
 
 // An unreadable usage refuses the start.
@@ -223,8 +254,11 @@ func TestMemoryHardChild(t *testing.T) {
 		t.Fatalf("cgroup %q, want %q", st.cgroups[0], want)
 	}
 	for f, v := range map[string]string{"memory.max": "1073741824", "memory.high": "966367641", "memory.swap.max": "0"} {
-		if b, _ := os.ReadFile(filepath.Join(want, f)); string(b) != v {
-			t.Errorf("%s = %q, want %q", f, b, v)
+		root.mu.Lock()
+		got := root.limits["ci-2"][f]
+		root.mu.Unlock()
+		if got != v {
+			t.Errorf("%s = %q, want %q", f, got, v)
 		}
 	}
 	for _, kv := range st.envs[0] {
@@ -232,15 +266,21 @@ func TestMemoryHardChild(t *testing.T) {
 			t.Errorf("hard mode set %s", kv)
 		}
 	}
-	for _, f := range []string{"memory.max", "memory.high", "memory.swap.max"} { // a real cgroup's files go with it
-		os.Remove(filepath.Join(want, f))
-	}
 	p.Close()
 	if _, err := os.Stat(want); !os.IsNotExist(err) {
 		t.Errorf("%s left: %v", want, err)
 	}
 	if _, err := os.Stat(filepath.Join(root.dir, "ci-1")); err != nil {
 		t.Error("another relay's ci-1 removed")
+	}
+
+	// A backend that never started leaves no ci-<n>.
+	fp, _, _ := guarded(t, &Memory{Root: root, Cap: 100 * gib, TreeRSS: (&rssTable{}).read})
+	fp.ci = 2
+	fp.Command = func(Server, Worktree, []string, string) (*exec.Cmd, error) { return nil, errors.New("no binary") }
+	refused(t, fp.Call(context.Background(), w, "references", refsArgs), "no binary")
+	if _, err := os.Stat(filepath.Join(root.dir, "ci-3")); !os.IsNotExist(err) {
+		t.Errorf("a failed start left ci-3: %v", err)
 	}
 }
 
@@ -333,6 +373,9 @@ func TestTreeRSSLive(t *testing.T) {
 	self, err := TreeRSS(os.Getpid())
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := TreeRSS(1 << 30); err == nil { // past any pid_max
+		t.Error("an unlisted pid read")
 	}
 	child, err := TreeRSS(c.Process.Pid)
 	if err != nil || child <= 0 || self <= child {
