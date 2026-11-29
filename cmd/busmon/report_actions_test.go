@@ -206,3 +206,16 @@ func TestForYouRowFromReport(t *testing.T) {
 	}
 	t.Fatalf("no For you row for the report: %+v", m.forYou)
 }
+
+// runAction checks the sender again at the press (foureyes): a reply on
+// another agent's report opens nothing, even when called directly.
+func TestRunActionReplyNotMaster(t *testing.T) {
+	m, _, fw := actionShell(t, 140, 40, "master")
+	a, _ := bus.ParseReportAction("reply:yes")
+	if cmd := m.runAction(bus.Event{Kind: "report", ID: "1-0", Agent: "coder"}, a); cmd != nil || m.ui.dialog != nil || len(fw.sent) != 0 {
+		t.Fatalf("a reply on coder's report: dialog %+v sent %q", m.ui.dialog, fw.sent)
+	}
+	if m.runAction(bus.Event{Kind: "report", ID: "1-0", Agent: "master"}, a); m.ui.dialog == nil {
+		t.Fatal("master's reply asked nothing")
+	}
+}

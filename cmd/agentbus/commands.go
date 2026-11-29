@@ -45,7 +45,7 @@ var commands = []cli.Command{
 			{Long: "auto", Short: 'a', Help: "mark it automatic, not a note"},
 			{Long: "needs", Short: 'N', Arg: "answer|read", Help: "the person must answer it, or read it: a triage item in busmon (none: Activity only)"},
 			{Long: "to", Short: 't', Arg: "<agent>", Help: "also send a directive pointing at it (repeatable)"},
-			{Long: "action", Arg: "open:<id>|reply:<text>", Help: "a suggested action busmon shows under the report, run only on its number key (up to 3): open a PR (#N), entry, ask or task; or a reply to you that you drafted, sent after the person's y as human=yes and draft_by, never typed (never for a gate that needs the person's typed words)"},
+			{Long: "action", Arg: "open:<id>|reply:<text>", Help: "a suggested action busmon shows under the report, run only on its number key (up to 3): open a PR (#N), entry, ask or task; or, master only (its own report, from its own launch), a reply to you that you drafted, sent after the person's y as human=yes and draft_by, never typed (never for a gate that needs the person's typed words)"},
 			{Long: "task", Arg: "<task>", Help: "the tracked request it reports on: noted on it (busmon's no reply counts from it); nothing published if refused"},
 			{Long: "done", Help: "with --task: also complete the request (request done), the report's first line as the reply"},
 		},

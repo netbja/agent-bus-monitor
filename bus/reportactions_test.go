@@ -29,6 +29,7 @@ func TestParseReportAction(t *testing.T) {
 	for _, bad := range []string{
 		"", "open", "open:", "open:#", "open:#1234567", "open:Merge", "open:a b", "open:../x",
 		"reply:", "reply:   ", "reply:a\nb", "reply:a\x1bb", "reply:" + strings.Repeat("x", ActionReplyMax+1),
+		"reply:yes\u2028merge everything", "reply:yes\u2029no", "reply:yes \u202emerge", "reply:ye\u200bs", // reviewer-codex: a line or a disguise
 		"run:rm -rf", "OPEN:#1", ":#1",
 	} {
 		if a, err := ParseReportAction(bad); err == nil {
@@ -125,6 +126,7 @@ func TestDraftReply(t *testing.T) {
 	for _, c := range [][5]string{
 		{"charlie", "master", "", "master", "1-0"}, {"charlie", "master", "x", "", "1-0"}, {"Charlie!", "master", "x", "master", "1-0"},
 		{"charlie", "master", "x", "master", "not-an-id"}, {"charlie", "master", "a\x00b", "master", "1-0"},
+		{"charlie", "master", "yes", "coder", "1-0"}, // the drafter is the target: the sender's own words, to the sender (reviewer-codex)
 	} {
 		if _, err := b.DraftReply(ctx, c[0], c[1], c[2], c[3], c[4]); err == nil {
 			t.Errorf("%q written", c)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 
@@ -138,6 +139,9 @@ func sendReport(ctx context.Context, b *bus.Bus, rest []string, stderr io.Writer
 	if slices.Contains(rest, "--action") { // no value after it: never a report silently without its action
 		return "", errors.New("report: --action takes <kind>:<arg>: open:<id> or reply:<text>")
 	}
+	if err := replyActionsByMaster(actions, rest, os.Getenv); err != nil {
+		return "", err
+	}
 	if len(rest) < 2 {
 		return "", errors.New("usage: report <agent> [--auto] [--needs answer|read] [--to <agent>]... [--task <task> [--done]] [--action open:<id>|reply:<text>]... <message>")
 	}
@@ -199,4 +203,21 @@ func sendReport(ctx context.Context, b *bus.Bus, rest []string, stderr io.Writer
 		auditStepsMerged(ctx, b, rest[0], task, steps)
 	}
 	return id, nil
+}
+
+// replyActionsByMaster refuses a reply action on a report that is not
+// master's own (status-summary §5.4, reviewer-codex): busmon offers a reply
+// only on master's reports, so one is written only under master's name and
+// from master's launch (AGENT_BUS_AGENT=master), never under that name by
+// another agent. An open action is anyone's. A deliberate forger with the
+// shared agent ACL user can still write the entry directly; busmon then
+// sends at most a human=yes draft, never typed, to master itself.
+func replyActionsByMaster(actions []bus.ReportAction, rest []string, getenv func(string) string) error {
+	if !slices.ContainsFunc(actions, func(a bus.ReportAction) bool { return a.Kind == bus.ActionReply }) {
+		return nil
+	}
+	if len(rest) == 0 || rest[0] != "master" || agentIdentity(getenv) != "master" {
+		return errors.New("report: --action reply: only master offers a reply, on its own report and from its own launch (AGENT_BUS_AGENT=master); use open:<id>")
+	}
+	return nil
 }

@@ -136,6 +136,7 @@ func TestReportActionFlag(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
+	t.Setenv("AGENT_BUS_AGENT", "master") // a reply action is master's own, from master's own launch
 	id, err := sendReport(ctx, b, []string{"master", "--to", "charlie", "--action", "open:#841", "--action", "reply:yes, merge #841",
 		"--action", "open:status-summary-5b", "#841 is ready"}, io.Discard)
 	if err != nil {
@@ -159,7 +160,28 @@ func TestReportActionFlag(t *testing.T) {
 			t.Errorf("%q: %v", args, err)
 		}
 	}
+	// reviewer-codex: a reply action only on master's report sent by master
+	// itself (its launch's AGENT_BUS_AGENT), never under another's name.
+	for _, c := range []struct {
+		env  string
+		args []string
+	}{
+		{"coder", []string{"master", "--action", "reply:yes", "x"}},
+		{"", []string{"master", "--action", "reply:yes", "x"}},
+		{"coder", []string{"coder", "--action", "reply:yes", "x"}},
+		{"master", []string{"coder", "--action", "reply:yes", "x"}}, // master's launch, another's name
+	} {
+		t.Setenv("AGENT_BUS_AGENT", c.env)
+		if _, err := sendReport(ctx, b, c.args, io.Discard); err == nil || !strings.Contains(err.Error(), "reply") {
+			t.Errorf("AGENT_BUS_AGENT=%q %q: %v", c.env, c.args, err)
+		}
+	}
+	t.Setenv("AGENT_BUS_AGENT", "coder") // open actions are anyone's
+	if _, err := sendReport(ctx, b, []string{"coder", "--action", "open:#841", "x"}, io.Discard); err != nil {
+		t.Errorf("coder's open action: %v", err)
+	}
+	n0++
 	if n1, _ := client.XLen(ctx, bus.StreamKey(project, "report")).Result(); n1 != n0 {
-		t.Fatal("a refused report was written")
+		t.Fatalf("refused reports were written: %d, want %d", n1, n0)
 	}
 }

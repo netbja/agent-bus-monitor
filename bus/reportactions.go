@@ -61,14 +61,22 @@ func ParseReportAction(s string) (ReportAction, error) {
 		switch {
 		case arg == "":
 			return ReportAction{}, errors.New("action reply: the text is empty")
-		case !utf8.ValidString(arg) || strings.ContainsFunc(arg, unicode.IsControl):
-			return ReportAction{}, errors.New("action reply: one line, no control character")
+		case !utf8.ValidString(arg) || strings.ContainsFunc(arg, replyHidden):
+			return ReportAction{}, errors.New("action reply: one line, no control, separator or format character")
 		case utf8.RuneCountInString(arg) > ActionReplyMax:
 			return ReportAction{}, fmt.Errorf("action reply: at most %d characters", ActionReplyMax)
 		}
 		return ReportAction{Label: `reply "` + arg + `"`, Kind: ActionReply, Arg: arg}, nil
 	}
 	return ReportAction{}, fmt.Errorf("action %q: the kinds are open and reply", s)
+}
+
+// replyHidden is a rune a reply's one line must not hold: a control
+// character, a line or paragraph separator (U+2028, U+2029: a second line
+// that is not a newline), or a format character (a bidi override or a
+// zero-width one, which can make the text read as other words; reviewer-codex).
+func replyHidden(r rune) bool {
+	return unicode.IsControl(r) || unicode.In(r, unicode.Zl, unicode.Zp, unicode.Cf)
 }
 
 // encodeReportActions checks actions again and writes the field.
@@ -122,6 +130,9 @@ func parseReportActions(raw string) []ReportAction {
 func (b *Bus) DraftReply(ctx context.Context, from, target, text, draftBy, ref string) (string, error) {
 	if !ValidName(from) || !ValidName(draftBy) {
 		return "", fmt.Errorf("invalid sender %q or drafter %q", from, draftBy)
+	}
+	if draftBy != target { // the sender's own words, sent back to the sender (reviewer-codex)
+		return "", fmt.Errorf("a drafted reply goes to its drafter: %s drafted it, not %s", draftBy, target)
 	}
 	if !validStreamID(ref) {
 		return "", fmt.Errorf("invalid report id %q", ref)
