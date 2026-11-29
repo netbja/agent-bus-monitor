@@ -104,12 +104,16 @@ func (m *Model) clampScreen(p *page) {
 
 // termScreen is the screen frame's lines and its label: the read's lines,
 // through Preview (no byte the program printed reaches busmon's terminal);
-// a blocked or stuck agent's words lead the label, and its lines are
-// redacted as the one-body page redacts them (agent-screen-blocked §3,
-// foureyes on agent-detail-frames-1).
+// a blocked or stuck agent's words lead the label, and its screen is, as on
+// the one-body page, its last blockedLines non-blank lines, redacted
+// (agent-screen-blocked §3; foureyes, reviewer-codex on agent-detail-frames-1).
 func termScreen(v termView) (lines []string, label Line) {
 	lines = []string{}
-	for _, l := range v.lines {
+	src := v.lines
+	if v.heading != "" {
+		src = lastNonBlank(v.lines, blockedLines)
+	}
+	for _, l := range src {
 		if v.heading != "" {
 			l = guardian.Redact(l)
 		}

@@ -252,7 +252,11 @@ func TestAgentFramesRedactABlockedScreen(t *testing.T) {
 	}
 	host := fake.New()
 	tm := startTerm(t, host, m.cfg.project, "sentinel")
-	host.SetScreen(tm.ID, "Allow this command?", "export GH=ghp_abcdefghijklmnopqrst")
+	early := []string{"an earlier line, out of the last six"}
+	for i := 0; i < 8; i++ {
+		early = append(early, fmt.Sprintf("line %d", i))
+	}
+	host.SetScreen(tm.ID, append(early, "", "Allow this command?", "export GH=ghp_abcdefghijklmnopqrst")...)
 	m.cfg.terms = host
 	msg, _ := m.pushAgent("sentinel")().(termViewMsg)
 	next, _ := m.Update(msg)
@@ -260,7 +264,8 @@ func TestAgentFramesRedactABlockedScreen(t *testing.T) {
 	if _, _, ok := m.agentFrames(m.rd.top()); !ok {
 		t.Fatal("no frames")
 	}
-	if plain := m.grid().plain(); strings.Contains(plain, "ghp_abc") || !strings.Contains(plain, "Allow this command?") {
+	if plain := m.grid().plain(); strings.Contains(plain, "ghp_abc") || !strings.Contains(plain, "Allow this command?") ||
+		strings.Contains(plain, "an earlier line") || strings.Contains(plain, "line 3") || !strings.Contains(plain, "line 4") {
 		t.Fatalf("the blocked screen is not redacted:\n%s", plain)
 	}
 }
