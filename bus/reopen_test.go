@@ -95,4 +95,12 @@ func TestReopenRequest(t *testing.T) {
 	if state, err := b.ReopenRequest(ctx, "t4", "master", "old close", false); err != nil || state != "review" {
 		t.Fatalf("old close: %q %v", state, err)
 	}
+	// A close record on a request not done (a hand edit): refused.
+	inReview(t, b, "t5", ReviewOpts{Branch: "coder/t5", Commit: mHead, ReviewBase: mBase})
+	raw = b.r.HGet(ctx, BoardKey(b.Project()), "t5").Val()
+	raw = strings.Replace(raw, `"request":{`, `"request":{"closed_on_merge":{"head":"`+mHead+`","base":"dev","from":"accepted"},`, 1)
+	b.r.HSet(ctx, BoardKey(b.Project()), "t5", raw)
+	if _, err := b.ReopenRequest(ctx, "t5", "master", "not done", false); err == nil {
+		t.Fatal("an open request reopened")
+	}
 }

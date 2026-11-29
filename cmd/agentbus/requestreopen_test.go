@@ -43,11 +43,13 @@ func TestRequestReopenCLI(t *testing.T) {
 		env  map[string]string
 		args []string
 	}{
-		"coder":           {"coder", map[string]string{"AGENT_BUS_AGENT": "coder"}, []string{"rq", "--reason", "x"}},
-		"no reason":       {"master", master, []string{"rq"}},
-		"as from agent":   {"coder", map[string]string{"AGENT_BUS_AGENT": "coder"}, []string{"rq", "--reason", "x", "--as", "ada"}},
-		"as, agent above": {"anonymous", map[string]string{"caller": "coder"}, []string{"rq", "--reason", "x", "--as", "ada"}},
-		"no task":         {"master", master, []string{"--reason", "x"}},
+		"coder":                         {"coder", map[string]string{"AGENT_BUS_AGENT": "coder"}, []string{"rq", "--reason", "x"}},
+		"no reason":                     {"master", master, []string{"rq"}},
+		"as from agent":                 {"coder", map[string]string{"AGENT_BUS_AGENT": "coder"}, []string{"rq", "--reason", "x", "--as", "ada"}},
+		"as, agent above":               {"anonymous", map[string]string{"caller": "coder"}, []string{"rq", "--reason", "x", "--as", "ada"}},
+		"no task":                       {"master", master, []string{"--reason", "x"}},
+		"master's name, not its launch": {"master", map[string]string{"AGENT_BUS_AGENT": "coder"}, []string{"rq", "--reason", "x"}},
+		"master's launch, another name": {"coder", master, []string{"rq", "--reason", "x"}},
 	} {
 		if _, err := run(c.self, c.env, c.args...); err == nil {
 			t.Errorf("%s: reopened", name)

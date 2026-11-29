@@ -2,6 +2,8 @@ package dispatchsvc
 
 import (
 	"context"
+	"slices"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -103,7 +105,7 @@ func TestMergeQueuePassFlagsAMergedOpenRequest(t *testing.T) {
 	}
 	approve("old-name") // before its request: not its approve
 	time.Sleep(5 * time.Millisecond)
-	for _, task := range []string{"live-pr", "named", "old-name"} {
+	for _, task := range []string{"live-pr", "named", "old-name", "docs-task"} {
 		if _, err := b.Request(ctx, task, "master", "docs", "", "x", time.Hour); err != nil {
 			t.Fatal(err)
 		}
@@ -116,6 +118,10 @@ func TestMergeQueuePassFlagsAMergedOpenRequest(t *testing.T) {
 	}
 	time.Sleep(5 * time.Millisecond)
 	approve("named")
+	approve("pr-docs-task") // docs' subject for its PR
+	if err := b.ReviewRequest(ctx, "docs-task", "docs", "", "in review"); err != nil {
+		t.Fatal(err)
+	}
 	rdb, err := bus.Connect("")
 	if err != nil {
 		t.Fatal(err)
@@ -126,9 +132,13 @@ func TestMergeQueuePassFlagsAMergedOpenRequest(t *testing.T) {
 	}
 	c.liveTerms = func(context.Context) map[string]bool { return map[string]bool{"docs": true} }
 	c.prMerged = func(context.Context, string, []string, int, string, string) (bool, error) { return true, nil }
+	judged := 0
 	c.delivered = func(_ context.Context, _ string, _ []string, _ string, heads []string) (map[string]bool, error) {
 		out := map[string]bool{}
 		for _, h := range heads {
+			if h == named {
+				judged++
+			}
 			out[h] = h == named
 		}
 		return out, nil
@@ -152,15 +162,24 @@ func TestMergeQueuePassFlagsAMergedOpenRequest(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Per pass, the queue's own judgements read the approved head twice
+	// (its run's deliveries, close on merge's) and the name match once,
+	// though two requests share it.
+	if judged != 6 {
+		t.Fatalf("the approved head judged %d times in 2 passes, want 3 per pass", judged)
+	}
 	got := flags()
 	want := []string{
 		"live-pr (accepted, docs running): its PR #9 merged into main; close it (agentbus request done live-pr …) or say why it stays open.",
 		"named (accepted, docs running): head 77777777, approved under its name, merged into main (deliver recorded no link); close it (agentbus request done named …) or say why it stays open.",
+		"docs-task (review, docs running): head 77777777, approved under its name, merged into main (deliver recorded no link); close it (agentbus request done docs-task …) or say why it stays open.",
 	}
-	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+	sort.Strings(got)
+	sort.Strings(want)
+	if !slices.Equal(got, want) {
 		t.Fatalf("flags:\n%s", strings.Join(got, "\n"))
 	}
-	for task, s := range map[string]string{"live-pr": "accepted", "named": "accepted", "old-name": "accepted"} {
+	for task, s := range map[string]string{"live-pr": "accepted", "named": "accepted", "old-name": "accepted", "docs-task": "review"} {
 		if st, _ := stateOf(t, b, task); st != s {
 			t.Fatalf("%s: %s", task, st)
 		}
@@ -172,11 +191,16 @@ func TestMergeQueuePassFlagsAMergedOpenRequest(t *testing.T) {
 	if _, err := b.CompleteRequest(ctx, "named", "docs", "merged"); err != nil {
 		t.Fatal(err)
 	}
+	if err := rdb.HDel(ctx, bus.BoardKey(b.Project()), "live-pr").Err(); err != nil { // forgotten
+		t.Fatal(err)
+	}
 	if err := c.pass(ctx, "mq"); err != nil {
 		t.Fatal(err)
 	}
 	marks, _ = b.QuotaMarks(ctx)
-	if _, on := marks[bus.MergedOpenMark("named")]; on || marks[bus.MergedOpenMark("live-pr")] != head {
-		t.Fatalf("a closed request's mark kept, or an open one's dropped: %v", marks)
+	_, namedOn := marks[bus.MergedOpenMark("named")]
+	_, liveOn := marks[bus.MergedOpenMark("live-pr")]
+	if namedOn || liveOn || marks[bus.MergedOpenMark("docs-task")] != named {
+		t.Fatalf("a closed or forgotten request's mark kept, or one in review dropped: %v", marks)
 	}
 }
