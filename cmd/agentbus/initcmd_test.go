@@ -84,7 +84,11 @@ func TestInitReportDisagreements(t *testing.T) {
 			return initFacts{State: s}
 		}(), "round 1", "not on the broker"},
 		{"graded, no verdict", initFacts{State: initState(onboard.PhaseGraded), Plan: &initPlan{Name: "v0", Done: 2, Total: 2}, GradeSubject: "grade:demo-v0"}, "grade", "no verdict on grade:demo-v0"},
-		{"graded, rejected", initFacts{State: initState(onboard.PhaseGraded), Plan: &initPlan{Name: "v0", Done: 2, Total: 2}, Grade: &bus.Verdict{ID: "8-0", Decision: "reject"}}, "grade", "verdict 8-0 is reject"},
+		{"graded, rejected", initFacts{State: initState(onboard.PhaseGraded), Plan: &initPlan{Name: "v0", Done: 2, Total: 2}, Grade: &bus.Verdict{ID: "8-0", Decision: "reject"},
+			Graded: &onboard.GradeResult{Verdict: "8-0", Decision: "reject", Items: []onboard.ItemResult{{ID: "dod-1", Result: onboard.GradePass}}}}, "grade", "verdict 8-0 is reject"},
+		{"graded, an approve with an item failing", initFacts{State: initState(onboard.PhaseGraded), Plan: &initPlan{Name: "v0", Done: 2, Total: 2}, Grade: &bus.Verdict{ID: "8-0", Decision: "approve"},
+			Graded: &onboard.GradeResult{Verdict: "8-0", Decision: "approve", Items: []onboard.ItemResult{{ID: "dod-1", Result: onboard.GradePass}, {ID: "dod-2", Result: onboard.GradeMissing}}}}, "grade", "dod-2 missing"},
+		{"graded, not gradable", initFacts{State: initState(onboard.PhaseGraded), Plan: &initPlan{Name: "v0", Done: 2, Total: 2}, Grade: &bus.Verdict{ID: "8-0", Decision: "approve"}, GradeErr: "no head"}, "grade", "not graded: no head"},
 		// Agreements: none.
 		{"drafted with its record", func() initFacts {
 			s := initState(onboard.PhaseDrafted)
@@ -101,7 +105,8 @@ func TestInitReportDisagreements(t *testing.T) {
 			s.Rounds = []onboard.Round{{N: 1, File: "r/1.json", Ask: "5-0", Answered: true}}
 			return initFacts{State: s}
 		}(), "", ""},
-		{"graded, approved", initFacts{State: initState(onboard.PhaseGraded), Plan: &initPlan{Name: "v0", Done: 2, Total: 2}, Grade: &bus.Verdict{ID: "8-0", Decision: "approve"}}, "", ""},
+		{"graded, passed", initFacts{State: initState(onboard.PhaseGraded), Plan: &initPlan{Name: "v0", Done: 2, Total: 2}, Grade: &bus.Verdict{ID: "8-0", Decision: "approve"},
+			Graded: &onboard.GradeResult{Verdict: "8-0", Decision: "approve", Pass: true, Items: []onboard.ItemResult{{ID: "dod-1", Result: onboard.GradePass}}}}, "", ""},
 	} {
 		r := initReport(c.f)
 		if c.what == "" {
