@@ -45,6 +45,22 @@ func (m *Model) idleFocus(msg tea.Msg) bool {
 	return false
 }
 
+// resumeFollow is follow-resume: Activity scrolled away from its tail goes
+// back to auto-scroll once display.follow_resume_after has passed since the
+// last input, as G does (an expanded line closes with it). Nothing
+// moves while it is 0, auto-scroll is off (no follow to return to), or a
+// modal waits for the person.
+func (m *Model) resumeFollow() {
+	act := &m.lists.activity
+	after := m.cfg.settings.FollowResume
+	if after <= 0 || act.Live() || !act.Follows() || m.ui.lastInput.IsZero() || m.now.Sub(m.ui.lastInput) < after || m.busyForModal() {
+		return
+	}
+	act.Resume() // its row no longer selected, keepExpansion closes an Activity expansion, as after G
+	m.syncPause()
+	m.refresh()
+}
+
 // leaveIdle returns to the dashboard as the person left it.
 func (m *Model) leaveIdle() {
 	m.ui.idle, m.ui.lastInput = false, m.now

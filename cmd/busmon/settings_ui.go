@@ -235,6 +235,9 @@ func (m *Model) applySettings(key string) string {
 	case "display.idle_view_after": // idle view §2: counted from the next poll on
 		cur.IdleView = ns.IdleView
 		return "applied and saved"
+	case "display.follow_resume_after": // follow-resume: counted at the next poll
+		cur.FollowResume = ns.FollowResume
+		return "applied and saved"
 	case "compose.at_path": // compose-at-file §5: the next @ pick uses it
 		cur.AtPath = ns.AtPath
 		return "applied and saved"
@@ -1095,6 +1098,7 @@ var settingHelps = map[string]string{
 	"display.idle_hint_after":      "flags idle? on a working agent whose pane looks ready this long; 0 is off",
 	"display.bg_warn_after":        "the Agents row's bgN badge turns to the warning colour once a background task is older than this; 0 keeps it dim",
 	"display.idle_view_after":      "the screensaver: a calm screen after this long without input; 0 = off",
+	"display.follow_resume_after":  "Activity scrolled away from its newest lines goes back to auto-scroll after this long without input; 0 = off; nothing moves while auto-scroll is off",
 	"board.no_accept_after":        "the Board flags a tracked request not accepted this long after it was sent; 0 = off",
 	"board.no_reply_after":         "the Board flags an accepted request with no reply this long; 0 = off",
 	"waiting.fade":                 "fades a waiting agent in and out and slides the gauges (true colour only)",

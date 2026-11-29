@@ -25,6 +25,9 @@ type busmonSettings struct {
 	BgWarn      time.Duration // display.bg_warn_after: the bgN badge in the warning colour (agents-bg-flags; 0 = never)
 	StuckAfter  time.Duration // dispatch.stuck_after (agent-screen-blocked §3; 0 = off)
 	IdleView    time.Duration // display.idle_view_after: the idle view after this long without input (0 = off)
+	// FollowResume is display.follow_resume_after: Activity back to
+	// auto-scroll after this long without input (0 = off; follow-resume).
+	FollowResume time.Duration
 	// board.no_accept_after and no_reply_after: the Board's alerts on a late
 	// tracked request (views-redesign §3; 0 = off)
 	NoAcceptAfter, NoReplyAfter time.Duration
@@ -67,6 +70,7 @@ func loadBusmonSettings(getenv func(string) string, flags settingsFlags) busmonS
 		Bell: r.Bool("waiting.bell"), Fade: r.Bool("waiting.fade"), AutoAfter: r.Duration("recap.auto_after"),
 		Limit: r.Int("display.limit"), UpdateCheck: r.Bool("updates.check"), IdleHint: r.Duration("display.idle_hint_after"), BgWarn: r.Duration("display.bg_warn_after"), StuckAfter: r.Duration("dispatch.stuck_after"),
 		IdleView:      r.Duration("display.idle_view_after"),
+		FollowResume:  r.Duration("display.follow_resume_after"),
 		NoAcceptAfter: r.Duration("board.no_accept_after"), NoReplyAfter: r.Duration("board.no_reply_after"),
 		Icons:       r.String("display.icons"),
 		AtPath:      r.String("compose.at_path"),

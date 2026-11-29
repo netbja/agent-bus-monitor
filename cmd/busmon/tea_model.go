@@ -350,6 +350,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			m.ui.lastInput = msg.at
 		}
 		m.enterIdle()
+		m.resumeFollow()
 		m.endPriorityOverrides(msg.snap.requestsReadAt) // only a successful board read begun after the write
 		m.notice.fromPoll(msg.snap, m.cfg.self, msg.swaps, msg.swapLost)
 		if m.sig.started.IsZero() {
