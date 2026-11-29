@@ -75,9 +75,11 @@ type backend struct {
 	tree, server string
 	cmd          *exec.Cmd
 	in           io.WriteCloser
-	lines        chan []byte   // the backend's messages; closed at its stdout's end
+	lines        chan []byte   // the backend's answers and requests; closed at its stdout's end
 	done         chan struct{} // closed once it is reaped
-	call         sync.Mutex    // one request in flight
+	quit         chan struct{} // closed by stop: the reader delivers nothing more
+	quitOnce     sync.Once
+	call         sync.Mutex // one request in flight
 	next         int
 	used         time.Time
 }
@@ -243,13 +245,18 @@ func (p *Pool) start(ctx context.Context, s Server, w Worktree) (*backend, error
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	b := &backend{tree: w.Path, server: s.Name, cmd: cmd, in: in, lines: make(chan []byte, 16), done: make(chan struct{})}
-	go func() {
+	b := &backend{tree: w.Path, server: s.Name, cmd: cmd, in: in, lines: make(chan []byte, 16), done: make(chan struct{}), quit: make(chan struct{})}
+	go func() { // reads to the end whatever comes, so the backend is always reaped (reviewer-codex)
 		sc := bufio.NewScanner(out)
 		sc.Buffer(make([]byte, 64<<10), maxBackendLine)
 		for sc.Scan() {
-			if line := bytes.TrimSpace(sc.Bytes()); len(line) > 0 {
-				b.lines <- slices.Clone(line)
+			line := bytes.TrimSpace(sc.Bytes())
+			if len(line) == 0 || notification(line) {
+				continue // nothing waits for one: dropped here, never queued
+			}
+			select {
+			case b.lines <- slices.Clone(line):
+			case <-b.quit: // stopping: read on to EOF, deliver nothing
 			}
 		}
 		close(b.lines)
@@ -271,6 +278,15 @@ func (p *Pool) start(ctx context.Context, s Server, w Worktree) (*backend, error
 		return nil, err
 	}
 	return b, nil
+}
+
+// notification is a message with a method and no id: no answer is owed.
+func notification(line []byte) bool {
+	var m struct {
+		ID     json.RawMessage `json:"id"`
+		Method string          `json:"method"`
+	}
+	return json.Unmarshal(line, &m) == nil && m.Method != "" && (len(m.ID) == 0 || string(m.ID) == "null")
 }
 
 func (b *backend) alive() bool {
@@ -341,6 +357,7 @@ func (b *backend) request(ctx context.Context, method string, params any) (json.
 // which kills the backend's group and cgroup) terminated, then killed after
 // stopWait.
 func (b *backend) stop() {
+	b.quitOnce.Do(func() { close(b.quit) })
 	b.in.Close()
 	if !b.alive() {
 		return

@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -78,6 +79,17 @@ func fakeMCP() {
 				"content":           []any{map[string]any{"type": "text", "text": string(text)}, map[string]any{"type": "image", "data": "eA==", "mimeType": "image/png"}},
 				"structuredContent": map[string]any{"pid": os.Getpid()},
 			}})
+			n, _ := strconv.Atoi(os.Getenv("CI_MCP_FLOOD")) // unsolicited, while the relay is idle
+			for i := 0; i < n; i++ {
+				m := map[string]any{"jsonrpc": "2.0", "method": "notifications/message", "params": map[string]any{"i": i}}
+				if os.Getenv("CI_MCP_FLOOD_REQUESTS") != "" {
+					m["id"] = fmt.Sprint("r", i)
+				}
+				out.Encode(m)
+			}
+			if n > 0 {
+				os.WriteFile(os.Getenv("CI_CALLS")+".flooded", nil, 0o644)
+			}
 		default:
 			out.Encode(map[string]any{"jsonrpc": "2.0", "id": q.ID, "error": map[string]any{"code": -32601, "message": "no"}})
 		}
@@ -439,5 +451,43 @@ func TestRelayCallSweeps(t *testing.T) {
 	c.call(2, "tools/call", `{"name":"references","arguments":{"path":"`+b.Path+`","line":1,"column":1}}`)
 	if got.PID == 0 || !deadWithin([]int{got.PID}, 2*time.Second) {
 		t.Fatal("a call left a removed worktree's backend")
+	}
+}
+
+// A backend flooding the relay after its answer, the relay idle, blocks
+// nothing (reviewer-codex): notifications are dropped as read, so 5000 of
+// them (past the pipe's buffer) never stall the backend; requests, kept for
+// the next call, stop blocking the reader at Close. Close reaps the
+// watchdog either way.
+func TestPoolNotificationFlood(t *testing.T) {
+	t.Run("notifications", func(t *testing.T) { flood(t, "CI_MCP_FLOOD=5000") })
+	t.Run("requests", func(t *testing.T) { flood(t, "CI_MCP_FLOOD=40", "CI_MCP_FLOOD_REQUESTS=1") })
+}
+
+func flood(t *testing.T, env ...string) {
+	p, calls := fakePool(t, refsTools, env...)
+	w := goTree(t)
+	ctx := context.Background()
+	pid := answered(t, p.Call(ctx, w, "references", map[string]any{"path": w.Path})).PID
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(calls + ".flooded"); err == nil {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("never flooded")
+		}
+	}
+	time.Sleep(100 * time.Millisecond) // the flood read, the relay idle
+	p.mu.Lock()
+	b := p.running[w.Path]
+	p.mu.Unlock()
+	p.Close()
+	select {
+	case <-b.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the watchdog never reaped: the reader blocked")
+	}
+	if !deadWithin([]int{pid}, 2*time.Second) {
+		t.Fatal("the backend outlived Close")
 	}
 }
