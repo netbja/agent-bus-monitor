@@ -8,15 +8,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/history"
 	"github.com/netbja/agent-bus-monitor/mission"
 	"github.com/netbja/agent-bus-monitor/onboard"
+	"golang.org/x/sys/unix"
 )
 
 // The answers' verbs (onboarding §5.5, step d3): init keep and init mac are
@@ -177,7 +178,8 @@ func runInitForget(ctx context.Context, b *bus.Bus, d initDeps, args []string, o
 }
 
 // runInitExport is init --export-answers [<path>]: the person's; the kept
-// answers as Markdown, only to a path git ignores, never through a link.
+// answers as Markdown, only to a path git ignores, never through a link
+// (writeInside).
 func runInitExport(ctx context.Context, b *bus.Bus, d initDeps, args []string, out, errw io.Writer) int {
 	if len(args) > 1 {
 		fmt.Fprintln(errw, initUsage)
@@ -223,23 +225,65 @@ func runInitExport(ctx context.Context, b *bus.Bus, d initDeps, args []string, o
 	for id, a := range kept {
 		as = append(as, onboard.Answer{ID: id, Ask: a.Ask, QID: a.QID, Said: a.Said, At: a.At})
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fail(1, "%v", err)
-	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|syscall.O_NOFOLLOW, 0o600)
-	if err != nil {
-		return fail(1, "%v (a link is never followed)", err)
-	}
-	if _, err := io.WriteString(f, onboard.ExportMarkdown(b.Project(), as)); err != nil {
-		f.Close()
-		return fail(1, "%v", err)
-	}
-	if err := f.Close(); err != nil {
+	if err := writeInside(top, rel, onboard.ExportMarkdown(b.Project(), as)); err != nil {
 		return fail(1, "%v", err)
 	}
 	fmt.Fprintf(out, "wrote %d answer(s) to %s\n", len(as), path)
 	return 0
 }
+
+// writeInside writes data to rel under top, opening each component from
+// top's directory with O_NOFOLLOW (openat), so a link anywhere on the path,
+// even one made after git's check, is refused and never followed
+// (reviewer-codex on d3). Missing directories are made 0700, the file is
+// 0600 and replaced whole.
+func writeInside(top, rel, data string) error {
+	rel = filepath.Clean(rel)
+	parts := strings.Split(rel, string(filepath.Separator))
+	if rel == "." || filepath.IsAbs(rel) || slices.Contains(parts, "..") {
+		return fmt.Errorf("%q is not a path inside the repository", rel)
+	}
+	dir, err := unix.Open(top, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return fmt.Errorf("open %s: %w", top, err)
+	}
+	defer func() { unix.Close(dir) }()
+	for _, c := range parts[:len(parts)-1] {
+		next, err := unix.Openat(dir, c, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		if errors.Is(err, unix.ENOENT) {
+			if err := unix.Mkdirat(dir, c, 0o700); err != nil && !errors.Is(err, unix.EEXIST) {
+				return fmt.Errorf("mkdir %s: %w", c, err)
+			}
+			if afterMkdir != nil {
+				afterMkdir(c)
+			}
+			next, err = unix.Openat(dir, c, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		}
+		if err != nil {
+			return fmt.Errorf("%s in %s: %w (a link is never followed)", c, rel, err)
+		}
+		unix.Close(dir)
+		dir = next
+	}
+	fd, err := unix.Openat(dir, parts[len(parts)-1], unix.O_WRONLY|unix.O_CREAT|unix.O_TRUNC|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
+	if err != nil {
+		return fmt.Errorf("%s: %w (a link is never followed)", rel, err)
+	}
+	f := os.NewFile(uintptr(fd), rel)
+	if err := unix.Fchmod(fd, 0o600); err != nil {
+		f.Close()
+		return err
+	}
+	if _, err := io.WriteString(f, data); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+// afterMkdir is a test's hook between a directory's creation and its open:
+// a link swapped in there is refused too.
+var afterMkdir func(name string)
 
 // gitIgnores is git check-ignore's verdict on rel in top: exit 0 ignored,
 // 1 not (a tracked file included: answers never overwrite one); anything

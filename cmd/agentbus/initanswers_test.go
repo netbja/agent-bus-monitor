@@ -303,3 +303,54 @@ func TestInitExportAnswers(t *testing.T) {
 		t.Error("two paths")
 	}
 }
+
+// The export's writer opens each component from the repository's top with
+// O_NOFOLLOW: a link anywhere on the path is refused, its target untouched,
+// whatever git said before (reviewer-codex on d3: a parent link).
+func TestWriteInside(t *testing.T) {
+	top, outside := t.TempDir(), t.TempDir()
+	if err := writeInside(top, "a/b/answers.md", "words"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(top, "a", "b", "answers.md")); string(b) != "words" {
+		t.Fatal("not written")
+	}
+	fi, _ := os.Stat(filepath.Join(top, "a", "b", "answers.md"))
+	di, _ := os.Stat(filepath.Join(top, "a", "b"))
+	if fi.Mode().Perm() != 0o600 || di.Mode().Perm() != 0o700 {
+		t.Errorf("modes %04o %04o", fi.Mode().Perm(), di.Mode().Perm())
+	}
+	if err := writeInside(top, "a/b/answers.md", "new"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(top, "a", "b", "answers.md")); string(b) != "new" {
+		t.Fatal("not replaced")
+	}
+	os.Symlink(outside, filepath.Join(top, "out"))
+	os.Mkdir(filepath.Join(top, "a", "c"), 0o700)
+	os.Symlink(outside, filepath.Join(top, "a", "c", "deep"))
+	os.WriteFile(filepath.Join(outside, "victim"), []byte("v"), 0o600)
+	os.Symlink(filepath.Join(outside, "victim"), filepath.Join(top, "a", "last.md"))
+	for _, rel := range []string{"out/answers.md", "out/new/answers.md", "a/c/deep/answers.md", "a/last.md", "../x.md", "a/../../x.md", "", "."} {
+		if err := writeInside(top, rel, "words"); err == nil {
+			t.Errorf("%q: written", rel)
+		}
+	}
+	// A link swapped in between a directory's creation and its open.
+	afterMkdir = func(name string) {
+		if name == "swapped" {
+			os.Remove(filepath.Join(top, "swapped"))
+			os.Symlink(outside, filepath.Join(top, "swapped"))
+		}
+	}
+	t.Cleanup(func() { afterMkdir = nil })
+	if err := writeInside(top, "swapped/answers.md", "words"); err == nil {
+		t.Error("through a link swapped in after mkdir")
+	}
+	if es, _ := os.ReadDir(outside); len(es) != 1 {
+		t.Errorf("outside touched: %v", es)
+	}
+	if b, _ := os.ReadFile(filepath.Join(outside, "victim")); string(b) != "v" {
+		t.Error("a link's target written")
+	}
+}
