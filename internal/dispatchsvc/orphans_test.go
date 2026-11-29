@@ -74,6 +74,9 @@ func TestJudgeOrphans(t *testing.T) {
 				got.close = a.task
 			} else {
 				got.block = a.reason
+				if d := c.e.Request.Delivered; (d == nil) != (a.link == nil) || (d != nil && *d != *a.link) {
+					t.Errorf("%s: the block's link %+v, read %+v", c.name, a.link, d)
+				}
 			}
 			if a.state != c.e.State || a.owner != "coder" || a.read != bus.OwnerReadOf(snaps, "coder") {
 				t.Errorf("%s: act %+v", c.name, a)

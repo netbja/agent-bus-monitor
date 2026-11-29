@@ -109,13 +109,18 @@ func (b *Bus) FencedRequestMergedDelivery(ctx context.Context, token, task, stat
 }
 
 // requestOrphanedScript: KEYS lease, board, events, agents. ARGV token,
-// task, state, owner, the owner read (5-8), reason, events maxlen.
+// task, state, owner, the owner read (5-8), reason, events maxlen, the
+// link read (11-14: '1' when none, then pr, head, base).
 var requestOrphanedScript = redis.NewScript(ownerLua + `
 if redis.call('GET',KEYS[1])~=ARGV[1] then return 'not-holder' end
 local raw=redis.call('HGET',KEYS[2],ARGV[2]);if not raw then return '' end
 local e=cjson.decode(raw);local r=e.request
 if type(r)~='table' or e.state~=ARGV[3] or r.target~=ARGV[4] then return '' end
 if not same_owner(KEYS[4],ARGV[4],5) then return '' end
+local d=r.delivered
+if ARGV[11]=='1' then
+ if type(d)=='table' then return '' end
+elseif type(d)~='table' or tostring(tonumber(d.pr) or 0)~=ARGV[12] or d.head~=ARGV[13] or d.base~=ARGV[14] then return '' end
 local t=redis.call('TIME');local now=t[1]*1000+math.floor(t[2]/1000)
 e.state='blocked'
 r.blocked_reason='owner lost: '..ARGV[9]
@@ -127,15 +132,22 @@ return 'blocked'`)
 // FencedRequestOrphaned blocks task, owned by owner (lost, §8.4), with
 // blocked_reason "owner lost: <reason>": never closed by guess. It writes
 // no blocked cmd entry (master hears of it in the lost agent's notice) and
-// one request-orphaned event; nothing, and false, when the request or the
-// owner's registration changed since the read. The owner's request accept
-// resumes it.
-func (b *Bus) FencedRequestOrphaned(ctx context.Context, token, task, state, owner string, read OwnerRead, reason string) (bool, error) {
+// one request-orphaned event; nothing, and false, when the request, the
+// owner's registration or its delivery link (link, nil for none) changed
+// since the read: a link agentbus deliver records meanwhile is judged at
+// the next pass, never left in a block no pass reopens (reviewer-codex on
+// 4b). The owner's request accept resumes it.
+func (b *Bus) FencedRequestOrphaned(ctx context.Context, token, task, state, owner string, read OwnerRead, link *DeliveredLink, reason string) (bool, error) {
 	if !ValidName(task) || !ValidName(owner) || reason == "" || (state != "accepted" && state != "review") {
 		return false, fmt.Errorf("request orphaned: invalid task, owner, state or reason")
 	}
 	args := append([]any{token, task, state, owner}, read.args()...)
 	args = append(args, reason, eventsMaxLen)
+	if link == nil {
+		args = append(args, "1", "0", "", "")
+	} else {
+		args = append(args, "0", strconv.Itoa(link.PR), link.Head, link.Base)
+	}
 	v, err := requestOrphanedScript.Run(ctx, b.r, []string{DispatchKey(b.project), BoardKey(b.project), EventsKey(b.project), AgentsKey(b.project)}, args...).Text()
 	switch {
 	case err == redis.Nil:

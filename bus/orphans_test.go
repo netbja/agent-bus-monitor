@@ -101,28 +101,38 @@ func TestRequestMergedDelivery(t *testing.T) {
 func TestRequestOrphaned(t *testing.T) {
 	b := ciLease(t)
 	ctx := context.Background()
-	delivered(t, b, "t1", DeliveredLink{PR: 7, Head: mHead, Branch: "coder/t1", Base: "dev"})
+	l1 := DeliveredLink{PR: 7, Head: mHead, Branch: "coder/t1", Base: "dev"}
+	delivered(t, b, "t1", l1)
 	setCoder(t, b, `{"state":"working","ts":1700000000000,"pid":42,"pid_start":5}`)
 	read := OwnerRead{PID: 42, PIDStart: 5, TS: 1700000000000}
-	if _, err := b.FencedRequestOrphaned(ctx, "other", "t1", "accepted", "coder", read, "no terminal"); !errors.Is(err, ErrNotHolder) {
+	// The link changed since the read (reviewer-codex on 4b): read as none,
+	// or as another PR, head or base. Nothing written: a link deliver just
+	// recorded is judged at the next pass, never stranded in a block.
+	for name, l := range map[string]*DeliveredLink{"none": nil, "another pr": {PR: 8, Head: mHead, Base: "dev"},
+		"another head": {PR: 7, Head: mBase, Base: "dev"}, "another base": {PR: 7, Head: mHead, Base: "main"}} {
+		if ok, err := b.FencedRequestOrphaned(ctx, "tok", "t1", "accepted", "coder", read, l, "no terminal"); err != nil || ok {
+			t.Errorf("link %s: %v %v", name, ok, err)
+		}
+	}
+	if _, err := b.FencedRequestOrphaned(ctx, "other", "t1", "accepted", "coder", read, &l1, "no terminal"); !errors.Is(err, ErrNotHolder) {
 		t.Fatalf("lost lease: %v", err)
 	}
 	// A respawn between the read and the write: another registration, nothing written.
 	setCoder(t, b, `{"state":"working","ts":1700000000999,"pid":43,"pid_start":6}`)
-	if ok, err := b.FencedRequestOrphaned(ctx, "tok", "t1", "accepted", "coder", read, "no terminal"); err != nil || ok {
+	if ok, err := b.FencedRequestOrphaned(ctx, "tok", "t1", "accepted", "coder", read, &l1, "no terminal"); err != nil || ok {
 		t.Fatalf("respawned: %v %v", ok, err)
 	}
 	setCoder(t, b, `{"state":"working","ts":1700000000000,"pid":42,"pid_start":5}`)
 	// Another state or owner than the one read: nothing written.
-	if ok, err := b.FencedRequestOrphaned(ctx, "tok", "t1", "review", "coder", read, "no terminal"); err != nil || ok {
+	if ok, err := b.FencedRequestOrphaned(ctx, "tok", "t1", "review", "coder", read, &l1, "no terminal"); err != nil || ok {
 		t.Fatalf("another state: %v %v", ok, err)
 	}
 	b.r.HSet(ctx, AgentsKey(b.Project()), "docs", `{"state":"working","ts":1700000000000,"pid":42,"pid_start":5}`) // read alike: only the owner tells them apart
-	if ok, err := b.FencedRequestOrphaned(ctx, "tok", "t1", "accepted", "docs", read, "no terminal"); err != nil || ok {
+	if ok, err := b.FencedRequestOrphaned(ctx, "tok", "t1", "accepted", "docs", read, &l1, "no terminal"); err != nil || ok {
 		t.Fatalf("another owner: %v %v", ok, err)
 	}
 	before, _ := b.r.XLen(ctx, StreamKey(b.Project(), "cmd")).Result()
-	if ok, err := b.FencedRequestOrphaned(ctx, "tok", "t1", "accepted", "coder", read, "no terminal"); err != nil || !ok {
+	if ok, err := b.FencedRequestOrphaned(ctx, "tok", "t1", "accepted", "coder", read, &l1, "no terminal"); err != nil || !ok {
 		t.Fatalf("orphaned: %v %v", ok, err)
 	}
 	e := boardReq(t, b, "t1")
@@ -138,6 +148,30 @@ func TestRequestOrphaned(t *testing.T) {
 	}
 	if e := boardReq(t, b, "t1"); e.State != "accepted" {
 		t.Fatalf("resumed %+v", e)
+	}
+}
+
+// A request read with no link, which deliver links before the write: the
+// block writes nothing.
+func TestRequestOrphanedLinkedSinceTheRead(t *testing.T) {
+	b := ciLease(t)
+	ctx := context.Background()
+	if _, err := b.Request(ctx, "t1", "master", "coder", "", "build it", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.AcceptRequest(ctx, "t1", "coder"); err != nil {
+		t.Fatal(err)
+	}
+	setCoder(t, b, `{"state":"working","ts":1700000000000,"pid":42,"pid_start":5}`)
+	read := OwnerRead{PID: 42, PIDStart: 5, TS: 1700000000000}
+	if _, _, err := b.RecordDelivered(ctx, "t1", "coder", DeliveredLink{PR: 7, Head: mHead, Branch: "coder/t1", Base: "dev"}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := b.FencedRequestOrphaned(ctx, "tok", "t1", "accepted", "coder", read, nil, "no terminal"); err != nil || ok {
+		t.Fatalf("linked since the read: %v %v", ok, err)
+	}
+	if e := boardReq(t, b, "t1"); e.State != "accepted" {
+		t.Fatalf("written: %+v", e)
 	}
 }
 

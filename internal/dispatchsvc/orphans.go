@@ -29,6 +29,7 @@ type orphanAct struct {
 	read               bus.OwnerRead
 	close              *bus.DeliveredLink
 	reason             string
+	link               *bus.DeliveredLink // a block's link as read (nil: none), re-checked by the write
 }
 
 // ownerGone is §8.1: the owner lost or stopped, never registered, or run
@@ -93,6 +94,10 @@ func judgeOrphans(board map[string]bus.BoardEntry, snaps map[string]bus.AgentSna
 				}
 			}
 			act.reason = p.Reason
+			if r.Delivered != nil {
+				l := *r.Delivered
+				act.link = &l
+			}
 			out = append(out, act)
 		}
 	}
@@ -135,7 +140,7 @@ func (c *mergeQueueChore) orphans(ctx context.Context, token string, mc mergeClo
 		if a.close != nil {
 			_, err = c.b.FencedRequestMergedDelivery(ctx, token, a.task, a.state, a.owner, a.read, *a.close)
 		} else {
-			_, err = c.b.FencedRequestOrphaned(ctx, token, a.task, a.state, a.owner, a.read, a.reason)
+			_, err = c.b.FencedRequestOrphaned(ctx, token, a.task, a.state, a.owner, a.read, a.link, a.reason)
 		}
 		if errors.Is(err, bus.ErrNotHolder) {
 			return err
