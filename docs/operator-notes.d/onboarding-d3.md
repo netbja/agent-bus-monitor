@@ -6,5 +6,6 @@
   `<user cache dir>/agentbus/onboarding-<project>.key` (0600, in a 0700 directory), made once on first need and never
   printed; a key that is a link, not a regular file, readable by others or not 32 bytes is refused, never replaced.
   `agentbus init forget-answers` deletes the kept answers, and `agentbus init --export-answers [<path>]` writes them as
-  Markdown (default `.agent-bus/onboarding-answers.md`) only where `git check-ignore` says the path is ignored (a
-  tracked file never is), never through a link; both are the person's, refused from an agent.
+  Markdown (default `.agent-bus/onboarding-answers.md`) only where `git check-ignore` says the path and its
+  temporary file beside it (`.answers-export-*`) are ignored (a tracked file never is), through a fresh file renamed into
+  place, never through a link or into an existing file; both are the person's, refused from an agent.

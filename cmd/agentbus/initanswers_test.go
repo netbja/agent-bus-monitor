@@ -252,11 +252,20 @@ func TestInitExportAnswers(t *testing.T) {
 	dir := w.r.dir
 	out := filepath.Join(dir, defaultExport)
 	code, _, errw := w.r.run("--export-answers")
-	if code != 1 || !strings.Contains(errw, "add this line to "+filepath.Join(dir, ".gitignore")) || !strings.Contains(errw, "\n/.agent-bus/onboarding-answers.md") {
+	if code != 1 || !strings.Contains(errw, "add these lines to "+filepath.Join(dir, ".gitignore")) || !strings.Contains(errw, "\n/.agent-bus/onboarding-answers.md\n/.agent-bus/.answers-export-*") {
 		t.Errorf("not ignored: %d %s", code, errw)
 	}
 	if _, err := os.Stat(out); err == nil {
 		t.Fatal("written though not ignored")
+	}
+	// An exact rule for the file alone: its temporary file is not ignored,
+	// so nothing is written, and the missing line is printed.
+	writeAt(t, dir, ".gitignore", "/.agent-bus/onboarding-answers.md\n")
+	if code, _, errw := w.r.run("--export-answers"); code != 1 || !strings.Contains(errw, "\n/.agent-bus/.answers-export-*") || strings.Contains(errw, "\n/.agent-bus/onboarding-answers.md") {
+		t.Errorf("exact rule: %d %s", code, errw)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".agent-bus")); err == nil {
+		t.Fatal("written with its temporary file not ignored")
 	}
 	writeAt(t, dir, ".gitignore", "/.agent-bus/\nnotes.md\n")
 	if code, _, errw := w.r.run("--export-answers"); code != 1 || !strings.Contains(errw, "no kept answers") {
@@ -309,7 +318,8 @@ func TestInitExportAnswers(t *testing.T) {
 // whatever git said before (reviewer-codex on d3: a parent link).
 func TestWriteInside(t *testing.T) {
 	top, outside := t.TempDir(), t.TempDir()
-	if err := writeInside(top, "a/b/answers.md", "words"); err != nil {
+	wi := func(rel, data string) error { return writeInside(top, rel, exportTempPrefix+"t", data) }
+	if err := wi("a/b/answers.md", "words"); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(top, "a", "b", "answers.md")); string(b) != "words" {
@@ -320,7 +330,7 @@ func TestWriteInside(t *testing.T) {
 	if fi.Mode().Perm() != 0o600 || di.Mode().Perm() != 0o700 {
 		t.Errorf("modes %04o %04o", fi.Mode().Perm(), di.Mode().Perm())
 	}
-	if err := writeInside(top, "a/b/answers.md", "new"); err != nil {
+	if err := wi("a/b/answers.md", "new"); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(top, "a", "b", "answers.md")); string(b) != "new" {
@@ -332,7 +342,7 @@ func TestWriteInside(t *testing.T) {
 	os.WriteFile(filepath.Join(outside, "victim"), []byte("v"), 0o600)
 	os.Symlink(filepath.Join(outside, "victim"), filepath.Join(top, "a", "last.md"))
 	for _, rel := range []string{"out/answers.md", "out/new/answers.md", "a/c/deep/answers.md", "a/last.md", "../x.md", "a/../../x.md", "", "."} {
-		if err := writeInside(top, rel, "words"); err == nil {
+		if err := wi(rel, "words"); err == nil {
 			t.Errorf("%q: written", rel)
 		}
 	}
@@ -343,7 +353,7 @@ func TestWriteInside(t *testing.T) {
 	if err := os.Link(shared, filepath.Join(top, "a", "hard.md")); err != nil {
 		t.Skip("no hard link across these dirs:", err)
 	}
-	if err := writeInside(top, "a/hard.md", "words"); err != nil {
+	if err := wi("a/hard.md", "words"); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(shared); string(b) != "outside data" {
@@ -354,7 +364,7 @@ func TestWriteInside(t *testing.T) {
 	}
 	// A directory at the file's name is refused.
 	os.Mkdir(filepath.Join(top, "a", "isdir.md"), 0o700)
-	if err := writeInside(top, "a/isdir.md", "words"); err == nil {
+	if err := wi("a/isdir.md", "words"); err == nil {
 		t.Error("over a directory")
 	}
 	// A rename that fails (a non-empty directory put there since the
@@ -365,7 +375,7 @@ func TestWriteInside(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() { beforeRename = nil })
-	if err := writeInside(top, "a/late.md", "words"); err == nil {
+	if err := wi("a/late.md", "words"); err == nil {
 		t.Error("renamed over a directory")
 	}
 	if left, _ := filepath.Glob(filepath.Join(top, "a", ".answers-export-*")); len(left) != 0 {
@@ -379,7 +389,7 @@ func TestWriteInside(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() { afterMkdir = nil })
-	if err := writeInside(top, "swapped/answers.md", "words"); err == nil {
+	if err := wi("swapped/answers.md", "words"); err == nil {
 		t.Error("through a link swapped in after mkdir")
 	}
 	if es, _ := os.ReadDir(outside); len(es) != 1 {

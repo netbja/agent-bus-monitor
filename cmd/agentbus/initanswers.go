@@ -209,11 +209,28 @@ func runInitExport(ctx context.Context, b *bus.Bus, d initDeps, args []string, o
 	if err != nil || rel == "." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || rel == ".." {
 		return fail(1, "%s is not inside the repository %s", path, top)
 	}
-	switch ignored, err := gitIgnores(ctx, top, rel); {
-	case err != nil:
-		return fail(1, "git check-ignore: %v", err)
-	case !ignored:
-		return fail(1, "git does not ignore %s: add this line to %s and run again:\n/%s", rel, filepath.Join(top, ".gitignore"), filepath.ToSlash(rel))
+	// The answers are first written to a temporary file beside the path:
+	// git must ignore it too, so a crash before the rename never leaves them
+	// in a file git would show (reviewer-codex r3).
+	tmp, err := exportTempName()
+	if err != nil {
+		return fail(1, "%v", err)
+	}
+	var missing []string
+	for _, c := range []struct{ rel, line string }{
+		{rel, "/" + filepath.ToSlash(rel)},
+		{filepath.Join(filepath.Dir(rel), tmp), "/" + filepath.ToSlash(filepath.Join(filepath.Dir(rel), exportTempPrefix+"*"))},
+	} {
+		ignored, err := gitIgnores(ctx, top, c.rel)
+		if err != nil {
+			return fail(1, "git check-ignore: %v", err)
+		}
+		if !ignored {
+			missing = append(missing, c.line)
+		}
+	}
+	if len(missing) > 0 {
+		return fail(1, "git does not ignore %s or its temporary file: add these lines to %s (or ignore its directory) and run again:\n%s", rel, filepath.Join(top, ".gitignore"), strings.Join(missing, "\n"))
 	}
 	kept, err := b.OnboardingAnswers(ctx)
 	if err != nil {
@@ -226,20 +243,32 @@ func runInitExport(ctx context.Context, b *bus.Bus, d initDeps, args []string, o
 	for id, a := range kept {
 		as = append(as, onboard.Answer{ID: id, Ask: a.Ask, QID: a.QID, Said: a.Said, At: a.At})
 	}
-	if err := writeInside(top, rel, onboard.ExportMarkdown(b.Project(), as)); err != nil {
+	if err := writeInside(top, rel, tmp, onboard.ExportMarkdown(b.Project(), as)); err != nil {
 		return fail(1, "%v", err)
 	}
 	fmt.Fprintf(out, "wrote %d answer(s) to %s\n", len(as), path)
 	return 0
 }
 
-// writeInside writes data to rel under top, opening each component from
+// exportTempPrefix starts the export's temporary file's name, beside its
+// path; exportTempName is a fresh one.
+const exportTempPrefix = ".answers-export-"
+
+func exportTempName() (string, error) {
+	var rnd [8]byte
+	if _, err := rand.Read(rnd[:]); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s%x", exportTempPrefix, rnd), nil
+}
+
+// writeInside writes data to rel under top, through tmp, a file beside it, opening each component from
 // top's directory with O_NOFOLLOW (openat), so a link anywhere on the path,
 // even one made after git's check, is refused and never followed
 // (reviewer-codex on d3). Missing directories are made 0700; the file is
 // written fresh, 0600, and renamed over the entry, never written through
 // an existing one.
-func writeInside(top, rel, data string) error {
+func writeInside(top, rel, tmp, data string) error {
 	rel = filepath.Clean(rel)
 	parts := strings.Split(rel, string(filepath.Separator))
 	if rel == "." || filepath.IsAbs(rel) || slices.Contains(parts, "..") {
@@ -278,11 +307,6 @@ func writeInside(top, rel, data string) error {
 	// A fresh file renamed over the entry: an existing one is replaced, never
 	// written through, so a hard link to a file elsewhere keeps that file
 	// untouched (reviewer-codex r2); a link put there since is replaced too.
-	var rnd [8]byte
-	if _, err := rand.Read(rnd[:]); err != nil {
-		return err
-	}
-	tmp := fmt.Sprintf(".answers-export-%x", rnd)
 	fd, err := unix.Openat(dir, tmp, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
 	if err != nil {
 		return fmt.Errorf("%s: %w", rel, err)
