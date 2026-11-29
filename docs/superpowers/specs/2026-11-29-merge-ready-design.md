@@ -1,6 +1,8 @@
 # busmon: one merge-ready verdict, the popup and the merge detail (merge-ready-ux)
 
-- Status: design note r5, for review (subject `merge-ready-spec`). Not built.
+- Status: design note r6, for review (subject `merge-ready-spec`). Not built.
+  - r6, reviewer-codex r5: the `m` confirm refuses an agent-run busmon with
+    `agentcaller.Refuse` (env and ancestry), with a test that it writes nothing (§6).
   - r5, foureyes r4, should-fix and note: §6 step 2 says what `TypedApproval` returns and what it
     does not check; the yes's age is the id's Redis time; `ConflictWhy` is kept per item; a
     record whose `CI` is set makes every item `unknown`.
@@ -211,8 +213,17 @@ the new `MergeItem.CI`.
       agent command line reaches it. A guard test, `TestOnlyBusmonWritesMergeApprovals`, holds
       it: an AST walk of every non-test `.go` file fails on a call outside `cmd/busmon/`, the
       way `TestOnlyBusmonWritesAsThePerson` (`config/wiplimit_test.go`) holds `SetAsPerson`.
-    - **busmon is the person's tool**, run in their terminal, never an agent's. The trust is the
-      same as busmon's typed directives (`TypedCmd`, `TypedCmdIntent`) and ask answers.
+    - **Busmon only is not "the person"** (reviewer-codex r5): an agent can run busmon with
+      `AGENT_BUS_AGENT` set and the person's `identity.as`. So the `m` confirm refuses an agent
+      caller before it opens and again before it writes. It uses
+      `agentcaller.Refuse(ctx, m.env, m.cfg.ancestor, "approving a merge", "busmon")`, the
+      check busmon's memory edits already make (`memoryRefusal`, `memory_actions.go`), stronger
+      than `writeIdeaState`'s env-only check. It refuses when `AGENT_BUS_AGENT` is set, or a
+      registered agent is among busmon's ancestors. It also refuses when that ancestry cannot be
+      read, except on a host with none (`ErrNoAncestry`), where the env rule alone applies. The
+      refusal is shown as busmon's flash. Nothing is written and no nonce is drawn.
+    - **The trust left** is the same as for busmon's typed directives (`TypedCmd`,
+      `TypedCmdIntent`) and ask answers.
     - **What stays:** an agent writing the entry to the broker directly. That is every
       typed=yes's residual risk, closed by the ACL (`broker.acl`), and this adds nothing to it.
     - **The verb is master's.** `agentbus merge approved` is refused to any other agent
@@ -251,6 +262,10 @@ the new `MergeItem.CI`.
      - an agent caller of the verb is refused;
      - `TestOnlyBusmonWritesMergeApprovals` fails on a call of `TypedMergeApproval` outside
        `cmd/busmon/` (a planted caller);
+     - an agent-run busmon cannot produce the approval. With `AGENT_BUS_AGENT` set, or a
+       registered agent among the faked ancestors, or an unreadable ancestry, `m` on a green
+       row shows the refusal and writes no reply: the cmd stream is unchanged, and
+       `TypedMergeApproval` is never called. The person's busmon writes it;
      - `TypedMergeApproval` refuses a bad person, PR number or head; two calls give two refs;
      - a yes at another head is refused;
      - the same ref passes once, and the second check is refused (replay);
