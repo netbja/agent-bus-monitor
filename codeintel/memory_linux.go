@@ -25,16 +25,10 @@ func procTable() ([]procRow, error) {
 		if err != nil {
 			continue
 		}
-		s := string(st) // comm in parentheses may hold spaces: the fields follow its last ')'
-		r := strings.LastIndexByte(s, ')')
-		if r < 0 {
+		ppid, ok := statPPID(string(st))
+		if !ok {
 			continue
 		}
-		f := strings.Fields(s[r+1:])
-		if len(f) < 2 {
-			continue
-		}
-		ppid, _ := strconv.Atoi(f[1])
 		var rss int64
 		if b, err := os.ReadFile(dir + "/statm"); err == nil {
 			if m := strings.Fields(string(b)); len(m) >= 2 {

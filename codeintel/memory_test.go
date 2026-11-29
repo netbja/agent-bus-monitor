@@ -165,6 +165,11 @@ func TestMemoryCapReached(t *testing.T) {
 	ctx := context.Background()
 	a, b, c := goTree(t), goTree(t), goTree(t)
 	rss.set(5*gib, 0)
+	rss.set(8*gib, 0)
+	answered(t, p.Call(ctx, a, "references", refsArgs)) // 8 + 0 + 2 = 10: at the cap, started
+	p.Close()
+	p, calls, _ = guarded(t, &Memory{Root: softRoot(), SoftOK: true, Cap: 10 * gib, Budget: 2 * gib, TreeRSS: rss.read})
+	rss.set(5*gib, 0)
 	answered(t, p.Call(ctx, a, "references", refsArgs)) // 5 + 0 + 2 ≤ 10
 	rss.set(6*gib, 1*gib)
 	answered(t, p.Call(ctx, b, "references", refsArgs)) // 6 + 1 + 2 ≤ 10
@@ -340,14 +345,36 @@ func TestRelayWatchesMemory(t *testing.T) {
 // else.
 func TestTreeSum(t *testing.T) {
 	rows := []procRow{{1, 0, 10}, {2, 1, 20}, {3, 2, 30}, {4, 9, 40}, {5, 3, 50}}
-	if got := treeSum(rows, 2); got != 100 {
-		t.Errorf("tree of 2: %d", got)
+	if got, ok := treeSum(rows, 2); got != 100 || !ok {
+		t.Errorf("tree of 2: %d %v", got, ok)
 	}
-	if got := treeSum(append(rows, procRow{1, 5, 10}), 2); got != 110 { // pid 1 again, under 5: once
+	if got, _ := treeSum(append(rows, procRow{1, 5, 10}), 2); got != 110 { // pid 1 again, under 5: once
 		t.Errorf("a cycle: %d", got)
 	}
-	if got := treeSum(rows, 77); got != 0 {
-		t.Errorf("no such pid: %d", got)
+	if got, ok := treeSum(rows, 77); got != 0 || ok {
+		t.Errorf("no such pid: %d %v", got, ok)
+	}
+	if got, ok := treeSum(append(rows, procRow{8, 1, 0}), 8); got != 0 || !ok { // a zombie: listed, nothing resident
+		t.Errorf("a zombie: %d %v", got, ok)
+	}
+}
+
+// A stat line's parent: after the last ')' of the comm, the state, then
+// the parent.
+func TestStatPPID(t *testing.T) {
+	for line, want := range map[string]int{
+		"42 (gopls) S 7 42 42 0 -1": 7,
+		"42 (a b) R 9 42 42 0 -1":   9,
+		"42 (a) b) S 11 42 42 0 -1": 11,
+		"42 ((x)) Z 1 42 42 0 -1":   1,
+		"42 (gopls S 7":             -1,
+		"42 (gopls) S":              -1,
+		"42 (gopls) S x 42 42":      -1,
+	} {
+		got, ok := statPPID(line)
+		if want < 0 && ok || want >= 0 && (!ok || got != want) {
+			t.Errorf("%q: %d %v, want %d", line, got, ok, want)
+		}
 	}
 }
 
@@ -376,6 +403,23 @@ func TestTreeRSSLive(t *testing.T) {
 	}
 	if _, err := TreeRSS(1 << 30); err == nil { // past any pid_max
 		t.Error("an unlisted pid read")
+	}
+	// One snapshot: the tree holds this process's own RSS and its child's
+	// tree, so the child is found under its parent.
+	rows, err := procTable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var own int64
+	for _, r := range rows {
+		if r.pid == os.Getpid() {
+			own = r.rss
+		}
+	}
+	total, _ := treeSum(rows, os.Getpid())
+	kid, ok := treeSum(rows, c.Process.Pid)
+	if !ok || own <= 0 || kid <= 0 || total < own+kid {
+		t.Errorf("tree %d < own %d + child %d (listed %v)", total, own, kid, ok)
 	}
 	child, err := TreeRSS(c.Process.Pid)
 	if err != nil || child <= 0 || self <= child {

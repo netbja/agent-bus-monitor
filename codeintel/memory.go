@@ -210,9 +210,9 @@ type procRow struct {
 	rss       int64
 }
 
-// treeSum is root's RSS and its descendants', each pid once; 0 when root
-// is not listed.
-func treeSum(rows []procRow, root int) int64 {
+// treeSum is root's RSS and its descendants', each pid once, and whether
+// root is listed (a zombie is, with nothing resident).
+func treeSum(rows []procRow, root int) (int64, bool) {
 	kids := map[int][]procRow{}
 	var top *procRow
 	for i, r := range rows {
@@ -222,7 +222,7 @@ func treeSum(rows []procRow, root int) int64 {
 		}
 	}
 	if top == nil {
-		return 0
+		return 0, false
 	}
 	seen := map[int]bool{}
 	var sum int64
@@ -237,7 +237,23 @@ func treeSum(rows []procRow, root int) int64 {
 		sum += r.rss
 		queue = append(queue, kids[r.pid]...)
 	}
-	return sum
+	return sum, true
+}
+
+// statPPID is the parent pid in a /proc/<pid>/stat line. Its comm, in
+// parentheses, may hold spaces and ')': the fields follow the last ')',
+// state first, then the parent.
+func statPPID(line string) (int, bool) {
+	r := strings.LastIndexByte(line, ')')
+	if r < 0 {
+		return 0, false
+	}
+	f := strings.Fields(line[r+1:])
+	if len(f) < 2 {
+		return 0, false
+	}
+	ppid, err := strconv.Atoi(f[1])
+	return ppid, err == nil
 }
 
 // parsePS reads ps -o pid=,ppid=,rss= (RSS in KiB); a line not three
@@ -267,8 +283,8 @@ func TreeRSS(pid int) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	n := treeSum(rows, pid)
-	if n == 0 {
+	n, listed := treeSum(rows, pid)
+	if !listed {
 		return 0, fmt.Errorf("no process %d", pid)
 	}
 	return n, nil
