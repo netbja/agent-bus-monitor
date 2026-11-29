@@ -26,6 +26,7 @@ type term struct {
 	activity            termhost.Activity
 	procs               []termhost.Proc
 	screenErr           error // SetScreenErr: what Screen answers instead
+	cols, rows          int   // SetSize: the terminal's size Screen reports
 }
 
 // Host is the fake. The zero value is not usable: New makes one.
@@ -107,7 +108,7 @@ func (h *Host) Screen(_ context.Context, id termhost.TermID, lines int) (termhos
 	if lines > 0 && len(l) > lines {
 		l = l[len(l)-lines:]
 	}
-	return termhost.Screen{Lines: slices.Clone(l), Styled: slices.Clone(l), CursorRow: len(l)}, nil
+	return termhost.Screen{Lines: slices.Clone(l), Styled: slices.Clone(l), CursorRow: len(l), Cols: t.cols, Rows: t.rows}, nil
 }
 
 // Activity is what SetActivity set; a person set active by SetPersonActive
@@ -228,6 +229,11 @@ func (h *Host) SetPersonActive(id termhost.TermID, v bool) {
 // that does not vouch for a screen (termhost.ErrScreenUntrusted).
 func (h *Host) SetScreenErr(id termhost.TermID, err error) {
 	h.set(id, func(t *term) { t.screenErr = err })
+}
+
+// SetSize sets the terminal's size Screen reports.
+func (h *Host) SetSize(id termhost.TermID, cols, rows int) {
+	h.set(id, func(t *term) { t.cols, t.rows = cols, rows })
 }
 
 // SetScreen replaces the terminal's screen lines.

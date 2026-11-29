@@ -50,6 +50,16 @@ type page struct {
 	projRow adminRow // ovProjectDetail: the row it shows, rebuilt when its memory is read
 
 	term *termView // ovAgent: the last read of its terminal on a holder (termpreview.go); nil none yet
+	// ovAgent with a terminal read: its screen frame (agent-detail-frames):
+	// the lines (through Preview), the terminal's size (cols, rows; 0
+	// unknown), the frame's label, how many lines up from the tail and
+	// cells right it is moved, and whether it has the focus (else Info).
+	screen      []string
+	screenSize  [2]int
+	screenLabel Line
+	screenUp    int
+	screenLeft  int
+	focusScreen bool
 
 	sel       int        // ovPlan: the selected item; ovRecap: the cursor's row
 	expanded  bool       // ovPlan: the done group is open
@@ -107,6 +117,7 @@ type page struct {
 // pageStamp is what a body was built for.
 type pageStamp struct {
 	gen, width int
+	rows       int // the reader's rows: the agent page's frames fit or not (agent-detail-frames)
 	pal        Palette
 }
 
@@ -281,6 +292,9 @@ func (m *Model) readerRows() int { return max(0, m.readerRect().H-2) }
 func (m *Model) pageRows(p *page) int {
 	if p == nil {
 		return m.readerRows()
+	}
+	if _, info, ok := m.agentFrames(p); ok { // the agent page: Info's rows
+		return max(0, info.H-2)
 	}
 	return max(0, m.readerRows()-len(p.detail))
 }
@@ -458,7 +472,7 @@ func (m *Model) buildPage() bool {
 		return true
 	}
 	width := m.readerWidth()
-	stamp := pageStamp{gen: m.gen, width: width, pal: th.Palette()}
+	stamp := pageStamp{gen: m.gen, width: width, rows: m.readerRect().H, pal: th.Palette()}
 	if p.fixed || (!p.dirty && p.built == stamp && p.body != nil) {
 		m.clampPage(p)
 		return true
@@ -494,10 +508,16 @@ func (m *Model) buildPage() bool {
 		}
 		snap, has := s.budgets[a.provider]
 		until, isHeld := held(s.holds, a.provider, now)
+		p.screen, p.screenLabel = nil, nil
 		if p.term != nil {
 			v := *p.term
-			v.heading = attentionWords(a) // blocked or stuck: the last lines, and the words (agent-screen-blocked §3)
-			b.join(termPreviewLines(v, width))
+			v.heading = attentionWords(a)                 // blocked or stuck: the words lead the screen (agent-screen-blocked §3)
+			if v.found && v.err == nil && m.framesFit() { // its own frame above Info (agent-detail-frames)
+				p.screen, p.screenLabel = termScreen(v)
+				p.screenSize = [2]int{v.cols, v.rows}
+			} else {
+				b.join(termPreviewLines(v, width))
+			}
 		}
 		b.join(detail).join(backgroundSection(a, p.term, now)).join(quotaDetail(a.provider, snap, has, until, isHeld, now))
 		for _, l := range loginHoldLines(map[string]*agentState{p.key: a}) { // its own login hold (login-updates r9 §3.6)
@@ -715,6 +735,7 @@ func (m *Model) buildPage() bool {
 // clampPage keeps the page's scroll inside its body.
 func (m *Model) clampPage(p *page) {
 	p.top = clamp(p.top, 0, max(0, len(p.body)-m.pageRows(p)))
+	m.clampScreen(p)
 }
 
 // askPlain is the question as y copies it.
@@ -914,6 +935,10 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 			return nil
 		}
 	}
+	if _, _, ok := m.agentFrames(p); ok && act == ActFilter { // f: the focus to the other frame (agent-detail-frames Q2; w is the page's answer)
+		p.focusScreen = !p.focusScreen
+		return nil
+	}
 	if p.kind == ovServices && p.svc != nil { // the cards: arrows choose, enter or l opens the log
 		// Side by side the cards are a row, so ←/→ move between them too;
 		// stacked, ←/→ keep their reader meaning (busmon-f3-keys).
@@ -1048,6 +1073,18 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 	case ActCopyThread:
 		return m.copy(p.threadPlain, cmp.Or(p.threadWhat, "thread"))
 	case ActNextItem, ActPrevItem:
+		if _, _, ok := m.agentFrames(p); ok && (k.Code == keyLeft || k.Code == keyRight) { // ←/→ act on the focused frame (Q2): the screen pans, read-only (Q1); Info has nothing to pan (n/p still step)
+			if !p.focusScreen {
+				return nil
+			}
+			step := screenPan
+			if k.Code == keyLeft {
+				step = -step
+			}
+			p.screenLeft += step
+			m.clampScreen(p)
+			return nil
+		}
 		if m.walkPage() {
 			return m.walkStep(act == ActNextItem)
 		}
@@ -1110,6 +1147,9 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 		return nil
 	case ActLinkNext, ActLinkPrev:
 		m.linkStep(p, act == ActLinkNext)
+		if _, _, ok := m.agentFrames(p); ok && p.link > 0 { // a link chosen: Info, which holds it, takes the focus (agent-detail-frames Q2)
+			p.focusScreen = false
+		}
 		return nil
 	case ActSources:
 		if p.kind == ovMessage {
@@ -1137,6 +1177,25 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 	case ActUp, ActDown, ActPageUp, ActPageDown, ActFirst, ActLast:
 		if p.kind == ovPlan {
 			m.movePlan(p, act, rows)
+			return nil
+		}
+		if p.focusScreen && m.screenRows(p) > 0 { // the screen frame: lines up from its tail
+			sr := m.screenRows(p)
+			switch act {
+			case ActUp:
+				p.screenUp++
+			case ActDown:
+				p.screenUp--
+			case ActPageUp:
+				p.screenUp += max(1, sr)
+			case ActPageDown:
+				p.screenUp -= max(1, sr)
+			case ActFirst:
+				p.screenUp = len(p.screen)
+			case ActLast:
+				p.screenUp = 0
+			}
+			m.clampScreen(p)
 			return nil
 		}
 		switch act {
@@ -1317,6 +1376,9 @@ func (m *Model) readerWheel(up bool) {
 // item, and a click on the selected one opens it.
 func (m *Model) readerClick(x, y int) tea.Cmd {
 	p, r := m.rd.top(), m.readerRect()
+	if _, info, ok := m.agentFrames(p); ok { // the agent page: the body is Info's
+		r = info
+	}
 	line := p.top + y - (r.Y + 1)
 	if y <= r.Y || y >= r.Y+1+m.pageRows(p) || x <= r.X || x >= r.X+r.W-1 || line >= len(p.body) { // the plan's detail rows are no body line
 		return nil
@@ -1387,6 +1449,10 @@ func (m Model) drawReader(g *grid) {
 	title := Line{{Text: Preview(p.title), Role: RoleText}}
 	if m.walkPage() && !m.ui.walk.end { // the walk's place (busmon-queue-triage §4.1)
 		title = append(Line{{Text: m.walkTitle() + " " + GlyphNone + " ", Role: RoleAccent}}, title...)
+	}
+	if scr, info, ok := m.agentFrames(p); ok {
+		m.drawAgentFrames(g, p, scr, info, title, Line{{Text: hints, Role: RoleMuted}})
+		return
 	}
 	drawFrame(g, r.X, r.Y, r.W, r.H, Frame{Title: title,
 		Label: Line{{Text: hints, Role: RoleMuted}}, Focused: true,
@@ -1580,6 +1646,9 @@ func (m Model) pageOffers(act Action) bool {
 	case ActAudit:
 		return p.kind == ovHistory
 	case ActFilter:
+		if _, _, ok := m.agentFrames(p); ok { // f frame (agent-detail-frames)
+			return true
+		}
 		return p.kind == ovHistory || p.kind == ovServiceLog || p.kind == ovAudit && p.audit != nil && p.audit.loaded
 	case ActRunAction:
 		return p.kind == ovMessage && len(shownActions(p.ev)) > 0
@@ -1617,6 +1686,8 @@ func (m Model) pageHint(act Action) string {
 		return "copy " + p.threadWhat
 	case act == ActCopy && p.plainWhat != "":
 		return "copy " + p.plainWhat
+	case act == ActFilter && p.kind == ovAgent && p.screen != nil:
+		return "frame"
 	}
 	return ""
 }

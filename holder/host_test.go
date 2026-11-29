@@ -292,3 +292,21 @@ func TestHostCallHonoursTheContextInTheHandshake(t *testing.T) {
 		t.Fatalf("not the context's error: %v", err)
 	}
 }
+
+// Screen carries the terminal's size (agent-detail-frames: busmon's preview
+// says it when the terminal is wider than its frame).
+func TestHostScreenCarriesTheSize(t *testing.T) {
+	ctx := context.Background()
+	rundir, getenv := shortRundir(t)
+	serveIn(t, rundir, "new", testRoles(t))
+	h, _ := NewHost("demo", "new", getenv)
+	a, err := h.Start(ctx, termhost.Spec{Project: "demo", Name: "hupper", Cols: 97, Rows: 31})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.WaitScreen(ctx, a.ID, "ready", 2*time.Second)
+	sc, err := h.Screen(ctx, a.ID, 0)
+	if err != nil || sc.Cols != 97 || sc.Rows != 31 {
+		t.Fatalf("%dx%d %v", sc.Cols, sc.Rows, err)
+	}
+}

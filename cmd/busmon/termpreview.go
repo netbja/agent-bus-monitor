@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,8 +39,22 @@ func busmonTerms(project string) termReader {
 	return h
 }
 
-// termPreviewRows is how many of the screen's last lines the page shows.
-const termPreviewRows = 30
+// termPreviewRows is how many of the terminal's last lines a read takes:
+// the screen frame shows its tail and scrolls up through them
+// (agent-detail-frames).
+const termPreviewRows = 200
+
+// termPageRows is how many of the read's lines the one-body page shows (a
+// page too short for the two frames): its last ones, before the facts.
+const termPageRows = 30
+
+// lastLines is the last n of ls.
+func lastLines(ls []string, n int) []string {
+	if len(ls) > n {
+		return ls[len(ls)-n:]
+	}
+	return ls
+}
 
 // blockedWords is what busmon says of an agent whose client asks something
 // in its terminal (agent-screen-blocked §3).
@@ -66,6 +81,8 @@ type termView struct {
 	// client's prompt, or stuck); set when the page is drawn, from the
 	// snapshot, not by the read. The screen then shows its last lines only.
 	heading string
+	// cols, rows: the terminal's size, as its holder reports it (0 unknown).
+	cols, rows int
 	// procs: the program names of the agent's descendants, its own process
 	// left out (background-work-visible Q3): read with the screen, in this
 	// page's memory only, never stored.
@@ -125,7 +142,7 @@ func readTermView(ctx context.Context, h termReader, project, agent string, rows
 			}
 		}
 	}
-	return termView{found: true, lines: lines, procs: names}
+	return termView{found: true, lines: lines, procs: names, cols: sc.Cols, rows: sc.Rows}
 }
 
 // termPreviewLines is the page's Screen section: nothing when the agent has
@@ -149,7 +166,7 @@ func termPreviewLines(v termView, width int) []Line {
 			how += ", then " + config.AttachKeyLabel(v.prefix) + " d detaches"
 		}
 		b.seg(RoleAccent, "Screen").seg(RoleMuted, how).text("\n")
-		for _, l := range v.lines {
+		for _, l := range lastLines(v.lines, termPageRows) { // the one-body page: its last lines only, before the facts (foureyes)
 			b.seg(RoleText, Truncate(Preview(l), max(1, width))).text("\n")
 		}
 		b.text("\n")
@@ -212,6 +229,9 @@ func (m *Model) gotTermView(msg termViewMsg) tea.Cmd {
 		return nil
 	}
 	v := msg.view
+	if p.term == nil || !slices.Equal(p.term.lines, v.lines) { // new output: the pan back to the left edge (agent-detail-frames Q1)
+		p.screenLeft = 0
+	}
 	p.term, p.dirty = &v, true
 	m.refresh()
 	return termTick(msg.serial)
