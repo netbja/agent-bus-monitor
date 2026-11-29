@@ -38,8 +38,10 @@ func busmonTerms(project string) termReader {
 	return h
 }
 
-// termPreviewRows is how many of the screen's last lines the page shows.
-const termPreviewRows = 30
+// termPreviewRows is how many of the terminal's last lines a read takes:
+// the screen frame shows its tail and scrolls up through them
+// (agent-detail-frames).
+const termPreviewRows = 200
 
 // blockedWords is what busmon says of an agent whose client asks something
 // in its terminal (agent-screen-blocked §3).

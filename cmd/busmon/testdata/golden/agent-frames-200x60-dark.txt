@@ -1,0 +1,60 @@
+ agent-bus-monitor   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ● 2 unread                                                                                                        15:04:05 
+ paused · resumes in 1h52 (lunch)   ♙ Charlie [human]   pilot master   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44                                                          
+ PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                                                                                    
+╭─ For you ───────────────────────────────── 4 decide ─╮╭─ Agents ─────────────────────────────────────────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─╮
+│  Project paused · /resume                            ││    agent     state     updated             queue    ctx         mem   cpu   flags                    message                                 │
+│  ● answer master    review lot 1? (2 questions)    4m││▶ ♙ foureyes  waiting   ●●●●○○○○○○ 6m       —        —           —     —     escalated                need a decision on the width rule       │
+│  ♙ answer foureyes  need a decision on the width … 6m││  ♙ master    waiting   ○○○○○○○○○○ 12m      —        █▎     21%  —     —     pilot · armed            see my ask                              │
+│  ♙ answer sentinel  blocked: waiting for an answe… 1m││  ▲ sentinel  blocked   ○○○○○○○○○○ 30m      —        —           —     —     model≠                   health ok                               │
+│  ◆ review coder     by charlie  look at b1           ││  ✓ architect done      ○○○○○○○○○○ 40m      —        —           —     —     escalating · busy        spec merged                             │
+│                                                      ││  ○ coder     paused    ●●●●●●●●○○ 2m       —        █████▏ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 shell                │
+│                                                      ││  ▲ docs      blocked   ○○○○○○○○○○ 50m      —        —           —     —     armed · stale 2          waiting for the PR                      │
+│                                                      ││  ▲ qa        blocked   ○○○○○○○○○○ 11m      —        —           —     —     held                     out of quota                            │
+│                                                      ││  ○ ui-grok   quota     ●●●●●●●○○○ 3m       —        —           —     —     swapping · update        reviewed                                │
+│                                                      ││  ● release   working   ●●●○○○○○○○ 7m       —        —           —     —     fallback kimi-alt        tagging                                 │
+│                                                      ││  ○ ui-kimi   paused    ●○○○○○○○○○ 9m       —        —           —     —     for you                  charlie: your call on the tabs          │
+╰──────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ ♙ foureyes · waiting ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── read-only; t attaches, then F12 d detaches ─╮
+│ row 58                                                                                                                                                                                               ▲
+│ row 59                                                                                                                                                                                               │
+│ row 60                                                                                                                                                                                               │
+│ row 61                                                                                                                                                                                               │
+│ row 62                                                                                                                                                                                               │
+│ row 63                                                                                                                                                                                               │
+│ row 64                                                                                                                                                                                               │
+│ row 65                                                                                                                                                                                               │
+│ row 66                                                                                                                                                                                               │
+│ row 67                                                                                                                                                                                               │
+│ row 68                                                                                                                                                                                               │
+│ row 69                                                                                                                                                                                               │
+│ row 70                                                                                                                                                                                               │
+│ row 71                                                                                                                                                                                               │
+│ row 72                                                                                                                                                                                               │
+│ row 73                                                                                                                                                                                               │
+│ row 74                                                                                                                                                                                               ┃
+│ row 75                                                                                                                                                                                               ┃
+│ row 76                                                                                                                                                                                               ┃
+│ row 77                                                                                                                                                                                               ┃
+│ row 78                                                                                                                                                                                               ┃
+│ row 79                                                                                                                                                                                               ┃
+│ row 80                                                                                                                                                                                               ▼
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Info ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── y copy status · esc back ─╮
+│ Status message                                                                                                                                                                                       ▲
+│ need a decision on the width rule                                                                                                                                                                    ┃
+│                                                                                                                                                                                                      ┃
+│ Its last report is older than the Activity window: agentbus reports                                                                                                                                  ┃
+│                                                                                                                                                                                                      ┃
+│ Declared:        waiting · 6m ago (14:58:05)                                                                                                                                                         ┃
+│ Last seen:       6m ago (any status or report)                                                                                                                                                       ┃
+│ Observed:        pane not observed (no dispatch service, or no verified pane)                                                                                                                        ┃
+│ Pane:            not recorded                                                                                                                                                                        ┃
+│ Receiver lease:  not armed                                                                                                                                                                           ┃
+│ Queue:           not measured yet                                                                                                                                                                    │
+│                  lag 0: entries of the SHARED cmd stream this agent's group has not read - not a work queue                                                                                          │
+│ Wake:            clear - nothing to wake for · tries 0 · escalated                                                                                                                                   │
+│ Gate:            none                                                                                                                                                                                │
+│ Context:         not reported                                                                                                                                                                        │
+│ Fill:            unknown (no fresh reading from its client)                                                                                                                                          ▼
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ↑↓ j k scroll   y copy status   n p ←→ next/prev   N mark read   esc q close   r reply   F5 health   F6 ideas                                                                                          

@@ -198,12 +198,12 @@ func TestBlockedAgentPageShowsTheWordsAndItsScreen(t *testing.T) {
 	screen := m.grid().plain()
 	headed := false
 	for _, l := range strings.Split(screen, "\n") {
-		if strings.Contains(l, "Screen") && strings.Contains(l, blockedWords) {
+		if strings.Contains(l, blockedWords) && strings.Contains(l, "t attaches") { // the screen frame's label (agent-detail-frames)
 			headed = true
 		}
 	}
 	if !headed || !strings.Contains(screen, "Allow this command?") {
-		t.Fatalf("the blocked page's Screen section is not headed blocked:\n%s", screen)
+		t.Fatalf("the blocked page's screen is not headed blocked:\n%s", screen)
 	}
 }
 
