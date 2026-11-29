@@ -63,6 +63,16 @@ and tell master which one you took. "No stacked PRs" means one PR per step, each
 `origin/<base>`; it never means "wait". One task in hand at a time still holds: work in review is not
 in hand.
 
+**Onboarded projects.** When the repository has `docs/onboarding/state.json` on the base branch,
+start every session by running the command under `BUILD.md`'s "How to verify" (usually
+`scripts/check.sh`). If it fails before you change anything, report it to master
+(`agentbus report <you> --to master "check red on <base>@<sha>: …"`) and do not hide it in your
+task. A task's `check` is its contract: never edit, weaken or delete it, or a file it runs. If it
+is wrong, `agentbus challenge architect --subject check:<task>`. Your PR description quotes the
+check and its result. For a `merge: false` task with a check, finish the request with
+`agentbus request done <task> --commit <sha>`, where `<sha>` is the head the reviewers check. Without
+it, the checked head is unknown and the task never reaches done.
+
 **Your state.** Declare `working` at the start of each step or fix, `idle` while you wait on
 reviewers or another agent, and `waiting` only when a person must decide. Where your client has turn
 hooks, your state follows your turns: a prompt sets `working` and the turn's end sets `idle`, even

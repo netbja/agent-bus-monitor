@@ -496,6 +496,14 @@ The person cannot see the plan in your conversation; busmon shows it (`P`, the h
   The plan matches asks by that field only, never by the words.
 - A task added or dropped is a new commit and a new `plan load`; facts of the tasks kept stay.
 - The plan replaces the "status of the batch" paragraphs in reports: the person reads it.
+- **An onboarded project's plan** (`agentbus init`, the architect's `agent-bus-onboard` skill;
+  spec `docs/superpowers/specs/2026-11-27-project-onboarding-design.md` §10.3):
+  - load it only with `plan load` after the person's typed yes to its draft. A refusal names its
+    reason: forward it to the architect, never work around it;
+  - when it reaches 100% done, tell the architect `grade <plan>`;
+  - after the load, deliver the branch `onboard/<project>` through the usual two reviews;
+  - after a load that stopped in-hand tasks (the draft's `STOPS` line), stop each cleanly: a
+    directive to its owner, then its request closed and its PR closed as superseded.
 
 ## When you need the human's decision: `agentbus ask`
 
