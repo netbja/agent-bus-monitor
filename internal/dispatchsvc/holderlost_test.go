@@ -65,7 +65,8 @@ func TestHolderLostText(t *testing.T) {
 		"t3":   req("docs", "blocked", bus.RequestInfo{BlockedReason: "owner lost: owns t3 (accepted)"}),
 		"t4":   req("docs", "requested", bus.RequestInfo{}),
 		"old":  req("docs", "done", bus.RequestInfo{RespondedAt: 500, ClosedOnMerge: &bus.MergeClose{Head: "ec39b1f9aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Base: "dev", OwnerGone: true}}), // before its last proof
-		"mine": req("docs", "done", bus.RequestInfo{RespondedAt: 3000}),                                                                                                    // done by itself
+		"mine": req("docs", "done", bus.RequestInfo{RespondedAt: 3000}),
+		"own":  req("docs", "done", bus.RequestInfo{RespondedAt: 3000, ClosedOnMerge: &bus.MergeClose{Head: "abcdef12bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Base: "dev", Via: "branch"}}), // its own review's branch: not §8's                                                                                                    // done by itself
 		"loc":  req("docs", "done", bus.RequestInfo{RespondedAt: 3000, ClosedOnMerge: &bus.MergeClose{Head: "abcdef12bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Base: "dev", Via: "delivery", OwnerGone: true}}),
 	}
 	resume := func(a string) string {
@@ -137,8 +138,12 @@ func TestMergeQueuePassTellsAHolderLoss(t *testing.T) {
 	snap("docs", lostK1, "pop")
 	snap("master", lostK1, "boot")
 	snap("architect", lostK2, "pop") // stopped, owes nothing: its build's loss wakes nobody
+	snap("security", "v0.32.0.abcdef0123", "pop")
 	// Their losable work read: none (unread, each would be lost on it).
-	if err := b.FencedPutLosable(ctx, "mq", map[string]bus.Losable{"docs": {}, "master": {}, "architect": {}}); err != nil {
+	if err := b.FencedPutLosable(ctx, "mq", map[string]bus.Losable{"docs": {}, "master": {}, "architect": {}, "security": {}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Request(ctx, "t9", "master", "security", "", "x", time.Hour); err != nil { // requested: open, told; no master in it
 		t.Fatal(err)
 	}
 	if _, err := b.Request(ctx, "t1", "master", "docs", "", "x", time.Hour); err != nil {
@@ -159,6 +164,13 @@ func TestMergeQueuePassTellsAHolderLoss(t *testing.T) {
 		}
 		return ""
 	}
+	c.liveTerms = func(context.Context) map[string]bool { return nil } // the terminals unread: nothing told on a guess
+	if err := c.pass(ctx, "mq"); err != nil {
+		t.Fatal(err)
+	}
+	if marks, _ := b.QuotaMarks(ctx); marks[bus.HolderLostMark(lostK1)] != "" {
+		t.Fatalf("told with the terminals unread: %v", marks)
+	}
 	c.liveTerms = func(context.Context) map[string]bool { return map[string]bool{} }
 	for range 2 {
 		if err := c.pass(ctx, "mq"); err != nil {
@@ -175,12 +187,18 @@ func TestMergeQueuePassTellsAHolderLoss(t *testing.T) {
 			told = append(told, s)
 		}
 	}
-	if len(told) != 1 || !strings.HasPrefix(told[0], "Holder build v0.33.0 gone (unplanned). Agents:\n- docs (lost): t1 (blocked): blocked, owner lost. Bring docs back: agentbus --project "+b.Project()+" pop docs\n- master (lost): nothing owed; required: ") {
+	if len(told) != 2 || told[0] != "Holder build v0.32.0.abcdef0123 gone (unplanned). Agents:\n- security (lost): t9 (requested): open. Bring security back: agentbus --project "+b.Project()+" pop security" {
+		t.Fatalf("told %q", told)
+	}
+	if !strings.HasPrefix(told[1], "Holder build v0.33.0 gone (unplanned). Agents:\n- docs (lost): t1 (blocked): blocked, owner lost. Bring docs back: agentbus --project "+b.Project()+" pop docs\n- master (lost): nothing owed; required: ") {
 		t.Fatalf("told %q", told)
 	}
 	marks, _ := b.QuotaMarks(ctx)
 	if marks[bus.HolderLostMark(lostK1)] != lostK1+"@gone" || marks[bus.HolderLostPersonMark(lostK1)] != lostK1+"@gone" {
 		t.Fatalf("marks %v", marks)
+	}
+	if _, on := marks[bus.HolderLostPersonMark("v0.32.0.abcdef0123")]; on {
+		t.Fatalf("the person told of a loss without master: %v", marks)
 	}
 	if _, on := marks[bus.HolderLostMark(lostK2)]; on {
 		t.Fatalf("a stopped-only loss told: %v", marks)

@@ -92,6 +92,19 @@ func TestPopStrandedAnyTierButRequired(t *testing.T) {
 	}
 }
 
+// A closed boot role that owns nothing is neither stranded nor judged done:
+// no directive at all (its end by rule is §9's step).
+func TestPopStrandedBootRoleOwningNothing(t *testing.T) {
+	w := newStrandedWorld(t, "docs", "boot", "w1:p3", func(string) bool { return false })
+	if err := w.r.HDel(context.Background(), bus.BoardKey(w.b.Project()), "t1").Err(); err != nil {
+		t.Fatal(err)
+	}
+	w.pass()
+	if got := w.directives(); len(got) != 0 {
+		t.Fatalf("directives %q", got)
+	}
+}
+
 func TestPopStrandedSkipsAHolderLostBuild(t *testing.T) {
 	ctx := context.Background()
 	w := newStrandedWorld(t, "docs", "boot", strandedKey+"/t1", func(string) bool { return false })

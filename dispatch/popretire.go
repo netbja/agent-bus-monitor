@@ -36,8 +36,8 @@ type PopRetireConfig struct {
 	End func(ctx context.Context, token, role string, episode int64) PopEnd
 	// Required says whether a role is required (self-repair's); nil: no
 	// manifest read, every role but a pop taken as required. Any other tier
-	// is judged for popStranded only, never ended here (cleaning-up-agents
-	// §6.2; §9 is its own step).
+	// is judged for popStranded only: PopDone refuses it ("not a pop"), so
+	// it is never ended here (cleaning-up-agents §6.2; §9 is its own step).
 	Required func(role string) bool
 }
 
@@ -119,8 +119,11 @@ func (l *loop) popRetirePass(ctx context.Context, snaps map[string]bus.AgentSnap
 		// The cheap part of §2 first, from the snapshot alone: a pop, declared
 		// idle or done long enough (or whose process is gone: closed by hand,
 		// pop-closed-by-hand), not already told for this episode.
-		if s.Tier != "pop" { // another tier: stranded only, once its process is gone
-			if s.Tier == "" || a == l.cfg.EscalateTo || c.Required == nil || c.Required(a) ||
+		// Another tier: stranded only, once its process is gone. Master is
+		// never told of itself: with no terminal it cannot act, and
+		// popStranded waits (recipientCannotAct).
+		if s.Tier != "pop" {
+			if s.Tier == "" || c.Required == nil || c.Required(a) ||
 				now.Sub(time.UnixMilli(s.TS)) < c.After || !ProcGone(&s, c.ProcStart) {
 				continue
 			}
@@ -152,12 +155,6 @@ func (l *loop) popRetire(ctx context.Context, a string, now time.Time) error {
 	c := l.cfg.PopRetire
 	f := ReadPopFacts(ctx, l.b, l.rt, a, PopReadOptions{Now: now, RetireAfter: c.After, Missions: c.Missions, ProcStart: c.ProcStart})
 	if f.Snap == nil {
-		return nil
-	}
-	if f.Snap.Tier != "pop" { // stranded only (§6.2): never judged done here
-		if f.Closed && len(f.OwnedTasks) > 0 && len(f.Unknown) == 0 {
-			return l.popStranded(ctx, a, f)
-		}
 		return nil
 	}
 	switch l.heldReason(a, f.Snap) { // this pass's view, beside the marks ReadPopFacts read

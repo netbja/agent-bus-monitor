@@ -182,10 +182,7 @@ func (c *mergeQueueChore) holderLost(ctx context.Context, token string) error {
 	if err != nil {
 		return nil
 	}
-	live := c.liveTerms(ctx)
-	if live == nil {
-		return nil
-	}
+	live := c.liveTerms(ctx) // unread (nil): every agent reads as running, so none is lost and nothing is told
 	pres := map[string]health.PresenceAgent{}
 	words := map[string]string{}
 	for _, a := range presenceOf(ctx, c.b, c.getenv, func(context.Context) map[string]bool { return live }, snaps) {
