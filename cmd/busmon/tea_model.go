@@ -400,6 +400,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.gotAboutVersions(msg)
 	case answerMsg:
 		return m.gotAnswer(msg)
+	case draftReplyMsg:
+		return m.gotDraftReply(msg)
 	case sendResultMsg:
 		cmd := m.gotSend(msg)
 		m.refresh()

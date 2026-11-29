@@ -119,3 +119,47 @@ func TestReportNeedsFlag(t *testing.T) {
 		t.Fatalf("--needs read without --to: %+v", e)
 	}
 }
+
+// status-summary §5.4: report --action <kind>:<arg>, up to three, writes the
+// report's actions in their order; a bad one, a fourth, or --action with no
+// value is refused before anything is written.
+func TestReportActionFlag(t *testing.T) {
+	testredis.Configure(t)
+	client, err := bus.Connect("")
+	if err != nil {
+		t.Fatalf("explicit test Redis unavailable: %v", err)
+	}
+	project := "r" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), client, project); client.Close() })
+	b, err := bus.Open(client, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	id, err := sendReport(ctx, b, []string{"master", "--to", "charlie", "--action", "open:#841", "--action", "reply:yes, merge #841",
+		"--action", "open:status-summary-5b", "#841 is ready"}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := b.ReportByID(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := e.Actions(); len(a) != 3 || a[0].Arg != "#841" || a[1].Kind != bus.ActionReply || a[1].Arg != "yes, merge #841" ||
+		a[2].Arg != "status-summary-5b" || e.Message != "#841 is ready" {
+		t.Fatalf("report %+v, actions %+v", e, a)
+	}
+	n0, _ := client.XLen(ctx, bus.StreamKey(project, "report")).Result()
+	for _, args := range [][]string{
+		{"master", "--action", "run:rm -rf", "x"},
+		{"master", "--action", "open:#1", "--action", "open:#2", "--action", "open:#3", "--action", "open:#4", "x"},
+		{"master", "x", "--action"},
+	} {
+		if _, err := sendReport(ctx, b, args, io.Discard); err == nil || !strings.Contains(err.Error(), "--action") {
+			t.Errorf("%q: %v", args, err)
+		}
+	}
+	if n1, _ := client.XLen(ctx, bus.StreamKey(project, "report")).Result(); n1 != n0 {
+		t.Fatal("a refused report was written")
+	}
+}

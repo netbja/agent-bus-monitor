@@ -57,6 +57,22 @@ func (f *fakeWriter) TypedCmdIntent(_ context.Context, from, target, command, in
 	return "1-0", f.fail
 }
 
+// DraftReply records a pressed reply action (status-summary §5.4).
+func (f *fakeWriter) DraftReply(_ context.Context, from, target, text, draftBy, ref string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sent = append(f.sent, "draft "+from+" "+target+" "+text+" by="+draftBy+" ref="+ref)
+	return "2-0", f.fail
+}
+
+// AuditOpen records a pressed open action's audit line.
+func (f *fakeWriter) AuditOpen(_ context.Context, by, reportID, arg string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sent = append(f.sent, "audit open "+by+" "+reportID+" "+arg)
+	return nil
+}
+
 func (f *fakeWriter) TypedNotify(_ context.Context, from, message string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

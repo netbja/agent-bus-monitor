@@ -94,6 +94,20 @@ func (w roWriter) TypedCmdIntent(ctx context.Context, from, target, command, int
 	return w.busWriter.TypedCmdIntent(ctx, from, target, command, intent, context)
 }
 
+func (w roWriter) DraftReply(ctx context.Context, from, target, text, draftBy, ref string) (string, error) {
+	if w.ro.on() {
+		return "", errReadOnly
+	}
+	return w.busWriter.DraftReply(ctx, from, target, text, draftBy, ref)
+}
+
+func (w roWriter) AuditOpen(ctx context.Context, by, reportID, arg string) error {
+	if w.ro.on() {
+		return errReadOnly
+	}
+	return w.busWriter.AuditOpen(ctx, by, reportID, arg)
+}
+
 func (w roWriter) TypedNotify(ctx context.Context, from, message string) (string, error) {
 	if w.ro.on() {
 		return "", errReadOnly

@@ -407,6 +407,17 @@ ids and sources are never rewritten. A report's first line stays its summary. Wr
 **End a report that gives state with its sources line**: one last line starting `↳ `, naming what
 you read and when (`↳ summary 22:31, board, #841`).
 
+**Suggest up to three actions** with `--action` (status-summary §5.4), repeated:
+`agentbus report master --to <person> --needs answer --action open:#841 --action "reply:yes, merge #841" "…"`.
+busmon shows them as a bar under the report and runs one only on its number key, never on Enter.
+- `open:<id>` opens a page: a PR (`#841`), a board task, an ask or an entry.
+- `reply:<text>` is a reply to you that you drafted. The person sees the text again and sends it on
+  `y`, as a directive with `human=yes` and `draft_by=master`, **never** `typed=yes`: read it as the
+  person's press of your words, not as their typed approval.
+- **Never offer `reply` for what needs the person's typed words**: a plan adoption, a retro, a
+  merge yes that `TypedApproval` checks, anything a typed gate guards. A drafted reply never passes
+  one. Ask the person to type the answer instead (an ask, or `--needs answer`).
+
 ## "Where are we": answer from `agentbus summary`
 
 When the person asks where things stand, in any words or language ("where are we", "on en est

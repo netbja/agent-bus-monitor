@@ -156,6 +156,7 @@ const (
 	ActLinkNext       // a page with ids: tab, the next link (status-summary §5.2); enter opens it
 	ActLinkPrev       // a page with ids: shift-tab, the link before
 	ActSources        // a report's page: s, unfold or fold its sources line (status-summary §5.3)
+	ActRunAction      // a report's page: 1-3, run its n-th suggested action (status-summary §5.4)
 )
 
 // binding is one row of a mode's key table. The same rows drive the handler
@@ -427,7 +428,8 @@ var (
 		{Keys: "shift-tab", Help: "a report's page, or an agent's with its last report: the link before (tab the next)", Act: ActLinkPrev, OnPage: true, match: keyIs(keyBacktab)},
 		{Keys: "s", Hint: "sources", Help: "a report's page: unfold or fold its sources line (" + sourcesMark + "N sources), one source a line, its ids links", Act: ActSources, OnPage: true, match: runeIs('s')},
 		{Keys: "r", Hint: "replay", Help: "About (A): play the packet's run again", Act: ActReplay, OnPage: true, match: runeIs('r')},
-		{Keys: "1-3", Hint: "context", Help: "an item's page (For you): open its n-th Context line, a message attached to it, in full (a click too; on a question's page, where the digits choose an option, a click)", Act: ActContext, OnPage: true, match: runeIs('1', '2', '3')},
+		{Keys: "1-3", Hint: "action", Help: "a report's page with suggested actions (the bar under it): run the n-th; open opens its page, reply shows the text the sender drafted and sends it as your press after y, never as your typed words (enter never runs one)", Act: ActRunAction, OnPage: true, match: runeIs('1', '2', '3')},
+		{Keys: "1-3", Hint: "context", Help: "an item's page (For you): open its n-th Context line, a message attached to it, in full (a click too; on a question's page, or a report's with actions, where the digits choose an option or an action, a click)", Act: ActContext, OnPage: true, match: runeIs('1', '2', '3')},
 		{Keys: "d", Hint: "done", Help: "the plan (p): show or fold the done tasks", Act: ActShowDone, OnPage: true, match: runeIs('d')},
 		{Keys: "X", Hint: "restart", Help: "Services (F3): restart the selected service (dispatch, missions) with agentbus service restart, after you confirm; the person's act, never an agent's; holders and Redis are not restarted here", Act: ActServiceRestart, OnPage: true, match: runeIs('X')},
 		{Keys: "l", Help: "Services (F3): the selected service's log (enter too; " + arrows + " choose the card, " + GlyphArrowL + GlyphArrowR + " too when side by side)", Act: ActServiceLog, OnPage: true, match: runeIs('l')},

@@ -238,7 +238,7 @@ func TestLookupMatrix(t *testing.T) {
 		{"filter Enter applies", ModeFilter, PanelActivity, TierWide, kc(keyEnter), ActSend},
 		{"panel q quits", ModeShell, PanelAgents, TierWide, rk('q'), ActQuit},
 		{"panel Esc", ModeShell, PanelAgents, TierWide, kc(keyEscape), ActEscape},
-		{"overlay 1-3: a page's Context line (triage-dedupe §5)", ModeOverlay, PanelAgents, TierMedium, rk('1'), ActContext},
+		{"overlay 1-3: a report's action first (status-summary §5.4), the page deciding (lookupOn: a page without actions gets its Context line)", ModeOverlay, PanelAgents, TierMedium, rk('1'), ActRunAction},
 		{"overlay digit 4 ignored", ModeOverlay, PanelAgents, TierMedium, rk('4'), ActNone},
 		{"overlay q closes", ModeOverlay, PanelAgents, TierWide, rk('q'), ActClose},
 		{"overlay Esc closes", ModeOverlay, PanelAgents, TierWide, kc(keyEscape), ActClose},

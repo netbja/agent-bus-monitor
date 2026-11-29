@@ -37,7 +37,8 @@ func AuditKey(project string) string { return project + ":audit" }
 // at step 2 (master's answer: a verdict either way).
 var AuditActions = []string{"approve", "reject", "answer", "merge", "push", "deliver", "force", "ci-handoff", "update", "reinstall",
 	"quota-pause", "pause", "resume", "suspend", "retire", "retro-apply",
-	"step-merged", "step-abandoned", "parallel"} // sibling-enforce §3
+	"step-merged", "step-abandoned", "parallel", // sibling-enforce §3
+	"open", "reply"} // status-summary §5.4: the person pressed a report's suggested action
 
 // The outcomes of an act.
 const (

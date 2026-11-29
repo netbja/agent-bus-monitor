@@ -458,7 +458,11 @@ func forYouParts(it attentionItem, now time.Time) (head, text, age Line) {
 		age = Line{{Text: " " + humanAge(now.Sub(it.At)), Role: RoleMuted}}
 	}
 	head = Line{col(k.glyph, 2, k.role), col(k.word, 7, k.role), col(Preview(it.Agent), 10, RoleText)}
-	return head, Line{{Text: t, Role: RoleText}}, age
+	text = Line{{Text: t, Role: RoleText}}
+	if it.Bar != "" { // a report's actions (§5.4): shown here, run on its page
+		text = append(text, Seg{Text: "  " + it.Bar, Role: RoleAccent})
+	}
+	return head, text, age
 }
 
 // reqOrigin is the lower tab the Requests sub-view was opened from (r, F2,

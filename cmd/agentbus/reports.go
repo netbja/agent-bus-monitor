@@ -82,7 +82,8 @@ var sendNotice = func(ctx context.Context, b *bus.Bus, from, to, id, text, needs
 }
 
 // sendReport is `agentbus report <agent> [--auto] [--needs answer|read] [--to <name>]...
-// [--task <t> [--done]] <message>`: the report, its addressees named on it
+// [--task <t> [--done]] [--action <kind>:<arg>]... <message>`: the report (with up to
+// three suggested actions, status-summary §5.4), its addressees named on it
 // (busmon-reply-target), then one notice per addressee, since a report wakes
 // nobody. It returns the entry id. --task (board-drift §4) names the tracked
 // request: checked before anything is published (a refusal publishes
@@ -119,8 +120,26 @@ func sendReport(ctx context.Context, b *bus.Bus, rest []string, stderr io.Writer
 		}
 		to = append(to, t)
 	}
+	var actions []bus.ReportAction
+	for {
+		var a string
+		if rest, a = extractFlag(rest, "--action"); a == "" {
+			break
+		}
+		act, err := bus.ParseReportAction(a)
+		if err != nil {
+			return "", fmt.Errorf("report: --action: %w", err)
+		}
+		actions = append(actions, act)
+	}
+	if len(actions) > bus.ReportActionsMax {
+		return "", fmt.Errorf("report: --action: at most %d", bus.ReportActionsMax)
+	}
+	if slices.Contains(rest, "--action") { // no value after it: never a report silently without its action
+		return "", errors.New("report: --action takes <kind>:<arg>: open:<id> or reply:<text>")
+	}
 	if len(rest) < 2 {
-		return "", errors.New("usage: report <agent> [--auto] [--needs answer|read] [--to <agent>]... [--task <task> [--done]] <message>")
+		return "", errors.New("usage: report <agent> [--auto] [--needs answer|read] [--to <agent>]... [--task <task> [--done]] [--action open:<id>|reply:<text>]... <message>")
 	}
 	for _, t := range to {
 		if !bus.ValidName(t) {
@@ -154,7 +173,7 @@ func sendReport(ctx context.Context, b *bus.Bus, rest []string, stderr io.Writer
 			return "", fmt.Errorf("report: --done %s: step %s of %s is not merged yet: done once it merges, or ask %s to abandon it", task, pending, task, from)
 		}
 	}
-	id, err := b.ReportTask(ctx, rest[0], kind, msg, to, needs, task)
+	id, err := b.ReportActions(ctx, rest[0], kind, msg, to, needs, task, actions)
 	if err != nil {
 		return "", err
 	}
