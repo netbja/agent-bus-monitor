@@ -2,7 +2,7 @@
   environment and its process tree), like `init --resume`, `init --replace` and `init wrap-up`. It needs the
   project set up (keys on the broker, `master` and `architect` in the roles manifest), proceeds with a plan
   loaded (it prints the plan and names it in the directive), and refuses while an onboarding (branch
-  `onboard/<project>`, locally or on origin, read with `git ls-remote`: an unreadable origin is a warning) or a
+  `onboard/<project>`, locally or on origin, read with `git ls-remote`, never a prompt: your ssh command plus `-o BatchMode=yes`, no askpass; an unreadable origin, or `GIT_SSH` alone, is a warning) or a
   draft exists: `--resume` continues it, `--replace` drops the draft and restarts the interview (asked on a
   terminal, the flag is the confirmation without one; `init` itself writes no draft key). A `wrapped`
   onboarding starts its next cycle, named `, cycle <n>` in the directive. The mode is `existing` when the base

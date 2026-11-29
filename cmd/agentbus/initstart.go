@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -145,29 +146,78 @@ func ensureArchitect(ctx context.Context, d initDeps, project string, out io.Wri
 }
 
 // remoteOnboard reads whether origin holds branch onboard/<project>, with
-// git ls-remote of that one ref: no fetch, no ref written, never a
-// credentials prompt (§4.1 step 4). mergequeue.RemoteTips lists every head
-// but refuses an origin without the base, which a new project's may lack.
-// has is false with no origin remote; err is a remote that cannot be read.
+// git ls-remote of that one ref: no fetch, no ref written (§4.1 step 4).
+// mergequeue.RemoteTips lists every head but refuses an origin without the
+// base, which a new project's may lack. It never prompts: see
+// noninteractiveGit. has is false with no origin remote; err is a remote
+// that cannot be read, or one it cannot read without a possible prompt.
 func remoteOnboard(ctx context.Context, repo, project string) (has bool, err error) {
-	remotes, err := mission.Git{Repo: repo}.Run(ctx, "remote")
+	g := mission.Git{Repo: repo}
+	remotes, err := g.Run(ctx, "remote")
 	if err != nil {
 		return false, err
 	}
 	if !hasWord(remotes, "origin") {
 		return false, nil
 	}
+	env, err := noninteractiveGit(ctx, g, os.Environ())
+	if err != nil {
+		return false, err
+	}
 	c, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(c, "git", "ls-remote", "--heads", "origin", "refs/heads/onboard/"+project)
+	cmd := exec.CommandContext(c, "git", "-c", "credential.helper=", "-c", "core.askPass=", "ls-remote", "--heads", "origin", "refs/heads/onboard/"+project)
 	cmd.Dir = repo
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = env
 	var o, e bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &o, &e
 	if err := cmd.Run(); err != nil {
 		return false, fmt.Errorf("git ls-remote origin: %v: %s", err, strings.TrimSpace(e.String()))
 	}
 	return strings.TrimSpace(o.String()) != "", nil
+}
+
+// askpassVars are the programs git and ssh would show a prompt with.
+var askpassVars = []string{"GIT_ASKPASS", "SSH_ASKPASS", "SSH_ASKPASS_REQUIRE", "GIT_SSH_COMMAND", "GIT_TERMINAL_PROMPT"}
+
+// noninteractiveGit is base made safe for a git command that must never
+// prompt (reviewer-codex on d2): git's terminal prompt off, no askpass
+// program, and ssh run as the person's own command (GIT_SSH_COMMAND, else
+// core.sshCommand, else ssh) plus -o BatchMode=yes, so a host key to
+// confirm or a passphrase fails instead of asking. GIT_SSH alone names a
+// program no option can be added to: refused, so the caller skips the read.
+func noninteractiveGit(ctx context.Context, g mission.Git, base []string) ([]string, error) {
+	lookup := func(k string) string {
+		for i := len(base) - 1; i >= 0; i-- {
+			if name, v, ok := strings.Cut(base[i], "="); ok && name == k {
+				return v
+			}
+		}
+		return ""
+	}
+	ssh := lookup("GIT_SSH_COMMAND")
+	if ssh == "" {
+		out, err := g.Run(ctx, "config", "core.sshCommand")
+		var ee *exec.ExitError
+		if err != nil && !(errors.As(err, &ee) && ee.ExitCode() == 1) { // 1: not set
+			return nil, err
+		}
+		ssh = strings.TrimSpace(out)
+	}
+	if ssh == "" && lookup("GIT_SSH") != "" {
+		return nil, errors.New("GIT_SSH names a program that cannot be told not to prompt: origin not read")
+	}
+	if ssh == "" {
+		ssh = "ssh"
+	}
+	env := make([]string, 0, len(base)+3)
+	for _, kv := range base {
+		name, _, _ := strings.Cut(kv, "=")
+		if !slices.Contains(askpassVars, name) {
+			env = append(env, kv)
+		}
+	}
+	return append(env, "GIT_TERMINAL_PROMPT=0", "SSH_ASKPASS_REQUIRE=never", "GIT_SSH_COMMAND="+ssh+" -o BatchMode=yes"), nil
 }
 
 func hasWord(s, w string) bool {

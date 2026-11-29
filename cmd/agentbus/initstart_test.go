@@ -535,3 +535,46 @@ func TestInitWrapUp(t *testing.T) {
 		t.Fatalf("directive %+v, want %q", ds, want)
 	}
 }
+
+// The origin check never prompts (reviewer-codex on d2 r2): ssh runs as the
+// person's own command (core.sshCommand here) plus -o BatchMode=yes, with no
+// askpass program (SSH_ASKPASS_REQUIRE=never); git's credential helper and
+// askpass are off. A failure is the warning, and init goes on.
+func TestInitOriginCheckIsNonInteractive(t *testing.T) {
+	b, _ := bustest.Open(t)
+	knownProject(t, b)
+	dir := initRepo(t, b.Project(), "", "")
+	rec := filepath.Join(t.TempDir(), "ssh.log")
+	fake := filepath.Join(t.TempDir(), "myssh")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\necho \"argv: $*\" >>"+rec+"\necho \"askpass: ${SSH_ASKPASS:-none} require: ${SSH_ASKPASS_REQUIRE:-none}\" >>"+rec+"\nexit 255\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitAt(t, dir, "config", "core.sshCommand", fake+" -o User=me")
+	gitAt(t, dir, "remote", "add", "origin", "ssh://example.invalid/repo.git")
+	t.Setenv("GIT_SSH_COMMAND", "")
+	t.Setenv("SSH_ASKPASS", "/usr/bin/false")
+	t.Setenv("GIT_ASKPASS", "/usr/bin/false")
+	code, _, errw := newInitRun(t, b, dir).run()
+	if code != 0 || !strings.Contains(errw, "warning: cannot read origin") {
+		t.Fatalf("%d %q", code, errw)
+	}
+	got, err := os.ReadFile(rec)
+	if err != nil {
+		t.Fatalf("the person's ssh command did not run: %v", err)
+	}
+	if s := string(got); !strings.Contains(s, "-o User=me -o BatchMode=yes") || !strings.Contains(s, "askpass: none require: never") {
+		t.Fatalf("ssh ran as %q", s)
+	}
+	// GIT_SSH alone names a program no option can be added to: the check is
+	// skipped, said, and init goes on.
+	t.Setenv("GIT_SSH", fake)
+	gitAt(t, dir, "config", "--unset", "core.sshCommand")
+	os.Remove(rec)
+	code, _, errw = newInitRun(t, b, dir).run()
+	if code != 0 || !strings.Contains(errw, "GIT_SSH") {
+		t.Fatalf("GIT_SSH: %d %q", code, errw)
+	}
+	if _, err := os.Stat(rec); err == nil {
+		t.Fatal("ssh ran under GIT_SSH")
+	}
+}
