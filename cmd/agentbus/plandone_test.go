@@ -267,3 +267,37 @@ func TestPlanLoadChecksMissions(t *testing.T) {
 		t.Fatalf("no missions.json: %d %q", code, errw)
 	}
 }
+
+// plan done on a task with linked work is refused, naming why; once its
+// only request is done with no commit it is allowed (plan-lifecycle §A2).
+func TestPlanDoneRefusesLinkedWork(t *testing.T) {
+	b, r := dialMain(t)
+	ctx := context.Background()
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()) })
+	t.Setenv("HERDR_ENV", "")
+	repo, sha := planRepo(t, checkedPlan)
+	if _, err := b.Status(ctx, "coder", "idle", "", bus.AgentIdent{}); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errw := runPlanT(t, b, repo, "load", "docs/plans/v0.22.json@"+sha); code != 0 {
+		t.Fatalf("load: %s", errw)
+	}
+	if _, err := b.RequestFrom(ctx, "notes-1", "master", "coder", "x", 0, false, bus.Provenance{Plan: "notes"}); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errw := runPlanT(t, b, repo, "done", "notes"); code == 0 || !strings.Contains(errw, "notes has linked work: its state comes from it") {
+		t.Fatalf("open linked work: %d %q", code, errw)
+	}
+	if f, _ := b.PlanFacts(ctx); f["notes"].Done != 0 {
+		t.Fatal("recorded done over linked work")
+	}
+	if err := b.AcceptRequest(ctx, "notes-1", "coder"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.CompleteRequest(ctx, "notes-1", "coder", "done"); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errw := runPlanT(t, b, repo, "done", "notes"); code != 0 || out != "notes recorded done\n" {
+		t.Fatalf("its work done with no commit: %d %q %q", code, out, errw)
+	}
+}

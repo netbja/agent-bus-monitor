@@ -159,3 +159,22 @@ func planDonePerson(ctx context.Context, b *bus.Bus, id string) (entry, qid stri
 	}
 	return "", "", fmt.Errorf("%s: the person has not answered passes to its current check (id %s)", t.ID, qid)
 }
+
+// planDoneLinked refuses plan done on a task whose state comes from its
+// linked work (plan-lifecycle §A2, plan.DoneRefusal); a task not in the
+// plan is left to the write, which says so. A read that fails refuses.
+func planDoneLinked(ctx context.Context, b *bus.Bus, id string) error {
+	_, t, err := activeTask(ctx, b, id)
+	if err != nil || t.ID == "" {
+		return err
+	}
+	facts, err := b.PlanFacts(ctx)
+	if err != nil {
+		return err
+	}
+	board, err := b.Board(ctx)
+	if err != nil {
+		return err
+	}
+	return plan.DoneRefusal(t, facts[id], plan.Inputs{Board: board, Facts: facts})
+}
