@@ -68,3 +68,23 @@ func TestCodexF12ProbeWritesNothingVisible(t *testing.T) {
 		t.Fatal("the probe never typed abc")
 	}
 }
+
+// Key names are case-insensitive (settings-key-capture (1)): a profile's
+// table and a lookup compare in the lowercase form; two names that are one
+// key are refused.
+func TestProfileKeysCaseInsensitive(t *testing.T) {
+	if got := Profiles()["claude"].KeyStatus("F12"); got != "free" {
+		t.Fatalf("claude F12: %s", got)
+	}
+	base := "client = \"x\"\n[signature]\nprompt = \">\"\nbox_end = \"x\"\n"
+	p, err := parseProfile("x.toml", []byte(base+"[keys]\nF11 = \"bound\"\n\"Ctrl+G\" = \"free\"\n"))
+	if err != nil || p.KeyStatus("f11") != "bound" || p.KeyStatus("CTRL+g") != "free" {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if _, ok := p.Keys["f11"]; !ok {
+		t.Fatalf("not stored lowercase: %v", p.Keys)
+	}
+	if _, err := parseProfile("x.toml", []byte(base+"[keys]\nF11 = \"bound\"\nf11 = \"free\"\n")); err == nil || !strings.Contains(err.Error(), "twice") {
+		t.Fatalf("one key twice: %v", err)
+	}
+}

@@ -140,3 +140,22 @@ func TestAttachSession(t *testing.T) {
 		t.Fatal("an agent with no terminal was found")
 	}
 }
+
+// A prefix in capitals is its lowercase key (settings-key-capture (1)):
+// the gate and the parser read F12 as f12.
+func TestAttachPrefixCaseInsensitive(t *testing.T) {
+	claude := agentstate.Profile{Client: "claude", Keys: map[string]string{"f12": "free"}}
+	if _, err := attachGate("F12", false, false, claude); err != nil {
+		t.Fatalf("gate F12: %v", err)
+	}
+	for in, want := range map[string]string{"F12": "f12", "Ctrl+G": "ctrl+g", "CTRL+]": "ctrl+]"} {
+		got, err := parsePrefix(in)
+		exp, _ := parsePrefix(want)
+		if err != nil || got != exp {
+			t.Errorf("parsePrefix(%q) = %+v %v, want %+v", in, got, err, exp)
+		}
+	}
+	if _, err := parsePrefix("CTRL+C"); err == nil {
+		t.Fatal("a reserved key in capitals taken")
+	}
+}

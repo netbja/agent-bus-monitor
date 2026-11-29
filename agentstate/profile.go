@@ -48,7 +48,7 @@ var loginSources = map[string]bool{LoginClaudeCredentials: true}
 // KeyStatus is key's status for this client: free, bound or unknown (not
 // probed, or no profile).
 func (p Profile) KeyStatus(key string) string {
-	if s, ok := p.Keys[key]; ok {
+	if s, ok := p.Keys[config.CanonicalKey(key)]; ok { // in any case (settings-key-capture (1))
 		return s
 	}
 	return "unknown"
@@ -149,6 +149,7 @@ func parseProfile(name string, data []byte) (Profile, error) {
 		}
 		seen[a] = true
 	}
+	keys := make(map[string]string, len(f.Keys)) // stored in the lowercase form KeyStatus looks up
 	for k, v := range f.Keys {
 		if !config.AttachKeyName(k) {
 			return Profile{}, fmt.Errorf("%s: [keys] %q is not a key name (f1-f12, ctrl+<letter>, ctrl+\\, ctrl+])", name, k)
@@ -156,11 +157,19 @@ func parseProfile(name string, data []byte) (Profile, error) {
 		if v != "free" && v != "bound" {
 			return Profile{}, fmt.Errorf("%s: [keys] %s = %q: want free or bound", name, k, v)
 		}
+		c := config.CanonicalKey(k)
+		if _, dup := keys[c]; dup {
+			return Profile{}, fmt.Errorf("%s: [keys] %s twice (key names are case-insensitive)", name, c)
+		}
+		keys[c] = v
 	}
 	if src := f.Login.Source; src != "" && !loginSources[src] {
 		return Profile{}, fmt.Errorf("%s: [login] source %q is not a known source", name, src)
 	}
-	return Profile{Client: f.Client, Signature: s, Background: bg, Keys: f.Keys, LoginSource: f.Login.Source}, nil
+	if len(f.Keys) == 0 {
+		keys = f.Keys // none: as read (nil stays nil)
+	}
+	return Profile{Client: f.Client, Signature: s, Background: bg, Keys: keys, LoginSource: f.Login.Source}, nil
 }
 
 // loadProfiles reads every embedded profile.

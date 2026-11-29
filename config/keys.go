@@ -110,6 +110,10 @@ type Key struct {
 
 	env  func(raw string) (any, envResult) // today's env rule, for a non-empty value
 	file func(v any) (any, string)         // a decoded file value: the setting, or why not
+	// canon, when set, is a string value's one form, applied before Set
+	// writes it (a key name's lowercase, CanonicalKey): what the file holds is
+	// what every reader compares.
+	canon func(string) string
 }
 
 var Keys = append([]*Key{
@@ -627,15 +631,16 @@ var Keys = append([]*Key{
 	// never ctrl+c/d/h/i/j/m/q/s/z. Gated per client at each attach.
 	{Name: "attach.prefix", Env: "AGENT_BUS_ATTACH_PREFIX", Kind: String, Default: "f12", ReadBy: "agentbus attach, busmon",
 		Invalid: "agentbus attach refuses to start",
+		canon:   CanonicalKey,
 		env: func(raw string) (any, envResult) {
 			if AttachPrefixAllowed(raw) {
-				return raw, envUse
+				return CanonicalKey(raw), envUse
 			}
 			return nil, envInvalid
 		},
 		file: func(v any) (any, string) {
 			if s, ok := v.(string); ok && AttachPrefixAllowed(s) {
-				return s, ""
+				return CanonicalKey(s), ""
 			}
 			return nil, "want f1-f12, ctrl+<letter>, ctrl+\\ or ctrl+] (not ctrl+c/d/h/i/j/m/q/s/z)"
 		}},

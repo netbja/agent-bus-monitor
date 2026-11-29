@@ -57,6 +57,7 @@ type prefixKey struct {
 }
 
 func parsePrefix(name string) (prefixKey, error) {
+	name = config.CanonicalKey(name) // F12 is f12 (settings-key-capture (1))
 	if !config.AttachPrefixAllowed(name) {
 		return prefixKey{}, fmt.Errorf("%q is not an attach prefix (f1-f12, ctrl+<letter>, ctrl+\\, ctrl+]; not ctrl+c/d/h/i/j/m/q/s/z)", name)
 	}
