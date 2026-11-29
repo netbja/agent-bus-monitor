@@ -33,7 +33,7 @@ import (
 //     names a literal of the set. A program the guard cannot read fails;
 //  5. a shell (sh, bash, dash, zsh, env, by name or as a path ending in one),
 //     whatever its arguments: never on the set, named so the failure says why.
-//     `git -c core.fsmonitor=false -c core.pager=cat` (plandrift's gitSafe) is
+//     `git -c core.fsmonitor=false -c core.pager=cat` (planstale's gitSafe) is
 //     Git configuration, not a shell, and passes;
 //  6. a module import not in guardModuleImports.
 //
@@ -45,7 +45,7 @@ import (
 // guardModuleImports with what each runs (the review's record). Adding a
 // package to that list, or a program to what one runs, is reviewed against
 // the rule "the dispatcher never runs repository code". Nor does it prove that
-// git runs no repository code (hooks, core.fsmonitor): plandrift passes
+// git runs no repository code (hooks, core.fsmonitor): planstale passes
 // gitSafe and repocheck its own -c, the other git callers do not; that is the
 // code as it was moved (spec §9). The acts injected through Deps (HostOps,
 // PopEnd, Base) are CLI commands, reviewed as such in cmd/agentbus.
@@ -90,7 +90,7 @@ var guardModuleImports = []string{
 // guardExecFiles: the files that import os/exec, on the day of the move.
 var guardExecFiles = []string{
 	"diskcheck.go", "dispatchconfig.go", "githubcheck.go", "healthchecks.go", "mergequeuechore.go",
-	"notifychore.go", "plandrift.go", "repocheck.go", "selfrepairchore.go",
+	"notifychore.go", "planstale.go", "repocheck.go", "selfrepairchore.go",
 }
 
 // guardPrograms: what the package runs itself, on the day of the move.
@@ -238,7 +238,7 @@ var c = &exec.Cmd{Path: "/bin/true"}`},
 		}
 	}
 	pass := map[string]string{
-		"plandrift.go": pkg + `import ("context"; "os/exec")
+		"planstale.go": pkg + `import ("context"; "os/exec")
 var gitSafe = []string{"-c", "core.fsmonitor=false", "-c", "core.pager=cat"}
 func gitRead(ctx context.Context, root string, args ...string) { exec.CommandContext(ctx, "git", args...).Run() }
 func f(ctx context.Context) { gitRead(ctx, ".", append(gitSafe, "log")...) }`,

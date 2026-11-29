@@ -57,16 +57,15 @@ type stallReader struct {
 	lastQuiet  *health.QuietAgentInput
 	lastReview *health.ReviewQueueInput
 	lastIdle   *health.IdleImplementerInput
-	lastDrift  *health.PlanDriftInput
+	lastStale  *health.PlanStaleInput
 	lastMaster *health.IdleMasterInput
 	lastAnswer *health.PersonUnansweredInput
 	// liveTerms are the agents with a live terminal on the project's holder
 	// (person-unanswered's "no terminal"); nil, or a nil map: not read.
 	liveTerms func(context.Context) map[string]bool
-	// planGit and fetchAge read the repository (plan-drift); nil: the
-	// service's working directory, read-only.
-	planGit  func(ctx context.Context, args ...string) (string, error)
-	fetchAge func(ctx context.Context) (time.Duration, error)
+	// planGit reads the repository (plan-stale's tags); nil: the service's
+	// working directory, read-only.
+	planGit func(ctx context.Context, args ...string) (string, error)
 	// implementers are the roles with the implement skill (idle-implementer);
 	// nil reads them from the role manifest.
 	implementers func() ([]string, error)
@@ -496,7 +495,7 @@ func (s *stallReader) keep(set func()) {
 }
 
 // stallWake is the health loop's hook after a stored clear-stall,
-// quiet-agent, review-queue, idle-implementer, plan-drift or idle-master record (HealthConfig.StallWake): each wake the judged input
+// quiet-agent, review-queue, idle-implementer, plan-stale or idle-master record (HealthConfig.StallWake): each wake the judged input
 // owes is one waking directive from the dispatcher, once per episode under
 // its {p}:quota mark (chain-reliability: a warning alone woke nobody). A
 // target being swapped is skipped; the next pass sends it.
@@ -518,8 +517,8 @@ func (s *stallReader) stallWake(ctx context.Context, token, check string) error 
 		wakes = health.ReviewQueueWakes(*s.lastReview, s.escalateTo())
 	case check == "idle-implementer" && s.lastIdle != nil:
 		wakes = health.IdleImplementerWakes(*s.lastIdle, s.escalateTo())
-	case check == "plan-drift" && s.lastDrift != nil:
-		wakes = health.PlanDriftWakes(*s.lastDrift, s.escalateTo())
+	case check == "plan-stale" && s.lastStale != nil:
+		wakes = health.PlanStaleWakes(*s.lastStale, s.escalateTo())
 	}
 	s.mu.Unlock()
 	for _, w := range wakes {
@@ -543,7 +542,7 @@ func stallChecks(s *stallReader) []dispatch.HealthCheck {
 		healthOutcomeTask("review-queue", s.reviewQueue),
 		healthOutcomeTask("idle-implementer", s.idleImplementer),
 		healthOutcomeTask("idle-master", s.idleMaster),
-		healthOutcomeTask("plan-drift", s.planDrift),
+		healthOutcomeTask("plan-stale", s.planStale),
 		healthOutcomeTask("person-unanswered", s.personUnanswered),
 		healthOutcomeTask("agents-lost", s.agentsLost),
 	}

@@ -35,7 +35,7 @@
   ? Model catalogue                  no current measurement
   ? Broker persistence               no current measurement
   ? Self-repair                      no current measurement
-  ? Plan drift                       no current measurement
+  ? Stale plan                       no current measurement
   ? Holder                           no current measurement
   ? Holder draining                  no current measurement
   ? Holder memory                    no current measurement

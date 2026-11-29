@@ -80,15 +80,16 @@ func takeSnapshot(st *shared, now time.Time) snapshot {
 		c.judgedAt, c.idleHintAfter, c.stuckAfter, c.bgWarnAfter = now, st.idleHint, st.stuckAfter, st.bgWarn
 		s.agents[n] = &c
 	}
-	if sum, ok := st.plan.summary(now); ok {
+	p := st.plan
+	p.stale = p.loaded && guardian.PlanStale(st.guardianHealth, guardNow.UnixMilli())
+	if sum, ok := p.summary(now); ok {
 		s.plan = &sum
 	}
 	// What the plan's pages read (planBoard, planTaskDetail). The poller
 	// appends to its ledger in place and may replace the rest: the maps are
 	// copied (a ledger slice is only appended to, so its first len entries
 	// never change); rows is a new slice per Derive.
-	p := st.plan
-	s.planState = planState{loaded: p.loaded, rec: p.rec, file: p.file, rows: p.rows, partial: p.partial,
+	s.planState = planState{loaded: p.loaded, rec: p.rec, file: p.file, rows: p.rows, partial: p.partial, stale: p.stale,
 		in:     plan.Inputs{Board: maps.Clone(p.in.Board), Facts: maps.Clone(p.in.Facts)},
 		ledger: maps.Clone(p.ledger), draft: p.draft}
 	if a := p.draft.ask; a != nil { // the poller replaces it, never edits it: a copy of the value

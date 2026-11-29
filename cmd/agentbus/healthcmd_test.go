@@ -164,3 +164,35 @@ func TestSentinelSkillSendsOneWarnDigest(t *testing.T) {
 		}
 	}
 }
+
+// plan-drift is retired (plan-lifecycle §A5): list names it once as
+// replaced by plan-stale and lists no plan-drift check; asked for by name, it
+// is still no check, and the refusal says what replaced it.
+func TestHealthNamesARetiredCheck(t *testing.T) {
+	testredis.Configure(t)
+	r, err := bus.Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := bus.Open(r, "healthret"+strconv.FormatInt(time.Now().UnixNano(), 10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()); _ = r.Close() })
+	var out, errw bytes.Buffer
+	if code := runHealth(context.Background(), b, "master", []string{"list"}, &out, &errw); code != 0 {
+		t.Fatalf("list code=%d err=%s", code, errw.String())
+	}
+	if got := strings.Count(out.String(), "plan-drift"); got != 1 || !strings.Contains(out.String(), "\nplan-drift: replaced by plan-stale\n") ||
+		!regexp.MustCompile(`(?m)^plan-stale +unknown +Stale plan$`).MatchString(out.String()) {
+		t.Fatalf("list output=%q", out.String())
+	}
+	for _, args := range [][]string{{"detail", "plan-drift"}, {"plan-drift"}} {
+		out.Reset()
+		errw.Reset()
+		if code := runHealth(context.Background(), b, "master", args, &out, &errw); code != 2 || out.Len() != 0 ||
+			errw.String() != "health: plan-drift: replaced by plan-stale\n" {
+			t.Fatalf("%v: code=%d out=%q err=%q", args, code, out.String(), errw.String())
+		}
+	}
+}

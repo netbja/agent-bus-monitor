@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,6 +37,9 @@ func runHealth(ctx context.Context, b *bus.Bus, self string, args []string, out,
 			}
 			fmt.Fprintf(out, "%-20s %-7s %s\n", d.ID, status, d.Title)
 		}
+		for _, id := range slices.Sorted(maps.Keys(health.Retired)) {
+			fmt.Fprintln(out, health.RetiredLine(id))
+		}
 		return 0
 	}
 	switch args[0] {
@@ -43,6 +48,10 @@ func runHealth(ctx context.Context, b *bus.Bus, self string, args []string, out,
 			return usage()
 		}
 		d, ok := health.ByID(args[1])
+		if line := health.RetiredLine(args[1]); !ok && line != "" {
+			fmt.Fprintln(errw, "health: "+line)
+			return 2
+		}
 		if !ok {
 			fmt.Fprintln(errw, "health: unknown check")
 			return 2
@@ -162,7 +171,7 @@ func runHealth(ctx context.Context, b *bus.Bus, self string, args []string, out,
 		fmt.Fprintln(out, "health note saved")
 		return 0
 	default:
-		if _, ok := health.ByID(args[0]); ok {
+		if _, ok := health.ByID(args[0]); ok || health.RetiredLine(args[0]) != "" {
 			return healthChecks(ctx, b, args, out, errw)
 		}
 		return usage()
@@ -175,6 +184,10 @@ func runHealth(ctx context.Context, b *bus.Bus, self string, args []string, out,
 func healthChecks(ctx context.Context, b *bus.Bus, ids []string, out, errw io.Writer) int {
 	for _, id := range ids {
 		if _, ok := health.ByID(id); !ok {
+			if line := health.RetiredLine(id); line != "" {
+				fmt.Fprintln(errw, "health: "+line)
+				return 2
+			}
 			fmt.Fprintf(errw, "health: unknown check %q\n", id)
 			return 2
 		}

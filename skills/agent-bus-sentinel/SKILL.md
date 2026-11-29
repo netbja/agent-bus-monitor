@@ -194,9 +194,10 @@ requested, blocked, or past deadline; do not chase them. List the popped roles (
 master retires them or asks the person; never retire one yourself. The dispatcher already tells
 master when a pop is done (`dispatch.pop_retire`, health `pop-done`): list only those it has not
 reached (turned off, or a pop launched before it shipped and so with no recorded tier). Run `agentbus plan show --json`:
-when it says `"stale": true` (loaded over 7 days ago), tell master in one `agentbus cmd master` line
-that the plan needs a new `agentbus plan load`; never edit or load it yourself (no plan loaded:
-say nothing). Nudge master about context only when its
+when it says `"stale": true` (health `plan-stale` warns: no open task, or a release with no next
+draft, past `plan.stale_after`), tell master in one `agentbus cmd master` line that the drafter
+(the architect) owes the next plan; never draft, edit or load it yourself (no plan loaded: say
+nothing). Nudge master about context only when its
 usage record supports it; check `agentbus usage` and, at the configured context threshold, send a
 short `agentbus cmd master` hand-off reminder. Do not refresh usage or inspect account budgets.
 If something material was verified, send a one-line `agentbus report` and write a checkpoint only

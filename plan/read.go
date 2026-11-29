@@ -164,12 +164,10 @@ func Age(ms int64, now time.Time) string {
 	return fmt.Sprintf("%dd", int(d.Hours()/24))
 }
 
-// StaleAfter is when a plan's load reads stale; QuietAfter is when a task
-// in progress with no newer fact reads quiet.
-const (
-	StaleAfter = 7 * 24 * time.Hour
-	QuietAfter = 24 * time.Hour
-)
+// QuietAfter is when a task in progress with no newer fact reads quiet. A
+// plan's "stale" is no timer: it is plan-stale's record (health.PlanStale,
+// plan-lifecycle §A5).
+const QuietAfter = 24 * time.Hour
 
 // Quiet reports a task in progress whose newest fact is older than QuietAfter.
 func Quiet(r Row, now time.Time) bool {
