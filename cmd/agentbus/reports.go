@@ -229,9 +229,9 @@ func replyActionsByMaster(ctx context.Context, b *bus.Bus, actions []bus.ReportA
 }
 
 // masterLaunch proves this process runs under master's verified client:
-// the pid and start {p}:agents holds for master (written only through
-// putSnapshot, from the holder's proof) are alive, and that pid is an
-// ancestor of this process. The process tree is the trusted source; no
+// the pid, start and boot id {p}:agents holds for master (written only
+// through putSnapshot, from the holder's proof) are this host's and alive,
+// and that pid is an ancestor of this process. The process tree is the trusted source; no
 // variable the caller sets stands in for it. A seam for the tests.
 var masterLaunch = func(ctx context.Context, b *bus.Bus) error {
 	snaps, err := b.Agents(ctx)
@@ -241,6 +241,11 @@ var masterLaunch = func(ctx context.Context, b *bus.Bus) error {
 	s, ok := snaps["master"]
 	if !ok || s.PID <= 0 || s.PIDStart == 0 {
 		return errors.New("master has no verified process")
+	}
+	// A pid and its start name one process on one host only (dispatch/ident.go):
+	// a remote master's pid can match an unrelated local one (reviewer-codex).
+	if here, err := dispatch.BootID(); err != nil || s.BootID != here { // BootID errors rather than return "": an empty one never matches
+		return errors.New("master's verified process is not on this host")
 	}
 	if start, err := dispatch.ProcStart(s.PID); err != nil || start != s.PIDStart {
 		return errors.New("master's verified process is not running")

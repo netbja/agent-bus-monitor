@@ -196,11 +196,19 @@ func TestReportActionFlag(t *testing.T) {
 	if _, err := sendReport(ctx, b, []string{"master", "--action", "reply:yes", "x"}, io.Discard); err == nil || !strings.Contains(err.Error(), "does not run under master's verified client") {
 		t.Errorf("another process tree: %v", err)
 	}
-	// A recycled pid: master's recorded start is not that process's.
+	// Another host (reviewer-codex r3): the same pid and start, another boot id,
+	// or none recorded.
 	start, _ := dispatch.ProcStart(os.Getppid())
-	if _, err := b.Status(ctx, "master", "working", "x", bus.AgentIdent{Pane: "p-master", PID: os.Getppid(), PIDStart: start + 1}); err != nil {
-		t.Fatal(err)
+	for _, boot := range []string{"another-host-boot-id", ""} {
+		verifiedMasterOn(t, b, os.Getppid(), start, boot)
+		if _, err := sendReport(ctx, b, []string{"master", "--action", "reply:yes", "x"}, io.Discard); err == nil || !strings.Contains(err.Error(), "not on this host") {
+			t.Errorf("boot id %q: %v", boot, err)
+		}
 	}
+	// A recycled pid: master's recorded start is not that process's.
+	verifiedMaster(t, b, os.Getppid())
+	here, _ := dispatch.BootID()
+	verifiedMasterOn(t, b, os.Getppid(), start+1, here)
 	if _, err := sendReport(ctx, b, []string{"master", "--action", "reply:yes", "x"}, io.Discard); err == nil || !strings.Contains(err.Error(), "not running") {
 		t.Errorf("a recycled pid: %v", err)
 	}
@@ -222,7 +230,16 @@ func verifiedMaster(t *testing.T, b *bus.Bus, pid int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.Status(context.Background(), "master", "working", "x", bus.AgentIdent{Pane: "p-master", PID: pid, PIDStart: start}); err != nil {
+	boot, err := dispatch.BootID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	verifiedMasterOn(t, b, pid, start, boot)
+}
+
+func verifiedMasterOn(t *testing.T, b *bus.Bus, pid int, start uint64, boot string) {
+	t.Helper()
+	if _, err := b.Status(context.Background(), "master", "working", "x", bus.AgentIdent{Pane: "p-master", PID: pid, PIDStart: start, BootID: boot}); err != nil {
 		t.Fatal(err)
 	}
 }
