@@ -120,7 +120,7 @@ func TestAgentPageTooShortIsOneBody(t *testing.T) {
 		t.Fatalf("80x24 fits both frames (reader %+v)", m.readerRect())
 	}
 	plain := m.grid().plain()
-	if !strings.Contains(plain, "Screen") || !strings.Contains(plain, "row 01") || strings.Contains(plain, " Info ") {
+	if !strings.Contains(plain, "Screen") || !strings.Contains(plain, "row 51") || strings.Contains(plain, "row 50") || strings.Contains(plain, " Info ") {
 		t.Fatalf("not one body with its Screen first:\n%s", plain)
 	}
 	if p := m.rd.top(); p.screen != nil {
@@ -240,5 +240,42 @@ func TestAgentFramesArrowsStayOnInfo(t *testing.T) {
 	m, _ = pressCmd(t, m, 'n')
 	if p := m.rd.top(); p.key != "master" {
 		t.Fatalf("n no longer steps: %s", p.key)
+	}
+}
+
+// A blocked agent's screen in its frame is redacted, as the one-body page
+// redacts it (agent-screen-blocked §3; foureyes on agent-detail-frames-1).
+func TestAgentFramesRedactABlockedScreen(t *testing.T) {
+	m := fixtureShell(t, 120, 40)
+	if !promptBlocked(m.snap.agents["sentinel"]) {
+		t.Fatal("the fixture's sentinel is not blocked on a prompt")
+	}
+	host := fake.New()
+	tm := startTerm(t, host, m.cfg.project, "sentinel")
+	host.SetScreen(tm.ID, "Allow this command?", "export GH=ghp_abcdefghijklmnopqrst")
+	m.cfg.terms = host
+	msg, _ := m.pushAgent("sentinel")().(termViewMsg)
+	next, _ := m.Update(msg)
+	m = next.(Model)
+	if _, _, ok := m.agentFrames(m.rd.top()); !ok {
+		t.Fatal("no frames")
+	}
+	if plain := m.grid().plain(); strings.Contains(plain, "ghp_abc") || !strings.Contains(plain, "Allow this command?") {
+		t.Fatalf("the blocked screen is not redacted:\n%s", plain)
+	}
+}
+
+// The one-body page (too short for both frames) shows the read's last 30
+// lines before the facts, as before (foureyes).
+func TestAgentPageTooShortShowsThirtyLines(t *testing.T) {
+	m := agentFramesShell(t, 80, 24)
+	n := 0
+	for _, l := range m.rd.top().body {
+		if strings.HasPrefix(lineText(l), "row ") {
+			n++
+		}
+	}
+	if n != termPageRows {
+		t.Fatalf("%d screen lines in the body, want %d", n, termPageRows)
 	}
 }

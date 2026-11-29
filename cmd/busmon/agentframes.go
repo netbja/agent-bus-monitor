@@ -7,6 +7,7 @@ import (
 	"github.com/rivo/uniseg"
 
 	"github.com/netbja/agent-bus-monitor/config"
+	guardian "github.com/netbja/agent-bus-monitor/health"
 )
 
 // The agent page in two frames (agent-detail-frames, spec
@@ -103,10 +104,15 @@ func (m *Model) clampScreen(p *page) {
 
 // termScreen is the screen frame's lines and its label: the read's lines,
 // through Preview (no byte the program printed reaches busmon's terminal);
-// a blocked or stuck agent's words lead the label.
+// a blocked or stuck agent's words lead the label, and its lines are
+// redacted as the one-body page redacts them (agent-screen-blocked §3,
+// foureyes on agent-detail-frames-1).
 func termScreen(v termView) (lines []string, label Line) {
 	lines = []string{}
 	for _, l := range v.lines {
+		if v.heading != "" {
+			l = guardian.Redact(l)
+		}
 		lines = append(lines, Preview(l))
 	}
 	how := "read-only; t attaches"

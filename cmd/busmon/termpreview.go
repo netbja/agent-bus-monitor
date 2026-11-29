@@ -44,6 +44,18 @@ func busmonTerms(project string) termReader {
 // (agent-detail-frames).
 const termPreviewRows = 200
 
+// termPageRows is how many of the read's lines the one-body page shows (a
+// page too short for the two frames): its last ones, before the facts.
+const termPageRows = 30
+
+// lastLines is the last n of ls.
+func lastLines(ls []string, n int) []string {
+	if len(ls) > n {
+		return ls[len(ls)-n:]
+	}
+	return ls
+}
+
 // blockedWords is what busmon says of an agent whose client asks something
 // in its terminal (agent-screen-blocked §3).
 const blockedWords = "blocked: waiting for an answer in its terminal"
@@ -154,7 +166,7 @@ func termPreviewLines(v termView, width int) []Line {
 			how += ", then " + config.AttachKeyLabel(v.prefix) + " d detaches"
 		}
 		b.seg(RoleAccent, "Screen").seg(RoleMuted, how).text("\n")
-		for _, l := range v.lines {
+		for _, l := range lastLines(v.lines, termPageRows) { // the one-body page: its last lines only, before the facts (foureyes)
 			b.seg(RoleText, Truncate(Preview(l), max(1, width))).text("\n")
 		}
 		b.text("\n")

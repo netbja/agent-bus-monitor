@@ -15,10 +15,10 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ ♙ foureyes · waiting ──────────────────────────── y copy status · esc back ─╮
 │ Screen · read-only; t attaches, then F12 d detaches                          ▲
-│ row 01                                                                       ┃
-│ row 02                                                                       │
-│ row 03                                                                       │
-│ row 04                                                                       │
-│ row 05                                                                       ▼
+│ row 51                                                                       ┃
+│ row 52                                                                       │
+│ row 53                                                                       │
+│ row 54                                                                       │
+│ row 55                                                                       ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ↑↓ j k scroll   y copy status   n p ←→ next/prev   N mark read   esc q close   
