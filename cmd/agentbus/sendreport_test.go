@@ -3,12 +3,15 @@ package main
 import (
 	"context"
 	"io"
+	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/dispatch"
 	"github.com/netbja/agent-bus-monitor/history"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 )
@@ -137,6 +140,11 @@ func TestReportActionFlag(t *testing.T) {
 	}
 	ctx := context.Background()
 	t.Setenv("AGENT_BUS_AGENT", "master") // a reply action is master's own, from master's own launch
+	if _, err := sendReport(ctx, b, []string{"master", "--action", "reply:yes", "x"}, io.Discard); err == nil || !strings.Contains(err.Error(), "master has no verified process") {
+		t.Fatalf("no master snapshot: %v", err)
+	}
+	// master's verified client: this test's parent, an ancestor of this process.
+	verifiedMaster(t, b, os.Getppid())
 	id, err := sendReport(ctx, b, []string{"master", "--to", "charlie", "--action", "open:#841", "--action", "reply:yes, merge #841",
 		"--action", "open:status-summary-5b", "#841 is ready"}, io.Discard)
 	if err != nil {
@@ -176,6 +184,26 @@ func TestReportActionFlag(t *testing.T) {
 			t.Errorf("AGENT_BUS_AGENT=%q %q: %v", c.env, c.args, err)
 		}
 	}
+	// reviewer-codex r2: AGENT_BUS_AGENT=master set by hand does not pass
+	// when this process does not run under master's verified client.
+	sleeper := exec.Command("sleep", "30")
+	if err := sleeper.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sleeper.Process.Kill(); _ = sleeper.Wait() })
+	verifiedMaster(t, b, sleeper.Process.Pid)
+	t.Setenv("AGENT_BUS_AGENT", "master")
+	if _, err := sendReport(ctx, b, []string{"master", "--action", "reply:yes", "x"}, io.Discard); err == nil || !strings.Contains(err.Error(), "does not run under master's verified client") {
+		t.Errorf("another process tree: %v", err)
+	}
+	// A recycled pid: master's recorded start is not that process's.
+	start, _ := dispatch.ProcStart(os.Getppid())
+	if _, err := b.Status(ctx, "master", "working", "x", bus.AgentIdent{Pane: "p-master", PID: os.Getppid(), PIDStart: start + 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sendReport(ctx, b, []string{"master", "--action", "reply:yes", "x"}, io.Discard); err == nil || !strings.Contains(err.Error(), "not running") {
+		t.Errorf("a recycled pid: %v", err)
+	}
 	t.Setenv("AGENT_BUS_AGENT", "coder") // open actions are anyone's
 	if _, err := sendReport(ctx, b, []string{"coder", "--action", "open:#841", "x"}, io.Discard); err != nil {
 		t.Errorf("coder's open action: %v", err)
@@ -183,5 +211,18 @@ func TestReportActionFlag(t *testing.T) {
 	n0++
 	if n1, _ := client.XLen(ctx, bus.StreamKey(project, "report")).Result(); n1 != n0 {
 		t.Fatalf("refused reports were written: %d, want %d", n1, n0)
+	}
+}
+
+// verifiedMaster records pid, with its start time, as master's verified
+// process in {p}:agents, as the holder's proof does.
+func verifiedMaster(t *testing.T, b *bus.Bus, pid int) {
+	t.Helper()
+	start, err := dispatch.ProcStart(pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Status(context.Background(), "master", "working", "x", bus.AgentIdent{Pane: "p-master", PID: pid, PIDStart: start}); err != nil {
+		t.Fatal(err)
 	}
 }

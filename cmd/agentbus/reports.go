@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/dispatch"
 )
 
 // reportHeadline is what the table shows of a report (report-one-row §4):
@@ -139,7 +140,7 @@ func sendReport(ctx context.Context, b *bus.Bus, rest []string, stderr io.Writer
 	if slices.Contains(rest, "--action") { // no value after it: never a report silently without its action
 		return "", errors.New("report: --action takes <kind>:<arg>: open:<id> or reply:<text>")
 	}
-	if err := replyActionsByMaster(actions, rest, os.Getenv); err != nil {
+	if err := replyActionsByMaster(ctx, b, actions, rest, os.Getenv); err != nil {
 		return "", err
 	}
 	if len(rest) < 2 {
@@ -207,17 +208,45 @@ func sendReport(ctx context.Context, b *bus.Bus, rest []string, stderr io.Writer
 
 // replyActionsByMaster refuses a reply action on a report that is not
 // master's own (status-summary §5.4, reviewer-codex): busmon offers a reply
-// only on master's reports, so one is written only under master's name and
-// from master's launch (AGENT_BUS_AGENT=master), never under that name by
-// another agent. An open action is anyone's. A deliberate forger with the
-// shared agent ACL user can still write the entry directly; busmon then
-// sends at most a human=yes draft, never typed, to master itself.
-func replyActionsByMaster(actions []bus.ReportAction, rest []string, getenv func(string) string) error {
+// only on master's reports, so one is written only under master's name, by
+// master's launch (AGENT_BUS_AGENT=master), and from a process that runs
+// under master's verified client (masterLaunch): an AGENT_BUS_AGENT set by
+// hand in another agent's terminal does not pass. An open action is
+// anyone's. An agent writing the entry straight to the broker (the shared
+// agent ACL user) is the residual §5.4 names: busmon then sends at most a
+// human=yes draft, never typed, to master itself.
+func replyActionsByMaster(ctx context.Context, b *bus.Bus, actions []bus.ReportAction, rest []string, getenv func(string) string) error {
 	if !slices.ContainsFunc(actions, func(a bus.ReportAction) bool { return a.Kind == bus.ActionReply }) {
 		return nil
 	}
 	if len(rest) == 0 || rest[0] != "master" || agentIdentity(getenv) != "master" {
 		return errors.New("report: --action reply: only master offers a reply, on its own report and from its own launch (AGENT_BUS_AGENT=master); use open:<id>")
+	}
+	if err := masterLaunch(ctx, b); err != nil {
+		return fmt.Errorf("report: --action reply: %w; use open:<id>", err)
+	}
+	return nil
+}
+
+// masterLaunch proves this process runs under master's verified client:
+// the pid and start {p}:agents holds for master (written only through
+// putSnapshot, from the holder's proof) are alive, and that pid is an
+// ancestor of this process. The process tree is the trusted source; no
+// variable the caller sets stands in for it. A seam for the tests.
+var masterLaunch = func(ctx context.Context, b *bus.Bus) error {
+	snaps, err := b.Agents(ctx)
+	if err != nil {
+		return fmt.Errorf("master's identity unreadable: %w", err)
+	}
+	s, ok := snaps["master"]
+	if !ok || s.PID <= 0 || s.PIDStart == 0 {
+		return errors.New("master has no verified process")
+	}
+	if start, err := dispatch.ProcStart(s.PID); err != nil || start != s.PIDStart {
+		return errors.New("master's verified process is not running")
+	}
+	if _, ok := dispatch.AncestorAmong([]int{s.PID}, os.Getpid()); !ok {
+		return errors.New("this process does not run under master's verified client")
 	}
 	return nil
 }
