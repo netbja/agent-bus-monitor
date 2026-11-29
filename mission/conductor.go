@@ -592,8 +592,9 @@ func (c *Conductor) openReview(ctx context.Context, ch *change, m Mission, r *Mi
 	if _, ok := open[r.ReviewRef]; ok {
 		return nil
 	}
-	msg := fmt.Sprintf("review %s (%s by %s, log %s). Answer: agentbus verdict --subject %s --ref %s %s <approve|reject> <message>",
-		r.Subject, m.Title, r.Current.Agent, r.LogPath, r.Subject, r.ReviewRef, r.Current.Agent)
+	// --head is the subject's own sha: an approval names the head it read (plan-lifecycle §A2).
+	msg := fmt.Sprintf("review %s (%s by %s, log %s). Answer: agentbus verdict --subject %s --head %s --ref %s %s <approve|reject> <message>",
+		r.Subject, m.Title, r.Current.Agent, r.LogPath, r.Subject, r.Current.Commit, r.ReviewRef, r.Current.Agent)
 	return c.Bus.FencedChallenge(ctx, c.Store.Token, r.Reviewer, r.ReviewRef, c.Self, msg)
 }
 

@@ -48,7 +48,7 @@ and the subject. Then:
 - Record the verdict on the subject you were given, then answer on the thread:
 
   ```bash
-  agentbus verdict --subject <s> --ref <challenge id> <author> approve|reject "<what you checked, what you found>"
+  agentbus verdict --subject <s> --head "$(git rev-parse HEAD)" --ref <challenge id> <author> approve|reject "<what you checked, what you found>"
   agentbus reply --ref <challenge or directive id> master "<s>: APPROVE|CHANGES — <why>"
   ```
 

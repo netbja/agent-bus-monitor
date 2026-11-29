@@ -523,13 +523,6 @@ func main() {
 	case "verdict":
 		rest, ref := extractFlag(rest, "--ref")
 		rest, headFlag := extractFlag(rest, "--head")
-		head := ""
-		if headFlag != "" {
-			var herr error
-			if head, herr = resolveVerdictHead(".", headFlag); herr != nil {
-				die(herr.Error())
-			}
-		}
 		rest, pr := extractFlag(rest, "--pr")
 		rest, subjectFlag := extractFlag(rest, "--subject")
 		subject, serr := resolveSubject(pr, subjectFlag)
@@ -542,6 +535,10 @@ func main() {
 		author, decision := rest[0], rest[1]
 		if decision != "approve" && decision != "reject" {
 			die("verdict decision must be approve or reject")
+		}
+		head, herr := verdictHeadFor(subject, decision, headFlag, func(s string) (string, error) { return resolveVerdictHead(".", s) })
+		if herr != nil {
+			die(herr.Error())
 		}
 		rationale := strings.Join(rest[2:], " ")
 		cmdMsg := decision

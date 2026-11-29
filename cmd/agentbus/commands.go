@@ -220,9 +220,9 @@ var commands = []cli.Command{
 			{Long: "pr", Short: 'P', Arg: "<n>", Help: "the pull request number"},
 			{Long: "subject", Short: 's', Arg: "<s>", Help: "any other subject"},
 			fRef,
-			{Long: "head", Arg: "<sha>", Help: "the full commit SHA you read: only such a verdict authorises agentbus deliver"},
+			{Long: "head", Arg: "<sha>", Help: "the full commit SHA you read: an approve without it is refused (a mission subject's own sha is its head), and only such a verdict authorises agentbus deliver"},
 		},
-		Examples: []string{"agentbus -p demo verdict -P 12 coder approve \"tests cover the edge\"",
+		Examples: []string{"agentbus -p demo verdict -P 12 --head $(git rev-parse HEAD) coder approve \"tests cover the edge\"",
 			"agentbus -p demo verdict -s my-task --head $(git rev-parse HEAD) coder approve \"read at that commit\""},
 	},
 	{

@@ -513,7 +513,8 @@ old task and deliver nothing for it. A mission you accepted and did not deliver 
 
 **As a reviewer**, you receive a challenge with the exact line to answer; use it as given, with the
 full-sha subject and the `--ref`:
-`agentbus verdict --subject mission:<change>/<id>@<sha> --ref <task> <agent> <approve|reject> "<why>"`.
+`agentbus verdict --subject mission:<change>/<id>@<sha> --head <sha> --ref <task> <agent> <approve|reject> "<why>"`
+(`--head` the subject's own sha: an approval names the head it read).
 Only the assigned reviewer's verdict on that exact commit counts.
 
 ## What the subscribe JSON now tells you about a request
