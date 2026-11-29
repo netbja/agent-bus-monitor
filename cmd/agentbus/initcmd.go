@@ -17,10 +17,11 @@ import (
 // agentbus init (spec
 // docs/superpowers/specs/2026-11-27-project-onboarding-design.md §4). Step
 // d1 built init status, read only (§4.2); d2 init itself, --existing,
-// --resume, --replace and wrap-up (§4.1, §4.4, initstart.go); the answers'
-// verbs follow (d3).
+// --resume, --replace and wrap-up (§4.1, §4.4, initstart.go); d3 the
+// answers' verbs, keep, mac, forget-answers and --export-answers (§5.5,
+// initanswers.go).
 
-const initUsage = "usage: init [--existing] [--resume | --replace] | init status [--json] [--build] | init grade [--at <commit>] [--json] | init wrap-up"
+const initUsage = "usage: init [--existing] [--resume | --replace] | init status [--json] [--build] | init grade [--at <commit>] [--json] | init wrap-up | init keep <reply id>... | init mac <reply id> | init forget-answers | init --export-answers [<path>]"
 
 // onboardTask is the task every onboarding ask carries (§5.1).
 const onboardTask = "onboarding"
@@ -32,6 +33,14 @@ func runInit(ctx context.Context, b *bus.Bus, d initDeps, args []string, out, er
 		return runInitWrapUp(ctx, b, d, args[1:], out, errw)
 	case len(args) > 0 && args[0] == "grade":
 		return runInitGrade(ctx, b, d, args[1:], out, errw)
+	case len(args) > 0 && args[0] == "keep":
+		return runInitKeep(ctx, b, d, args[1:], out, errw)
+	case len(args) > 0 && args[0] == "mac":
+		return runInitMAC(ctx, b, d, args[1:], out, errw)
+	case len(args) > 0 && args[0] == "forget-answers":
+		return runInitForget(ctx, b, d, args[1:], out, errw)
+	case len(args) > 0 && args[0] == "--export-answers":
+		return runInitExport(ctx, b, d, args[1:], out, errw)
 	case len(args) == 0 || args[0] != "status":
 		return runInitStart(ctx, b, d, args, out, errw)
 	}
