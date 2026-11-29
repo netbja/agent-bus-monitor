@@ -397,6 +397,37 @@ func TestConfigGet(t *testing.T) {
 	}
 }
 
+// config get --project <p> reads a per-project key as that project's
+// services do: its [project.<p>] value when the file sets one, else the
+// machine's (foureyes on onboarding-e1: the architect's skill read the
+// scope threshold machine-wide and missed the project's own). A key that is
+// not per-project, or no --project, reads as before.
+func TestConfigGetProject(t *testing.T) {
+	cfg := t.TempDir()
+	env := map[string]string{"XDG_CONFIG_HOME": cfg, "HOME": t.TempDir()}
+	getenv := func(k string) string { return env[k] }
+	if err := os.MkdirAll(filepath.Join(cfg, "agentbus"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "[onboarding]\nscope_min_tasks = 12\n[broker]\nruntime = \"podman\"\n[project.demo.onboarding]\nscope_min_tasks = 3\n"
+	if err := os.WriteFile(filepath.Join(cfg, "agentbus", "config.toml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		project, key, want string
+	}{
+		{"demo", "onboarding.scope_min_tasks", "3"},   // the project's own
+		{"", "onboarding.scope_min_tasks", "12"},      // no project: the machine's
+		{"other", "onboarding.scope_min_tasks", "12"}, // a project the file does not set
+		{"demo", "broker.runtime", "podman"},          // not per-project: unchanged
+	} {
+		var out, errw bytes.Buffer
+		if code := runConfig([]string{"get", c.key}, c.project, getenv, &out, &errw); code != 0 || out.String() != c.want+"\n" {
+			t.Errorf("%+v: %d %q %q", c, code, out.String(), errw.String())
+		}
+	}
+}
+
 // Each row says when a change applies (settings-read-when), last, in the
 // table and the JSON, with and without --project.
 func TestConfigSaysWhenAChangeApplies(t *testing.T) {

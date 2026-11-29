@@ -157,6 +157,20 @@ func TestOnboardSkillNamesRealCommands(t *testing.T) {
 	}
 }
 
+// The grade's challenge names a reviewer picked by the rule, never a fixed
+// one, and the wrap-up's count comes from the grade's items, never a fixed
+// number (reviewer-codex on onboarding-e1).
+func TestOnboardSkillGradeIsNotHardCoded(t *testing.T) {
+	s := readOnboardSkill(t)
+	if !strings.Contains(s, "challenge <reviewer> --subject grade:<project>-<plan>") ||
+		regexp.MustCompile(`challenge (foureyes|reviewer-codex) --subject grade:`).MatchString(s) {
+		t.Error("the grade challenge does not name the picked <reviewer>")
+	}
+	if !strings.Contains(s, "v0 passed (<passed>/<items>, grade <verdict id>)") || regexp.MustCompile(`passed \(\d+/\d+`).MatchString(s) {
+		t.Error("the wrap-up's count is not read from grade.items")
+	}
+}
+
 // The architect's skills list in roles.toml names agent-bus-onboard (§10.4).
 func TestArchitectHasTheOnboardSkill(t *testing.T) {
 	var m struct {

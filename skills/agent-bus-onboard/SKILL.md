@@ -311,7 +311,8 @@ You record every transition. Each one is a commit of `state.json`, with its `his
 ## 4. Scope round, draft and adoption (§8)
 
 **Scope round**: only when the proposed plan has more tasks than the setting
-`onboarding.scope_min_tasks` (`agentbus config get onboarding.scope_min_tasks`, default 10). It is
+`onboarding.scope_min_tasks`, the project's own value when it has one
+(`agentbus --project <project> config get onboarding.scope_min_tasks`, default 10). It is
 one round before the draft, with one question per workstream (group), at most 5. Merge the
 smallest groups into "Other: <titles>" until 5 remain. Each question gives the name and task count
 in its text and the short titles in its `context`. The options are `keep` (recommended), `drop`
@@ -348,11 +349,14 @@ that the question names.
 
 When master reports the plan 100% done:
 
-1. Commit BUILD.md's DoD list unchanged, then challenge a reviewer that is neither you nor an
-   author of the plan's tasks (master picks `reviewer-codex` when `foureyes` authored one):
+1. Commit BUILD.md's DoD list unchanged. Then pick the grader, a reviewer that is neither you nor
+   an author of the plan's tasks. Read the owners with `agentbus --project <project> plan show
+   --json`. `<reviewer>` is `foureyes`, or `reviewer-codex` when `foureyes` owns a task. When both
+   own one, ask master to name the grader (`agentbus report architect --to master "grade <plan>:
+   foureyes and reviewer-codex both own tasks; who grades?"`) and wait. Then challenge it:
 
    ```bash
-   agentbus --project <project> challenge foureyes --subject grade:<project>-<plan> \
+   agentbus --project <project> challenge <reviewer> --subject grade:<project>-<plan> \
      "grade <plan> at <sha>: run every DoD check at this commit; one evidence line per item: dod-<k> check: <check> => exit <n> at <sha>; approve only when every item passes"
    ```
 
@@ -375,10 +379,11 @@ When master reports the plan 100% done:
 After a passing grade, or on the directive `onboarding <project>: wrap-up, grade <id>` (sent by
 `agentbus init wrap-up`):
 
-1. Send the person one report. The first line is the summary:
+1. Send the person one report. The first line is the summary, its count read from
+   `state.json`'s `grade.items` (every item passed, so `<passed>` equals `<items>`):
 
    ```bash
-   agentbus --project <project> report architect --to <person> "onboarding <project>: v0 passed (9/9, grade <verdict id>)
+   agentbus --project <project> report architect --to <person> "onboarding <project>: v0 passed (<passed>/<items>, grade <verdict id>)
    - Built: …
    - ABM now holds: BUILD.md, the plan and its checks, the roles, scripts/check.sh, the CI if any
    - To resume work: …"

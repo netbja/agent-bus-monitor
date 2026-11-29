@@ -12,4 +12,5 @@
   approve as the newest verdict on `grade:<project>-<loaded plan>`, the onboarding at `v0`, `graded` or `wrapped`.
   A holder that does not answer leaves whether the architect runs unknown: refused, nothing sent. The setting
   `onboarding.scope_min_tasks` (10) is the size above which the architect asks a scope round before the draft;
-  its reader, the `agent-bus-onboard` skill, comes in onboarding step e, so until then it changes nothing.
+  the architect's `agent-bus-onboard` skill reads it, the project's own value first
+  (`agentbus --project <p> config get onboarding.scope_min_tasks`).

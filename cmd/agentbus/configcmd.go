@@ -81,14 +81,24 @@ type configDoc struct {
 }
 
 func runConfig(args []string, project string, getenv func(string) string, out, errw io.Writer) int {
-	if len(args) > 0 && args[0] == "get" { // one setting's value alone, for a script (scripts/bootstrap: broker.runtime)
+	if len(args) > 0 && args[0] == "get" { // one setting's value alone, for a script (scripts/bootstrap: broker.runtime; the onboard skill: onboarding.scope_min_tasks)
 		if len(args) != 2 {
 			fmt.Fprintln(errw, "usage: agentbus config get <setting>")
 			return 2
 		}
-		if _, ok := config.Lookup(args[1]); !ok {
+		k, ok := config.Lookup(args[1])
+		if !ok {
 			fmt.Fprintf(errw, "agentbus config: no setting %q\n", args[1])
 			return 2
+		}
+		// --project and a per-project key: that project's [project.<p>]
+		// value when the file sets one, as its services read it; else the
+		// machine's (foureyes on onboarding-e1).
+		if project != "" && k.Project {
+			if r := config.ProjectValue(config.Load(config.Path(getenv), "config.toml"), nil, project, k.Name); strings.Contains(r.Source, "[project.") {
+				fmt.Fprintln(out, r.Value)
+				return 0
+			}
 		}
 		fmt.Fprintln(out, config.Machine(getenv).Get(args[1]).Value)
 		return 0
