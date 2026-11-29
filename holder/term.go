@@ -27,6 +27,7 @@ type terminal struct {
 	cmd      *exec.Cmd
 	pty      *os.File
 	scope    string // its systemd scope (resource-limits §12.5), "" none: no cap B
+	cgroup   string // its own cgroup in a delegated holder (§12.6), "" none
 
 	mu         sync.Mutex
 	scr        screen.Screen

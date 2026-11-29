@@ -47,6 +47,11 @@ func mainHolder(project string, args []string, stderr io.Writer) int {
 	} else {
 		fmt.Fprintf(stderr, "holder: no scopes (%s): no terminal gets cap B\n", why)
 	}
+	if cg, why := newHolderCgroups(getenv); cg != nil { // a delegated holder: its own tree, in place of scopes (§12.6)
+		cfg.Cgroups = cg
+	} else {
+		fmt.Fprintf(stderr, "holder: no own cgroup tree (%s)\n", why)
+	}
 	srv, err := holder.NewServer(cfg)
 	if err != nil {
 		fmt.Fprintf(stderr, "holder: %v; not restarting\n", err)

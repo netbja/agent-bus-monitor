@@ -49,6 +49,9 @@ type Config struct {
 	// Scopes runs each terminal in its own systemd scope (resource-limits
 	// §12.5); nil, none.
 	Scopes *Scopes
+	// Cgroups is a delegated holder's own tree (§12.6): set up at Listen,
+	// it is used in place of Scopes; nil, none.
+	Cgroups *Cgroups
 
 	// ancestors is dispatch.Ancestors; procStart dispatch.ProcStart (tests
 	// replace them).
@@ -91,8 +94,11 @@ type Server struct {
 	ln    *net.UnixListener
 	stop  chan struct{}
 	conns map[*net.UnixConn]bool
-	// scopeStops are the terminals' scope stops under way (Shutdown waits).
+	// scopeStops are the terminals' scope stops and cgroup ends under way
+	// (Shutdown waits).
 	scopeStops sync.WaitGroup
+	// tree is the delegated holder's cgroup tree (Cgroups), nil when none.
+	tree CgroupTree
 }
 
 // NewServer checks cfg and becomes a subreaper (Linux). A terminal signal
@@ -172,6 +178,7 @@ func (s *Server) Listen() error {
 	}
 	s.ln = ln
 	startReaper()
+	s.setupCgroups()         // the only holder of its build now: it may take its unit's cgroup (§12.6)
 	if s.cfg.Scopes != nil { // the only holder of its build now: what scopes are left are stale
 		s.sweepScopes(false)
 	}
@@ -258,8 +265,8 @@ func (s *Server) Shutdown() {
 	for _, t := range terms {
 		t.close(s.cfg.Grace)
 	}
+	s.scopeStops.Wait()      // the terminals' scope stops and cgroup ends, scopes or not (reviewer-codex on 4d-1)
 	if s.cfg.Scopes != nil { // every scope of its build, a stale one too (§12.5)
-		s.scopeStops.Wait()
 		s.sweepScopes(true)
 	}
 	_ = os.Remove(s.cfg.Socket)
@@ -467,8 +474,46 @@ func (s *Server) start(f Start) Reply {
 		"AGENTBUS_TERM_ID="+id, "AGENTBUS_HOST="+s.cfg.Socket)
 	ws := &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)}
 	var f2 *os.File
-	scope := ""
-	if sc := s.cfg.Scopes; sc != nil && sc.Argv != nil {
+	scope, cgroup := "", ""
+	if s.tree != nil { // a delegated holder: the pane born in its own cgroup, never holder/self (§12.6)
+		mem, swap, why := s.cfg.Cgroups.Limits()
+		if why != "" {
+			s.cgroupLog("terminal %s: no cap B: %s", id, why)
+		}
+		cg, err := s.tree.Agent(s.cfg.Project+"."+f.Role+"."+id, mem, swap)
+		if err != nil && (mem != "" || swap != "") { // its own cgroup again, uncapped: still its own, killed and removed at its end (§12.6; reviewer-codex on 4d-1)
+			first := err
+			if cg, err = s.tree.Agent(s.cfg.Project+"."+f.Role+"."+id, "", ""); err == nil {
+				s.cgroupLog("terminal %s: no cap B: its cgroup with cap B (%v): uncapped", id, first)
+			} else {
+				err = fmt.Errorf("%v; uncapped: %w", first, err)
+			}
+		}
+		if err != nil { // no cgroup of its own at all: refused, never born in holder/self
+			s.mu.Unlock()
+			return errReply(CodeFailed, "start %s: no cgroup for terminal %s (%v): not started, never in holder/self", f.Role, id, err)
+		}
+		if cg.Uncapped != "" {
+			s.cgroupLog("terminal %s: no cap B: %s", id, cg.Uncapped)
+		}
+		if cg.Note != "" {
+			s.cgroupLog("terminal %s: %s", id, cg.Note)
+		}
+		trackMu.Lock()
+		f2, err = pty.StartWithAttrs(c, ws, cgroupAttr(cg.FD))
+		closeFD(cg.FD)
+		if err != nil {
+			trackMu.Unlock()
+			s.mu.Unlock()
+			if rerr := s.tree.Remove(cg.Dir); rerr != nil {
+				s.cgroupLog("terminal %s: %v", id, rerr)
+			}
+			return errReply(CodeFailed, "start %s: %v", f.Role, err)
+		}
+		trackedSet[c.Process.Pid] = true
+		trackMu.Unlock()
+		cgroup = cg.Dir
+	} else if sc := s.cfg.Scopes; sc != nil && sc.Argv != nil {
 		unit := cgroot.ScopeUnit(s.cfg.Project, s.ownKey(), f.Role, id)
 		argv := sc.Argv(unit, cmd.Argv)
 		// The lock stays held while agent-enter's word is awaited (at most
@@ -494,7 +539,7 @@ func (s *Server) start(f Start) Reply {
 		trackedSet[c.Process.Pid] = true
 		trackMu.Unlock()
 	}
-	t := &terminal{id: id, role: f.Role, scope: scope, profile: clientProfiles[cmd.Client], pid: c.Process.Pid, cmd: c, pty: f2, alive: true, cols: cols, rows: rows, grace: s.cfg.Grace, kill: s.cfg.kill, others: s.cfg.others, escWait: s.cfg.escWait,
+	t := &terminal{id: id, role: f.Role, scope: scope, cgroup: cgroup, profile: clientProfiles[cmd.Client], pid: c.Process.Pid, cmd: c, pty: f2, alive: true, cols: cols, rows: rows, grace: s.cfg.Grace, kill: s.cfg.kill, others: s.cfg.others, escWait: s.cfg.escWait,
 		scr: s.newScreen(cols, rows), done: make(chan struct{}), outDone: make(chan struct{}), holdState: holdState{holdMax: s.cfg.holdMax},
 		emuState: newEmuState(s.cfg.stuckAfter)}
 	t.start, _ = s.cfg.procStart(t.pid)
@@ -511,6 +556,10 @@ func (s *Server) start(f Start) Reply {
 		if t.scope != "" { // what is left in it, off the pty's group (§12.5)
 			s.scopeStops.Add(1)
 			go func() { defer s.scopeStops.Done(); s.stopScopes(t.scope) }()
+		}
+		if t.cgroup != "" { // the same in a delegated holder's own cgroup (§12.6)
+			s.scopeStops.Add(1)
+			go func() { defer s.scopeStops.Done(); s.endCgroup(t.id, t.cgroup) }()
 		}
 	}
 	go t.waitLoop()

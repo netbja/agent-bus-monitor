@@ -104,6 +104,9 @@ func waitEmpty(dir string) error {
 			return nil
 		}
 		pids, err := listed(dir)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil // the cgroup itself is gone: nothing is left in it
+		}
 		if err != nil {
 			return err
 		}
@@ -128,7 +131,7 @@ func listed(dir string) ([]int, error) {
 	var out []int
 	err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
 		if err != nil {
-			return err
+			return walkGone(p, dir, err)
 		}
 		if !d.IsDir() {
 			return nil
@@ -148,6 +151,16 @@ func listed(dir string) ([]int, error) {
 		return nil
 	})
 	return out, err
+}
+
+// walkGone is listed's rule for a walk error at p: a nested cgroup that
+// vanished mid-walk (its processes gone, the kernel removed it) is empty, so
+// it is skipped; any other error, or dir itself gone, is returned.
+func walkGone(p, dir string, err error) error {
+	if errors.Is(err, os.ErrNotExist) && p != dir {
+		return filepath.SkipDir
+	}
+	return err
 }
 
 // hasProcfs: /proc lists processes here (Linux).

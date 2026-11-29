@@ -43,3 +43,29 @@ func fileSizeOrOff(v any) (any, string) {
 	}
 	return s, ""
 }
+
+// LimitBytes is a memory limit (fileMemoryLimit's syntax: a size, a
+// percentage of RAM, or off) as memory.max takes it: a number of bytes, ""
+// for off; ram is the host's total memory, needed for a percentage. A
+// delegated holder writes it itself (resource-limits §12.6), where systemd
+// took the limit as written.
+func LimitBytes(limit string, ram int64) (string, error) {
+	if limit == "off" {
+		return "", nil
+	}
+	if _, why := fileMemoryLimit(limit); why != "" {
+		return "", errors.New(why)
+	}
+	if pct, ok := strings.CutSuffix(limit, "%"); ok {
+		n, _ := strconv.Atoi(pct)
+		if ram <= 0 {
+			return "", errors.New("a percentage of RAM, and the RAM is unknown")
+		}
+		return strconv.FormatInt(ram/100*int64(n)+ram%100*int64(n)/100, 10), nil
+	}
+	b, err := ParseSize(limit)
+	if err != nil {
+		return "", err
+	}
+	return strconv.FormatInt(b, 10), nil
+}

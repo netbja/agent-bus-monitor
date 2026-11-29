@@ -598,6 +598,11 @@ var Keys = append([]*Key{
 	// alone, per host; "off" sets none of that layer.
 	{Name: "limits.agent_memory_max", Kind: String, Default: "30%", ReadBy: "holder (a terminal's scope, MemoryMax), each launch", MachineOnly: true, PersonOnly: true,
 		file: fileMemoryLimit},
+	// holder/self's memory.max (§12.3, §12.6): a delegated holder's own cap, in
+	// its own leaf, where no agent ever is; read at the holder's start. In a
+	// holder that is not delegated it is read and unused.
+	{Name: "limits.holder_self_max", Kind: String, Default: "2G", ReadBy: "holder (its own holder/self leaf's memory.max, at start; a delegated holder only)", MachineOnly: true, PersonOnly: true,
+		file: fileMemoryLimit},
 	{Name: "limits.agent_swap_max", Kind: String, Default: "2G", ReadBy: "holder (a terminal's scope, MemorySwapMax), each launch", MachineOnly: true, PersonOnly: true,
 		file: fileMemoryLimit},
 	// The share of a cap at which memory warns (agent-resource-limits §3.1,
