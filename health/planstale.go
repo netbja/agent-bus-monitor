@@ -30,7 +30,7 @@ func ParseReleaseTags(out string) []ReleaseTag {
 	var tags []ReleaseTag
 	for _, l := range strings.Split(out, "\n") {
 		name, unix, ok := strings.Cut(strings.TrimSpace(l), "\t")
-		if !ok || name == "" {
+		if !ok { // TrimSpace leaves no leading tab: a name is never empty here
 			continue
 		}
 		sec, err := strconv.ParseInt(unix, 10, 64)
@@ -92,7 +92,7 @@ func planStale(in PlanStaleInput) []staleCase {
 				key:    fmt.Sprintf("open:%s@%d", in.Plan, in.LoadedAt.UnixMilli())})
 		}
 	}
-	for _, t := range in.Tags {
+	for _, t := range in.Tags { // one tag at most closes the plan: vX.Y.0
 		name, ok := PlanOfTag(t.Name)
 		if !ok || name != in.Plan || !t.At.After(in.LoadedAt) {
 			continue
@@ -102,7 +102,6 @@ func planStale(in PlanStaleInput) []staleCase {
 				detail: fmt.Sprintf("release %s closed plan %s %s ago, and no draft of the next plan is recorded", t.Name, in.Plan, staleAge(d)),
 				wake:   fmt.Sprintf("release %s closed plan %s with no next draft: ask the drafter for the next plan", t.Name, in.Plan),
 				key:    fmt.Sprintf("release:%s@%d", t.Name, in.LoadedAt.UnixMilli())})
-			break
 		}
 	}
 	return out

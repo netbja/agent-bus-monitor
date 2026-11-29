@@ -31,6 +31,9 @@ func TestEvaluatePlanStale(t *testing.T) {
 		{"no open task past the setting", func(in *PlanStaleInput) {
 			in.Open, in.LastDone = 0, staleNow.Add(-25*time.Hour)
 		}, Warn, []string{"plan-stale: plan v0.34 has had no open task for 25h, and no draft of the next plan is recorded"}},
+		{"one open task, the last done long ago", func(in *PlanStaleInput) {
+			in.Open, in.LastDone = 1, staleNow.Add(-5*24*time.Hour)
+		}, OK, []string{"plan v0.34: 1 open task"}},
 		{"no open task, not yet the setting", func(in *PlanStaleInput) {
 			in.Open, in.LastDone = 0, staleNow.Add(-23*time.Hour)
 		}, OK, []string{"plan v0.34: no open task for 23h, no draft yet (plan.stale_after 24h)"}},
@@ -118,6 +121,21 @@ func TestPlanStaleWakes(t *testing.T) {
 		b[0].Text != "plan v0.34 has no open task: ask the drafter for the next plan; release v0.34.0 closed plan v0.34 with no next draft: ask the drafter for the next plan" {
 		t.Fatalf("both: %+v", b)
 	}
+	rel := staleIn() // the release case alone: its episode is the tag and the load
+	rel.Tags = append(rel.Tags, ReleaseTag{Name: "v0.34.0", At: staleNow.Add(-3 * 24 * time.Hour)})
+	r := PlanStaleWakes(rel, "master")
+	if len(r) != 1 || r[0].Text != "release v0.34.0 closed plan v0.34 with no next draft: ask the drafter for the next plan" {
+		t.Fatalf("release: %+v", r)
+	}
+	rel.LoadedAt = rel.LoadedAt.Add(time.Hour)
+	if again := PlanStaleWakes(rel, "master"); len(again) != 1 || again[0].Episode == r[0].Episode {
+		t.Fatalf("a new load, the same release episode: %+v", again)
+	}
+	failed := in
+	failed.ReadErr = "the board unavailable"
+	if w := PlanStaleWakes(failed, "master"); len(w) != 0 {
+		t.Fatalf("a failed read, a wake: %+v", w)
+	}
 	in.Draft = true
 	if w := PlanStaleWakes(in, "master"); len(w) != 0 {
 		t.Fatalf("a draft recorded, a wake: %+v", w)
@@ -131,7 +149,7 @@ func TestPlanStaleWakes(t *testing.T) {
 // The plan a release tag closes (busmon's Releases rule): vX.Y.0 closes
 // vX.Y; a patch, a pre-release or a name of another shape closes none.
 func TestPlanOfTag(t *testing.T) {
-	for tag, want := range map[string]string{"v0.34.0": "v0.34", "v1.2.0": "v1.2", "v0.34.1": "", "v0.34.0-rc1": "", "v0.34": "", "x": "", "": ""} {
+	for tag, want := range map[string]string{"v0.34.0": "v0.34", "v1.2.0": "v1.2", "v0.34.1": "", "v0.34.0-rc1": "", "v0.34": "", "0.34.0": "", "x": "", "": ""} {
 		got, ok := PlanOfTag(tag)
 		if got != want || ok != (want != "") {
 			t.Errorf("%q: %q %v, want %q", tag, got, ok, want)
@@ -142,7 +160,7 @@ func TestPlanOfTag(t *testing.T) {
 // git for-each-ref's "<name>\t<unix>" lines: a line of another shape is
 // skipped, never a tag at time 0.
 func TestParseReleaseTags(t *testing.T) {
-	got := ParseReleaseTags("v0.34.0\t1795800000\nv0.33.1\t1795700000\nbad line\nv0.1.0\tnotatime\n\n")
+	got := ParseReleaseTags("v0.34.0\t1795800000\nv0.33.1\t1795700000\nbad line\nv0.1.0\tnotatime\n\t1795800000\n\n")
 	if len(got) != 2 || got[0] != (ReleaseTag{Name: "v0.34.0", At: time.Unix(1795800000, 0)}) ||
 		got[1] != (ReleaseTag{Name: "v0.33.1", At: time.Unix(1795700000, 0)}) {
 		t.Fatalf("%+v", got)

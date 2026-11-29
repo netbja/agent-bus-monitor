@@ -12,6 +12,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/health"
+	"github.com/netbja/agent-bus-monitor/plan"
 )
 
 // plan-stale read from a live project (test Redis), git faked, the broker's
@@ -116,12 +117,50 @@ func TestPlanStaleReadsALiveProject(t *testing.T) {
 	if out := w.run(w.s.planStale); out.Status != health.Unknown || !strings.Contains(out.Detail, "release tags unread: git for-each-ref failed: not a git repository") {
 		t.Fatalf("tags unread: %+v", out)
 	}
+	// The tasks unread (the facts key the wrong type): unknown, never a
+	// count from a partial read.
+	r, err := bus.Connect("") // the test broker the stall world opened
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if err := r.Del(ctx, bus.PlanFactsKey(w.b.Project())).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Set(ctx, bus.PlanFactsKey(w.b.Project()), "x", 0).Err(); err != nil {
+		t.Fatal(err)
+	}
+	ahead = 25 * time.Hour
+	if out := w.run(w.s.planStale); out.Status != health.Unknown || out.Detail != "the plan's tasks unavailable" {
+		t.Fatalf("tasks unread: %+v", out)
+	}
 	w.s.redisNow = func(context.Context) (time.Time, error) { return time.Time{}, errors.New("down") }
 	if out := w.run(w.s.planStale); out.Status != health.Unknown || out.Detail != "broker time unavailable" {
 		t.Fatalf("no clock: %+v", out)
 	}
 	if w := health.PlanStaleWakes(*w.s.lastStale, "master"); len(w) != 0 {
 		t.Fatalf("a failed read kept a wake: %+v", w)
+	}
+}
+
+// Every state but done is open, unknown included; the newest done time is
+// kept whatever the rows' order, a done with no time read as none.
+func TestOpenAndLastDone(t *testing.T) {
+	ms := func(h int) int64 { return time.Date(2026, 11, 29, h, 0, 0, 0, time.UTC).UnixMilli() }
+	rows := []plan.Row{{State: plan.Done, DoneAt: ms(9)}, {State: plan.Done, DoneAt: ms(11)}, {State: plan.Done, DoneAt: ms(10)}, {State: plan.Done}}
+	if open, last := openAndLastDone(rows); open != 0 || !last.Equal(time.UnixMilli(ms(11))) {
+		t.Fatalf("all done: %d %v", open, last)
+	}
+	for _, st := range []plan.State{plan.Waiting, plan.Answered, plan.Blocked, plan.InReview, plan.InProgress, plan.Upcoming, plan.Unknown} {
+		if open, _ := openAndLastDone(append(rows, plan.Row{State: st})); open != 1 {
+			t.Errorf("%s: %d open", st, open)
+		}
+	}
+	if open, last := openAndLastDone([]plan.Row{{State: plan.Done}}); open != 0 || !last.IsZero() {
+		t.Fatalf("a done with no time: %d %v", open, last)
+	}
+	if open, last := openAndLastDone(nil); open != 0 || !last.IsZero() {
+		t.Fatalf("no rows: %d %v", open, last)
 	}
 }
 

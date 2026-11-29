@@ -84,6 +84,19 @@ func planTagArgs() []string {
 	return append(append([]string{}, gitSafe...), "for-each-ref", "--format=%(refname:short)%09%(creatordate:unix)", "refs/tags/")
 }
 
+// openAndLastDone counts the rows not done (unknown counts as open: never
+// a warning on a guess) and gives the newest done time, zero when none has one.
+func openAndLastDone(rows []plan.Row) (open int, last time.Time) {
+	for _, r := range rows {
+		if r.State != plan.Done {
+			open++
+		} else if at := time.UnixMilli(r.DoneAt); r.DoneAt > 0 && at.After(last) {
+			last = at
+		}
+	}
+	return open, last
+}
+
 // realPlanGit reads the repository the dispatch service runs in (its working
 // directory, as tracked-secrets reads it). Nothing fetches: the dispatcher
 // never touches the network for this.
@@ -140,13 +153,7 @@ func (s *stallReader) planStaleInput(ctx context.Context) health.PlanStaleInput 
 	if len(errs) > 0 {
 		return fail("the plan's tasks unavailable")
 	}
-	for _, r := range plan.Derive(f, pin) {
-		if r.State != plan.Done { // unknown counts as open: never a warning on a guess
-			in.Open++
-		} else if at := time.UnixMilli(r.DoneAt); r.DoneAt > 0 && at.After(in.LastDone) {
-			in.LastDone = at
-		}
-	}
+	in.Open, in.LastDone = openAndLastDone(plan.Derive(f, pin))
 	_, draft, err := s.b.PlanDraft(ctx)
 	if err != nil {
 		return fail("the plan draft unavailable")
