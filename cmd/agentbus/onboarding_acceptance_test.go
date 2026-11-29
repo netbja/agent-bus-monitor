@@ -1,0 +1,196 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/config"
+)
+
+// The onboarding's acceptance (spec
+// docs/superpowers/specs/2026-11-27-project-onboarding-design.md §14,
+// directive §6.4), steps 1-4 (onboarding f2a; steps 5-6 and the resume test
+// are f2b): one walk on a scratch repository and a disposable broker. The
+// agents' acts are their commands, run as they run them (their
+// AGENT_BUS_AGENT, through the same entry points: ask, plan draft, plan
+// load, reply); the person's are hers (agentbus init, agentbus answer, with
+// no agent identity). No model: what the architect writes is the test's.
+
+// asAgent is a getenv of agent's shell ("" the person's).
+func asAgent(agent string) func(string) string {
+	return func(k string) string {
+		if k == "AGENT_BUS_AGENT" {
+			return agent
+		}
+		return ""
+	}
+}
+
+// acceptanceRound1 is round 1's questions, as the architect writes them.
+const acceptanceRound1 = `{"title":"onboarding round 1","questions":[
+ {"id":"goal","header":"Goal","question":"What should the notes app do first?","options":[{"label":"Keep notes across restarts"},{"label":"Sync notes"}]}]}`
+
+func TestOnboardingAcceptanceToTheLoad(t *testing.T) {
+	b, rdb := dialMain(t)
+	ctx := context.Background()
+	p := b.Project()
+	// The agents' asks declare them waiting with this process's identity
+	// (statusIdent): the project goes with the test, so no later test on
+	// this broker finds an agent registered against it (foureyes).
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), rdb, p) })
+	t.Setenv("HERDR_ENV", "")
+	if _, err := b.Status(ctx, "master", "idle", "x", bus.AgentIdent{}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. init: the architect started, its directive sent.
+	dir := initRepo(t, p, "", "")
+	r := newInitRun(t, b, dir)
+	if code, out, errw := r.run(); code != 0 || !strings.Contains(out, "architect: started") {
+		t.Fatalf("init: %d %q %q", code, out, errw)
+	}
+	if ds := architectDirectives(t, b); len(ds) != 1 || !strings.Contains(ds[0].Message, "onboarding "+p+": mode greenfield") {
+		t.Fatalf("the architect's directive: %+v", ds)
+	}
+
+	// Round 1, asked by the architect (agentbus ask architect --task onboarding).
+	qfile := filepath.Join(t.TempDir(), "round1.json")
+	if err := os.WriteFile(qfile, []byte(acceptanceRound1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errw bytes.Buffer
+	if code := runAsk(ctx, b, []string{"architect", "--file", qfile, "--task", "onboarding"}, nil, asAgent("architect"), &out, &errw); code != 0 {
+		t.Fatalf("ask: %d %s", code, errw.String())
+	}
+	askID := strings.Fields(out.String())[0]
+
+	// The person answers by agentbus answer, in her own shell; an agent's
+	// answer is refused.
+	out.Reset()
+	errw.Reset()
+	if code := runAnswer(ctx, b, []string{askID, "goal", "--choice", "Keep notes across restarts"}, asAgent("architect"), nil, &out, &errw); code == 0 {
+		t.Fatal("the architect answered in the person's name")
+	}
+	errw.Reset()
+	person := func(k string) string { return map[string]string{config.EnvName("identity.as"): "charlie"}[k] }
+	if code := runAnswer(ctx, b, []string{askID, "goal", "--choice", "Keep notes across restarts"}, person, nil, &out, &errw); code != 0 {
+		t.Fatalf("the person's answer: %d %s", code, errw.String())
+	}
+	if a := askState(t, b, askID); a.State != "answered" {
+		t.Fatalf("round 1: %+v", a)
+	}
+
+	// The architect commits BUILD.md and state.json on the onboarding branch,
+	// with the plan file it will draft.
+	branch := "onboard/" + p
+	gitAt(t, dir, "checkout", "-q", "-b", branch)
+	state := `{"version":1,"cycle":1,"project":"` + p + `","mode":"greenfield","branch":"` + branch + `","base":"main","phase":"interview",
+ "rounds":[{"n":1,"file":"docs/onboarding/rounds/1.json","ask":"` + askID + `","answered":true}],
+ "topics":{"goal":{"state":"open"},"stack":{"state":"open"}}}`
+	// Written before it records the answer, state.json disagrees with the
+	// broker, and init status says so.
+	writeAt(t, dir, "docs/onboarding/state.json", strings.Replace(state, `,"answered":true`, "", 1))
+	gitAt(t, dir, "add", ".")
+	gitAt(t, dir, "commit", "-q", "-m", "onboarding state")
+	if _, sout, _ := runInitIn(t, b, dir, "status"); !strings.Contains(sout, "round 1: state.json says not answered; live: ask "+askID+" answered") {
+		t.Fatalf("init status does not see round 1's disagreement:\n%s", sout)
+	}
+	writeAt(t, dir, "docs/onboarding/state.json", state)
+	writeAt(t, dir, "docs/onboarding/rounds/1.json", acceptanceRound1)
+	writeAt(t, dir, "BUILD.md", strings.Replace(draftBuildMD, "notes:", p+":", 1))
+	writeAt(t, dir, "docs/plans/v0.json", draftPlanV0)
+	gitAt(t, dir, "add", ".")
+	gitAt(t, dir, "commit", "-q", "-m", "onboarding round 1")
+	sha := strings.TrimSpace(gitAt(t, dir, "rev-parse", "HEAD"))
+	for _, f := range []string{"BUILD.md", "docs/onboarding/state.json"} {
+		if got := strings.TrimSpace(gitAt(t, dir, "ls-tree", "--name-only", sha, f)); got != f {
+			t.Fatalf("%s not committed: %q", f, got)
+		}
+	}
+	code, sout, serr := runInitIn(t, b, dir, "status")
+	// state.json and the broker agree on round 1 (init status names only a
+	// disagreement).
+	if code != 0 || !strings.Contains(sout, "phase interview") || strings.Contains(sout, "round 1:") {
+		t.Fatalf("init status after round 1: %d %q %q", code, sout, serr)
+	}
+
+	// 2. plan draft: visible to plan draft show and to busmon's poller (the
+	// draft record it reads).
+	ref := "docs/plans/v0.json@" + sha
+	d := mustDraft(t, b, dir, "architect", ref)
+	if code, out, _ := planAs(t, b, dir, "", "draft", "show"); code != 0 || !strings.Contains(out, "not approved") || !strings.Contains(out, d.QID) {
+		t.Fatalf("draft show: %d %s", code, out)
+	}
+	if rec, ok, err := b.PlanDraft(ctx); err != nil || !ok || rec.Commit != sha || rec.Ask != d.Ask {
+		t.Fatalf("the draft busmon reads: %+v %v %v", rec, ok, err)
+	}
+
+	// 3. Adoption. An agent's yes written as a plain reply on the ask does not adopt.
+	if _, err := b.Cmd(ctx, "coder", "architect", bus.CmdReply, d.Ask, "yes"); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errw := planAs(t, b, dir, "master", "load", ref); code == 0 || !strings.Contains(errw, "awaits the person's yes") {
+		t.Fatalf("an agent's plain yes adopted: %d %q", code, errw)
+	}
+	// An edit: the architect re-drafts at a new commit, a new question id;
+	// the person's yes to the older one does not adopt.
+	writeAt(t, dir, "docs/plans/v0.json", strings.Replace(draftPlanV0, "Store", "Storage", 1))
+	gitAt(t, dir, "commit", "-qam", "edit the plan")
+	sha2 := strings.TrimSpace(gitAt(t, dir, "rev-parse", "HEAD"))
+	ref2 := "docs/plans/v0.json@" + sha2
+	d2 := mustDraft(t, b, dir, "architect", ref2)
+	if d2.QID == d.QID {
+		t.Fatalf("the edit kept the question id %s", d.QID)
+	}
+	errw.Reset()
+	if code := runAnswer(ctx, b, []string{d.Ask, d.QID, "--choice", "yes"}, person, nil, &out, &errw); code == 0 {
+		if code, _, lerr := planAs(t, b, dir, "master", "load", ref2); code == 0 {
+			t.Fatalf("a yes to the older question adopted the edit: %s", lerr)
+		}
+	}
+	if code, _, errw := planAs(t, b, dir, "master", "load", ref); code == 0 {
+		t.Fatalf("the older draft loaded after the edit: %s", errw)
+	}
+	// The person's yes to the current question adopts.
+	errw.Reset()
+	a2 := askState(t, b, d2.Ask)
+	yes := ""
+	for _, o := range a2.Questions[0].Options {
+		if strings.EqualFold(o.Label, "yes") || strings.HasPrefix(strings.ToLower(o.Label), "yes") {
+			yes = o.Label
+		}
+	}
+	if yes == "" {
+		t.Fatalf("no yes option: %+v", a2.Questions[0].Options)
+	}
+	if code := runAnswer(ctx, b, []string{d2.Ask, d2.QID, "--choice", yes}, person, nil, &out, &errw); code != 0 {
+		t.Fatalf("the person's yes: %d %s", code, errw.String())
+	}
+	if code, out, _ := planAs(t, b, dir, "", "draft", "show", "--json"); code != 0 || !strings.Contains(out, `"approved":"`) {
+		t.Fatalf("draft show after the yes: %d %s", code, out)
+	}
+
+	// 4. plan load succeeds, and the draft is gone.
+	if code, out, errw := planAs(t, b, dir, "master", "load", ref2); code != 0 || !strings.Contains(out, "the draft the person approved") {
+		t.Fatalf("load: %d %s %s", code, out, errw)
+	}
+	rec, ok, _ := b.Plan(ctx)
+	if !ok || rec.Approved == "" || rec.Commit != sha2 {
+		t.Fatalf("the plan %+v", rec)
+	}
+	if _, ok, _ := b.PlanDraft(ctx); ok {
+		t.Fatal("the draft is kept after its load")
+	}
+	var plan struct {
+		Tasks []struct{ Title string } `json:"tasks"`
+	}
+	if err := json.Unmarshal([]byte(rec.File), &plan); err != nil || len(plan.Tasks) != 1 || plan.Tasks[0].Title != "Storage" {
+		t.Fatalf("the loaded file is not the edit: %+v %v", plan, err)
+	}
+}
