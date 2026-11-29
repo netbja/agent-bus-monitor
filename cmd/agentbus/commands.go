@@ -544,14 +544,17 @@ var commands = []cli.Command{
 			"agentbus -p demo plan ignore 458", "agentbus -p demo plan priority roles high --as charlie"},
 	},
 	{
-		Name: "init", Usage: []string{"init status [--json] [--build]"},
+		Name: "init", Usage: []string{"init [--existing] [--resume | --replace]", "init status [--json] [--build]", "init wrap-up"},
 		Brief:   "a project's onboarding",
-		Summary: "status: the onboarding's phase, mode and topics from state.json on branch onboard/<project>, what waits for whom, and where state.json disagrees with the live facts (the live fact is the truth); exit 0 with an onboarding, 1 with none, 2 on a read error. Read only",
+		Summary: "init: start an onboarding, the person's only (refused from an agent): checks the project is set up, refuses while an onboarding or a draft exists, detects the mode, starts the architect when it is not running and sends it the onboarding directive; it then asks you up to 3 rounds of questions in busmon (For you). status: the onboarding's phase, mode and topics from state.json on branch onboard/<project>, what waits for whom, and where state.json disagrees with the live facts (the live fact is the truth); exit 0 with an onboarding, 1 with none, 2 on a read error. Read only. wrap-up: the architect's recap sent again after a passing grade, the person's only",
 		Flags: []cli.Flag{
+			{Long: "existing", Help: "init: read the repository as existing, even nearly empty (default: existing when the base holds a file other than README*, LICENSE*, .gitignore, .gitattributes)"},
+			{Long: "resume", Help: "init: continue the onboarding from state.json and its open asks"},
+			{Long: "replace", Help: "init: drop the draft and restart the interview (asks on a terminal; the flag is the confirmation without one)"},
 			fJSON,
 			{Long: "build", Help: "status: print BUILD.md in full, as the draft record holds it (what the person's yes binds), else as the branch does"},
 		},
-		Examples: []string{"agentbus -p demo init status", "agentbus -p demo init status --build"},
+		Examples: []string{"agentbus -p demo init", "agentbus -p demo init --resume", "agentbus -p demo init status", "agentbus -p demo init status --build"},
 	},
 	{
 		Name: "deliver", Usage: []string{"deliver <branch> [--task <plan-task>] [--subject <s>] [--base <b>] [--title <t>] [--body-file <path>] [--dry-run]"},

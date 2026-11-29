@@ -36,6 +36,12 @@ func runPop(ctx context.Context, h teamHost, project string, args []string, out,
 		fmt.Fprintf(errw, "pop %s: %v\n", role, err)
 		return 1
 	}
-	fmt.Fprintf(out, "%s: started (%s); agentbus attach %s shows it\n", role, t.ID, role)
+	fmt.Fprintln(out, popStarted(role, t.ID))
 	return 0
+}
+
+// popStarted is the line pop prints for a role it started (agentbus init
+// prints it too, §4.1 step 6).
+func popStarted(role string, id termhost.TermID) string {
+	return fmt.Sprintf("%s: started (%s); agentbus attach %s shows it", role, id, role)
 }

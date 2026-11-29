@@ -731,9 +731,9 @@ func main() {
 		wd, _ := os.Getwd()
 		os.Exit(runPlan(ctx, b, wd, os.Getenv, rest, os.Stdout, os.Stderr))
 
-	case "init": // onboarding (spec 2026-11-27 §4); step d1: status, read only
+	case "init": // onboarding (spec 2026-11-27 §4)
 		wd, _ := os.Getwd()
-		os.Exit(runInit(ctx, b, wd, os.Getenv, rest, os.Stdout, os.Stderr))
+		os.Exit(runInit(ctx, b, liveInitDeps(project, wd), rest, os.Stdout, os.Stderr))
 
 	case "deliver":
 		wd, _ := os.Getwd()

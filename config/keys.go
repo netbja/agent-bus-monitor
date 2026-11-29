@@ -731,6 +731,11 @@ var Keys = append([]*Key{
 		file: fileInt(func(n int) bool { return n >= 0 }, "want a whole number, 0 or more (0: no cap)")},
 	{Name: "retro.prune_lines", Kind: Int, Default: 400, ReadBy: "agentbus retro propose", MachineOnly: true, Project: true,
 		file: fileInt(func(n int) bool { return n >= 0 }, "want a whole number, 0 or more (0: no note)")},
+	// onboarding.scope_min_tasks (onboarding §8.3, the person's answer to Q2):
+	// a proposed plan of more tasks than this gets a scope round before the
+	// draft, one keep/drop/later question per workstream; at or under it none.
+	{Name: "onboarding.scope_min_tasks", Kind: Int, Default: 10, ReadBy: "the architect's agent-bus-onboard skill (agentbus config; the skill is onboarding step e, not built yet)", MachineOnly: true, Project: true,
+		file: filePositiveInt},
 	{Name: "board.wip_limit", Kind: Int, Default: 2, ReadBy: "agentbus request accept, agentbus request send, busmon", MachineOnly: true, Project: true, PersonEdit: true,
 		file: fileInt(func(n int) bool { return n >= 0 }, "want a whole number, 0 or more (0: no limit)")},
 	{Name: "delivery.forge", Env: "AGENT_BUS_DELIVERY_FORGE", Kind: String, Default: "auto", ReadBy: "agentbus deliver, dispatch", MachineOnly: true,
