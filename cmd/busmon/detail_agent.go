@@ -64,7 +64,11 @@ func agentDetail(name string, a *agentState, pilot bool, board map[string]bus.Bo
 			head = "What " + Preview(name) + " needs from you"
 		}
 		b.seg(RoleAccent, head).seg(RoleMuted, " "+GlyphNone+" "+ago(at)).text("\n")
-		b.join(renderMarkdown(rep, mdWidth)).text("\n")
+		rep, src := splitSources(rep)
+		b.join(linkLines(renderMarkdown(rep, mdWidth), boardTask(board))).text("\n")
+		if src != nil { // folded: the report's page unfolds it (status-summary §5.3)
+			b.join(sourcesLines(src, false, nil)).text("\n")
+		}
 		if a.state == "waiting" && !asking {
 			b.seg(RoleMuted, "Answer: i (reply to @"+Preview(name)+", its first lines quoted)").text("\n")
 		}

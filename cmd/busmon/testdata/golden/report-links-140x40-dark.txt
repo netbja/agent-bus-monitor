@@ -1,0 +1,40 @@
+ agent-bus-monitor   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ● 2 unread                                            15:04:05 
+ paused · resumes in 1h52 (lunch)   ♙ Charlie [human]   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44             
+ PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                        
+╭─ For you ───────────────────────────────── 4 decide ─╮╭─ Agents ─── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-8 of 10 ─╮
+│  Project paused · /resume                            ││    agent     state     updated queue    ctx         flags               message  ▲
+│  ● answer master    review lot 1? (2 questions)    4m││▶ ♙ foureyes  waiting   6m      —        —           escalated           need a d…┃
+│  ♙ answer foureyes  need a decision on the width … 6m││  ♙ master    waiting   12m     —        █▎     21%  pilot · armed       see my a…┃
+│  ♙ answer sentinel  blocked: waiting for an answe… 1m││  ▲ sentinel  blocked   30m     —        —           model≠              health ok┃
+│  ◆ review coder     by charlie  look at b1           ││  ✓ architect done      40m     —        —           escalating · busy   spec mer…┃
+│                                                      ││  ○ coder     paused    2m      —        █████▏ 85%  gate 1 · deferred   busmon-c…┃
+│                                                      ││  ▲ docs      blocked   50m     —        —           armed · stale 2     waiting …│
+│                                                      ││  ▲ qa        blocked   11m     —        —           held                out of q…│
+│                                                      ││  ○ ui-grok   quota     3m      —        —           swapping · update   reviewed ▼
+╰──────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
+╭─ Message · report · note ──────────────────────────────────────────────────────────────────────────── Y copy thread · y copy · esc back ─╮
+│ master  2026-10-26 15:03:35 (30s ago)                                                                                                    │
+│                                                                                                                                          │
+│ #841 is approved by both; busmon-charm-b is next.                                                                                        │
+│                                                                                                                                          │
+│ Your question 1793026805000-0 is open; coder said 1793024645000-0.                                                                       │
+│ ↳ 3 sources                                                                                                                              │
+│                                                                                                                                          │
+│ Text:    retained text, 145 chars                                                                                                        │
+│          completeness not marked on this entry — published before the marker existed                                                     │
+│                                                                                                                                          │
+│ Kind:    report · note                                                                                                                   │
+│ From:    master                                                                                                                          │
+│ To:      (broadcast — every reader of this project)                                                                                      │
+│ When:    2026-10-26 15:03:35  (30s ago)                                                                                                  │
+│ Id:      1793027015000-0                                                                                                                 │
+│ Thread:  — (this stream carries no thread id)                                                                                            │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ↑↓ j k scroll   y copy   Y copy thread   n p ←→ next/prev   tab link   s sources   esc q close   r reply   F5 health   F6 ideas            
