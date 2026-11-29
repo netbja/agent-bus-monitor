@@ -104,7 +104,7 @@ func TestOpenStepNeedsABaseAndMore(t *testing.T) {
 	if got := openSteps(t, b, "t1"); got != nil {
 		t.Fatalf("a last review stays listed: %v", got)
 	}
-	if got, err := b.FencedRequestMerged(ctx, "tok", "t1", "coder/b", sHeadB, "dev", 3); err != nil || got != MergedClosed {
+	if got, err := b.FencedRequestMerged(ctx, "tok", "t1", "coder/b", sHeadB, "dev", 3, 0); err != nil || got != MergedClosed {
 		t.Fatalf("its merge: %q %v", got, err)
 	}
 }
@@ -204,7 +204,7 @@ func TestLastReviewMergeKeepsAListedStepOpen(t *testing.T) {
 	if err := b.ReviewRequestOpts(ctx, "t1", "coder", ReviewOpts{Branch: "coder/d", Commit: sHeadC, ReviewBase: mBase}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := b.FencedRequestMerged(ctx, "tok", "t1", "coder/d", sHeadC, "dev", 2)
+	got, err := b.FencedRequestMerged(ctx, "tok", "t1", "coder/d", sHeadC, "dev", 2, 0)
 	if err != nil || got != MergedOpen {
 		t.Fatalf("%q %v", got, err)
 	}

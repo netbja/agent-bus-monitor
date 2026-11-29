@@ -37,6 +37,10 @@ type mergeClosePass struct {
 	local   bool
 	baseTip string
 	vs      []bus.Verdict // the verdicts the pass read: a name match's approved heads (§8.4)
+	// plan-lifecycle §A1, §A2: each branch's PR the merge queue saw, and
+	// the done requests whose commit is delivered (donemerged.go).
+	prOf       map[string]int
+	doneMerges []doneMerge
 }
 
 // closeOnMerge finds the review requests whose head the base tip baseTip

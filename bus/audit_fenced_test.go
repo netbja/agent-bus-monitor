@@ -54,7 +54,7 @@ func TestRequestMergedAuditChecksItsFields(t *testing.T) {
 	t.Cleanup(func() { b.r.Del(ctx, AuditKey(b.project)) })
 	tokBranch := "ghp_0123456789abcdefghijABCDEFGHIJ012345"
 	inReview(t, b, "t1", ReviewOpts{Branch: tokBranch, ReviewBase: mBase})
-	if got, err := b.FencedRequestMerged(ctx, "tok", "t1", tokBranch, mHead, "dev", 1); err != nil || got != MergedClosed {
+	if got, err := b.FencedRequestMerged(ctx, "tok", "t1", tokBranch, mHead, "dev", 1, 0); err != nil || got != MergedClosed {
 		t.Fatalf("%q %v", got, err)
 	}
 	es, _ := b.AuditEntries(ctx, 0)
@@ -63,13 +63,13 @@ func TestRequestMergedAuditChecksItsFields(t *testing.T) {
 	}
 	long := "coder/" + strings.Repeat("b", 200)
 	inReview(t, b, "t2", ReviewOpts{Branch: long, ReviewBase: mBase})
-	if got, err := b.FencedRequestMerged(ctx, "tok", "t2", long, mHead, "dev", 1); err != nil || got != MergedClosed {
+	if got, err := b.FencedRequestMerged(ctx, "tok", "t2", long, mHead, "dev", 1, 0); err != nil || got != MergedClosed {
 		t.Fatalf("a long branch: %q %v", got, err)
 	}
 	if es, _ = b.AuditEntries(ctx, 0); len(es) != 1 || len(warned) == 0 {
 		t.Fatalf("a long branch's line written (%d lines), or not said (%v)", len(es), warned)
 	}
-	if _, err := b.FencedRequestMerged(ctx, "stale", "t2", long, mHead, "dev", 1); !errors.Is(err, ErrNotHolder) {
+	if _, err := b.FencedRequestMerged(ctx, "stale", "t2", long, mHead, "dev", 1, 0); !errors.Is(err, ErrNotHolder) {
 		t.Fatal(err)
 	}
 }

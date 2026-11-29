@@ -62,7 +62,11 @@ type RequestInfo struct {
 	// ClosedOnMerge: the dispatcher closed it, its branch's head delivered
 	// into the base (§3.3), with no reply.
 	ClosedOnMerge *MergeClose `json:"closed_on_merge,omitempty"`
-	Availability  string      `json:"availability,omitempty"` // derived, never persisted
+	// Merged (plan-lifecycle §A2, additive): a request already done whose
+	// recorded commit the merge queue's pass found delivered into the base;
+	// the dispatcher's record, fenced, written once.
+	Merged       *Merged `json:"merged,omitempty"`
+	Availability string  `json:"availability,omitempty"` // derived, never persisted
 	// ClosedUnaccepted says why a request was closed without an accept:
 	// "body missing" (cmd retention removed it) or "expired" (request-lost-body).
 	ClosedUnaccepted string `json:"closed_unaccepted,omitempty"`
@@ -370,6 +374,16 @@ func (b *Bus) SetWorkBranch(ctx context.Context, task, agent, branch string) err
 // accept resumes it, done and block pass from it.
 func (b *Bus) ReviewRequest(ctx context.Context, task, agent, branch, note string) error {
 	return b.ReviewRequestOpts(ctx, task, agent, ReviewOpts{Branch: branch, Note: note})
+}
+
+// Merged is a done request's delivery (plan-lifecycle §A2): its commit, the
+// base it is in, the pull request the merge queue saw for its branch (0
+// none), and when the pass found it (Redis TIME, ms).
+type Merged struct {
+	Head string `json:"head"`
+	Base string `json:"base"`
+	PR   int    `json:"pr,omitempty"`
+	At   int64  `json:"at"`
 }
 
 // MergeClose is how a request closed on merge: the head and the base.

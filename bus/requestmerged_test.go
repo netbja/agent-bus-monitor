@@ -74,7 +74,7 @@ func TestRequestMergedCloses(t *testing.T) {
 	inReview(t, b, "t1", ReviewOpts{Branch: "coder/t1", ReviewBase: mBase})
 	cmds := func() int64 { n, _ := b.r.XLen(ctx, StreamKey(b.project, "cmd")).Result(); return n }
 	before := cmds()
-	got, err := b.FencedRequestMerged(ctx, "tok", "t1", "coder/t1", mHead, "dev", 1)
+	got, err := b.FencedRequestMerged(ctx, "tok", "t1", "coder/t1", mHead, "dev", 1, 0)
 	if err != nil || got != MergedClosed {
 		t.Fatalf("%q %v", got, err)
 	}
@@ -93,7 +93,7 @@ func TestRequestMergedCloses(t *testing.T) {
 		t.Fatalf("no request-merged event: %+v", evs)
 	}
 	// Done: a second call writes nothing.
-	if got, err := b.FencedRequestMerged(ctx, "tok", "t1", "coder/t1", mHead, "dev", 1); err != nil || got != MergedNone {
+	if got, err := b.FencedRequestMerged(ctx, "tok", "t1", "coder/t1", mHead, "dev", 1, 0); err != nil || got != MergedNone {
 		t.Fatalf("again: %q %v", got, err)
 	}
 }
@@ -104,7 +104,7 @@ func TestRequestMergedStep(t *testing.T) {
 	b := ciLease(t)
 	ctx := context.Background()
 	inReview(t, b, "t1", ReviewOpts{Branch: "coder/t1-a", Commit: mHead, ReviewBase: mBase, More: true})
-	got, err := b.FencedRequestMerged(ctx, "tok", "t1", "coder/t1-a", mHead, "dev", 1)
+	got, err := b.FencedRequestMerged(ctx, "tok", "t1", "coder/t1-a", mHead, "dev", 1, 0)
 	if err != nil || got != MergedStep {
 		t.Fatalf("%q %v", got, err)
 	}
@@ -119,7 +119,7 @@ func TestRequestMergedStep(t *testing.T) {
 	if err := b.ReviewRequestOpts(ctx, "t1", "coder", ReviewOpts{Branch: "coder/t1-b", ReviewBase: mBase, Steps: judged}); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := b.FencedRequestMerged(ctx, "tok", "t1", "coder/t1-b", mBase, "dev", 2); got != MergedClosed {
+	if got, _ := b.FencedRequestMerged(ctx, "tok", "t1", "coder/t1-b", mBase, "dev", 2, 0); got != MergedClosed {
 		t.Fatalf("the last step: %q", got)
 	}
 	if e = boardReq(t, b, "t1"); e.State != "done" || !slices.Equal(e.Request.MergedSteps, []string{mHead}) {
@@ -134,19 +134,19 @@ func TestRequestMergedRefusals(t *testing.T) {
 	b := ciLease(t)
 	ctx := context.Background()
 	inReview(t, b, "t1", ReviewOpts{Branch: "coder/t1", ReviewBase: mBase})
-	if _, err := b.FencedRequestMerged(ctx, "other", "t1", "coder/t1", mHead, "dev", 1); !errors.Is(err, ErrNotHolder) {
+	if _, err := b.FencedRequestMerged(ctx, "other", "t1", "coder/t1", mHead, "dev", 1, 0); !errors.Is(err, ErrNotHolder) {
 		t.Fatalf("not the holder: %v", err)
 	}
-	if got, _ := b.FencedRequestMerged(ctx, "tok", "t1", "coder/other", mHead, "dev", 1); got != MergedNone {
+	if got, _ := b.FencedRequestMerged(ctx, "tok", "t1", "coder/other", mHead, "dev", 1, 0); got != MergedNone {
 		t.Fatalf("another branch: %q", got)
 	}
 	if err := b.AcceptRequest(ctx, "t1", "coder"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := b.FencedRequestMerged(ctx, "tok", "t1", "coder/t1", mHead, "dev", 1); got != MergedNone {
+	if got, _ := b.FencedRequestMerged(ctx, "tok", "t1", "coder/t1", mHead, "dev", 1, 0); got != MergedNone {
 		t.Fatalf("accepted: %q", got)
 	}
-	if got, _ := b.FencedRequestMerged(ctx, "tok", "nope", "coder/t1", mHead, "dev", 1); got != MergedNone {
+	if got, _ := b.FencedRequestMerged(ctx, "tok", "nope", "coder/t1", mHead, "dev", 1, 0); got != MergedNone {
 		t.Fatalf("unknown: %q", got)
 	}
 	if e := boardReq(t, b, "t1"); e.State != "accepted" {
@@ -172,7 +172,7 @@ func TestRequestMergedStaleReview(t *testing.T) {
 		if err := b.ReviewRequestOpts(ctx, "t1", "coder", o); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := b.FencedRequestMerged(ctx, "tok", "t1", "coder/t1", mHead, "dev", n); err != nil || got != MergedNone {
+		if got, err := b.FencedRequestMerged(ctx, "tok", "t1", "coder/t1", mHead, "dev", n, 0); err != nil || got != MergedNone {
 			t.Fatalf("%+v: a stale review closed: %q %v", o, got, err)
 		}
 		if e := boardReq(t, b, "t1"); e.State != "review" || e.Request.ClosedOnMerge != nil || len(e.Request.MergedSteps) != 0 {
@@ -180,7 +180,7 @@ func TestRequestMergedStaleReview(t *testing.T) {
 		}
 		n = boardReq(t, b, "t1").Request.ReviewN
 	}
-	if got, _ := b.FencedRequestMerged(ctx, "tok", "t1", "coder/t1", mHead, "dev", n); got != MergedStep {
+	if got, _ := b.FencedRequestMerged(ctx, "tok", "t1", "coder/t1", mHead, "dev", n, 0); got != MergedStep {
 		t.Fatalf("the current review: %q", got)
 	}
 }
@@ -191,7 +191,7 @@ func TestDoneAfterCloseOnMerge(t *testing.T) {
 	b := ciLease(t)
 	ctx := context.Background()
 	inReview(t, b, "t1", ReviewOpts{Branch: "coder/t1", ReviewBase: mBase})
-	if got, _ := b.FencedRequestMerged(ctx, "tok", "t1", "coder/t1", mHead, "dev", 1); got != MergedClosed {
+	if got, _ := b.FencedRequestMerged(ctx, "tok", "t1", "coder/t1", mHead, "dev", 1, 0); got != MergedClosed {
 		t.Fatalf("close: %q", got)
 	}
 	n, _ := b.r.XLen(ctx, StreamKey(b.project, "cmd")).Result()

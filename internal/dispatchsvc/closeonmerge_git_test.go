@@ -63,6 +63,10 @@ func TestCloseOnMergeRealGit(t *testing.T) {
 	if err := b.AcceptRequest(ctx, "accepted", "coder"); err != nil { // resumed for its next step
 		t.Fatal(err)
 	}
+	// plan-lifecycle §A2: requests already done, by their recorded commit: the
+	// squash-merged one gets Merged, the unmerged one none.
+	doneWith(t, b, "done-squash", g("rev-parse", "feat/squash"), "feat/squash")
+	doneWith(t, b, "done-wip", g("rev-parse", "feat/wip"), "feat/wip")
 	c.dir, c.scratch = dir, t.TempDir()
 	c.environ = func() []string { return env }
 	c.localTips, c.inBase = mergequeue.LocalTips, mergequeue.InBase
@@ -78,6 +82,12 @@ func TestCloseOnMergeRealGit(t *testing.T) {
 		if want == "done" && (r.ClosedOnMerge == nil || r.ClosedOnMerge.Head != g("rev-parse", "feat/"+task) || r.ClosedOnMerge.Base != "main") {
 			t.Errorf("%s: closed %+v", task, r.ClosedOnMerge)
 		}
+	}
+	if _, r := stateOf(t, b, "done-squash"); r.Merged == nil || r.Merged.Head != g("rev-parse", "feat/squash") || r.Merged.Base != "main" {
+		t.Errorf("done-squash: %+v", r.Merged)
+	}
+	if _, r := stateOf(t, b, "done-wip"); r.Merged != nil {
+		t.Errorf("done-wip: %+v", r.Merged)
 	}
 }
 

@@ -15,13 +15,13 @@ func TestRequestMergedAudits(t *testing.T) {
 	ctx := context.Background()
 	t.Cleanup(func() { b.r.Del(ctx, AuditKey(b.project)) })
 	inReview(t, b, "t1", ReviewOpts{Branch: "coder/t1", ReviewBase: mBase})
-	if _, err := b.FencedRequestMerged(ctx, "stale", "t1", "coder/t1", mHead, "dev", 1); !errors.Is(err, ErrNotHolder) {
+	if _, err := b.FencedRequestMerged(ctx, "stale", "t1", "coder/t1", mHead, "dev", 1, 0); !errors.Is(err, ErrNotHolder) {
 		t.Fatal(err)
 	}
-	if got, err := b.FencedRequestMerged(ctx, "tok", "t1", "coder/t1", mHead, "dev", 1); err != nil || got != MergedClosed {
+	if got, err := b.FencedRequestMerged(ctx, "tok", "t1", "coder/t1", mHead, "dev", 1, 0); err != nil || got != MergedClosed {
 		t.Fatalf("%q %v", got, err)
 	}
-	if got, _ := b.FencedRequestMerged(ctx, "tok", "t1", "coder/t1", mHead, "dev", 1); got != MergedNone {
+	if got, _ := b.FencedRequestMerged(ctx, "tok", "t1", "coder/t1", mHead, "dev", 1, 0); got != MergedNone {
 		t.Fatalf("second: %q", got)
 	}
 	es, _ := b.AuditEntries(ctx, 0)
@@ -35,7 +35,7 @@ func TestRequestMergedAudits(t *testing.T) {
 	}
 	// A --more step: the merge is recorded the same, the request back to accepted.
 	inReview(t, b, "t2", ReviewOpts{Branch: "coder/t2", ReviewBase: mBase, More: true})
-	if got, _ := b.FencedRequestMerged(ctx, "tok", "t2", "coder/t2", mHead, "dev", 1); got != MergedStep {
+	if got, _ := b.FencedRequestMerged(ctx, "tok", "t2", "coder/t2", mHead, "dev", 1, 0); got != MergedStep {
 		t.Fatalf("step: %q", got)
 	}
 	if es, _ = b.AuditEntries(ctx, 0); len(es) != 2 || es[0].Detail != "head 11111111 into dev, request t2 step" {
