@@ -544,6 +544,16 @@ var commands = []cli.Command{
 			"agentbus -p demo plan ignore 458", "agentbus -p demo plan priority roles high --as charlie"},
 	},
 	{
+		Name: "init", Usage: []string{"init status [--json] [--build]"},
+		Brief:   "a project's onboarding",
+		Summary: "status: the onboarding's phase, mode and topics from state.json on branch onboard/<project>, what waits for whom, and where state.json disagrees with the live facts (the live fact is the truth); exit 0 with an onboarding, 1 with none, 2 on a read error. Read only",
+		Flags: []cli.Flag{
+			fJSON,
+			{Long: "build", Help: "status: print BUILD.md in full, as the draft record holds it (what the person's yes binds), else as the branch does"},
+		},
+		Examples: []string{"agentbus -p demo init status", "agentbus -p demo init status --build"},
+	},
+	{
 		Name: "deliver", Usage: []string{"deliver <branch> [--task <plan-task>] [--subject <s>] [--base <b>] [--title <t>] [--body-file <path>] [--dry-run]"},
 		Brief:   "push and open a PR",
 		Summary: "push a branch's approved head and open its pull or merge request (github, gitlab), print the page to open (bitbucket, no CLI) or hand it to the person to merge (local); master and docs only",
