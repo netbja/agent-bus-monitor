@@ -235,7 +235,7 @@ func hostilePlan(now time.Time) planState {
 	}
 	p := planState{loaded: true, file: f, rec: bus.PlanRecord{Commit: strings.Repeat("ab", 20), LoadedAt: now.Add(-8 * 24 * time.Hour).UnixMilli()},
 		ledger: map[string][]bus.Verdict{tasks[2]: {{ID: "5-0", Subject: tasks[2], Author: "coder", Reviewer: "foureyes", Decision: "reject"}}},
-		failed: map[string]bool{"missions": true}, partial: true}
+		failed: map[string]bool{"missions": true}, partial: true, stale: true} // stale: plan-stale warns
 	p.in = plan.Inputs{Board: board, Facts: facts, Verdicts: p.ledger, BoardOK: true, FactsOK: true, VerdictsOK: true, AsksOK: true,
 		Asks: []bus.Ask{{ID: "9-0", From: "master", Task: tasks[0], State: "open"}, {ID: "9-1", From: "master", Task: tasks[8], State: "answered"}}}
 	p.rows = plan.Derive(f, p.in)
