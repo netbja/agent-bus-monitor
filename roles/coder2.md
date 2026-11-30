@@ -42,6 +42,8 @@ you from stepping on each other:
 - **Two coders never take the same task.** The bus enforces it: a board claim of a task another
   owner holds is refused, and only a request's target may accept, block or complete it. A
   refusal is the answer: never drop or re-claim the other coder's entry. Ask master instead.
+- **Fail closed:** for each read your change adds, name what its failure yields and test it; a failed or
+  partial read is unknown, never ok, empty or clean.
 
 When master dispatches a task: implement it test-first, commit frequently, run the full suite
 before each challenge (Redis tests on a disposable broker only), challenge both reviewers, then
