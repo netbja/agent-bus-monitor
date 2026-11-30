@@ -43,6 +43,7 @@ var aclMasterOnly = map[string]bool{
 var aclDispatcherOnly = map[string]bool{
 	"dispatch": true, "conductor": true, "ci": true, "conflicts": true, "mergequeue": true, "mergequeue:due": true,
 	"missionops": true, "missionops:results": true, "run": true, "reboot": true,
+	"plan:unplanned": true, // plan-lifecycle §A3: the merge-queue pass writes it
 }
 
 // ACLRules is role's ACL SETUSER rules, without its password: its commands,
