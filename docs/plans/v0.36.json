@@ -1,6 +1,6 @@
 {
  "plan": "v0.36",
- "goal": "Finish the merge-ready flow and the plan lifecycle, the cleaning-up-agents and code-intel builds, and the remaining resource-limits work; spec the Work view polish and the merge-queue output",
+ "goal": "Finish merge-ready, the plan lifecycle, cleaning up agents, code-intel and resource limits; carry the quiet update's holder drain; spec the Work view and merge-queue output",
  "groups": [
   {
    "id": "merge",
@@ -29,6 +29,10 @@
   {
    "id": "concierge",
    "title": "Concierge"
+  },
+  {
+   "id": "update",
+   "title": "Quiet update"
   },
   {
    "id": "docs",
@@ -230,6 +234,23 @@
    ],
    "priority": "low",
    "check": "go test ./cmd/busmon/ -run 'Concierge' -count=1 passes; goldens exist at 60x20, 80x24 and 140x40"
+  },
+  {
+   "id": "quiet-update-drain-spec",
+   "title": "Quiet update: the holder drain after an update, amended into its spec (Bernard keeps it in v0.36)",
+   "owner": "architect",
+   "group": "update",
+   "check": "The spec quiet-update-auto-design amends the drain after agentbus update, gated by the person's typed yes, with its open questions in one ask"
+  },
+  {
+   "id": "quiet-update-drain-build",
+   "title": "Quiet update: the automatic holder drain after an update, gated by the person's typed yes",
+   "owner": "coder2",
+   "group": "update",
+   "after": [
+    "quiet-update-drain-spec"
+   ],
+   "check": "go test ./cmd/agentbus/ ./holder/ -run 'UpdateDrain' -count=1 passes; without a typed yes the drain does not start"
   },
   {
    "id": "release-notes-v036",
