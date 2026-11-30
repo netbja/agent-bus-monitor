@@ -104,15 +104,16 @@ type agentPresence struct{ State, Reason string }
 // presences judges each agent of m (bus.Presence): live is the holder's
 // agents with a live terminal (nil: the holder was not read), owes what
 // each owes (bus.ReadOwes), man the roles file (nil: not read, so whether a
-// role is required is unknown: fail closed). No park record exists yet.
-func presences(m map[string]bus.AgentSnapshot, live map[string]bool, owes map[string]bus.Owes, man *rolecfg.Manifest, selfRepair bool) map[string]agentPresence {
+// role is required is unknown: fail closed), parked the agents a park record
+// names (bus.ParkedOf; nil: not read, fail closed).
+func presences(m map[string]bus.AgentSnapshot, live map[string]bool, owes map[string]bus.Owes, parked map[string]bool, man *rolecfg.Manifest, selfRepair bool) map[string]agentPresence {
 	out := make(map[string]agentPresence, len(m))
 	for n, s := range m {
 		o, ok := owes[n]
 		if !ok {
 			o.Unknown = append(o.Unknown, "owes")
 		}
-		in := bus.PresenceIn{Pane: s.Pane, TermsRead: live != nil, Live: live[n], SelfRepair: selfRepair, Owes: o}
+		in := bus.PresenceIn{Pane: s.Pane, TermsRead: live != nil, Live: live[n], Parked: parked[n], ParkUnknown: parked == nil, SelfRepair: selfRepair, Owes: o}
 		if man == nil { // first: whether it is required is judged before what it owes (reviewer-codex)
 			in.Owes.Unknown = append([]string{"roles"}, o.Unknown...)
 		} else {
@@ -133,7 +134,8 @@ func readPresences(ctx context.Context, b *bus.Bus, project string, m map[string
 	if path, err := manifestPath(os.Environ()); err == nil && path != "" {
 		man, _ = rolecfg.Load(path)
 	}
-	return presences(m, holderLive(ctx, project), b.ReadOwes(ctx, m), man, selfRepairOn(os.Getenv))
+	parked, _ := b.ParkedOf(ctx, m) // nil on a failed read: fail closed
+	return presences(m, holderLive(ctx, project), b.ReadOwes(ctx, m), parked, man, selfRepairOn(os.Getenv))
 }
 
 // agentJSON is agents --json's row: the snapshot, plus its presence

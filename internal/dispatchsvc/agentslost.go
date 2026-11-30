@@ -35,18 +35,20 @@ func presenceOf(ctx context.Context, b *bus.Bus, getenv func(string) string, liv
 	if path, err := rolecfg.ManifestPath(getenv); err == nil && path != "" {
 		man, _ = rolecfg.Load(path)
 	}
-	return presenceAgents(snaps, live, b.ReadOwes(ctx, snaps), man, config.SelfRepairOn(config.Machine(getenv)))
+	parked, _ := b.ParkedOf(ctx, snaps) // nil on a failed read: fail closed
+	return presenceAgents(snaps, live, b.ReadOwes(ctx, snaps), parked, man, config.SelfRepairOn(config.Machine(getenv)))
 }
 
-// presenceAgents judges each agent of snaps, sorted by name.
-func presenceAgents(snaps map[string]bus.AgentSnapshot, live map[string]bool, owes map[string]bus.Owes, man *rolecfg.Manifest, selfRepair bool) []health.PresenceAgent {
+// presenceAgents judges each agent of snaps, sorted by name; parked is the
+// agents a park record names (nil: not read, fail closed).
+func presenceAgents(snaps map[string]bus.AgentSnapshot, live map[string]bool, owes map[string]bus.Owes, parked map[string]bool, man *rolecfg.Manifest, selfRepair bool) []health.PresenceAgent {
 	out := make([]health.PresenceAgent, 0, len(snaps))
 	for n, s := range snaps {
 		o, ok := owes[n]
 		if !ok {
 			o.Unknown = []string{"owes"}
 		}
-		in := bus.PresenceIn{Pane: s.Pane, TermsRead: live != nil, Live: live[n], SelfRepair: selfRepair, Owes: o}
+		in := bus.PresenceIn{Pane: s.Pane, TermsRead: live != nil, Live: live[n], Parked: parked[n], ParkUnknown: parked == nil, SelfRepair: selfRepair, Owes: o}
 		if man == nil {
 			in.Owes.Unknown = append([]string{"roles"}, o.Unknown...)
 		} else {

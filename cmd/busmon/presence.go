@@ -22,6 +22,8 @@ type presenceFacts struct {
 	required   bool // roles.toml says required
 	rolesRead  bool // roles.toml was read
 	selfRepair bool // dispatch.self_repair is on
+	parked     bool // a park record names its registration (bus.ParkedOf)
+	parkUnread bool // the park records could not be read: fail closed
 }
 
 // presenceEvery is the owes watcher's period.
@@ -39,22 +41,25 @@ func presenceOf(a *agentState) (string, string) {
 		o.Unknown = append([]string{"roles"}, o.Unknown...)
 	}
 	return bus.Presence(bus.PresenceIn{Pane: a.pane, TermsRead: a.host.termsRead, Live: a.host.live,
-		Required: p.required, SelfRepair: p.selfRepair, Owes: o})
+		Parked: p.parked, ParkUnknown: p.parkUnread, Required: p.required, SelfRepair: p.selfRepair, Owes: o})
 }
 
 // owesReader is the bus part the owes need.
 type owesReader interface {
 	Agents(ctx context.Context) (map[string]bus.AgentSnapshot, error)
 	ReadOwes(ctx context.Context, snaps map[string]bus.AgentSnapshot) map[string]bus.Owes
+	ParkedOf(ctx context.Context, snaps map[string]bus.AgentSnapshot) (map[string]bool, error)
 }
 
-// readPresence reads every agent's owes, and the roles file for required.
+// readPresence reads every agent's owes, its park record, and the roles file
+// for required.
 func readPresence(ctx context.Context, b owesReader, getenv func(string) string) (map[string]presenceFacts, error) {
 	snaps, err := b.Agents(ctx)
 	if err != nil {
 		return nil, err
 	}
 	owes := b.ReadOwes(ctx, snaps)
+	parked, parkErr := b.ParkedOf(ctx, snaps)
 	var man *rolecfg.Manifest
 	if path, err := rolecfg.ManifestPath(getenv); err == nil && path != "" {
 		man, _ = rolecfg.Load(path)
@@ -62,7 +67,7 @@ func readPresence(ctx context.Context, b owesReader, getenv func(string) string)
 	repair := config.SelfRepairOn(config.Machine(getenv))
 	out := make(map[string]presenceFacts, len(owes))
 	for n, o := range owes {
-		f := presenceFacts{owes: o, owesRead: true, selfRepair: repair}
+		f := presenceFacts{owes: o, owesRead: true, selfRepair: repair, parked: parked[n], parkUnread: parkErr != nil}
 		if man != nil {
 			f.rolesRead, f.required = true, man.RoleRequired(n)
 		}
