@@ -3,25 +3,25 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
 ╭─ For you ───────────────────────── 4 decide ─╮╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ·…─╮
 │  Project paused · /resume                    ││    agent     state     updated queue ctx  flags            message   ▲
-│  ● answer master    review lot 1? (2 ques… 4m││▶ ♙ foureyes  waiting   6m      —     —    escalated        need a de…┃
-│  ♙ answer foureyes  need a decision on th… 6m││  ♙ master    waiting   12m     —     21%  pilot            see my ask┃
-│  ♙ answer sentinel  ╭─ Welcome to busmon ──────────────────────────────────────────────── 1/5 ─╮           health ok │
-│  ◆ review coder     │                                                                          │ting       spec merg…│
-│                     │ busmon shows what your agents are doing and what waits for you. A few    │           busmon-ch…▼
-╰─────────────────────│ short pages; esc skips, and F1 then t brings them back.                  │─────────────────────╯
-╭─  1 Activity   2 Boa│                                                                          │ents · filter: none ─╮
-│    time   from      │   For you     what needs you: questions, waits, merges                   │                     │
-│  ── Mon 2026-10-26 -│   Agents      each agent, its state and how fresh it is                  │─────────────────────│
-│    14:24  architect │   1 Activity  everything said on the bus, live                           │                     │
-│    14:50  ♙ Charlie │   2 Board     who owns which task                                        │                     │
-│    14:51  coder     │   3 Work      who owes what: you, the team, what comes next, ideas       │                     │
-│  ○ 14:52  master    │   4 Plan      the plan's roadmap: now, next, later                       │                     │
+│  ● answer master    ╭─ Welcome to busmon ──────────────────────────────────────────────── 1/5 ─╮ted        need a de…┃
+│  ♙ answer foureyes  │                                                                          │           see my ask┃
+│  ♙ answer sentinel  │ busmon shows what your agents are doing and what waits for you. A few    │           health ok │
+│  ◆ review coder     │ short pages; esc skips, and F1 then t brings them back.                  │ting       spec merg…│
+│                     │                                                                          │           busmon-ch…▼
+╰─────────────────────│   For you     what needs you: questions, waits, merges                   │─────────────────────╯
+╭─  1 Activity   2 Boa│   Agents      each agent, its state and how fresh it is                  │ents · filter: none ─╮
+│    time   from      │   1 Activity  everything said on the bus, live                           │                     │
+│  ── Mon 2026-10-26 -│   2 Board     who owns which task                                        │─────────────────────│
+│    14:24  architect │   3 Work      who owes what: you, the team, what comes next, ideas       │                     │
+│    14:50  ♙ Charlie │   4 Plan      the plan's roadmap: now, next, later                       │                     │
+│    14:51  coder     │                                                                          │                     │
+│  ○ 14:52  master    │ tab moves the focus between panels; 1-4 pick one of the tabs.            │                     │
 │  ● 14:56  dispatch  │                                                                          │                     │
-│  ● 15:00  master    │ tab moves the focus between panels; 1-4 pick one of the tabs.            │                     │
-│    15:02  coder     │                                                                          │                     │
+│  ● 15:00  master    │ New project? Run agentbus init in your shell: it interviews you and      │                     │
+│    15:02  coder     │ drafts a plan.                                                           │                     │
+│                     │                                                                          │                     │
 │                     │ ● ○ ○ ○ ○   enter next · ← back · esc skip                               │                     │
 │                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
-│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

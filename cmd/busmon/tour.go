@@ -23,7 +23,7 @@ import (
 
 // tourVersion is bumped by a release that changes a page's meaning (each
 // page carries the version it last changed in); a wording fix does not.
-const tourVersion = 5
+const tourVersion = 6
 
 // tourMarkerFile sits beside the per-project caches; its name is no valid
 // project name, so no project's cache can be read or written as it.
@@ -183,7 +183,7 @@ func tourGuardian() guardianSummary {
 }
 
 var tourBook = []tourPage{
-	{title: "Welcome to busmon", since: 4, blocks: []tourBlock{ // 4: For you is an inbox (home-inbox-drawer)
+	{title: "Welcome to busmon", since: 6, blocks: []tourBlock{ // 4: For you is an inbox (home-inbox-drawer); 6: agentbus init (onboarding §12.7)
 		para(tx("busmon shows what your agents are doing and what waits for you. A few short pages;"),
 			ky(ModeTour, ActClose), tx("skips, and"), ky(ModeShell, ActHelp), tx("then"), ky(ModeOverlay, ActTour), tx("brings them back.")),
 		rows(panelRow(PanelForYou, "what needs you: questions, waits, merges"),
@@ -193,6 +193,7 @@ var tourBook = []tourPage{
 			panelRow(PanelWork, "who owes what: you, the team, what comes next, ideas"),
 			panelRow(PanelPlan, "the plan's roadmap: now, next, later")),
 		para(ky(ModeShell, ActNextPanel), tx("moves the focus between panels;"), ky(ModeShell, ActTab1), tx("pick one of the tabs.")),
+		para(tx("New project? Run agentbus init in your shell: it interviews you and drafts a plan.")),
 	}},
 	{title: "Writing to an agent", since: 1, blocks: []tourBlock{
 		para(ky(ModeShell, ActCompose), tx("opens the line at the bottom. Type @name then your text: that agent is woken and reads it. @all reaches every agent;"),
