@@ -1,7 +1,10 @@
 # Quiet update, step 3: the old holder drained after an update, on the person's typed yes
 
-- Status: r2, spec only, for review (subject `quiet-update-drain-spec`). Not built. r1 merged as
+- Status: r3, spec only, for review (subject `quiet-update-drain-spec`). Not built. r1 merged as
   #918.
+  - r3, foureyes and reviewer-codex r2: option 2 moves unknown-background agents only, by a new
+    `IgnoreUnknownBackground`, never a running one (§3, §4, §5.2, §6); three failures report
+    and keep retrying, the yes ending only at a newer install (§5); a citation (§4).
   - r2, the person's answers to ask 1796025142228-0 (§12): Q1 the two yes choices, with "background
     state unknown" named (§4, §6); Q2 **not the recommended option**: a yes holds until a newer
     install supersedes it, with a report after 24 h then daily, and `holder-draining` amber, not red,
@@ -73,8 +76,10 @@ ends it (Q2, the person's choice):
 There is no time limit. Agents still on the old holder are reported after 24 hours, then daily
 (§8), and keep `holder-draining` amber (§5.3).
 
-It covers **`--ignore-background` only when the choice typed is the second option**. The first
-option never passes it.
+It covers **moving agents whose background state is unknown only when the choice typed is the
+second option** (`IgnoreUnknownBackground`, §5.2). No choice moves an agent whose background work
+is known to be running: that one is retried until its work ends. `--ignore-background`, which
+moves both, is never set by an approval: it stays the person's flag, typed by hand.
 
 It does **not** cover:
 - a project whose dispatcher was not restarted on the target build (left on the old build
@@ -98,7 +103,8 @@ It does **not** cover:
     `update --auto`, the pass's list of projects it restarted green (the `acted` outcomes of
     `InstallPass`, `update/auto.go:372`), not those it left in work (`ProjectWork` with its `Why`,
     `update/auto.go:71`); for a manual `agentbus update`, the projects `update.Run` restarted
-    green (`update/run.go:68`). A project the pass could not judge, or whose restart it did not
+    green (`restarted`, built in `update.Run` at `update/run.go:213` and returned at `:283`; the
+    projects not restarted are its lines at `:285-291`). A project the pass could not judge, or whose restart it did not
     record as green, counts as **not** restarted: no ask (fail closed).
 - **One open ask per project:** the sender's one slot (`bus.Ask`). An ask still open from an
   earlier install is replaced (`replaces`); its question id differs, so the old answer cannot
@@ -109,7 +115,9 @@ It does **not** cover:
   1. `Yes` (recommended): idle agents move whose background state is known and idle; an agent
      with background work running is retried; one whose background state is unknown stays;
   2. `Yes, also move agents with unknown background work` (50 characters, under the label limit of 60,
-     `bus/asks.go:137`): the same with `--ignore-background`. Its description (at most 300
+     `bus/asks.go:137`): the same, and agents whose background state is unknown move too
+     (`IgnoreUnknownBackground`, §5.2); an agent whose background work is running is still
+     retried, never moved. Its description (at most 300
      characters, `askMaxDescription`) names the agents whose state is unknown, "and N more" past
      the limit, and warns: "their background shells are killed when they move";
   3. `No`.
@@ -136,8 +144,10 @@ tick, whatever `updates.auto` says (a manual update's ask is followed too):
    - `0`: drop the record; tell master once (§6);
    - `3` (agents skipped): keep it, try again next tick. The drain's own skip lines name each
      agent and why; the updater keeps the last ones in the record for the reports;
-   - `1`: keep it; after 3 failures in a row, drop it and tell master once, waking, with the
-     drain's last error line.
+   - `1`: keep it and try again next tick. At the third failure in a row, tell master once,
+     waking, with the drain's last error line; the tries go on, and while they keep failing the
+     daily report (step 3) carries the last error. A success resets the count. Only a newer
+     install ends the record (step 4): the person's yes holds until then (Q2).
 3. **Agents left:** 24 hours after the yes with agents still on the old holder, tell master the
    agents and why, and the manual command; then once a day while any remain. The record is
    kept: the tries go on.
@@ -164,7 +174,13 @@ A new flag on the existing command. With it, before anything is moved:
   `bus/asks.go:71`), so an edit of the text cannot touch the gate. A developer build
   (`Version = "dev"`) is refused: "holder drain --approved: a release build only";
 - `TypedApproval(ask, qid, "Yes")` or `TypedApproval(ask, qid, "Yes, also move agents with
-  unknown background work")` must return an entry. The second sets `IgnoreBackground`; the first never does;
+  unknown background work")` must return an entry. The second sets the drain's new
+  `Deps.IgnoreUnknownBackground`; the first sets nothing. Neither sets `IgnoreBackground`.
+- **`IgnoreUnknownBackground`** is a new field of `holderdrain.Deps`, with no command-line flag:
+  in `skipWhy` (`holderdrain/drain.go:155-160`) it skips only the `in.Background == nil`
+  (unknown) case; `in.BackgroundSkip() != ""` (running) still returns its reason. Today's
+  `case d.IgnoreBackground:`, which bypasses both, is unchanged and stays the person's
+  `--ignore-background`;
 - any failed read refuses: "holder drain: no typed yes for this drain (<why>)". Exit 2.
 
 Without `--approved`, the command is the person's, as today. `--ignore-background` given beside
@@ -195,9 +211,11 @@ retrying, it stays **warn** (amber) past that limit, until every agent has moved
   holder stays, and the 24-hour and daily reports name them, labelled "background state
   unknown" (not "busy"): "reviewer-codex: background state unknown; agentbus holder drain <p>
   --ignore-background, or the second option at the next prompt".
-- **`Yes, also move agents with unknown background work`:** they are moved when otherwise idle. The reload
-  closes the old terminal and its program, so a background shell the agent started there ends.
-  The agent's session resumes; the work that shell was doing is not resumed.
+- **`Yes, also move agents with unknown background work`:** agents whose background state is
+  unknown are moved when otherwise idle. The reload closes the old terminal and its program, so
+  a background shell the agent started there ends. The agent's session resumes; the work that
+  shell was doing is not resumed. **An agent whose background work is known to be running is
+  not moved under this choice either**: it is retried until that work ends, as under `Yes`.
 - No other rule changes: working, blocked, a person active, a typed line not sent, still skip
   under both choices.
 
@@ -218,7 +236,7 @@ One `report` from `updater`, to the project's escalation target, as quiet-update
 |---|---|
 | Drained: N agents moved to <build>, the old holder removed | no |
 | Agents left 24 h after the yes, then daily while any remain: each with its reason ("background state unknown" for those), and the manual command | no |
-| Three failures in a row: the last error line | yes |
+| Three failures in a row: the last error line; the tries go on | yes |
 | Ask unanswered for `updates.max_wait`: the ask id and the manual command (the ask stays open) | no |
 
 Each once per ask (`told`, as §4.5 of quiet-update-auto), except the daily report, once per day.
@@ -247,10 +265,13 @@ One PR.
     project with no old terminal; `updates.drain = off` opens none;
   - `TestDrainApproved`: `--approved` with no answer, `No`, an answer by `updater` itself, an
     untyped answer, or a qid from another build is refused, exit 2, nothing moved; a typed `Yes`
-    drains without `IgnoreBackground`; the second option drains with it; `--approved` with
+    drains with neither switch; the second option drains with `IgnoreUnknownBackground` and
+    never `IgnoreBackground`: an agent with unknown background moves, **an agent whose
+    background work is running is skipped** under both choices; `--approved` with
     `--ignore-background` is refused; an agent shell is refused with `--approved` too;
   - `TestUpdaterDrainTick`: exit 3 keeps the record and retries next tick; exit 0 reports once;
-    three exit 1 report once, waking; agents left 24 h after the yes are reported, then once a
+    three exit 1 in a row report once, waking, and the record is kept and retried (a fourth
+    tick runs the drain again; a success resets the count); agents left 24 h after the yes are reported, then once a
     day, and the tries go on; a newer install drops the record; an ask unanswered past
     `max_wait` is reported once and stays open; the step runs outside the window and with
     `updates.auto = notify`;
