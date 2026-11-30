@@ -111,6 +111,18 @@ func TestParkIntentNeedsTheResumeOfItsSessionRedis(t *testing.T) {
 	if _, err := b.ParkIntent(ctx, "coder", report, self, ParkBySelf, "v0.36.0"); !errors.Is(err, ErrParkNoResume) {
 		t.Fatalf("no resume record: err %v, want ErrParkNoResume", err)
 	}
+	// A hand-written record whose profile is no name: never copied into the
+	// park record's JSON.
+	b.r.HSet(ctx, ResumeKey(b.project), "coder", `{"session":"session-0001","profile":"x\",\"by\":\"y","at":1}`)
+	if _, err := b.ParkIntent(ctx, "coder", report, self, ParkBySelf, "v0.36.0"); !errors.Is(err, ErrParkNoResume) {
+		t.Fatalf("a profile that is no name: err %v, want ErrParkNoResume", err)
+	}
+	if err := b.RecordResume(ctx, "coder", []ProcID{{PID: 42, Start: 7}}, "swapped", "session-0001"); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := b.ParkIntent(ctx, "coder", report, self, ParkBySelf, "v0.36.0"); err != nil || p.Profile != "swapped" {
+		t.Fatalf("the resume record's profile: %+v (%v)", p, err)
+	}
 	if err := b.RecordResume(ctx, "coder", []ProcID{{PID: 42, Start: 7}}, "", "session-0009"); err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +218,11 @@ func TestParkIntentIgnoresStaleAndNoWakeEntriesRedis(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := b.ParkIntent(ctx, "coder", report, self, ParkBySelf, "v0.36.0"); err != nil {
-		t.Fatalf("stale and wake=no entries held the park: %v", err)
+		t.Fatalf("stale and wake=no entries, unread, held the park: %v", err)
+	}
+	readNoAck(t, b, "coder") // now pending: wake=no and another agent's
+	if _, err := b.ParkIntent(ctx, "coder", report, self, ParkBySelf, "v0.36.0"); err != nil {
+		t.Fatalf("wake=no and another agent's entries, pending, held the park: %v", err)
 	}
 }
 
@@ -312,25 +328,30 @@ func TestParkNamesThisRegistration(t *testing.T) {
 	}
 }
 
-// §4.3: a respawn (another process registered since the intent) drops the
-// intent: that process never parked.
+// §4.3: a respawn (another process registered since the intent, or the
+// same pid reused) drops the intent: that process never parked.
 func TestParkStopDropsTheIntentOfAReplacedProcessRedis(t *testing.T) {
-	b, self, report := parkFixture(t)
-	ctx := context.Background()
-	p, err := b.ParkIntent(ctx, "coder", report, self, ParkBySelf, "v0.36.0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := b.Bind(ctx, "coder", AgentIdent{Pane: "w1:p3", PID: 99, PIDStart: 9}); err != nil {
-		t.Fatal(err)
-	}
-	b.r.Set(ctx, DispatchKey(b.project), "tok", time.Minute)
-	held, err := b.FencedParkStop(ctx, "tok", "coder", p)
-	if err != nil || len(held) != 1 || held[0] != "another process is registered" {
-		t.Fatalf("held %v (%v), want another process", held, err)
-	}
-	if m, _ := b.Parks(ctx); len(m) != 0 {
-		t.Fatalf("the replaced process's intent stays: %v", m)
+	for name, who := range map[string]AgentIdent{
+		"another pid":  {Pane: "w1:p3", PID: 99, PIDStart: 7},
+		"a reused pid": {Pane: "w1:p3", PID: 42, PIDStart: 9},
+	} {
+		b, self, report := parkFixture(t)
+		ctx := context.Background()
+		p, err := b.ParkIntent(ctx, "coder", report, self, ParkBySelf, "v0.36.0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := b.Bind(ctx, "coder", who); err != nil {
+			t.Fatal(err)
+		}
+		b.r.Set(ctx, DispatchKey(b.project), "tok", time.Minute)
+		held, err := b.FencedParkStop(ctx, "tok", "coder", p)
+		if err != nil || len(held) != 1 || held[0] != "another process is registered" {
+			t.Fatalf("%s: held %v (%v), want another process", name, held, err)
+		}
+		if m, _ := b.Parks(ctx); len(m) != 0 {
+			t.Fatalf("%s: the replaced process's intent stays: %v", name, m)
+		}
 	}
 }
 

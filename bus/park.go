@@ -134,8 +134,8 @@ end
 `
 
 // parkIntent: KEYS = report stream, agents, resume, board, cmd, park; ARGV =
-// role, report, pid, pid_start, session, profile, client, build, by,
-// horizon ms. {'report'}, {'ident'}, {'resume'} or {'held', ...} on a
+// role, report, pid, pid_start, session, client, build, by, horizon ms; the
+// profile is the resume record's, a name or "" (ValidName, as parseResume). {'report'}, {'ident'}, {'resume'} or {'held', ...} on a
 // refusal, else {'ok', record}. The record is built from validated ARGV,
 // never cjson.encode, which would rewrite a large pid_start as a float.
 var parkIntent = redis.NewScript(parkHeld + `
@@ -149,16 +149,18 @@ if s['pid'] ~= tonumber(ARGV[3]) or s['pid_start'] ~= tonumber(ARGV[4]) or s['id
 local rraw = redis.call('HGET', KEYS[3], ARGV[1])
 if not rraw then return {'resume'} end
 local okr, r = pcall(cjson.decode, rraw)
-if not okr or type(r) ~= 'table' or r['session'] ~= ARGV[5] or r['profile'] ~= ARGV[6] then return {'resume'} end
-local h = held(ARGV[1], KEYS[4], KEYS[5], ARGV[10])
+if not okr or type(r) ~= 'table' or r['session'] ~= ARGV[5] or type(r['profile']) ~= 'string' then return {'resume'} end
+local profile = r['profile']
+if profile ~= '' and (#profile > 32 or not string.match(profile, '^[a-z][a-z0-9_-]*$')) then return {'resume'} end
+local h = held(ARGV[1], KEYS[4], KEYS[5], ARGV[9])
 if #h > 0 then
   table.insert(h, 1, 'held')
   return h
 end
 local t = redis.call('TIME')
 local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-local rec = '{"session":"' .. ARGV[5] .. '","profile":"' .. ARGV[6] .. '","client":"' .. ARGV[7] .. '","build":"' .. ARGV[8] ..
-  '","report":"' .. ARGV[2] .. '","pid":' .. ARGV[3] .. ',"pid_start":' .. ARGV[4] .. ',"at":' .. now .. ',"by":"' .. ARGV[9] .. '"}'
+local rec = '{"session":"' .. ARGV[5] .. '","profile":"' .. profile .. '","client":"' .. ARGV[6] .. '","build":"' .. ARGV[7] ..
+  '","report":"' .. ARGV[2] .. '","pid":' .. ARGV[3] .. ',"pid_start":' .. ARGV[4] .. ',"at":' .. now .. ',"by":"' .. ARGV[8] .. '"}'
 redis.call('HSET', KEYS[6], ARGV[1], rec)
 return {'ok', rec}`)
 
@@ -187,17 +189,9 @@ func (b *Bus) ParkIntent(ctx context.Context, role, reportID string, who AgentId
 	case who.PID <= 0 || who.PIDStart == 0 || !ValidSessionID(who.Session):
 		return Park{}, ErrParkNotVerified
 	}
-	res, err := b.ResumeOf(ctx, role)
-	if err != nil {
-		return Park{}, err
-	}
-	profile := "" // the script refuses a missing record, or one of another session
-	if res != nil {
-		profile = res.Profile
-	}
 	out, err := parkIntent.Run(ctx, b.r,
 		[]string{StreamKey(b.project, "report"), AgentsKey(b.project), ResumeKey(b.project), BoardKey(b.project), StreamKey(b.project, "cmd"), ParkKey(b.project)},
-		role, reportID, strconv.Itoa(who.PID), strconv.FormatUint(who.PIDStart, 10), who.Session, profile, who.Client, build, by,
+		role, reportID, strconv.Itoa(who.PID), strconv.FormatUint(who.PIDStart, 10), who.Session, who.Client, build, by,
 		DefaultHorizon.Milliseconds()).StringSlice()
 	if err != nil {
 		return Park{}, err
