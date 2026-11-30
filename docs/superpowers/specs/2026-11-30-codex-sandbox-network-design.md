@@ -78,10 +78,12 @@ update from an older binary: the release gate (`AGENTBUS_RELEASE_GATE=1`,
 
 - **The network is open**, not limited to Redis (the person's words): the sandboxed reviewer can
   reach the internet without an approval. Codex 0.169 has no host filter for the sandbox network.
-- **The broker ACL does not keep it to a reviewer's actions today.** The ACL users (broker-hardening
-  step 4, `bus/acl.go`) are "not enabled yet": every client connects with the one password and may
-  run any command on any key. Once enabled, the reviewer would connect as `agent`, which writes
-  every key kind but master's and the dispatcher's (board, cmd, verdicts, gates, asks): not a
+- **The broker ACL does not keep it to a reviewer's actions today.** The ACL users
+  (broker-hardening step 4, `bus/acl.go`) apply only with the machine setting `broker.acl = "on"`,
+  `off` by default and off on this host (`agentbus config`, 2026-11-30): every client connects with
+  the one password and may run any command on any key. With it on, the reviewer connects as
+  `agent`, which writes every key kind but master's and the dispatcher's (board, cmd, verdicts,
+  gates, asks): not a
   reviewer's actions only. Hence the person's order (§0): the `reviewer` user (b) comes before
   part 1, which then connects as that user.
 - Today the same broker rights were reachable through an approved escalation (Codex's automatic
