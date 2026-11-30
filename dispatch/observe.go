@@ -121,6 +121,12 @@ func (l *loop) observePass(ctx context.Context, snaps map[string]bus.AgentSnapsh
 			}
 		}
 		p, ok := prev[a]
+		if in.BusRefused { // one episode per process (codex-sandbox-network part 2)
+			o.BusRefused = now.UnixMilli()
+			if ok && p.PID == o.PID && p.BusRefused != 0 {
+				o.BusRefused = p.BusRefused
+			}
+		}
 		carryScreen(&o, p, ok)
 		obs[a] = o
 	}

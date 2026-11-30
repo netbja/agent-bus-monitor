@@ -119,6 +119,30 @@ func TestHostRuntimeSeesABlockedMenu(t *testing.T) {
 	}
 }
 
+// codex-sandbox-network part 2 (§4): the CLI's bus-refused marker on a
+// settled screen is read, whatever the client (an unsupported one too); an
+// unsettled screen is not.
+func TestHostRuntimeReadsABusRefusal(t *testing.T) {
+	f := newHostFixture(t)
+	f.h.SetScreen(f.term.ID, "• Ran agentbus status", "  └ "+bus.BusRefusedMarker, "", "> ")
+	if in := f.inspect(); !in.BusRefused {
+		t.Fatalf("the marker: %+v", in)
+	}
+	f.rt.Client = func(string) string { return "nope" }
+	if in := f.inspect(); !in.BusRefused {
+		t.Fatalf("an unsupported client: %+v", in)
+	}
+	f.quiet(300 * time.Millisecond)
+	if in := f.inspect(); in.BusRefused {
+		t.Fatalf("an unsettled screen: %+v", in)
+	}
+	f.quiet(time.Second)
+	f.screen(t, "claude-idle.txt")
+	if in := f.inspect(); in.BusRefused {
+		t.Fatalf("no marker: %+v", in)
+	}
+}
+
 // A client without a profile is unsupported: inspected, never ready.
 func TestHostRuntimeUnsupportedClientIsNeverReady(t *testing.T) {
 	f := newHostFixture(t)

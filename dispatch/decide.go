@@ -26,6 +26,9 @@ type Inspection struct {
 	Ready      bool   // the client's ready signature matched on a settled screen
 	Busy       bool   // the client's busy signature matched
 	ScreenHash string // opaque hash of a stable screen; the text itself is never retained
+	// BusRefused: the CLI's bus-refused marker on a settled screen, whatever
+	// the client (codex-sandbox-network part 2, agentstate.BusRefusedOn).
+	BusRefused bool
 	Gone       bool
 	Err        error
 
