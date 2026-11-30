@@ -87,7 +87,7 @@ func (l *listState) marqueeOver(key string) int {
 				}
 				over := 0
 				for _, ln := range card.lines {
-					over = max(over, ln.Width()-rects[c].w)
+					over = max(over, ln.Width()-(rects[c].w-1)) // the card's text is one cell in from its border (work-view-polish)
 				}
 				return max(over, 0)
 			}

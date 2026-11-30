@@ -33,6 +33,9 @@ const (
 	RoleProvDeepSeek
 	RoleProvXiaomi
 	RoleProvLocal
+	// RoleIdea is the Work tab's Ideas column, a dim violet
+	// (work-view-polish §1); purple on 16 colours.
+	RoleIdea
 	roleCount
 )
 
@@ -128,6 +131,7 @@ func ResolveTheme(flagVal, envVal, colorfgbg string, noColor bool, colors int) (
 	for _, h := range providerHues {
 		t.tags[h.role] = h.dark
 	}
+	t.tags[RoleIdea] = "#8B7FC7"
 	if name == "light" {
 		t.palette = PaletteLight
 		t.selection = getColor("#DDF4FF")
@@ -136,6 +140,7 @@ func ResolveTheme(flagVal, envVal, colorfgbg string, noColor bool, colors int) (
 		for _, h := range providerHues {
 			t.tags[h.role] = h.light
 		}
+		t.tags[RoleIdea] = "#6D5BB5"
 	}
 	for r, name := range t.tags {
 		t.hues[r] = getColor(strings.ToLower(name))
@@ -147,6 +152,7 @@ func ResolveTheme(flagVal, envVal, colorfgbg string, noColor bool, colors int) (
 		for _, h := range providerHues {
 			t.tags[h.role] = h.ansi
 		}
+		t.tags[RoleIdea] = "purple"
 	}
 	if noColor {
 		t.palette = PaletteNone

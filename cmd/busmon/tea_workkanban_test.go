@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -454,31 +455,76 @@ func TestWorkKanbanCardLines(t *testing.T) {
 	st.requests[1].Priority = bus.PriorityHigh // requests-plan, the board task t8 names
 	m := keys(t, workShellOf(t, st, 130, 40), '3')
 	k := m.lists.work.kanban
+	// work-view-polish §1: every card's title is its first line, bold, after
+	// the priority slot and the mark; an agent's card has its badge and #tag
+	// on a dim second line; an idea is one line, its title alone.
 	youMark, _ := workGlyph(m.work.You[0])
-	marks := []string{youMark, GlyphWorking, GlyphIdle, GlyphIdea} // each column's first card's mark
+	marks := []string{youMark, GlyphWorking, GlyphIdle, GlyphIdea}
 	titles := []string{m.work.You[0].Text, "compose-at-file", long, "Three ideas from DeepSeek's Super-Agent prototype"}
 	for c, col := range k.cols {
 		card := col.cards[0]
-		l1, l2 := card.lines[0].text(), card.lines[1].text()
-		if !strings.HasPrefix(l1[len(card.lines[0][0].Text):], marks[c]+" ") {
-			t.Errorf("column %d line 1 %q: its mark %q does not follow the priority slot", c, l1, marks[c])
+		l1 := card.lines[0]
+		if got := l1.text()[len(l1[0].Text):]; got != marks[c]+" "+Preview(titles[c]) {
+			t.Errorf("column %d line 1 %q, want its mark and the title %q", c, got, titles[c])
 		}
-		if c == 0 { // For you (§6): the title follows the mark on line 1
-			if l1[len(card.lines[0][0].Text):] != marks[c]+" "+Preview(titles[c]) {
-				t.Errorf("For you's line 1 %q, want its mark and the title %q", l1, titles[c])
-			}
-			continue
+		if c < 3 && !l1[len(l1)-1].Bold {
+			t.Errorf("column %d: the title is not bold", c)
 		}
-		if l2 != "  "+Preview(titles[c]) {
-			t.Errorf("column %d line 2 %q, want the title %q", c, l2, titles[c])
-		}
+	}
+	if n := len(k.cols[3].cards[0].lines); n != 1 || strings.Contains(k.cols[3].cards[0].lines[0].text(), "idea "+GlyphNone) {
+		t.Errorf("an idea's card: %d lines, %q", n, k.cols[3].cards[0].lines[0].text())
+	}
+	agent := k.cols[1].cards[0].lines[1]
+	if !strings.HasPrefix(agent.text(), "  coder") || agent[1].Role != badgeRole("coder") {
+		t.Errorf("the agent's badge line %q (%v)", agent.text(), agent)
 	}
 	card := k.cols[2].cards[0]
-	if card.key != "plan:t8" || !strings.HasPrefix(FitLine(card.lines[0], 31).text(), GlyphUp) {
-		t.Fatalf("high priority lost in 31 cells: %q", FitLine(card.lines[0], 31).text())
+	if card.key != "plan:t8" || !strings.HasPrefix(FitLine(card.lines[0], 30).text(), GlyphUp) {
+		t.Fatalf("high priority lost in 30 cells: %q", FitLine(card.lines[0], 30).text())
 	}
-	if !strings.HasSuffix(strings.TrimRight(FitLine(card.lines[1], 31).text(), " "), GlyphEllipsis) {
-		t.Fatalf("the long title is not cut: %q", FitLine(card.lines[1], 31).text())
+	if !strings.HasSuffix(strings.TrimRight(FitLine(card.lines[0], 30).text(), " "), GlyphEllipsis) {
+		t.Fatalf("the long title is not cut: %q", FitLine(card.lines[0], 30).text())
+	}
+}
+
+// work-view-polish §1: each column's accent is its heading's and its cards'
+// left border; an empty column is dim; a badge's colour is stable.
+func TestWorkKanbanAccents(t *testing.T) {
+	m := kanbanShell(t, 130, 40)
+	k := m.lists.work.kanban
+	for c, want := range []Role{RoleAttention, RoleOK, RoleDone, RoleIdea} {
+		if got := k.accent(c); got != want {
+			t.Errorf("column %d accent %v, want %v", c, got, want)
+		}
+		if h := k.heading(c); h[0].Role != want {
+			t.Errorf("column %d heading %v", c, h[0].Role)
+		}
+	}
+	k.cols[2].count = 0
+	if k.accent(2) != RoleDim || k.heading(2)[0].Role != RoleDim {
+		t.Error("an empty column is not dim")
+	}
+	if z := kanbanShell(t, 130, 40); len(z.work.Ideas) == 0 && z.lists.work.kanban.accent(3) != RoleDim {
+		t.Error("Ideas with no idea, only its folds, is not dim")
+	}
+	g := newGrid(130, 40)
+	k.draw(g, 0, 0, 130, 20, "", 0, cellStyle{})
+	if c := g.at(0, 1); c.text != kanbanBorder || c.st.Role != RoleAttention {
+		t.Errorf("For you's first card line has no border in its accent: %+v", c)
+	}
+	if badgeRole("someone-new") != badgeRole("someone-new") || badgeRole("coder") != RoleOK {
+		t.Error("badges are not stable")
+	}
+	seen := map[Role]bool{}
+	for _, n := range []string{"someone-new", "ada", "charlie", "pop-7", "x"} { // an unknown name: one of the badge hues
+		r := badgeRole(n)
+		if !slices.Contains(badgeHues, r) {
+			t.Errorf("%s's badge %v is no badge hue", n, r)
+		}
+		seen[r] = true
+	}
+	if len(seen) < 2 {
+		t.Error("every unknown name has the same badge")
 	}
 }
 
@@ -490,15 +536,15 @@ func TestWorkKanbanTaskAndGates(t *testing.T) {
 		Task: &request{Task: "compose-at-file", Tracked: true, State: "accepted"},
 		Reviewing: []teamGate{{Who: "master", Subject: "lot-1", Since: shellNow.Add(-5 * time.Minute)},
 			{Who: "master", Subject: "lot-2", Since: shellNow.Add(-time.Minute)}}}}}
-	fit := func(l Line) string { return FitLine(l, 31).text() }
+	fit := func(l Line) string { return FitLine(l, 30).text() } // a 31-cell column's text, in from its border (work-view-polish)
 	card := workKanban(w, workDraw{now: shellNow}).cols[1].cards[0]
-	if len(card.lines) != 3 || !strings.Contains(fit(card.lines[0]), "#t7") || fit(card.lines[1]) != FitLine(Line{{Text: "  compose-at-file"}}, 31).text() ||
+	if len(card.lines) != 3 || !strings.Contains(fit(card.lines[0]), "compose-at-file") || !strings.Contains(fit(card.lines[1]), "#t7") ||
 		!strings.Contains(fit(card.lines[2]), "for master 5m (+1)") || !strings.Contains(fit(card.lines[2]), "lot-1") {
 		t.Fatalf("task and gates at 31 cells: %q", []string{fit(card.lines[0]), fit(card.lines[1]), fit(card.lines[2])})
 	}
 	w.Team[0].Task = nil
 	card = workKanban(w, workDraw{now: shellNow}).cols[1].cards[0]
-	if len(card.lines) != 2 || !strings.Contains(fit(card.lines[0]), "for master 5m (+1)") || !strings.Contains(fit(card.lines[1]), "reviewing lot-1") {
+	if len(card.lines) != 2 || !strings.Contains(fit(card.lines[0]), "reviewing lot-1") || !strings.Contains(fit(card.lines[1]), "for master 5m (+1)") {
 		t.Fatalf("gates only at 31 cells: %q", []string{fit(card.lines[0]), fit(card.lines[1])})
 	}
 }
@@ -584,7 +630,7 @@ func TestWorkKanbanGateRenderedAt31And32(t *testing.T) {
 		if want := map[int]int{128: 31, 131: 32}[inner]; r.w != want {
 			t.Fatalf("column width %d, want %d", r.w, want)
 		}
-		for _, want := range []string{"#t7", "compose-at-file", GlyphGate + " for master 5m (+1) " + GlyphNone + " a rev"} {
+		for _, want := range []string{"#t7", "compose-at-file", GlyphGate + " for master 5m (+1) " + GlyphNone + " a r"} { // the text one cell in from the border
 			if !strings.Contains(col, want) {
 				t.Errorf("%d cells: %q not on screen:\n%s", r.w, want, col)
 			}
@@ -735,7 +781,7 @@ func TestWorkKanbanFocusedHeading(t *testing.T) {
 		var out []int
 		for c, r := range kanbanGrid(4, ix, iy, iw, ih) {
 			cell := g.at(r.x+1, r.y)
-			if cell.st.Pill && cell.st.Role == panelHue[PanelWork] && cell.st.Fade == 0 && !cell.st.Selected { // the bright pill: the others are dimmed (work-title-dark)
+			if cell.st.Pill && cell.st.Role == m.lists.work.kanban.accent(c) && cell.st.Fade == 0 && !cell.st.Selected { // the bright pill in its column's accent (work-view-polish): the others are dimmed (work-title-dark)
 				out = append(out, c)
 			}
 		}
@@ -797,13 +843,14 @@ func TestWorkKanbanPillFollowsTheCard(t *testing.T) {
 	}
 }
 
-// An unfocused column's heading is a pill in the Work tab's colour dimmed as
-// the tab is when its panel has not the focus (the person, work-title-dark):
-// readable without the focus; the focused one stays the bright pill.
+// An unfocused column's heading is a pill in its column's accent dimmed as
+// the tab is when its panel has not the focus (the person, work-title-dark;
+// the accent work-view-polish §1): readable without the focus; the focused
+// one stays the bright pill.
 func TestKanbanHeadingUnfocusedIsDimPill(t *testing.T) {
-	k := &kanbanView{cols: []kanbanCol{{title: "For you  9"}, {title: "Next  5"}}, level: workAtCards, col: 1}
+	k := &kanbanView{cols: []kanbanCol{{title: "For you  9", accent: RoleAttention, count: 9}, {title: "Next  5", accent: RoleDone, count: 5}}, level: workAtCards, col: 1}
 	dim := k.heading(0)
-	if len(dim) == 0 || !dim[0].Pill || !dim[0].Soft || dim[0].Fade != frameFade || dim[0].Role != panelHue[PanelWork] || dim[0].Text != " For you  9 " {
+	if len(dim) == 0 || !dim[0].Pill || !dim[0].Soft || dim[0].Fade != frameFade || dim[0].Role != RoleAttention || dim[0].Text != " For you  9 " {
 		t.Fatalf("unfocused heading %+v, want the Work pill faded by frameFade", dim)
 	}
 	if on := k.heading(1); !on[0].Pill || on[0].Fade != 0 {

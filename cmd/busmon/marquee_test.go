@@ -41,15 +41,15 @@ func TestKanbanMarqueeDraws(t *testing.T) {
 		return strings.Split(g.plain(), "\n")
 	}
 	before := rows()
-	if !strings.Contains(before[3], "  herdr exit 2: agentstate ou…") {
+	if !strings.Contains(before[3], "▎  herdr exit 2: agentstate o…") { // the card's text one cell in from its border (work-view-polish)
 		t.Fatalf("cut title %q", before[3])
 	}
-	if got := l.marqueeOver("a"); got != len("  "+longTitle)-30 {
+	if got := l.marqueeOver("a"); got != len("  "+longTitle)-29 {
 		t.Fatalf("over %d", got)
 	}
 	l.mq = marquee{key: "a", off: 5}
 	after := rows()
-	if !strings.Contains(after[3], "dr exit 2: agentstate out of …") {
+	if !strings.Contains(after[3], "▎dr exit 2: agentstate out of…") {
 		t.Errorf("scrolled title %q", after[3])
 	}
 	if after[2] != before[2] || after[5] != before[5] {

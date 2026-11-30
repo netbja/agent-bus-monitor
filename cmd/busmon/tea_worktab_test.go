@@ -305,7 +305,9 @@ func TestWorkTabSurvivorsOfStep2(t *testing.T) {
 		}
 	}
 	k := workKanban(idle, workDraw{now: shellNow, width: 140})
-	if got := k.cols[1].cards[0].lines[0].text(); !strings.HasPrefix(strings.TrimLeft(got, " "), GlyphIdle+" coder") {
-		t.Fatalf("kanban: %q", got)
+	// work-view-polish §1: the title first after the glyph, the agent on the second line.
+	card := k.cols[1].cards[0]
+	if got := card.lines[0].text(); !strings.HasPrefix(strings.TrimLeft(got, " "), GlyphIdle+" x") || !strings.Contains(card.lines[1].text(), "coder") {
+		t.Fatalf("kanban: %q / %q", got, card.lines[1].text())
 	}
 }
