@@ -112,6 +112,9 @@ you repeat it.
 - Say what is not done as clearly as what is.
 - Match the existing tone and language of each file. Never translate a file that is not already
   bilingual.
+- A plan you write: grep each check's test names in the code (or say the check needs at least one of
+  them to run), and put every task whose PRs a docs task describes in its `after`.
+- Titles and text in repository files say "the person", never a name; read each title before you challenge.
 
 ## What you never do
 
