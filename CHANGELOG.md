@@ -6,6 +6,21 @@ release exists.
 
 ## Unreleased
 
+## v0.35.0 — onboarding with `agentbus init`, memory and time caps for agents, the audit trail, a quiet automatic update, plan lifecycle and the person's question mode
+
+- `agentbus init`: an architect's interview in busmon, a `BUILD.md` with a checkable definition of done, a v0
+  plan drafted for the person's typed yes, then a grade and a wrap-up. Plan tasks may carry a `check`, and a
+  task with one is done only with its proof. `agentbus plan draft` adopts nothing without that yes.
+- Linux with systemd: each agent runs in its own memory-capped scope under `agentbus.slice`, and the holder
+  survives an OOM kill. `agentbus run --cap` caps a command's memory and time; every `go test` the skills give
+  runs through it. busmon shows each agent's memory and CPU.
+- `{p}:audit`, a hash-chained trail of approvals, merges, pushes and other acts, with `agentbus audit verify`
+  and an Audit list in busmon. `updates.auto` (default `notify`) can install a release in a window.
+- `plan-stale` replaces `plan-drift`; an approval must name its head; every request names its source
+  (`--ref`, `--plan` or `--own`); `agentbus summary`; a question or note from the person grants no authority.
+- busmon: finer coloured bars (`display.rendering`), the agent page in two frames, a confirm dialog, mark all
+  read in Activity. Full notes in [`docs/releases/v0.35.0.md`](docs/releases/v0.35.0.md).
+
 ## v0.34.0 — the broker's users can be switched on, one approval for a small change, a triage walk, conflicts go back to their owner, and a limit on work in flight
 
 - `./setup.sh acl on|off` (with rotation, status and a `broker.rdb` snapshot in backups) is the person's
