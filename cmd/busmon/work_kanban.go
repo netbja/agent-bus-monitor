@@ -39,6 +39,9 @@ func workKanbanOn(layout string, width int) bool {
 	return width >= kanbanMinWidth
 }
 
+// kanbanBorder is a card line's left border, in its column's accent.
+const kanbanBorder = "▎"
+
 // kanbanCard is one card: its row key (the list's) and its two lines.
 type kanbanCard struct {
 	key   string
@@ -47,8 +50,10 @@ type kanbanCard struct {
 
 // kanbanCol is one column: its heading and its cards.
 type kanbanCol struct {
-	title string
-	cards []kanbanCard
+	title  string
+	cards  []kanbanCard
+	accent Role // its heading and its cards' left border (work-view-polish §1)
+	count  int  // the items its heading counts: none, the column is dim (its folds are no items)
 }
 
 // kanbanView is the Kanban the Work list draws in place of its rows.
@@ -106,7 +111,7 @@ func workKanban(w workModel, d workDraw) kanbanView {
 			}
 		}
 		you.cards = append(you.cards, kanbanCard{key: it.Key, lines: []Line{
-			{reqMark(it.Req), {Text: g + " ", Role: role}, {Text: Preview(it.Text), Role: RoleText}},
+			{reqMark(it.Req), {Text: g + " ", Role: role}, {Text: Preview(it.Text), Role: RoleText, Bold: true}},
 			title(strings.Join(facts, " "+GlyphNone+" "), RoleMuted)}})
 	}
 
@@ -142,7 +147,11 @@ func workKanban(w workModel, d workDraw) kanbanView {
 		} else if len(r.Reviewers) > 0 {
 			where = strings.TrimSpace(where + " " + strings.TrimSpace(strings.TrimPrefix(teamReviewers(r, d.now), "  review:")))
 		}
-		card := kanbanCard{key: workAgentPrefix + r.Agent, lines: []Line{head(reqMark(r.Task), glyph, role, r.Agent, where), title(what, RoleText)}}
+		// work-view-polish §1: the title first, bold; the agent's badge and
+		// the #tag a dim second line.
+		card := kanbanCard{key: workAgentPrefix + r.Agent, lines: []Line{
+			{reqMark(r.Task), {Text: glyph + " ", Role: role}, {Text: Preview(what), Role: RoleText, Bold: true}},
+			badgeLine(r.Agent, where)}}
 		if r.Task != nil { // its progress, short (tui-rendering §4.4)
 			if p, ok := progressBrief(*r.Task, paces[r.Agent], d.now); ok {
 				card.lines = append(card.lines, p)
@@ -168,7 +177,8 @@ func workKanban(w workModel, d workDraw) kanbanView {
 			where = "#" + it.Plan
 		}
 		next.cards = append(next.cards, kanbanCard{key: it.Key, lines: []Line{
-			head(reqMark(it.Req), GlyphIdle, RoleMuted, workWho(it.Who, true), where), title(it.Text, RoleText)}})
+			{reqMark(it.Req), {Text: GlyphIdle + " ", Role: RoleMuted}, {Text: Preview(it.Text), Role: RoleText, Bold: true}},
+			badgeLine(workWho(it.Who, true), where)}})
 	}
 
 	ideas := kanbanCol{title: fmt.Sprintf("Ideas  %d", len(w.Ideas))}
@@ -180,13 +190,9 @@ func workKanban(w workModel, d workDraw) kanbanView {
 		ideas.cards = append(ideas.cards, kanbanCard{lines: []Line{
 			head(noMark, GlyphIdea, RoleAttention, "unread"), title("the idea notes could not be read", RoleAttention)}})
 	}
-	for _, it := range w.Ideas {
-		kind := "idea"
-		if it.Path != "" {
-			kind = "note"
-		}
+	for _, it := range w.Ideas { // one compact line each, the title alone (work-view-polish §1)
 		ideas.cards = append(ideas.cards, kanbanCard{key: it.key(), lines: []Line{
-			head(noMark, GlyphIdea, RoleAccent, kind, it.ID), title(it.Title, RoleText)}})
+			{noMark, {Text: GlyphIdea + " ", Role: RoleIdea}, {Text: Preview(it.Title), Role: RoleText}}}})
 	}
 	ideas.cards = append(ideas.cards, kanbanCard{key: workFoldBetween, lines: []Line{
 		head(noMark, GlyphDash, RoleMuted, "between agents", fmt.Sprint(w.Between)), title("nobody waits on you (enter)", RoleMuted)}})
@@ -194,7 +200,44 @@ func workKanban(w workModel, d workDraw) kanbanView {
 		ideas.cards = append(ideas.cards, kanbanCard{key: workFoldDone, lines: []Line{
 			head(noMark, GlyphDash, RoleMuted, "done", fmt.Sprint(w.Done)), title("enter or d shows them", RoleMuted)}})
 	}
+	you.accent, team.accent, next.accent, ideas.accent = RoleAttention, RoleOK, RoleDone, RoleIdea
+	you.count, team.count, next.count, ideas.count = w.youCount(), len(w.Team), len(w.Next), len(w.Ideas)
 	return kanbanView{cols: []kanbanCol{you, team, next, ideas}}
+}
+
+// agentRoles are the known agents' badge colours (work-view-polish §1);
+// any other name takes one of badgeHues by its hash, the same each time.
+var agentRoles = map[string]Role{"master": RoleAccent, "coder": RoleOK, "coder2": RoleOK, "foureyes": RoleDone,
+	"reviewer-codex": RoleDispatch, "architect": RoleIdea, "docs": RoleAccent, "sentinel": RoleMuted}
+
+var badgeHues = []Role{RoleAccent, RoleDone, RoleDispatch, RoleIdea}
+
+// badgeRole is name's badge colour.
+func badgeRole(name string) Role {
+	if r, ok := agentRoles[name]; ok {
+		return r
+	}
+	h := 0
+	for _, c := range name {
+		h = h*31 + int(c)
+	}
+	return badgeHues[(h%len(badgeHues)+len(badgeHues))%len(badgeHues)]
+}
+
+// badgeLine is a card's dim second line: who, a badge in its colour, then
+// the place (a #tag, a wait), dim.
+func badgeLine(who, where string) Line {
+	l := Line{{Text: "  ", Role: RoleMuted}}
+	if who != "" {
+		l = append(l, Seg{Text: Preview(who), Role: badgeRole(who)})
+	}
+	if where != "" {
+		if who != "" {
+			l = append(l, Seg{Text: " " + GlyphNone + " ", Role: RoleMuted})
+		}
+		l = append(l, Seg{Text: Preview(where), Role: RoleMuted})
+	}
+	return l
 }
 
 // items are the list's items in reading order, column by column: the list
@@ -283,15 +326,24 @@ func kanbanFits(h int, cards []kanbanCard) int {
 // as the tab of an unfocused panel is (frameFade), readable without the
 // focus (the person, work-title-dark).
 func (k *kanbanView) heading(c int) Line {
-	title := k.cols[c].title
+	title, hue := k.cols[c].title, k.accent(c)
 	if k.level == workAtTabs || c != k.col {
-		return Line{{Text: " " + title + " ", Role: panelHue[PanelWork], Bold: true, Pill: true, Fade: frameFade, Soft: true}, {Text: " ", Role: RoleText}}
+		return Line{{Text: " " + title + " ", Role: hue, Bold: true, Pill: true, Fade: frameFade, Soft: true}, {Text: " ", Role: RoleText}}
 	}
 	if k.level == workAtCols {
 		title = GlyphSelect + " " + title
 	}
 	// A block as the tab label is, the rest of the row plain.
-	return Line{{Text: " " + title + " ", Role: panelHue[PanelWork], Bold: true, Pill: true}, {Text: " ", Role: RoleText}}
+	return Line{{Text: " " + title + " ", Role: hue, Bold: true, Pill: true}, {Text: " ", Role: RoleText}}
+}
+
+// accent is column c's colour, dim when it counts no item (work-view-polish
+// §1): Ideas' folds are no ideas.
+func (k *kanbanView) accent(c int) Role {
+	if k.cols[c].count == 0 {
+		return RoleDim
+	}
+	return k.cols[c].accent
 }
 
 // draw draws the columns inside the list's inner area; sel is the list's
@@ -321,11 +373,12 @@ func (k *kanbanView) draw(screen cellSink, x, y, w, h int, sel string, off int, 
 		row := r.y + 1
 		for _, card := range shown[:fits] {
 			on := card.key != "" && card.key == sel && k.level == workAtCards
-			for _, l := range card.lines {
+			for _, l := range card.lines { // the column's accent as each card line's left border (work-view-polish §1)
 				if on && off > 0 {
-					l = scrolled(l, r.w, off)
+					l = scrolled(l, r.w-1, off)
 				}
-				drawLine(screen, r.x, row, r.w, FitLine(l, r.w), on)
+				drawLine(screen, r.x, row, 1, Line{{Text: kanbanBorder, Role: k.accent(c)}}, false)
+				drawLine(screen, r.x+1, row, r.w-1, FitLine(l, r.w-1), on)
 				row++
 			}
 		}
