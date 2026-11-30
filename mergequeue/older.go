@@ -36,11 +36,13 @@ type OlderApproval struct {
 // alone.
 func OlderApprovals(vs []bus.Verdict, prs []PR, board map[string]bus.BoardEntry) []OlderApproval {
 	cand := candidates(vs)
-	bySubject := map[string]string{} // subject -> its approved head
-	for h, a := range cand {
-		for _, s := range a.subjects {
-			bySubject[s] = h
-		}
+	// Each subject's own deciding head and time (reviewer-codex on 1b r1:
+	// a head's time in candidates is the newest across every subject on it),
+	// and its own verdicts for its approvers.
+	decided := ApprovedSubjects(vs)
+	bySubject := map[string][]bus.Verdict{}
+	for _, v := range vs {
+		bySubject[v.Subject] = append(bySubject[v.Subject], v)
 	}
 	tasks := make([]string, 0, len(board))
 	for t := range board {
@@ -58,12 +60,12 @@ func OlderApprovals(vs []bus.Verdict, prs []PR, board map[string]bus.BoardEntry)
 				continue
 			}
 			for _, s := range []string{t, "pr-" + t} {
-				h, ok := bySubject[s] // never pr.Head: an approved current head was skipped above
+				d, ok := decided[s] // never pr.Head: an approved current head was skipped above
 				if !ok {
 					continue
 				}
-				if a := cand[h]; best == nil || a.at > best.At {
-					best = &OlderApproval{PR: pr, Subject: s, Head: h, Approvers: a.approvers, At: a.at}
+				if best == nil || d.At > best.At {
+					best = &OlderApproval{PR: pr, Subject: s, Head: d.Head, Approvers: bus.CurrentApprovers(bySubject[s], d.Head), At: d.At}
 				}
 			}
 		}

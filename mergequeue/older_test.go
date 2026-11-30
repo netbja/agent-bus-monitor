@@ -50,6 +50,22 @@ func TestOlderApprovals(t *testing.T) {
 	if got := OlderApprovals(two, []PR{pr}, board); len(got) != 1 || got[0].Head != oldHead {
 		t.Fatalf("the newest, the other way: %+v", got)
 	}
+	// reviewer-codex r1: the choice uses each linked subject's own deciding
+	// time, never a head's newest time across every subject on it. The task
+	// approved at H1 (time 1), an unrelated subject also at H1 (time 100),
+	// pr-<task> at H2 (time 2): H2 is the newest linked approval.
+	h1, h2 := "4444444444444444444444444444444444444444", "5555555555555555555555555555555555555555"
+	mixed := []bus.Verdict{approve("mr-1b", "foureyes", h1, 1), approve("unrelated", "reviewer-codex", h1, 100), approve("pr-mr-1b", "reviewer-codex", h2, 2)}
+	if got := OlderApprovals(mixed, []PR{pr}, board); len(got) != 1 || got[0].Head != h2 || got[0].Subject != "pr-mr-1b" || got[0].At != 2 ||
+		!reflect.DeepEqual(got[0].Approvers, []string{"reviewer-codex"}) {
+		t.Fatalf("per-subject time: %+v", got)
+	}
+	// The approvers are the linked subject's, never another subject's on that head.
+	mixed = []bus.Verdict{approve("mr-1b", "foureyes", h1, 1), approve("unrelated", "reviewer-codex", h1, 3)}
+	if got := OlderApprovals(mixed, []PR{pr}, board); len(got) != 1 || got[0].Head != h1 || got[0].At != 1 ||
+		!reflect.DeepEqual(got[0].Approvers, []string{"foureyes"}) {
+		t.Fatalf("the subject's own approvers: %+v", got)
+	}
 	// A docs subject pr-<task> names the task too.
 	docs := []bus.Verdict{approve("pr-mr-1b", "foureyes", oldHead, 1)}
 	if got := OlderApprovals(docs, []PR{pr}, board); len(got) != 1 || got[0].Subject != "pr-mr-1b" {
