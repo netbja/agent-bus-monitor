@@ -57,6 +57,13 @@ type MergeItem struct {
 	Mergeable   bool     `json:"mergeable,omitempty"`    // the person's m allowed: ready, or amber on CI not read alone
 	Reasons     []string `json:"reasons,omitempty"`      // amber: each reason, in the verdict's fixed order
 	Note        string   `json:"note,omitempty"`         // a dim note on a green row ("no CI")
+	// An open PR whose head no approval names, linked by its request to an
+	// approval of an older head (merge-ready step 1b, Q3): a blocked row. The
+	// state is stale, rewritten or older (ancestry not checked: ApprovalWhy);
+	// Approvers and ApprovedAt are then the older head's.
+	Approval     string `json:"approval,omitempty"`
+	ApprovedHead string `json:"approved_head,omitempty"`
+	ApprovalWhy  string `json:"approval_why,omitempty"`
 }
 
 // MergeConflict is an approved PR the forge reports conflicting with its own

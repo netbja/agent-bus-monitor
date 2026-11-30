@@ -1,6 +1,6 @@
 # busmon: one merge-ready verdict, the popup and the merge detail (merge-ready-ux)
 
-- Status: design note r7, built from step 1a (subject `merge-ready-1a`). r6 merged as #904.
+- Status: design note r7, built from step 1a (#906) and step 1b (subject `merge-ready-1b`). r6 merged as #904.
   - r7: the person's answers (§8.1) folded in. They give `m` on `CI not read` alone (§3, §6),
     `none` as green, the routing of `p`, the approval's audit record, and the stale and
     rewritten approvals of step 1b. The field names are as built: `Conflict`, not
@@ -147,6 +147,21 @@ func Judge(rec *bus.MergeQueueRecord) // every row's verdict, stored on the row
   - `approval on rewritten head` otherwise.
 
   Both are amber with `m` disabled, and the verdict names the approved head and its reviewers.
+  As built (1b):
+  - **The link:** a board task whose branch, or its request's review or work branch, is the
+    PR's, and whose name is the approval's subject, or `pr-<task>` (docs' subject). The newest
+    approved head of such a subject is the one named.
+  - **The judgement:**
+    - the PR's head is fetched by its branch when absent (objects only, no ref written, as the
+      base's fetch);
+    - an approved head still absent once the PR's head is here is `rewritten`, because an
+      ancestor comes with the head it precedes;
+    - when git cannot say, the state is `older` (`approval on an older head … ancestry not
+      checked: <why>`), and is just as blocking.
+  - **On such a row:** the conflict was never judged and the approvers are the older head's,
+    so neither is a reason of its own. CI red and `[wip]` still show.
+  - **A board that cannot be read** gives no such rows: those PRs stay counted in
+    `Unapproved`, as before.
 - **`Title` is already there**, so `[wip]` needs nothing new.
 
 ## 5. busmon
