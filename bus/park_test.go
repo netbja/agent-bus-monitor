@@ -289,6 +289,15 @@ func TestParkStopReChecksThenMarksOrDropsRedis(t *testing.T) {
 		t.Fatalf("a refused stop of another intent touched the stored one: %v", m)
 	}
 
+	// Done on a mere intent, never stopped: refused, nothing marked
+	// (foureyes on cleaning-5a).
+	if err := b.FencedParkDone(ctx, "tok", "coder", p); !errors.Is(err, ErrParkNotStopping) {
+		t.Fatalf("done on an intent not stopped: err %v, want ErrParkNotStopping", err)
+	}
+	if m, _ := b.Parks(ctx); m["coder"] != p {
+		t.Fatalf("done on an intent not stopped changed it: %+v", m["coder"])
+	}
+
 	// Both hold: stopping, then parked.
 	held, err = b.FencedParkStop(ctx, "tok", "coder", p)
 	if err != nil || len(held) != 0 {
