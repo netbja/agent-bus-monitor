@@ -471,6 +471,9 @@ func (c *mergeQueueChore) deriveRun(ctx context.Context) (bus.MergeQueueRecord, 
 		checkTip = remoteBase // the gh path: origin's base
 	}
 	res, conflictCheck := c.checkConflicts(ctx, env, res, checkTip, base, f.Kind != forge.Local)
+	if len(in.PRs) > 0 { // merge-ready 1b: an older approval's PR, a blocked row (the gh path only: PRs)
+		res.Blocked = append(res.Blocked, c.olderRows(ctx, env, vs, in.PRs, in.ChecksRead)...)
+	}
 	var undelivered []bus.MergeUndelivered
 	if f.Kind != forge.Local {
 		u, why := c.undelivered(ctx, env, vs, remote, remoteBase, base, now)
@@ -581,6 +584,75 @@ func (c *mergeQueueChore) checkConflicts(ctx context.Context, env []string, res 
 	sort.SliceStable(items, func(i, j int) bool { return items[i].ApprovedAt < items[j].ApprovedAt })
 	res.Items, res.Conflicting, res.Flagged, res.Blocked = items, conflicting, nil, blocked
 	return res, strings.Join(capNotes(notes), "; ")
+}
+
+// olderRows are merge-ready step 1b's blocked rows (the person's Q3): each
+// open PR whose head no approval names, linked by its request's branch and
+// subject to an approval of an older head, judged stale or rewritten. A
+// board that cannot be read gives none: those PRs stay counted in Unapproved,
+// as before.
+func (c *mergeQueueChore) olderRows(ctx context.Context, env []string, vs []bus.Verdict, prs []mergequeue.PR, checksRead bool) []bus.MergeItem {
+	board, err := c.b.Board(ctx)
+	if err != nil {
+		return nil
+	}
+	older := mergequeue.OlderApprovals(vs, prs, board)
+	if len(older) == 0 {
+		return nil
+	}
+	dropped, _ := c.b.DroppedHeads(ctx) // unreadable: no drop known, git decides
+	var rows []bus.MergeItem
+	for _, o := range older {
+		state, why := c.judgeOlder(ctx, env, o, dropped)
+		rows = append(rows, mergequeue.OlderApprovalRow(o, state, why, checksRead))
+	}
+	return rows
+}
+
+// judgeOlder is an older approval's state: stale when master dropped the
+// approved head as superseded, or it is an ancestor of the PR's head;
+// rewritten when it is not, or is absent once the PR's head is here (an
+// ancestor comes with the head it precedes); older, with why, when git
+// cannot say.
+func (c *mergeQueueChore) judgeOlder(ctx context.Context, env []string, o mergequeue.OlderApproval, dropped map[string]bus.MergeDrop) (string, string) {
+	if d, ok := dropped[o.Head]; ok && mergequeue.SupersededDrop(d) {
+		return mergequeue.ApprovalStale, ""
+	}
+	has := func(head string) (bool, error) {
+		cctx, cancel := context.WithTimeout(ctx, mergeQueueCall)
+		defer cancel()
+		return c.hasCommit(cctx, c.dir, env, head)
+	}
+	here, err := has(o.PR.Head)
+	if err == nil && !here { // the PR's branch, its objects only, no ref written (FetchBase's fetch)
+		cctx, cancel := context.WithTimeout(ctx, mergeQueueCall)
+		_ = c.fetchBase(cctx, c.dir, env, o.PR.Branch)
+		cancel()
+		here, err = has(o.PR.Head)
+	}
+	switch {
+	case err != nil:
+		return mergequeue.ApprovalOlder, "git cannot read the PR's head"
+	case !here:
+		return mergequeue.ApprovalOlder, "the PR's head is absent here, even after a fetch"
+	}
+	oldHere, err := has(o.Head)
+	switch {
+	case err != nil:
+		return mergequeue.ApprovalOlder, "git cannot read the approved head"
+	case !oldHere:
+		return mergequeue.ApprovalRewritten, ""
+	}
+	cctx, cancel := context.WithTimeout(ctx, mergeQueueCall)
+	defer cancel()
+	anc, err := c.isAncestor(cctx, c.dir, env, o.Head, o.PR.Head)
+	switch {
+	case err != nil:
+		return mergequeue.ApprovalOlder, "git merge-base --is-ancestor failed"
+	case anc:
+		return mergequeue.ApprovalStale, ""
+	}
+	return mergequeue.ApprovalRewritten, ""
 }
 
 // unknownConflict marks items not judged by git, why each: never clean

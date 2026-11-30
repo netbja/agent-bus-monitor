@@ -52,7 +52,7 @@ func ciState(pr PR, read bool) (state, why string) {
 type Verdict struct {
 	Ready     bool     // green: no reason
 	Mergeable bool     // the person's m allowed: ready, or amber on CI not read alone
-	Reasons   []string // amber: in the fixed order conflict, CI, approvals, [wip]
+	Reasons   []string // amber: in the fixed order conflict, CI, older approval or approvals, [wip]
 	Note      string   // green's dim note ("no CI")
 }
 
@@ -63,11 +63,15 @@ func Readiness(it bus.MergeItem, base string) Verdict {
 	var v Verdict
 	blocked := false
 	block := func(r string) { v.Reasons, blocked = append(v.Reasons, r), true }
+	older := it.Approval != "" // an older approval's row: never judged for conflicts, its approvers the old head's
 	switch it.Conflict {
 	case ConflictClean:
 	case ConflictFound:
 		block("conflict with " + base)
 	default:
+		if older {
+			break
+		}
 		if it.ConflictWhy != "" {
 			block("conflict not checked: " + it.ConflictWhy)
 		} else {
@@ -87,7 +91,9 @@ func Readiness(it bus.MergeItem, base string) Verdict {
 			v.Reasons = append(v.Reasons, "CI not read")
 		}
 	}
-	if n := len(it.Approvers); n < 2 {
+	if r := approvalReason(it); r != "" {
+		block(r)
+	} else if n := len(it.Approvers); n < 2 {
 		block(fmt.Sprintf("%d %s", n, map[bool]string{true: "approval", false: "approvals"}[n == 1]))
 	}
 	if strings.Contains(strings.ToLower(it.Title), "[wip]") {
