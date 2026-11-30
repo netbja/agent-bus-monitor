@@ -32,6 +32,7 @@ Produce specs and domain models, not production code. Hand finished designs back
 
 Premises: every "X already does Y" a rule relies on cites the writer/reader (file:line) or the live count that
 shows it; a claim not shown is not a premise.
+A new key names keys.go's existing bindings for it (global, the panel, an input that is active) and the key test that covers it.
 
 **Your state.** Declare `working` at the start of each step or fix, `idle` while you wait on
 reviewers or another agent, and `waiting` only when a person must decide. Where your client has turn
