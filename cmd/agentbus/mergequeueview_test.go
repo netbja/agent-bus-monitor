@@ -238,3 +238,26 @@ func TestMergeQueueCmdFlags(t *testing.T) {
 		t.Fatalf("--dropped --since: %d %q", code, out.String())
 	}
 }
+
+// The edges: a conflict the forge flagged with no files git named; an
+// older record's red mark alone; the dropped heads unreadable; an unreadable
+// record never claims nothing waits.
+func TestMergeQueueViewEdges(t *testing.T) {
+	v := mqView1()
+	v.Rec.Conflicting[0].Files = nil
+	v.Rec.Items[0].CI, v.Rec.Items[0].CIRed = "", []string{"lint"}
+	v.DropErr = "the dropped heads could not be read: timeout"
+	var out bytes.Buffer
+	renderMergeQueue(v, mqOpts{}, &out)
+	got := out.String()
+	for _, want := range []string{"conflict (the forge's flag)", "CI red: `lint`", "warning: the dropped heads could not be read: timeout"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("lacks %q:\n%s", want, got)
+		}
+	}
+	out.Reset()
+	renderMergeQueue(mqView{ReadErr: "unreadable", Now: mqNow}, mqOpts{}, &out)
+	if strings.Contains(out.String(), "nothing waits") {
+		t.Fatalf("unreadable, yet nothing waits:\n%s", out.String())
+	}
+}
