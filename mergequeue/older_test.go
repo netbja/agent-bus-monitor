@@ -60,6 +60,12 @@ func TestOlderApprovals(t *testing.T) {
 		!reflect.DeepEqual(got[0].Approvers, []string{"reviewer-codex"}) {
 		t.Fatalf("per-subject time: %+v", got)
 	}
+	// The mirror: the task at H2 (time 2), pr-<task> at H1 (time 1) beside the
+	// unrelated subject at H1 (time 100): H2 still wins, whichever is read first.
+	mixed = []bus.Verdict{approve("mr-1b", "foureyes", h2, 2), approve("pr-mr-1b", "foureyes", h1, 1), approve("unrelated", "reviewer-codex", h1, 100)}
+	if got := OlderApprovals(mixed, []PR{pr}, board); len(got) != 1 || got[0].Head != h2 || got[0].Subject != "mr-1b" {
+		t.Fatalf("per-subject time, mirrored: %+v", got)
+	}
 	// The approvers are the linked subject's, never another subject's on that head.
 	mixed = []bus.Verdict{approve("mr-1b", "foureyes", h1, 1), approve("unrelated", "reviewer-codex", h1, 3)}
 	if got := OlderApprovals(mixed, []PR{pr}, board); len(got) != 1 || got[0].Head != h1 || got[0].At != 1 ||
