@@ -57,10 +57,11 @@ type mqDropRow struct {
 // mqJSON is --json: the record as it always was, then the additions.
 type mqJSON struct {
 	bus.MergeQueueRecord
-	Warning        string        `json:"warning,omitempty"`
-	DroppedSummary mqDropSummary `json:"dropped_summary"`
-	Superseded     []mqDropRow   `json:"superseded,omitempty"`
-	DroppedList    []mqDropRow   `json:"dropped_list,omitempty"` // --dropped
+	Warning        string         `json:"warning,omitempty"`
+	DropError      string         `json:"drop_error,omitempty"`      // the dropped heads unreadable (reviewer-codex r1)
+	DroppedSummary *mqDropSummary `json:"dropped_summary,omitempty"` // absent when they could not be read
+	Superseded     []mqDropRow    `json:"superseded,omitempty"`
+	DroppedList    []mqDropRow    `json:"dropped_list,omitempty"` // --dropped
 }
 
 // warning is why the queue is unknown, "" when it is known.
@@ -221,13 +222,21 @@ func renderMergeQueue(v mqView, o mqOpts, out io.Writer) int {
 	warn := v.warning()
 	code := 0
 	switch {
-	case warn != "" && o.strict:
+	case (warn != "" || v.DropErr != "") && o.strict: // an unread part is an incomplete answer
 		code = 2
 	case warn == "" && len(v.Rec.Items) == 0 && !o.dropped:
 		code = 64
 	}
 	if o.json {
-		js := mqJSON{MergeQueueRecord: v.Rec, Warning: warn, DroppedSummary: v.summary(), Superseded: v.superseded()}
+		js := mqJSON{MergeQueueRecord: v.Rec, Warning: warn, DropError: v.DropErr, Superseded: v.superseded()}
+		if v.DropErr == "" {
+			s := v.summary()
+			js.DroppedSummary = &s
+		} else if warn == "" {
+			js.Warning = v.DropErr
+		} else {
+			js.Warning = warn + "; " + v.DropErr
+		}
 		if js.Items == nil {
 			js.Items = []bus.MergeItem{}
 		}
@@ -305,7 +314,7 @@ func renderMergeQueue(v mqView, o mqOpts, out io.Writer) int {
 		}
 		w.Flush()
 	}
-	if s := v.summary(); s.Total > 0 {
+	if s := v.summary(); s.Total > 0 && v.DropErr == "" {
 		fmt.Fprintf(out, "dropped: %d (%d merged, %d superseded): agentbus merge-queue --dropped [--since 24h]\n", s.Total, s.Merged, s.Superseded)
 	}
 	if n := v.Rec.Unapproved; n > 0 {

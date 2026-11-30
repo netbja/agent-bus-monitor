@@ -261,3 +261,44 @@ func TestMergeQueueViewEdges(t *testing.T) {
 		t.Fatalf("unreadable, yet nothing waits:\n%s", out.String())
 	}
 }
+
+// reviewer-codex r1: the dropped heads unreadable is said in --json too
+// (the warning and drop_error), with no summary claiming none were dropped,
+// and --strict exits 2 on it.
+func TestMergeQueueViewDropErr(t *testing.T) {
+	v := mqView1()
+	v.Dropped, v.DropErr = nil, "the dropped heads could not be read: i/o timeout"
+	var out bytes.Buffer
+	if code := renderMergeQueue(v, mqOpts{json: true}, &out); code != 0 {
+		t.Fatalf("code %d", code)
+	}
+	var back map[string]any
+	if err := json.Unmarshal(out.Bytes(), &back); err != nil {
+		t.Fatal(err)
+	}
+	if back["warning"] != v.DropErr || back["drop_error"] != v.DropErr {
+		t.Fatalf("warning %v, drop_error %v", back["warning"], back["drop_error"])
+	}
+	if _, ok := back["dropped_summary"]; ok {
+		t.Fatalf("a dropped summary from an unread list: %v", back["dropped_summary"])
+	}
+	if code := renderMergeQueue(v, mqOpts{strict: true}, &out); code != 2 {
+		t.Fatalf("--strict text: %d", code)
+	}
+	if code := renderMergeQueue(v, mqOpts{strict: true, json: true}, &out); code != 2 {
+		t.Fatalf("--strict json: %d", code)
+	}
+	// Both unknown: one warning names both.
+	v.Rec.Reason = "gh timed out"
+	out.Reset()
+	renderMergeQueue(v, mqOpts{json: true}, &out)
+	if !strings.Contains(out.String(), "gh timed out") || !strings.Contains(out.String(), "i/o timeout") {
+		t.Fatalf("both: %s", out.String())
+	}
+	// Text: no dropped line from an unread list.
+	out.Reset()
+	renderMergeQueue(v, mqOpts{}, &out)
+	if strings.Contains(out.String(), "dropped: ") {
+		t.Fatalf("a dropped line from an unread list:\n%s", out.String())
+	}
+}
