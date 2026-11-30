@@ -58,8 +58,8 @@ func OlderApprovals(vs []bus.Verdict, prs []PR, board map[string]bus.BoardEntry)
 				continue
 			}
 			for _, s := range []string{t, "pr-" + t} {
-				h, ok := bySubject[s]
-				if !ok || h == pr.Head {
+				h, ok := bySubject[s] // never pr.Head: an approved current head was skipped above
+				if !ok {
 					continue
 				}
 				if a := cand[h]; best == nil || a.at > best.At {

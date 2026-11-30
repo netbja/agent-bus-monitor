@@ -39,6 +39,17 @@ func TestOlderApprovals(t *testing.T) {
 			t.Errorf("%s: %+v", name, got)
 		}
 	}
+	// Two linked subjects (the task and pr-<task>) on two heads: the newest
+	// approval's head is named.
+	third := "3333333333333333333333333333333333333333"
+	two := append(append([]bus.Verdict{}, vs...), approve("pr-mr-1b", "foureyes", third, 9))
+	if got := OlderApprovals(two, []PR{pr}, board); len(got) != 1 || got[0].Head != third || got[0].Subject != "pr-mr-1b" {
+		t.Fatalf("the newest: %+v", got)
+	}
+	two = append([]bus.Verdict{approve("pr-mr-1b", "foureyes", third, 0)}, vs...) // pr-<task> the older now
+	if got := OlderApprovals(two, []PR{pr}, board); len(got) != 1 || got[0].Head != oldHead {
+		t.Fatalf("the newest, the other way: %+v", got)
+	}
 	// A docs subject pr-<task> names the task too.
 	docs := []bus.Verdict{approve("pr-mr-1b", "foureyes", oldHead, 1)}
 	if got := OlderApprovals(docs, []PR{pr}, board); len(got) != 1 || got[0].Subject != "pr-mr-1b" {
@@ -53,9 +64,11 @@ func TestOlderApprovals(t *testing.T) {
 		"branch alone":     {[]bus.Verdict{approve("other-task", "foureyes", oldHead, 1)}, []PR{pr}, board},
 		"subject alone":    {vs, []PR{pr}, map[string]bus.BoardEntry{"mr-1b": {Branch: "coder2/elsewhere"}}},
 		"current approved": {append(vs, approve("mr-1b", "foureyes", newHead, 3)), []PR{pr}, board},
-		"a draft":          {vs, []PR{{Number: 907, Branch: pr.Branch, Head: newHead, Draft: true}}, board},
-		"no board entry":   {vs, []PR{pr}, nil},
-		"a reject decides": {append(vs, bus.Verdict{ID: "y", Subject: "mr-1b", Author: "coder2", Reviewer: "foureyes", Decision: "reject", Head: oldHead, TS: 5}), []PR{pr}, board},
+		// The current head approved under another subject: an item, never an older row.
+		"current approved elsewhere": {append(vs, approve("other", "foureyes", newHead, 3)), []PR{pr}, board},
+		"a draft":                    {vs, []PR{{Number: 907, Branch: pr.Branch, Head: newHead, Draft: true}}, board},
+		"no board entry":             {vs, []PR{pr}, nil},
+		"a reject decides":           {append(vs, bus.Verdict{ID: "y", Subject: "mr-1b", Author: "coder2", Reviewer: "foureyes", Decision: "reject", Head: oldHead, TS: 5}), []PR{pr}, board},
 	} {
 		if got := OlderApprovals(c.vs, c.prs, c.board); len(got) != 0 {
 			t.Errorf("%s: %+v", name, got)
@@ -93,6 +106,16 @@ func TestOlderApprovalRow(t *testing.T) {
 				t.Fatalf("%s: noise %q in %q", c.name, r, v.Reasons)
 			}
 		}
+	}
+	// One older approver: no "1 approval" beside the stale reason.
+	one := o
+	one.Approvers = []string{"foureyes"}
+	if v := Readiness(OlderApprovalRow(one, ApprovalStale, "", true), "dev"); len(v.Reasons) != 1 {
+		t.Fatalf("one older approver: %q", v.Reasons)
+	}
+	// The rollup not read: the row's CI is "not read", as Derive's.
+	if it := OlderApprovalRow(o, ApprovalStale, "", false); it.CI != CIUnread || it.CIWhy != "ci.loop off" {
+		t.Fatalf("checks not read: %+v", it)
 	}
 	// CI red and [wip] still show beside it.
 	o.PR.Checks, o.PR.Title = []Check{{Name: "t", Failed: true}}, "[wip] 1b"

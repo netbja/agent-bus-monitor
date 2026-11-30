@@ -95,6 +95,18 @@ func TestMergeQueuePassOlderApprovals(t *testing.T) {
 		!reflect.DeepEqual(fetched, []string{"feat/request-priority"}) || it.Mergeable {
 		t.Fatalf("the PR's head absent: %+v, fetched %q", it, fetched)
 	}
+	// The fetch brings the PR's head: judged after it (here: an ancestor).
+	ancestor, ancErr = true, nil
+	c.fetchBase = func(_ context.Context, _ string, _ []string, branch string) error {
+		if branch == "feat/request-priority" {
+			present[mqHead2] = true
+		}
+		return nil
+	}
+	if it = row(); it.Approval != mergequeue.ApprovalStale {
+		t.Fatalf("fetched, then judged: %+v", it)
+	}
+	ancErr = errors.New("is-ancestor broke")
 	// is-ancestor fails: older, with why.
 	present[mqHead2] = true
 	if it = row(); it.Approval != mergequeue.ApprovalOlder || it.ApprovalWhy != "git merge-base --is-ancestor failed" {
