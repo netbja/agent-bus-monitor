@@ -78,3 +78,31 @@ func TestUnplanned(t *testing.T) {
 		t.Fatalf("a close on merge: %+v", got)
 	}
 }
+
+// Each reference alone keeps an off-bus PR out: its number in a request's
+// Merged, the request's review or work branch, its recorded commit, its
+// merged head. A PR merged before the load is never listed.
+func TestUnplannedEachReference(t *testing.T) {
+	const load = int64(1000)
+	f := File{Plan: "v", Tasks: []Task{{ID: "a", Title: "A", Owner: "coder"}}}
+	in := Inputs{Board: map[string]bus.BoardEntry{
+		"by-pr":     {Owner: "c", State: "done", Request: &bus.RequestInfo{Provenance: "plan:a", Merged: &bus.Merged{PR: 11, At: 2000}}},
+		"by-branch": {Owner: "c", State: "accepted", Request: &bus.RequestInfo{Provenance: "plan:a", Branch: "rb"}},
+		"by-work":   {Owner: "c", State: "accepted", Request: &bus.RequestInfo{Provenance: "plan:a", WorkBranch: "wb"}},
+		"by-commit": {Owner: "c", State: "accepted", Request: &bus.RequestInfo{Provenance: "plan:a", Commit: uplHead('3')}},
+		"by-head":   {Owner: "c", State: "done", Request: &bus.RequestInfo{Provenance: "plan:a", ClosedOnMerge: &bus.MergeClose{Head: uplHead('4')}}},
+	}}
+	merged := []mergequeue.MergedPR{
+		{Number: 11, Branch: "x11", Head: uplHead('a'), MergedAt: 3000},
+		{Number: 12, Branch: "rb", Head: uplHead('b'), MergedAt: 3000},
+		{Number: 13, Branch: "wb", Head: uplHead('c'), MergedAt: 3000},
+		{Number: 14, Branch: "x14", Head: uplHead('3'), MergedAt: 3000},
+		{Number: 15, Branch: "x15", Head: uplHead('4'), MergedAt: 3000},
+		{Number: 16, Branch: "x16", Head: uplHead('d'), MergedAt: 500},  // before the load
+		{Number: 17, Branch: "x17", Head: uplHead('e'), MergedAt: 3000}, // nobody's
+	}
+	got := Unplanned(f, in, load, nil, merged)
+	if len(got) != 1 || got[0].Key != "pr:17" {
+		t.Fatalf("%+v", got)
+	}
+}

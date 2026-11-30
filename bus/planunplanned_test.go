@@ -66,6 +66,12 @@ func TestPlanUnplanned(t *testing.T) {
 		t.Fatalf("a rewritten sorted item: %+v", got)
 	}
 
+	// An item's key is what plan attach attaches: anything else is refused.
+	for _, k := range []string{"", "pr:0", "pr:x", "req:", "issue:4"} {
+		if err := b.FencedPutUnplanned(ctx, "mq", load, []UnplannedItem{{Key: k, Source: UnplannedOffBus}}, true, ""); !errors.Is(err, ErrUnplannedKey) {
+			t.Errorf("key %q: %v", k, err)
+		}
+	}
 	// Another lease holder: refused, nothing written.
 	if err := b.FencedPutUnplanned(ctx, "other", load, nil, true, ""); !errors.Is(err, ErrNotHolder) {
 		t.Fatalf("not the holder: %v", err)
