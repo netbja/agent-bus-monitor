@@ -1,0 +1,268 @@
+{
+ "plan": "v0.36",
+ "goal": "Finish merge-ready, the plan lifecycle, cleaning up agents, code-intel and resource limits; carry the quiet update's holder drain; spec the Work view and merge-queue output",
+ "groups": [
+  {
+   "id": "merge",
+   "title": "Merge queue and merge-ready"
+  },
+  {
+   "id": "plan",
+   "title": "Plan lifecycle"
+  },
+  {
+   "id": "agents",
+   "title": "Cleaning up agents"
+  },
+  {
+   "id": "intel",
+   "title": "Code intelligence"
+  },
+  {
+   "id": "limits",
+   "title": "Resource limits"
+  },
+  {
+   "id": "busmon",
+   "title": "busmon polish"
+  },
+  {
+   "id": "concierge",
+   "title": "Concierge"
+  },
+  {
+   "id": "update",
+   "title": "Quiet update"
+  },
+  {
+   "id": "docs",
+   "title": "Docs and release"
+  }
+ ],
+ "tasks": [
+  {
+   "id": "merge-ready-1b",
+   "title": "Merge-ready step 1b: stale and rewritten approvals, linked by branch and subject",
+   "owner": "coder2",
+   "group": "merge",
+   "check": "go test ./mergequeue/ ./internal/dispatchsvc/ -run 'OlderApproval|SupersededDrop|Readiness' -count=1 -v passes, and at least one test of each name ran"
+  },
+  {
+   "id": "merge-ready-2",
+   "title": "Merge-ready step 2: the popup row and the detail in busmon, goldens at 80 and 120",
+   "owner": "coder2",
+   "group": "merge",
+   "after": [
+    "merge-ready-1b"
+   ],
+   "check": "go test ./cmd/busmon/ -run 'MergeReady|MergePopup' -count=1 -v passes, and at least one test of each name ran; goldens exist at 80 and 120 columns"
+  },
+  {
+   "id": "merge-ready-3",
+   "title": "Merge-ready step 3: m and p, TypedMergeApproval and agentbus merge approved",
+   "owner": "coder2",
+   "group": "merge",
+   "after": [
+    "merge-ready-2"
+   ],
+   "check": "go test ./bus/ ./cmd/busmon/ ./cmd/agentbus/ -run 'TypedMergeApproval|OnlyBusmonWritesMergeApprovals' -count=1 -v passes, and at least one test of each name ran"
+  },
+  {
+   "id": "merge-queue-output",
+   "title": "Merge-queue output: sections, a dropped summary, an explicit conflict state (i30, spec)",
+   "owner": "architect",
+   "group": "merge",
+   "check": "A spec docs/superpowers/specs/*-merge-queue-output-design.md is merged with open questions put to the person in one ask"
+  },
+  {
+   "id": "plan-lifecycle-2",
+   "title": "Plan lifecycle step 2: unplanned work, plan:unplanned, plan next add, the sort records",
+   "owner": "coder2",
+   "group": "plan",
+   "check": "go test ./plan/ ./mergequeue/ ./bus/ -run 'Unplanned|Sort' -count=1 -v passes, and at least one test of each name ran with a faked gh"
+  },
+  {
+   "id": "plan-lifecycle-3",
+   "title": "Plan lifecycle step 3: the release draft and the internal load (plan load needs a draft)",
+   "owner": "coder2",
+   "group": "plan",
+   "after": [
+    "plan-lifecycle-2"
+   ],
+   "check": "go test ./plan/ ./cmd/agentbus/ -run 'ReleaseDraft|PlanLoad' -count=1 -v passes, and at least one test of each name ran; plan load without an approved draft is refused"
+  },
+  {
+   "id": "plan-lifecycle-5",
+   "title": "Plan lifecycle step 5: a person task's command, refused on other tasks",
+   "owner": "coder2",
+   "group": "plan",
+   "after": [
+    "plan-lifecycle-3"
+   ],
+   "check": "go test ./plan/ -run 'Command' -count=1 -v passes, and at least one test of each name ran; Validate refuses a command on a non-person task"
+  },
+  {
+   "id": "plan-lifecycle-6",
+   "title": "Plan lifecycle step 6: the Plan tab (rows, detail pane, releases overlay, timeline)",
+   "owner": "coder",
+   "group": "plan",
+   "after": [
+    "plan-lifecycle-5"
+   ],
+   "check": "go test ./cmd/busmon/ -run 'PlanTab|GroupState' -count=1 -v passes, and at least one test of each name ran; goldens exist at 80x24, 120x40 and 160x45"
+  },
+  {
+   "id": "cleaning-5-park",
+   "title": "Cleaning up agents step 5: agentbus park, ParkIntent, the dispatcher's stop",
+   "owner": "coder",
+   "group": "agents",
+   "check": "go test ./bus/ ./dispatch/ ./cmd/agentbus/ -run 'Park' -count=1 -v passes, and at least one test of each name ran; a request accepted between ParkIntent and the stop drops the intent"
+  },
+  {
+   "id": "cleaning-6-wake",
+   "title": "Cleaning up agents step 6: wake on demand, as far as the person's Q7 allows",
+   "owner": "coder",
+   "group": "agents",
+   "after": [
+    "cleaning-5-park"
+   ],
+   "check": "go test ./dispatch/ -run 'WakeOnDemand|Obligation' -count=1 -v passes, and at least one test of each name ran; an obligation relaunches a parked agent once"
+  },
+  {
+   "id": "cleaning-7-autopark",
+   "title": "Cleaning up agents step 7: auto-park and the holder switch, after Q8 and Q9",
+   "owner": "coder",
+   "group": "agents",
+   "after": [
+    "cleaning-6-wake"
+   ],
+   "check": "go test ./dispatch/ ./holder/ -run 'AutoPark|HolderSwitch' -count=1 -v passes, and at least one test of each name ran"
+  },
+  {
+   "id": "cleaning-8-retire",
+   "title": "Cleaning up agents step 8: retire by rule (optional, owing nothing)",
+   "owner": "coder",
+   "group": "agents",
+   "after": [
+    "cleaning-7-autopark"
+   ],
+   "check": "go test ./dispatch/ -run 'RetireByRule' -count=1 -v passes, and at least one test of each name ran"
+  },
+  {
+   "id": "code-intel-1h",
+   "title": "Code intelligence step 1h: the gopls tool mapping and server table, so the relay starts a backend",
+   "owner": "coder2",
+   "group": "intel",
+   "check": "go test ./codeintel/ ./cmd/agentbus/ -run 'Relay|Backend' -count=1 -v passes, and at least one test of each name ran with a fake MCP backend; a path outside the worktrees is refused"
+  },
+  {
+   "id": "code-intel-2",
+   "title": "Code intelligence step 2: the launcher and settings (--mcp-config, Codex -c, preflight)",
+   "owner": "coder2",
+   "group": "intel",
+   "after": [
+    "code-intel-1h"
+   ],
+   "check": "go test ./cmd/agentbus/ ./roles/ -run 'McpConfig|ExtraHelpers|Preflight' -count=1 -v passes, and at least one test of each name ran"
+  },
+  {
+   "id": "code-intel-3",
+   "title": "Code intelligence step 3: install and doctor (codeintel/pins.toml)",
+   "owner": "coder2",
+   "group": "intel",
+   "after": [
+    "code-intel-2"
+   ],
+   "check": "go test ./codeintel/ ./cmd/agentbus/ -run 'Install|Doctor|Pins' -count=1 -v passes, and at least one test of each name ran"
+  },
+  {
+   "id": "code-intel-4",
+   "title": "Code intelligence step 4: busmon's helper cell and page section, goldens regenerated",
+   "owner": "coder",
+   "group": "intel",
+   "after": [
+    "code-intel-3"
+   ],
+   "check": "go test ./cmd/busmon/ -run 'Helper|CodeIntel' -count=1 -v passes, and at least one test of each name ran"
+  },
+  {
+   "id": "resource-limits-live",
+   "title": "Resource limits: a live check of the delegated holder on this host, as a note",
+   "owner": "coder2",
+   "group": "limits",
+   "check": "The PR holds a note with the output of systemctl --user show and cat of memory.max for holder/self and one holder/agents/ cgroup, from this host"
+  },
+  {
+   "id": "resource-limits-4d-rest",
+   "title": "Resource limits step 4d's open parts, if no merged PR built them (spec §12.6)",
+   "owner": "coder",
+   "group": "limits",
+   "check": "go test ./cgroot/ ./holder/ -run 'EmptyCgroup|HolderSelf|Linger' -count=1 -v passes, and at least one test of each name ran, or the PR says which parts were already built"
+  },
+  {
+   "id": "work-view-polish",
+   "title": "busmon Work view polish and motion (idea i29; spec first)",
+   "owner": "architect",
+   "group": "busmon",
+   "check": "A spec docs/superpowers/specs/*-work-view-polish-design.md is merged with mock-ups at 80, 120 and 160 columns"
+  },
+  {
+   "id": "work-view-polish-build",
+   "title": "Build the Work view polish from its spec",
+   "owner": "coder",
+   "group": "busmon",
+   "after": [
+    "work-view-polish"
+   ],
+   "check": "go test ./cmd/busmon/ -run 'Work' -count=1 -v passes, and at least one test of each name ran with the spec's goldens"
+  },
+  {
+   "id": "concierge-1",
+   "title": "Concierge step 1: the role, its skill, the host project, its ACL user, the person kinds",
+   "owner": "coder",
+   "group": "concierge",
+   "priority": "low",
+   "check": "go test ./bus/ ./roles/ -run 'Concierge|ACL' -count=1 -v passes, and at least one test of each name ran; the concierge user is refused every write outside its project"
+  },
+  {
+   "id": "concierge-2",
+   "title": "Concierge step 2: busmon's window (Ctrl+Space overlay, conversation, goldens)",
+   "owner": "coder",
+   "group": "concierge",
+   "after": [
+    "concierge-1"
+   ],
+   "priority": "low",
+   "check": "go test ./cmd/busmon/ -run 'Concierge' -count=1 -v passes, and at least one test of each name ran; goldens exist at 60x20, 80x24 and 140x40"
+  },
+  {
+   "id": "quiet-update-drain-spec",
+   "title": "Quiet update: the holder drain after an update, amended into its spec (the person keeps it in v0.36)",
+   "owner": "architect",
+   "group": "update",
+   "check": "The spec quiet-update-auto-design amends the drain after agentbus update, gated by the person's typed yes, with its open questions in one ask"
+  },
+  {
+   "id": "quiet-update-drain-build",
+   "title": "Quiet update: the automatic holder drain after an update, gated by the person's typed yes",
+   "owner": "coder2",
+   "group": "update",
+   "after": [
+    "quiet-update-drain-spec"
+   ],
+   "check": "go test ./cmd/agentbus/ ./holder/ -run 'UpdateDrain' -count=1 -v passes, and at least one test of each name ran; without a typed yes the drain does not start"
+  },
+  {
+   "id": "release-notes-v036",
+   "title": "The v0.36.0 release notes, changelog and assembled operator notes",
+   "owner": "docs",
+   "group": "docs",
+   "after": [
+    "merge-ready-3",
+    "plan-lifecycle-6",
+    "quiet-update-drain-build"
+   ],
+   "check": "go run ./cmd/agentbus mem check passes and docs/releases/v0.36.0.md names every PR merged since v0.35.0"
+  }
+ ]
+}
