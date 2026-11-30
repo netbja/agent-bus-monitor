@@ -1,7 +1,13 @@
 # The broker's `reviewer` user (reviewer-acl-user)
 
-- Status: design note r1, for review (subject `reviewer-acl-spec`), and the security role
+- Status: design note r2, for review (subject `reviewer-acl-spec`), and the security role
   reviews it.
+  - r2, foureyes r1:
+    - `helpers` is written;
+    - an unreadable ancestry falls back to `reviewer`;
+    - the hidden-ancestry residual is stated;
+    - `budget`'s caller is named;
+    - deliver's denials come from the inventory.
   Not built.
 - Date: 2026-11-30. Author: coder2. Base: origin/dev `7137460a`.
 - Source: the person's typed directive, relayed by master as task `reviewer-acl-user`
@@ -61,6 +67,20 @@ every right. The restriction holds only once the person runs `./setup.sh acl on`
   - **The admin entry stays refused** to a reviewer, as to any agent.
 - **The resolving read** (`resolvingAncestry`): the ancestry's own read of the agents connects as
   `reviewer` when the identity is a reviewer, as an observer's does today, never as `agent`.
+- **An ancestry that cannot be read** (foureyes r1). Today `connectUser` makes the CLI and busmon
+  `agent`, "the least rights", on a read error. With this user, `agent` is no longer the least:
+  it writes board, asks and ideas.
+  - **The fallback becomes `reviewer`** whenever `broker.reviewers` names anyone. That is the new
+    least of the writing users, and it fails closed for everyone: an agent whose ancestry
+    cannot be read loses board and asks writes until it can be read, and says why.
+  - **The admin entry** stays refused on that error, as today.
+- **A residual, for security (foureyes r1):** a sandbox that hides its parents (a PID namespace)
+  gives no read error but an empty ancestry. A process in it that drops `AGENT_BUS_AGENT` then
+  has no identity and no ancestor, and connects as `busmon`, with every key.
+  - **Not the case for reviewer-codex:** Codex's sandbox (Landlock and seccomp on Linux,
+    Seatbelt on macOS) does not hide the process tree, so its ancestry reads as reviewer-codex.
+  - **A sandbox that does** must not be paired with an open broker until the identity comes from
+    something the process cannot drop. That is out of this note: §6 Q1 asks it.
 
 ## 3. The rules (`ACLRules(ACLReviewer)`)
 
@@ -80,6 +100,7 @@ every right. The restriction holds only once the person runs `./setup.sh acl on`
 | `usage`, `context`, `tokens`, `sessions`, `resume` | the client's status line and session record |
 | `background:*`, `bgtasks:*` | the client's background-work notices |
 | `audit` | the audit lines its verdicts and reports append |
+| `helpers` | its own code-intel relay's state (`agentbus code-intel mcp`, `bus.WriteHelper`; foureyes r1) |
 
 - **Denied, on purpose:**
   - every master-only kind (`plan`, `plan:facts`, `plan:ignore`, `pilot`, `mergequeue:dropped`);
@@ -130,13 +151,19 @@ every right. The restriction holds only once the person runs `./setup.sh acl on`
     - `subscribe --drain` (the group created on a fresh stream);
     - `status`, `report`, `reply`, `verdict approve --head` and `reject`, `gate close`;
     - `handoff`, `checkback`;
-    - the turn hooks' flip, the status line's publish, the background notice.
+    - the turn hooks' flip, the status line's publish, the background notice;
+    - the code-intel relay's helper write (`bus.WriteHelper`);
+    - for each reviewer client (Codex, and Claude Code for foureyes if Q2 says so), its status
+      line and hooks as installed, so a write they make that §3 lacks fails here. `budget`
+      (`agentbus budget <provider> <json>`) has no caller in the repository but the command
+      itself, so it is not listed; this test settles it.
 
     Each must succeed.
   - **Denied, by `ACL DRYRUN` as `reviewer`:**
     - a write to each master-only and dispatcher-only kind;
     - `board`, `asks`, `ideas`, `plan:draft`;
-    - every Redis write `agentbus deliver` makes;
+    - every Redis write `agentbus deliver` makes, taken from `TestACLInventory`'s record for
+      deliver's caller, never from §3's prose (foureyes r1);
     - `request accept`'s script;
     - `merge-queue drop`;
     - `CONFIG SET`, `FLUSHALL`, `ACL`.
@@ -146,6 +173,8 @@ every right. The restriction holds only once the person runs `./setup.sh acl on`
     - an observer stays `observer`;
     - another agent stays `agent`;
     - the admin entry is refused;
+    - an unreadable ancestry gives `reviewer`, never `agent`, while `broker.reviewers` names
+      anyone; the admin entry is refused on it;
     - with `broker.acl` `off`, every process connects as today.
   - **The setting:**
     - master, an observer or a role that delivers, named in `broker.reviewers`, is dropped with
