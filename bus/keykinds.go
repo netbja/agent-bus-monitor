@@ -43,6 +43,7 @@ var keyKinds = map[string]KeyClass{
 	"health": KeyRecord, "health:log": KeyRecord, "health:notes": KeyRecord, "quota:hist": KeyRecord,
 	"change:*": KeyRecord, "missions:*": KeyRecord,
 	"resume": KeyRecord, // how each agent resumes: it must outlive a reboot (herdr exit 4.7)
+	"park":   KeyRecord, // a parked agent resumes on demand (cleaning-up-agents §4): it outlives a reboot, as resume
 	"events": KeyRecord, // the terminal timeline (herdr exit 6.5): history, like the activity streams
 	// self-repair's crash loops and resets (step 7): a crash loop holds until a
 	// person or master resets it, so it outlives a restore as the ledger does.

@@ -40,6 +40,8 @@ func TestPresenceLook(t *testing.T) {
 		"lost, owns":      {withGate(goneAgent(bus.Owes{Tasks: []string{"fix-x (accepted)"}}, false)), bus.PresenceLost, RoleError, 1, "owns fix-x (accepted)"},
 		"lost, required":  {goneAgent(bus.Owes{}, true), bus.PresenceLost, RoleError, 1, "required: agentbus up brings it back"},
 		"owes not read":   {&agentState{state: "idle", pane: "k/t2", host: hostFacts{termsRead: true}, presence: presenceFacts{rolesRead: true}}, bus.PresenceLost, RoleError, 1, "unknown: owes"},
+		"parked":          {&agentState{state: "idle", pane: "k/t2", host: hostFacts{termsRead: true}, presence: presenceFacts{owesRead: true, rolesRead: true, required: true, parked: true}}, bus.PresenceParked, RoleMuted, 4, ""},
+		"park not read":   {&agentState{state: "idle", pane: "k/t2", host: hostFacts{termsRead: true}, presence: presenceFacts{owesRead: true, rolesRead: true, parkUnread: true}}, bus.PresenceLost, RoleError, 1, "unknown: park record"},
 		"roles not read":  {&agentState{state: "idle", pane: "k/t2", host: hostFacts{termsRead: true}, presence: presenceFacts{owesRead: true}}, bus.PresenceLost, RoleError, 1, "unknown: roles"},
 	} {
 		_, word, role, group := stateLook(c.a)
@@ -85,9 +87,18 @@ func TestPresenceBoardAndMaster(t *testing.T) {
 
 // owesFake is a bus that owes what it is given.
 type owesFake struct {
-	snaps map[string]bus.AgentSnapshot
-	owes  map[string]bus.Owes
-	err   error
+	snaps   map[string]bus.AgentSnapshot
+	owes    map[string]bus.Owes
+	parked  map[string]bool
+	err     error
+	parkErr error
+}
+
+func (f owesFake) ParkedOf(context.Context, map[string]bus.AgentSnapshot) (map[string]bool, error) {
+	if f.parkErr != nil {
+		return nil, f.parkErr
+	}
+	return f.parked, nil
 }
 
 func (f owesFake) Agents(context.Context) (map[string]bus.AgentSnapshot, error) {
@@ -108,7 +119,8 @@ func TestReadPresence(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := owesFake{snaps: map[string]bus.AgentSnapshot{"coder": {}, "docs": {}},
-		owes: map[string]bus.Owes{"coder": {}, "docs": {Tasks: []string{"skill (accepted)"}}}}
+		owes:   map[string]bus.Owes{"coder": {}, "docs": {Tasks: []string{"skill (accepted)"}}},
+		parked: map[string]bool{"docs": true}}
 	env := func(k string) string {
 		switch k {
 		case "ROLES_TOML":
@@ -125,7 +137,10 @@ func TestReadPresence(t *testing.T) {
 	if c := got["coder"]; !c.owesRead || !c.rolesRead || !c.required || !c.selfRepair {
 		t.Errorf("coder: %+v", c)
 	}
-	if d := got["docs"]; d.required || len(d.owes.Tasks) != 1 {
+	if c := got["coder"]; c.parked || c.parkUnread {
+		t.Errorf("coder, no park record: %+v", c)
+	}
+	if d := got["docs"]; d.required || len(d.owes.Tasks) != 1 || !d.parked || d.parkUnread {
 		t.Errorf("docs: %+v", d)
 	}
 	noRoles, _ := readPresence(context.Background(), b, func(k string) string {
@@ -139,6 +154,10 @@ func TestReadPresence(t *testing.T) {
 	})
 	if c := noRoles["coder"]; c.rolesRead || c.required || c.selfRepair || !c.owesRead {
 		t.Errorf("no roles file, self-repair off: %+v", c)
+	}
+	b.parkErr = errors.New("timeout")
+	if unread, err := readPresence(context.Background(), b, env); err != nil || !unread["coder"].parkUnread || unread["docs"].parked {
+		t.Errorf("park records unread (fail closed): %+v (%v)", unread, err)
 	}
 	b.err = errors.New("timeout")
 	if _, err := readPresence(context.Background(), b, env); err == nil {

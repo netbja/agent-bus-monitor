@@ -27,7 +27,7 @@ func TestPresenceAgents(t *testing.T) {
 	live := map[string]bool{"master": true}
 	owes := map[string]bus.Owes{"coder": {}, "docs": {Tasks: []string{"skill (accepted)"}}, "architect": {}, "master": {Tasks: []string{"x (accepted)"}}} // sec: not read
 	got := map[string]health.PresenceAgent{}
-	for _, a := range presenceAgents(snaps, live, owes, man, true) {
+	for _, a := range presenceAgents(snaps, live, owes, map[string]bool{}, man, true) {
 		got[a.Name] = a
 	}
 	for name, want := range map[string][2]string{
@@ -44,19 +44,31 @@ func TestPresenceAgents(t *testing.T) {
 	// No roles file: required unknown, named first (fail closed), even with
 	// item 5 unknown as bus.ReadOwes reads it.
 	asRead := map[string]bus.Owes{"architect": {Unknown: []string{bus.UnknownLosable}}}
-	for _, a := range presenceAgents(snaps, live, asRead, nil, true) {
+	for _, a := range presenceAgents(snaps, live, asRead, map[string]bool{}, nil, true) {
 		if a.Name == "architect" && (a.Presence != bus.PresenceLost || a.Reason != "unknown: roles") {
 			t.Errorf("no roles file: %+v", a)
 		}
 	}
 	// No holder read: nothing is judged.
-	for _, a := range presenceAgents(snaps, nil, owes, man, true) {
+	for _, a := range presenceAgents(snaps, nil, owes, map[string]bool{}, man, true) {
 		if a.Presence != bus.PresenceRunning {
 			t.Errorf("holder not read: %+v", a)
 		}
 	}
+	// A park record names architect and docs (cleaning-up-agents §3): parked,
+	// whatever they owe; the records unread, terminal-less ones are lost.
+	for _, a := range presenceAgents(snaps, live, owes, map[string]bool{"architect": true, "docs": true}, man, true) {
+		if (a.Name == "architect" || a.Name == "docs") && (a.Presence != bus.PresenceParked || a.Reason != "") {
+			t.Errorf("parked: %+v", a)
+		}
+	}
+	for _, a := range presenceAgents(snaps, live, owes, nil, man, true) {
+		if a.Name == "architect" && (a.Presence != bus.PresenceLost || a.Reason != "unknown: park record") {
+			t.Errorf("park records unread: %+v", a)
+		}
+	}
 	// The evaluator reads bus's word for lost.
-	o := health.EvaluateAgentsLost(health.AgentsLostInput{Agents: presenceAgents(snaps, live, owes, man, false)})
+	o := health.EvaluateAgentsLost(health.AgentsLostInput{Agents: presenceAgents(snaps, live, owes, map[string]bool{}, man, false)})
 	if o.Status != health.Warn || o.Detail != "3 lost: coder (required: agentbus up brings it back); docs (owns skill (accepted)); sec (unknown: owes)" {
 		t.Fatalf("%+v", o)
 	}
