@@ -1,5 +1,6 @@
 # Historical checkpoints
 
+- [2026-11-30: retro retro-apply-quiet-update-auto-4, a plan's checks and titles](../retros/2026-11-30-retro-apply-quiet-update-auto-4.md)
 - [2026-11-30: retro quiet-update-auto-4, fail closed and check named commands](../retros/2026-11-30-quiet-update-auto-4.md)
 - [2026-10-20: v0.21.0 released; roadmap handed to the team](2026-10-20-v021-handoff.md)
 - [2026-09-19: coordination reference and memory adoption](2026-09-19-coordination.md)
