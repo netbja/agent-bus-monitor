@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -15,7 +14,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
-// mqCmdHead is the queued head printMergeQueue shows (f98091b in its output).
+// mqCmdHead is the queued head the merge queue shows (f98091b in its output).
 const mqCmdHead = "f98091be429b220f63dc8b4b2dde3ef7d6d832a5"
 
 func mqCmdRecord() bus.MergeQueueRecord {
@@ -23,52 +22,6 @@ func mqCmdRecord() bus.MergeQueueRecord {
 		Items: []bus.MergeItem{{Number: 309, Title: "request priority", URL: "https://github.com/o/r/pull/309", Branch: "feat/request-priority",
 			Head: mqCmdHead, Subjects: []string{"request-priority"}, ApprovedAt: 1793820000000,
 			Approvals: []bus.MergeApproval{{Reviewer: "foureyes"}, {Reviewer: "reviewer-codex"}}}}}
-}
-
-func TestMergeQueueCmdOutput(t *testing.T) {
-	var out bytes.Buffer
-	code := printMergeQueue(mqCmdRecord(), false, &out)
-	got := out.String()
-	if code != 0 || !strings.Contains(got, "#309  request-priority  f98091b  approved by foureyes, reviewer-codex  https://github.com/o/r/pull/309") ||
-		!strings.Contains(got, "source gh") || !strings.Contains(got, "1 open PR not on an approved head") ||
-		!strings.Contains(got, "approved but conflicting with their base, to rebase: #500 onto main, #512 onto release") {
-		t.Fatalf("code %d\n%s", code, got)
-	}
-	// conflict-owner §2: a branch git confirmed (no PR number in the git
-	// fallback) with its files, and what the check could not judge.
-	rec := mqCmdRecord()
-	rec.Conflicting = []bus.MergeConflict{{Number: 500, Base: "main", Files: []string{"bus/x.go", "f"}}, {Branch: "coder/y", Base: "main", Files: []string{"g"}}}
-	rec.ConflictCheck = "#512: the head is absent here, even after a fetch"
-	out.Reset()
-	printMergeQueue(rec, false, &out)
-	if got := out.String(); !strings.Contains(got, "to rebase: #500 onto main (bus/x.go, f), coder/y onto main (g)") ||
-		!strings.Contains(got, "conflict check: #512: the head is absent here") {
-		t.Fatalf("confirmed conflicts:\n%s", got)
-	}
-	out.Reset()
-	if code := printMergeQueue(mqCmdRecord(), true, &out); code != 0 {
-		t.Fatalf("json code %d", code)
-	}
-	var back bus.MergeQueueRecord
-	if err := json.Unmarshal(out.Bytes(), &back); err != nil || len(back.Items) != 1 || back.Items[0].Number != 309 {
-		t.Fatalf("json %q: %v", out.String(), err)
-	}
-	// Nothing waits: 64. Unknown: 2, with the reason, the last items still printed.
-	empty := bus.MergeQueueRecord{AttemptedAt: 1, ItemsAt: 1, Source: "gh"}
-	out.Reset()
-	if code := printMergeQueue(empty, false, &out); code != 64 || !strings.Contains(out.String(), "nothing waits") {
-		t.Fatalf("empty: %d %q", code, out.String())
-	}
-	stale := mqCmdRecord()
-	stale.Reason = "gh timed out"
-	out.Reset()
-	if code := printMergeQueue(stale, false, &out); code != 2 || !strings.Contains(out.String(), "unknown: gh timed out") || !strings.Contains(out.String(), "#309") {
-		t.Fatalf("stale: %d %q", code, out.String())
-	}
-	out.Reset()
-	if code := printMergeQueue(bus.MergeQueueRecord{}, false, &out); code != 2 || !strings.Contains(out.String(), "not computed") {
-		t.Fatalf("no record: %d %q", code, out.String())
-	}
 }
 
 func TestMergeQueueIsReadOnly(t *testing.T) {
@@ -80,17 +33,6 @@ func TestMergeQueueIsReadOnly(t *testing.T) {
 	}
 	if err := identityGuard(pane, "merge-queue", nil); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// master-idle §3.1: the undelivered heads are printed for master.
-func TestMergeQueueCmdUndelivered(t *testing.T) {
-	rec := mqCmdRecord()
-	rec.Undelivered = []bus.MergeUndelivered{{Subject: "herdr-6c2-2", Head: "fa2d796f00000000000000000000000000000000", Branch: "feat/herdr-6c2-2"}, {Subject: "x", Head: "abcdef1000000000000000000000000000000000"}}
-	var out bytes.Buffer
-	printMergeQueue(rec, false, &out)
-	if !strings.Contains(out.String(), "approved, not pushed (master delivers or drops them): herdr-6c2-2 fa2d796 feat/herdr-6c2-2, x abcdef1") {
-		t.Fatalf("%s", out.String())
 	}
 }
 
@@ -134,8 +76,8 @@ func TestMergeQueueDrop(t *testing.T) {
 		t.Fatalf("dropped %+v", ds)
 	}
 	var out bytes.Buffer
-	printDropped(map[string]bus.MergeDrop{other: {Reason: "redundant", By: "master", At: 1793830000000}}, &out)
-	if !strings.Contains(out.String(), "dropped (never to be delivered): 9b7106d redundant (master,") {
+	renderMergeQueue(mqView{Dropped: map[string]bus.MergeDrop{other: {Reason: "redundant", By: "master", At: 1793830000000}}, Now: mqNow}, mqOpts{dropped: true}, &out)
+	if !strings.Contains(out.String(), "Dropped (1)\n  9b7106d  redundant  master  ") {
 		t.Fatalf("listing %q", out.String())
 	}
 	if code, msg := run("master", allow, "undrop", "fa2d796f"); code != 2 || !strings.Contains(msg, "not dropped") {
@@ -146,38 +88,6 @@ func TestMergeQueueDrop(t *testing.T) {
 	}
 	if ds, _ := b.DroppedHeads(ctx); len(ds) != 0 {
 		t.Fatalf("after undrop %+v", ds)
-	}
-}
-
-// TestMergeQueueCmdCIRed: a queued PR whose head's checks are red carries
-// the mark on its row, its failing checks named as the loop's hand-off names
-// them (at most 10, then "and N more"); a PR with no failure has no mark (ci-loop §8 Q8).
-func TestMergeQueueCmdCIRed(t *testing.T) {
-	rec := mqCmdRecord()
-	rec.Items[0].CIRed = []string{"build", "test"}
-	var out bytes.Buffer
-	printMergeQueue(rec, false, &out)
-	if !strings.Contains(out.String(), "#309  request-priority  f98091b  approved by foureyes, reviewer-codex  CI red: `build`, `test`  https://github.com/o/r/pull/309") {
-		t.Fatalf("%s", out.String())
-	}
-	var many []string
-	for i := range 12 {
-		many = append(many, fmt.Sprintf("c%02d", i))
-	}
-	rec.Items[0].CIRed = many
-	out.Reset()
-	printMergeQueue(rec, false, &out)
-	if !strings.Contains(out.String(), "CI red: `c00`, `c01`, `c02`, `c03`, `c04`, `c05`, `c06`, `c07`, `c08`, `c09`, and 2 more  https://") {
-		t.Fatalf("%s", out.String())
-	}
-	out.Reset()
-	if printMergeQueue(rec, true, &out); !strings.Contains(out.String(), `"ci_red":["c00",`) {
-		t.Fatalf("json %s", out.String())
-	}
-	out.Reset()
-	printMergeQueue(mqCmdRecord(), false, &out)
-	if strings.Contains(out.String(), "CI red") {
-		t.Fatalf("a green row has a mark: %s", out.String())
 	}
 }
 
@@ -235,5 +145,26 @@ func TestMergeDropRefusedInMain(t *testing.T) {
 	}
 	if n, _ := r.Exists(ctx, bus.MergeQueueDroppedKey(b.Project())).Result(); n != 0 {
 		t.Fatal("the refused drop was written")
+	}
+}
+
+// ci-loop §8 Q8, kept in the sectioned output: a red head names its checks,
+// at most 10 then "and N more"; --json carries them as before.
+func TestMergeQueueCmdCIRed(t *testing.T) {
+	v := mqView{Rec: mqCmdRecord(), Now: mqNow}
+	v.Rec.Items[0].CI = "red"
+	var many []string
+	for i := range 12 {
+		many = append(many, fmt.Sprintf("c%02d", i))
+	}
+	v.Rec.Items[0].CIRed = many
+	var out bytes.Buffer
+	renderMergeQueue(v, mqOpts{}, &out)
+	if !strings.Contains(out.String(), "CI red: `c00`, `c01`, `c02`, `c03`, `c04`, `c05`, `c06`, `c07`, `c08`, `c09`, and 2 more") {
+		t.Fatalf("%s", out.String())
+	}
+	out.Reset()
+	if renderMergeQueue(v, mqOpts{json: true}, &out); !strings.Contains(out.String(), `"ci_red":["c00",`) {
+		t.Fatalf("json %s", out.String())
 	}
 }

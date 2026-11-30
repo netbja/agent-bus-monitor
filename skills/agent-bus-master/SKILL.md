@@ -965,13 +965,17 @@ line screened for credentials), followed by the verdicts; without it, the commit
   conflicting head, with a copy to you (wake=no). After `conflict.max_handoffs` (3) conflicting
   heads, or once it is `conflict.escalate_after` (2 h) old, the owner held or not, you get the
   escalation, woken: take it over or reassign it. A branch with no known owner comes to you
-  directly. A base that moves under the same head costs no hand-off. `agentbus merge-queue` lists
-  the conflicts; its `conflict_check` line names what was not judged or not written.
+  directly. A base that moves under the same head costs no hand-off. `agentbus merge-queue` gives
+  each PR one conflict state against the base it names (`clean`, `conflict: <files>`, or
+  `unknown: <why>`, judged again at the next pass); a hand-off it could not write is a
+  `conflict hand-off:` line.
 - **An approved head you have not delivered is yours** (master-idle): `agentbus merge-queue` lists
-  it under "approved, not pushed" (no branch tip on origin, and git finds none of its change in the
+  it under "Approved not pushed" (no branch tip on origin, and git finds none of its change in the
   base, whatever the forge merged it with). Deliver it, or, when nobody ever will (dropped,
   replaced, redundant), withdraw it once: `agentbus merge-queue drop <sha> "<why>"` (`undrop` puts
-  it back). A drop names that head only: a new approve on another head is new work.
+  it back). A drop names that head only: a new approve on another head is new work. A drop whose
+  reason says superseded is listed under "Superseded, awaiting a new head" for 24 h; every drop
+  counts in the one `dropped:` line, and `agentbus merge-queue --dropped [--since 24h]` lists them.
 - Exit 2 means delivered but the plan link was not recorded (say it, record it by hand). A push
   git refuses (the remote branch is ahead) stops it with git's own message.
 

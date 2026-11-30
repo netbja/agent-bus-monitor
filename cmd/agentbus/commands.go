@@ -144,14 +144,18 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus -p demo checkback 30m \"k1/k2 checks on 7d27262c\"", "agentbus -p demo checkback --clear"},
 	},
 	{
-		Name: "merge-queue", Usage: []string{"merge-queue [--json] [--live]", "merge-queue drop <head> \"<reason>\"", "merge-queue undrop <head>"},
+		Name: "merge-queue", Usage: []string{"merge-queue [--json] [--live] [--urls] [--strict]", "merge-queue --dropped [--since <duration>] [--json]", "merge-queue drop <head> \"<reason>\"", "merge-queue undrop <head>"},
 		Brief:   "what waits for merge",
-		Summary: "what waits for the person's merge: open PRs on an approved head, approved heads not pushed; drop withdraws a head nobody will deliver (master, docs, the person)",
+		Summary: "what waits for the person's merge, in sections with aligned columns: Ready to push (each PR's CI and its one conflict state, clean, conflict: <files> or unknown: <why>, against the base named), Approved not pushed, Superseded awaiting a new head (the last 24 h), then the dropped heads on one line; exit 0 with items, 64 with none; an unknown queue is a warning first, exit 2 only with --strict. drop withdraws a head nobody will deliver (master, docs, the person)",
 		Flags: []cli.Flag{
 			fJSON,
 			{Long: "live", Arg: "", Help: "derive it now in this checkout (gh, else git) instead of reading the service's cache; writes nothing"},
+			{Long: "urls", Arg: "", Help: "end each PR's row with its URL (the rows name #<n> only; --json always carries it)"},
+			{Long: "strict", Arg: "", Help: "exit 2 when the queue is unknown (unreadable, a failed pass, not computed yet); without it, a warning and the usual exit"},
+			{Long: "dropped", Arg: "", Help: "list the dropped heads, one row each, oldest first, instead of the queue"},
+			{Long: "since", Arg: "<duration>", Help: "with --dropped: only the heads dropped in the last <duration> (24h, 90m)"},
 		},
-		Examples: []string{"agentbus -p demo merge-queue", "agentbus -p demo merge-queue --live --json"},
+		Examples: []string{"agentbus -p demo merge-queue", "agentbus -p demo merge-queue --urls", "agentbus -p demo merge-queue --dropped --since 24h", "agentbus -p demo merge-queue --live --json"},
 	},
 	{
 		Name: "history", Usage: []string{"history [--agent A] [--thread T] [--kind K] [--since D] [--until D] [--grep TEXT] [--limit N] [--json]"},
