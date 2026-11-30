@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -246,13 +247,13 @@ end
 // parkStop: KEYS = dispatch lease, park, agents, board, cmd; ARGV = token,
 // role, at, pid, pid_start, horizon ms. {'\0notholder'}; a list of what
 // holds (the intent dropped, unless it is not the one judged); or {} with
-// the intent marked stopping.
+// the intent marked stopping. A retry of a stopping intent re-checks the
+// registration first: a process registered since drops it (reviewer-codex).
 var parkStop = redis.NewScript(parkHeld + parkSame + `
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then return {'\0notholder'} end
 local raw = redis.call('HGET', KEYS[2], ARGV[2])
 if not raw then return {'no park intent'} end
 if not same(raw) then return {'another park intent'} end
-if string.find(raw, '"stopping":true', 1, true) then return {} end
 local sraw = redis.call('HGET', KEYS[3], ARGV[2])
 local oks, s = false, nil
 if sraw then oks, s = pcall(cjson.decode, sraw) end
@@ -260,6 +261,7 @@ if not oks or type(s) ~= 'table' or string.format('%.0f', s['pid'] or 0) ~= ARGV
   redis.call('HDEL', KEYS[2], ARGV[2])
   return {'another process is registered'}
 end
+if string.find(raw, '"stopping":true', 1, true) then return {} end
 local h = held(ARGV[2], KEYS[4], KEYS[5], ARGV[6])
 if #h > 0 then
   redis.call('HDEL', KEYS[2], ARGV[2])
@@ -325,17 +327,31 @@ func (b *Bus) FencedParkDone(ctx context.Context, token, role string, p Park) er
 
 // ParkedOf is, for each agent of snaps, whether a park record names its
 // registration (§3: such an agent with no live terminal is parked). An
-// error: the records were not read, so a reader fails closed (ParkUnknown).
+// error: the records were not read, or one of an agent of snaps is
+// unreadable, so a reader fails closed (ParkUnknown); an unreadable record
+// of a name not registered is no one's.
 func (b *Bus) ParkedOf(ctx context.Context, snaps map[string]AgentSnapshot) (map[string]bool, error) {
-	parks, err := b.Parks(ctx)
+	raw, err := b.r.HGetAll(ctx, ParkKey(b.project)).Result()
 	if err != nil {
 		return nil, err
 	}
 	out := make(map[string]bool, len(snaps))
+	var bad []string
 	for n, s := range snaps {
-		if p, ok := parks[n]; ok && p.Names(s) {
-			out[n] = true
+		v, ok := raw[n]
+		if !ok {
+			continue
 		}
+		var p Park
+		if json.Unmarshal([]byte(v), &p) != nil {
+			bad = append(bad, n)
+			continue
+		}
+		out[n] = p.Names(s)
+	}
+	if len(bad) > 0 { // not none: unknown, so every reader fails closed (reviewer-codex)
+		sort.Strings(bad)
+		return nil, fmt.Errorf("park: unreadable record of %s", strings.Join(bad, ", "))
 	}
 	return out, nil
 }

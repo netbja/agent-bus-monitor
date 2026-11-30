@@ -310,6 +310,40 @@ func TestParkStopReChecksThenMarksOrDropsRedis(t *testing.T) {
 	}
 }
 
+// §4.3 (reviewer-codex on cleaning-5a): a stop retried after the intent was
+// marked stopping still checks the registration: a process registered since
+// (a rebind, a reused pid) drops the intent, never a clear stop.
+func TestParkStopRetriedAfterARebindDropsTheIntentRedis(t *testing.T) {
+	for name, who := range map[string]AgentIdent{
+		"another pid":  {Pane: "w1:p3", PID: 99, PIDStart: 7},
+		"a reused pid": {Pane: "w1:p3", PID: 42, PIDStart: 9},
+	} {
+		b, self, report := parkFixture(t)
+		ctx := context.Background()
+		p, err := b.ParkIntent(ctx, "coder", report, self, ParkBySelf, "v0.36.0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.r.Set(ctx, DispatchKey(b.project), "tok", time.Minute)
+		if held, err := b.FencedParkStop(ctx, "tok", "coder", p); err != nil || len(held) != 0 {
+			t.Fatalf("%s: first stop: held %v (%v)", name, held, err)
+		}
+		if held, err := b.FencedParkStop(ctx, "tok", "coder", p); err != nil || len(held) != 0 {
+			t.Fatalf("%s: a retry, same process: held %v (%v), want a clear stop", name, held, err)
+		}
+		if err := b.Bind(ctx, "coder", who); err != nil {
+			t.Fatal(err)
+		}
+		held, err := b.FencedParkStop(ctx, "tok", "coder", p)
+		if err != nil || len(held) != 1 || held[0] != "another process is registered" {
+			t.Fatalf("%s: a retry after a rebind: held %v (%v), want another process", name, held, err)
+		}
+		if m, _ := b.Parks(ctx); len(m) != 0 {
+			t.Fatalf("%s: the intent stays: %v", name, m)
+		}
+	}
+}
+
 // §3: a park record names a registration (its pid and start); another
 // process registered since is not parked by it.
 func TestParkNamesThisRegistration(t *testing.T) {
@@ -370,5 +404,16 @@ func TestParkedOfNamesTheRegistrationRedis(t *testing.T) {
 	snaps["coder"] = AgentSnapshot{PID: 42, PIDStart: 8}
 	if got, _ := b.ParkedOf(ctx, snaps); got["coder"] || got == nil {
 		t.Fatalf("a recycled pid is parked: %v", got)
+	}
+	// An unreadable record of a registered agent is not "none": the read
+	// fails, so readers fail closed (reviewer-codex on cleaning-5a); one of
+	// a name not registered is no one's.
+	b.r.HSet(ctx, ParkKey(b.project), "ghost", "{not json")
+	if got, err := b.ParkedOf(ctx, snaps); err != nil || got == nil {
+		t.Fatalf("an unregistered name's bad record: %v (%v)", got, err)
+	}
+	b.r.HSet(ctx, ParkKey(b.project), "docs", `{"pid":"5"`)
+	if got, err := b.ParkedOf(ctx, snaps); err == nil || got != nil {
+		t.Fatalf("a registered agent's unreadable record: %v (%v), want an error", got, err)
 	}
 }
