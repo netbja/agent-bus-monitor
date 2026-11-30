@@ -41,6 +41,8 @@ type mergeClosePass struct {
 	// the done requests whose commit is delivered (donemerged.go).
 	prOf       map[string]int
 	doneMerges []doneMerge
+	// The plan's unplanned work (§A3), nil when not judged this pass.
+	unplanned *unplannedPass
 }
 
 // closeOnMerge finds the review requests whose head the base tip baseTip

@@ -48,6 +48,9 @@ type mergeQueueChore struct {
 	origin func(ctx context.Context, dir string, env []string) (url string, has bool, err error)
 	hasGH  func(env []string) bool
 	github func(ctx context.Context, dir string, env []string, checks bool) ([]mergequeue.PR, error)
+	// githubMerged reads the PRs merged into the base (plan-lifecycle §A3);
+	// nil: no forge reader, the board's requests only.
+	githubMerged func(ctx context.Context, dir string, env []string, base string, since time.Time) ([]mergequeue.MergedPR, error)
 	// readBase reads a base branch's rollup for the CI loop (ci-loop §4).
 	readBase   func(ctx context.Context, dir string, env []string, branch string) (mergequeue.Base, error)
 	remoteTips func(ctx context.Context, dir string, env []string, base string) ([]mergequeue.Tip, string, error)
@@ -127,7 +130,7 @@ func serviceMergeQueueChore(b *bus.Bus, getenv func(string) string) *mergeQueueC
 			_, err := mergequeue.LookIn(env, "gh")
 			return err == nil
 		},
-		github: mergequeue.ReadGitHub, readBase: mergequeue.ReadBaseRollup, remoteTips: mergequeue.RemoteTips, localTips: mergequeue.LocalTips, localBranches: mergequeue.LocalBranches,
+		github: mergequeue.ReadGitHub, githubMerged: mergequeue.ReadGitHubMerged, readBase: mergequeue.ReadBaseRollup, remoteTips: mergequeue.RemoteTips, localTips: mergequeue.LocalTips, localBranches: mergequeue.LocalBranches,
 		fetchBase: mergequeue.FetchBase, inBase: mergequeue.InBase,
 		stashes: mergequeue.Stashes, hasCommit: mergequeue.HasCommit, isAncestor: mergequeue.IsAncestor,
 		delivered: delivery.Delivered,
@@ -223,6 +226,12 @@ func (c *mergeQueueChore) pass(ctx context.Context, token string) error {
 	// request-merged event names the listed steps, its audit line says open.
 	for _, m := range mc.closes {
 		if _, err := c.b.FencedRequestMerged(dctx, token, m.task, m.branch, m.head, mc.base, m.reviewN, mc.prOf[m.branch]); errors.Is(err, bus.ErrNotHolder) {
+			cancel()
+			return err
+		}
+	}
+	if u := mc.unplanned; u != nil { // plan-lifecycle §A3: the plan's unplanned work, fenced
+		if err := c.b.FencedPutUnplanned(dctx, token, u.loadedAt, u.items, u.forgeRead, u.notice); errors.Is(err, bus.ErrNotHolder) {
 			cancel()
 			return err
 		}
@@ -490,6 +499,7 @@ func (c *mergeQueueChore) deriveRun(ctx context.Context) (bus.MergeQueueRecord, 
 	mc.prOf = c.branchPRs(ctx, in.PRs)
 	mc.doneMerges = c.doneMerged(ctx, env, judgeBase, now, mc.prOf)
 	mc.local = f.Kind == forge.Local
+	mc.unplanned = c.unplanned(ctx, env, f.Kind, f.Kind == forge.GitHub && c.hasGH(env), base)
 	mc.vs = vs
 	cf.pass = mergequeue.ConflictPass{Base: base, Local: f.Kind == forge.Local, Now: now, Conflicting: res.Conflicting, Open: open}
 	for _, it := range res.Clean {
