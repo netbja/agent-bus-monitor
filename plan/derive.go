@@ -128,6 +128,13 @@ func derive(f File, t Task, in Inputs, waitingOn []string) Row {
 		}
 		return r
 	}
+	// plan-lifecycle §A2: a merge task with work found by provenance or
+	// attachment takes its state from that work (linked.go).
+	if t.MergeTask() && !gated && t.Owner != Person && in.FactsOK && in.BoardOK && in.VerdictsOK {
+		if links := newWorkLinks(t, fact, in); links != nil {
+			return deriveLinked(r, fact, in, links)
+		}
+	}
 	if in.FactsOK && fact.Done > 0 && !gated {
 		r.State, r.DoneAt, r.Recorded = Done, fact.Done, true
 		return r

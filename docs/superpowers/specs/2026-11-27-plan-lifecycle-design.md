@@ -180,6 +180,24 @@ comes from broker events, by these rules (`plan/derive.go`):
 So "merged" is a fact the dispatcher writes, for requests in review as today and for requests
 already done (`Merged`). No one records it by hand any more.
 
+**As built (step 1c-2, master's answer of 2026-11-29 to coder's question).** Which verdicts count
+for a task's linked request: a request's reviews here carry the step's subject, not the request's
+name (request `plan-lifecycle-1` was reviewed as `plan-lifecycle-1a`, `-1b`, `-1c1`). So:
+- **an approve counts when its head equals the request's merged head** (`Merged.head` or
+  `closed_on_merge.head`), on any subject, as the merge queue matches approvals by head. The
+  verdicts at that head roll up as `bus.RollUp` does: the newest decides, a reject at that head
+  wins;
+- **a verdict at another head does not count.** An approval at another head on the request's own
+  subjects reads "approved, head changed";
+- **a headless (legacy) approval counts only on the request's own subjects** (its task name, its
+  PR's `pr-<n>` and `pr:<n>`), and only once the request is merged, labelled "approval names no
+  head".
+
+The rule (and `plan done`'s refusal) applies to work found by provenance or attachment (§A1 rules 1
+and 2). A task found by its `board` field or its id (rule 3) keeps today's derivation and its
+manual `plan done`, so an old plan reads as before. A PR attached by hand reads "in review" until
+the merge queue's judgement of attached PRs is built.
+
 ## A3. Unplanned work
 
 **What counts as unplanned:** work that merged into the base while the plan was active, and that

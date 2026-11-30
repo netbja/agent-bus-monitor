@@ -101,6 +101,9 @@ func runPlan(ctx context.Context, b *bus.Bus, repo string, getenv func(string) s
 		if len(rest) != 1 {
 			break
 		}
+		if err := planDoneLinked(ctx, b, rest[0]); err != nil { // plan-lifecycle §A2: linked work's state is its own
+			return fail(err)
+		}
 		entry, qid, err := planDonePerson(ctx, b, rest[0])
 		if err != nil {
 			return fail(err)
