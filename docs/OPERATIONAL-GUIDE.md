@@ -83,6 +83,37 @@ key the client lets through: `f1`-`f12`, `ctrl+<letter>`, `ctrl+\` or `ctrl+]`.
 | Who drives | master, in its conversation | the conductor, from a plan in Git |
 | What you do | write the request, answer questions, merge | approve the plan, decide escalations, merge |
 
+### A new project: `agentbus init`
+
+For a project with no plan yet, run this in your shell (an agent cannot run it):
+
+```bash
+agentbus -p myapp init              # an empty repository
+agentbus -p myapp init --existing   # read the repository as existing, even nearly empty
+```
+
+`init` checks that the project is set up, starts the architect if it is not running, and sends it
+the onboarding. Then:
+
+1. **The interview.** The architect asks you up to 3 rounds of questions in busmon (*For you*). On
+   an existing repository it reads the code first and offers what it found as the recommended answer.
+2. **The files.** It commits `BUILD.md` (goal, constraints, a checkable definition of done),
+   `scripts/check.sh` and a v0 plan on the branch `onboard/<project>`.
+3. **Your yes.** The plan shows in the Plan tab as a draft. Nothing runs until you answer the ask
+   with a typed yes; an agent's yes, or an edit of the file after your yes, adopts nothing. Master
+   then loads the plan.
+4. **The grade.** When the tasks are done, a reviewer checks each item of the definition of done.
+   `agentbus -p myapp init grade` prints the result item by item. Once every item passes, `init
+   wrap-up` has the architect recap and propose what comes next.
+
+`init status` shows the phase and what waits for whom. `init --resume` continues an interrupted
+onboarding from its `state.json`, and `init --replace` drops the draft and restarts the interview.
+`init keep`, `init forget-answers` and `init --export-answers` handle your typed answers; see
+`agentbus init --help`.
+
+**Not done:** this section was written from `agentbus init --help` and the operator notes
+(`docs/operator-notes.d/onboarding-*.md`); an onboarding was not run for it.
+
 ### A small task: ask master
 
 1. **Write the request in busmon** (`i`), with the goal and how you will judge it done:
@@ -330,6 +361,7 @@ agents back.
 | Start, stop | `agentbus start`, `agentbus up <p> [--resume]`, `agentbus down <p>` |
 | Agents | `agentbus -p <p> agents`, `attach <a>`, `screen <a>`, `pop <role>`, `retire <role>`, `reload <role>`, `swap <role> --profile <f>` |
 | Services | `agentbus -p <p> service status`, `service logs <kind> -n 100`, `service restart <kind>`, `agentbus holder drain <p>`, `service gc` |
+| New project | `agentbus -p <p> init [--existing\|--resume\|--replace]`, `init status`, `init grade`, `init wrap-up` |
 | Work | `agentbus -p <p> board`, `request`, `mission load\|status\|show`, `merge-queue`, `ci reset <pr>`, `run` |
 | Questions | `agentbus -p <p> asks --open`, `answer` (busmon is easier) |
 | Watching | `busmon -p <p>`, `agentbus -p <p> health`, `agentbus quota`, `agentbus tokens`, `agentbus projects` |

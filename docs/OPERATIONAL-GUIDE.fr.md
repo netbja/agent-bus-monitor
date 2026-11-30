@@ -87,6 +87,37 @@ pouvez le faire aussi :
 | Qui pilote | master, dans sa conversation | le conducteur, à partir d'un plan dans Git |
 | Ce que vous faites | écrire la demande, répondre aux questions, fusionner | approuver le plan, trancher les escalades, fusionner |
 
+### Un nouveau projet : `agentbus init`
+
+Pour un projet sans plan, lancez ceci dans votre shell (un agent ne peut pas le lancer) :
+
+```bash
+agentbus -p myapp init              # un dépôt vide
+agentbus -p myapp init --existing   # lire le dépôt comme existant, même presque vide
+```
+
+`init` vérifie que le projet est installé, démarre l'architecte s'il ne tourne pas et lui envoie
+l'onboarding. Ensuite :
+
+1. **L'entretien.** L'architecte vous pose jusqu'à 3 séries de questions dans busmon (*For you*). Sur
+   un dépôt existant, il lit d'abord le code et propose ce qu'il a trouvé comme réponse recommandée.
+2. **Les fichiers.** Il commite `BUILD.md` (but, contraintes, définition de fini vérifiable),
+   `scripts/check.sh` et un plan v0 sur la branche `onboard/<projet>`.
+3. **Votre oui.** Le plan s'affiche dans l'onglet Plan comme brouillon. Rien ne démarre avant que vous
+   répondiez à la question par un oui tapé ; le oui d'un agent, ou une modification du fichier après
+   votre oui, n'adopte rien. Master charge ensuite le plan.
+4. **La note.** Quand les tâches sont faites, un relecteur vérifie chaque point de la définition de
+   fini. `agentbus -p myapp init grade` affiche le résultat point par point. Quand tous passent,
+   `init wrap-up` fait résumer l'architecte et proposer la suite.
+
+`init status` montre la phase et qui attend quoi. `init --resume` reprend un onboarding interrompu
+depuis son `state.json`, et `init --replace` abandonne le brouillon et recommence l'entretien.
+`init keep`, `init forget-answers` et `init --export-answers` gèrent vos réponses tapées ; voir
+`agentbus init --help`.
+
+**Non fait :** cette section a été écrite d'après `agentbus init --help` et les notes d'exploitation
+(`docs/operator-notes.d/onboarding-*.md`) ; aucun onboarding n'a été lancé pour elle.
+
 ### Une petite tâche : demander à master
 
 1. **Écrivez la demande dans busmon** (`i`), avec le but et la façon dont vous jugerez que c'est fait :
@@ -343,6 +374,7 @@ agents.
 | Démarrer, arrêter | `agentbus start`, `agentbus up <p> [--resume]`, `agentbus down <p>` |
 | Agents | `agentbus -p <p> agents`, `attach <a>`, `screen <a>`, `pop <role>`, `retire <role>`, `reload <role>`, `swap <role> --profile <f>` |
 | Services | `agentbus -p <p> service status`, `service logs <kind> -n 100`, `service restart <kind>`, `agentbus holder drain <p>`, `service gc` |
+| Nouveau projet | `agentbus -p <p> init [--existing\|--resume\|--replace]`, `init status`, `init grade`, `init wrap-up` |
 | Travail | `agentbus -p <p> board`, `request`, `mission load\|status\|show`, `merge-queue`, `ci reset <pr>`, `run` |
 | Questions | `agentbus -p <p> asks --open`, `answer` (busmon est plus simple) |
 | Regarder | `busmon -p <p>`, `agentbus -p <p> health`, `agentbus quota`, `agentbus tokens`, `agentbus projects` |

@@ -115,6 +115,11 @@ first. busmon's tour walks you through its screen once; F1 then `t` shows it aga
 time Claude Code or Codex opens a folder, it shows its own trust dialog in the agent's pane.
 `up` names that pane, and you answer the dialog there.
 
+A project with no plan yet can start with `agentbus init` instead (run it in your shell, not from an
+agent): the architect interviews you in busmon, drafts a plan, and nothing runs until you answer
+yes. The [operational guide](OPERATIONAL-GUIDE.md#a-new-project-agentbus-init) describes it. It was
+not run for this guide.
+
 ## 3. Your first task, end to end (about 1 minute)
 
 In busmon, press `i` and type a directive to master. The `@` names who wakes:
