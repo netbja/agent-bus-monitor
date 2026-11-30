@@ -1,5 +1,6 @@
 # Historical checkpoints
 
+- [2026-11-30: retro concierge-spec, two rules for the architect's role](../retros/2026-11-30-concierge-spec.md)
 - [2026-10-20: v0.21.0 released; roadmap handed to the team](2026-10-20-v021-handoff.md)
 - [2026-09-19: coordination reference and memory adoption](2026-09-19-coordination.md)
 
