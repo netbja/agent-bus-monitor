@@ -31,6 +31,7 @@ prefix_rule(pattern=["git", ["add", "commit"]], decision="allow")
 prefix_rule(pattern=["git", "push"], decision="prompt")
 prefix_rule(pattern=["ls"], decision="allow", justification="a \")\" in a string")
 prefix_rule(pattern=["podman", "compose", "exec", "redis"], decision="allow")
+prefix_rule(pattern=["git", ["log", "push"]], decision="allow")
 `
 
 func TestCodexBroadAllows(t *testing.T) {
@@ -44,7 +45,7 @@ func TestCodexBroadAllows(t *testing.T) {
 			got = append(got, strings.Join(r.flat(), " "))
 		}
 	}
-	want := []string{"agentbus", "redis-cli -p 6380", "git push", "docker compose exec", "ssh -o BatchMode=yes", "agentbus --project demo", "git add|commit", "podman compose exec redis"}
+	want := []string{"agentbus", "redis-cli -p 6380", "git push", "docker compose exec", "ssh -o BatchMode=yes", "agentbus --project demo", "git add|commit", "podman compose exec redis", "git log|push"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("broad allows:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
@@ -110,7 +111,7 @@ func TestCodexAllowsList(t *testing.T) {
 	w := newCodexAllowsWorld(t)
 	w.agent = "coder"
 	code, out, _ := w.run()
-	if code != 0 || !strings.Contains(out, "line 2") || !strings.Contains(out, "8 broad") || !strings.Contains(out, "--prune") {
+	if code != 0 || !strings.Contains(out, "line 2") || !strings.Contains(out, "9 broad") || !strings.Contains(out, "--prune") {
 		t.Fatalf("%d\n%s", code, out)
 	}
 	if b, _ := os.ReadFile(w.path); string(b) != codexRulesFixture {
@@ -140,7 +141,7 @@ func TestCodexAllowsPrune(t *testing.T) {
 	}
 	b, _ := os.ReadFile(w.path)
 	got := string(b)
-	for _, gone := range []string{`["agentbus"]`, `"6380"`, `["git", "push"], decision="allow"`, `"docker"`, `BatchMode`, `"demo"`, `["add", "commit"]`, `"podman"`} {
+	for _, gone := range []string{`["agentbus"]`, `"6380"`, `["git", "push"], decision="allow"`, `"docker"`, `BatchMode`, `"demo"`, `["add", "commit"]`, `"podman"`, `["log", "push"]`} {
 		if strings.Contains(got, gone) {
 			t.Errorf("%s kept:\n%s", gone, got)
 		}
@@ -225,5 +226,20 @@ func TestCodexAllowsNoFile(t *testing.T) {
 	var out, errb bytes.Buffer
 	if code := runCodexAllows(context.Background(), d, []string{"--prune"}, strings.NewReader(""), &out, &errb); code != 0 || !strings.Contains(out.String(), filepath.Join(home, ".codex", "rules", "default.rules")) {
 		t.Fatalf("%d %s %s", code, out.String(), errb.String())
+	}
+}
+
+// A broad allow sharing its line with other text is listed, never removed:
+// the rest of its line would go with it.
+func TestCodexAllowsPruneKeepsASharedLine(t *testing.T) {
+	w := newCodexAllowsWorld(t)
+	text := "x = 1; prefix_rule(pattern=[\"git\", \"push\"], decision=\"allow\")\nprefix_rule(pattern=[\"ssh\"], decision=\"allow\")\n"
+	os.WriteFile(w.path, []byte(text), 0o600)
+	code, out, errb := w.run("--prune")
+	if code != 0 || !strings.Contains(out, "edit it by hand") {
+		t.Fatalf("%d %s %s", code, out, errb)
+	}
+	if b, _ := os.ReadFile(w.path); string(b) != "x = 1; prefix_rule(pattern=[\"git\", \"push\"], decision=\"allow\")\n" {
+		t.Fatalf("file %q", b)
 	}
 }
