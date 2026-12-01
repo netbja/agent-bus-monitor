@@ -345,3 +345,37 @@ func TestMergeQueueViewOlderApproval(t *testing.T) {
 		t.Fatalf("json: %v %+v", err, back.Blocked)
 	}
 }
+
+// reviewer-codex on r2: 64 ("nothing waits") only when no section lists a
+// row; a queue with no items but a blocked, conflicting, undelivered,
+// older-approval or recently superseded row exits 0. Dropped history alone
+// (the one summary line) is not waiting work.
+func TestMergeQueueViewExitBySections(t *testing.T) {
+	h := func(c byte) string { return strings.Repeat(string(c), 40) }
+	base := func() mqView {
+		return mqView{Rec: bus.MergeQueueRecord{AttemptedAt: 1, ItemsAt: 1, Source: "gh", Base: "dev"}, Now: mqNow}
+	}
+	recent := mqNow.Add(-time.Hour).UnixMilli()
+	for name, set := range map[string]func(*mqView){
+		"blocked":     func(v *mqView) { v.Rec.Blocked = []bus.MergeItem{{Number: 903, Head: h('c'), Conflict: "conflict"}} },
+		"conflicting": func(v *mqView) { v.Rec.Conflicting = []bus.MergeConflict{{Number: 903, Head: h('c')}} },
+		"undelivered": func(v *mqView) { v.Rec.Undelivered = []bus.MergeUndelivered{{Subject: "s", Head: h('d')}} },
+		"older": func(v *mqView) {
+			v.Rec.Blocked = []bus.MergeItem{{Number: 904, Head: h('e'), Approval: "stale", ApprovedHead: h('f')}}
+		},
+		"superseded": func(v *mqView) { v.Dropped = map[string]bus.MergeDrop{h('3'): {Reason: "superseded", At: recent}} },
+	} {
+		v := base()
+		set(&v)
+		var out bytes.Buffer
+		if code := renderMergeQueue(v, mqOpts{}, &out); code != 0 {
+			t.Errorf("%s: code %d, want 0:\n%s", name, code, out.String())
+		}
+	}
+	v := base()
+	v.Dropped = map[string]bus.MergeDrop{h('1'): {Reason: "merged (#880)", At: recent}, h('4'): {Reason: "superseded", At: mqNow.Add(-48 * time.Hour).UnixMilli()}}
+	var out bytes.Buffer
+	if code := renderMergeQueue(v, mqOpts{}, &out); code != 64 {
+		t.Errorf("dropped history only: code %d, want 64:\n%s", code, out.String())
+	}
+}

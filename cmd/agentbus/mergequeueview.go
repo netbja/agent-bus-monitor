@@ -240,16 +240,23 @@ func handOffFailures(check string) []string {
 	return out
 }
 
+// waits: a section lists a row (ready, blocked or conflicting, approved not
+// pushed, an older approval, a head superseded in the window). The dropped
+// history alone is not waiting work (reviewer-codex on r2).
+func (v mqView) waits() bool {
+	return len(v.readyRows()) > 0 || len(v.Rec.Undelivered) > 0 || len(v.olderRows()) > 0 || len(v.superseded()) > 0
+}
+
 // renderMergeQueue writes the view and returns the exit code: 2 for an
 // unknown queue only with --strict (else 0, with a warning first), 64 when
-// nothing waits, 0 otherwise.
+// no section lists a row (waits), 0 otherwise.
 func renderMergeQueue(v mqView, o mqOpts, out io.Writer) int {
 	warn := v.warning()
 	code := 0
 	switch {
 	case (warn != "" || v.DropErr != "") && o.strict: // an unread part is an incomplete answer
 		code = 2
-	case warn == "" && len(v.Rec.Items) == 0 && !o.dropped:
+	case warn == "" && !v.waits() && !o.dropped:
 		code = 64
 	}
 	if o.json {

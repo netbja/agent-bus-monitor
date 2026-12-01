@@ -146,7 +146,7 @@ var commands = []cli.Command{
 	{
 		Name: "merge-queue", Usage: []string{"merge-queue [--json] [--live] [--urls] [--strict]", "merge-queue --dropped [--since <duration>] [--json]", "merge-queue drop <head> \"<reason>\"", "merge-queue undrop <head>"},
 		Brief:   "what waits for merge",
-		Summary: "what waits for the person's merge, in sections with aligned columns: Ready to push (each PR's CI and its one conflict state, clean, conflict: <files> or unknown: <why>, against the base named), Approved not pushed, Superseded awaiting a new head (the last 24 h), then the dropped heads on one line; exit 0 with items, 64 with none; an unknown queue is a warning first, exit 2 only with --strict. drop withdraws a head nobody will deliver (master, docs, the person)",
+		Summary: "what waits for the person's merge, in sections with aligned columns: Ready to push (each PR's CI and its one conflict state, clean, conflict: <files> or unknown: <why>, against the base named), Approved not pushed, Superseded awaiting a new head (the last 24 h), then the dropped heads on one line; exit 0 when a section lists a row, 64 when none does (the dropped line alone is not one); an unknown queue is a warning first, exit 2 only with --strict. drop withdraws a head nobody will deliver (master, docs, the person)",
 		Flags: []cli.Flag{
 			fJSON,
 			{Long: "live", Arg: "", Help: "derive it now in this checkout (gh, else git) instead of reading the service's cache; writes nothing"},

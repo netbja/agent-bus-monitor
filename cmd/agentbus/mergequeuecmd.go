@@ -19,7 +19,7 @@ import (
 // (merge-queue spec §5; its output, the person's idea i30): read-only. It
 // prints the dispatch service's cache, or with --live derives the queue now in
 // the caller's checkout with the same code and writes nothing. Exit 0 with
-// items, 64 with none; an unknown queue (unreadable, a failed pass, not
+// a row in any section, 64 with none; an unknown queue (unreadable, a failed pass, not
 // computed) is a warning first, and exit 2 only with --strict.
 func runMergeQueue(ctx context.Context, b *bus.Bus, self string, args []string, out io.Writer) int {
 	if len(args) > 0 && (args[0] == "drop" || args[0] == "undrop") {

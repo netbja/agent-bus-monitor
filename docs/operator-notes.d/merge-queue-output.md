@@ -11,8 +11,9 @@
     `--dropped [--since 24h]` lists them.
   - **URLs** only with `--urls`; `--json` always has them.
   - **An unknown queue** (an unreadable record, a failed pass, not computed yet) is a `warning:`
-    line, exit 0. `--strict` makes it exit 2, as every unknown did before. An empty queue still
-    exits 64.
+    line, exit 0. `--strict` makes it exit 2, as every unknown did before. It exits 64 only when
+    no section lists a row (ready, blocked, approved not pushed, an older approval, a recent
+    superseded head); the dropped line alone does not count.
   - **`--json`** is the record as before, plus `warning`, `dropped_summary`, `superseded` and,
     with `--dropped`, `dropped_list`.
   - **Gone from the text:** the `conflict check:` line (each row says its own why) and the
