@@ -16,8 +16,10 @@ import (
 
 // Key is where Claude Code keys a folder's trust: the git repository's
 // root (for a worktree, its main checkout's root), else the folder itself.
+// As git does, it never steps up into a folder GIT_CEILING_DIRECTORIES lists.
 func Key(dir string) (key string, inRepo bool) {
 	dir = filepath.Clean(dir)
+	ceilings := ceilingDirs(os.Getenv("GIT_CEILING_DIRECTORIES"))
 	for d := dir; ; d = filepath.Dir(d) {
 		st, err := os.Lstat(filepath.Join(d, ".git"))
 		switch {
@@ -34,10 +36,22 @@ func Key(dir string) (key string, inRepo bool) {
 			}
 			return d, true
 		}
-		if parent := filepath.Dir(d); parent == d {
+		if parent := filepath.Dir(d); parent == d || ceilings[parent] {
 			return dir, false
 		}
 	}
+}
+
+// ceilingDirs is GIT_CEILING_DIRECTORIES' absolute entries, cleaned; git
+// ignores a relative one.
+func ceilingDirs(v string) map[string]bool {
+	dirs := map[string]bool{}
+	for _, e := range filepath.SplitList(v) {
+		if filepath.IsAbs(e) {
+			dirs[filepath.Clean(e)] = true
+		}
+	}
+	return dirs
 }
 
 // ClaudeTrusted reads only projects[<key>].hasTrustDialogAccepted from
