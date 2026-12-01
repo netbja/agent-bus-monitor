@@ -1,7 +1,12 @@
 # The broker's reviewer users (reviewer-acl-user)
 
-- Status: design note r4, for review (subject `reviewer-acl-spec`), and the security role
+- Status: design note r5, for review (subject `reviewer-acl-spec`), and the security role
   reviews it. Not built.
+  - r5, reviewer-codex r4: r4 named two places for a reviewer's password file, the standard one
+    beside the other ACL files and the dedicated directory. Now one path, built by one function
+    (`bus.ReviewerPasswordFile`) that setup, the rotation and `Connect` all call, outside
+    `~/.config/agentbus` and outside the sandbox's writable directory, with a path-resolution
+    test (§5, §8).
   - r4, foureyes r3:
     - the person's own shell keeps `busmon`. A process in the reviewer's sandbox gets no busmon
       rights because it cannot read that password file (§4, §5);
@@ -168,19 +173,42 @@ dispatcher (fenced) ─copies cmd entries addressed to <role>─▶ {p}:inbox:<r
 
 ## 5. Passwords, launch, rotation
 
+- **One path for a reviewer's password**, built by one function that every reader and writer
+  calls:
+
+  ```go
+  // ReviewerPasswordFile is reviewer user rev:<project>:<role>'s password file:
+  // $XDG_STATE_HOME/agentbus/reviewer-auth/<project>/<role>/redis.env, with
+  // $HOME/.local/state for an unset or relative XDG_STATE_HOME; role "-" for
+  // rev:<p>:-. "" without a usable home, or for a project or role that is not
+  // a valid name. setup's acl on, the rotation and Connect use it; nothing else
+  // names the path.
+  func ReviewerPasswordFile(getenv func(string) string, project, role string) string
+  ```
+
+  - **Its directory** `reviewer-auth/<project>/<role>` is 0700, the file 0600, both the person's.
+    A directory or file of another mode or owner, or a link in its place, is refused by the
+    writer and by `Connect` (the rule of step c's `codexSandboxDir`).
+  - **Outside `~/.config/agentbus`**, so step c can deny the sandbox every read there and keep
+    this one directory readable. **Outside the sandbox's writable directory**
+    (`<state>/agentbus/codex-sandbox/<p>/<role>`, step c), so the reviewer cannot replace or
+    delete its own credential.
+  - **No second place.** `UserPasswordFile` (beside `redis.env`) is never used for a reviewer
+    user: it returns "" for `rev:…`, which is no valid name, and `ConnectAsContext` resolves a
+    `rev:` user through `ReviewerPasswordFile` alone. A `redis-rev-*.env` left in
+    `~/.config/agentbus` is never read. `acl on` writes none there.
 - **reviewer-codex's launch gains no secret.** With `broker.acl` `on`, `Connect` picks the
-  user (§4) and reads `~/.config/agentbus/redis-rev-<p>-<role>.env` itself. Nothing goes into
-  argv, the environment or Codex's config.
-- **The sandbox needs** read access to that one file and network to the broker's address
+  user (§4) and reads `ReviewerPasswordFile` itself. Nothing goes into argv, the environment or
+  Codex's config.
+- **The sandbox needs** read access to that one directory and network to the broker's address
   (step c).
 - **The password wall, a precondition of step c:** the reviewer's sandbox must not read any
   other password file (`redis-master.env`, `redis-admin.env`, `redis-dispatcher.env`,
   `redis-busmon.env`, `redis-agent.env`, the other reviewers'), and must not read the legacy
   shared password (`REDIS_URL` or `redis.env`, which logs in as `default`). Without that wall,
   §2's rules restrict only an honest reviewer.
-  - **This build** places the reviewer's own file in its dedicated 0700 directory (the person's
-    step c directory), `<dir>/redis-rev-<p>-<role>.env`, so the sandbox needs no read of
-    `~/.config/agentbus` at all.
+  - **This build** places the reviewer's own file at `ReviewerPasswordFile` (above), so the
+    sandbox needs no read of `~/.config/agentbus` at all.
   - **Step c** must deny the sandbox's reads of `~/.config/agentbus` and of the
     environment's shared password. It must prove it with a test run inside the sandbox:
     `cat ~/.config/agentbus/redis-master.env` and `AUTH default <shared>` both fail. Whether
@@ -190,10 +218,11 @@ dispatcher (fenced) ─copies cmd entries addressed to <role>─▶ {p}:inbox:<r
     off (`acl on` already does this, step 4b). The build checks it and refuses to create
     reviewer users while `default` is on.
 - **`./setup.sh acl on`** writes one password file per reviewer user (`broker.reviewers` × the
-  projects in the registry, plus `rev:<p>:-`), 0600, next to the others. Run again on an ACL-on
+  projects in the registry, plus `rev:<p>:-`), each at `ReviewerPasswordFile`, 0600 in its 0700
+  directory. Run again on an ACL-on
   broker, it adds the missing users and files and keeps the existing passwords.
 - **The rotation** (`rotate-redis-password`, `setup.RotateUsers`) walks the reviewer users too,
-  admin last, as today.
+  admin last, as today, and rewrites each at `ReviewerPasswordFile`.
 - **A new project** gets its reviewer users at the next `acl on`. Until then a reviewer there
   connects as `rev:<p>:-`, so it cannot write: fail closed, and `agentbus config` says so.
 - **Release gate:** no shipped file changes (`roles.toml` untouched). The build runs
@@ -267,7 +296,7 @@ dispatcher (fenced) ─copies cmd entries addressed to <role>─▶ {p}:inbox:<r
   - an observer stays observer; another agent stays agent;
   - an unreadable ancestry gives `rev:<p>:-`, never agent;
   - an empty ancestry with no identity in the CLI gives `busmon`, as today (the person's shell);
-  - **the wall at Connect:** with only `redis-rev-<p>-<role>.env` readable (the other files
+  - **the wall at Connect:** with only `ReviewerPasswordFile`'s file readable (the other files
     absent from a faked home), a process selecting `busmon`, `dispatcher` or `agent` fails to
     connect. It is never logged in as the default user, even with `REDIS_URL`'s password set;
   - with no reviewer configured, today's users; with `broker.acl` `off`, every process connects
@@ -276,6 +305,21 @@ dispatcher (fenced) ─copies cmd entries addressed to <role>─▶ {p}:inbox:<r
   with a warning; `config set broker.reviewers` is refused.
 - **The files:** `users.acl` has the reviewer lines; `acl on` run again adds missing files,
   0600, and keeps the others; the rotation changes the reviewers' passwords.
+- **The path (reviewer-codex r4):**
+  - `ReviewerPasswordFile` resolves to `$XDG_STATE_HOME/agentbus/reviewer-auth/<p>/<role>/redis.env`;
+    to `$HOME/.local/state/...` with `XDG_STATE_HOME` unset or relative; to "" with no absolute
+    home, and for a project or role that is no valid name (`..`, `a/b`, empty); `-` for
+    `rev:<p>:-`;
+  - setup's `acl on`, `RotateUsers` and `ConnectAsContext` reach the same file: each, run in one
+    faked home, writes or reads exactly that path (an inventory of the files touched), and none
+    writes or reads under `~/.config/agentbus` for a reviewer user;
+  - under the wall, in a faked home where `~/.config/agentbus` does not exist and only
+    `reviewer-auth/<p>/<role>` is readable, a reviewer identity connects as `rev:<p>:<role>`;
+  - a `redis-rev-<p>-<role>.env` placed in `~/.config/agentbus` with a different password is
+    never read: the connection uses `ReviewerPasswordFile`'s, or fails when that is absent;
+  - a reviewer-auth directory of mode 0755, a file of mode 0644, another owner, or a symlink in
+    place of either is refused by `acl on` and by `Connect`, which never falls back to another
+    user.
 - **The new keys:** `agent` and `master` get NOPERM on `XADD <p>:outbox:reviewer-codex`,
   `<p>:inbox:reviewer-codex` and `<p>:outbox:reviewer-codex:result`.
 - **Drift:** `TestEveryWrittenKeyKindIsClassified` stays. A new kind is not in any reviewer's
