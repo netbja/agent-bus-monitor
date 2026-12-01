@@ -624,6 +624,17 @@ func (l *loop) agent(ctx context.Context, agent string, snap *bus.AgentSnapshot,
 		l.logOnce(agent, map[string]any{"agent": agent, "action": "none", "reason": "swap in progress"})
 		return nil
 	}
+	// cleaning-up-agents §4.3: an agent leaving on a park intent is never
+	// prompted nor escalated about; the stop judges what came in, and drops
+	// the intent if it must be handled. An unreadable record wakes as usual.
+	if snap != nil {
+		if p, err := l.b.ParkOf(ctx, agent); err != nil {
+			l.logError(agent, "park record", err)
+		} else if p != nil && p.Leaving(*snap) {
+			l.logOnce(agent, map[string]any{"agent": agent, "action": "none", "reason": "park intent: the stop judges it"})
+			return nil
+		}
+	}
 	armed, err := l.b.Armed(ctx, agent)
 	if err != nil {
 		return err

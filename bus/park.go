@@ -355,3 +355,24 @@ func (b *Bus) ParkedOf(ctx context.Context, snaps map[string]AgentSnapshot) (map
 	}
 	return out, nil
 }
+
+// ParkOf is role's park record, nil when none; an unreadable one is an error.
+func (b *Bus) ParkOf(ctx context.Context, role string) (*Park, error) {
+	raw, err := b.r.HGet(ctx, ParkKey(b.project), role).Result()
+	if err == redis.Nil {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var p Park
+	if err := json.Unmarshal([]byte(raw), &p); err != nil {
+		return nil, fmt.Errorf("park: unreadable record of %s: %w", role, err)
+	}
+	return &p, nil
+}
+
+// Leaving reports whether the record is an intent of snap's process the
+// dispatcher has not finished stopping (§4.3): no wake line is typed to it.
+// A parked record's process is gone (its wake is §5's).
+func (p Park) Leaving(snap AgentSnapshot) bool { return p.Names(snap) && !p.Parked }
