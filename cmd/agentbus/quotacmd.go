@@ -276,6 +276,25 @@ func withPopEnd(c dispatch.PopRetireConfig, b *bus.Bus, rt dispatch.Runtime, get
 	return c
 }
 
+// withParkStop is the dispatcher's stop of a parking agent (cleaning-up-agents
+// §4.3), closing terminals of the project's holder like the pop's end; nil
+// when no holder can be reached (no park pass: an intent then only holds its
+// wake line).
+func withParkStop(b *bus.Bus, rt dispatch.Runtime, getenv func(string) string) func(ctx context.Context, token, role string, p bus.Park) dispatch.ParkStop {
+	if b == nil {
+		return nil
+	}
+	closePane, err := serviceClosePane(b.Project(), getenv, popEndCloseTimeout)
+	if err != nil {
+		return nil
+	}
+	d := swapDeps{Env: getenv, ProcStart: dispatch.ProcStart, Runtime: rt, Now: time.Now, Sleep: time.Sleep,
+		PIDGone: 15 * time.Second, ClosePane: closePane}
+	return func(ctx context.Context, token, role string, p bus.Park) dispatch.ParkStop {
+		return parkStop(ctx, b, d, token, role, p)
+	}
+}
+
 // popEndCloseTimeout bounds the dispatcher's terminal close.
 const popEndCloseTimeout = 10 * time.Second
 

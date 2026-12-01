@@ -48,7 +48,7 @@ func presenceOf(a *agentState) (string, string) {
 type owesReader interface {
 	Agents(ctx context.Context) (map[string]bus.AgentSnapshot, error)
 	ReadOwes(ctx context.Context, snaps map[string]bus.AgentSnapshot) map[string]bus.Owes
-	ParkedOf(ctx context.Context, snaps map[string]bus.AgentSnapshot) (map[string]bool, error)
+	ParkedOf(ctx context.Context, snaps map[string]bus.AgentSnapshot) (parked, unread map[string]bool, err error)
 }
 
 // readPresence reads every agent's owes, its park record, and the roles file
@@ -59,7 +59,7 @@ func readPresence(ctx context.Context, b owesReader, getenv func(string) string)
 		return nil, err
 	}
 	owes := b.ReadOwes(ctx, snaps)
-	parked, parkErr := b.ParkedOf(ctx, snaps)
+	parked, unread, parkErr := b.ParkedOf(ctx, snaps)
 	var man *rolecfg.Manifest
 	if path, err := rolecfg.ManifestPath(getenv); err == nil && path != "" {
 		man, _ = rolecfg.Load(path)
@@ -67,7 +67,7 @@ func readPresence(ctx context.Context, b owesReader, getenv func(string) string)
 	repair := config.SelfRepairOn(config.Machine(getenv))
 	out := make(map[string]presenceFacts, len(owes))
 	for n, o := range owes {
-		f := presenceFacts{owes: o, owesRead: true, selfRepair: repair, parked: parked[n], parkUnread: parkErr != nil}
+		f := presenceFacts{owes: o, owesRead: true, selfRepair: repair, parked: parked[n], parkUnread: parkErr != nil || unread[n]}
 		if man != nil {
 			f.rolesRead, f.required = true, man.RoleRequired(n)
 		}

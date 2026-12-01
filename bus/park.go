@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -247,8 +246,9 @@ end
 // parkStop: KEYS = dispatch lease, park, agents, board, cmd; ARGV = token,
 // role, at, pid, pid_start, horizon ms. {'\0notholder'}; a list of what
 // holds (the intent dropped, unless it is not the one judged); or {} with
-// the intent marked stopping. A retry of a stopping intent re-checks the
-// registration first: a process registered since drops it (reviewer-codex).
+// the intent marked stopping. A retry of a stopping intent (a failed close)
+// re-checks all of it, the registration and checks 1 and 2: anything come in
+// since drops it (reviewer-codex, twice).
 var parkStop = redis.NewScript(parkHeld + parkSame + `
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then return {'\0notholder'} end
 local raw = redis.call('HGET', KEYS[2], ARGV[2])
@@ -261,12 +261,12 @@ if not oks or type(s) ~= 'table' or string.format('%.0f', s['pid'] or 0) ~= ARGV
   redis.call('HDEL', KEYS[2], ARGV[2])
   return {'another process is registered'}
 end
-if string.find(raw, '"stopping":true', 1, true) then return {} end
 local h = held(ARGV[2], KEYS[4], KEYS[5], ARGV[6])
 if #h > 0 then
   redis.call('HDEL', KEYS[2], ARGV[2])
   return h
 end
+if string.find(raw, '"stopping":true', 1, true) then return {} end -- a retry: re-checked, still stopping
 redis.call('HSET', KEYS[2], ARGV[2], string.sub(raw, 1, -2) .. ',"stopping":true}')
 return {}`)
 
@@ -325,18 +325,18 @@ func (b *Bus) FencedParkDone(ctx context.Context, token, role string, p Park) er
 	return nil
 }
 
-// ParkedOf is, for each agent of snaps, whether a park record names its
-// registration (§3: such an agent with no live terminal is parked). An
-// error: the records were not read, or one of an agent of snaps is
-// unreadable, so a reader fails closed (ParkUnknown); an unreadable record
-// of a name not registered is no one's.
-func (b *Bus) ParkedOf(ctx context.Context, snaps map[string]AgentSnapshot) (map[string]bool, error) {
+// ParkedOf judges each agent of snaps against its park record (§3): parked
+// when a stopping or parked record names its registration (a bare intent is
+// not: the stop judges it, foureyes on cleaning-5a); unread when its record
+// cannot be read, so a reader fails closed for that agent alone. An error:
+// the records were not read at all (both nil). An unreadable record of a name
+// not registered is no one's.
+func (b *Bus) ParkedOf(ctx context.Context, snaps map[string]AgentSnapshot) (parked, unread map[string]bool, err error) {
 	raw, err := b.r.HGetAll(ctx, ParkKey(b.project)).Result()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	out := make(map[string]bool, len(snaps))
-	var bad []string
+	parked, unread = make(map[string]bool, len(snaps)), map[string]bool{}
 	for n, s := range snaps {
 		v, ok := raw[n]
 		if !ok {
@@ -344,14 +344,31 @@ func (b *Bus) ParkedOf(ctx context.Context, snaps map[string]AgentSnapshot) (map
 		}
 		var p Park
 		if json.Unmarshal([]byte(v), &p) != nil {
-			bad = append(bad, n)
+			unread[n] = true
 			continue
 		}
-		out[n] = p.Names(s)
+		parked[n] = p.Names(s) && (p.Stopping || p.Parked)
 	}
-	if len(bad) > 0 { // not none: unknown, so every reader fails closed (reviewer-codex)
-		sort.Strings(bad)
-		return nil, fmt.Errorf("park: unreadable record of %s", strings.Join(bad, ", "))
-	}
-	return out, nil
+	return parked, unread, nil
 }
+
+// ParkOf is role's park record, nil when none; an unreadable one is an error.
+func (b *Bus) ParkOf(ctx context.Context, role string) (*Park, error) {
+	raw, err := b.r.HGet(ctx, ParkKey(b.project), role).Result()
+	if err == redis.Nil {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var p Park
+	if err := json.Unmarshal([]byte(raw), &p); err != nil {
+		return nil, fmt.Errorf("park: unreadable record of %s: %w", role, err)
+	}
+	return &p, nil
+}
+
+// Leaving reports whether the record is an intent of snap's process the
+// dispatcher has not finished stopping (§4.3): no wake line is typed to it.
+// A parked record's process is gone (its wake is §5's).
+func (p Park) Leaving(snap AgentSnapshot) bool { return p.Names(snap) && !p.Parked }

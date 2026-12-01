@@ -94,6 +94,11 @@ type Config struct {
 	// PopRetire tells the escalation target when a pop's work is done
 	// (popretire.go); off unless On.
 	PopRetire PopRetireConfig
+	// ParkStop stops a parking agent (cleaning-up-agents §4.3), every write
+	// fenced by token; nil: no park pass (an intent then only holds its
+	// wake line, never forever: the agent's next status of work drops none,
+	// but a test runtime has no terminal to close).
+	ParkStop func(ctx context.Context, token, role string, p bus.Park) ParkStop
 	// Backup is the daily backup chore (backupchore.go); off without a pass.
 	Backup BackupConfig
 	// Notify is the notifications chore (notifychore.go); off without a pass.
@@ -483,6 +488,13 @@ func (l *loop) reconcile(ctx context.Context) error {
 		}
 		l.logError("", "pop retire", err)
 	}
+	// Nor stops a parking agent (cleaning-up-agents §4.3).
+	if err := l.parkPass(ctx, snaps); err != nil {
+		if errors.Is(err, bus.ErrNotHolder) {
+			return err
+		}
+		l.logError("", "park", err)
+	}
 	// A paused project alerts nobody: the fills wait, still published.
 	if err := l.contextAlerts(ctx); err != nil {
 		if errors.Is(err, bus.ErrNotHolder) {
@@ -623,6 +635,17 @@ func (l *loop) agent(ctx context.Context, agent string, snap *bus.AgentSnapshot,
 	} else if swapping {
 		l.logOnce(agent, map[string]any{"agent": agent, "action": "none", "reason": "swap in progress"})
 		return nil
+	}
+	// cleaning-up-agents §4.3: an agent leaving on a park intent is never
+	// prompted nor escalated about; the stop judges what came in, and drops
+	// the intent if it must be handled. An unreadable record wakes as usual.
+	if snap != nil {
+		if p, err := l.b.ParkOf(ctx, agent); err != nil {
+			l.logError(agent, "park record", err)
+		} else if p != nil && p.Leaving(*snap) {
+			l.logOnce(agent, map[string]any{"agent": agent, "action": "none", "reason": "park intent: the stop judges it"})
+			return nil
+		}
 	}
 	armed, err := l.b.Armed(ctx, agent)
 	if err != nil {

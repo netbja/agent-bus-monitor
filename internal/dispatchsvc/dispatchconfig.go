@@ -85,6 +85,9 @@ func Config(d Deps, cfg *dispatch.Config) (*dispatch.HostRuntime, error) {
 	}
 	cfg.SelfRepair, cfg.Health.Checks = repairCfg, append(cfg.Health.Checks, selfRepairCheck(repair))
 	cfg.PopRetire = d.PopEnd(servicePopRetire(os.Getenv, func(ctx context.Context, a string) ([]string, error) { return mission.HeldBy(ctx, b, a) }), h)
+	if d.ParkStop != nil { // cleaning-up-agents §4.3
+		cfg.ParkStop = d.ParkStop(h)
+	}
 	cfg.ReloadPolicy = serviceReloadPolicy(os.Getenv, paths.EnvFile(project))                         // read at each client-update send (auto-reload)
 	cfg.Reboot = serviceRebootJudge(b, project, paths, os.Getenv, d.Workdir, d.Boot, target, log).run // judged once, before any loop (reboot-resume §3)
 	return h, nil
@@ -103,6 +106,9 @@ type Deps struct {
 	Base    dispatch.Config        // dispatch.DefaultConfig with the person's name set
 	HostOps dispatch.HostOpsConfig // the relay's runner: CLI commands
 	PopEnd  func(dispatch.PopRetireConfig, dispatch.Runtime) dispatch.PopRetireConfig
+	// ParkStop is the stop of a parking agent (cleaning-up-agents §4.3),
+	// built on the runtime; nil: no park pass.
+	ParkStop func(dispatch.Runtime) func(ctx context.Context, token, role string, p bus.Park) dispatch.ParkStop
 	Manager service.Manager // the service manager the health checks read (the caller's detection)
 
 	// SelfRepairSkew moves the time each self-repair read got from Redis
@@ -117,6 +123,9 @@ type Deps struct {
 func ForegroundConfig(d Deps, cfg *dispatch.Config, rt dispatch.Runtime) {
 	b := d.Bus
 	cfg.PopRetire = d.PopEnd(servicePopRetire(os.Getenv, func(ctx context.Context, a string) ([]string, error) { return mission.HeldBy(ctx, b, a) }), rt)
+	if d.ParkStop != nil && b != nil {
+		cfg.ParkStop = d.ParkStop(rt)
+	}
 	if paths, err := service.PathsFrom(os.Getenv); err == nil {
 		cfg.Health = realHealthConfig(b, rt, d.Manager, paths, cfg.Clear, &cfg.EscalateTo)
 		if b != nil { // a bad flag exits before any bus is used

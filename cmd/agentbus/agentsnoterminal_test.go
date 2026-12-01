@@ -28,7 +28,7 @@ func TestAgentsTableNoTerminal(t *testing.T) {
 		{ID: "t5", Project: "other", Name: "architect", Alive: true}, // another project's
 	}, "demo")
 	owes := map[string]bus.Owes{"architect": {Tasks: []string{"spec (accepted)"}}, "coder": {}}
-	out := agentsTable(m, time.Now(), presences(m, live, owes, map[string]bool{}, nil, true))
+	out := agentsTable(m, time.Now(), presences(m, live, owes, map[string]bool{}, nil, nil, true))
 	for _, l := range strings.Split(out, "\n") {
 		switch {
 		case strings.HasPrefix(l, "architect") && (!strings.Contains(l, " lost ") || !strings.Contains(l, "owns spec (accepted)")):
@@ -40,7 +40,7 @@ func TestAgentsTableNoTerminal(t *testing.T) {
 	if strings.Contains(out, "no terminal") {
 		t.Fatalf("'no terminal' shown: %q", out)
 	}
-	if out := agentsTable(m, time.Now(), presences(m, nil, owes, map[string]bool{}, nil, true)); strings.Contains(out, "lost") || strings.Count(out, "idle") != 2 {
+	if out := agentsTable(m, time.Now(), presences(m, nil, owes, map[string]bool{}, nil, nil, true)); strings.Contains(out, "lost") || strings.Count(out, "idle") != 2 {
 		t.Fatalf("holder not read: %q", out)
 	}
 	// No holder answers on this host: nothing is judged.
@@ -63,22 +63,25 @@ func TestAgentsPresenceRoles(t *testing.T) {
 	m := map[string]bus.AgentSnapshot{"docs": {State: "idle", Pane: "t4"}, "coder": {State: "idle", Pane: "t2"}}
 	live := map[string]bool{}
 	owes := map[string]bus.Owes{"docs": {Unknown: []string{bus.UnknownLosable}}, "coder": {}} // as bus.ReadOwes reads them in this step
-	if p := presences(m, live, owes, map[string]bool{}, nil, true)["docs"]; p.State != bus.PresenceLost || p.Reason != "unknown: roles" {
+	if p := presences(m, live, owes, map[string]bool{}, nil, nil, true)["docs"]; p.State != bus.PresenceLost || p.Reason != "unknown: roles" {
 		t.Fatalf("no roles file, behind an unknown item 5 (reviewer-codex): %+v", p)
 	}
 	if !slices.Equal(owes["docs"].Unknown, []string{bus.UnknownLosable}) {
 		t.Fatalf("the caller's owes changed: %v", owes["docs"].Unknown)
 	}
 	read := map[string]bus.Owes{"docs": {}, "coder": {}} // every item read, as from step 2
-	p := presences(m, live, read, map[string]bool{}, driftManifest(t), false)
+	p := presences(m, live, read, map[string]bool{}, nil, driftManifest(t), false)
 	if p["docs"].State != bus.PresenceStopped || p["coder"].State != bus.PresenceLost || p["coder"].Reason != "required: agentbus up brings it back" {
 		t.Fatalf("with roles: %+v", p)
 	}
-	if p := presences(m, live, read, map[string]bool{"docs": true}, driftManifest(t), false)["docs"]; p.State != bus.PresenceParked {
+	if p := presences(m, live, read, map[string]bool{"docs": true}, nil, driftManifest(t), false)["docs"]; p.State != bus.PresenceParked {
 		t.Fatalf("a park record names docs (cleaning-up-agents §3): %+v", p)
 	}
-	if p := presences(m, live, read, nil, driftManifest(t), false)["docs"]; p.State != bus.PresenceLost || p.Reason != "unknown: park record" {
+	if p := presences(m, live, read, nil, nil, driftManifest(t), false)["docs"]; p.State != bus.PresenceLost || p.Reason != "unknown: park record" {
 		t.Fatalf("park records unread: %+v", p)
+	}
+	if p := presences(m, live, read, map[string]bool{}, map[string]bool{"docs": true}, driftManifest(t), false); p["docs"].State != bus.PresenceLost || p["docs"].Reason != "unknown: park record" || p["coder"].Reason == "unknown: park record" {
+		t.Fatalf("docs's record unreadable, coder's read (fail closed for docs alone): %+v", p)
 	}
 	js := agentsJSON(m, p)
 	if js["docs"].Presence != bus.PresenceStopped || js["coder"].PresenceReason == "" || js["coder"].State != "idle" {
