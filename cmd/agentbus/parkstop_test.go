@@ -1,11 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/dispatchsvc"
 )
 
 // cleaning-up-agents §4.3: the dispatcher's stop of a parking agent, in
@@ -107,6 +110,20 @@ func TestParkStopParksADeadProcessWithoutAClose(t *testing.T) {
 	r := parkStop(context.Background(), w.b, d, "tok", "security", p)
 	if !r.Parked || w.closed() || !parkOf(t, w).Parked {
 		t.Fatalf("dead process: %+v closed=%v", r, w.closed())
+	}
+}
+
+// A recorded process whose start cannot be read for another reason than
+// its absence proves nothing (foureyes, 5b): a wait, nothing marked or closed.
+func TestParkStopWaitsOnAnUnreadableProcess(t *testing.T) {
+	w, d, p := parkWorld(t)
+	d.ProcStart = func(int) (uint64, error) { return 0, errors.New("permission denied") }
+	r := parkStop(context.Background(), w.b, d, "tok", "security", p)
+	if r.Wait == "" || r.Parked || r.Failed != "" || len(r.Dropped) != 0 || w.closed() {
+		t.Fatalf("unreadable process: %+v closed=%v", r, w.closed())
+	}
+	if got := parkOf(t, w); got == nil || got.Stopping || got.Parked {
+		t.Fatalf("record %+v, want the bare intent", got)
 	}
 }
 
@@ -226,5 +243,55 @@ func TestParkStopRetryReChecks(t *testing.T) {
 	}
 	if got := parkOf(t, w); got != nil {
 		t.Fatalf("the intent stays: %+v", got)
+	}
+}
+
+// agentbus park end to end on the test broker: the real ParkIntent through
+// runPark records the intent and the agent's idle "parked"; the dispatcher's
+// stop then parks it.
+func TestParkCommandThenTheStop(t *testing.T) {
+	w, d, _, _, _ := popEndWorld(t)
+	ctx := context.Background()
+	if err := w.b.ProveSession(ctx, "security", 6161, 61, "session-0001", 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.b.RecordResume(ctx, "security", []bus.ProcID{{PID: 6161, Start: 61}}, "", "session-0001"); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := w.b.Report(ctx, "security", bus.ReportNote, "hand-off: nothing open")
+	if err != nil {
+		t.Fatal(err)
+	}
+	who := bus.AgentIdent{Pane: "p-sec", PID: 6161, PIDStart: 61, Session: "session-0001"}
+	pd := parkDeps{
+		Getenv: func(k string) string {
+			if k == "AGENT_BUS_AGENT" {
+				return "security"
+			}
+			return ""
+		},
+		Work:   func(context.Context, string) (dispatchsvc.ParkWork, error) { return dispatchsvc.ParkWork{}, nil },
+		Ident:  func(context.Context) bus.AgentIdent { return who },
+		Intent: w.b.ParkIntent,
+		Status: func(ctx context.Context, agent, state, msg string, who bus.AgentIdent) error {
+			_, err := w.b.Status(ctx, agent, state, msg, who)
+			return err
+		},
+		Build: "v0.36.0",
+	}
+	var out, errb bytes.Buffer
+	if code := runPark(ctx, pd, []string{"security", "--report", rep}, &out, &errb); code != 0 {
+		t.Fatalf("park: %d %s", code, errb.String())
+	}
+	p := parkOf(t, w)
+	if p == nil || p.Parked || p.Report != rep || p.By != bus.ParkBySelf {
+		t.Fatalf("intent %+v", p)
+	}
+	snaps, _ := w.b.Agents(ctx)
+	if s := snaps["security"]; s.State != "idle" || s.Message != "parked" || s.PID != 6161 {
+		t.Fatalf("snapshot %+v", s)
+	}
+	if r := parkStop(ctx, w.b, d, "tok", "security", *p); !r.Parked || !parkOf(t, w).Parked {
+		t.Fatalf("stop %+v", r)
 	}
 }

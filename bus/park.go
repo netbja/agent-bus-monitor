@@ -75,6 +75,9 @@ var (
 
 var buildPattern = regexp.MustCompile(`^[A-Za-z0-9._+-]{0,64}$`)
 
+// ValidBuild: s is a build name a park record takes.
+func ValidBuild(s string) bool { return buildPattern.MatchString(s) }
+
 // parkHeld is §4.2's checks 1 and 2 inside a script, as Redis holds them
 // now: held(role, board key, cmd key, horizon ms) lists a request targeted
 // at role that is accepted, the actionable entries pending in its group and
