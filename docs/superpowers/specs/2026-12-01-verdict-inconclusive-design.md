@@ -1,6 +1,6 @@
 # A review that could not finish is inconclusive, not a reject (verdict-inconclusive)
 
-Status: r3, for review (r1: foureyes and reviewer-codex, the notice's thread, §4; r2: reviewer-codex, GOCACHE in §7.4 and the display readers in §3). Source: the person's follow-ups 2 and 3 (typed, 2026-12-01 21:44, to coder,
+Status: r4, for review (r4: the reader tables checked against origin/dev `3cc60cb9`, master; r1: foureyes and reviewer-codex, the notice's thread, §4; r2: reviewer-codex, GOCACHE in §7.4 and the display readers in §3). Source: the person's follow-ups 2 and 3 (typed, 2026-12-01 21:44, to coder,
 relayed by master as task `verdict-inconclusive`, directive 1796157917356-0). Base: origin/dev
 `00ef9f74`. One question for the person (§9).
 
@@ -59,7 +59,11 @@ func Conclusive(vs []Verdict) []Verdict
 
 `RollUp` and `CurrentApprovers` call it themselves, so their callers do not change. The other
 readers that pick a latest verdict call it, or skip the value inline where they only match
-`approve`. Every reader that **decides** on `00ef9f74`:
+`approve`. The tables below cover every non-test reader of a verdict's decision on origin/dev
+`3cc60cb9` (2026-12-01; no change in them since `00ef9f74`), found with
+`git grep -n -e '\.Decision\b' -e '\["decision"\]' -- '*.go'`. The hits that are other types'
+`Decision` fields (`dispatch` clear decisions, `selfrepair`, `health/stall.go`, `stallchecks.go`)
+are not verdicts and are left out. Every reader that **decides**:
 
 | Reader | Today | Change |
 |---|---|---|
@@ -83,6 +87,8 @@ inconclusive included, unfiltered; none decides anything:
 | `history/read.go` (the archive and `agentbus history`) | prints it as written |
 | `cmd/agentbus/initgrade.go:79`, `:102` | prints the grade's decision; with the caller's newest-conclusive pick (above) it is never `inconclusive` |
 | busmon `tea_signals.go:384`, `recap_model.go:303`, `plan.go:392` | prints it (§5: muted role) |
+| `bus.Verdicts`, `bus.VerdictsAfter` (`bus/stream.go:685`, `:710`) | parse the field from the stream as written; every reader above gets it from them |
+| `bus.AppendVerdict`'s write (`bus/stream.go:643`) and audit line (`:664`) | write it as given (the deciding table has the change) |
 | `verdicts --json` | carries it as written (additive) |
 
 The build step greps `\.Decision` (non-test) again at its own base and adds any new reader to one
