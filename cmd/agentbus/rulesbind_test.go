@@ -162,6 +162,9 @@ func TestVerdictAs(t *testing.T) {
 			t.Errorf("%s: code %d, %v, holder read %d times", name, code, err, w.asked)
 		}
 	}
+	if _, _, err := bindRulesCaller(context.Background(), newBindWorld("coder").deps(), "demo", []string{"verdict", "--subject", "s", "--as", "coder", "x", "approve"}); err == nil || !strings.Contains(err.Error(), "only first after the verb") {
+		t.Errorf("--as not first: %v", err)
+	}
 	// --as naming the caller's own identity, not a rules role: removed, no holder read.
 	w := newBindWorld("coder")
 	got, code, err := bindRulesCaller(context.Background(), w.deps(), "demo", []string{"verdict", "--as", "coder", "--subject", "s", "x", "approve"})
