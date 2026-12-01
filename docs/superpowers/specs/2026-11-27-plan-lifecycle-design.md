@@ -19,6 +19,8 @@
     - the keys `c` and `enter` on a header (§B9).
 
     Q7 and Q8 go to the person (§C).
+  - r6b, reviewer-codex r6: the plan header always shows `ready` and `for you`, even at 0 (§B3,
+    §B8), as in the person's mock-up.
   - r5, foureyes r4: the lines with no `--head` named and changed in step 1, a mission verdict's
     head taken from its subject, a guard test (§A2); `plan done` allowed when the linked work is
     all done with no commit (§A2, r3's should-fix).
@@ -469,7 +471,9 @@ groups last.
   - `v0.36 ━━━━━━━━╌╌╌╌ 10/25`, drawn by `finedraw.ThinBar`, with the filled cells in plain text
     and the track dim (§B2.1);
   - `9 ready · 1 in progress · 1 for you · Next: 1b → coder2`. The counts are of `ready`,
-    `InHand` and person-waiting rows; a zero count is left out, except `ready`. The Next part is
+    `InHand` and person-waiting rows. `ready` and `for you` are always shown, even at 0, because
+    `0 for you` says nothing waits on the person (the person's mock-up). `in progress` is left out at
+    0. The Next part is
     §B6.
 - **The group header** is one line:
 
@@ -602,7 +606,7 @@ These are illustrative. The goldens, built from step 6's fixture, are the refere
 ```
  1 Activity  2 Board  3 Work  [4 Plan]                                                                    v0.36 ▾
  v0.36   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  0/25
-         9 ready · Next: 1b → coder2
+         9 ready · 0 for you · Next: 1b → coder2
 
  ▼ Merge queue and merge-ready  ────────────  0/4  → 1b ready (coder2)
      #    task                                                       agent      state      prio
@@ -635,7 +639,7 @@ bar trimmed.
 
 ```
  v0.36   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  0/25
-         9 ready · Next: 1b → coder2
+         9 ready · 0 for you · Next: 1b → coder2
 
  ▼ Merge queue and merge-ready  ────────────  0/4  → 1b ready
  ▶   1b   stale and rewritten approvals, branch and s…  coder2   ready
@@ -655,7 +659,7 @@ strip.
 
 ```
  v0.36   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  0/25  │ 1b  merge-ready-1b
-         9 ready · Next: 1b → coder2                         │     stale and rewritten approvals, branch and subject
+         9 ready · 0 for you · Next: 1b → coder2             │     stale and rewritten approvals, branch and subject
                                                              │
  ▼ Merge queue and merge-ready  ──────  0/4  → 1b ready      │ State     ready: no open dependency
      #    task                          agent      state     │ Owner     coder2          PR  none yet
