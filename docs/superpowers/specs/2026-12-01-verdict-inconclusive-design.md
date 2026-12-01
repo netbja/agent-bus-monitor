@@ -1,6 +1,6 @@
 # A review that could not finish is inconclusive, not a reject (verdict-inconclusive)
 
-Status: r1, for review. Source: the person's follow-ups 2 and 3 (typed, 2026-12-01 21:44, to coder,
+Status: r2, for review (r1: foureyes, the notice's thread, §4). Source: the person's follow-ups 2 and 3 (typed, 2026-12-01 21:44, to coder,
 relayed by master as task `verdict-inconclusive`, directive 1796157917356-0). Base: origin/dev
 `00ef9f74`. One question for the person (§9).
 
@@ -43,6 +43,9 @@ bug. A new value fails safe in older binaries:
 - An older `CurrentApprovers` treats the entry as the reviewer's latest, so the approver drops out.
   deliver then refuses, which blocks rather than lets an unapproved change through. That lasts only
   until the update.
+- Two older readers do not fail safe, both small and only until the update (foureyes on r1): an
+  older `halfApproved` reads an inconclusive at the head as having approved, so an owed-review
+  notice is hidden; an older busmon shows `INCONCLUSIVE` in the attention role.
 
 ## 3. The readers: one rule, kept in `bus/`
 
@@ -83,10 +86,13 @@ agentbus verdict --subject <s> [--head <sha>] --ref <challenge id> <author> inco
   `resolveVerdictHead`). Omitted, the entry names no head.
 - **The message is required.** It says what could not run and why: "bus-refused: the sandbox denied
   the disposable socket".
-- **The live notice goes out as a `reply`, not a `verdict` cmd** (`bus.CmdReply`, same ref, text
-  `inconclusive: <message>`, to the author). Every reader that treats a `verdict` cmd as the
-  challenge's answer (busmon `activity`, `requests_view`, `tracking`) keeps it as still waiting, and
-  none of them changes.
+- **The live notice stays off the challenge's thread.** busmon counts any `reply` or `verdict` cmd
+  on a thread as its answer (`cmd/busmon/requests_view.go:276` marks it answered;
+  `cmd/busmon/tracking.go:363` drops it from the open threads; foureyes on r1). So the command sends
+  no cmd with the challenge's ref. It publishes a report from the reviewer to master
+  (`bus` report path, as `agentbus report <reviewer> --to master`): first line `<s>: INCONCLUSIVE
+  (challenge <ref>, head <head8>): <message>`, the author named in the text. Its notice is a new
+  thread, so the challenge reads open in busmon, and no busmon reader changes.
 - **No gate closes** (`verdictGates` is not called). The command prints `inconclusive recorded on
   <s>; the gate on <reviewer> stays open (the review is still owed)`.
 - **A self-verdict** (`reviewer == author`) is recorded and counts for nothing, as today.
@@ -119,8 +125,9 @@ These go in `roles/reviewer-codex.md`, `roles/foureyes.md` and the 4-eyes sectio
   - the disposable broker is unreachable or stale;
   - the challenge names a check or file that does not exist.
 
-  Say what could not run and what it needs. Reply `INCONCLUSIVE` to the challenger and master.
-  An earlier verdict of yours stands.
+  Say what could not run and what it needs. Do **not** `reply --ref` the challenge: a reply on its
+  thread reads as the answer in busmon (§4). The command's report to master is the notice. An
+  earlier verdict of yours stands.
 - **`reject`**: a finding in the change. A check that runs and fails is a reject. When the failure
   could be the environment (a timing test, a stale broker), run the same check at the base: if it
   fails the same way there, the result is `inconclusive`.
@@ -251,10 +258,12 @@ not before: until then the reviewer still escalates.
 - `onboard`/`initgrade`: an inconclusive newer than the grade's approve does not fail the grade.
 - `verdict` CLI:
   - no gate closes;
-  - the cmd entry is a `reply` with the `inconclusive:` text;
+  - no cmd entry carries the challenge's ref; the report to master carries the `INCONCLUSIVE` line;
   - `--head` is optional;
   - an empty message is refused.
 - `verdicts`: the `(counts for nothing …)` note appears, and the header is unchanged.
+- busmon (`requests_view`, `tracking`): after `verdict … inconclusive` on a challenge, the
+  challenge still reads open (not answered) and stays in the open threads.
 - **§1 as a regression test.** Ledger: foureyes approve(h), reviewer-codex approve(h), then
   reviewer-codex inconclusive(h). deliver finds two current approvers and the merge queue lists it
   mergeable.
@@ -264,7 +273,7 @@ not before: until then the reviewer still escalates.
   - each refusal is tested, including a preset `AGENTBUS_TEST_REDIS_URL` and a long path.
 
 Mutants: drop the `Conclusive` call from `CurrentApprovers` (the §1 test must fail), close the gate
-on inconclusive, and send it as a `verdict` cmd.
+on inconclusive, and send the notice with the challenge's ref.
 
 ## 9. Order and the question for the person
 
