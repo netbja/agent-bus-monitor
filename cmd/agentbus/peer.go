@@ -83,6 +83,7 @@ func runPeer(args []string, getenv func(string) string, out, errw io.Writer) int
 	client, err := bus.Connect("")
 	if err != nil {
 		fmt.Fprintln(errw, "peer: Redis connection failed:", err)
+		printBusRefused(errw, err)
 		return 1
 	}
 	b, err := bus.Open(client, project)

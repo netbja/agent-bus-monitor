@@ -733,6 +733,7 @@ func mainSummary(host, project string, args []string) int {
 	client, err := bus.Connect(host)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "agentbus summary: Redis connection failed: %v\n", err)
+		printBusRefused(os.Stderr, err)
 		return 1
 	}
 	defer client.Close()

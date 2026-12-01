@@ -64,6 +64,11 @@ type Observation struct {
 	// unit's cap divided by the unit's terminals (cap B, one terminal's own
 	// cap, replaces it in step 4); 0 when the unit has none or is unread.
 	MemCap int64 `json:"mem_cap,omitempty"`
+	// BusRefused (additive, codex-sandbox-network part 2 §4): the Redis TIME
+	// (Unix ms) of the first reading, by the same process, of the CLI's
+	// bus-refused marker on its screen: its bus calls are refused by its
+	// sandbox. 0 when the last reading shows none.
+	BusRefused int64 `json:"bus_refused,omitempty"`
 }
 
 // ClientUpdate is an installed client newer than the running one. Labels are

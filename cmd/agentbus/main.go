@@ -340,7 +340,9 @@ func main() {
 	}
 	client, err := bus.Connect(host)
 	if err != nil {
-		die(fmt.Sprintf("Redis connection failed: %v", err))
+		fmt.Fprintln(os.Stderr, "error: Redis connection failed:", err)
+		printBusRefused(os.Stderr, err)
+		os.Exit(1)
 	}
 	b, err := bus.Open(client, project)
 	if err != nil {

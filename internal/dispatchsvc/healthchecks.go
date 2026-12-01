@@ -313,6 +313,24 @@ func realHealthChecks(b *bus.Bus, rt dispatch.Runtime, manager service.Manager, 
 			}
 			return health.EvaluateScreenUnknown(screenEvidence(snaps, observed, now.UnixMilli()), now.UnixMilli()), nil
 		}),
+		healthOutcomeTask("bus-refused", func(ctx context.Context) (health.Outcome, error) {
+			unknown := func(d string, err error) (health.Outcome, error) {
+				return health.Outcome{Status: health.Unknown, Detail: d}, err
+			}
+			now, err := b.ServerTime(ctx)
+			if err != nil {
+				return unknown("server time unavailable", err)
+			}
+			snaps, err := b.Agents(ctx)
+			if err != nil {
+				return unknown("agent snapshots unavailable", err)
+			}
+			observed, err := b.Observed(ctx)
+			if err != nil {
+				return unknown("pane observations unavailable", err)
+			}
+			return health.EvaluateBusRefused(busRefusedEvidence(snaps, observed, now.UnixMilli()), now.UnixMilli()), nil
+		}),
 		healthOutcomeTask("context", func(ctx context.Context) (health.Outcome, error) {
 			unknown := func(d string, err error) (health.Outcome, error) {
 				return health.Outcome{Status: health.Unknown, Detail: d}, err
@@ -945,6 +963,22 @@ func persistenceOutcome(p bus.PersistenceConfig, err error) (health.Status, stri
 	}
 	out := health.EvaluateBrokerPersistence(health.PersistenceEvidence{Known: true, AppendOnly: p.AppendOnly, AppendFsync: p.AppendFsync, Save: p.Save})
 	return out.Status, out.Detail, nil
+}
+
+// busRefusedEvidence is bus-refused's evidence (codex-sandbox-network part
+// 2): each registered agent's observation of its current process, its
+// refusal's first reading; another process's reading, or an agent no longer
+// registered, is not judged.
+func busRefusedEvidence(snaps map[string]bus.AgentSnapshot, observed map[string]bus.Observation, nowMs int64) []health.BusRefusedEvidence {
+	var ev []health.BusRefusedEvidence
+	for a, s := range snaps {
+		o, ok := observed[a]
+		if !ok || o.PID != s.PID {
+			continue
+		}
+		ev = append(ev, health.BusRefusedEvidence{Agent: a, Since: o.BusRefused, Fresh: o.Fresh(nowMs)})
+	}
+	return ev
 }
 
 // screenEvidence is screen-unknown's evidence (vt-osc-title): each agent's

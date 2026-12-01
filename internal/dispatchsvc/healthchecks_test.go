@@ -90,6 +90,24 @@ func TestContextEvidence(t *testing.T) {
 // vt-osc-title: screen-unknown's evidence: the declared state, the
 // dispatcher's observation (fresh or aged), and whether the agent's client
 // has a ready signature to read a screen with.
+// codex-sandbox-network part 2 (§4): each registered agent's fresh
+// observation of its current process counts; a reading of another process
+// (one replaced since) or of an agent no longer registered does not.
+func TestBusRefusedEvidence(t *testing.T) {
+	now := int64(10_000_000_000)
+	snaps := map[string]bus.AgentSnapshot{"reviewer-codex": {PID: 7}, "coder": {PID: 8}, "docs": {PID: 9}}
+	obs := map[string]bus.Observation{
+		"reviewer-codex": {At: now - 1000, PID: 7, BusRefused: now - 300_000},
+		"coder":          {At: now - 1000, PID: 8},
+		"docs":           {At: now - 1000, PID: 99, BusRefused: now - 300_000}, // another process
+		"ghost":          {At: now - 1000, PID: 5, BusRefused: now - 300_000},  // not registered
+	}
+	out := health.EvaluateBusRefused(busRefusedEvidence(snaps, obs, now), now)
+	if out.Status != health.Warn || out.Detail != "bus calls refused by its sandbox: reviewer-codex 5 min" {
+		t.Fatalf("%+v", out)
+	}
+}
+
 func TestScreenEvidence(t *testing.T) {
 	now := int64(10_000_000_000)
 	snaps := map[string]bus.AgentSnapshot{

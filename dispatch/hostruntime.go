@@ -171,6 +171,8 @@ func (r *HostRuntime) Inspect(ctx context.Context, pane string) Inspection {
 	settled := after.OutputAt.Equal(before.OutputAt) &&
 		(after.OutputAt.IsZero() || now.Sub(after.OutputAt) >= orDefault(r.Settle, DefaultSettle))
 	in.Blocked = &agentstate.Observation{PID: t.PID, At: now, Settled: settled}
+	in.Settled = settled
+	in.BusRefused = settled && agentstate.BusRefusedOn(strings.Join(sc.Lines, "\n"))
 	if !supported {
 		return in // unsupported: never ready
 	}
