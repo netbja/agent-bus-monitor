@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -41,6 +43,7 @@ type testBrokerDeps struct {
 	Stderr       io.Writer
 	StartTimeout time.Duration
 	GoEnv        func(key string) (string, error) // go env <key>: Go's default cache
+	FreePort     func() (int, error)              // the TCP fallback's port; nil: freePort
 }
 
 // testBroker is one run's broker: its URL, its folder, the variables the
@@ -96,12 +99,27 @@ func startTestBroker(d testBrokerDeps) (*testBroker, error) {
 		args = append([]string{"--port", "0", "--unixsocket", sock, "--unixsocketperm", "700"}, args...)
 		tb.url = "unix://" + sock
 	} else {
-		port, err := freePort()
+		pick := d.FreePort
+		if pick == nil {
+			pick = freePort
+		}
+		port, err := pick()
 		if err != nil {
 			return fail(err)
 		}
-		args = append([]string{"--port", strconv.Itoa(port), "--bind", "127.0.0.1"}, args...)
-		tb.url = "redis://127.0.0.1:" + strconv.Itoa(port)
+		// The port was free when picked, not reserved: the child alone gets a
+		// random password (in a 0600 file in the 0700 folder, never on its
+		// command line), so only it answers the run's PING (reviewer-codex).
+		pass, err := randomToken()
+		if err != nil {
+			return fail(err)
+		}
+		conf := filepath.Join(dir, "redis.conf")
+		if err := os.WriteFile(conf, []byte("requirepass "+pass+"\n"), 0o600); err != nil {
+			return fail(err)
+		}
+		args = append([]string{conf, "--port", strconv.Itoa(port), "--bind", "127.0.0.1"}, args...)
+		tb.url = "redis://:" + pass + "@127.0.0.1:" + strconv.Itoa(port)
 		fmt.Fprintf(d.Stderr, "--test-broker: the socket path %s is over %d bytes: a TCP broker on 127.0.0.1:%d instead\n", sock, maxSocketPath, port)
 	}
 	if isProductionBroker(tb.url, d.Getenv) {
@@ -122,7 +140,7 @@ func startTestBroker(d testBrokerDeps) (*testBroker, error) {
 	go func() { cmd.Wait(); logf.Close(); close(tb.done) }()
 	deadline := time.Now().Add(d.StartTimeout)
 	for {
-		if brokerAnswers(tb.url) {
+		if ourBroker(tb.url, cmd.Process.Pid) { // never another Redis that took the port (reviewer-codex)
 			break
 		}
 		select {
@@ -131,7 +149,7 @@ func startTestBroker(d testBrokerDeps) (*testBroker, error) {
 		default:
 		}
 		if time.Now().After(deadline) {
-			return fail(fmt.Errorf("the test broker did not answer PING within %s", d.StartTimeout))
+			return fail(fmt.Errorf("the test broker did not answer PING within %s (or another Redis answered at its address)", d.StartTimeout))
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -200,6 +218,30 @@ func (tb *testBroker) Stop() {
 	})
 }
 
+// ourBroker: the broker at url answers and is the process pid (INFO
+// server's process_id): never another Redis listening there.
+func ourBroker(url string, pid int) bool {
+	opt, err := redis.ParseURL(url)
+	if err != nil {
+		return false
+	}
+	opt.DialTimeout, opt.ReadTimeout, opt.MaxRetries = 200*time.Millisecond, 200*time.Millisecond, -1
+	c := redis.NewClient(opt)
+	defer c.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	info, err := c.Info(ctx, "server").Result()
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(info, "\n") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "process_id:"); ok {
+			return v == strconv.Itoa(pid)
+		}
+	}
+	return false
+}
+
 // brokerAnswers: url answers PING.
 func brokerAnswers(url string) bool {
 	opt, err := redis.ParseURL(url)
@@ -250,4 +292,13 @@ func isProductionBroker(url string, getenv func(string) string) bool {
 		return "tcp:" + host + ":" + port
 	}
 	return norm(prod.Network, prod.Addr) == norm(tgt.Network, tgt.Addr)
+}
+
+// randomToken is 32 hex characters from crypto/rand.
+func randomToken() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
 }
