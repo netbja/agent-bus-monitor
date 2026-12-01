@@ -161,6 +161,7 @@ type uiState struct {
 	sleepRun       *sleepRun         // agentbus suspend or resume running
 	sleepSeq       int               // the last run's id
 	reminder       *reminderDialog   // the reminder, when open
+	merge          *mergeDialog      // m's typed-yes confirm or p's picker (merge_keys.go), when open
 	summarySent    bool              // the summary request is in flight: its success closes the recap
 	tour           *tourState        // the first-launch tour, when open (tour.go)
 	pastedImages   map[string]string // an image pasted in compose: its hash -> the file saved (never saved twice)
@@ -402,6 +403,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.gotAnswer(msg)
 	case draftReplyMsg:
 		return m.gotDraftReply(msg)
+	case mergeYesMsg:
+		m.gotMergeYes(msg)
+		m.refresh()
 	case sendResultMsg:
 		cmd := m.gotSend(msg)
 		m.refresh()

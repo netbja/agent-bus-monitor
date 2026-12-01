@@ -21,4 +21,4 @@
 │               a long title never pushes the next row away                    │
 │ Branch:       coder2/merge-ready-2 at                                        ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
- ↑↓ j k scroll   y copy link   Y copy checks   n p ←→ next/prev   esc q close   
+ ↑↓ j k scroll   y copy link   m merge   p problem   esc q close   F5 health    

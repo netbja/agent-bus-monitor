@@ -36,6 +36,7 @@ var ACLRoles = []string{ACLAdmin, ACLMaster, ACLDispatcher, ACLAgent, ACLBusmon,
 // answer: as proposed).
 var aclMasterOnly = map[string]bool{
 	"pilot": true, "plan": true, "plan:facts": true, "plan:ignore": true, "mergequeue:dropped": true,
+	"merge:used": true, // merge-ready §6: written only by agentbus merge approved, master's verb
 }
 
 // aclDispatcherOnly are the leases and records the services' fenced scripts
@@ -112,6 +113,7 @@ var aclVerbs = map[string][]string{
 	"cmd/agentbus.runRun":       {ACLBusmon}, // run reset, its one write, refuses an agent
 	"cmd/agentbus.runCI":        {ACLBusmon}, // ci reset, its one write, refuses an agent
 	"cmd/agentbus.runMergeDrop": {ACLMaster}, // deliverRoleCheck: the deliverers (master; docs is question e)
+	"cmd/agentbus.runMerge":     {ACLMaster}, // merge approved: refused to any caller but master (mergecmd.go)
 }
 
 // aclExcept is set without kinds.

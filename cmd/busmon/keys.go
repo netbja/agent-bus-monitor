@@ -116,6 +116,8 @@ const (
 	ActComplete       // the line: complete the @agent (the field does it)
 	ActServiceLog     // Services (F3): the selected service's log
 	ActServiceRestart // Services (F3): restart the selected service, as the person (X)
+	ActMergeYes       // a merge page: the person's typed yes to merge (m, merge-ready §6)
+	ActMergeProblem   // a merge page: a problem's kind, then the compose window (p)
 	ActPlanStart      // a plan task waiting for the person: write to master that they start it
 	ActTokens         // open the tokens page (U)
 	ActReleases       // the Plan tab: show or hide its Releases column (V, plan-tab-r3 item 5)
@@ -409,8 +411,13 @@ var (
 		{Keys: "u", Hint: "undo", Help: "Ideas (F6) or an idea's page: undo this busmon's last state change (once)", Act: ActIdeaUndo, OnPage: true, match: runeIs('u')},
 		{Keys: "y", Hint: "copy", Act: ActCopy, OnPage: true, match: runeIs('y')}, // every page but the Ideas ones (pageOffers)
 		{Keys: "Y", Hint: "copy thread", Help: "copy the whole thread (a message's page) or the whole report (an agent's page, a recap item's)", Act: ActCopyThread, OnPage: true, match: runeIs('Y')},
-		{Keys: "n p " + GlyphArrowL + GlyphArrowR, Hint: "next/prev", Help: "the next or previous item of the list the page was opened from, as it was then (reopen to see newer lines)", Act: ActNextItem, match: either(runeIs('n'), keyIs(keyRight))},
-		{Keys: "p", Act: ActPrevItem, match: either(runeIs('p'), keyIs(keyLeft))},
+		// Before n p: on a merge page p is a problem (merge-ready §6).
+		{Keys: "m", Hint: "merge", Help: "a merge page (For you, enter): merge the PR, after you type yes; master checks your yes (agentbus merge approved) and merges. On a row that is not ready, the footer says why", Act: ActMergeYes, OnPage: true, match: runeIs('m')},
+		{Keys: "p", Hint: "problem", Help: "a merge page: say what is wrong (conflict, CI red, request changes, other), then write it in the compose window: to the PR's author with master's copy, or to master", Act: ActMergeProblem, OnPage: true, match: runeIs('p')},
+		{Keys: "n p " + GlyphArrowL + GlyphArrowR, Hint: "next/prev", Help: "the next or previous item of the list the page was opened from, as it was then (reopen to see newer lines)", Act: ActNextItem, OnPage: true, match: either(runeIs('n'), keyIs(keyRight))}, // every page but a merge page outside a walk, whose footer keeps room for m and p (pageOffers)
+		// OnPage, offered by no page: lookupOn falls back to it wherever the
+		// merge page's p (above) is not offered, a triage walk included.
+		{Keys: "p", Act: ActPrevItem, OnPage: true, match: either(runeIs('p'), keyIs(keyLeft))},
 		{Keys: "enter ! w", Help: "answer the agent's open questions (w with none open: write to master)", Act: ActAsk, match: either(keyIs(keyEnter), keyIs(keyF4), runeIs('!', 'w'))},
 		{Keys: "t", Help: "in the help: the first-launch tour again; in History (H): the selected entry's thread; on an agent's page: attach to its terminal", Act: ActTour, match: runeIs('t')},
 		{Keys: "f", Hint: "filter", Help: "History (H): filter by @agent, a thread id or words; the Audit list (H, a): show one action, then the next, then all; a service log (F3, enter): its lines holding a word (esc clears it); an agent's page with its terminal: the focus to the other frame (its terminal or Info), whose j k and ←→ then move it", Act: ActFilter, OnPage: true, match: runeIs('f')},

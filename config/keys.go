@@ -326,6 +326,19 @@ var Keys = append([]*Key{
 			}
 			return nil, "want days such as \"7d\", or a duration such as \"36h\", above 0 and at most 365d"
 		}},
+	// How long the person's typed yes to merge a PR stays usable (merge-ready
+	// §6): agentbus merge approved refuses an older one. The person's alone:
+	// master, who runs the check, must not lengthen it; at most a day, the
+	// time a used yes is remembered (bus.MergeUsedKeep).
+	{Name: "merge.approval_max", Kind: Duration, Default: 30 * time.Minute, ReadBy: "agentbus merge approved (master's check of the person's merge yes)", MachineOnly: true, PersonOnly: true,
+		file: func(v any) (any, string) {
+			if s, ok := v.(string); ok {
+				if d, err := time.ParseDuration(s); err == nil && d > 0 && d <= 24*time.Hour {
+					return d, ""
+				}
+			}
+			return nil, "want a duration such as \"30m\", above 0 and at most 24h"
+		}},
 	{Name: "dispatch.context_alert", Env: "AGENT_BUS_CONTEXT_ALERT", Kind: Float, Default: 80.0, ReadBy: "dispatch, busmon, health",
 		env: func(raw string) (any, envResult) {
 			if n, err := strconv.ParseFloat(raw, 64); err == nil && n >= 0 && n <= 100 {

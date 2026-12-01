@@ -581,6 +581,8 @@ func main() {
 		os.Exit(runCI(ctx, b, rest, os.Getenv, os.Stdout, os.Stderr))
 	case "merge-queue":
 		os.Exit(runMergeQueue(ctx, b, self, rest, os.Stdout))
+	case "merge":
+		os.Exit(runMerge(ctx, b, os.Getenv, rest, os.Stdout, os.Stderr))
 	case "verdicts":
 		rest, asJSON := extractBool(rest, "--json")
 		if asJSON {

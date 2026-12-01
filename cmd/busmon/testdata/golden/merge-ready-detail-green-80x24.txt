@@ -21,4 +21,4 @@
 │               f98091be429b220f63dc8b4b2dde3ef7d6d832a5                       │
 │ Approved by:  foureyes 10-26 14:04, reviewer-codex 10-26 13:04               ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
- ↑↓ j k scroll   y copy link   Y copy checks   n p ←→ next/prev   esc q close   
+ ↑↓ j k scroll   y copy link   m merge   p problem   esc q close   F5 health    

@@ -99,6 +99,9 @@ func (m Model) grid() *grid {
 	case m.ui.reminder != nil:
 		m.drawReminder(g)
 	}
+	if m.ui.merge != nil {
+		m.drawMergeDialog(g)
+	}
 	if m.ui.tour != nil {
 		m.drawTour(g)
 	}
