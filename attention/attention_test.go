@@ -176,3 +176,39 @@ func TestGateItemDate(t *testing.T) {
 		t.Fatalf("dates %v", got)
 	}
 }
+
+// merge-ready step 2 (spec §1, §4): the blocked rows (conflicting, approved at
+// an older head) are merge rows too, amber, never absent; every merge row
+// carries the pass's verdict (Ready, Reasons), its PR number and its title,
+// so the popup and the detail never re-derive.
+func TestItemsMergeVerdictAndBlocked(t *testing.T) {
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	rec := bus.MergeQueueRecord{ItemsAt: t0.UnixMilli(), AttemptedAt: t0.UnixMilli(),
+		Items: []bus.MergeItem{{Number: 901, Title: "a", Head: "ha", Branch: "coder/a", Ready: true, Mergeable: true, ApprovedAt: t0.Add(-time.Hour).UnixMilli()}},
+		Blocked: []bus.MergeItem{{Number: 903, Title: "c", Head: "hc", Branch: "coder/c", Reasons: []string{"conflict with dev", "CI red: build"}, ApprovedAt: t0.Add(-2 * time.Hour).UnixMilli()},
+			{Number: 904, Head: "he", Branch: "coder/e", Approval: "stale", Reasons: []string{"stale approval: approved at fffffff, now eeeeeee"}}}}
+	got := Items(Inputs{MergeRead: true, Merge: rec}, t0)
+	byKey := map[string]Item{}
+	for _, it := range got {
+		byKey[it.Key] = it
+	}
+	if a := byKey["merge:pr:901"]; !a.Ready || a.Number != 901 || a.Title != "a" || len(a.Reasons) != 0 {
+		t.Errorf("ready row: %+v", a)
+	}
+	c := byKey["merge:pr:903"]
+	if c.Ready || c.Number != 903 || c.Head != "hc" || len(c.Reasons) != 2 || c.Reasons[0] != "conflict with dev" || c.Text != "merge PR 903: c" {
+		t.Errorf("blocked row: %+v", c)
+	}
+	if e := byKey["merge:pr:904"]; e.Ready || len(e.Reasons) != 1 || e.Head != "he" {
+		t.Errorf("older-approval row: %+v", e)
+	}
+	if len(got) != 3 {
+		t.Fatalf("%d rows: %+v", len(got), got)
+	}
+	// Blocked rows alone, kept through a failed pass: rows as of their time, not "unknown".
+	rec.Items, rec.Reason = nil, "gh timed out"
+	got = Items(Inputs{MergeRead: true, Merge: rec}, t0)
+	if len(got) != 2 || got[0].Key == MergeUnknownKey || !strings.Contains(got[0].Text, "(as of ") {
+		t.Fatalf("blocked rows through a failed pass: %+v", got)
+	}
+}

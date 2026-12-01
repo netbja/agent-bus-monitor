@@ -260,7 +260,7 @@ func forYouSection(ctx context.Context, b *bus.Bus, in attention.Inputs, failed 
 func itemName(it attention.Item, in attention.Inputs) string {
 	switch it.Rank {
 	case attention.RankMerge:
-		for _, m := range in.Merge.Items {
+		for _, m := range append(append([]bus.MergeItem{}, in.Merge.Items...), in.Merge.Blocked...) { // a blocked row is a merge row too
 			if attention.MergeKey(m) == it.Key {
 				return mergeName(m)
 			}

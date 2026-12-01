@@ -327,6 +327,15 @@ func (m *Model) maybeReminder() tea.Cmd {
 	if len(items) == 0 {
 		return nil
 	}
+	reminderOrder(items)
+	m.ui.reminder = &reminderDialog{items: items}
+	return m.snooze(items)
+}
+
+// reminderOrder sorts the reminder's items oldest first; then the merge rows,
+// in their own slots, ready first, then oldest (merge-ready §5): every other
+// row keeps its place.
+func reminderOrder(items []attentionItem) {
 	sort.SliceStable(items, func(i, j int) bool {
 		if !items[i].At.Equal(items[j].At) {
 			return items[i].At.Before(items[j].At)
@@ -336,8 +345,17 @@ func (m *Model) maybeReminder() tea.Cmd {
 		}
 		return items[i].Key < items[j].Key
 	})
-	m.ui.reminder = &reminderDialog{items: items}
-	return m.snooze(items)
+	var slots []int
+	var merges []attentionItem
+	for i, it := range items {
+		if it.Rank == rankMerge {
+			slots, merges = append(slots, i), append(merges, it)
+		}
+	}
+	sort.SliceStable(merges, func(i, j int) bool { return merges[i].Ready && !merges[j].Ready })
+	for k, i := range slots {
+		items[i] = merges[k]
+	}
 }
 
 // pruneReminder keeps the open reminder to what still waits for the person:
@@ -462,9 +480,10 @@ func (m *Model) reminderAct() tea.Cmd {
 	return nil
 }
 
-// reminderItemLines is one item's height in the reminder: its heading, its
-// text, a blank line (drawReminder).
-const reminderItemLines = 3
+// reminderItemLines is one item's height in the reminder: its heading, two
+// lines of text (a merge row's title wraps to two, merge-ready §5), a blank
+// line (drawReminder). One height for every row keeps reminderItemAt one formula.
+const reminderItemLines = 4
 
 // reminderClick (popup-click): a click on an item's heading or text acts on
 // it as Enter does; anywhere else it does nothing, the reminder stays modal.
@@ -506,17 +525,23 @@ func (m Model) drawReminder(g *grid) {
 	}
 	drawFrame(g, r.X, r.Y, r.W, r.H, Frame{Title: Line{{Text: fmt.Sprintf("Waiting for you %s %d", GlyphNone, len(d.items)), Role: RoleText}},
 		Label: Line{{Text: "enter or click act " + GlyphNone + " i message " + GlyphNone + " esc later", Role: RoleMuted}}, Focused: true, Hue: RoleAttention})
-	var b body
+	var lines []Line
 	for i, it := range d.items {
 		marker := S(RoleText, "  ")
 		if i == d.sel {
 			marker = S(RoleAccent, GlyphSelect+" ")
 		}
+		age := humanAge(max(0, m.now.Sub(it.At)))
+		if it.Rank == rankMerge && it.Key != mergeUnknownKey {
+			t1, t2 := mergeTitleLines(it, r.W-4)
+			lines = append(lines, append(Line{marker}, mergeHeading(it, age)...), t1, t2, nil)
+			continue
+		}
 		k := forYouKinds[it.Rank]
-		b.segs(marker).seg(RoleAttention, k.word+" "+Preview(it.Agent)+" "+GlyphNone+" "+humanAge(max(0, m.now.Sub(it.At)))).text("\n")
-		b.text("    ").seg(RoleText, Preview(it.Text)).text("\n\n")
+		lines = append(lines, Line{marker, S(RoleAttention, k.word+" "+Preview(it.Agent)+" "+GlyphNone+" "+age)},
+			Line{S(RoleText, "    "), S(RoleText, Preview(it.Text))}, nil, nil)
 	}
-	for i, l := range trimEnd(b.Lines()) {
+	for i, l := range trimEnd(lines) {
 		if i >= r.H-2 {
 			break
 		}

@@ -51,6 +51,13 @@ type Item struct {
 	By     string // RankGate: the challenger (the gated agent is Agent)
 	Head   string // RankMerge: the item's head
 	Branch string // RankMerge: the item's branch
+	// RankMerge, the pass's verdict as stored on the row (merge-ready §3,
+	// never re-derived): Ready green, else amber for Reasons in their order;
+	// Number and Title the PR's (0 and "" on the git fallback).
+	Number  int
+	Title   string
+	Ready   bool
+	Reasons []string
 }
 
 // Agent is one agent's facts as read from the broker: its declared state
@@ -284,8 +291,9 @@ func gateItems(person, gated string, gates map[string]string) []Item {
 	return out
 }
 
-// mergeItems are the merge queue's rows (merge-queue spec §4): one per item,
-// dated by its deciding approve and marked "(as of HH:MM: <reason>)" while
+// mergeItems are the merge queue's rows (merge-queue spec §4): one per item
+// and one per blocked row (merge-ready §4: conflicting, or approved at an
+// older head; amber, never absent), each with its verdict, dated by its deciding approve and marked "(as of HH:MM: <reason>)" while
 // the last pass failed; with no items known and the queue unknown (never
 // computed, a failed read, or a failed pass even after an empty success),
 // one row that says why. Nothing when the queue is not read at all.
@@ -302,7 +310,7 @@ func mergeItems(in Inputs) []Item {
 		return []Item{{Rank: RankMerge, Key: MergeUnknownKey, Agent: "you", Text: text}}
 	}
 	switch {
-	case len(rec.Items) == 0 && why != "":
+	case len(rec.Items)+len(rec.Blocked) == 0 && why != "":
 		return unknown("merge queue unknown: " + why)
 	case rec.ItemsAt == 0 && DispatchWhy(in.Dispatch) != "":
 		return unknown("merge queue unknown: " + DispatchWhy(in.Dispatch))
@@ -310,7 +318,7 @@ func mergeItems(in Inputs) []Item {
 		return unknown("merge queue not computed yet (the dispatch service computes it)")
 	}
 	var out []Item
-	for _, it := range rec.Items {
+	for _, it := range append(append([]bus.MergeItem{}, rec.Items...), rec.Blocked...) {
 		text := "merge " + it.Branch
 		if it.Number > 0 {
 			text = fmt.Sprintf("merge PR %d", it.Number)
@@ -325,7 +333,8 @@ func mergeItems(in Inputs) []Item {
 			text += " (as of " + time.UnixMilli(rec.ItemsAt).Local().Format("15:04") + ": " + why + ")"
 		}
 		out = append(out, Item{Rank: RankMerge, Key: MergeKey(it), Agent: "you", Text: text,
-			At: time.UnixMilli(it.ApprovedAt), Head: it.Head, Branch: it.Branch})
+			At: time.UnixMilli(it.ApprovedAt), Head: it.Head, Branch: it.Branch,
+			Number: it.Number, Title: it.Title, Ready: it.Ready, Reasons: it.Reasons})
 	}
 	return out
 }

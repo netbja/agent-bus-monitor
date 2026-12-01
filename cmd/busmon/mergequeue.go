@@ -59,9 +59,10 @@ func oneApproval(it bus.MergeItem) bool { return attention.OneApproval(it) }
 // the merge command), Y what the reviewers wrote.
 func mergePage(rec bus.MergeQueueRecord, head string, width int) (title string, lines []Line, plain, thread string) {
 	var it *bus.MergeItem
-	for i := range rec.Items {
-		if rec.Items[i].Head == head {
-			it = &rec.Items[i]
+	rows := append(append([]bus.MergeItem{}, rec.Items...), rec.Blocked...) // a blocked row has its page (merge-ready §4)
+	for i := range rows {
+		if rows[i].Head == head {
+			it = &rows[i]
 		}
 	}
 	if it == nil {
@@ -103,10 +104,11 @@ func mergePage(rec bus.MergeQueueRecord, head string, width int) (title string, 
 		f.add("Others", S(RoleMuted, others+" (a newer push, no review, an approve no longer retained)"))
 	}
 	var b body
+	b.join(mergeVerdict(*it, width)).text("\n\n")
 	b.fields(&f, width)
 	b.text("\n").seg(RoleMuted, "What the reviewers checked").text("\n")
-	for _, c := range checks {
-		b.text(DetailText(c)).text("\n")
+	for _, c := range checks { // wrapped at the pane's width, never cut (merge-ready §5)
+		b.join(wrapSpans([]mdSpan{{text: DetailText(c), role: RoleText}}, width, "", "  ")).text("\n")
 	}
 	plain = it.URL
 	if plain == "" && rec.Forge == "local" {
@@ -120,4 +122,63 @@ func mergePage(rec bus.MergeQueueRecord, head string, width int) (title string, 
 		plain = it.Branch
 	}
 	return title, b.Lines(), plain, strings.Join(checks, "\n")
+}
+
+// mergeRef is a merge row's name: PR <n>, or its branch (the git fallback).
+func mergeRef(number int, branch string) string {
+	if number > 0 {
+		return fmt.Sprintf("PR %d", number)
+	}
+	return Preview(branch)
+}
+
+// mergeHeading is a merge row's heading in the popup (merge-ready §5): PR
+// <n>, the verdict badge (● ready, or ▲ and the first reason) and its age.
+func mergeHeading(it attentionItem, age string) Line {
+	badge := S(RoleOK, GlyphWorking+" ready")
+	if !it.Ready {
+		why := "not ready"
+		if len(it.Reasons) > 0 {
+			why = it.Reasons[0]
+		}
+		badge = S(RoleAttention, GlyphBlocked+" "+Preview(why))
+	}
+	return Line{S(RoleText, mergeRef(it.Number, it.Branch)+"  "), badge, S(RoleMuted, "  "+age)}
+}
+
+// mergeTitleLines are a merge row's two text lines in the popup: its title
+// (and the row's notes: one approval, as of a failed pass) wrapped to width,
+// at most two lines, the second cut with … when more follows.
+func mergeTitleLines(it attentionItem, width int) (Line, Line) {
+	title := it.Text
+	if it.Number > 0 {
+		title = strings.TrimPrefix(strings.TrimPrefix(title, fmt.Sprintf("merge PR %d", it.Number)), ": ")
+	}
+	ls := wrapSpans([]mdSpan{{text: DetailText(strings.TrimSpace(title)), role: RoleText}}, width, "    ", "    ")
+	switch {
+	case len(ls) == 0:
+		return nil, nil
+	case len(ls) == 1:
+		return ls[0], nil
+	case len(ls) > 2:
+		ls[1] = Line{S(RoleText, Truncate(ls[1].text()+" "+strings.TrimSpace(ls[2].text()), width))}
+	}
+	return ls[0], ls[1]
+}
+
+// mergeVerdict is the detail's first line (merge-ready §5): ● Ready to merge
+// (its dim note, "no CI"), or ▲ Not ready: and every reason, wrapped.
+func mergeVerdict(it bus.MergeItem, width int) []Line {
+	if it.Ready {
+		l := Line{S(RoleOK, GlyphWorking+" Ready to merge")}
+		if it.Note != "" {
+			l = append(l, S(RoleMuted, " ("+Preview(it.Note)+")"))
+		}
+		return []Line{l}
+	}
+	why := "not judged"
+	if len(it.Reasons) > 0 {
+		why = strings.Join(it.Reasons, "; ")
+	}
+	return wrapSpans([]mdSpan{{text: DetailText(GlyphBlocked + " Not ready: " + why), role: RoleAttention}}, width, "", "  ")
 }
