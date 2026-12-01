@@ -79,7 +79,7 @@ KEYS
   u                    Ideas (F6) or an idea's page: undo this busmon's last state change (once)
   y                    copy
   Y                    copy the whole thread (a message's page) or the whole report (an agent's page, a recap item's)
-  n p ←→               the next or previous item of the list the page was opened from, as it was then (reopen to see newer lines)
+  n p ←→               the next or previous item of the list the page was opened from, as it was then (reopen to see newer lines); in the recap (R), its next or previous row
   enter ! w            answer the agent's open questions (w with none open: write to master)
   t                    in the help: the first-launch tour again; in History (H): the selected entry's thread; on an agent's page: attach to its terminal
   f                    History (H): filter by @agent, a thread id or words; the Audit list (H, a): show one action, then the next, then all; a service log (F3, enter): its lines holding a word (esc clears it); an agent's page with its terminal: the focus to the other frame (its terminal or Info), whose j k and ←→ then move it

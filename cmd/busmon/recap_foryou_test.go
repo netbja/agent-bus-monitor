@@ -276,3 +276,37 @@ func TestRecapForYouReportReadFailed(t *testing.T) {
 		t.Fatalf("Enter:\n%s", body)
 	}
 }
+
+// n and → step to the recap's next row, p and ← to its previous one, as Down
+// and Up do: the reader's next/prev keys, whose list on the recap is its own
+// rows (fix-whereami-keys: they did nothing).
+func TestRecapNextPrevKeys(t *testing.T) {
+	now := time.UnixMilli(1_800_000_000_000)
+	open := func() Model {
+		m := reqShell(t, 70, 40, nil)
+		m.gotRecap(recapMsg{model: buildRecap(recapNotices(now))})
+		m.maybeOpenRecap()
+		if p := m.rd.top(); p == nil || p.kind != ovRecap {
+			t.Fatal("recap not open")
+		}
+		return m
+	}
+	for _, c := range []struct {
+		name      string
+		key, like any
+	}{{"n", 'n', kDown}, {"right", kRight, kDown}, {"p", 'p', kUp}, {"left", kLeft, kUp}} {
+		t.Run(c.name, func(t *testing.T) {
+			want := keys(t, keys(t, open(), kDown, kDown), c.like).rd.top().sel
+			m := keys(t, open(), kDown, kDown)
+			before := m.rd.top().sel
+			m = keys(t, m, c.key)
+			p := m.rd.top()
+			if p == nil || p.kind != ovRecap {
+				t.Fatalf("%s left the recap: %+v", c.name, p)
+			}
+			if p.sel != want || p.sel == before {
+				t.Fatalf("%s: sel %d (was %d), want %d as the arrow gives", c.name, p.sel, before, want)
+			}
+		})
+	}
+}
