@@ -831,6 +831,7 @@ var commands = []cli.Command{
 			"roles skill-users <skill>...   (the roles to tell when those skills change)",
 			"roles draft <role> --task <words...> [--out <dir>] [--force]   (a role drafted for a task: inert)",
 			"roles adopt <role> --ask <id> [--from <dir>]   (needs --project; only after the person answered adopt)",
+			"roles codex-allows [--prune]   (the broad allows in your Codex default.rules; --prune is yours: diff, backup, typed yes)",
 			"roles validate|exists|tier|field|launch|install|template|check-toml ...   (scripts)",
 		},
 		Brief:   "the role manifest",
@@ -845,8 +846,9 @@ var commands = []cli.Command{
 			{Long: "force", Help: "draft: replace an existing draft"},
 			{Long: "ask", Arg: "<id>", Help: "adopt: the ask the person answered 'adopt'"},
 			{Long: "from", Arg: "<dir>", Help: "adopt: the drafts directory (default .agent-bus/drafts)"},
+			{Long: "prune", Help: "codex-allows: remove them, after the diff, a backup and your typed yes (refused for an agent)"},
 		},
-		Examples: []string{"agentbus -p demo roles doctor", "agentbus roles fallbacks coder"},
+		Examples: []string{"agentbus -p demo roles doctor", "agentbus roles fallbacks coder", "agentbus roles codex-allows"},
 	},
 	{
 		Name: "setup", NoProject: true, Internal: true,
