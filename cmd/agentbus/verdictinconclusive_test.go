@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -83,7 +84,7 @@ func TestVerdictInconclusive(t *testing.T) {
 }
 
 // --head is optional, as for a reject; the entry then names none and the
-// report says so. A missing ref leaves the challenge out of the line.
+// report says so (codex on r1: the challenge's id stays in the line).
 func TestVerdictInconclusiveNoHead(t *testing.T) {
 	if h, err := verdictHeadFor("vi-task", bus.Inconclusive, "", func(string) (string, error) { t.Fatal("resolved"); return "", nil }); err != nil || h != "" {
 		t.Fatalf("no --head: %q %v", h, err)
@@ -91,15 +92,90 @@ func TestVerdictInconclusiveNoHead(t *testing.T) {
 	b, _ := bustest.Open(t)
 	ctx := context.Background()
 	var out, errw bytes.Buffer
-	if code := runVerdictInconclusive(ctx, b, "foureyes", "coder", "vi-task", "", "", "the approval of the test run is pending", &out, &errw); code != 0 {
+	if code := runVerdictInconclusive(ctx, b, "foureyes", "coder", "vi-task", "dn9r1", "", "the approval of the test run is pending", &out, &errw); code != 0 {
 		t.Fatalf("exit %d: %s", code, errw.String())
 	}
-	if vs, _ := b.Verdicts(ctx, "vi-task"); len(vs) != 1 || vs[0].Head != "" || vs[0].Decision != bus.Inconclusive {
+	if vs, _ := b.Verdicts(ctx, "vi-task"); len(vs) != 1 || vs[0].Head != "" || vs[0].Ref != "dn9r1" || vs[0].Decision != bus.Inconclusive {
 		t.Fatalf("ledger %+v", vs)
 	}
 	evs, _, _ := b.Recent(ctx, []string{"report"}, 10)
-	if len(evs) != 1 || !strings.HasPrefix(evs[0].Message, "vi-task: INCONCLUSIVE (no head): the approval of the test run is pending") {
+	if len(evs) != 1 || !strings.HasPrefix(evs[0].Message, "vi-task: INCONCLUSIVE (challenge dn9r1, no head): the approval of the test run is pending") {
 		t.Fatalf("reports %+v", evs)
+	}
+}
+
+// The report names what stands (codex on r1): the reviewer's latest
+// conclusive verdict on the subject, or none, or that it could not be read;
+// never an earlier verdict that does not exist.
+func TestVerdictInconclusiveSaysWhatStands(t *testing.T) {
+	h := strings.Repeat("ab", 20)
+	cases := []struct {
+		name  string
+		prior []bus.Verdict
+		read  error
+		want  string
+		not   string
+	}{
+		{"none", nil, nil, "foureyes has no earlier verdict on vi-task", "stands"},
+		{"an inconclusive only", []bus.Verdict{{Decision: bus.Inconclusive, Message: "earlier refusal", Head: h}}, nil, "foureyes has no earlier verdict on vi-task", "stands"},
+		{"an approve", []bus.Verdict{{Decision: "approve", Head: h, Message: "ok"}}, nil, "foureyes's approve at abababababab on vi-task stands", "no earlier"},
+		{"a reject, then an inconclusive", []bus.Verdict{{Decision: "reject", Message: "a finding"}, {Decision: bus.Inconclusive, Message: "refused"}}, nil, "foureyes's reject on vi-task stands", "approve"},
+		{"another reviewer's approve", []bus.Verdict{{Reviewer: "reviewer-codex", Decision: "approve", Head: h, Message: "ok"}}, nil, "foureyes has no earlier verdict on vi-task", "stands"},
+		{"the ledger unread", nil, errors.New("broker down"), "whether an earlier verdict of foureyes's on vi-task stands could not be read (broker down)", "no earlier"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			b, _ := bustest.Open(t)
+			ctx := context.Background()
+			for _, v := range c.prior {
+				v.Subject, v.Author = "vi-task", "coder"
+				if v.Reviewer == "" {
+					v.Reviewer = "foureyes"
+				}
+				if _, err := b.AppendVerdict(ctx, v); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.read != nil {
+				old := inconclusiveLedger
+				inconclusiveLedger = func(context.Context, *bus.Bus, string) ([]bus.Verdict, error) { return nil, c.read }
+				t.Cleanup(func() { inconclusiveLedger = old })
+			}
+			var out, errw bytes.Buffer
+			if code := runVerdictInconclusive(ctx, b, "foureyes", "coder", "vi-task", "dn9r2", h, "bus-refused", &out, &errw); code != 0 {
+				t.Fatalf("exit %d: %s", code, errw.String())
+			}
+			evs, _, _ := b.Recent(ctx, []string{"report"}, 10)
+			if len(evs) != 1 {
+				t.Fatalf("reports %+v", evs)
+			}
+			text := evs[0].Message
+			if evs[0].Full != "" {
+				text = evs[0].Full
+			}
+			if !strings.Contains(text, c.want) || strings.Contains(text, c.not) {
+				t.Fatalf("report %q: want %q, not %q", text, c.want, c.not)
+			}
+		})
+	}
+}
+
+// --ref is required (§4's command): without it master could not tell which
+// review is owed. Nothing is recorded or sent.
+func TestVerdictInconclusiveNeedsItsRef(t *testing.T) {
+	b, _ := bustest.Open(t)
+	ctx := context.Background()
+	for _, ref := range []string{"", "  "} {
+		var out, errw bytes.Buffer
+		if code := runVerdictInconclusive(ctx, b, "foureyes", "coder", "vi-task", ref, viHead, "bus-refused", &out, &errw); code != 2 || !strings.Contains(errw.String(), "--ref <challenge id>") {
+			t.Fatalf("%q: exit %d %q", ref, code, errw.String())
+		}
+	}
+	if vs, _ := b.Verdicts(ctx, "vi-task"); len(vs) != 0 {
+		t.Fatalf("ledger %+v", vs)
+	}
+	if evs, _, _ := b.Recent(ctx, []string{"report", "cmd"}, 10); len(evs) != 0 {
+		t.Fatalf("sent %+v", evs)
 	}
 }
 
@@ -157,6 +233,9 @@ func TestVerdictInconclusiveInMain(t *testing.T) {
 	}
 	if code, _, errw := run("verdict", "--subject", "vi-main", "--ref", ref, "coder", "inconclusive"); code != 2 || !strings.Contains(errw, "what could not run") {
 		t.Fatalf("no cause: %d %q", code, errw)
+	}
+	if code, _, errw := run("verdict", "--subject", "vi-main", "coder", "inconclusive", "bus-refused"); code != 2 || !strings.Contains(errw, "--ref <challenge id>") {
+		t.Fatalf("no --ref: %d %q", code, errw)
 	}
 	code, out, errw := run("verdict", "--subject", "vi-main", "--ref", ref, "coder", "inconclusive", "bus-refused:", "the", "socket")
 	if code != 0 || !strings.Contains(out, "the gate on foureyes stays open") {
