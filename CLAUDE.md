@@ -82,7 +82,8 @@ Short forms; the full text, with the reasons, is in the two documents below.
   `/clear` after a declared hand-off; `/compact` at the urgent fill held 10 minutes with no hand-off,
   `dispatch.auto_compact`; its self-repair (built in step 7b) runs a role's template command in
   a pane it has just created, never in an existing one, decision 2026-11-09; and it closes the pane of a
-  pop judged done, the same act as `retire --forget`, decision 2026-11-13). Don't add a second pane
+  pop judged done, the same act as `retire --forget`, decision 2026-11-13, or of an agent that parked
+  itself, once its re-check holds, cleaning-up-agents §4.3). Don't add a second pane
   writer or make it type message text.
 - **A woken agent runs `subscribe --drain`**, never a plain `subscribe`, which acknowledges older
   entries unseen.

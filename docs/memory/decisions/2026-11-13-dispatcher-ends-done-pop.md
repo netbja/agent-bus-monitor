@@ -5,7 +5,7 @@ scope: project
 kind: decision
 status: active
 created: 2026-11-13
-last_verified: 2026-11-13
+last_verified: 2026-12-01
 author: coder
 confidence: verified
 ---
@@ -43,6 +43,16 @@ What it keeps:
 - *Why:* the round trip woke master for an act whose facts are all measured; a held or busy master
   left finished pops open for hours.
 
+**Extended to a parking agent (cleaning-up-agents step 5, 2026-12-01).** The
+[cleaning-up-agents spec](../../superpowers/specs/2026-11-26-cleaning-up-agents-design.md) §4.3
+names this decision's `End` for a second case: an agent that declared its own park intent
+(`ParkIntent`, any role but master, a boot role included) has its terminal closed by the dispatcher
+once it is idle with no turn running and no wake being typed, and once `FencedParkStop` has
+re-checked, against Redis as it is then, that no request targeted at it is accepted and nothing
+actionable waits for it. Unlike a pop's end, its registration and consumer group are kept and its
+record marked parked: it resumes its session on demand. A drop (something came in) closes nothing
+and tells the agent once. `cmd/agentbus/parkstop.go`, `dispatch.Config.ParkStop`.
+
 ## When it applies
 
 The dispatch service and `agentbus dispatch`, with `dispatch.pop_retire` on (the default) and a
@@ -56,6 +66,7 @@ herdr session named in the env (`relaunch.ServiceHerdr`); `cmd/agentbus/popend.g
 
 ## Limits / what would invalidate it
 
-The exception covers closing the pane of a registered pop the whole predicate judges done, by the
-lease holder. Closing a boot role's pane, a pane with a turn running, or any pane typed into
-breaks the rule instead of extending it.
+The exception covers closing the pane of a registered pop the whole predicate judges done, and the
+terminal of an agent whose own park intent the fenced re-check holds, by the lease holder. Closing
+any other boot role's pane, a pane with a turn running, or any pane typed into breaks the rule
+instead of extending it.
