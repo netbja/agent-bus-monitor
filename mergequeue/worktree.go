@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -47,13 +46,12 @@ func Porcelain(ctx context.Context, dir string, env []string) (string, error) {
 }
 
 // InWorkTree tells whether dir is inside a git working tree. false only on
-// git's own answer that it is not a repository (exit 128, "not a git
-// repository", in the C locale env carries); git missing, a folder gone or
-// unreadable, a timeout or any other failure is an error.
+// git's own answer that neither it nor a parent is a repository: exit 128,
+// "not a git repository (or any of the parent directories)" or "(or any
+// parent up to mount point …)", in the C locale env carries. git missing, a
+// folder gone or unreadable, a .git file whose gitdir is gone (a broken
+// worktree may still hold work), a timeout or any other failure is an error.
 func InWorkTree(ctx context.Context, dir string, env []string) (bool, error) {
-	if _, err := os.Stat(dir); err != nil {
-		return false, err
-	}
 	path, err := lookIn(env, "git")
 	if err != nil {
 		return false, err
@@ -69,7 +67,7 @@ func InWorkTree(ctx context.Context, dir string, env []string) (bool, error) {
 	switch {
 	case err == nil && strings.TrimSpace(out.String()) == "true":
 		return true, nil
-	case errors.As(err, &ee) && ee.ExitCode() == 128 && strings.Contains(errb.String(), "not a git repository"):
+	case errors.As(err, &ee) && ee.ExitCode() == 128 && strings.Contains(errb.String(), "not a git repository (or any "):
 		return false, nil
 	case err == nil:
 		return false, fmt.Errorf("git rev-parse --is-inside-work-tree: %q", strings.TrimSpace(out.String()))

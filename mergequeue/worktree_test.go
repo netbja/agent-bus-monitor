@@ -78,6 +78,12 @@ func TestInWorkTree(t *testing.T) {
 			t.Fatal("an unreadable folder: no error")
 		}
 	}
+	broken := t.TempDir() // a worktree whose gitdir is gone: git says "not a git repository: <gitdir>"
+	os.WriteFile(filepath.Join(broken, ".git"), []byte("gitdir: "+filepath.Join(plain, "gone")+"\n"), 0o644)
+	os.WriteFile(filepath.Join(broken, "work"), []byte("uncommitted\n"), 0o644)
+	if _, err := InWorkTree(ctx, broken, w.env); err == nil {
+		t.Fatal("a broken worktree: no error")
+	}
 	cctx, cancel := context.WithCancel(ctx)
 	cancel()
 	if _, err := InWorkTree(cctx, plain, w.env); err == nil {
