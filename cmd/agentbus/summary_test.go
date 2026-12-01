@@ -460,3 +460,13 @@ func TestSummaryLostAgentIsFailed(t *testing.T) {
 		t.Fatalf("lost:\n%s", out.String())
 	}
 }
+
+// merge-ready step 2: a blocked row (conflicting, or approved at an older
+// head) is a For you merge row too; it is named like an item.
+func TestSummaryNamesBlockedMergeRow(t *testing.T) {
+	in := attention.Inputs{Merge: bus.MergeQueueRecord{Blocked: []bus.MergeItem{{Number: 903, Branch: "coder/c"}}}}
+	it := attention.Item{Rank: attention.RankMerge, Key: "merge:pr:903"}
+	if got := itemName(it, in); got != "#903" {
+		t.Fatalf("%q", got)
+	}
+}

@@ -89,7 +89,8 @@ func attnObs(a *agentState) attention.Obs {
 // made safe to draw.
 func fromAttention(s snapshot, it attention.Item) attentionItem {
 	r := attentionItem{Rank: it.Rank, Key: it.Key, Agent: it.Agent, Text: it.Text, At: it.At, AskID: it.AskID,
-		Count: it.Count, By: it.By, Head: it.Head, Branch: it.Branch}
+		Count: it.Count, By: it.By, Head: it.Head, Branch: it.Branch,
+		Number: it.Number, Title: it.Title, Ready: it.Ready, Reasons: it.Reasons}
 	switch {
 	case it.Kind == attention.KindStuck:
 		r.Text = stuckWords(s.agents[it.Agent])

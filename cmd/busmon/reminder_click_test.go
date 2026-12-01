@@ -79,12 +79,12 @@ func TestReminderClickOffAnItemDoesNothing(t *testing.T) {
 	m := remindedShell(t)
 	r := m.reminderRect()
 	for _, at := range [][2]int{
-		{r.X + 4, r.Y},           // the title row
-		{r.X + 4, r.Y + 3},       // the blank line after the first item
-		{r.X + 4, r.Y + r.H - 1}, // the hint row
-		{r.X, r.Y + 1},           // the frame's left side
-		{0, 0},                   // outside, on the header
-		{r.X + 4, r.Y + r.H + 1}, // outside, below
+		{r.X + 4, r.Y},                     // the title row
+		{r.X + 4, r.Y + reminderItemLines}, // the blank line after the first item (its last line)
+		{r.X + 4, r.Y + r.H - 1},           // the hint row
+		{r.X, r.Y + 1},                     // the frame's left side
+		{0, 0},                             // outside, on the header
+		{r.X + 4, r.Y + r.H + 1},           // outside, below
 	} {
 		m = clickAt(t, m, at[0], at[1])
 		if m.ui.reminder == nil || m.ui.reminder.sel != 0 || m.ui.compose != nil || m.rd.open() {
