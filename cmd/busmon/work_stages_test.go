@@ -108,3 +108,52 @@ func TestKanbanCardShowsStages(t *testing.T) {
 		t.Fatalf("with a bar: %q", linesText(card.lines))
 	}
 }
+
+// An idle agent at work only for the gates it holds keeps its "reviewing"
+// card: its own request in review is not in hand.
+func TestWorkTeamIdleReviewerKeepsItsGates(t *testing.T) {
+	in := workFixture(shellNow)
+	in.agents["docs"] = &agentState{state: "idle", lastSeen: shellNow, gates: map[string]string{msID(shellNow.Add(-3 * time.Minute)): "coder|[subject lot-9] review"}}
+	in.requests = append(in.requests, request{Task: "rev-d", Tracked: true, State: "review", From: "master", Target: "docs"})
+	for _, r := range workOf(in).Team {
+		if r.Agent == "docs" {
+			if r.Task != nil || len(r.Reviewing) != 1 {
+				t.Fatalf("docs: task %+v, gates %v", r.Task, r.Reviewing)
+			}
+			return
+		}
+	}
+	t.Fatal("docs, holding a gate, is not at work")
+}
+
+// The shell hands the merge queue's record to the Kanban: a head it holds
+// approved shows its card's merge stage.
+func TestKanbanShellMergeStage(t *testing.T) {
+	m := fixtureShell(t, 140, 40)
+	m.cfg.settings.WorkLayout = "kanban"
+	c2 := *m.snap.agents["release"]
+	m.snap.agents["coder2"] = &c2
+	r := inHandReq("park-cmd", "coder2", time.Hour)
+	r.State, r.Branch = "review", "coder2/park-cmd"
+	m.snap.requests = append(m.snap.requests, r)
+	m.snap.mergeQ = bus.MergeQueueRecord{Items: []bus.MergeItem{{Branch: "coder2/park-cmd", Head: "abc"}}}
+	m = workNext(t, m)
+	k := m.lists.work.kanban
+	if k == nil {
+		t.Fatal("no Kanban")
+	}
+	for _, c := range k.cols[1].cards {
+		if c.key != workAgentPrefix+"coder2" {
+			continue
+		}
+		for _, s := range c.lines[2] {
+			if s.Bold && s.Role == RoleText {
+				if s.Text != "merge" {
+					t.Fatalf("stage %q, want merge", s.Text)
+				}
+				return
+			}
+		}
+	}
+	t.Fatalf("no coder2 card with a bright stage: %+v", k.cols[1].cards)
+}
