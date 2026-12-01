@@ -654,8 +654,13 @@ func (m *Manifest) resolve(role, override string) (Profile, error) {
 			return Profile{}, fmt.Errorf("unsupported Claude reasoning level")
 		}
 	} else if client == "codex" {
-		if err := checkKeys(optionMap, set("sandbox", "approval", "reviewer"), "Codex options"); err != nil {
+		if err := checkKeys(optionMap, set("sandbox", "approval", "reviewer", "reviewer_rules"), "Codex options"); err != nil {
 			return Profile{}, err
+		}
+		// reviewer_rules: the launch writes the role's own Codex rules file,
+		// and the CLI binds the name to the caller (codex-auto-approve §4 A).
+		if v, exists := optionMap["reviewer_rules"]; exists && v != "on" && v != "off" {
+			return Profile{}, fmt.Errorf("unsupported Codex reviewer_rules (on or off)")
 		}
 		if v, exists := optionMap["sandbox"]; exists && v != "read-only" && v != "workspace-write" && v != "danger-full-access" {
 			return Profile{}, fmt.Errorf("unsupported Codex sandbox")

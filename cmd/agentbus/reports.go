@@ -83,36 +83,37 @@ var sendNotice = func(ctx context.Context, b *bus.Bus, from, to, id, text, needs
 	return b.ReportNotice(ctx, from, to, id, text, needs)
 }
 
-// sendReport is `agentbus report <agent> [--auto] [--needs answer|read] [--to <name>]...
-// [--task <t> [--done]] [--action <kind>:<arg>]... <message>`: the report (with up to
-// three suggested actions, status-summary §5.4), its addressees named on it
-// (busmon-reply-target), then one notice per addressee, since a report wakes
-// nobody. It returns the entry id. --task (board-drift §4) names the tracked
-// request: checked before anything is published (a refusal publishes
-// nothing), then noted on it (reported_at, report_id). --done also completes
-// it, as request done, with the report's first line and "(report <id>)";
-// checked first too, so a refused done publishes nothing, but a done refused
-// after the report (a change in between) leaves the report standing and
-// returns its id with the error.
-func sendReport(ctx context.Context, b *bus.Bus, rest []string, stderr io.Writer) (string, error) {
+// reportArgs are a report's flags, parsed; rest is what is left, the author
+// first. The caller binding reads the author from here, as sendReport does
+// (codex-auto-approve §4 A).
+type reportArgs struct {
+	auto, done bool
+	task       string
+	needs      string
+	to         []string
+	actions    []bus.ReportAction
+	rest       []string
+}
+
+func parseReportArgs(rest []string) (reportArgs, error) {
 	rest, auto := extractBool(rest, "--auto")
 	rest, done := extractBool(rest, "--done")
 	rest, task := extractFlag(rest, "--task")
 	if slices.Contains(rest, "--task") {
-		return "", errors.New("report: --task takes one value, the request's task, once")
+		return reportArgs{}, errors.New("report: --task takes one value, the request's task, once")
 	}
 	if done && task == "" {
-		return "", errors.New("report: --done needs --task <task>")
+		return reportArgs{}, errors.New("report: --done needs --task <task>")
 	}
 	if task != "" && !bus.ValidName(task) {
-		return "", fmt.Errorf("report: --task %q: invalid task name", task)
+		return reportArgs{}, fmt.Errorf("report: --task %q: invalid task name", task)
 	}
 	rest, needs := extractFlag(rest, "--needs")
 	if !bus.ValidNeeds(needs) {
-		return "", fmt.Errorf("report: --needs %q: answer or read", needs)
+		return reportArgs{}, fmt.Errorf("report: --needs %q: answer or read", needs)
 	}
 	if slices.Contains(rest, "--needs") { // no value after it, or given twice: never a report needing nothing (reviewer-codex)
-		return "", errors.New("report: --needs takes one value, answer or read, once")
+		return reportArgs{}, errors.New("report: --needs takes one value, answer or read, once")
 	}
 	var to []string
 	for {
@@ -130,16 +131,37 @@ func sendReport(ctx context.Context, b *bus.Bus, rest []string, stderr io.Writer
 		}
 		act, err := bus.ParseReportAction(a)
 		if err != nil {
-			return "", fmt.Errorf("report: --action: %w", err)
+			return reportArgs{}, fmt.Errorf("report: --action: %w", err)
 		}
 		actions = append(actions, act)
 	}
 	if len(actions) > bus.ReportActionsMax {
-		return "", fmt.Errorf("report: --action: at most %d", bus.ReportActionsMax)
+		return reportArgs{}, fmt.Errorf("report: --action: at most %d", bus.ReportActionsMax)
 	}
 	if slices.Contains(rest, "--action") { // no value after it: never a report silently without its action
-		return "", errors.New("report: --action takes <kind>:<arg>: open:<id> or reply:<text>")
+		return reportArgs{}, errors.New("report: --action takes <kind>:<arg>: open:<id> or reply:<text>")
 	}
+	return reportArgs{auto: auto, done: done, task: task, needs: needs, to: to, actions: actions, rest: rest}, nil
+}
+
+// sendReport is `agentbus report <agent> [--auto] [--needs answer|read] [--to <name>]...
+// [--task <t> [--done]] [--action <kind>:<arg>]... <message>`: the report (with up to
+// three suggested actions, status-summary §5.4), its addressees named on it
+// (busmon-reply-target), then one notice per addressee, since a report wakes
+// nobody. It returns the entry id. --task (board-drift §4) names the tracked
+// request: checked before anything is published (a refusal publishes
+// nothing), then noted on it (reported_at, report_id). --done also completes
+// it, as request done, with the report's first line and "(report <id>)";
+// checked first too, so a refused done publishes nothing, but a done refused
+// after the report (a change in between) leaves the report standing and
+// returns its id with the error.
+func sendReport(ctx context.Context, b *bus.Bus, rest []string, stderr io.Writer) (string, error) {
+	ra, err := parseReportArgs(rest)
+	if err != nil {
+		return "", err
+	}
+	auto, done, task, needs, to, actions := ra.auto, ra.done, ra.task, ra.needs, ra.to, ra.actions
+	rest = ra.rest
 	if err := replyActionsByMaster(ctx, b, actions, rest, os.Getenv); err != nil {
 		return "", err
 	}

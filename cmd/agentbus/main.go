@@ -332,6 +332,14 @@ func main() {
 		fmt.Fprintln(os.Stderr, "agentbus: "+err.Error())
 		os.Exit(2)
 	}
+	// A rules role's status, report and verdict run only from its own
+	// session, proven by the holder, before the bus (codex-auto-approve §4 A).
+	if bound, code, err := bindRulesCaller(context.Background(), realRulesBind(project), project, args); err != nil {
+		fmt.Fprintln(os.Stderr, "agentbus: "+err.Error())
+		os.Exit(code)
+	} else {
+		args = bound
+	}
 	if args[0] != "service" { // a service logs its own at start
 		printSettingsWarnings(os.Getenv, os.Stderr)
 	}
@@ -546,7 +554,7 @@ func main() {
 			die(serr.Error())
 		}
 		if len(rest) < 2 {
-			die("usage: verdict (--pr N | --subject S) [--ref R] [--head SHA] <author> <approve|reject|inconclusive> [message]")
+			die("usage: verdict [--as <you>] (--pr N | --subject S) [--ref R] [--head SHA] <author> <approve|reject|inconclusive> [message]")
 		}
 		author, decision := rest[0], rest[1]
 		if decision != "approve" && decision != "reject" && decision != bus.Inconclusive {
@@ -1081,15 +1089,11 @@ func statusIdent(ctx context.Context) bus.AgentIdent {
 	for _, t := range terms {
 		// The adapter names a terminal <build key>/<id>; the holder gave
 		// the program its raw id.
-		if t.Name != agent || !strings.HasSuffix(string(t.ID), "/"+who.Pane) || t.PID <= 0 {
+		if t.Name != agent || !strings.HasSuffix(string(t.ID), "/"+who.Pane) {
 			continue
 		}
-		pid, ok := dispatch.AncestorAmong([]int{t.PID}, os.Getpid())
+		pid, start, ok := termHoldsSelf(t, os.Getpid(), dispatch.AncestorAmong, dispatch.ProcStart)
 		if !ok {
-			return who
-		}
-		start, err := dispatch.ProcStart(pid)
-		if err != nil || start != t.PIDStart {
 			return who
 		}
 		who.Pane, who.Terminal = string(t.ID), string(t.ID)
