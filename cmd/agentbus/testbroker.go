@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -107,19 +105,12 @@ func startTestBroker(d testBrokerDeps) (*testBroker, error) {
 		if err != nil {
 			return fail(err)
 		}
-		// The port was free when picked, not reserved: the child alone gets a
-		// random password (in a 0600 file in the 0700 folder, never on its
-		// command line), so only it answers the run's PING (reviewer-codex).
-		pass, err := randomToken()
-		if err != nil {
-			return fail(err)
-		}
-		conf := filepath.Join(dir, "redis.conf")
-		if err := os.WriteFile(conf, []byte("requirepass "+pass+"\n"), 0o600); err != nil {
-			return fail(err)
-		}
-		args = append([]string{conf, "--port", strconv.Itoa(port), "--bind", "127.0.0.1"}, args...)
-		tb.url = "redis://:" + pass + "@127.0.0.1:" + strconv.Itoa(port)
+		// The port was free when picked, not reserved: the wait below takes
+		// only the child itself (its pid), never a Redis that took the port
+		// meanwhile (reviewer-codex). No password: the suite's tests expect
+		// the default user open (the ACL tests set their own users).
+		args = append([]string{"--port", strconv.Itoa(port), "--bind", "127.0.0.1"}, args...)
+		tb.url = "redis://127.0.0.1:" + strconv.Itoa(port)
 		fmt.Fprintf(d.Stderr, "--test-broker: the socket path %s is over %d bytes: a TCP broker on 127.0.0.1:%d instead\n", sock, maxSocketPath, port)
 	}
 	if isProductionBroker(tb.url, d.Getenv) {
@@ -292,13 +283,4 @@ func isProductionBroker(url string, getenv func(string) string) bool {
 		return "tcp:" + host + ":" + port
 	}
 	return norm(prod.Network, prod.Addr) == norm(tgt.Network, tgt.Addr)
-}
-
-// randomToken is 32 hex characters from crypto/rand.
-func randomToken() (string, error) {
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(b), nil
 }

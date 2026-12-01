@@ -103,7 +103,7 @@ func TestTestBrokerLongPathTakesTCP(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tb.Stop()
-	if !strings.HasPrefix(tb.url, "redis://:") || !strings.Contains(tb.url, "@127.0.0.1:") || strings.HasSuffix(tb.url, ":6380") {
+	if !strings.HasPrefix(tb.url, "redis://127.0.0.1:") || strings.HasSuffix(tb.url, ":6380") {
 		t.Fatalf("url %s", tb.url)
 	}
 	if err := pingURL(t, tb.url); err != nil {
@@ -251,9 +251,8 @@ func TestRunCapTestBrokerEndToEnd(t *testing.T) {
 }
 
 // reviewer-codex: on TCP the port is free only when it is picked, so the
-// runner proves the broker that answers is its own child: a random password
-// it alone was given. Another Redis on that port, with no password or
-// another one, never answers the run's PING.
+// runner takes only its own child (INFO server's process_id): another Redis,
+// answering at an address, is never it.
 func TestTestBrokerTCPIsItsOwn(t *testing.T) {
 	server := needRedisServer(t)
 	wd := filepath.Join(t.TempDir(), strings.Repeat("d", 100))
@@ -264,39 +263,24 @@ func TestTestBrokerTCPIsItsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tb.Stop()
-	opt, err := redis.ParseURL(tb.url)
-	if err != nil || len(opt.Password) < 32 {
-		t.Fatalf("url %s: no password of its own (%v)", tb.url, err)
-	}
-	bare := strings.Replace(tb.url, ":"+opt.Password+"@", "@", 1)
-	if brokerAnswers(bare) {
-		t.Fatal("the broker answers without its password")
-	}
 	if !ourBroker(tb.url, tb.cmd.Process.Pid) || ourBroker(tb.url, tb.cmd.Process.Pid+1) {
 		t.Fatal("ourBroker does not tell its own child from another process")
 	}
-	// An intruder on another free port: no password, then another password.
-	for _, pass := range []string{"", "someone-elses"} {
-		port, err := freePort()
-		if err != nil {
-			t.Fatal(err)
-		}
-		args := []string{"--port", fmt.Sprint(port), "--bind", "127.0.0.1", "--save", "", "--appendonly", "no", "--dir", t.TempDir()}
-		if pass != "" {
-			args = append(args, "--requirepass", pass)
-		}
-		intruder := exec.Command(server, args...)
-		if err := intruder.Start(); err != nil {
-			t.Fatal(err)
-		}
-		for i := 0; i < 50 && !brokerAnswers(fmt.Sprintf("redis://:%s@127.0.0.1:%d", pass, port)); i++ {
-			time.Sleep(50 * time.Millisecond)
-		}
-		if ourBroker(fmt.Sprintf("redis://:%s@127.0.0.1:%d", opt.Password, port), tb.cmd.Process.Pid) {
-			t.Errorf("an intruder with password %q passes for the run's broker", pass)
-		}
-		intruder.Process.Kill()
-		intruder.Wait()
+	port, err := freePort()
+	if err != nil {
+		t.Fatal(err)
+	}
+	intruder := exec.Command(server, "--port", fmt.Sprint(port), "--bind", "127.0.0.1", "--save", "", "--appendonly", "no", "--dir", t.TempDir())
+	if err := intruder.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { intruder.Process.Kill(); intruder.Wait() }()
+	url := fmt.Sprintf("redis://127.0.0.1:%d", port)
+	for i := 0; i < 50 && !brokerAnswers(url); i++ {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !brokerAnswers(url) || ourBroker(url, tb.cmd.Process.Pid) {
+		t.Fatal("an answering intruder passes for the run's broker")
 	}
 }
 
