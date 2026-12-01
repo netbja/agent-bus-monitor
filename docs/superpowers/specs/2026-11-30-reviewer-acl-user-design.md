@@ -1,203 +1,248 @@
-# The broker's `reviewer` user (reviewer-acl-user)
+# The broker's reviewer users (reviewer-acl-user)
 
-- Status: design note r2, for review (subject `reviewer-acl-spec`), and the security role
-  reviews it.
-  - r2, foureyes r1:
-    - `helpers` is written;
-    - an unreadable ancestry falls back to `reviewer`;
-    - the hidden-ancestry residual is stated;
-    - `budget`'s caller is named;
-    - deliver's denials come from the inventory.
-  Not built.
-- Date: 2026-11-30. Author: coder2. Base: origin/dev `7137460a`.
+- Status: design note r3, for review (subject `reviewer-acl-spec`), and the security role
+  reviews it. Not built.
+  - r3: the person's typed choice A (2026-12-01), answering reviewer-codex r1:
+    - a reviewer writes only its own outbox, and the dispatcher relays each entry, with `from`
+      taken from the outbox it came from;
+    - reads are limited to the reviewer's project;
+    - an empty ancestry maps to a reviewer user, never busmon;
+    - a direct write to verdicts, agents or status is tested to fail with NOPERM;
+    - found while writing r3 (§5): the user a process gets is chosen by our own client code, so
+      the boundary against a hostile reviewer is which password files its sandbox can read.
+  - r2, foureyes r1: `helpers`, the unreadable-ancestry fallback, the hidden-ancestry residual,
+    `budget`'s caller, deliver's denials from the inventory. Folded into r3 where they still
+    apply.
+- Date: 2026-12-01 (r1 2026-11-30). Author: coder2. Base: origin/dev `95b54eb1`.
 - Source: the person's typed directive, relayed by master as task `reviewer-acl-user`
   (cmd 1796036735425-0). It is pulled forward from broker-hardening step 4
   (`2026-11-21-broker-hardening-design.md`), and it is the precondition of
-  codex-sandbox-network step c (coder). The person chose option 1, in this order:
+  codex-sandbox-network step c (coder). The person's order is:
   - a, the health check (coder);
-  - b, this user;
-  - c, the network (coder).
-- Related: coder's report 1796036662619-0 (the gap this closes).
+  - b, this;
+  - c, the network. **Step c waits until this ships** (the person, 2026-12-01).
 
-## 1. What exists, and the gap
+## 1. Why r1's table could not hold (reviewer-codex r1)
 
-- **The users are built and off.** Broker-hardening step 4b is built:
-  - `bus.ACLRoles` holds admin, master, dispatcher, agent, busmon, ping and observer;
-  - `bus.ACLRules` gives each user its rules;
-  - `./setup.sh acl on` writes one password file per role, `~/.config/agentbus/redis-<user>.env`,
-    0600, and `users.acl` from `ACLRules`;
-  - `setup.RotateUsers` rotates every user of `ACLRoles`, admin last;
-  - `bus.Connect` logs in as the user `connectUser` names, from its own password file
-    (`ConnectAsContext`).
+- **ACL patterns constrain keys, not what goes in them.** A user that may `HSET {p}:agents`
+  may write master's field. A user that may `XADD {p}:cmd`, `{p}:verdicts` or `{p}:gate:*` may
+  write an entry `from` anyone.
+  - **Forged identity:** `agentcaller`'s ancestry trusts the PID and start time registered in
+    `{p}:agents`. A forged master snapshot widens whoever claims it.
+  - **Forged verdicts:** a verdict line `from foureyes` closes foureyes' gate and counts as
+    foureyes' approval in `agentbus verdicts` and in deliver's 4-eyes proof.
+- **`%R~*` reads every key of every project** on the broker. With network open, that is every
+  project's board, asks, reports and tokens.
+- **An empty ancestry gave `busmon`**, which writes every key.
+- **The same holds for `agent` today.** Any agent can forge another's entries. That is the
+  team's accepted state on a host where every agent is local and none has network. The reviewer
+  is different because step c gives it network, and a reviewer reads untrusted PR content.
 
-  All of it is behind `broker.acl`, default `off`, and every broker runs with it off today.
-- **Without this user,** a reviewer would connect as `agent` (`ACLUserFor`). `agent` writes every
-  kind except the master-only and dispatcher-only ones: board, asks, ideas, plan drafts, and so
-  on. That is not "a reviewer's actions".
-- **The precedent:** the `observer` user (observer-role). Its role carries a manifest kind, and
-  `SetObservers` tells `bus` which identities are observers. `aclUserOf` then logs such an
-  identity, or any process under it, in as `observer`, the least rights, whatever its entry
-  would give. The reviewer user follows the same shape.
+## 2. The shape (choice A)
 
-**What this does not change, said plainly:** while `broker.acl` is `off`, the reviewer user
-exists in code only, and a reviewer's sandbox reaches the broker with the one shared password and
-every right. The restriction holds only once the person runs `./setup.sh acl on` (§6 Q1).
+```
+reviewer process ──XADD──▶ {p}:outbox:<role>       (its only write key)
+                 ◀─XREADGROUP/XACK── {p}:inbox:<role>   (its only stream to consume)
+                 ──SET/DEL──▶ {p}:receiver:<role>, {p}:armed:<role>
+dispatcher (fenced) ─reads outbox─▶ checks from + authority ─▶ the real write
+                                                        (verdicts, gate, cmd, agents, report…)
+dispatcher (fenced) ─copies cmd entries addressed to <role>─▶ {p}:inbox:<role>
+```
 
-## 2. Who is a reviewer
+- **One ACL user per project and reviewer role:** `rev:<p>:<role>`, for example
+  `rev:demo:reviewer-codex`. The outbox, inbox, receiver and armed keys are per role, so a
+  user shared by two reviewers could write the other's outbox. Per role and project, the user's
+  key patterns name only its own keys.
+- **The rules of `rev:<p>:<role>`:**
+  - `-@all`, then the commands below. No `@dangerous`, no `CONFIG`, `FLUSH*`, `ACL`, `EVAL`,
+    `FUNCTION`, `DEL` on any other key.
+  - **Reads:** `%R~<p>:*`, its project only.
+  - **Writes, one ACL selector each:**
+    - `(+xadd %W~<p>:outbox:<role>)`;
+    - `(+xreadgroup +xack +xgroup|create +xautoclaim %RW~<p>:inbox:<role>)`;
+    - `(+set +del +expire +pexpire %RW~<p>:receiver:<role> %RW~<p>:armed:<role>)`;
+    - read commands for its project: `+@read` on `%R~<p>:*`.
+  - Every other write is denied, `{p}:cmd` included.
+- **Why an inbox, and not XREADGROUP on `{p}:cmd` (my one departure from the person's
+  wording, §6 Q1):** subscribe reads `{p}:cmd` with one consumer group per agent, named after
+  the agent (`bus/delivery.go`, `XReadGroupArgs{Group: agent}`). An ACL cannot restrict a group
+  name. A reviewer allowed XREADGROUP and XACK on `{p}:cmd` could read with group `master`: it
+  would take master's directives into its own pending list and acknowledge them, so master never
+  sees them. A per-role inbox, filled by the dispatcher, is consumed only by its owner.
+- **The selectors need Redis 7 or later.** The broker is `redis:8-alpine`. A broker older than 7
+  gets no reviewer user, and `acl on` says so.
 
-- **A setting, not a manifest key.** `roles.toml`'s role tables are closed: `rolecfg.checkKeys`
-  refuses an unknown field. So a new key such as `broker_user` would make the previous release's
-  `agentbus update` fail to load the new manifest, which is #787's failure. The reviewers are
-  instead `broker.reviewers`:
-  - a list of role names in `config/keys.go`;
-  - machine-only and `PersonOnly`: `config.toml` alone, and `agentbus config set` refuses it,
-    so no agent widens or narrows it;
-  - default `reviewer-codex`, plus `foureyes` if the person says so (§6 Q2);
-  - no shipped file changes.
-- **Checked when read:** a name that is master, an observer of the manifest, or a role whose
-  `delivers` is set is dropped from the list, with a warning in `agentbus config`. A reviewer
-  never delivers, and master is never narrowed.
-- **Selection, as observers:** `cmd/agentbus` calls `bus.SetReviewers(isReviewer)` next to
-  `SetObservers`. `isReviewer` reads `broker.reviewers` and the manifest's checks. `aclUserOf`
-  narrows the user:
-  - **observer** when the identity or its ancestor is an observer (fewer rights than reviewer);
-  - else **reviewer** when the identity, or the registered agent among its ancestors, is a
-    reviewer. A process under reviewer-codex is a reviewer whatever identity it claims;
-  - else the entry's user, as today.
-  - **The admin entry stays refused** to a reviewer, as to any agent.
-- **The resolving read** (`resolvingAncestry`): the ancestry's own read of the agents connects as
-  `reviewer` when the identity is a reviewer, as an observer's does today, never as `agent`.
-- **An ancestry that cannot be read** (foureyes r1). Today `connectUser` makes the CLI and busmon
-  `agent`, "the least rights", on a read error. With this user, `agent` is no longer the least:
-  it writes board, asks and ideas.
-  - **The fallback becomes `reviewer`** whenever `broker.reviewers` names anyone. That is the new
-    least of the writing users, and it fails closed for everyone: an agent whose ancestry
-    cannot be read loses board and asks writes until it can be read, and says why.
-  - **The admin entry** stays refused on that error, as today.
-- **A residual, for security (foureyes r1):** a sandbox that hides its parents (a PID namespace)
-  gives no read error but an empty ancestry. A process in it that drops `AGENT_BUS_AGENT` then
-  has no identity and no ancestor, and connects as `busmon`, with every key.
-  - **Not the case for reviewer-codex:** Codex's sandbox (Landlock and seccomp on Linux,
-    Seatbelt on macOS) does not hide the process tree, so its ancestry reads as reviewer-codex.
-  - **A sandbox that does** must not be paired with an open broker until the identity comes from
-    something the process cannot drop. That is out of this note: §6 Q1 asks it.
+## 3. The relay (dispatcher)
 
-## 3. The rules (`ACLRules(ACLReviewer)`)
+- **A chore of the dispatch service**, event-driven: it blocks on the outboxes of the reviewer
+  roles named in `broker.reviewers`, with its own consumer group per outbox.
+- **`from` is the outbox's owner.** Any `from`, `agent` or `by` field in the payload is ignored
+  and overwritten. The payload carries only the verb and its arguments.
+- **Every write is fenced** by the dispatcher's lease token, like every dispatcher write. The
+  build adds fenced variants of the writers it needs (`AppendVerdict`, `CloseReviewGates`, the
+  report and reply appends, `putSnapshot`), each checking the token in the same Lua script.
+- **Authority, per verb:**
 
-- **Commands:** those of `agent`: `+@all -@dangerous`. Reads of every key: `%R~*`.
-- **Writes:** read-write patterns for these kinds only (`~*:<kind>`). They are what a reviewer's
-  verbs and its client's hooks write:
-
-| Kind | Written by |
+| Verb | Relayed only when |
 |---|---|
-| `verdicts` | `agentbus verdict` (the ledger) |
-| `gate:*` | a verdict closing the reviewer's gate; `gate close` |
-| `cmd` | `reply`; the verdict's and report's notices; `subscribe`'s group (`XGROUP CREATE`, `XREADGROUP`, `XACK`) |
-| `report` | `report` |
-| `status`, `agents` | `status`, and the turn hooks' flip (`putSnapshot`) |
-| `receiver:*`, `armed:*` | `subscribe`'s lease and armed presence |
-| `handoff`, `checkback` | the reviewer's own hand-off and reminder |
-| `usage`, `context`, `tokens`, `sessions`, `resume` | the client's status line and session record |
-| `background:*`, `bgtasks:*` | the client's background-work notices |
-| `audit` | the audit lines its verdicts and reports append |
-| `helpers` | its own code-intel relay's state (`agentbus code-intel mcp`, `bus.WriteHelper`; foureyes r1) |
+| `verdict approve/reject` | an open challenge on the owner's gate (`{p}:gate:<role>`) has the verdict's ref and subject. A verdict for work not assigned to that reviewer is refused. |
+| `gate close` | the gate is the owner's own. |
+| `reply` | the entry replied to is addressed to the owner. |
+| `report` | always, `from` = owner. The existing size cap applies. |
+| `status`, the turn hooks' flip | the owner's own snapshot, through `putSnapshot`, so an unverified status never overwrites a verified identity. The PID and start time are refused when another agent's snapshot holds them, and are verified from `/proc` on the dispatcher's host (same boot id) before they count as verified. |
+| `handoff`, `checkback`, `usage`, `context`, `tokens`, `sessions`, `resume`, `background`, `bgtasks`, `helpers`, `audit` | the field or key written is the owner's own. |
+| delivery marks (`delivery`, `output_written`) | on inbox entries the owner holds; the relay copies them back to the `{p}:cmd` entry. |
+| anything else (`request`, `ask`, `plan`, `deliver`, `merge-queue drop`, `board`…) | never: refused. |
 
-- **Denied, on purpose:**
-  - every master-only kind (`plan`, `plan:facts`, `plan:ignore`, `pilot`, `mergequeue:dropped`);
-  - every dispatcher-only kind (`dispatch`, `mergequeue`, `mergequeue:due`, `ci`, `conflicts`,
-    `run`, `reboot`, `missionops*`, `plan:unplanned` when 2a merges);
-  - `board` (requests, claims and done; `request accept` is not a reviewer's act);
-  - `asks`, `ideas`, `retros`, `plan:draft`, `onboarding:answers`, `swaps`, `quota`, `pause`,
-    `services`, `health*`, `selfrepair`, `hostops`, `events`;
-  - every other kind not listed above.
+- **The reviewer's CLI** writes the outbox entry and then waits, bounded at 10 s, for the
+  relay's result in `{p}:outbox:<role>:result` (a hash keyed by entry id, written by the
+  dispatcher, readable by the reviewer).
+  - **Applied:** the CLI prints what it printed before and exits 0.
+  - **Refused:** the CLI prints the relay's reason and exits non-zero.
+  - **No result in time:** the CLI says "queued, not applied yet" and exits non-zero. Unknown is
+    never ok. The entry stays in the outbox, and the relay applies or refuses it later. A
+    verdict is applied once: the relay keeps the entry id it applied.
+- **The relay down** means nothing a reviewer does is applied. The dispatch service's health
+  says so (outbox depth, oldest entry age), and the reviewer's CLI says it on every write.
+- **A refused entry** is recorded in `{p}:audit` with the outbox owner and the reason, and
+  answered in the result hash. It never wakes master by itself.
 
-  `agentbus deliver` writes `board`, `plan:facts` and `mergequeue:due`, all three denied, so a
-  reviewer's deliver fails at the broker. That is on top of its tool rule
-  (`deny = ["Bash(agentbus deliver *)"]`).
-- **The table is proven, not trusted (§5):** the first build step runs each verb as the user. A
-  kind a verb needs and the table lacks fails that test. A kind added to it is a reviewed change.
+## 4. Who is a reviewer, and which user a process gets
 
-## 4. The launch, the password and the rotation
+- **`broker.reviewers`**, a setting and not a manifest key. `roles.toml`'s role tables are
+  closed (`rolecfg.checkKeys`), so a new key would break the previous release's `agentbus update`
+  (#787).
+  - It is a list of role names in `config/keys.go`, machine-only and `PersonOnly`: `config.toml`
+    alone, refused by `agentbus config set`.
+  - Its default is `reviewer-codex` (§6 Q2), from PR 3 on (§7); empty before.
+  - **Checked when read:** master, an observer, or a role whose `delivers` is set is dropped
+    with a warning in `agentbus config`.
+- **Selection (`aclUserOf`):**
+  - **observer** when the identity or its ancestor is an observer;
+  - else **`rev:<p>:<role>`** when the identity, or the registered agent among its ancestors,
+    is a reviewer role. A process under reviewer-codex is that reviewer whatever identity it
+    claims;
+  - else the entry's user, as today. The admin entry stays refused to a reviewer.
+- **What selection is, and is not.** `aclUserOf` runs in our own client. It is right for an
+  honest process. It is no boundary against a hostile one: a process that can read
+  `redis-master.env` connects as master with any Redis client. It can also exec `busmon` or
+  `agentbus service run`, whose entries pick `busmon` or `dispatcher` on an empty ancestry
+  (`ACLUserFor`). That boundary is §5's password wall.
+- **The fallbacks fail closed, to `rev:<p>:-`** (the project's anonymous reviewer user: reads
+  `%R~<p>:*`, writes nothing, not even an outbox) whenever `broker.reviewers` names anyone:
+  - **an ancestry that cannot be read** (today `agent`, `bus/acl.go` `connectUser`);
+  - **an empty ancestry with no identity** in the CLI (today `busmon`). The busmon binary and
+    the service entry keep their users on an empty ancestry: the person's own terminal and the
+    service manager have one too. Against a sandbox that execs them, see §5;
+  - the admin entry is refused on both, as today.
+  - With no reviewer configured, today's fallbacks stay.
+- **The resolving read** (`resolvingAncestry`): the ancestry's own read of `{p}:agents`
+  connects as the reviewer's user when the identity is a reviewer, never as `agent`.
+- **A sandbox that hides the process tree** (a PID namespace) gives an empty ancestry. Under §4
+  that is now `rev:<p>:-`, read-only, and no longer busmon. Codex's sandbox (Landlock and seccomp
+  on Linux, Seatbelt on macOS) does not hide the tree.
 
-- **reviewer-codex's launch gains no secret.** Its environment already names its identity
-  (`AGENT_BUS_AGENT=reviewer-codex`) and the broker's host (`REDIS_URL` or `REDIS_HOST`).
-  - **With `broker.acl` `on`:** `Connect` picks `reviewer` (§2) and reads
-    `~/.config/agentbus/redis-reviewer.env` itself. No password goes into argv or the
-    environment, and none into Codex's config.
-  - **With `off`:** it connects as today.
-  - **What the sandbox needs:** read access to that one file (Codex's workspace-write sandbox
-    reads the home directory), and network to the broker's address (step c, coder).
-- **The password file:** `./setup.sh acl on` writes it, 0600, with the others, because it walks
-  `ACLRoles`. On a broker where the ACL is already on, the new user does not exist yet. It is
-  added by `./setup.sh acl on` run again, which rewrites `users.acl` and the missing password
-  files and keeps the existing ones (§5 tests it).
-- **The rotation:** `./setup.sh rotate-redis-password` with the ACL on rotates every user of
-  `ACLRoles` (`setup.RotateUsers`), reviewer included, admin last. It writes the new file
-  before `ACL SETUSER … resetpass` and runs `ACL SAVE` after. Nothing new.
-- **The release gate:** no shipped file changes (`roles.toml` untouched, §2), so the previous
-  release's `agentbus update` reads this release's files as before. The build still runs
-  `AGENTBUS_RELEASE_GATE=1`, and the gate's update-from-previous check must pass.
+## 5. Passwords, launch, rotation
 
-## 5. Build (one PR) and its tests
-
-- **The work:**
-  - `ACLReviewer` and its rules;
-  - `broker.reviewers` in `config/keys.go`, checked against the manifest;
-  - `SetReviewers` and `aclUserOf`'s narrowing;
-  - an operator fragment.
-- **Tests, on the disposable broker only:**
-  - **Each verb as the user:** `ACL SETUSER reviewer` with `ACLRules(ACLReviewer)` on the
-    disposable broker, then the reviewer's verbs run through a connection logged in as it:
-    - `subscribe --drain` (the group created on a fresh stream);
-    - `status`, `report`, `reply`, `verdict approve --head` and `reject`, `gate close`;
-    - `handoff`, `checkback`;
-    - the turn hooks' flip, the status line's publish, the background notice;
-    - the code-intel relay's helper write (`bus.WriteHelper`);
-    - for each reviewer client (Codex, and Claude Code for foureyes if Q2 says so), its status
-      line and hooks as installed, so a write they make that §3 lacks fails here. `budget`
-      (`agentbus budget <provider> <json>`) has no caller in the repository but the command
-      itself, so it is not listed; this test settles it.
-
-    Each must succeed.
-  - **Denied, by `ACL DRYRUN` as `reviewer`:**
-    - a write to each master-only and dispatcher-only kind;
-    - `board`, `asks`, `ideas`, `plan:draft`;
-    - every Redis write `agentbus deliver` makes, taken from `TestACLInventory`'s record for
-      deliver's caller, never from §3's prose (foureyes r1);
-    - `request accept`'s script;
-    - `merge-queue drop`;
-    - `CONFIG SET`, `FLUSHALL`, `ACL`.
-  - **Selection:**
-    - an identity in `broker.reviewers` connects as `reviewer`;
-    - a process under it, claiming master or nothing, connects as `reviewer`;
-    - an observer stays `observer`;
-    - another agent stays `agent`;
-    - the admin entry is refused;
-    - an unreadable ancestry gives `reviewer`, never `agent`, while `broker.reviewers` names
-      anyone; the admin entry is refused on it;
-    - with `broker.acl` `off`, every process connects as today.
-  - **The setting:**
-    - master, an observer or a role that delivers, named in `broker.reviewers`, is dropped with
-      a warning;
-    - `agentbus config set broker.reviewers` is refused (`PersonOnly`);
-    - the default holds with no `config.toml`.
-  - **The files:**
-    - `users.acl` has the reviewer line;
-    - `./setup.sh acl on` run again on an ACL-on broker adds `redis-reviewer.env`, 0600, and
-      keeps the others' passwords;
-    - the rotation changes the reviewer's password.
-  - **The guard against drift:** `TestEveryWrittenKeyKindIsClassified` stays. A new kind is
-    denied to the reviewer until listed, the safe default, unlike `agent`'s.
-  - **Release gate:** `AGENTBUS_RELEASE_GATE=1`; `roles.toml` unchanged.
+- **reviewer-codex's launch gains no secret.** With `broker.acl` `on`, `Connect` picks the
+  user (§4) and reads `~/.config/agentbus/redis-rev-<p>-<role>.env` itself. Nothing goes into
+  argv, the environment or Codex's config.
+- **The sandbox needs** read access to that one file and network to the broker's address
+  (step c).
+- **The password wall, a precondition of step c:** the reviewer's sandbox must not read any
+  other password file (`redis-master.env`, `redis-admin.env`, `redis-dispatcher.env`,
+  `redis-busmon.env`, `redis-agent.env`, the other reviewers'), and must not read the legacy
+  shared password (`REDIS_URL` or `redis.env`, which logs in as `default`). Without that wall,
+  §2's rules restrict only an honest reviewer.
+  - **This build** places the reviewer's own file in its dedicated 0700 directory (the person's
+    step c directory), `<dir>/redis-rev-<p>-<role>.env`, so the sandbox needs no read of
+    `~/.config/agentbus` at all.
+  - **Step c** must deny the sandbox's reads of `~/.config/agentbus` and of the
+    environment's shared password. It must prove it with a test run inside the sandbox:
+    `cat ~/.config/agentbus/redis-master.env` and `AUTH default <shared>` both fail. Whether
+    Codex's sandbox can deny a read under the home directory, or the reviewer needs its own OS
+    user, is step c's to settle (§6 Q4).
+  - **`requirepass` / the `default` user:** with `broker.acl` `on`, the `default` user must be
+    off (`acl on` already does this, step 4b). The build checks it and refuses to create
+    reviewer users while `default` is on.
+- **`./setup.sh acl on`** writes one password file per reviewer user (`broker.reviewers` × the
+  projects in the registry, plus `rev:<p>:-`), 0600, next to the others. Run again on an ACL-on
+  broker, it adds the missing users and files and keeps the existing passwords.
+- **The rotation** (`rotate-redis-password`, `setup.RotateUsers`) walks the reviewer users too,
+  admin last, as today.
+- **A new project** gets its reviewer users at the next `acl on`. Until then a reviewer there
+  connects as `rev:<p>:-`, so it cannot write: fail closed, and `agentbus config` says so.
+- **Release gate:** no shipped file changes (`roles.toml` untouched). The build runs
+  `AGENTBUS_RELEASE_GATE=1`, and the update-from-previous check must pass.
 
 ## 6. Questions for the person (one ask)
 
-1. **Q1, the switch:** the restriction holds only with `broker.acl` `on`. Turn it on for the team
-   once this merges, with `./setup.sh acl on`, before step c opens reviewer-codex's network
-   (recommended). Or keep it off and open the network anyway, accepting full rights from the
-   sandbox, which is today's state with a prompt removed.
-2. **Q2, foureyes:** `broker.reviewers` defaults to reviewer-codex and foureyes, since foureyes
-   is a reviewer with the same actions (recommended); or to reviewer-codex only, the one with a
-   sandboxed network.
-3. **Q3, asks:** a reviewer opens no ask today. Keep `asks` denied (recommended); or allow it,
-   for a reviewer that needs the person's decision.
+1. **Q1, the inbox:** you said "cmd via XREADGROUP/XACK only". An ACL cannot restrict the
+   consumer group name, so that lets a reviewer consume master's group (§2). Take the per-role
+   inbox the dispatcher fills (recommended); or keep the selector on `{p}:cmd` and accept that a
+   compromised reviewer can swallow any agent's directives.
+2. **Q2, foureyes:** `broker.reviewers` defaults to reviewer-codex only, since only it gets
+   network in step c (recommended); or reviewer-codex and foureyes, which moves foureyes to the
+   relay too.
+3. **Q3, switching it on:** the restriction holds only with `broker.acl` `on`. Turn it on, with
+   `./setup.sh acl on`, before step c (recommended, and step c already waits on this build).
+4. **Q4, the password wall (§5):** the ACL holds against a hostile reviewer only if its sandbox
+   cannot read the other password files. Step c proves that inside the sandbox before the
+   network opens (recommended). If Codex's sandbox cannot deny those reads, reviewer-codex runs
+   under its own OS user, which is a bigger step c. Or accept an ACL that restricts only an honest
+   reviewer.
+
+## 7. Build: three PRs, each from origin/dev
+
+1. **The users and selection.** `broker.reviewers`, the `rev:<p>:<role>` and `rev:<p>:-` rules,
+   `aclUserOf` and `connectUser`'s fallbacks, the password files, `acl on` and the rotation. No
+   relay yet: a reviewer user can write only its outbox, so this PR ships behind the reviewer
+   list being empty (the default stays empty until PR 3; the person sets it).
+2. **The relay.** The dispatcher chore, the fenced writers, the authority table, the result
+   hash, the inbox fill and the delivery marks' copy-back, plus health.
+3. **The reviewer's CLI.** Verbs run as a reviewer go through the outbox and wait for the result.
+   `broker.reviewers` defaults to `reviewer-codex`. This is the one Q3 then switches on.
+
+## 8. Tests, on the disposable broker only
+
+- **Direct writes are NOPERM** (the person): connected as `rev:<p>:reviewer-codex`, each of
+  these fails with `NOPERM`:
+  - `HSET <p>:agents master …`, `HSET <p>:agents reviewer-codex …`;
+  - `XADD <p>:verdicts`, `XADD <p>:cmd`, `XADD <p>:status`, `XADD <p>:report`;
+  - `HSET <p>:gate:foureyes`, `HSET <p>:board`;
+  - `XADD <p>:outbox:foureyes` (another reviewer's outbox);
+  - `XREADGROUP GROUP master … <p>:cmd`, `XACK <p>:cmd master …`;
+  - every write `agentbus deliver` makes, taken from `TestACLInventory`'s record for deliver;
+  - `EVAL`, `CONFIG SET`, `FLUSHALL`, `ACL`, `DEL` of a key outside its own;
+  - a read of another project's key (`GET other:…`).
+- **What it may do succeeds:** `XADD` to its own outbox; subscribe's group create, read and ack
+  on its inbox; its receiver and armed keys.
+- **The relay:**
+  - a verdict with no matching open challenge on the owner's gate is refused, and the ledger is
+    unchanged;
+  - a payload `from: foureyes` from reviewer-codex's outbox is recorded `from reviewer-codex`;
+  - a status claiming master's PID is refused, and master's snapshot is unchanged;
+  - an entry relayed twice is applied once;
+  - the relay without the lease writes nothing (the fence);
+  - an unknown verb is refused and audited.
+- **The CLI:** applied gives exit 0; refused gives non-zero and the reason; no result in 10 s
+  gives non-zero and "queued, not applied yet", never success.
+- **Selection:**
+  - a reviewer identity gets its own user; a process under it claiming master or nothing gets
+    the same user;
+  - an observer stays observer; another agent stays agent;
+  - an unreadable ancestry gives `rev:<p>:-`, never agent;
+  - an empty ancestry in the CLI gives `rev:<p>:-`, never busmon, while the busmon binary's
+    entry still gets busmon;
+  - with no reviewer configured, today's users; with `broker.acl` `off`, every process connects
+    as today.
+- **The setting:** master, an observer or a delivering role in `broker.reviewers` is dropped
+  with a warning; `config set broker.reviewers` is refused.
+- **The files:** `users.acl` has the reviewer lines; `acl on` run again adds missing files,
+  0600, and keeps the others; the rotation changes the reviewers' passwords.
+- **Drift:** `TestEveryWrittenKeyKindIsClassified` stays. A new kind is not in any reviewer's
+  key patterns, so it is denied to reviewers until the relay learns it.
+- **The password wall:** the reviewer's file is written into its dedicated directory, 0600;
+  `acl on` refuses reviewer users while the `default` user is on. The in-sandbox read test is
+  step c's, not this build's.
+- **Release gate:** `AGENTBUS_RELEASE_GATE=1`.
