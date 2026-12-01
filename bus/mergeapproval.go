@@ -143,8 +143,9 @@ func (b *Bus) TypedMergeApproval(ctx context.Context, person string, n int, head
 // MergeACLEnforced is nil when the broker enforces its ACL for this client
 // (reviewer-codex r2: the proof is person-only only then): this connection is
 // an ACL user, not default, and the default user cannot log in, neither with
-// no password nor with any shared password this host knows (REDIS_URL's,
-// REDIS_PASSWORD, redis.env, the historical default). A probe that cannot
+// no password nor with any password this host knows (REDIS_URL's whatever
+// user it names, REDIS_PASSWORD, redis.env, the historical default, each ACL
+// user's redis-<user>.env). A probe that cannot
 // tell is an error: unknown is never enforced.
 func (b *Bus) MergeACLEnforced(ctx context.Context) error {
 	if b.mergeACL != nil {
@@ -169,12 +170,19 @@ func (b *Bus) SetMergeACLCheck(f func(context.Context) error) { b.mergeACL = f }
 func sharedPasswords(getenv func(string) string) []string {
 	out := []string{"", LegacyPassword}
 	if u := getenv("REDIS_URL"); u != "" {
-		if opt, err := redis.ParseURL(u); err == nil && opt.Username == "" && opt.Password != "" {
+		// Whatever user the URL names: a default user that reuses that
+		// password logs in with it too (reviewer-codex r3).
+		if opt, err := redis.ParseURL(u); err == nil && opt.Password != "" {
 			out = append(out, opt.Password)
 		}
 	}
 	if pw, err := resolvePassword(getenv); err == nil && pw != "" {
 		out = append(out, pw)
+	}
+	for _, role := range ACLRoles { // each ACL user's file this host can read: a default user may reuse one
+		if pw, err := ReadPassword(UserPasswordFile(getenv, role)); err == nil && pw != "" {
+			out = append(out, pw)
+		}
 	}
 	return out
 }

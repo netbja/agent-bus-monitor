@@ -415,6 +415,22 @@ func TestMergeACLUnknownRefuses(t *testing.T) {
 	if err == nil || errors.Is(err, ErrMergeACLOff) || !strings.Contains(err.Error(), "cannot tell") {
 		t.Fatalf("an unreachable broker: %v", err)
 	}
+	// reviewer-codex r3: REDIS_URL's password is probed whatever user it
+	// names, and a default user that takes it is on.
+	named := sharedPasswords(func(k string) string { return map[string]string{"REDIS_URL": "redis://agent:shared@h:1/0"}[k] })
+	if !slices.Contains(named, "shared") {
+		t.Fatalf("a named user's password not probed: %q", named)
+	}
+	home := t.TempDir()
+	if err := WritePassword(UserPasswordFile(func(k string) string { return map[string]string{"HOME": home}[k] }, ACLAgent), "agentpw"); err != nil {
+		t.Fatal(err)
+	}
+	if got := sharedPasswords(func(k string) string { return map[string]string{"HOME": home}[k] }); !slices.Contains(got, "agentpw") {
+		t.Fatalf("an ACL user's file not probed: %q", got)
+	}
+	if b := dialTest(t); !errors.Is(defaultUserOff(context.Background(), b.r.Options(), []string{"shared"}), ErrMergeACLOff) {
+		t.Fatal("a default user that takes the named user's password reads off")
+	}
 	if got := sharedPasswords(func(k string) string {
 		return map[string]string{"REDIS_URL": "redis://:shared@h:1/0", "REDIS_PASSWORD": "envpw"}[k]
 	}); len(got) < 4 || got[0] != "" || got[2] != "shared" || got[3] != "envpw" {
