@@ -84,6 +84,11 @@ func TestInWorkTree(t *testing.T) {
 	if _, err := InWorkTree(ctx, broken, w.env); err == nil {
 		t.Fatal("a broken worktree: no error")
 	}
+	// GIT_DIR naming a folder that is gone: "not a git repository: '<dir>'",
+	// a misconfiguration, never "no repository".
+	if _, err := InWorkTree(ctx, plain, append(append([]string(nil), w.env...), "GIT_DIR="+filepath.Join(plain, "gone"))); err == nil {
+		t.Fatal("GIT_DIR gone: no error")
+	}
 	cctx, cancel := context.WithCancel(ctx)
 	cancel()
 	if _, err := InWorkTree(cctx, plain, w.env); err == nil {
