@@ -1,6 +1,12 @@
 # Close on merge judges the head that merged, not the first one reviewed
 
-- Status: r1, spec only, for review (subject `closeonmerge-tip-spec`). Not built.
+- Status: r2, spec only, for review (subject `closeonmerge-tip-spec`). Not built.
+  - r2, the person's typed answer (master's cmd 1796131069650-0):
+    - (a) also judges every revision head recorded for the current review (§3.1);
+    - (b) `deliver` warns and auto-refreshes, never refuses (§4; Q1 answered);
+    - a merged revision of a `--more` review now steps it (Q2 answered by (a));
+    - the skill rule "re-run `request review` after every revision" is postponed and not
+      proposed here (§7).
 - Date: 2026-12-01. Author: architect. Base: origin/dev `a55bfec1`.
 - Source: master's directive for task `closeonmerge-tip-spec` (cmd 1796130947522-0), from the
   person's typed retro follow-up of 2026-12-01, item 2. The person asked for (a), (b) or both, with
@@ -45,16 +51,15 @@ case, a reviewed branch revised on top of itself.
 
 ## 2. Decision: both
 
-- **(a) The pass judges the descendant** of the branch tip and the recorded commit (§3). This
-  alone closes the 5-day case. It needs no agent to remember anything, and it covers a branch
+- **(a) The pass judges the descendant** of the branch tip and the recorded commit (§3), and
+  every revision head recorded for the current review (§3.1). This alone closes the 5-day case. It needs no agent to remember anything, and it covers a branch
   revised outside `deliver` (local mode, where the person merges by hand).
 - **(b) `deliver` refreshes the recorded head** of the review request on the branch it pushes
   (§4). This covers what (a) cannot judge: a rebase or force-push (the tip no longer descends
   from the recorded commit), and a branch deleted after its merge (no tip at all).
-- **No refusal.** `deliver` pushes a head that two reviewers approved. Refusing it because the
-  owner forgot a bookkeeping step would hold back reviewed work for a missing board field.
-  `deliver` writes the field itself and says so in its output. `request review` stays the
-  owner's normal step (agent-bus skill), and the refresh is the safety net under it.
+- **A warning, no refusal** (the person's answer). `deliver` pushes a head that two reviewers
+  approved. Refusing it because the owner forgot a bookkeeping step would hold back reviewed work
+  for a missing board field. So `deliver` writes the field itself and warns (§4).
 
 ## 3. (a) The head judged
 
@@ -89,19 +94,50 @@ already applies to a step:
   - *Work pushed after the review with no new review:* on a forge, only `deliver` pushes, and
     it pushes only an approved head (decision 2026-11-02, forge delivery), so a descendant tip
     on origin is reviewed work. In local mode, a local descendant that was not delivered is not
-    in the base, so `Delivered` says no and nothing closes. That matches today's outcome.
-- **One behaviour stays the same:** a `--more` step whose recorded commit merged while the tip
-  has moved on to unmerged work. Today the pass skips it; under §3 it judges the tip, which is
-  not delivered. Either way the step is not stepped, and `board drift` names the recorded commit
-  as merged (§5.1, built). Stepping it automatically would need a second judged head per request,
-  which this spec does not add (Q2).
+    in the base, so `Delivered` says no for it; the request closes only if a recorded head
+    merged (§3.1).
+- **A merged revision under an unmerged tip:** a `--more` step whose recorded head merged while
+  the tip moved on to unmerged work. Today the pass skips it. Under §3.1 the recorded head is
+  judged too, so the step steps back to `accepted`, and a last review closes. A forge PR is
+  closed by its merge, so later pushes to that branch are no longer part of it.
 - **Cost:** at most one `merge-base --is-ancestor` per review request whose tip differs from its
-  recorded commit, inside the pass's existing 20-second budget. Nothing new is polled.
+  recorded commit, and its `review_heads` (at most 20, usually 1-5) added to the pass's one
+  `Delivered` call with its patch-id cache, inside the existing 20-second budget. Nothing new
+  is polled.
 
 The same rule replaces the head choice in `driftMerged` (`internal/dispatchsvc/boarddrift.go`),
-so the report and the close judge the same head. Today drift judges both heads; it keeps judging
-the recorded commit as well, because a merged recorded commit under an unmerged tip is exactly
-what drift exists to report.
+and judges the same `review_heads`, so the report and the close judge the same heads. Today
+drift judges the tip and the recorded commit; it keeps judging both, and for an `accepted`
+request (never closed on merge) that is still what it exists to report.
+
+### 3.1 Every revision head of the current review
+
+The request keeps `request.review_heads`, the heads recorded for its current review, as
+`[{head, at}]`:
+- **appended** by `request review` when the request already records that branch and a
+  non-empty list. That is a re-review of the same work, for example a fix after a reject:
+  `review` is refused from `review`, so the owner runs `accept` first, and `accept` keeps
+  `request.branch` (`bus/requests.go:694`). Also appended by `deliver`'s refresh (§4);
+- **reset** to `[commit]` by `request review` otherwise: a branch other than the one recorded,
+  or an empty list (a first review, or a new step after a merge cleared it);
+- **cleared** by `FencedRequestMerged` wherever it clears `branch` and `commit` (the `step` and
+  `open` outcomes, board-drift §3.4, sibling-enforce §3.4). A branch reused for the next step
+  therefore never carries the old step's heads into the new review.
+- capped at the last 20, oldest dropped. A dropped head is not judged.
+
+The pass judges these heads:
+- the descendant head of §3;
+- every head in `review_heads` that this checkout holds and that is not in `review_base`.
+
+All of them are judged in one `Delivered` call, with the same cache. The request closes, or steps,
+if any of them is delivered. `closed_on_merge.head` (or the `merged_steps` entry) is the first
+delivered head, in this order: the descendant head, then `review_heads` from newest to oldest.
+
+A divergent tip (§3's table) still judges `review_heads`. The request then closes if any recorded
+head merged, and drift reports `diverged` (§5) only when none did.
+
+A request written before this build has no `review_heads`. It is judged on the §3 head alone, as
+if the list held only `commit`. Nothing is migrated.
 
 **One rule, one helper.** `localOrReviewed` moves to `bus` (or to `mergequeue`, next to
 `InBase`) as `DescendantHead(tip, commit string, isAncestor func(a, b string) (bool, error))
@@ -133,14 +169,20 @@ It then:
 - increments `review_n`, so a pass that read the old head fails its fenced write and judges
   again;
 - sets `updated` from Redis `TIME`;
-- appends `{head, at}` to `request.review_heads`, keeping the last 10 for audit.
+- appends `{head, at}` to `request.review_heads` (§3.1).
 
 It leaves `review_base`, `review_more`, `branch` and `delivered` unchanged, and it never changes
 the state.
 
-`deliver` prints one line when the script wrote something:
-`recorded <head8> as <task>'s review head (it was <old8>)`. A failure is reported like
-`record`'s, `deliver: the delivery stands, but …`, and never undoes the push.
+When the script wrote something, `deliver` **warns** on stderr:
+
+```
+deliver: warning: <task> was in review at <old8>, not at the head pushed <new8>: recorded <new8> as its review head (run agentbus request review after each revision)
+```
+
+The same sentence goes into the report `deliver` already sends master (`tell`), so the person
+sees it in busmon. A failure is reported like `record`'s, `deliver: the delivery stands, but …`,
+and never undoes the push.
 
 **Why a new function, not `RecordDelivered` matched by branch:** `RecordDelivered` writes
 `request.delivered`, and cleaning-up-agents §8 closes a gone owner's request on that link's
@@ -163,9 +205,10 @@ write the board.
 | Squash merge | The recorded head (refreshed) or the descendant tip is judged; `Delivered` step 2 matches the squash. This is the 5-day case. |
 | Rebase merge by the forge | `Delivered` step 3, on the same head. |
 | Merge commit | `Delivered` step 1 (ancestor), on the same head. |
-| Branch deleted after its merge | No tip: the recorded commit is judged. Since §4, that is the last head delivered, not the first one reviewed. |
+| Branch deleted after its merge | No tip: the recorded commit and every `review_heads` entry are judged. Since §4, they include the last head delivered, not only the first one reviewed. |
+| A revision merged, later ones pushed | The merged revision is in `review_heads`: the request closes, or steps for `--more` (§3.1). |
 | Branch reset to the base, or to an older step | The tip is an ancestor of the recorded commit: the recorded commit is judged, and the old tip never is. |
-| Branch reused for the next step, already reviewed with `--more` | Unchanged (`StaleOriginTip`). |
+| Branch reused for the next step, already reviewed with `--more` | Unchanged (`StaleOriginTip`): the step's merge cleared `review_heads`, so the old step's head is not judged. |
 | Request `accepted`, not in review | Neither (a) nor (b) applies. board-drift §3.1: an accepted request is never closed on merge. |
 | Approvals by a reviewer of someone else's request on the branch | `author ≠ target`: nothing written. |
 | A step subject delivered on a build request's branch | `review_head` refreshed on that request, which is in review for that step. Its merge steps the request (`--more`) or closes it (the last step), as the owner's own `request review` would have. |
@@ -212,43 +255,46 @@ All run on real git in a `t.TempDir()`, as `TestCloseOnMergeRealGit` does. The R
    - writes nothing on each failed condition, including state `accepted` and author ≠ target;
    - `review_n` is bumped, so a stale `FencedRequestMerged` returns `MergedNone`;
    - two open requests on one branch are an error, with nothing written;
-   - `review_heads` is capped at 10.
+   - `review_heads` is capped at 20.
 8. **`deliver` with subject ≠ task**, the real case (`cleaning-up-agents` vs
    `cleaning-up-agents-spec`): the head is refreshed by branch, and `request.delivered` stays
    unrecorded, as today.
 9. **The existing step tests** (`requeststeps_test.go`) pass unchanged on `DescendantHead`.
+10. **`review_heads` (§3.1):**
+    - a first `request review` sets the list; `accept` then `request review` on the same
+      branch appends; on another branch it resets;
+    - a `--more` merge clears it, and a reused branch's old head is then not judged (a second
+      `StaleOriginTip` case, on real git);
+    - an older revision squash-merged, with the tip ahead and not merged: closed on that
+      revision;
+    - a diverged tip with a merged recorded revision: closed, and no `diverged` finding;
+    - a pre-build entry with no list is judged on `commit`.
 
 The mutants to show killed, each by a run that printed `FAIL`:
 - judging the recorded commit when the tip descends (test 1);
 - judging the tip when the tip is an ancestor (test 4);
 - falling back on a failed ancestry read (test 6);
 - `RefreshReviewHead` without the author check (test 7);
-- the same without the `review_n` bump (test 7).
+- the same without the `review_n` bump (test 7);
+- `review_heads` not cleared on a `--more` merge (test 10).
 
 ## 7. Build steps
 
 One PR, `bus` + `dispatchsvc` + `cmd/agentbus`. It is small enough that it does not need splitting:
 1. `DescendantHead`, with `requeststeps.go` moved onto it (no behaviour change; tests 9);
 2. close on merge and drift on it (§3, §5; tests 1-6);
-3. `RefreshReviewHead` and the `deliver` call (§4; tests 7-8);
-4. one operator-note fragment, `docs/operator-notes.d/closeonmerge-tip.md`:
-   "close on merge judges the newer of a review's branch tip and its recorded commit; `deliver`
-   records the head it pushes as the review's head; `board drift` names a diverged one". The
-   agent-bus skill's review bullet gains one clause: "`deliver` re-records the head it pushes;
-   after a rebase you push yourself, run `request review` again".
+3. `review_heads` in `request review` and `FencedRequestMerged` (§3.1; test 10);
+4. `RefreshReviewHead` and the `deliver` warning (§4; tests 7-8);
+5. one operator-note fragment, `docs/operator-notes.d/closeonmerge-tip.md`:
+   "close on merge judges the newer of a review's branch tip and its recorded commit, and every
+   head recorded for that review; `deliver` warns and records the head it pushes; `board drift`
+   names a diverged one".
 
-Retro proposal 2 of ask 1796130871958-0 asks for a skill line that says "re-run `request
-review` after every revision". This spec makes that line a safety net rather than the only fix.
-If the person accepts proposal 2, the build's skill clause replaces it instead of adding a
-second one.
+No skill line. The person postponed the rule "re-run `request review` after every revision"
+(master, cmd 1796131069650-0), and this spec does not propose it.
 
 ## 8. Questions for the person
 
-- **Q1. Refresh, not refuse (§2).** Recommended: `deliver` refreshes the head and says so; it
-  never refuses an approved push for this. The alternative is that `deliver` refuses until the
-  owner runs `request review` on the head being pushed. That is stricter, but it holds back
-  reviewed work, and master would have to wake the owner.
-- **Q2. A merged step under an unmerged tip (§3).** Recommended: leave it as today, not stepped,
-  with drift naming it. The alternative is to judge both heads of a `--more` review and step on
-  the recorded one. That adds a second head per request, and a branch reused for the next step
-  is already the case sibling-enforce handles.
+None open. The person's answer (master, cmd 1796131069650-0) settled both r1 questions:
+- **Q1:** warn and auto-refresh, never refuse (§4).
+- **Q2:** a merged recorded revision steps or closes the request (§3.1).
