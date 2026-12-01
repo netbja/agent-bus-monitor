@@ -1,7 +1,12 @@
 # The broker's reviewer users (reviewer-acl-user)
 
-- Status: design note r3, for review (subject `reviewer-acl-spec`), and the security role
+- Status: design note r4, for review (subject `reviewer-acl-spec`), and the security role
   reviews it. Not built.
+  - r4, foureyes r3:
+    - the person's own shell keeps `busmon`. A process in the reviewer's sandbox gets no busmon
+      rights because it cannot read that password file (§4, §5);
+    - the new keys are classified (§2);
+    - reviewer users get no `SCAN`/`KEYS`, and the reads outside `<p>:*` are inventoried (§8).
   - r3: the person's typed choice A (2026-12-01), answering reviewer-codex r1:
     - a reviewer writes only its own outbox, and the dispatcher relays each entry, with `from`
       taken from the outbox it came from;
@@ -69,6 +74,18 @@ dispatcher (fenced) ─copies cmd entries addressed to <role>─▶ {p}:inbox:<r
   name. A reviewer allowed XREADGROUP and XACK on `{p}:cmd` could read with group `master`: it
   would take master's directives into its own pending list and acknowledge them, so master never
   sees them. A per-role inbox, filled by the dispatcher, is consumed only by its owner.
+- **The new keys, classified** (foureyes r3; `keyKinds`, so `TestEveryWrittenKeyKindIsClassified`
+  covers them):
+  - `outbox:<role>`: written only by `rev:<p>:<role>`, read and acked by the dispatcher.
+    `agent` and `master` lose it from their write patterns, or an agent could fill a reviewer's
+    outbox and the relay would stamp it `from <role>`. `busmon` and `admin` (the person's)
+    keep `~*`;
+  - `outbox:<role>:result` and `inbox:<role>`: dispatcher-only (`aclDispatcherOnly`), so no
+    agent can forge a reviewer's results or its inbox. The reviewer reads the result and runs
+    its group commands on the inbox (§2's selector).
+- **No `SCAN`, no `KEYS`:** a key pattern does not filter what `SCAN` returns, and
+  `scanProjects` runs `SCAN *`. Reviewer users get `-scan -keys`, so they cannot list other
+  projects' key names.
 - **The selectors need Redis 7 or later.** The broker is `redis:8-alpine`. A broker older than 7
   gets no reviewer user, and `acl on` says so.
 
@@ -128,19 +145,26 @@ dispatcher (fenced) ─copies cmd entries addressed to <role>─▶ {p}:inbox:<r
   `redis-master.env` connects as master with any Redis client. It can also exec `busmon` or
   `agentbus service run`, whose entries pick `busmon` or `dispatcher` on an empty ancestry
   (`ACLUserFor`). That boundary is §5's password wall.
-- **The fallbacks fail closed, to `rev:<p>:-`** (the project's anonymous reviewer user: reads
+- **The unreadable-ancestry fallback fails closed, to `rev:<p>:-`** (the project's anonymous reviewer user: reads
   `%R~<p>:*`, writes nothing, not even an outbox) whenever `broker.reviewers` names anyone:
   - **an ancestry that cannot be read** (today `agent`, `bus/acl.go` `connectUser`);
-  - **an empty ancestry with no identity** in the CLI (today `busmon`). The busmon binary and
-    the service entry keep their users on an empty ancestry: the person's own terminal and the
-    service manager have one too. Against a sandbox that execs them, see §5;
-  - the admin entry is refused on both, as today.
-  - With no reviewer configured, today's fallbacks stay.
+  - the admin entry is refused on it, as today;
+  - with no reviewer configured, today's fallback stays.
+- **An empty ancestry with no identity stays `busmon`** (foureyes r3), as `ACLUserFor` says:
+  "the person's shell is busmon". Changing it would make the person's own `agentbus answer`,
+  `config set`, `report --to`… read-only, for no gain:
+  - **in the reviewer's sandbox, that selection cannot succeed.** The sandbox reads only its own
+    password file (§5), and `ConnectAsContext` refuses a user whose file it cannot read, never
+    falling back to the default user. So a sandboxed process that drops its identity, or execs
+    busmon or `service run`, fails to connect. It never gets busmon's or dispatcher's rights;
+  - **an honest process there** carries `AGENT_BUS_AGENT=<role>` from its launch, so it gets its
+    own user;
+  - **that is the person's "never busmon"**, held by the wall instead of by selection (§6 Q5).
 - **The resolving read** (`resolvingAncestry`): the ancestry's own read of `{p}:agents`
   connects as the reviewer's user when the identity is a reviewer, never as `agent`.
-- **A sandbox that hides the process tree** (a PID namespace) gives an empty ancestry. Under §4
-  that is now `rev:<p>:-`, read-only, and no longer busmon. Codex's sandbox (Landlock and seccomp
-  on Linux, Seatbelt on macOS) does not hide the tree.
+- **A sandbox that hides the process tree** (a PID namespace) gives an empty ancestry, so
+  `busmon` is selected, and the connection fails for want of its password file (§5). Codex's
+  sandbox (Landlock and seccomp on Linux, Seatbelt on macOS) does not hide the tree.
 
 ## 5. Passwords, launch, rotation
 
@@ -191,6 +215,11 @@ dispatcher (fenced) ─copies cmd entries addressed to <role>─▶ {p}:inbox:<r
    network opens (recommended). If Codex's sandbox cannot deny those reads, reviewer-codex runs
    under its own OS user, which is a bigger step c. Or accept an ACL that restricts only an honest
    reviewer.
+5. **Q5, "empty ancestry maps to reviewer, never busmon":** done by the password wall, not by
+   selection (§4). Selection would change the person's own shell, which has an empty ancestry
+   and no identity too, and make your `agentbus` read-only whenever a reviewer is configured.
+   Keep the person's shell on `busmon`, with a sandboxed process failing to connect
+   (recommended). Or narrow the selection anyway, accepting a read-only CLI in your own shell.
 
 ## 7. Build: three PRs, each from origin/dev
 
@@ -214,7 +243,12 @@ dispatcher (fenced) ─copies cmd entries addressed to <role>─▶ {p}:inbox:<r
   - `XREADGROUP GROUP master … <p>:cmd`, `XACK <p>:cmd master …`;
   - every write `agentbus deliver` makes, taken from `TestACLInventory`'s record for deliver;
   - `EVAL`, `CONFIG SET`, `FLUSHALL`, `ACL`, `DEL` of a key outside its own;
-  - a read of another project's key (`GET other:…`).
+  - a read of another project's key (`GET other:…`);
+  - `SCAN 0` and `KEYS *`.
+- **No read outside `<p>:*`** (foureyes r3): each reviewer verb runs under the ACL recorder
+  (`-tags aclrecord`, `TestACLInventory`). A key it touches outside `<p>:*`, such as a registry,
+  a version or a host key, fails the test, and is either moved under the project or added to
+  the user's read patterns by name.
 - **What it may do succeeds:** `XADD` to its own outbox; subscribe's group create, read and ack
   on its inbox; its receiver and armed keys.
 - **The relay:**
@@ -232,14 +266,18 @@ dispatcher (fenced) ─copies cmd entries addressed to <role>─▶ {p}:inbox:<r
     the same user;
   - an observer stays observer; another agent stays agent;
   - an unreadable ancestry gives `rev:<p>:-`, never agent;
-  - an empty ancestry in the CLI gives `rev:<p>:-`, never busmon, while the busmon binary's
-    entry still gets busmon;
+  - an empty ancestry with no identity in the CLI gives `busmon`, as today (the person's shell);
+  - **the wall at Connect:** with only `redis-rev-<p>-<role>.env` readable (the other files
+    absent from a faked home), a process selecting `busmon`, `dispatcher` or `agent` fails to
+    connect. It is never logged in as the default user, even with `REDIS_URL`'s password set;
   - with no reviewer configured, today's users; with `broker.acl` `off`, every process connects
     as today.
 - **The setting:** master, an observer or a delivering role in `broker.reviewers` is dropped
   with a warning; `config set broker.reviewers` is refused.
 - **The files:** `users.acl` has the reviewer lines; `acl on` run again adds missing files,
   0600, and keeps the others; the rotation changes the reviewers' passwords.
+- **The new keys:** `agent` and `master` get NOPERM on `XADD <p>:outbox:reviewer-codex`,
+  `<p>:inbox:reviewer-codex` and `<p>:outbox:reviewer-codex:result`.
 - **Drift:** `TestEveryWrittenKeyKindIsClassified` stays. A new kind is not in any reviewer's
   key patterns, so it is denied to reviewers until the relay learns it.
 - **The password wall:** the reviewer's file is written into its dedicated directory, 0600;
