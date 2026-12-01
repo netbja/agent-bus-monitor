@@ -134,3 +134,25 @@ func TestServicesFooterGoldens(t *testing.T) {
 		}
 	}
 }
+
+// The poll records the conductor's live lease and, while a conductor runs,
+// the change whose missions run; with none running, nothing.
+func TestPollReadsTheServices(t *testing.T) {
+	ok := func(state string) string {
+		b, _ := json.Marshal(map[string]any{"state": state, "tested_ok": state == "integrated"})
+		return string(b)
+	}
+	f := &fakeReader{calls: map[string]int{}, snaps: map[string]bus.AgentSnapshot{},
+		armed: map[string]string{bus.ConductorAgent: "1"}, conductor: true,
+		changes: []string{"ci-loop"}, missionHashes: map[string]map[string]string{"ci-loop": {"m1": ok("integrated"), "m2": ok("checking")}}}
+	st := &shared{agents: map[string]*agentState{}, budgets: map[string]bus.BudgetSnapshot{}, board: map[string]bus.BoardEntry{}, health: health{ok: true}}
+	pollOnce(context.Background(), f, st, 1) // a wake-poll tick: the services are read
+	if !st.conductorArmed || st.missionRun == nil || st.missionRun.change != "ci-loop" || st.missionRun.passed != 1 || st.missionRun.total != 2 {
+		t.Fatalf("armed %v run %+v", st.conductorArmed, st.missionRun)
+	}
+	f.armed, f.conductor = map[string]string{}, false
+	pollOnce(context.Background(), f, st, 1) // a wake-poll tick: the services are read
+	if st.conductorArmed || st.missionRun != nil {
+		t.Fatalf("conductor gone: armed %v run %+v", st.conductorArmed, st.missionRun)
+	}
+}
