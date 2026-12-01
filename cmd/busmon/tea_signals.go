@@ -263,7 +263,7 @@ func (m *Model) maybeOpenRecap() {
 // recapTarget is who the summary request goes to.
 func (m *Model) recapTarget() string { return m.sig.recap.Target }
 
-// recapKey: arrows (and Tab) move along the selectable rows, Enter opens one
+// recapKey: arrows (and Tab, n p) move along the selectable rows, Enter opens one
 // over the recap (Esc returns to it), o shows or folds the For you items older
 // than a day, Y copies the selected item's report, Esc closes.
 func (m *Model) recapKey(k Key) tea.Cmd {
@@ -271,9 +271,9 @@ func (m *Model) recapKey(k Key) tea.Cmd {
 	switch {
 	case k.Code == keyEscape:
 		m.pop()
-	case k.Code == keyUp || k.Code == keyBacktab || k.Code == keyRune && k.Rune == 'k':
+	case k.Code == keyUp || k.Code == keyBacktab || k.Code == keyLeft || k.Code == keyRune && (k.Rune == 'k' || k.Rune == 'p'):
 		m.moveRecap(p, -1)
-	case k.Code == keyDown || k.Code == keyTab || k.Code == keyRune && k.Rune == 'j':
+	case k.Code == keyDown || k.Code == keyTab || k.Code == keyRight || k.Code == keyRune && (k.Rune == 'j' || k.Rune == 'n'):
 		m.moveRecap(p, 1)
 	case k.Code == keyEnter:
 		return m.activateRecapRow(p)
