@@ -43,6 +43,8 @@ func runDispatch(ctx context.Context, b *bus.Bus, args []string, rt dispatch.Run
 	}
 	dispatchsvc.ForegroundConfig(dispatchsvc.Deps{Bus: b, Getenv: os.Getenv, PopEnd: func(c dispatch.PopRetireConfig, rt dispatch.Runtime) dispatch.PopRetireConfig {
 		return withPopEnd(c, b, rt, os.Getenv)
+	}, ParkStop: func(rt dispatch.Runtime) func(ctx context.Context, token, role string, p bus.Park) dispatch.ParkStop {
+		return withParkStop(b, rt, os.Getenv)
 	}, Manager: detectedManager()}, &cfg, rt)
 	status := false
 	usage := func(msg string) int {

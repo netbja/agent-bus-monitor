@@ -94,6 +94,11 @@ type Config struct {
 	// PopRetire tells the escalation target when a pop's work is done
 	// (popretire.go); off unless On.
 	PopRetire PopRetireConfig
+	// ParkStop stops a parking agent (cleaning-up-agents §4.3), every write
+	// fenced by token; nil: no park pass (an intent then only holds its
+	// wake line, never forever: the agent's next status of work drops none,
+	// but a test runtime has no terminal to close).
+	ParkStop func(ctx context.Context, token, role string, p bus.Park) ParkStop
 	// Backup is the daily backup chore (backupchore.go); off without a pass.
 	Backup BackupConfig
 	// Notify is the notifications chore (notifychore.go); off without a pass.
@@ -482,6 +487,13 @@ func (l *loop) reconcile(ctx context.Context) error {
 			return err
 		}
 		l.logError("", "pop retire", err)
+	}
+	// Nor stops a parking agent (cleaning-up-agents §4.3).
+	if err := l.parkPass(ctx, snaps); err != nil {
+		if errors.Is(err, bus.ErrNotHolder) {
+			return err
+		}
+		l.logError("", "park", err)
 	}
 	// A paused project alerts nobody: the fills wait, still published.
 	if err := l.contextAlerts(ctx); err != nil {

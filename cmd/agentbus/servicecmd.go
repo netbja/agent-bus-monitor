@@ -730,6 +730,9 @@ func serviceDispatchDeps(b *bus.Bus, host, escalateTo string, paths service.Path
 		PopEnd: func(c dispatch.PopRetireConfig, rt dispatch.Runtime) dispatch.PopRetireConfig {
 			return withPopEnd(c, b, rt, os.Getenv)
 		},
+		ParkStop: func(rt dispatch.Runtime) func(ctx context.Context, token, role string, p bus.Park) dispatch.ParkStop {
+			return withParkStop(b, rt, os.Getenv)
+		},
 		Manager: detectedManager()}
 }
 
