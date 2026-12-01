@@ -32,6 +32,7 @@ prefix_rule(pattern=["git", "push"], decision="prompt")
 prefix_rule(pattern=["ls"], decision="allow", justification="a \")\" in a string")
 prefix_rule(pattern=["podman", "compose", "exec", "redis"], decision="allow")
 prefix_rule(pattern=["git", ["log", "push"]], decision="allow")
+prefix_rule(pattern=["git", "merge"])
 `
 
 func TestCodexBroadAllows(t *testing.T) {
@@ -45,14 +46,19 @@ func TestCodexBroadAllows(t *testing.T) {
 			got = append(got, strings.Join(r.flat(), " "))
 		}
 	}
-	want := []string{"agentbus", "redis-cli -p 6380", "git push", "docker compose exec", "ssh -o BatchMode=yes", "agentbus --project demo", "git add|commit", "podman compose exec redis", "git log|push"}
+	want := []string{"agentbus", "redis-cli -p 6380", "git push", "docker compose exec", "ssh -o BatchMode=yes", "agentbus --project demo", "git add|commit", "podman compose exec redis", "git log|push", "git merge"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("broad allows:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
 
 func TestCodexRulesParseErrors(t *testing.T) {
-	for _, bad := range []string{`prefix_rule(pattern=["a"`, `prefix_rule(pattern=["a"], decision="allow"`, `prefix_rule(decision="allow")`} {
+	// foureyes: a rule with no decision is an allow (codex execpolicy check
+	// says so); one whose decision is no string is not judged.
+	if rules, err := parseCodexRules(`prefix_rule(pattern=["git", "push"])`); err != nil || len(rules) != 1 || rules[0].decision != "allow" || codexDanger(rules[0]) == "" {
+		t.Fatalf("no decision: %+v %v", rules, err)
+	}
+	for _, bad := range []string{`prefix_rule(pattern=["a"`, `prefix_rule(pattern=["a"], decision="allow"`, `prefix_rule(decision="allow")`, `prefix_rule(pattern=["a"], decision=ALLOW)`} {
 		if _, err := parseCodexRules(bad); err == nil {
 			t.Errorf("%q parsed", bad)
 		}
@@ -111,7 +117,7 @@ func TestCodexAllowsList(t *testing.T) {
 	w := newCodexAllowsWorld(t)
 	w.agent = "coder"
 	code, out, _ := w.run()
-	if code != 0 || !strings.Contains(out, "line 2") || !strings.Contains(out, "9 broad") || !strings.Contains(out, "--prune") {
+	if code != 0 || !strings.Contains(out, "line 2") || !strings.Contains(out, "10 broad") || !strings.Contains(out, "--prune") {
 		t.Fatalf("%d\n%s", code, out)
 	}
 	if b, _ := os.ReadFile(w.path); string(b) != codexRulesFixture {
@@ -141,7 +147,7 @@ func TestCodexAllowsPrune(t *testing.T) {
 	}
 	b, _ := os.ReadFile(w.path)
 	got := string(b)
-	for _, gone := range []string{`["agentbus"]`, `"6380"`, `["git", "push"], decision="allow"`, `"docker"`, `BatchMode`, `"demo"`, `["add", "commit"]`, `"podman"`, `["log", "push"]`} {
+	for _, gone := range []string{`["agentbus"]`, `"6380"`, `["git", "push"], decision="allow"`, `"docker"`, `BatchMode`, `"demo"`, `["add", "commit"]`, `"podman"`, `["log", "push"]`, `["git", "merge"])`} {
 		if strings.Contains(got, gone) {
 			t.Errorf("%s kept:\n%s", gone, got)
 		}

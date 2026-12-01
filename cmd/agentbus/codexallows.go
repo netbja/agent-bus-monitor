@@ -104,8 +104,9 @@ func containsStr(xs []string, s string) bool {
 }
 
 // parseCodexRules reads every prefix_rule(...) of a rules file. Only the
-// pattern and decision keywords are read; a rule that does not parse is an
-// error (nothing is judged from half a file).
+// pattern and decision keywords are read; no decision is Codex's default,
+// allow. A rule that does not parse is an error (nothing is judged from half
+// a file).
 func parseCodexRules(text string) ([]codexRule, error) {
 	var rules []codexRule
 	for i := 0; ; {
@@ -129,7 +130,12 @@ func parseCodexRules(text string) ([]codexRule, error) {
 		if r.pattern, err = keywordList(body, "pattern"); err != nil {
 			return nil, fmt.Errorf("line %d: %w", r.first+1, err)
 		}
-		r.decision, _ = keywordString(body, "decision")
+		r.decision = "allow" // Codex's default: a rule with no decision allows (foureyes, probed)
+		if _, has := keywordValue(body, "decision"); has {
+			if r.decision, err = keywordString(body, "decision"); err != nil {
+				return nil, fmt.Errorf("line %d: %w", r.first+1, err)
+			}
+		}
 		rules = append(rules, r)
 		i = end + 1
 	}
