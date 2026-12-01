@@ -433,3 +433,30 @@ func TestParkedOfNamesTheRegistrationRedis(t *testing.T) {
 		t.Fatalf("one unreadable record: parked %v unread %v (%v), want docs unread, coder parked", got, unread, err)
 	}
 }
+
+// reviewer-codex on cleaning-5b: a stop retried on a stopping intent
+// re-checks checks 1 and 2 too; something come in drops it.
+func TestParkStopRetryOfAStoppingIntentReChecksRedis(t *testing.T) {
+	b, self, report := parkFixture(t)
+	ctx := context.Background()
+	p, err := b.ParkIntent(ctx, "coder", report, self, ParkBySelf, "v0.36.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.r.Set(ctx, DispatchKey(b.project), "tok", time.Minute)
+	if held, err := b.FencedParkStop(ctx, "tok", "coder", p); err != nil || len(held) != 0 {
+		t.Fatalf("first stop: %v %v", held, err)
+	}
+	if held, err := b.FencedParkStop(ctx, "tok", "coder", p); err != nil || len(held) != 0 {
+		t.Fatalf("a retry, nothing new: %v %v", held, err)
+	}
+	if _, err := b.Cmd(ctx, "master", "coder", "directive", "", "came in"); err != nil {
+		t.Fatal(err)
+	}
+	if held, err := b.FencedParkStop(ctx, "tok", "coder", p); err != nil || len(held) == 0 {
+		t.Fatalf("a retry, an entry since: %v %v, want dropped", held, err)
+	}
+	if m, _ := b.Parks(ctx); len(m) != 0 {
+		t.Fatalf("the stopping intent stays: %v", m)
+	}
+}

@@ -114,8 +114,13 @@ func TestParkStopParksADeadProcessWithoutAClose(t *testing.T) {
 // told); the record stays stopping, so the next pass tries again.
 func TestParkStopFailures(t *testing.T) {
 	for name, set := range map[string]func(*swapDeps){
-		"close fails":     func(d *swapDeps) { d.ClosePane = func(context.Context, string) error { return context.DeadlineExceeded } },
-		"pid outlives it": func(d *swapDeps) { d.ClosePane = func(context.Context, string) error { return nil }; d.PIDGone = 50 * time.Millisecond },
+		"close fails": func(d *swapDeps) {
+			d.ClosePane = func(context.Context, string) error { return context.DeadlineExceeded }
+		},
+		"pid outlives it": func(d *swapDeps) {
+			d.ClosePane = func(context.Context, string) error { return nil }
+			d.PIDGone = 50 * time.Millisecond
+		},
 	} {
 		w, d, p := parkWorld(t)
 		set(&d)
@@ -183,5 +188,43 @@ func TestParkStopTellsNobodyOfADeadProcess(t *testing.T) {
 	r := parkStop(ctx, w.b, d, "tok", "security", p)
 	if len(r.Dropped) == 0 || r.Tell || r.Parked || w.closed() {
 		t.Fatalf("dead process, an entry: %+v", r)
+	}
+}
+
+// reviewer-codex on cleaning-5b: a retry after a failed close (the record
+// stopping) re-checks everything before closing again: an agent working
+// again is a wait; something accepted since drops the intent; nothing closed.
+func TestParkStopRetryReChecks(t *testing.T) {
+	ctx := context.Background()
+	failClose := func(d *swapDeps) {
+		d.ClosePane = func(context.Context, string) error { return context.DeadlineExceeded }
+	}
+
+	w, d, p := parkWorld(t)
+	failClose(&d)
+	if r := parkStop(ctx, w.b, d, "tok", "security", p); r.Failed == "" {
+		t.Fatalf("first stop: %+v", r)
+	}
+	if _, err := w.b.Status(ctx, "security", "working", "back at it", bus.AgentIdent{Pane: "p-sec", PID: 6161, PIDStart: 61}); err != nil {
+		t.Fatal(err)
+	}
+	if r := parkStop(ctx, w.b, d, "tok", "security", *parkOf(t, w)); r.Wait == "" || w.closed() {
+		t.Fatalf("retry, working again: %+v closed=%v", r, w.closed())
+	}
+
+	w, d, p = parkWorld(t)
+	failClose(&d)
+	if r := parkStop(ctx, w.b, d, "tok", "security", p); r.Failed == "" {
+		t.Fatalf("first stop: %+v", r)
+	}
+	w.b.Request(ctx, "late", "master", "security", "", "came in", time.Hour)
+	w.b.AcceptRequest(ctx, "late", "security")
+	drainGroup(t, w.b, "security")
+	r := parkStop(ctx, w.b, d, "tok", "security", *parkOf(t, w))
+	if len(r.Dropped) == 0 || !r.Tell || w.closed() {
+		t.Fatalf("retry, a request accepted since: %+v closed=%v", r, w.closed())
+	}
+	if got := parkOf(t, w); got != nil {
+		t.Fatalf("the intent stays: %+v", got)
 	}
 }

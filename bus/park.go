@@ -246,8 +246,9 @@ end
 // parkStop: KEYS = dispatch lease, park, agents, board, cmd; ARGV = token,
 // role, at, pid, pid_start, horizon ms. {'\0notholder'}; a list of what
 // holds (the intent dropped, unless it is not the one judged); or {} with
-// the intent marked stopping. A retry of a stopping intent re-checks the
-// registration first: a process registered since drops it (reviewer-codex).
+// the intent marked stopping. A retry of a stopping intent (a failed close)
+// re-checks all of it, the registration and checks 1 and 2: anything come in
+// since drops it (reviewer-codex, twice).
 var parkStop = redis.NewScript(parkHeld + parkSame + `
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then return {'\0notholder'} end
 local raw = redis.call('HGET', KEYS[2], ARGV[2])
@@ -260,12 +261,12 @@ if not oks or type(s) ~= 'table' or string.format('%.0f', s['pid'] or 0) ~= ARGV
   redis.call('HDEL', KEYS[2], ARGV[2])
   return {'another process is registered'}
 end
-if string.find(raw, '"stopping":true', 1, true) then return {} end
 local h = held(ARGV[2], KEYS[4], KEYS[5], ARGV[6])
 if #h > 0 then
   redis.call('HDEL', KEYS[2], ARGV[2])
   return h
 end
+if string.find(raw, '"stopping":true', 1, true) then return {} end -- a retry: re-checked, still stopping
 redis.call('HSET', KEYS[2], ARGV[2], string.sub(raw, 1, -2) .. ',"stopping":true}')
 return {}`)
 

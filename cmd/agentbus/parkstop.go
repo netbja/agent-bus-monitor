@@ -17,7 +17,9 @@ import (
 // the process waited for, and the record marked parked. Its registration and
 // consumer group stay: it resumes on demand. Every write fenced by token.
 func parkStop(ctx context.Context, b *bus.Bus, d swapDeps, token, role string, p bus.Park) dispatch.ParkStop {
-	wait := func(format string, a ...any) dispatch.ParkStop { return dispatch.ParkStop{Wait: fmt.Sprintf(format, a...)} }
+	wait := func(format string, a ...any) dispatch.ParkStop {
+		return dispatch.ParkStop{Wait: fmt.Sprintf(format, a...)}
+	}
 	snaps, err := b.Agents(ctx)
 	if err != nil {
 		return wait("%v", err)
@@ -34,7 +36,7 @@ func parkStop(ctx context.Context, b *bus.Bus, d swapDeps, token, role string, p
 	} else if err != nil || start != snap.PIDStart {
 		closed = true // died after its intent: judged by the same re-check (§4.3)
 	}
-	if !closed && !p.Stopping {
+	if !closed { // a retry after a failed close too (reviewer-codex): never an active pane
 		switch {
 		case snap.State != "idle":
 			return wait("not idle yet (%s)", snap.State)
