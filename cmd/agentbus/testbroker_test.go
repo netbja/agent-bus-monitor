@@ -74,7 +74,11 @@ func TestTestBrokerStartsAndStops(t *testing.T) {
 	if v := tb.env["AGENTBUS_TEST_REDIS_URL"]; v != tb.url {
 		t.Fatalf("env %v", tb.env)
 	}
+	began := time.Now()
 	tb.Stop()
+	if d := time.Since(began); d > 1500*time.Millisecond { // TERM ends redis at once; KILL only after 2 s
+		t.Fatalf("Stop took %s: the broker was not asked to stop", d)
+	}
 	if _, err := os.Stat(tb.dir); !os.IsNotExist(err) {
 		t.Fatalf("dir left: %v", err)
 	}
