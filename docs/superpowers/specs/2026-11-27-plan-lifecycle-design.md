@@ -1,6 +1,26 @@
 # The plan's lifecycle, and the Plan tab redone (plan-lifecycle)
 
-- Status: spec r5, for review (subject `plan-lifecycle-spec`). Not built. r3 merged as #847.
+- Status: spec r6, Part B only, for review (subject `plan-readability-spec`). Part A is unchanged.
+  r5 is the text on dev (#849). Steps 1, 2 and 4 are built (#899-#902, #909, #921); step 6 has not
+  started.
+  - r6, the person's readability directive of 2026-12-01, relayed by master (task
+    `plan-readability-spec`, cmd 1796131848059-0). It rewrites §B2, §B3 and §B5-§B9 and step 6's
+    tests:
+    - three colours and plain text (§B2.1);
+    - the state column returns, and the five coloured glyphs go (§B2);
+    - step, task, agent, state and prio columns, and `├─ └─` chains in place of `‖` and the
+      `↳ waits on` line (§B2.2);
+    - an order that puts a ready task before what waits on it, which fixes Concierge (§B2.3);
+    - group headers with a next fact, and folding (§B3);
+    - the detail pane from 160 columns, and a full-width list with a bottom strip below that
+      (§B4, §B7);
+    - the releases overlay with the 5 latest and `–` for no plan file (§B5);
+    - the `f` filter (§B7);
+    - the keys `c` and `enter` on a header (§B9).
+
+    Q7 and Q8 go to the person (§C).
+  - r6b, reviewer-codex r6: the plan header always shows `ready` and `for you`, even at 0 (§B3,
+    §B8), as in the person's mock-up.
   - r5, foureyes r4: the lines with no `--head` named and changed in step 1, a mission verdict's
     head taken from its subject, a guard test (§A2); `plan done` allowed when the linked work is
     all done with no commit (§A2, r3's should-fix).
@@ -332,8 +352,12 @@ longer an alarm. It is a section the person sorts.
 # Part B. The Plan tab redone
 
 The tab draws what Part A derives. It reuses the fine-rendering bars (`internal/finedraw`:
-`ThinBar`, `Bar`) and `plan/derive.go`'s rows. It reuses busmon's existing roles, so no new colour
-is introduced.
+`ThinBar`, `Bar`) and `plan/derive.go`'s rows. It uses three of busmon's existing roles and plain
+text (§B2.1), so no new colour is introduced.
+
+r6 rewrites §B2, §B3 and §B5-§B9 and step 6's tests, from the person's readability directive of
+2026-12-01 (`agent-bus-monitor-doc/directive-archi-plan-lisibilite.md` §1-§9). §B1 and §B4 keep
+their rules; §B4 names states in words instead of glyphs.
 
 ## B1. A group's state comes from its tasks
 
@@ -350,183 +374,330 @@ So a group with 2 of 3 done is "in progress", never "not started". Today's `plan
 
 ## B2. Rows
 
-- **A leading coloured glyph**, and no status column:
-  - `○` todo, muted;
-  - `◐` in progress or in review, accent;
-  - `●` done, OK;
-  - `⊘` blocked, error;
-  - `!` waiting for the person, attention.
+### B2.1 The colour rule
 
-  An approved task waiting for the person's merge is `!`.
-- **The title**, then the owner role and the PR, dim, right after it: `coder #737`. The state's
-  words are in the detail pane only.
-- **Blocking dependencies** go under the row, dim: `↳ waits on wip-limit-spec, api-auth`. Only
-  the ones not done are listed.
-- Done rows stay folded (`DONE 9  d shows`), as today.
+The person's words: "minimum de couleur, pro mais pas sapin de Noël". The tab uses three roles,
+and plain text for everything else:
 
-## B3. Progress at one shared scale
+| Role | Used for, and nothing else |
+|---|---|
+| `RoleAccent` | the selected row's mark (`▶`) and the active tab |
+| `RoleOK` | the word `ready` |
+| `RoleMuted` / `RoleDim` | waiting rows, bar tracks, hints, the key bar, separators, the prio column |
 
-- **The header:** `v0.34 ━━━━━━━━╌╌ 10/11 · 1 in progress · 1 for you`. Done cells are `━` in the
-  OK role and the rest `╌` muted, drawn by `finedraw.ThinBar`. "In progress" counts `InHand` rows,
-  and "for you" counts rows waiting on the person.
-- **Group bars** use one scale: every group gets the same cells per task. A 3-task group's bar is
-  shorter than an 11-task one, so the bars compare at a glance. The scale is
-  `floor(barWidth / largest group's task count)`, at least 1 cell per task. A group too big for
-  the width is clipped with `…`.
+- Group titles are **bold** plain text, never coloured.
+- Bars: filled cells in plain text, the track dim. The Plan tab stops using `planBarRole`'s
+  per-state colours (it stays for the views that still call it).
+- No per-agent colour: the agent column is plain text.
+- `in progress`, `in review`, `approved` and `done` are plain words. `blocked` is **bold**.
+- **The one exception (Q7):** `RoleAttention` on what waits on the person, which is the word
+  `for you` and the timeline's wait line (§B7). §C.1 Q6 already puts that line in the warning
+  colour.
+- A palette test enforces the rule (step 6).
+
+This replaces r5's five coloured glyphs (`○ ◐ ● ⊘ !`). The state column comes back, as the person
+approved in the 2026-12-01 mock-up.
+
+### B2.2 Columns
+
+From left to right: the selection mark, **step**, **task**, **agent**, **state**, then **prio**
+when the plan has any non-normal priority.
+
+- **Step**, at most 4 cells, derived in busmon from the title, with no change to the plan file
+  (`planStepTitle(title, groupTitle) (step, title string)`):
+  1. if the title matches `(?i)^(.+?)\s+step\s+(\S+?):\s*(.+)$`, the step is group 2 and the
+     title shown is group 3 (`Merge-ready step 1b: stale …` gives `1b`, `stale …`);
+  2. else, if the title starts with the group's title followed by `:`, that prefix is stripped
+     and the step is blank;
+  3. else, the title is shown as it is, with a blank step.
+
+  A step longer than 4 cells is clipped with `…`. The drafter's skill (§A4) is told to write
+  titles without the group's name, as `step <n>: <subject>`. An optional additive `step` field is
+  left for later, if the pattern proves fragile.
+- **Task**: the subject only, so the title gets its width back. It is clipped with `…` only when
+  it is still too long.
+- **Agent**: the owner's role name as stored (`architect`, `coder`, `coder2`), plain. A person
+  task shows `you`.
+- **State**: one word, or two, replacing `planStateWord` on this tab only (`planStateWord` keeps
+  serving the Board and Work views):
+  - `ready`: upcoming with no open dependency (`WaitingOn` empty). It is the only green on screen.
+  - `waits <dep>`: upcoming with an open dependency. `<dep>` is the dependency's step when that
+    task is in the same group and has a step. Across groups it is `<group id>:<step>`, the id
+    clipped to 8 cells. With no step, it is the task id, clipped to 12. With several open
+    dependencies, the first one in file order is named, then `+N`. The whole row is muted.
+  - `in progress`, `in review`, `approved`, `answered`, `blocked` (bold), `for you` (§B2.1's
+    exception), `done`, and `unknown` (muted, when a read failed: §B6's unknown-only case is
+    unchanged).
+- **Prio**: a dim `high` or `low` in its own column, shown only when some task of the plan has a
+  non-normal priority (`planR2Cols.prio`, today's rule). The `↑`/`↓` before the title go away,
+  and with them the reading of `↓` as a dependency arrow.
+- **The dependency chain**: a waiting row whose first open dependency is in the same group and
+  drawn above it gets a tree connector before its title. It is `├─` inside a run of such rows,
+  and `└─` on the run's last row. There is one level only, with no nested indent. Without UTF-8
+  (`drawCaps().Mode`), it is `|-` and `` `- ``. This replaces the `‖` glyph and r5's extra
+  `↳ waits on …` line, so every task keeps one line.
+- Done rows stay folded (`DONE 9  d shows`), and the UNPLANNED section is unchanged (§A3).
+
+### B2.3 Order
+
+Inside a group, and inside each section of a plan with no groups:
+
+1. in hand (in progress, in review, answered), then for you, then blocked;
+2. ready, by priority (high, normal, low), then file order;
+3. waiting, in dependency order (a task always after every task it waits on that is drawn in the
+   same list), then file order. The plan has no cycles (`plan.Validate` refuses one), so the order
+   is a stable topological sort over the file order.
+
+A low priority never puts a ready task below a task that waits on it. This fixes Concierge: step
+1 (low, ready) is drawn before step 2 (low, waiting on step 1). Today's `planSections` puts
+`waits` before `low` in LATER (`cmd/busmon/planboard.go:68`).
+
+**For a plan with no groups**, the sections keep their names, and the same rule decides who goes
+where:
+- NOW is rule 1;
+- APPROVED is unchanged;
+- NEXT is rule 2, low priority included (sorted last);
+- LATER is rule 3, then unknown;
+- DONE comes last.
+
+A low-priority ready task therefore moves from LATER to the end of NEXT.
+
+Groups keep `planGroupsOf`'s order: for you first, then in hand, then the rest, with finished
+groups last.
+
+## B3. Progress at one shared scale; the group header
+
+- **The plan header**, two lines:
+  - `v0.36 ━━━━━━━━╌╌╌╌ 10/25`, drawn by `finedraw.ThinBar`, with the filled cells in plain text
+    and the track dim (§B2.1);
+  - `9 ready · 1 in progress · 1 for you · Next: 1b → coder2`. The counts are of `ready`,
+    `InHand` and person-waiting rows. `ready` and `for you` are always shown, even at 0, because
+    `0 for you` says nothing waits on the person (the person's mock-up). `in progress` is left out at
+    0. The Next part is
+    §B6.
+- **The group header** is one line:
+
+  ```
+  ▼ <title, bold>  <bar>  done/total  → <next fact>
+  ```
+
+  - **The bar** uses one scale for every group: every group gets the same cells per task, so a
+    3-task group's bar is shorter than an 11-task one and the bars compare at a glance. The scale
+    is `floor(barWidth / largest group's task count)`, at least 1 cell per task. A group too big
+    for the width is clipped with `…`.
+  - **The next fact** is the first of these that applies, in this order:
+    1. `for you: <step or id> <title, clipped>`;
+    2. `<step> in progress (<agent>)`, for the first in-hand row in §B2.3's order;
+    3. `<step> ready (<agent>)` for the first ready row in §B2.3's order, or `N ready` when
+       the ready rows have several agents;
+    4. `waits <group id>:<step>` for a group whose every open row waits on another group;
+    5. `done <date>` for a finished group: the newest done fact's local date, `2006-01-02`.
+
+    With no step, the task id is used. The fact is dropped first when the line is too narrow, and
+    at 80 columns it is shortened to `→ 1b ready`.
+- **Folding.** The fact makes a folded group still useful, so groups fold:
+  - the header is a selectable item; `enter` on it folds or unfolds that group (`▶` folded, `▼`
+    open);
+  - `c` folds every group, or unfolds every group when all are folded;
+  - every group starts open, except a finished group, which starts folded;
+  - the fold state is per session, in busmon's memory only, never persisted.
 
 ## B4. The detail pane
 
-The Releases column goes. At 120 columns and wider, the right pane shows the selected task:
+The Releases column goes. From 160 columns (§B7), the right pane shows the selected task; below
+160 columns, `enter` opens the task's page, which holds the same fields:
 
-- the glyph, id and title;
+- the step, id and title;
 - **State:** the derived state in words, with its reason ("approved at 1ca5d19, waits for your
   merge");
 - **Owner** and **PR** (a link);
 - **Spec:** the task's `spec` field, an additive path to a spec file, as a link;
 - **Check:** the acceptance check, and its evidence: "exit 0 at <sha> (reviewer)", or "not run
   yet";
-- **Deps:** the `after` list, each with its glyph;
+- **Deps:** the `after` list, each with its state word;
+- **Unblocks:** the tasks that wait on this one, with their steps;
 - **Last:** the newest event about the task, with its age (request, verdict, merge, ask);
 - **Run:** the command (§A6), when the task waits on the person.
 
 ## B5. Releases move to the header
 
-- The frame's right side holds a compact **selector**, `v0.34 ▾`.
-- **`V`** (today's key, `keys.go:290`, now an overlay) opens the release list:
+- The frame's right side holds a compact **selector**, `v0.36 ▾`.
+- **`V`** (today's key, now an overlay; its help text changes with it) opens the release list,
+  one line per entry:
   - the next release, with its decided ideas;
   - the current plan;
-  - past releases, newest first, grouped by month ("Nov 2026: v0.33, v0.32, v0.31").
+  - the **5 latest** past releases, one per line, newest first;
+  - older releases grouped by month, one line each ("Oct 2026: v0.21, v0.20, …"). `enter` on a
+    month line opens that month's releases, one per line, in place; `esc` closes it.
+- **The task count**, `9/11`, is shown where a plan file exists (`docs/plans/vX.Y.json`,
+  `releases.go`'s reader). Where none exists, a dim `–` is shown, never `0`. Counting the PRs
+  merged between two tags is out of scope.
 - Choosing a past release shows its plan file, read-only, from the checkout (`releases.go`'s
-  reader, unchanged). Esc returns to the active plan.
+  reader, unchanged). `esc` returns to the active plan.
+- There is no `H` key here: `H` is the global History.
 
 ## B6. The Next line
 
-The tab's last line names the next task that can start, and what waits on the person:
-`Next: <task> → <owner> · for you: merge #737`.
-- **The next task** is `plan.NextFree(rows)`: the first `Upcoming` row in file order whose
-  `WaitingOn` is empty, so none of its `after` tasks is still open. This is the person's "top
-  unblocked task". Priority is not used: the file's order is the plan's order (§A2).
+The plan header's second line ends with the next task that can start: `Next: <step or id> →
+<owner>`.
+- **The next task** is `plan.NextFree(rows)`: the first `Upcoming` row with an empty
+  `WaitingOn`, so none of its `after` tasks is still open. Which row is first is Q8. The
+  recommendation is §B2.3's ready order: priority, then file order.
 - With none free, the line reads `Next: none free (<first upcoming> waits on <its first open
-  dep>)`. The mock-ups show that case.
+  dep>)`.
 - **`plan.NowNext` is unchanged** (status-summary §3.2: today's `planInHand`, the first
-  upcoming row in file order, deps not read). It keeps feeding the plan header's "in progress"
-  and the idle view. `NextFree` is a second function for a second question. A test fixes the
-  difference: with the first upcoming row waiting on an open task, `NowNext` returns it, and
-  `NextFree` returns the next free row, or none.
-- After the task comes the first thing waiting on the person, with its command when it fits.
+  upcoming row in file order, deps not read). It keeps feeding the idle view. `NextFree` is a
+  second function for a second question. A test fixes the difference: with the first upcoming row
+  waiting on an open task, `NowNext` returns it, and `NextFree` returns the next free row, or
+  none.
+- What waits on the person is the header's `N for you` count. Its command is in the selected
+  row's detail (§B4), and the first one is in the bottom strip when nothing else is selected
+  (§B7).
 
-## B7. Responsive tiers
+## B7. Responsive tiers, the bottom strip, the filter
 
 | Width | Layout |
 |---|---|
-| under 120 (80 is the golden) | the list alone. `Enter` opens the task's page, which holds the detail pane's fields. The Next line is shown. |
-| 120 to 159 | the list (about 48 %) and the detail pane |
-| 160 and wider | the same, plus a **mini timeline** of the selected task in the detail pane (Q6) |
+| under 120 (80 is a golden) | the list alone, with the bottom strip; the agent column clipped to 7 cells, the header's fact shortened (§B3), and the key bar trimmed in this order of keeping: `enter`, `f`, `c`, `V` |
+| 120 to 159 | the list at full width, with the bottom strip |
+| 160 and wider | the list on the left, and §B4's detail pane with the mini timeline on the right; no strip |
 
-The **mini timeline** (Q6) is the selected task's events as a list, **newest at the bottom**,
-one per line, each with its relative age. It follows the selection. From the facts derive
-already reads, in this order of kinds:
+r5 put the detail pane at 120 columns. A list of about 48 % cannot hold step, task, agent and
+state without clipping the titles again, which is the problem this revision fixes. So between
+120 and 159 the list keeps the full width, as today's tab does.
+
+**The bottom strip**, below 160 columns, has two lines under a dim separator:
+1. the selected row's facts: `1b · coder2 · ready · unblocks 2 → 3`. That is the step, the
+   agent, the state, then the chain of same-group tasks waiting on it, by step (`unblocks 2, 4`
+   when it branches, the longest chain first, at most 4 named, then `+N`). A selected group
+   header shows its next fact. A selected UNPLANNED item shows its PR and branch;
+2. the keys (§B9).
+
+**The mini timeline** (Q6), from 160 columns, is the selected task's events as a list, **newest
+at the bottom**, one per line, each with its relative age. It follows the selection. It reads
+from the facts derive already reads, in this order of kinds:
 - `◦` requested, `●` accepted, `◇` PR opened;
 - `◐` review asked, then `✓` or `✗` per verdict, with the reviewer;
-- `!` waiting on the person, in the warning color, with how long ("20h");
-- CI red or green (`MergeItem.CIRed`);
+- `!` waiting on the person, with how long ("20h"), in `RoleAttention` (§B2.1's exception);
+- CI red or green (`MergeItem.CIRed`), in words;
 - `■` merged, `●` done.
 
-When the events do not fit the pane's height, the oldest go first, behind a line "… N
-earlier". The plan's progress stays the header bar; progress per day belongs to History, not
-here.
+Every line but the wait is plain text, with the age dim. When the events do not fit the pane's
+height, the oldest go first, behind a line "… N earlier". The plan's progress stays in the header
+bar; progress per day belongs to History, not here.
 
-## B8. Mock-ups (goldens at 80x24, 120x40, 160x45)
+**The filter.** `f` is busmon's global filter key (`ActFilter`, `keys.go:273`). On the Plan tab
+it filters the Plan list with Activity's syntax: `@agent` and words, matched case-insensitively
+against the step, id and title. Plan adds the word `ready`. Examples: `f ready`, `f @coder2`,
+`f @coder ready`, where the terms are ANDed. The filter works like this:
+- it is per tab, not shared with Activity;
+- a group with no matching row is hidden; the plan header's counts stay those of the whole plan;
+- the frame title shows it (`Plan · filter: @coder2 ready`);
+- `esc` clears it.
 
-80 columns: the list alone.
+`@coder` matches the role `coder` exactly, not `coder2`.
 
-```
-╭─ Plan ───────────────────────────────────────────────────────────── v0.34 ▾ ─╮
-│ v0.34 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╌╌╌╌╌╌╌╌╌╌╌╌  9/11 │
-│       1 in progress · 1 for you                                              │
-│                                                                              │
-│ Broker ACL      ━━━━━━━━━━━━━━━━━━━━  4/4  done                              │
-│ Specs           ━━━━━━━━━━━━━━━╌╌╌╌╌  3/4  in progress                       │
-│  ◐ wip-limit-spec  Spec: a work-in-progress limit       architect #736       │
-│ Builds          ━━━━━━━━━━╌╌╌╌╌       2/3  for you                           │
-│  ! single-approval-build  Build the single approval     coder #737           │
-│                                                                              │
-│ UNPLANNED  2 merged, not in the plan                                         │
-│  ◇ #835 busmon: the Kanban's column rules (coder)                            │
-│  ◇ #837 busmon: mark all read in Activity (coder)                            │
-│                                                                              │
-│ DONE  9   d shows                                                            │
-│                                                                              │
-│ Next: none free (quiet-update-spec waits on wip-limit-spec) · for you: #737  │
-╰──────────────────────────────────────────────────────────────────────────────╯
- ↑↓  enter task  V releases  a attach  n next plan  x not plan  + - priority
-```
+## B8. Mock-ups (goldens at 80x34, 120x40, 160x45)
 
-120 columns: the list and the detail pane.
+These are illustrative. The goldens, built from step 6's fixture, are the reference.
+
+120 columns: the list at full width, the strip at the bottom, the releases in the `V` overlay.
 
 ```
-╭─ Plan ───────────────────────────────────────────────────────────────────────────────────────────────────── v0.34 ▾ ─╮
-│ v0.34 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╌╌╌╌╌╌╌  9/11      │ ! single-approval-build                                   │
-│       1 in progress · 1 for you                          │   Build the single approval                               │
-│                                                          │                                                           │
-│ Broker ACL   ━━━━━━━━━━━━━━━━━━━━  4/4  done             │ State   approved at 1ca5d19, waits for your merge         │
-│ Specs        ━━━━━━━━━━━━━━━╌╌╌╌╌  3/4  in progress      │ Owner   coder          PR #737                            │
-│  ◐ wip-limit-spec  Spec: a WIP limit  architect #736     │ Spec    2026-11-21-single-approval-design.md              │
-│  ○ quiet-update-spec  Spec: quiet update  architect      │ Check   go test ./cmd/agentbus -run Single                │
-│    ↳ waits on wip-limit-spec                             │         exit 0 at 1ca5d19 (reviewer-codex)                │
-│ Builds       ━━━━━━━━━━╌╌╌╌╌       2/3  for you          │ Deps    none                                              │
-│  ! single-approval-build  Build single…  coder #737      │ Last    approve, reviewer-codex, 2h ago                   │
-│                                                          │                                                           │
-│ UNPLANNED  2 merged, not in the plan                     │ Run     gh pr merge 737                                   │
-│  ◇ #835 busmon: Kanban column rules                      │                                                           │
-│  ◇ #837 busmon: mark all read in Activity                │                                                           │
-│                                                          │                                                           │
-│ DONE  9   d shows                                        │                                                           │
-│                                                          │                                                           │
-│ Next: none free (quiet-update-spec waits                 │                                                           │
-│       on wip-limit-spec) · for you: merge #737           │                                                           │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
- ↑↓ select  enter task  V releases  a attach  n next plan  x not plan work  + - priority  d done
+ 1 Activity  2 Board  3 Work  [4 Plan]                                                                    v0.36 ▾
+ v0.36   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  0/25
+         9 ready · 0 for you · Next: 1b → coder2
+
+ ▼ Merge queue and merge-ready  ────────────  0/4  → 1b ready (coder2)
+     #    task                                                       agent      state      prio
+ ▶   1b   stale and rewritten approvals, branch and subject          coder2     ready
+          output: sections, dropped summary, conflict (i30)          architect  ready
+     2    ├─ popup row and busmon detail, goldens 80/120             coder2     waits 1b
+     3    └─ m and p, TypedMergeApproval, merge approved             coder2     waits 2
+ ▼ Plan lifecycle               ────────────  0/4  → 2 ready (coder2)
+     2    unplanned work, plan next add, the sort records            coder2     ready
+     3    ├─ release draft and internal load                         coder2     waits 2
+     5    ├─ a person task's command                                 coder2     waits 3
+     6    └─ the Plan tab (rows, detail, releases, timeline)         coder      waits 5
+ ▼ Concierge                    ──────        0/2  → 1 ready (coder)
+     1    role, skill, host project, ACL user, person kinds          coder      ready      low
+     2    └─ busmon window (Ctrl+Space, conversation)                coder      waits 1    low
+ ▶ Cleaning up agents           ────────────  0/4  → 5 ready (coder)
+ ▶ Code intelligence            ────────────  0/4  → 1h ready (coder2)
+ ▶ Resource limits              ──────        0/2  → 2 ready
+ ▶ busmon polish                ──────        0/2  → spec ready (architect)
+
+ UNPLANNED  2 merged, not in the plan
+   #835 busmon: the Kanban's column rules (coder)
+ ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 1b · coder2 · ready · unblocks 2 → 3
+ enter page  + - priority  d done  f filter (@agent, ready)  c fold all  V releases
 ```
 
-160 columns: the detail pane gains the timeline.
+80 columns: the same columns, with the agent clipped to 7 cells, the fact shortened and the key
+bar trimmed.
 
 ```
-╭─ Plan ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── v0.34 ▾ ─╮
-│ v0.34 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╌╌╌╌╌╌╌  9/11      │ ! single-approval-build                                                                           │
-│       1 in progress · 1 for you                          │   Build the single approval                                                                       │
-│                                                          │                                                                                                   │
-│ Broker ACL   ━━━━━━━━━━━━━━━━━━━━  4/4  done             │ State   approved at 1ca5d19, waits for your merge                                                 │
-│ Specs        ━━━━━━━━━━━━━━━╌╌╌╌╌  3/4  in progress      │ Owner   coder          PR #737                                                                    │
-│  ◐ wip-limit-spec  Spec: a WIP limit  architect #736     │ Spec    2026-11-21-single-approval-design.md                                                      │
-│  ○ quiet-update-spec  Spec: quiet update  architect      │ Check   go test ./cmd/agentbus -run Single                                                        │
-│    ↳ waits on wip-limit-spec                             │         exit 0 at 1ca5d19 (reviewer-codex)                                                        │
-│ Builds       ━━━━━━━━━━╌╌╌╌╌       2/3  for you          │ Deps    none                                                                                      │
-│  ! single-approval-build  Build single…  coder #737      │ Last    approve, reviewer-codex, 2h ago                                                           │
-│                                                          │                                                                                                   │
-│ UNPLANNED  2 merged, not in the plan                     │ Run     gh pr merge 737                                                                           │
-│  ◇ #835 busmon: Kanban column rules                      │                                                                                                   │
-│  ◇ #837 busmon: mark all read in Activity                │ Timeline  (this task)                                                                             │
-│                                                          │ … 3 earlier                                                                                       │
-│ DONE  9   d shows                                        │ ✓ foureyes approve              1d                                                                │
-│                                                          │ ✓ reviewer-codex approve        20h                                                               │
-│ Next: none free (quiet-update-spec waits                 │ ● CI green                      20h                                                               │
-│       on wip-limit-spec) · for you: merge #737           │ ! waits on you: merge #737       20h                                                              │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
- ↑↓ select  enter task  V releases  a attach  n next plan  x not plan work  + - priority  d done
+ v0.36   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  0/25
+         9 ready · 0 for you · Next: 1b → coder2
+
+ ▼ Merge queue and merge-ready  ────────────  0/4  → 1b ready
+ ▶   1b   stale and rewritten approvals, branch and s…  coder2   ready
+     2    ├─ popup row and busmon detail, goldens 80/…  coder2   waits 1b
+     3    └─ m and p, TypedMergeApproval, merge appro…  coder2   waits 2
+ ▼ Concierge                    ──────        0/2  → 1 ready
+     1    role, skill, host project, ACL user, pers…  coder    ready     low
+     2    └─ busmon window (Ctrl+Space, conversati…   coder    waits 1   low
+ ▶ Cleaning up agents           ────────────  0/4  → 5 ready
+ ──────────────────────────────────────────────────────────────────────────────
+ 1b · coder2 · ready · unblocks 2 → 3
+ enter page  f filter  c fold all  V releases
+```
+
+160 columns: the list on the left, and the detail with its timeline on the right. There is no
+strip.
+
+```
+ v0.36   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  0/25  │ 1b  merge-ready-1b
+         9 ready · 0 for you · Next: 1b → coder2             │     stale and rewritten approvals, branch and subject
+                                                             │
+ ▼ Merge queue and merge-ready  ──────  0/4  → 1b ready      │ State     ready: no open dependency
+     #    task                          agent      state     │ Owner     coder2          PR  none yet
+ ▶   1b   stale and rewritten approva…  coder2     ready     │ Spec      2026-11-29-merge-ready-design.md
+          output: sections, dropped s…  architect  ready     │ Check     not run yet
+     2    ├─ popup row and busmon det…  coder2     waits 1b  │ Deps      none
+     3    └─ m and p, TypedMergeAppro…  coder2     waits 2   │ Unblocks  2 → 3
+ ▼ Concierge                    ───     0/2  → 1 ready       │ Last      requested by master, 2h ago
+     1    role, skill, host project…    coder      ready  low│
+     2    └─ busmon window (Ctrl+Sp…    coder      waits 1 low│ Timeline  (this task)
+ ▶ Cleaning up agents           ──────  0/4  → 5 ready       │ ◦ requested by master            2h
+                                                             │
+ enter page  + - priority  d done  f filter  c fold all  V releases
 ```
 
 ## B9. Keys
 
-- `a`, `n` and `x` act on an UNPLANNED item, and do nothing on a task row. `z` undoes the
-  selected sorted item's sort (§A3); it is bound in the Plan panel only, as Activity's `z` is in
-  Activity only.
-- `+` and `-` keep their meaning: the person's priority on a task row (`ActPriorityUp`,
-  `keys.go:279`). onboarding §12 relies on them too.
-- `V` opens the releases, and `d` shows the done rows, as today.
-- `a`, `n` and `x` are bound in other panels and on pages (`a` for Agents and Ideas, `n p` for a
-  page's next and previous), not in the Plan panel's bindings. The key test checks them in the
-  Plan panel.
+Checked against `cmd/busmon/keys.go` and its bindings in the Plan panel:
+
+| Key | In the Plan panel | Check |
+|---|---|---|
+| `enter` | the task's page; on a group header, fold or unfold it | `ActOpen`, existing |
+| `c` | fold every group, or unfold them all when all are folded | new, Plan panel only. The one other `c` is the ntfy page's (`keys.go:474`, `ActShowCode`, a page binding). |
+| `f` | filter the Plan list (§B7) | `ActFilter`, scoped to the tab |
+| `+` `-` | the person's priority on a task row (`ActPriorityUp`); onboarding §12 relies on them | unchanged |
+| `d` | show or fold the done rows | unchanged |
+| `D` | the active plan or the draft | unchanged |
+| `V` | the releases overlay (§B5); its help text changes from "column" to "overlay" | existing key |
+| `a` `n` `x` | act on an UNPLANNED item, nothing on a task row (§A3) | unchanged |
+| `z` | undo the selected sorted item's sort (§A3), Plan panel only | unchanged |
+
+Rejected from the mock-up:
+- `a` as an agent filter, because `a` is §A3's attach; `f @agent` does it;
+- `z` to collapse all, because `z` is §A3's undo;
+- `H` for the release history, because `H` is the global History.
+
+The key test checks every binding of this table in the Plan panel, and that `c` and the Plan
+`f` scope do nothing in Activity.
 
 # Build steps, tests
 
@@ -611,16 +782,52 @@ The steps:
      - a `command` on a non-person task is refused by `Validate`;
      - the derived commands for a merge (GitHub, another forge) and for an ask.
 6. **The Plan tab** (§B):
-   - the work: `GroupState`, the rows, the shared scale, the detail pane, the releases overlay,
-     the Next line, the tiers, the timeline, the keys;
+   - the work: `GroupState`, the colour rule, the rows (step, task, agent, state, prio, the
+     chain), the order, the group header with folding, the shared scale, the detail pane, the
+     releases overlay, the Next line, the tiers, the bottom strip, the filter, the timeline, the
+     keys;
    - tests:
-     - goldens at 80x24, 120x40 and 160x45, covering every glyph, a `↳ waits on` line, the
-       unplanned section, the selector, the Next line and the timeline;
+     - goldens `plan-tab-80x34.txt`, `plan-tab-120x40.txt` and `plan-tab-160x45.txt` from one
+       fixture with:
+       - a prefixed title (`… step 1b: …`) and an unprefixed one;
+       - a title prefixed with its group's title;
+       - a cross-group dependency and a branching chain;
+       - the Concierge low-priority pair;
+       - a folded group and a finished one;
+       - a person task (`for you`), the UNPLANNED section and the selector;
+       - and, in a second golden at 120, a filter active;
+     - **a monochrome golden** under `NO_COLOR` at 120. The selection, `ready`, waiting rows and
+       folded groups stay distinguishable with no colour, by the mark `▶`, the words, `├─ └─` and
+       bold. busmon's no-colour theme (`theme.go:157`) maps every role to the default colour and
+       draws no faint attribute, so nothing in the tab may depend on dim alone;
+     - **the palette test**: it walks every `Seg` of the rendered tab at each tier and fails on
+       any role other than these: text, muted or dim, accent (only on the selected row's mark and
+       the active tab), OK (only on a `ready` segment), and attention (only on `for you` and the
+       timeline's wait line, while Q7 keeps it);
+     - `planStepTitle`'s three cases of §B2.2, a step clipped past 4 cells, and a title whose
+       group title is not its prefix;
+     - the order of §B2.3: Concierge (step 1 low and ready, step 2 low and waiting on step 1)
+       draws 1 then 2, in a group and in a plan with no groups (NEXT, then LATER); a chain of
+       three in reverse file order draws in dependency order;
+     - `waits <step>` within a group, `<group id>:<step>` across groups, the id with no step,
+       `+N` with several;
+     - the connector: `├─` inside a run, `└─` on its last row, `|-` and `` `- `` with no UTF-8;
+       none for a dependency in another group or drawn below;
      - `GroupState` for each case, with 2/3 done reading "in progress";
+     - the group header's next fact, one case per rule of §B3, and its 80-column form;
+     - `enter` on a header folds and unfolds it; `c` folds all, then unfolds all; a finished
+       group starts folded; the fold is not persisted (a new model starts open);
+     - `f ready`, `f @coder2`, `f @coder ready` (`coder` matches, `coder2` does not); a group
+       with no match hidden; the header counts unchanged; `esc` clears; Activity's filter
+       untouched;
      - the shared scale for a 3-task and an 11-task group;
-     - the overlay grouped by month;
-     - the timeline: newest last, "… N earlier" when it overflows, the wait on the person in the
-       warning color with its duration, and it changes with the selection.
+     - the overlay: next, current, the 5 latest one per line, older ones grouped by month, a
+       month opened with `enter`, `–` with no plan file;
+     - the strip: `unblocks 2 → 3`, `unblocks 2, 4` on a branch, and a group header selected;
+     - `NextFree` with Q8's order, and `NowNext` unchanged (§B6's test);
+     - the timeline: newest last, "… N earlier" when it overflows, the wait on the person in
+       `RoleAttention` with its duration, and it changes with the selection;
+     - the key test of §B9.
 
 # What this does not do
 
@@ -630,6 +837,19 @@ The steps:
 - No timeline across tasks. The mini timeline is one task's (Q6); progress per day is History's.
 
 # §C. Questions for the person (one ask, in French)
+
+r6 adds Q7 and Q8, from the readability directive's §9, for master to relay:
+
+7. **Q7 The attention colour for what waits on you:** keep `RoleAttention` on the word `for you`
+   and on the timeline's wait line only, because it is rare and actionable, and matches your §C.1
+   Q6 answer (recommended); or keep strictly three colours, where `for you` is bold and the
+   timeline line plain.
+8. **Q8 Which ready task the Next line names:** the first ready task by priority, then file
+   order (recommended). That is the order the list draws ready rows in (§B2.3). The Next line
+   then names a task that its group's header also names as ready, unless that group has a task
+   in hand, which the header names first. The other choice is the file order alone, which was r5's §B6
+   and the directive's suggestion. With that, a low-priority task can be named Next while a
+   high-priority one is ready and drawn above it.
 
 1. **Q1 Who drafts the next plan at a release:** the architect, who wrote the draft flow and owns
    `NEXT-DIRECTIONS.md` (recommended); or docs, who prepares the release.
