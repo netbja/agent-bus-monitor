@@ -398,31 +398,38 @@ func TestParkStopDropsTheIntentOfAReplacedProcessRedis(t *testing.T) {
 	}
 }
 
-// §3: ParkedOf names the agents a record names, by registration.
+// §3: ParkedOf names the agents a stopping or parked record names, by
+// registration; a bare intent is not parked (its process may still run, or
+// died before the stop, which judges it: foureyes on cleaning-5a). An
+// unreadable record makes that agent unread, the others still judged.
 func TestParkedOfNamesTheRegistrationRedis(t *testing.T) {
 	b, self, report := parkFixture(t)
 	ctx := context.Background()
-	if _, err := b.ParkIntent(ctx, "coder", report, self, ParkBySelf, "v0.36.0"); err != nil {
+	p, err := b.ParkIntent(ctx, "coder", report, self, ParkBySelf, "v0.36.0")
+	if err != nil {
 		t.Fatal(err)
 	}
 	snaps := map[string]AgentSnapshot{"coder": {PID: 42, PIDStart: 7}, "docs": {PID: 5, PIDStart: 1}}
-	got, err := b.ParkedOf(ctx, snaps)
-	if err != nil || !got["coder"] || got["docs"] {
-		t.Fatalf("ParkedOf %v (%v), want coder only", got, err)
+	if got, unread, err := b.ParkedOf(ctx, snaps); err != nil || got["coder"] || len(unread) != 0 {
+		t.Fatalf("a bare intent: parked %v unread %v (%v), want none", got, unread, err)
+	}
+	b.r.Set(ctx, DispatchKey(b.project), "tok", time.Minute)
+	if held, err := b.FencedParkStop(ctx, "tok", "coder", p); err != nil || len(held) != 0 {
+		t.Fatalf("stop: %v %v", held, err)
+	}
+	got, unread, err := b.ParkedOf(ctx, snaps)
+	if err != nil || !got["coder"] || got["docs"] || len(unread) != 0 {
+		t.Fatalf("stopping: parked %v unread %v (%v), want coder only", got, unread, err)
 	}
 	snaps["coder"] = AgentSnapshot{PID: 42, PIDStart: 8}
-	if got, _ := b.ParkedOf(ctx, snaps); got["coder"] || got == nil {
+	if got, _, _ := b.ParkedOf(ctx, snaps); got["coder"] || got == nil {
 		t.Fatalf("a recycled pid is parked: %v", got)
 	}
-	// An unreadable record of a registered agent is not "none": the read
-	// fails, so readers fail closed (reviewer-codex on cleaning-5a); one of
-	// a name not registered is no one's.
-	b.r.HSet(ctx, ParkKey(b.project), "ghost", "{not json")
-	if got, err := b.ParkedOf(ctx, snaps); err != nil || got == nil {
-		t.Fatalf("an unregistered name's bad record: %v (%v)", got, err)
-	}
+	snaps["coder"] = AgentSnapshot{PID: 42, PIDStart: 7}
+	b.r.HSet(ctx, ParkKey(b.project), "ghost", "{not json") // a name not registered: no one's
 	b.r.HSet(ctx, ParkKey(b.project), "docs", `{"pid":"5"`)
-	if got, err := b.ParkedOf(ctx, snaps); err == nil || got != nil {
-		t.Fatalf("a registered agent's unreadable record: %v (%v), want an error", got, err)
+	got, unread, err = b.ParkedOf(ctx, snaps)
+	if err != nil || !got["coder"] || !unread["docs"] || unread["ghost"] || unread["coder"] {
+		t.Fatalf("one unreadable record: parked %v unread %v (%v), want docs unread, coder parked", got, unread, err)
 	}
 }

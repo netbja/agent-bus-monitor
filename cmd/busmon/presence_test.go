@@ -90,15 +90,16 @@ type owesFake struct {
 	snaps   map[string]bus.AgentSnapshot
 	owes    map[string]bus.Owes
 	parked  map[string]bool
+	unread  map[string]bool
 	err     error
 	parkErr error
 }
 
-func (f owesFake) ParkedOf(context.Context, map[string]bus.AgentSnapshot) (map[string]bool, error) {
+func (f owesFake) ParkedOf(context.Context, map[string]bus.AgentSnapshot) (map[string]bool, map[string]bool, error) {
 	if f.parkErr != nil {
-		return nil, f.parkErr
+		return nil, nil, f.parkErr
 	}
-	return f.parked, nil
+	return f.parked, f.unread, nil
 }
 
 func (f owesFake) Agents(context.Context) (map[string]bus.AgentSnapshot, error) {
