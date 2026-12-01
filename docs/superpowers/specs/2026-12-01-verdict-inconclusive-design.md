@@ -1,6 +1,6 @@
 # A review that could not finish is inconclusive, not a reject (verdict-inconclusive)
 
-Status: r2, for review (r1: foureyes, the notice's thread, §4). Source: the person's follow-ups 2 and 3 (typed, 2026-12-01 21:44, to coder,
+Status: r3, for review (r1: foureyes and reviewer-codex, the notice's thread, §4; r2: reviewer-codex, GOCACHE in §7.4 and the display readers in §3). Source: the person's follow-ups 2 and 3 (typed, 2026-12-01 21:44, to coder,
 relayed by master as task `verdict-inconclusive`, directive 1796157917356-0). Base: origin/dev
 `00ef9f74`. One question for the person (§9).
 
@@ -59,7 +59,7 @@ func Conclusive(vs []Verdict) []Verdict
 
 `RollUp` and `CurrentApprovers` call it themselves, so their callers do not change. The other
 readers that pick a latest verdict call it, or skip the value inline where they only match
-`approve`. Every reader on `00ef9f74`:
+`approve`. Every reader that **decides** on `00ef9f74`:
 
 | Reader | Today | Change |
 |---|---|---|
@@ -73,8 +73,20 @@ readers that pick a latest verdict call it, or skip the value inline where they 
 | `bus.AppendVerdict` (`bus/stream.go:632`) | refuses anything but approve or reject | accepts `inconclusive`. It refuses one with an empty message, since the cause is required. |
 | `AuditActions` (`bus/audit.go:38`) | approve, reject, … | adds `inconclusive` (the audit line written by `AppendVerdict`) |
 
-The build step greps `\.Decision` (non-test) again at its own base and adds any new reader to the
-table, under drift-check-on-step-prs.
+The readers that only **show or carry** the value (reviewer-codex on r2) take every entry,
+inconclusive included, unfiltered; none decides anything:
+
+| Reader | What it does with an inconclusive entry |
+|---|---|
+| `cmd/agentbus/verdicts.go`: the per-subject lines (`:72`), the overview (`:116`), `hasSelfApprove` (`:100`) | prints it (§5); `hasSelfApprove` matches `approve` only, no change |
+| `internal/dispatchsvc/reviewqueue.go:90` | copies it into `health.ReviewVerdict`; `halfApproved` (above) skips it |
+| `history/read.go` (the archive and `agentbus history`) | prints it as written |
+| `cmd/agentbus/initgrade.go:79`, `:102` | prints the grade's decision; with the caller's newest-conclusive pick (above) it is never `inconclusive` |
+| busmon `tea_signals.go:384`, `recap_model.go:303`, `plan.go:392` | prints it (§5: muted role) |
+| `verdicts --json` | carries it as written (additive) |
+
+The build step greps `\.Decision` (non-test) again at its own base and adds any new reader to one
+of the two tables, under drift-check-on-step-prs.
 
 ## 4. The command
 
@@ -219,8 +231,14 @@ The runner:
   path.
 - starts `redis-server --port 0 --unixsocket <dir>/r.sock --save '' --appendonly no` in the
   foreground as its child, and waits up to 5 s for PING.
-- sets `AGENTBUS_TEST_REDIS_URL=unix://<dir>/r.sock`, plus `TMPDIR` and `GOTMPDIR` = `<dir>/tmp`,
-  only when they are unset.
+- sets `AGENTBUS_TEST_REDIS_URL=unix://<dir>/r.sock`.
+- makes sure Go's writable paths are writable (reviewer-codex on r2): for each of `GOCACHE`,
+  `TMPDIR` and `GOTMPDIR`, the value the command would use (set, or Go's default: `go env GOCACHE`,
+  `os.TempDir()`) is kept when the runner can create and remove a file there; otherwise it is set
+  inside `<dir>` (`<dir>/gocache`, `<dir>/tmp`) and the runner prints one line naming each one it
+  moved (`--test-broker: GOCACHE not writable here, using a fresh cache in <dir>`). A fresh cache
+  makes that run slower, never wrong. The reviewer's role passes a lasting
+  `GOCACHE=<its sandbox dir>/gocache`, which is writable under part 1, so its runs keep a cache.
 - runs the command under the same caps.
 - stops the broker and removes the directory however the command ends.
 
@@ -238,8 +256,8 @@ memory: a stale `/tmp/fyr*` broker whose BLOCK never times out, a broker lost at
 probe that left state in the test broker. No new dependency: `redis-server` is already what
 `docs/testing-redis.md` asks for.
 
-Under part 1, the reviewer's check becomes the clone (item 1), then `agentbus run --cap
---test-broker -- <check>` in the clone, with no escalation. The role text changes in the part 1 PR,
+Under part 1, the reviewer's check becomes the clone (item 1), then `GOCACHE=<its sandbox
+dir>/gocache agentbus run --cap --test-broker -- <check>` in the clone, with no escalation. The role text changes in the part 1 PR,
 not before: until then the reviewer still escalates.
 
 ## 8. Tests
@@ -270,7 +288,9 @@ not before: until then the reviewer still escalates.
 - `run --test-broker`, on a host with `redis-server` (skipped without it, and named in the skip):
   - the URL is set in the child;
   - the broker is gone and the directory removed after exit 0, after exit 1 and after a time cap;
-  - each refusal is tested, including a preset `AGENTBUS_TEST_REDIS_URL` and a long path.
+  - each refusal is tested, including a preset `AGENTBUS_TEST_REDIS_URL` and a long path;
+  - a `GOCACHE`, `TMPDIR` or `GOTMPDIR` pointing at a read-only directory is moved into `<dir>` and
+    named on stderr; a writable one is kept unchanged.
 
 Mutants: drop the `Conclusive` call from `CurrentApprovers` (the §1 test must fail), close the gate
 on inconclusive, and send the notice with the challenge's ref.
