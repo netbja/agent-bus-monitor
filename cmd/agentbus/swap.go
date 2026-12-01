@@ -37,12 +37,16 @@ type swapDeps struct {
 	LookPath  func(string) (string, error)
 	ProcStart func(pid int) (uint64, error)
 	ClosePane func(ctx context.Context, pane string) error
-	Spawn     func(ctx context.Context, role, project, profile string) error
-	Now       func() time.Time
-	Sleep     func(time.Duration)
-	PIDGone   time.Duration // wait for the old process (15 s)
-	Proof     time.Duration // wait for the new identity (60 s)
-	Recent    time.Duration // a working declaration this recent is a running turn (2 min)
+	// Terms lists the project's holder terminals and Ancestor walks the
+	// process table: closeBoundPane's proof that a pane is the agent's own.
+	Terms    func(ctx context.Context, project string) ([]termhost.Term, error)
+	Ancestor func(candidates []int, self int) (int, bool)
+	Spawn    func(ctx context.Context, role, project, profile string) error
+	Now      func() time.Time
+	Sleep    func(time.Duration)
+	PIDGone  time.Duration // wait for the old process (15 s)
+	Proof    time.Duration // wait for the new identity (60 s)
+	Recent   time.Duration // a working declaration this recent is a running turn (2 min)
 	// Runtime inspects a pane live and PopRetireAfter is condition 9's
 	// delay, for retire --forget's re-judgements (pop-auto-retire §4).
 	Runtime        dispatch.Runtime
@@ -72,6 +76,14 @@ func realSwapDeps(env []string, project string) swapDeps {
 			}
 			return h.Close(ctx, termhost.TermID(pane))
 		},
+		Terms: func(ctx context.Context, project string) ([]termhost.Term, error) {
+			h, err := holder.NewHost(project, holder.BuildID(), os.Getenv)
+			if err != nil {
+				return nil, err
+			}
+			return h.List(ctx, project)
+		},
+		Ancestor: dispatch.AncestorAmong,
 		Spawn: func(ctx context.Context, role, project, profile string) error {
 			h, err := holder.NewHost(project, holder.BuildID(), os.Getenv)
 			if err != nil {
@@ -279,7 +291,7 @@ func runSwap(ctx context.Context, b *bus.Bus, d swapDeps, self string, args []st
 			return failed("wake in progress", "a wake is still being typed into its pane; retry in a minute")
 		}
 	}
-	if err := d.ClosePane(ctx, snap.Pane); err != nil {
+	if err := closeBoundPane(ctx, d, b.Project(), role, snap); err != nil {
 		return failed("close", "%v; nothing was replaced", err)
 	}
 	for deadline := d.Now().Add(d.PIDGone); ; d.Sleep(200 * time.Millisecond) {

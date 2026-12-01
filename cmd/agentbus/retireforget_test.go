@@ -51,6 +51,7 @@ func newPopWorld(t *testing.T) (*swapWorld, swapDeps, *popRT, *func()) {
 	w, d := newSwapWorld(t)
 	ctx := context.Background()
 	w.procs[6161] = 61
+	w.hold("p-sec", "security", 6161, 61)
 	if _, err := w.b.Status(ctx, "security", "idle", "review sent", bus.AgentIdent{Pane: "p-sec", PID: 6161, PIDStart: 61,
 		Client: "codex", Provider: "openai", Tier: "pop"}); err != nil {
 		t.Fatal(err)

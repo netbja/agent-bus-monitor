@@ -169,7 +169,7 @@ func runRetire(ctx context.Context, b *bus.Bus, d swapDeps, self string, args []
 		}
 	}
 	if !closed {
-		if err := d.ClosePane(ctx, snap.Pane); err != nil {
+		if err := closeBoundPane(ctx, d, b.Project(), role, snap); err != nil {
 			return failed("close", "%v; nothing was closed", err)
 		}
 		for deadline := d.Now().Add(d.PIDGone); ; d.Sleep(200 * time.Millisecond) {

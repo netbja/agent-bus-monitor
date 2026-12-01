@@ -67,7 +67,7 @@ func parkStop(ctx context.Context, b *bus.Bus, d swapDeps, token, role string, p
 		return dispatch.ParkStop{Failed: fmt.Sprintf(format, a...)}
 	}
 	if !closed {
-		if err := d.ClosePane(ctx, snap.Pane); err != nil {
+		if err := closeBoundPane(ctx, d, b.Project(), role, snap); err != nil {
 			return fail("closing pane %s: %v", snap.Pane, err)
 		}
 		for deadline := d.Now().Add(d.PIDGone); !dispatch.ProcGone(&snap, d.ProcStart); d.Sleep(200 * time.Millisecond) {

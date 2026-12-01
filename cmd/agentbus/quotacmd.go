@@ -263,13 +263,13 @@ func withPopEnd(c dispatch.PopRetireConfig, b *bus.Bus, rt dispatch.Runtime, get
 	if !c.On || b == nil {
 		return c
 	}
-	closePane, err := serviceClosePane(b.Project(), getenv, popEndCloseTimeout)
+	closePane, terms, err := serviceHolder(b.Project(), getenv, popEndCloseTimeout)
 	if err != nil {
 		return c
 	}
 	d := swapDeps{Env: getenv, ProcStart: c.ProcStart, Runtime: rt, PopRetireAfter: c.After,
 		Now: time.Now, Sleep: time.Sleep, PIDGone: 15 * time.Second, Recent: 2 * time.Minute,
-		ClosePane: closePane}
+		ClosePane: closePane, Terms: terms, Ancestor: dispatch.AncestorAmong}
 	c.End = func(ctx context.Context, token, role string, episode int64) dispatch.PopEnd {
 		return popEnd(ctx, b, d, token, role, episode)
 	}
@@ -284,12 +284,12 @@ func withParkStop(b *bus.Bus, rt dispatch.Runtime, getenv func(string) string) f
 	if b == nil {
 		return nil
 	}
-	closePane, err := serviceClosePane(b.Project(), getenv, popEndCloseTimeout)
+	closePane, terms, err := serviceHolder(b.Project(), getenv, popEndCloseTimeout)
 	if err != nil {
 		return nil
 	}
 	d := swapDeps{Env: getenv, ProcStart: dispatch.ProcStart, Runtime: rt, Now: time.Now, Sleep: time.Sleep,
-		PIDGone: 15 * time.Second, ClosePane: closePane}
+		PIDGone: 15 * time.Second, ClosePane: closePane, Terms: terms, Ancestor: dispatch.AncestorAmong}
 	return func(ctx context.Context, token, role string, p bus.Park) dispatch.ParkStop {
 		return parkStop(ctx, b, d, token, role, p)
 	}
@@ -298,23 +298,30 @@ func withParkStop(b *bus.Bus, rt dispatch.Runtime, getenv func(string) string) f
 // popEndCloseTimeout bounds the dispatcher's terminal close.
 const popEndCloseTimeout = 10 * time.Second
 
-// serviceClosePane closes a terminal of the project's holder (the pane an
-// agent's snapshot names is its terminal's id, herdr exit §4.2), every call
-// bounded by timeout and cancelled with its context (reviewer-codex: a hung
-// host never holds the dispatcher's pass).
-func serviceClosePane(project string, getenv func(string) string, timeout time.Duration) (func(context.Context, string) error, error) {
+// serviceHolder closes a terminal of the project's holder (the pane an
+// agent's snapshot names is its terminal's id, herdr exit §4.2) and lists the
+// project's terminals, for closeBoundPane's proof; every call bounded by
+// timeout and cancelled with its context (reviewer-codex: a hung host never
+// holds the dispatcher's pass).
+func serviceHolder(project string, getenv func(string) string, timeout time.Duration) (func(context.Context, string) error, func(context.Context, string) ([]termhost.Term, error), error) {
 	h, err := holder.NewHost(project, holder.BuildID(), getenv)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return func(ctx context.Context, pane string) error {
+	closePane := func(ctx context.Context, pane string) error {
 		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
 		if err := h.Close(ctx, termhost.TermID(pane)); err != nil {
 			return fmt.Errorf("closing terminal %s: %w", pane, err)
 		}
 		return nil
-	}, nil
+	}
+	terms := func(ctx context.Context, p string) ([]termhost.Term, error) {
+		ctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		return h.List(ctx, p)
+	}
+	return closePane, terms, nil
 }
 
 // quotaListed drops the local-llm peer's built-in provider where no peer can
