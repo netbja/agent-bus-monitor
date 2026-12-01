@@ -204,6 +204,33 @@ func TestDeliverGitHubOpensAPullRequestOnTheApprovedHead(t *testing.T) {
 	}
 }
 
+// verdict-inconclusive §1 as a regression: both reviewers approved the head,
+// then reviewer-codex's re-run was refused by its sandbox and recorded
+// inconclusive. deliver still finds the two current approvers.
+func TestDeliverAfterAnInconclusiveReRun(t *testing.T) {
+	w := newDeliverWorld(t, "git@github.com:o/r.git")
+	ap := func(rev, decision string) bus.Verdict {
+		return bus.Verdict{Subject: "coder/x", Author: "coder", Reviewer: rev, Decision: decision, Head: dlvH, Message: rev + " " + decision}
+	}
+	w.verdicts = []bus.Verdict{ap("foureyes", "approve"), ap("reviewer-codex", "approve"), ap("reviewer-codex", bus.Inconclusive)}
+	code, _, errw := w.run("master", "coder/x")
+	if code != 0 || !w.r.did("git push") {
+		t.Fatalf("exit %d: %s", code, errw)
+	}
+	for _, s := range []string{"approved by foureyes", "reviewer-codex"} {
+		if !strings.Contains(w.r.body, s) {
+			t.Errorf("body lacks %q:\n%s", s, w.r.body)
+		}
+	}
+	// An inconclusive is no approve either: one approver and the other's
+	// inconclusive are refused.
+	w = newDeliverWorld(t, "git@github.com:o/r.git")
+	w.verdicts = []bus.Verdict{ap("foureyes", "approve"), ap("reviewer-codex", bus.Inconclusive)}
+	if code, _, _ := w.run("master", "coder/x"); code == 0 || w.r.did("git push") {
+		t.Fatalf("one approver and an inconclusive delivered: %d", code)
+	}
+}
+
 // Every refusal of the 4-eyes proof happens before anything is pushed.
 func TestDeliverRefusesWithoutAnApprovalOnTheHead(t *testing.T) {
 	ap := func(rev, head string) bus.Verdict {

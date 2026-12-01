@@ -209,9 +209,9 @@ func halfApproved(subject string, vs []ReviewVerdict, in ReviewQueueInput, gated
 		if r == d.Reviewer || r == d.Author || gatedOn[r+"|"+subject] {
 			continue
 		}
-		var last *ReviewVerdict
+		var last *ReviewVerdict // r's latest conclusive verdict: an inconclusive leaves the review owed (verdict-inconclusive §3)
 		for i := range vs {
-			if vs[i].Reviewer == r {
+			if vs[i].Reviewer == r && vs[i].Decision != "inconclusive" {
 				last = &vs[i]
 			}
 		}

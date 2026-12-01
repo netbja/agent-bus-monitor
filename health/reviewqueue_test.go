@@ -126,6 +126,26 @@ func TestReviewQueueHalfApproved(t *testing.T) {
 		{name: "plan done", done: map[string]bool{"s": true}, verdicts: []ReviewVerdict{
 			rqVerdict("s", "reviewer-codex", "approve", headA, "", 3*time.Hour),
 			rqVerdict("s", "foureyes", "approve", headB, "", 2*time.Hour)}},
+		// verdict-inconclusive §3: an inconclusive owes the review still, and
+		// leaves the reviewer's earlier verdict standing.
+		{name: "an inconclusive at the decider's head is still owed", owed: true, verdicts: []ReviewVerdict{
+			rqVerdict("s", "foureyes", "approve", headB, "", 3*time.Hour),
+			rqVerdict("s", "reviewer-codex", "inconclusive", headB, "", 2*time.Hour)}},
+		{name: "an inconclusive alone engages and is owed", owed: true, verdicts: []ReviewVerdict{
+			rqVerdict("s", "reviewer-codex", "inconclusive", "", "", 3*time.Hour),
+			rqVerdict("s", "foureyes", "approve", headB, "", 2*time.Hour)}},
+		{name: "a reject then an inconclusive with no head is still owed", owed: true, verdicts: []ReviewVerdict{
+			rqVerdict("s", "reviewer-codex", "reject", headA, "", 4*time.Hour),
+			rqVerdict("s", "foureyes", "approve", headB, "", 3*time.Hour),
+			rqVerdict("s", "reviewer-codex", "inconclusive", "", "", 2*time.Hour)}},
+		{name: "an approve of the head then an inconclusive elsewhere settles", verdicts: []ReviewVerdict{
+			rqVerdict("s", "reviewer-codex", "approve", headB, "", 4*time.Hour),
+			rqVerdict("s", "foureyes", "approve", headB, "", 3*time.Hour),
+			rqVerdict("s", "reviewer-codex", "inconclusive", headA, "", 2*time.Hour)}},
+		{name: "the decider's own inconclusive keeps it the decider", owed: true, verdicts: []ReviewVerdict{
+			rqVerdict("s", "reviewer-codex", "approve", headA, "", 4*time.Hour),
+			rqVerdict("s", "foureyes", "approve", headB, "", 3*time.Hour),
+			rqVerdict("s", "foureyes", "inconclusive", headB, "", 2*time.Hour)}},
 		{name: "an open gate on the subject is case (a), not (b)",
 			gates: []ReviewGate{{Reviewer: "reviewer-codex", Ref: "r9", Subject: "s", At: rqNow.Add(-5 * time.Minute), Delivered: true}},
 			verdicts: []ReviewVerdict{

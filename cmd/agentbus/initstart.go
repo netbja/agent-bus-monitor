@@ -463,6 +463,7 @@ func runInitWrapUp(ctx context.Context, b *bus.Bus, d initDeps, args []string, o
 	if err != nil {
 		return fail(2, "verdicts: %v", err)
 	}
+	vs = bus.Conclusive(vs) // an inconclusive grades nothing (verdict-inconclusive §3)
 	if len(vs) == 0 {
 		return fail(1, "no verdict on %s: the wrap-up follows a passing grade", subject)
 	}

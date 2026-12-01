@@ -53,7 +53,7 @@ func oneApproval(vs []bus.Verdict, subject, h string, c smallClass, p smallPolic
 	at := subject + "@" + h
 	twoOrYes := " Two approvals, or the person's yes (--single-approval)."
 	latest, order := map[string]bus.Verdict{}, []string(nil)
-	for _, v := range vs {
+	for _, v := range bus.Conclusive(vs) { // an inconclusive lifts no reject (verdict-inconclusive §3)
 		if _, seen := latest[v.Reviewer]; !seen {
 			order = append(order, v.Reviewer)
 		}

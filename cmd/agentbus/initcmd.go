@@ -192,6 +192,7 @@ func readInitFacts(ctx context.Context, b *bus.Bus, g mission.Git) (initFacts, e
 		if err != nil {
 			return f, fmt.Errorf("verdicts: %w", err)
 		}
+		vs = bus.Conclusive(vs) // an inconclusive grades nothing (verdict-inconclusive §3)
 		if len(vs) > 0 {
 			v := vs[len(vs)-1]
 			f.Grade = &v

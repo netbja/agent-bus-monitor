@@ -170,3 +170,19 @@ func TestDeriveConflictingPR(t *testing.T) {
 		t.Fatalf("flagged %+v", got.Flagged)
 	}
 }
+
+// verdict-inconclusive §1 as a regression: both reviewers approve h, then
+// reviewer-codex's re-run is refused by its sandbox and records
+// inconclusive. h keeps both current approvers and stays a queue item.
+func TestDeriveInconclusiveKeepsTheApprovers(t *testing.T) {
+	inc := v("3-0", "s", "reviewer-codex", bus.Inconclusive, hA)
+	inc.Message = "bus-refused: the sandbox denied the disposable socket"
+	got := Derive(Input{
+		Verdicts: []bus.Verdict{v("1-0", "s", "foureyes", "approve", hA), v("2-0", "s", "reviewer-codex", "approve", hA), inc},
+		PRs:      []PR{{Number: 7, Branch: "feat/s", Head: hA}},
+	})
+	if len(got.Items) != 1 || len(got.Blocked) != 0 || !reflect.DeepEqual(got.Items[0].Approvers, []string{"foureyes", "reviewer-codex"}) ||
+		len(got.Items[0].Approvals) != 2 {
+		t.Fatalf("items %+v, blocked %+v", got.Items, got.Blocked)
+	}
+}

@@ -216,15 +216,20 @@ agentbus gate <self>      # lists open challenges; NON-ZERO exit = you are gated
 ```
 To review a peer's risky change: `agentbus challenge <target> <why>` opens a gate; they
 `reply --ref <R>`; a **second, independent** agent resolves it with `verdict … approve|reject`
-(a self-approval never counts). Query the recorded state with `agentbus verdicts`.
+(a self-approval never counts), or records `verdict … inconclusive "<what could not run, and
+why>"` when a step the review needs could not run for a cause outside the change (a refused
+socket, write, worktree or test run; a pending approval; a stale broker; a check that does not
+exist). An inconclusive counts for nothing: the reviewer's earlier verdict stands, the gate stays
+open, and the command reports to master; do not `reply --ref` the challenge. A check that runs and
+fails is a reject, unless it fails the same way at the base. Partial evidence is never an approve. Query the recorded state with `agentbus verdicts`.
 To ask a reviewer for a verdict, challenge it with the subject (`agentbus challenge foureyes
 --subject <s> "<what to review>"`); the reviewer answers on that subject and passes the
 challenge's `--ref`. **A verdict on a branch names the commit you read**: `--head <sha>`, the
 full SHA. `agentbus deliver` pushes only when both reviewers approved that exact head; a new
 commit means a new verdict. **Never re-challenge a reviewer that already approved that head**:
-read `agentbus verdicts --subject <s>` first. Its newest verdict on the subject is the one that
-counts, so a run that fails (a sandbox, a socket) records a reject over its approve. Only a new
-head is a reason to challenge again. Only master and docs deliver; you never push. Before you challenge,
+read `agentbus verdicts --subject <s>` first. Its newest conclusive verdict on the subject is the
+one that counts; a run that could not finish (a sandbox, a socket) records inconclusive, never a
+reject over its approve. Only a new head is a reason to challenge again. Only master and docs deliver; you never push. Before you challenge,
 run or grep the non-test caller of every command, flag or behaviour your notes name. The syntax
 of a verdict, closing a gate, and delivery: [references/gating.md](references/gating.md).
 

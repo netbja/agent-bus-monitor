@@ -73,3 +73,47 @@ func TestVerdictsReport(t *testing.T) {
 		t.Fatalf("self-approval should be annotated ignored: %q", out2)
 	}
 }
+
+// verdict-inconclusive §5: the header ignores an inconclusive entry; its line
+// reads inconclusive, with the reviewer's standing approve named.
+func TestVerdictsReportInconclusive(t *testing.T) {
+	now := time.UnixMilli(1_700_000_000_000)
+	ts := func(secAgo int) int64 { return now.Add(-time.Duration(secAgo) * time.Second).UnixMilli() }
+	h := "0123456789abcdef0123456789abcdef01234567"
+	v := func(reviewer, decision, head string, ago int) bus.Verdict {
+		return bus.Verdict{Subject: "s", Reviewer: reviewer, Author: "coder", Decision: decision, Head: head, Message: decision + " text", TS: ts(ago), TextComplete: "yes"}
+	}
+	vs := []bus.Verdict{v("foureyes", "approve", h, 300), v("reviewer-codex", "approve", h, 200), v("reviewer-codex", "inconclusive", h, 100)}
+	without, wantCode := verdictsReport("s", vs[:2], now)
+	out, code := verdictsReport("s", vs, now)
+	if code != wantCode || code != 0 {
+		t.Fatalf("exit %d, want %d", code, wantCode)
+	}
+	header := func(s string) string { l, _, _ := strings.Cut(s, "\n"); return l }
+	if header(out) != header(without) {
+		t.Fatalf("header %q, want %q", header(out), header(without))
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	last := lines[len(lines)-1]
+	if !strings.Contains(last, "inconclusive") || !strings.Contains(last, "(counts for nothing: reviewer-codex's approve at 0123456789ab stands)") ||
+		strings.Contains(last, "superseded") {
+		t.Fatalf("the inconclusive line %q", last)
+	}
+	// A reject standing: the state is unchanged, the line counts for nothing.
+	rs := []bus.Verdict{v("foureyes", "reject", h, 300), v("foureyes", "inconclusive", "", 100)}
+	out, code = verdictsReport("s", rs, now)
+	lines = strings.Split(strings.TrimSpace(out), "\n")
+	if code != 3 || !strings.HasPrefix(out, "s: REJECTED") || !strings.HasSuffix(lines[len(lines)-1], "(counts for nothing)") {
+		t.Fatalf("after a reject: %d %q", code, out)
+	}
+	// Only an inconclusive: PENDING.
+	if out, code := verdictsReport("s", rs[1:], now); code != 2 || !strings.HasPrefix(out, "s: PENDING\n") {
+		t.Fatalf("inconclusive alone: %d %q", code, out)
+	}
+	// An inconclusive older than the decider is not "superseded": it never counted.
+	older := []bus.Verdict{v("reviewer-codex", "inconclusive", h, 300), v("foureyes", "approve", h, 100)}
+	out, _ = verdictsReport("s", older, now)
+	if lines := strings.Split(out, "\n"); strings.Contains(lines[1], "superseded") || !strings.Contains(lines[1], "(counts for nothing)") {
+		t.Fatalf("an older inconclusive: %q", out)
+	}
+}

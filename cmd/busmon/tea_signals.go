@@ -317,6 +317,16 @@ func reportGone(r recapRow) string {
 	return "no longer retained"
 }
 
+// verdictRole is the role a verdict's decision is shown in: an inconclusive
+// one muted, since it is not the person's to act on (master fixes its cause,
+// verdict-inconclusive §5); else role.
+func verdictRole(decision string, role Role) Role {
+	if decision == bus.Inconclusive {
+		return RoleMuted
+	}
+	return role
+}
+
 // readRecapRow reads every entry r stands for and clears its dot on the page
 // (the recap was built before; its rows carry the dot they had then).
 func (m *Model) readRecapRow(p *page, r recapRow) {
@@ -381,7 +391,7 @@ func (m *Model) activateRecapRow(p *page) tea.Cmd {
 	case "verdict":
 		if v := r.Verdict; v != nil {
 			var b body
-			b.seg(RoleAttention, strings.ToUpper(v.Decision)).text("\n").seg(RoleMuted, v.Reviewer+" reviewed "+v.Author).text("\n\n").text(Preview(v.Message))
+			b.seg(verdictRole(v.Decision, RoleAttention), strings.ToUpper(v.Decision)).text("\n").seg(RoleMuted, v.Reviewer+" reviewed "+v.Author).text("\n\n").text(Preview(v.Message))
 			return m.push(page{kind: ovMessage, title: "Verdict " + GlyphNone + " " + v.Subject, body: b.Lines(), fixed: true})
 		}
 	case "swap":

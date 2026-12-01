@@ -546,17 +546,20 @@ func main() {
 			die(serr.Error())
 		}
 		if len(rest) < 2 {
-			die("usage: verdict (--pr N | --subject S) [--ref R] [--head SHA] <author> <approve|reject> [message]")
+			die("usage: verdict (--pr N | --subject S) [--ref R] [--head SHA] <author> <approve|reject|inconclusive> [message]")
 		}
 		author, decision := rest[0], rest[1]
-		if decision != "approve" && decision != "reject" {
-			die("verdict decision must be approve or reject")
+		if decision != "approve" && decision != "reject" && decision != bus.Inconclusive {
+			die("verdict decision must be approve, reject or inconclusive")
 		}
 		head, herr := verdictHeadFor(subject, decision, headFlag, func(s string) (string, error) { return resolveVerdictHead(".", s) })
 		if herr != nil {
 			die(herr.Error())
 		}
 		rationale := strings.Join(rest[2:], " ")
+		if decision == bus.Inconclusive { // verdict-inconclusive §4: no cmd on the ref, no gate closed
+			os.Exit(runVerdictInconclusive(ctx, b, self, author, subject, ref, head, rationale, os.Stdout, os.Stderr))
+		}
 		cmdMsg := decision
 		if rationale != "" {
 			cmdMsg += ": " + rationale

@@ -284,6 +284,9 @@ func recapBody(rows []recapRow, cursor, width int) (lines []Line, cursorLine int
 		if !row.Selectable {
 			role = RoleMuted
 		}
+		if row.Verdict != nil {
+			role = verdictRole(row.Verdict.Decision, role)
+		}
 		if row.Name != "" { // a For you item: one line (recap-foryou)
 			b.segs(mark).segs(recapItemLine(row, width)...).text("\n")
 			continue

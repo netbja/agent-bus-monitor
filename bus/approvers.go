@@ -9,7 +9,7 @@ package bus
 func CurrentApprovers(vs []Verdict, h string) []string {
 	var order []string
 	latest := map[string]Verdict{}
-	for _, v := range vs {
+	for _, v := range Conclusive(vs) { // an inconclusive replaces nothing (verdict-inconclusive §3)
 		if _, seen := latest[v.Reviewer]; !seen {
 			order = append(order, v.Reviewer)
 		}
