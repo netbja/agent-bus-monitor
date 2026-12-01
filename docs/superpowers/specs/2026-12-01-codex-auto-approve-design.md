@@ -1,6 +1,11 @@
 # reviewer-codex's recurring approvals: the smallest durable rule (codex-auto-approve)
 
-- Status: design note r3, spec only, for review (subject `codex-auto-approve`). Not built.
+- Status: design note r4, spec only, for review (subject `codex-auto-approve`). Not built.
+  - r4, reviewer-codex r2: the `verdict` rule stopped at the verb, so any other Codex role
+    launched on this host would match it and record its own verdicts with no prompt. Now every
+    allowed call names the role in its tokens: `verdict` gains `--as <role>`, first after the
+    verb, and the one rule pins `<verb> <role>` for all three verbs. The caller binding (r3)
+    covers `--as` too.
   - r3, reviewer-codex r1: the rules file is in the user layer, so any Codex session of the
     person matches it, and `report`/`status` publish the positional name as given
     (`cmd/agentbus/main.go` to `Bus.Status`, `reports.go` to `ReportActions`). A pattern cannot
@@ -94,20 +99,22 @@ These figures come from the reviewer's Codex session of the day
 
 ### A. The bus verbs only, through one agentbus-owned rules file (recommended)
 
-- **The rules, two per project** (probed with `codex execpolicy check`, 0.169):
+- **The rule, one per project and role** (probed with `codex execpolicy check`, 0.169):
 
   ```
   prefix_rule(
-      pattern = ["agentbus", "--project", "<p>", "verdict"],
+      pattern = ["agentbus", "--project", "<p>", "verdict", "--as", "<role>"],
       decision = "allow",
-      justification = "reviewer-codex's verdicts (codex-auto-approve)",
-      match = [["agentbus", "--project", "<p>", "verdict", "--subject", "s", "coder", "approve", "ok"]],
-      not_match = [["agentbus", "--project", "<p>", "deliver"], ["agentbus", "verdict"]],
+      justification = "<role>'s own verdicts (codex-auto-approve)",
+      match = [["agentbus", "--project", "<p>", "verdict", "--as", "<role>", "--subject", "s", "coder", "approve", "ok"]],
+      not_match = [["agentbus", "--project", "<p>", "verdict", "--subject", "s", "coder", "approve", "ok"],
+                   ["agentbus", "--project", "<p>", "verdict", "--as", "coder"],
+                   ["agentbus", "--project", "<p>", "deliver"]],
   )
   prefix_rule(
       pattern = ["agentbus", "--project", "<p>", ["report", "status"], "<role>"],
       decision = "allow",
-      justification = "reviewer-codex's own reports and status (codex-auto-approve)",
+      justification = "<role>'s own reports and status (codex-auto-approve)",
       match = [["agentbus", "--project", "<p>", "report", "<role>", "hi"],
                ["agentbus", "--project", "<p>", "status", "<role>", "idle"]],
       not_match = [["agentbus", "--project", "<p>", "report", "master", "x"],
@@ -115,22 +122,30 @@ These figures come from the reviewer's Codex session of the day
   )
   ```
 
-  - **Why two rules.** `report <agent>` and `status <agent>` take their author as the first
-    positional argument, and a prefix rule leaves trailing arguments free. r1's single rule let
-    `report master …` and `status coder done …` run with no prompt (foureyes, probed on a
-    broker). So the role is pinned right after the verb. `verdict` takes the reviewer from the
-    environment (`AGENT_BUS_AGENT`) and the reviewed author as `<author>`, so its prefix stays
-    open after the verb.
-  - Probed: `report master x` and `status coder done x` match nothing (they ask, as today);
-    `report <role> hi`, `status <role> idle` and `verdict -s s coder approve ok` are `allow`.
-  - It covers one project and one role per file.
+  - **Every allowed call names its writer in the pattern.** `report <agent>` and `status
+    <agent>` take their author as the first positional argument, and a prefix rule leaves
+    trailing arguments free. r1's open prefix let `report master …` run with no prompt
+    (foureyes). r2's `verdict` prefix stopped at the verb, and a verdict's author comes from the
+    environment (`AGENT_BUS_AGENT`), which no pattern sees. So any other Codex role launched on
+    this host would have matched it with its own verdicts (reviewer-codex r2).
+  - **`verdict --as <a>`**, new, optional, accepted only as the first argument after the verb:
+    - it asserts the writer;
+    - it must equal `AGENT_BUS_AGENT`, or the verdict is refused (exit 2) before any read;
+    - it passes the caller binding below;
+    - without it, a verdict is unchanged, and matches no rule, so it asks as today.
+  - **Probed:**
+    - `report master x`, `status coder done x`, and `verdict` without `--as` match nothing;
+    - `report <role> hi`, `status <role> idle` and `verdict --as <role> -s s coder approve ok`
+      are `allow`;
+  - So another Codex role matches only by naming reviewer-codex, and the caller binding refuses
+    that.
 - **The name bound to the caller** (r3). A pattern sees tokens, not who runs them, and a
   reviewer-only `CODEX_HOME` would move Codex's login, sessions (token attribution) and model
   cache with it. So `agentbus` itself refuses the three verbs for a rules role written by someone
   else:
   - **Which names:** the roles whose profile has `reviewer_rules = "on"` in the effective
     `roles.toml` (today `reviewer-codex`), the same list the launch writes files for.
-  - **The check:** `report <a>`, `status <a>`, and `verdict` with `AGENT_BUS_AGENT=<a>`, where
+  - **The check:** `report <a>`, `status <a>`, and `verdict --as <a>` (or with `AGENT_BUS_AGENT=<a>`), where
     `<a>` is such a role, run only when the caller is proven to be `<p>/<a>`:
     `agentcaller.Ancestor` returns it (the registered agent whose verified pid and start are an
     ancestor of this process, the check `answer`, `retro` and `setup acl` already use), or, for
@@ -158,7 +173,8 @@ These figures come from the reviewer's Codex session of the day
   - one bus command per call, never chained;
   - `--project <p>` written out;
   - message text in single quotes, never with `$(...)` or backticks;
-  - the head sha written literally (it already is).
+  - the head sha written literally (it already is);
+  - `verdict --as <role>` written first after the verb.
 - **Gain:** about 35 of the ~60 escalations stop asking, about 45 with the read verbs.
 - **Risks:**
   - These commands run outside the sandbox. That is no wider than today, where the guardian
@@ -168,10 +184,11 @@ These figures come from the reviewer's Codex session of the day
     a `not_match` example with it, and a test that fails when `cmd/agentbus` gains one, keep the
     rule honest.
   - The file sits in the user layer, so every Codex session of the person on this host matches
-    it, not only the reviewer's. The match alone writes nothing in another's name: `report` and
-    `status` take only the role's name (pattern), and the CLI refuses that name, and a verdict
-    with `AGENT_BUS_AGENT` set to it, from any process that is not that role's session (§4 A,
-    caller binding). What stays open is what any process of the person can do today: run
+    it, not only the reviewer's, and any other Codex role launched here. A match alone writes
+    nothing: every allowed call names the role (`report <role>`, `status <role>`,
+    `verdict --as <role>`), and the CLI refuses that name from any process that is not that
+    role's session (§4 A, caller binding). Another role's own verdicts match no rule and ask as
+    today. What stays open is what any process of the person can do today: run
     `agentbus` itself, outside Codex, with a prompt-free shell.
   - **The rule is temporary.** Once reviewer-acl (b) and network (c) land, the bus calls run
     inside the sandbox as `rev:<p>:<role>` with no prompt, and this allow would only take them
@@ -235,7 +252,8 @@ These figures come from the reviewer's Codex session of the day
   - the template with its `match` / `not_match` examples, the role's name pinned in the second
     rule;
   - the whole-file write at launch, the file mode set to 0600;
-- `cmd/agentbus`: the caller binding of `report`, `status` and `verdict` for the rules roles
+- `cmd/agentbus`: `verdict --as <role>` (first after the verb, equal to `AGENT_BUS_AGENT`);
+  the caller binding of `report`, `status` and `verdict` for the rules roles
   (§4 A), through `agentcaller.Ancestor` and `statusIdent`, refused before any write;
   - the launch notice.
 - `roles.toml`: `reviewer_rules = "on"` on `codex-review`. A `roles.toml` change runs the release
@@ -245,9 +263,12 @@ These figures come from the reviewer's Codex session of the day
   - `codex execpolicy check` is not run in the suite (no Codex in CI), so the template's own
     `match` / `not_match` lines are the test Codex runs at load;
   - the written file's `not_match` lines include another agent's `report` and `status` (master,
-    coder) and `deliver`, and its `match` lines the role's own;
+    coder), a `verdict` without `--as` and with `--as coder`, and `deliver`; its `match` lines
+    the role's own;
+  - `verdict --as`: refused when it differs from `AGENT_BUS_AGENT`, or when it is not the first
+    argument after the verb; a verdict without it behaves exactly as today;
   - the caller binding, with a faked ancestry: `status reviewer-codex …`, `report
-    reviewer-codex …` and a verdict with `AGENT_BUS_AGENT=reviewer-codex` are refused from no
+    reviewer-codex …` and `verdict --as reviewer-codex …` are refused from no
     agent, from `coder`'s session and when the ancestry is unreadable, and nothing reaches the
     broker; they pass from reviewer-codex's own session, and `status`'s first call passes on
     the terminal proof; `status coder …` and `report master …` keep today's behaviour;
