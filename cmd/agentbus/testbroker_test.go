@@ -128,8 +128,16 @@ func TestTestBrokerRefusals(t *testing.T) {
 	d, _ = tbDeps(t, wd, map[string]string{})
 	d.LookPath = func(string) (string, error) { return fake, nil }
 	d.StartTimeout = 500 * time.Millisecond
-	if _, err := startTestBroker(d); err == nil || !strings.Contains(err.Error(), "PING") {
-		t.Fatalf("silent broker: %v", err)
+	began := time.Now()
+	if _, err := startTestBroker(d); err == nil || !strings.Contains(err.Error(), "did not answer PING within") || time.Since(began) > 5*time.Second {
+		t.Fatalf("silent broker: %v after %s", err, time.Since(began))
+	}
+	// The production broker as target: REDIS_URL names the very socket this
+	// run would use.
+	d, _ = tbDeps(t, wd, map[string]string{"REDIS_URL": "unix://" + filepath.Join(wd, ".tb-4242", "r.sock")})
+	d.LookPath = func(string) (string, error) { return fake, nil } // refused before anything starts
+	if _, err := startTestBroker(d); err == nil || !strings.Contains(err.Error(), "the broker agentbus uses") {
+		t.Fatalf("production target: %v", err)
 	}
 	if m, _ := filepath.Glob(filepath.Join(wd, ".tb-*")); len(m) != 0 {
 		t.Fatalf("a refusal left %v", m)
