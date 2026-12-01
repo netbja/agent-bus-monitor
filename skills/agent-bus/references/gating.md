@@ -14,4 +14,10 @@ that is no longer needed: `agentbus gate close <agent> <ref> --note "<why>"` (ne
 `agentbus deliver` pushes a branch only when the newest independent approve names its exact head
 and both reviewers approved that head;
 a verdict without `--head` still counts for the roll-up, never for a delivery. A new commit means
-a new verdict on its SHA. Only master and docs deliver (`delivers = true`); you never push.
+a new verdict on its SHA. **Never re-challenge a reviewer that already approved that head**: check
+`agentbus verdicts --subject <s>` for each head before you send, one by one when several are
+pending. A reviewer's newest verdict on the subject is the one that counts, so a second run that
+fails for a reason outside the code (its sandbox refused the test broker's socket, bus-refused)
+records a reject over its approve, and delivery stops until it records its approve again
+(fix-whereami-keys and work-view-polish-2, 2026-12-01). Only a new head is a reason to challenge
+again. Only master and docs deliver (`delivers = true`); you never push.
