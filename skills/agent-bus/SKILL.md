@@ -221,7 +221,10 @@ To ask a reviewer for a verdict, challenge it with the subject (`agentbus challe
 --subject <s> "<what to review>"`); the reviewer answers on that subject and passes the
 challenge's `--ref`. **A verdict on a branch names the commit you read**: `--head <sha>`, the
 full SHA. `agentbus deliver` pushes only when both reviewers approved that exact head; a new
-commit means a new verdict. Only master and docs deliver; you never push. Before you challenge,
+commit means a new verdict. **Never re-challenge a reviewer that already approved that head**:
+read `agentbus verdicts --subject <s>` first. Its newest verdict on the subject is the one that
+counts, so a run that fails (a sandbox, a socket) records a reject over its approve. Only a new
+head is a reason to challenge again. Only master and docs deliver; you never push. Before you challenge,
 run or grep the non-test caller of every command, flag or behaviour your notes name. The syntax
 of a verdict, closing a gate, and delivery: [references/gating.md](references/gating.md).
 
