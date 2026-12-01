@@ -5,7 +5,10 @@
     first. `yes` writes the yes's proof, `{p}:mergeyes:pr<n>-<nonce>` (the head, the broker's time,
     a day's life; under the broker ACL only busmon and admin may write it), then one typed reply
     to master, ref `merge:<n>:<16 hex nonce>`, qid the full head (`bus.TypedMergeApproval`). A
-    reply alone, which any agent can append to the cmd stream, approves nothing.
+    reply alone, which any agent can append to the cmd stream, approves nothing. busmon refuses `m`
+    in an agent's environment (`AGENT_BUS_AGENT`, a registered agent among its ancestors, an
+    ancestry it cannot read) when it opens and again before it writes.
+    `TestOnlyBusmonWritesMergeApprovals` holds the writer to `cmd/busmon/`.
   - **Only with the broker ACL enforced.** With `broker.acl` off every client can write every
     key, the proof included, so both the write and the check refuse unless the broker says
     otherwise (`bus.MergeACLEnforced`): the connection is an ACL user, not `default`, and the
@@ -13,14 +16,11 @@
     (`REDIS_URL`'s whatever user it names, `REDIS_PASSWORD`, `redis.env`, each ACL user's file).
     A probe that cannot tell refuses. On this default-off setup busmon's `m` says so and writes
     nothing; the person merges in their own shell, or turns the ACL on (`./setup.sh acl on`).
-    busmon refuses `m` in an agent's environment (`AGENT_BUS_AGENT`, a registered agent among
-    its ancestors, an ancestry it cannot read) when it opens and again before it writes.
-    `TestOnlyBusmonWritesMergeApprovals` holds the writer to `cmd/busmon/`.
   - **`agentbus merge approved <pr> <head> <ref>`** is master's check before a merge, refused to
     any other caller. It passes once: busmon's proof and the typed reply at that ref and head,
-    at most `merge.approval_max` old (30m, the person's, at most 24h), the merge queue current (its last
-    pass succeeded and is at most 10 minutes old) and listing the PR mergeable at that head. The
-    yes is then consumed in `{p}:merge:used` (a record, master's alone under the ACL). Exit 1 says
+    at most `merge.approval_max` old (30m, the person's, at most 24h), the merge queue current (its
+    last pass succeeded and is at most 10 minutes old) and listing the PR mergeable at that head.
+    The yes is then consumed in `{p}:merge:used` (a record, master's alone under the ACL). Exit 1 says
     why; nothing is consumed then, except an expired yes. The write, the use and the expiry are
     audit lines (`merge-approval`).
   - **`p`** picks `conflict`, `CI red`, `request changes` or `other`, then opens the compose window
