@@ -1,6 +1,8 @@
 package main
 
 import (
+	"strings"
+
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
@@ -159,4 +161,19 @@ func lastReportID(name string, feed []feedLine) string {
 		}
 	}
 	return ""
+}
+
+// reportToPerson: a report's addressees (field to, comma-separated) name the
+// person, by the same identity personEntry reads (busmon's default "pilot"
+// is no one's).
+func reportToPerson(e bus.Event, person string) bool {
+	if e.Kind != "report" || person == "" || person == defaultHuman {
+		return false
+	}
+	for _, a := range strings.Split(e.To, ",") {
+		if strings.TrimSpace(a) == person {
+			return true
+		}
+	}
+	return false
 }

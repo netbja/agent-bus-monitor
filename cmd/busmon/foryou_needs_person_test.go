@@ -60,3 +60,29 @@ func TestTriageNeedsToMasterNotOnAWait(t *testing.T) {
 		}
 	}
 }
+
+// needsRepTo is a --needs report whose addressees (field to) are to.
+func needsRepTo(ms int64, agent, needs, msg, to string) bus.Event {
+	e := needsRep(ms, agent, needs, msg)
+	e.To = to
+	return e
+}
+
+// A report naming the person among its addressees asks them, its notice
+// here or not yet; naming master only, it does not.
+func TestTriageNeedsByTheReportsAddressees(t *testing.T) {
+	s := targetSnap()
+	s.mergeQ.Items = nil
+	s.mergeQRead = false
+	for to, want := range map[string]bool{"bob": true, "master,bob": true, "master": false, "": false, "bobby": false} {
+		items, _ := itemsOf(s, needsRepTo(0, "docs", bus.NeedsAnswer, "Which order?", to))
+		got := len(items) == 1 && items[0].Rank == rankReport && items[0].Needs == bus.NeedsAnswer
+		if got != want {
+			t.Errorf("to %q: %+v", to, items)
+		}
+	}
+	// busmon's default identity is no person: nothing is addressed to it.
+	if reportToPerson(needsRepTo(0, "docs", bus.NeedsAnswer, "q", defaultHuman), defaultHuman) {
+		t.Error("the default identity is a person")
+	}
+}

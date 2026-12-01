@@ -176,7 +176,7 @@ func TestContextFoldedAsForYouFolds(t *testing.T) {
 	}
 	// A waiting agent's newest --needs report: folded into its wait only.
 	s.agents = map[string]*agentState{"coder": {state: "waiting", stateAt: entryTime(rid(-1))}}
-	_, f = itemsOf(s, needsRep(0, "coder", bus.NeedsAnswer, "Rebase #694 or not?"))
+	_, f = itemsOf(s, needsRepTo(0, "coder", bus.NeedsAnswer, "Rebase #694 or not?", "bob"))
 	items = forYou(s, f.feed)
 	wait := items[slices.IndexFunc(items, func(it attentionItem) bool { return it.Rank == rankWait })]
 	if c := contextOf(items, wait.Key, f.feed); len(c.Lines) != 1 || !c.Lines[0].Folded {
@@ -193,7 +193,7 @@ func TestContextFoldedAsForYouFolds(t *testing.T) {
 func TestContextWaitingAgentsOlderReport(t *testing.T) {
 	s := targetSnap()
 	s.agents = map[string]*agentState{"coder": {state: "waiting", stateAt: entryTime(rid(-1))}}
-	_, f := itemsOf(s, needsRep(0, "coder", bus.NeedsAnswer, "Rebase #694 or not?"), repEv(2, "coder", "blocked on the base"))
+	_, f := itemsOf(s, needsRepTo(0, "coder", bus.NeedsAnswer, "Rebase #694 or not?", "bob"), repEv(2, "coder", "blocked on the base"))
 	items := forYou(s, f.feed)
 	if i := slices.IndexFunc(items, func(it attentionItem) bool { return it.Key == "merge:pr:694" }); i < 0 || items[i].Needs != bus.NeedsAnswer {
 		t.Fatalf("694 not folded into: %+v", items)

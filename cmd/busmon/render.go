@@ -99,6 +99,10 @@ type feedLine struct {
 	// personNotices are the ids of this line's report notices addressed to
 	// the person (its own entry included when it is one): its mark is theirs.
 	personNotices []string
+	// toPerson: this line's report names the person among its addressees
+	// (report --to, field to), its notice to them here or not yet
+	// (foryou-needs-master).
+	toPerson bool
 }
 
 // health is what the monitor knows about its OWN link to the broker. It is
