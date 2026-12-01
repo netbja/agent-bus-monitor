@@ -30,6 +30,7 @@ prefix_rule(pattern=["agentbus", "--project", "demo"], decision="allow")
 prefix_rule(pattern=["git", ["add", "commit"]], decision="allow")
 prefix_rule(pattern=["git", "push"], decision="prompt")
 prefix_rule(pattern=["ls"], decision="allow", justification="a \")\" in a string")
+prefix_rule(pattern=["podman", "compose", "exec", "redis"], decision="allow")
 `
 
 func TestCodexBroadAllows(t *testing.T) {
@@ -43,7 +44,7 @@ func TestCodexBroadAllows(t *testing.T) {
 			got = append(got, strings.Join(r.flat(), " "))
 		}
 	}
-	want := []string{"agentbus", "redis-cli -p 6380", "git push", "docker compose exec", "ssh -o BatchMode=yes", "agentbus --project demo", "git add|commit"}
+	want := []string{"agentbus", "redis-cli -p 6380", "git push", "docker compose exec", "ssh -o BatchMode=yes", "agentbus --project demo", "git add|commit", "podman compose exec redis"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("broad allows:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
@@ -109,7 +110,7 @@ func TestCodexAllowsList(t *testing.T) {
 	w := newCodexAllowsWorld(t)
 	w.agent = "coder"
 	code, out, _ := w.run()
-	if code != 0 || !strings.Contains(out, "line 2") || !strings.Contains(out, "7 broad") || !strings.Contains(out, "--prune") {
+	if code != 0 || !strings.Contains(out, "line 2") || !strings.Contains(out, "8 broad") || !strings.Contains(out, "--prune") {
 		t.Fatalf("%d\n%s", code, out)
 	}
 	if b, _ := os.ReadFile(w.path); string(b) != codexRulesFixture {
@@ -139,7 +140,7 @@ func TestCodexAllowsPrune(t *testing.T) {
 	}
 	b, _ := os.ReadFile(w.path)
 	got := string(b)
-	for _, gone := range []string{`["agentbus"]`, `"6380"`, `["git", "push"], decision="allow"`, `"docker"`, `BatchMode`, `"demo"`, `["add", "commit"]`} {
+	for _, gone := range []string{`["agentbus"]`, `"6380"`, `["git", "push"], decision="allow"`, `"docker"`, `BatchMode`, `"demo"`, `["add", "commit"]`, `"podman"`} {
 		if strings.Contains(got, gone) {
 			t.Errorf("%s kept:\n%s", gone, got)
 		}
