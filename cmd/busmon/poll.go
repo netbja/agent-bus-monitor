@@ -191,23 +191,18 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 		verdicts, verdictsErr = b.ModelVerdicts(pollCtx)
 		dispAlive, dispErr = b.DispatchAlive(pollCtx)
 		missionsState, missionsErr = missionsFact(pollCtx, b)
+		// The Services footer's running change: set only from this read; a
+		// conductor down, nothing running, or any read that failed (the
+		// missions fact's included, reviewer-codex) claims nothing running.
+		var run *missionRun
 		if missionsErr == nil && missionsState == "up" {
-			run, has, err := readMissionRun(pollCtx, b)
-			st.mu.Lock()
-			switch {
-			case err != nil:
-				st.missionRun = nil // unread: no "running" claimed
-			case has:
-				st.missionRun = &run
-			default:
-				st.missionRun = nil
+			if r, has, err := readMissionRun(pollCtx, b); err == nil && has {
+				run = &r
 			}
-			st.mu.Unlock()
-		} else if missionsErr == nil {
-			st.mu.Lock()
-			st.missionRun = nil
-			st.mu.Unlock()
 		}
+		st.mu.Lock()
+		st.missionRun = run
+		st.mu.Unlock()
 		svcInst, svcRecs, svcErr = b.ServiceStates(pollCtx)
 		if lr, ok := b.(swapLedgerReader); ok {
 			st.mu.Lock()

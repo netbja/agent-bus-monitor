@@ -150,6 +150,22 @@ func TestPollReadsTheServices(t *testing.T) {
 	if !st.conductorArmed || st.missionRun == nil || st.missionRun.change != "ci-loop" || st.missionRun.passed != 1 || st.missionRun.total != 2 {
 		t.Fatalf("armed %v run %+v", st.conductorArmed, st.missionRun)
 	}
+	// reviewer-codex: a missions read that fails after a running one claims
+	// nothing running; a tick that reads nothing keeps what it had.
+	pollOnce(context.Background(), f, st, 2) // not a wake-poll tick
+	if st.missionRun == nil {
+		t.Fatal("a tick that read nothing dropped the run")
+	}
+	f.conductorErr = errors.New("timeout")
+	pollOnce(context.Background(), f, st, 1)
+	if st.missionRun != nil {
+		t.Fatalf("a failed read kept the run: %+v", st.missionRun)
+	}
+	f.conductorErr = nil
+	pollOnce(context.Background(), f, st, 1)
+	if st.missionRun == nil {
+		t.Fatal("read again: no run")
+	}
 	f.armed, f.conductor = map[string]string{}, false
 	pollOnce(context.Background(), f, st, 1) // a wake-poll tick: the services are read
 	if st.conductorArmed || st.missionRun != nil {
