@@ -232,12 +232,13 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus -p demo reply -r 1792537337865-0 master \"yes, on main\""},
 	},
 	{
-		Name: "verdict", Text: true, Usage: []string{"verdict (--pr <n> | --subject <s>) [--ref <id>] [--head <sha>] <author> <approve|reject> [message...]"},
+		Name: "verdict", Text: true, Usage: []string{"verdict [--as <you>] (--pr <n> | --subject <s>) [--ref <id>] [--head <sha>] <author> <approve|reject> [message...]"},
 		Brief:   "record a 4-eyes verdict",
 		Summary: "record a 4-eyes verdict in the ledger (resolves a matching gate)",
 		Flags: []cli.Flag{
 			{Long: "pr", Short: 'P', Arg: "<n>", Help: "the pull request number"},
 			{Long: "subject", Short: 's', Arg: "<s>", Help: "any other subject"},
+			{Long: "as", Arg: "<you>", Help: "first after the verb only: asserts you are the writer, equal to AGENT_BUS_AGENT or refused; a Codex rules role's verdicts are allowed with no prompt only with it (codex-auto-approve)"},
 			fRef,
 			{Long: "head", Arg: "<sha>", Help: "the full commit SHA you read: an approve without it is refused (a mission subject's own sha is its head), and only such a verdict authorises agentbus deliver"},
 		},

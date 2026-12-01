@@ -90,7 +90,12 @@ Optional native permissions live in `profiles.<name>.options`:
   an approval request. `auto_review` is what `--approve-for-me` sets, without that flag's
   `workspace-write` sandbox; an escalation it approves runs outside the sandbox. Every Codex
   launch also sets `tui.status_line` to the model, the context used and the tokens used, which
-  Codex's footer does not show by default.
+  Codex's footer does not show by default. `reviewer_rules` (`on`/`off`, default off;
+  codex-auto-approve): a role that may run on such a profile is a *rules role*: its `status`,
+  `report` and `verdict` (`verdict --as <you>`) run only from its own session, proven by the
+  holder before the bus, else refused; each passed call is logged to
+  `<state>/codex-rules/<project>.log`. The repository's `roles.toml` turns it on one release
+  after the release that adds it (the previous release's update must still parse it).
 - Kimi: `permission` (`default`, `yolo`, `auto`, `plan`); default omits the flag.
 - Grok: `permission` (`default`, `acceptEdits`, `auto`, `dontAsk`, `bypassPermissions`, `plan`,
   passed as `--permission-mode`, **always**, `default` included: grok otherwise takes the mode of
