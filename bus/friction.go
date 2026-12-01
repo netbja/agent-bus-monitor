@@ -49,7 +49,9 @@ func (s FrictionSignal) String() string {
 
 // TaskFriction is task's friction: the signals of its owner (the request's
 // target) inside the request's life, from its accept to its done (to now
-// while it is open), oldest first. A request never accepted has none. Only
+// while it is open), oldest first. A reject counts only on the task's own
+// verdict subject, the task name or pr-<task>: a long-open window holds the
+// owner's rejects on its other work too (retro-friction-subject). A request never accepted has none. Only
 // what the capped streams still hold is read.
 func (b *Bus) TaskFriction(ctx context.Context, task string) ([]FrictionSignal, error) {
 	raw, err := b.r.HGet(ctx, BoardKey(b.project), task).Result()
@@ -85,7 +87,7 @@ func (b *Bus) TaskFriction(ctx context.Context, task string) ([]FrictionSignal, 
 	}
 	for _, m := range verdicts {
 		v := toStringMap(m.Values)
-		if v["decision"] == "reject" && v["author"] == owner {
+		if v["decision"] == "reject" && v["author"] == owner && (v["subject"] == task || v["subject"] == "pr-"+task) {
 			out = append(out, FrictionSignal{FrictionReject, m.ID, SignalVerdicts})
 		}
 	}

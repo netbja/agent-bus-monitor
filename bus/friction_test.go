@@ -30,6 +30,16 @@ func (k frictionKit) reject(author string) string {
 	return id
 }
 
+// rejectOn is a reject of author's work under subject.
+func (k frictionKit) rejectOn(subject, author string) string {
+	k.t.Helper()
+	id, err := k.b.AppendVerdict(context.Background(), Verdict{Subject: subject, Author: author, Reviewer: "foureyes", Decision: "reject", Message: "no"})
+	if err != nil {
+		k.t.Fatal(err)
+	}
+	return id
+}
+
 func (k frictionKit) approve(author string) string {
 	k.t.Helper()
 	id, err := k.b.AppendVerdict(context.Background(), Verdict{Subject: "s", Author: author, Reviewer: "foureyes", Decision: "approve", Message: "ok"})
@@ -78,10 +88,11 @@ func (k frictionKit) escalation(agent string) string {
 	return id
 }
 
-// every writes one of each signal for agent and returns them in kind order.
-func (k frictionKit) every(agent string) []FrictionSignal {
+// every writes one of each signal for agent, its reject on task's subject,
+// and returns them in kind order.
+func (k frictionKit) every(task, agent string) []FrictionSignal {
 	var out []FrictionSignal
-	out = append(out, FrictionSignal{FrictionReject, k.reject(agent), SignalVerdicts})
+	out = append(out, FrictionSignal{FrictionReject, k.rejectOn(task, agent), SignalVerdicts})
 	tick()
 	out = append(out, FrictionSignal{FrictionCI, k.ci(agent), SignalCmd})
 	tick()
@@ -122,17 +133,17 @@ func TestTaskFriction(t *testing.T) {
 	b := dialTest(t)
 	ctx := context.Background()
 	k := frictionKit{t, b}
-	k.every("coder") // before the window
+	k.every("parser", "coder") // before the window
 	tick()
 	startTask(t, b, "parser", "coder")
-	want := k.every("coder")
-	k.every("coder2") // another agent, inside the window
+	want := k.every("parser", "coder")
+	k.every("parser", "coder2") // another agent, inside the window
 	k.approve("coder")
 	if _, err := b.AppendVerdict(ctx, Verdict{Subject: "s", Author: "foureyes", Reviewer: "coder", Decision: "reject", Message: "x"}); err != nil {
 		t.Fatal(err) // coder as the reviewer: not its friction
 	}
 	doneTask(t, b, "parser", "coder")
-	k.every("coder") // after done
+	k.every("parser", "coder") // after done
 
 	got, err := b.TaskFriction(ctx, "parser")
 	if err != nil {
@@ -172,7 +183,7 @@ func TestTaskFrictionNone(t *testing.T) {
 func TestTaskFrictionOpenTask(t *testing.T) {
 	b := dialTest(t)
 	startTask(t, b, "open", "coder")
-	id := frictionKit{t, b}.reject("coder")
+	id := frictionKit{t, b}.rejectOn("open", "coder")
 	got, err := b.TaskFriction(context.Background(), "open")
 	if err != nil || !reflect.DeepEqual(got, []FrictionSignal{{FrictionReject, id, SignalVerdicts}}) {
 		t.Errorf("open task: %v %v", got, err)
@@ -194,7 +205,7 @@ func TestRetroDue(t *testing.T) {
 	}
 
 	startTask(t, b, "rough", "coder")
-	rej := k.reject("coder")
+	rej := k.rejectOn("rough", "coder")
 	tick()
 	ci := k.ci("coder")
 	doneTask(t, b, "rough", "coder")
@@ -227,7 +238,7 @@ func TestRetroDue(t *testing.T) {
 	if err := b.AcceptRequest(ctx, "retro-rough", "coder"); err != nil {
 		t.Fatal(err)
 	}
-	k.reject("coder")
+	k.rejectOn("retro-rough", "coder")
 	doneTask(t, b, "retro-rough", "coder")
 	if d, err := b.RetroDue(ctx, "retro-rough"); err != nil || d.Task != "" {
 		t.Errorf("retro of a retro: %+v %v", d, err)
@@ -279,7 +290,7 @@ func TestRetroDueLongTasks(t *testing.T) {
 	x, y := "aaaaaaaaaaaaaaaaaaaaaaaaaax", "aaaaaaaaaaaaaaaaaaaaaaaaaay"
 	for _, task := range []string{x, y} {
 		startTask(t, b, task, "coder")
-		frictionKit{t, b}.reject("coder")
+		frictionKit{t, b}.rejectOn(task, "coder")
 		doneTask(t, b, task, "coder")
 		d, err := b.RetroDue(ctx, task)
 		if err != nil || !d.Sent || d.Task != RetroTaskName(task) {
@@ -299,7 +310,7 @@ func TestRetroNameTakenByARealTask(t *testing.T) {
 	ctx := context.Background()
 	k := frictionKit{t, b}
 	startTask(t, b, "retro-build", "coder") // a real task, not a retro
-	k.reject("coder")
+	k.rejectOn("retro-build", "coder")
 	doneTask(t, b, "retro-build", "coder")
 	d, err := b.RetroDue(ctx, "retro-build")
 	if err != nil || !d.Sent || d.Task != "retro-retro-build" {
@@ -307,7 +318,7 @@ func TestRetroNameTakenByARealTask(t *testing.T) {
 	}
 
 	startTask(t, b, "build", "coder2")
-	k.reject("coder2")
+	k.rejectOn("build", "coder2")
 	doneTask(t, b, "build", "coder2")
 	d, err = b.RetroDue(ctx, "build")
 	if err != nil || !d.Sent || d.Task != "retro-build-2" || d.To != "coder2" {
@@ -464,7 +475,7 @@ func TestRetroAfterClosedRetro(t *testing.T) {
 	b := dialTest(t)
 	ctx := context.Background()
 	startTask(t, b, "x", "coder")
-	frictionKit{t, b}.reject("coder")
+	frictionKit{t, b}.rejectOn("x", "coder")
 	doneTask(t, b, "x", "coder")
 	first, err := b.RetroDue(ctx, "x")
 	if err != nil || !first.Sent {
@@ -509,7 +520,7 @@ func TestRetroConcurrentSends(t *testing.T) {
 	b := dialTest(t)
 	ctx := context.Background()
 	startTask(t, b, "race", "coder")
-	frictionKit{t, b}.reject("coder")
+	frictionKit{t, b}.rejectOn("race", "coder")
 	doneTask(t, b, "race", "coder")
 	const n = 8
 	var wg sync.WaitGroup
@@ -540,5 +551,31 @@ func TestRetroConcurrentSends(t *testing.T) {
 	wg.Wait()
 	if sent != 1 || countTasks(t, b, "retro-") != 1 {
 		t.Errorf("%d sent, %d retros, want 1 and 1", sent, countTasks(t, b, "retro-"))
+	}
+}
+
+// retro-friction-subject: a long-open request's window holds the owner's
+// rejects on other subjects (its other tasks, another step's review); only
+// those on the task's own verdict subject, the task name or its pr-<task>
+// form, are the task's friction (a retro once listed 61 where ~8 were).
+func TestTaskFrictionCountsOnlyTheTasksSubject(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	k := frictionKit{t, b}
+	startTask(t, b, "parser", "coder")
+	own := k.rejectOn("parser", "coder")
+	k.rejectOn("lexer", "coder")     // another task's review, in the window
+	k.rejectOn("parser-v2", "coder") // a name that only starts like it
+	k.rejectOn("pr-lexer", "coder")  // another task's PR
+	pr := k.rejectOn("pr-parser", "coder")
+	k.rejectOn("xparser", "coder")
+	doneTask(t, b, "parser", "coder")
+	got, err := b.TaskFriction(ctx, "parser")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []FrictionSignal{{FrictionReject, own, SignalVerdicts}, {FrictionReject, pr, SignalVerdicts}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("friction\n got %v\nwant %v", got, want)
 	}
 }
