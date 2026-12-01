@@ -1,5 +1,6 @@
 # Historical checkpoints
 
+- [2026-12-01: retro codex-auto-approve, a grant of authority lists who can write each input](../retros/2026-12-01-codex-auto-approve.md)
 - [2026-12-01: retro cleaning-up-agents-spec, both rows rejected, record only](../retros/2026-12-01-cleaning-up-agents-spec.md)
 - [2026-11-30: retro retro-apply-quiet-update-auto-4, a plan's checks and titles](../retros/2026-11-30-retro-apply-quiet-update-auto-4.md)
 - [2026-11-30: retro quiet-update-auto-4, fail closed and check named commands](../retros/2026-11-30-quiet-update-auto-4.md)
