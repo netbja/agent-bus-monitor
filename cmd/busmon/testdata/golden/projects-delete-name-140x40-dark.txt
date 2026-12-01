@@ -11,7 +11,7 @@
 │                                                      ││  ▲ docs      blocked   50m     —        —    armed · stale 2          waiting fo…│
 │                                                      ││  ▲ qa        blocked   11m     —        —    held                     out of quo…│
 │                                                      ││  ○ ui-grok   quota     3m      —        —    swapping · update        reviewed   ▼
-╰──────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
+╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────╯
 ╭─ Projects · 5 · read╭─ Delete project 'old' ───────────────────────────────────────────────────────────────────────╮────────── esc back ─╮
 │ services and holders│ 12 keys · 2 agents (0 live) · last activity 40d ago · services: dispatch ○ here · holder: —  │                     │
 │                     │ This is a DEL, not a reset: streams, consumer groups, agents/usage/budget/verdicts, pilot    │                     │

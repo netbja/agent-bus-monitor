@@ -11,7 +11,7 @@
 │                                              ││  ▲ docs      blocked   50m     —     —    armed            waiting f…│
 │                                              ││  ▲ qa        blocked   11m     —     —    held             out of qu…│
 │                                              ││  ○ ui-grok   quota     3m      —     —    swapping         reviewed  ▼
-╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
+╰──────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────╯
 ╭─ Audit · 3 entries ─────────────────────────────────────────────────────────────────────────────────────── esc back ─╮
 │ ▶ 11-25 18:40  merge        dispatch          ok       coder2/audit-build-2b     head 1d8dabc9 into dev              │
 │   11-25 18:31  answer       charlie (person)  ok       ask a1                    question q1                         │

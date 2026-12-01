@@ -11,7 +11,7 @@
 │                                              ││  ▲ docs      blocked   50m     —     —    armed            waiting f…│
 │                                              ││  ▲ qa        blocked   11m     —     —    held             out of qu…│
 │                                              ││  ○ ui-grok   quota     3m      —     —    swapping         reviewed  ▼
-╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
+╰──────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────╯
 ╭─ ♙ foureyes · waiting ────────────────────────────────────────────────── read-only; t attaches, then F12 d detaches ─╮
 │ row 68                                                                                                               ▲
 │ row 69                                                                                                               │

@@ -12,7 +12,7 @@
 │[7m▶ [m[7m♙[m[1m│[m   3 Work      who owes what: you, the team, what comes next, ideas   [1m│[m[7mth…[m▲
 │  ♙[1m│[m   4 Plan      the plan's roadmap: now, next, later                   [1m│[m   ┃
 │  ▲[1m│[m                                                                      [1m│[m   ▼
-╰───[1m│[m [1mtab[m moves the focus between panels;[1m 1-4[m pick one of the tabs.        [1m│[m───╯
+╰─ ⚙[1m│[m [1mtab[m moves the focus between panels;[1m 1-4[m pick one of the tabs.        [1m│[m───╯
 ╭─ [1;7m [m[1m│[m                                                                      [1m│[ml…─╮
 │   [1m│[m New project? Run agentbus init in your shell: it interviews you and  [1m│[m   ▲
 │  ○[1m│[m drafts a plan.                                                       [1m│[m   │

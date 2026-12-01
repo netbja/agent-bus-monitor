@@ -12,7 +12,7 @@
 [38;5;8m│[m[7;38;5;6m▶ [m[7;38;5;3m♙[m[38;5;6m│[m   [38;5;12m3 Work[m      who owes what: you, the team, what comes next, ideas   [38;5;6m│[m[7mth…[m[38;5;8m▲[m
 [38;5;8m│[m  [38;5;3m♙[m[38;5;6m│[m   [38;5;6m4 Plan[m      the plan's roadmap: now, next, later                   [38;5;6m│[m   [38;5;8m┃[m
 [38;5;8m│[m  [38;5;3m▲[m[38;5;6m│[m                                                                      [38;5;6m│[m   [38;5;8m▼[m
-[38;5;8m╰───[m[38;5;6m│[m [1;38;5;6mtab[m moves the focus between panels;[1;38;5;6m 1-4[m pick one of the tabs.        [38;5;6m│[m[38;5;8m───╯[m
+[38;5;8m╰─[m [38;5;8m⚙[m[38;5;6m│[m [1;38;5;6mtab[m moves the focus between panels;[1;38;5;6m 1-4[m pick one of the tabs.        [38;5;6m│[m[38;5;8m───╯[m
 [38;5;8m╭─[m [1;7;38;5;2m [m[38;5;6m│[m                                                                      [38;5;6m│[m[38;5;7ml…[m[38;5;8m─╮[m
 [38;5;8m│[m  [38;5;8m [m[38;5;6m│[m New project? Run agentbus init in your shell: it interviews you and  [38;5;6m│[m[38;5;8m   [m[38;5;8m▲[m
 [38;5;8m│[m  [38;5;7m○[m[38;5;6m│[m drafts a plan.                                                       [38;5;6m│[m   [38;5;8m│[m

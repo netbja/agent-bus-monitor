@@ -12,7 +12,7 @@
 │▶ ♙  foureyes  waiting  6m   —   escalated        need a decision on the wid…▲
 │  ♙  master    waiting  12m  —   pilot            see my ask                 ┃
 │  ▲  sentinel  blocked  30m  —   model≠           health ok                  ▼
-╰──────────────────────────────────────────────────────────────────────────────╯
+╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────╯
 ╭─  1 Activity   2 Board   3 Work   4 Plan    auto-scroll on ─ 7 events · fil…─╮
 │    time  from     to       type      message                                 ▲
 │  ○ 14:52 master   → charl… directive please look at the plan                 │

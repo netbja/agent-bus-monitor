@@ -12,7 +12,7 @@
 │▶ ♙ foureyes  waiting  6m   —   escalated        need a decision on the width…▲
 │  ♙ master    waiting  12m  —   pilot            see my ask                   ┃
 │  ✓ architect done     40m  —   escalating       spec merged                  ▼
-╰──────────────────────────────────────────────────────────────────────────────╯
+╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────╯
 ╭─  1 Activity   2 Board   3 Work   4 Plan   ──────────────────── ♙4 ●1 ○2 ◇0 ─╮
 │   ○ title tag               ♙ you         plan #tag · waits on requests      ▲
 │                                                                              │

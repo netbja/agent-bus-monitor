@@ -12,7 +12,7 @@
 │▶ ♙│   + -    Requests: a tracked request's priority; agents take high    │th…▲
 │  ♙│          first                                                       │   ┃
 │  ▲│   F1 ?   help, every key                                             │   ▼
-╰───│   F2 F3  requests, services                                          │───╯
+╰─ ⚙│   F2 F3  requests, services                                          │───╯
 ╭─  │   F5     project health                                              │l…─╮
 │   │   q      quit                                                        │   ▲
 │  ○│                                                                      │   │

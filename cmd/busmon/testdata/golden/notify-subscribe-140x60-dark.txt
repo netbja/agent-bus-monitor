@@ -13,7 +13,7 @@
 │                                                      ││  ○ ui-grok   quota     3m      —        —    swapping · update        reviewed   │
 │                                                      ││  ● release   working   7m      —        —    fallback kimi-alt        tagging    │
 │                                                      ││  ○ ui-kimi   paused    9m      —        —    for you                  charlie: y…│
-╰──────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
+╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────╯
 ╭─ Set up ntfy · step 3/4 ────────────────────────────────────────────────────────────────────────────────────────────────────── esc back ─╮
 │                                                                                                                                          │
 │  Subscribe on your phone. The topic is drawn for you:                                                                                    │

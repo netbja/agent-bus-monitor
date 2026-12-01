@@ -12,7 +12,7 @@
 │▶ ♙ foureyes  waiting  6m  │                      │ed a decision on the width…▲
 │  ♙ master    waiting  12m │  [ Quit ]  [ Stay ]  │e my ask                   ┃
 │  ▲ sentinel  blocked  30m │     y / n · esc      │alth ok                    ▼
-╰───────────────────────────│                      │───────────────────────────╯
+╰─ ⚙ dispatch ok · ⚙ mission│                      │───────────────────────────╯
 ╭─  1 Activity   2 Board   3╰──────────────────────╯croll on ─ 7 events · fil…─╮
 │    time  from     to       type      message                                 ▲
 │    14:51 coder             report    Lot 1 delivered (+197)                  │

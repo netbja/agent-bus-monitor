@@ -17,7 +17,7 @@
 │  ▲  docs      blocked  50m  —   armed            waiting for the PR         │
 │  ▲  qa        blocked  11m  —   held             out of quota               │
 │  ○  ui-grok   quota    3m   —   swapping         reviewed                   ▼
-╰──────────────────────────────────────────────────────────────────────────────╯
+╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────╯
 ╭─ Tokens · today · anthropic 62% 5h · xai held 40m ──────────────── esc back ─╮
 │ Accounts                                                                     ▲
 │    CLAUDE                                                        5h · 62%   ┃

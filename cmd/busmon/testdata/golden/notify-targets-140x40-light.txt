@@ -11,7 +11,7 @@
 │                                                      ││  ▲ docs      blocked   50m     —        —    armed · stale 2          waiting fo…│
 │                                                      ││  ▲ qa        blocked   11m     —        —    held                     out of quo…│
 │                                                      ││  ○ ui-grok   quota     3m      —        —    swapping · update        reviewed   ▼
-╰──────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
+╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────╯
 ╭─ Settings · 2 set here · 1 elsewhere · 73 default ──────────────────────────────────────────────────────────────────────────── esc back ─╮
 │                   │ focus: keys · ← or tab: the groups ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
 │    Display        │ Notifications  what reaches your phone or desktop; targets in notify.toml                                            │

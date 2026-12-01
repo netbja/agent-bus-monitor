@@ -12,7 +12,7 @@
 │▶ ♙│   1-9   pick an answer                                               │th…▲
 │  ♙│   o     Other: write your own answer in the compose window           │   ┃
 │  ▲│                                                                      │   ▼
-╰───│ Your answer wakes the agent; nothing else is needed.                 │───╯
+╰─ ⚙│ Your answer wakes the agent; nothing else is needed.                 │───╯
 ╭─  │                                                                      │l…─╮
 │   │ ○ ○ ● ○ ○   enter next · ← back · esc skip                           │   ▲
 │  ○╰──────────────────────────────────────────────────────────────────────╯   │

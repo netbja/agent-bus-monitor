@@ -11,7 +11,7 @@
 │▶ ♙ foureyes  waiting  6m   —   escalated        need a decision on the width…▲
 │  ♙ master    waiting  12m  —   pilot            see my ask                   ┃
 │  ▲ sentinel  blocked  30m  —   model≠           health ok                    ▼
-╰──────────────────────────────────────────────────────────────────────────────╯
+╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────╯
 ╭─ Merge · coder2/merge-ready-2 ────── Y copy checks · y copy link · esc back ─╮
 │ ▲ Not ready: conflict with dev; CI red: build                                ▲
 │                                                                              ┃

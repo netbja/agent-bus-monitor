@@ -12,7 +12,7 @@
 │▶ ♙│   3 Work      who owes what: you, the team, what comes next, ideas   │th…▲
 │  ♙│   4 Plan      the plan's roadmap: now, next, later                   │   ┃
 │  ▲│                                                                      │   ▼
-╰───│ tab moves the focus between panels; 1-4 pick one of the tabs.        │───╯
+╰─ ⚙│ tab moves the focus between panels; 1-4 pick one of the tabs.        │───╯
 ╭─  │                                                                      │l…─╮
 │   │ New project? Run agentbus init in your shell: it interviews you and  │   ▲
 │  ○│ drafts a plan.                                                       │   │
