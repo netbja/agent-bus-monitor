@@ -1,6 +1,10 @@
 # reviewer-codex's recurring approvals: the smallest durable rule (codex-auto-approve)
 
-- Status: design note r5, spec only, for review (subject `codex-auto-approve`). Not built.
+- Status: design note r6, spec only, for review (subject `codex-auto-approve`). Not built.
+  - r6, reviewer-codex r5: `<p>:agents` is writable by every agent's broker user, so a coder
+    could write its own pid into reviewer-codex's snapshot and pass r5's `IsSelf`. The proof
+    now comes from the holder alone, which no agent can steer, and it reads no broker key
+    (§4 A).
   - r5, reviewer-codex r4: `agentcaller.Ancestor` lists every project with `SCAN *`
     (`bus.Projects`), which the reviewer ACL user is denied (reviewer-acl §2). The binding now
     reads one field of the call's own project, so it holds under that user too (§4 A).
@@ -150,17 +154,28 @@ These figures come from the reviewer's Codex session of the day
     `roles.toml` (today `reviewer-codex`), the same list the launch writes files for.
   - **The check:** `report <a>`, `status <a>`, and `verdict --as <a>` (or with `AGENT_BUS_AGENT=<a>`), where
     `<a>` is such a role, run only when the caller is proven to be `<p>/<a>`:
-    a new `agentcaller.IsSelf(ctx, b, a)` proves it, or, for `status` alone, `statusIdent`'s
-    own terminal proof names `<a>` (the first status of a launch, before any pid is registered).
-    `statusIdent` asks the project's holder, not the broker.
-  - **`IsSelf` reads only the call's project.** It reads one field, `HGET <p>:agents <a>`,
-    through the `Bus` the command already opened. It does not use `agentcaller.Ancestor`, which
-    lists every project with `SCAN *` (`bus.Projects`).
-    - It answers yes when that snapshot's verified `pid` and `pid_start` are an ancestor of this
-      process (`dispatch.Ancestors`, the chain `Ancestor` walks).
-    - It needs only a read of `<p>:agents`, which every broker user has, the reviewer ACL user
-      `rev:<p>:<role>` included (`%R~<p>:*`, reviewer-acl §2). It needs no `SCAN` or `KEYS`.
-      So the binding holds the same before and after `broker.acl = "on"`.
+    the **holder** proves it. No broker key is read for the proof.
+  - **The holder's proof** is `holderSelf(ctx, p, a)`, the check `statusIdent` already makes,
+    run for all three verbs.
+    - It lists the project's terminals on its holder (`holder.NewHost(p, …).List`, the
+      `identTerms` seam).
+    - It answers yes when an alive terminal named `<a>` has a spawned program whose `PID` and
+      `PIDStart` (from the holder, `termhost.Term`) are an ancestor of this process
+      (`dispatch.AncestorAmong`, then `dispatch.ProcStart` equal to `PIDStart`).
+    - `AGENTBUS_TERM_ID` is not needed and not trusted.
+  - **Why an agent cannot forge it.** Every route is closed:
+    - **Becoming a descendant of reviewer-codex's terminal:** it would have to start or type into
+      it. The holder refuses `start`, `submit` and a typing `attach` to any peer inside an
+      agent's terminal (`holder/server.go`, `InTree` on the socket's peer credentials,
+      `CodeInTree`).
+    - **Starting its own terminal named `<a>`:** refused by the same rule.
+    - **Writing `{p}:agents`:** the proof never reads it.
+    - **Under `broker.acl = "on"`:** the proof reads no broker key, so the reviewer user's denied
+      `SCAN` cannot stop it.
+  - **What this leaves:**
+    - The person's own shell, outside every agent's tree, can start a terminal. That is the
+      person, as today.
+    - A process the reviewer's own terminal runs is the reviewer, which is the point.
   - **Otherwise refused**, exit 1, naming the role and "only <a>'s own session writes as <a>":
     no ancestry, an unreadable one, or another agent's. It fails closed: an unproven reviewer
     call then fails instead of running, and the reviewer can still ask through the guardian.
@@ -264,7 +279,7 @@ These figures come from the reviewer's Codex session of the day
   - the whole-file write at launch, the file mode set to 0600;
 - `cmd/agentbus`: `verdict --as <role>` (first after the verb, equal to `AGENT_BUS_AGENT`);
   the caller binding of `report`, `status` and `verdict` for the rules roles
-  (§4 A), through `agentcaller.IsSelf` (one `HGET`, no `SCAN`) and `statusIdent`, refused before any write;
+  (§4 A), through the holder's proof (`statusIdent`'s check, factored into `holderSelf` for all three verbs), refused before any write;
   - the launch notice.
 - `roles.toml`: `reviewer_rules = "on"` on `codex-review`. A `roles.toml` change runs the release
   gate (`AGENTBUS_RELEASE_GATE=1`) before the challenge.
@@ -277,9 +292,15 @@ These figures come from the reviewer's Codex session of the day
     the role's own;
   - `verdict --as`: refused when it differs from `AGENT_BUS_AGENT`, or when it is not the first
     argument after the verb; a verdict without it behaves exactly as today;
-  - `IsSelf` under the reviewer ACL user (a disposable broker with `rev:<p>:reviewer-codex`
-    from `bus.ACLRules`): reviewer-codex's own `report`, `status` and `verdict --as` pass, so no
-    `SCAN` or `KEYS` is used; another project's agents are never read;
+  - the holder's proof, with a fake holder (`identTerms` seam) and a faked process chain:
+    - a snapshot in `{p}:agents` naming the caller's pid as reviewer-codex's does not pass;
+    - a terminal named reviewer-codex whose program is not an ancestor does not pass;
+    - a matching pid with another start time does not pass;
+    - a holder error refuses;
+    - no broker read is made for the proof, so it passes the same under the reviewer ACL user;
+  - the holder refuses `start` and `submit` from inside an agent's terminal (already tested:
+    `holder/e2e_test.go`, the in-tree case: an agent's grandchild is refused Start, Close, Submit
+    and an attach that types);
   - the caller binding, with a faked ancestry: `status reviewer-codex …`, `report
     reviewer-codex …` and `verdict --as reviewer-codex …` are refused from no
     agent, from `coder`'s session and when the ancestry is unreadable, and nothing reaches the
