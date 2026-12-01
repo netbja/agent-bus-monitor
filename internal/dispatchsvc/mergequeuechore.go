@@ -62,7 +62,11 @@ type mergeQueueChore struct {
 	localBranches func(ctx context.Context, dir string, env []string) ([]mergequeue.Tip, error)
 	// losable work (cleaning-up-agents §3.1 item 5): the stash list, and the
 	// git test of a branch tip on the remote; nil stashes judges nothing.
-	stashes    func(ctx context.Context, dir string, env []string) ([]string, error)
+	stashes func(ctx context.Context, dir string, env []string) ([]string, error)
+	// park's check 3 (cleaning-up-agents §4.2): the worktrees and a working
+	// tree's uncommitted changes.
+	worktrees  func(ctx context.Context, dir string, env []string) ([]mergequeue.Worktree, error)
+	porcelain  func(ctx context.Context, dir string, env []string) (string, error)
 	hasCommit  func(ctx context.Context, dir string, env []string, head string) (bool, error)
 	isAncestor func(ctx context.Context, dir string, env []string, head, baseTip string) (bool, error)
 	// master-idle §3.1: the git test of delivery (a mergequeue.Delivery,
@@ -133,6 +137,7 @@ func serviceMergeQueueChore(b *bus.Bus, getenv func(string) string) *mergeQueueC
 		github: mergequeue.ReadGitHub, githubMerged: mergequeue.ReadGitHubMerged, readBase: mergequeue.ReadBaseRollup, remoteTips: mergequeue.RemoteTips, localTips: mergequeue.LocalTips, localBranches: mergequeue.LocalBranches,
 		fetchBase: mergequeue.FetchBase, inBase: mergequeue.InBase,
 		stashes: mergequeue.Stashes, hasCommit: mergequeue.HasCommit, isAncestor: mergequeue.IsAncestor,
+		worktrees: mergequeue.Worktrees, porcelain: mergequeue.Porcelain,
 		delivered: delivery.Delivered,
 		liveTerms: holderLiveTerms(b, getenv), prMerged: mergequeue.PRMerged,
 		done: func(ctx context.Context, vs []bus.Verdict) (map[string]bool, error) {

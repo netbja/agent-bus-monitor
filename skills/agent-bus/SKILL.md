@@ -323,6 +323,19 @@ report. Any report or any status other than `idle` you write after it deletes it
 start new work after it. `agentbus handoff` lists every record, pending or void. If the stall
 guard wakes you because your hand-off is not cleared, run exactly the command it gives you.
 
+## Nothing in hand, nothing expected — park yourself
+When you have no accepted request, nothing waits for you, and you expect nothing soon (not master:
+master never parks), you may leave until something needs you:
+```bash
+id=$(agentbus report <you> --to master "<hand-off: what is done, what is open, where it is>")
+agentbus park <you> --report "$id"    # refused, nothing written, while something is in hand
+```
+`park` refuses while a request of yours is `accepted`, an actionable entry waits (drain first), you
+have uncommitted changes (your directory, a worktree of a branch you hold), a held branch is not on
+its remote, or a stash names you, and when your session cannot be resumed. It then declares you
+idle `parked`: end your turn. The dispatcher closes your terminal once you are idle; anything that
+comes in first drops the intent and wakes you as usual.
+
 ## The board — who owns what, check it before you start
 `{project}:board` is the shared ownership registry (task → owner → state → branch). Read it
 before starting anything — a task already owned is off-limits, no matter what a stale

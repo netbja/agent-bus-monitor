@@ -95,6 +95,15 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus -p demo handoff", "agentbus -p demo handoff coder -r 1793170979006-0"},
 	},
 	{
+		Name: "park", Usage: []string{"park <self> --report <id>"},
+		Brief:   "park yourself: leave until something needs you",
+		Summary: "record your intent to park (cleaning-up-agents §4.2): refused while a request of yours is accepted, something actionable waits, you have uncommitted, unpushed or stashed work, the report is not your own hand-off or your session cannot be resumed; then you are idle \"parked\" and the dispatcher closes your terminal once you are idle",
+		Flags: []cli.Flag{
+			{Long: "report", Short: 'r', Arg: "<id>", Help: "your hand-off report"},
+		},
+		Examples: []string{"agentbus -p demo park coder -r 1793170979006-0"},
+	},
+	{
 		Name: "notify", Text: true, Usage: []string{"notify <message...>"},
 		Brief:    "post a notice",
 		Summary:  "post a notice for the record; wakes nobody",

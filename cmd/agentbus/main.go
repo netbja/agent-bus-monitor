@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/backup"
+	"github.com/netbja/agent-bus-monitor/buildinfo"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/cgroot"
 	"github.com/netbja/agent-bus-monitor/cli"
@@ -395,6 +396,19 @@ func main() {
 			}
 			die(err.Error())
 		}
+	case "park":
+		build := holder.BuildID()
+		if !bus.ValidBuild(build) {
+			build = buildinfo.Version
+		}
+		os.Exit(runPark(ctx, parkDeps{Getenv: os.Getenv, Ident: statusIdent, Intent: b.ParkIntent, Build: build,
+			Work: func(ctx context.Context, role string) (dispatchsvc.ParkWork, error) {
+				return dispatchsvc.ParkWorkOf(ctx, b, os.Getenv, role)
+			},
+			Status: func(ctx context.Context, agent, state, msg string, who bus.AgentIdent) error {
+				_, err := b.Status(ctx, agent, state, msg, who)
+				return err
+			}}, rest, os.Stdout, os.Stderr))
 	case "status":
 		// Ambient identity, read from the environment rather than asked of the
 		// agent: AGENTBUS_TERM_ID (empty outside a terminal) locates it, and
