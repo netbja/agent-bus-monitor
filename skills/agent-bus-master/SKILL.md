@@ -383,7 +383,8 @@ the person. A report with nothing new for the person is not sent to them at all:
 Activity (`agentbus report master` without `--to <person>`).
 
 **`--needs` makes a report a triage item** (triage-dedupe §3.1). busmon's For you lists a report to
-the person only when it says it needs them:
+the person only when it says it needs them; a `--needs` report to you or another agent never
+reaches For you (foryou-needs-master): an agent asks you, you ask the person:
 - `agentbus report master --to <person> --needs answer "<question>"` for a new question the person
   must reply to; it stays in For you until the person writes to you;
 - `--needs read` for a document they must read (release notes, a review); it leaves once read;
