@@ -12,6 +12,21 @@ Example with an independently started, isolated Unix-socket Redis:
 AGENTBUS_TEST_REDIS_URL=unix:///tmp/agentbus-test/redis.sock agentbus run --cap -- go test ./... -count=1 -timeout 25m
 ```
 
+Or let the runner start one for the run (verdict-inconclusive §7.4):
+
+```sh
+agentbus run --cap --test-broker -- go test ./... -count=1 -timeout 25m
+```
+
+`--test-broker` starts `redis-server` in a fresh 0700 folder under the working directory
+(`.tb-<pid>`, a unix socket there, or `127.0.0.1` on a free port when the socket path would pass
+104 bytes), sets `AGENTBUS_TEST_REDIS_URL` for the command, and stops the broker and removes the
+folder however the command ends (exit, failure, the time cap). It refuses (exit 2) when
+`AGENTBUS_TEST_REDIS_URL` is already set, `redis-server` is not on `PATH`, the target would be the
+broker agentbus itself reaches (`REDIS_URL`, else `REDIS_HOST`/`REDIS_PORT`), or the broker does
+not answer PING within 5 s. A `GOCACHE`, `TMPDIR` or `GOTMPDIR` it cannot write is moved into the
+folder, named on stderr. Each run's broker is fresh: no stale broker, no state left by a probe.
+
 The suite runs under `agentbus run --cap` (agent-resource-limits §6): 8G and 30 minutes by
 default (`limits.command_memory`, `limits.command_time`), the whole run killed at either, never a
 neighbour pane. `-timeout 25m` keeps Go's own deadline under the cap, so a hung test names itself

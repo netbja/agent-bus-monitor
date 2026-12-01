@@ -114,7 +114,14 @@ func cappedGoTest(cmd string) bool {
 			return false
 		}
 		w = w[3:]
-		for len(w) >= 2 && w[0] != "--" && strings.HasPrefix(w[0], "--") && w[1] != "--" {
+		for len(w) >= 1 && w[0] != "--" && strings.HasPrefix(w[0], "--") {
+			if w[0] == "--test-broker" { // no value (verdict-inconclusive §7.4)
+				w = w[1:]
+				continue
+			}
+			if len(w) < 2 || w[1] == "--" {
+				break
+			}
 			w = w[2:] // --mem 4G
 		}
 		if len(w) < 3 || w[0] != "--" || w[1] != "go" || w[2] != "test" || !positiveTimeout(w[3:]) {
@@ -191,6 +198,9 @@ func TestGoTestCommandsScan(t *testing.T) {
 		"agentbus run --cap -- go test ./y -count=1":                             false,
 		"go test ./x -timeout 5m # agentbus run --cap":                           false,
 		"X=1 agentbus run --cap --mem 4G --time 5m -- go test ./... -timeout 4m": true,
+		"agentbus run --cap --test-broker -- go test ./... -timeout 25m":         true,
+		"agentbus run --cap --time 5m --test-broker -- go test ./x -timeout 4m":  true,
+		"agentbus run --cap --test-broker go test ./x -timeout 4m":               false,
 		"agentbus run --cap -- go test ./x -run TestTimeout":                     false,
 		// reviewer-codex: a go test after a separator runs outside the cap,
 		// and -timeout 0 turns Go's own deadline off.
