@@ -281,3 +281,38 @@ func TestMergeUsedKey(t *testing.T) {
 		t.Fatal("merge:used must be master's alone")
 	}
 }
+
+// A yes is its PR's: PR 42's yes never approves PR 43, even at the same head.
+func TestMergeApprovedIsThePRs(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	maReady(t, b, maItem(42, maH, true), maItem(43, maH, true))
+	ref, _, err := b.TypedMergeApproval(ctx, "charlie", 42, maH)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.MergeApproved(ctx, "master", 43, maH, ref, 30*time.Minute); !errors.Is(err, ErrMergeNoApproval) {
+		t.Fatalf("PR 42's yes for PR 43: %v", err)
+	}
+}
+
+// An attempt after the last success is no current evidence, a reason or not.
+func TestMergeApprovedAttemptAfterSuccess(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	maReady(t, b, maItem(42, maH, true))
+	rec, err := b.MergeQueue(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.r.HSet(ctx, MergeQueueKey(b.project), "attempted_at", strconv.FormatInt(rec.ItemsAt+1000, 10)).Err(); err != nil {
+		t.Fatal(err)
+	}
+	ref, _, err := b.TypedMergeApproval(ctx, "charlie", 42, maH)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.MergeApproved(ctx, "master", 42, maH, ref, 30*time.Minute); !errors.Is(err, ErrMergeQueueNotCurrent) {
+		t.Fatalf("an attempt after the success: %v", err)
+	}
+}
