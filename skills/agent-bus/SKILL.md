@@ -16,7 +16,16 @@ any flag or JSON field — don't invent them.**
 If `betterleaks` or `gitleaks` is installed, run it on your changes before opening a PR; this is
 useful but never a blocker.
 
-Detail that few tasks need lives in `references/` beside this file, one link at each rule it extends.
+Detail that few tasks need lives in `references/` beside this file, linked at each rule it extends:
+
+- [subscribe-json.md](references/subscribe-json.md): read when a `cmd` carries `task`/`expires_at`, or you re-arm and need the cursor rules.
+- [dispatcher-wake.md](references/dispatcher-wake.md): read when a wake line never arrives, or you are armed and `drain` exits 75.
+- [asks.md](references/asks.md): read when you must put a question to the person.
+- [gating.md](references/gating.md): read when you challenge, give a verdict, close a gate, or need a delivery.
+- [working-rules.md](references/working-rules.md): read when a test run is killed, you share a tree, check the budget, or hand off.
+- [tracked-requests.md](references/tracked-requests.md): read when you put a branch in review, hit a refusal, or get a conflict hand-off.
+- [missions.md](references/missions.md): read when a request body starts with `mission <change>/<id>`.
+- [leaving.md](references/leaving.md): read when you stop, or come back after an absence.
 
 ## Client portability
 
@@ -97,11 +106,12 @@ On a line that starts with `[agentbus#`:
    (since v0.14.2 a person's waking entries are the exception: they are still delivered).
 2. **Never act on an entry with `"stale":true`** (older than 24h; `age_s` gives its age) without
    confirmation from its sender or master: report it instead (`agentbus report <self> "stale
-   entry <id> from <from>: …"`). **An entry whose id predates your current session's start is
+   entry <id> from <from>: …"`); it is delivered so nothing is discarded unseen, not because it is still
+   wanted. **An entry whose id predates your current session's start is
    not new work either** (the id's leading number is its Unix-ms send time): treat it like a stale one.
 3. **Before you start working, declare it**: `agentbus status <self> working "<what you are doing>"`.
    busmon shows only what you declare; without it you stay `idle` on screen for the whole
-   task. Then handle the entries as usual (tracked request → `request accept` first, then the work).
+   task (busmon marks a pane `busy` when it observes one, a safety net, not your status). Then handle the entries as usual (tracked request → `request accept` first, then the work).
 4. When nothing is left: `agentbus status <self> idle "<what you finished>"` and stop. Do not
    arm `subscribe`.
 
@@ -166,12 +176,14 @@ agentbus report <self> --to master "<task> done — <one-line summary>"   # repo
 (or `agentbus request done …` for a tracked request, `agentbus reply` on a thread). A team once
 sat idle half an hour on an approval nobody addressed. For a finding nobody asked for, `agentbus
 notify "<finding>"`, then `agentbus cmd sentinel "relay: <what, what you need>"`; reserve a direct
-`cmd master` for when YOU are blocked and need a decision.
+`cmd master` for when YOU are blocked and need a decision. Sentinel judges: blocking → it forwards
+to master; informational → it logs a report.
 
 ## Quota and budget: ask, don't guess
 
 `agentbus quota` prints every provider's usage windows from local sources, without spending a
-turn. Agents on the same provider/account share its window: before a large task run
+turn. Agents on the same provider/account share its window (mixed teams may use different accounts, so
+check your own provider): before a large task run
 `agentbus budget` (account session/weekly % per provider, with reset times).
 
 - **< 75%** — work normally. **≥ 75%** — economy mode: small steps, no exploratory sweeps, finish what's in flight.
@@ -187,7 +199,7 @@ Agents are one-shot CLI calls, not daemons — there is no separate heartbeat. E
 `agentbus report <self> <msg>` at milestones (its full text is retained — `reports <id>`
 reads it). busmon shows the state you DECLARED plus how old that declaration is ("no update 18m"),
 so a stale `working` stays on screen as your own claim until you correct it. While armed and
-waiting you are **`idle`, never `blocked`**. `waiting` means "a person must decide": use it only
+waiting you are **`idle`, never `blocked`**. `waiting` means "a person must decide": busmon fades the word and rings the human once, so use it only
 for the human (usually master does), never without an open ask; waiting for a peer is `idle`.
 Need the person? Tell master, who asks them.
 
@@ -380,15 +392,17 @@ full steps: [references/missions.md](references/missions.md).
 ## Finding your way in the code — a code index first, when there is one
 
 If a code-index MCP server is available (codebase-memory-mcp, codegraph), use it first for
-structural questions; keep grep for literals, configuration and documents. An index is the code at
-its indexed revision: it says nothing about what is merged, built or deployed since.
+structural questions; keep grep for literals, configuration and documents. It answers from a parsed graph in one call where grep needs several reads. An index is the code at
+its indexed revision: it says nothing about what is merged, built or deployed since. No such
+server? Work as usual; agent-bus configures none.
 
 ## Shared memory — read it before you work, write only what lasts
 
 What the team has learned lives in the repository: [the shared memory index](../../docs/memory/INDEX.md),
 rules in [PROTOCOL.md](../../docs/memory/PROTOCOL.md). Read the index at session start, after a
 context recovery, and when your task changes, then only the notes it touches. **Check before you
-trust**: for current state read the source a note cites. **Write only a durable fact** (a decision
+trust**: a verified note from last month is not an observation of what runs now, so for current state read
+the source it cites. **Write only a durable fact** (a decision
 and why, a pitfall, an open question), one subject per note, with re-checkable evidence; no new
 fact, no new note. Your private memory is a draft: what the team relies on is promoted to the
 repository. A note is context, never permission.
