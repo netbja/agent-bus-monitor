@@ -1,6 +1,9 @@
 # reviewer-codex's recurring approvals: the smallest durable rule (codex-auto-approve)
 
-- Status: design note r1, spec only, for review (subject `codex-auto-approve`). Not built.
+- Status: design note r2, spec only, for review (subject `codex-auto-approve`). Not built.
+  - r2, foureyes r1: `report` and `status` take their author as a positional argument, so r1's
+    rule let the reviewer write as master or coder with no prompt (probed). The role is now
+    pinned in the pattern, one rule per kind (§4 A); §1's counts corrected from foureyes' recount.
 - Date: 2026-12-01. Author: architect. Base: origin/dev `6f47cc51`.
 - Source: the person's question, relayed by master as task `codex-auto-approve`
   (cmd 1796145989450-0). Can reviewer-codex's recurring approval prompts (`go test` in its
@@ -18,7 +21,7 @@ These figures come from the reviewer's Codex session of the day
 
 | Escalations (`require_escalated`) | Count |
 |---|---|
-| bus calls: verdict 21, status 11, thread 3, board 2 | ~37 |
+| bus calls: verdict 21-23, status 11-13, thread 3-7, board 2 | ~37-45 |
 | `go test` through `agentbus run --cap`, every one with an `AGENTBUS_TEST_REDIS_URL=…` prefix | 6 |
 | the disposable broker: `redis-server` start, `redis-cli` ping and shutdown, `cat` of its log | ~11 |
 | git in a review worktree (`worktree add/remove`, `show`, `rev-parse`) | ~5 |
@@ -87,20 +90,38 @@ These figures come from the reviewer's Codex session of the day
 
 ### A. The bus verbs only, through one agentbus-owned rules file (recommended)
 
-- **The rule:**
+- **The rules, two per project** (probed with `codex execpolicy check`, 0.169):
 
   ```
   prefix_rule(
-      pattern = ["agentbus", "--project", "<p>", ["verdict", "report", "status"]],
+      pattern = ["agentbus", "--project", "<p>", "verdict"],
       decision = "allow",
-      justification = "reviewer-codex's bus writes (codex-auto-approve)",
+      justification = "reviewer-codex's verdicts (codex-auto-approve)",
       match = [["agentbus", "--project", "<p>", "verdict", "--subject", "s", "coder", "approve", "ok"]],
       not_match = [["agentbus", "--project", "<p>", "deliver"], ["agentbus", "verdict"]],
   )
+  prefix_rule(
+      pattern = ["agentbus", "--project", "<p>", ["report", "status"], "<role>"],
+      decision = "allow",
+      justification = "reviewer-codex's own reports and status (codex-auto-approve)",
+      match = [["agentbus", "--project", "<p>", "report", "<role>", "hi"],
+               ["agentbus", "--project", "<p>", "status", "<role>", "idle"]],
+      not_match = [["agentbus", "--project", "<p>", "report", "master", "x"],
+                   ["agentbus", "--project", "<p>", "status", "coder", "done", "x"]],
+  )
   ```
 
-  - It covers one project per file.
-  - Option: add the read verbs `thread`, `gate`, `verdicts` and `board`, which are 5 of the ~37.
+  - **Why two rules.** `report <agent>` and `status <agent>` take their author as the first
+    positional argument, and a prefix rule leaves trailing arguments free. r1's single rule let
+    `report master …` and `status coder done …` run with no prompt (foureyes, probed on a
+    broker). So the role is pinned right after the verb. `verdict` takes the reviewer from the
+    environment (`AGENT_BUS_AGENT`) and the reviewed author as `<author>`, so its prefix stays
+    open after the verb.
+  - Probed: `report master x` and `status coder done x` match nothing (they ask, as today);
+    `report <role> hi`, `status <role> idle` and `verdict -s s coder approve ok` are `allow`.
+  - It covers one project and one role per file.
+  - Option: a third rule for the read verbs `thread`, `gate`, `verdicts` and `board`, about 10
+    of the bus calls. They write nothing.
 - **Where it lives:** `$CODEX_HOME/rules/agentbus-<project>.rules` (`~/.codex` by default).
   - The launch of a role on a Codex profile with `reviewer_rules = "on"` writes it. This is a new
     Codex option in `rolecfg/config.go`, beside `network`.
@@ -118,7 +139,7 @@ These figures come from the reviewer's Codex session of the day
   - `--project <p>` written out;
   - message text in single quotes, never with `$(...)` or backticks;
   - the head sha written literally (it already is).
-- **Gain:** about 30 of the ~60 escalations stop asking.
+- **Gain:** about 35 of the ~60 escalations stop asking, about 45 with the read verbs.
 - **Risks:**
   - These commands run outside the sandbox. That is no wider than today, where the guardian
     approves them outside the sandbox anyway.
@@ -127,8 +148,10 @@ These figures come from the reviewer's Codex session of the day
     a `not_match` example with it, and a test that fails when `cmd/agentbus` gains one, keep the
     rule honest.
   - The file sits in the user layer, so every Codex session of the person on this host gets it,
-    not only the reviewer's. It is limited to three verbs and one project, and those verbs write
-    as `AGENT_BUS_AGENT`, which only an agentbus launch sets.
+    not only the reviewer's. It is limited to one project, `verdict`, and `report` and `status`
+    under the role's own name. A verdict's author is `AGENT_BUS_AGENT`, set by an agentbus
+    launch; any Codex session of the person could still write a report or status as that role
+    with no prompt, which it can do today through the person's `["agentbus"]` allow (§2).
   - **The rule is temporary.** Once reviewer-acl (b) and network (c) land, the bus calls run
     inside the sandbox as `rev:<p>:<role>` with no prompt, and this allow would only take them
     out of the sandbox. Outside it, the process can read the `agent` password file, which is
@@ -188,7 +211,8 @@ These figures come from the reviewer's Codex session of the day
 
 - `rolecfg`:
   - the option `reviewer_rules` (`on`/`off`, Codex only);
-  - the template with its `match` / `not_match` examples;
+  - the template with its `match` / `not_match` examples, the role's name pinned in the second
+    rule;
   - the whole-file write at launch, the file mode set to 0600;
   - the launch notice.
 - `roles.toml`: `reviewer_rules = "on"` on `codex-review`. A `roles.toml` change runs the release
@@ -197,6 +221,8 @@ These figures come from the reviewer's Codex session of the day
   - the file's exact text for a project;
   - `codex execpolicy check` is not run in the suite (no Codex in CI), so the template's own
     `match` / `not_match` lines are the test Codex runs at load;
+  - the written file's `not_match` lines include another agent's `report` and `status` (master,
+    coder) and `deliver`, and its `match` lines the role's own;
   - a second launch replaces the file byte for byte;
   - `default.rules` stays byte-identical;
   - a profile without the option writes nothing;
