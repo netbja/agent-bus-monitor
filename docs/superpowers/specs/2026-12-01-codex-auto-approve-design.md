@@ -1,0 +1,221 @@
+# reviewer-codex's recurring approvals: the smallest durable rule (codex-auto-approve)
+
+- Status: design note r1, spec only, for review (subject `codex-auto-approve`). Not built.
+- Date: 2026-12-01. Author: architect. Base: origin/dev `6f47cc51`.
+- Source: the person's question, relayed by master as task `codex-auto-approve`
+  (cmd 1796145989450-0). Can reviewer-codex's recurring approval prompts (`go test` in its
+  worktree, verdict, report and status writes) be auto-approved? Find the smallest durable rule in
+  the codex profile, consistent with the reviewer ACL decision (`reviewer-acl-user`, r5, not
+  merged) and `codex-sandbox-network` (r3, on dev). Add no new dependency.
+- Related decided spec: `bounded-auto-approve` r2 (on dev, not built). Its §3.2 names this route:
+  Codex's own `prefix_rule` files.
+
+## 1. What asks today (measured on this host, 2026-12-01)
+
+These figures come from the reviewer's Codex session of the day
+(`~/.codex/sessions/2026/12/01/rollout-…-01a231bc-….jsonl`) and its auto-review thread
+(`…-01a231dd-….jsonl`, `thread_source = guardian_review`).
+
+| Escalations (`require_escalated`) | Count |
+|---|---|
+| bus calls: verdict 21, status 11, thread 3, board 2 | ~37 |
+| `go test` through `agentbus run --cap`, every one with an `AGENTBUS_TEST_REDIS_URL=…` prefix | 6 |
+| the disposable broker: `redis-server` start, `redis-cli` ping and shutdown, `cat` of its log | ~11 |
+| git in a review worktree (`worktree add/remove`, `show`, `rev-parse`) | ~5 |
+| **total** | **~60** |
+
+- The profile is `sandbox = "read-only"`, `approval = "on-request"`, `reviewer = "auto_review"`
+  (`roles.toml` `[profiles.codex-review.options]`).
+- The read-only sandbox has no network (codex-sandbox-network §1). So every bus call and every
+  test broker needs an escalation, and Codex's auto review (the "guardian") judges it.
+- The guardian answered `allow` 21 times out of 21 that day. Each judgement costs a model turn
+  and shows in the pane as a pending approval. That, presumably, is what the person sees.
+- I could not tell from the logs which of the ~60 the person answered by hand. The guardian thread
+  holds 21 verdicts, and the person's saved rules (§2) matched others.
+
+## 2. Found on the way: the reviewer already runs with broad saved allows
+
+- Codex loads `~/.codex/rules/*.rules` for every session. The launch sets no `CODEX_HOME`
+  (`rolecfg` has no reference to it), so reviewer-codex loads the person's
+  `~/.codex/rules/default.rules`. That file holds 231 rules, every one `allow`, saved from
+  "don't ask again" answers in other projects since May.
+- **An `allow` runs the command outside the sandbox.** This holds when every segment matches an
+  allow rule (Codex `core/src/exec_policy.rs`, `Decision::Allow` with `bypass_sandbox`).
+- These rules apply to reviewer-codex today, with no prompt and outside the sandbox:
+
+| Line | Rule | Why it matters |
+|---|---|---|
+| 1 | `["agentbus"]` | every verb: `deliver`, `promote`, `merge-queue drop`, `request`, `plan`… |
+| 52 | `["git", "push"]` | any push, `--force` included |
+| 100, 121, 122 | `["git", "merge"]`, `["git", "add"]`, `["git", "commit"]` | writes in any checkout |
+| 14 | `["redis-cli", "-p", "6380"]` | the production broker, any command (`FLUSHALL` included) |
+| 19 | `["docker", "compose", "exec"]` | a shell in any compose container |
+| 44 | `["ssh", "-o", "BatchMode=yes"]` | any host |
+
+- `roles.toml`'s `[roles.reviewer-codex.tool_rules] deny = ["Bash(agentbus deliver *)"]` is a
+  Claude Code rule. Nothing translates it for Codex (bounded-auto §2.3: "a client for which
+  agentbus writes no per-command rules: Codex"), so it does not hold for this role.
+- bounded-auto §3.3 (decided) would refuse this launch as soon as it is built, because lines 1, 52
+  and 100 match the danger list.
+- **agentbus never edits that file** (bounded-auto §3.3). Removing those lines is the person's
+  act. It is the first recommendation (Q2) and it stands whatever option is chosen: no new
+  allow is worth much while `["agentbus"]` and `["git", "push"]` stand beside it.
+
+## 3. How a Codex rule matches (Codex 0.169, probed with `codex execpolicy check`)
+
+- **Matching is on tokens.**
+  - `prefix_rule(pattern=[...])` matches the command's first tokens.
+  - A position may be a list of alternatives. The probe accepted
+    `["agentbus", "--project", "agent-bus-monitor", ["verdict", "report", "status"]]`.
+  - Trailing arguments are free.
+  - `match` / `not_match` examples are checked when the file loads, so a rule carries its own test.
+- **What a rule never sees** (Codex's on-request prompt template):
+  - Rules are evaluated per segment of `&&`, `||`, `;` and `|`.
+  - A command with redirection, `$(...)`, backticks, an environment assignment (`FOO=bar cmd`) or
+    a glob is not evaluated, so it asks as today.
+  - Today's calls defeat matching in three ways:
+    - the verdict and status calls are chained with `git diff` and `git show`;
+    - three verdict texts carry backticks inside double quotes (bash runs those as command
+      substitution, so they are a quoting bug as well);
+    - every `go test` has the env prefix.
+- **A rule sees neither the working directory nor the flags after the prefix.**
+  `["agentbus", "run", "--cap", "--", "go", "test"]` also allows
+  `go test -exec 'sh -c …'` (probed: `decision: allow`), `-toolexec`, and `-o` or
+  `-coverprofile` to any path.
+
+## 4. Options
+
+### A. The bus verbs only, through one agentbus-owned rules file (recommended)
+
+- **The rule:**
+
+  ```
+  prefix_rule(
+      pattern = ["agentbus", "--project", "<p>", ["verdict", "report", "status"]],
+      decision = "allow",
+      justification = "reviewer-codex's bus writes (codex-auto-approve)",
+      match = [["agentbus", "--project", "<p>", "verdict", "--subject", "s", "coder", "approve", "ok"]],
+      not_match = [["agentbus", "--project", "<p>", "deliver"], ["agentbus", "verdict"]],
+  )
+  ```
+
+  - It covers one project per file.
+  - Option: add the read verbs `thread`, `gate`, `verdicts` and `board`, which are 5 of the ~37.
+- **Where it lives:** `$CODEX_HOME/rules/agentbus-<project>.rules` (`~/.codex` by default).
+  - The launch of a role on a Codex profile with `reviewer_rules = "on"` writes it. This is a new
+    Codex option in `rolecfg/config.go`, beside `network`.
+  - The file is replaced whole on every launch and comes from a Go template, so it is versioned
+    and tested. The launch never touches `default.rules`.
+  - The launch notice names the file.
+  - `roles doctor` lists it under saved permissions, as agentbus's own, not as the person's.
+- **Rejected placement:** a project `.codex/rules/` in the repository.
+  - A PR could edit it, and the reviewer reads untrusted PR content.
+  - After codex-sandbox-network step c, the reviewer's working directory is an empty sandbox
+    directory, so that layer would no longer load.
+- **The reviewer's side** is one paragraph in the `agent-bus` skill's reviewer section, written in
+  the same build:
+  - one bus command per call, never chained;
+  - `--project <p>` written out;
+  - message text in single quotes, never with `$(...)` or backticks;
+  - the head sha written literally (it already is).
+- **Gain:** about 30 of the ~60 escalations stop asking.
+- **Risks:**
+  - These commands run outside the sandbox. That is no wider than today, where the guardian
+    approves them outside the sandbox anyway.
+  - Trailing arguments are free. Today `agentbus` has no connection or credential flag (no
+    `--url` in `cmd/agentbus`). A future one would let an allowed verb choose its broker user, so
+    a `not_match` example with it, and a test that fails when `cmd/agentbus` gains one, keep the
+    rule honest.
+  - The file sits in the user layer, so every Codex session of the person on this host gets it,
+    not only the reviewer's. It is limited to three verbs and one project, and those verbs write
+    as `AGENT_BUS_AGENT`, which only an agentbus launch sets.
+  - **The rule is temporary.** Once reviewer-acl (b) and network (c) land, the bus calls run
+    inside the sandbox as `rev:<p>:<role>` with no prompt, and this allow would only take them
+    out of the sandbox. Outside it, the process can read the `agent` password file, which is
+    the wall reviewer-acl §5 relies on. Step c's build therefore deletes the file and the
+    option.
+
+### B. A, plus `go test`
+
+- **The rule:** `["agentbus", "run", "--cap", "--", "go", "test"]`. It cannot be written as is:
+  the env prefix stops evaluation, so the build would need a test-broker flag on `agentbus run`
+  (for example `--test-redis <url>`, refusing the production broker's address).
+- **Risk, high:**
+  - The PR's own test code runs outside the sandbox with the person's full rights (push
+    credentials, `~/.config/agentbus` password files, the production broker), and nobody looks
+    first.
+  - Flags after the prefix (`-exec`, `-toolexec`, `-o`) run or write anything (§3).
+  - The guardian does not read test code either. What is lost is its look at the command line:
+    a wrong directory, a wrong broker, an `-exec`.
+- **Gain:** 6 escalations a day.
+- **Not recommended.**
+
+### C. A dedicated verb for a review's checks (later, if B's prompts matter)
+
+- **The verb:** `agentbus review-check <worktree> [packages…]`, allowed by one rule. It owns
+  every part a prefix rule cannot check:
+  - the worktree must be under the checkout's `.worktrees/`;
+  - a disposable broker is started on a socket in a fresh `mktemp -d` and stopped after;
+  - `-exec`, `-toolexec`, `-o` and `-coverprofile` are refused;
+  - the caps of `agentbus run --cap` apply.
+- **Gain:** it removes the go test and broker escalations (~17).
+- **Cost:** new code.
+- **Risk:** the test code still runs unsandboxed, as in B. Only the command line is made safe.
+- Spec it only if the person wants those prompts gone too.
+
+### D. `approval = "never"` or `--approve-for-me`
+
+- These are refused:
+  - `never` with a read-only sandbox makes every bus call fail;
+  - `--approve-for-me` brings workspace-write in the checkout, which is codex-sandbox-network's
+    rejected option C;
+  - bounded-auto refuses both.
+
+## 5. Consistency
+
+- **bounded-auto:**
+  - A's allows match no danger entry (§3.3).
+  - The launch already needs a relaxation for `auto_review`, and A changes nothing there.
+  - The fingerprint includes the new option, so turning it on voids an existing relaxation, as
+    intended.
+- **reviewer-acl and codex-sandbox-network:** A is the stop-gap until (b) and (c), and (c)
+  removes it (§4 A). Neither B nor C conflicts with the ACL user, but both run outside the
+  sandbox, where its password wall does not hold.
+- **Security review:** the security role reviews the build, as the person asked for
+  codex-sandbox-network.
+
+## 6. Build (option A), one PR, owner coder
+
+- `rolecfg`:
+  - the option `reviewer_rules` (`on`/`off`, Codex only);
+  - the template with its `match` / `not_match` examples;
+  - the whole-file write at launch, the file mode set to 0600;
+  - the launch notice.
+- `roles.toml`: `reviewer_rules = "on"` on `codex-review`. A `roles.toml` change runs the release
+  gate (`AGENTBUS_RELEASE_GATE=1`) before the challenge.
+- **Tests:**
+  - the file's exact text for a project;
+  - `codex execpolicy check` is not run in the suite (no Codex in CI), so the template's own
+    `match` / `not_match` lines are the test Codex runs at load;
+  - a second launch replaces the file byte for byte;
+  - `default.rules` stays byte-identical;
+  - a profile without the option writes nothing;
+  - a test fails if `cmd/agentbus` gains a connection flag (§4 A).
+- **Skill:** the reviewer paragraph (§4 A).
+- **Operator-note fragment** `docs/operator-notes.d/codex-auto-approve.md`: "reviewer-codex's
+  verdict, report and status calls run without an approval through
+  `~/.codex/rules/agentbus-<project>.rules`, written at launch; agentbus never edits your
+  `default.rules`."
+
+## 7. Questions for the person
+
+- **Q1. Which option?**
+  - Recommended: A, with the read verbs.
+  - B is not recommended.
+  - C is a later spec if the test and broker prompts still bother you.
+- **Q2. Your saved Codex allows** (§2): remove lines 1 (`agentbus`), 52 (`git push`), 100, 121
+  and 122 (`git merge`, `add`, `commit`), 14 (`redis-cli -p 6380`), 19 (`docker compose exec`)
+  and 44 (`ssh`) from `~/.codex/rules/default.rules`?
+  - Recommended: yes. Today they let reviewer-codex push, deliver and write the production broker
+    with no prompt.
+  - It is your file; agentbus only lists it.
