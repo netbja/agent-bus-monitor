@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/plan"
 )
 
@@ -95,7 +96,8 @@ func workLabel(w workModel, compact bool) string {
 
 // workDraw is what the rows read besides the model.
 type workDraw struct {
-	requests []request // for each owner's pace (the progress line)
+	requests []request            // for each owner's pace (the progress line)
+	mergeQ   bus.MergeQueueRecord // the approved heads: a request's merge stage
 	now      time.Time
 	width    int
 }

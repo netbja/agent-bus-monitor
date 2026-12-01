@@ -1,7 +1,7 @@
  [1magent-bus-monitor[m   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ● 2 unread                                            15:04:05 
  paused · resumes in 1h52 (lunch)   ♙ Charlie [human]   claude 5h ━━━│─ 62% │ 7d ━━━━──│─── 41%   grok 5h ━━━━╋ 100% held 15:44             
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                        [m
-╭─ For you ───────────────────────────────── 4 decide ─╮╭─ Agents ─── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-8 of 10 ─╮
+╭─ For you ───────────────────────────────── 4 decide ─╮╭─ Agents ─── 11 agents · 2 working · 3 blocked · 1 dormant (a shows) · 1-8 of 11 ─╮
 │  [1mProject paused[m · /resume                            ││    agent     state     updated queue    ctx  flags                    message    ▲
 │  ● answer master    review lot 1? (2 questions)    4m││[7m▶ [m[7m♙ [m[7mfoureyes  [m[7mwaiting   [m[7m6m     [m[7m [m[7m—       [m[7m [m[7m—   [m[7m [m[7mescalated          [m[7m      need a dec…[m┃
 │  ♙ answer foureyes  need a decision on the width … 6m││  ♙ master    waiting   12m     —        21%  pilot · armed            see my ask ┃
@@ -12,16 +12,16 @@
 │                                                      ││  ▲ qa        blocked   11m     —        —    held                     out of quo…│
 │                                                      ││  ○ ui-grok   quota     3m      —        —    swapping · update        reviewed   ▼
 ╰──────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
-[1m╭─[m[1m [m 1 Activity [1m [m 2 Board [1m [m[1;7m 3 Work [m[1m [m 4 Plan [1m  [m[1m───────────────────────────────────────────────────[m 4 for you · 1 at work · 0 next · 0 ideas [1m─╮[m
-[1m│[m[1;7m For you  4 [m                      [1m In progress  1 [m                  [1m Next  0 [m                         [1m Ideas  0 [m                          [1m│[m
-[1m│[m▎ ? [1mreview lot 1? (2 questions)  [m[1m│[m▎ ● [1mtag-release                  [m[1m│[m                                 [1m│[m▎ — between agents · 1              [1m│[m
-[1m│[m▎  4m · master                   [1m│[m▎  release                       [1m│[m                                 [1m│[m▎  nobody waits on you (enter)      [1m│[m
-[1m│[m▎ ♙ [1mneed a decision on the width…[m[1m│[m▎  ▇▇▇░░░ ~50%                   [1m│[m                                 [1m│[m                                    [1m│[m
-[1m│[m▎  6m · foureyes                 [1m│[m▎ ○ idle, can take a request     [1m│[m                                 [1m│[m                                    [1m│[m
-[1m│[m▎ ♙ [1mblocked: waiting for an answ…[m[1m│[m▎  architect                     [1m│[m                                 [1m│[m                                    [1m│[m
-[1m│[m▎  1m · sentinel                 [1m│[m                                 [1m│[m                                 [1m│[m                                    [1m│[m
-[1m│[m▎ ◆ [1mlook at b1                   [m[1m│[m                                 [1m│[m                                 [1m│[m                                    [1m│[m
-[1m│[m▎  coder                         [1m│[m                                 [1m│[m                                 [1m│[m                                    [1m│[m
+[1m╭─[m[1m [m 1 Activity [1m [m 2 Board [1m [m[1;7m 3 Work [m[1m [m 4 Plan [1m  [m[1m───────────────────────────────────────────────────[m 4 for you · 2 at work · 0 next · 0 ideas [1m─╮[m
+[1m│[m[1;7m For you  4 [m                      [1m In progress  2 [m                  [1m Next  0 [m                         [1m Ideas  0 [m                          [1m│[m
+[1m│[m▎ ? [1mreview lot 1? (2 questions)  [m[1m│[m▎ ● [1mpark-cmd                     [m[1m│[m                                 [1m│[m▎ — between agents · 2              [1m│[m
+[1m│[m▎  4m · master                   [1m│[m▎  coder2                        [1m│[m                                 [1m│[m▎  nobody waits on you (enter)      [1m│[m
+[1m│[m▎ ♙ [1mneed a decision on the width…[m[1m│[m▎  build › [1mreview[m › merge 25m    [1m│[m                                 [1m│[m                                    [1m│[m
+[1m│[m▎  6m · foureyes                 [1m│[m▎ ● [1mtag-release                  [m[1m│[m                                 [1m│[m                                    [1m│[m
+[1m│[m▎ ♙ [1mblocked: waiting for an answ…[m[1m│[m▎  release                       [1m│[m                                 [1m│[m                                    [1m│[m
+[1m│[m▎  1m · sentinel                 [1m│[m▎  ▇▇▇░░░ ~50%                   [1m│[m                                 [1m│[m                                    [1m│[m
+[1m│[m▎ ◆ [1mlook at b1                   [m[1m│[m▎ ○ idle, can take a request     [1m│[m                                 [1m│[m                                    [1m│[m
+[1m│[m▎  coder                         [1m│[m▎  architect                     [1m│[m                                 [1m│[m                                    [1m│[m
 [1m│[m                                 [1m│[m                                 [1m│[m                                 [1m│[m                                    [1m│[m
 [1m│[m                                 [1m│[m                                 [1m│[m                                 [1m│[m                                    [1m│[m
 [1m│[m                                 [1m│[m                                 [1m│[m                                 [1m│[m                                    [1m│[m

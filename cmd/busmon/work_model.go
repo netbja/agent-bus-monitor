@@ -284,12 +284,19 @@ func teamOf(in workInput, links map[string]planLink) ([]teamRow, []string) {
 		a := in.agents[n]
 		_, word, _, _ := stateLook(a)
 		row := teamRow{Agent: n, Word: word, Message: a.message, Reviewing: sortGates(reviewing[n]), Reviewers: sortGates(reviewers[n])}
+		var inReview *request // its request in review: shown only while it works (work-view-polish §1)
 		for i := range in.requests {
 			r := in.requests[i]
-			if r.Tracked && r.State == "accepted" && reqOwner(r) == n {
+			if !r.Tracked || reqOwner(r) != n {
+				continue
+			}
+			if r.State == "accepted" {
 				row.Task = &r
 				row.Plan = links[r.Task].id
 				break
+			}
+			if r.State == "review" && inReview == nil {
+				inReview = &r
 			}
 		}
 		free := word == "idle" || word == "done" || word == "answered"
@@ -299,6 +306,9 @@ func teamOf(in workInput, links map[string]planLink) ([]teamRow, []string) {
 			// (the Agents panel says which; a wait on the person is YOU's;
 			// reviewer-codex)
 		case word == "working" || row.Task != nil || len(row.Reviewing) > 0:
+			if row.Task == nil && inReview != nil && word == "working" { // work in review is not in hand: an idle agent stays free
+				row.Task, row.Plan = inReview, links[inReview.Task].id
+			}
 			team = append(team, row) // at work
 		default:
 			idle = append(idle, n) // free: it can take a request
