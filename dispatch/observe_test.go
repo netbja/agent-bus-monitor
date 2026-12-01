@@ -152,16 +152,21 @@ func TestObserveCarriesTheEpisodeAndSurvivesAFailedLook(t *testing.T) {
 
 // codex-sandbox-network part 2 (§4): a bus refusal read on the screen rides
 // the observation as bus_refused, the Redis TIME of its first reading by the
-// same process (one episode); a reading without it clears it.
+// same process (one episode); a pass that read no settled screen carries it
+// (foureyes: it restarted the episode); a settled screen without it clears it.
 func TestObservePublishesABusRefusalEpisode(t *testing.T) {
 	b, _ := dialRun(t)
 	ctx := context.Background()
 	register(t, b, "master", "p1")
-	var refused atomic.Bool
-	refused.Store(true)
+	var mode atomic.Int32 // 0 refused, 1 unsettled, 2 settled, no marker
 	rt := newFakeRT(func(string, int) Inspection {
 		in := readyIn()
-		in.BusRefused = refused.Load()
+		switch mode.Load() {
+		case 0:
+			in.Settled, in.BusRefused = true, true
+		case 2:
+			in.Settled = true
+		}
 		return in
 	})
 	cfg := fastConfig()
@@ -173,12 +178,13 @@ func TestObservePublishesABusRefusalEpisode(t *testing.T) {
 		first = obs["master"]
 		return err == nil && first.BusRefused != 0
 	})
-	waitFor(t, 5*time.Second, "a later pass, same episode", func() bool {
+	mode.Store(1)
+	waitFor(t, 5*time.Second, "an unsettled pass, same episode", func() bool {
 		obs, _ := b.Observed(ctx)
 		o := obs["master"]
-		return o.At > first.At && o.BusRefused == first.BusRefused
+		return o.At > first.At+100 && o.BusRefused == first.BusRefused
 	})
-	refused.Store(false)
+	mode.Store(2)
 	waitFor(t, 5*time.Second, "the refusal cleared", func() bool {
 		obs, _ := b.Observed(ctx)
 		return obs["master"].BusRefused == 0

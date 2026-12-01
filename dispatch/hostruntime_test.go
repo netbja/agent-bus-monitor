@@ -125,7 +125,7 @@ func TestHostRuntimeSeesABlockedMenu(t *testing.T) {
 func TestHostRuntimeReadsABusRefusal(t *testing.T) {
 	f := newHostFixture(t)
 	f.h.SetScreen(f.term.ID, "• Ran agentbus status", "  └ "+bus.BusRefusedMarker, "", "> ")
-	if in := f.inspect(); !in.BusRefused {
+	if in := f.inspect(); !in.BusRefused || !in.Settled {
 		t.Fatalf("the marker: %+v", in)
 	}
 	f.rt.Client = func(string) string { return "nope" }
@@ -133,7 +133,7 @@ func TestHostRuntimeReadsABusRefusal(t *testing.T) {
 		t.Fatalf("an unsupported client: %+v", in)
 	}
 	f.quiet(300 * time.Millisecond)
-	if in := f.inspect(); in.BusRefused {
+	if in := f.inspect(); in.BusRefused || in.Settled {
 		t.Fatalf("an unsettled screen: %+v", in)
 	}
 	f.quiet(time.Second)

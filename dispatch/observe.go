@@ -121,11 +121,15 @@ func (l *loop) observePass(ctx context.Context, snaps map[string]bus.AgentSnapsh
 			}
 		}
 		p, ok := prev[a]
-		if in.BusRefused { // one episode per process (codex-sandbox-network part 2)
+		// One episode per process (codex-sandbox-network part 2): a refusal
+		// read keeps the first reading's time; a pass that read no settled
+		// screen carries the last one; a settled screen without it ends it.
+		carried := ok && p.PID == o.PID && p.BusRefused != 0
+		switch {
+		case in.BusRefused && carried, !in.Settled && carried:
+			o.BusRefused = p.BusRefused
+		case in.BusRefused:
 			o.BusRefused = now.UnixMilli()
-			if ok && p.PID == o.PID && p.BusRefused != 0 {
-				o.BusRefused = p.BusRefused
-			}
 		}
 		carryScreen(&o, p, ok)
 		obs[a] = o

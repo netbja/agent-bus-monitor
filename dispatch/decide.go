@@ -28,7 +28,10 @@ type Inspection struct {
 	ScreenHash string // opaque hash of a stable screen; the text itself is never retained
 	// BusRefused: the CLI's bus-refused marker on a settled screen, whatever
 	// the client (codex-sandbox-network part 2, agentstate.BusRefusedOn).
+	// Settled: a settled screen was read at all; without one, BusRefused says
+	// nothing and the last reading stands (foureyes).
 	BusRefused bool
+	Settled    bool
 	Gone       bool
 	Err        error
 

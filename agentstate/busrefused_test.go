@@ -27,3 +27,29 @@ func TestBusRefusedOn(t *testing.T) {
 		t.Fatal("a broker that is down reads as a refusal")
 	}
 }
+
+// foureyes on codex-sandbox-network-2: the marker counts only as a line of its
+// own, behind nothing but a client's output gutter; a screen that merely shows
+// its text (a grep, a diff, the operator note, a review) is no refusal.
+func TestBusRefusedOnNeedsTheMarkerAsItsOwnLine(t *testing.T) {
+	m := bus.BusRefusedMarker
+	for name, c := range map[string]struct {
+		line string
+		want bool
+	}{
+		"codex gutter":       {"  └ " + m, true},
+		"claude gutter":      {"  ⎿  " + m, true},
+		"a box line":         {"│ " + m + "  ", true},
+		"styled":             {"\x1b[2m    " + m + "\x1b[0m", true},
+		"bare":               {m, true},
+		"grep output":        {`bus/sandbox.go:17:const BusRefusedMarker = "` + m + `"`, false},
+		"a diff line":        {`+const BusRefusedMarker = "` + m + `"`, false},
+		"the note, quoted":   {"  `" + m + "`; the dispatcher reads it among the", false},
+		"prose around it":    {"the CLI prints " + m + " when refused", false},
+		"a prefix of a line": {m + " (see the note)", false},
+	} {
+		if got := BusRefusedOn("• Ran something\n" + c.line + "\n\n› "); got != c.want {
+			t.Errorf("%s: %v, want %v (%q)", name, got, c.want, c.line)
+		}
+	}
+}

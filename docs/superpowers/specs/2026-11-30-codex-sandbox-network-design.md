@@ -103,8 +103,12 @@ already reads the screen.
    `agentbus: bus-refused: a sandbox denied the broker connection`. `bus.SandboxRefused(err)`
    classifies the error (`errors.Is` on the syscall errno).
 2. **The reading.** The dispatcher's screen inspection (`dispatch/hostruntime.go`) reports
-   `BusRefused` when the marker is among the screen's last lines (`agentstate.BusRefusedOn`, the
-   same window as a blocked menu: a refusal scrolled away is over). The observation carries it
+   `BusRefused` when the marker is a line of its own, behind nothing but a client's output gutter,
+   among the screen's last lines (`agentstate.BusRefusedOn`, the same window as a blocked menu: a
+   refusal scrolled away is over; a grep, a diff or a quote of the marker is none, foureyes on r3).
+   A pass that read no settled screen carries the last reading; a settled one without it ends it.
+   `EACCES` is also a unix socket whose mode refuses the user, with no sandbox: the remediation
+   says so. The observation carries it
    (`{p}:observed`, additive `bus_refused`), with `bus_refused_since`, the Redis TIME of its first
    reading by the same process (one episode, as `since`).
 3. **The check** `bus-refused` (`health.EvaluateBusRefused`): warn naming each agent whose fresh
