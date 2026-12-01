@@ -15,6 +15,7 @@ import (
 func parkChore(t *testing.T, dirty map[string]bool) *mergeQueueChore {
 	t.Helper()
 	c, _ := losChore(t, "git@github.com:o/r.git")
+	c.inWorkTree = func(context.Context, string, []string) (bool, error) { return true, nil }
 	c.worktrees = func(context.Context, string, []string) ([]mergequeue.Worktree, error) {
 		return []mergequeue.Worktree{{Path: c.dir, Branch: "dev"}, {Path: "/wt/new", Branch: "coder/new"}, {Path: "/wt/p", Branch: "coder2/p"}, {Path: "/wt/detached"}}, nil
 	}
@@ -78,17 +79,22 @@ func TestParkWorkUnknown(t *testing.T) {
 		}
 	}
 	c := parkChore(t, nil)
-	c.repo = func(context.Context, string, []string) error { return errors.New("not a git repository") }
+	c.inWorkTree = func(context.Context, string, []string) (bool, error) { return false, nil }
 	if _, err := c.parkWork(ctx, "coder"); err == nil || !strings.Contains(err.Error(), "unknown") {
 		t.Fatalf("no repository, no record: %v", err)
 	}
-	c.repo = func(context.Context, string, []string) error { return nil }
 	if err := c.losablePass(ctx, "mq"); err != nil {
 		t.Fatal(err)
 	}
-	c.repo = func(context.Context, string, []string) error { return errors.New("not a git repository") }
 	w, err := c.parkWork(ctx, "coder")
 	if err != nil || !slices.Equal(w.Unpushed, []string{"coder/far", "coder/new"}) || len(w.Stashes) != 1 || len(w.Dirty) != 0 {
 		t.Fatalf("no repository, the pass's record: %+v %v", w, err)
+	}
+	// reviewer-codex on 5b2: a repository check that failed (git missing, a
+	// timeout, an unreadable folder) is no answer: refused, even with that
+	// fresh record, and the working tree is never assumed clean.
+	c.inWorkTree = func(context.Context, string, []string) (bool, error) { return false, errors.New("git is not on PATH") }
+	if _, err := c.parkWork(ctx, "coder"); err == nil || !strings.Contains(err.Error(), "git is not on PATH") {
+		t.Fatalf("repository check failed: %v", err)
 	}
 }

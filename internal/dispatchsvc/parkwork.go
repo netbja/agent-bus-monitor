@@ -33,7 +33,7 @@ func ParkWorkOf(ctx context.Context, b *bus.Bus, getenv func(string) string, rol
 	return c.parkWork(ctx, role)
 }
 
-// parkWork: in a repository, the pass's own judgement of role's losable work
+// parkWork: in a repository (git's own answer, mergequeue.InWorkTree), the pass's own judgement of role's losable work
 // (judgeLosable) and the uncommitted changes of c.dir and of each worktree
 // whose branch role holds open on the board; outside one, the dispatcher's
 // fresh {p}:losable record, and no working tree to read. Any read that fails
@@ -41,9 +41,12 @@ func ParkWorkOf(ctx context.Context, b *bus.Bus, getenv func(string) string, rol
 func (c *mergeQueueChore) parkWork(ctx context.Context, role string) (ParkWork, error) {
 	env := mergeQueueEnv(c.environ())
 	cctx, cancel := context.WithTimeout(ctx, mergeQueueCall)
-	err := c.repo(cctx, c.dir, env)
+	inRepo, err := c.inWorkTree(cctx, c.dir, env)
 	cancel()
-	if err != nil { // not a repository: the dispatcher's pass, when fresh
+	if err != nil { // no answer is not "no repository" (reviewer-codex on 5b2)
+		return ParkWork{}, fmt.Errorf("losable work unknown: whether %s is a git repository could not be read: %w", c.dir, err)
+	}
+	if !inRepo { // git's own answer: not a repository; the dispatcher's pass, when fresh
 		rec, rerr := c.b.LosableRecord(ctx)
 		now, nerr := c.b.ServerTime(ctx)
 		l, ok := bus.FreshLosable(rec, role, now)

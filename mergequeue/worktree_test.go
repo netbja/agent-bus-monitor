@@ -49,3 +49,38 @@ func TestWorktreesAndPorcelain(t *testing.T) {
 		t.Fatal("not a repository: no error")
 	}
 }
+
+// Only git's own "not a git repository" answers "outside a repository"
+// (reviewer-codex on 5b2): git missing, a directory that cannot be read or
+// is gone, or any other failure is an error, never "no repository".
+func TestInWorkTree(t *testing.T) {
+	w := newGitWorld(t)
+	ctx := context.Background()
+	if in, err := InWorkTree(ctx, w.work, w.env); err != nil || !in {
+		t.Fatalf("a clone: %v %v", in, err)
+	}
+	plain := t.TempDir()
+	if in, err := InWorkTree(ctx, plain, w.env); err != nil || in {
+		t.Fatalf("a plain folder: %v %v", in, err)
+	}
+	noGit := []string{"PATH=" + t.TempDir(), "HOME=" + t.TempDir(), "LC_ALL=C"}
+	if _, err := InWorkTree(ctx, plain, noGit); err == nil {
+		t.Fatal("git missing: no error")
+	}
+	if _, err := InWorkTree(ctx, filepath.Join(plain, "gone"), w.env); err == nil {
+		t.Fatal("a missing folder: no error")
+	}
+	locked := filepath.Join(t.TempDir(), "locked")
+	os.Mkdir(locked, 0o000)
+	defer os.Chmod(locked, 0o700)
+	if os.Geteuid() != 0 {
+		if _, err := InWorkTree(ctx, locked, w.env); err == nil {
+			t.Fatal("an unreadable folder: no error")
+		}
+	}
+	cctx, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := InWorkTree(cctx, plain, w.env); err == nil {
+		t.Fatal("a cancelled call: no error")
+	}
+}

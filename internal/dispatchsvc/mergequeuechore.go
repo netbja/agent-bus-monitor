@@ -63,10 +63,12 @@ type mergeQueueChore struct {
 	// losable work (cleaning-up-agents §3.1 item 5): the stash list, and the
 	// git test of a branch tip on the remote; nil stashes judges nothing.
 	stashes func(ctx context.Context, dir string, env []string) ([]string, error)
-	// park's check 3 (cleaning-up-agents §4.2): the worktrees and a working
-	// tree's uncommitted changes.
+	// park's check 3 (cleaning-up-agents §4.2): the worktrees, a working
+	// tree's uncommitted changes, and whether a folder is in a repository
+	// (only git's own answer says it is not).
 	worktrees  func(ctx context.Context, dir string, env []string) ([]mergequeue.Worktree, error)
 	porcelain  func(ctx context.Context, dir string, env []string) (string, error)
+	inWorkTree func(ctx context.Context, dir string, env []string) (bool, error)
 	hasCommit  func(ctx context.Context, dir string, env []string, head string) (bool, error)
 	isAncestor func(ctx context.Context, dir string, env []string, head, baseTip string) (bool, error)
 	// master-idle §3.1: the git test of delivery (a mergequeue.Delivery,
@@ -137,7 +139,7 @@ func serviceMergeQueueChore(b *bus.Bus, getenv func(string) string) *mergeQueueC
 		github: mergequeue.ReadGitHub, githubMerged: mergequeue.ReadGitHubMerged, readBase: mergequeue.ReadBaseRollup, remoteTips: mergequeue.RemoteTips, localTips: mergequeue.LocalTips, localBranches: mergequeue.LocalBranches,
 		fetchBase: mergequeue.FetchBase, inBase: mergequeue.InBase,
 		stashes: mergequeue.Stashes, hasCommit: mergequeue.HasCommit, isAncestor: mergequeue.IsAncestor,
-		worktrees: mergequeue.Worktrees, porcelain: mergequeue.Porcelain,
+		worktrees: mergequeue.Worktrees, porcelain: mergequeue.Porcelain, inWorkTree: mergequeue.InWorkTree,
 		delivered: delivery.Delivered,
 		liveTerms: holderLiveTerms(b, getenv), prMerged: mergequeue.PRMerged,
 		done: func(ctx context.Context, vs []bus.Verdict) (map[string]bool, error) {
