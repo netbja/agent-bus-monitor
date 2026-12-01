@@ -225,7 +225,7 @@ func (m *Model) openLink(ref string) tea.Cmd {
 	switch kind {
 	case "pr":
 		n, _ := strconv.Atoi(id)
-		for _, it := range s.mergeQ.Items {
+		for _, it := range append(append([]bus.MergeItem{}, s.mergeQ.Items...), s.mergeQ.Blocked...) { // a blocked row has its page too (merge-ready §4)
 			if it.Number == n && n > 0 {
 				return m.push(page{kind: ovMerge, key: it.Head})
 			}

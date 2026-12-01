@@ -73,7 +73,7 @@ func TestMergeReadyItems(t *testing.T) {
 // The popup's merge row: "PR <n>  ● ready  <age>" or "PR <n>  ▲ <first
 // reason>  <age>", then the title on at most two lines, the second cut with
 // …; another row keeps its heading and one line of text.
-func TestReminderMergeRow(t *testing.T) {
+func TestMergePopupRow(t *testing.T) {
 	m := mreadyShell(t, 120, 40)
 	items := mergeItems(m.snap)
 	items = append(items, attentionItem{Rank: rankWait, Key: "wait:coder", Agent: "coder", Text: "which base?", At: shellNow.Add(-5 * time.Minute)})
@@ -102,7 +102,7 @@ func TestReminderMergeRow(t *testing.T) {
 
 // Every row is reminderItemLines high (a heading, two text lines, a blank):
 // a click on any of an item's text lines acts on it, on the blank on none.
-func TestReminderItemAtFourLines(t *testing.T) {
+func TestMergePopupItemAt(t *testing.T) {
 	m := mreadyShell(t, 120, 40)
 	items := mergeItems(m.snap)
 	reminderOrder(items)
@@ -121,7 +121,7 @@ func TestReminderItemAtFourLines(t *testing.T) {
 
 // The order (spec §5): oldest first as before; the merge rows, in their own
 // slots, ready first, then oldest; every other row keeps its place.
-func TestReminderOrder(t *testing.T) {
+func TestMergePopupOrder(t *testing.T) {
 	at := func(m int) time.Time { return shellNow.Add(-time.Duration(m) * time.Minute) }
 	items := []attentionItem{
 		{Rank: rankMerge, Key: "merge:pr:1", At: at(90)},              // amber, oldest
@@ -143,7 +143,7 @@ func TestReminderOrder(t *testing.T) {
 // The detail: the verdict first (green "● Ready to merge", amber "▲ Not
 // ready: <reason>; <reason>"); a blocked row has its page; the reviewers'
 // lines wrap at the pane's width and are never cut.
-func TestMergePageVerdict(t *testing.T) {
+func TestMergeReadyDetail(t *testing.T) {
 	rec := mrRecord(shellNow)
 	page := func(head string, w int) []string {
 		_, lines, _, _ := mergePage(rec, head, w)
@@ -191,5 +191,46 @@ func TestMergeReadyGoldens(t *testing.T) {
 				checkGolden(t, fmt.Sprintf("merge-ready-detail-%s-%dx%d.txt", name, sz[0], sz[1]), d.grid().plain()+"\n")
 			}
 		})
+	}
+}
+
+// foureyes on r1: green's dim note ("no CI", spec §3) is on the verdict line.
+func TestMergeReadyDetailNote(t *testing.T) {
+	rec := mrRecord(shellNow)
+	rec.Items[0].Note = "no CI"
+	_, lines, _, _ := mergePage(rec, mrGreen, 120)
+	if got := lineText(lines[0]); got != GlyphWorking+" Ready to merge (no CI)" {
+		t.Fatalf("%q", got)
+	}
+}
+
+// foureyes on r1: a pr:<n> link opens a blocked row's page as Enter does,
+// never "not in the merge queue"; a PR in neither list still says so.
+func TestMergeReadyLinkToBlocked(t *testing.T) {
+	for _, c := range []struct{ ref, head string }{{"pr:903", mrAmber}, {"pr:904", mrOlder}, {"pr:309", mrGreen}} {
+		m := mreadyShell(t, 120, 40)
+		m = run(t, m, m.openLink(c.ref))
+		if p := m.rd.top(); p == nil || p.kind != ovMerge || p.key != c.head {
+			t.Errorf("%s: page %+v, flash %q", c.ref, p, m.ui.flash)
+		}
+	}
+	m := mreadyShell(t, 120, 40)
+	m = run(t, m, m.openLink("pr:999"))
+	if m.rd.open() || m.ui.flash != "#999 is not in the merge queue" {
+		t.Errorf("pr:999: reader %v, flash %q", m.rd.open(), m.ui.flash)
+	}
+}
+
+// foureyes' nit on r1: a git-fallback row (no PR number) names its branch in
+// the heading; its text lines do not repeat "merge <branch>".
+func TestMergePopupFallbackTitle(t *testing.T) {
+	it := attentionItem{Rank: rankMerge, Key: "merge:branch:coder/x", Branch: "coder/x", Text: "merge coder/x (1 approval)"}
+	t1, t2 := mergeTitleLines(it, 76)
+	if got := strings.TrimSpace(lineText(t1)); got != "(1 approval)" || t2 != nil {
+		t.Fatalf("%q %v", got, t2)
+	}
+	it.Text = "merge coder/x"
+	if t1, _ := mergeTitleLines(it, 76); strings.TrimSpace(lineText(t1)) != "" {
+		t.Fatalf("%q", lineText(t1))
 	}
 }

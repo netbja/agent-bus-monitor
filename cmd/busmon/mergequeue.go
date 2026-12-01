@@ -153,6 +153,8 @@ func mergeTitleLines(it attentionItem, width int) (Line, Line) {
 	title := it.Text
 	if it.Number > 0 {
 		title = strings.TrimPrefix(strings.TrimPrefix(title, fmt.Sprintf("merge PR %d", it.Number)), ": ")
+	} else { // the git fallback: the heading names the branch already
+		title = strings.TrimPrefix(title, "merge "+it.Branch)
 	}
 	ls := wrapSpans([]mdSpan{{text: DetailText(strings.TrimSpace(title)), role: RoleText}}, width, "    ", "    ")
 	switch {
