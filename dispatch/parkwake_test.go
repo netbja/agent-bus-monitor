@@ -59,3 +59,16 @@ func TestRunParkIntentDroppedWakes(t *testing.T) {
 	r.HDel(ctx, bus.ParkKey(b.Project()), "coder")
 	waitFor(t, 3*time.Second, "a wake once the intent is dropped", func() bool { return len(rt.Prompts()) == 1 })
 }
+
+// A record already parked is no intent: the agent's process is gone, and what
+// lands for it is judged as before (§5 is its own step): the wake goes on.
+func TestRunParkedRecordDoesNotHoldTheWake(t *testing.T) {
+	b, r := dialRun(t)
+	ctx := context.Background()
+	register(t, b, "coder", "p-coder")
+	r.HSet(ctx, bus.ParkKey(b.Project()), "coder", parkRecord(testPID, testStart, `,"stopping":true,"parked":true`))
+	send(t, b, "coder", "build it")
+	rt := newFakeRT(alwaysReady)
+	start(t, b, rt, fastConfig())
+	waitFor(t, 3*time.Second, "a wake past a parked record", func() bool { return len(rt.Prompts()) == 1 })
+}

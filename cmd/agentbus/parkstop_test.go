@@ -145,3 +145,43 @@ func drainGroup(t *testing.T, b *bus.Bus, agent string) {
 		t.Fatal(err)
 	}
 }
+
+// A turn running in its pane, or a wake being typed into it: a wait, nothing
+// written or closed (the conditions popEnd waits on).
+func TestParkStopWaitsForATurnOrAWake(t *testing.T) {
+	ctx := context.Background()
+	w, d, p := parkWorld(t)
+	now, err := w.b.ServerTime(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.b.FencedPutObserved(ctx, "tok", map[string]bus.Observation{"security": {Busy: true, State: "working", At: now.UnixMilli(), PID: 6161}}); err != nil {
+		t.Fatal(err)
+	}
+	d.Now = func() time.Time { return now }
+	if r := parkStop(ctx, w.b, d, "tok", "security", p); r.Wait == "" || w.closed() || parkOf(t, w).Stopping {
+		t.Fatalf("a turn running: %+v", r)
+	}
+	w2, d2, p2 := parkWorld(t)
+	if err := w2.b.PutWake(ctx, "security", "tok", bus.WakeRecord{State: "prompting", Tries: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if r := parkStop(ctx, w2.b, d2, "tok", "security", p2); r.Wait == "" || w2.closed() || parkOf(t, w2).Stopping {
+		t.Fatalf("a wake being typed: %+v", r)
+	}
+}
+
+// An intent whose process died, with something come in since: dropped, and
+// nobody is told (no process to read it; the agent is lost, §4.3).
+func TestParkStopTellsNobodyOfADeadProcess(t *testing.T) {
+	ctx := context.Background()
+	w, d, p := parkWorld(t)
+	w.mu.Lock()
+	delete(w.procs, 6161)
+	w.mu.Unlock()
+	w.b.Cmd(ctx, "master", "security", "directive", "", "one more")
+	r := parkStop(ctx, w.b, d, "tok", "security", p)
+	if len(r.Dropped) == 0 || r.Tell || r.Parked || w.closed() {
+		t.Fatalf("dead process, an entry: %+v", r)
+	}
+}
