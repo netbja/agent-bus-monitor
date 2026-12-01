@@ -302,3 +302,46 @@ func TestMergeQueueViewDropErr(t *testing.T) {
 		t.Fatalf("a dropped line from an unread list:\n%s", out.String())
 	}
 }
+
+// merge-ready 1b on the base (foureyes on merge-queue-output r1): an open PR
+// approved only at an older head is a blocked row that waits for a review of
+// its new head, never one "Ready to push": it is listed under Superseded with
+// its state (stale, rewritten, older with why) and the head approved.
+func TestMergeQueueViewOlderApproval(t *testing.T) {
+	h := func(c byte) string { return strings.Repeat(string(c), 40) }
+	v := mqView1()
+	v.Rec.Blocked = append(v.Rec.Blocked,
+		bus.MergeItem{Number: 904, Branch: "coder/e", Head: h('e'), Subjects: []string{"task-e"}, Approvers: []string{"foureyes", "reviewer-codex"},
+			Approval: "stale", ApprovedHead: h('f')},
+		bus.MergeItem{Number: 905, Branch: "coder/g", Head: h('g'), Subjects: []string{"task-g"}, Approvers: []string{"foureyes"},
+			Approval: "older", ApprovedHead: h('9'), ApprovalWhy: "git cannot read the approved head"})
+	var out bytes.Buffer
+	if code := renderMergeQueue(v, mqOpts{}, &out); code != 0 {
+		t.Fatalf("code %d", code)
+	}
+	got := out.String()
+	ready, sup, _ := strings.Cut(got, "Superseded, awaiting a new head")
+	for _, n := range []string{"#904", "#905"} {
+		if strings.Contains(ready, n) || !strings.Contains(sup, n) {
+			t.Errorf("%s: not in Superseded alone:\n%s", n, got)
+		}
+	}
+	for _, want := range []string{
+		"Ready to push (3)\n",
+		"Superseded, awaiting a new head (3)\n",
+		"stale: approved at fffffff by foureyes, reviewer-codex",
+		"older: approved at 9999999 by foureyes (git cannot read the approved head)",
+		"3333333  superseded: reviewer-codex rejected",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	// --json keeps them where the record has them, with their state.
+	out.Reset()
+	renderMergeQueue(v, mqOpts{json: true}, &out)
+	var back mqJSON
+	if err := json.Unmarshal(out.Bytes(), &back); err != nil || len(back.Blocked) != 3 || back.Blocked[1].Approval != "stale" || back.Blocked[2].ApprovalWhy == "" {
+		t.Fatalf("json: %v %+v", err, back.Blocked)
+	}
+}

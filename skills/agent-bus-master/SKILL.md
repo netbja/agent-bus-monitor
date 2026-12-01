@@ -976,6 +976,8 @@ line screened for credentials), followed by the verdicts; without it, the commit
   it back). A drop names that head only: a new approve on another head is new work. A drop whose
   reason says superseded is listed under "Superseded, awaiting a new head" for 24 h; every drop
   counts in the one `dropped:` line, and `agentbus merge-queue --dropped [--since 24h]` lists them.
+  An open PR approved only at an older head is listed there too (stale, rewritten, or older with
+  why): it needs a review of its new head, never a push.
 - Exit 2 means delivered but the plan link was not recorded (say it, record it by hand). A push
   git refuses (the remote branch is ahead) stops it with git's own message.
 

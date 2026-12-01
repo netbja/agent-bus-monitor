@@ -3,7 +3,10 @@
     - Ready to push: each PR's `#<n>`, subject, head, approvers, CI, and its one conflict state
       (`clean`, `conflict: <files>`, `unknown: <why>`), checked against the base the footer names;
     - Approved not pushed;
-    - Superseded, awaiting a new head: heads dropped as superseded in the last 24 h.
+    - Superseded, awaiting a new head: open PRs approved only at an older head (merge-ready 1b's
+      rows, `stale`, `rewritten` or `older: … (<why>)`, with the head approved and its
+      approvers), then heads dropped as superseded in the last 24 h. Such a PR is never under
+      Ready to push.
   - **The dropped heads** are one line, `dropped: N (X merged, Y superseded)`.
     `--dropped [--since 24h]` lists them.
   - **URLs** only with `--urls`; `--json` always has them.

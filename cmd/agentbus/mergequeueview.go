@@ -98,25 +98,18 @@ func (v mqView) summary() mqDropSummary {
 		switch {
 		case strings.HasPrefix(strings.ToLower(d.Reason), "merged"):
 			s.Merged++
-		case mqSuperseded(d):
+		case mergequeue.SupersededDrop(d):
 			s.Superseded++
 		}
 	}
 	return s
 }
 
-// mqSuperseded: master dropped the head as superseded (merge-queue drop's
-// reason). merge-ready step 1b adds the same rule as mergequeue.SupersededDrop;
-// this one goes once 1b is on the base (no stacked PRs).
-func mqSuperseded(d bus.MergeDrop) bool {
-	return strings.Contains(strings.ToLower(d.Reason), "supersed")
-}
-
 // superseded are the heads dropped as superseded within the window.
 func (v mqView) superseded() []mqDropRow {
 	var out []mqDropRow
 	for _, r := range v.drops(mqSupersededWindow) {
-		if mqSuperseded(bus.MergeDrop{Reason: r.Reason}) {
+		if mergequeue.SupersededDrop(bus.MergeDrop{Reason: r.Reason}) {
 			out = append(out, r)
 		}
 	}
@@ -125,9 +118,15 @@ func (v mqView) superseded() []mqDropRow {
 
 // readyRows are the rows of "Ready to push": the queue's items, then its
 // blocked (conflicting) rows, then any conflicting PR a record written
-// before them holds only in Conflicting.
+// before them holds only in Conflicting. A row approved only at an older
+// head (merge-ready 1b) is not one: it waits for a review (olderRows).
 func (v mqView) readyRows() []bus.MergeItem {
-	rows := append(append([]bus.MergeItem{}, v.Rec.Items...), v.Rec.Blocked...)
+	rows := append([]bus.MergeItem{}, v.Rec.Items...)
+	for _, it := range v.Rec.Blocked {
+		if it.Approval == "" {
+			rows = append(rows, it)
+		}
+	}
 	seen := map[string]bool{}
 	for _, it := range rows {
 		seen[mqRef(it.Number, it.Branch)] = true
@@ -138,6 +137,32 @@ func (v mqView) readyRows() []bus.MergeItem {
 		}
 	}
 	return rows
+}
+
+// olderRows are the open PRs approved only at an older head (merge-ready
+// 1b's blocked rows with an Approval state): superseded, awaiting a review
+// of their new head.
+func (v mqView) olderRows() []bus.MergeItem {
+	var rows []bus.MergeItem
+	for _, it := range v.Rec.Blocked {
+		if it.Approval != "" {
+			rows = append(rows, it)
+		}
+	}
+	return rows
+}
+
+// approvalCell is an older approval's state, the head it names, its
+// approvers and, when git could not say, why.
+func approvalCell(it bus.MergeItem) string {
+	s := it.Approval + ": approved at " + short7(it.ApprovedHead)
+	if who := approversOf(it); who != "" {
+		s += " by " + who
+	}
+	if it.ApprovalWhy != "" {
+		s += " (" + it.ApprovalWhy + ")"
+	}
+	return s
 }
 
 // mqRef is a PR's short ref (#901), else its branch (the git fallback).
@@ -306,8 +331,25 @@ func renderMergeQueue(v mqView, o mqOpts, out io.Writer) int {
 		}
 		w.Flush()
 	}
-	if sup := v.superseded(); len(sup) > 0 {
+	older, sup := v.olderRows(), v.superseded()
+	switch {
+	case len(older) > 0:
+		fmt.Fprintf(out, "Superseded, awaiting a new head (%d)\n", len(older)+len(sup))
+	case len(sup) > 0:
 		fmt.Fprintf(out, "Superseded, awaiting a new head (%d, last 24h)\n", len(sup))
+	}
+	if len(older) > 0 {
+		w := tw()
+		for _, it := range older {
+			line := fmt.Sprintf("  %s\t%s\t%s\t%s", mqRef(it.Number, it.Branch), strings.Join(it.Subjects, ","), short7(it.Head), approvalCell(it))
+			if o.urls && it.URL != "" {
+				line += "\t" + it.URL
+			}
+			fmt.Fprintln(w, line)
+		}
+		w.Flush()
+	}
+	if len(sup) > 0 {
 		w := tw()
 		for _, r := range sup {
 			fmt.Fprintf(w, "  %s\t%s\t%s\t%s\n", short7(r.Head), r.Reason, r.By, time.UnixMilli(r.At).Local().Format("2006-01-02 15:04"))
