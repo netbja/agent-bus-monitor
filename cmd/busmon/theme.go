@@ -421,6 +421,7 @@ const (
 	GlyphDotFull  = GlyphWorking
 	GlyphDotEmpty = GlyphIdle
 	GlyphPrompt   = "›"
+	GlyphStage    = "›" // between a request's stages, build › review › merge (work-view-polish §1)
 	GlyphHuman    = "♙" // a person on the bus (busmon), never an agent
 	GlyphNotEqual = "≠" // model≠: the running model is not the configured one
 	GlyphGate     = "◆" // a 4-eyes gate waiting on a verdict (For you); ▲ means blocked

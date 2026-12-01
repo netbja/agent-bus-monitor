@@ -27,6 +27,14 @@ func TestRenderingMatrixGoldens(t *testing.T) {
 			m := fixtureShell(t, w, h)
 			m.cfg.settings.WorkLayout = "kanban"
 			m.snap.requests = append(m.snap.requests, inHandReq("tag-release", "release", 30*time.Minute)) // a card with its progress
+			// A second working agent, its request in review: a card with its
+			// stages (work-view-polish step 2).
+			c2 := *m.snap.agents["release"]
+			c2.message = "fixing the review"
+			m.snap.agents["coder2"] = &c2
+			inReview := inHandReq("park-cmd", "coder2", 2*time.Hour)
+			inReview.State, inReview.Updated = "review", shellNow.Add(-25*time.Minute)
+			m.snap.requests = append(m.snap.requests, inReview)
 			for i := range 6 {
 				m.snap.requests = append(m.snap.requests, doneReq(fmt.Sprintf("done%d", i), "release", time.Hour, time.Duration(i+1)*time.Hour))
 			}

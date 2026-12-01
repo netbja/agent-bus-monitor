@@ -335,7 +335,7 @@ func (m *Model) fillLists() {
 
 	wk := &m.lists.work // who owes what (requests-plan-redesign, layout A)
 	compact := lower < workCompactW
-	wd := workDraw{requests: s.requests, now: now, width: lower}
+	wd := workDraw{requests: s.requests, mergeQ: s.mergeQ, now: now, width: lower}
 	wk.kanban = nil
 	if workKanbanOn(m.cfg.settings.WorkLayout, m.width) { // layout B: the same model as columns
 		v := workKanban(m.work, wd)

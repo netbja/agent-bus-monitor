@@ -530,7 +530,8 @@ func TestWorkKanbanAccents(t *testing.T) {
 
 // reviewer-codex: an agent with a task and gates shows what it reviews,
 // for whom, since when and how many more, visible at 31 cells: with a task
-// on a third line (the task stays the title), without one on its two lines.
+// on a line under its stages (the task stays the title; work-view-polish
+// step 2), without one on its two lines.
 func TestWorkKanbanTaskAndGates(t *testing.T) {
 	w := workModel{Team: []teamRow{{Agent: "coder", Word: "working", Plan: "t7",
 		Task: &request{Task: "compose-at-file", Tracked: true, State: "accepted"},
@@ -538,9 +539,10 @@ func TestWorkKanbanTaskAndGates(t *testing.T) {
 			{Who: "master", Subject: "lot-2", Since: shellNow.Add(-time.Minute)}}}}}
 	fit := func(l Line) string { return FitLine(l, 30).text() } // a 31-cell column's text, in from its border (work-view-polish)
 	card := workKanban(w, workDraw{now: shellNow}).cols[1].cards[0]
-	if len(card.lines) != 3 || !strings.Contains(fit(card.lines[0]), "compose-at-file") || !strings.Contains(fit(card.lines[1]), "#t7") ||
-		!strings.Contains(fit(card.lines[2]), "for master 5m (+1)") || !strings.Contains(fit(card.lines[2]), "lot-1") {
-		t.Fatalf("task and gates at 31 cells: %q", []string{fit(card.lines[0]), fit(card.lines[1]), fit(card.lines[2])})
+	if len(card.lines) != 4 || !strings.Contains(fit(card.lines[0]), "compose-at-file") || !strings.Contains(fit(card.lines[1]), "#t7") ||
+		!strings.Contains(fit(card.lines[2]), "build "+GlyphStage) ||
+		!strings.Contains(fit(card.lines[3]), "for master 5m (+1)") || !strings.Contains(fit(card.lines[3]), "lot-1") {
+		t.Fatalf("task and gates at 31 cells: %q", []string{fit(card.lines[0]), fit(card.lines[1]), fit(card.lines[2]), fit(card.lines[3])})
 	}
 	w.Team[0].Task = nil
 	card = workKanban(w, workDraw{now: shellNow}).cols[1].cards[0]
@@ -549,8 +551,9 @@ func TestWorkKanbanTaskAndGates(t *testing.T) {
 	}
 }
 
-// A three-line card takes its three rows: a click on its third line selects
-// it, and the card under it starts one row lower.
+// A card of more than two lines takes all its rows (a task's stages and a
+// gate: four): a click on its last line selects it, and the card under it
+// starts that much lower.
 func TestWorkKanbanThreeLineCardClicks(t *testing.T) {
 	gate := []teamGate{{Who: "master", Subject: "lot-1", Since: shellNow.Add(-5 * time.Minute)}}
 	w := workModel{Team: []teamRow{
@@ -558,7 +561,7 @@ func TestWorkKanbanThreeLineCardClicks(t *testing.T) {
 		{Agent: "docs", Word: "working", Message: "b"}}}
 	k := workKanban(w, workDraw{now: shellNow})
 	r := kanbanGrid(4, 0, 0, 128, 20)[1]
-	for row, want := range map[int]string{r.y + 3: "agent:coder", r.y + 4: "agent:docs", r.y + 5: "agent:docs"} {
+	for row, want := range map[int]string{r.y + 3: "agent:coder", r.y + 4: "agent:coder", r.y + 5: "agent:docs", r.y + 6: "agent:docs"} {
 		if got := k.cardAt(r.x+1, row, 0, 0, 128, 20, ""); got != want {
 			t.Errorf("row %d: %q, want %q", row-r.y, got, want)
 		}
