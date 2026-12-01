@@ -86,3 +86,30 @@ func TestTriageNeedsByTheReportsAddressees(t *testing.T) {
 		t.Error("the default identity is a person")
 	}
 }
+
+// reviewer-codex on r1: a --needs read report addressed to the person whose
+// notice is not here yet is the person's unread entry itself: listed until
+// it is read; one to master is not, read or not.
+func TestTriageNeedsReadReportOnly(t *testing.T) {
+	s := targetSnap()
+	s.mergeQ.Items = nil
+	s.mergeQRead = false
+	items, f := itemsOf(s, needsRepTo(0, "docs", bus.NeedsRead, "Release notes to read", "bob"))
+	if len(items) != 1 || items[0].Rank != rankReport || items[0].Needs != bus.NeedsRead || !items[0].Unread {
+		t.Fatalf("to bob, unread: %+v", items)
+	}
+	if n := activityUnread(f.feed); n != 1 {
+		t.Fatalf("Activity's unread marks: %d, want the report", n)
+	}
+	f.unread.read[rid(0)] = true // opened
+	marks := f.unread.marks(f.feed, nil)
+	for i := range f.feed {
+		f.feed[i].mark = marks[f.feed[i].ev.ID]
+	}
+	if items = forYou(s, f.feed); len(items) != 0 {
+		t.Fatalf("read, still listed: %+v", items)
+	}
+	if items, f = itemsOf(s, needsRepTo(0, "docs", bus.NeedsRead, "Release notes to read", "master")); len(items) != 0 || activityUnread(f.feed) != 0 {
+		t.Fatalf("to master: %+v", items)
+	}
+}

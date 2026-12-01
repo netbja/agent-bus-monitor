@@ -89,6 +89,13 @@ func (s unreadState) marks(feed []feedLine, asks map[string]bus.Ask) map[string]
 			}
 			continue
 		}
+		if fl.toPerson { // a report addressed to the person, its notice not here yet: its own entry is theirs (reviewer-codex on foryou-needs-master)
+			newer[sender(fl.ev)] = true
+			if !s.read[fl.ev.ID] && fl.at.UnixMilli() >= s.floor {
+				out[fl.ev.ID] = markUnread
+			}
+			continue
+		}
 		if !s.forPerson[fl.ev.ID] {
 			continue
 		}
