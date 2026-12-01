@@ -48,7 +48,7 @@ and the subject. Then:
 - Record the verdict on the subject you were given, then answer on the thread:
 
   ```bash
-  agentbus verdict --subject <s> --head "$(git rev-parse HEAD)" --ref <challenge id> <author> approve|reject|inconclusive "<what you checked, what you found>"
+  agentbus verdict --subject <s> --head "$(git rev-parse HEAD)" --ref <challenge id> <author> approve|reject "<what you checked, what you found>"
   agentbus reply --ref <challenge or directive id> master "<s>: APPROVE|CHANGES — <why>"
   ```
 
@@ -61,11 +61,16 @@ and the subject. Then:
   - **`inconclusive`**: a step the review needs could not run, for a cause outside the change: the
     sandbox or the client refused a socket, a write, a worktree or a test run; an approval was
     refused or is still pending; the disposable broker is unreachable or stale; the challenge
-    names a check or file that does not exist. Say what could not run and what it needs. It
-    counts for nothing: an earlier verdict of yours stands, and the gate stays open (the review
-    is still owed). Do **not** `reply --ref` the challenge: a reply on its thread reads as the
-    answer in busmon. The command's report to master is the notice; master asks you to finish
-    on the same thread once the cause is fixed.
+    names a check or file that does not exist. Say what could not run and what it needs:
+
+    ```bash
+    agentbus verdict --subject <s> [--head <sha>] --ref <challenge id> <author> inconclusive "<what could not run, and why>"
+    ```
+
+    It counts for nothing: an earlier verdict of yours stands, and the gate stays open (the
+    review is still owed). Do **not** `reply --ref` the challenge, as the approve|reject block
+    above does: a reply on its thread reads as the answer in busmon. The command's report to
+    master is the notice; master asks you to finish on the same thread once the cause is fixed.
   - **`reject`**: a finding in the change. A check that runs and fails is a reject. When the
     failure could be the environment (a timing test, a stale broker), run the same check at the
     base: if it fails the same way there, the verdict is `inconclusive`.
