@@ -374,6 +374,9 @@ type Bus struct {
 	// entryArchive reads a cmd entry for a request's --ref
 	// (SetEntryArchive); nil: the cmd stream alone.
 	entryArchive EntryArchive
+	// mergeACL replaces MergeACLEnforced (SetMergeACLCheck, tests); nil: the
+	// broker's own answer.
+	mergeACL func(context.Context) error
 }
 
 // Open binds a client to a project. The project is required and must be a valid

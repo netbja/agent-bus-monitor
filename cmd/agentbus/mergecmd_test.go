@@ -87,6 +87,7 @@ func TestMergeApprovedMaster(t *testing.T) {
 // once; the replay is refused.
 func TestMergeApprovedOnTheBus(t *testing.T) {
 	b, _ := dialMain(t)
+	b.SetMergeACLCheck(func(context.Context) error { return nil }) // the test broker's default user is on
 	ctx := context.Background()
 	if _, err := b.AcquireDispatch(ctx, "mq", time.Minute); err != nil {
 		t.Fatal(err)

@@ -17,6 +17,16 @@ const (
 	maH2 = "fedcba9876543210fedcba9876543210fedcba98"
 )
 
+// dialMerge is dialTest with the broker's ACL taken as enforced: the test
+// broker runs with the default user on (TestMergeACLOffRefuses holds the
+// real answer).
+func dialMerge(t *testing.T) *Bus {
+	t.Helper()
+	b := dialTest(t)
+	b.SetMergeACLCheck(func(context.Context) error { return nil })
+	return b
+}
+
 // maReady writes a successful pass whose items are items (the lease "mq").
 func maReady(t *testing.T, b *Bus, items ...MergeItem) {
 	t.Helper()
@@ -53,7 +63,7 @@ func maAudit(t *testing.T, b *Bus) []AuditEntry {
 // TypedMergeApproval refuses a bad person, PR number or head and writes
 // nothing then; a good call is one typed reply to master with its own nonce.
 func TestTypedMergeApproval(t *testing.T) {
-	b := dialTest(t)
+	b := dialMerge(t)
 	ctx := context.Background()
 	for _, c := range []struct {
 		person string
@@ -105,7 +115,7 @@ func TestTypedMergeApproval(t *testing.T) {
 // The verb's check: the person's yes passes once, at its head, while the
 // queue is current and the item mergeable; every other case refuses.
 func TestMergeApprovedPassesOnce(t *testing.T) {
-	b := dialTest(t)
+	b := dialMerge(t)
 	ctx := context.Background()
 	maReady(t, b, maItem(42, maH, true))
 	ref, yes, err := b.TypedMergeApproval(ctx, "charlie", 42, maH)
@@ -127,7 +137,7 @@ func TestMergeApprovedPassesOnce(t *testing.T) {
 }
 
 func TestMergeApprovedRefusals(t *testing.T) {
-	b := dialTest(t)
+	b := dialMerge(t)
 	ctx := context.Background()
 	maReady(t, b, maItem(42, maH, true), maItem(43, maH2, true))
 	ref, _, err := b.TypedMergeApproval(ctx, "charlie", 42, maH)
@@ -185,7 +195,7 @@ func maProof(t *testing.T, b *Bus, nonce, head string) {
 // the person's typed yes; without busmon's proof it is no approval, and
 // nothing is consumed.
 func TestMergeApprovedNeedsTheProof(t *testing.T) {
-	b := dialTest(t)
+	b := dialMerge(t)
 	ctx := context.Background()
 	maReady(t, b, maItem(42, maH, true))
 	ref := "merge:42:00112233445566ff"
@@ -222,7 +232,7 @@ func TestMergeApprovedNeedsTheProof(t *testing.T) {
 // With the proof in place, a reply that is not typed=yes, or carries an
 // intent, or says another word, is still no approval.
 func TestMergeApprovedNeedsTheTypedYes(t *testing.T) {
-	b := dialTest(t)
+	b := dialMerge(t)
 	ctx := context.Background()
 	maReady(t, b, maItem(42, maH, true))
 	for i, extra := range []map[string]any{
@@ -243,7 +253,7 @@ func TestMergeApprovedNeedsTheTypedYes(t *testing.T) {
 // A yes older than merge.approval_max is refused, says expired in the audit,
 // and is not consumed.
 func TestMergeApprovedExpired(t *testing.T) {
-	b := dialTest(t)
+	b := dialMerge(t)
 	ctx := context.Background()
 	maReady(t, b, maItem(42, maH, true))
 	ref, yes, err := b.TypedMergeApproval(ctx, "charlie", 42, maH)
@@ -294,7 +304,7 @@ func TestMergeApprovedNeedsCurrentReadiness(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			b := dialTest(t)
+			b := dialMerge(t)
 			setup(t, b)
 			ref, _, err := b.TypedMergeApproval(ctx, "charlie", 42, maH)
 			if err != nil {
@@ -317,7 +327,7 @@ func TestMergeApprovedNeedsCurrentReadiness(t *testing.T) {
 
 // A failed pass is told apart from a stale success in the refusal.
 func TestMergeApprovedNotCurrentSays(t *testing.T) {
-	b := dialTest(t)
+	b := dialMerge(t)
 	ctx := context.Background()
 	ref, _, err := b.TypedMergeApproval(ctx, "charlie", 42, maH)
 	if err != nil {
@@ -340,7 +350,7 @@ func TestMergeUsedKey(t *testing.T) {
 
 // A yes is its PR's: PR 42's yes never approves PR 43, even at the same head.
 func TestMergeApprovedIsThePRs(t *testing.T) {
-	b := dialTest(t)
+	b := dialMerge(t)
 	ctx := context.Background()
 	maReady(t, b, maItem(42, maH, true), maItem(43, maH, true))
 	ref, _, err := b.TypedMergeApproval(ctx, "charlie", 42, maH)
@@ -354,7 +364,7 @@ func TestMergeApprovedIsThePRs(t *testing.T) {
 
 // An attempt after the last success is no current evidence, a reason or not.
 func TestMergeApprovedAttemptAfterSuccess(t *testing.T) {
-	b := dialTest(t)
+	b := dialMerge(t)
 	ctx := context.Background()
 	maReady(t, b, maItem(42, maH, true))
 	rec, err := b.MergeQueue(ctx)
@@ -370,5 +380,44 @@ func TestMergeApprovedAttemptAfterSuccess(t *testing.T) {
 	}
 	if _, err := b.MergeApproved(ctx, "master", 42, maH, ref, 30*time.Minute); !errors.Is(err, ErrMergeQueueNotCurrent) {
 		t.Fatalf("an attempt after the success: %v", err)
+	}
+}
+
+// reviewer-codex r2: with the broker ACL not enforced (the default user on,
+// broker.acl off), the yes can be forged, so nothing is written and nothing
+// passes, a forged proof and reply included.
+func TestMergeACLOffRefuses(t *testing.T) {
+	b := dialTest(t) // the real probe: the test broker's default user is on
+	ctx := context.Background()
+	maReady(t, b, maItem(42, maH, true))
+	if _, _, err := b.TypedMergeApproval(ctx, "charlie", 42, maH); !errors.Is(err, ErrMergeACLOff) || !strings.Contains(err.Error(), "this client is the default user") {
+		t.Fatalf("the writer: %v", err)
+	}
+	if n := cmdLen(t, b); n != 0 {
+		t.Fatalf("a refused yes wrote %d entries", n)
+	}
+	if keys, _ := b.r.Keys(ctx, b.project+":mergeyes:*").Result(); len(keys) != 0 {
+		t.Fatalf("a refused yes wrote its proof: %v", keys)
+	}
+	maProof(t, b, "00112233445566ff", maH)
+	maForge(t, b, "merge:42:00112233445566ff", maH, nil)
+	if _, err := b.MergeApproved(ctx, "master", 42, maH, "merge:42:00112233445566ff", 30*time.Minute); !errors.Is(err, ErrMergeACLOff) {
+		t.Fatalf("a forged proof and reply: %v", err)
+	}
+	if n, _ := b.r.ZCard(ctx, MergeUsedKey(b.project)).Result(); n != 0 {
+		t.Fatalf("consumed (%d)", n)
+	}
+}
+
+// A broker that cannot be asked is not enforcing: unknown refuses.
+func TestMergeACLUnknownRefuses(t *testing.T) {
+	err := defaultUserOff(context.Background(), &redis.Options{Addr: "127.0.0.1:1", DialTimeout: 200 * time.Millisecond}, []string{""})
+	if err == nil || errors.Is(err, ErrMergeACLOff) || !strings.Contains(err.Error(), "cannot tell") {
+		t.Fatalf("an unreachable broker: %v", err)
+	}
+	if got := sharedPasswords(func(k string) string {
+		return map[string]string{"REDIS_URL": "redis://:shared@h:1/0", "REDIS_PASSWORD": "envpw"}[k]
+	}); len(got) < 4 || got[0] != "" || got[2] != "shared" || got[3] != "envpw" {
+		t.Fatalf("the passwords probed: %q", got)
 	}
 }

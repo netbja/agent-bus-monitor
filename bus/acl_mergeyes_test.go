@@ -2,6 +2,7 @@ package bus
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -39,9 +40,24 @@ func TestACLMergeYesIsThePersons(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// This client's own user is real; the default user's probe is
+		// TestMergeACLOffRefuses' (this broker runs with it on).
+		x.SetMergeACLCheck(func(ctx context.Context) error {
+			if who, err := x.r.Do(ctx, "ACL", "WHOAMI").Text(); err != nil || who == "default" {
+				return ErrMergeACLOff
+			}
+			return nil
+		})
 		return x
 	}
 	maReady(t, b, maItem(42, maH, true))
+	// The real probe from an ACL user: its WHOAMI passes, the default user
+	// (on here) still refuses.
+	real := as(ACLMaster)
+	real.SetMergeACLCheck(nil)
+	if err := real.MergeACLEnforced(ctx); !errors.Is(err, ErrMergeACLOff) || !strings.Contains(err.Error(), "default user logs in") {
+		t.Fatalf("the default user on: %v", err)
+	}
 	key := MergeYesKey(p, 42, "0123456789abcdef")
 	for _, role := range []string{ACLAgent, ACLMaster, ACLDispatcher, ACLObserver} {
 		x := as(role)
@@ -51,7 +67,8 @@ func TestACLMergeYesIsThePersons(t *testing.T) {
 		if err := x.r.HSet(ctx, key, "head", maH, "at", "1").Err(); err == nil || !strings.Contains(err.Error(), "NOPERM") {
 			t.Errorf("%s HSETs a proof: %v", role, err)
 		}
-		if _, _, err := x.TypedMergeApproval(ctx, "charlie", 42, maH); err == nil || !strings.Contains(err.Error(), "NOPERM") {
+		// The observer may not even ask ACL WHOAMI: refused before the write.
+		if _, _, err := x.TypedMergeApproval(ctx, "charlie", 42, maH); err == nil || !strings.Contains(err.Error(), "NOPERM") && !(role == ACLObserver && errors.Is(err, ErrMergeACLOff)) {
 			t.Errorf("%s writes the person's yes: %v", role, err)
 		}
 	}

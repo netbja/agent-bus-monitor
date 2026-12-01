@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -57,6 +58,7 @@ const MergeQueueFresh = 10 * time.Minute
 
 // The refusals a caller tells apart; each is wrapped with its detail.
 var (
+	ErrMergeACLOff          = errors.New("the broker ACL is not enforced, so no merge yes can be proven: the person merges in their own shell, or turns broker.acl on (./setup.sh acl on)")
 	ErrMergeApprovalUsed    = errors.New("this yes was already used: the person must confirm again")
 	ErrMergeApprovalExpired = errors.New("this yes has expired: the person must confirm again")
 	ErrMergeQueueNotCurrent = errors.New("the merge queue is not current: wait for its next pass")
@@ -115,6 +117,9 @@ func (b *Bus) TypedMergeApproval(ctx context.Context, person string, n int, head
 	if !ValidHead(head) {
 		return "", "", fmt.Errorf("the head must be a full commit SHA, not %q", head)
 	}
+	if err := b.MergeACLEnforced(ctx); err != nil {
+		return "", "", err
+	}
 	var raw [8]byte
 	if _, err := rand.Read(raw[:]); err != nil {
 		return "", "", err
@@ -133,6 +138,67 @@ func (b *Bus) TypedMergeApproval(ctx context.Context, person string, n int, head
 	}
 	b.AuditAfter(ctx, mergeApprovalAudit(person, n, id, AuditOK, "merge yes written at "+head+" ("+ref+")"))
 	return ref, id, nil
+}
+
+// MergeACLEnforced is nil when the broker enforces its ACL for this client
+// (reviewer-codex r2: the proof is person-only only then): this connection is
+// an ACL user, not default, and the default user cannot log in, neither with
+// no password nor with any shared password this host knows (REDIS_URL's,
+// REDIS_PASSWORD, redis.env, the historical default). A probe that cannot
+// tell is an error: unknown is never enforced.
+func (b *Bus) MergeACLEnforced(ctx context.Context) error {
+	if b.mergeACL != nil {
+		return b.mergeACL(ctx)
+	}
+	who, err := b.r.Do(ctx, "ACL", "WHOAMI").Text()
+	if err != nil {
+		return fmt.Errorf("cannot tell whether the broker ACL is on: %w", err)
+	}
+	if who == "default" {
+		return fmt.Errorf("%w (this client is the default user)", ErrMergeACLOff)
+	}
+	return defaultUserOff(ctx, b.r.Options(), sharedPasswords(os.Getenv))
+}
+
+// SetMergeACLCheck replaces MergeACLEnforced's broker probe (tests); nil
+// restores it.
+func (b *Bus) SetMergeACLCheck(f func(context.Context) error) { b.mergeACL = f }
+
+// sharedPasswords are the default user's passwords this host knows, "" (no
+// password) first.
+func sharedPasswords(getenv func(string) string) []string {
+	out := []string{"", LegacyPassword}
+	if u := getenv("REDIS_URL"); u != "" {
+		if opt, err := redis.ParseURL(u); err == nil && opt.Username == "" && opt.Password != "" {
+			out = append(out, opt.Password)
+		}
+	}
+	if pw, err := resolvePassword(getenv); err == nil && pw != "" {
+		out = append(out, pw)
+	}
+	return out
+}
+
+// defaultUserOff: a connection as the default user with each password is
+// refused by the broker (NOAUTH, WRONGPASS, disabled); one that answers PING
+// means the default user is on.
+func defaultUserOff(ctx context.Context, base *redis.Options, passwords []string) error {
+	for _, pw := range passwords {
+		opt := *base
+		opt.Username, opt.Password, opt.CredentialsProvider, opt.CredentialsProviderContext, opt.DB = "", pw, nil, nil, 0
+		opt.MaxRetries, opt.PoolSize, opt.MinIdleConns = 0, 1, 0
+		c := redis.NewClient(&opt)
+		err := c.Ping(ctx).Err()
+		c.Close()
+		switch {
+		case err == nil:
+			return fmt.Errorf("%w (the default user logs in)", ErrMergeACLOff)
+		case strings.Contains(err.Error(), "NOAUTH"), strings.Contains(err.Error(), "WRONGPASS"), strings.Contains(err.Error(), "disabled"):
+		default:
+			return fmt.Errorf("cannot tell whether the default user is off: %w", err)
+		}
+	}
+	return nil
 }
 
 func mergeApprovalAudit(actor string, n int, id, outcome, detail string) AuditEntry {
@@ -162,6 +228,9 @@ return 1`)
 // and a consumed one excepted: they were already spent). The use and the
 // expiry each write an audit line, as actor.
 func (b *Bus) MergeApproved(ctx context.Context, actor string, n int, head, ref string, max time.Duration) (string, error) {
+	if err := b.MergeACLEnforced(ctx); err != nil {
+		return "", err
+	}
 	got, nonce, ok := mergeRefParts(ref)
 	if !ok || got != n {
 		return "", fmt.Errorf("%w: %q is not a merge:%d:<nonce> ref", ErrMergeNoApproval, ref, n)

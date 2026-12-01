@@ -5,8 +5,13 @@
     first. `yes` writes the yes's proof, `{p}:mergeyes:pr<n>-<nonce>` (the head, the broker's time,
     a day's life; under the broker ACL only busmon and admin may write it), then one typed reply
     to master, ref `merge:<n>:<16 hex nonce>`, qid the full head (`bus.TypedMergeApproval`). A
-    reply alone, which any agent can append to the cmd stream, approves nothing. With
-    `broker.acl` off every client can write every key, the proof included. busmon refuses `m` in
+    reply alone, which any agent can append to the cmd stream, approves nothing.
+  - **Only with the broker ACL enforced.** With `broker.acl` off every client can write every key,
+    the proof included, so both the write and the check refuse unless the broker says otherwise
+    (`bus.MergeACLEnforced`): the connection is an ACL user, not `default`, and the `default` user
+    cannot log in with no password nor with any shared password the host knows. A probe that
+    cannot tell refuses. On this default-off setup busmon's `m` says so and writes nothing; the
+    person merges in their own shell, or turns the ACL on (`./setup.sh acl on`). busmon refuses `m` in
     an agent's environment (`AGENT_BUS_AGENT`, a registered agent among its ancestors, an ancestry
     it cannot read) when it opens and again before it writes. `TestOnlyBusmonWritesMergeApprovals` holds the writer to `cmd/busmon/`.
   - **`agentbus merge approved <pr> <head> <ref>`** is master's check before a merge, refused to
