@@ -56,6 +56,11 @@ var keyKinds = map[string]KeyClass{
 	// the person's verbatim onboarding answers (onboarding §5.5): the words
 	// outlive the cmd stream's roll; the architect writes them (init keep).
 	"onboarding:answers": KeyRecord,
+	// the person's merge yeses already used (merge-ready §6): kept by a
+	// restore, so a used yes never passes twice; trimmed after a day.
+	"merge:used": KeyRecord,
+	// the proof of each typed merge yes (merge-ready §6): busmon's alone, a day.
+	"mergeyes:*": KeyRuntime,
 
 	"losable":  KeyRuntime, // the merge-queue pass's finding (cleaning-up-agents §3.1 item 5): fresh for 15 min
 	"services": KeyRuntime, "agents": KeyRuntime, "wake:*": KeyRuntime, "handoff": KeyRuntime,

@@ -37,4 +37,4 @@
 │                                                                                                                      │
 │                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
- ↑↓ j k scroll   y copy link   Y copy checks   n p ←→ next/prev   esc q close   F5 health   F6 ideas                    
+ ↑↓ j k scroll   y copy link   m merge   p problem   esc q close   r message master   F5 health   F6 ideas              

@@ -181,13 +181,18 @@ func (m *Model) send(tgt, body string, directed, window bool) tea.Cmd {
 // sendAs is send with the compose window's mode and chip (status-summary
 // §4.2, §4.1).
 func (m *Model) sendAs(tgt, body string, directed, window bool, intent, chip string) tea.Cmd {
+	return m.sendCopy(tgt, body, directed, window, intent, chip, "")
+}
+
+// sendCopy is sendAs with copyTo (sendInput.copyTo).
+func (m *Model) sendCopy(tgt, body string, directed, window bool, intent, chip, copyTo string) tea.Cmd {
 	if m.ui.sending {
 		m.ui.flash, m.ui.flashErr = "a send is in progress", true
 		return nil
 	}
 	in := sendInput{tgt: tgt, body: body, directed: directed, window: window, known: m.snap.agents[tgt] != nil,
 		holders: m.askHolders(tgt, directed), askDraft: m.ui.askDraft, broadcastDraft: m.ui.broadcastDraft,
-		intent: intent, context: chip}
+		intent: intent, context: chip, copyTo: copyTo}
 	if directed && tgt == "all" {
 		in.targets = m.names(false)
 	}

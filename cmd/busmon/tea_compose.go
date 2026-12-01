@@ -610,6 +610,10 @@ type composeState struct {
 	// attached row (§4.1), nil none.
 	mode string
 	chip *contextChip
+	// copyTo: the send also gives this agent a copy, as a note that wakes
+	// nobody (busmon's p, merge-ready §6: master's copy of a problem sent
+	// to the PR's author); "" none. It lives as long as the window.
+	copyTo string
 }
 
 // composeDraft is the message window's draft, kept while it is closed or
@@ -1074,7 +1078,7 @@ func (m *Model) composeSend() tea.Cmd {
 	if c.chip != nil {
 		ctx = c.chip.ctx
 	}
-	return m.sendAs(tgt, body, tgt != "", true, c.mode, ctx)
+	return m.sendCopy(tgt, body, tgt != "", true, c.mode, ctx, c.copyTo)
 }
 
 // answerToMessage turns an answer whose question changed or closed into a

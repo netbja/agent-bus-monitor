@@ -313,7 +313,8 @@ func (m *Model) busyForModal() bool {
 		m.ui.walk != nil || // the walk's gap between two pages (busmon-queue-triage §4.5)
 		m.ui.idle || // the idle view: a due modal waits until it is left (foureyes)
 		m.ui.del != nil || // the Projects page's delete confirmation
-		m.ui.dialog != nil // a yes/no question (busmon-confirm-dialog)
+		m.ui.dialog != nil || // a yes/no question (busmon-confirm-dialog)
+		m.ui.merge != nil // m's confirm or p's picker
 }
 
 // maybeReminder opens the reminder when decisions are due (PopupAfter) and
@@ -444,6 +445,13 @@ func (m *Model) reminderKey(k Key) tea.Cmd {
 		d.sel = (d.sel + 1) % len(d.items)
 	case k.Code == keyEnter:
 		return m.reminderAct()
+	case k.Code == keyRune && (k.Rune == 'm' || k.Rune == 'p'): // a merge row: merge, or a problem (merge-ready §6)
+		if it := d.items[d.sel]; it.Rank == rankMerge && it.Key != mergeUnknownKey {
+			if k.Rune == 'm' {
+				return m.openMergeYes(it.Head)
+			}
+			return m.openMergeProblem(it.Head)
+		}
 	case k.Code == keyRune && k.Rune == 'i':
 		if it := d.items[d.sel]; it.Rank != rankAsk && it.Rank != rankHealth { // a health row names a check, no agent to write to
 			m.ui.reminder = nil
@@ -478,6 +486,26 @@ func (m *Model) reminderAct() tea.Cmd {
 	}
 	m.openMessageCompose("", it.Agent) // a declared wait: Enter answers it like i
 	return nil
+}
+
+// reminderHint is the reminder's footer: on a merge row its keys (merge-ready
+// §5), the longest form within room columns, else the items' own.
+func reminderHint(d *reminderDialog, room int) string {
+	if it := d.items[d.sel]; it.Rank == rankMerge && it.Key != mergeUnknownKey {
+		var hint string
+		for _, words := range [][]string{
+			{"enter detail", "m merge", "p problem", "i message master", "esc later"},
+			{"enter detail", "m merge", "p problem", "i message master", "esc"},
+			{"enter detail", "m merge", "p problem", "i master", "esc"},
+			{"enter", "m merge", "p problem", "i master", "esc"},
+		} {
+			if hint = strings.Join(words, " "+GlyphNone+" "); (Line{{Text: hint}}).Width() <= room {
+				break
+			}
+		}
+		return hint
+	}
+	return "enter or click act " + GlyphNone + " i message " + GlyphNone + " esc later"
 }
 
 // reminderItemLines is one item's height in the reminder: its heading, two
@@ -523,8 +551,9 @@ func (m Model) drawReminder(g *grid) {
 	for y := r.Y; y < r.Y+r.H; y++ {
 		drawLine(g, r.X, y, r.W, nil, false)
 	}
-	drawFrame(g, r.X, r.Y, r.W, r.H, Frame{Title: Line{{Text: fmt.Sprintf("Waiting for you %s %d", GlyphNone, len(d.items)), Role: RoleText}},
-		Label: Line{{Text: "enter or click act " + GlyphNone + " i message " + GlyphNone + " esc later", Role: RoleMuted}}, Focused: true, Hue: RoleAttention})
+	title := Line{{Text: fmt.Sprintf("Waiting for you %s %d", GlyphNone, len(d.items)), Role: RoleText}}
+	drawFrame(g, r.X, r.Y, r.W, r.H, Frame{Title: title,
+		Label: Line{{Text: reminderHint(d, r.W-title.Width()-9), Role: RoleMuted}}, Focused: true, Hue: RoleAttention})
 	var lines []Line
 	for i, it := range d.items {
 		marker := S(RoleText, "  ")

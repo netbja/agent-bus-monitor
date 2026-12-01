@@ -36,7 +36,13 @@ var ACLRoles = []string{ACLAdmin, ACLMaster, ACLDispatcher, ACLAgent, ACLBusmon,
 // answer: as proposed).
 var aclMasterOnly = map[string]bool{
 	"pilot": true, "plan": true, "plan:facts": true, "plan:ignore": true, "mergequeue:dropped": true,
+	"merge:used": true, // merge-ready §6: written only by agentbus merge approved, master's verb
 }
+
+// aclPersonOnly are the kinds only busmon (the person) and admin write: no
+// agent, master or the services (merge-ready §6, reviewer-codex r1): the
+// proof of the person's typed yes to merge.
+var aclPersonOnly = map[string]bool{"mergeyes:*": true}
 
 // aclDispatcherOnly are the leases and records the services' fenced scripts
 // own; master writes missionops too (ACLRules).
@@ -58,13 +64,13 @@ func ACLRules(role string) []string {
 	case ACLMaster:
 		// missionops too: master queues the conductor's operations (ACL answer
 		// d); the dispatcher's conductor reads and trims them
-		return append(append(data, "+info", "%R~*"), aclWrites(aclExcept(aclDispatcherOnly, "missionops"))...)
+		return append(append(data, "+info", "%R~*"), aclWrites(aclExcept(aclDispatcherOnly, "missionops"), aclPersonOnly)...)
 	case ACLDispatcher:
 		// mergequeue:dropped too: the merge queue's pass prunes a drop past
 		// MergeDropKeep (the inventory: internal/dispatchsvc mergeQueueChore.pass)
-		return append(append(data, "+info", "+config|get", "+memory|usage", "%R~*"), aclWrites(aclExcept(aclMasterOnly, "mergequeue:dropped"))...)
+		return append(append(data, "+info", "+config|get", "+memory|usage", "%R~*"), aclWrites(aclExcept(aclMasterOnly, "mergequeue:dropped"), aclPersonOnly)...)
 	case ACLAgent:
-		return append(append(data, "%R~*"), aclWrites(aclMasterOnly, aclDispatcherOnly)...)
+		return append(append(data, "%R~*"), aclWrites(aclMasterOnly, aclDispatcherOnly, aclPersonOnly)...)
 	case ACLBusmon:
 		return append(data, "+info", "+config|get", "+memory|usage", "~*")
 	case ACLPing:
@@ -112,6 +118,7 @@ var aclVerbs = map[string][]string{
 	"cmd/agentbus.runRun":       {ACLBusmon}, // run reset, its one write, refuses an agent
 	"cmd/agentbus.runCI":        {ACLBusmon}, // ci reset, its one write, refuses an agent
 	"cmd/agentbus.runMergeDrop": {ACLMaster}, // deliverRoleCheck: the deliverers (master; docs is question e)
+	"cmd/agentbus.runMerge":     {ACLMaster}, // merge approved: refused to any caller but master (mergecmd.go)
 }
 
 // aclExcept is set without kinds.

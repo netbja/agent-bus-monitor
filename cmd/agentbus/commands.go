@@ -153,6 +153,12 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus -p demo checkback 30m \"k1/k2 checks on 7d27262c\"", "agentbus -p demo checkback --clear"},
 	},
 	{
+		Name: "merge", Usage: []string{"merge approved <pr> <head> <ref>"},
+		Brief:   "check the person's merge yes",
+		Summary: "master's check before merging a PR on the person's typed yes (busmon's m): the yes ref (merge:<pr>:<nonce>) at that head, at most merge.approval_max old (30m), the merge queue current (its last pass succeeded, at most 10 minutes old) and listing the PR mergeable at that head; then the yes is used, once. Exit 0 merge now, 1 refused (push nothing, tell the person why), 2 a usage error. Refused to any caller but master",
+		Examples: []string{"agentbus -p demo merge approved 42 9f1c2e7a5b3d4c6e8f0a1b2c3d4e5f6a7b8c9d0e merge:42:5f0c1d2e3a4b6c7d"},
+	},
+	{
 		Name: "merge-queue", Usage: []string{"merge-queue [--json] [--live] [--urls] [--strict]", "merge-queue --dropped [--since <duration>] [--json]", "merge-queue drop <head> \"<reason>\"", "merge-queue undrop <head>"},
 		Brief:   "what waits for merge",
 		Summary: "what waits for the person's merge, in sections with aligned columns: Ready to push (each PR's CI and its one conflict state, clean, conflict: <files> or unknown: <why>, against the base named), Approved not pushed, Superseded awaiting a new head (the last 24 h), then the dropped heads on one line; exit 0 when a section lists a row, 64 when none does (the dropped line alone is not one; --dropped: 64 when it lists none); an unknown queue is a warning first, exit 2 only with --strict. drop withdraws a head nobody will deliver (master, docs, the person)",

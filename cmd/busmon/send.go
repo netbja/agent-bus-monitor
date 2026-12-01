@@ -26,6 +26,9 @@ type sendInput struct {
 	// intent and context: the compose window's mode and chip
 	// (status-summary §4.2, §4.1), "" for a plain directive.
 	intent, context string
+	// copyTo also gets the text, as a note that wakes nobody, once the
+	// directive to tgt is sent (busmon's p, merge-ready §6: master's copy).
+	copyTo string
 }
 
 // sendPlan is a send decided: held or refused with its flash, or the calls
@@ -40,11 +43,15 @@ type sendPlan struct {
 	targets                  []string // one TypedCmd each; none with notify
 	notify                   bool     // a broadcast
 	intent, context          string   // sent with each target's entry (TypedCmdIntent)
+	copyTo                   string   // a note copy after the directive (sendInput.copyTo); "" none
 }
 
 func planSend(in sendInput) sendPlan {
 	p := sendPlan{result: sendSent, askDraft: in.askDraft, broadcastDraft: in.broadcastDraft, tgt: in.tgt, directed: in.directed,
 		intent: in.intent, context: in.context}
+	if in.directed && in.tgt != "all" && in.copyTo != in.tgt {
+		p.copyTo = in.copyTo
+	}
 	p.body = normalizeCompose(in.body)
 	refuse := func(msg string) sendPlan {
 		p.result, p.flash, p.flashErr = sendRefused, msg, true
@@ -109,6 +116,10 @@ func (p sendPlan) exec(ctx context.Context, w busWriter, self string) []error {
 		}
 		_, errs[i] = w.TypedCmd(ctx, self, a, p.body)
 	}
+	if p.copyTo != "" && len(p.targets) == 1 && errs[0] == nil { // the copy only after the directive went
+		_, err := w.TypedCmdIntent(ctx, self, p.copyTo, p.body, bus.IntentNote, p.context)
+		errs = append(errs, err)
+	}
 	return errs
 }
 
@@ -132,10 +143,15 @@ func (p sendPlan) outcome(errs []error, pauseNote string) (sendResult, string, b
 	case len(failed) > 0:
 		return sendPartial, fmt.Sprintf("sent to %d of %d agents; failed: %s (%s)", len(p.targets)-len(failed), len(p.targets),
 			strings.Join(failed, ", "), Preview(lastErr.Error())), true
+	case p.copyTo != "" && len(errs) > len(p.targets) && errs[len(p.targets)] != nil:
+		return sendPartial, "sent to " + p.tgt + "; the copy to " + p.copyTo + " failed (" + Preview(errs[len(p.targets)].Error()) + ")", true
 	case p.notify:
 		return sendSent, "broadcast sent", false
 	case p.tgt == "all":
 		return sendSent, fmt.Sprintf("%s sent to %d agents", modeWord(p.intent), len(p.targets)) + pauseNote, false
+	}
+	if p.copyTo != "" && len(errs) > len(p.targets) {
+		return sendSent, modeWord(p.intent) + " sent to " + p.tgt + ", a copy to " + p.copyTo + pauseNote, false
 	}
 	return sendSent, modeWord(p.intent) + " sent to " + p.tgt + pauseNote, false
 }

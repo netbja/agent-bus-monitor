@@ -66,6 +66,7 @@ var applies = map[string]Applies{
 	"dispatch.pop_retire": AppliesService, "dispatch.pop_retire_after": AppliesService, "dev": AppliesService,
 	"dispatch.self_repair": AppliesService, "dispatch.self_repair_every": AppliesService, "dispatch.self_repair_per_day": AppliesService,
 	"history.keep_days": AppliesService, "history.max_mb": AppliesService, "audit.retention": AppliesLive, // read at each append
+	"merge.approval_max":          AppliesRun, // read by agentbus merge approved each time it runs
 	"health.runaway.silent_after": AppliesService, "health.runaway.context_growth": AppliesService,
 	"health.runaway.growth_span": AppliesService, "health.runaway.screen_repeats": AppliesService,
 	// the holder at its start; missions reads the base at its start; a broker

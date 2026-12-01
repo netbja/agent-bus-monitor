@@ -1,0 +1,85 @@
+package bus
+
+import (
+	"context"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+)
+
+// reviewer-codex r1 on merge-ready-3: the proof of the person's merge yes is
+// busmon's alone under the broker ACL. An agent, master and the dispatcher get
+// NOPERM writing it; busmon writes it; master checks it and consumes the yes
+// as its own user; an agent may not consume one.
+func TestACLMergeYesIsThePersons(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	p := b.Project()
+	as := func(role string) *Bus {
+		name := "aclmergeyes-" + role
+		args := []any{"ACL", "SETUSER", name, "reset", "on", "nopass"}
+		for _, r := range ACLRules(role) {
+			args = append(args, r)
+		}
+		if err := b.r.Do(ctx, args...).Err(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { b.r.Do(context.Background(), "ACL", "DELUSER", name) })
+		opt, err := redis.ParseURL(os.Getenv("AGENTBUS_TEST_REDIS_URL"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		opt.Username, opt.Password = name, "x"
+		c := redis.NewClient(opt)
+		t.Cleanup(func() { c.Close() })
+		x, err := Open(c, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// This client's own user is real; the default user's probe is
+		// TestMergeACLOffRefuses' (this broker runs with it on).
+		x.SetMergeACLCheck(func(ctx context.Context) error {
+			if who, err := x.r.Do(ctx, "ACL", "WHOAMI").Text(); err != nil || who == "default" {
+				return ErrMergeACLOff
+			}
+			return nil
+		})
+		return x
+	}
+	maReady(t, b, maItem(42, maH, true))
+	// The real probe from an ACL user: its WHOAMI passes, the default user
+	// (on here) still refuses.
+	real := as(ACLMaster)
+	real.SetMergeACLCheck(nil)
+	if err := real.MergeACLEnforced(ctx); !errors.Is(err, ErrMergeACLOff) || !strings.Contains(err.Error(), "default user logs in") {
+		t.Fatalf("the default user on: %v", err)
+	}
+	key := MergeYesKey(p, 42, "0123456789abcdef")
+	for _, role := range []string{ACLAgent, ACLMaster, ACLDispatcher, ACLObserver} {
+		x := as(role)
+		if err := mergeYesWrite.Run(ctx, x.r, []string{key}, maH, "charlie", time.Hour.Milliseconds()).Err(); err == nil || !strings.Contains(err.Error(), "NOPERM") {
+			t.Errorf("%s writes a proof: %v", role, err)
+		}
+		if err := x.r.HSet(ctx, key, "head", maH, "at", "1").Err(); err == nil || !strings.Contains(err.Error(), "NOPERM") {
+			t.Errorf("%s HSETs a proof: %v", role, err)
+		}
+		// The observer may not even ask ACL WHOAMI: refused before the write.
+		if _, _, err := x.TypedMergeApproval(ctx, "charlie", 42, maH); err == nil || !strings.Contains(err.Error(), "NOPERM") && !(role == ACLObserver && errors.Is(err, ErrMergeACLOff)) {
+			t.Errorf("%s writes the person's yes: %v", role, err)
+		}
+	}
+	ref, _, err := as(ACLBusmon).TypedMergeApproval(ctx, "charlie", 42, maH)
+	if err != nil {
+		t.Fatalf("busmon's yes: %v", err)
+	}
+	if _, err := as(ACLAgent).MergeApproved(ctx, "coder", 42, maH, ref, 30*time.Minute); err == nil || !strings.Contains(err.Error(), "NOPERM") {
+		t.Fatalf("an agent consumes the yes: %v", err)
+	}
+	if _, err := as(ACLMaster).MergeApproved(ctx, "master", 42, maH, ref, 30*time.Minute); err != nil {
+		t.Fatalf("master's check: %v", err)
+	}
+}

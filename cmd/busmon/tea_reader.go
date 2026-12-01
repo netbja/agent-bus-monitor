@@ -1131,7 +1131,22 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 			m.askMarkAll(p.key)
 		}
 		return nil
+	case ActMergeYes:
+		if m.pageOffers(act) {
+			return m.openMergeYes(p.key)
+		}
+		return nil
+	case ActMergeProblem:
+		if m.pageOffers(act) {
+			return m.openMergeProblem(p.key)
+		}
+		return nil
 	case ActComposeOpen: // an agent's page: write to that agent; a message page: reply to its sender
+		if p.kind == ovMerge { // master, about this PR
+			m.closeReader()
+			m.openMessageCompose("", "master")
+			return nil
+		}
 		if p.kind == ovMessage {
 			m.replyFromPage(p)
 			return nil
@@ -1621,6 +1636,9 @@ func (m Model) pageOffers(act Action) bool {
 	}
 	switch act {
 	case ActComposeOpen:
+		if p.kind == ovMerge { // i message master (merge-ready §5)
+			return true
+		}
 		if p.kind == ovMessage {
 			_, why := replyTarget(p.ev, m.snap.agents, m.cfg.self)
 			return why == ""
@@ -1628,8 +1646,8 @@ func (m Model) pageOffers(act Action) bool {
 		return p.kind == ovAgent
 	case ActInfoFold: // z info, only while Info is folded under a terminal (Q3)
 		return m.infoFolded(p) && p.screen != nil
-	case ActCopyThread:
-		return p.threadPlain != ""
+	case ActCopyThread: // a merge page gives its hint's room to m and p (Y still copies the checks)
+		return p.threadPlain != "" && (p.kind != ovMerge || m.ui.walk != nil)
 	case ActMarkAllRead:
 		return p.kind == ovAgent
 	case ActPlanStart:
@@ -1676,6 +1694,12 @@ func (m Model) pageOffers(act Action) bool {
 		return p.kind != ovIdeas && p.kind != ovIdea
 	case ActServiceLog:
 		return p.kind == ovServices
+	case ActNextItem: // the walk's keys; a merge page alone gives their room to m and p (merge-ready §5)
+		return p.kind != ovMerge || m.ui.walk != nil
+	case ActMergeYes, ActMergeProblem:
+		_, ok := m.mergeItemOf(p.key)
+		// During a triage walk p stays the previous item: the walk's key.
+		return p.kind == ovMerge && ok && (act == ActMergeYes || m.ui.walk == nil)
 	}
 	return false
 }
@@ -1698,6 +1722,8 @@ func (m Model) pageHint(act Action) string {
 		return "copy " + p.plainWhat
 	case act == ActFilter && p.kind == ovAgent && p.screen != nil:
 		return "frame"
+	case act == ActComposeOpen && p.kind == ovMerge:
+		return "message master"
 	}
 	return ""
 }
