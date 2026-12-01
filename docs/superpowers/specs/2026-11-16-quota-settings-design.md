@@ -1,6 +1,7 @@
 # Quota thresholds as busmon settings: design (P1-10)
 
-Status: r3, the person's answers (§8, 2026-11-16) folded into the design. No code before master's go.
+Status: r3, the person's answers (§8, 2026-11-16) folded into the design; built. r4 (2026-12-01,
+subject `quota-table-spec`) adds §9, the Quotas table, for review; not built.
 Asked by: the person's reliability plan (directive 1794830959056-0, item 10), through master.
 Base: origin/dev `e6d9cfcc` (r1, r2); r3 on origin/dev `510244c9`.
 
@@ -332,3 +333,190 @@ as `run reset` is.
 8. **Override:** it passes only the drain; the hold still holds.
 9. **Override length:** at most 24 hours or the window's reset, whichever comes first.
 10. **Other providers:** a separate, next feature (§7, Later), not this spec.
+
+## 9. r4: the Quotas table (the person, 2026-12-01)
+
+Source: the person's typed directive "Settings: simplify quotas", the last section of
+`agent-bus-monitor-doc/directive-archi-plan-lisibilite.md`, relayed by master as task
+`quota-table-spec` (cmd 1796131853455-0). It amends §2.2's busmon page and the quota-per-provider
+rows (#790, built with no spec of its own). The config keys are unchanged, and nothing is
+migrated.
+
+### 9.1 Today (origin/dev `a55bfec1`)
+
+- **The rows.** The quota rows sit in the Services group of Shift+C
+  (`cmd/busmon/quotaprovider_settings.go`). There are 18 of them:
+  - the three defaults, `dispatch.quota_warn`, `_drain` and `_hold`;
+  - three per provider for `config.QuotaProviders` (anthropic, google, moonshot, openai, xai),
+    `quota.<p>.warn|drain|hold`;
+  - plus three for any other provider that `config.toml` sets.
+- **0 means "use the default".** A provider's key defaults to 0 (`newQuotaProviderKey`), so
+  every unset row reads 0.
+- **No usage reader.** A provider that no usage reader reads (`quotaReaders`: the built-ins found
+  on the host and `quota.toml`'s) is labelled "(no usage reader)": its thresholds are stored and
+  do nothing.
+- **The order is not checked at input.** `warn ≤ drain ≤ hold` is only in the help text. Only the
+  dispatcher acts on a broken order, by using the defaults for that provider (`config/keys.go:435`).
+- **Per project.** The overrides (`[project.<p>.quota.<provider>]`, `[project.<p>]`'s
+  `dispatch.quota_*`) are read by the dispatcher (`config.ProjectValue`), and are not shown.
+- **This host** (`~/.config/agentbus/config.toml`, read 2026-12-01): `dispatch.quota_hold = 85`,
+  with warn and drain at their default of 85. So all three fire together at 85.
+
+### 9.2 A Quotas group, one table
+
+- A new group, `config.GroupQuotas`, titled "Quotas", after Services, holds:
+  - `dispatch.quota_warn`, `dispatch.quota_drain` and `dispatch.quota_hold`;
+  - every `quota.<p>.<level>` key.
+
+  `dispatch.quota`, `_max_age`, `_long_hold` and `quota.claude.probe` stay in Services, and stay
+  hidden from the page as today.
+- **It is drawn as one table**, not as rows of keys:
+
+  ```
+   Quotas                      warn    drain   hold
+   Default                     85      85      85      ← set here
+   anthropic                   ·       ·       ·
+   openai                      80      ·       ·       ← overridden
+   moonshot                    ·       ·       ·
+   2 without usage reader (enter shows them)
+   % of the provider's window. warn notifies, drain finishes the current run, hold pauses.
+  ```
+
+  - **Rows:** `Default`, then each provider that a usage reader reads, in `QuotaProviders`
+    order, then any other provider read. One row per provider.
+  - **Columns:** `warn`, `drain` and `hold`, as a percent of the provider's window.
+- **A cell's text:**
+  - **An inherited value** is a dim `·`, never `0`. It means "the value the dispatcher resolves
+    for this provider". That value comes from `dispatch.QuotaThresholds.For` (`dispatch/quota.go:87`),
+    the one rule, which busmon already imports `dispatch` for. It is not always the Default row's
+    number: an unset drain follows the warn in force, and a set default drain is raised to at
+    least the provider's own warn. The detail line (§9.3) gives the resolved number.
+  - **The Default row's cells** are always numbers: plain when `config.toml` sets them, dim when
+    they are the registry's default. An unset Default drain shows the warn's number, dim,
+    because it follows the warning (`DrainSet` false).
+  - **A value set in `config.toml`** shows its number, in plain text.
+  - **A value set elsewhere** (an `AGENT_BUS_QUOTA_*` env for a Default cell) shows its number,
+    muted, and is read-only, as today's `fromElsewhere` rows are. The row ends with today's
+    "set elsewhere" marker and the source.
+  - **The row's end hint**, dim, is one of:
+    - `← set here`, on the Default row when it sets a cell;
+    - `← overridden`, on a provider row with at least one number of its own;
+    - nothing otherwise.
+- **Per project** (the person's point 6). A provider or Default cell whose current project
+  (busmon's project) has its own value in `[project.<p>]` or `[project.<p>.quota.<provider>]`
+  shows the project's number, muted, with the marker `set elsewhere: [project.<p>…]`. That is
+  what the dispatcher applies for this project (`config.ProjectValue`). The cell is read-only on
+  this page, as `projectDeliveryRows` draws the delivery keys (`cmd/busmon/delivery.go:221`).
+  The machine value is not shown under it. The detail line (§9.3) names it when the cell is
+  selected.
+- **Providers with no usage reader** are folded behind one selectable line: `N without usage
+  reader (enter shows them)`, or `(M set)` when some of them set a value. `enter` unfolds them in
+  place, under a dim label "no usage reader: kept, does nothing", and `enter` on that label folds
+  them again. The fold is per session.
+
+  This is not `H`, as the directive's text suggested: `H` is busmon's global History
+  (`keys.go:306`).
+
+### 9.3 Navigation, editing, validation
+
+- `↑` `↓` move between rows, the fold line included. `←` `→` move between the three columns.
+  The selected cell is drawn as busmon draws a selected row (`Theme.Selected`).
+- `enter` edits the selected cell, a number typed in place; `enter` again writes it, and `esc`
+  cancels.
+- **Clearing returns to inherit.** An empty input or `0` written, or `backspace` on a cell not
+  being edited, removes the key from `config.toml`:
+  - the provider's `quota.<p>.<level>`;
+  - or, for a Default cell, `dispatch.quota_<level>`, which returns to the registry default.
+
+  It asks for no `y`: the cell shows what applies next. Today's `d` on a cell does the same.
+- **Validation at input** (the person's point 4). Before any write, busmon builds the
+  `QuotaThresholds` that the change would give, machine-wide and for busmon's current project with
+  its `[project.<p>…]` values. It refuses the write when either of these holds:
+  - the defaults are out of order (`defaults()` not ok);
+  - any provider shown in the table resolves through `For` with the source `QuotaFromOrder`. That
+    is the fallback the dispatcher would silently take.
+
+  The refusal is one line naming the first broken provider, with each level's origin:
+  `refused: openai warn 92 (Default) > drain 90 (own)`. Nothing is written. A Default change is
+  thereby checked against every provider that inherits from it.
+- **A break already on disk** (a hand edit) is shown, not repaired. The row's hint becomes
+  `← order broken: the dispatcher uses the defaults` (§2.1's rule, unchanged).
+- **The detail line**, under the table for the selected cell, gives:
+  - the key's full name and its source (`quota.openai.warn · config.toml`);
+  - for an inherited cell, its resolved value (`· = 85, from Default`);
+  - for a per-project cell, the machine value under it.
+- **The help** is one line, the person's words: "% of the provider's window. warn notifies, drain
+  finishes the current run, hold pauses." The per-key help texts (`quotaSettingHelp`, the three
+  `settingHelps`) are no longer drawn on this group. Shift+C's `?` keeps the full text.
+
+### 9.4 The suggested thresholds (the person's point 7)
+
+- **Nothing is written.** busmon shows the suggestion and never applies it.
+- When the resolved Default row puts two levels at the same percent, a dim line follows the help:
+
+  ```
+  suggested: 80 / 90 / 95: today warn and drain fire together at 85
+  ```
+
+- The person's `config.toml` is changed only by the person's own edit on this page, which is
+  their typed act.
+- **Whether the registry's own defaults change** (`dispatch.quota_warn` 85 → 80, `_drain` 85 →
+  90, `_hold` 95 unchanged) is Q9: a default change reaches every installation on its next
+  update.
+
+### 9.5 Colours
+
+The tab palette of plan-lifecycle r6 §B2.1 (spec `plan-readability-spec`):
+- `RoleAccent` only on the selected cell's mark;
+- dim for `·`, the hints, the help, the suggestion and the fold line;
+- plain text for numbers set here;
+- muted for the values set elsewhere;
+- the refusal line in bold plain text, not `RoleError`.
+
+### 9.6 Tests
+
+- Goldens of the Quotas group at 80 and 120 columns. The fixture has:
+  - a Default row set here, and one at its defaults;
+  - a provider with one override and one with none;
+  - a per-project value;
+  - an env-set Default cell;
+  - two providers without a usage reader, one setting a value, folded and then unfolded;
+  - the suggestion line.
+- A `NO_COLOR` golden of the same fixture. `·`, `← overridden`, `set elsewhere` and the selected
+  cell stay distinguishable without colour (the selected cell is reverse video under
+  `PaletteNone`, `Theme.Selected`).
+- A palette test, §9.5's roles only.
+- **Editing:**
+  - a number written, then cleared by an empty input, by `0`, by `backspace` and by `d`: each
+    clear removes the key and shows `·`;
+  - a Default cell cleared returns to the registry default;
+  - a per-project or env cell is not editable.
+- **Validation:**
+  - an edit breaking its own row is refused, with the line;
+  - a Default change breaking an inheriting provider is refused, naming that provider;
+  - a change breaking only the current project's resolved set is refused;
+  - nothing is written on a refusal (the file is unchanged byte for byte);
+  - a broken order on disk is shown with its hint.
+- **Navigation:** `←` `→` move across columns, `↑` `↓` across rows and the fold line; `enter` on
+  the fold line unfolds and folds; `H` on this page still opens History.
+- The suggestion line appears when two Default levels are equal, and not otherwise; no write
+  happens in any case.
+- `config.GroupQuotas` holds exactly the keys of §9.2, and Services no longer lists them.
+
+### 9.7 Build step
+
+One PR, owner coder, which does not depend on plan-lifecycle step 6:
+- `GroupQuotas`;
+- the table renderer and its input;
+- the validation, by calling `dispatch.QuotaThresholds.For` and `defaults()` (exported as
+  `Defaults`), so busmon and the dispatcher share one rule and one resolution: no second copy of
+  `ordered`;
+- one operator-note fragment, `docs/operator-notes.d/quota-table.md`.
+
+### 9.8 Question for the person
+
+- **Q9. The registry's defaults.** Recommended: change them to 80 / 90 / 95, so that a person who
+  sets nothing is warned before the run drains, and the run drains before agents are held. This
+  takes effect on every installation at its next update, and the operator note says so. Your own
+  `dispatch.quota_hold = 85` stays until you change it on the page. The alternative is to keep
+  85 / 85 / 95 and show only the suggestion line (§9.4).
