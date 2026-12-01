@@ -1,6 +1,10 @@
 # reviewer-codex's recurring approvals: the smallest durable rule (codex-auto-approve)
 
-- Status: design note r2, spec only, for review (subject `codex-auto-approve`). Not built.
+- Status: design note r3, spec only, for review (subject `codex-auto-approve`). Not built.
+  - r3, reviewer-codex r1: the rules file is in the user layer, so any Codex session of the
+    person matches it, and `report`/`status` publish the positional name as given
+    (`cmd/agentbus/main.go` to `Bus.Status`, `reports.go` to `ReportActions`). A pattern cannot
+    bind the name to the caller, so the CLI does: §4 A "The name bound to the caller".
   - r2, foureyes r1: `report` and `status` take their author as a positional argument, so r1's
     rule let the reviewer write as master or coder with no prompt (probed). The role is now
     pinned in the pattern, one rule per kind (§4 A); §1's counts corrected from foureyes' recount.
@@ -120,6 +124,22 @@ These figures come from the reviewer's Codex session of the day
   - Probed: `report master x` and `status coder done x` match nothing (they ask, as today);
     `report <role> hi`, `status <role> idle` and `verdict -s s coder approve ok` are `allow`.
   - It covers one project and one role per file.
+- **The name bound to the caller** (r3). A pattern sees tokens, not who runs them, and a
+  reviewer-only `CODEX_HOME` would move Codex's login, sessions (token attribution) and model
+  cache with it. So `agentbus` itself refuses the three verbs for a rules role written by someone
+  else:
+  - **Which names:** the roles whose profile has `reviewer_rules = "on"` in the effective
+    `roles.toml` (today `reviewer-codex`), the same list the launch writes files for.
+  - **The check:** `report <a>`, `status <a>`, and `verdict` with `AGENT_BUS_AGENT=<a>`, where
+    `<a>` is such a role, run only when the caller is proven to be `<p>/<a>`:
+    `agentcaller.Ancestor` returns it (the registered agent whose verified pid and start are an
+    ancestor of this process, the check `answer`, `retro` and `setup acl` already use), or, for
+    `status` alone, `statusIdent`'s own terminal proof names `<a>` (the first status of a launch,
+    before any pid is registered).
+  - **Otherwise refused**, exit 1, naming the role and "only <a>'s own session writes as <a>":
+    no ancestry, an unreadable one, or another agent's. It fails closed: an unproven reviewer
+    call then fails instead of running, and the reviewer can still ask through the guardian.
+  - Every other name is unchanged: no caller check is added for master, coder or the person.
   - Option: a third rule for the read verbs `thread`, `gate`, `verdicts` and `board`, about 10
     of the bus calls. They write nothing.
 - **Where it lives:** `$CODEX_HOME/rules/agentbus-<project>.rules` (`~/.codex` by default).
@@ -147,11 +167,12 @@ These figures come from the reviewer's Codex session of the day
     `--url` in `cmd/agentbus`). A future one would let an allowed verb choose its broker user, so
     a `not_match` example with it, and a test that fails when `cmd/agentbus` gains one, keep the
     rule honest.
-  - The file sits in the user layer, so every Codex session of the person on this host gets it,
-    not only the reviewer's. It is limited to one project, `verdict`, and `report` and `status`
-    under the role's own name. A verdict's author is `AGENT_BUS_AGENT`, set by an agentbus
-    launch; any Codex session of the person could still write a report or status as that role
-    with no prompt, which it can do today through the person's `["agentbus"]` allow (§2).
+  - The file sits in the user layer, so every Codex session of the person on this host matches
+    it, not only the reviewer's. The match alone writes nothing in another's name: `report` and
+    `status` take only the role's name (pattern), and the CLI refuses that name, and a verdict
+    with `AGENT_BUS_AGENT` set to it, from any process that is not that role's session (§4 A,
+    caller binding). What stays open is what any process of the person can do today: run
+    `agentbus` itself, outside Codex, with a prompt-free shell.
   - **The rule is temporary.** Once reviewer-acl (b) and network (c) land, the bus calls run
     inside the sandbox as `rev:<p>:<role>` with no prompt, and this allow would only take them
     out of the sandbox. Outside it, the process can read the `agent` password file, which is
@@ -214,6 +235,8 @@ These figures come from the reviewer's Codex session of the day
   - the template with its `match` / `not_match` examples, the role's name pinned in the second
     rule;
   - the whole-file write at launch, the file mode set to 0600;
+- `cmd/agentbus`: the caller binding of `report`, `status` and `verdict` for the rules roles
+  (§4 A), through `agentcaller.Ancestor` and `statusIdent`, refused before any write;
   - the launch notice.
 - `roles.toml`: `reviewer_rules = "on"` on `codex-review`. A `roles.toml` change runs the release
   gate (`AGENTBUS_RELEASE_GATE=1`) before the challenge.
@@ -223,6 +246,11 @@ These figures come from the reviewer's Codex session of the day
     `match` / `not_match` lines are the test Codex runs at load;
   - the written file's `not_match` lines include another agent's `report` and `status` (master,
     coder) and `deliver`, and its `match` lines the role's own;
+  - the caller binding, with a faked ancestry: `status reviewer-codex …`, `report
+    reviewer-codex …` and a verdict with `AGENT_BUS_AGENT=reviewer-codex` are refused from no
+    agent, from `coder`'s session and when the ancestry is unreadable, and nothing reaches the
+    broker; they pass from reviewer-codex's own session, and `status`'s first call passes on
+    the terminal proof; `status coder …` and `report master …` keep today's behaviour;
   - a second launch replaces the file byte for byte;
   - `default.rules` stays byte-identical;
   - a profile without the option writes nothing;
