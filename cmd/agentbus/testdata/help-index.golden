@@ -7,6 +7,7 @@ AGENT COMMANDS
   reports:        list or read reports
   background:     show background work
   handoff:        declare or list hand-offs
+  park:           park yourself until needed
   checkback:      say when to look again
 
 MESSAGE COMMANDS

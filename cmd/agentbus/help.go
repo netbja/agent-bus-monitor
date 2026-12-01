@@ -149,7 +149,7 @@ func runHelp(name string, out, errw io.Writer) int {
 // helpSections groups every command for the top-level help, in the order
 // shown (TestEveryCommandInOneSection: each registered command exactly once).
 var helpSections = []cli.Section{
-	{Title: "AGENT COMMANDS", Names: []string{"status", "report", "reports", "background", "handoff", "checkback"}},
+	{Title: "AGENT COMMANDS", Names: []string{"status", "report", "reports", "background", "handoff", "park", "checkback"}},
 	{Title: "MESSAGE COMMANDS", Names: []string{"cmd", "reply", "notify", "thread", "ask", "asks", "answer", "listen", "subscribe", "history"}},
 	{Title: "REVIEW COMMANDS", Names: []string{"challenge", "verdict", "verdicts", "gate", "audit"}},
 	{Title: "WORK COMMANDS", Names: []string{"summary", "board", "request", "retro", "init", "plan", "idea", "merge-queue", "deliver", "ci", "run"}},
