@@ -1,6 +1,9 @@
 # reviewer-codex's recurring approvals: the smallest durable rule (codex-auto-approve)
 
-- Status: design note r4, spec only, for review (subject `codex-auto-approve`). Not built.
+- Status: design note r5, spec only, for review (subject `codex-auto-approve`). Not built.
+  - r5, reviewer-codex r4: `agentcaller.Ancestor` lists every project with `SCAN *`
+    (`bus.Projects`), which the reviewer ACL user is denied (reviewer-acl §2). The binding now
+    reads one field of the call's own project, so it holds under that user too (§4 A).
   - r4, reviewer-codex r2: the `verdict` rule stopped at the verb, so any other Codex role
     launched on this host would match it and record its own verdicts with no prompt. Now every
     allowed call names the role in its tokens: `verdict` gains `--as <role>`, first after the
@@ -147,10 +150,17 @@ These figures come from the reviewer's Codex session of the day
     `roles.toml` (today `reviewer-codex`), the same list the launch writes files for.
   - **The check:** `report <a>`, `status <a>`, and `verdict --as <a>` (or with `AGENT_BUS_AGENT=<a>`), where
     `<a>` is such a role, run only when the caller is proven to be `<p>/<a>`:
-    `agentcaller.Ancestor` returns it (the registered agent whose verified pid and start are an
-    ancestor of this process, the check `answer`, `retro` and `setup acl` already use), or, for
-    `status` alone, `statusIdent`'s own terminal proof names `<a>` (the first status of a launch,
-    before any pid is registered).
+    a new `agentcaller.IsSelf(ctx, b, a)` proves it, or, for `status` alone, `statusIdent`'s
+    own terminal proof names `<a>` (the first status of a launch, before any pid is registered).
+    `statusIdent` asks the project's holder, not the broker.
+  - **`IsSelf` reads only the call's project.** It reads one field, `HGET <p>:agents <a>`,
+    through the `Bus` the command already opened. It does not use `agentcaller.Ancestor`, which
+    lists every project with `SCAN *` (`bus.Projects`).
+    - It answers yes when that snapshot's verified `pid` and `pid_start` are an ancestor of this
+      process (`dispatch.Ancestors`, the chain `Ancestor` walks).
+    - It needs only a read of `<p>:agents`, which every broker user has, the reviewer ACL user
+      `rev:<p>:<role>` included (`%R~<p>:*`, reviewer-acl §2). It needs no `SCAN` or `KEYS`.
+      So the binding holds the same before and after `broker.acl = "on"`.
   - **Otherwise refused**, exit 1, naming the role and "only <a>'s own session writes as <a>":
     no ancestry, an unreadable one, or another agent's. It fails closed: an unproven reviewer
     call then fails instead of running, and the reviewer can still ask through the guardian.
@@ -254,7 +264,7 @@ These figures come from the reviewer's Codex session of the day
   - the whole-file write at launch, the file mode set to 0600;
 - `cmd/agentbus`: `verdict --as <role>` (first after the verb, equal to `AGENT_BUS_AGENT`);
   the caller binding of `report`, `status` and `verdict` for the rules roles
-  (§4 A), through `agentcaller.Ancestor` and `statusIdent`, refused before any write;
+  (§4 A), through `agentcaller.IsSelf` (one `HGET`, no `SCAN`) and `statusIdent`, refused before any write;
   - the launch notice.
 - `roles.toml`: `reviewer_rules = "on"` on `codex-review`. A `roles.toml` change runs the release
   gate (`AGENTBUS_RELEASE_GATE=1`) before the challenge.
@@ -267,6 +277,9 @@ These figures come from the reviewer's Codex session of the day
     the role's own;
   - `verdict --as`: refused when it differs from `AGENT_BUS_AGENT`, or when it is not the first
     argument after the verb; a verdict without it behaves exactly as today;
+  - `IsSelf` under the reviewer ACL user (a disposable broker with `rev:<p>:reviewer-codex`
+    from `bus.ACLRules`): reviewer-codex's own `report`, `status` and `verdict --as` pass, so no
+    `SCAN` or `KEYS` is used; another project's agents are never read;
   - the caller binding, with a faked ancestry: `status reviewer-codex …`, `report
     reviewer-codex …` and `verdict --as reviewer-codex …` are refused from no
     agent, from `coder`'s session and when the ancestry is unreadable, and nothing reaches the
