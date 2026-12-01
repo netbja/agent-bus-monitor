@@ -20,6 +20,27 @@ import (
 // checks and consumes it (MergeApproved). Each confirmation is its own ref,
 // merge:<n>:<16 hex>, so no earlier yes is ever the one checked.
 
+// MergeYesKey is {p}:mergeyes:pr<n>-<nonce>, the proof of one typed yes:
+// its head, its writer and the Redis TIME it was written (ms), expiring after
+// MergeUsedKeep. Under the broker ACL only busmon (and admin) may write it
+// (aclPersonOnly): an agent, master included, can append a reply to the cmd
+// stream that looks typed, never this key (reviewer-codex r1). With
+// broker.acl off every client may write every key, as for any typed yes.
+func MergeYesKey(project string, n int, nonce string) string {
+	return project + ":mergeyes:" + "pr" + strconv.Itoa(n) + "-" + nonce
+}
+
+// mergeYesWrite writes a proof: KEYS[1] MergeYesKey, ARGV[1] the head,
+// ARGV[2] the person, ARGV[3] its life in ms. An existing proof is never
+// replaced.
+var mergeYesWrite = redis.NewScript(`
+if redis.call('EXISTS', KEYS[1]) == 1 then return redis.error_reply('a merge yes with this nonce exists') end
+local t = redis.call('TIME')
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+redis.call('HSET', KEYS[1], 'head', ARGV[1], 'by', ARGV[2], 'at', tostring(now))
+redis.call('PEXPIRE', KEYS[1], ARGV[3])
+return 1`)
+
 // MergeUsedKey is {p}:merge:used, the refs a check consumed, scored by the
 // Redis TIME of their use (ms): written only by MergeApproved's script; a
 // forged member can only refuse a merge, never allow one.
@@ -48,19 +69,25 @@ const mergeRefPrefix = "merge:"
 // MergeApprovalPR is the PR number of a ref of the form merge:<n>:<16 lower
 // hex>, false for any other.
 func MergeApprovalPR(ref string) (int, bool) {
+	n, _, ok := mergeRefParts(ref)
+	return n, ok
+}
+
+// mergeRefParts are a merge:<n>:<16 lower hex> ref's number and nonce.
+func mergeRefParts(ref string) (int, string, bool) {
 	rest, ok := strings.CutPrefix(ref, mergeRefPrefix)
 	if !ok {
-		return 0, false
+		return 0, "", false
 	}
 	num, nonce, ok := strings.Cut(rest, ":")
-	if !ok || len(nonce) != 16 || !isLowerHex(nonce) || num == "" || num[0] == '0' || !isAllDigits(num) {
-		return 0, false
+	if !ok || len(nonce) != 16 || !isLowerHex(nonce) || num == "" || num[0] == '0' || !isAllDigits(num) || len(num) > 12 {
+		return 0, "", false
 	}
 	n, err := strconv.Atoi(num)
 	if err != nil || n < 1 {
-		return 0, false
+		return 0, "", false
 	}
-	return n, true
+	return n, nonce, true
 }
 
 func isLowerHex(s string) bool {
@@ -72,10 +99,12 @@ func isLowerHex(s string) bool {
 	return true
 }
 
-// TypedMergeApproval writes the person's typed yes to merge PR n at head: a
-// reply to master, typed=yes, human=yes, ref merge:<n>:<nonce> (16 hex from
-// crypto/rand), qid head, said yes. It returns the ref and the entry id, and
-// writes the approval's audit line. busmon only (guard test above).
+// TypedMergeApproval writes the person's typed yes to merge PR n at head:
+// first its proof (MergeYesKey, busmon's alone under the ACL), then a reply to
+// master, typed=yes, human=yes, ref merge:<n>:<nonce> (16 hex from
+// crypto/rand), qid head, said yes, which wakes master. It returns the ref and
+// the entry id, and writes the approval's audit line. busmon only (guard test
+// above).
 func (b *Bus) TypedMergeApproval(ctx context.Context, person string, n int, head string) (ref, id string, err error) {
 	if !ValidName(person) {
 		return "", "", fmt.Errorf("invalid person %q", person)
@@ -90,7 +119,11 @@ func (b *Bus) TypedMergeApproval(ctx context.Context, person string, n int, head
 	if _, err := rand.Read(raw[:]); err != nil {
 		return "", "", err
 	}
-	ref = mergeRefPrefix + strconv.Itoa(n) + ":" + hex.EncodeToString(raw[:])
+	nonce := hex.EncodeToString(raw[:])
+	ref = mergeRefPrefix + strconv.Itoa(n) + ":" + nonce
+	if err := mergeYesWrite.Run(ctx, b.r, []string{MergeYesKey(b.project, n, nonce)}, head, person, MergeUsedKeep.Milliseconds()).Err(); err != nil {
+		return "", "", err
+	}
 	text := fmt.Sprintf("approve & merge PR %d at %s", n, head)
 	id, err = b.cmd(ctx, person, "master", CmdReply, ref, text, map[string]interface{}{
 		"human": "yes", "typed": "yes", "qid": head, "said": "yes",
@@ -119,27 +152,40 @@ if redis.call('ZADD', KEYS[1], 'NX', now, ARGV[1]) == 0 then return 0 end
 return 1`)
 
 // MergeApproved is master's check before merging PR n at head on the
-// person's yes ref (§6): ref is merge:<n>:<16 hex>; TypedApproval finds the
-// typed yes at that ref and head; the yes is at most max old by Redis TIME;
+// person's yes ref (§6): ref is merge:<n>:<16 hex>; its proof (MergeYesKey,
+// which only busmon may write under the ACL) names that head; TypedApproval
+// finds the typed reply at that ref and head; the proof is at most max old by
+// Redis TIME;
 // the merge queue is current evidence and lists n at head mergeable; then
 // the yes is consumed, once. It returns the yes's entry id. Any failure,
 // a failed read included, is an error and consumes nothing (an expired yes
 // and a consumed one excepted: they were already spent). The use and the
 // expiry each write an audit line, as actor.
 func (b *Bus) MergeApproved(ctx context.Context, actor string, n int, head, ref string, max time.Duration) (string, error) {
-	if got, ok := MergeApprovalPR(ref); !ok || got != n {
+	got, nonce, ok := mergeRefParts(ref)
+	if !ok || got != n {
 		return "", fmt.Errorf("%w: %q is not a merge:%d:<nonce> ref", ErrMergeNoApproval, ref, n)
 	}
 	if !ValidHead(head) {
 		return "", fmt.Errorf("the head must be a full commit SHA, not %q", head)
 	}
+	proof, err := b.r.HGetAll(ctx, MergeYesKey(b.project, n, nonce)).Result()
+	if err != nil {
+		return "", err
+	}
+	if len(proof) == 0 {
+		return "", fmt.Errorf("%w: busmon wrote no proof for %s (a reply alone is not the person's yes)", ErrMergeNoApproval, ref)
+	}
+	if proof["head"] != head {
+		return "", fmt.Errorf("%w: the yes %s is for another head", ErrMergeNoApproval, ref)
+	}
+	at, err := strconv.ParseInt(proof["at"], 10, 64)
+	if err != nil || at <= 0 {
+		return "", fmt.Errorf("%w: the proof of %s has no time", ErrMergeNoApproval, ref)
+	}
 	id, err := b.TypedApproval(ctx, ref, head, "yes")
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrMergeNoApproval, err)
-	}
-	at, err := idMillis(id)
-	if err != nil {
-		return "", err
 	}
 	now, err := b.r.Time(ctx).Result()
 	if err != nil {
@@ -186,14 +232,4 @@ func mergeableAt(rec MergeQueueRecord, n int, head string) bool {
 		}
 	}
 	return false
-}
-
-// idMillis is a stream id's millisecond part, which Redis wrote.
-func idMillis(id string) (int64, error) {
-	ms, _, _ := strings.Cut(id, "-")
-	v, err := strconv.ParseInt(ms, 10, 64)
-	if err != nil {
-		return 0, fmt.Errorf("a stream id %q without its time", id)
-	}
-	return v, nil
 }

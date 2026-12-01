@@ -2,13 +2,16 @@
   - **`m`** on a merge row (the popup, or the merge page): on a row that is not mergeable the footer
     says `m: not ready — <first reason>` and nothing opens. On a mergeable row a confirm asks
     `Merge PR <n> (<head12>)? Type yes`; an amber row on `CI not read` alone states that reason
-    first. `yes` writes one typed reply to master, ref `merge:<n>:<16 hex nonce>`, qid the full head
-    (`bus.TypedMergeApproval`). busmon refuses `m` in an agent's environment (`AGENT_BUS_AGENT`, a
-    registered agent among its ancestors, an ancestry it cannot read) when it opens and again
-    before it writes. `TestOnlyBusmonWritesMergeApprovals` holds the writer to `cmd/busmon/`.
+    first. `yes` writes the yes's proof, `{p}:mergeyes:pr<n>-<nonce>` (the head, the broker's time,
+    a day's life; under the broker ACL only busmon and admin may write it), then one typed reply
+    to master, ref `merge:<n>:<16 hex nonce>`, qid the full head (`bus.TypedMergeApproval`). A
+    reply alone, which any agent can append to the cmd stream, approves nothing. With
+    `broker.acl` off every client can write every key, the proof included. busmon refuses `m` in
+    an agent's environment (`AGENT_BUS_AGENT`, a registered agent among its ancestors, an ancestry
+    it cannot read) when it opens and again before it writes. `TestOnlyBusmonWritesMergeApprovals` holds the writer to `cmd/busmon/`.
   - **`agentbus merge approved <pr> <head> <ref>`** is master's check before a merge, refused to
-    any other caller. It passes once: the typed yes at that ref and head, at most
-    `merge.approval_max` old (30m, the person's, at most 24h), the merge queue current (its last
+    any other caller. It passes once: busmon's proof and the typed reply at that ref and head,
+    at most `merge.approval_max` old (30m, the person's, at most 24h), the merge queue current (its last
     pass succeeded and is at most 10 minutes old) and listing the PR mergeable at that head. The
     yes is then consumed in `{p}:merge:used` (a record, master's alone under the ACL). Exit 1 says
     why; nothing is consumed then, except an expired yes. The write, the use and the expiry are
