@@ -13,7 +13,8 @@
   - **An unknown queue** (an unreadable record, a failed pass, not computed yet) is a `warning:`
     line, exit 0. `--strict` makes it exit 2, as every unknown did before. It exits 64 only when
     no section lists a row (ready, blocked, approved not pushed, an older approval, a recent
-    superseded head); the dropped line alone does not count.
+    superseded head); the dropped line alone does not count. `--dropped` exits 64
+    when it lists none, and an unreadable list is a warning, never "none".
   - **`--json`** is the record as before, plus `warning`, `dropped_summary`, `superseded` and,
     with `--dropped`, `dropped_list`.
   - **Gone from the text:** the `conflict check:` line (each row says its own why) and the

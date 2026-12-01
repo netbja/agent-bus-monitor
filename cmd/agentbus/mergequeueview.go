@@ -256,6 +256,8 @@ func renderMergeQueue(v mqView, o mqOpts, out io.Writer) int {
 	switch {
 	case (warn != "" || v.DropErr != "") && o.strict: // an unread part is an incomplete answer
 		code = 2
+	case o.dropped && v.DropErr == "" && len(v.drops(o.since)) == 0: // none listed (reviewer-codex on r3)
+		code = 64
 	case warn == "" && !v.waits() && !o.dropped:
 		code = 64
 	}

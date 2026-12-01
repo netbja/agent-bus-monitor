@@ -234,7 +234,7 @@ func TestMergeQueueCmdFlags(t *testing.T) {
 		}
 	}
 	out.Reset()
-	if code := runMergeQueue(ctx, b, "master", []string{"--dropped", "--since", "24h"}, &out); code != 0 || !strings.HasPrefix(out.String(), "warning: ") || !strings.Contains(out.String(), "Dropped (0, last 24h)") {
+	if code := runMergeQueue(ctx, b, "master", []string{"--dropped", "--since", "24h"}, &out); code != 64 || !strings.HasPrefix(out.String(), "warning: ") || !strings.Contains(out.String(), "Dropped (0, last 24h)") {
 		t.Fatalf("--dropped --since: %d %q", code, out.String())
 	}
 }
@@ -377,5 +377,37 @@ func TestMergeQueueViewExitBySections(t *testing.T) {
 	var out bytes.Buffer
 	if code := renderMergeQueue(v, mqOpts{}, &out); code != 64 {
 		t.Errorf("dropped history only: code %d, want 64:\n%s", code, out.String())
+	}
+}
+
+// reviewer-codex on r3: --dropped exits 64 when its list is empty (none, or
+// none within --since), 0 when it lists a head; an unknown stays 2 with --strict.
+func TestMergeQueueViewDroppedExit(t *testing.T) {
+	v := mqView{Rec: bus.MergeQueueRecord{AttemptedAt: 1, ItemsAt: 1, Source: "gh"}, Now: mqNow}
+	var out bytes.Buffer
+	if code := renderMergeQueue(v, mqOpts{dropped: true}, &out); code != 64 {
+		t.Errorf("no dropped heads: code %d, want 64", code)
+	}
+	v.Dropped = map[string]bus.MergeDrop{strings.Repeat("1", 40): {Reason: "merged", At: mqNow.Add(-48 * time.Hour).UnixMilli()}}
+	if code := renderMergeQueue(v, mqOpts{dropped: true, since: 24 * time.Hour}, &out); code != 64 {
+		t.Errorf("none within --since: code %d, want 64", code)
+	}
+	if code := renderMergeQueue(v, mqOpts{dropped: true}, &out); code != 0 {
+		t.Errorf("one dropped head: code %d, want 0", code)
+	}
+	if code := renderMergeQueue(v, mqOpts{dropped: true, json: true}, &out); code != 0 {
+		t.Errorf("one dropped head, --json: code %d, want 0", code)
+	}
+	// the list unreadable is unknown, never "none": 0 with its warning, 2 with --strict.
+	u := mqView{Rec: v.Rec, Now: mqNow, DropErr: "the dropped heads: read timeout"}
+	if code := renderMergeQueue(u, mqOpts{dropped: true}, &out); code != 0 {
+		t.Errorf("dropped heads unreadable: code %d, want 0", code)
+	}
+	if code := renderMergeQueue(u, mqOpts{dropped: true, strict: true}, &out); code != 2 {
+		t.Errorf("dropped heads unreadable, --strict: code %d, want 2", code)
+	}
+	v.Rec.ItemsAt = 0
+	if code := renderMergeQueue(v, mqOpts{dropped: true, strict: true, since: 24 * time.Hour}, &out); code != 2 {
+		t.Errorf("unknown, --strict: code %d, want 2", code)
 	}
 }
