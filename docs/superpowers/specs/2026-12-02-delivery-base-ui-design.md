@@ -1,6 +1,6 @@
 # A project's delivery base: shown where it is set, offered, written only by the person (delivery-base-ui)
 
-Status: r4, the person's answers folded in (§8: Q1 = B, Q2 = A; reply 1796249281780-0, relayed by
+Status: r5 (r4: reviewer-codex, init's choice list for all three candidates), the person's answers folded in (§8: Q1 = B, Q2 = A; reply 1796249281780-0, relayed by
 master in directive 1796249333127-0, task `delivery-base-ui-answers`). r3 was approved by foureyes
 and reviewer-codex and merged as #953. Earlier rounds: r2 (reviewer-codex, a stale merge-queue
 record), r1 (foureyes, the template rewrite on a team change, and the registry row). Source: the
@@ -188,8 +188,11 @@ local git and reads the bus only, with no network.
   template has no base and §4's (b) holds in the repository, it asks on the terminal:
   - **One candidate:** `origin/dev is N commits ahead of main: deliver to dev? [yes/no]`. A typed
     `yes` calls `SetDeliveryBase`.
-  - **Several:** it lists them with their counts and asks `deliver to which? [dev/develop/no]`
-    (the names it found). A typed branch name calls `SetDeliveryBase` with it.
+  - **Several:** it lists them with their counts and asks `deliver to which? [<every candidate
+    found, in candidate order>/no]`. The choice list is built from the candidates found, never
+    written out by hand. With `dev` and `develop` ahead it reads `[dev/develop/no]`; with all three,
+    `[dev/develop/development/no]`. A typed name from that list calls `SetDeliveryBase` with it.
+    A name not in the list is refused, and the question is asked again.
 
   Anything else keeps the base and says how to change it later. Without a terminal it prints that
   line and asks nothing. The onboarding directive then names the base it resolves (the onboard
@@ -240,7 +243,10 @@ local git and reads the bus only, with no network.
     row naming both, in the order dev then develop, with no branch pre-selected; `y` writes only the
     branch picked. A dismissal of `{dev, develop}` hides that row and not a later `{dev}`-only row.
     (a) holding names its branch even when (b) finds others.
-  - `init` with two candidates asks `deliver to which?` and writes only the typed name.
+  - `init` with two candidates asks `deliver to which? [dev/develop/no]`, and writes only the typed
+    name. With all three ahead, the choice reads `[dev/develop/development/no]`, and typing
+    `development` writes `development` (reviewer-codex on r4). A name outside the list writes
+    nothing and asks again.
   - `y` writes, and the audit line follows on a test broker.
 - **init** asks only on a terminal, writes only on `yes`, and the directive names the new base.
 
