@@ -1,6 +1,6 @@
 # A project's delivery base: shown where it is set, offered, written only by the person (delivery-base-ui)
 
-Status: r2, for review (r1: foureyes, the template rewrite on a team change and the registry row). Source: the person's typed request, relayed by master on 2026-12-02 (task
+Status: r3, for review (r2: reviewer-codex, a stale merge-queue record; r1: foureyes, the template rewrite on a team change and the registry row). Source: the person's typed request, relayed by master on 2026-12-02 (task
 `delivery-base-ui-spec`, directive 1796248178827-0). Base: origin/dev `c15fb2c8`. Questions for the
 person: §8.
 
@@ -137,7 +137,20 @@ local git and reads the bus only, with no network.
     it only within its pass (`internal/dispatchsvc/mergequeuechore.go:543`, `:555`). The record
     (`bus.MergeQueueRecord`, `bus/mergequeue.go:202`) does not keep it. So the record gains one
     additive field, `pr_bases`: open non-draft PRs counted by base, as `{"dev": 3}`. It is written
-    in the chore's existing fenced write, beside `base`, and an absent field reads as no signal.
+    in the chore's existing fenced write, beside `base`, on a successful pass only, together with
+    `items` (a pass with no open PR writes `{}`). An absent field reads as no signal.
+  - **Only a fresh record counts** (reviewer-codex on r2). A failed pass updates `attempted_at` and
+    `reason` but keeps the last success's `items` (`FencedPutMergeQueue`), and so its `pr_bases`.
+    Signal (a) therefore reads `pr_bases` only from a record that passes the test merge approval
+    already applies (`bus/mergeapproval.go:278`):
+    - `reason` is empty;
+    - `items_at` is non-zero and equal to `attempted_at`;
+    - `items_at` is at most `bus.MergeQueueFresh` (10 min) before the broker's `TIME`.
+
+    That test becomes one method, `MergeQueueRecord.Fresh(now time.Time) bool`, and both callers
+    use it. Any other record — failed, stale, expired (`MergeQueueTTL`), or unreadable — gives no
+    signal (a). busmon then judges on (b) alone, and a row already shown on (a) is withdrawn at
+    the next refresh. It never offers a branch from data older than the freshness bound.
   - **(b) A dev branch ahead.** `refs/remotes/origin/dev` exists in the template's `working_dir`
     and has commits that `origin/<effective base>` lacks (`git rev-list --count`).
 
@@ -192,6 +205,10 @@ local git and reads the bus only, with no network.
   - busmon's page shows both rows with their sources. A golden covers it.
 - **The offer:**
   - Signal (a) alone, (b) alone, and both: (a) names the branch.
+  - **Freshness.** A record whose last pass failed (`reason` set, older `items_at`), or whose
+    `items_at` is older than `MergeQueueFresh`, gives no signal (a), even with `pr_bases` present.
+    A row offered on (a) is withdrawn once the record goes stale. `Fresh` keeps merge approval's
+    present cases.
   - The merge-queue chore writes `pr_bases` (count per base, drafts left out) in its fenced
     write; a record without the field gives no signal (a).
   - No row when the template has a base, or after `n` for the same branch.
