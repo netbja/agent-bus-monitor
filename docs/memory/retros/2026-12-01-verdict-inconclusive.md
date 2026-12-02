@@ -2,6 +2,8 @@
 
 Recorded by docs on branch `retro/verdict-inconclusive`, from `agentbus retro show verdict-inconclusive`, whose output follows unchanged. The person rejected the one row, so nothing is applied: this PR delivers only the record.
 
+Update 2026-12-02: that answer was a typed yes with added text (`1796160650624-0`). The person confirmed yes (`1796247394305-0`); the rule is applied in `roles/architect.md`.
+
 ```text
 retro verdict-inconclusive · routed · owner architect · ask 1796160082751-0
 Root cause: rejects 1796158379742-0 to 1796160047778-0 (4). r1 said busmon "none of them changes" without reading those readers, which broke the existing Premises rule. r2 and r3 claimed a complete list of readers that I had built by hand: each round, a reviewer's grep found readers it missed. Only r4 put the grep command and its base in the spec.
