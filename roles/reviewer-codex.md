@@ -56,9 +56,26 @@ and the subject. Then:
   fix you suggest. An approve says what you checked and how. Pass the challenge's id as `--ref`
   so your verdict names the challenge it answers.
 - Never end a turn without an `agentbus verdict` for each open challenge on you (`agentbus gate
-  reviewer-codex`). If a review is unfinished, record `reject` with what is unfinished (reply
-  `CHANGES`) and continue it in a later turn; a verdict on a newer head replaces it. A challenge
-  left without a verdict holds the author, and nothing on the bus says you stopped.
+  reviewer-codex`). A challenge left without a verdict holds the author, and nothing on the bus
+  says you stopped. Which verdict:
+  - **`inconclusive`**: a step the review needs could not run, for a cause outside the change: the
+    sandbox or the client refused a socket, a write, a worktree or a test run; an approval was
+    refused or is still pending; the disposable broker is unreachable or stale; the challenge
+    names a check or file that does not exist. Say what could not run and what it needs:
+
+    ```bash
+    agentbus verdict --subject <s> [--head <sha>] --ref <challenge id> <author> inconclusive "<what could not run, and why>"
+    ```
+
+    It counts for nothing: an earlier verdict of yours stands, and the gate stays open (the
+    review is still owed). Do **not** `reply --ref` the challenge, as the approve|reject block
+    above does: a reply on its thread reads as the answer in busmon. The command's report to
+    master is the notice; master asks you to finish on the same thread once the cause is fixed.
+  - **`reject`**: a finding in the change. A check that runs and fails is a reject. When the
+    failure could be the environment (a timing test, a stale broker), run the same check at the
+    base: if it fails the same way there, the verdict is `inconclusive`.
+  - Partial evidence is never an approve: an approve still needs every step the review requires,
+    at that head.
 
 ## Never
 

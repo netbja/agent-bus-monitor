@@ -67,6 +67,10 @@ func verdictsReport(subject string, vs []bus.Verdict, now time.Time) (string, in
 	default:
 		fmt.Fprintf(&sb, "%s: PENDING\n", subject)
 	}
+	standing := map[string]bus.Verdict{} // each reviewer's latest conclusive verdict
+	for _, v := range bus.Conclusive(vs) {
+		standing[v.Reviewer] = v
+	}
 	for i := range vs {
 		v := vs[i]
 		fmt.Fprintf(&sb, "  %-9s %-7s %-12s", humanAge(now.Sub(time.UnixMilli(v.TS))), v.Decision, v.Reviewer)
@@ -82,6 +86,8 @@ func verdictsReport(subject string, vs []bus.Verdict, now time.Time) (string, in
 		switch {
 		case v.Reviewer == v.Author:
 			fmt.Fprintf(&sb, "  (author=%s, ignored)", v.Author)
+		case v.Decision == bus.Inconclusive: // verdict-inconclusive §5: it never counted
+			sb.WriteString("  " + countsForNothing(standing[v.Reviewer]))
 		case deciderIdx >= 0 && i < deciderIdx:
 			sb.WriteString("  (superseded)")
 		}
@@ -91,6 +97,19 @@ func verdictsReport(subject string, vs []bus.Verdict, now time.Time) (string, in
 		sb.WriteByte('\n')
 	}
 	return sb.String(), exitForState(state)
+}
+
+// countsForNothing is an inconclusive line's note, naming the reviewer's
+// standing approve (its latest conclusive verdict) when there is one.
+func countsForNothing(standing bus.Verdict) string {
+	if standing.Decision != "approve" {
+		return "(counts for nothing)"
+	}
+	at := ""
+	if standing.Head != "" {
+		at = " at " + standing.Head[:min(12, len(standing.Head))]
+	}
+	return "(counts for nothing: " + standing.Reviewer + "'s approve" + at + " stands)"
 }
 
 // hasSelfApprove reports whether any verdict is a self-approval (used only to

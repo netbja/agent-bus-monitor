@@ -50,6 +50,16 @@ of output or a screenshot path, and record the verdict with `--head <head sha>`.
 user-facing task, the check must exercise the running app: a unit test alone is a reject. A diff of
 `scripts/check.sh`, or of a file the check runs, is a reject unless the task is about that check.
 
+**A review that could not finish** (verdict-inconclusive). When a step the review needs could not
+run for a cause outside the change (a refused socket, write, worktree or test run; an approval
+refused or pending; an unreachable or stale disposable broker; a check or file the challenge names
+that does not exist), record `agentbus verdict --subject <s> [--head <sha>] --ref <challenge id>
+<author> inconclusive "<what could not run, and why>"`. It counts for nothing: your earlier verdict
+stands and the gate stays open. Do not `reply --ref` the challenge (a reply there reads as its
+answer in busmon); the command reports to master. A check that runs and fails is a reject, unless
+the same check fails the same way at the base: then it is inconclusive. Partial evidence is never
+an approve.
+
 **Your state.** Declare `working` at the start of each step or fix, `idle` while you wait on
 reviewers or another agent, and `waiting` only when a person must decide. Where your client has turn
 hooks, your state follows your turns: a prompt sets `working` and the turn's end sets `idle`, even

@@ -59,6 +59,23 @@ func TestDeliverOneApprovalOfAnotherProvider(t *testing.T) {
 	}
 }
 
+// inconclusiveOf is v recorded as inconclusive (verdict-inconclusive).
+func inconclusiveOf(v bus.Verdict) bus.Verdict {
+	v.Decision, v.Message = bus.Inconclusive, "bus-refused: the sandbox denied the disposable socket"
+	return v
+}
+
+// An approver's later inconclusive, at H or with no head, leaves its
+// approve standing: the single approval still delivers (verdict-inconclusive §3).
+func TestDeliverOneApprovalThenInconclusive(t *testing.T) {
+	noHead := inconclusiveOf(verdict("reviewer-codex", "approve", dlvH, 3))
+	noHead.Head = ""
+	w := singleWorld(t, small, verdict("reviewer-codex", "approve", dlvH, 1), inconclusiveOf(verdict("reviewer-codex", "approve", dlvH, 2)), noHead)
+	if code, _, errw := w.run("master", "coder/x"); code != 0 || !w.r.did("git push") || !strings.Contains(w.r.body, "approved by reviewer-codex") {
+		t.Fatalf("exit %d: %s %q", code, errw, w.r.body)
+	}
+}
+
 // Every refusal: nothing pushed, exit 3, the reason in the message.
 func TestDeliverOneApprovalRefused(t *testing.T) {
 	for _, c := range []struct {
@@ -76,6 +93,10 @@ func TestDeliverOneApprovalRefused(t *testing.T) {
 			[]bus.Verdict{verdict("foureyes", "reject", dlvH0, 1), verdict("reviewer-codex", "approve", dlvH, 2)}, "foureyes's latest verdict on coder/x is a reject"},
 		{"the other's reject on H, a later approve", small, codeChange,
 			[]bus.Verdict{verdict("foureyes", "reject", dlvH, 1), verdict("reviewer-codex", "approve", dlvH, 2)}, "foureyes's latest verdict on coder/x is a reject"},
+		// verdict-inconclusive §3: a later inconclusive does not lift the reject.
+		{"the other's reject, then its inconclusive", small, codeChange,
+			[]bus.Verdict{verdict("foureyes", "reject", dlvH, 1), inconclusiveOf(verdict("foureyes", "reject", dlvH, 2)), verdict("reviewer-codex", "approve", dlvH, 3)},
+			"foureyes's latest verdict on coder/x is a reject"},
 		{"a changes verdict blocks too", small, codeChange,
 			[]bus.Verdict{verdict("foureyes", "changes", dlvH0, 1), verdict("reviewer-codex", "approve", dlvH, 2)}, "foureyes's latest verdict on coder/x is a reject"},
 		{"a push after the approve", small, codeChange,

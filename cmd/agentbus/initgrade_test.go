@@ -142,6 +142,24 @@ func TestInitGrade(t *testing.T) {
 	if code, st, _ := r.run("status"); code != 0 || !strings.Contains(st, "grade "+subject) || !strings.Contains(st, "PASS") {
 		t.Fatalf("status: %d %q", code, st)
 	}
+	// verdict-inconclusive §3: an inconclusive newer than the grade's
+	// approve, at its head or with none, does not fail the grade: grade,
+	// --at, status and the wrap-up all read the approve.
+	for _, h := range []string{head, ""} {
+		if _, err := b.AppendVerdict(ctx, bus.Verdict{Subject: subject, Reviewer: "foureyes", Author: "architect", Decision: bus.Inconclusive, Head: h,
+			Message: "bus-refused: the sandbox denied the disposable socket"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if code, outs, errs := r.run("grade"); code != 0 || !strings.Contains(outs, "verdict "+first) || !strings.Contains(outs, "PASS") {
+		t.Fatalf("an inconclusive after the pass: %d %q %q", code, outs, errs)
+	}
+	if code, outs, _ := r.run("grade", "--at", head); code != 0 || !strings.Contains(outs, "verdict "+first) {
+		t.Fatalf("--at, an inconclusive naming the head: %d %q", code, outs)
+	}
+	if code, st, _ := r.run("status"); code != 0 || !strings.Contains(st, "PASS") || strings.Contains(st, "inconclusive") {
+		t.Fatalf("status, an inconclusive after the pass: %d %q", code, st)
+	}
 	if code, _, errw := r.run("wrap-up"); code != 0 {
 		t.Fatalf("wrap-up after a pass: %d %q", code, errw)
 	}

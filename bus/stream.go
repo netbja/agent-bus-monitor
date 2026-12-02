@@ -629,8 +629,11 @@ func (b *Bus) AppendVerdict(ctx context.Context, v Verdict) (string, error) {
 	if v.Subject == "" {
 		return "", fmt.Errorf("verdict subject required")
 	}
-	if v.Decision != "approve" && v.Decision != "reject" {
-		return "", fmt.Errorf("verdict decision must be approve or reject")
+	if v.Decision != "approve" && v.Decision != "reject" && v.Decision != Inconclusive {
+		return "", fmt.Errorf("verdict decision must be approve, reject or inconclusive")
+	}
+	if v.Decision == Inconclusive && strings.TrimSpace(v.Message) == "" {
+		return "", fmt.Errorf("an inconclusive verdict needs its cause: what could not run, and why")
 	}
 	if err := ValidateText(v.Message, reportFullMax()); err != nil {
 		return "", err
@@ -656,7 +659,7 @@ func (b *Bus) AppendVerdict(ctx context.Context, v Verdict) (string, error) {
 	if err != nil {
 		return id, err
 	}
-	// The audit line (audit step 2): approve or reject, fixed parts only.
+	// The audit line (audit step 2): approve, reject or inconclusive, fixed parts only.
 	detail := "on " + v.Author + "'s work"
 	if v.Head != "" {
 		detail += ", head " + v.Head[:8]
