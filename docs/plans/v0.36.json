@@ -163,7 +163,7 @@
    "after": [
     "code-intel-1h"
    ],
-   "check": "go test ./cmd/agentbus/ ./roles/ -run 'McpConfig|ExtraHelpers|Preflight' -count=1 -v passes, and at least one test of each name ran"
+   "check": "go test ./cmd/agentbus/ ./rolecfg/ -run 'McpConfig|ExtraHelpers|Preflight' -count=1 -v passes, and at least one test of each name ran"
   },
   {
    "id": "code-intel-3",
@@ -222,7 +222,7 @@
    "owner": "coder",
    "group": "concierge",
    "priority": "low",
-   "check": "go test ./bus/ ./roles/ -run 'Concierge|ACL' -count=1 -v passes, and at least one test of each name ran; the concierge user is refused every write outside its project"
+   "check": "go test ./bus/ ./rolecfg/ -run 'Concierge|ACL' -count=1 -v passes, and at least one test of each name ran; the concierge user is refused every write outside its project"
   },
   {
    "id": "concierge-2",
