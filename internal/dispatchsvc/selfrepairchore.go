@@ -151,7 +151,7 @@ type selfRepairChore struct {
 	// the service entry of a relaunch with its fence; agents reads the
 	// snapshots the proof needs; notify rings the desktop (nil: none).
 	relaunch   func(ctx context.Context, role, profile, session string, fence func(string) error) error
-	closeOld   func(ctx context.Context, pane string) error // the dead agent's terminal, once the new one is proven
+	oldHost    termhost.Closer // closes the dead agent's terminal once the new one is proven, if it lists it as the role's (termhost.CloseOwn)
 	agents     func(ctx context.Context) (map[string]bus.AgentSnapshot, error)
 	notify     func(ctx context.Context, title, body string) error
 	proofTries int // reads of the proof, proofEvery apart (60: 60 s)
@@ -418,12 +418,8 @@ func serviceSelfRepair(b *bus.Bus, getenv func(string) string, master *string, b
 		c.relaunch = func(ctx context.Context, role, profile, session string, fence func(string) error) error {
 			return serviceRelaunch(ctx, b, getenv, role, profile, session, fence)
 		}
-		c.closeOld = func(ctx context.Context, pane string) error {
-			h, err := holder.NewHost(b.Project(), holder.BuildID(), getenv)
-			if err != nil {
-				return err
-			}
-			return h.Close(ctx, termhost.TermID(pane))
+		if h, err := holder.NewHost(b.Project(), holder.BuildID(), getenv); err == nil {
+			c.oldHost = h
 		}
 	}
 	c.read = func(ctx context.Context) (selfRepairReads, error) { return readSelfRepair(ctx, b, getenv, boot) }

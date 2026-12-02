@@ -434,7 +434,8 @@ func TestServiceSelfRepairByMode(t *testing.T) {
 		if check := selfRepairCheck(c); check.Definition.ID != "self-repair" || check.Run == nil {
 			t.Errorf("%v: check %+v", tc.env, check.Definition)
 		}
-		if (c.relaunch != nil) != (tc.mode == selfrepair.ModeOn) || (c.agents != nil) != (tc.mode == selfrepair.ModeOn) {
+		if (c.relaunch != nil) != (tc.mode == selfrepair.ModeOn) || (c.agents != nil) != (tc.mode == selfrepair.ModeOn) ||
+			(c.oldHost != nil) != (tc.mode == selfrepair.ModeOn) {
 			t.Errorf("%v: the acts wired in mode %s", tc.env, c.mode)
 		}
 		if tc.mode == selfrepair.ModeShadow && (c.every != 45*time.Minute || c.perDay != 5 || cfg.Every != dispatch.SelfRepairEvery) {

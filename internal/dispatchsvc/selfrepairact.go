@@ -218,8 +218,15 @@ func (c *selfRepairChore) repair(ctx context.Context, token string, d selfrepair
 	// any split simply finds no proof.
 	proved, ok := c.prove(ctx, role, snap, r)
 	var fin bus.SwapEvent
-	if ok && c.closeOld != nil && snap.Pane != "" && proved.Pane != snap.Pane {
-		_ = c.closeOld(ctx, snap.Pane) // the dead agent's terminal: cleanup, the relaunch stands either way
+	notClosed := ""
+	if ok && c.oldHost != nil && snap.Pane != "" && proved.Pane != snap.Pane {
+		// The dead agent's terminal: cleanup, the relaunch stands either way.
+		// Its pane comes from the forgeable {p}:agents, so only a terminal the
+		// holder lists as this role's is closed (security F1b); a refusal is
+		// said to master.
+		if err := termhost.CloseOwn(ctx, c.oldHost, c.project, role, termhost.TermID(snap.Pane)); err != nil {
+			notClosed = " Its old terminal was not closed: " + err.Error() + "."
+		}
 	}
 	if ok {
 		resumed := "fresh"
@@ -237,7 +244,7 @@ func (c *selfRepairChore) repair(ctx context.Context, token string, d selfrepair
 			Reason: relaunch.RecoveryHint(c.project, role, profile, session)}
 	}
 	msg := owedMsg{Mark: "selfrepair-done:" + role, Episode: ep,
-		Text: fmt.Sprintf("self-repair: %s relaunched (pid %d -> %d, pane %s -> %s, %s).", role, snap.PID, fin.NewPID, snap.Pane, fin.NewPane, fin.Reason)}
+		Text: fmt.Sprintf("self-repair: %s relaunched (pid %d -> %d, pane %s -> %s, %s).%s", role, snap.PID, fin.NewPID, snap.Pane, fin.NewPane, fin.Reason, notClosed)}
 	if !ok {
 		msg = owedMsg{Mark: "selfrepair-failed:" + role, Episode: ep, Ring: true,
 			Text: fmt.Sprintf("self-repair: %s relaunch %s. No retry for this death: %s.", role, fin.Error, fin.Reason)}
