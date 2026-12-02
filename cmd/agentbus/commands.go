@@ -867,6 +867,7 @@ var commands = []cli.Command{
 			{Long: "ask", Arg: "<id>", Help: "adopt: the ask the person answered 'adopt'"},
 			{Long: "from", Arg: "<dir>", Help: "adopt: the drafts directory (default .agent-bus/drafts)"},
 			{Long: "prune", Help: "codex-allows: remove them, after the diff, a backup and your typed yes (refused for an agent)"},
+			{Long: "keep-base", Arg: "<template>", Help: "template: keep that template's [delivery] base (bootstrap passes it on a rewrite; an undecodable file is refused)"},
 		},
 		Examples: []string{"agentbus -p demo roles doctor", "agentbus roles fallbacks coder", "agentbus roles codex-allows"},
 	},

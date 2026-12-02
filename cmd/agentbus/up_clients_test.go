@@ -176,7 +176,7 @@ func TestTabExecutableReadsAGeneratedTemplateWithASpacedPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	var tpl upTemplate
-	body := rolecfg.Template(m, manifest, "demo", dir, filepath.Join(dir, "scripts"), dir, "", false, false)
+	body := rolecfg.Template(m, manifest, "demo", dir, filepath.Join(dir, "scripts"), dir, "", "", false, false)
 	if _, err := toml.Decode(body, &tpl); err != nil {
 		t.Fatal(err)
 	}

@@ -193,6 +193,17 @@ func roles1(args, env []string, stdout, stderr io.Writer) error {
 		return nil
 	case "template":
 		var team []rolecfg.TeamRole
+		base := ""
+		if i := slices.Index(rest, "--keep-base"); i >= 0 { // the base of the template being rewritten (delivery-base-ui §3)
+			if i+1 >= len(rest) || strings.HasPrefix(rest[i+1], "--") {
+				return errors.New("usage: template ... --keep-base <template>")
+			}
+			b, _, err := rolecfg.DeliveryBaseFile(rest[i+1])
+			if err != nil { // a base nobody can read is never dropped: refused, nothing printed
+				return fmt.Errorf("--keep-base: %w", err)
+			}
+			base, rest = b, append(rest[:i:i], rest[i+2:]...)
+		}
 		if n := len(rest); n >= 2 && rest[n-2] == "--roles" { // agentbus-start: a team, role[:profile],...
 			t, err := m.ParseTeam(rest[n-1])
 			if err != nil {
@@ -201,13 +212,13 @@ func roles1(args, env []string, stdout, stderr io.Writer) error {
 			team, rest = t, rest[:n-2]
 		}
 		if len(rest) != 6 && len(rest) != 7 {
-			return errors.New("usage: template <project> <cwd> <scripts> <repo> <0|1 dispatch> <0|1 missions> [<busmon --as name>] [--roles <role[:profile],...>]")
+			return errors.New("usage: template <project> <cwd> <scripts> <repo> <0|1 dispatch> <0|1 missions> [<busmon --as name>] [--keep-base <template>] [--roles <role[:profile],...>]")
 		}
 		as := ""
 		if len(rest) == 7 {
 			as = rest[6]
 		}
-		fmt.Fprint(stdout, rolecfg.TemplateTeam(m, path, rest[0], rest[1], rest[2], rest[3], as, rest[4] == "1", rest[5] == "1", team))
+		fmt.Fprint(stdout, rolecfg.TemplateTeam(m, path, rest[0], rest[1], rest[2], rest[3], as, base, rest[4] == "1", rest[5] == "1", team))
 		return nil
 	}
 	return errors.New("unknown action")

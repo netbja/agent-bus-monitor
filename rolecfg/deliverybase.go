@@ -23,7 +23,12 @@ func TemplatePath(env func(string) string, project string) string {
 // that is not a branch name, or a template that does not decode, is an error
 // naming the file: delivering to a base nobody chose is worse than stopping.
 func DeliveryBase(env func(string) string, project string) (base string, ok bool, err error) {
-	path := TemplatePath(env, project)
+	return DeliveryBaseFile(TemplatePath(env, project))
+}
+
+// DeliveryBaseFile is DeliveryBase on the template at path (roles template
+// --keep-base, delivery-base-ui §3).
+func DeliveryBaseFile(path string) (base string, ok bool, err error) {
 	var tpl struct {
 		Delivery struct {
 			Base string `toml:"base"`

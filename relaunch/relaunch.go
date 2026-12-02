@@ -124,7 +124,12 @@ type Tab struct {
 type Template struct {
 	Name       string `toml:"name"`
 	WorkingDir string `toml:"working_dir"`
-	Tabs       []Tab  `toml:"tabs"`
+	// Delivery is its [delivery] table: regenerate keeps its base
+	// (delivery-base-ui §3).
+	Delivery struct {
+		Base string `toml:"base"`
+	} `toml:"delivery"`
+	Tabs []Tab `toml:"tabs"`
 }
 
 // PidListedNoMore: a pid's start could not be read because /proc, readable
