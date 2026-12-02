@@ -628,6 +628,8 @@ type shared struct {
 	budgets        map[string]bus.BudgetSnapshot // account scope, per provider
 	dispatch       string                        // "", "up" or "down"
 	missions       string                        // "" (no conductor, nothing loaded), "up" or "down", or a service state
+	conductorArmed bool                          // the conductor's receiver lease is live (the Services footer)
+	missionRun     *missionRun                   // a change whose missions run (the Services footer), nil none or unread
 	svcInst        *bus.ServicesInstall          // the {p}:services marker (nil: no services)
 	pause          *bus.PauseRecord              // the project pause (nil: not paused)
 	pauseFailed    bool                          // the last pause read failed: pause holds the kept value

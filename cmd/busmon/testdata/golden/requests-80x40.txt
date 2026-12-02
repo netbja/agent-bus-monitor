@@ -10,7 +10,7 @@
 │  ○ reviewer… quota    0s   —                                                 │
 │  ○ sentinel  idle     0s   —                                                 │
 │  ○ ui-kimi   idle     0s   —                                                 │
-╰──────────────────────────────────────────────────────────────────────────────╯
+╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────╯
 ╭─ Requests → all threads, esc back to Work ─ 22 waiting · 1 tracked · 9 gate…─╮
 │  You wait on  22                                                             │
 │  ○ you → master          dir  message 21 from the person                   5m│

@@ -12,7 +12,7 @@
 │▶ ♙ foureyes  waiting  6m   —   escalated        need a decision on the width…▲
 │  ♙ master    waiting  12m  —   pilot            see my ask                   ┃
 │  ✓ architect done     40m  —   escalating       spec merged                  ▼
-╰──────────────────────────────────────────────────────────────────────────────╯
+╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────╯
 ╭─ Plan ─────────────────────────────────────────────────── y copy · esc back ─╮
 │ ▼ NOW  1                                                                     ▲
 │   ● title drawer    coder   in progress                                      ┃

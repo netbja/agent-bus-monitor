@@ -12,7 +12,7 @@
 │[7m▶ [m[7m♙ [m[7mfoureyes  [m[7mwaiting  [m[7m6m  [m[7m [m[7m—  [m[7m [m[7mescalated  [m[7m      need a decision on the width…[m▲
 │  ♙ master    waiting  12m  —   pilot            see my ask                   ┃
 │  ▲ sentinel  blocked  30m  —   model≠           health ok                    ▼
-╰──────────────────────────────────────────────────────────────────────────────╯
+╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────╯
 ╭─ [1;7m 1 Activity [m  2 Board   3 Work   4 Plan    auto-scroll on ─ 7 events · fil…─╮
 │    time  from     to       type      message                                 ▲
 │    14:51 coder             report    Lot 1 delivered (+197)                  │

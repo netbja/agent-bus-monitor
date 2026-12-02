@@ -12,7 +12,7 @@
 │▶ ♙│   health ▲2          two checks only you can fix; F5 says which      │th…▲
 │  ♙│   claude 62%/40%     your account's windows, shared by every agent   │   ┃
 │  ▲│   ♙ Charlie [human]  you, as the agents see you                      │   ▼
-╰───│                                                                      │───╯
+╰─ ⚙│                                                                      │───╯
 ╭─  │ That is all. F1 then t shows these pages again.                      │l…─╮
 │   │                                                                      │   ▲
 │  ○│ ○ ○ ○ ○ ●   enter next · ← back · esc skip                           │   │

@@ -13,7 +13,7 @@
 │                                                      ││  ● release   working   7m      —        —    fallback kimi-alt        tagging    │
 │                                                      ││  ○ sentinel  paused    30m     —        —    model≠                   health ok  │
 │                                                      ││  ○ ui-kimi   paused    9m      —        —    for you                  charlie: y…│
-╰──────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
+╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────╯
 ╭─  1 Activity   2 Board   3 Work   4 Plan   ─────────────────────────────────────────────────── 4 for you · 1 at work · 2 next · 0 ideas ─╮
 │ For you  4                        In progress  1                    Next  2                           Ideas  0                           │
 │▎ ? review lot 1? (2 questions)  │▎ ● tagging                      │▎ ○ title requests               │▎ — between agents · 0              │

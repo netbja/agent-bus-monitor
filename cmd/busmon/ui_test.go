@@ -230,6 +230,9 @@ type fakeReader struct {
 
 	conductor  bool     // ConductorAlive
 	changes    []string // ChangeNames
+	missionHashes map[string]map[string]string // ReadMissionHash, by change
+	missionErr    error
+	conductorErr  error // ConductorAlive
 	svcInst    *bus.ServicesInstall
 	svcRecs    map[string]bus.ServiceRecord
 	snaps      map[string]bus.AgentSnapshot // Agents, when set
@@ -397,7 +400,7 @@ func TestDetailRefIsSanitised(t *testing.T) {
 
 func (f *fakeReader) ConductorAlive(context.Context) (bool, error) {
 	f.n("ConductorAlive")
-	return f.conductor, nil
+	return f.conductor, f.conductorErr
 }
 func (f *fakeReader) ChangeNames(context.Context) ([]string, error) {
 	f.n("ChangeNames")
@@ -506,4 +509,13 @@ func (f *fakeWriter) Asks(context.Context) ([]bus.Ask, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.asks, nil
+}
+
+func (f *fakeReader) Project() string { return "demo" }
+func (f *fakeReader) ReadMissionHash(_ context.Context, key string) (map[string]string, error) {
+	f.n("ReadMissionHash")
+	if f.missionErr != nil {
+		return nil, f.missionErr
+	}
+	return f.missionHashes[strings.TrimPrefix(key, bus.MissionsKey("demo", ""))], nil
 }

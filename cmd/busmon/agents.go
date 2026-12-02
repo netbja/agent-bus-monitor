@@ -378,6 +378,13 @@ func dormant(a *agentState, isPilot bool, now time.Time) bool {
 // ones that are not dormant. It also returns how many were left out.
 func visibleAgents(m map[string]*agentState, pilot string, all bool, now time.Time) ([]string, int) {
 	names := sortedAgentNames(m, pilot)
+	agents := names[:0:0]
+	for _, n := range names { // a service is the Services footer's, never a row nor a count (agents-services-footer)
+		if !isService(n) {
+			agents = append(agents, n)
+		}
+	}
+	names = agents
 	if all {
 		return names, 0
 	}

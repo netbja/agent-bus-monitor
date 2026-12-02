@@ -12,7 +12,7 @@
 │▶ ♙ foureyes  waiting  6m   —   escalated        need a decision on the width…▲
 │  ♙ master    waiting  12m  —   pilot            see my ask                   ┃
 │  ▲ sentinel  blocked  30m  —   model≠           health ok                    ▼
-╰──────────────────────────────────────────────────────────────────────────────╯
+╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────╯
 ╭─ Message · report · note ──────────────── Y copy thread · y copy · esc back ─╮
 │ coder  2026-10-26 14:51:05 (13m ago)                                         ▲
 │                                                                              ┃

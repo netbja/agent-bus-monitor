@@ -11,7 +11,7 @@
 │                                                      ││  ▲ qa        blocked   11m     —        —    held                     out of quo…│
 │                                                      ││  ○ ui-grok   quota     3m      —        —    swapping                 reviewed   │
 │                                                      ││  ● release   working   7m      —        —    fallback kimi-alt        tagging    ▼
-╰──────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
+╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────╯
 ╭─  1 Activity   2 Board   3 Work   4 Plan   ─────────────────────────────────────────────────── 4 for you · 1 at work · 2 next · 0 ideas ─╮
 │ For you  4                        In progress  1                    Next  2                           Ideas  0                           │
 │▎ ? review lot 1? (2 questions)  │▎ ● tagging                      │▎ ○ title requests               │▎ — between agents · 0              │

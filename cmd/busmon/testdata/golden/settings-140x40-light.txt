@@ -11,7 +11,7 @@
 │                                                      ││  ▲ docs      blocked   50m     —        —    armed · stale 2          waiting fo…│
 │                                                      ││  ▲ qa        blocked   11m     —        —    held                     out of quo…│
 │                                                      ││  ○ ui-grok   quota     3m      —        —    swapping · update        reviewed   ▼
-╰──────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
+╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────╯
 ╭─ Settings · 2 set here · 1 elsewhere · 1 refused · 72 default ──────────────────────────────────────────────────────────────── esc back ─╮
 │                   │ focus: keys · ← or tab: the groups ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ ▲
 │  › Display        │ Display  how busmon looks; theme, icons and fade apply at once                                                       ┃

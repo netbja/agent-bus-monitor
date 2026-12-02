@@ -296,6 +296,7 @@ func (m *Model) fillLists() {
 	}
 	ag.viewport()
 	ag.SetFrame(Line{{Text: "Agents", Role: RoleText}}, Line{{Text: agentsLabel(len(names), working, blocked, hidden, m.ui.showAll, ag.Scroll()), Role: RoleMuted}})
+	ag.SetFooter(servicesLine(s.dispatch, s.missions, s.conductorArmed, s.missionRun)) // the conductor and dispatch, out of the table (agents-services-footer)
 
 	// The tabbed panel's three lists.
 	lower := rowW(l.Lower)

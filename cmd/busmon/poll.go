@@ -191,6 +191,18 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 		verdicts, verdictsErr = b.ModelVerdicts(pollCtx)
 		dispAlive, dispErr = b.DispatchAlive(pollCtx)
 		missionsState, missionsErr = missionsFact(pollCtx, b)
+		// The Services footer's running change: set only from this read; a
+		// conductor down, nothing running, or any read that failed (the
+		// missions fact's included, reviewer-codex) claims nothing running.
+		var run *missionRun
+		if missionsErr == nil && missionsState == "up" {
+			if r, has, err := readMissionRun(pollCtx, b); err == nil && has {
+				run = &r
+			}
+		}
+		st.mu.Lock()
+		st.missionRun = run
+		st.mu.Unlock()
 		svcInst, svcRecs, svcErr = b.ServiceStates(pollCtx)
 		if lr, ok := b.(swapLedgerReader); ok {
 			st.mu.Lock()
@@ -407,6 +419,9 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 	// (agent-resource-limits §5, foureyes on 3d).
 	me, _ := hostname()
 	pidsHere, _ := memoryHere(st.svcRecs, me, false)
+	if armedErr == nil {
+		_, st.conductorArmed = armed[bus.ConductorAgent]
+	}
 	for n, a := range st.agents {
 		if armedErr == nil {
 			_, a.armed = armed[n]

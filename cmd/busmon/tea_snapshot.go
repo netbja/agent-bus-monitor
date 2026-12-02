@@ -18,6 +18,8 @@ type snapshot struct {
 	person, pilot, update, configNote string
 	codexUpdate                       string
 	dispatch, missions                string
+	conductorArmed                    bool        // the conductor's receiver lease is live (the Services footer)
+	missionRun                        *missionRun // a change whose missions run, nil none or unread
 	health                            health
 	guardian                          guardianSummary
 	agents                            map[string]*agentState
@@ -67,7 +69,7 @@ func takeSnapshot(st *shared, now time.Time) snapshot {
 	}
 	s := snapshot{
 		person: st.person, pilot: st.pilot, update: st.update, configNote: st.configNote, codexUpdate: st.codexUpdate,
-		dispatch: st.dispatch, missions: st.missions, health: st.health,
+		dispatch: st.dispatch, missions: st.missions, conductorArmed: st.conductorArmed, missionRun: st.missionRun, health: st.health,
 		guardian: summarizeGuardian(st.guardianHealth, guardNow),
 		agents:   make(map[string]*agentState, len(st.agents)),
 		budgets:  st.budgets, holds: st.holds, pace: maps.Clone(st.pace.last), pause: st.pause, pauseFailed: st.pauseFailed,
