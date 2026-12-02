@@ -43,6 +43,7 @@ type retroPlusBus interface {
 	RetroWithdraw(ctx context.Context, task string) error
 	RetroClose(ctx context.Context, task string, pr int) error
 	RetroRejected(ctx context.Context, file string) ([]bus.RejectedRow, error)
+	RetroUnreject(ctx context.Context, task string, n int) error
 	EntryExists(ctx context.Context, id string) (bool, error)
 }
 
@@ -301,7 +302,7 @@ func retroShow(ctx context.Context, b retroPlusBus, p retroPlusDeps, task string
 func runRetroPlus(ctx context.Context, d retroDeps, p retroPlusDeps, verb string, args []string, out io.Writer) (bool, error) {
 	b, has := d.Bus.(retroPlusBus)
 	switch verb {
-	case "propose", "show", "route", "withdraw", "close", "rejected":
+	case "propose", "show", "route", "withdraw", "close", "rejected", "unreject":
 	default:
 		return false, nil
 	}
@@ -327,6 +328,23 @@ func runRetroPlus(ctx context.Context, d retroDeps, p retroPlusDeps, verb string
 			fmt.Fprintln(out, "no rejected proposal")
 		}
 		return true, nil
+	}
+	if verb == "unreject" { // master clears a yes with words read as a no (retro-yes-parser)
+		n, err := 0, error(nil)
+		if len(args) == 2 {
+			n, err = strconv.Atoi(args[1])
+		}
+		if len(args) != 2 || !bus.ValidName(args[0]) || err != nil || n < 1 {
+			return true, errors.New("usage: retro unreject <task> <n>")
+		}
+		if d.Self != d.Master {
+			return true, fmt.Errorf("retro unreject is %s's act, not %q's", d.Master, d.Self)
+		}
+		if err := b.RetroUnreject(ctx, args[0], n); err != nil {
+			return true, err
+		}
+		_, err = fmt.Fprintf(out, "retro %s #%d: no longer rejected, to confirm: the person's answer was a yes with words; a later retro may propose it again for a bare yes\n", args[0], n)
+		return true, err
 	}
 	rest, file := extractFlag(args, "--file")
 	rest, pr := extractFlag(rest, "--pr")

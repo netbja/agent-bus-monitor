@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -58,6 +59,10 @@ const (
 	// it any more (trimmed from the stream, not in the archive read): not
 	// applied, and never rejected (foureyes on r1).
 	OutcomeUnverified = "unverified"
+	// OutcomeToConfirm: a yes with more words ("1 — yes, apply it …"):
+	// neither the bare yes that approves nor a no; never applied, never
+	// rejected, the person confirms it with a bare yes in a later retro.
+	OutcomeToConfirm = "to confirm"
 )
 
 // ApprovalArchive reads the history archive's reply entries to ask askID
@@ -431,9 +436,13 @@ func (b *Bus) typedReply(ctx context.Context, askID, qid string) (Event, bool, e
 	return found, ok, nil
 }
 
+// yesWord finds the word yes in an answer ("1 — yes, apply it").
+var yesWord = regexp.MustCompile(`(^|[^\p{L}\p{N}])yes($|[^\p{L}\p{N}])`)
+
 // RetroOutcomes are each proposal's outcome (§6): accepted only when
 // RetroApproved passes; unverified for a yes it cannot prove (never
-// rejected); later for a later; rejected for any other answer; unanswered
+// rejected); later for a later; to confirm for an answer that says yes in
+// more words; rejected for any other answer; unanswered
 // for none, or a question withdrawn. A failed read is an error.
 func (b *Bus) RetroOutcomes(ctx context.Context, task string) ([]RetroOutcome, error) {
 	rec, err := b.Retro(ctx, task)
@@ -475,6 +484,10 @@ func (b *Bus) RetroOutcomes(ctx context.Context, task string) ([]RetroOutcome, e
 			case "yes": // a yes not proven: never a rejection
 				o.Outcome = OutcomeUnverified
 			default:
+				if yesWord.MatchString(v) { // a yes with words: the person's, never a no
+					o.Outcome = OutcomeToConfirm
+					break
+				}
 				o.Outcome = OutcomeRejected
 			}
 			if typed {
@@ -546,6 +559,65 @@ func (b *Bus) RetroRoute(ctx context.Context, task string) (string, error) {
 		return r.Task, nil
 	}
 	return "", nil
+}
+
+// retroUnrejectScript clears row's rejected field and writes the record,
+// in one step: refused when the record changed since read (RETRO_CHANGED)
+// or the field is not this row's rejection (REJ_OTHER, its value).
+var retroUnrejectScript = redis.NewScript(`
+if redis.call('HGET',KEYS[1],ARGV[1])~=ARGV[2] then return redis.error_reply('RETRO_CHANGED') end
+local v=redis.call('HGET',KEYS[1],ARGV[4])
+if v~=ARGV[5] then return redis.error_reply('REJ_OTHER '..(v or 'no row')) end
+redis.call('HDEL',KEYS[1],ARGV[4])
+redis.call('HSET',KEYS[1],ARGV[1],ARGV[3])
+return 1`)
+
+// RetroUnreject clears row n's rejection of a routed or closed retro,
+// recorded by the parser that read a yes with words as a no (master's act):
+// refused unless the person's answer reads to confirm now and the row is
+// recorded rejected with the rejected list naming it; the field removed and
+// the row's outcome set to confirm in one fenced write.
+func (b *Bus) RetroUnreject(ctx context.Context, task string, n int) error {
+	for range 5 {
+		rec, old, err := b.retroRaw(ctx, task)
+		if err != nil {
+			return err
+		}
+		if rec.State != RetroRouted && rec.State != RetroClosed {
+			return fmt.Errorf("retro: %s is %s: only a routed or closed retro has rejections", task, rec.State)
+		}
+		if n < 1 || n > len(rec.Rows) || n > len(rec.Outcomes) {
+			return fmt.Errorf("retro: %s has no row %d", task, n)
+		}
+		if rec.Outcomes[n-1].Outcome != OutcomeRejected {
+			return fmt.Errorf("retro: %s #%d is %s, not recorded rejected", task, n, rec.Outcomes[n-1].Outcome)
+		}
+		now, err := b.RetroOutcomes(ctx, task)
+		if err != nil {
+			return err
+		}
+		if now[n-1].Outcome != OutcomeToConfirm {
+			return fmt.Errorf("retro: %s #%d: the person's answer reads %s now: it rejects it, or it is not a yes with words", task, n, now[n-1].Outcome)
+		}
+		rec.Outcomes[n-1].Outcome = OutcomeToConfirm
+		raw, err := json.Marshal(rec)
+		if err != nil {
+			return err
+		}
+		row := rec.Rows[n-1]
+		err = retroUnrejectScript.Run(ctx, b.r, []string{RetrosKey(b.project)}, task, old, string(raw),
+			rejectedField(row.File, row.Lesson), task+"#"+strconv.Itoa(n)).Err()
+		if err == nil {
+			return nil
+		}
+		if _, rest, ok := strings.Cut(err.Error(), "REJ_OTHER "); ok {
+			return fmt.Errorf("retro: %s #%d: the rejected list names %s for this lesson, not this row: left as is", task, n, rest)
+		}
+		if !strings.Contains(err.Error(), "RETRO_CHANGED") { // Redis prefixes ERR to a one-word error
+			return err
+		}
+	}
+	return fmt.Errorf("retro: %s kept changing", task)
 }
 
 // RetroWithdraw closes task's open retro ask (master's act, §6): its
