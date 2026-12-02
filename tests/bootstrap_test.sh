@@ -145,4 +145,8 @@ assert_contains "$err" "demobase.toml" "naming the file"
 assert_eq "$(cat "$tb")" "name = " "the template is left as it was"
 assert_eq "$(ls -A "$proj" | grep -c '^\.demobase')" "0" "no temporary file left"
 
+# bash 3.2 (stock macOS, foureyes on delivery-base-keep): "${a[@]}" of an empty array is an unbound
+# variable under set -u, so bootstrap expands no array.
+assert_eq "$(grep -c '\[@\]' "$B")" "0" "bootstrap expands no array (bash 3.2 under set -u)"
+
 finish

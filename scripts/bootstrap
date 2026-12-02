@@ -82,8 +82,9 @@ write_template() {
   mkdir -p "$PROJECTS_DIR"
   local tmp; tmp="$(mktemp "$PROJECTS_DIR/.$project.toml.XXXXXX")" || die "failed to write $template"
   # A rewrite keeps the template's [delivery] base (delivery-base-ui §3); one that does not decode stops here.
-  local keep=(); [[ -f "$template" ]] && keep=(--keep-base "$template")
-  if ! "$AGENTBUS_BIN" roles template "$project" "$PROJECT_DIR" "$SCRIPT_DIR" "$REPO" "$do_dispatch" "$do_missions" ${busmon_as:+"$busmon_as"} "${keep[@]}" ${team:+--roles "$team"} > "$tmp"; then
+  # A scalar, not an array: an empty array expanded under set -u is unbound on bash 3.2 (macOS).
+  local keep=""; [[ -f "$template" ]] && keep="$template"
+  if ! "$AGENTBUS_BIN" roles template "$project" "$PROJECT_DIR" "$SCRIPT_DIR" "$REPO" "$do_dispatch" "$do_missions" ${busmon_as:+"$busmon_as"} ${keep:+--keep-base "$keep"} ${team:+--roles "$team"} > "$tmp"; then
     rm -f "$tmp"; die "failed to write $template"
   fi
   chmod 644 "$tmp" && mv -f "$tmp" "$template" || { rm -f "$tmp"; die "failed to write $template"; }
