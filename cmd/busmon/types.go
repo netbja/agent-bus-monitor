@@ -161,7 +161,9 @@ func (f *activityFeed) add(e bus.Event, self string) {
 		f.reportLine, f.noticeLine = map[string]int{}, map[string]int{}
 	}
 	et := entryTime(e.ID)
-	if personEntry(e, self) {
+	// A report addressed to the person is theirs to read, its notice here or
+	// not: markRead records only an id of forPerson (reviewer-codex on r2).
+	if personEntry(e, self) || (e.Kind == "report" && reportToPerson(e, self)) {
 		f.unread.forPerson[e.ID] = true
 	}
 	if id, ok := noticeOf(e); ok {

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 )
@@ -101,15 +103,36 @@ func TestTriageNeedsReadReportOnly(t *testing.T) {
 	if n := activityUnread(f.feed); n != 1 {
 		t.Fatalf("Activity's unread marks: %d, want the report", n)
 	}
-	f.unread.read[rid(0)] = true // opened
-	marks := f.unread.marks(f.feed, nil)
-	for i := range f.feed {
-		f.feed[i].mark = marks[f.feed[i].ev.ID]
-	}
-	if items = forYou(s, f.feed); len(items) != 0 {
-		t.Fatalf("read, still listed: %+v", items)
-	}
 	if items, f = itemsOf(s, needsRepTo(0, "docs", bus.NeedsRead, "Release notes to read", "master")); len(items) != 0 || activityUnread(f.feed) != 0 {
 		t.Fatalf("to master: %+v", items)
+	}
+}
+
+// reviewer-codex on r2: the report addressed to the person, its notice not
+// here, is read by opening it, as the person does: T, enter, n to its row.
+// Its read is recorded (unread.forPerson holds it), its mark goes, and For
+// you no longer lists it.
+func TestTriageReadReportOpenedIsRead(t *testing.T) {
+	at := shellNow.Add(-40 * time.Second).UnixMilli()
+	rep := bus.Event{Kind: "report", ID: fmt.Sprintf("%d-0", at), Agent: "docs", RKind: "note",
+		Message: "Release notes to read", Needs: bus.NeedsRead, To: "charlie"}
+	m := mrShell(t, rep)
+	if !unreadLine(m, rep.ID) || !m.forYouHas(func(it attentionItem) bool { return it.Rank == rankReport }) {
+		t.Fatalf("not unread, or not in For you: %+v", m.forYou)
+	}
+	m = keys(t, m, kT, kEnter)
+	for i := 0; i < 20 && !(m.rd.top() != nil && m.rd.top().kind == ovMessage && m.rd.top().ev.ID == rep.ID); i++ {
+		m = keys(t, m, 'n') // the shell's other items first
+	}
+	if top := m.rd.top(); top == nil || top.kind != ovMessage || top.ev.ID != rep.ID {
+		t.Fatalf("enter did not open the report: %+v", top)
+	}
+	m = keys(t, m, kEsc, kEsc)
+	m.refresh()
+	if !m.feed.unread.read[rep.ID] || unreadLine(m, rep.ID) {
+		t.Fatalf("opened, not read: read %v, mark unread %v", m.feed.unread.read[rep.ID], unreadLine(m, rep.ID))
+	}
+	if m.forYouHas(func(it attentionItem) bool { return it.Rank == rankReport }) {
+		t.Fatalf("read, still listed: %+v", m.forYou)
 	}
 }
