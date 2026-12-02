@@ -37,6 +37,8 @@ var ACLRoles = []string{ACLAdmin, ACLMaster, ACLDispatcher, ACLAgent, ACLBusmon,
 var aclMasterOnly = map[string]bool{
 	"pilot": true, "plan": true, "plan:facts": true, "plan:ignore": true, "mergequeue:dropped": true,
 	"merge:used": true, // merge-ready §6: written only by agentbus merge approved, master's verb
+	// the retros' rejected list: master's route and unreject write it (security on retro-yes-parser)
+	"retros:rejected": true,
 }
 
 // aclPersonOnly are the kinds only busmon (the person) and admin write: no

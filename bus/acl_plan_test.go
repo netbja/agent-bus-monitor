@@ -23,6 +23,12 @@ func aclClientAs(t *testing.T, admin *redis.Client, role string) *redis.Client {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { admin.Do(context.Background(), "ACL", "DELUSER", name) })
+	return aclClientAsUser(t, name)
+}
+
+// aclClientAsUser is a client of the disposable broker logged in as name.
+func aclClientAsUser(t *testing.T, name string) *redis.Client {
+	t.Helper()
 	opt, err := redis.ParseURL(os.Getenv("AGENTBUS_TEST_REDIS_URL"))
 	if err != nil {
 		t.Fatal(err)

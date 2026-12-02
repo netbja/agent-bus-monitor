@@ -85,7 +85,10 @@ func routedBefore(t *testing.T, b *Bus, ctx context.Context, task, yes string) R
 	}
 	rec.Outcomes[0].Outcome = OutcomeRejected
 	raw := mustJSON(t, rec)
-	if err := b.r.HSet(ctx, RetrosKey(b.project), task, raw, rejectedField(rec.Rows[0].File, rec.Rows[0].Lesson), task+"#1").Err(); err != nil {
+	if err := b.r.HSet(ctx, RetrosKey(b.project), task, raw).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.r.HSet(ctx, RetroRejectedKey(b.project), rejectedHashField(rec.Rows[0].File, rec.Rows[0].Lesson), task+"#1").Err(); err != nil {
 		t.Fatal(err)
 	}
 	return rec
@@ -133,14 +136,14 @@ func TestRetroUnreject(t *testing.T) {
 func TestRetroUnrejectFieldOfAnother(t *testing.T) {
 	b, ctx := retroWorld(t)
 	rec := routedBefore(t, b, ctx, "uf", "yes, apply it")
-	f := rejectedField(rec.Rows[0].File, rec.Rows[0].Lesson)
-	if err := b.r.HSet(ctx, RetrosKey(b.project), f, "other#1").Err(); err != nil {
+	f := rejectedHashField(rec.Rows[0].File, rec.Rows[0].Lesson)
+	if err := b.r.HSet(ctx, RetroRejectedKey(b.project), f, "other#1").Err(); err != nil {
 		t.Fatal(err)
 	}
 	if err := b.RetroUnreject(ctx, "uf", 1); err == nil || !strings.Contains(err.Error(), "other#1") {
 		t.Fatalf("another retro's rejection cleared: %v", err)
 	}
-	if v, _ := b.r.HGet(ctx, RetrosKey(b.project), f).Result(); v != "other#1" {
+	if v, _ := b.r.HGet(ctx, RetroRejectedKey(b.project), f).Result(); v != "other#1" {
 		t.Fatalf("field %q", v)
 	}
 	if got, _ := b.Retro(ctx, "uf"); got.Outcomes[0].Outcome != OutcomeRejected {
@@ -163,16 +166,16 @@ func TestRetroUnrejectScriptFencesTheRecord(t *testing.T) {
 	b, ctx := retroWorld(t)
 	rec := routedBefore(t, b, ctx, "us", "yes, apply it")
 	key := RetrosKey(b.project)
-	f := rejectedField(rec.Rows[0].File, rec.Rows[0].Lesson)
+	f := rejectedHashField(rec.Rows[0].File, rec.Rows[0].Lesson)
 	cur, err := b.r.HGet(ctx, key, "us").Result()
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = retroUnrejectScript.Run(ctx, b.r, []string{key}, "us", cur+" ", "{}", f, "us#1").Err()
+	err = retroUnrejectScript.Run(ctx, b.r, []string{key, RetroRejectedKey(b.project)}, "us", cur+" ", "{}", f, "us#1").Err()
 	if err == nil || !strings.Contains(err.Error(), "RETRO_CHANGED") {
 		t.Fatalf("a stale record: %v", err)
 	}
-	if v, _ := b.r.HGet(ctx, key, f).Result(); v != "us#1" {
+	if v, _ := b.r.HGet(ctx, RetroRejectedKey(b.project), f).Result(); v != "us#1" {
 		t.Fatalf("field %q", v)
 	}
 	if v, _ := b.r.HGet(ctx, key, "us").Result(); v != cur {
