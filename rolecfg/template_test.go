@@ -27,7 +27,7 @@ func TestTemplateMatchesBootstrapOutput(t *testing.T) {
 	}{
 		{true, true}, {true, false}, {false, true}, {false, false},
 	} {
-		got := Template(m, manifest, project, cwd, scripts, root, "", tc.dispatch, tc.missions)
+		got := Template(m, manifest, project, cwd, scripts, root, "", "", tc.dispatch, tc.missions)
 		want := base
 		if tc.dispatch {
 			want += dispatchTab
@@ -52,7 +52,7 @@ func TestTemplateBootRolesFollowManifestOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := Template(m, manifest, "demo", "/work", "/repo/scripts", "/repo", "", false, false)
+	got := Template(m, manifest, "demo", "/work", "/repo/scripts", "/repo", "", "", false, false)
 	if !containsInOrder(got, "name = \"busmon\"", "name = \"zeta\"", "name = \"alpha\"") {
 		t.Fatalf("tabs do not preserve manifest order:\n%s", got)
 	}
@@ -82,7 +82,7 @@ func TestTemplateBusmonFirstWithName(t *testing.T) {
 	m := writeSkillsManifest(t,
 		"[profiles.main]\nclient = \"codex\"\nprovider = \"openai\"\nmodel = \"test\"\n",
 		"[roles.coder]\ntier = \"boot\"\nskills = []\n")
-	got := Template(m, "/r/roles.toml", "demo", "/w", "/r/scripts", "/r", "charlie", false, false)
+	got := Template(m, "/r/roles.toml", "demo", "/w", "/r/scripts", "/r", "charlie", "", false, false)
 	first := strings.Index(got, "[[tabs]]")
 	if first < 0 || !strings.HasPrefix(got[first:], "[[tabs]]\nname = \"busmon\"\ncommand = \"/r/busmon --project demo --as charlie\"\n") {
 		t.Fatalf("busmon is not the first tab with --as:\n%s", got)
@@ -146,15 +146,15 @@ func TestParseTeam(t *testing.T) {
 // --profile.
 func TestTemplateTeam(t *testing.T) {
 	m, manifest := teamManifest(t)
-	plain := Template(m, manifest, "demo", "/work", "/repo/scripts", "/repo", "charlie", true, false)
-	if got := TemplateTeam(m, manifest, "demo", "/work", "/repo/scripts", "/repo", "charlie", true, false, nil); got != plain {
+	plain := Template(m, manifest, "demo", "/work", "/repo/scripts", "/repo", "charlie", "", true, false)
+	if got := TemplateTeam(m, manifest, "demo", "/work", "/repo/scripts", "/repo", "charlie", "", true, false, nil); got != plain {
 		t.Fatalf("TemplateTeam(nil) differs from Template:\n%s\n---\n%s", got, plain)
 	}
 	team, err := m.ParseTeam("master,foureyes:review")
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := TemplateTeam(m, manifest, "demo", "/work", "/repo/scripts", "/repo", "", false, false, team)
+	got := TemplateTeam(m, manifest, "demo", "/work", "/repo/scripts", "/repo", "", "", false, false, team)
 	if strings.Contains(got, "name = \"coder\"") || !containsInOrder(got, "name = \"busmon\"", "name = \"master\"", "name = \"foureyes\"") {
 		t.Fatalf("tabs:\n%s", got)
 	}

@@ -56,15 +56,20 @@ func (m *Manifest) ParseTeam(spec string) ([]TeamRole, error) {
 
 // Template returns the project template bootstrap writes.
 // busmon comes first in the template. as, when set, is the
-// person busmon writes as (busmon --as).
-func Template(m *Manifest, manifestPath, project, cwd, scriptsDir, repo, as string, dispatch, missions bool) string {
-	return TemplateTeam(m, manifestPath, project, cwd, scriptsDir, repo, as, dispatch, missions, nil)
+// person busmon writes as (busmon --as); base, when set, is the project's
+// delivery base, its [delivery] table (delivery-base-ui §3).
+func Template(m *Manifest, manifestPath, project, cwd, scriptsDir, repo, as, base string, dispatch, missions bool) string {
+	return TemplateTeam(m, manifestPath, project, cwd, scriptsDir, repo, as, base, dispatch, missions, nil)
 }
 
 // TemplateTeam is Template for a team (ParseTeam): a tab for each of its
 // roles, --profile for one off its own profile. A nil team is every boot
 // role on its own profile, byte for byte Template's output.
-func TemplateTeam(m *Manifest, manifestPath, project, cwd, scriptsDir, repo, as string, dispatch, missions bool, team []TeamRole) string {
+//
+// base "" renders no [delivery] table; another is rendered as the person
+// wrote it by hand, after working_dir: every writer of a template passes the
+// base it had, so a rewrite never drops it (delivery-base-ui §3).
+func TemplateTeam(m *Manifest, manifestPath, project, cwd, scriptsDir, repo, as, base string, dispatch, missions bool, team []TeamRole) string {
 	if m == nil {
 		return ""
 	}
@@ -76,6 +81,9 @@ func TemplateTeam(m *Manifest, manifestPath, project, cwd, scriptsDir, repo, as 
 	var b strings.Builder
 	fmt.Fprintf(&b, "name = %s\ndescription = %s\nworking_dir = %s\n",
 		templateJSONString(project), templateJSONString("Agent Bus team for "+project), templateJSONString(cwd))
+	if base != "" {
+		fmt.Fprintf(&b, "\n[delivery]\nbase = %s\n", templateJSONString(base))
+	}
 	busmon := []string{repo + "/busmon", "--project", project}
 	if as != "" {
 		busmon = append(busmon, "--as", as)

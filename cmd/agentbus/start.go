@@ -392,7 +392,7 @@ func regenerate(m *rolecfg.Manifest, p startPlan, tpl upTemplate, repo string) s
 			}
 		}
 	}
-	return rolecfg.TemplateTeam(m, manifest, p.Project, tpl.WorkingDir, scripts, repo, as, dispatch, missions, tabsTeam(tpl))
+	return rolecfg.TemplateTeam(m, manifest, p.Project, tpl.WorkingDir, scripts, repo, as, tpl.Delivery.Base, dispatch, missions, tabsTeam(tpl))
 }
 
 // rawTeam is a template's agent tabs as written: every role, known to

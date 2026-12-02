@@ -252,3 +252,36 @@ func TestRolesSkillPlan(t *testing.T) {
 		t.Errorf("without --json = %d %q", code, errOut)
 	}
 }
+
+// delivery-base-ui §3: roles template --keep-base <file> keeps the base that
+// file names; a file with none, or absent, renders no table; a file that
+// does not decode is refused, nothing printed (bootstrap new then stops).
+func TestRolesTemplateKeepBase(t *testing.T) {
+	_, env := rolesFixture(t)
+	dir := t.TempDir()
+	with := filepath.Join(dir, "with.toml")
+	without := filepath.Join(dir, "without.toml")
+	bad := filepath.Join(dir, "bad.toml")
+	for p, body := range map[string]string{with: "name = \"demo\"\n\n[delivery]\nbase = \"dev\"\n", without: "name = \"demo\"\n", bad: "name = \n"} {
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, out, errOut := roles(env, "template", "demo", "/work", "/repo/scripts", "/repo", "0", "0", "--keep-base", with, "--roles", "master")
+	if code != 0 || !strings.Contains(out, "working_dir = \"/work\"\n\n[delivery]\nbase = \"dev\"\n\n[[tabs]]") || !strings.Contains(out, `name = "master"`) {
+		t.Fatalf("--keep-base with a base = %d %s\n%s", code, errOut, out)
+	}
+	for _, p := range []string{without, filepath.Join(dir, "absent.toml")} {
+		code, out, errOut = roles(env, "template", "demo", "/work", "/repo/scripts", "/repo", "0", "0", "charlie", "--keep-base", p)
+		if code != 0 || strings.Contains(out, "[delivery]") || !strings.Contains(out, "--as charlie") {
+			t.Fatalf("--keep-base %s = %d %s\n%s", p, code, errOut, out)
+		}
+	}
+	code, out, errOut = roles(env, "template", "demo", "/work", "/repo/scripts", "/repo", "0", "0", "--keep-base", bad)
+	if code == 0 || out != "" || !strings.Contains(errOut, "bad.toml") {
+		t.Fatalf("an undecodable file = %d %q %q", code, out, errOut)
+	}
+	if code, _, _ := roles(env, "template", "demo", "/work", "/repo/scripts", "/repo", "0", "0", "--keep-base"); code == 0 {
+		t.Fatal("--keep-base without a file")
+	}
+}

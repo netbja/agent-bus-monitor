@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -78,7 +79,7 @@ func (w *startWorld) snapshot() string {
 // writeTemplate writes the project's template as bootstrap would for team.
 func (w *startWorld) writeTemplate(project string, team []rolecfg.TeamRole) string {
 	path := filepath.Join(w.projects, project+".toml")
-	body := rolecfg.TemplateTeam(w.m, w.manifest, project, w.folder, "/r/scripts", "/r", "charlie", false, false, team)
+	body := rolecfg.TemplateTeam(w.m, w.manifest, project, w.folder, "/r/scripts", "/r", "charlie", "", false, false, team)
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		w.t.Fatal(err)
 	}
@@ -407,5 +408,27 @@ func TestStartOpensBusmon(t *testing.T) {
 	c = &consoleWorld{}
 	if code := runStart([]string{w.folder, "--yes"}, w.console(c)); code != 0 || len(c.projects) != 0 || len(w.ups) != 1 {
 		t.Fatalf("no terminal = %d, busmon %q, ups %q", code, c.projects, w.ups)
+	}
+}
+
+// delivery-base-ui §1, §3: a template carrying the person's [delivery] table,
+// as they wrote it by hand, is what regenerate writes, so a team change goes
+// through to bootstrap instead of "edited by hand".
+func TestStartTeamChangeKeepsTheDeliveryBase(t *testing.T) {
+	w := newStartWorld(t)
+	write(t, w.config, "[identity]\nas = \"charlie\"\n")
+	path := w.writeTemplate("shop", nil)
+	data, _ := os.ReadFile(path)
+	at := "working_dir = " + strconv.Quote(w.folder) + "\n"
+	if !strings.Contains(string(data), at) {
+		t.Fatalf("no working_dir line:\n%s", data)
+	}
+	// the person's hand edit, byte for byte (agent-bus-monitor.toml, 2026-12-02)
+	write(t, path, strings.Replace(string(data), at, at+"\n[delivery]\nbase = \"dev\"\n", 1))
+	if code := w.start(w.folder, "--yes", "--roles", "master,foureyes"); code != 0 {
+		t.Fatalf("start = %d: %s", code, w.err.String())
+	}
+	if len(w.ups) != 1 || !strings.Contains(strings.Join(w.ups[0], " "), "new --roles master,foureyes") {
+		t.Fatalf("up = %q", w.ups)
 	}
 }

@@ -125,4 +125,24 @@ chmod +x "$stub/podman"
 assert_exit 0 "recall passes broker.image to compose" -- bash -c "PATH='$stub:$PATH' AGENTBUS_PROJECTS_DIR='$proj' AGENT_BUS_BROKER_RUNTIME=podman AGENT_BUS_BROKER_IMAGE=valkey/valkey:8 '$B' recall demo >/dev/null"
 assert_eq "$(cat "$stub/podman.env")" "valkey/valkey:8 compose up -d" "compose ran with the configured image"
 
+# delivery-base-ui §3: a rewrite (bootstrap new on an existing template, agentbus start's team
+# change) keeps the template's [delivery] base, laid out as the person wrote it; a template that
+# does not decode stops bootstrap new, the file left as it was.
+run new demobase "$projdir" >/dev/null
+tb="$proj/demobase.toml"
+python3 - "$tb" <<'PY'
+import sys; p=sys.argv[1]; s=open(p).read(); i=s.index("\n", s.index("working_dir = ")) + 1
+open(p, "w").write(s[:i] + '\n[delivery]\nbase = "dev"\n' + s[i:])
+PY
+run new demobase "$projdir" --roles master,foureyes >/dev/null
+body_b="$(cat "$tb")"
+assert_contains "$body_b" $'working_dir = "'"$projdir"$'"\n\n[delivery]\nbase = "dev"\n\n[[tabs]]' "a rewrite keeps the base, in the person's layout"
+if [[ "$body_b" != *"agent-launch coder demobase"* ]]; then _ok "the rewrite took the new team"; else _bad "the team was not rewritten"; fi
+printf 'name = \n' > "$tb"
+code=0; err="$(run new demobase "$projdir" 2>&1 >/dev/null)" || code=$?
+assert_eq "$code" "1" "an undecodable template stops bootstrap new"
+assert_contains "$err" "demobase.toml" "naming the file"
+assert_eq "$(cat "$tb")" "name = " "the template is left as it was"
+assert_eq "$(ls -A "$proj" | grep -c '^\.demobase')" "0" "no temporary file left"
+
 finish
