@@ -127,7 +127,7 @@ agentbus cmd --no-wake claude2 read this when you are next up   # wake=no: deliv
 agentbus challenge <target> [--ref R] <why...>          # prints: "challenge <ref> opened on <target>"
 agentbus challenge claude2 confirm you backed up the DB # auto-generates a ref, PRINTS it — capture it
 agentbus reply   --ref <R> <target> <answer...>         # answer a challenge you received
-agentbus verdict (--pr N | --subject S) [--ref R] [--head SHA] <target> <approve|reject|inconclusive> [msg...]   # records to {p}:verdicts; --ref resolves the gate (best-effort); inconclusive (its cause required) counts for nothing, closes no gate, reports to master
+agentbus verdict [--as <you>] (--pr N | --subject S) [--ref R] [--head SHA] <target> <approve|reject|inconclusive> [msg...]   # records to {p}:verdicts; --ref resolves the gate (best-effort); inconclusive (its cause required) counts for nothing, closes no gate, reports to master
 agentbus verdict --pr 25 --head "$(git rev-parse HEAD)" --ref k3f9q claude2 approve looks good   # an approve names its head; a reject may omit it
 agentbus verdict --subject roles --head "$(git rev-parse HEAD)" coder approve read at this commit   # --head: the FULL sha you read; deliver needs it
 agentbus verdicts --pr 25                                          # roll-up 4-eyes state: APPROVED/REJECTED/PENDING (exit 0/3/2)

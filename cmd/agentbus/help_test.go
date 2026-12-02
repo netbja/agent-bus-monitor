@@ -103,7 +103,7 @@ func TestHelpNeedsNoProjectOrBroker(t *testing.T) {
 	}
 	for _, args := range [][]string{{"help", "verdict"}, {"verdict", "--help"}, {"verdict", "-h"}, {"-p", "demo", "verdict", "-h"}} {
 		out, errOut, code := run(args...)
-		if code != 0 || !strings.HasPrefix(out, "usage: agentbus verdict (--pr <n>") || !strings.Contains(out, "-P, --pr <n>") {
+		if code != 0 || !strings.HasPrefix(out, "usage: agentbus verdict [--as <you>] (--pr <n>") || !strings.Contains(out, "-P, --pr <n>") {
 			t.Errorf("%q: code %d stdout %q stderr %q", args, code, out, errOut)
 		}
 	}
