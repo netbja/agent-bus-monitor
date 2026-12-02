@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/clientfp"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
+	"github.com/netbja/agent-bus-monitor/termhost"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -64,6 +66,33 @@ type reloadWorld struct {
 	relaunch error  // returned by the relaunch
 	noProof  bool   // the relaunch starts nothing
 	check    error  // returned by the pre-kill relaunch check
+	// terms is the fake holder's terminal names, by pane (pane-close-f1b):
+	// what termhost.CloseOwn reads before reload closes the old one.
+	terms map[string]string
+}
+
+// reloadHost is the reload world's holder: it lists w.terms in the world's
+// project and records each close.
+type reloadHost struct{ w *reloadWorld }
+
+func (h reloadHost) List(_ context.Context, project string) ([]termhost.Term, error) {
+	h.w.mu.Lock()
+	defer h.w.mu.Unlock()
+	var out []termhost.Term
+	for pane, role := range h.w.terms {
+		out = append(out, termhost.Term{ID: termhost.TermID(pane), Project: h.w.b.Project(), Name: role})
+	}
+	if project != h.w.b.Project() {
+		return nil, nil
+	}
+	return out, nil
+}
+
+func (h reloadHost) Close(_ context.Context, id termhost.TermID) error {
+	h.w.mu.Lock()
+	defer h.w.mu.Unlock()
+	h.w.calls = append(h.w.calls, "close "+string(id))
+	return nil
 }
 
 func newReloadWorld(t *testing.T) (*reloadWorld, reloadDeps) {
@@ -75,7 +104,8 @@ func newReloadWorld(t *testing.T) (*reloadWorld, reloadDeps) {
 	if err := os.WriteFile(path, []byte(reloadManifest), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w := &reloadWorld{t: t, b: b, r: r, procs: map[int]uint64{4242: 7, 6060: 3}, env: map[string]string{}, launched: installedFP.Encode()}
+	w := &reloadWorld{t: t, b: b, r: r, procs: map[int]uint64{4242: 7, 6060: 3}, env: map[string]string{}, launched: installedFP.Encode(),
+		terms: map[string]string{"p-old": "coder", "p-four": "foureyes", "p-sent": "sentinel", "p-new": "coder"}}
 	if err := b.MarkServicesInstalled(ctx, bus.ServicesInstall{}); err != nil {
 		t.Fatal(err)
 	}
@@ -132,13 +162,8 @@ func newReloadWorld(t *testing.T) (*reloadWorld, reloadDeps) {
 			}
 			return b.Bind(context.Background(), role, bus.AgentIdent{Pane: "p-new", PID: 5151, PIDStart: 9, Client: client, Provider: provider, ClientFP: fp})
 		},
-		CloseOld: func(_ context.Context, pane string) error {
-			w.mu.Lock()
-			defer w.mu.Unlock()
-			w.calls = append(w.calls, "close "+pane)
-			return nil
-		},
-		Now: time.Now, Sleep: func(time.Duration) { time.Sleep(5 * time.Millisecond) },
+		OldHost: reloadHost{w},
+		Now:     time.Now, Sleep: func(time.Duration) { time.Sleep(5 * time.Millisecond) },
 		PIDGone: 200 * time.Millisecond, Proof: 200 * time.Millisecond, Recent: 2 * time.Minute,
 	}
 	return w, d
@@ -573,5 +598,38 @@ func provedCodexSession(w *reloadWorld) {
 	w.t.Helper()
 	if err := w.b.ProveSession(context.Background(), "foureyes", 6060, 3, "01a1a38b-a635-76d0-bbc6-348e3c47e603", 100); err != nil {
 		w.t.Fatal(err)
+	}
+}
+
+// security F1b, the regression: a forged agents[coder].pane naming master's
+// terminal is never closed by reload; the reload stands, and says why the
+// old terminal was not closed.
+func TestReloadNeverClosesAnotherRolesTerminal(t *testing.T) {
+	w, d := newReloadWorld(t)
+	ctx := context.Background()
+	w.mu.Lock()
+	w.terms["p-master"] = "master"
+	w.mu.Unlock()
+	if err := w.b.Bind(ctx, "coder", bus.AgentIdent{Pane: "p-master", PID: 4242, PIDStart: 7, Client: "claude-code", Provider: "anthropic"}); err != nil {
+		t.Fatal(err)
+	}
+	if snaps, _ := w.b.Agents(ctx); snaps["coder"].Pane != "p-master" {
+		t.Fatalf("the forged pane did not land: %+v", snaps["coder"])
+	}
+	var out, errw bytes.Buffer
+	code := runReload(ctx, w.b, d, "sentinel", []string{"coder", "--reason", "update"}, &out, &errw)
+	if code != 0 || strings.Contains(w.callList(), "close") || !strings.Contains(errw.String(), "named master; nothing closed") {
+		t.Fatalf("reload: %d out %q err %q calls %q", code, out.String(), errw.String(), w.callList())
+	}
+}
+
+// The real reload closes the old terminal through the project's holder:
+// without it relaunch-close would silently close nothing.
+func TestRealReloadDepsCloseThroughTheHolder(t *testing.T) {
+	if d := realReloadDeps(nil, "demo", io.Discard, io.Discard); d.OldHost == nil {
+		t.Fatal("no holder to close the old terminal")
+	}
+	if d := realReloadDeps(nil, "Bad Name", io.Discard, io.Discard); d.OldHost != nil {
+		t.Fatal("a holder for an invalid project")
 	}
 }

@@ -46,9 +46,10 @@ type reloadDeps struct {
 	// exit §4.2), on profile ("" its own) resuming session ("" = fresh); a
 	// pop starts the same way.
 	Relaunch func(ctx context.Context, role, profile, session string) error
-	// CloseOld closes the old agent's terminal once the new agent is proven
-	// (relaunch-close).
-	CloseOld    func(ctx context.Context, pane string) error
+	// OldHost closes the old agent's terminal once the new agent is proven
+	// (relaunch-close), only if it lists it as the role's
+	// (termhost.CloseOwn, security F1b); nil: nothing is closed.
+	OldHost     termhost.Closer
 	AfterIntent func() // tests: work that opens between the two readiness reads
 	Now         func() time.Time
 	Sleep       func(time.Duration)
@@ -106,16 +107,20 @@ func realReloadDeps(env []string, project string, stdout, stderr io.Writer) relo
 			fmt.Fprintf(stdout, "%s: relaunched (%s)\n", role, t.ID)
 			return nil
 		},
-		CloseOld: func(ctx context.Context, pane string) error {
-			h, err := holder.NewHost(project, holder.BuildID(), os.Getenv)
-			if err != nil {
-				return err
-			}
-			return h.Close(ctx, termhost.TermID(pane))
-		},
-		Now: time.Now, Sleep: time.Sleep,
+		OldHost: oldHost(project),
+		Now:     time.Now, Sleep: time.Sleep,
 		PIDGone: 15 * time.Second, Proof: 60 * time.Second, Recent: 2 * time.Minute,
 	}
+}
+
+// oldHost is project's holder for closing an old terminal; nil (nothing
+// closed) for a project name the holder refuses.
+func oldHost(project string) termhost.Closer {
+	h, err := holder.NewHost(project, holder.BuildID(), os.Getenv)
+	if err != nil {
+		return nil
+	}
+	return h
 }
 
 const reloadUsage = "usage: agentbus reload <role> [--fresh] [--dry-run] [--reason <text>] [--as <person>]"
@@ -367,8 +372,8 @@ func runReload(ctx context.Context, b *bus.Bus, d reloadDeps, self string, args 
 	}
 	// relaunch-close: the old terminal goes once the new agent is proven; a
 	// failed close is said, the reload stands.
-	if d.CloseOld != nil && proved.Pane != snap.Pane {
-		if err := d.CloseOld(ctx, snap.Pane); err != nil {
+	if d.OldHost != nil && proved.Pane != snap.Pane {
+		if err := termhost.CloseOwn(ctx, d.OldHost, b.Project(), role, termhost.TermID(snap.Pane)); err != nil {
 			fmt.Fprintf(errw, "reload: the old terminal %s was not closed: %v\n", snap.Pane, err)
 		}
 	}
