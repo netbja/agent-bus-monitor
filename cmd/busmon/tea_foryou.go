@@ -227,8 +227,14 @@ func foldsInto(fl feedLine, tg targets, newest map[string]string) int {
 }
 
 // lineNeeds is what a line's report asks of the person: the report's own
-// field, else one of its notices' (a notice alone carries it too).
+// field, else one of its notices' (a notice alone carries it too). Only a
+// report addressed to the person asks them anything (foryou-needs-master): its
+// notice to them, or its own addressees naming them; one --to master,
+// another agent or nobody asks its addressee, never the person.
 func lineNeeds(fl feedLine) string {
+	if len(fl.personNotices) == 0 && !fl.toPerson {
+		return ""
+	}
 	if fl.ev.Needs != "" {
 		return fl.ev.Needs
 	}

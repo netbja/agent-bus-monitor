@@ -161,7 +161,9 @@ func (f *activityFeed) add(e bus.Event, self string) {
 		f.reportLine, f.noticeLine = map[string]int{}, map[string]int{}
 	}
 	et := entryTime(e.ID)
-	if personEntry(e, self) {
+	// A report addressed to the person is theirs to read, its notice here or
+	// not: markRead records only an id of forPerson (reviewer-codex on r2).
+	if personEntry(e, self) || (e.Kind == "report" && reportToPerson(e, self)) {
 		f.unread.forPerson[e.ID] = true
 	}
 	if id, ok := noticeOf(e); ok {
@@ -183,6 +185,7 @@ func (f *activityFeed) add(e bus.Event, self string) {
 				fl := &f.feed[i]
 				fl.notices = append([]bus.Event{fl.ev}, fl.notices...)
 				fl.ev, fl.at = e, et
+				fl.toPerson = reportToPerson(e, self)
 				fl.text = foldedPlain(*fl)
 				delete(f.noticeLine, e.ID)
 				f.reportLine[e.ID] = seq
@@ -209,6 +212,7 @@ func (f *activityFeed) add(e bus.Event, self string) {
 	fl := feedLine{id: strconv.Itoa(f.seq), seq: f.seq, text: plainLine(e, et), ev: e, at: et}
 	if e.Kind == "report" {
 		f.reportLine[e.ID] = f.seq
+		fl.toPerson = reportToPerson(e, self)
 	} else if id, ok := noticeOf(e); ok {
 		f.noticeLine[id] = f.seq
 		if f.unread.forPerson[e.ID] {

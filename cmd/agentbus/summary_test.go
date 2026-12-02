@@ -51,7 +51,11 @@ func summaryFixture(t *testing.T, b *bus.Bus, r *redis.Client) {
 	items, _ := json.Marshal([]bus.MergeItem{{Number: 841, Title: "onboarding-answers", Branch: "b", Head: "h",
 		Approvers: []string{"foureyes", "reviewer-codex"}, ApprovedAt: now, CIRed: []string{"test (go 1.26)"}}})
 	r.HSet(ctx, bus.MergeQueueKey(p), "attempted_at", now, "items_at", now, "source", "gh", "items", string(items))
-	if _, err := b.ReportNeeds(ctx, "master", "note", "pick one", nil, bus.NeedsAnswer); err != nil {
+	if _, err := b.ReportNeeds(ctx, "master", "note", "pick one", []string{"charlie"}, bus.NeedsAnswer); err != nil {
+		t.Fatal(err)
+	}
+	// foryou-needs-master: a --needs report to master asks master, not the person: not counted.
+	if _, err := b.ReportNeeds(ctx, "docs", "note", "which order?", []string{"master"}, bus.NeedsAnswer); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := b.Report(ctx, "coder", "note", "nothing for the person"); err != nil {
@@ -75,7 +79,7 @@ func summaryRun(t *testing.T, b *bus.Bus, o summaryOpts, width int, args ...stri
 func TestSummarySections(t *testing.T) {
 	b, r := dialMain(t)
 	summaryFixture(t, b, r)
-	code, out, errw := summaryRun(t, b, summaryOpts{CILoop: true}, 200)
+	code, out, errw := summaryRun(t, b, summaryOpts{CILoop: true, Person: "charlie"}, 200)
 	if code != 0 {
 		t.Fatalf("exit %d: %s\n%s", code, errw, out)
 	}
@@ -189,7 +193,7 @@ func mustJSON(t *testing.T, v any) string {
 func TestSummaryJSON(t *testing.T) {
 	b, r := dialMain(t)
 	summaryFixture(t, b, r)
-	code, out, _ := summaryRun(t, b, summaryOpts{CILoop: true}, 0, "--json")
+	code, out, _ := summaryRun(t, b, summaryOpts{CILoop: true, Person: "charlie"}, 0, "--json")
 	var s Summary
 	if err := json.Unmarshal([]byte(out), &s); err != nil || code != 0 {
 		t.Fatalf("exit %d, %v:\n%s", code, err, out)
@@ -297,7 +301,7 @@ func TestSummaryEdges(t *testing.T) {
 	for id, st := range map[string]health.Status{"agent-launch": health.Warn, "idle-implementer": health.Warn} {
 		r.HSet(ctx, bus.HealthKey(p), id, mustJSON(t, health.Record{ID: id, Status: st, ObservedAt: now, Since: now, Detail: id + " says"}))
 	}
-	_, out, _ := summaryRun(t, b, summaryOpts{CILoop: true}, 400)
+	_, out, _ := summaryRun(t, b, summaryOpts{CILoop: true, Person: "charlie"}, 400)
 	for _, want := range []string{
 		"1 report (24 h)",
 		"Blocked   3 · rl-3e (coder2): waits for the holder fix · t-b (coder): why t-b · +1 more",
@@ -403,16 +407,16 @@ func TestSummaryReportsFloor(t *testing.T) {
 	t.Cleanup(func() { bus.DeleteProject(ctx, r, b.Project()) })
 	pipe := r.Pipeline()
 	for i := 0; i < reportScan+1; i++ {
-		pipe.XAdd(ctx, &redis.XAddArgs{Stream: bus.StreamKey(b.Project(), "report"), Values: map[string]any{"agent": "master", "kind": "note", "message": "m", "needs": "read"}})
+		pipe.XAdd(ctx, &redis.XAddArgs{Stream: bus.StreamKey(b.Project(), "report"), Values: map[string]any{"agent": "master", "kind": "note", "message": "m", "needs": "read", "to": "charlie"}})
 	}
 	if _, err := pipe.Exec(ctx); err != nil {
 		t.Fatal(err)
 	}
-	_, out, _ := summaryRun(t, b, summaryOpts{}, 200)
+	_, out, _ := summaryRun(t, b, summaryOpts{Person: "charlie"}, 200)
 	if !strings.Contains(out, fmt.Sprintf("≥%d reports (24 h)", reportScan)) {
 		t.Fatalf("no floor:\n%s", out)
 	}
-	_, js, _ := summaryRun(t, b, summaryOpts{}, 0, "--json")
+	_, js, _ := summaryRun(t, b, summaryOpts{Person: "charlie"}, 0, "--json")
 	var s Summary
 	if json.Unmarshal([]byte(js), &s); !s.ForYou.ReportsAtLeast {
 		t.Fatalf("json %s", js)
@@ -422,15 +426,15 @@ func TestSummaryReportsFloor(t *testing.T) {
 	e, re := dialMain(t)
 	t.Cleanup(func() { bus.DeleteProject(ctx, re, e.Project()) })
 	old := strconv.FormatInt(time.Now().Add(-25*time.Hour).UnixMilli(), 10) + "-0"
-	re.XAdd(ctx, &redis.XAddArgs{Stream: bus.StreamKey(e.Project(), "report"), ID: old, Values: map[string]any{"agent": "master", "kind": "note", "message": "m", "needs": "read"}})
+	re.XAdd(ctx, &redis.XAddArgs{Stream: bus.StreamKey(e.Project(), "report"), ID: old, Values: map[string]any{"agent": "master", "kind": "note", "message": "m", "needs": "read", "to": "charlie"}})
 	pipe = re.Pipeline()
 	for i := 0; i < reportScan-1; i++ {
-		pipe.XAdd(ctx, &redis.XAddArgs{Stream: bus.StreamKey(e.Project(), "report"), Values: map[string]any{"agent": "master", "kind": "note", "message": "m", "needs": "read"}})
+		pipe.XAdd(ctx, &redis.XAddArgs{Stream: bus.StreamKey(e.Project(), "report"), Values: map[string]any{"agent": "master", "kind": "note", "message": "m", "needs": "read", "to": "charlie"}})
 	}
 	if _, err := pipe.Exec(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, out, _ = summaryRun(t, e, summaryOpts{}, 200); !strings.Contains(out, fmt.Sprintf(" %d reports (24 h)", reportScan-1)) || strings.Contains(out, "≥") {
+	if _, out, _ = summaryRun(t, e, summaryOpts{Person: "charlie"}, 200); !strings.Contains(out, fmt.Sprintf(" %d reports (24 h)", reportScan-1)) || strings.Contains(out, "≥") {
 		t.Fatalf("an exact count:\n%s", out)
 	}
 }
@@ -468,5 +472,29 @@ func TestSummaryNamesBlockedMergeRow(t *testing.T) {
 	it := attention.Item{Rank: attention.RankMerge, Key: "merge:pr:903"}
 	if got := itemName(it, in); got != "#903" {
 		t.Fatalf("%q", got)
+	}
+}
+
+// foryou-needs-master: For you's reports are the --needs reports addressed
+// to the person; one --to master, to another agent or to nobody is not
+// theirs, and with no person known none is.
+func TestSummaryReportsOnlyToThePerson(t *testing.T) {
+	b, r := dialMain(t)
+	ctx := context.Background()
+	t.Cleanup(func() { bus.DeleteProject(ctx, r, b.Project()) })
+	for _, to := range [][]string{{"master"}, {"coder"}, nil, {"master", "charlie"}, {"charlie"}} {
+		if _, err := b.ReportNeeds(ctx, "docs", "note", "q", to, bus.NeedsAnswer); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, js, _ := summaryRun(t, b, summaryOpts{Person: "charlie"}, 0, "--json")
+	var s Summary
+	if json.Unmarshal([]byte(js), &s); s.ForYou.Counts["reports"] != 2 {
+		t.Fatalf("to charlie: %s", js)
+	}
+	_, js, _ = summaryRun(t, b, summaryOpts{}, 0, "--json")
+	s = Summary{}
+	if json.Unmarshal([]byte(js), &s); s.ForYou.Counts["reports"] != 0 {
+		t.Fatalf("no person: %s", js)
 	}
 }

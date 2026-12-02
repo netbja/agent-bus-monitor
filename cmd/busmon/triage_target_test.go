@@ -112,7 +112,7 @@ func TestTriageNeedsFoldsIntoItsTarget(t *testing.T) {
 		t.Fatalf("by branch: %+v", items)
 	}
 	s.asks = []bus.Ask{{ID: rid(-5), From: "master", Title: "Language", CreatedAt: entryTime(rid(-5)).UnixMilli(), State: "open", Questions: []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "q", Header: "L", Question: "which?", Options: []bus.AskOption{{Label: "fr"}}}}}}}
-	items, _ = itemsOf(s, needsRep(0, "master", bus.NeedsAnswer, "about ask "+rid(-5)+": please answer"))
+	items, _ = itemsOf(s, needsRep(0, "master", bus.NeedsAnswer, "about ask "+rid(-5)+": please answer"), needsNotice(1, 0, bus.NeedsAnswer)) // to bob (foryou-needs-master)
 	if len(items) != 3 || items[0].Key != "ask:"+rid(-5) || items[0].Needs != bus.NeedsAnswer {
 		t.Fatalf("by ask id: %+v", items)
 	}

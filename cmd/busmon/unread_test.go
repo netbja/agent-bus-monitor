@@ -176,6 +176,7 @@ func TestReportNoticeRowShowsTheReport(t *testing.T) {
 		t.Fatalf("For you, a plain report: %+v", items)
 	}
 	fl.ev.Needs = bus.NeedsRead
+	fl.personNotices = []string{fl.ev.ID} // a notice to the person, as the feed marks it (foryou-needs-master)
 	items := forYou(snapshot{}, []feedLine{fl})
 	if len(items) != 1 || items[0].Rank != rankReport || items[0].Text != "Activity investigation: found" {
 		t.Fatalf("For you: %+v", items)

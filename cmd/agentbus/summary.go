@@ -207,7 +207,8 @@ func readSummary(ctx context.Context, b *bus.Bus, project string, o summaryOpts,
 }
 
 // forYouSection counts attention's items per kind, plus the reports of the
-// last 24 hours that ask for the person (--needs read or answer).
+// last 24 hours that ask for the person (--needs read or answer, addressed
+// to them: foryou-needs-master).
 func forYouSection(ctx context.Context, b *bus.Bus, in attention.Inputs, failed map[string]error, now time.Time) ForYouSection {
 	f := ForYouSection{Counts: map[string]int{}, Named: map[string]string{}}
 	// Every read Items judges with (reviewer-codex on step 2): the stall
@@ -238,7 +239,7 @@ func forYouSection(ctx context.Context, b *bus.Bus, in attention.Inputs, failed 
 		return f
 	}
 	for _, e := range evs {
-		if e.Needs != "" && now.Sub(bus.IDTime(e.ID)) <= 24*time.Hour {
+		if e.Needs != "" && toPerson(e.To, in.Person) && now.Sub(bus.IDTime(e.ID)) <= 24*time.Hour {
 			f.Counts["reports"]++
 		}
 	}
@@ -771,4 +772,18 @@ func allWithin(evs []bus.Event, now time.Time, d time.Duration) bool {
 		}
 	}
 	return true
+}
+
+// toPerson: a report's addressees (its to field, comma-separated) name the
+// person; with no person known, nobody is.
+func toPerson(to, person string) bool {
+	if person == "" {
+		return false
+	}
+	for _, a := range strings.Split(to, ",") {
+		if strings.TrimSpace(a) == person {
+			return true
+		}
+	}
+	return false
 }

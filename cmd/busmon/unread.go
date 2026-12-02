@@ -1,6 +1,8 @@
 package main
 
 import (
+	"strings"
+
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
@@ -87,6 +89,13 @@ func (s unreadState) marks(feed []feedLine, asks map[string]bus.Ask) map[string]
 			}
 			continue
 		}
+		if fl.toPerson { // a report addressed to the person, its notice not here yet: its own entry is theirs (reviewer-codex on foryou-needs-master)
+			newer[sender(fl.ev)] = true
+			if !s.read[fl.ev.ID] && fl.at.UnixMilli() >= s.floor {
+				out[fl.ev.ID] = markUnread
+			}
+			continue
+		}
 		if !s.forPerson[fl.ev.ID] {
 			continue
 		}
@@ -159,4 +168,19 @@ func lastReportID(name string, feed []feedLine) string {
 		}
 	}
 	return ""
+}
+
+// reportToPerson: a report's addressees (field to, comma-separated) name the
+// person, by the same identity personEntry reads (busmon's default "pilot"
+// is no one's).
+func reportToPerson(e bus.Event, person string) bool {
+	if e.Kind != "report" || person == "" || person == defaultHuman {
+		return false
+	}
+	for _, a := range strings.Split(e.To, ",") {
+		if strings.TrimSpace(a) == person {
+			return true
+		}
+	}
+	return false
 }
