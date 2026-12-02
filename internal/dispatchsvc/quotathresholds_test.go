@@ -181,3 +181,27 @@ func TestQuotaThresholdsAnyProvider(t *testing.T) {
 		t.Fatalf("providers %+v, want %+v (another project's groq not read)", th.Providers, want)
 	}
 }
+
+// ThresholdsFrom is what the dispatcher's refresh builds from a loaded
+// config.toml and env file, as a pure function: busmon's Quotas table checks
+// a change against it before writing (quota-settings §9.3), so both resolve
+// by one rule.
+func TestThresholdsFrom(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	if err := os.WriteFile(path, []byte("[dispatch]\nquota_warn = 80\n\n[quota.openai]\nhold = 90\n\n[project.demo]\ndispatch.quota_drain = 88\n\n[project.demo.quota.xai]\nwarn = 70\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := config.Load(path, "config.toml")
+	th := ThresholdsFrom(f, map[string]string{"AGENT_BUS_QUOTA_HOLD": "97"}, "demo")
+	if th.Warn != 80 || th.Drain != 88 || !th.DrainSet || th.Hold != 97 {
+		t.Fatalf("demo %+v", th)
+	}
+	if th.Providers["openai"] != (dispatch.QuotaLevels{Hold: 90}) || th.Providers["xai"] != (dispatch.QuotaLevels{Warn: 70}) {
+		t.Fatalf("providers %+v", th.Providers)
+	}
+	other := ThresholdsFrom(f, nil, "other")
+	if other.Drain != 80 || other.DrainSet || other.Hold != 95 || other.Providers["xai"] != (dispatch.QuotaLevels{}) {
+		t.Fatalf("other %+v", other)
+	}
+}

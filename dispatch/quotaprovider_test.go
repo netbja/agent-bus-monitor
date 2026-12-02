@@ -207,3 +207,27 @@ func TestRunQuotaProviderOverBrokenDefaults(t *testing.T) {
 		return m["hold:openai"] != ""
 	})
 }
+
+// quota-settings §9.7: Resolve is For's levels before the order check, with
+// each level's origin, so busmon names what breaks; For is Resolve, then
+// the defaults when its order breaks. Defaults is defaults(), exported.
+func TestQuotaThresholdsResolve(t *testing.T) {
+	th := QuotaThresholds{Warn: 85, Drain: 90, Hold: 95, DrainSet: true, Providers: map[string]QuotaLevels{"openai": {Warn: 92, Drain: 91}}}
+	l, from, ok := th.Resolve("openai")
+	if ok || l != (QuotaLevels{92, 91, 95}) || from != [3]string{"own", "own", "Default"} {
+		t.Fatalf("openai %v %v %v", l, from, ok)
+	}
+	if got, src := th.For("openai"); src != QuotaFromOrder || got != (QuotaLevels{85, 90, 95}) {
+		t.Fatalf("For %v %s", got, src)
+	}
+	th.DrainSet, th.Providers["openai"] = false, QuotaLevels{Warn: 92}
+	if l, from, _ := th.Resolve("openai"); l.Drain != 92 || from[1] != "warn" {
+		t.Fatalf("an unset drain follows the warning: %v %v", l, from)
+	}
+	if _, from, ok := th.Resolve("xai"); !ok || from != [3]string{"Default", "warn", "Default"} {
+		t.Fatalf("xai %v", from)
+	}
+	if d, set, ok := (QuotaThresholds{Warn: 92, Drain: 90, Hold: 95}).Defaults(); ok || set || d != (QuotaLevels{85, 85, 95}) {
+		t.Fatalf("broken defaults %v %v %v", d, set, ok)
+	}
+}

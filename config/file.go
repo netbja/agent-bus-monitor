@@ -70,6 +70,36 @@ type fileValue struct {
 	line  int
 }
 
+// With is f with the machine key name set to v (nil: removed), in memory: what
+// f resolves after that write, for a check before it (busmon's Quotas table,
+// quota-settings §9.3). f is unchanged; the project tables are shared.
+func (f *File) With(name string, v any) *File {
+	g := *f
+	g.values = make(map[string]fileValue, len(f.values)+1)
+	for k, fv := range f.values {
+		g.values[k] = fv
+	}
+	if v == nil {
+		delete(g.values, name)
+	} else {
+		g.values[name] = fileValue{value: v}
+	}
+	return &g
+}
+
+// ProjectNames are the projects f has a [project.<name>] table for, sorted.
+func (f *File) ProjectNames() []string {
+	if f == nil {
+		return nil
+	}
+	out := make([]string, 0, len(f.projects))
+	for p := range f.projects {
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // Has reports whether the file sets key with a valid value.
 func (f *File) Has(key string) bool {
 	if f == nil {

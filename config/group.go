@@ -11,6 +11,7 @@ const (
 	GroupAttention     Group = "Attention"
 	GroupIdentity      Group = "Identity"
 	GroupServices      Group = "Services"
+	GroupQuotas        Group = "Quotas" // quota-settings §9.2: the thresholds, one table
 	GroupHealth        Group = "Health"
 	GroupBackup        Group = "Backup"
 	GroupNotifications Group = "Notifications"
@@ -19,7 +20,7 @@ const (
 )
 
 // Groups is the page's order.
-var Groups = []Group{GroupDisplay, GroupAttention, GroupIdentity, GroupNotifications, GroupServices, GroupHealth, GroupBackup, GroupProjects, GroupBusCaps}
+var Groups = []Group{GroupDisplay, GroupAttention, GroupIdentity, GroupNotifications, GroupServices, GroupQuotas, GroupHealth, GroupBackup, GroupProjects, GroupBusCaps}
 
 // groups is each key's group; TestEveryKeyHasItsGroup fails on a key without.
 var groups = map[string]Group{
@@ -28,7 +29,7 @@ var groups = map[string]Group{
 	"recap.auto_after": GroupAttention, "updates.check": GroupAttention, "updates.auto": GroupAttention, "updates.window": GroupAttention, "updates.max_wait": GroupAttention, "dispatch.focus_notice": GroupAttention,
 	"identity.as": GroupIdentity, "person.name": GroupIdentity, "person.language": GroupIdentity, "start.team": GroupIdentity,
 	"dispatch.context_alert": GroupServices, "dispatch.context_urgent": GroupServices, "dispatch.context_handoff_deadline": GroupServices, "dispatch.prompt_grace": GroupServices, "dispatch.stuck_after": GroupServices, "dispatch.quota": GroupServices,
-	"dispatch.quota_warn": GroupServices, "dispatch.quota_drain": GroupServices, "dispatch.quota_hold": GroupServices, "dispatch.quota_max_age": GroupServices,
+	"dispatch.quota_warn": GroupQuotas, "dispatch.quota_drain": GroupQuotas, "dispatch.quota_hold": GroupQuotas, "dispatch.quota_max_age": GroupServices,
 	"dispatch.quota_long_hold": GroupServices, "quota.claude.probe": GroupServices, "dispatch.tokens": GroupServices, "dispatch.auto_clear": GroupServices, "dispatch.auto_compact": GroupServices,
 	"dispatch.pop_retire": GroupServices, "dispatch.pop_retire_after": GroupServices, "dispatch.stall_after": GroupServices, "dispatch.clear_stall_after": GroupServices, "dispatch.quiet_after": GroupServices, "dispatch.answer_after": GroupServices, "dispatch.idle_after": GroupServices, "dispatch.master_idle_after": GroupServices, "dispatch.checkback_max": GroupServices, "dispatch.login_expiry_warn": GroupServices, "run.max_duration": GroupServices, "run.max_deliveries": GroupServices, "run.drain_max": GroupServices, "ci.loop": GroupServices, "ci.max_handoffs": GroupServices, "conflict.max_handoffs": GroupServices, "conflict.escalate_after": GroupServices,
 	"dispatch.turn_stale_after": GroupServices, "dev": GroupServices, "dispatch.self_repair": GroupServices, "dispatch.self_repair_every": GroupServices, "dispatch.self_repair_per_day": GroupServices, "services.start_at_login": GroupServices, "services.unplanned_restart": GroupServices, "services.unplanned_max": GroupServices, "services.unplanned_window": GroupServices, "services.manager": GroupServices, "history.keep_days": GroupServices, "history.max_mb": GroupServices, "audit.retention": GroupServices, "merge.approval_max": GroupServices, "sentinel.reload": GroupServices, "suspend.wait": GroupServices, "suspend.auto_resume": GroupServices,
@@ -49,7 +50,7 @@ var groups = map[string]Group{
 // Group is k's group on the settings page; "" for a key not placed yet.
 func (k *Key) Group() Group {
 	if _, _, ok := ParseQuotaProviderKey(k.Name); ok { // quota.<provider>.<level>, any provider
-		return GroupServices
+		return GroupQuotas
 	}
 	return groups[k.Name]
 }
