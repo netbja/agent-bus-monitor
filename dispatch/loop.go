@@ -543,7 +543,9 @@ func (l *loop) reconcile(ctx context.Context) error {
 	}
 	sorted := make([]string, 0, len(names))
 	for a := range names {
-		if bus.ValidName(a) {
+		// A system target (people, agentbus, retro) is never an agent, even
+		// with a group an older dispatcher made for it (escalate-agentbus-noise).
+		if bus.ValidName(a) && !bus.SystemTarget(a) {
 			sorted = append(sorted, a)
 		}
 	}

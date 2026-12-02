@@ -74,6 +74,15 @@ func (b *Bus) GroupNames(ctx context.Context) ([]string, error) {
 	return names, nil
 }
 
+// SystemTarget reports a name a cmd can be addressed to that no agent holds:
+// people (an ask's answers), and agentbus and retro, the senders of the
+// requests and asks agentbus makes itself (retros, friction signals, trust
+// reminders), which a reply to them names (escalate-agentbus-noise). rolecfg
+// refuses them as roles; the dispatcher never wakes, groups or escalates them.
+func SystemTarget(name string) bool {
+	return name == PeopleTarget || name == SystemSender || name == RetroSender
+}
+
 // CmdTargets returns the distinct valid targets present in the retained
 // {p}:cmd stream (capped near streamMaxLen, so a full XRANGE is cheap).
 func (b *Bus) CmdTargets(ctx context.Context) ([]string, error) {
@@ -92,7 +101,7 @@ func (b *Bus) CmdTargetsAndHumanSenders(ctx context.Context) (targets, humanSend
 	seenTargets, seenHumans := map[string]bool{}, map[string]bool{}
 	for _, m := range msgs {
 		t, _ := m.Values["target"].(string)
-		if t != PeopleTarget && ValidName(t) {
+		if !SystemTarget(t) && ValidName(t) {
 			seenTargets[t] = true
 		}
 		if m.Values["human"] == "yes" {
