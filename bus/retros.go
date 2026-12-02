@@ -140,30 +140,76 @@ func rejectedHashField(file, lesson string) string { return file + "|" + NormLes
 // {p}:retros: still read until master's next act moves it.
 func rejectedField(file, lesson string) string { return "rej|" + rejectedHashField(file, lesson) }
 
-// retroMoveRejected moves every rej| field of {p}:retros to the rejected
-// list (master's: it writes the master-only key), keeping a value the list
-// already holds: KEYS retros, rejected. Returns how many moved.
+// retroRejectedMoved is the list's field marking the legacy fields moved,
+// once (security F1 on c32cc6d6): from then on no rej| field of {p}:retros
+// is read or moved. It holds no "|", so it is never a proposal's field.
+const retroRejectedMoved = "moved"
+
+// retroMoveRejected moves the legacy rej| fields, once (master's: it writes
+// the master-only key): KEYS retros, rejected; ARGV pairs field, value of
+// the fields verified (legacyVerified). Each rej| field is dropped from
+// {p}:retros; only a verified one, its value unchanged, goes to the list
+// (HSETNX: a value the list holds stays). Then the move is marked done.
 var retroMoveRejected = redis.NewScript(`
+if redis.call('HEXISTS',KEYS[2],'moved')==1 then return 0 end
+local ok={}
+for i=1,#ARGV,2 do ok[ARGV[i]]=ARGV[i+1] end
 local all=redis.call('HGETALL',KEYS[1])
 local n=0
 for i=1,#all,2 do
  if string.sub(all[i],1,4)=='rej|' then
-  redis.call('HSETNX',KEYS[2],string.sub(all[i],5),all[i+1])
+  if ok[all[i]]==all[i+1] then
+   redis.call('HSETNX',KEYS[2],string.sub(all[i],5),all[i+1])
+   n=n+1
+  end
   redis.call('HDEL',KEYS[1],all[i])
-  n=n+1
  end
 end
+redis.call('HSET',KEYS[2],'moved',redis.call('TIME')[1])
 return n`)
 
-// moveRejected runs retroMoveRejected. A broker whose users.acl predates
-// the master-only kind refuses it (noPerm): the fields then stay where they
-// are, still read.
+// moveRejected moves the legacy fields that name a real rejection
+// (legacyVerified) and drops the rest, once. A broker whose users.acl
+// predates the master-only kind refuses it (noPerm): the fields then stay
+// where they are, still read.
 func (b *Bus) moveRejected(ctx context.Context) error {
-	err := retroMoveRejected.Run(ctx, b.r, []string{RetrosKey(b.project), RetroRejectedKey(b.project)}).Err()
+	done, err := b.r.HExists(ctx, RetroRejectedKey(b.project), retroRejectedMoved).Result()
+	if err != nil || done {
+		return err
+	}
+	all, err := b.r.HGetAll(ctx, RetrosKey(b.project)).Result()
+	if err != nil {
+		return err
+	}
+	var args []any
+	for f, v := range all {
+		if rest, ok := strings.CutPrefix(f, "rej|"); ok && b.legacyVerified(ctx, rest, v) {
+			args = append(args, f, v)
+		}
+	}
+	err = retroMoveRejected.Run(ctx, b.r, []string{RetrosKey(b.project), RetroRejectedKey(b.project)}, args...).Err()
 	if noPerm(err) {
 		return nil
 	}
 	return err
+}
+
+// legacyVerified says whether a legacy rejected field (<file>|<lesson>,
+// value <task>#<n>) is one route wrote: its retro routed or closed, its row
+// n recorded rejected, that row's file and lesson the field's. An agent
+// could write any rej| field; only these become master's.
+func (b *Bus) legacyVerified(ctx context.Context, field, from string) bool {
+	task, num, ok := strings.Cut(from, "#")
+	n, err := strconv.Atoi(num)
+	if !ok || err != nil || !ValidName(task) {
+		return false
+	}
+	rec, err := b.Retro(ctx, task)
+	if err != nil || (rec.State != RetroRouted && rec.State != RetroClosed) || n < 1 || n > len(rec.Rows) || n > len(rec.Outcomes) {
+		return false
+	}
+	row := rec.Rows[n-1]
+	return rec.Outcomes[n-1].Outcome == OutcomeRejected && rejectedHashField(row.File, row.Lesson) == field
 }
 
 // noPerm is the broker's ACL refusal of a key.
@@ -321,20 +367,24 @@ func (b *Bus) RetroPropose(ctx context.Context, r RetroRecord, cap int, dayStart
 	for i, row := range r.Rows {
 		fields[i] = rejectedHashField(row.File, row.Lesson)
 	}
-	args := []any{r.Task, string(raw), cap, dayStart}
-	for _, row := range r.Rows {
-		args = append(args, rejectedField(row.File, row.Lesson))
-	}
 	var store *redis.Cmd
 	var refused error
 	err = errRetroRaced
 	for try := 0; try < 5 && errors.Is(err, errRetroRaced); try++ {
 		err = b.r.Watch(ctx, func(tx *redis.Tx) error {
-			got, err := tx.HMGet(ctx, RetroRejectedKey(b.project), fields...).Result()
+			// The move's marker is read in the same WATCH: a move master
+			// runs in between fails the store too (security F1).
+			got, err := tx.HMGet(ctx, RetroRejectedKey(b.project), append(fields, retroRejectedMoved)...).Result()
 			if err != nil {
 				return err
 			}
-			for i, v := range got {
+			args := []any{r.Task, string(raw), cap, dayStart}
+			if got[len(fields)] == nil { // the legacy fields, until master's move
+				for _, row := range r.Rows {
+					args = append(args, rejectedField(row.File, row.Lesson))
+				}
+			}
+			for i, v := range got[:len(fields)] {
 				if v != nil {
 					refused = fmt.Errorf("retro: row %d repeats a rejected proposal (agentbus retro rejected --file %s)", i+1, r.Rows[i].File)
 					return nil
@@ -782,9 +832,11 @@ func (b *Bus) RetroRejected(ctx context.Context, file string) ([]RejectedRow, er
 	if err != nil {
 		return nil, err
 	}
-	legacy, err := b.r.HGetAll(ctx, RetrosKey(b.project)).Result()
-	if err != nil {
-		return nil, err
+	legacy := map[string]string{}
+	if _, moved := list[retroRejectedMoved]; !moved { // the legacy fields, until master's move
+		if legacy, err = b.r.HGetAll(ctx, RetrosKey(b.project)).Result(); err != nil {
+			return nil, err
+		}
 	}
 	for f, v := range legacy {
 		if rest, ok := strings.CutPrefix(f, "rej|"); ok {
