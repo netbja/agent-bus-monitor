@@ -60,8 +60,10 @@ func updateFrom(t *testing.T, repo, prev string) {
 		t.Fatalf("archive %s: %v: %s", prev, err, out)
 	}
 	prevBin, candBin := filepath.Join(tmp, "agentbus-prev"), filepath.Join(tmp, "agentbus-cand")
-	for _, b := range []struct{ dir, out string }{{src, prevBin}, {repo, candBin}} {
-		if out, err := gateRun(b.dir, []string{"CGO_ENABLED=0"}, "go", "build", "-o", b.out, "./cmd/agentbus"); err != nil {
+	// The archive is no repository: -buildvcs=false, or go reads one above
+	// the temp root (an empty /tmp/.git: "error obtaining VCS status").
+	for _, b := range []struct{ dir, vcs, out string }{{src, "-buildvcs=false", prevBin}, {repo, "-buildvcs=auto", candBin}} {
+		if out, err := gateRun(b.dir, []string{"CGO_ENABLED=0"}, "go", "build", b.vcs, "-o", b.out, "./cmd/agentbus"); err != nil {
 			t.Fatalf("build in %s: %v: %s", b.dir, err, out)
 		}
 	}
