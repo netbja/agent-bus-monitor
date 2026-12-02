@@ -118,7 +118,7 @@ func popEnd(ctx context.Context, b *bus.Bus, d swapDeps, token, role string, epi
 		return dispatch.PopEnd{Failed: msg}
 	}
 	if !closed {
-		if err := d.ClosePane(ctx, snap.Pane); err != nil {
+		if err := closeBoundPane(ctx, d, b.Project(), role, snap); err != nil {
 			return fail("close", "%v; nothing was closed", err)
 		}
 		for deadline := d.Now().Add(d.PIDGone); !dispatch.ProcGone(&snap, d.ProcStart); d.Sleep(200 * time.Millisecond) {

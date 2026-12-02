@@ -219,7 +219,7 @@ func TestServiceClosePaneHasADeadline(t *testing.T) {
 			defer c.Close()
 		}
 	}()
-	closePane, err := serviceClosePane("demo", env, 200*time.Millisecond)
+	closePane, terms, err := serviceHolder("demo", env, 200*time.Millisecond)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +230,18 @@ func TestServiceClosePaneHasADeadline(t *testing.T) {
 	if d := time.Since(start); d > 5*time.Second {
 		t.Fatalf("the close outlived its deadline: %v", d)
 	}
-	if _, err := serviceClosePane("Bad Name", env, time.Second); err == nil {
+	// The proof's terminal list too: a hung holder lists no terminal (List
+	// leaves out a holder that does not answer, so closeBoundPane finds no
+	// pane and closes nothing), and it ends at the deadline
+	// (pane-close-binds-pid).
+	start = time.Now()
+	if ts, _ := terms(context.Background(), "demo"); len(ts) != 0 {
+		t.Fatalf("a hung holder listed %v", ts)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("the list outlived its deadline: %v", d)
+	}
+	if _, _, err := serviceHolder("Bad Name", env, time.Second); err == nil {
 		t.Fatal("a close for an invalid project")
 	}
 }

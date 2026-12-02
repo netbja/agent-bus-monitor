@@ -14,6 +14,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/dispatch"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
+	"github.com/netbja/agent-bus-monitor/termhost"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -50,6 +51,17 @@ type swapWorld struct {
 	calls   []string
 	spawnFn func(role, profile string) error
 	paneEnv string
+	// terms is the fake holder's terminals in project "demo": what
+	// closeBoundPane's proof reads (pane-close-binds-pid).
+	terms []termhost.Term
+}
+
+// hold puts role's terminal pane on the fake holder, its spawned program pid
+// with start, as the holder would after a spawn.
+func (w *swapWorld) hold(pane, role string, pid int, start uint64) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.terms = append(w.terms, termhost.Term{ID: termhost.TermID(pane), Project: w.b.Project(), Name: role, PID: pid, PIDStart: start, Alive: true})
 }
 
 func newSwapWorld(t *testing.T) (*swapWorld, swapDeps) {
@@ -65,11 +77,13 @@ func newSwapWorld(t *testing.T) (*swapWorld, swapDeps) {
 		bus.AgentIdent{Pane: "p-old", PID: 4242, PIDStart: 7, Client: "codex", Provider: "openai"}); err != nil {
 		t.Fatal(err)
 	}
+	w.hold("p-old", "foureyes", 4242, 7)
 	// The default spawn: a new process in a new pane, bound on the chosen profile.
 	w.spawnFn = func(role, profile string) error {
 		w.mu.Lock()
 		w.procs[5151] = 9
 		w.mu.Unlock()
+		w.hold("p-new", role, 5151, 9)
 		client, provider := "claude-code", "anthropic"
 		if profile == "review" {
 			client, provider = "codex", "openai"
@@ -88,6 +102,17 @@ func newSwapWorld(t *testing.T) (*swapWorld, swapDeps) {
 				return s, nil
 			}
 			return 0, dispatch.ErrNoProcess
+		},
+		Terms: func(_ context.Context, project string) ([]termhost.Term, error) {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			var out []termhost.Term
+			for _, t := range w.terms {
+				if t.Project == project {
+					out = append(out, t)
+				}
+			}
+			return out, nil
 		},
 		ClosePane: func(_ context.Context, pane string) error {
 			w.mu.Lock()
@@ -365,6 +390,7 @@ func TestSwapLedgerFallbackAndBack(t *testing.T) {
 		w.mu.Lock()
 		w.procs[6161] = 3
 		w.mu.Unlock()
+		w.hold("p-back", role, 6161, 3)
 		_, err := w.b.Status(ctx, role, "idle", "", bus.AgentIdent{Pane: "p-back", PID: 6161, PIDStart: 3, Client: "codex", Provider: "openai", Model: "codex-model"})
 		return err
 	}
@@ -397,6 +423,7 @@ func TestSwapLedgerFallbackAndBack(t *testing.T) {
 		w.mu.Lock()
 		w.procs[7171] = 4
 		w.mu.Unlock()
+		w.hold("p-new2", role, 7171, 4)
 		_, err := w.b.Status(ctx, role, "idle", "", bus.AgentIdent{Pane: "p-new2", PID: 7171, PIDStart: 4, Client: "codex", Provider: "openai", Model: "codex-model"})
 		return err
 	}
