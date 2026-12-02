@@ -15,7 +15,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/internal/caprun"
 )
 
-const capUsage = "usage: agentbus run --cap [--mem <size>] [--time <dur>] [--cpu <pct>] -- <command> [args...]"
+const capUsage = "usage: agentbus run --cap [--mem <size>] [--time <dur>] [--cpu <pct>] [--test-broker] -- <command> [args...]"
 
 // isCapRun: agentbus run --cap, as the first two words of the raw argv. main
 // asks it before any parser reads a word: the command's own flags (-p,
@@ -27,10 +27,24 @@ func isCapRun(args []string) bool {
 // runCap is agentbus run --cap (agent-resource-limits §6): no project, no
 // broker.
 func runCap(args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
+	args, withBroker := takeTestBroker(args)
 	l, argv, err := capLimits(args, getenv)
 	if err != nil {
 		fmt.Fprintln(stderr, "agentbus run:", err)
 		return 2
+	}
+	if withBroker { // a disposable Redis for this command only (verdict-inconclusive §7.4)
+		d := realTestBrokerDeps(stderr)
+		d.Getenv = getenv
+		tb, err := startTestBroker(d)
+		if err != nil {
+			fmt.Fprintln(stderr, "agentbus run: --test-broker:", err)
+			return 2
+		}
+		defer tb.Stop() // however the command ends: caprun.Run catches INT, TERM and HUP and returns
+		for k, v := range tb.env {
+			os.Setenv(k, v) // the command inherits this process's environment
+		}
 	}
 	self, err := os.Executable()
 	if err != nil {
@@ -112,4 +126,21 @@ func capLimits(args []string, getenv func(string) string) (caprun.Limits, []stri
 		return l, nil, usage
 	}
 	return l, args[i+1:], nil
+}
+
+// takeTestBroker removes --test-broker from the flags before "--" (the
+// command's own words after it are never read).
+func takeTestBroker(args []string) ([]string, bool) {
+	out, found := make([]string, 0, len(args)), false
+	for i, a := range args {
+		if a == "--" {
+			return append(out, args[i:]...), found
+		}
+		if a == "--test-broker" {
+			found = true
+			continue
+		}
+		out = append(out, a)
+	}
+	return out, found
 }
