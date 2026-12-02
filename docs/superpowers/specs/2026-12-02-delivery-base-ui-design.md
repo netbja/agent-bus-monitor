@@ -1,8 +1,11 @@
 # A project's delivery base: shown where it is set, offered, written only by the person (delivery-base-ui)
 
-Status: r3, for review (r2: reviewer-codex, a stale merge-queue record; r1: foureyes, the template rewrite on a team change and the registry row). Source: the person's typed request, relayed by master on 2026-12-02 (task
-`delivery-base-ui-spec`, directive 1796248178827-0). Base: origin/dev `c15fb2c8`. Questions for the
-person: §8.
+Status: r4, the person's answers folded in (§8: Q1 = B, Q2 = A; reply 1796249281780-0, relayed by
+master in directive 1796249333127-0, task `delivery-base-ui-answers`). r3 was approved by foureyes
+and reviewer-codex and merged as #953. Earlier rounds: r2 (reviewer-codex, a stale merge-queue
+record), r1 (foureyes, the template rewrite on a team change, and the registry row). Source: the
+person's typed request, relayed by master on 2026-12-02 (task `delivery-base-ui-spec`, directive
+1796248178827-0). Base: origin/dev.
 
 ## 1. Today
 
@@ -151,16 +154,30 @@ local git and reads the bus only, with no network.
     use it. Any other record — failed, stale, expired (`MergeQueueTTL`), or unreadable — gives no
     signal (a). busmon then judges on (b) alone, and a row already shown on (a) is withdrawn at
     the next refresh. It never offers a branch from data older than the freshness bound.
-  - **(b) A dev branch ahead.** `refs/remotes/origin/dev` exists in the template's `working_dir`
-    and has commits that `origin/<effective base>` lacks (`git rev-list --count`).
+  - **(b) A development branch ahead.** The candidates are `dev`, `develop` and `development`, in
+    that order (the person's Q1 = B). A candidate counts when:
+    - `refs/remotes/origin/<candidate>` exists in the template's `working_dir`;
+    - it is not the effective base;
+    - it has commits that `origin/<effective base>` lacks (`git rev-list --count`, one call per
+      candidate, local refs only).
 
-  When both hold, (a) names the branch. Live on 2026-12-02, (b) held for this project: 38 commits.
+  When (a) holds, (a) names the branch, whatever (b) finds. Live on 2026-12-02, (b) held for this
+  project with `dev` alone: 38 commits.
+- **Several candidates ahead** (b only). busmon never chooses between them:
+  - The row names each one with its count, in the candidate order: `… origin/dev is 38 commits
+    ahead of main, origin/develop 4: deliver to which?`.
+  - `Enter` opens a choice of those branches, with none pre-selected. `←→` picks one, and the
+    template diff (§3) for that branch follows. `y` writes it. Esc writes nothing.
+  - `n` dismisses the offer for that set of branches. The dismissal key is the project and the
+    sorted set, so the row comes back when a branch joins or leaves the set.
+  - With one candidate, the row is the single-branch row below, unchanged.
 - **What.** A For you row: `agent-bus-monitor delivers to main (default), but 3 open PRs target dev:
   deliver to dev?`, or `… origin/dev is 38 commits ahead of main …`.
   - `Enter` shows the template diff (§3), and `y` writes it.
   - `n` means "not for this project". busmon keeps the dismissal in its own state file, keyed by
-    project and branch (`<paths.StateDir(project)>/offers.json`, beside the history and
-    `suspend.log`), so the row comes back only if the branch it names changes. A For you row
+    project and branch, or the set of branches when several are named
+    (`<paths.StateDir(project)>/offers.json`, beside the history and `suspend.log`). The row comes
+    back only if what it names changes. A For you row
     that busmon computes has a precedent: the pause row (`cmd/busmon/pausebanner.go:60`).
 - **Never silent.** Nothing is written without the `y` on the diff.
 
@@ -168,14 +185,19 @@ local git and reads the bus only, with no network.
 
 - **`agentbus init <p>`** is already the person's act at a terminal (`initGuard`), and it reads the
   base for the onboarding directive (`cmd/agentbus/initstart.go:69`). Before that read, if the
-  template has no base and §4's (b) holds in the repository, it asks on the terminal: `origin/dev
-  is N commits ahead of main: deliver to dev? [yes/no]`. A typed `yes` calls `SetDeliveryBase`.
+  template has no base and §4's (b) holds in the repository, it asks on the terminal:
+  - **One candidate:** `origin/dev is N commits ahead of main: deliver to dev? [yes/no]`. A typed
+    `yes` calls `SetDeliveryBase`.
+  - **Several:** it lists them with their counts and asks `deliver to which? [dev/develop/no]`
+    (the names it found). A typed branch name calls `SetDeliveryBase` with it.
+
   Anything else keeps the base and says how to change it later. Without a terminal it prints that
   line and asks nothing. The onboarding directive then names the base it resolves (the onboard
   skill's `base <base>`, `skills/agent-bus-onboard/SKILL.md:12`).
 - **`agentbus start`**, when it writes a new template, asks nothing, because it often runs
-  without a person. When (b) holds, it prints one line: `origin/dev is ahead of main: agentbus
-  delivery-base dev, or busmon's For you`.
+  without a person. When (b) holds, it prints one line naming each candidate: `origin/dev is ahead
+  of main: agentbus delivery-base dev, or busmon's For you`. With several, the line is `origin/dev,
+  origin/develop are ahead of main: agentbus delivery-base <branch>, or busmon's For you`.
 - **The onboarding skill** gets one line: the architect never sets the base; when the interview
   shows the team works on a branch other than the resolved base, the architect asks the person.
 
@@ -213,6 +235,12 @@ local git and reads the bus only, with no network.
     write; a record without the field gives no signal (a).
   - No row when the template has a base, or after `n` for the same branch.
   - The row comes back when the branch changes.
+  - **Q1's candidates.** Each of `dev`, `develop` and `development` alone offers that branch. A
+    candidate equal to the effective base is never offered. `develop` and `dev` both ahead give a
+    row naming both, in the order dev then develop, with no branch pre-selected; `y` writes only the
+    branch picked. A dismissal of `{dev, develop}` hides that row and not a later `{dev}`-only row.
+    (a) holding names its branch even when (b) finds others.
+  - `init` with two candidates asks `deliver to which?` and writes only the typed name.
   - `y` writes, and the audit line follows on a test broker.
 - **init** asks only on a terminal, writes only on `yes`, and the directive names the new base.
 
@@ -224,12 +252,18 @@ unblocks `agentbus start` for this project. If master prefers, it can go first a
 ## 8. Questions for the person
 
 - **Q1. Which branches can §4's signal (b) offer?**
-  - **A (proposed):** `dev` only. Signal (a) still offers whatever branch the open PRs target.
-  - **B:** `dev`, `develop` and `development`.
+  - A (proposed): `dev` only. Signal (a) still offers whatever branch the open PRs target.
+  - B: `dev`, `develop` and `development`.
+
+  **Answer (the person, typed, 2026-12-02, reply 1796249281780-0): B.** §4 offers all three, and
+  lists several when more than one is ahead.
 - **Q2. Should the CLI exist, or only busmon and init?**
-  - **A (proposed):** yes, `agentbus delivery-base`, for a person working without busmon (over
+  - A (proposed): yes, `agentbus delivery-base`, for a person working without busmon (over
     SSH).
-  - **B:** busmon and init only, so there is one fewer write path.
+  - B: busmon and init only, so there is one fewer write path.
+
+  **Answer (the person, typed, 2026-12-02, same reply): A, yes.** §3's
+  `agentbus delivery-base [<branch> | --unset]` stays as specified.
 
 ## 9. Not covered
 
