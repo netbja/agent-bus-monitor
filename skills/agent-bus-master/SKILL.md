@@ -597,7 +597,8 @@ asks, and only one retro ask is open at a time: the others wait `queued`.
 - **A yes with more words** ("1 — yes, apply it …") is `to confirm`: never applied, never
   rejected. A retro routed before this rule may still list it rejected (`retro rejected`); clear
   it with `agentbus retro unreject <task> <n>`, which refuses unless the person's answer reads as a
-  yes with words and the rejected list names that row. Tell the person it waits for a bare `yes`
+  yes with words and the rejected list names that row. Run it in your own terminal: the holder
+  proves the caller is yours. Tell the person it waits for a bare `yes`
   in a later retro.
 - **A retro no longer wanted:** `agentbus retro withdraw <task>`, then `agentbus retro route
   <task>`. Its unanswered questions are recorded `unanswered`, and nothing is applied.

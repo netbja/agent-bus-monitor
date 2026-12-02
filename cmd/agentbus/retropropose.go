@@ -60,6 +60,9 @@ type retroPlusDeps struct {
 	// (bus.SetApprovalArchive): a reply trimmed from the stream still proves
 	// the person's yes (foureyes on r1).
 	Replies bus.ApprovalArchive
+	// ProveMaster proves the caller is master's own process (callerIsRole):
+	// retro unreject refuses without it (reviewer-codex on retro-yes-parser).
+	ProveMaster func(ctx context.Context) error
 }
 
 var (
@@ -340,6 +343,12 @@ func runRetroPlus(ctx context.Context, d retroDeps, p retroPlusDeps, verb string
 		if d.Self != d.Master {
 			return true, fmt.Errorf("retro unreject is %s's act, not %q's", d.Master, d.Self)
 		}
+		if p.ProveMaster == nil {
+			return true, errors.New("retro unreject: no way to prove the caller is " + d.Master + "'s process: refused")
+		}
+		if err := p.ProveMaster(ctx); err != nil { // AGENT_BUS_AGENT is the caller's to set
+			return true, fmt.Errorf("retro unreject is %s's act: %w", d.Master, err)
+		}
 		if err := b.RetroUnreject(ctx, args[0], n); err != nil {
 			return true, err
 		}
@@ -428,6 +437,9 @@ func retroPlusFor(project string, getenv func(string) string) retroPlusDeps {
 	dir := historyDir(project, getenv)
 	return retroPlusDeps{
 		Git: gitOnBase(base),
+		ProveMaster: func(ctx context.Context) error { // the holder's terminals, built only when asked
+			return callerIsRole(ctx, realSwapDeps(os.Environ(), project), project, "master", os.Getpid())
+		},
 		Archived: func(id string) bool {
 			if dir == "" {
 				return false
