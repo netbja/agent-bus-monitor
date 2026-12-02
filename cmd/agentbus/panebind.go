@@ -84,3 +84,32 @@ func termHosts(t termhost.Term, d swapDeps, project, role string, snap bus.Agent
 	}
 	return ""
 }
+
+// callerIsRole is nil when process pid runs under role's own terminal on
+// project's holder (reviewer-codex on retro-yes-parser): termHosts' proof
+// with pid as the process, its start read now. AGENT_BUS_AGENT is the
+// caller's to set and {p}:agents any agent's to write; the holder's record of
+// what it spawned is neither. A read that fails refuses.
+func callerIsRole(ctx context.Context, d swapDeps, project, role string, pid int) error {
+	refuse := func(format string, a ...any) error {
+		return fmt.Errorf("this process is not proven %s's: %s", role, fmt.Sprintf(format, a...))
+	}
+	if d.ProcStart == nil || d.Terms == nil {
+		return refuse("no holder or process table to prove it")
+	}
+	start, err := d.ProcStart(pid)
+	if err != nil {
+		return refuse("its start could not be read (%v)", err)
+	}
+	terms, err := d.Terms(ctx, project)
+	if err != nil {
+		return refuse("the holder's terminals could not be read (%v)", err)
+	}
+	self := bus.AgentSnapshot{PID: pid, PIDStart: start}
+	for _, t := range terms {
+		if t.Name == role && t.Project == project && termHosts(t, d, project, role, self) == "" {
+			return nil
+		}
+	}
+	return refuse("no live terminal of %s named %s runs it", project, role)
+}

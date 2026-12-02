@@ -594,6 +594,12 @@ asks, and only one retro ask is open at a time: the others wait `queued`.
 - **When the ask closes, route it:** `agentbus retro route <task>`. It sends
   `retro-apply-<task>` to docs, whatever the answers (an all-`no` retro still delivers its
   record), and opens the next queued retro's ask. docs must be running to take it: pop it if not.
+- **A yes with more words** ("1 — yes, apply it …") is `to confirm`: never applied, never
+  rejected. A retro routed before this rule may still list it rejected (`retro rejected`); clear
+  it with `agentbus retro unreject <task> <n>`, which refuses unless the person's answer reads as a
+  yes with words and the rejected list names that row. Run it in your own terminal: the holder
+  proves the caller is yours. Tell the person it waits for a bare `yes`
+  in a later retro.
 - **A retro no longer wanted:** `agentbus retro withdraw <task>`, then `agentbus retro route
   <task>`. Its unanswered questions are recorded `unanswered`, and nothing is applied.
 - **A retro sent to you** (the person ran `agentbus retro request` or busmon's `/retro` on a
