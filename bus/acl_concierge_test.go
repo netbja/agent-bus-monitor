@@ -134,6 +134,20 @@ func TestACLUserOfTheConcierge(t *testing.T) {
 			t.Errorf("%s: %q %v, want %q", name, got, err, c.want)
 		}
 	}
+	// reviewer-codex on r1: an observer's tree stays read-only whatever it
+	// claims, the concierge's identity included; the least rights win both ways.
+	isObserver := func(n string) bool { return n == "observer" }
+	for name, c := range map[string]struct{ identity, ancestor string }{
+		"under an observer, claiming concierge": {ConciergeAgent, "observer"},
+		"under the concierge, an observer":      {"observer", ConciergeAgent},
+	} {
+		if got, err := aclUserOf(ACLEntryCLI, c.identity, c.ancestor, isObserver); err != nil || got != ACLObserver {
+			t.Errorf("%s: %q %v, want observer", name, got, err)
+		}
+	}
+	if got, _ := aclUserOf(ACLEntryCLI, ConciergeAgent, "", isObserver); got != ACLConcierge {
+		t.Errorf("the concierge with observers known: %q", got)
+	}
 }
 
 // Connect's own choice: the concierge's identity connects as its user, and

@@ -289,16 +289,15 @@ func aclUserOf(entry ACLEntry, identity, ancestor string, isObserver func(string
 	if err != nil {
 		return user, err
 	}
+	// An observer's tree first: read-only whatever it claims, the concierge's
+	// identity included (the least rights; reviewer-codex on concierge-1a).
+	if isObserver != nil && (identity != "" && isObserver(identity) || ancestor != "" && isObserver(ancestor)) {
+		return ACLObserver, nil
+	}
 	// The concierge, and anything under it whatever it claims: its own user,
 	// every project read, its project alone written (concierge §5.2).
 	if identity == ConciergeAgent || ancestor == ConciergeAgent {
 		return ACLConcierge, nil
-	}
-	if isObserver == nil {
-		return user, err
-	}
-	if identity != "" && isObserver(identity) || ancestor != "" && isObserver(ancestor) {
-		return ACLObserver, nil
 	}
 	return user, nil
 }
