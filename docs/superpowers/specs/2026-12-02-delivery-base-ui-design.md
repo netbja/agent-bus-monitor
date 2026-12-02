@@ -1,6 +1,6 @@
 # A project's delivery base: shown where it is set, offered, written only by the person (delivery-base-ui)
 
-Status: r1, for review. Source: the person's typed request, relayed by master on 2026-12-02 (task
+Status: r2, for review (r1: foureyes, the template rewrite on a team change and the registry row). Source: the person's typed request, relayed by master on 2026-12-02 (task
 `delivery-base-ui-spec`, directive 1796248178827-0). Base: origin/dev `c15fb2c8`. Questions for the
 person: §8.
 
@@ -40,8 +40,8 @@ With a project (`--project` or `AGENT_BUS_PROJECT`):
 
 - **`agentbus config`.** The `delivery.base` row shows the project's effective value and its source:
   `dev  template ~/.config/agentbus/projects/agent-bus-monitor.toml`. The machine value follows on
-  the same row as a note, `(machine: main, default)`, and its applies column reads `at the next
-  call`. The JSON row gains two additive fields, `machine_value` and `machine_source`, set only on
+  the same row as a note, `(machine: main, default)`, and its applies column is the registry's
+  (below). The JSON row gains two additive fields, `machine_value` and `machine_source`, set only on
   this row. A template that does not decode reads `unknown`, with the existing warning. Without a
   project the row is unchanged.
 - **busmon settings page.** In the Delivery group, two rows:
@@ -50,6 +50,14 @@ With a project (`--project` or `AGENT_BUS_PROJECT`):
   - `delivery.base (machine)`, relabelled `delivery base, projects without their own`: today's row,
     editable as today, with the note "this project uses its template's dev" when a template
     overrides it.
+- **The registry row itself** (foureyes on r1). Today `config/keys.go:776` declares `delivery.base`
+  read by "agentbus deliver, agentbus missions, dispatch" and applied on service restart
+  (`config/applies.go:75`). In fact every reader resolves it at each call (§1).
+  - It becomes `AppliesRun`.
+  - Its `ReadBy` lists the readers: deliver, missions, requests and request steps, init, retro,
+    and the dispatcher's board-drift, losable and merge-queue chores.
+  - A value from the environment still reaches the services only at their restart, as for every
+    key: their environment is frozen at `up`.
 - **busmon's Delivery and merge-queue headers**, which today name no base, gain nothing. The two
   rows above are the one place to read it.
 
@@ -79,6 +87,26 @@ With a project (`--project` or `AGENT_BUS_PROJECT`):
   `relaunch.Template` gains `Delivery.Base`, and `regenerate` passes it on. The person's current
   file, and any file this function writes, then counts as unedited again, which ends §1's start
   refusal. A test holds the person's layout byte for byte.
+- **Every template writer keeps the base** (foureyes on r1). Once the "edited by hand" check
+  passes, a team change rewrites the template whole, through this chain:
+  1. `agentbus start` (`cmd/agentbus/start.go:264`, `up … new --roles <team>`);
+  2. `scripts/bootstrap` `write_template` (`scripts/bootstrap:81`);
+  3. `agentbus roles template` (`cmd/agentbus/roles.go:210`);
+  4. `rolecfg.TemplateTeam`.
+
+  None of them carries a base, so the project would fall back to `main` with no message. Each
+  writer, and what it does:
+
+  | Writer | Change |
+  |---|---|
+  | `rolecfg.TemplateTeam` (and `rolecfg.Template`, its wrapper with no team) | takes `base`; `""` renders no table |
+  | `regenerate` (`start.go:371`) | passes `tpl.Delivery.Base` |
+  | `agentbus roles template` | gains `--keep-base <path>`: the base `rolecfg.DeliveryBase` reads from that file, `""` when it has none. An undecodable file is refused, and nothing is printed. |
+  | bootstrap `write_template` | passes `--keep-base "$template"` whenever `$template` exists, so every rewrite keeps the base, whatever started it |
+  | `rolecfg.SetDeliveryBase` (above) | the only writer that changes the base |
+  | backup restore (`backup/restore.go`) | restores the template's bytes whole, base included: no change |
+
+  So no path rewrites a template without its base. A base changes only through `SetDeliveryBase`.
 - **The audit.** After each write it appends the line
   `bus.AuditAfter{Action: "delivery-base", Actor: <the person's name>, Target: <p>, Detail: "<old> → <new>"}`.
   `delivery-base` joins `AuditActions`. The line is best effort: a broker that is down never undoes
@@ -150,6 +178,11 @@ local git and reads the bus only, with no network.
     a read-back mismatch (forced by a stub).
 - **The person's layout:** `TemplateTeam(…, base "dev")` reproduces this project's live template
   shape, and `agentbus start`'s "edited by hand" check passes on it.
+- **A team change keeps the base** (foureyes on r1). `agentbus start` adds a role to a project
+  whose template has `base = "dev"`, through the real bootstrap with stubbed services. The new
+  template still has `[delivery]`, `base = "dev"`, byte for byte where the layout is, and
+  `ProjectDeliveryBase` still returns `dev`. Also: `roles template --keep-base` with a file that
+  has no base renders no table, and with an undecodable file it fails with nothing printed.
 - **The guard:** with `AGENT_BUS_AGENT` set, or under an agent's ancestry, `agentbus delivery-base
   dev` is refused. Without a terminal it is refused too.
 - **The display:**
