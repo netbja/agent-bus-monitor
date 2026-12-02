@@ -120,14 +120,19 @@ func TestACLUserOfTheConcierge(t *testing.T) {
 		want               string
 		err                bool
 	}{
-		"its CLI":                   {ACLEntryCLI, ConciergeAgent, "", ACLConcierge, false},
-		"its busmon":                {ACLEntryBusmon, ConciergeAgent, "", ACLConcierge, false},
-		"under it, claiming master": {ACLEntryCLI, ACLMaster, ConciergeAgent, ACLConcierge, false},
-		"under it, no identity":     {ACLEntryCLI, "", ConciergeAgent, ACLConcierge, false},
-		"a service under it":        {ACLEntryService, "", ConciergeAgent, ACLConcierge, false},
-		"admin":                     {ACLEntryAdmin, ConciergeAgent, "", "", true},
-		"master, not under it":      {ACLEntryCLI, ACLMaster, "", ACLMaster, false},
-		"the person":                {ACLEntryBusmon, "", "", ACLBusmon, false},
+		// the concierge is proven by its ancestry, never by AGENT_BUS_AGENT
+		// alone (the person and master, quoting reviewer-codex, on b896511b)
+		"its CLI, proven":                     {ACLEntryCLI, ConciergeAgent, ConciergeAgent, ACLConcierge, false},
+		"the name alone":                      {ACLEntryCLI, ConciergeAgent, "", ACLAgent, false},
+		"another agent claiming concierge":    {ACLEntryCLI, ConciergeAgent, "coder", ACLAgent, false},
+		"master's process claiming concierge": {ACLEntryCLI, ConciergeAgent, ACLMaster, ACLAgent, false}, // ACLUserFor's rule
+		"busmon claiming concierge":           {ACLEntryBusmon, ConciergeAgent, "", ACLAgent, false},
+		"under it, claiming master":           {ACLEntryCLI, ACLMaster, ConciergeAgent, ACLConcierge, false},
+		"under it, no identity":               {ACLEntryCLI, "", ConciergeAgent, ACLConcierge, false},
+		"a service under it":                  {ACLEntryService, "", ConciergeAgent, ACLConcierge, false},
+		"admin":                               {ACLEntryAdmin, ConciergeAgent, "", "", true},
+		"master, not under it":                {ACLEntryCLI, ACLMaster, "", ACLMaster, false},
+		"the person":                          {ACLEntryBusmon, "", "", ACLBusmon, false},
 	} {
 		got, err := aclUserOf(c.entry, c.identity, c.ancestor, nil)
 		if (err != nil) != c.err || got != c.want {
@@ -145,26 +150,32 @@ func TestACLUserOfTheConcierge(t *testing.T) {
 			t.Errorf("%s: %q %v, want observer", name, got, err)
 		}
 	}
-	if got, _ := aclUserOf(ACLEntryCLI, ConciergeAgent, "", isObserver); got != ACLConcierge {
+	if got, _ := aclUserOf(ACLEntryCLI, ConciergeAgent, ConciergeAgent, isObserver); got != ACLConcierge {
 		t.Errorf("the concierge with observers known: %q", got)
 	}
 }
 
-// Connect's own choice: the concierge's identity connects as its user, and
-// so does its ancestry's inner read (never the agent user, which writes
-// every project).
+// Connect's own choice: a process under the registered concierge connects as
+// its user. AGENT_BUS_AGENT=concierge alone, under another agent or none,
+// never does, nor does it choose the ancestry's own inner read.
 func TestConnectUserConcierge(t *testing.T) {
 	t.Setenv(brokerACLEnv(t), "on")
 	t.Setenv("AGENT_BUS_AGENT", ConciergeAgent)
 	t.Cleanup(func() { SetConnectEntry(ACLEntryCLI, nil) })
-	var inner string
-	SetConnectEntry(ACLEntryCLI, func(ctx context.Context) (string, error) {
-		u, err := connectUser(ctx, os.Getenv)
-		inner = u
-		return "", err
-	})
-	if u, err := connectUser(context.Background(), os.Getenv); err != nil || u != ACLConcierge || inner != ACLConcierge {
-		t.Fatalf("user %q, inner %q, err %v", u, inner, err)
+	for _, c := range []struct{ ancestor, want string }{
+		{ConciergeAgent, ACLConcierge},
+		{"coder", ACLAgent},
+		{"", ACLAgent},
+	} {
+		var inner string
+		SetConnectEntry(ACLEntryCLI, func(ctx context.Context) (string, error) {
+			u, err := connectUser(ctx, os.Getenv)
+			inner = u
+			return c.ancestor, err
+		})
+		if u, err := connectUser(context.Background(), os.Getenv); err != nil || u != c.want || inner != ACLAgent {
+			t.Errorf("under %q: user %q, inner %q, err %v; want %q, inner agent", c.ancestor, u, inner, err, c.want)
+		}
 	}
 }
 

@@ -294,9 +294,11 @@ func aclUserOf(entry ACLEntry, identity, ancestor string, isObserver func(string
 	if isObserver != nil && (identity != "" && isObserver(identity) || ancestor != "" && isObserver(ancestor)) {
 		return ACLObserver, nil
 	}
-	// The concierge, and anything under it whatever it claims: its own user,
-	// every project read, its project alone written (concierge §5.2).
-	if identity == ConciergeAgent || ancestor == ConciergeAgent {
+	// Anything under the registered concierge, whatever it claims: its own
+	// user, every project read, its project alone written (concierge §5.2).
+	// Proven by the ancestry, never by AGENT_BUS_AGENT alone, which the caller
+	// sets (the person and master, quoting reviewer-codex, on b896511b).
+	if ancestor == ConciergeAgent {
 		return ACLConcierge, nil
 	}
 	return user, nil
@@ -333,10 +335,8 @@ func connectUser(ctx context.Context, getenv func(string) string) (string, error
 		if id := getenv("AGENT_BUS_AGENT"); id != "" && isObserver != nil && isObserver(id) {
 			return ACLObserver, nil // an observer's ancestry read reads only, like the rest of it
 		}
-		if getenv("AGENT_BUS_AGENT") == ConciergeAgent {
-			return ACLConcierge, nil // the concierge's ancestry read: its own user
-		}
-		return ACLAgent, nil // the ancestry's own read of the agents: never asks again
+		return ACLAgent, nil // the ancestry's own read of the agents: never asks again; AGENT_BUS_AGENT names no concierge
+
 	}
 	ancestor := ""
 	if ancestorOf != nil {
