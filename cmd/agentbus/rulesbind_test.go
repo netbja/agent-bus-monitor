@@ -142,6 +142,27 @@ func TestRulesBindingVerdictByEnvironment(t *testing.T) {
 	}
 }
 
+// A verdict written under the person's identity (AGENT_BUS_AGENT unset or
+// "anonymous", identity.as naming a rules role) is that role's verdict in the
+// ledger (senderIdentity): it is bound as well, never passed without the
+// holder's proof (security F1 on 4f518a25).
+func TestRulesBindingVerdictByPersonFallback(t *testing.T) {
+	for _, agent := range []string{"anonymous", ""} {
+		w := newBindWorld(agent)
+		env := senderEnv(t, map[string]string{"AGENT_BUS_AGENT": agent, "AGENT_BUS_HUMAN": "reviewer-codex"})
+		w.chain = map[int]uint64{80: 8} // coder's tree
+		d := w.deps()
+		d.Getenv = env
+		_, code, err := bindRulesCaller(context.Background(), d, "demo", []string{"verdict", "--subject", "s", "coder", "approve", "ok"})
+		if err == nil || code != 1 || !strings.Contains(err.Error(), "only reviewer-codex's own session writes as reviewer-codex") {
+			t.Errorf("AGENT_BUS_AGENT=%q: code %d, %v", agent, code, err)
+		}
+		if w.asked != 1 || len(w.logged) != 0 {
+			t.Errorf("AGENT_BUS_AGENT=%q: holder read %d times, logged %v", agent, w.asked, w.logged)
+		}
+	}
+}
+
 // verdict --as <a> asserts the writer (§4 A): first after the verb only,
 // equal to AGENT_BUS_AGENT, refused (exit 2) before the holder is read.
 func TestVerdictAs(t *testing.T) {

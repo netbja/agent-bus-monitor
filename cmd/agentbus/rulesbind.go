@@ -46,7 +46,8 @@ func realRulesBind(project string) rulesBind {
 
 // rulesWriter is the name a command writes as, for the three verbs a rules
 // file allows: status's and report's author (the first argument left after
-// report's flags, as sendReport reads it), a verdict's AGENT_BUS_AGENT. ""
+// report's flags, as sendReport reads it), a verdict's author as the ledger
+// records it (senderIdentity: the agent, else the person's identity). ""
 // for any other command, or one that will not parse (it fails on its own).
 func rulesWriter(getenv func(string) string, cmd string, rest []string) string {
 	switch cmd {
@@ -59,7 +60,11 @@ func rulesWriter(getenv func(string) string, cmd string, rest []string) string {
 			return ra.rest[0]
 		}
 	case "verdict":
-		return agentIdentity(getenv)
+		// The name the ledger records: the agent, else the person's identity
+		// (main writes the verdict as senderIdentity). Binding only
+		// AGENT_BUS_AGENT let a person-fallback verdict pass unbound (security F1).
+		name, _ := senderIdentity(getenv)
+		return name
 	}
 	return ""
 }
