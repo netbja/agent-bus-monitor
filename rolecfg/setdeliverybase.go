@@ -115,28 +115,32 @@ func ApplyDeliveryBase(p DeliveryBasePlan) error {
 	if !p.Changes() {
 		return nil
 	}
-	dir := filepath.Dir(p.Path)
+	path, err := filepath.EvalSymlinks(p.Path) // a linked template: its target written, the link kept
+	if err != nil {
+		return err
+	}
+	dir := filepath.Dir(path)
 	unlock, err := lockDir(dir)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	cur, err := os.ReadFile(p.Path)
+	cur, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
 	if !bytes.Equal(cur, p.Before) {
 		return fmt.Errorf("%s changed since the diff was shown: nothing written, look again", p.Path)
 	}
-	st, err := os.Stat(p.Path)
+	st, err := os.Stat(path)
 	if err != nil {
 		return err
 	}
 	mode := st.Mode().Perm()
-	if err := writeAtomic(p.Path+".prev", p.Before, mode); err != nil {
+	if err := writeAtomic(path+".prev", p.Before, mode); err != nil {
 		return err
 	}
-	return writeAtomic(p.Path, p.After, mode)
+	return writeAtomic(path, p.After, mode)
 }
 
 // lockDir holds an exclusive flock on dir until the returned func.

@@ -211,3 +211,27 @@ func TestPlanAndApplyDeliveryBase(t *testing.T) {
 		t.Fatalf("the same base again is no change: %+v %v", same, err)
 	}
 }
+
+// A template that is a symbolic link (a dotfiles checkout): its target is
+// written and the link stays a link.
+func TestSetDeliveryBaseThroughALink(t *testing.T) {
+	env, dir := projectsEnv(t)
+	target := filepath.Join(t.TempDir(), "demo.toml")
+	body := "name = \"demo\"\n\n[[tabs]]\nname = \"coder\"\ncommand = \"x\"\n"
+	if err := os.WriteFile(target, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "demo.toml")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SetDeliveryBase(env, "demo", "dev"); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("the link was replaced: %v %v", fi, err)
+	}
+	if !strings.Contains(readFile(t, target), "[delivery]\nbase = \"dev\"\n") || readFile(t, target+".prev") != body {
+		t.Fatalf("target:\n%s", readFile(t, target))
+	}
+}
