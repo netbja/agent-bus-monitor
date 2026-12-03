@@ -1,17 +1,23 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/codeintel"
 	"github.com/netbja/agent-bus-monitor/dispatch"
 )
 
@@ -119,7 +125,8 @@ func TestRunCodeIntelMCPLaunch(t *testing.T) {
 	if code := runCodeIntelMCP(context.Background(), argv, f.deps()); code != 0 {
 		t.Fatalf("exit %d %q", code, f.err.String())
 	}
-	if strings.Join(f.asked, ",") != "demo/coder" || !strings.Contains(f.out.String(), `"rename"`) || f.err.Len() != 0 {
+	// No role is offered rename until one is built (spec r12, Q8).
+	if strings.Join(f.asked, ",") != "demo/coder" || !strings.Contains(f.out.String(), `"symbols"`) || strings.Contains(f.out.String(), `"rename"`) || f.err.Len() != 0 {
 		t.Fatalf("asked %v, out %q, err %q", f.asked, f.out.String(), f.err.String())
 	}
 	// A parent that is not the agent's verified client: served, with no tool,
@@ -215,7 +222,7 @@ func TestRunCodeIntelMCPHelpers(t *testing.T) {
 	}
 	f = verifiedRelay(listTools)
 	f.helperErr = errors.New("NOPERM")
-	if code := runCodeIntelMCP(context.Background(), argv, f.deps()); code != 0 || !strings.Contains(f.out.String(), `"rename"`) ||
+	if code := runCodeIntelMCP(context.Background(), argv, f.deps()); code != 0 || !strings.Contains(f.out.String(), `"symbols"`) ||
 		!strings.Contains(f.err.String(), "NOPERM") {
 		t.Fatalf("a failed write: %d %q %q", code, f.out.String(), f.err.String())
 	}
@@ -272,5 +279,162 @@ func TestHelperError(t *testing.T) {
 	}
 	if exact := strings.Repeat("x", bus.HelperErrorMax); helperError(exact) != exact {
 		t.Error("an error at the bound was cut")
+	}
+}
+
+// codeIntelFakeMCP is a fake MCP backend: it answers initialize, and each
+// tools/call with its tool, arguments, directory and GOTOOLCHAIN, after
+// appending the tool to AGENTBUS_FAKE_CALLS.
+func codeIntelFakeMCP() {
+	sc := bufio.NewScanner(os.Stdin)
+	out := json.NewEncoder(os.Stdout)
+	for sc.Scan() {
+		var q struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+			Params struct {
+				Name      string         `json:"name"`
+				Arguments map[string]any `json:"arguments"`
+			} `json:"params"`
+		}
+		if json.Unmarshal(sc.Bytes(), &q) != nil || len(q.ID) == 0 {
+			continue
+		}
+		switch q.Method {
+		case "initialize":
+			out.Encode(map[string]any{"jsonrpc": "2.0", "id": q.ID, "result": map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]any{"name": "fake", "version": "1"}}})
+		case "tools/call":
+			f, _ := os.OpenFile(os.Getenv("AGENTBUS_FAKE_CALLS"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+			fmt.Fprintln(f, q.Params.Name)
+			f.Close()
+			wd, _ := os.Getwd()
+			text, _ := json.Marshal(map[string]any{"tool": q.Params.Name, "args": q.Params.Arguments, "dir": wd, "toolchain": os.Getenv("GOTOOLCHAIN")})
+			out.Encode(map[string]any{"jsonrpc": "2.0", "id": q.ID, "result": map[string]any{"content": []any{map[string]any{"type": "text", "text": string(text)}}}})
+		default:
+			out.Encode(map[string]any{"jsonrpc": "2.0", "id": q.ID, "error": map[string]any{"code": -32601, "message": "no"}})
+		}
+	}
+}
+
+// The command's relay starts a backend from §3's server table (go.mod: the
+// gopls entry, its mapping compiled in), here the fake MCP backend in its
+// place: a Go worktree's symbols call reaches it as go_search{query}, in the
+// worktree, GOTOOLCHAIN=local; a path outside the project's worktrees is
+// refused and starts nothing (code-intel step 1h).
+func TestRunCodeIntelMCPRelayStartsBackend(t *testing.T) {
+	repo := t.TempDir()
+	for _, a := range [][]string{{"init", "-q", "-b", "dev"}, {"-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "x"}} {
+		if out, err := exec.Command("git", append([]string{"-C", repo}, a...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", a, err, out)
+		}
+	}
+	repo, _ = filepath.EvalSymlinks(repo)
+	file := filepath.Join(repo, "a.go")
+	for _, f := range []string{file, filepath.Join(repo, "go.mod")} {
+		if err := os.WriteFile(f, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	outside := filepath.Join(t.TempDir(), "b.go")
+	if err := os.WriteFile(outside, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	calls := filepath.Join(t.TempDir(), "calls")
+	var started []string
+	call := func(id int, path string) string {
+		return `{"jsonrpc":"2.0","id":` + fmt.Sprint(id) + `,"method":"tools/call","params":{"name":"symbols","arguments":{"path":"` + path + `","query":"Foo"}}}` + "\n"
+	}
+	f := verifiedRelay(call(1, outside) + call(2, file))
+	f.repo = repo
+	d := f.deps()
+	d.Pool = func() (*codeintel.Pool, error) {
+		return &codeintel.Pool{Servers: codeintel.DefaultServers, Env: []string{"PATH=" + os.Getenv("PATH")},
+			Memory: &codeintel.Memory{SoftOK: true, Cap: 1 << 50, Client: os.Getpid()},
+			Command: func(s codeintel.Server, w codeintel.Worktree, env []string, cgroup string) (*exec.Cmd, error) {
+				started = append(started, s.Name+" "+strings.Join(s.Argv, " ")+" in "+w.Path)
+				c := exec.Command(os.Args[0], "-test.run=^$")
+				c.Env = append(env, "AGENTBUS_E2E_FAKE=mcp", "AGENTBUS_FAKE_CALLS="+calls)
+				return c, nil
+			}}, nil
+	}
+	if code := runCodeIntelMCP(context.Background(), []string{"--project", "demo", "--agent", "coder", "--role", "coder"}, d); code != 0 {
+		t.Fatalf("exit %d %q", code, f.err.String())
+	}
+	lines := strings.Split(strings.TrimSpace(f.out.String()), "\n")
+	if len(lines) != 2 || !strings.Contains(lines[0], "not a worktree of demo: "+outside) {
+		t.Fatalf("outside: %q", f.out.String())
+	}
+	var rep struct {
+		Result struct {
+			Content []struct{ Text string } `json:"content"`
+			IsError bool                    `json:"isError"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(lines[1]), &rep); err != nil || rep.Result.IsError || len(rep.Result.Content) == 0 {
+		t.Fatalf("answer %q: %v", lines[1], err)
+	}
+	var a struct {
+		Tool      string         `json:"tool"`
+		Args      map[string]any `json:"args"`
+		Dir       string         `json:"dir"`
+		Toolchain string         `json:"toolchain"`
+	}
+	if err := json.Unmarshal([]byte(rep.Result.Content[0].Text), &a); err != nil {
+		t.Fatalf("backend answer %q: %v", rep.Result.Content[0].Text, err)
+	}
+	if a.Tool != "go_search" || len(a.Args) != 1 || a.Args["query"] != "Foo" || a.Dir != repo || a.Toolchain != "local" {
+		t.Errorf("backend got %+v", a)
+	}
+	if !slices.Equal(started, []string{"gopls gopls mcp in " + repo}) {
+		t.Errorf("started %q", started)
+	}
+	if b, _ := os.ReadFile(calls); string(b) != "go_search\n" {
+		t.Errorf("backend calls %q", b)
+	}
+	// An unverified launch never builds the pool; a pool that cannot be
+	// built leaves every call answered with no backend.
+	built := 0
+	f = verifiedRelay(call(1, file))
+	f.repo, f.parentPID = repo, 1
+	d = f.deps()
+	d.Pool = func() (*codeintel.Pool, error) { built++; return nil, errors.New("no binary path") }
+	runCodeIntelMCP(context.Background(), []string{"--project", "demo", "--agent", "coder", "--role", "coder"}, d)
+	if built != 0 || !strings.Contains(f.out.String(), "launch identity not verified") {
+		t.Errorf("unverified: built %d, %q", built, f.out.String())
+	}
+	f = verifiedRelay(call(1, file))
+	f.repo = repo
+	d = f.deps()
+	d.Pool = func() (*codeintel.Pool, error) { built++; return nil, errors.New("no binary path") }
+	runCodeIntelMCP(context.Background(), []string{"--project", "demo", "--agent", "coder", "--role", "coder"}, d)
+	if built != 1 || !strings.Contains(f.out.String(), "no code-intel backend for this worktree yet") || !strings.Contains(f.err.String(), "no backend: no binary path") {
+		t.Errorf("pool error: built %d, %q %q", built, f.out.String(), f.err.String())
+	}
+	if b, _ := os.ReadFile(calls); string(b) != "go_search\n" {
+		t.Errorf("backend calls after: %q", b)
+	}
+}
+
+// The real pool: §3's table under this binary's watchdog, the backend's
+// environment git's and Go's module settings, never GOTOOLCHAIN or GIT_*.
+func TestRelayBackendRealPool(t *testing.T) {
+	p, err := realPool()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(p.Servers, codeintel.DefaultServers) || p.Memory == nil || p.Memory.Client != os.Getppid() || p.Memory.SoftOK {
+		t.Fatalf("pool %+v memory %+v", p, p.Memory)
+	}
+	exe, _ := os.Executable()
+	c, err := p.Command(codeintel.DefaultServers[0], codeintel.Worktree{Path: "/w"}, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(c.Args, " "); !strings.HasPrefix(got, exe+" code-intel watch --parent ") || !strings.HasSuffix(got, " -- gopls mcp") {
+		t.Errorf("argv %q", got)
+	}
+	env := backendEnv([]string{"PATH=/bin", "HOME=/h", "GOPATH=/g", "GOFLAGS=-mod=mod", "GOTOOLCHAIN=auto", "GIT_DIR=/x", "AGENT_BUS_AGENT=master"})
+	if strings.Join(env, " ") != "PATH=/bin HOME=/h GOPATH=/g GOFLAGS=-mod=mod" {
+		t.Errorf("env %q", env)
 	}
 }

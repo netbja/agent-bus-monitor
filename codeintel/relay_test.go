@@ -227,13 +227,12 @@ func TestRelayLongLine(t *testing.T) {
 	}
 }
 
+// No role is offered rename until the relay builds its own (spec r12, Q8):
+// the five read tools for every verified role.
 func TestRelayToolsPerRole(t *testing.T) {
-	all := []string{"symbols", "definition", "references", "callers", "implementations", "rename"}
-	if got := toolNames(t, serve(t, relayFor("coder", nil, Trees{})).call(1, "tools/list", "")); strings.Join(got, ",") != strings.Join(all, ",") {
-		t.Errorf("coder: %v", got)
-	}
-	for _, role := range []string{"foureyes", "reviewer-codex"} {
-		if got := toolNames(t, serve(t, relayFor(role, nil, Trees{})).call(1, "tools/list", "")); strings.Join(got, ",") != strings.Join(all[:5], ",") {
+	all := []string{"symbols", "definition", "references", "callers", "implementations"}
+	for _, role := range []string{"coder", "coder2", "foureyes", "reviewer-codex"} {
+		if got := toolNames(t, serve(t, relayFor(role, nil, Trees{})).call(1, "tools/list", "")); strings.Join(got, ",") != strings.Join(all, ",") {
 			t.Errorf("%s: %v", role, got)
 		}
 	}

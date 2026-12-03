@@ -2,7 +2,7 @@ package codeintel
 
 // The backends (code-intel §3, §5): one per worktree, each a child of the
 // relay under its watchdog, spoken to over MCP on its stdio. The relay
-// forwards only the tools a server entry maps; every other backend tool is
+// forwards only the tools its server's kind maps (mapping.go); every other backend tool is
 // never listed and never called. A backend stops with the relay, when its
 // worktree leaves the project's list, after code_intel.idle_stop unused, and
 // when one more would pass code_intel.max_backends (the least recently used
@@ -46,14 +46,14 @@ var (
 const maxBackendLine = 16 << 20
 
 // Server is one entry of code_intel.servers (§3, §9): the markers that
-// select it at a worktree's root, its argv, and the relay tools it answers,
-// each to its backend tool. A relay tool it does not map is refused, never
-// sent.
+// select it at a worktree's root, its argv, and its kind, whose compiled
+// mapping (mapping.go) says which relay tools it answers and how. A relay
+// tool its kind does not map is refused, never sent.
 type Server struct {
 	Name    string
+	Kind    string
 	Markers []string
 	Argv    []string
-	Tools   map[string]string
 }
 
 // Pool is one relay's backends, by worktree.
@@ -151,18 +151,19 @@ func (p *Pool) markers() string {
 	return strings.Join(ms, ", ")
 }
 
-// Call forwards one relay tool to w's backend, started when none runs.
-func (p *Pool) Call(ctx context.Context, w Worktree, tool string, args map[string]any) result {
+// Call forwards one relay tool to w's backend, started when none runs, as
+// the backend tool and arguments its kind maps (§3).
+func (p *Pool) Call(ctx context.Context, w Worktree, tool string, c Call) result {
 	s, ok := p.serverFor(w.Path)
 	if !ok {
 		return refuse(fmt.Sprintf("no code-intel backend for this worktree (markers: %s): use grep and the files", p.markers()))
 	}
-	bt := s.Tools[tool]
-	if bt == "" {
-		return refuse(fmt.Sprintf("the %s backend has no %s: use grep and the files", s.Name, tool))
+	bt, args, err := backendArgs(s, tool, c)
+	var r refusal
+	if errors.As(err, &r) {
+		return refuse(string(r))
 	}
 	b, err := p.get(ctx, s, w)
-	var r refusal
 	if errors.As(err, &r) {
 		return refuse(string(r))
 	}

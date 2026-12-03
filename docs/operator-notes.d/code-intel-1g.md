@@ -7,5 +7,4 @@
   delegated memory, no whole-cgroup kill) the mode is soft: no backend starts unless `code_intel.soft_memory_ok` is
   set; then `GOMEMLIMIT` and `NODE_OPTIONS=--max-old-space-size` carry the budget and a backend above it is killed at
   the next 2 s watch, later calls to its worktree saying so. A backend that outgrows its budget within those 2 s, the
-  agent near its cap, can still push the agent over. `agentbus code-intel mcp` still starts no backend: the two
-  settings come with the launcher step, and the server table waits for the gopls tool mapping.
+  agent near its cap, can still push the agent over. Since step 1h `agentbus code-intel mcp` starts them.

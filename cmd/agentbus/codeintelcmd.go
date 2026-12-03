@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/cgroot"
 	"github.com/netbja/agent-bus-monitor/codeintel"
 	"github.com/netbja/agent-bus-monitor/dispatch"
 	"github.com/netbja/agent-bus-monitor/projlist"
@@ -86,6 +87,9 @@ type relayDeps struct {
 	// Helper writes the relay's state, {p}:helpers (§8).
 	Helper func(ctx context.Context, project, agent string, rec bus.HelperRecord) error
 	Env    []string // git's environment (relayGitEnv)
+	// Pool is the relay's backends (§3, §5, §6), built once the launch is
+	// verified; nil, or an error, starts none and every call says so.
+	Pool   func() (*codeintel.Pool, error)
 	Stdin  io.Reader
 	Stdout io.Writer
 	Stderr io.Writer
@@ -122,6 +126,14 @@ func runCodeIntelMCP(ctx context.Context, args []string, d relayDeps) int {
 			}
 			return bus.OwnsWorkBranch(board, l.Agent, branch), nil
 		},
+	}
+	if r.Identity == nil && d.Pool != nil {
+		p, err := d.Pool()
+		if err != nil { // the calls answer that there is no backend: never a backend unguarded
+			fmt.Fprintln(d.Stderr, "agentbus code-intel mcp: no backend:", err)
+		} else {
+			r.Pool = p
+		}
 	}
 	start := bus.HelperRecord{State: bus.HelperOn}
 	if r.Identity != nil {
@@ -221,8 +233,41 @@ func relayGitEnv(environ []string) []string {
 
 // realRelayDeps reads the broker, the system, the roles file and the
 // project's template.
+// backendEnv is a backend's environment: git's, and the Go settings that
+// make modules resolve as go test does in the worktree (§4). GOTOOLCHAIN is
+// left out: the pool sets it to local.
+func backendEnv(environ []string) []string {
+	out := relayGitEnv(environ)
+	for _, kv := range environ {
+		k, _, _ := strings.Cut(kv, "=")
+		switch k {
+		case "GOPATH", "GOMODCACHE", "GOCACHE", "GOENV", "GOFLAGS", "GOPROXY", "GOPRIVATE", "GONOPROXY", "GONOSUMDB", "GOSUMDB", "GOINSECURE":
+			out = append(out, kv)
+		}
+	}
+	return out
+}
+
+// realPool is the relay's backends: §3's server table, each under this
+// binary's watchdog, guarded by §6 over the agent's cgroup root. Without a
+// root the mode is soft, and no backend starts unless soft_memory_ok is set
+// (the launcher step's setting: false until then).
+func realPool() (*codeintel.Pool, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, fmt.Errorf("this binary's path: %w", err)
+	}
+	m := &codeintel.Memory{Client: os.Getppid()}
+	if root, err := cgroot.Self(); err == nil {
+		m.Root = root
+	}
+	return &codeintel.Pool{Servers: codeintel.DefaultServers, Env: backendEnv(os.Environ()),
+		Command: codeintel.WatchCommand([]string{exe, "code-intel", "watch"}), Memory: m}, nil
+}
+
 func realRelayDeps() relayDeps {
 	return relayDeps{
+		Pool: realPool,
 		Snapshot: func(_ context.Context, project, agent string) (int, uint64, bool, error) {
 			snaps, err := withProjectBus(project, func(ctx context.Context, b *bus.Bus) (map[string]bus.AgentSnapshot, error) { return b.Agents(ctx) })
 			if err != nil {
