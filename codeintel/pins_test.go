@@ -260,3 +260,18 @@ func TestPinsChanged(t *testing.T) {
 		t.Error("this version installed: changed")
 	}
 }
+
+// A pinned server that is not installed is refused with the install
+// command, before any process starts (code-intel-3).
+func TestPinsMissingServerSaysInstall(t *testing.T) {
+	p, calls := fakePool(t)
+	p.Servers = ServersAt(p.Servers, t.TempDir()) // the fake by full path in an empty directory
+	w := goTree(t)
+	res := p.Call(context.Background(), w, "symbols", q(w, "Foo"))
+	if !res.IsError || !strings.Contains(res.Content[0].Text, "is not installed: the person runs agentbus code-intel install") {
+		t.Errorf("%+v", res)
+	}
+	if len(p.Running()) != 0 || len(callsOf(t, calls)) != 0 {
+		t.Error("a backend started")
+	}
+}

@@ -19,15 +19,7 @@ import (
 // absolute agentbus path, none either, and note says why: the agent starts
 // with grep.
 func codeIntelRelay(e *envMap, client, project, role string) (argv []string, note string) {
-	if client != "claude-code" && client != "codex" {
-		return nil, ""
-	}
-	f := config.Load(config.Path(func(k string) string { v, _ := e.get(k); return v }), "config.toml")
-	if on, _ := config.ProjectValue(f, nil, project, "code_intel.enabled").Value.(bool); !on {
-		return nil, ""
-	}
-	roles, _ := config.ProjectValue(f, nil, project, "code_intel.roles").Value.(string)
-	if !slices.Contains(strings.Split(roles, ","), role) {
+	if on, _ := CodeIntelActive(func(k string) string { v, _ := e.get(k); return v }, client, project, role); !on {
 		return nil, ""
 	}
 	bin := hookBin(e)
@@ -35,6 +27,26 @@ func codeIntelRelay(e *envMap, client, project, role string) (argv []string, not
 		return nil, "code-intel: not declared: agentbus's full path is unknown (" + bin + "); " + role + " starts without it (grep)"
 	}
 	return []string{bin, "code-intel", "mcp", "--project", project, "--agent", role, "--role", role}, ""
+}
+
+// CodeIntelActive is whether a launch of role on client in project
+// declares the relay (§8), and why not: a client other than Claude Code and
+// Codex, code_intel.enabled off for the project, or a role not in its
+// code_intel.roles (the person's config.toml alone, a value its rule
+// refuses read as the default). The launcher and roles doctor share it.
+func CodeIntelActive(getenv func(string) string, client, project, role string) (bool, string) {
+	if client != "claude-code" && client != "codex" {
+		return false, "client " + client + " not supported (Claude Code and Codex only)"
+	}
+	f := config.Load(config.Path(getenv), "config.toml")
+	if on, _ := config.ProjectValue(f, nil, project, "code_intel.enabled").Value.(bool); !on {
+		return false, "code_intel.enabled is off for " + project
+	}
+	roles, _ := config.ProjectValue(f, nil, project, "code_intel.roles").Value.(string)
+	if !slices.Contains(strings.Split(roles, ","), role) {
+		return false, "not in code_intel.roles"
+	}
+	return true, ""
 }
 
 // codeIntelServer is the relay's name in the client's MCP servers.

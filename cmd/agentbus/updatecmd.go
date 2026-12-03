@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"time"
@@ -149,6 +150,14 @@ func realUpdateDeps(host string, out, errw io.Writer) update.Deps {
 	// binary opens the ask and runs the approved drain.
 	ab := filepath.Join(d.BinDir, "agentbus")
 	d.DrainSetting = func() string { return updatesDrain(os.Getenv) }
+	d.CodeIntelPins = func(ctx context.Context) (string, error) { // code-intel §10: the new build's pins
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		c := exec.CommandContext(ctx, ab, "code-intel", "pins", "--changed")
+		c.Env = os.Environ()
+		out, err := c.Output()
+		return string(out), err
+	}
 	d.OpenDrainAsk = func(ctx context.Context, p string) (update.DrainRecord, bool, error) {
 		return runDrainAsk(ctx, ab, p, os.Environ())
 	}

@@ -544,6 +544,9 @@ settings step runs alone.
 - **`agentbus code-intel install`**, per host, installs nothing until the person types yes. From
   an agent that is an ask; from the person's own shell it is y/n. It shows each binary, its pinned
   version, its source and its checksum first.
+  **Built so far (step 3):** the person's shell only, a typed `yes` at a terminal; an agent, or a
+  process under one, is refused with a pointer to the person's shell. **The agent's ask is owed:
+  step 3b** (master, code-intel-3).
 - **Checksums come from the repository's pins, never from the download site.** One file,
   `codeintel/pins.toml`, holds each binary's version, source and SHA-256. Each install method
   checks against it:
@@ -694,6 +697,15 @@ settings step runs alone.
      - nothing is installed without yes;
      - a checksum mismatch installs nothing;
      - the relay ignores a same-named binary on `PATH`.
+   - Built: Go tools only (`gopls`, the one server the relay runs), reproducible by pinning the
+     toolchain (`toolchain` in pins.toml, fetched by `GOTOOLCHAIN`) with `CGO_ENABLED=0`, an empty
+     `GOEXPERIMENT`, `-trimpath -buildvcs=false -ldflags=-buildid=`, one SHA-256 per GOOS/GOARCH;
+     an unpinned platform installs nothing. The npm and release-asset methods come with their
+     servers (step 5). `update` asks the installed binary (`code-intel pins --changed`), the one
+     that knows the new pins.
+3b. **The agent's install ask** (owed, master's scope for step 3): from an agent, `code-intel
+    install` opens an ask in busmon (binaries, versions, sources, checksums) and installs on the
+    person's yes; step 3 refuses an agent.
 4. **busmon:** the helper cell and the page section. Goldens regenerated.
 5. **The non-Go servers** (pyright, typescript-language-server, rust-analyzer) with their pins,
    through 1i's LSP client (§3.1), each with its marker entry and one integration test that skips

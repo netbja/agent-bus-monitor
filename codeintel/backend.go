@@ -277,6 +277,12 @@ func (p *Pool) start(ctx context.Context, s Server, w Worktree) (*backend, error
 	if p.Command == nil || len(s.Argv) == 0 {
 		return nil, errors.New("no backend command")
 	}
+	// A pinned server not installed (§10): said with its command, nothing started.
+	if filepath.IsAbs(s.Argv[0]) {
+		if _, err := os.Stat(s.Argv[0]); errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("%s is not installed: the person runs agentbus code-intel install", s.Argv[0])
+		}
+	}
 	cgroup, limits, err := p.admit()
 	if err != nil {
 		return nil, err
