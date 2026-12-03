@@ -1,5 +1,6 @@
 # Historical checkpoints
 
+- [2026-12-03: retro onboarding-build, an approval is bound to the exact record](../retros/2026-12-03-onboarding-build.md)
 - [2026-12-03: retro delivery-base-keep, a shell script also runs under bash 3.2](../retros/2026-12-03-delivery-base-keep.md)
 - [2026-12-03: retro foryou-needs-master, a test drives the user action](../retros/2026-12-03-foryou-needs-master.md)
 - [2026-12-03: retro retro-build, a write's guard is checked in the same atomic script](../retros/2026-12-03-retro-build.md)
