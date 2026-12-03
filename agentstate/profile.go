@@ -74,6 +74,7 @@ type profileFile struct {
 		DirectHelpers  bool     `toml:"direct_helpers"`
 		HelperBranches []string `toml:"helper_branches"`
 		HelperArgs     []string `toml:"helper_branch_args"`
+		CodeIntelRelay bool     `toml:"code_intel_relay"`
 	} `toml:"background"`
 	Keys  map[string]string `toml:"keys"`
 	Login struct {
@@ -128,7 +129,7 @@ func parseProfile(name string, data []byte) (Profile, error) {
 			return Profile{}, err
 		}
 	}
-	bg := Background{Authoritative: f.Background.Authoritative, DirectHelpers: f.Background.DirectHelpers}
+	bg := Background{Authoritative: f.Background.Authoritative, DirectHelpers: f.Background.DirectHelpers, CodeIntelRelay: f.Background.CodeIntelRelay}
 	if bg.Helpers, err = compile(f.Background.Helpers); err != nil {
 		return Profile{}, err
 	}

@@ -135,8 +135,10 @@ func TestPreflightCodeIntelMcpConfig(t *testing.T) {
 // ExtraHelpers (code-intel §8): the relay a launch declares, and so its
 // backends below it, is never an agent's background work. Claude Code
 // counts every direct non-shell child a helper (direct_helpers); Codex's
-// profile knows the relay by the exact argv the launcher builds. A second
-// agentbus process (subscribe, run) is not hidden: no name rule.
+// profile declares the relay (code_intel_relay), whose exact argv this is,
+// its executable proven by the holder (holder.relayHelperOf). No argv
+// pattern stands for it: another agentbus process, or any process naming
+// itself agentbus, is not hidden.
 func TestExtraHelpersKnowTheRelay(t *testing.T) {
 	f := newLaunchFixture(t)
 	f.codeIntelConfig("[code_intel]\nenabled = true\n")
@@ -145,16 +147,19 @@ func TestExtraHelpersKnowTheRelay(t *testing.T) {
 		if relay == nil || note != "" {
 			t.Fatalf("no relay: %q", note)
 		}
-		if got := agentstate.HelperOf(strings.Join(relay, " ")); !slices.Contains(got, "codex") {
-			t.Errorf("codex does not know %q as a helper: %v", relay, got)
+		if got := agentstate.RelayHelperOf(relay); !slices.Equal(got, []string{"codex"}) {
+			t.Errorf("codex does not declare %q: %v", relay, got)
+		}
+		if got := agentstate.HelperOf(strings.Join(relay, " ")); got != nil {
+			t.Errorf("an argv alone passes: %v", got)
 		}
 	}
 	if !agentstate.Profiles()["claude"].Background.DirectHelpers {
 		t.Error("claude's profile no longer counts its direct children helpers")
 	}
-	for _, args := range []string{"/opt/bus/agentbus subscribe coder", "/opt/bus/agentbus run --cap -- go test ./..."} {
-		if got := agentstate.HelperOf(args); got != nil {
-			t.Errorf("%q hidden: %v", args, got)
+	for _, argv := range [][]string{{"/opt/bus/agentbus", "subscribe", "coder"}, {"/opt/bus/agentbus", "run", "--cap", "--", "go", "test", "./..."}} {
+		if got := agentstate.RelayHelperOf(argv); got != nil {
+			t.Errorf("%q hidden: %v", argv, got)
 		}
 	}
 }

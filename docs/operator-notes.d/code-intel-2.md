@@ -8,5 +8,7 @@
   `code_intel.read_only_roles` (no rename; foureyes, reviewer-codex) at its start, and `idle_stop` (15m),
   `max_backends` (2), `backend_memory` (2G) and `soft_memory_ok` (off) at each backend start and sweep. All seven are
   the person's alone (no env variable, `agentbus config set` refuses them); a value its rule refuses is the default.
-  Codex's profile counts the relay, by its argv, as a helper, not background work. `code_intel.servers` comes with
-  step 1i.
+  Codex's profile counts the relay as a helper, not background work, only when the holder proves it: its executable
+  (`/proc/<pid>/exe`) is the holder's own agentbus and its whole argv exactly the relay's. A relay from another
+  agentbus (AGENTBUS_BIN not the holder's, or a binary replaced since it started) counts as work.
+  `code_intel.servers` comes with step 1i.
