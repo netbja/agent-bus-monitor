@@ -162,9 +162,20 @@ func TestLoadPlanDraft(t *testing.T) {
 	if _, err := loadDraft(b, other); err == nil {
 		t.Fatal("another file after the yes: loaded")
 	}
+	// The old load's unplanned work goes with it (plan-lifecycle §A3);
+	// plan:next is the new plan's draft's input, kept.
+	b.r.HSet(ctx, PlanUnplannedKey(b.project), "meta", `{"loaded_at":1}`)
+	b.r.RPush(ctx, PlanNextKey(b.project), `{"item":"pr:5","by":"master","at":1}`)
+	t.Cleanup(func() { b.r.Del(context.Background(), PlanUnplannedKey(b.project), PlanNextKey(b.project)) })
 	entry, err := loadDraft(b, d)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if n, _ := b.r.Exists(ctx, PlanUnplannedKey(b.project)).Result(); n != 0 {
+		t.Fatal("the draft's load kept plan:unplanned")
+	}
+	if n, _ := b.r.LLen(ctx, PlanNextKey(b.project)).Result(); n != 1 {
+		t.Fatal("the draft's load dropped plan:next")
 	}
 	rec, ok, err := b.Plan(ctx)
 	if err != nil || !ok || rec.File != draftFile || rec.Approved != entry || entry == "" || rec.Commit != "c1" {

@@ -130,6 +130,21 @@ func TestSortUnplannedUndo(t *testing.T) {
 		t.Fatalf("unattach record: %+v", s)
 	}
 
+	// The last attachment undone: the task keeps its other facts.
+	if err := b.PlanNote(ctx, "a", "kept"); err != nil {
+		t.Fatal(err)
+	}
+	do(Sort{Action: SortUnattach, Item: "req:other", Task: "a", By: "charlie", Person: true})
+	if facts, _ := b.PlanFacts(ctx); facts["a"].Note != "kept" || len(facts["a"].Attached) != 0 {
+		t.Fatalf("the last unattach: %+v", facts["a"])
+	}
+	// An unchanged sort records nothing: the record is the last act's.
+	do(Sort{Action: SortAttach, Item: "req:other", Task: "a", By: "charlie", Person: true, Reason: "first"})
+	do(Sort{Action: SortAttach, Item: "req:other", Task: "a", By: "dana", Person: true, Reason: "again"})
+	if s := itemOf(t, b, "req:other").Sort; s.By != "charlie" || s.Reason != "first" {
+		t.Fatalf("an unchanged sort recorded: %+v", s)
+	}
+
 	do(Sort{Action: SortNext, Item: "pr:901", By: "charlie", Person: true})
 	do(Sort{Action: SortNext, Item: "req:other", By: "charlie", Person: true})
 	do(Sort{Action: SortUnnext, Item: "pr:901", By: "charlie", Person: true})
