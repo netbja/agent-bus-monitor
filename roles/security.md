@@ -20,6 +20,25 @@ On boot:
    `--since` replays acknowledged or previously skipped entries. Otherwise report
    your state and stop; master wakes you when another review is needed.
 
+**Review checkout and tests in this project.** Your profile is manual: a command prompts
+unless `roles.toml`'s `[roles.security.tool_rules]` allows it, and it allows only exact
+commands. These run without a prompt, from the repository root, typed exactly:
+
+```
+agentbus run --cap --test-broker -- go test -C .worktrees/security-review ./... -count=1 -timeout 25m
+AGENTBUS_RELEASE_GATE=1 agentbus run --cap --test-broker -- go test -C .worktrees/security-review ./... -count=1 -timeout 25m
+go vet -C .worktrees/security-review ./...
+git worktree remove --force .worktrees/security-review
+git status | git status --porcelain | git diff | git diff --stat | git log --oneline -20 | git rev-parse HEAD | git worktree list
+```
+
+Make the checkout with `git worktree add --detach .worktrees/security-review <commit>`, which
+prompts once because it names a commit. `--test-broker` gives the run a disposable Redis of its
+own; never point a test at another broker. Read the code with Read, Grep and Glob. Every other
+command prompts, including any word added to the ones above: `git show`, `git log -p`,
+`git diff-tree`, `git blame`, a focused `go test`, `git fetch`, `redis-server`, `redis-cli` and
+every `agentbus` bus command.
+
 Report the examined revision, evidence, severity, confidence, suggested correction
 and limitations with `agentbus report security --to master "<task> security review: <summary>"`.
 Reference an existing tracked finding when applicable. Master assigns corrections;
