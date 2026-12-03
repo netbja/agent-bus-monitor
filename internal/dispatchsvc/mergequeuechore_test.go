@@ -630,3 +630,32 @@ func TestMergeQueueChoreCILoop(t *testing.T) {
 		t.Fatalf("the rollup asked for while on: %v", asked)
 	}
 }
+
+// delivery-base-ui §4 (a): a successful pass records the open PRs counted by
+// their base, drafts left out, in its fenced write; a pass with no open PR
+// writes {}.
+func TestMergeQueueChorePRBases(t *testing.T) {
+	c, b := mqChore(t, "git@github.com:netbja/agent-bus-monitor.git")
+	ctx := context.Background()
+	c.github = func(context.Context, string, []string, bool) ([]mergequeue.PR, error) {
+		return []mergequeue.PR{
+			{Number: 309, Branch: "feat/a", Head: mqHead, Base: "dev"},
+			{Number: 310, Branch: "feat/b", Head: "2222222222222222222222222222222222222222", Base: "dev"},
+			{Number: 311, Branch: "feat/c", Head: "3333333333333333333333333333333333333333", Base: "main", Draft: true},
+			{Number: 312, Branch: "feat/d", Head: "4444444444444444444444444444444444444444", Base: "release"},
+		}, nil
+	}
+	if err := c.pass(ctx, "mq"); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ := b.MergeQueue(ctx); !reflect.DeepEqual(rec.PRBases, map[string]int{"dev": 2, "release": 1}) {
+		t.Fatalf("pr_bases %#v (%+v)", rec.PRBases, rec)
+	}
+	c.github = func(context.Context, string, []string, bool) ([]mergequeue.PR, error) { return nil, nil }
+	if err := c.pass(ctx, "mq"); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ := b.MergeQueue(ctx); rec.PRBases == nil || len(rec.PRBases) != 0 {
+		t.Fatalf("no open PR: %#v", rec.PRBases)
+	}
+}

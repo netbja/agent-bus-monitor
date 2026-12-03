@@ -275,7 +275,7 @@ func (b *Bus) MergeApproved(ctx context.Context, actor string, n int, head, ref 
 	if err != nil {
 		return "", err
 	}
-	if rec.Reason != "" || rec.ItemsAt == 0 || rec.AttemptedAt != rec.ItemsAt || now.UnixMilli()-rec.ItemsAt > MergeQueueFresh.Milliseconds() {
+	if !rec.Fresh(now) {
 		return "", ErrMergeQueueNotCurrent
 	}
 	if !mergeableAt(rec, n, head) {
