@@ -280,7 +280,7 @@ func (r *HostRuntime) background(t termhost.Term, bg agentstate.Background, proc
 	var f agentstate.Facts
 	if base != nil {
 		pf := &agentstate.ProcessFacts{Window: now.Sub(base.at)}
-		branch := branches(t.PID, procs)
+		branch, branchArgs := branches(t.PID, procs)
 		wrap := wrappers(procs, ignore)
 		for _, p := range procs {
 			if p.PID == t.PID || wrap[p.PID] {
@@ -288,7 +288,7 @@ func (r *HostRuntime) background(t termhost.Term, bg agentstate.Background, proc
 			}
 			k := procKey{p.PID, p.Start}
 			grown := p.CPU - base.cpu[k] // a process new since the base: all its CPU
-			pf.Procs = append(pf.Procs, agentstate.Proc{Name: p.Command, Seen: seen[k], CPUGrowth: grown, Branch: branch[p.PID]})
+			pf.Procs = append(pf.Procs, agentstate.Proc{Name: p.Command, Seen: seen[k], CPUGrowth: grown, Branch: branch[p.PID], BranchArgs: branchArgs[p.PID]})
 		}
 		f.Process = pf
 	}
@@ -345,19 +345,20 @@ func usageOf(procs []termhost.Proc, base *cpuSample, now time.Time) *Usage {
 }
 
 // branches names, for each of root's descendants, the direct child of root
-// whose subtree holds it (agentstate.Proc.Branch); a process whose parents do
-// not lead to root within the list is left out ("" when read).
-func branches(root int, procs []termhost.Proc) map[int]string {
+// whose subtree holds it (agentstate.Proc.Branch), and that child's argv
+// (BranchArgs); a process whose parents do not lead to root within the list
+// is left out ("" when read).
+func branches(root int, procs []termhost.Proc) (map[int]string, map[int]string) {
 	byPID := make(map[int]termhost.Proc, len(procs))
 	for _, p := range procs {
 		byPID[p.PID] = p
 	}
-	out := map[int]string{}
+	out, args := map[int]string{}, map[int]string{}
 	for _, p := range procs {
 		cur := p
 		for range len(procs) { // bounded: a pid cycle cannot loop
 			if cur.PPID == root {
-				out[p.PID] = cur.Command
+				out[p.PID], args[p.PID] = cur.Command, cur.Args
 				break
 			}
 			next, ok := byPID[cur.PPID]
@@ -367,7 +368,7 @@ func branches(root int, procs []termhost.Proc) map[int]string {
 			cur = next
 		}
 	}
-	return out
+	return out, args
 }
 
 // Prompt submits a wake line; observed means the host saw it land and sent

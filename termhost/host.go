@@ -76,8 +76,12 @@ type Proc struct {
 	PPID    int
 	Start   uint64
 	Command string
-	CPU     time.Duration
-	RSS     int64 // resident bytes, 0 unknown (agent-resource-limits §5)
+	// Args: its argv, the words joined by spaces and cut at a few hundred
+	// bytes; "" when unread (an older holder, another platform): nothing a
+	// profile matches, so such a process counts (background-mcp-helper).
+	Args string
+	CPU  time.Duration
+	RSS  int64 // resident bytes, 0 unknown (agent-resource-limits §5)
 }
 
 // HostInfo describes the host for reports (health, About).

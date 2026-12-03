@@ -73,6 +73,7 @@ type profileFile struct {
 		Screen         []string `toml:"screen"`
 		DirectHelpers  bool     `toml:"direct_helpers"`
 		HelperBranches []string `toml:"helper_branches"`
+		HelperArgs     []string `toml:"helper_branch_args"`
 	} `toml:"background"`
 	Keys  map[string]string `toml:"keys"`
 	Login struct {
@@ -135,6 +136,9 @@ func parseProfile(name string, data []byte) (Profile, error) {
 		return Profile{}, err
 	}
 	if bg.HelperBranches, err = compile(f.Background.HelperBranches); err != nil {
+		return Profile{}, err
+	}
+	if bg.HelperBranchArgs, err = compile(f.Background.HelperArgs); err != nil {
 		return Profile{}, err
 	}
 	seen := map[string]bool{}

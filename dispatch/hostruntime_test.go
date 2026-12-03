@@ -380,6 +380,37 @@ func TestHostRuntimeCodexHelperBranches(t *testing.T) {
 	}
 }
 
+// background-mcp-helper: Codex's codegraph MCP server is told by its argv,
+// not its name (MainThread, like any node): busy, it and its watcher are no
+// background work; node by the same name running a dev server is, and so is
+// one whose argv the host could not read (fail closed).
+func TestHostRuntimeCodexMCPServerByArgs(t *testing.T) {
+	f := newHostFixture(t)
+	f.rt.Client = func(string) string { return "codex" }
+	f.rt.Ignore = []string{}
+	p := f.term.PID
+	const cg = "/home/u/.codegraph/versions/v1.2.0/node --liftoff-only /home/u/.codegraph/versions/v1.2.0/lib/dist/bin/codegraph.js serve --mcp --path /home/u/p"
+	tree := func(cpu time.Duration, more ...termhost.Proc) []termhost.Proc {
+		return append([]termhost.Proc{{PID: p, Start: f.term.PIDStart, Command: "codex"},
+			{PID: p + 1, PPID: p, Start: 5, Command: "MainThread", Args: cg, CPU: cpu},
+			{PID: p + 2, PPID: p + 1, Start: 5, Command: "MainThread", Args: "/home/u/.codegraph/versions/v1.2.0/node -e const fs", CPU: cpu}}, more...)
+	}
+	f.h.SetProcesses(f.term.ID, tree(time.Second)...)
+	f.inspect()
+	f.now = f.now.Add(10 * time.Second)
+	f.h.SetProcesses(f.term.ID, tree(9*time.Second)...)
+	if in := f.inspect(); in.Background == nil || in.Background.Procs() != 0 || in.Background.What() != "" {
+		t.Fatalf("codegraph's MCP server and its watcher, busy: %+v", in.Background)
+	}
+	f.now = f.now.Add(10 * time.Second)
+	f.h.SetProcesses(f.term.ID, tree(9*time.Second,
+		termhost.Proc{PID: p + 3, PPID: p, Start: 8, Command: "MainThread", Args: "node /srv/app/server.js"},
+		termhost.Proc{PID: p + 4, PPID: p, Start: 8, Command: "MainThread"})...)
+	if in := f.inspect(); in.Background.What() != "process 'MainThread', process 'MainThread'" || in.Background.Procs() != 2 {
+		t.Fatalf("a dev server and an unread argv: %q", in.Background.What())
+	}
+}
+
 func TestHostRuntimeIgnoresTheClientsMCPServers(t *testing.T) {
 	f := newHostFixture(t)
 	f.rt.Hooks = func(string, int) (agentstate.HookFacts, bool) { return agentstate.HookFacts{}, true }

@@ -253,3 +253,53 @@ func TestProfilesDirectHelpers(t *testing.T) {
 		}
 	}
 }
+
+// HelperBranchArgs: a direct child whose argv the profile lists is a helper,
+// with its subtree (codegraph's node, MainThread by name, and its watcher),
+// whatever its CPU; a direct child by the same name running anything else
+// still counts, and so does one whose argv was not read (fail closed).
+func TestJudgeHelperBranchArgs(t *testing.T) {
+	now := time.Unix(1000000, 0)
+	codex := Background{HelperBranchArgs: []*regexp.Regexp{regexp.MustCompile(`^\S*node \S*/codegraph\.js serve --mcp( |$)`)}}
+	server := "/x/node /x/codegraph.js serve --mcp --path /p"
+	helpers := []Proc{
+		{Name: "MainThread", Branch: "MainThread", BranchArgs: server, CPUGrowth: 9 * time.Second},
+		{Name: "MainThread", Branch: "MainThread", BranchArgs: server, CPUGrowth: 9 * time.Second}, // its watcher
+	}
+	if j := codex.Judge(Facts{Process: &ProcessFacts{Window: 10 * time.Second, Procs: helpers}}, now); j.Procs() != 0 || j.What() != "" {
+		t.Fatalf("codegraph's MCP server and its watcher: %d %q", j.Procs(), j.What())
+	}
+	work := append(helpers,
+		Proc{Name: "MainThread", Branch: "MainThread", BranchArgs: "/x/node server.js"},
+		Proc{Name: "MainThread", Branch: "MainThread"},
+		Proc{Name: "MainThread"})
+	if j := codex.Judge(Facts{Process: &ProcessFacts{Window: 10 * time.Second, Procs: work}}, now); j.State != BackgroundRunning || j.Procs() != 3 {
+		t.Fatalf("a dev server, an unread argv, an unknown branch: %v %d %q", j.State, j.Procs(), j.What())
+	}
+}
+
+// The shipped Codex profile knows codegraph's MCP server by its argv, as
+// /proc showed it under codex-cli (2026-12-03); node running anything else,
+// codegraph run as a command, and an unread argv do not match.
+func TestProfilesHelperBranchArgs(t *testing.T) {
+	bg := Profiles()["codex"].Background
+	for args, want := range map[string]bool{
+		"/home/u/.codegraph/versions/v1.2.0/node --liftoff-only /home/u/.codegraph/versions/v1.2.0/lib/dist/bin/codegraph.js serve --mcp --path /home/u/p": true,
+		"/home/u/.codegraph/versions/v1.2.0/node /home/u/.codegraph/versions/v1.2.0/lib/dist/bin/codegraph.js serve --mcp":                                 true,
+		"node /srv/app/server.js --mcp":                                                                             false,
+		"node /home/u/.codegraph/lib/dist/bin/codegraph.js index":                                                   false,
+		"/home/u/.codegraph/versions/v1/node /home/u/.codegraph/versions/v1/lib/dist/bin/codegraph.js serve --mcpx": false,
+		"/tmp/node /tmp/codegraph.js serve --mcp":                                                                   false,
+		"bash -c node codegraph.js serve --mcp":                                                                     false,
+		"":                                                                                                          false,
+	} {
+		if got := anyMatch(bg.HelperBranchArgs, args); got != want {
+			t.Errorf("codex %q: %v, want %v", args, got, want)
+		}
+	}
+	for _, client := range []string{"claude", "grok", "kimi", "agy"} {
+		if Profiles()[client].Background.HelperBranchArgs != nil {
+			t.Errorf("%s lists helper branch args", client)
+		}
+	}
+}

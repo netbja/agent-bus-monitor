@@ -53,6 +53,11 @@ type Background struct {
 	// host): for a client that cannot declare DirectHelpers, since only a
 	// listed name is a helper and a command exec'd in place still counts.
 	HelperBranches []*regexp.Regexp
+	// HelperBranchArgs: the argv of direct children that are the client's
+	// helpers, with their subtrees, whatever their CPU: an MCP server whose
+	// name says nothing (codegraph's node is MainThread, like any node;
+	// background-mcp-helper). An argv not read matches none: it counts.
+	HelperBranchArgs []*regexp.Regexp
 }
 
 // shells are the names a client's tool command runs under: a direct child by
@@ -72,6 +77,9 @@ type Proc struct {
 	// its own name when it is that child; "" when unknown (DirectHelpers
 	// reads it: a process under a helper is the helper's).
 	Branch string
+	// BranchArgs: that direct child's argv, words joined by spaces, "" when
+	// not read (HelperBranchArgs reads it).
+	BranchArgs string
 	// Seen is when the host first saw it (background-work-visible step 2):
 	// OldestAge counts from it when Start is unknown. It never enters What(),
 	// whose text the dispatcher's once-per-change records compare (foureyes).
@@ -213,7 +221,7 @@ func (b Background) Judge(f Facts, now time.Time) Judgement {
 			if slices.Contains(f.Ignore, pr.Name) { // dispatch.background_ignore: a client's helper by name
 				continue
 			}
-			if b.helperBranch(pr.Branch) { // the client's own MCP server or daemon, or its child
+			if b.helperBranch(pr.Branch, pr.BranchArgs) { // the client's own MCP server or daemon, or its child
 				continue
 			}
 			if b.helper(pr.Name, f.ExtraHelpers) && float64(pr.CPUGrowth) <= HelperCPU*float64(p.Window) {
@@ -258,12 +266,14 @@ func (b Background) Judge(f Facts, now time.Time) Judgement {
 }
 
 // helperBranch: a process under one of the client's own direct children,
-// any non-shell one with DirectHelpers, a listed one with HelperBranches.
-func (b Background) helperBranch(branch string) bool {
+// any non-shell one with DirectHelpers, a listed one with HelperBranches,
+// one whose argv is listed with HelperBranchArgs.
+func (b Background) helperBranch(branch, args string) bool {
 	if branch == "" {
 		return false
 	}
-	return b.DirectHelpers && !shells[branch] || anyMatch(b.HelperBranches, branch)
+	return b.DirectHelpers && !shells[branch] || anyMatch(b.HelperBranches, branch) ||
+		args != "" && anyMatch(b.HelperBranchArgs, args)
 }
 
 func (b Background) helper(name string, extra []string) bool {

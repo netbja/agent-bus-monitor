@@ -92,6 +92,7 @@ type ProcInfo struct {
 	PPID    int    `json:"ppid"`
 	Start   uint64 `json:"start"`
 	Command string `json:"command"`
+	Args    string `json:"args,omitempty"` // argv joined by spaces, cut at argsMax; "" unread (background-mcp-helper)
 	CPUms   int64  `json:"cpu_ms"`
 	RSSkb   int64  `json:"rss_kb,omitempty"` // resident memory (agent-resource-limits §5)
 }

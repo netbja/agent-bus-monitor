@@ -76,10 +76,35 @@ func processTree(root int) []ProcInfo {
 	for len(queue) > 0 {
 		p := queue[0]
 		queue = queue[1:]
-		out = append(out, ProcInfo{PID: p.pid, PPID: p.ppid, Start: p.start, Command: p.comm, CPUms: p.cpuTicks * 1000 / clockTicks, RSSkb: rssKB(p.pid)})
+		out = append(out, ProcInfo{PID: p.pid, PPID: p.ppid, Start: p.start, Command: p.comm, Args: procArgs(p.pid), CPUms: p.cpuTicks * 1000 / clockTicks, RSSkb: rssKB(p.pid)})
 		queue = append(queue, kids[p.pid]...)
 	}
 	return out
+}
+
+// argsMax bounds a process's argv on the wire: enough for an interpreter,
+// its flags, its script's path and the first words after it, which is what
+// a profile's helper_branch_args reads (background-mcp-helper).
+const argsMax = 512
+
+// procArgs is pid's argv from /proc/<pid>/cmdline (argsOf); "" when it
+// cannot be read, which no profile matches.
+func procArgs(pid int) string {
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")
+	if err != nil {
+		return ""
+	}
+	return argsOf(b)
+}
+
+// argsOf is a NUL-separated argv as its words joined by spaces, cut at
+// argsMax bytes.
+func argsOf(b []byte) string {
+	s := strings.ReplaceAll(strings.TrimRight(string(b), "\x00"), "\x00", " ")
+	if len(s) > argsMax {
+		s = s[:argsMax]
+	}
+	return s
 }
 
 // rssKB is pid's resident memory in KiB, from /proc/<pid>/statm's second
