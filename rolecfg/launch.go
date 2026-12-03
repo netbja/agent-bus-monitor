@@ -316,15 +316,18 @@ func build(p Profile, rules ToolRules, project, prompt, promptPath, resumeID str
 			return nil, err
 		}
 		cmd = append(cmd, "--settings", settings)
+		if p.Reasoning != "" {
+			cmd = append(cmd, "--effort", p.Reasoning)
+		}
 		if relay != nil {
 			mcp, err := mcpConfigJSON(relay)
 			if err != nil {
 				return nil, err
 			}
+			// --mcp-config <configs...> takes every word up to the next
+			// option (claude 2.x): --name must follow it, or it would read
+			// the boot line as a config file.
 			cmd = append(cmd, "--mcp-config", mcp)
-		}
-		if p.Reasoning != "" {
-			cmd = append(cmd, "--effort", p.Reasoning)
 		}
 		cmd = append(cmd, "--name", project+":"+p.Role)
 		// The role is the system prompt; BootLine is the first turn, fresh or resumed.
