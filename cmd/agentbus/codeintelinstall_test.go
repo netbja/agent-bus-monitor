@@ -190,7 +190,7 @@ func TestDoctorCodeIntelSection(t *testing.T) {
 		t.Fatal(err)
 	}
 	pins, _ := codeintel.LoadPins()
-	lines := doctorCodeIntelLines(m, getenv, "demo", "linux/amd64")
+	lines := doctorCodeIntelLines(m, getenv, "demo", "linux/amd64", "")
 	text := strings.Join(lines, "\n")
 	for _, want := range []string{"code-intel (demo):", "coder", "✓ active (claude-code)", "master", "✗ not in code_intel.roles", "✗ gopls " + pins.Find("gopls").Tag + " missing: run agentbus code-intel install"} {
 		if !strings.Contains(text, want) {
@@ -198,7 +198,11 @@ func TestDoctorCodeIntelSection(t *testing.T) {
 		}
 	}
 	// Not enabled: one line says so, the binaries still checked.
-	lines = doctorCodeIntelLines(m, getenv, "other", "linux/amd64")
+	// roles doctor --agent master: that role alone.
+	if text := strings.Join(doctorCodeIntelLines(m, getenv, "demo", "linux/amd64", "master"), "\n"); !strings.Contains(text, "master") || strings.Contains(text, "coder") {
+		t.Errorf("filtered:\n%s", text)
+	}
+	lines = doctorCodeIntelLines(m, getenv, "other", "linux/amd64", "")
 	if text := strings.Join(lines, "\n"); !strings.Contains(text, "code_intel.enabled is off for other") || !strings.Contains(text, "gopls") {
 		t.Errorf("off:\n%s", text)
 	}

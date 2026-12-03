@@ -157,10 +157,14 @@ func pinLines(in *codeintel.Install) []string {
 
 // doctorCodeIntelLines are roles doctor's code-intel section (§8): per role
 // of the manifest, whether its launch in project declares the relay, or
-// why not; then each pinned binary's state on platform.
-func doctorCodeIntelLines(m *rolecfg.Manifest, getenv func(string) string, project, platform string) []string {
+// why not (only only's, when set: roles doctor --agent); then each pinned
+// binary's state on platform.
+func doctorCodeIntelLines(m *rolecfg.Manifest, getenv func(string) string, project, platform, only string) []string {
 	lines := []string{"code-intel (" + project + "):"}
 	for _, role := range m.RoleNames() {
+		if only != "" && role != only {
+			continue
+		}
 		p, err := m.Resolve(role)
 		if err != nil {
 			lines = append(lines, fmt.Sprintf("  %-14s ✗ %v", role, err))
