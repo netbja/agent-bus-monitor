@@ -561,8 +561,9 @@ Each step is its own PR and review, in series (merge-conflicts §3, sibling-enfo
      no new dependency. It talks to each server directly and drops both wrappers.
      - All six tools work in every language, by position, and `symbol` stays as a convenience.
      - The relay applies a rename's WorkspaceEdit itself, as the one writer. First it checks
-       every file the edit names: each resolved path must lie in the coder's own task worktree (§4,
-       §7). It refuses the whole edit, writing nothing, if any path falls outside, or if the edit
+       every file the edit names, under both `changes` and `documentChanges`. Each path, with its
+       symlinks resolved (`filepath.EvalSymlinks` on the file or its nearest existing parent), must
+       lie in the coder's own task worktree (§4, §7). It refuses the whole edit, writing nothing, if any path falls outside, or if the edit
        creates, renames or deletes a file. `git diff` is the preview.
      - Cost: a larger relay to build and test (initialize, `didOpen` of the file asked, applying
        an edit), and it changes Q2's "mcp-language-server first".
@@ -570,7 +571,12 @@ Each step is its own PR and review, in series (merge-conflicts §3, sibling-enfo
      rename. Go also gets no `definition`. A rename would need the relay to apply and check the
      edit itself, as A does: either gopls's diff, or an LSP rename.
 
-   Step 1h builds r11's mapping either way. It is already what the wrappers can do, and A would
+     - Its step (1i) tests that an edit naming one file outside the worktree writes nothing:
+       outside directly, through a symlink, or in another worktree nested in the main checkout.
+       It also tests that an edit with a create, rename or delete writes nothing, and that an edit
+       wholly inside the worktree is applied.
+
+   Step 1h builds r12's mapping either way. It is already what the wrappers can do, and A would
    replace it later, as step 1i, before step 5.
 
 Item 6 of the request (fuzzy or semantic search through one shared read-only index,
