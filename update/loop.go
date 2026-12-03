@@ -72,11 +72,21 @@ type Loop struct {
 	// Pass runs agentbus update --auto (--check when check) and returns its
 	// exit code; it never kills the pass when ctx ends.
 	Pass func(ctx context.Context, check bool) int
-	Log  io.Writer
+	// Drains runs agentbus update --drains (quiet-update-drain §5): at every
+	// tick with a pending drain, whatever updates.auto says, in the window
+	// or not. nil: none.
+	Drains func(ctx context.Context) int
+	Log    io.Writer
 }
 
-// Tick is one test (§4.2): with notify, nothing; else the pass Due says.
+// Tick is one test (§4.2): first the drains, when one is pending
+// (quiet-update-drain §5); then, with notify, nothing; else the pass Due
+// says.
 func (l Loop) Tick(ctx context.Context) {
+	if l.Drains != nil && len(l.State().Drains) > 0 {
+		fmt.Fprintln(l.Log, "updater: update --drains: starting")
+		fmt.Fprintf(l.Log, "updater: update --drains: exit %d\n", l.Drains(ctx))
+	}
 	if l.Auto() != "install" {
 		return
 	}

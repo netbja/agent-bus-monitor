@@ -115,6 +115,9 @@ type AutoState struct {
 	LastCheck time.Time         `json:"last_check,omitempty"` // the last fetch that succeeded
 	Waiting   *AutoWaiting      `json:"waiting,omitempty"`    // a release found and not installed
 	Told      map[string]string `json:"told,omitempty"`       // notice kind -> the tag or snapshot it was sent for
+	// Drains are the drain asks an install opened, by project
+	// (quiet-update-drain §5.1); a newer install replaces them all.
+	Drains map[string]DrainRecord `json:"drains,omitempty"`
 }
 
 // AutoPass is when the last pass finished and its result: installed,
@@ -394,6 +397,7 @@ func InstallPass(ctx context.Context, d Deps) int {
 	case result == "installed":
 		st.Waiting = nil
 		d.tell(ctx, &st, d.installedNotice(rel.Tag, id, *out, changed))
+		d.openDrains(ctx, &st, out.restarted)
 	case result == "rolled_back":
 		d.tell(ctx, &st, d.failedNotice(ctx, rel.Tag, *out))
 	case len(out.manual) > 0:

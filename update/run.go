@@ -73,6 +73,17 @@ type Deps struct {
 	// ended (audit step 2b: agentbus writes its update line); --check, up to
 	// date and a refusal before the plan are no act.
 	Acted func(Act)
+	// The drain after an install (quiet-update-drain §4, §5). DrainSetting
+	// is updates.drain: ask opens the drain ask, off never does (nil: never).
+	// OpenDrainAsk runs the installed binary's holder drain <p> --ask: its
+	// record, ok false when no terminal of p is on an older build.
+	// DrainChoice reads the person's answer on p's broker (bus.DrainChoice).
+	// Drain runs the installed binary's holder drain <p> --approved <ask>,
+	// bounded by updates.drain_timeout: its exit and output.
+	DrainSetting func() string
+	OpenDrainAsk func(ctx context.Context, project string) (DrainRecord, bool, error)
+	DrainChoice  func(ctx context.Context, project, ask, qid string) (string, error)
+	Drain        func(ctx context.Context, project, ask string) (int, string)
 }
 
 // Act is an update's end, for the audit trail: the versions, the projects
@@ -180,7 +191,11 @@ func Run(ctx context.Context, d Deps, o Options) int {
 			return 1
 		}
 	}
-	_, code := d.install(ctx, installSpec{rel: rel, tree: tree, id: id, mine: mine, others: others, changed: changed, kind: "update", acted: acted})
+	out := &installOut{}
+	result, code := d.install(ctx, installSpec{rel: rel, tree: tree, id: id, mine: mine, others: others, changed: changed, kind: "update", acted: acted, out: out})
+	if result == "installed" {
+		d.openDrainsAfter(ctx, out.restarted)
+	}
 	return code
 }
 
