@@ -85,7 +85,7 @@ func runSetup(args []string, getenv func(string) string, r setup.Runner, stdout,
 		refuse := func(ctx context.Context) string {
 			return agentcaller.Refuse(ctx, getenv, agentcaller.Ancestor, "turning the broker's ACL users "+opt.ACL, "./setup.sh acl "+opt.ACL)
 		}
-		return in.ACL(context.Background(), &setup.Prompter{Yes: opt.Yes, TTY: tty}, opt.ACL == "on", refuse, loginLocalBroker)
+		return in.ACL(context.Background(), &setup.Prompter{Yes: opt.Yes, TTY: tty}, opt.ACL == "on", refuse, loginLocalBroker, dialLocalUser)
 	case "uninstall":
 		in := &setup.Installer{R: r, O: o, Opt: opt, Repo: repo, Getenv: getenv, Now: time.Now}
 		var tty io.ReadWriter

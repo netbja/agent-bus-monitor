@@ -11,7 +11,7 @@
     - the person's own shell keeps `busmon`. A process in the reviewer's sandbox gets no busmon
       rights because it cannot read that password file (§4, §5);
     - the new keys are classified (§2);
-    - reviewer users get no `SCAN`/`KEYS`, and the reads outside `<p>:*` are inventoried (§8).
+    - reviewer users get no `SCAN`/`KEYS`/`RANDOMKEY`, and the reads outside `<p>:*` are inventoried (§8).
   - r3: the person's typed choice A (2026-12-01), answering reviewer-codex r1:
     - a reviewer writes only its own outbox, and the dispatcher relays each entry, with `from`
       taken from the outbox it came from;
@@ -88,8 +88,8 @@ dispatcher (fenced) ─copies cmd entries addressed to <role>─▶ {p}:inbox:<r
   - `outbox:<role>:result` and `inbox:<role>`: dispatcher-only (`aclDispatcherOnly`), so no
     agent can forge a reviewer's results or its inbox. The reviewer reads the result and runs
     its group commands on the inbox (§2's selector).
-- **No `SCAN`, no `KEYS`:** a key pattern does not filter what `SCAN` returns, and
-  `scanProjects` runs `SCAN *`. Reviewer users get `-scan -keys`, so they cannot list other
+- **No `SCAN`, no `KEYS`, no `RANDOMKEY`:** a key pattern does not filter what `SCAN` returns, and
+  `scanProjects` runs `SCAN *`. Reviewer users get `-scan -keys -randomkey` (`RANDOMKEY` is `@read`, keyless, not `@dangerous`: foureyes and security on PR 1), so they cannot list other
   projects' key names.
 - **The selectors need Redis 7 or later.** The broker is `redis:8-alpine`. A broker older than 7
   gets no reviewer user, and `acl on` says so.
@@ -250,6 +250,19 @@ dispatcher (fenced) ─copies cmd entries addressed to <role>─▶ {p}:inbox:<r
    Keep the person's shell on `busmon`, with a sandboxed process failing to connect
    (recommended). Or narrow the selection anyway, accepting a read-only CLI in your own shell.
 
+### The person's answers (typed, 2026-12-03)
+
+Each is the recommended option, as master relayed it with the bus entry of the typed answer:
+
+- **Q1:** the per-role inbox the dispatcher fills (1796330955637-0).
+- **Q2:** `broker.reviewers` names reviewer-codex only (1796330973283-0).
+- **Q3:** `broker.acl` is turned on, with `./setup.sh acl on`, before step c opens the network
+  (1796330994409-0).
+- **Q4:** step c proves the password wall inside the sandbox before the network opens
+  (1796331010111-0).
+- **Q5:** the person's shell keeps full `busmon`; a sandboxed process that cannot read the other
+  password files fails to connect (1796331224978-0).
+
 ## 7. Build: three PRs, each from origin/dev
 
 1. **The users and selection.** `broker.reviewers`, the `rev:<p>:<role>` and `rev:<p>:-` rules,
@@ -273,7 +286,7 @@ dispatcher (fenced) ─copies cmd entries addressed to <role>─▶ {p}:inbox:<r
   - every write `agentbus deliver` makes, taken from `TestACLInventory`'s record for deliver;
   - `EVAL`, `CONFIG SET`, `FLUSHALL`, `ACL`, `DEL` of a key outside its own;
   - a read of another project's key (`GET other:…`);
-  - `SCAN 0` and `KEYS *`.
+  - `SCAN 0`, `KEYS *` and `RANDOMKEY`.
 - **No read outside `<p>:*`** (foureyes r3): each reviewer verb runs under the ACL recorder
   (`-tags aclrecord`, `TestACLInventory`). A key it touches outside `<p>:*`, such as a registry,
   a version or a host key, fails the test, and is either moved under the project or added to

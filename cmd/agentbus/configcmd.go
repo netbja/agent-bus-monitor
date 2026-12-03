@@ -198,6 +198,11 @@ func buildConfigDoc(project string, getenv func(string) string) (configDoc, erro
 		}
 		proj.DeliveryBase, proj.DeliveryBaseSource = b, src
 	}
+	// reviewer-acl-user §4: a role that can never be a reviewer is dropped
+	// from broker.reviewers, and said here.
+	if _, dropped := bus.Reviewers(getenv, launcherObservers(), launcherDeliverers()); len(dropped) > 0 {
+		doc.Warnings = append(doc.Warnings, "broker.reviewers: dropped "+strings.Join(dropped, ", ")+"; their processes keep their own broker users")
+	}
 	legacyUsed := 0
 	for _, k := range config.Keys {
 		r := shell.Get(k.Name)

@@ -113,7 +113,7 @@ func TestACLOnThenOff(t *testing.T) {
 	ctx := context.Background()
 	yes := &Prompter{Yes: true}
 	in, out, f, b := aclWorld(t, map[string]string{})
-	if code := in.ACL(ctx, yes, true, noRefusal, b.login); code != 0 {
+	if code := in.ACL(ctx, yes, true, noRefusal, b.login, nil); code != 0 {
 		t.Fatalf("on: exit %d: %s", code, out)
 	}
 	// one password file per user, 0600, each logging in as its user
@@ -159,7 +159,7 @@ func TestACLOnThenOff(t *testing.T) {
 
 	// off gives back a working default user, its file kept.
 	out.Reset()
-	if code := in.ACL(ctx, yes, false, noRefusal, b.login); code != 0 {
+	if code := in.ACL(ctx, yes, false, noRefusal, b.login, nil); code != 0 {
 		t.Fatalf("off: exit %d: %s", code, out)
 	}
 	if b.live != nil || len(b.volume) != 0 || b.login(ctx, "", bus.LegacyPassword) != nil {
@@ -195,7 +195,7 @@ func TestACLRefusals(t *testing.T) {
 			c.prep(in, f, b)
 		}
 		ran := len(f.ran)
-		if code := in.ACL(ctx, yes, true, c.refuse, b.login); code != 1 || !strings.Contains(out.String(), c.want) {
+		if code := in.ACL(ctx, yes, true, c.refuse, b.login, nil); code != 1 || !strings.Contains(out.String(), c.want) {
 			t.Errorf("%s: exit %d, %q", c.name, code, out)
 		}
 		for _, role := range bus.ACLRoles {
@@ -229,7 +229,7 @@ func TestACLOnRollsBack(t *testing.T) {
 	} {
 		in, out, f, b := aclWorld(t, map[string]string{})
 		c.mode(b)
-		if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login); code != 1 {
+		if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, nil); code != 1 {
 			t.Fatalf("%s: exit %d: %s", c.name, code, out)
 		}
 		if aclSetting(t, in) != "off" || len(b.volume) != 0 || b.down || b.live != nil {
@@ -257,7 +257,7 @@ func TestACLOffRecoversADownBroker(t *testing.T) {
 	if err := config.Set(config.Path(in.Getenv), "broker.acl", "on"); err != nil {
 		t.Fatal(err)
 	}
-	if code := in.ACL(ctx, &Prompter{Yes: true}, false, noRefusal, b.login); code != 0 {
+	if code := in.ACL(ctx, &Prompter{Yes: true}, false, noRefusal, b.login, nil); code != 0 {
 		t.Fatalf("exit %d: %s", code, out)
 	}
 	if b.down || len(b.volume) != 0 || aclSetting(t, in) != "off" || b.login(ctx, "", bus.LegacyPassword) != nil {
@@ -270,12 +270,12 @@ func TestACLOffRecoversADownBroker(t *testing.T) {
 func TestACLOffKeepsTheSettingWhenDefaultFails(t *testing.T) {
 	ctx := context.Background()
 	in, out, _, b := aclWorld(t, map[string]string{})
-	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login); code != 0 {
+	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, nil); code != 0 {
 		t.Fatalf("on: exit %d: %s", code, out)
 	}
 	b.offRefusesDefault = true
 	out.Reset()
-	if code := in.ACL(ctx, &Prompter{Yes: true}, false, noRefusal, b.login); code != 1 || aclSetting(t, in) != "on" {
+	if code := in.ACL(ctx, &Prompter{Yes: true}, false, noRefusal, b.login, nil); code != 1 || aclSetting(t, in) != "on" {
 		t.Fatalf("exit %d, setting %q: %s", code, aclSetting(t, in), out)
 	}
 }
@@ -289,7 +289,7 @@ func TestACLDryRunAndDecline(t *testing.T) {
 	}{{true, &Prompter{Yes: true}}, {false, &Prompter{TTY: fakeTTY{strings.NewReader("n\n"), &bytes.Buffer{}}}}} {
 		in, out, f, b := aclWorld(t, map[string]string{})
 		in.Opt.DryRun = c.dry
-		if code := in.ACL(ctx, c.p, true, noRefusal, b.login); code != 0 {
+		if code := in.ACL(ctx, c.p, true, noRefusal, b.login, nil); code != 0 {
 			t.Fatalf("dry=%v: exit %d: %s", c.dry, code, out)
 		}
 		for _, r := range f.ran {
@@ -310,7 +310,7 @@ func TestACLOnRefusedWhenAlreadyOn(t *testing.T) {
 	ctx := context.Background()
 	yes := &Prompter{Yes: true}
 	in, out, f, b := aclWorld(t, map[string]string{})
-	if code := in.ACL(ctx, yes, true, noRefusal, b.login); code != 0 {
+	if code := in.ACL(ctx, yes, true, noRefusal, b.login, nil); code != 0 {
 		t.Fatalf("first on: exit %d: %s", code, out)
 	}
 	files := map[string]string{}
@@ -319,7 +319,7 @@ func TestACLOnRefusedWhenAlreadyOn(t *testing.T) {
 	}
 	live, ran := string(b.live), len(f.ran)
 	out.Reset()
-	if code := in.ACL(ctx, yes, true, noRefusal, b.login); code != 1 || !strings.Contains(out.String(), "./setup.sh acl off") {
+	if code := in.ACL(ctx, yes, true, noRefusal, b.login, nil); code != 1 || !strings.Contains(out.String(), "./setup.sh acl off") {
 		t.Fatalf("second on: exit %d: %s", code, out)
 	}
 	for _, role := range bus.ACLRoles {
@@ -343,7 +343,7 @@ func TestACLOnStagingFailure(t *testing.T) {
 	ctx := context.Background()
 	in, out, f, b := aclWorld(t, map[string]string{})
 	f.cmds[sprintf(aclCpUsers, in.Tmp)] = fakeCmd{err: errors.New("1"), out: "no space\n"}
-	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login); code != 1 || !strings.Contains(out.String(), "nothing changed") {
+	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, nil); code != 1 || !strings.Contains(out.String(), "nothing changed") {
 		t.Fatalf("exit %d: %s", code, out)
 	}
 	if len(b.volume) != 0 || aclSetting(t, in) != "off" || b.login(ctx, "", bus.LegacyPassword) != nil {

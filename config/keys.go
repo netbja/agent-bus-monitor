@@ -848,6 +848,12 @@ var Keys = append([]*Key{
 			}
 			return nil, "want off or on"
 		}},
+	// reviewer-acl-user §4: the roles whose processes log in as their own
+	// reviewer user (rev:<p>:<role>) while broker.acl is on; empty until the
+	// relay ships (§7 PR 3). The person's alone: a reviewer must not widen
+	// or empty its own list.
+	{Name: "broker.reviewers", Kind: String, List: true, Default: "", ReadBy: "agentbus and busmon (a reviewer's broker user, while broker.acl is on), ./setup.sh acl on and rotate-redis-password", MachineOnly: true, PersonOnly: true,
+		file: fileNameList("want a list of role names, such as [\"reviewer-codex\"]", validName)},
 	// The broker's image (broker-hardening step 3, the person's Q5): what
 	// compose runs, redis:8-alpine by default, valkey/valkey:8 accepted. Every
 	// compose call passes it (brokerrt.ComposeEnv), since compose reads only

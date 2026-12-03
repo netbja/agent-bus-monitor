@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
@@ -27,7 +28,9 @@ type LoginFunc func(ctx context.Context, user, pw string) error
 // ACL is ./setup.sh acl on (on) or off. refuse is the agent refusal
 // (AGENT_BUS_AGENT, a registered agent among the ancestors): it runs first,
 // before any password file is read.
-func (in *Installer) ACL(ctx context.Context, p *Prompter, on bool, refuse func(context.Context) string, login LoginFunc) int {
+// users dials the live broker as admin to add the reviewer users when acl
+// on runs again on an ACL-on broker (reviewer-acl-user §5).
+func (in *Installer) ACL(ctx context.Context, p *Prompter, on bool, refuse func(context.Context) string, login LoginFunc, users UsersDialer) int {
 	o := in.O
 	state := map[bool]string{true: "on", false: "off"}[on]
 	if why := refuse(ctx); why != "" {
@@ -84,7 +87,16 @@ func (in *Installer) ACL(ctx context.Context, p *Prompter, on bool, refuse func(
 			return 1
 		}
 		// Its ACL is live: on would replace the password files its users
-		// log in with (reviewer-codex). Remaking the users is off, then on.
+		// log in with (reviewer-codex). Remaking the users is off, then on;
+		// the reviewer users alone are added live, their passwords kept.
+		rev, rerr := in.reviewerUsers()
+		if rerr != nil {
+			o.Fatal("broker ACL: reviewer users: " + rerr.Error() + ": nothing changed")
+			return 1
+		}
+		if code, acted := in.aclReconcileReviewers(ctx, rev, adm, users); acted {
+			return code
+		}
 		o.Fatal("the broker's ACL users are already on: nothing changed. To remake them, run ./setup.sh acl off, then ./setup.sh acl on")
 		return 1
 	}
@@ -122,6 +134,20 @@ func (in *Installer) aclOn(ctx context.Context, compose, cfg, def string, login 
 			return 1
 		}
 		pw[role] = p
+	}
+	// The reviewer users (reviewer-acl-user §5): their files, an existing
+	// one kept; users.acl sets the default user off, proved below.
+	rev, err := in.reviewerUsers()
+	var revPW map[string]string
+	if err == nil {
+		revPW, err = reviewerPasswords(in.Getenv, rev)
+	}
+	if err != nil {
+		o.Fatal("broker ACL: reviewer users: " + err.Error() + "; the broker is unchanged")
+		return 1
+	}
+	for u, p := range revPW {
+		pw[u] = p
 	}
 	acl, err := bus.ACLFile(pw)
 	if err != nil {
@@ -165,6 +191,9 @@ func (in *Installer) aclOn(ctx context.Context, compose, cfg, def string, login 
 		return 1
 	}
 	o.OK("broker ACL: on; a password file per user beside " + bus.PasswordFile(in.Getenv) + " (0600), the default user off")
+	if len(rev) > 0 {
+		o.OK("broker ACL: " + strconv.Itoa(len(rev)) + " reviewer users, each password in its own file (0600 in 0700, never in ~/.config/agentbus)")
+	}
 	code := in.restartRunningServices(ctx)
 	o.Info("reopen busmon; a client on another machine (SSH tunnel) needs its user's password file")
 	return code

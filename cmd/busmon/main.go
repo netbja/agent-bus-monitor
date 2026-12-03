@@ -805,6 +805,7 @@ func main() {
 		}
 		os.Exit(openPicked(chosen, opts, set, os.Stderr))
 	}
+	bus.SetConnectProject(project) // a reviewer's busmon logs in as rev:<project>:<role> (reviewer-acl-user §4)
 	// busmon writes as a person, never as an agent: --as, AGENT_BUS_HUMAN / identity.as, then person.name, else "pilot" (loadBusmonSettings).
 	self, err := humanIdentity(settings.Identity, "")
 	if err != nil {

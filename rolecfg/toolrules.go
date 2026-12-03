@@ -348,6 +348,18 @@ func (m *Manifest) MayDeliver(role string) bool {
 	return d
 }
 
+// Delivers is whether role is a role of the manifest with delivers = true;
+// unlike MayDeliver, a name that is no role does not (reviewer-acl-user §4:
+// such a role is never a reviewer).
+func (m *Manifest) Delivers(role string) bool {
+	info, ok := asTable(m.Roles[role])
+	if !ok {
+		return false
+	}
+	d, _ := info["delivers"].(bool)
+	return d
+}
+
 // ProjectLaunchRules are LaunchRules for a launch in project: a role that
 // denies agentbus deliver also denies it after the project's global flag,
 // with the project's name (DeliverProjectDenies).
