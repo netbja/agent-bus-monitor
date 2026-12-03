@@ -250,6 +250,19 @@ dispatcher (fenced) ─copies cmd entries addressed to <role>─▶ {p}:inbox:<r
    Keep the person's shell on `busmon`, with a sandboxed process failing to connect
    (recommended). Or narrow the selection anyway, accepting a read-only CLI in your own shell.
 
+### The person's answers (typed, 2026-12-03)
+
+Each is the recommended option, as master relayed it with the bus entry of the typed answer:
+
+- **Q1:** the per-role inbox the dispatcher fills (1796330955637-0).
+- **Q2:** `broker.reviewers` names reviewer-codex only (1796330973283-0).
+- **Q3:** `broker.acl` is turned on, with `./setup.sh acl on`, before step c opens the network
+  (1796330994409-0).
+- **Q4:** step c proves the password wall inside the sandbox before the network opens
+  (1796331010111-0).
+- **Q5:** the person's shell keeps full `busmon`; a sandboxed process that cannot read the other
+  password files fails to connect (1796331224978-0).
+
 ## 7. Build: three PRs, each from origin/dev
 
 1. **The users and selection.** `broker.reviewers`, the `rev:<p>:<role>` and `rev:<p>:-` rules,
