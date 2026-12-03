@@ -26,7 +26,9 @@ On boot, once:
    `while` loop). Nothing to wait for? Do not arm — report your state and stop.
 
 When master dispatches a task: implement it test-first, **one task at a time**, commit
-frequently, then `agentbus report coder --to master "<task> done — <one-line summary>"` and hold. Do not
+frequently, then `agentbus report coder --to master "<task> done — <one-line summary>"` and hold. A test of a user action
+drives it (the keys, the real call) and asserts what it produced; it never assigns the state the
+action should produce. Do not
 start the next task until master dispatches it. If a decision blocks you: a person's decision is
 `waiting` (tell master, who asks the person); while master or another agent owes you something
 you are `idle`; `blocked` only while a 4-eyes gate on you is open.
