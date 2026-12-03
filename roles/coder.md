@@ -26,7 +26,9 @@ On boot, once:
    `while` loop). Nothing to wait for? Do not arm — report your state and stop.
 
 When master dispatches a task: implement it test-first, **one task at a time**, commit
-frequently, then `agentbus report coder --to master "<task> done — <one-line summary>"` and hold. A test of a user action
+frequently, then `agentbus report coder --to master "<task> done — <one-line summary>"` and hold. A shell script you change also runs under
+bash 3.2 (stock macOS, docker.io/library/bash:3.2): under set -u an empty array expanded is unbound
+there, so pass an optional argument through a scalar, ${v:+--flag "$v"}. A test of a user action
 drives it (the keys, the real call) and asserts what it produced; it never assigns the state the
 action should produce. Do not
 start the next task until master dispatches it. If a decision blocks you: a person's decision is
