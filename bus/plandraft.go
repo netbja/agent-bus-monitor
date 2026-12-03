@@ -324,8 +324,8 @@ if #es > 0 then
     return redis.error_reply('PLAN_NOT_APPROVED')
   end
 end
-for i = 7, #KEYS do
-  local j = 12 + (i - 7) * 4
+for i = 8, #KEYS do
+  local j = 12 + (i - 8) * 4
   local kind, field, present, want = ARGV[j], ARGV[j + 1], ARGV[j + 2], ARGV[j + 3]
   local got, has = '', '1'
   if kind == 'field' then
@@ -350,13 +350,13 @@ for _, f in ipairs(redis.call('HKEYS', KEYS[2])) do
   if not keep[f] then redis.call('HDEL', KEYS[2], f) end
 end
 redis.call('SET', KEYS[1], cjson.encode(rec))
-redis.call('DEL', KEYS[3], KEYS[4])
+redis.call('DEL', KEYS[3], KEYS[4], KEYS[7])
 return 1`)
 
 func (b *Bus) runPlanLoadDraft(ctx context.Context, a draftLoadArgs) error {
 	rec, _ := json.Marshal(PlanRecord{Path: a.path, Commit: a.commit, Tasks: a.tasks, File: a.file, Approved: a.entry})
 	p := b.project
-	keys := []string{PlanKey(p), PlanFactsKey(p), PlanIgnoreKey(p), PlanDraftKey(p), AsksKey(p), StreamKey(p, "cmd")}
+	keys := []string{PlanKey(p), PlanFactsKey(p), PlanIgnoreKey(p), PlanDraftKey(p), AsksKey(p), StreamKey(p, "cmd"), PlanUnplannedKey(p)}
 	args := []any{a.qid, a.ask, a.path, a.file, a.build, a.entry, string(rec), a.question.Header, a.question.Question, optionLabels(a.question), drafterList()}
 	for _, x := range a.inputs {
 		if !ownKey(p, x.Key) {
