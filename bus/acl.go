@@ -326,8 +326,9 @@ func SetConnectEntry(entry ACLEntry, ancestor func(context.Context) (string, err
 type resolvingAncestry struct{}
 
 // connectUser is the user Connect logs in as: "" while broker.acl is off.
-// An ancestry that cannot be read makes the CLI and busmon agent (the least
-// rights) and refuses the admin entry.
+// An ancestry that cannot be read refuses the admin entry, and otherwise
+// gives the least rights the identity claims: a declared observer reads, the
+// concierge's identity gets its user, anyone else (the CLI, busmon) agent.
 func connectUser(ctx context.Context, getenv func(string) string) (string, error) {
 	if config.Machine(getenv).String("broker.acl") != "on" {
 		return "", nil
@@ -348,7 +349,13 @@ func connectUser(ctx context.Context, getenv func(string) string) (string, error
 		switch {
 		case err != nil && entry == ACLEntryAdmin:
 			return "", fmt.Errorf("the admin user is the person's: cannot check this process's ancestry: %w", err)
-		case err != nil:
+		case err != nil: // unknown ancestry: the least rights the identity claims, never agent's over them (security on concierge-1a)
+			switch id := getenv("AGENT_BUS_AGENT"); {
+			case id != "" && isObserver != nil && isObserver(id):
+				return ACLObserver, nil
+			case id == ConciergeAgent: // its user is a subset of agent's: the env's word only narrows
+				return ACLConcierge, nil
+			}
 			return ACLAgent, nil
 		}
 		ancestor = a

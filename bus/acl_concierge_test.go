@@ -1,6 +1,7 @@
 package bus
 
 import (
+	"errors"
 	"context"
 	"os"
 	"strings"
@@ -200,5 +201,29 @@ func TestConciergeKindsAreRecords(t *testing.T) {
 		if c, kind := ClassOf("demo", key); c != KeyRecord {
 			t.Errorf("%s: %v (%q), want record", key, c, kind)
 		}
+	}
+}
+
+// security's low note on concierge-1a: an ancestry that cannot be read keeps
+// the least rights the identity claims, never agent's over them: a declared
+// observer reads only, the concierge's identity gets its own user (a subset
+// of agent's, so the env's word only narrows), anyone else agent; the admin
+// entry is still refused.
+func TestConnectUserAncestryErrorKeepsTheLeastRights(t *testing.T) {
+	t.Setenv(brokerACLEnv(t), "on")
+	t.Cleanup(func() { SetConnectEntry(ACLEntryCLI, nil); SetObservers(nil) })
+	SetObservers(func(id string) bool { return id == "observer" })
+	failing := func(context.Context) (string, error) { return "", errors.New("the agents hash cannot be read") }
+	for identity, want := range map[string]string{"observer": ACLObserver, ConciergeAgent: ACLConcierge, "coder": ACLAgent, "": ACLAgent} {
+		t.Setenv("AGENT_BUS_AGENT", identity)
+		SetConnectEntry(ACLEntryCLI, failing)
+		if u, err := connectUser(context.Background(), os.Getenv); err != nil || u != want {
+			t.Errorf("%q on an ancestry error: %q %v, want %q", identity, u, err, want)
+		}
+	}
+	t.Setenv("AGENT_BUS_AGENT", "")
+	SetConnectEntry(ACLEntryAdmin, failing)
+	if u, err := connectUser(context.Background(), os.Getenv); err == nil || u != "" {
+		t.Fatalf("the admin entry on an ancestry error: %q %v", u, err)
 	}
 }

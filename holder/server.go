@@ -445,10 +445,25 @@ func (s *Server) term(id string) (*terminal, bool) {
 	return t, ok
 }
 
+// hostProjectRole: the concierge runs in its host project, and that project
+// runs nothing else (concierge §5.1): one per host, popped there alone.
+func hostProjectRole(project, role string) error {
+	switch {
+	case role == bus.ConciergeAgent && project != bus.ConciergeProject:
+		return fmt.Errorf("the %s role runs in its host project %s, not in %s", role, bus.ConciergeProject, project)
+	case project == bus.ConciergeProject && role != bus.ConciergeAgent:
+		return fmt.Errorf("the host project %s runs the %s role alone, not %s", project, bus.ConciergeAgent, role)
+	}
+	return nil
+}
+
 // start runs a role's launch on a new PTY (never reusing a terminal). The
 // lock is held from the fork until the pid is recorded, so the reaper never
 // takes a new terminal's program for an orphan.
 func (s *Server) start(f Start) Reply {
+	if err := hostProjectRole(s.cfg.Project, f.Role); err != nil {
+		return errReply(CodeRefused, "%v", err)
+	}
 	cmd, err := s.cfg.Launch(f)
 	if err != nil {
 		return errReply(CodeRefused, "%v", err)
