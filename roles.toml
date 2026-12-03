@@ -274,7 +274,41 @@ deny = ["Bash(agentbus deliver *)"]
 profile = "claude-opus-manual"
 tier = "pop"
 skills = ["agent-bus", "agent-bus-security"]
+# security-allow-rules (the person, typed): security stays manual, and its review work runs
+# without a prompt where it can be named exactly. Every allow is one exact command, with no
+# wildcard (master): no caller text reaches the shell, so no option, path, quote or
+# substitution rides on an allow. A broad read allow filtered by asks was bypassed four times
+# in review (go test -test.testlogfile, git blame --contents, git diff . .., git show <(curl)),
+# so there is none. Nothing here pushes, commits, delivers or reaches the project broker.
+# Reading files needs no rule: Read, Grep and Glob read without a prompt, and the shared
+# denies above keep secrets out of them.
 [roles.security.tool_rules]
+# What each reaches:
+allow = [
+  # git, read only, this repository: its state, the working tree's diff, recent history, HEAD,
+  # the worktree list.
+  "Bash(git status)", "Bash(git status --porcelain)", "Bash(git diff)", "Bash(git diff --stat)",
+  "Bash(git log --oneline -20)", "Bash(git rev-parse HEAD)", "Bash(git worktree list)",
+  # The review checkout, .worktrees/security-review, removed when the review ends (adding it
+  # names a commit: it prompts).
+  "Bash(git worktree remove --force .worktrees/security-review)",
+  # The full suite in the review checkout, under agentbus run --cap at its default memory and
+  # time caps, with and without the release gate. --test-broker starts a redis-server for that
+  # run alone, on a unix socket in a fresh 0700 folder (.tb-<pid>), sets AGENTBUS_TEST_REDIS_URL
+  # to it, refuses a preset AGENTBUS_TEST_REDIS_URL and the production broker, and removes it
+  # however the run ends: the disposable Redis, with no redis-server or redis-cli rule. Broad
+  # by nature: go test runs the reviewed code as the local user, with this session's
+  # environment and files, as a test run the person approved by hand would. It needs an
+  # agentbus with --test-broker (#950, after v0.35.0); an older one refuses the flag.
+  "Bash(agentbus run --cap --test-broker -- go test -C .worktrees/security-review ./... -count=1 -timeout 25m)",
+  "Bash(AGENTBUS_RELEASE_GATE=1 agentbus run --cap --test-broker -- go test -C .worktrees/security-review ./... -count=1 -timeout 25m)",
+  "Bash(go vet -C .worktrees/security-review ./...)",
+]
+# Everything else prompts in the manual pane, on purpose: every command with a free argument,
+# so git diff with arguments, git show, git log -p, git diff-tree, git blame, git worktree add
+# (the commit it names), a focused go test (-run, a package), git fetch, every other git
+# write, redis-server and redis-cli, every agentbus command but the two test runs (they read
+# or write the project broker), and rm. deliver is denied.
 deny = ["Bash(agentbus deliver *)"]
 
 [roles.docs]
