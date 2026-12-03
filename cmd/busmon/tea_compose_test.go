@@ -190,18 +190,25 @@ func TestShellComposeKeyCost(t *testing.T) {
 	m := keys(t, shellWith(t, 140, 40, shellConfig{}, false), 'I', kTab)
 	m = step(t, m, tea.PasteMsg{Content: strings.Repeat("word ", bus.CmdMaxRunes/5)})
 	m = keys(t, m, tea.Key{Code: tea.KeyHome}, kUp, kUp)
-	calls := wrapCalls
-	start := time.Now()
-	m = keys(t, m, kBackspce)
-	_ = m.View()
-	if d := time.Since(start); d > 150*time.Millisecond {
-		t.Errorf("one key and its frame at the cap took %v", d)
+	// The fastest of five keys (busmon-caprun-flakes): a slow key is slow
+	// each time, while a loaded host (the suite's packages run in
+	// parallel) only delays some; each key still wraps the text once.
+	fastest := time.Duration(1<<63 - 1)
+	for i := 0; i < 5; i++ {
+		calls := wrapCalls
+		start := time.Now()
+		m = keys(t, m, kBackspce)
+		_ = m.View()
+		fastest = min(fastest, time.Since(start))
+		if n := wrapCalls - calls; n != 1 {
+			t.Errorf("one key wrapped the text %d times, want once", n)
+		}
 	}
-	if n := wrapCalls - calls; n != 1 {
-		t.Errorf("one key wrapped the text %d times, want once", n)
+	if fastest > 150*time.Millisecond {
+		t.Errorf("the fastest of five keys and their frames at the cap took %v", fastest)
 	}
 	// A fade frame (ten a second while an agent waits) wraps nothing.
-	calls = wrapCalls
+	calls := wrapCalls
 	m = step(t, m, fadeMsg(shellNow.Add(100*time.Millisecond)))
 	_ = m.View()
 	if n := wrapCalls - calls; n != 0 {
