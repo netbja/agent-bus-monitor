@@ -148,6 +148,17 @@ func TestRelayVerdictApplied(t *testing.T) {
 	if len(ledger(t, b)) != 1 || len(auditLines(t, b)) != 1 {
 		t.Error("applied twice")
 	}
+	// Two dispatchers' plans of one entry (each read before the other
+	// wrote): the script answers the second with the first's answer.
+	es, _, _ := b.OutboxAfter(context.Background(), relayOwner, "0-0", 10)
+	plan := relayPlan{Text: "a second apply"}
+	plan.xadd(VerdictsKey(b.project), 100, map[string]string{"subject": "s1"})
+	if res, err := b.applyRelay(context.Background(), "tok", es[0], plan); err != nil || res.Text != "verdict recorded: approve s1 on coder" {
+		t.Fatalf("the script's once: %+v %v", res, err)
+	}
+	if len(ledger(t, b)) != 1 {
+		t.Error("the script applied an answered entry")
+	}
 }
 
 func vsID(t *testing.T, b *Bus) string {

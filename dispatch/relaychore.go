@@ -45,6 +45,11 @@ type relayState struct {
 // skipped by their answer.
 func newRelayState() *relayState { return &relayState{cursor: map[string]string{}} }
 
+// relayEntry is bus.Relay (a seam for the failure test).
+var relayEntry = func(ctx context.Context, b *bus.Bus, token string, e bus.OutboxEntry) (bus.RelayResult, error) {
+	return b.Relay(ctx, token, e)
+}
+
 func (l *loop) relayLoop(ctx context.Context) {
 	st := newRelayState()
 	wait := l.cfg.Relay.Wait
@@ -85,7 +90,7 @@ func (l *loop) relayPass(ctx context.Context, st *relayState) {
 			continue
 		}
 		for _, e := range es {
-			res, err := l.b.Relay(ctx, l.token, e)
+			res, err := relayEntry(ctx, l.b, l.token, e)
 			if errors.Is(err, bus.ErrNotHolder) {
 				return
 			}

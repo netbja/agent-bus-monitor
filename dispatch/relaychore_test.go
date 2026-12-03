@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -98,4 +99,38 @@ func TestRelayLoopWakesOnAnEntry(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatal("not answered within 1.5s while the wait is 4s")
+}
+
+// An entry whose relay fails (a read or the write) stays: the cursor does
+// not pass it, and the entries after it wait, in order, for the next pass.
+func TestRelayPassFailureKeepsOrder(t *testing.T) {
+	b, r := dialRun(t)
+	ctx := context.Background()
+	if ok, err := b.AcquireDispatch(ctx, "relay-holder", time.Minute); err != nil || !ok {
+		t.Fatalf("AcquireDispatch = %v, %v", ok, err)
+	}
+	var log bytes.Buffer
+	l := relayLoopOf(b, &log, "reviewer-codex")
+	first := outboxWrite(t, r, b, "reviewer-codex", "report", map[string]string{"message": "1"})
+	second := outboxWrite(t, r, b, "reviewer-codex", "report", map[string]string{"message": "2"})
+	real := relayEntry
+	defer func() { relayEntry = real }()
+	relayEntry = func(context.Context, *bus.Bus, string, bus.OutboxEntry) (bus.RelayResult, error) {
+		return bus.RelayResult{}, errors.New("read failed")
+	}
+	st := newRelayState()
+	l.relayPass(ctx, st)
+	if st.cursor["reviewer-codex"] != "" {
+		t.Errorf("cursor passed a failed entry: %q", st.cursor["reviewer-codex"])
+	}
+	if !strings.Contains(log.String(), `"action":"relay-failed"`) {
+		t.Errorf("log %s", log.String())
+	}
+	relayEntry = real
+	l.relayPass(ctx, st)
+	for _, id := range []string{first, second} {
+		if r, ok, _ := b.RelayResultOf(ctx, "reviewer-codex", id); !ok || r.State != bus.RelayApplied {
+			t.Errorf("%s: %+v %v", id, r, ok)
+		}
+	}
 }
