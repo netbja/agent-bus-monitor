@@ -78,7 +78,7 @@ var keyKinds = map[string]KeyClass{
 	"quota":     KeyRuntime, "pause": KeyRuntime, "fallback": KeyRuntime, "usage": KeyRuntime,
 	"budget": KeyRuntime, "tokens": KeyRuntime, "sessions": KeyRuntime, "doctor": KeyRuntime,
 	"pilot": KeyRuntime, "dispatch": KeyRuntime, "conductor": KeyRuntime, "receiver:*": KeyRuntime,
-	"armed:*": KeyRuntime, "swap:*": KeyRuntime, "observed": KeyRuntime, "context": KeyRuntime,
+	"armed:*": KeyRuntime, "outbox:*": KeyRuntime, "outbox:*:result": KeyRuntime, "inbox:*": KeyRuntime, "swap:*": KeyRuntime, "observed": KeyRuntime, "context": KeyRuntime,
 	"health:daily": KeyRuntime, "notified": KeyRuntime, "mergequeue": KeyRuntime, "ci": KeyRuntime, "conflicts": KeyRuntime, "mergequeue:due": KeyRuntime, "missionops": KeyRuntime, "missionops:results": KeyRuntime,
 	// helpers: each agent's code-intel relay (code-intel §8), rewritten at its next start.
 	"seen": KeyRuntime, "background:*": KeyRuntime, "bgtasks:*": KeyRuntime, "helpers": KeyRuntime,

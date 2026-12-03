@@ -56,7 +56,16 @@ var aclDispatcherOnly = map[string]bool{
 	"dispatch": true, "conductor": true, "ci": true, "conflicts": true, "mergequeue": true, "mergequeue:due": true,
 	"missionops": true, "missionops:results": true, "run": true, "reboot": true,
 	"plan:unplanned": true, // plan-lifecycle §A3: the merge-queue pass writes it
+	// reviewer-acl-user §2: the relay answers in a reviewer's result hash and
+	// fills its inbox, so no agent forges either
+	"outbox:*:result": true, "inbox:*": true,
 }
+
+// aclReviewerOnly are the kinds a reviewer user writes and the dispatcher's
+// relay reads and acks: no agent, master or concierge writes them, or the
+// relay would stamp an agent's entry with the reviewer's name
+// (reviewer-acl-user §2). busmon and admin keep ~*.
+var aclReviewerOnly = map[string]bool{"outbox:*": true}
 
 // ACLRules is role's ACL SETUSER rules, without its password: its commands,
 // then its keys. Writable kinds come from keyKinds, so a new kind is
@@ -71,13 +80,13 @@ func ACLRules(role string) []string {
 		// missionops too: master queues the conductor's operations (ACL answer
 		// d); the dispatcher's conductor reads and trims them. plan:unplanned
 		// too: master's sort is recorded on the item (plan-lifecycle §A3, Q4)
-		return append(append(data, "+info", "%R~*"), aclWrites(aclExcept(aclDispatcherOnly, "missionops", "plan:unplanned"), aclPersonOnly)...)
+		return append(append(data, "+info", "%R~*"), aclWrites(aclExcept(aclDispatcherOnly, "missionops", "plan:unplanned"), aclPersonOnly, aclReviewerOnly)...)
 	case ACLDispatcher:
 		// mergequeue:dropped too: the merge queue's pass prunes a drop past
 		// MergeDropKeep (the inventory: internal/dispatchsvc mergeQueueChore.pass)
 		return append(append(data, "+info", "+config|get", "+memory|usage", "%R~*"), aclWrites(aclExcept(aclMasterOnly, "mergequeue:dropped"), aclPersonOnly)...)
 	case ACLAgent:
-		return append(append(data, "%R~*"), aclWrites(aclMasterOnly, aclDispatcherOnly, aclPersonOnly)...)
+		return append(append(data, "%R~*"), aclWrites(aclMasterOnly, aclDispatcherOnly, aclPersonOnly, aclReviewerOnly)...)
 	case ACLBusmon:
 		return append(data, "+info", "+config|get", "+memory|usage", "~*")
 	case ACLPing:
@@ -86,7 +95,7 @@ func ACLRules(role string) []string {
 		// concierge §5.2: every key read (the observer's %R~*), writes only
 		// to its host project's kinds, never another project's cmd stream,
 		// board or lease, nor the person's kinds there.
-		return append(append(data, "%R~*"), aclProjectWrites(ConciergeProject, aclMasterOnly, aclDispatcherOnly, aclPersonOnly)...)
+		return append(append(data, "%R~*"), aclProjectWrites(ConciergeProject, aclMasterOnly, aclDispatcherOnly, aclPersonOnly, aclReviewerOnly)...)
 	case ACLObserver:
 		// observer-role (the person, 2026-11-25): every key read, nothing
 		// written, no script; -@dangerous after the grants takes KEYS and the

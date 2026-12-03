@@ -134,11 +134,14 @@ func ConnectAsContext(ctx context.Context, host, user string) (*redis.Client, er
 		return nil, err
 	}
 	if user != "" {
-		path := UserPasswordFile(os.Getenv, user)
+		path, read := UserPasswordFile(os.Getenv, user), ReadPassword
+		if project, role, ok := ParseReviewerUser(user); ok { // its own file alone, checked (reviewer-acl-user §5)
+			path, read = ReviewerPasswordFile(os.Getenv, project, role), ReadReviewerPassword
+		}
 		if path == "" {
 			return nil, fmt.Errorf("broker user %q: no home for its password file", user)
 		}
-		pw, err := ReadPassword(path)
+		pw, err := read(path)
 		if err != nil {
 			return nil, fmt.Errorf("broker user %q: %w (broker.acl is on: ./setup.sh acl on writes the users' passwords)", user, err)
 		}
