@@ -409,3 +409,19 @@ func TestUpdaterDrainTickInTheLoop(t *testing.T) {
 		}
 	}
 }
+
+// holder drain's skip lines as master reads them (§6): both forms of an
+// unknown background state are "background state unknown", never busy.
+func TestParseDrainLabels(t *testing.T) {
+	out := "a skipped: its background work is unknown (--ignore-background to move it anyway) (build v1); run holder drain again later\n" +
+		"b skipped: background work: unknown (--ignore-background to move it anyway) (build v1); run holder drain again later\n" +
+		"c skipped: background work: process 'cargo' 30s (--ignore-background to move it anyway) (build v1); run holder drain again later\n" +
+		"d skipped: it declares working (build v1); run holder drain again later\n" +
+		"e: moved to the current build, its old terminal closed\n" +
+		"holder drain: 4 agent(s) left on an old build\n"
+	moved, left, last := parseDrain(out)
+	want := "a: background state unknown|b: background state unknown|c: background running (process 'cargo' 30s)|d: it declares working"
+	if strings.Join(left, "|") != want || strings.Join(moved, ",") != "e" || last != "holder drain: 4 agent(s) left on an old build" {
+		t.Fatalf("left %q moved %v last %q", left, moved, last)
+	}
+}

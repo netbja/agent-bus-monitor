@@ -166,8 +166,12 @@ func skipWhy(ctx context.Context, d Deps, t termhost.Term, s bus.AgentSnapshot) 
 		return "a person is active in its terminal"
 	case d.IgnoreBackground:
 	case backgroundUnknown(in):
-		if !d.IgnoreUnknownBackground {
+		switch {
+		case d.IgnoreUnknownBackground:
+		case in.Background == nil:
 			return "its background work is unknown (--ignore-background to move it anyway)"
+		default:
+			return in.BackgroundSkip() + " (--ignore-background to move it anyway)"
 		}
 	case in.BackgroundSkip() != "":
 		return in.BackgroundSkip() + " (--ignore-background to move it anyway)"
