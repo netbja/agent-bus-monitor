@@ -25,7 +25,7 @@ func planSortFixture(t *testing.T) (*bus.Bus, string) {
 	t.Setenv("HERDR_ENV", "")
 	repo, sha := planRepo(t, testPlan)
 	b.Status(ctx, "master", "idle", "x", bus.AgentIdent{})
-	if code, _, errw := runPlanT(t, b, repo, "load", "docs/plans/v0.22.json@"+sha); code != 0 {
+	if code, _, errw := loadPlanT(t, b, repo, "docs/plans/v0.22.json@"+sha); code != 0 {
 		t.Fatalf("load: %s", errw)
 	}
 	if ok, err := b.AcquireDispatch(ctx, "mq", time.Minute); err != nil || !ok {
