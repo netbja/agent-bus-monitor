@@ -3,6 +3,8 @@ package setup
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/redis/go-redis/v9"
@@ -18,6 +20,9 @@ import (
 // ACLUsers changes the live broker's users.
 type ACLUsers interface {
 	SetUserPassword(ctx context.Context, user, pw string) error
+	// SetUser makes user, on with pw and rules, from scratch (ACL SETUSER
+	// user reset on >pw rules...): a reviewer user added by acl on.
+	SetUser(ctx context.Context, user, pw string, rules []string) error
 	SaveACL(ctx context.Context) error
 }
 
@@ -26,6 +31,14 @@ type RedisUsers struct{ C *redis.Client }
 
 func (r RedisUsers) SetUserPassword(ctx context.Context, user, pw string) error {
 	return r.C.Do(ctx, "ACL", "SETUSER", user, "resetpass", ">"+pw).Err()
+}
+
+func (r RedisUsers) SetUser(ctx context.Context, user, pw string, rules []string) error {
+	args := []any{"ACL", "SETUSER", user, "reset", "on", ">" + pw}
+	for _, x := range rules {
+		args = append(args, x)
+	}
+	return r.C.Do(ctx, args...).Err()
 }
 
 func (r RedisUsers) SaveACL(ctx context.Context) error { return r.C.Do(ctx, "ACL", "SAVE").Err() }
@@ -40,7 +53,9 @@ func (s userSetter) SetPassword(ctx context.Context, pw string) error {
 	return s.b.SetUserPassword(ctx, s.user, pw)
 }
 
-// RotateUsers rotates every user of bus.ACLRoles, admin last, with ACL SAVE
+// RotateUsers rotates every user of bus.ACLRoles and every reviewer user
+// with a password file (reviewersToRotate; reviewer-acl-user §5), admin
+// last, with ACL SAVE
 // after each. Every file is read before anything changes. A user that fails
 // stops the rotation: it and the users after it keep their passwords, the
 // ones before stay rotated and are saved; a failed save stops it too. login proves a fresh login as user; after
@@ -53,10 +68,27 @@ func RotateUsers(ctx context.Context, b ACLUsers, getenv func(string) string, lo
 			order = append(order, u)
 		}
 	}
-	order = append(order, bus.ACLAdmin)
+	rev, _, err := reviewersToRotate(getenv)
+	if err != nil {
+		return fmt.Errorf("%v (nothing changed)", err)
+	}
+	order = append(append(order, rev...), bus.ACLAdmin)
+	// One file per user: a reviewer's at ReviewerPasswordFile, read checked.
+	file := func(u string) string {
+		if p := reviewerFile(getenv, u); p != "" {
+			return p
+		}
+		return bus.UserPasswordFile(getenv, u)
+	}
+	read := func(u string) (string, error) {
+		if slices.Contains(rev, u) {
+			return bus.ReadReviewerPassword(file(u))
+		}
+		return bus.ReadPassword(file(u))
+	}
 	old := map[string]string{}
 	for _, u := range order {
-		pw, err := bus.ReadPassword(bus.UserPasswordFile(getenv, u))
+		pw, err := read(u)
 		if err != nil {
 			return fmt.Errorf("%s's password file: %v (nothing changed; ./setup.sh acl off, then on, remakes them)", u, err)
 		}
@@ -66,7 +98,7 @@ func RotateUsers(ctx context.Context, b ACLUsers, getenv func(string) string, lo
 	for i, u := range order {
 		pw, err := bus.NewPassword()
 		if err == nil {
-			err = RotatePassword(ctx, userSetter{b, u}, bus.UserPasswordFile(getenv, u), old[u], pw,
+			err = RotatePassword(ctx, userSetter{b, u}, file(u), old[u], pw,
 				func(ctx context.Context, p string) error { return login(ctx, u, p) })
 		}
 		if err != nil {
@@ -124,6 +156,9 @@ func (in *Installer) rotateACLUsers(ctx context.Context, p *Prompter, users User
 			o.Info("broker ACL users: passwords left as they are")
 			return 0
 		}
+	}
+	if _, missing, err := reviewersToRotate(in.Getenv); err == nil && len(missing) > 0 {
+		o.Info("reviewer users without a password file, not rotated (./setup.sh acl on adds them): " + strings.Join(missing, ", "))
 	}
 	login := func(ctx context.Context, user, pw string) error {
 		_, closeNew, err := users(ctx, user, pw)

@@ -37,6 +37,10 @@ func (b *usersBroker) SetUserPassword(_ context.Context, user, pw string) error 
 	return nil
 }
 
+func (b *usersBroker) SetUser(_ context.Context, user, pw string, _ []string) error {
+	return b.SetUserPassword(context.Background(), user, pw)
+}
+
 func (b *usersBroker) SaveACL(context.Context) error {
 	b.saves = append(b.saves, len(b.order))
 	if b.saveErr != nil || len(b.saves) == b.saveFailAt {
