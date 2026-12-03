@@ -506,7 +506,7 @@ func (b *Bus) Answer(ctx context.Context, askID, qid, by, choice, text string) (
 	raw, _ := json.Marshal(a)
 	target, wake := def.From, ""
 	switch def.From {
-	case SystemSender: // agentbus's own ask: nobody to wake
+	case SystemSender, UpdaterSender: // agentbus's own ask, the updater's drain ask: nobody to wake; the updater reads the answer on its tick (quiet-update-drain §4)
 		target, wake = PeopleTarget, "no"
 	case RetroSender: // a retro's answers go to master, woken, who routes it (retro §4, §6)
 		target = RetroAnswerTo
