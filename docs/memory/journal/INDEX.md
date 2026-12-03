@@ -1,5 +1,6 @@
 # Historical checkpoints
 
+- [2026-12-03: the delegated holder read live: tree, caps A/B/C, coder at its cap B, slice at its MemoryHigh](2026-12-03-delegated-holder-live.md)
 - [2026-12-03: retro retro-build, a write's guard is checked in the same atomic script](../retros/2026-12-03-retro-build.md)
 - [2026-12-02: retro cleaning-4, an identity guard reads the recorded name (confirmed yes)](../retros/2026-12-02-cleaning-4.md)
 - [2026-12-03: retro foryou-needs-master, a test drives the user action](../retros/2026-12-03-foryou-needs-master.md)
