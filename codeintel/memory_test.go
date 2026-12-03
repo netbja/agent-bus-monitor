@@ -181,7 +181,7 @@ func TestMemoryCapReached(t *testing.T) {
 		t.Fatalf("running %v, calls %v", got, callsOf(t, calls))
 	}
 	answered(t, p.Call(ctx, a, "symbols", refsArgs)) // a running backend needs no room
-	rss.set(9*gib, 3*gib)                               // above their budget: nothing reserved for them, never less
+	rss.set(9*gib, 3*gib)                            // above their budget: nothing reserved for them, never less
 	refused(t, p.Call(ctx, c, "symbols", refsArgs), "memory cap reached (9.0G + 2.0G > 10.0G)")
 	rss.set(5*gib, 3*gib)
 	answered(t, p.Call(ctx, c, "symbols", refsArgs)) // 5 + 0 + 2 ≤ 10

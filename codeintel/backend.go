@@ -317,7 +317,7 @@ func (b *backend) read(out io.Reader) {
 	}
 	close(b.lines)
 	_, _ = io.Copy(io.Discard, out) // to EOF, the backend ending
-	b.cmd.Wait()                     // after the last read: Wait closes the pipe
+	b.cmd.Wait()                    // after the last read: Wait closes the pipe
 	if b.cgroup != "" {
 		os.Remove(b.cgroup) // emptied by the watchdog before it exits
 	}
