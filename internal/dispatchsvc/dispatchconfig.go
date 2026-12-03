@@ -196,33 +196,42 @@ func quotaThresholds(getenv func(string) string, project, envFile string) func()
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return dispatch.QuotaThresholds{}, err
 		}
-		get := func(name string) config.Resolved { return config.ProjectValue(f, ef, project, name) }
-		th := dispatch.QuotaThresholds{Warn: get("dispatch.quota_warn").Value.(float64), Hold: get("dispatch.quota_hold").Value.(float64),
-			MaxAge: get("dispatch.quota_max_age").Value.(time.Duration)}
-		if d := get("dispatch.quota_drain"); d.Source == "default" {
-			th.Drain = th.Warn
-		} else {
-			th.Drain, th.DrainSet = d.Value.(float64), true
-		}
-		// quota-per-provider: a provider's own values, 0 none (the default's),
-		// for the five with a built-in reader and any other the file sets.
-		for _, p := range quotaProviderIDs(f) {
-			lv := dispatch.QuotaLevels{Warn: get(config.QuotaProviderKey(p, "warn")).Value.(float64),
-				Drain: get(config.QuotaProviderKey(p, "drain")).Value.(float64), Hold: get(config.QuotaProviderKey(p, "hold")).Value.(float64)}
-			if lv != (dispatch.QuotaLevels{}) {
-				if th.Providers == nil {
-					th.Providers = map[string]dispatch.QuotaLevels{}
-				}
-				th.Providers[p] = lv
-			}
-		}
-		return th, nil
+		return ThresholdsFrom(f, ef, project), nil
 	}
 }
 
-// quotaProviderIDs are the providers a threshold may be read for: the
+// ThresholdsFrom is project's thresholds from a loaded config.toml f and its
+// service env file ef (config.ProjectValue's order): the dispatcher's refresh,
+// and busmon's Quotas table checking a change before it writes it
+// (quota-settings §9.3), one rule for both. A drain no file sets follows the
+// warning.
+func ThresholdsFrom(f *config.File, ef map[string]string, project string) dispatch.QuotaThresholds {
+	get := func(name string) config.Resolved { return config.ProjectValue(f, ef, project, name) }
+	th := dispatch.QuotaThresholds{Warn: get("dispatch.quota_warn").Value.(float64), Hold: get("dispatch.quota_hold").Value.(float64),
+		MaxAge: get("dispatch.quota_max_age").Value.(time.Duration)}
+	if d := get("dispatch.quota_drain"); d.Source == "default" {
+		th.Drain = th.Warn
+	} else {
+		th.Drain, th.DrainSet = d.Value.(float64), true
+	}
+	// quota-per-provider: a provider's own values, 0 none (the default's),
+	// for the five with a built-in reader and any other the file sets.
+	for _, p := range QuotaProviderIDs(f) {
+		lv := dispatch.QuotaLevels{Warn: get(config.QuotaProviderKey(p, "warn")).Value.(float64),
+			Drain: get(config.QuotaProviderKey(p, "drain")).Value.(float64), Hold: get(config.QuotaProviderKey(p, "hold")).Value.(float64)}
+		if lv != (dispatch.QuotaLevels{}) {
+			if th.Providers == nil {
+				th.Providers = map[string]dispatch.QuotaLevels{}
+			}
+			th.Providers[p] = lv
+		}
+	}
+	return th
+}
+
+// QuotaProviderIDs are the providers a threshold may be read for: the
 // registry's five and any other f sets, sorted, once each.
-func quotaProviderIDs(f *config.File) []string {
+func QuotaProviderIDs(f *config.File) []string {
 	ids := append(append([]string(nil), config.QuotaProviders...), f.QuotaProviders()...)
 	sort.Strings(ids)
 	return slices.Compact(ids)

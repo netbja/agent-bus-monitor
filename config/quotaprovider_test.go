@@ -27,7 +27,7 @@ func TestQuotaProviderKeys(t *testing.T) {
 				t.Fatalf("%s is not a key", name)
 			}
 			if k.Kind != Float || k.Default != 0.0 || !k.Project || k.Env != "" || !k.PersonEdit || k.PersonOnly ||
-				k.ReadBy != "dispatch, agentbus quota" || k.Group() != GroupServices || k.Applies() != AppliesLive {
+				k.ReadBy != "dispatch, agentbus quota" || k.Group() != GroupQuotas || k.Applies() != AppliesLive {
 				t.Fatalf("%s: %+v", name, k)
 			}
 		}
@@ -70,7 +70,7 @@ func TestQuotaProviderKeys(t *testing.T) {
 // a key its row (the five's rules), the file names the providers it sets.
 func TestQuotaAnyProvider(t *testing.T) {
 	k, ok := Lookup("quota.deepseek.hold")
-	if !ok || k.Kind != Float || !k.Project || !k.PersonEdit || k.Env != "" || k.Group() != GroupServices || k.Applies() != AppliesLive {
+	if !ok || k.Kind != Float || !k.Project || !k.PersonEdit || k.Env != "" || k.Group() != GroupQuotas || k.Applies() != AppliesLive {
 		t.Fatalf("quota.deepseek.hold: %+v %v", k, ok)
 	}
 	if again, _ := Lookup("quota.deepseek.hold"); again != k {

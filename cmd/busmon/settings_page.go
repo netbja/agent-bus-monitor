@@ -59,6 +59,7 @@ type settingRow struct {
 type settingGroup struct {
 	Group config.Group
 	Rows  []settingRow
+	Quota *quotaTable // the Quotas group, drawn as one table (quota_table.go)
 }
 
 // settingLabels are the page's words for a key; one missing reads as the key.
@@ -87,8 +88,7 @@ func settingOnPage(k *config.Key) bool {
 	case config.GroupBackup:
 		return k.PersonOnly || k.Name == "backup.dir"
 	case config.GroupServices:
-		_, _, quotaKey := config.ParseQuotaProviderKey(k.Name) // quota-per-provider
-		return servicesOnPage[k.Name] || quotaKey
+		return servicesOnPage[k.Name]
 	}
 	return true
 }

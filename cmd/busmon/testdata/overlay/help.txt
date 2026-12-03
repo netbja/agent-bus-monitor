@@ -127,6 +127,7 @@ KEYS
   enter                on a group: go to its keys; on a key: flip an on/off, open a choice or the line editor (enter writes, esc leaves the file as it is; a number or a duration takes only its digits and units, + and - step it)
   d                    remove the selected key from config.toml (y confirms): what applies next is named
   D                    remove every key of the group set in config.toml (y confirms); your own backup.after_* stay
+  H                    history, as everywhere (not while a value is being edited)
   esc q                back
   ^C                   quit (everywhere)
   the projects page (M)

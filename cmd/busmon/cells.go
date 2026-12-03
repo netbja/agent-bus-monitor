@@ -22,6 +22,7 @@ type Seg struct {
 	Soft    bool  // a Pill only with true colour (its Fade then shows); otherwise plain bold text (an unfocused kanban heading)
 	QR      bool  // a QR code's cells: black on white whatever the theme (notify-guided-setup §5.3)
 	Ink     Color // a ramp's colour for this run (tui-rendering §2), over its role's; never without colour
+	Sel     bool  // a selected cell inside a line (the Quotas table): drawn as a selected row
 
 	Link string // the page this run opens: "pr:<n>", "task:<name>", "id:<stream id>" (status-summary §5.2); "" none
 }
@@ -282,7 +283,7 @@ func drawLine(s cellSink, x, y, w int, l Line, selected bool) {
 	}
 	pos := x
 	lineClusters(FitLine(l, w), func(text string, width int, seg Seg) bool {
-		st := cellStyle{Role: seg.Role, Bold: seg.Bold, Italic: seg.Italic, Reverse: seg.Reverse, Fade: seg.Fade, Pill: seg.Pill, Off: seg.Off, Track: seg.Track, Lift: seg.Lift, Selected: selected, QR: seg.QR, Soft: seg.Soft, Ink: seg.Ink}
+		st := cellStyle{Role: seg.Role, Bold: seg.Bold, Italic: seg.Italic, Reverse: seg.Reverse, Fade: seg.Fade, Pill: seg.Pill, Off: seg.Off, Track: seg.Track, Lift: seg.Lift, Selected: selected || seg.Sel, QR: seg.QR, Soft: seg.Soft, Ink: seg.Ink}
 		// A wide cluster's continuation cells first, then its head.
 		if width > 0 {
 			whole := pos >= 0 && pos+width <= sw

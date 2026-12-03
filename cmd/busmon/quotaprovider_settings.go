@@ -23,9 +23,6 @@ func init() {
 	settingHelps["dispatch.quota_warn"] = "percent of a provider's window: master warned, agents with work told to finish their step; a provider's own value below overrides it"
 	settingHelps["dispatch.quota_drain"] = "percent of master's provider's window: the run drains, nothing new starts; unset, it follows the warning"
 	settingHelps["dispatch.quota_hold"] = "percent of a provider's window: that provider's agents are held until it resets, the others run; master's held pauses the project"
-	for _, k := range []string{"dispatch.quota_warn", "dispatch.quota_drain", "dispatch.quota_hold"} {
-		servicesOnPage[k] = true
-	}
 }
 
 var quotaLevelWords = map[string]string{"warn": "warn at", "drain": "drain the run at", "hold": "hold at"}

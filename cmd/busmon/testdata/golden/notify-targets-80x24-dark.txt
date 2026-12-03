@@ -15,7 +15,7 @@
 ╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────╯
 ╭─ Settings · 2 set here · 1 elsewhere · 73 default ──────────────── esc back ─╮
 │  focus: keys · ← or tab: the tabs                                            ▲
-│ …  Attention   Identity   Notifications   Services   Backup   Projects       ┃
+│ …  Attention   Identity   Notifications   Services   Quotas   Backup  …      ┃
 │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
 │  Notifications  what reaches your phone or desktop; targets in notify.toml   │
 │                                                                              │

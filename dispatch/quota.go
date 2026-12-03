@@ -67,11 +67,11 @@ const (
 // ordered: warn <= drain <= hold, above 0.
 func (l QuotaLevels) ordered() bool { return l.Warn > 0 && l.Warn <= l.Drain && l.Drain <= l.Hold }
 
-// defaults are the thresholds in force for a provider with no value of its
+// Defaults are the thresholds in force for a provider with no value of its
 // own, and whether a file set the drain: the registry's, drain unset, when
-// their order is broken (what refreshThresholds keeps, so the dispatcher and
-// agentbus quota resolve alike, reviewer-codex).
-func (th QuotaThresholds) defaults() (d QuotaLevels, drainSet, ok bool) {
+// their order is broken (what refreshThresholds keeps, so the dispatcher,
+// agentbus quota and busmon's Quotas table resolve alike, reviewer-codex).
+func (th QuotaThresholds) Defaults() (d QuotaLevels, drainSet, ok bool) {
 	d = QuotaLevels{th.Warn, th.Drain, th.Hold}
 	if !d.ordered() {
 		return QuotaLevels{defaultWarnPct, defaultDrainPct, defaultHoldPct}, false, false
@@ -85,33 +85,47 @@ func (th QuotaThresholds) defaults() (d QuotaLevels, drainSet, ok bool) {
 // order uses the defaults, for that provider alone; broken defaults are the
 // registry's, a provider's own values still over them.
 func (th QuotaThresholds) For(p string) (QuotaLevels, string) {
-	d, drainSet, ok := th.defaults()
-	own := th.Providers[p]
-	if own == (QuotaLevels{}) {
+	d, _, ok := th.Defaults()
+	if th.Providers[p] == (QuotaLevels{}) {
 		if !ok {
 			return d, QuotaFromOrder
 		}
 		return d, QuotaFromDefault
 	}
-	l := d
+	l, _, ordered := th.Resolve(p)
+	if !ordered {
+		return d, QuotaFromOrder
+	}
+	return l, QuotaFromProvider
+}
+
+// Resolve is provider p's levels as For resolves them before its order
+// check, each level's origin ("own", "Default", or "warn" for a drain that
+// follows the warning), and whether they are in order (busmon's Quotas table
+// names what breaks, quota-settings §9.3). With no value of its own, p's
+// levels are the Defaults.
+func (th QuotaThresholds) Resolve(p string) (QuotaLevels, [3]string, bool) {
+	d, drainSet, _ := th.Defaults()
+	own := th.Providers[p]
+	l, from := d, [3]string{"Default", "Default", "Default"}
+	if !drainSet {
+		from[1] = "warn"
+	}
 	if own.Warn > 0 {
-		l.Warn = own.Warn
+		l.Warn, from[0] = own.Warn, "own"
 	}
 	if own.Hold > 0 {
-		l.Hold = own.Hold
+		l.Hold, from[2] = own.Hold, "own"
 	}
 	switch {
 	case own.Drain > 0:
-		l.Drain = own.Drain
+		l.Drain, from[1] = own.Drain, "own"
 	case drainSet:
 		l.Drain = max(d.Drain, l.Warn)
 	default:
 		l.Drain = l.Warn
 	}
-	if !l.ordered() {
-		return d, QuotaFromOrder
-	}
-	return l, QuotaFromProvider
+	return l, from, l.ordered()
 }
 
 // The thresholds a broken order falls back to (the registry's defaults).
