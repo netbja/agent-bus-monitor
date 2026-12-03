@@ -66,7 +66,10 @@ var (
 	ErrSortNoPR = errors.New("it merged no PR to ignore")
 )
 
-// unplannedSort: KEYS plan, facts, ignore, next, unplanned. ARGV action,
+// unplannedSort: KEYS plan, facts, ignore, next, unplanned. The person's
+// mark is read from the item's entry, and from the records that outlive a
+// load (the plan:next record, the task's attachment: foureyes on 4b4b4b10):
+// master's act on any of them is refused. ARGV action,
 // item, task, by, "1" the person, reason, the item's PR from its key ("0"
 // for req:). The item's entry is read only from a hash judged for the active
 // load; when listed, master's act on the person's sort is refused before any
@@ -113,8 +116,13 @@ if act == 'attach' or act == 'unattach' then
   if type(f.attached) ~= 'table' then f.attached = {} end
   local idx = nil
   for i, a in ipairs(f.attached) do if a.item == item then idx = i end end
+  if idx and not person and f.attached[idx].person == true then return redis.error_reply('PLAN_PERSON_SORTED') end
   if act == 'attach' then
-    if idx then changed = 0 else f.attached[#f.attached + 1] = {item = item, at = now} end
+    if idx then changed = 0 else
+      local a = {item = item, at = now, by = ARGV[4]}
+      if person then a.person = true end
+      f.attached[#f.attached + 1] = a
+    end
   else
     if not idx then return redis.error_reply('PLAN_NOT_DONE') end
     table.remove(f.attached, idx)
@@ -128,7 +136,10 @@ elseif act == 'next' or act == 'unnext' then
   local found = nil
   for _, e in ipairs(redis.call('LRANGE', KEYS[4], 0, -1)) do
     local ok, d = pcall(cjson.decode, e)
-    if ok and type(d) == 'table' and d.item == item then found = e end
+    if ok and type(d) == 'table' and d.item == item then
+      found = e
+      if not person and d.person == true then return redis.error_reply('PLAN_PERSON_SORTED') end
+    end
   end
   if act == 'next' then
     if found then changed = 0 else

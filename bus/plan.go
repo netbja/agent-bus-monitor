@@ -69,8 +69,10 @@ type PlanFact struct {
 // PlanAttachment is one item tied to a task by plan attach: req:<task> (a
 // board entry) or pr:<n>, and when (Redis TIME, Unix ms).
 type PlanAttachment struct {
-	Item string `json:"item"`
-	At   int64  `json:"at"`
+	Item   string `json:"item"`
+	At     int64  `json:"at"`
+	By     string `json:"by,omitempty"`     // who attached it (plan-lifecycle §A3)
+	Person bool   `json:"person,omitempty"` // the person did: master never undoes it
 }
 
 // PlanNoteMax bounds a task's note (one line).

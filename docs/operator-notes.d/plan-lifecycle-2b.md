@@ -9,7 +9,10 @@
   - **Who:** master by the CLI, `--reason` required; the person with `--as <person>` from a shell no agent
     runs (busmon's keys come with the Plan tab's UNPLANNED section, step 6). Another agent is refused.
   - **The person wins:** master's sort of an item the person sorted or undid is refused, "the person sorted
-    <item>: only busmon changes it"; the person changes master's.
+    <item>: only busmon changes it"; the person changes master's. The mark also rides on the records a load
+    keeps: the `plan:next` record and the task's attachment (`by`, `person`). So after a load, master still
+    cannot drop the person's next item or undo the person's attachment. The one record with no mark is the
+    ignore of an item the pass never listed: `plan:ignore` holds PR numbers only, and a load drops it.
   - **Changed:** `plan attach` and `plan ignore` need `--reason` from master and `--as` from the person;
     master's ACL user may now write `plan:unplanned` (the record), the agent user still not; a load or
     `plan clear` drops `plan:unplanned`; `plan:next` outlives a load (a master-only kind).
