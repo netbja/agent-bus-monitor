@@ -1,7 +1,11 @@
 # Code intelligence helpers for coding agents (code-intel)
 
-Status: spec r13, for review (subject `code-intel-q8-spec`). Steps 1a-1h built.
+Status: spec r14, for review (subject `code-intel-q8-spec`). Steps 1a-1h built.
 Base: origin/dev `a7748642`.
+r14, foureyes' reject of r13: gopls marks every file it has not opened as version 0
+(`internal/cache/fs_memoized.go:56`, `diskFile.Version`), so r13's version rule refused every
+cross-file rename. The rule is now per file: the opened file carries the relay's version, any
+other file 0 or `null`. A file git ignores is refused, since its changes are not reported (§3.1).
 r13, the person's answer to Q8 (entry `1796279815995-0`, ask `1796279413905-0`, typed): A. The
 relay speaks LSP itself, to each language server directly, and drops both MCP wrappers. All six
 tools work by position. `symbol` stays as a convenience. The relay alone applies a rename, after
@@ -269,7 +273,14 @@ cache; those are reads). An answer holds at most 200 locations, and above that e
    - a path, resolved with its symlinks (`filepath.EvalSymlinks` on the file, or on its nearest
      existing parent), does not lie in the caller's own task worktree. "In" uses §4's deepest-root
      rule, so a worktree nested in it is outside it;
-   - a `TextDocumentEdit` carries a version that is not the one the relay opened, or not `null`;
+   - a `TextDocumentEdit`'s version does not fit its file (r14). The file the relay opened for
+     this call (`path`) must carry the version the relay sent (1) or `null`. Any other file must
+     carry `0` or `null`: gopls v0.24.0 gives every file it has not opened version 0
+     (`internal/cache/fs_memoized.go:56`). A file the server has not opened is checked against
+     the disk instead. The server's view was brought up to date before the request (changes on
+     disk, above), and step 4 re-checks each file's content before writing it;
+   - a file in the edit is ignored by git (`git check-ignore`). Its changes are not reported to the
+     server, so the server's view of it may be stale (r14);
    - edits in one file overlap, or a range falls outside the file's text.
    It reads `changes` and `documentChanges` both, the way a server may send either.
 4. It writes each file through a temporary file in the same directory, then a rename, keeping the
@@ -649,13 +660,17 @@ settings step runs alone.
      - Rename tests (`TestRenameEdit…`), each checking the files on disk afterwards:
        - an edit wholly inside the coder's own task worktree is applied, the file's mode kept, and
          the answer lists the files;
+       - a cross-file rename, as gopls sends it, is applied: the opened file at version 1, and two
+         unopened files at version 0 (r14);
        - writing nothing at all:
          - one URI outside the worktree;
          - one path reaching outside through a symlink (a file and a parent directory);
          - one path inside a worktree nested in the caller's;
          - a `create`, `rename` or `delete` entry;
          - a non-`file://` URI;
-         - a stale `TextDocumentEdit` version;
+         - a wrong `TextDocumentEdit` version: the opened file with a version other than 1, or
+           another file with a version other than 0 or `null`;
+         - a file git ignores;
          - overlapping edits;
          - a range past the end of the file;
        - the same checks on an edit sent as `changes` and as `documentChanges`;
