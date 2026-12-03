@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -52,19 +53,63 @@ var errNotReadBack = errors.New("this change cannot be made safely here: config.
 // duration). The value must pass the key's file rule, and the edited text
 // must read back with that one change before it is written (a temporary file
 // renamed over the old one, 0600 in a 0700 directory).
-func Set(path, name string, v any) error { return set(path, name, v, false) }
+func Set(path, name string, v any) error { return set(path, name, v, false, nil) }
 
 // SetAsPerson is Set by the person: it also writes a PersonEdit key
 // (board.wip_limit). busmon's settings page alone calls it
 // (TestOnlyBusmonWritesAsThePerson); a PersonOnly key stays refused.
-func SetAsPerson(path, name string, v any) error { return set(path, name, v, true) }
+func SetAsPerson(path, name string, v any) error { return set(path, name, v, true, nil) }
+
+// Guard judges a write of config.toml under its lock: before is the file as
+// it is then, after as the edit makes it; an error refuses the write.
+type Guard func(before, after *File) error
+
+// SetAsPersonGuarded is SetAsPerson with guard run under the file's lock, on
+// the file as read there: a check that holds through the write, whatever
+// another writer did since the caller last read it (reviewer-codex on
+// quota-table-build: busmon's quota order).
+func SetAsPersonGuarded(path, name string, v any, guard Guard) error {
+	return set(path, name, v, true, guard)
+}
+
+// UnsetAsPersonGuarded is UnsetAsPerson with guard run as SetAsPersonGuarded
+// runs it.
+func UnsetAsPersonGuarded(path, name string, guard Guard) error {
+	return unset(path, name, true, guard)
+}
+
+// lockFile takes config.toml's write lock, an exclusive flock on its
+// directory (no file of its own: the directory holds only what it did):
+// every writer here holds it from its read to its write, so a guarded
+// write's check sees the file it replaces.
+func lockFile(path string) (func(), error) {
+	path, err := target(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, errors.New("the config directory cannot be created")
+	}
+	f, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return nil, errors.New("config.toml's lock cannot be opened")
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		f.Close()
+		return nil, errors.New("config.toml's lock cannot be taken")
+	}
+	return func() {
+		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		f.Close()
+	}, nil
+}
 
 // personEditRefusal is Set's and Unset's refusal of a PersonEdit key.
 func personEditRefusal(name string) error {
 	return fmt.Errorf("%s: the person's own setting: set it in busmon (Shift+C) or config.toml", name)
 }
 
-func set(path, name string, v any, asPerson bool) error {
+func set(path, name string, v any, asPerson bool, guard Guard) error {
 	k, ok := Lookup(name)
 	if !ok {
 		return fmt.Errorf("%s: not a setting", name)
@@ -86,6 +131,14 @@ func set(path, name string, v any, asPerson bool) error {
 	if why != "" {
 		return &RefusedError{Key: name, Why: why}
 	}
+	if path == "" {
+		return errors.New("no config directory: neither XDG_CONFIG_HOME nor HOME is set")
+	}
+	unlock, err := lockFile(path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	text, old, err := readForEdit(path)
 	if err != nil {
 		return err
@@ -103,17 +156,22 @@ func set(path, name string, v any, asPerson bool) error {
 	if v2, why := k.file(got[name]); why != "" || !reflect.DeepEqual(v2, want) {
 		return errNotReadBack
 	}
+	if guard != nil {
+		if err := guard(parseText(path, "config.toml", text), parseText(path, "config.toml", edited)); err != nil {
+			return err
+		}
+	}
 	return writeAtomic(path, edited)
 }
 
 // Unset removes key's line from the config.toml at path, every other byte
 // kept; an absent key or file is no edit at all.
-func Unset(path, name string) error { return unset(path, name, false) }
+func Unset(path, name string) error { return unset(path, name, false, nil) }
 
 // UnsetAsPerson is Unset by the person (SetAsPerson's pair).
-func UnsetAsPerson(path, name string) error { return unset(path, name, true) }
+func UnsetAsPerson(path, name string) error { return unset(path, name, true, nil) }
 
-func unset(path, name string, asPerson bool) error {
+func unset(path, name string, asPerson bool, guard Guard) error {
 	k, ok := Lookup(name)
 	if !ok {
 		return fmt.Errorf("%s: not a setting", name)
@@ -124,6 +182,14 @@ func unset(path, name string, asPerson bool) error {
 	if k.PersonEdit && !asPerson {
 		return personEditRefusal(name)
 	}
+	if path == "" {
+		return errors.New("no config directory: neither XDG_CONFIG_HOME nor HOME is set")
+	}
+	unlock, err := lockFile(path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	text, old, err := readForEdit(path)
 	if err != nil {
 		return err
@@ -145,6 +211,11 @@ func unset(path, name string, asPerson bool) error {
 	delete(expect, name)
 	if !reflect.DeepEqual(expect, got) {
 		return errNotReadBack
+	}
+	if guard != nil {
+		if err := guard(parseText(path, "config.toml", text), parseText(path, "config.toml", edited)); err != nil {
+			return err
+		}
 	}
 	return writeAtomic(path, edited)
 }
@@ -403,6 +474,14 @@ func RemoveProject(path, project string) error {
 	if !validName(project) {
 		return fmt.Errorf("invalid project name %q", project)
 	}
+	if path == "" {
+		return errors.New("no config directory: neither XDG_CONFIG_HOME nor HOME is set")
+	}
+	unlock, err := lockFile(path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	text, old, err := readForEdit(path)
 	if err != nil {
 		return err

@@ -279,9 +279,11 @@ func quotaSuggest(d dispatch.QuotaLevels) string {
 // project, and for every project config.toml has a table for (foureyes on
 // the spec: another project's overrides). A break already there before the
 // change is not the change's: it is shown, never blocks an unrelated edit.
-func quotaCheck(getenv func(string) string, project, key string, v any, readers map[string]bool) error {
-	cfg := config.Load(config.Path(getenv), "config.toml")
-	after := cfg.With(key, v)
+//
+// It is the write's config.Guard: run under config.toml's lock on the file as
+// read there (cfg) and as the edit makes it (after), so two busmon writing at
+// once never pass two checks that only break together (reviewer-codex).
+func quotaCheck(getenv func(string) string, project, key string, cfg, after *config.File, readers map[string]bool) error {
 	projects := []string{project}
 	for _, q := range after.ProjectNames() {
 		if !slices.Contains(projects, q) {
@@ -361,16 +363,23 @@ func (s *settingsPage) quotaSelected(sel int) (quotaLine, error) {
 // quotaWrite checks a change of key to v (nil: removed) and writes it, in a
 // command: a refusal writes nothing and is said under the table.
 func (m *Model) quotaWrite(key string, v any) tea.Cmd {
-	getenv, project, path := m.settingsGetenv(), m.cfg.project, config.Path(m.settingsGetenv())
-	return m.settingsCmd(func() error {
-		if err := quotaCheck(getenv, project, key, v, quotaReaders(getenv)); err != nil {
-			return err
+	return m.settingsCmd(quotaWriteFunc(m.settingsGetenv(), m.cfg.project, key, v), key)
+}
+
+// quotaWriteFunc is the write itself: config.toml's guarded write, its
+// guard quotaCheck on the file under the lock.
+func quotaWriteFunc(getenv func(string) string, project, key string, v any) func() error {
+	path := config.Path(getenv)
+	return func() error {
+		readers := quotaReaders(getenv)
+		guard := func(before, after *config.File) error {
+			return quotaCheck(getenv, project, key, before, after, readers)
 		}
 		if v == nil {
-			return config.UnsetAsPerson(path, key)
+			return config.UnsetAsPersonGuarded(path, key, guard)
 		}
-		return config.SetAsPerson(path, key, v)
-	}, key)
+		return config.SetAsPersonGuarded(path, key, v, guard)
+	}
 }
 
 // quotaKey is a key on the Quotas group while its keys have the focus: ←→

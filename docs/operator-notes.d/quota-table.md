@@ -13,7 +13,9 @@
     in one line naming the provider and each level's origin, and nothing is written. The check
     covers the machine-wide set, busmon's project and every project that has a table in
     config.toml. A break already on disk is shown (`← order broken`), never repaired, and does not
-    block an unrelated edit.
+    block an unrelated edit. The check runs under config.toml's lock, on the file as it is then:
+    every writer of config.toml takes that lock, an flock on its directory, so two busmon editing at
+    once never both pass checks that break the order together.
   - **The suggestion:** when two Default levels are equal, a dim line suggests 80 / 90 / 95.
     Nothing is written for it, and the registry's defaults are unchanged (Q9 open).
   - **Unchanged:** the config keys are the same, nothing is migrated, and `H` still opens History

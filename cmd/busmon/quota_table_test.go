@@ -1,16 +1,19 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/netbja/agent-bus-monitor/config"
+	"github.com/netbja/agent-bus-monitor/internal/dispatchsvc"
 	"github.com/netbja/agent-bus-monitor/internal/finedraw"
 )
 
@@ -435,5 +438,43 @@ func TestQuotaTablePalette(t *testing.T) {
 	}
 	if accents != 1 {
 		t.Fatalf("%d accents", accents)
+	}
+}
+
+// reviewer-codex on quota-table-build: two busmon writing at once. With warn
+// 80, drain following it and hold 100, one sets warn 95 and the other hold 90:
+// each passes alone, both together break the order. The check runs under
+// config.toml's lock on the file as it is then, so the second refuses and the
+// file stays in order, whichever goes first.
+func TestQuotaTableConcurrentWrites(t *testing.T) {
+	for range 10 {
+		getenv := quotaEnv(t, "[dispatch]\nquota_warn = 80\nquota_hold = 100\n", nil)
+		writes := []func() error{
+			quotaWriteFunc(getenv, "agent-bus-monitor", "dispatch.quota_warn", 95.0),
+			quotaWriteFunc(getenv, "agent-bus-monitor", "dispatch.quota_hold", 90.0),
+		}
+		errs := make([]error, 2)
+		var wg sync.WaitGroup
+		for i, w := range writes {
+			wg.Add(1)
+			go func() { defer wg.Done(); errs[i] = w() }()
+		}
+		wg.Wait()
+		refused := 0
+		for _, err := range errs {
+			var r *config.RefusedError
+			switch {
+			case err == nil:
+			case errors.As(err, &r) && strings.HasPrefix(r.Why, "refused"):
+				refused++
+			default:
+				t.Fatalf("an error not a refusal: %v", err)
+			}
+		}
+		f := config.Load(config.Path(getenv), "config.toml")
+		th := dispatchsvc.ThresholdsFrom(f, nil, "agent-bus-monitor")
+		if _, _, ok := th.Defaults(); !ok || refused != 1 {
+			t.Fatalf("refused %d, defaults in order %v:\n%s", refused, ok, configText(t, getenv))
+		}
 	}
 }

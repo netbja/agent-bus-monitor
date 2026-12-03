@@ -134,6 +134,19 @@ func load(path, label string, legacy bool) *File {
 		f.Warnings = append(f.Warnings, Warning{File: label, Msg: "cannot be read; ignored"})
 		return f
 	}
+	return parseInto(f, data, legacy)
+}
+
+// parseText is the File text would load as at path: a guarded write's
+// before and after (SetAsPersonGuarded).
+func parseText(path, label, text string) *File {
+	f := &File{Label: label, Path: path, values: map[string]fileValue{}, refused: map[string]fileValue{}, Exists: true}
+	return parseInto(f, []byte(text), false)
+}
+
+// parseInto fills f from data, its warnings included.
+func parseInto(f *File, data []byte, legacy bool) *File {
+	label := f.Label
 	var raw map[string]any
 	if _, err := toml.Decode(string(data), &raw); err != nil {
 		w := Warning{File: label, Msg: "does not parse; ignored"}
