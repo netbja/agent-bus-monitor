@@ -1,11 +1,14 @@
 # busmon in three tabs: Now, Plan, Activity (busmon-three-tabs)
 
-- Status: design note r2, not built. Subject `busmon-three-tabs-spec`.
+- Status: design note r3, not built. Subject `busmon-three-tabs-spec`.
   - r2, foureyes r1 (reject, three points): only untracked agent-to-agent threads are hidden, so
     tracked tasks between agents stay in In progress and Waiting (§4.2, §4.6, §9); Triage's acts
     move from `R` `A` `X`, which are the recap, About and Services' restart, to one `c` and a
     picker (§7.1); the review count has a rule for when no plan is loaded, since the verdict
     ledger is read only with one (`plan.go:83`) (§4.3).
+  - r3, reviewer-codex r1 and foureyes r2's nit: the review count's denominator is per head: a
+    gate counts only when its challenge text names the current head, `a/?` when a gate names
+    none; a blocked merge row's `Approvers` (the older head's) give no count (§4.3).
 - Date: 2026-12-03. Author: architect. Base: origin/dev `92e3e88f`.
 - Source: the person's typed directive, cmd `1796333573005-0` (from `bernard`, `human=yes`,
   `typed=yes`, read with `agentbus history --thread 1796333573005-0 --json`), relayed by master as
@@ -183,8 +186,17 @@ bottom, each foldable (`space`), and each shows its count in its heading.
 - `a` is the head's current approvers, `CurrentApprovers` (`bus/approvers.go:9`), over the
   verdict ledger the plan reader already keeps (`plan.go:88-175`), for the request's subject and
   its `Branch` head.
-- `n` is the distinct reviewers asked at that head: those with an open gate on the subject,
-  plus those with a verdict (approve or reject) naming the head, both reads busmon already holds.
+- `n` is the distinct reviewers asked **at that head**:
+  - those with a verdict (approve or reject) whose `head` is the current head;
+  - plus those with an open gate on the subject **whose challenge names the current head**. A
+    gate has no head field (`GateMeta` is challenger, subject, text: `bus/gates.go:22`), but its
+    text is the whole challenge, stored unchanged (`cmd/agentbus/main.go:527`). A gate counts when
+    that text holds the head's 40 hex characters, or a prefix of 12 or more as a whole word.
+  - A gate on the subject whose text names another head is not counted: it is an old head's.
+  - A gate on the subject whose text names no head at all cannot be placed. The count then shows
+    `review a/?`, and the drawer lists that gate as `head not named`.
+
+  Both reads exist already (the gates in `agentState.gates`, the ledger in §8.4).
 
 There is no setting for a required count; busmon never invents one. With no challenge yet, the
 state is `review` alone.
@@ -193,9 +205,11 @@ state is `review` alone.
 (`readPlan` returns before `VerdictsAfter` when `!r.has`, `plan.go:83`), and only as far as it
 has caught up. The count uses the ledger only when it is current: a plan is loaded, the read
 reached the end (`caughtUp`) and returned no error (`vErr`). Otherwise:
-- when the row has a merge item for that head, `a` is its `Approvers` (`bus/mergequeue.go`,
-  the merge queue's own current approvers, read every poll, `poll.go:256`), and `n` is `a` plus
-  the reviewers with an open gate on the subject;
+- when the row has a merge item for that head **and the item is not a blocked row** (its
+  `Approval` is empty), `a` is its `Approvers` (the merge queue's own current approvers, read
+  every poll, `poll.go:256`), and `n` is `a` plus the gates counted by the head rule above. A
+  blocked row's `Approvers` are the older head's (`bus/mergequeue.go:60-63`, foureyes r2), so it
+  gives no count;
 - with no merge item, the state is `review` alone, and the drawer says `review count needs the
   verdict ledger, read with a loaded plan`.
 
@@ -573,8 +587,10 @@ Each step is one PR, in this order.
      directive is hidden until `f all`; an untracked one with an escalation is shown.
    - `TestNowKeepsWorkCounters`: `youCount`, `strip()`, `forYouLabel` and triage's count equal
      `workOf`'s on every existing work fixture.
-   - `TestNowReviewCount`: the ledger current; no plan with a merge item (its `Approvers`); no
-     plan, or the ledger mid catch-up, and no merge item (`review` alone).
+   - `TestNowReviewCount`: the ledger current; an open gate at an old head beside one at the
+     current head (`n` counts only the second, reviewer-codex r1); a gate naming no head
+     (`a/?`); no plan with a merge item (its `Approvers`); no plan with only a blocked merge row,
+     or the ledger mid catch-up with no merge item (`review` alone).
    - `TestNowNoNewReads`: the poll's reader interface gains no method.
 2. **The three tabs** (§3, §4.3, §4.5 without `m` and `p`, §4.6, §4.7, §9). Board, Work and
    Requests are removed; their tests move or are deleted as §9 says.
