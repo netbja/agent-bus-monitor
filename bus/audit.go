@@ -41,7 +41,24 @@ var AuditActions = []string{"approve", "reject", "answer", "merge", "push", "del
 	"open", "reply", // status-summary §5.4: the person pressed a report's suggested action
 	"reopen",         // cleaning-up-agents §8.5: a close on merge undone
 	"merge-approval", // merge-ready §6: the person's typed yes to merge, written, used or expired
-	"inconclusive"}   // verdict-inconclusive §3: a review that could not finish
+	"inconclusive",   // verdict-inconclusive §3: a review that could not finish
+	"delivery-base"}  // delivery-base-ui §3: the person set a project's delivery base
+
+// DeliveryBaseAudit is the line of a project's base the person changed from
+// old to base ("" none) on a typed yes; actor is the person's name, "person"
+// when none is recorded (delivery-base-ui §3).
+func DeliveryBaseAudit(actor, project, old, base string) AuditEntry {
+	if !ValidName(actor) {
+		actor = "person"
+	}
+	none := func(s string) string {
+		if s == "" {
+			return "none"
+		}
+		return s
+	}
+	return AuditEntry{Action: "delivery-base", Actor: actor, Typed: "yes", Target: project, Outcome: AuditOK, Detail: none(old) + " → " + none(base)}
+}
 
 // The outcomes of an act.
 const (

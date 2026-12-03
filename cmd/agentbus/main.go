@@ -761,6 +761,9 @@ func main() {
 		wd, _ := os.Getwd()
 		os.Exit(runInit(ctx, b, liveInitDeps(project, wd), rest, os.Stdout, os.Stderr))
 
+	case "delivery-base": // delivery-base-ui §3
+		os.Exit(runDeliveryBase(ctx, realDeliveryBaseDeps(b), project, rest, os.Stdout, os.Stderr))
+
 	case "deliver":
 		wd, _ := os.Getwd()
 		os.Exit(runDeliver(ctx, realDeliverDeps(b, self, wd), self, rest, os.Stdout, os.Stderr))

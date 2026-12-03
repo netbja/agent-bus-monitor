@@ -71,6 +71,7 @@ PROJECT COMMANDS
   dispatch:       run the wake dispatcher
   missions:       run the missions conductor
   mission:        operate missions
+  delivery-base:  a project's delivery base
 
 USAGE COMMANDS
   usage:          per-agent model and context
