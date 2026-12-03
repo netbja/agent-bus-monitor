@@ -1,6 +1,11 @@
 # busmon in three tabs: Now, Plan, Activity (busmon-three-tabs)
 
-- Status: design note r1, not built. Subject `busmon-three-tabs-spec`.
+- Status: design note r2, not built. Subject `busmon-three-tabs-spec`.
+  - r2, foureyes r1 (reject, three points): only untracked agent-to-agent threads are hidden, so
+    tracked tasks between agents stay in In progress and Waiting (§4.2, §4.6, §9); Triage's acts
+    move from `R` `A` `X`, which are the recap, About and Services' restart, to one `c` and a
+    picker (§7.1); the review count has a rule for when no plan is loaded, since the verdict
+    ledger is read only with one (`plan.go:83`) (§4.3).
 - Date: 2026-12-03. Author: architect. Base: origin/dev `92e3e88f`.
 - Source: the person's typed directive, cmd `1796333573005-0` (from `bernard`, `human=yes`,
   `typed=yes`, read with `agentbus history --thread 1796333573005-0 --json`), relayed by master as
@@ -153,10 +158,13 @@ bottom, each foldable (`space`), and each shows its count in its heading.
   - In progress and Waiting go by priority, then oldest first (`threadRank`,
     `requests_view.go:448-468`);
   - Other open goes in plan file order.
-- **Agent-to-agent rows.** A row whose every record is between agents and needs nothing from the
-  person (no ask, no merge, no person task, no alert) is hidden unless the filter shows it (§4.6).
-  This is the directive's "agent-to-agent requests via filter f". An agent-to-agent row with an
-  alert is not hidden: Needs attention is for the person to see.
+- **Hidden agent-to-agent threads.** Only an **untracked** thread row (`thr:`, §4.1) whose
+  sender and target are both agents is hidden unless the filter shows it (§4.6): a directive or a
+  challenge between agents that no board entry tracks, the Requests view's "directives between
+  agents" and its gated reviews with no task. This is the directive's "agent-to-agent requests via
+  filter f". **Every tracked task is shown**, whoever sent it: master→coder work, accepted or in
+  review, stays in In progress, and queued work in Waiting, as Board and Work's TEAM show them
+  today. A hidden thread with an alert or an escalation is not hidden.
 
 ### 4.3 Columns
 
@@ -180,6 +188,19 @@ bottom, each foldable (`space`), and each shows its count in its heading.
 
 There is no setting for a required count; busmon never invents one. With no challenge yet, the
 state is `review` alone.
+
+**Without the ledger.** busmon reads the verdict ledger only while a plan is loaded
+(`readPlan` returns before `VerdictsAfter` when `!r.has`, `plan.go:83`), and only as far as it
+has caught up. The count uses the ledger only when it is current: a plan is loaded, the read
+reached the end (`caughtUp`) and returned no error (`vErr`). Otherwise:
+- when the row has a merge item for that head, `a` is its `Approvers` (`bus/mergequeue.go`,
+  the merge queue's own current approvers, read every poll, `poll.go:256`), and `n` is `a` plus
+  the reviewers with an open gate on the subject;
+- with no merge item, the state is `review` alone, and the drawer says `review count needs the
+  verdict ledger, read with a loaded plan`.
+
+The ledger read is not extended to the no-plan case: that would be a new read on every poll,
+which §8.4 rules out. A test covers the three cases: ledger current, merge item only, neither.
 
 **The < 130 rule** (the directive): below 130 columns a tab hides its secondary columns, in the
 order in the table, before it truncates a subject. Plan and Activity get the same rule (§5, §6),
@@ -251,8 +272,10 @@ on pages (`keys.go:409`, `432`, `485`, `502`).
 
 `f` opens the line filter with Activity's syntax (`filter.go:11-38`): `@agent`, words, terms
 ANDed. Now adds these words:
-- `all`: show the hidden agent-to-agent rows (§4.2);
-- `between`: only those rows (the Board's "between agents" filter, `board.go:148-150`);
+- `all`: show the hidden agent-to-agent threads (§4.2);
+- `between`: only rows whose records are all between agents, tracked tasks and hidden threads
+  alike (the Board's "between agents" filter, `board.go:148-150`, which hides rows to or from the
+  person);
 - `done`: the Done section alone;
 - `notices`: the notice threads, which Requests folded into one line (`requests_rows.go:284-301`),
   as `thr:` rows in Other open.
@@ -364,13 +387,21 @@ compares `ui.tab`, the selected key and the viewport top with the values before.
 
 Today's summary and walk (`triage.go`) are unchanged for For you items. A second section,
 **Attention**, follows them: the Now rows of the Needs attention section, one line each. `enter`
-on one opens its diagnostics page (`ovRequest`, the Board's `enter`). On that page, three keys act:
+on one opens its diagnostics page (`ovRequest`, the Board's `enter`). On that page one key acts,
+`c` ("to master"). It opens a picker under the page's lead, like the Ideas state picker (`s`,
+`ideas_actions.go:47-61`): `←/→` choose, `enter` takes it, `esc` cancels.
 
-| Key | Does | Writes |
+| Choice | Opens the compose window to master, prefilled | Writes |
 |---|---|---|
-| `R` resend | opens the compose window to master, prefilled `resend <task>: <reason from the alert>` | nothing until the person sends it; then the compose path |
-| `A` reassign | the same, prefilled `reassign <task> to @` with the cursor after `@` | the same |
-| `X` cancel | the same, prefilled `cancel <task>: ` | the same |
+| resend | `resend <task>: <the alert's text>` | nothing until the person sends it; then the compose path |
+| reassign | `reassign <task> to @`, with the cursor after `@` | the same |
+| cancel | `cancel <task>: ` | the same |
+
+Why `c`: `R`, `A` and `X` are taken on pages (the recap, About, and Services' restart, foureyes
+r1), and lowercase `r` is the reply key, `x` the Memory page's forget, `a` an act on four pages
+(`keys.go:395-452`). `c` is bound only on the ntfy setup page (`keys.go:482`), a different page.
+The key test checks that `c` on `ovRequest` opens the picker and that every other page's `c`
+is unchanged.
 
 This keeps today's rule that dispatch resends and master cancels and reassigns (`board.go:203-209`),
 and that busmon only writes a message the person sends. Whether the keys should act directly
@@ -433,7 +464,7 @@ the recap. Health is F5 and the header pill.
 | closed, nothing delivered | Needs attention |
 | `waits:` tag, `parallel:` | Waiting; the note column |
 | Master down, its line | a Needs attention row keyed `master`, and the header (unchanged) |
-| Footer hints resend, cancel, reassign | Triage's Attention section, `R` `A` `X` (§7.1) |
+| Footer hints resend, cancel, reassign | Triage's Attention section, `c` and its picker (§7.1) |
 | `d` done | Now `d`, the Done section |
 | `enter`: diagnostics (`ovRequest`) or task page | the drawer, then `v`; Triage's Attention `enter` |
 | `y` copy the task line | Now `y` |
@@ -446,7 +477,7 @@ the recap. Health is F5 and the header pill.
 | Today | Now |
 |---|---|
 | YOU | Needs you |
-| TEAM | In progress (the agents' activity line stays on Agents) |
+| TEAM | In progress, every tracked task shown (the agents' activity line stays on Agents) |
 | NEXT | Plan side pane, Next |
 | IDEAS | Plan side pane, Ideas |
 | Between (folded) | Now `f between` |
@@ -465,7 +496,8 @@ the recap. Health is F5 and the header pill.
 |---|---|
 | Owed by you | Needs you |
 | You wait on | In progress or Waiting, by the request's state |
-| Tracked between agents, reviews gated, directives | In progress / Waiting / Other open, hidden unless `f all` or `f between` |
+| Tracked between agents | In progress or Waiting, always shown |
+| Reviews gated, directives between agents, untracked | Other open, hidden unless `f all` or `f between` |
 | Notices, one line | `f notices`; Activity's Requests chip |
 | Folded (answered, older than 7 days) | out of Now; Activity and History keep them |
 | Open asks ("N questions") | Needs you |
@@ -536,10 +568,13 @@ Each step is one PR, in this order.
    - `TestNowOneRowPerTask`: a task that is blocked, with an open request and a pending merge
      approval, is one row, in Needs you.
    - `TestNowSectionPrecedence`: one case per section rule of §4.2.
-   - `TestNowHidesAgentToAgent`.
+   - `TestNowHidesOnlyUntrackedThreads`: a master→coder tracked request, accepted, is in In
+     progress and another, requested, in Waiting, with no filter; an untracked master→coder
+     directive is hidden until `f all`; an untracked one with an escalation is shown.
    - `TestNowKeepsWorkCounters`: `youCount`, `strip()`, `forYouLabel` and triage's count equal
      `workOf`'s on every existing work fixture.
-   - `TestNowReviewCount`.
+   - `TestNowReviewCount`: the ledger current; no plan with a merge item (its `Approvers`); no
+     plan, or the ledger mid catch-up, and no merge item (`review` alone).
    - `TestNowNoNewReads`: the poll's reader interface gains no method.
 2. **The three tabs** (§3, §4.3, §4.5 without `m` and `p`, §4.6, §4.7, §9). Board, Work and
    Requests are removed; their tests move or are deleted as §9 says.
@@ -557,8 +592,9 @@ Each step is one PR, in this order.
    - `TestNowMergeKeys`: `m` writes only through the typed dialog, and `p` routes as merge-ready
      §Q2.
 4. **Triage Attention** (§7.1).
-   - `TestTriageAttention`: `T` lists the Needs attention rows. `R`, `A` and `X` open the compose
-     window prefilled and write nothing before the send.
+   - `TestTriageAttention`: `T` lists the Needs attention rows. `c` on the diagnostics page opens
+     the picker; each choice opens the compose window prefilled and writes nothing before the
+     send; `R`, `A` and `X` keep their global meaning there.
 5. **The Plan side pane** (§5), after plan-lifecycle-6.
    - `TestPlanSidePane`: `tab`, `[` and `]` switch the views, the pane shows from 130 columns, and
      `V` opens the overlay below 130.
@@ -597,8 +633,8 @@ The directive's acceptance maps to these steps:
   - (B) Something else: the person's words.
 - **Q4. Triage's resend, reassign and cancel.** Today these are only hints; dispatch and master do
   the work.
-  - **(A, proposed)** `R`, `A` and `X` open the compose window to master, prefilled. Nothing is
-    sent until the person sends it.
+  - **(A, proposed)** `c` on the diagnostics page picks resend, reassign or cancel, and opens the
+    compose window to master, prefilled. Nothing is sent until the person sends it.
   - (B) They act directly. That needs new writes, guarded as the person's acts, and is a larger
     change.
 - **Q5. The narrow tier's order.** For you is view 1 today.
