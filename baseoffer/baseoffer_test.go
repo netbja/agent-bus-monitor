@@ -131,7 +131,7 @@ func TestCompute(t *testing.T) {
 	if err != nil || !ok || o.Base != "main" || o.Source != "default" || !reflect.DeepEqual(o.Ahead, []Ahead{{"dev", 38}, {"develop", 4}}) || o.PRBranch != "" {
 		t.Fatalf("(b): %+v %v %v", o, ok, err)
 	}
-	if !reflect.DeepEqual(o.Branches(), []string{"dev", "develop"}) || o.Key() != "demo:dev,develop" {
+	if !reflect.DeepEqual(o.Branches(), []string{"dev", "develop"}) || o.Key() != `demo:["dev","develop"]` {
 		t.Fatalf("branches %v key %q", o.Branches(), o.Key())
 	}
 	if want := "demo delivers to main (default), but origin/dev is 38 commits ahead of main, origin/develop 4: deliver to which?"; o.Text() != want {
@@ -139,7 +139,7 @@ func TestCompute(t *testing.T) {
 	}
 	rec := &bus.MergeQueueRecord{ItemsAt: at, AttemptedAt: at, PRBases: map[string]int{"release": 3}}
 	o, ok, _ = Compute(ctx, e, "demo", rec, now)
-	if !ok || o.PRBranch != "release" || !reflect.DeepEqual(o.Branches(), []string{"release"}) || o.Key() != "demo:release" ||
+	if !ok || o.PRBranch != "release" || !reflect.DeepEqual(o.Branches(), []string{"release"}) || o.Key() != `demo:["release"]` ||
 		o.Text() != "demo delivers to main (default), but 3 open PRs target release: deliver to release?" {
 		t.Fatalf("(a) over (b): %+v %q", o, o.Text())
 	}
@@ -153,5 +153,18 @@ func TestCompute(t *testing.T) {
 	e, _ = env(t, tplIn(none))
 	if o, ok, err := Compute(ctx, e, "demo", nil, now); ok || err != nil {
 		t.Fatalf("nothing ahead: %+v %v", o, err)
+	}
+}
+
+// reviewer-codex on r2: a branch name may hold a comma, so the key tells a
+// one-branch offer of "dev,develop" from the two-branch offer {dev, develop}.
+func TestKeyIsUnambiguous(t *testing.T) {
+	pr := Offer{Project: "demo", PRBranch: "dev,develop", PRCount: 1}
+	two := Offer{Project: "demo", Ahead: []Ahead{{"develop", 1}, {"dev", 2}}}
+	if pr.Key() == two.Key() {
+		t.Fatalf("one key for both: %q", pr.Key())
+	}
+	if two.Key() != `demo:["dev","develop"]` || pr.Key() != `demo:["dev,develop"]` {
+		t.Fatalf("keys %q %q", two.Key(), pr.Key())
 	}
 }

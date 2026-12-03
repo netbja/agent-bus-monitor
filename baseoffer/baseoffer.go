@@ -8,6 +8,7 @@ package baseoffer
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -58,11 +59,17 @@ func (o Offer) Branches() []string {
 }
 
 // Key is the offer's dismissal key: the project and the sorted set of
-// branches it names, so a dismissed row comes back when the set changes.
+// branches it names, the set as a JSON array (a branch name may hold a
+// comma: reviewer-codex on r2), so a dismissed row comes back when the set
+// changes: demo:["dev","develop"].
 func (o Offer) Key() string {
 	b := slices.Clone(o.Branches())
 	slices.Sort(b)
-	return o.Project + ":" + strings.Join(b, ",")
+	if b == nil {
+		b = []string{}
+	}
+	js, _ := json.Marshal(b) // a []string always marshals
+	return o.Project + ":" + string(js)
 }
 
 // Text is the For-you row.

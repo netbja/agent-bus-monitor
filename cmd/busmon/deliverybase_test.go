@@ -189,7 +189,7 @@ func TestBaseOfferDialogOneAndDismiss(t *testing.T) {
 		t.Fatal("n wrote, or kept the row")
 	}
 	path := offersPath("demo", getenv)
-	if d := loadDismissed(path); !d["demo:dev"] || len(d) != 1 {
+	if d := loadDismissed(path); !d[`demo:["dev"]`] || len(d) != 1 {
 		t.Fatalf("dismissed %v", d)
 	}
 	both := baseoffer.Offer{Project: "demo", Ahead: []baseoffer.Ahead{{Branch: "dev"}, {Branch: "develop"}}}
@@ -199,7 +199,7 @@ func TestBaseOfferDialogOneAndDismiss(t *testing.T) {
 	if err := dismissOffer(path, both.Key()); err != nil {
 		t.Fatal(err)
 	}
-	if d := loadDismissed(path); !d["demo:dev,develop"] || !d["demo:dev"] {
+	if d := loadDismissed(path); !d[`demo:["dev","develop"]`] || !d[`demo:["dev"]`] {
 		t.Fatalf("both kept: %v", d)
 	}
 }
@@ -329,7 +329,7 @@ func TestLocalBaseOfferLeavesOutTheDismissed(t *testing.T) {
 	read := localBaseOfferOf("demo", getenv)
 	ctx := context.Background()
 	o, err := read(ctx, nil, time.Now())
-	if err != nil || o == nil || o.Key() != "demo:dev" {
+	if err != nil || o == nil || o.Key() != `demo:["dev"]` {
 		t.Fatalf("offered: %+v %v", o, err)
 	}
 	if err := dismissOffer(offersPath("demo", getenv), o.Key()); err != nil {
@@ -339,7 +339,7 @@ func TestLocalBaseOfferLeavesOutTheDismissed(t *testing.T) {
 		t.Fatalf("dismissed, still offered: %+v %v", o, err)
 	}
 	git("update-ref", "refs/remotes/origin/develop", "HEAD")
-	if o, err = read(ctx, nil, time.Now()); err != nil || o == nil || o.Key() != "demo:dev,develop" {
+	if o, err = read(ctx, nil, time.Now()); err != nil || o == nil || o.Key() != `demo:["dev","develop"]` {
 		t.Fatalf("a branch more: %+v %v", o, err)
 	}
 }
