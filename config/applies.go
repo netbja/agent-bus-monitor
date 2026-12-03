@@ -98,7 +98,8 @@ var applies = map[string]Applies{
 	"bus.report_max": AppliesLive, "bus.report_full_max": AppliesLive, "bus.verdict_max": AppliesLive,
 	// commands, at each run
 	"services.manager": AppliesRun, "limits.holder_memory_max": AppliesRun, "limits.holder_memory_high": AppliesRun, "limits.holder_swap_max": AppliesRun, "limits.agent_memory_max": AppliesLive, "limits.holder_self_max": AppliesRun, "limits.agent_swap_max": AppliesLive, "attach.prefix": AppliesRun, "services.start_at_login": AppliesRun, "start.team": AppliesRun,
-	"sentinel.reload": AppliesLive, "suspend.wait": AppliesRun, "suspend.auto_resume": AppliesRun, "board.wip_limit": AppliesRun, "retro.max_per_day": AppliesRun, "retro.prune_lines": AppliesRun, "onboarding.scope_min_tasks": AppliesRun,
+	"sentinel.reload": AppliesLive, "suspend.wait": AppliesRun, "suspend.auto_resume": AppliesRun, "board.wip_limit": AppliesRun,
+	"code_intel.enabled": AppliesAgent, "code_intel.roles": AppliesAgent, "code_intel.read_only_roles": AppliesAgent, "code_intel.idle_stop": AppliesLive, "code_intel.max_backends": AppliesLive, "code_intel.backend_memory": AppliesLive, "code_intel.soft_memory_ok": AppliesLive, "retro.max_per_day": AppliesRun, "retro.prune_lines": AppliesRun, "onboarding.scope_min_tasks": AppliesRun,
 	"delivery.single_approval": AppliesRun, "delivery.small_max_lines": AppliesRun, "delivery.small_max_files": AppliesRun,
 	"delivery.never_small": AppliesRun, "delivery.same_provider_ok": AppliesRun, "broker.image": AppliesRun,
 }
