@@ -557,10 +557,11 @@ var commands = []cli.Command{
 			"plan ignore (<pr> | pr:<n> | req:<task>) [--undo] (--reason <text> | --as <person>)",
 			"plan attach <task> (req:<task> | pr:<n>) [--undo] (--reason <text> | --as <person>)",
 			"plan next [show] [--json] | plan next (add | drop) (req:<task> | pr:<n>) (--reason <text> | --as <person>)",
+			"plan next draft <path>",
 			"plan priority <task> high|normal|low --as <person>",
 		},
 		Brief:   "the batch's plan",
-		Summary: "the batch's plan, as busmon's Plan view (P) shows it. A plan is adopted only through a draft (plan draft) and the person's typed yes; plan load then loads that draft, and nothing else (the old plan load <path>@<commit> is refused)",
+		Summary: "the batch's plan, as busmon's Plan view (P) shows it. A plan is adopted only through a draft (plan draft) and the person's typed yes; plan load then loads that draft, and nothing else (the old plan load <path>@<commit> is refused). At a release, plan next draft writes the next plan's skeleton (the tasks not done, the next items, NEXT-DIRECTIONS.md's first items) for the drafter to finish",
 		Flags: []cli.Flag{
 			fJSON,
 			{Long: "pr", Arg: "<n>", Help: "link: the task's pull request"},
@@ -573,7 +574,7 @@ var commands = []cli.Command{
 			{Long: "drop", Help: "draft: delete the draft, and withdraw its ask when it is the caller's and open"},
 		},
 		Examples: []string{"agentbus -p demo plan draft --from docs/plans/v0.json", "agentbus -p demo plan load", "agentbus -p demo plan link roles --pr 102", "agentbus -p demo plan done roles",
-			"agentbus -p demo plan ignore 458 --reason \"the release notes\"", "agentbus -p demo plan next add pr:461 --reason \"a follow-up for the next plan\"", "agentbus -p demo plan priority roles high --as charlie"},
+			"agentbus -p demo plan ignore 458 --reason \"the release notes\"", "agentbus -p demo plan next add pr:461 --reason \"a follow-up for the next plan\"", "agentbus -p demo plan next draft docs/plans/v0.37.json", "agentbus -p demo plan priority roles high --as charlie"},
 	},
 	{
 		Name: "init", Usage: []string{"init [--existing] [--resume | --replace]", "init status [--json] [--build]", "init grade [--at <commit>] [--json]", "init wrap-up", "init keep <reply id>...", "init mac <reply id>", "init forget-answers", "init --export-answers [<path>]"},

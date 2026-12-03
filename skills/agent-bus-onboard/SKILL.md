@@ -408,14 +408,21 @@ You draft every next plan (the person's Q1). Docs' release recap wakes you: a re
 "release vX.Y.0 recap: … draft vX.Y+1", with the tasks shipped and the work done off the plan.
 Docs never edits the plan, and you never load it.
 
-1. **Read what the draft carries:**
-   - the current plan's tasks not done: `agentbus plan show --json`. Each one keeps its id;
-   - the items added for the next plan: `agentbus plan next --json`. Each becomes a task;
-   - NEXT-DIRECTIONS.md's first items, when the file exists;
-   - the recap's off-plan work, and the unplanned items not yet sorted. Both go in the
-     question's context, never as tasks: the person sorts them in busmon.
-2. **Write** `docs/plans/vX.Y+1.json` in a worktree on `plan/vX.Y+1`, and commit it. Any branch
-   works, and it need not be pushed.
+1. **Write the skeleton:** `agentbus plan next draft docs/plans/vX.Y+1.json`, in a worktree on
+   `plan/vX.Y+1`. It carries:
+   - the current plan's tasks not done, each with its id and fields (`after` cut of the tasks
+     left behind);
+   - one task per item added for the next plan (`agentbus plan next --json`): `pr:<n>` is task
+     `pr-<n>`, `req:<task>` the task, `-2`, `-3`… added when that id is a task of the current plan;
+   - NEXT-DIRECTIONS.md's first items, when the file exists (its first section, at most 5),
+     the acceptance as the check.
+
+   It never writes over a file, and refuses with no plan loaded or a read it cannot make: report
+   that refusal to master. The recap's off-plan work and the unplanned items nobody sorted are
+   not tasks: `plan draft` puts them in the question's context, and the person sorts them in
+   busmon.
+2. **Finish it:** the goal, and each new task's owner and title, and its check when the plan
+   has `checks: required` (`plan draft` refuses the file until they are filled). Commit it. Any branch works, and it need not be pushed.
 3. **Draft it:** `agentbus plan draft --from docs/plans/vX.Y+1.json`. It is refused while the
    file has uncommitted changes. The draft records the path, the commit and the file's blob,
    and agentbus builds the adoption question.

@@ -116,10 +116,13 @@ func planIgnoreCmd(ctx context.Context, b *bus.Bus, getenv func(string) string, 
 }
 
 // planNextCmd: plan next [show] [--json] | plan next add <item> [--reason
-// <r>] [--as <person>] | plan next drop <item> [--reason <r>] [--as <person>].
-// The next plan's items feed only the release draft (§A4), never the
-// active plan.
-func planNextCmd(ctx context.Context, b *bus.Bus, getenv func(string) string, args []string, out io.Writer) (bool, error) {
+// <r>] [--as <person>] | plan next drop <item> [--reason <r>] [--as <person>]
+// | plan next draft <path>. The next plan's items feed only the release
+// draft (§A4), never the active plan.
+func planNextCmd(ctx context.Context, b *bus.Bus, repo string, getenv func(string) string, args []string, out io.Writer) (bool, error) {
+	if len(args) == 2 && args[0] == "draft" {
+		return true, planNextDraft(ctx, b, repo, getenv("AGENT_BUS_AGENT"), args[1], out)
+	}
 	if len(args) == 0 || args[0] == "show" || args[0] == "--json" {
 		if len(args) > 0 && args[0] == "show" {
 			args = args[1:]

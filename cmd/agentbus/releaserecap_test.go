@@ -48,7 +48,7 @@ func TestReleaseDraftRecapWakesTheDrafter(t *testing.T) {
 	for file, want := range map[string][]string{
 		"skills/agent-bus-docs/SKILL.md": {"`agentbus report docs --to architect \"release vX.Y.0 recap:", "You never edit the plan."},
 		"skills/agent-bus-onboard/SKILL.md": {"## 7. The next plan, at a release", "`agentbus plan draft --from docs/plans/vX.Y+1.json`",
-			"`agentbus plan show --json`", "`agentbus plan next --json`", "NEXT-DIRECTIONS.md's first items", "you never load it"},
+			"`agentbus plan next draft docs/plans/vX.Y+1.json`", "`agentbus plan next --json`", "NEXT-DIRECTIONS.md's first items", "you never load it"},
 		"skills/agent-bus-master/SKILL.md": {"`agentbus plan draft\n  --from docs/plans/<name>.json`", "`plan load <path>@<commit>` is refused"},
 	} {
 		s := read(file)

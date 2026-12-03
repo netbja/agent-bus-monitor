@@ -181,6 +181,10 @@ func planDraft(ctx context.Context, b *bus.Bus, g mission.Git, caller, ref, buil
 	if err != nil {
 		return bus.PlanDraft{}, err
 	}
+	carry := ""
+	if ov != nil { // plan-lifecycle §A4 (step 3b): context only, never in the qid
+		carry = carryContext(ctx, b, f)
+	}
 	qid := bus.PlanDraftQID(path, data, build, ov.replaces(), ov.stopIDs())
 	prev, drafted, err := b.PlanDraft(ctx)
 	if err != nil {
@@ -200,7 +204,7 @@ func planDraft(ctx context.Context, b *bus.Bus, g mission.Git, caller, ref, buil
 	case open != "":
 		return bus.PlanDraft{}, fmt.Errorf("you have ask %s open: wait for its answer or withdraw it, then run plan draft again", open)
 	}
-	askID, _, err := b.Ask(ctx, draftAskDef(caller, f, path, qid, goal, commit, ov, sd), replaces)
+	askID, _, err := b.Ask(ctx, draftAskDef(caller, f, path, qid, goal, commit, ov, sd, carry), replaces)
 	if err != nil {
 		return bus.PlanDraft{}, err
 	}
@@ -233,12 +237,15 @@ func openAskOf(ctx context.Context, b *bus.Bus, caller string) (string, error) {
 // the qid's inputs only, so one qid always has one wording: the state diff
 // as derived now, the goal and the commit are in its context, which
 // SameQuestion does not compare.
-func draftAskDef(from string, f plan.File, path, qid, goal, commit string, ov *overActive, sd plan.StateDiff) bus.AskDef {
+func draftAskDef(from string, f plan.File, path, qid, goal, commit string, ov *overActive, sd plan.StateDiff, carry string) bus.AskDef {
 	q := adoptionQuestion(f, path, qid, ov)
 	tail := "BUILD.md@" + shortSHA(commit)
 	head := ""
 	if ov != nil {
 		head = clipRunes(stateContext(sd), 1000) + "\n"
+	}
+	if carry != "" {
+		head += clipRunes(carry, 600) + "\n"
 	}
 	if goal != "" {
 		head += "Goal: " + clipRunes(goal, 1900-len([]rune(head))) + "\n"

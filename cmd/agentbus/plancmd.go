@@ -17,7 +17,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/plan"
 )
 
-const planUsage = "usage: plan show [--json] | plan load [<qid>] | plan draft <path>@<commit>|--from <file> [--build <path>|none] | plan draft show [--json] | plan draft --drop | plan link <task> --pr <n> | plan attach <task> req:<task>|pr:<n> [--undo] [--reason <r>|--as <person>] | plan next [show] [--json] | plan next add|drop <item> [--reason <r>|--as <person>] | plan done <task> | plan note <task> <text...> | plan priority <task> high|normal|low --as <person> | plan ignore <pr>|pr:<n>|req:<task> [--undo] [--reason <r>|--as <person>] | plan clear"
+const planUsage = "usage: plan show [--json] | plan load [<qid>] | plan draft <path>@<commit>|--from <file> [--build <path>|none] | plan draft show [--json] | plan draft --drop | plan link <task> --pr <n> | plan attach <task> req:<task>|pr:<n> [--undo] [--reason <r>|--as <person>] | plan next [show] [--json] | plan next add|drop <item> [--reason <r>|--as <person>] | plan next draft <path> | plan done <task> | plan note <task> <text...> | plan priority <task> high|normal|low --as <person> | plan ignore <pr>|pr:<n>|req:<task> [--undo] [--reason <r>|--as <person>] | plan clear"
 
 // planWrites are the plan verbs that write it: master's (priority is the
 // person's, by its own rule).
@@ -95,7 +95,7 @@ func runPlan(ctx context.Context, b *bus.Bus, repo string, getenv func(string) s
 			return 0
 		}
 	case "next": // plan-lifecycle §A3: what the next plan's draft takes
-		if ok, err := planNextCmd(ctx, b, getenv, rest, out); err != nil {
+		if ok, err := planNextCmd(ctx, b, repo, getenv, rest, out); err != nil {
 			return fail(err)
 		} else if ok {
 			return 0
