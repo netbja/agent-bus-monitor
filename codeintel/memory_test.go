@@ -305,7 +305,7 @@ func TestMemoryWatch(t *testing.T) {
 	}
 	rss.set(gib, 2*gib+1)
 	p.WatchMemory()
-	if len(p.Running()) != 0 || !deadWithin([]int{pa}, 2*time.Second) {
+	if len(p.Running()) != 0 || !deadWithin([]int{pa}, stopBudget) {
 		t.Fatal("a backend above its budget lives")
 	}
 	rss.set(gib, 0)
@@ -332,7 +332,7 @@ func TestRelayWatchesMemory(t *testing.T) {
 	text, _ := callText(t, c.call(1, "tools/call", `{"name":"symbols","arguments":{"path":"`+w.Path+`","query":"Foo"}}`))
 	got := answered(t, result{Content: []content{{"text", text}}})
 	rss.set(0, 2*gib)
-	if !deadWithin([]int{got.PID}, 2*time.Second) {
+	if !deadWithin([]int{got.PID}, stopBudget) {
 		t.Fatal("the relay's watch left a backend above its budget")
 	}
 }

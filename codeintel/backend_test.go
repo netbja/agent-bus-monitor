@@ -178,7 +178,7 @@ func TestPoolReuseAndRestart(t *testing.T) {
 	if res := p.Call(ctx, w, "symbols", q(w, "die")); !res.IsError || !strings.Contains(res.Content[0].Text, "failed") {
 		t.Errorf("a backend that died: %+v", res)
 	}
-	if !deadWithin([]int{first}, 2*time.Second) {
+	if !deadWithin([]int{first}, stopBudget) {
 		t.Fatal("still alive")
 	}
 	if next := answered(t, p.Call(ctx, w, "symbols", q(w, "Foo"))).PID; next == first {
@@ -197,7 +197,7 @@ func TestPoolLeastRecentlyUsed(t *testing.T) {
 	pb := answered(t, p.Call(ctx, b, "symbols", q(b, "Foo"))).PID
 	answered(t, p.Call(ctx, a, "symbols", q(a, "Foo"))) // a used last: b goes
 	pc := answered(t, p.Call(ctx, c, "symbols", q(c, "Foo"))).PID
-	if !deadWithin([]int{pb}, 2*time.Second) {
+	if !deadWithin([]int{pb}, stopBudget) {
 		t.Error("the least recently used still runs")
 	}
 	if !cgroot.ProcAlive(pa) || !cgroot.ProcAlive(pc) {
@@ -228,7 +228,7 @@ func TestPoolSweep(t *testing.T) {
 		t.Fatal("a listed, recent backend stopped")
 	}
 	p.Sweep(&Trees{List: []Worktree{b}})
-	if !deadWithin([]int{pa}, 2*time.Second) || !cgroot.ProcAlive(pb) {
+	if !deadWithin([]int{pa}, stopBudget) || !cgroot.ProcAlive(pb) {
 		t.Fatal("removed worktree: its backend alive, or the other stopped")
 	}
 	mu.Lock()
@@ -242,7 +242,7 @@ func TestPoolSweep(t *testing.T) {
 	clock = clock.Add(time.Second)
 	mu.Unlock()
 	p.Sweep(nil)
-	if !deadWithin([]int{pb}, 2*time.Second) || len(p.Running()) != 0 {
+	if !deadWithin([]int{pb}, stopBudget) || len(p.Running()) != 0 {
 		t.Fatal("idle backend alive")
 	}
 }
@@ -258,7 +258,7 @@ func TestPoolClose(t *testing.T) {
 		answered(t, p.Call(ctx, b, "symbols", q(b, "Foo"))).PID,
 	}
 	p.Close()
-	if !deadWithin(pids, 2*time.Second) {
+	if !deadWithin(pids, stopBudget) {
 		t.Fatal("a backend outlived Close")
 	}
 	if res := p.Call(ctx, a, "symbols", q(a, "Foo")); !res.IsError || !strings.Contains(res.Content[0].Text, "did not start") {
@@ -298,7 +298,7 @@ func TestPoolStartTimeout(t *testing.T) {
 	if len(p.Running()) != 0 {
 		t.Error("kept")
 	}
-	if !deadWithin([]int{pidIn(t, pids)}, 2*time.Second) {
+	if !deadWithin([]int{pidIn(t, pids)}, stopBudget) {
 		t.Error("the silent backend still runs")
 	}
 }
@@ -316,7 +316,7 @@ func TestPoolCallTimeout(t *testing.T) {
 	if !res.IsError || !strings.Contains(res.Content[0].Text, "no answer") {
 		t.Errorf("%+v", res)
 	}
-	if !deadWithin([]int{pid}, 2*time.Second) || len(p.Running()) != 0 {
+	if !deadWithin([]int{pid}, stopBudget) || len(p.Running()) != 0 {
 		t.Error("the hung backend still runs")
 	}
 }
@@ -334,7 +334,7 @@ func TestPoolServerChanges(t *testing.T) {
 	if next := answered(t, p.Call(ctx, w, "symbols", q(w, "Foo"))).PID; next == first {
 		t.Fatal("the old server's backend answered")
 	}
-	if !deadWithin([]int{first}, 2*time.Second) {
+	if !deadWithin([]int{first}, stopBudget) {
 		t.Error("the old server's backend still runs")
 	}
 }
@@ -380,7 +380,7 @@ func TestRelayWithBackends(t *testing.T) {
 	mu.Lock()
 	trees.List = []Worktree{b}
 	mu.Unlock()
-	if !deadWithin([]int{pa}, 2*time.Second) {
+	if !deadWithin([]int{pa}, stopBudget) {
 		t.Fatal("the sweep left a removed worktree's backend")
 	}
 	c.in.Close()
@@ -389,7 +389,7 @@ func TestRelayWithBackends(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Serve did not return")
 	}
-	if !deadWithin([]int{pb}, 2*time.Second) {
+	if !deadWithin([]int{pb}, stopBudget) {
 		t.Fatal("a backend outlived the client")
 	}
 }
@@ -411,7 +411,7 @@ func TestRelayCallSweeps(t *testing.T) {
 	trees.List = []Worktree{b}
 	mu.Unlock()
 	c.call(2, "tools/call", `{"name":"symbols","arguments":{"path":"`+b.Path+`","query":"Foo"}}`)
-	if got.PID == 0 || !deadWithin([]int{got.PID}, 2*time.Second) {
+	if got.PID == 0 || !deadWithin([]int{got.PID}, stopBudget) {
 		t.Fatal("a call left a removed worktree's backend")
 	}
 }
@@ -449,7 +449,7 @@ func flood(t *testing.T, env ...string) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the watchdog never reaped: the reader blocked")
 	}
-	if !deadWithin([]int{pid}, 2*time.Second) {
+	if !deadWithin([]int{pid}, stopBudget) {
 		t.Fatal("the backend outlived Close")
 	}
 }
