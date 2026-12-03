@@ -10,6 +10,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/agentstate"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/dispatch"
 	"github.com/netbja/agent-bus-monitor/termhost"
@@ -65,6 +66,17 @@ type Deps struct {
 	// work, so without it the person could never drain those. Working, a
 	// person active and a draft still skip.
 	IgnoreBackground bool
+	// IgnoreUnknownBackground is the second yes of the drain ask
+	// (quiet-update-drain §5.2, §6), set only by holder drain --approved: an
+	// agent whose background state is unknown moves when otherwise idle; one
+	// whose background work is known to run is still skipped. No flag sets it.
+	IgnoreUnknownBackground bool
+}
+
+// backgroundUnknown: in judged no background state, or judged it unknown
+// (a client with no authoritative source).
+func backgroundUnknown(in dispatch.Inspection) bool {
+	return in.Background == nil || in.Background.State == agentstate.BackgroundUnknown
 }
 
 // drainBy is the author of the drain's ledger entries and events.
@@ -153,8 +165,10 @@ func skipWhy(ctx context.Context, d Deps, t termhost.Term, s bus.AgentSnapshot) 
 	case in.Focused:
 		return "a person is active in its terminal"
 	case d.IgnoreBackground:
-	case in.Background == nil:
-		return "its background work is unknown (--ignore-background to move it anyway)"
+	case backgroundUnknown(in):
+		if !d.IgnoreUnknownBackground {
+			return "its background work is unknown (--ignore-background to move it anyway)"
+		}
 	case in.BackgroundSkip() != "":
 		return in.BackgroundSkip() + " (--ignore-background to move it anyway)"
 	}
@@ -258,6 +272,25 @@ func move(ctx context.Context, d Deps, old termhost.Term) error {
 				nt.ID, d.ProofWait, recovery))
 		}
 	}
+}
+
+// Survey is each agent on an old build, its build, and whether its
+// background state is unknown, by name (the drain ask's list,
+// quiet-update-drain §4). It only looks: a silent holder socket or an
+// unreadable holder is an error.
+func Survey(ctx context.Context, d Deps) ([]bus.DrainAgent, error) {
+	if err := inventory(ctx, d); err != nil {
+		return nil, err
+	}
+	olds, err := oldTerms(ctx, d)
+	if err != nil {
+		return nil, fmt.Errorf("the holders: %w", err)
+	}
+	out := make([]bus.DrainAgent, 0, len(olds))
+	for _, t := range olds {
+		out = append(out, bus.DrainAgent{Name: t.Name, Build: t.Build, Unknown: backgroundUnknown(d.Inspect(ctx, t))})
+	}
+	return out, nil
 }
 
 // Run runs the drain and returns its exit code.
