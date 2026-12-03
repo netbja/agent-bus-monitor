@@ -231,7 +231,9 @@ commit means a new verdict. **Never re-challenge a reviewer that already approve
 read `agentbus verdicts --subject <s>` first. Its newest conclusive verdict on the subject is the
 one that counts; a run that could not finish (a sandbox, a socket) records inconclusive, never a
 reject over its approve. Only a new head is a reason to challenge again. Only master and docs deliver; you never push. Before you challenge,
-run or grep the non-test caller of every command, flag or behaviour your notes name. A guard on who the caller is reads the name the write records, or proves it (holder, ancestry), never AGENT_BUS_AGENT alone; where several identity rules match, the least-privilege one wins; test a caller claiming another identity. For each new lookup, parser or resolver, name the existing one you searched for and why it does not fit, or call it. The syntax
+run or grep the non-test caller of every command, flag or behaviour your notes name. A rule that guards a write (unique,
+one open, a state) is checked in the same atomic script, every condition the earlier read checked
+included; test two writers at once. A guard on who the caller is reads the name the write records, or proves it (holder, ancestry), never AGENT_BUS_AGENT alone; where several identity rules match, the least-privilege one wins; test a caller claiming another identity. For each new lookup, parser or resolver, name the existing one you searched for and why it does not fit, or call it. The syntax
 of a verdict, closing a gate, and delivery: [references/gating.md](references/gating.md).
 
 ## Running tests — always under `agentbus run --cap`

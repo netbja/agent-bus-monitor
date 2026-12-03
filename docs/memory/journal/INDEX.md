@@ -1,5 +1,6 @@
 # Historical checkpoints
 
+- [2026-12-03: retro retro-build, a write's guard is checked in the same atomic script](../retros/2026-12-03-retro-build.md)
 - [2026-12-02: retro cleaning-4, an identity guard reads the recorded name (confirmed yes)](../retros/2026-12-02-cleaning-4.md)
 - [2026-12-01: retro verdict-inconclusive, a complete list states its search (confirmed yes later)](../retros/2026-12-01-verdict-inconclusive.md)
 - [2026-12-01: retro codex-auto-approve, a grant of authority lists who can write each input](../retros/2026-12-01-codex-auto-approve.md)
