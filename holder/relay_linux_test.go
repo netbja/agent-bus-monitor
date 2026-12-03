@@ -36,6 +36,10 @@ func TestRelayHelperOfProof(t *testing.T) {
 		"a multibyte name":                    {self, self, []byte(strings.Replace(string(relayCmdline(self)), "coder\x00", "cödér\x00", 1))},
 		"its argv too long to be the relay":   {self, self, append(relayCmdline(self), []byte(strings.Repeat("x", relayArgsMax))...)},
 		"no argv":                             {self, self, nil},
+		"neither executable known":            {"", "", relayCmdline(self)},
+		// The read stops at relayArgsMax+1: a cmdline past it is cut, and a
+		// cut one is never the relay, whatever its last words.
+		"past the read's bound, cut": {self, self, relayCmdline("/" + strings.Repeat("a", relayArgsMax))},
 	} {
 		if got := relayHelperOf(c.exe, c.self, c.cmdline); got != nil {
 			t.Errorf("%s: %v", name, got)
