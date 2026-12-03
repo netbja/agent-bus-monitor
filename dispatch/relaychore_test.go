@@ -115,13 +115,19 @@ func TestRelayPassFailureKeepsOrder(t *testing.T) {
 	second := outboxWrite(t, r, b, "reviewer-codex", "report", map[string]string{"message": "2"})
 	real := relayEntry
 	defer func() { relayEntry = real }()
-	relayEntry = func(context.Context, *bus.Bus, string, bus.OutboxEntry) (bus.RelayResult, error) {
-		return bus.RelayResult{}, errors.New("read failed")
+	relayEntry = func(ctx context.Context, b *bus.Bus, token string, e bus.OutboxEntry) (bus.RelayResult, error) {
+		if e.ID == first {
+			return bus.RelayResult{}, errors.New("read failed")
+		}
+		return real(ctx, b, token, e)
 	}
 	st := newRelayState()
 	l.relayPass(ctx, st)
 	if st.cursor["reviewer-codex"] != "" {
 		t.Errorf("cursor passed a failed entry: %q", st.cursor["reviewer-codex"])
+	}
+	if _, ok, _ := b.RelayResultOf(ctx, "reviewer-codex", second); ok {
+		t.Error("an entry after the failed one applied out of order")
 	}
 	if !strings.Contains(log.String(), `"action":"relay-failed"`) {
 		t.Errorf("log %s", log.String())
