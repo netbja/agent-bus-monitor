@@ -44,7 +44,8 @@ type UnplannedItem struct {
 // UnplannedSort is a sort's record (§A3, Q4): the action, who and whether it
 // was the person, when (Redis TIME) and why.
 type UnplannedSort struct {
-	Action string `json:"action"`
+	Action string `json:"action"`         // a Sort* constant
+	Task   string `json:"task,omitempty"` // attach and unattach: the task
 	By     string `json:"by"`
 	Person bool   `json:"person,omitempty"`
 	At     int64  `json:"at"`

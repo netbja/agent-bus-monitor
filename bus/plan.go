@@ -91,7 +91,7 @@ func (b *Bus) LoadPlan(ctx context.Context, path, commit string, file []byte, ta
 		return fmt.Errorf("%w: %s", ErrNoProject, b.project)
 	}
 	rec, _ := json.Marshal(PlanRecord{Path: path, Commit: commit, Tasks: tasks, File: string(file)})
-	return draftErr(planLoad.Run(ctx, b.r, []string{PlanKey(b.project), PlanFactsKey(b.project), PlanIgnoreKey(b.project), PlanDraftKey(b.project)}, string(rec)).Err())
+	return draftErr(planLoad.Run(ctx, b.r, []string{PlanKey(b.project), PlanFactsKey(b.project), PlanIgnoreKey(b.project), PlanDraftKey(b.project), PlanUnplannedKey(b.project)}, string(rec)).Err())
 }
 
 // ProjectKnown: the broker holds a key of this project, so it was set up
@@ -111,8 +111,9 @@ func (b *Bus) hasProjectKind(ctx context.Context) (bool, error) {
 	return false, nil
 }
 
-// planLoad: KEYS plan, facts, ignore, draft. A recorded draft refuses: it
-// loads only through LoadPlanDraft (onboarding §8.5).
+// planLoad: KEYS plan, facts, ignore, draft, unplanned. A recorded draft
+// refuses: it loads only through LoadPlanDraft (onboarding §8.5). The
+// unplanned work was judged for the old load: dropped (plan-lifecycle §A3).
 var planLoad = redis.NewScript(`
 if redis.call('EXISTS', KEYS[4]) == 1 then return redis.error_reply('PLAN_DRAFT_RECORDED') end
 local t = redis.call('TIME')
@@ -124,7 +125,7 @@ for _, f in ipairs(redis.call('HKEYS', KEYS[2])) do
   if not keep[f] then redis.call('HDEL', KEYS[2], f) end
 end
 redis.call('SET', KEYS[1], cjson.encode(rec))
-redis.call('DEL', KEYS[3])
+redis.call('DEL', KEYS[3], KEYS[5])
 return 1`)
 
 // Plan reads the active plan; ok is false when none is loaded.
@@ -159,9 +160,10 @@ func (b *Bus) PlanFacts(ctx context.Context) (map[string]PlanFact, error) {
 	return out, nil
 }
 
-// ClearPlan deletes the plan and its facts.
+// ClearPlan deletes the plan, its facts and its unplanned work (plan:next,
+// the next draft's, stays).
 func (b *Bus) ClearPlan(ctx context.Context) error {
-	return b.r.Del(ctx, PlanKey(b.project), PlanFactsKey(b.project), PlanIgnoreKey(b.project)).Err()
+	return b.r.Del(ctx, PlanKey(b.project), PlanFactsKey(b.project), PlanIgnoreKey(b.project), PlanUnplannedKey(b.project)).Err()
 }
 
 // planIgnore adds a PR to the ignore set, only while a plan is loaded.

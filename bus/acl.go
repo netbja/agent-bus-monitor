@@ -36,7 +36,7 @@ var ACLRoles = []string{ACLAdmin, ACLMaster, ACLDispatcher, ACLAgent, ACLBusmon,
 // aclMasterOnly are the kinds only master writes (spec §5 Q4, the person's
 // answer: as proposed).
 var aclMasterOnly = map[string]bool{
-	"pilot": true, "plan": true, "plan:facts": true, "plan:ignore": true, "mergequeue:dropped": true,
+	"pilot": true, "plan": true, "plan:facts": true, "plan:ignore": true, "plan:next": true, "mergequeue:dropped": true,
 	"merge:used": true, // merge-ready §6: written only by agentbus merge approved, master's verb
 	// the retros' rejected list: master's route and unreject write it (security on retro-yes-parser)
 	"retros:rejected": true,
@@ -68,8 +68,9 @@ func ACLRules(role string) []string {
 		return []string{"+@all", "-flushall", "-flushdb", "-shutdown", "-debug", "-module", "~*"}
 	case ACLMaster:
 		// missionops too: master queues the conductor's operations (ACL answer
-		// d); the dispatcher's conductor reads and trims them
-		return append(append(data, "+info", "%R~*"), aclWrites(aclExcept(aclDispatcherOnly, "missionops"), aclPersonOnly)...)
+		// d); the dispatcher's conductor reads and trims them. plan:unplanned
+		// too: master's sort is recorded on the item (plan-lifecycle §A3, Q4)
+		return append(append(data, "+info", "%R~*"), aclWrites(aclExcept(aclDispatcherOnly, "missionops", "plan:unplanned"), aclPersonOnly)...)
 	case ACLDispatcher:
 		// mergequeue:dropped too: the merge queue's pass prunes a drop past
 		// MergeDropKeep (the inventory: internal/dispatchsvc mergeQueueChore.pass)
