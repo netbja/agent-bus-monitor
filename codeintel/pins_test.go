@@ -249,6 +249,11 @@ func TestPinsChanged(t *testing.T) {
 	if Changed(p, getenv, "linux/amd64") {
 		t.Error("never installed: changed")
 	}
+	// A failed install of this version leaves its directory, nothing older: no notice.
+	os.MkdirAll(filepath.Dir(p.BinDir(getenv)), 0o755)
+	if Changed(p, getenv, "linux/amd64") {
+		t.Error("only this version's directory: changed")
+	}
 	old := Pins{Version: "1"}
 	os.MkdirAll(old.BinDir(getenv), 0o755)
 	if !Changed(p, getenv, "linux/amd64") {
