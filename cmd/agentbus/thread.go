@@ -23,12 +23,18 @@ func threadReport(threadID string, evs []bus.Event, now time.Time) string {
 // first, and which came from the archive. The archive is read only when the
 // stream lost the root: trimming takes the oldest entries first, so a root
 // still in the stream means the whole thread is. A ref that names no entry
-// has no root, so the archive is read. A failed read keeps what it found
-// and says why in note.
+// has no root, so the archive is read. A bare millisecond id, which
+// Bus.Thread accepts, names the root <ms>-0: Redis numbers each
+// millisecond's entries from 0 (reviewer-codex). A failed read keeps what
+// it found and says why in note.
 func threadWithArchive(threadID string, stream []bus.Event, read func() ([]bus.Event, error)) (evs []bus.Event, archived map[string]bool, note string) {
+	root := threadID
+	if threadID != "" && strings.Trim(threadID, "0123456789") == "" {
+		root = threadID + "-0"
+	}
 	have := map[string]bool{}
 	for _, e := range stream {
-		if e.ID == threadID {
+		if e.ID == root {
 			return stream, nil, ""
 		}
 		have[e.ID] = true

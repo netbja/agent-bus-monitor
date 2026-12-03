@@ -68,6 +68,20 @@ func TestThreadArchiveFallback(t *testing.T) {
 		t.Fatalf("root retained: reads %d, %d entries, archived %v, note %q", reads, len(evs), archived, note)
 	}
 
+	// named by its bare milliseconds, as Bus.Thread accepts: the root is
+	// still retained, the archive not read (reviewer-codex)
+	if evs, archived, note := threadWithArchive("1700000000000", stream, read(nil)); reads != 0 || len(evs) != 2 || len(archived) != 0 || note != "" {
+		t.Fatalf("bare ms, root retained: reads %d, %d entries, archived %v, note %q", reads, len(evs), archived, note)
+	}
+
+	// a custom ref (a challenge's) names no entry, so no root can be found
+	// retained: the archive is read
+	chal := []bus.Event{{ID: late, Kind: "cmd", Type: "challenge", From: "coder", Target: "foureyes", Ref: "dnbx"}}
+	if _, _, _ = threadWithArchive("dnbx", chal, read(nil)); reads != 1 {
+		t.Fatalf("custom ref: reads %d, want 1", reads)
+	}
+	reads = 0
+
 	// the root and its reply trimmed, a later reply kept: merged, oldest first
 	stream = []bus.Event{{ID: late, Kind: "cmd", Type: "reply", From: "master", Target: "coder", Message: "thanks", Ref: root}}
 	evs, archived, note = threadWithArchive(root, stream, read(nil))
