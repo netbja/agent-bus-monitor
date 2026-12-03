@@ -39,6 +39,9 @@ func newDrainCmdWorld(t *testing.T) *drainCmdWorld {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()); _ = r.Close() })
+	// The test broker's default user is on: the ACL is taken as enforced
+	// here; TestUpdateDrainNeedsTypedYes turns it off.
+	b.SetMergeACLCheck(func(context.Context) error { return nil })
 	return &drainCmdWorld{b: b, env: map[string]string{}, version: "v0.36.0", build: "v0.36.0+abc",
 		agents: []bus.DrainAgent{{Name: "master", Build: "v0.35.2+old"}, {Name: "reviewer-codex", Build: "v0.35.2+old", Unknown: true}}}
 }
@@ -75,6 +78,14 @@ func (w *drainCmdWorld) open(t *testing.T) (string, string) {
 		t.Fatal(err)
 	}
 	return id, bus.DrainQID(w.b.Project(), w.build, w.version)
+}
+
+// yes is the person's typed yes in busmon: its proof, then the answer.
+func (w *drainCmdWorld) yes(t *testing.T, id, qid, choice string) {
+	t.Helper()
+	if _, _, err := w.b.TypedDrainApproval(context.Background(), "charlie", id, qid, choice); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // quiet-update-drain §5.2: holder drain --approved runs the drain only on the
@@ -128,9 +139,7 @@ func TestDrainApproved(t *testing.T) {
 	t.Run("another build", func(t *testing.T) {
 		w := newDrainCmdWorld(t)
 		id, qid := w.open(t)
-		if _, _, err := w.b.Answer(ctx, id, qid, "charlie", bus.DrainYes, ""); err != nil {
-			t.Fatal(err)
-		}
+		w.yes(t, id, qid, bus.DrainYes)
 		w.build = "v0.36.0+other" // the binary that runs it is another build
 		refused(t, w, "another build", "--approved", id)
 	})
@@ -138,9 +147,7 @@ func TestDrainApproved(t *testing.T) {
 		w := newDrainCmdWorld(t)
 		w.version = "dev"
 		id, qid := w.open(t)
-		if _, _, err := w.b.Answer(ctx, id, qid, "charlie", bus.DrainYes, ""); err != nil {
-			t.Fatal(err)
-		}
+		w.yes(t, id, qid, bus.DrainYes)
 		if e := refused(t, w, "dev", "--approved", id); !strings.Contains(e, "a release build only") {
 			t.Fatalf("message %q", e)
 		}
@@ -148,9 +155,7 @@ func TestDrainApproved(t *testing.T) {
 	t.Run("with --ignore-background", func(t *testing.T) {
 		w := newDrainCmdWorld(t)
 		id, qid := w.open(t)
-		if _, _, err := w.b.Answer(ctx, id, qid, "charlie", bus.DrainYesUnknown, ""); err != nil {
-			t.Fatal(err)
-		}
+		w.yes(t, id, qid, bus.DrainYesUnknown)
 		for _, args := range [][]string{{"--approved", id, "--ignore-background"}, {"--ignore-background", "--approved", id}} {
 			if e := refused(t, w, "--ignore-background", args...); !strings.Contains(e, "--ignore-background") {
 				t.Fatalf("message %q", e)
@@ -160,9 +165,7 @@ func TestDrainApproved(t *testing.T) {
 	t.Run("an agent's shell", func(t *testing.T) {
 		w := newDrainCmdWorld(t)
 		id, qid := w.open(t)
-		if _, _, err := w.b.Answer(ctx, id, qid, "charlie", bus.DrainYes, ""); err != nil {
-			t.Fatal(err)
-		}
+		w.yes(t, id, qid, bus.DrainYes)
 		for _, k := range []string{"AGENT_BUS_AGENT", "AGENTBUS_TERM_ID"} {
 			w.env = map[string]string{k: "coder"}
 			if e := refused(t, w, k, "--approved", id); !strings.Contains(e, "the person's command") {
@@ -180,9 +183,7 @@ func TestDrainApproved(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := w.b.Answer(ctx, id, def.Questions[0].ID, "charlie", bus.DrainYes, ""); err != nil {
-			t.Fatal(err)
-		}
+		w.yes(t, id, def.Questions[0].ID, bus.DrainYes)
 		if code, out, errw := w.run("--approved", id); code != 0 || len(w.ran) != 1 {
 			t.Fatalf("exit %d ran %d %q %q", code, len(w.ran), out, errw)
 		}
@@ -194,9 +195,7 @@ func TestDrainApproved(t *testing.T) {
 		t.Run("typed "+c.choice, func(t *testing.T) {
 			w := newDrainCmdWorld(t)
 			id, qid := w.open(t)
-			if _, _, err := w.b.Answer(ctx, id, qid, "charlie", c.choice, ""); err != nil {
-				t.Fatal(err)
-			}
+			w.yes(t, id, qid, c.choice)
 			code, out, errw := w.run("--approved", id)
 			if code != 0 || len(w.ran) != 1 {
 				t.Fatalf("exit %d ran %d %q %q", code, len(w.ran), out, errw)
@@ -218,12 +217,9 @@ func TestDrainApproved(t *testing.T) {
 // TestDrainApprovedTag: the qid is the running binary's tag (buildinfo
 // Version), the ask's own text never read; a dev build is refused (above).
 func TestDrainApprovedTag(t *testing.T) {
-	ctx := context.Background()
 	w := newDrainCmdWorld(t)
 	id, qid := w.open(t)
-	if _, _, err := w.b.Answer(ctx, id, qid, "charlie", bus.DrainYes, ""); err != nil {
-		t.Fatal(err)
-	}
+	w.yes(t, id, qid, bus.DrainYes)
 	w.version = "v0.36.1" // the same build string, another tag: another qid
 	if code, _, _ := w.run("--approved", id); code != 2 || len(w.ran) != 0 {
 		t.Fatalf("another tag: exit %d ran %d", code, len(w.ran))
@@ -277,4 +273,50 @@ func TestDrainAskOpenedByTheNewBinary(t *testing.T) {
 	if code, _, _ := w.run("--ask", "--approved", "1-0"); code != 2 {
 		t.Fatalf("--ask with --approved: exit %d", code)
 	}
+}
+
+// The plan's check (quiet-update-drain, foureyes r1): without the person's
+// typed yes the drain does not start. No answer, an agent's forged answer
+// and typed-looking reply (no busmon proof: security F1), and a proof with
+// the broker ACL off are each refused, exit 2, no holder looked at; busmon's
+// proven yes runs it.
+func TestUpdateDrainNeedsTypedYes(t *testing.T) {
+	ctx := context.Background()
+	refused := func(t *testing.T, w *drainCmdWorld, id, want string) {
+		t.Helper()
+		code, out, errw := w.run("--approved", id)
+		if code != 2 || len(w.ran) != 0 || w.opened != 0 || !strings.Contains(errw, want) {
+			t.Fatalf("exit %d, ran %d, holder looked at %d: %q %q, want %q", code, len(w.ran), w.opened, out, errw, want)
+		}
+	}
+	t.Run("no answer", func(t *testing.T) {
+		w := newDrainCmdWorld(t)
+		id, _ := w.open(t)
+		refused(t, w, id, "no typed yes for this drain")
+	})
+	t.Run("an agent's forged yes", func(t *testing.T) {
+		w := newDrainCmdWorld(t)
+		id, qid := w.open(t)
+		// What an agent's ACL user may write: the answer under the person's
+		// name, whose reply is typed=yes. No proof.
+		if _, _, err := w.b.Answer(ctx, id, qid, "charlie", bus.DrainYesUnknown, ""); err != nil {
+			t.Fatal(err)
+		}
+		refused(t, w, id, "no proof of the person's yes")
+	})
+	t.Run("the ACL off", func(t *testing.T) {
+		w := newDrainCmdWorld(t)
+		id, qid := w.open(t)
+		w.yes(t, id, qid, bus.DrainYes)
+		w.b.SetMergeACLCheck(func(context.Context) error { return bus.ErrMergeACLOff })
+		refused(t, w, id, "broker ACL is not enforced")
+	})
+	t.Run("the person's yes", func(t *testing.T) {
+		w := newDrainCmdWorld(t)
+		id, qid := w.open(t)
+		w.yes(t, id, qid, bus.DrainYes)
+		if code, out, errw := w.run("--approved", id); code != 0 || len(w.ran) != 1 || w.opened != 1 {
+			t.Fatalf("exit %d ran %d %q %q", code, len(w.ran), out, errw)
+		}
+	})
 }

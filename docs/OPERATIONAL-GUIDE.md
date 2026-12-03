@@ -325,7 +325,9 @@ clone:
    Grok, Kimi and agy agent): its background shells end. Neither moves an agent whose background
    work runs. `No` moves nothing. Master hears when it is done, after 3 failures in a row, and
    about the agents still left 24 hours after your yes, then daily. `updates.drain = "off"` in
-   `config.toml` turns the ask off.
+   `config.toml` turns the ask off. Your yes counts only from busmon with the broker ACL on
+   (`./setup.sh acl on`), so no agent can answer it for you. With the ACL off, busmon refuses the
+   yes: run `agentbus holder drain myapp` yourself.
 4. **The old holder goes.** When every agent is on the new build, `holder drain` removes the old
    build's holder itself. `agentbus -p myapp service gc` does the same by hand, and health's
    `holder-leftovers` check points to it.

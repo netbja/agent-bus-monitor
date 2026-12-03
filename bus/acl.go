@@ -44,10 +44,11 @@ var aclMasterOnly = map[string]bool{
 
 // aclPersonOnly are the kinds only busmon (the person) and admin write: no
 // agent, master, the services or the concierge (merge-ready §6,
-// reviewer-codex r1): the proof of the person's typed yes to merge; the
+// reviewer-codex r1): the proof of the person's typed yes to merge, and to
+// updater's drain ask (quiet-update-drain, security F1); the
 // person stream, the rejected proposals and the pinned entries (concierge
 // §5.3, the spec's aclBusmonOnly), so no agent appends to the person's words.
-var aclPersonOnly = map[string]bool{"mergeyes:*": true, "person": true, "rejected": true, "person:pinned": true}
+var aclPersonOnly = map[string]bool{"mergeyes:*": true, "drainyes:*": true, "person": true, "rejected": true, "person:pinned": true}
 
 // aclDispatcherOnly are the leases and records the services' fenced scripts
 // own; master writes missionops too (ACLRules).

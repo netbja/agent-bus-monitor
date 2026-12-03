@@ -29,6 +29,9 @@ type busWriter interface {
 	AuditOpen(ctx context.Context, by, reportID, arg string) error // a pressed open action's audit line
 	HumanClose(ctx context.Context, from, target, ref, message string) (string, error)
 	Answer(ctx context.Context, askID, qid, by, choice, text string) (string, int, error)
+	// TypedDrainApproval is the person's yes to updater's drain ask: its
+	// proof, busmon's alone, then the answer (quiet-update-drain, security F1).
+	TypedDrainApproval(ctx context.Context, person, askID, qid, choice string) (string, int, error)
 	Asks(ctx context.Context) ([]bus.Ask, error)
 	ForgetAgent(ctx context.Context, agent string) (bool, error)
 	Thread(ctx context.Context, threadID string) ([]bus.Event, error)

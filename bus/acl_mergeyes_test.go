@@ -83,3 +83,89 @@ func TestACLMergeYesIsThePersons(t *testing.T) {
 		t.Fatalf("master's check: %v", err)
 	}
 }
+
+// Security F1 on quiet-update-drain-build: the proof of the person's yes to
+// updater's drain ask is busmon's alone under the broker ACL. An agent (and
+// master, the dispatcher, the observer) gets NOPERM writing or deleting it;
+// an agent's answer under the person's name approves nothing; busmon's yes
+// approves.
+func TestACLDrainYesIsThePersons(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	p := b.Project()
+	as := func(role string) *Bus {
+		name := "acldrainyes-" + role
+		args := []any{"ACL", "SETUSER", name, "reset", "on", "nopass"}
+		for _, r := range ACLRules(role) {
+			args = append(args, r)
+		}
+		if err := b.r.Do(ctx, args...).Err(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { b.r.Do(context.Background(), "ACL", "DELUSER", name) })
+		opt, err := redis.ParseURL(os.Getenv("AGENTBUS_TEST_REDIS_URL"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		opt.Username, opt.Password = name, "x"
+		c := redis.NewClient(opt)
+		t.Cleanup(func() { c.Close() })
+		x, err := Open(c, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// This client's own user is real; the default user's probe is
+		// TestMergeACLOffRefuses' (this broker runs with it on).
+		x.SetMergeACLCheck(func(ctx context.Context) error {
+			if who, err := x.r.Do(ctx, "ACL", "WHOAMI").Text(); err != nil || who == "default" {
+				return ErrMergeACLOff
+			}
+			return nil
+		})
+		return x
+	}
+	def := DrainAskDef(p, "v9+z", "v9", drainAgents(1))
+	qid := def.Questions[0].ID
+	id, err := b.OpenDrainAsk(ctx, def)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := as(ACLAgent)
+	// The repro: the agent answers under the person's name.
+	if _, _, err := agent.Answer(ctx, id, qid, "bernard", DrainYesUnknown, ""); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := agent.DrainApproved(ctx, id, "v9+z", "v9"); err == nil {
+		t.Fatalf("an agent's answer approved: %q", c)
+	}
+	key := DrainYesKey(p, id)
+	for _, role := range []string{ACLAgent, ACLMaster, ACLDispatcher, ACLObserver} {
+		x := as(role)
+		if err := drainYesWrite.Run(ctx, x.r, []string{key}, qid, DrainYesUnknown, "bernard", time.Hour.Milliseconds()).Err(); !noperm(err) {
+			t.Errorf("%s writes a proof: %v", role, err)
+		}
+		if err := x.r.HSet(ctx, key, "qid", qid, "choice", DrainYesUnknown, "by", "bernard").Err(); !noperm(err) {
+			t.Errorf("%s HSETs a proof: %v", role, err)
+		}
+		if err := x.r.Del(ctx, key).Err(); !noperm(err) {
+			t.Errorf("%s DELs a proof: %v", role, err)
+		}
+	}
+	if _, err := as(ACLAgent).DrainApproved(ctx, id, "v9+z", "v9"); err == nil {
+		t.Fatal("approved after the agents' writes")
+	}
+	// busmon's yes, on a fresh ask, approves; the updater's CLI user reads it.
+	id2, err := b.OpenDrainAsk(ctx, def)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := as(ACLAgent).TypedDrainApproval(ctx, "bernard", id2, qid, DrainYes); !noperm(err) {
+		t.Fatalf("an agent writes the person's drain yes: %v", err)
+	}
+	if _, _, err := as(ACLBusmon).TypedDrainApproval(ctx, "bernard", id2, qid, DrainYes); err != nil {
+		t.Fatalf("busmon's yes: %v", err)
+	}
+	if c, err := as(ACLBusmon).DrainApproved(ctx, id2, "v9+z", "v9"); err != nil || c != DrainYes {
+		t.Fatalf("busmon's yes, the gate: %q %v", c, err)
+	}
+}

@@ -338,7 +338,9 @@ depuis un clone :
    ses shells d'arrière-plan s'arrêtent. Aucun des deux ne déplace un agent dont le travail
    d'arrière-plan tourne. `No` ne déplace rien. Master est prévenu quand c'est fini, après 3 échecs
    de suite, et des agents encore restants 24 heures après votre oui, puis chaque jour.
-   `updates.drain = "off"` dans `config.toml` coupe la question.
+   `updates.drain = "off"` dans `config.toml` coupe la question. Votre oui ne compte que depuis
+   busmon avec l'ACL du broker active (`./setup.sh acl on`) : aucun agent ne peut répondre à votre
+   place. ACL coupée, busmon refuse le oui : lancez vous-même `agentbus holder drain myapp`.
 4. **L'ancien holder part.** Quand chaque agent est sur la nouvelle version, `holder drain` retire
    lui-même le holder de l'ancienne version. `agentbus -p myapp service gc` fait de même à la main, et
    la vérification `holder-leftovers` de la santé y renvoie.

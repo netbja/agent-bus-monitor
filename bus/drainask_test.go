@@ -2,8 +2,10 @@ package bus
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -145,9 +147,7 @@ func TestDrainAskOpenedAndApproved(t *testing.T) {
 		t.Error("the old qid answered on the new ask")
 	}
 	qid2 := nw.Questions[0].ID
-	if _, _, err := b.Answer(ctx, id2, qid2, "charlie", DrainYesUnknown, ""); err != nil {
-		t.Fatal(err)
-	}
+	drainYesT(t, b, id2, qid2, DrainYesUnknown)
 	if c, err := b.DrainChoice(ctx, id2, qid2); err != nil || c != DrainYesUnknown {
 		t.Fatalf("typed second option: %q %v", c, err)
 	}
@@ -256,13 +256,16 @@ func TestKeepDrainAsk(t *testing.T) {
 	if err := b.KeepDrainAsk(ctx, id); err == nil {
 		t.Error("an open ask kept")
 	}
-	if _, _, err := b.Answer(ctx, id, def.Questions[0].ID, "charlie", DrainYes, ""); err != nil {
-		t.Fatal(err)
-	}
-	// Its expiry passed: the next script's sweep would drop it.
+	drainYesT(t, b, id, def.Questions[0].ID, DrainYes)
+	// Its expiry passed: the next script's sweep would drop it; its proof
+	// is near its end.
 	b.r.HSet(ctx, AsksKey(b.project), id+"|e", "1")
+	b.r.PExpire(ctx, DrainYesKey(b.project, id), time.Second)
 	if err := b.KeepDrainAsk(ctx, id); err != nil {
 		t.Fatal(err)
+	}
+	if ttl, err := b.r.PTTL(ctx, DrainYesKey(b.project, id)).Result(); err != nil || ttl < time.Hour {
+		t.Fatalf("the proof not kept: %v %v", ttl, err)
 	}
 	if _, err := b.OpenDrainAsk(ctx, DrainAskDef(b.project, "v2+b", "v2", drainAgents(1))); err != nil { // a script that sweeps
 		t.Fatal(err)
@@ -293,5 +296,93 @@ func TestKeepDrainAsk(t *testing.T) {
 	}
 	if err := b.KeepDrainAsk(ctx, "0-1"); err == nil {
 		t.Error("no such ask kept")
+	}
+}
+
+// drainYesT is the person's typed yes in busmon (TypedDrainApproval), the
+// ACL taken as enforced: the test broker's default user is on.
+func drainYesT(t *testing.T, b *Bus, id, qid, choice string) {
+	t.Helper()
+	b.SetMergeACLCheck(func(context.Context) error { return nil })
+	if _, _, err := b.TypedDrainApproval(context.Background(), "charlie", id, qid, choice); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Security F1 on quiet-update-drain-build: an answer and a typed-looking
+// reply are writable by any agent; the gate and the tick also need busmon's
+// proof, matching the answer's question, choice and person, with the ACL
+// on. TypedDrainApproval refuses what is no yes to updater's drain ask.
+func TestDrainYesProof(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	b.SetMergeACLCheck(func(context.Context) error { return nil })
+	def := DrainAskDef(b.project, "v1+a", "v1", drainAgents(1))
+	open := func() (string, string) {
+		id, err := b.OpenDrainAsk(ctx, def)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id, def.Questions[0].ID
+	}
+	// The forged yes: the answer under the person's name, no proof.
+	id, qid := open()
+	if _, _, err := b.Answer(ctx, id, qid, "charlie", DrainYesUnknown, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.DrainApproved(ctx, id, "v1+a", "v1"); err == nil || !strings.Contains(err.Error(), "no proof") {
+		t.Fatalf("forged: %v", err)
+	}
+	if c, err := b.DrainChoice(ctx, id, qid); err == nil || c != "" {
+		t.Fatalf("forged, the tick: %q %v", c, err)
+	}
+	// A proof that names another choice or person proves nothing.
+	for name, f := range map[string][]string{"choice": {"qid", qid, "choice", DrainYes, "by", "charlie"}, "person": {"qid", qid, "choice", DrainYesUnknown, "by", "delta"}, "question": {"qid", "drain-0", "choice", DrainYesUnknown, "by", "charlie"}} {
+		b.r.Del(ctx, DrainYesKey(b.project, id))
+		b.r.HSet(ctx, DrainYesKey(b.project, id), f)
+		if _, err := b.DrainApproved(ctx, id, "v1+a", "v1"); err == nil {
+			t.Errorf("a proof of another %s approved", name)
+		}
+	}
+	// busmon's yes approves; the ACL off refuses it, and an unknown probe.
+	id, qid = open()
+	drainYesT(t, b, id, qid, DrainYes)
+	if c, err := b.DrainApproved(ctx, id, "v1+a", "v1"); err != nil || c != DrainYes {
+		t.Fatalf("the person's yes: %q %v", c, err)
+	}
+	if c, err := b.DrainChoice(ctx, id, qid); err != nil || c != DrainYes {
+		t.Fatalf("the person's yes, the tick: %q %v", c, err)
+	}
+	b.SetMergeACLCheck(func(context.Context) error { return ErrMergeACLOff })
+	if _, err := b.DrainApproved(ctx, id, "v1+a", "v1"); !errors.Is(err, ErrDrainACLOff) {
+		t.Fatalf("the ACL off: %v", err)
+	}
+	b.SetMergeACLCheck(func(context.Context) error { return errors.New("probe failed") })
+	if _, err := b.DrainApproved(ctx, id, "v1+a", "v1"); err == nil || !strings.Contains(err.Error(), "cannot tell") {
+		t.Fatalf("an unknown probe: %v", err)
+	}
+	if _, _, err := b.TypedDrainApproval(ctx, "charlie", id, qid, DrainYes); err == nil {
+		t.Error("written with the ACL unknown")
+	}
+	b.SetMergeACLCheck(func(context.Context) error { return nil })
+	// Refusals: No is no yes; another sender's ask; a bad name.
+	id, qid = open()
+	if _, _, err := b.TypedDrainApproval(ctx, "charlie", id, qid, DrainNo); err == nil {
+		t.Error("No written as a yes")
+	}
+	m := def
+	m.From = "master"
+	mid, _, err := b.Ask(ctx, m, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := b.TypedDrainApproval(ctx, "charlie", mid, qid, DrainYes); err == nil {
+		t.Error("master's ask proven")
+	}
+	if n, _ := b.r.Exists(ctx, DrainYesKey(b.project, mid)).Result(); n != 0 {
+		t.Error("a proof written for master's ask")
+	}
+	if _, _, err := b.TypedDrainApproval(ctx, "Bad Name", id, qid, DrainYes); err == nil {
+		t.Error("an invalid person")
 	}
 }

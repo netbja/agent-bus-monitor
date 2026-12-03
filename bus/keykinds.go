@@ -61,6 +61,9 @@ var keyKinds = map[string]KeyClass{
 	"merge:used": KeyRecord,
 	// the proof of each typed merge yes (merge-ready §6): busmon's alone, a day.
 	"mergeyes:*": KeyRuntime,
+	// the proof of the person's typed yes to a drain ask (quiet-update-drain,
+	// security F1): busmon's alone, kept while the drain is pending.
+	"drainyes:*": KeyRuntime,
 	// the concierge's (concierge §5.3, §5.4): the person's typed lines, the
 	// remember proposals the person rejected, the entries pinned past the
 	// stream's trim; busmon's alone (aclPersonOnly), kept by a restore.

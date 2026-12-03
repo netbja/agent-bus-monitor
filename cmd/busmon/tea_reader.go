@@ -854,7 +854,15 @@ func (m *Model) answerCmd(a bus.Ask, q bus.AskQuestionState, choice, text string
 	return func() tea.Msg {
 		c, cancel := context.WithTimeout(ctx, pollBudget)
 		defer cancel()
-		id, left, err := w.Answer(c, a.ID, q.ID, self, choice, text)
+		answer := w.Answer
+		if a.From == bus.UpdaterSender && text == "" && (choice == bus.DrainYes || choice == bus.DrainYesUnknown) {
+			// The drain's yes needs busmon's proof: an agent can write an
+			// answer, never the proof (quiet-update-drain, security F1).
+			answer = func(c context.Context, askID, qid, by, choice, _ string) (string, int, error) {
+				return w.TypedDrainApproval(c, by, askID, qid, choice)
+			}
+		}
+		id, left, err := answer(c, a.ID, q.ID, self, choice, text)
 		return answerMsg{ask: a, qid: q.ID, header: q.Header, choice: choice, text: text, id: id, left: left, err: err,
 			key: a.ID + "|" + q.ID}
 	}
