@@ -33,8 +33,12 @@ import (
 // OutboxKey is a reviewer role's outbox, its ACL user's only write key.
 func OutboxKey(project, role string) string { return project + ":outbox:" + role }
 
-// OutboxResultKey is the relay's answers to role's outbox entries.
-func OutboxResultKey(project, role string) string { return OutboxKey(project, role) + ":result" }
+// OutboxResultKey is the relay's answers to role's outbox entries, kind
+// outbox:*:result in keyKinds (one format: the kind scan reads a trailing
+// + ":x" as a kind of its own).
+func OutboxResultKey(project, role string) string {
+	return fmt.Sprintf("%s:outbox:%s:result", project, role)
+}
 
 // InboxKey is the stream the relay fills with a reviewer's addressed
 // entries (step 2b), consumed only by its owner.
