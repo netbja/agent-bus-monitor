@@ -2,7 +2,10 @@ package setup
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"slices"
 	"strings"
 
@@ -23,6 +26,10 @@ type ACLUsers interface {
 	// SetUser makes user, on with pw and rules, from scratch (ACL SETUSER
 	// user reset on >pw rules...): a reviewer user added by acl on.
 	SetUser(ctx context.Context, user, pw string, rules []string) error
+	// Users is the broker's users (ACL USERS); DelUser deletes one (ACL
+	// DELUSER): acl on revokes a reviewer user no longer made.
+	Users(ctx context.Context) ([]string, error)
+	DelUser(ctx context.Context, user string) error
 	SaveACL(ctx context.Context) error
 }
 
@@ -39,6 +46,14 @@ func (r RedisUsers) SetUser(ctx context.Context, user, pw string, rules []string
 		args = append(args, x)
 	}
 	return r.C.Do(ctx, args...).Err()
+}
+
+func (r RedisUsers) Users(ctx context.Context) ([]string, error) {
+	return r.C.Do(ctx, "ACL", "USERS").StringSlice()
+}
+
+func (r RedisUsers) DelUser(ctx context.Context, user string) error {
+	return r.C.Do(ctx, "ACL", "DELUSER", user).Err()
 }
 
 func (r RedisUsers) SaveACL(ctx context.Context) error { return r.C.Do(ctx, "ACL", "SAVE").Err() }
@@ -157,8 +172,17 @@ func (in *Installer) rotateACLUsers(ctx context.Context, p *Prompter, users User
 			return 0
 		}
 	}
-	if _, missing, err := reviewersToRotate(in.Getenv); err == nil && len(missing) > 0 {
-		o.Info("reviewer users without a password file, not rotated (./setup.sh acl on adds them): " + strings.Join(missing, ", "))
+	// Named only the users acl on would make (foureyes r3: not a dropped role's).
+	if want, err := in.reviewerUsers(); err == nil {
+		var missing []string
+		for _, u := range want {
+			if _, err := os.Lstat(reviewerFile(in.Getenv, u)); errors.Is(err, fs.ErrNotExist) {
+				missing = append(missing, u)
+			}
+		}
+		if len(missing) > 0 {
+			o.Info("reviewer users without a password file, not rotated (./setup.sh acl on adds them): " + strings.Join(missing, ", "))
+		}
 	}
 	login := func(ctx context.Context, user, pw string) error {
 		_, closeNew, err := users(ctx, user, pw)

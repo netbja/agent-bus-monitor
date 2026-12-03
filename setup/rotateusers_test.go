@@ -26,6 +26,8 @@ type usersBroker struct {
 	saveFailAt  int   // the save (1-based) that fails, 0 none
 	saves       []int // len(order) at each save: one save per user
 	order       []string
+	deleted     []string
+	listErr     error // ACL USERS fails
 }
 
 func (b *usersBroker) SetUserPassword(_ context.Context, user, pw string) error {
@@ -39,6 +41,24 @@ func (b *usersBroker) SetUserPassword(_ context.Context, user, pw string) error 
 
 func (b *usersBroker) SetUser(_ context.Context, user, pw string, _ []string) error {
 	return b.SetUserPassword(context.Background(), user, pw)
+}
+
+func (b *usersBroker) Users(context.Context) ([]string, error) {
+	if b.listErr != nil {
+		return nil, b.listErr
+	}
+	var out []string
+	for u := range b.live {
+		out = append(out, u)
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+func (b *usersBroker) DelUser(_ context.Context, user string) error {
+	delete(b.live, user)
+	b.deleted = append(b.deleted, user)
+	return nil
 }
 
 func (b *usersBroker) SaveACL(context.Context) error {

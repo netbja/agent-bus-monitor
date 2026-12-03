@@ -94,12 +94,8 @@ func (in *Installer) ACL(ctx context.Context, p *Prompter, on bool, refuse func(
 			o.Fatal("broker ACL: reviewer users: " + rerr.Error() + ": nothing changed")
 			return 1
 		}
-		if len(rev) > 0 {
-			if in.Opt.DryRun {
-				o.Info("[dry-run] would add " + strconv.Itoa(len(rev)) + " reviewer users to the running broker as admin, each password in its own file (an existing one kept), and save users.acl")
-				return 0
-			}
-			return in.aclAddReviewers(ctx, rev, adm, users)
+		if code, acted := in.aclReconcileReviewers(ctx, rev, adm, users); acted {
+			return code
 		}
 		o.Fatal("the broker's ACL users are already on: nothing changed. To remake them, run ./setup.sh acl off, then ./setup.sh acl on")
 		return 1

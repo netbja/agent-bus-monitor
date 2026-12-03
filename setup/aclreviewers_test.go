@@ -4,14 +4,17 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
+	"github.com/redis/go-redis/v9"
 )
 
 // reviewer-acl-user §5: acl on writes a password file per reviewer user
@@ -200,6 +203,83 @@ func TestACLOnAgainAddsReviewerUsers(t *testing.T) {
 	}
 }
 
+// reviewer-codex r3: a reviewer user the current list no longer makes (its
+// role became an observer, or left broker.reviewers) is deleted from the
+// live broker with its file when acl on runs again, the others kept; a
+// failed listing refuses.
+func TestACLOnAgainRevokesStaleReviewerUsers(t *testing.T) {
+	ctx := context.Background()
+	in, out, _, b := aclWorld(t, map[string]string{})
+	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, nil); code != 0 {
+		t.Fatalf("first on: %s", out)
+	}
+	live := &revUsers{usersBroker{live: map[string]string{}, saved: map[string]string{}}, map[string][]string{}}
+	for _, r := range bus.ACLRoles {
+		live.live[r] = "x"
+	}
+	dial := func(_ context.Context, user, pw string) (ACLUsers, func(), error) {
+		if b.login(ctx, user, pw) != nil {
+			return nil, nil, errors.New("WRONGPASS")
+		}
+		return live, func() {}, nil
+	}
+	reviewerWorld(t, in, `["reviewer-codex", "auditor"]`, "demo")
+	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, dial); code != 0 {
+		t.Fatalf("add: exit %d: %s", code, out)
+	}
+	codexPW := live.live["rev:demo:reviewer-codex"]
+	if live.live["rev:demo:auditor"] == "" || codexPW == "" {
+		t.Fatalf("not added: %v", live.live)
+	}
+	// auditor becomes an observer: its user and file go, reviewer-codex stays.
+	roles, _ := os.ReadFile(filepath.Join(in.Repo, "roles.toml"))
+	os.WriteFile(filepath.Join(in.Repo, "roles.toml"), append(roles, "\n[roles.auditor]\nkind = \"observer\"\n"...), 0o600)
+	out.Reset()
+	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, dial); code != 0 {
+		t.Fatalf("reconcile: exit %d: %s", code, out)
+	}
+	if _, ok := live.live["rev:demo:auditor"]; ok || !slices.Contains(live.deleted, "rev:demo:auditor") {
+		t.Errorf("rev:demo:auditor kept: %v", live.deleted)
+	}
+	if _, err := os.Lstat(bus.ReviewerPasswordFile(in.Getenv, "demo", "auditor")); err == nil {
+		t.Error("auditor's file kept")
+	}
+	if live.live["rev:demo:reviewer-codex"] != codexPW {
+		t.Error("reviewer-codex's password changed")
+	}
+	if !strings.Contains(out.String(), "rev:demo:auditor") {
+		t.Errorf("the removal is not said:\n%s", out)
+	}
+	for _, r := range bus.ACLRoles {
+		if _, ok := live.live[r]; !ok {
+			t.Errorf("role user %s deleted", r)
+		}
+	}
+	// No reviewer named any more: every rev user goes, nothing else.
+	reviewerWorld(t, in, `[]`, "demo")
+	out.Reset()
+	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, dial); code != 0 {
+		t.Fatalf("empty list: exit %d: %s", code, out)
+	}
+	for u := range live.live {
+		if strings.HasPrefix(u, "rev:") {
+			t.Errorf("%s kept with no reviewer named", u)
+		}
+	}
+	// Nothing to do: the old refusal.
+	out.Reset()
+	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, dial); code != 1 || !strings.Contains(out.String(), "already on") {
+		t.Errorf("nothing to do: exit %d %s", code, out)
+	}
+	// A failed listing refuses.
+	reviewerWorld(t, in, `["reviewer-codex"]`, "demo")
+	live.listErr = errors.New("ERR io")
+	out.Reset()
+	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, dial); code != 1 {
+		t.Errorf("failed listing: exit %d %s", code, out)
+	}
+}
+
 // The rotation walks the reviewer users that have a file, admin still last;
 // one without a file is skipped and named.
 func TestRotateUsersWalksReviewers(t *testing.T) {
@@ -238,5 +318,98 @@ func TestRotateUsersWalksReviewers(t *testing.T) {
 	before := len(b.order)
 	if err := RotateUsers(context.Background(), b, getenv, b.login, func(_, _ string) error { return nil }); err == nil || len(b.order) != before {
 		t.Errorf("open file: %v, %d changes", err, len(b.order)-before)
+	}
+}
+
+// On a real server (its own, started here): users.acl with reviewer users
+// loads (the selectors' syntax), each logs in; RedisUsers lists, sets with
+// rules, and deletes one, and ACL SAVE drops it from the file.
+func TestReviewerUsersOnADisposableRedis(t *testing.T) {
+	if os.Getenv("AGENTBUS_TEST_REDIS_URL") == "" {
+		t.Skip("Redis integration test: set AGENTBUS_TEST_REDIS_URL (this one starts its own disposable redis-server)")
+	}
+	server, err := exec.LookPath("redis-server")
+	if err != nil {
+		t.Skip("no redis-server on PATH")
+	}
+	pw := map[string]string{}
+	for _, u := range bus.ACLRoles {
+		pw[u] = "p-" + u
+	}
+	codex := bus.ReviewerUser("demo", "reviewer-codex")
+	pw[codex], pw[bus.ReviewerUser("demo", "-")] = "rc", "anon"
+	data, err := bus.ACLFile(pw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	aclfile, sock := filepath.Join(dir, "users.acl"), filepath.Join(dir, "r.sock")
+	_ = os.WriteFile(aclfile, data, 0o600)
+	cmd := exec.Command(server, "--port", "0", "--unixsocket", sock, "--unixsocketperm", "700", "--save", "", "--appendonly", "no", "--aclfile", aclfile)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	for range 100 {
+		if _, err := os.Stat(sock); err == nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	ctx := context.Background()
+	login := func(user, pw string) error {
+		c := redis.NewClient(&redis.Options{Network: "unix", Addr: sock, Username: user, Password: pw})
+		defer c.Close()
+		return c.Ping(ctx).Err()
+	}
+	if err := login(codex, "rc"); err != nil {
+		t.Fatalf("users.acl's reviewer user does not log in (did the file load?): %v", err)
+	}
+	admin := redis.NewClient(&redis.Options{Network: "unix", Addr: sock, Username: bus.ACLAdmin, Password: pw[bus.ACLAdmin]})
+	defer admin.Close()
+	u := RedisUsers{C: admin}
+	all, err := u.Users(ctx)
+	if err != nil || !slices.Contains(all, codex) || !slices.Contains(all, bus.ACLAgent) {
+		t.Fatalf("Users: %v %v", all, err)
+	}
+	aud := bus.ReviewerUser("demo", "auditor")
+	if err := u.SetUser(ctx, aud, "au", bus.ReviewerACLRules("demo", "auditor")); err != nil {
+		t.Fatal(err)
+	}
+	c := redis.NewClient(&redis.Options{Network: "unix", Addr: sock, Username: aud, Password: "au"})
+	defer c.Close()
+	if err := c.XAdd(ctx, &redis.XAddArgs{Stream: "demo:outbox:auditor", Values: map[string]any{"a": "b"}}).Err(); err != nil {
+		t.Errorf("its outbox: %v", err)
+	}
+	if err := c.XAdd(ctx, &redis.XAddArgs{Stream: "demo:cmd", Values: map[string]any{"a": "b"}}).Err(); err == nil {
+		t.Error("cmd written")
+	}
+	if err := u.DelUser(ctx, aud); err != nil {
+		t.Fatal(err)
+	}
+	if login(aud, "au") == nil {
+		t.Error("a deleted reviewer user logs in")
+	}
+	if err := u.SaveACL(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if saved, _ := os.ReadFile(aclfile); strings.Contains(string(saved), aud) || !strings.Contains(string(saved), codex) {
+		t.Errorf("users.acl after save:\n%s", saved)
+	}
+}
+
+// foureyes r3 nit: the rotation names the reviewer users without a file
+// that acl on would make, never a dropped role's.
+func TestRotateNamesOnlyMadeReviewerUsers(t *testing.T) {
+	in, out, _, b, _ := rotateACLWorld(t, map[string]string{})
+	reviewerWorld(t, in, `["reviewer-codex", "docs"]`, "demo")
+	if code := in.RotateRedisPassword(context.Background(), &Prompter{Yes: true}, noDefault(t), b.dial); code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	if !strings.Contains(out.String(), "(./setup.sh acl on adds them): rev:demo:-, rev:demo:reviewer-codex\n") {
+		t.Errorf("missing users not named:\n%s", out)
+	}
+	if strings.Contains(out.String(), "rev:demo:docs") {
+		t.Errorf("a dropped role named:\n%s", out)
 	}
 }

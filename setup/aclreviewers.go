@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -118,38 +119,82 @@ func reviewersToRotate(getenv func(string) string) (have, missing []string, err 
 	return have, missing, nil
 }
 
-// aclAddReviewers is acl on run again on a broker whose users are live:
-// the missing reviewer users and files added as admin, the existing files'
-// passwords kept (each user set from its file), users.acl saved. The
-// default user is off: the caller has just seen it refused.
-func (in *Installer) aclAddReviewers(ctx context.Context, users []string, adm string, dial UsersDialer) int {
+// aclReconcileReviewers is acl on run again on a broker whose users are
+// live (reviewer-acl-user §5; reviewer-codex r3): as admin, every reviewer
+// user the host no longer makes (its role dropped, or no longer named, or
+// its project's template gone) is deleted with its password file, and
+// every one it makes is set from its file (an existing password kept, a
+// missing one written), then users.acl is saved. acted is false when there
+// is nothing to add or revoke: the caller's "already on" refusal stands.
+// The default user is off: the caller has just seen it refused. A failed
+// listing refuses: a stale credential is never assumed gone.
+func (in *Installer) aclReconcileReviewers(ctx context.Context, users []string, adm string, dial UsersDialer) (code int, acted bool) {
 	o := in.O
 	if dial == nil {
+		if len(users) == 0 {
+			return 0, false
+		}
 		o.Fatal("broker ACL: no connection to add the reviewer users with: nothing changed")
-		return 1
+		return 1, true
+	}
+	live, closeLive, err := dial(ctx, bus.ACLAdmin, adm)
+	if err != nil {
+		o.Fatal("broker ACL: admin does not log in (" + err.Error() + "): the reviewer users are not changed")
+		return 1, true
+	}
+	defer closeLive()
+	all, err := live.Users(ctx)
+	if err != nil {
+		o.Fatal("broker ACL: the broker's users cannot be listed (" + err.Error() + "): nothing changed, a stale reviewer user may remain; run this again")
+		return 1, true
+	}
+	var stale []string
+	for _, u := range all {
+		if strings.HasPrefix(u, "rev:") && !slices.Contains(users, u) {
+			stale = append(stale, u)
+		}
+	}
+	if len(users) == 0 && len(stale) == 0 {
+		return 0, false
+	}
+	if in.Opt.DryRun {
+		o.Info("[dry-run] would revoke " + strconv.Itoa(len(stale)) + " reviewer users (" + strings.Join(stale, ", ") + ") and set " + strconv.Itoa(len(users)) + " on the running broker as admin, each password in its own file (an existing one kept), and save users.acl")
+		return 0, true
 	}
 	pw, err := reviewerPasswords(in.Getenv, users)
 	if err != nil {
 		o.Fatal("broker ACL: " + err.Error() + ": nothing changed on the broker")
-		return 1
+		return 1, true
 	}
-	live, closeLive, err := dial(ctx, bus.ACLAdmin, adm)
-	if err != nil {
-		o.Fatal("broker ACL: admin does not log in (" + err.Error() + "): the reviewer users are not added")
-		return 1
+	for _, u := range stale {
+		if err := live.DelUser(ctx, u); err != nil {
+			o.Fatal("broker ACL: " + u + " could not be deleted (" + err.Error() + "): nothing saved; run this again")
+			return 1, true
+		}
+		if path := reviewerFile(in.Getenv, u); path != "" {
+			for _, f := range []string{path, path + ".prev"} {
+				if err := os.Remove(f); err != nil && !errors.Is(err, fs.ErrNotExist) {
+					o.Warn("broker ACL: " + u + " is deleted, but " + f + " could not be removed: " + err.Error())
+				}
+			}
+		}
 	}
-	defer closeLive()
 	for _, u := range users {
 		p, role, _ := bus.ParseReviewerUser(u)
 		if err := live.SetUser(ctx, u, pw[u], bus.ReviewerACLRules(p, role)); err != nil {
-			o.Fatal("broker ACL: " + u + " refused (" + err.Error() + "; reviewer users need Redis 7 or later for their selectors): the users before it are added but not saved")
-			return 1
+			o.Fatal("broker ACL: " + u + " refused (" + err.Error() + "; reviewer users need Redis 7 or later for their selectors): the users before it are set but not saved")
+			return 1, true
 		}
 	}
 	if err := live.SaveACL(ctx); err != nil {
-		o.Fatal("broker ACL: the reviewer users are live but ACL SAVE failed (" + err.Error() + "): run ./setup.sh acl on again")
-		return 1
+		o.Fatal("broker ACL: the reviewer users are changed live but ACL SAVE failed (" + err.Error() + "): run ./setup.sh acl on again")
+		return 1, true
 	}
-	o.OK("broker ACL: " + strconv.Itoa(len(users)) + " reviewer users on the broker and saved, each password in its own file under " + filepath.Dir(filepath.Dir(filepath.Dir(reviewerFile(in.Getenv, users[0])))) + " (0600 in 0700)")
-	return 0
+	if len(stale) > 0 {
+		o.OK("broker ACL: revoked " + strings.Join(stale, ", ") + " (no longer a reviewer here), their password files removed")
+	}
+	if len(users) > 0 {
+		o.OK("broker ACL: " + strconv.Itoa(len(users)) + " reviewer users on the broker and saved, each password in its own file under " + filepath.Dir(filepath.Dir(filepath.Dir(reviewerFile(in.Getenv, users[0])))) + " (0600 in 0700)")
+	}
+	return 0, true
 }
