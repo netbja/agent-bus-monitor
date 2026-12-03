@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -288,8 +289,14 @@ func TestDeliveryBaseGoldens(t *testing.T) {
 	if sel < 0 {
 		t.Fatal("no project row")
 	}
-	name := func(s string) string { return strings.ReplaceAll(s, filepath.Dir(tpl), "<projects>") }
-	lines := settingsBody(set, sel, 120)
+	name := func(s string) string { // the temp dir named, each line's padding (its length's) cut
+		lines := strings.Split(strings.ReplaceAll(s, filepath.Dir(tpl), "<projects>"), "\n")
+		for i := range lines {
+			lines[i] = strings.TrimRight(lines[i], " ")
+		}
+		return strings.Join(lines, "\n")
+	}
+	lines := settingsBody(set, sel, 400) // wide: the temp path never wraps, so the golden does not depend on its length
 	checkGolden(t, "delivery-base-settings.txt", name(plainLines(lines)))
 
 	getenv, _ = baseEnv(t, "", baseTpl, nil)
@@ -299,4 +306,40 @@ func TestDeliveryBaseGoldens(t *testing.T) {
 	m = keys(t, m, keyR)
 	text := plainLines(m.baseDialogLines(84)) + "\n" + m.ui.base.hint() + "\n"
 	checkGolden(t, "delivery-base-dialog.txt", strings.ReplaceAll(text, filepath.Join(getenv("XDG_CONFIG_HOME"), "agentbus", "projects"), "<projects>"))
+}
+
+// localBaseOfferOf leaves out an offer the person dismissed, for that set of
+// branches only: one branch more brings it back.
+func TestLocalBaseOfferLeavesOutTheDismissed(t *testing.T) {
+	repo := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		c := exec.Command("git", append([]string{"-C", repo}, args...)...)
+		c.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	git("init", "-q")
+	git("commit", "-q", "--allow-empty", "-m", "a")
+	git("update-ref", "refs/remotes/origin/main", "HEAD")
+	git("commit", "-q", "--allow-empty", "-m", "b")
+	git("update-ref", "refs/remotes/origin/dev", "HEAD")
+	getenv, _ := baseEnv(t, "", strings.Replace(baseTpl, `"/w"`, `"`+repo+`"`, 1), nil)
+	read := localBaseOfferOf("demo", getenv)
+	ctx := context.Background()
+	o, err := read(ctx, nil, time.Now())
+	if err != nil || o == nil || o.Key() != "demo:dev" {
+		t.Fatalf("offered: %+v %v", o, err)
+	}
+	if err := dismissOffer(offersPath("demo", getenv), o.Key()); err != nil {
+		t.Fatal(err)
+	}
+	if o, err = read(ctx, nil, time.Now()); err != nil || o != nil {
+		t.Fatalf("dismissed, still offered: %+v %v", o, err)
+	}
+	git("update-ref", "refs/remotes/origin/develop", "HEAD")
+	if o, err = read(ctx, nil, time.Now()); err != nil || o == nil || o.Key() != "demo:dev,develop" {
+		t.Fatalf("a branch more: %+v %v", o, err)
+	}
 }
