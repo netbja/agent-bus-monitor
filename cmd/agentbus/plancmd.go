@@ -17,7 +17,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/plan"
 )
 
-const planUsage = "usage: plan show [--json] | plan load <path>@<commit> | plan draft <path>@<commit> [--build <path>|none] | plan draft show [--json] | plan draft --drop | plan link <task> --pr <n> | plan attach <task> req:<task>|pr:<n> | plan done <task> | plan note <task> <text...> | plan priority <task> high|normal|low --as <person> | plan ignore <pr> | plan clear"
+const planUsage = "usage: plan show [--json] | plan load <path>@<commit> | plan draft <path>@<commit> [--build <path>|none] | plan draft show [--json] | plan draft --drop | plan link <task> --pr <n> | plan attach <task> req:<task>|pr:<n> [--undo] [--reason <r>|--as <person>] | plan next [show] [--json] | plan next add|drop <item> [--reason <r>|--as <person>] | plan done <task> | plan note <task> <text...> | plan priority <task> high|normal|low --as <person> | plan ignore <pr>|pr:<n>|req:<task> [--undo] [--reason <r>|--as <person>] | plan clear"
 
 // planWrites are the plan verbs that write it: master's (priority is the
 // person's, by its own rule).
@@ -38,7 +38,7 @@ func runPlan(ctx context.Context, b *bus.Bus, repo string, getenv func(string) s
 	// The plan's writes are master's (ACL answer b, broker-hardening step 4):
 	// another agent's environment is refused, the person's (none) and
 	// master's pass. Defence in depth, as run reset; the ACL users enforce it.
-	if planWrites[verb] {
+	if planWrites[verb] || verb == "next" && len(rest) > 0 && (rest[0] == "add" || rest[0] == "drop") {
 		if a := getenv("AGENT_BUS_AGENT"); a != "" && a != "master" {
 			fmt.Fprintf(errw, "plan %s: the plan's writes are master's (this is %s's agent environment, AGENT_BUS_AGENT)\n", verb, a)
 			return 2
@@ -88,15 +88,18 @@ func runPlan(ctx context.Context, b *bus.Bus, repo string, getenv func(string) s
 		}
 		fmt.Fprintf(out, "%s linked to #%d\n", rest[0], n)
 		return 0
-	case "attach": // plan-lifecycle §A1 rule 2: the task's work, tied by hand
-		if len(rest) != 2 {
-			break
-		}
-		if err := b.PlanAttach(ctx, rest[0], rest[1]); err != nil {
+	case "attach": // plan-lifecycle §A1 rule 2: the task's work, tied by hand; a sort (§A3)
+		if ok, err := planAttachCmd(ctx, b, getenv, rest, out); err != nil {
 			return fail(err)
+		} else if ok {
+			return 0
 		}
-		fmt.Fprintf(out, "%s: %s attached\n", rest[0], rest[1])
-		return 0
+	case "next": // plan-lifecycle §A3: what the next plan's draft takes
+		if ok, err := planNextCmd(ctx, b, getenv, rest, out); err != nil {
+			return fail(err)
+		} else if ok {
+			return 0
+		}
 	case "done":
 		if len(rest) != 1 {
 			break
@@ -147,19 +150,12 @@ func runPlan(ctx context.Context, b *bus.Bus, repo string, getenv func(string) s
 			return fail(err)
 		}
 		return 0
-	case "ignore": // plan-drift: a merge that belongs to no task (notes, a release, a hotfix)
-		if len(rest) != 1 {
-			break
-		}
-		n, err := strconv.Atoi(strings.TrimPrefix(rest[0], "#"))
-		if err != nil || n <= 0 {
-			break
-		}
-		if err := b.PlanIgnore(ctx, n); err != nil {
+	case "ignore": // not plan work (notes, a release, a hotfix): a sort (§A3)
+		if ok, err := planIgnoreCmd(ctx, b, getenv, rest, out); err != nil {
 			return fail(err)
+		} else if ok {
+			return 0
 		}
-		fmt.Fprintf(out, "#%d ignored: its merge is no plan drift\n", n)
-		return 0
 	case "clear":
 		if len(rest) != 0 {
 			break

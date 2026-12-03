@@ -60,8 +60,14 @@ func TestACLPlanWritesAreMasters(t *testing.T) {
 		"PlanLink":   func(x *Bus) error { return x.PlanLink(ctx, "t1", 4) },
 		"PlanDone":   func(x *Bus) error { return x.PlanDone(ctx, "t1") },
 		"PlanNote":   func(x *Bus) error { return x.PlanNote(ctx, "t1", "n") },
-		"PlanIgnore": func(x *Bus) error { return x.PlanIgnore(ctx, 12) },
-		"ClearPlan":  func(x *Bus) error { return x.ClearPlan(ctx) },
+		"ignore": func(x *Bus) error { return ignoreT(ctx, x, 12) },
+		// plan-lifecycle §A3: a sort writes the act, plan:next and the
+		// record on plan:unplanned in one script
+		"SortUnplanned": func(x *Bus) error {
+			_, err := x.SortUnplanned(ctx, Sort{Action: SortNext, Item: "pr:12", By: "master", Reason: "r"})
+			return err
+		},
+		"ClearPlan": func(x *Bus) error { return x.ClearPlan(ctx) },
 	} {
 		if err := write(agent); err == nil || !strings.Contains(err.Error(), "NOPERM") {
 			t.Errorf("%s as agent: %v", name, err)
@@ -78,7 +84,7 @@ func TestACLPlanWritesAreMasters(t *testing.T) {
 	}
 	// Each kind on its own (a writer touches several): the agent may write
 	// none of them, master all.
-	for _, kind := range []string{"plan", "plan:facts", "plan:ignore"} {
+	for _, kind := range []string{"plan", "plan:facts", "plan:ignore", "plan:next", "plan:unplanned"} {
 		if got := aclDryRun(t, b.r, ACLAgent, "set", p+":"+kind, "x"); got == "OK" {
 			t.Errorf("agent may write {p}:%s", kind)
 		}

@@ -61,7 +61,7 @@ func newActiveWorld(t *testing.T) *activeWorld {
 	w.accept("roles-impl")
 	w.accept("api-impl")
 	r.HSet(ctx, bus.PlanFactsKey(p), "shipped", `{"done":5,"at":5}`, "roles", `{"note":"carry me","at":2}`, "old", `{"note":"drop me","at":3}`)
-	if err := b.PlanIgnore(ctx, 99); err != nil {
+	if _, err := b.SortUnplanned(ctx, bus.Sort{Action: bus.SortIgnore, Item: "pr:99", By: "master", Reason: "test"}); err != nil {
 		t.Fatal(err)
 	}
 	return w
