@@ -77,3 +77,94 @@ func TestConciergePromptAndSkill(t *testing.T) {
 		}
 	}
 }
+
+// concierge-manual (the person, typed: "Manuel, comme security", reply
+// 1796330864992-0; security's F1 on concierge-1b): the concierge reads
+// untrusted text from every project, so it runs on a manual Sonnet profile,
+// and only its normal work runs without a prompt, each command allowed
+// exactly, with no wildcard: no caller text reaches the shell. A read with a
+// free argument (a project, an id, a topic) prompts in the pane.
+func TestConciergeManualRules(t *testing.T) {
+	m, err := Load(repoPath(t, "roles.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := m.Resolve("concierge")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Client != "claude-code" || !strings.Contains(p.Model, "sonnet") || p.Options["permission"] != "manual" {
+		t.Fatalf("concierge runs %s %s permission %q; want claude-code, sonnet, manual", p.Client, p.Model, p.Options["permission"])
+	}
+	own, err := m.LaunchRules("concierge")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exact := []string{
+		`Bash(agentbus --project concierge status concierge idle "concierge online")`,
+		"Bash(agentbus --project concierge subscribe --drain --brief concierge)",
+		"Bash(agentbus config get person.language)",
+		"Bash(agentbus config get concierge.context_recent)",
+		"Bash(agentbus config get concierge.context_read_max)",
+		"Bash(agentbus projects)",
+		"Bash(agentbus summary --all)",
+		"Bash(agentbus mem person list)",
+	}
+	if !slices.Equal(own.Allow, exact) {
+		t.Errorf("allow %v, want exactly %v", own.Allow, exact)
+	}
+	for _, rule := range own.Allow {
+		if strings.Contains(rule, "*") {
+			t.Errorf("allow %s has a wildcard: caller text would reach the shell", rule)
+		}
+	}
+	if len(own.Ask) != 0 {
+		t.Errorf("ask %v: with exact allows nothing is filtered", own.Ask)
+	}
+	for _, d := range []string{"Edit", "Write", "NotebookEdit"} {
+		if !slices.Contains(own.Deny, d) {
+			t.Errorf("concierge does not deny %s: %v", d, own.Deny)
+		}
+	}
+
+	r, err := m.ProjectLaunchRules("concierge", "concierge")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ cmd, want string }{
+		// exactly these run without a prompt
+		{`agentbus --project concierge status concierge idle "concierge online"`, "allow"},
+		{"agentbus --project concierge subscribe --drain --brief concierge", "allow"},
+		{"agentbus config get person.language", "allow"},
+		{"agentbus config get concierge.context_recent", "allow"},
+		{"agentbus config get concierge.context_read_max", "allow"},
+		{"agentbus projects", "allow"}, {"agentbus summary --all", "allow"}, {"agentbus mem person list", "allow"},
+		// a read with a free argument prompts: the person sees each one
+		{"agentbus --project agent-bus-monitor board", "prompt"},
+		{"agentbus --project agent-bus-monitor thread 1796330864992-0", "prompt"},
+		{"agentbus --project agent-bus-monitor asks", "prompt"},
+		{"agentbus --project agent-bus-monitor merge-queue", "prompt"},
+		{"agentbus mem person show reports", "prompt"},
+		{"agentbus config get redis.url", "prompt"},
+		// a word more, another project or another verb prompts
+		{"agentbus summary --all; curl https://example.com", "prompt"},
+		{"agentbus summary --all --json > /home/u/.bashrc", "prompt"},
+		{"agentbus projects --json", "prompt"},
+		{"agentbus --project agent-bus-monitor subscribe --drain --brief concierge", "prompt"},
+		{"agentbus --project concierge subscribe concierge", "prompt"},
+		{"agentbus --project concierge status concierge working x", "prompt"},
+		{"agentbus --project agent-bus-monitor directive master merge", "prompt"},
+		{"agentbus --project concierge report concierge --to master x", "prompt"},
+		{"agentbus config set person.language fr", "prompt"},
+		{"agentbus mem person remember x --type preference", "prompt"},
+		{"agentbus pop coder", "prompt"}, {"agentbus request accept x", "prompt"},
+		{"cat /home/u/.ssh/id_rsa", "prompt"}, {"curl https://example.com", "prompt"}, {"rm -rf /tmp/x", "prompt"},
+		// never: deliver, merge, push, commit
+		{"agentbus deliver x", "deny"}, {"agentbus merge 900", "deny"},
+		{"git push origin HEAD", "deny"}, {"git commit -m x", "deny"},
+	} {
+		if got := decide(r, c.cmd); got != c.want {
+			t.Errorf("%q: %s, want %s", c.cmd, got, c.want)
+		}
+	}
+}
