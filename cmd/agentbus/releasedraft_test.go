@@ -164,6 +164,22 @@ func TestReleaseDraftQuestionContext(t *testing.T) {
 	if got := carryContext(ctx, b, carried); !strings.Contains(got, "next items not in the draft 0\n") {
 		t.Errorf("a carried item listed: %q", got)
 	}
+	// req:roles collides with the active task roles: it is task roles-2, so
+	// a draft that keeps roles but not roles-2 leaves it out (reviewer-codex
+	// on f1f449fa).
+	it, _ := json.Marshal(bus.PlanNextItem{Item: "req:roles", Title: "rework", By: "master", At: 1})
+	client.RPush(ctx, bus.PlanNextKey(p), string(it))
+	if got := carryContext(ctx, b, carried); !strings.Contains(got, "next items not in the draft 1: req:roles rework\n") {
+		t.Errorf("a colliding item left out, unreported: %q", got)
+	}
+	carried.Tasks = append(carried.Tasks, plan.Task{ID: "roles-2"})
+	if got := carryContext(ctx, b, carried); !strings.Contains(got, "next items not in the draft 0\n") {
+		t.Errorf("a colliding item carried as roles-2, listed: %q", got)
+	}
+	b.ClearPlan(ctx)
+	if got := carryContext(ctx, b, carried); !strings.Contains(got, "next items: not read (no plan is loaded)") {
+		t.Errorf("no active plan: %q", got)
+	}
 }
 
 // A read the context cannot make says so, never an empty list.

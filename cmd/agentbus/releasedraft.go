@@ -104,12 +104,21 @@ func carryContext(ctx context.Context, b *bus.Bus, draft plan.File) string {
 		in[t.ID] = true
 	}
 	var nextLine string
-	if next, err := b.PlanNext(ctx); err != nil {
+	next, err := b.PlanNext(ctx)
+	var a plan.Active
+	if err == nil { // the ids plan next draft gave the items depend on the active plan
+		var active bool
+		if a, active, err = plan.Load(ctx, b); err == nil && !active {
+			err = errors.New("no plan is loaded")
+		}
+	}
+	if err != nil {
 		nextLine = fmt.Sprintf("next items: not read (%v)", err)
 	} else {
+		ids := plan.NextTaskIDs(a.File, next)
 		var miss []string
-		for _, it := range next {
-			if !in[plan.NextItemID(it.Item)] {
+		for i, it := range next {
+			if !in[ids[i]] {
 				miss = append(miss, strings.TrimSpace(it.Item+" "+it.Title))
 			}
 		}

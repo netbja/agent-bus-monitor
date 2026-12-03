@@ -147,3 +147,20 @@ func TestReleaseDraftUnsorted(t *testing.T) {
 		t.Errorf("unsorted %v", got)
 	}
 }
+
+// An item whose id is a task of the active plan, done or not, gets a
+// suffix, and NextDraft names it as NextTaskIDs does: the question finds
+// it by the same id (reviewer-codex on f1f449fa).
+func TestReleaseDraftNextIDsCollide(t *testing.T) {
+	f := File{Plan: "v1", Tasks: []Task{{ID: "pr-5", Title: "A", Owner: "coder"}, {ID: "roles", Title: "R", Owner: "coder"}}}
+	rows := []Row{{Task: f.Tasks[0], State: Done}, {Task: f.Tasks[1], State: Upcoming}}
+	next := []bus.PlanNextItem{{Item: "pr:5"}, {Item: "req:roles"}, {Item: "pr:6"}, {Item: "pr:6"}}
+	want := []string{"pr-5-2", "roles-2", "pr-6", "pr-6-2"}
+	if got := NextTaskIDs(f, next); !slices.Equal(got, want) {
+		t.Fatalf("NextTaskIDs %v, want %v", got, want)
+	}
+	_, carry, err := NextDraft(f, rows, next, nil)
+	if err != nil || !slices.Equal(carry.Next, want) {
+		t.Errorf("NextDraft's next ids %v (%v), want %v", carry.Next, err, want)
+	}
+}

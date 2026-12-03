@@ -413,7 +413,7 @@ Docs never edits the plan, and you never load it.
    - the current plan's tasks not done, each with its id and fields (`after` cut of the tasks
      left behind);
    - one task per item added for the next plan (`agentbus plan next --json`): `pr:<n>` is task
-     `pr-<n>`, `req:<task>` the task;
+     `pr-<n>`, `req:<task>` the task, `-2`, `-3`… added when that id is a task of the current plan;
    - NEXT-DIRECTIONS.md's first items, when the file exists (its first section, at most 5),
      the acceptance as the check.
 

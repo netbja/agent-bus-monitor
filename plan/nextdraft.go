@@ -103,10 +103,13 @@ func NextDraft(f File, rows []Row, next []bus.PlanNextItem, dirs []Direction) (F
 			out.Groups = append(out.Groups, g)
 		}
 	}
-	for _, it := range next {
-		id := freeID(NextItemID(it.Item), taken)
-		c.Next = append(c.Next, id)
-		out.Tasks = append(out.Tasks, Task{ID: id, Title: clipLine(it.Title, maxTitle)})
+	ids, all := nextTaskIDs(f, next)
+	for i, it := range next {
+		c.Next = append(c.Next, ids[i])
+		out.Tasks = append(out.Tasks, Task{ID: ids[i], Title: clipLine(it.Title, maxTitle)})
+	}
+	for k := range all {
+		taken[k] = true
 	}
 	for i, d := range dirs {
 		id := slug(d.Title)
@@ -122,6 +125,27 @@ func NextDraft(f File, rows []Row, next []bus.PlanNextItem, dirs []Direction) (F
 		out.Tasks = append(out.Tasks, t)
 	}
 	return out, c, nil
+}
+
+// NextTaskIDs are the task ids the next items become, in order: each
+// item's NextItemID, suffixed when it is any task id of f (done or not) or
+// an earlier item's. The draft and its question both call it, so an item
+// renamed for a collision is still found (reviewer-codex on f1f449fa).
+func NextTaskIDs(f File, next []bus.PlanNextItem) []string {
+	ids, _ := nextTaskIDs(f, next)
+	return ids
+}
+
+func nextTaskIDs(f File, next []bus.PlanNextItem) ([]string, map[string]bool) {
+	taken := make(map[string]bool, len(f.Tasks)+len(next))
+	for _, t := range f.Tasks {
+		taken[t.ID] = true
+	}
+	ids := make([]string, len(next))
+	for i, it := range next {
+		ids[i] = freeID(NextItemID(it.Item), taken)
+	}
+	return ids, taken
 }
 
 // NextItemID is the task id a plan:next item becomes: pr:<n> is pr-<n>,
