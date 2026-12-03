@@ -486,15 +486,15 @@ func TestPoolLimitsLive(t *testing.T) {
 	p.Limits = func() Limits { mu.Lock(); defer mu.Unlock(); return l }
 	a, b := goTree(t), goTree(t)
 	ctx := context.Background()
-	pa := answered(t, p.Call(ctx, a, "references", at(a.Path))).PID
-	answered(t, p.Call(ctx, b, "references", at(b.Path)))
+	pa := answered(t, p.Call(ctx, a, "symbols", q(a, "Foo"))).PID
+	answered(t, p.Call(ctx, b, "symbols", q(b, "Foo")))
 	if !deadWithin([]int{pa}, 2*time.Second) || len(p.Running()) != 1 {
 		t.Fatalf("max_backends 1: running %v", p.Running())
 	}
 	mu.Lock()
 	l.Max = 2
 	mu.Unlock()
-	answered(t, p.Call(ctx, a, "references", at(a.Path)))
+	answered(t, p.Call(ctx, a, "symbols", q(a, "Foo")))
 	if len(p.Running()) != 2 {
 		t.Fatalf("max_backends 2: running %v", p.Running())
 	}
@@ -517,7 +517,7 @@ func TestPoolLimitsLive(t *testing.T) {
 	mu.Lock()
 	l.SoftOK = false
 	mu.Unlock()
-	if res := p.Call(ctx, a, "references", at(a.Path)); !res.IsError || len(res.Content) == 0 || !strings.Contains(res.Content[0].Text, "code_intel.soft_memory_ok") {
+	if res := p.Call(ctx, a, "symbols", q(a, "Foo")); !res.IsError || len(res.Content) == 0 || !strings.Contains(res.Content[0].Text, "code_intel.soft_memory_ok") {
 		t.Fatalf("soft_memory_ok off: %+v", res)
 	}
 }
