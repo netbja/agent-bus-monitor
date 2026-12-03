@@ -283,6 +283,14 @@ if redis.call('HGET',KEYS[1],ARGV[1])~=ARGV[2] then return redis.error_reply('RE
 redis.call('HSET',KEYS[1],ARGV[1],ARGV[3])
 return 1`)
 
+// errRetroRaced: the rejected list changed between propose's read and its
+// store; propose reads it again.
+var errRetroRaced = errors.New("retro: the rejected list changed")
+
+// retroProposeHook runs between propose's read of the rejected list and its
+// store: a test's way to route a rejection in that window. nil in production.
+var retroProposeHook func()
+
 // RetroPropose files r (§4): checked (ValidateRetro, its ask), stored as
 // queued with the Redis time, refused over cap retros since dayStart (0 =
 // no cap), or when a row repeats a rejected proposal; then its ask is
@@ -303,29 +311,61 @@ func (b *Bus) RetroPropose(ctx context.Context, r RetroRecord, cap int, dayStart
 	if err != nil {
 		return RetroRecord{}, err
 	}
-	// The rejected list is read here, not in the script: a script's declared
-	// keys need write, and the list is master's alone (ACL answer a, as
-	// bus/requests.go). A rejection master routes in between lets one repeat
-	// reach the person, who answers it again; the legacy fields are checked
-	// in the script.
+	// The rejected list is master's alone, so a script of the agent's cannot
+	// declare it (its declared keys need write; ACL answer a). It is read in a
+	// transaction that WATCHes it, and the store runs in that transaction: a
+	// rejection master routes in between fails the store, and the next try
+	// reads it and refuses (reviewer-codex on c32cc6d6). The legacy fields are
+	// checked in the script.
 	fields := make([]string, len(r.Rows))
 	for i, row := range r.Rows {
 		fields[i] = rejectedHashField(row.File, row.Lesson)
-	}
-	got, err := b.r.HMGet(ctx, RetroRejectedKey(b.project), fields...).Result()
-	if err != nil {
-		return RetroRecord{}, err
-	}
-	for i, v := range got {
-		if v != nil {
-			return RetroRecord{}, fmt.Errorf("retro: row %d repeats a rejected proposal (agentbus retro rejected --file %s)", i+1, r.Rows[i].File)
-		}
 	}
 	args := []any{r.Task, string(raw), cap, dayStart}
 	for _, row := range r.Rows {
 		args = append(args, rejectedField(row.File, row.Lesson))
 	}
-	if err := retroStore.Run(ctx, b.r, []string{RetrosKey(b.project)}, args...).Err(); err != nil {
+	var store *redis.Cmd
+	var refused error
+	err = errRetroRaced
+	for try := 0; try < 5 && errors.Is(err, errRetroRaced); try++ {
+		err = b.r.Watch(ctx, func(tx *redis.Tx) error {
+			got, err := tx.HMGet(ctx, RetroRejectedKey(b.project), fields...).Result()
+			if err != nil {
+				return err
+			}
+			for i, v := range got {
+				if v != nil {
+					refused = fmt.Errorf("retro: row %d repeats a rejected proposal (agentbus retro rejected --file %s)", i+1, r.Rows[i].File)
+					return nil
+				}
+			}
+			if retroProposeHook != nil {
+				retroProposeHook()
+			}
+			_, err = tx.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+				store = retroStore.Eval(ctx, pipe, []string{RetrosKey(b.project)}, args...)
+				return nil
+			})
+			if errors.Is(err, redis.TxFailedErr) {
+				return errRetroRaced
+			}
+			if store != nil && store.Err() != nil {
+				return nil // the script's own refusal, read below
+			}
+			return err
+		}, RetroRejectedKey(b.project))
+	}
+	if refused != nil {
+		return RetroRecord{}, refused
+	}
+	if errors.Is(err, errRetroRaced) {
+		return RetroRecord{}, fmt.Errorf("retro: %s: the rejected list kept changing; try again", r.Task)
+	}
+	if err != nil {
+		return RetroRecord{}, err
+	}
+	if err := store.Err(); err != nil {
 		msg := err.Error()
 		switch {
 		case strings.HasPrefix(msg, "RETRO_EXISTS"):

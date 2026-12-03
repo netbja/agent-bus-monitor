@@ -225,3 +225,37 @@ func TestRetroUnrejectALegacyField(t *testing.T) {
 		t.Fatal("still rejected")
 	}
 }
+
+// reviewer-codex on c32cc6d6: the repeat check holds through the store. A
+// rejection master routes between propose's read of the list and its store
+// makes the store fail (WATCH), and the retry refuses the repeat; nothing is
+// filed. Under the agent user, as propose runs.
+func TestRetroProposeRepeatCheckIsAtomic(t *testing.T) {
+	b, ctx := retroWorld(t)
+	p := b.Project()
+	agent, err := Open(aclClientAs(t, b.r, ACLAgent), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := retroRec("ra", "raced lesson")
+	f := rejectedHashField(r.Rows[0].File, r.Rows[0].Lesson)
+	calls := 0
+	retroProposeHook = func() {
+		calls++
+		if calls == 1 { // master routes the rejection now
+			if err := b.r.HSet(ctx, RetroRejectedKey(p), f, "other#1").Err(); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	t.Cleanup(func() { retroProposeHook = nil })
+	if _, err := agent.RetroPropose(ctx, r, 0, 0); err == nil || !strings.Contains(err.Error(), "repeats a rejected proposal") {
+		t.Fatalf("a rejection routed during propose: %v (hook %d)", err, calls)
+	}
+	if _, err := b.Retro(ctx, "ra"); err == nil {
+		t.Fatal("the repeat was filed")
+	}
+	if calls != 1 {
+		t.Fatalf("the store ran %d times past the read: the race was not caught by the read again", calls)
+	}
+}
