@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/netbja/agent-bus-monitor/config"
+	"github.com/netbja/agent-bus-monitor/dispatch"
 	"github.com/netbja/agent-bus-monitor/internal/dispatchsvc"
 	"github.com/netbja/agent-bus-monitor/internal/finedraw"
 )
@@ -477,5 +478,25 @@ func TestQuotaTableConcurrentWrites(t *testing.T) {
 		if _, _, ok := th.Defaults(); !ok || refused != 1 {
 			t.Fatalf("refused %d, defaults in order %v:\n%s", refused, ok, configText(t, getenv))
 		}
+	}
+}
+
+// reviewer-codex on quota-default-thresholds r1: the drain's help says what
+// an unset drain is, with examples that hold against dispatch.UnsetDrain.
+func TestQuotaDrainHelpSaysTheUnsetDrain(t *testing.T) {
+	h := settingHelps["dispatch.quota_drain"]
+	if strings.Contains(h, "follows the warning") || !strings.Contains(h, "unset, it is 90, raised to the warning and lowered to the hold") {
+		t.Fatalf("help %q", h)
+	}
+	for ex, want := range map[string]float64{"warn 80, hold 95: 90": dispatch.UnsetDrain(80, 95), "warn 95 alone: 95": dispatch.UnsetDrain(95, 95), "hold 85 alone: 85": dispatch.UnsetDrain(80, 85)} {
+		if !strings.Contains(h, ex) || !strings.HasSuffix(ex, ": "+quotaNumber(want)) {
+			t.Errorf("example %q: UnsetDrain gives %v", ex, want)
+		}
+	}
+	if p := quotaSettingHelp(config.QuotaProviderKey("openai", "drain")); !strings.Contains(p, "0: 90, raised to its warning and lowered to its hold") || strings.Contains(p, "0 uses the default") {
+		t.Fatalf("provider drain help %q", p)
+	}
+	if p := quotaSettingHelp(config.QuotaProviderKey("openai", "warn")); !strings.Contains(p, "0 uses the default (dispatch.quota_warn)") {
+		t.Fatalf("provider warn help %q", p)
 	}
 }
