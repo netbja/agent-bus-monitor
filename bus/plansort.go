@@ -71,7 +71,8 @@ var (
 // for req:). The item's entry is read only from a hash judged for the active
 // load; when listed, master's act on the person's sort is refused before any
 // write, and a changed act records the sort on the entry. An item not listed
-// is acted on with no record.
+// is acted on with no record. A corrupt meta or entry refuses: who sorted it
+// is unknown, never "nobody".
 var unplannedSort = redis.NewScript(`
 local raw = redis.call('GET', KEYS[1])
 if not raw then return redis.error_reply('PLAN_NONE') end
@@ -87,11 +88,15 @@ local entry = nil
 local m = redis.call('HGET', KEYS[5], 'meta')
 if m then
   local mok, meta = pcall(cjson.decode, m)
-  if mok and type(meta) == 'table' and meta.loaded_at == plan.loaded_at then
+  if not mok or type(meta) ~= 'table' then return redis.error_reply('PLAN_UNPLANNED_CORRUPT meta') end
+  if meta.loaded_at == plan.loaded_at then
     local v = redis.call('HGET', KEYS[5], item)
     if v then
       local vok, e = pcall(cjson.decode, v)
-      if vok and type(e) == 'table' then entry = e end
+      if not vok or type(e) ~= 'table' or (e.sort ~= nil and type(e.sort) ~= 'table') then
+        return redis.error_reply('PLAN_UNPLANNED_CORRUPT ' .. item)
+      end
+      entry = e
     end
   end
 end
@@ -218,6 +223,8 @@ func (b *Bus) SortUnplanned(ctx context.Context, s Sort) (changed bool, err erro
 			return false, fmt.Errorf("%s is not %s: %w", s.Item, undoneWhat(s), ErrSortNotDone)
 		case strings.Contains(msg, "PLAN_NO_PR"):
 			return false, fmt.Errorf("%s: %w", s.Item, ErrSortNoPR)
+		case strings.Contains(msg, "PLAN_UNPLANNED_CORRUPT"):
+			return false, fmt.Errorf("plan:unplanned's %s is unreadable: its sort is unknown, nothing sorted (the next pass rewrites it)", strings.TrimSpace(msg[strings.Index(msg, "PLAN_UNPLANNED_CORRUPT")+len("PLAN_UNPLANNED_CORRUPT"):]))
 		}
 		return false, err
 	}
@@ -234,18 +241,24 @@ func undoneWhat(s Sort) string {
 	return "ignored"
 }
 
-// PlanNext reads plan:next in the order added; a corrupt record is skipped.
+// ErrPlanNextCorrupt: a record of plan:next does not read; the list is
+// unknown, never read as shorter.
+var ErrPlanNextCorrupt = errors.New("plan:next holds an unreadable record")
+
+// PlanNext reads plan:next in the order added. A corrupt record fails the
+// read (ErrPlanNextCorrupt): the next draft must not lose an item unseen.
 func (b *Bus) PlanNext(ctx context.Context) ([]PlanNextItem, error) {
 	all, err := b.r.LRange(ctx, PlanNextKey(b.project), 0, -1).Result()
 	if err != nil {
 		return nil, err
 	}
 	var out []PlanNextItem
-	for _, v := range all {
+	for i, v := range all {
 		var it PlanNextItem
-		if json.Unmarshal([]byte(v), &it) == nil && it.Item != "" {
-			out = append(out, it)
+		if json.Unmarshal([]byte(v), &it) != nil || !validAttachment(it.Item) {
+			return nil, fmt.Errorf("%w (#%d)", ErrPlanNextCorrupt, i+1)
 		}
+		out = append(out, it)
 	}
 	return out, nil
 }
