@@ -1,7 +1,11 @@
 # Code intelligence helpers for coding agents (code-intel)
 
-Status: spec r11, for review (subject `code-intel-gopls-mapping`). Steps 1a-1g built.
+Status: spec r12, for review (subject `code-intel-gopls-mapping`). Steps 1a-1g built.
 Base: origin/dev `97b91f48`.
+r12, foureyes' reject of r11: mcp-language-server's `rename_symbol` applies every file its
+WorkspaceEdit names, including creates, renames and deletes. The relay checks none of them, so §7's
+own-worktree rule cannot hold through it. No backend's rename is forwarded. A rename exists only if
+the relay applies the edit itself, after checking every file in it (Q8, §3, §12).
 r11, coder2's block on step 1h (report `1796258531101-0`), checked in source: neither backend
 answers definition or references by position, neither has callers or implementations, and gopls's
 rename returns a diff. Each server entry now maps a relay tool to a backend tool, the form it takes
@@ -95,7 +99,7 @@ one message per line.
 
 **Allowlist, not trust (the person, Q2).** The relay offers only its own tools and forwards each
 to one known backend tool. Every other backend tool is never listed and never called:
-mcp-language-server's `edit_file`, its own `rename_symbol` outside §7's rule, and any shell or
+mcp-language-server's `edit_file` and `rename_symbol` (r12), and any shell or
 write tool.
 
 | Relay tool | Arguments | What it asks |
@@ -124,7 +128,7 @@ forwards. The relay builds the backend's arguments itself from the checked relay
 | `references` | by `symbol`: `go_symbol_references{file: path, symbol}` | by `symbol`: `references{symbolName}` |
 | `callers` | unmapped: `use references on the function` | unmapped |
 | `implementations` | unmapped | unmapped |
-| `rename` | unmapped (below) | by position: `rename_symbol{filePath: path, line, column, newName: new_name}`, applies edits |
+| `rename` | unmapped (below) | unmapped (below) |
 
 - **A call in a form the backend does not take is refused, never guessed.** For example,
   `references` by position on gopls answers `the gopls backend's references takes a symbol: give
@@ -136,18 +140,25 @@ forwards. The relay builds the backend's arguments itself from the checked relay
   default and only the `MCPTools` setting turns it on. Headless `gopls mcp` takes no such flag
   (its flags are `-listen`, `-logfile`, `-rpc.trace`, `-instructions`). `go_workspace`,
   `go_package_api`, `go_diagnostics`, `go_file_context` and `go_vulncheck` are outside the
-  allowlist, and so are mcp-language-server's `edit_file`, `hover` and `diagnostics`.
-- **No rename for Go in step 1h.** gopls v0.24.0's `go_rename_symbol{file, symbol, new_name}`
+  allowlist, and so are mcp-language-server's `edit_file`, `rename_symbol`, `hover` and `diagnostics`.
+- **No backend's rename is forwarded (r12).** mcp-language-server's
+  `rename_symbol{filePath, line, column, newName}` applies the server's WorkspaceEdit itself
+  (`utilities.ApplyWorkspaceEdit`). That edit writes every URI it lists, under `changes` and
+  `documentChanges`, file creates, renames and deletes included. §7 checks only the `path`
+  argument, so a rename forwarded to it could write outside the coder's own task worktree, into
+  another worktree or the main checkout, and the relay would never see it.
+- **No rename for Go either.** gopls v0.24.0's `go_rename_symbol{file, symbol, new_name}`
   applies nothing. It returns a unified diff ("The following changes are necessary to rename the
   symbol:"). Forwarding that diff would be the preview the person dropped (Q2). Applying it would
   make the relay a writer, a design the person has not seen. Both are Q8 (§12). Until Q8 is
   answered, `rename` on a Go worktree answers `the gopls backend has no rename: use your editor's
-  tools and git diff`. For a coder, `tools/list` still lists `rename`, since the backend is chosen
-  per call and per worktree.
+  tools and git diff`. The other backends answer the same way with their own name. With
+  no backend able to rename, `tools/list` does not list `rename` for any role until Q8 builds it.
+  §7's rename rules stay in the spec for that build.
 
-There is no rename preview, and none is built in the relay (the person, Q2: dropped). Where a
-backend's rename applies its edits (mcp-language-server), the edit lands uncommitted in the
-coder's own worktree, and `git diff` is the preview.
+There is no rename preview, and none is built in the relay (the person, Q2: dropped). Once Q8
+builds a rename, the edit lands uncommitted in the coder's own worktree, and `git diff` is the
+preview.
 
 **Every answer says which revision it read (the person, Q1).** Each result carries
 `{worktree, branch, head, dirty}`: `git rev-parse HEAD`, and whether the tree has uncommitted
@@ -321,6 +332,9 @@ clear refusal.
   file).** "Own" means the worktree's branch is the declared branch of a request this agent holds
   (`accepted` or `review`). The relay reads it from the board, maps it by §4, and refuses
   otherwise: `rename refused: <worktree> is not one of your task worktrees`.
+  - The rule covers every file the rename writes, not only the `path` argument (r12). The relay
+    is the only one that applies a rename: it checks every path in the edit before writing any of
+    them (Q8 A). It never forwards a rename to a backend that writes on its own.
   - Because the board learns a branch only at review today, `request accept` gains
     `--branch <b>`. `request branch <task> <b>` (target only, while accepted) records it later.
   - It goes in a new field, `request.work_branch`. The `branch` field that review and
@@ -473,8 +487,9 @@ settings step runs alone.
        starts;
      - a form the backend does not take is refused with the hint, and the backend gets no call;
      - `symbols` without `query` on gopls is refused;
-     - `callers`, `implementations` and `rename` on a Go worktree answer "has no", and the
-       backend gets no call;
+     - `callers` and `implementations` on a Go worktree answer "has no", and the backend gets no
+       call;
+     - `rename` is not listed for any role, and a `rename` call is refused with no backend call;
      - a `code_intel.servers` value cannot add or change a tool mapping.
 
      The integration test checks `go_search` and `go_symbol_references` on a real gopls v0.24.0.
@@ -483,7 +498,7 @@ settings step runs alone.
    - Tests: each client's argv with code-intel on and off, a role not listed, and the dry run.
    - **A live check per client, recorded in the PR:** a coder and a reviewer launched on each
      client list the tools; `rename` is absent for the reviewer (the person, Q4: tested, not
-     assumed).
+     assumed). Until Q8 builds a rename, it is absent for the coder too.
 3. **Install and doctor:** `codeintel/pins.toml`, `agentbus code-intel install`, the doctor
    section, and `update`'s pin notice.
    - Tests stub `go`, `npm` and the network:
@@ -492,7 +507,7 @@ settings step runs alone.
      - the relay ignores a same-named binary on `PATH`.
 4. **busmon:** the helper cell and the page section. Goldens regenerated.
 5. **The non-Go servers** (pyright, typescript-language-server, rust-analyzer) with their pins,
-   through §3's mcp-language-server column. If Q8 is answered yes, this step is replaced by the
+   through §3's mcp-language-server column (no rename). If Q8 is answered yes, this step is replaced by the
    relay's LSP client.
 
 Each step is its own PR and review, in series (merge-conflicts §3, sibling-enforce).
@@ -545,13 +560,15 @@ Each step is its own PR and review, in series (merge-conflicts §3, sibling-enfo
    - **A (proposed).** The relay is an LSP client: Content-Length framing and JSON-RPC, still with
      no new dependency. It talks to each server directly and drops both wrappers.
      - All six tools work in every language, by position, and `symbol` stays as a convenience.
-     - The relay applies a rename's WorkspaceEdit itself. It becomes the one writer, still only in
-       the coder's own task worktree (§7), with `git diff` as the preview.
+     - The relay applies a rename's WorkspaceEdit itself, as the one writer. First it checks
+       every file the edit names: each resolved path must lie in the coder's own task worktree (§4,
+       §7). It refuses the whole edit, writing nothing, if any path falls outside, or if the edit
+       creates, renames or deletes a file. `git diff` is the preview.
      - Cost: a larger relay to build and test (initialize, `didOpen` of the file asked, applying
        an edit), and it changes Q2's "mcp-language-server first".
-   - **B.** Keep the wrappers as in r11. Go gets no `definition`, `callers`, `implementations` or
-     rename. A rename on Go is possible only if the relay applies gopls's diff, which makes the
-     relay a writer anyway.
+   - **B.** Keep the wrappers, as in r12. No language gets `callers`, `implementations` or a
+     rename. Go also gets no `definition`. A rename would need the relay to apply and check the
+     edit itself, as A does: either gopls's diff, or an LSP rename.
 
    Step 1h builds r11's mapping either way. It is already what the wrappers can do, and A would
    replace it later, as step 1i, before step 5.
