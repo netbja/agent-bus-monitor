@@ -67,3 +67,23 @@ func TestUnsetDrainIsTheDefaultRaisedToTheWarning(t *testing.T) {
 		}
 	}
 }
+
+// A loop with no Thresholds reader uses its own fields: a drain given is the
+// drain (set), an unset one UnsetDrain's (the filled-old mutant: a given
+// drain was dropped for the computed one).
+func TestStaticThresholds(t *testing.T) {
+	for _, c := range []struct {
+		q    QuotaConfig
+		want QuotaLevels
+	}{
+		{QuotaConfig{WarnPct: 60, DrainPct: 70, HoldPct: 99}, QuotaLevels{60, 70, 99}},
+		{QuotaConfig{WarnPct: 60, HoldPct: 99}, QuotaLevels{60, 90, 99}},
+		{QuotaConfig{WarnPct: 95}, QuotaLevels{95, 95, 95}},
+		{QuotaConfig{}, QuotaLevels{80, 90, 95}},
+	} {
+		got, src := staticThresholds(c.q.filled()).For("x")
+		if got != c.want || src != QuotaFromDefault {
+			t.Errorf("%+v: %v %q, want %v", c.q, got, src, c.want)
+		}
+	}
+}

@@ -24,7 +24,7 @@ type QuotaConfig struct {
 	Read     func(ctx context.Context) []quota.Reading
 	Every    time.Duration // collection interval (default 60 s)
 	WarnPct  float64       // default 80
-	DrainPct float64       // start nothing new above (quota settings §2.1); default WarnPct
+	DrainPct float64       // start nothing new above (quota settings §2.1); 0: unset, UnsetDrain
 	HoldPct  float64       // default 95
 	MaxAge   time.Duration // a reading older than this is unknown for policy (default 30 min)
 	// LongHold (v0.15 §5): a hold whose reset is further away than this asks
@@ -157,6 +157,17 @@ const (
 	defaultMaxAge   = 30 * time.Minute
 )
 
+// staticThresholds are q's own fields as thresholds, for a loop with no
+// Thresholds reader: a DrainPct given is set (DrainSet), else the drain is
+// UnsetDrain's, as a file that sets none.
+func staticThresholds(q QuotaConfig) QuotaThresholds {
+	th := QuotaThresholds{Warn: q.WarnPct, Drain: q.DrainPct, Hold: q.HoldPct, MaxAge: q.MaxAge, DrainSet: q.DrainPct > 0}
+	if !th.DrainSet {
+		th.Drain = UnsetDrain(th.Warn, th.Hold)
+	}
+	return th
+}
+
 // resetStamp is a window's reset in a stored message: the absolute date and
 // time in the person's format, never today or tomorrow (master's decision,
 // 2026-11-16: a directive is read later, maybe after midnight).
@@ -175,14 +186,11 @@ func (q QuotaConfig) filled() QuotaConfig {
 	if q.WarnPct <= 0 {
 		q.WarnPct = defaultWarnPct
 	}
-	if q.DrainPct <= 0 {
-		q.DrainPct = -1 // unset: UnsetDrain, once the hold is filled
+	if q.DrainPct < 0 {
+		q.DrainPct = 0 // unset: staticThresholds leaves it to UnsetDrain
 	}
 	if q.HoldPct <= 0 {
 		q.HoldPct = defaultHoldPct
-	}
-	if q.DrainPct < 0 {
-		q.DrainPct = UnsetDrain(q.WarnPct, q.HoldPct)
 	}
 	if q.MaxAge <= 0 {
 		q.MaxAge = defaultMaxAge
@@ -216,7 +224,7 @@ func (l *loop) refreshThresholds(q QuotaConfig) {
 	if !l.quota.thSet {
 		l.quota.thSet = true
 		if q.Thresholds == nil {
-			l.quota.th = QuotaThresholds{Warn: q.WarnPct, Drain: q.DrainPct, Hold: q.HoldPct, MaxAge: q.MaxAge}
+			l.quota.th = staticThresholds(q)
 		} else { // the files decide: a first read that fails keeps the registry defaults (reviewer-codex)
 			l.quota.th = QuotaThresholds{Warn: defaultWarnPct, Drain: defaultDrainPct, Hold: defaultHoldPct, MaxAge: defaultMaxAge}
 		}
