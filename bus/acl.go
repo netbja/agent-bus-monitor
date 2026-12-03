@@ -279,9 +279,59 @@ func ACLUserFor(entry ACLEntry, identity, ancestor string) (string, error) {
 // the CLI's, with no ancestry check, until main says otherwise.
 var connectEntry struct {
 	sync.Mutex
-	entry    ACLEntry
-	ancestor func(context.Context) (string, error)
-	observer func(string) bool // the launcher's manifest's observers (SetObservers); nil none known
+	entry     ACLEntry
+	ancestor  func(context.Context) (string, error)
+	observer  func(string) bool // the launcher's manifest's observers (SetObservers); nil none known
+	deliverer func(string) bool // its roles with delivers = true (SetDeliverers); nil none known
+	project   string            // the process's project (SetConnectProject): a reviewer user's name needs it
+}
+
+// SetDeliverers is main's statement of which roles its manifest lets
+// deliver (delivers = true): such a role is never a reviewer
+// (reviewer-acl-user §4).
+func SetDeliverers(isDeliverer func(role string) bool) {
+	connectEntry.Lock()
+	defer connectEntry.Unlock()
+	connectEntry.deliverer = isDeliverer
+}
+
+// SetConnectProject is main's statement of the project this process works
+// in: a reviewer's user is rev:<project>:<role>.
+func SetConnectProject(project string) {
+	connectEntry.Lock()
+	defer connectEntry.Unlock()
+	connectEntry.project = project
+}
+
+// Reviewers is broker.reviewers as Connect reads it (reviewer-acl-user §4),
+// and the roles it drops, each with why: master, the concierge, an observer
+// and a role that delivers are never reviewers.
+func Reviewers(getenv func(string) string, isObserver, isDeliverer func(string) bool) (map[string]bool, []string) {
+	var names []string
+	for _, r := range strings.Split(config.Machine(getenv).String("broker.reviewers"), ",") {
+		if r = strings.TrimSpace(r); r != "" {
+			names = append(names, r)
+		}
+	}
+	return reviewersFrom(names, isObserver, isDeliverer)
+}
+
+func reviewersFrom(names []string, isObserver, isDeliverer func(string) bool) (map[string]bool, []string) {
+	keep := map[string]bool{}
+	var dropped []string
+	for _, r := range names {
+		switch {
+		case r == ACLMaster, r == ConciergeAgent:
+			dropped = append(dropped, r+" (never a reviewer)")
+		case isObserver != nil && isObserver(r):
+			dropped = append(dropped, r+" (an observer)")
+		case isDeliverer != nil && isDeliverer(r):
+			dropped = append(dropped, r+" (it delivers)")
+		default:
+			keep[r] = true
+		}
+	}
+	return keep, dropped
 }
 
 // SetObservers is main's statement of which identities its manifest
@@ -293,11 +343,19 @@ func SetObservers(isObserver func(identity string) bool) {
 	connectEntry.observer = isObserver
 }
 
-// aclUserOf is ACLUserFor narrowed for an observer: an identity isObserver
-// names, or a process under a registered observer whatever identity it
-// claims (reviewer-codex), logs in as observer whatever its entry would give
-// it (the least rights); the admin entry stays refused to any of them.
+// aclUserOf is aclUserIn with no reviewer named.
 func aclUserOf(entry ACLEntry, identity, ancestor string, isObserver func(string) bool) (string, error) {
+	return aclUserIn(entry, identity, ancestor, "", isObserver, nil)
+}
+
+// aclUserIn is ACLUserFor narrowed to the least rights the process may
+// have: an identity isObserver names, or a process under a registered
+// observer whatever identity it claims (reviewer-codex), logs in as
+// observer; else a reviewer identity, or a process under a registered
+// reviewer whatever it claims, as that reviewer's user in project
+// (reviewer-acl-user §4; refused with no project); else under the
+// concierge, the concierge's. The admin entry stays refused to any of them.
+func aclUserIn(entry ACLEntry, identity, ancestor, project string, isObserver func(string) bool, reviewers map[string]bool) (string, error) {
 	user, err := ACLUserFor(entry, identity, ancestor)
 	if err != nil {
 		return user, err
@@ -307,6 +365,14 @@ func aclUserOf(entry ACLEntry, identity, ancestor string, isObserver func(string
 	if isObserver != nil && (identity != "" && isObserver(identity) || ancestor != "" && isObserver(ancestor)) {
 		return ACLObserver, nil
 	}
+	// A reviewer's tree, proven by the ancestry; its name alone only narrows
+	// (its user is a subset of agent's).
+	if role := cmp.Or(reviewerRole(reviewers, ancestor), reviewerRole(reviewers, identity)); role != "" {
+		if !ValidName(project) {
+			return "", fmt.Errorf("%s is a reviewer: its broker user needs the project (--project)", role)
+		}
+		return ReviewerUser(project, role), nil
+	}
 	// Anything under the registered concierge, whatever it claims: its own
 	// user, every project read, its project alone written (concierge §5.2).
 	// Proven by the ancestry, never by AGENT_BUS_AGENT alone, which the caller
@@ -315,6 +381,14 @@ func aclUserOf(entry ACLEntry, identity, ancestor string, isObserver func(string
 		return ACLConcierge, nil
 	}
 	return user, nil
+}
+
+// reviewerRole is name when reviewers names it, else "".
+func reviewerRole(reviewers map[string]bool, name string) string {
+	if name != "" && reviewers[name] {
+		return name
+	}
+	return ""
 }
 
 // SetConnectEntry is main's statement of how this process came to the
@@ -343,11 +417,22 @@ func connectUser(ctx context.Context, getenv func(string) string) (string, error
 		return "", nil
 	}
 	connectEntry.Lock()
-	entry, ancestorOf, isObserver := connectEntry.entry, connectEntry.ancestor, connectEntry.observer
+	entry, ancestorOf, isObserver, isDeliverer, project := connectEntry.entry, connectEntry.ancestor, connectEntry.observer, connectEntry.deliverer, connectEntry.project
 	connectEntry.Unlock()
+	reviewers, _ := Reviewers(getenv, isObserver, isDeliverer)
+	id := getenv("AGENT_BUS_AGENT")
+	reviewerUser := func(role string) (string, error) {
+		if !ValidName(project) {
+			return "", fmt.Errorf("broker.reviewers names reviewers: this process's broker user needs the project (--project)")
+		}
+		return ReviewerUser(project, role), nil
+	}
 	if ctx.Value(resolvingAncestry{}) != nil {
-		if id := getenv("AGENT_BUS_AGENT"); id != "" && isObserver != nil && isObserver(id) {
+		if id != "" && isObserver != nil && isObserver(id) {
 			return ACLObserver, nil // an observer's ancestry read reads only, like the rest of it
+		}
+		if reviewers[id] { // a reviewer's ancestry read: its own user, never agent (reviewer-acl-user §4)
+			return reviewerUser(id)
 		}
 		return ACLAgent, nil // the ancestry's own read of the agents: never asks again; AGENT_BUS_AGENT names no concierge
 
@@ -358,8 +443,10 @@ func connectUser(ctx context.Context, getenv func(string) string) (string, error
 		switch {
 		case err != nil && entry == ACLEntryAdmin:
 			return "", fmt.Errorf("the admin user is the person's: cannot check this process's ancestry: %w", err)
+		case err != nil && len(reviewers) > 0: // fails closed: the project's anonymous reviewer, reads only (reviewer-acl-user §4)
+			return reviewerUser(ReviewerAnonymous)
 		case err != nil: // unknown ancestry: the least rights the identity claims, never agent's over them (security on concierge-1a)
-			switch id := getenv("AGENT_BUS_AGENT"); {
+			switch {
 			case id != "" && isObserver != nil && isObserver(id):
 				return ACLObserver, nil
 			case id == ConciergeAgent: // its user is a subset of agent's: the env's word only narrows
@@ -369,5 +456,5 @@ func connectUser(ctx context.Context, getenv func(string) string) (string, error
 		}
 		ancestor = a
 	}
-	return aclUserOf(entry, getenv("AGENT_BUS_AGENT"), ancestor, isObserver)
+	return aclUserIn(entry, id, ancestor, project, isObserver, reviewers)
 }

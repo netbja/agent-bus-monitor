@@ -95,6 +95,20 @@ func launcherObservers() func(string) bool {
 	return m.IsObserver
 }
 
+// launcherDeliverers is the launcher's manifest's roles with delivers =
+// true, never reviewers (reviewer-acl-user §4); nil when it cannot be read.
+func launcherDeliverers() func(string) bool {
+	path, err := manifestPath(os.Environ())
+	if err != nil {
+		return nil
+	}
+	m, err := rolecfg.Load(path)
+	if err != nil {
+		return nil
+	}
+	return m.Delivers
+}
+
 // observerGuard refuses an observer's write before the bus, and tells Connect
 // which identities are observers (their Redis user, while broker.acl is on).
 // The ancestry is read only when the manifest declares an observer and the

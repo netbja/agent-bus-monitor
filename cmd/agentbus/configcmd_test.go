@@ -507,3 +507,23 @@ func TestConfigSaysWhenAChangeApplies(t *testing.T) {
 		}
 	}
 }
+
+// reviewer-acl-user §4: master and the concierge in broker.reviewers are
+// dropped and said; config set refuses the key (the person's alone).
+func TestConfigReviewersDropped(t *testing.T) {
+	f := newConfigFixture(t)
+	f.write(t, "config.toml", "[broker]\nreviewers = [\"reviewer-codex\", \"master\", \"concierge\"]\n")
+	out, _, code := f.run(t, "")
+	if code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if !strings.Contains(out, "broker.reviewers: dropped master (never a reviewer), concierge (never a reviewer)") {
+		t.Errorf("no drop warning:\n%s", out)
+	}
+	if row := rowOf(t, out, "broker.reviewers"); row[1] != "reviewer-codex,master,concierge" {
+		t.Errorf("row %v", row)
+	}
+	if _, errw, code := f.run(t, "", "set", "broker.reviewers", "coder"); code == 0 {
+		t.Errorf("config set broker.reviewers accepted: %s", errw)
+	}
+}

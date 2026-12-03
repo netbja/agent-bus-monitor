@@ -92,6 +92,10 @@ func main() {
 	// The broker user, while broker.acl is on (step 4b): by command, identity
 	// and ancestry; nothing changes while it is off.
 	bus.SetConnectEntry(connectEntryOf(args), agentcaller.AncestorOrNone)
+	// A reviewer's user is rev:<project>:<role> (reviewer-acl-user §4); a
+	// delivering role is never one.
+	bus.SetConnectProject(project)
+	bus.SetDeliverers(launcherDeliverers())
 	// An observer (roles.toml kind = "observer") reads only: its writes are
 	// refused here, before any command runs (observer-role).
 	if code, refused := observerGuard(args, agentcaller.AncestorOrNone); refused {

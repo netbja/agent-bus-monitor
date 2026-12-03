@@ -78,7 +78,7 @@ var applies = map[string]Applies{
 	// the holder at its start; missions reads the base at its start; a broker
 	// connection is opened at a service's start
 	"holder.scrollback": AppliesService, "dispatch.submit_wait": AppliesService, "dispatch.person_quiet": AppliesService,
-	"delivery.base": AppliesRun, "broker.runtime": AppliesService, "broker.acl": AppliesService,
+	"delivery.base": AppliesRun, "broker.runtime": AppliesService, "broker.acl": AppliesService, "broker.reviewers": AppliesRun,
 	// the dispatcher, re-read at each pass or check
 	"dispatch.background_ignore": AppliesLive, "dispatch.quota_warn": AppliesLive, "dispatch.quota_drain": AppliesLive,
 	"dispatch.quota_hold": AppliesLive, "dispatch.quota_max_age": AppliesLive, "dispatch.auto_compact": AppliesLive,
