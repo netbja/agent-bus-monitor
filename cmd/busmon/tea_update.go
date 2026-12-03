@@ -61,6 +61,8 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 		cmd = m.tourKey(k)
 	case m.ui.merge != nil: // m's confirm or p's picker, opened over the reminder or the merge page
 		cmd = m.mergeDialogKey(k)
+	case m.ui.base != nil: // the delivery base's diff and y (deliverybase.go)
+		cmd = m.baseDialogKey(k)
 	case m.ui.reminder != nil:
 		cmd = m.reminderKey(k)
 	case m.ui.askChoose != nil:
@@ -298,6 +300,8 @@ func (m *Model) open(p PanelID) tea.Cmd {
 			return m.resumeRow()
 		case forYouStartKey:
 			return m.askServiceStart()
+		case forYouBaseKey: // the delivery base offer (deliverybase.go)
+			return m.openBaseOffer()
 		}
 		if task, ok := strings.CutPrefix(key, planNextPrefix); ok { // the plan pointer (home-inbox-drawer §3.3)
 			return m.push(page{kind: ovPlanTask, key: task})

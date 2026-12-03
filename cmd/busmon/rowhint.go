@@ -42,6 +42,8 @@ func rowHint(p PanelID, it ListItem) (word string, known bool) {
 			return "resume", true
 		case key == forYouStartKey:
 			return "start", true
+		case key == forYouBaseKey:
+			return "delivery base", true
 		case key == mergeUnknownKey:
 			return rowNoPair, true
 		case has("merge:"):
