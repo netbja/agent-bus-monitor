@@ -157,7 +157,7 @@ func (r *HostRuntime) Inspect(ctx context.Context, pane string) Inspection {
 	in.Focused = before.PersonActive(now, orDefault(r.PersonQuiet, DefaultPersonQuiet))
 	prof, supported := agentstate.Profiles()[in.Client]
 	var base *cpuSample
-	in.Background, base = r.background(t, prof.Background, procs, now)
+	in.Background, base = r.background(t, in.Client, prof.Background, procs, now)
 	in.Usage = usageOf(procs, base, now)
 	sc, err := r.Host.Screen(ctx, id, 40)
 	if err != nil {
@@ -233,7 +233,7 @@ func (r *HostRuntime) identity(in *Inspection, t termhost.Term, procs []termhost
 // beside the host's child, their CPU growth over the window from an earlier
 // look (none that old yet: the process facts are not read), the hooks'
 // facts, and the profile's running-tasks screen.
-func (r *HostRuntime) background(t termhost.Term, bg agentstate.Background, procs []termhost.Proc, now time.Time) (*agentstate.Judgement, *cpuSample) {
+func (r *HostRuntime) background(t termhost.Term, client string, bg agentstate.Background, procs []termhost.Proc, now time.Time) (*agentstate.Judgement, *cpuSample) {
 	window := orDefault(r.Window, DefaultCPUWindow)
 	cur := cpuSample{at: now, cpu: map[procKey]time.Duration{}}
 	for _, p := range procs {
@@ -280,7 +280,7 @@ func (r *HostRuntime) background(t termhost.Term, bg agentstate.Background, proc
 	var f agentstate.Facts
 	if base != nil {
 		pf := &agentstate.ProcessFacts{Window: now.Sub(base.at)}
-		branch, branchArgs := branches(t.PID, procs)
+		branch, helperOf := branches(t.PID, procs)
 		wrap := wrappers(procs, ignore)
 		for _, p := range procs {
 			if p.PID == t.PID || wrap[p.PID] {
@@ -288,7 +288,8 @@ func (r *HostRuntime) background(t termhost.Term, bg agentstate.Background, proc
 			}
 			k := procKey{p.PID, p.Start}
 			grown := p.CPU - base.cpu[k] // a process new since the base: all its CPU
-			pf.Procs = append(pf.Procs, agentstate.Proc{Name: p.Command, Seen: seen[k], CPUGrowth: grown, Branch: branch[p.PID], BranchArgs: branchArgs[p.PID]})
+			pf.Procs = append(pf.Procs, agentstate.Proc{Name: p.Command, Seen: seen[k], CPUGrowth: grown, Branch: branch[p.PID],
+				BranchArgsHelper: client != "" && slices.Contains(helperOf[p.PID], client)})
 		}
 		f.Process = pf
 	}
@@ -345,20 +346,20 @@ func usageOf(procs []termhost.Proc, base *cpuSample, now time.Time) *Usage {
 }
 
 // branches names, for each of root's descendants, the direct child of root
-// whose subtree holds it (agentstate.Proc.Branch), and that child's argv
-// (BranchArgs); a process whose parents do not lead to root within the list
-// is left out ("" when read).
-func branches(root int, procs []termhost.Proc) (map[int]string, map[int]string) {
+// whose subtree holds it (agentstate.Proc.Branch), and the clients whose
+// helper the host found that child to be (its HelperOf); a process whose
+// parents do not lead to root within the list is left out ("" when read).
+func branches(root int, procs []termhost.Proc) (map[int]string, map[int][]string) {
 	byPID := make(map[int]termhost.Proc, len(procs))
 	for _, p := range procs {
 		byPID[p.PID] = p
 	}
-	out, args := map[int]string{}, map[int]string{}
+	out, helperOf := map[int]string{}, map[int][]string{}
 	for _, p := range procs {
 		cur := p
 		for range len(procs) { // bounded: a pid cycle cannot loop
 			if cur.PPID == root {
-				out[p.PID], args[p.PID] = cur.Command, cur.Args
+				out[p.PID], helperOf[p.PID] = cur.Command, cur.HelperOf
 				break
 			}
 			next, ok := byPID[cur.PPID]
@@ -368,7 +369,7 @@ func branches(root int, procs []termhost.Proc) (map[int]string, map[int]string) 
 			cur = next
 		}
 	}
-	return out, args
+	return out, helperOf
 }
 
 // Prompt submits a wake line; observed means the host saw it land and sent

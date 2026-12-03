@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/netbja/agent-bus-monitor/agentstate"
 )
 
 // clockTicks is USER_HZ, the unit of /proc/<pid>/stat's times (100 on
@@ -76,15 +78,15 @@ func processTree(root int) []ProcInfo {
 	for len(queue) > 0 {
 		p := queue[0]
 		queue = queue[1:]
-		out = append(out, ProcInfo{PID: p.pid, PPID: p.ppid, Start: p.start, Command: p.comm, Args: procArgs(p.pid), CPUms: p.cpuTicks * 1000 / clockTicks, RSSkb: rssKB(p.pid)})
+		out = append(out, ProcInfo{PID: p.pid, PPID: p.ppid, Start: p.start, Command: p.comm, HelperOf: agentstate.HelperOf(procArgs(p.pid)), CPUms: p.cpuTicks * 1000 / clockTicks, RSSkb: rssKB(p.pid)})
 		queue = append(queue, kids[p.pid]...)
 	}
 	return out
 }
 
-// argsMax bounds a process's argv on the wire: enough for an interpreter,
-// its flags, its script's path and the first words after it, which is what
-// a profile's helper_branch_args reads (background-mcp-helper).
+// argsMax bounds the argv a profile's helper_branch_args reads: enough for
+// an interpreter, its flags, its script's path and the first words after it
+// (background-mcp-helper). Read here only, never sent.
 const argsMax = 512
 
 // procArgs is pid's argv from /proc/<pid>/cmdline (argsOf); "" when it

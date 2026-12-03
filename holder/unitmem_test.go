@@ -3,6 +3,7 @@ package holder
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -94,9 +95,9 @@ func TestUnitMemorySlice(t *testing.T) {
 
 // The wire's ms and KiB become termhost's duration and bytes.
 func TestProcsOf(t *testing.T) {
-	got := procsOf([]ProcInfo{{PID: 7, PPID: 1, Start: 9, Command: "go", Args: "go test ./...", CPUms: 1500, RSSkb: 2048}})
-	want := termhost.Proc{PID: 7, PPID: 1, Start: 9, Command: "go", Args: "go test ./...", CPU: 1500 * time.Millisecond, RSS: 2 << 20}
-	if len(got) != 1 || got[0] != want {
+	got := procsOf([]ProcInfo{{PID: 7, PPID: 1, Start: 9, Command: "go", HelperOf: []string{"codex"}, CPUms: 1500, RSSkb: 2048}})
+	want := termhost.Proc{PID: 7, PPID: 1, Start: 9, Command: "go", HelperOf: []string{"codex"}, CPU: 1500 * time.Millisecond, RSS: 2 << 20}
+	if len(got) != 1 || !reflect.DeepEqual(got[0], want) {
 		t.Fatalf("%+v", got)
 	}
 }
