@@ -96,9 +96,20 @@ func realHealthChecks(b *bus.Bus, rt dispatch.Runtime, manager service.Manager, 
 		// The project and the agents are read when the pass runs: the checks
 		// are built before the bus may be (dispatch's flag checks).
 		healthOutcomeTask("holder-draining", func(ctx context.Context) (health.Outcome, error) {
+			// An approved drain (quiet-update-drain §5.3): the newest drain ask
+			// from updater, its qid recomputed from this dispatcher's own build
+			// and tag (the restarted dispatcher runs the target binary).
+			approval := func(ctx context.Context) (string, error) {
+				ask, _, err := b.DrainApprovalNow(ctx, holder.BuildID(), buildinfo.Version)
+				return ask, err
+			}
+			var look func(context.Context, bus.AgentSnapshot) string
+			if rt != nil {
+				look = drainWhy(rt.Inspect)
+			}
 			return holderDrainingCheck(b.Project(), b.Agents, holderNow, func() time.Duration {
 				return config.Machine(os.Getenv).Duration("limits.holder_drain_stale_after")
-			})(ctx)
+			}, approval, look)(ctx)
 		}),
 		healthOutcomeTask("holder-memory", holderMemoryCheck(holderNow, func() float64 { return config.Machine(os.Getenv).Float("limits.warn_at") }, observedMost(b))),
 		healthOutcomeTask("holder-leftovers", func(ctx context.Context) (health.Outcome, error) {

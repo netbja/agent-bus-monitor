@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/agentstate"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/dispatch"
@@ -366,13 +367,59 @@ func heldByBuild(snaps map[string]bus.AgentSnapshot) map[string][]string {
 // holderDrainingCheck is holder-draining's pass: the evidence, the agents
 // each build holds (nil when the snapshots cannot be read: the fail then
 // says "agents unknown") and limits.holder_drain_stale_after, read each pass.
-func holderDrainingCheck(project string, agents func(context.Context) (map[string]bus.AgentSnapshot, error), evidence func() (health.HolderEvidence, error), staleAfter func() time.Duration) func(context.Context) (health.Outcome, error) {
+// approval is the drain the person approved for this build, by the updater's
+// ask's id (quiet-update-drain §5.3): one found keeps the check amber past
+// the limit, each agent left named with look's reason; none, or a failed
+// read, fails as before. nil approval or look: none.
+func holderDrainingCheck(project string, agents func(context.Context) (map[string]bus.AgentSnapshot, error), evidence func() (health.HolderEvidence, error), staleAfter func() time.Duration,
+	approval func(context.Context) (string, error), look func(context.Context, bus.AgentSnapshot) string) func(context.Context) (health.Outcome, error) {
 	return func(ctx context.Context) (health.Outcome, error) {
 		e, err := evidence()
 		var held map[string][]string
-		if snaps, aerr := agents(ctx); aerr == nil {
+		snaps, aerr := agents(ctx)
+		if aerr == nil {
 			held = heldByBuild(snaps)
 		}
-		return health.EvaluateHolderDraining(e, staleAfter(), held, project), err
+		var approved *health.DrainApproved
+		if approval != nil {
+			if ask, perr := approval(ctx); perr == nil && ask != "" {
+				approved = &health.DrainApproved{Ask: ask}
+				if look != nil && aerr == nil {
+					approved.Why = func(agent string) string {
+						if s, ok := snaps[agent]; ok {
+							return look(ctx, s)
+						}
+						return ""
+					}
+				}
+			}
+		}
+		return health.EvaluateHolderDrainingApproved(e, staleAfter(), held, project, approved), err
+	}
+}
+
+// drainWhy is why an agent is still on an older holder while an approved
+// drain retries (quiet-update-drain §5.3, §6), from the dispatcher's look at
+// its terminal, the one the drain uses: an unknown background state is said
+// so, never busy.
+func drainWhy(inspect func(context.Context, string) dispatch.Inspection) func(context.Context, bus.AgentSnapshot) string {
+	return func(ctx context.Context, s bus.AgentSnapshot) string {
+		if s.State == "working" {
+			return "working"
+		}
+		in := inspect(ctx, s.Pane)
+		switch {
+		case in.Err != nil || in.Gone:
+			return "its terminal could not be read"
+		case in.State == "working" || in.State == "blocked":
+			return in.State
+		case in.Focused:
+			return "a person active"
+		case in.Background == nil || in.Background.State == agentstate.BackgroundUnknown:
+			return "background state unknown"
+		case in.BackgroundSkip() != "":
+			return "background running"
+		}
+		return "idle: moved at the next try"
 	}
 }

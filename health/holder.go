@@ -244,6 +244,22 @@ func holderGone(e HolderEvidence) (string, bool) {
 // naming held[key], the agents still in that build, and what ends the drain
 // (agentbus holder drain); nothing ends it by itself.
 func EvaluateHolderDraining(e HolderEvidence, staleAfter time.Duration, held map[string][]string, project string) Outcome {
+	return EvaluateHolderDrainingApproved(e, staleAfter, held, project, nil)
+}
+
+// DrainApproved is a drain the person approved by a typed yes to the
+// updater's drain ask for this build, which the updater retries every 5
+// minutes (quiet-update-drain §5.3): the ask, and why an agent is still on
+// the old holder (nil: not said).
+type DrainApproved struct {
+	Ask string
+	Why func(agent string) string
+}
+
+// EvaluateHolderDrainingApproved is EvaluateHolderDraining, except that past
+// staleAfter an approved drain keeps it warn (amber) until every agent has
+// moved, each agent left named with why. nil approved: as before.
+func EvaluateHolderDrainingApproved(e HolderEvidence, staleAfter time.Duration, held map[string][]string, project string, approved *DrainApproved) Outcome {
 	if !e.Known {
 		return Outcome{Status: Unknown, Detail: "holder sockets unavailable"}
 	}
@@ -262,6 +278,14 @@ func EvaluateHolderDraining(e HolderEvidence, staleAfter time.Duration, held map
 			continue
 		}
 		if names, ok := held[b.Key]; ok && len(names) > 0 {
+			if approved != nil && approved.Why != nil {
+				names = slices.Clone(names)
+				for i, n := range names {
+					if w := approved.Why(n); w != "" {
+						names[i] = n + " (" + w + ")"
+					}
+				}
+			}
 			stale = append(stale, fmt.Sprintf("build %s holds %s", b.Raw, strings.Join(names, ", ")))
 		} else {
 			stale = append(stale, fmt.Sprintf("build %s: agents unknown", b.Raw))
@@ -273,6 +297,10 @@ func EvaluateHolderDraining(e HolderEvidence, staleAfter time.Duration, held map
 	detail := "an older holder still holds agents: " + strings.Join(old, "; ")
 	if len(stale) == 0 {
 		return Outcome{Status: Warn, Detail: detail}
+	}
+	if approved != nil {
+		return Outcome{Status: Warn, Detail: fmt.Sprintf("%s; the person approved the drain (ask %s): it is retried every 5 minutes until every agent has moved: %s",
+			detail, approved.Ask, strings.Join(stale, "; "))}
 	}
 	// holder drain relaunches each agent onto the current build, one at a
 	// time; reload does one. Never service restart holder: it restarts the
