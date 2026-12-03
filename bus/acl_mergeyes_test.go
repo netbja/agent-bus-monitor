@@ -132,7 +132,7 @@ func TestACLDrainYesIsThePersons(t *testing.T) {
 	}
 	agent := as(ACLAgent)
 	// The repro: the agent answers under the person's name.
-	if _, _, err := agent.Answer(ctx, id, qid, "bernard", DrainYesUnknown, ""); err != nil {
+	if _, _, err := agent.Answer(ctx, id, qid, "charlie", DrainYesUnknown, ""); err != nil {
 		t.Fatal(err)
 	}
 	if c, err := agent.DrainApproved(ctx, id, "v9+z", "v9"); err == nil {
@@ -141,10 +141,10 @@ func TestACLDrainYesIsThePersons(t *testing.T) {
 	key := DrainYesKey(p, id)
 	for _, role := range []string{ACLAgent, ACLMaster, ACLDispatcher, ACLObserver} {
 		x := as(role)
-		if err := drainYesWrite.Run(ctx, x.r, []string{key}, qid, DrainYesUnknown, "bernard", time.Hour.Milliseconds()).Err(); !noperm(err) {
+		if err := drainYesWrite.Run(ctx, x.r, []string{key}, qid, DrainYesUnknown, "charlie", time.Hour.Milliseconds()).Err(); !noperm(err) {
 			t.Errorf("%s writes a proof: %v", role, err)
 		}
-		if err := x.r.HSet(ctx, key, "qid", qid, "choice", DrainYesUnknown, "by", "bernard").Err(); !noperm(err) {
+		if err := x.r.HSet(ctx, key, "qid", qid, "choice", DrainYesUnknown, "by", "charlie").Err(); !noperm(err) {
 			t.Errorf("%s HSETs a proof: %v", role, err)
 		}
 		if err := x.r.Del(ctx, key).Err(); !noperm(err) {
@@ -159,10 +159,10 @@ func TestACLDrainYesIsThePersons(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := as(ACLAgent).TypedDrainApproval(ctx, "bernard", id2, qid, DrainYes); !noperm(err) {
+	if _, _, err := as(ACLAgent).TypedDrainApproval(ctx, "charlie", id2, qid, DrainYes); !noperm(err) {
 		t.Fatalf("an agent writes the person's drain yes: %v", err)
 	}
-	if _, _, err := as(ACLBusmon).TypedDrainApproval(ctx, "bernard", id2, qid, DrainYes); err != nil {
+	if _, _, err := as(ACLBusmon).TypedDrainApproval(ctx, "charlie", id2, qid, DrainYes); err != nil {
 		t.Fatalf("busmon's yes: %v", err)
 	}
 	if c, err := as(ACLBusmon).DrainApproved(ctx, id2, "v9+z", "v9"); err != nil || c != DrainYes {
