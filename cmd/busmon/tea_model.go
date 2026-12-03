@@ -113,6 +113,7 @@ type uiState struct {
 	showAll        bool      // dormant agents listed (a)
 	agentsTouched  bool      // the person moved in Agents: stop following the top row
 	boardDone      bool      // d on the Board: its done tasks shown (views-redesign §3)
+	now            nowUI     // the Now tab's drawer, folds, Done and filter (busmon-three-tabs §4)
 	planDone       bool      // d on the Plan tab: DONE shown (views-redesign §4)
 	planDraft      bool      // D on the Plan tab: the draft over the active plan shown (onboarding §12.2)
 	planLater      bool      // Enter on the Plan tab's folded LATER (below the wide tier): open
@@ -202,7 +203,7 @@ func projectFromLastUsed(flag, env string) bool { return flag == "" && env == ""
 // shellLists are the shell's lists. They live behind a pointer: the Model is
 // copied by value through Update, the lists' selection rules are listState's.
 type shellLists struct {
-	forYou, agents, activity, board, requests, work, plan listState
+	forYou, agents, activity, board, requests, work, plan, now listState
 	releases                                              listState // the Plan tab's Releases column (plan-tab-r3 item 5)
 	reqView                                               reqView   // the Requests view refresh computed: the layout, fillLists and the header read it
 }
@@ -225,6 +226,8 @@ func (ls *shellLists) of(p PanelID) *listState {
 		return &ls.plan
 	case PanelReleases:
 		return &ls.releases
+	case PanelNow:
+		return &ls.now
 	}
 	return nil
 }
@@ -238,6 +241,7 @@ type Model struct {
 	feed    *activityFeed
 	forYou  []attentionItem
 	work    workModel // who owes what: the one counter (work_model.go)
+	nowM    nowModel  // the Now tab's rows (now_model.go)
 	ui      uiState
 	lists   *shellLists
 	layout  shellLayout
@@ -276,7 +280,7 @@ func newShell(cfg shellConfig) Model {
 		cfg.settings.WipLimit = projectWipLimit(cfg.getenv, cfg.project)
 	}
 	m := Model{cfg: cfg, feed: &activityFeed{unread: newUnreadState()}, lists: &shellLists{}, paint: newPainter(th),
-		ui: uiState{focus: PanelForYou, tab: PanelActivity, view: PanelForYou, askDrafts: map[string]string{}},
+		ui: uiState{focus: PanelForYou, tab: PanelNow, view: PanelForYou, askDrafts: map[string]string{}},
 		rd: newReader(), cache: newViewCache(), sig: newSignals(cfg.cache), notice: &noticeState{}, ro: ro}
 	if c := cfg.cache; c != nil { // the person's read marks; nothing older than the last visit is marked
 		for _, id := range c.Read {
@@ -584,6 +588,7 @@ func (m *Model) refresh() {
 	// is sized and filled from the same owed count (reviewer-codex).
 	m.lists.reqView = requestGroups(m.requestInput())
 	m.work = workOf(m.workInput())
+	m.nowM = nowOf(m.nowInput())
 	c := m.counts()
 	m.ro.set(m.readOnly())
 	if m.bannerShown() { // the pause banner, else the stopped project's (pausebanner.go)

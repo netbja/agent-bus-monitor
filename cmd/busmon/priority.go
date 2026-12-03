@@ -40,6 +40,19 @@ func (m *Model) planPriorityTarget() (task, level, why string, ok bool) {
 		task = p.key
 	case p == nil && m.ui.focus == PanelPlan && m.planDraftShown():
 		return "", "", proposedWhy, true // nothing is written for a draft (onboarding §12.1)
+	case p == nil && m.ui.focus == PanelNow: // a plan task row, or a task row its plan row joined
+		r, ok := m.nowRowByKey(m.lists.now.Selected())
+		if !ok || r.request != nil {
+			return "", "", "", false // a tracked request's priority (priorityTarget)
+		}
+		for _, rec := range r.Records {
+			if rec.Kind == "plan" {
+				task = rec.ID
+			}
+		}
+		if task == "" {
+			return "", "", "", false
+		}
 	case p == nil && m.ui.focus == PanelPlan:
 		t, isTask := strings.CutPrefix(m.lists.plan.Selected(), planTabTask)
 		if !isTask {
@@ -120,6 +133,10 @@ func (m *Model) selectedRequestKey() (string, bool) {
 		return m.workRequestKey()
 	case PanelRequests:
 		return m.lists.of(PanelRequests).Selected(), true
+	case PanelNow: // a task row with its tracked request (busmon-three-tabs §4.5)
+		if r, ok := m.nowRowByKey(m.lists.now.Selected()); ok && r.request != nil {
+			return "req:" + r.request.Task, true
+		}
 	}
 	return "", false
 }

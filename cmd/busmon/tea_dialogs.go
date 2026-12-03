@@ -177,7 +177,7 @@ func (m *Model) askRemove() {
 			return
 		}
 		m.askRemoval(&pendingRemoval{key: "agent:" + key, label: key}, "Forget agent "+key+"?", "its state, usage and queue go", "Forget")
-	case m.ui.focus == PanelRequests && reqRowKey(key):
+	case (m.ui.focus == PanelRequests || m.ui.focus == PanelNow) && reqRowKey(key): // Now's x on a thr: row (busmon-three-tabs §4.5)
 		ths := m.reqThreadsOf(key)
 		var closable []reqThread
 		for _, t := range ths {

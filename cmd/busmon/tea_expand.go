@@ -162,6 +162,9 @@ func (m *Model) withExpansion(p PanelID, items []ListItem, width int) []ListItem
 // its viewport keeps in view with the row, in auto-scroll too.
 func (m *Model) keepInView() {
 	for _, p := range shellPanels {
+		if p == PanelNow { // its drawer's rows are kept by fillNow
+			continue
+		}
 		lst := m.lists.of(p)
 		lst.keep = 0
 		if m.ui.expanded == "" || m.ui.expandIn != p {

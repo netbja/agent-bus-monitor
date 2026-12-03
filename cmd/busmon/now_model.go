@@ -109,6 +109,7 @@ type nowRow struct {
 	since    time.Time // the oldest record's
 	planIdx  int       // its plan row's index, -1 none
 	reviewOf *request  // its tracked request in review
+	request  *request  // its tracked request: the stage column, + and -
 }
 
 // nowModel is the computed tab, and the counters others read (§4.1).
@@ -197,6 +198,7 @@ func (b *nowBuilder) addBoard() {
 			row.Records = append(row.Records, rec)
 			continue
 		}
+		row.request = &r
 		rec := func(sec nowSection, word, note string) nowRecord {
 			return nowRecord{Kind: "request", ID: r.Task, Section: sec, Word: word, Note: note, At: at, From: r.From, To: target(r)}
 		}

@@ -23,6 +23,7 @@ const (
 	PanelWork     // who owes what, the lower panel's third tab (requests-plan-redesign, layout A): in place of Requests
 	PanelPlan     // the roadmap, the lower panel's fourth tab (views-redesign §4)
 	PanelReleases // the Plan tab's right column (plan-tab-r3 item 5): shown, never a tab
+	PanelNow      // what is open, one row per task: the first tab (busmon-three-tabs §3, §4)
 )
 
 // Rect is a screen rectangle in cells. The zero Rect means "not shown".
@@ -216,4 +217,5 @@ var panelHue = map[PanelID]Role{
 	PanelForYou:   RoleAttention,
 	PanelWork:     RoleDone,
 	PanelPlan:     RoleAccent,
+	PanelNow:      RoleAttention,
 }
