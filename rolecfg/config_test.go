@@ -420,3 +420,20 @@ func TestRoleNameAgentbusIsReserved(t *testing.T) {
 		t.Fatalf("Load = %v, want the name refused as reserved", err)
 	}
 }
+
+// quiet-update-drain §4: updater is the drain ask's sender (bus.UpdaterSender):
+// no role, launched or observer, may take the name.
+func TestUpdaterSenderReserved(t *testing.T) {
+	for _, body := range []string{
+		"[roles.updater]\nclient = \"claude-code\"\n",
+		"[roles.updater]\nkind = \"observer\"\n",
+	} {
+		path := filepath.Join(t.TempDir(), "roles.toml")
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "\"updater\" is reserved") {
+			t.Fatalf("%q: Load = %v, want updater refused as reserved", body, err)
+		}
+	}
+}
