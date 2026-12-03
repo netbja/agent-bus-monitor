@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -181,5 +182,57 @@ func TestReleaseDraftContextFailedRead(t *testing.T) {
 	}
 	if !strings.Contains(got, "unplanned not sorted 2") {
 		t.Errorf("the unplanned read still reported: %q", got)
+	}
+}
+
+// Each context line is clipped alone: a long list of next items never
+// hides the unplanned line from the person's question (foureyes on
+// f1f449fa), and the question's context holds both.
+func TestReleaseDraftContextLinesClippedAlone(t *testing.T) {
+	b, _ := planSortFixture(t)
+	ctx := context.Background()
+	client, err := bus.Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	for i := 0; i < 8; i++ {
+		it, _ := json.Marshal(bus.PlanNextItem{Item: "pr:" + strconv.Itoa(700+i), Title: strings.Repeat("a long title ", 10), By: "master", At: 1})
+		client.RPush(ctx, bus.PlanNextKey(b.Project()), string(it))
+	}
+	got := carryContext(ctx, b, plan.File{})
+	lines := strings.Split(got, "\n")
+	if len(lines) != 2 || !strings.HasPrefix(lines[0], "next items not in the draft 8: pr:700") || !strings.HasPrefix(lines[1], "unplanned not sorted 2") {
+		t.Fatalf("context %q", got)
+	}
+	for _, l := range lines {
+		if n := len([]rune(l)); n > carryLine {
+			t.Errorf("a line of %d runes: %q", n, l)
+		}
+	}
+	def := draftAskDef("architect", plan.File{Plan: "v1"}, "docs/plans/v1.json", "q", "", strings.Repeat("a", 40), &overActive{}, plan.StateDiff{}, got)
+	if qc := def.Questions[0].Context; !strings.Contains(qc, "unplanned not sorted 2") {
+		t.Errorf("the question lost the unplanned line:\n%s", qc)
+	}
+}
+
+// An unreadable plan:unplanned says "not read", never "0".
+func TestReleaseDraftContextUnplannedNotRead(t *testing.T) {
+	b, _ := planSortFixture(t)
+	ctx := context.Background()
+	client, err := bus.Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	key := bus.PlanUnplannedKey(b.Project())
+	client.Del(ctx, key)
+	client.Set(ctx, key, "not a hash", 0)
+	got := carryContext(ctx, b, plan.File{})
+	if !strings.Contains(got, "unplanned: not read (") || strings.Contains(got, "unplanned not sorted") {
+		t.Errorf("an unreadable plan:unplanned: %q", got)
+	}
+	if !strings.Contains(got, "next items not in the draft 0") {
+		t.Errorf("the next line still reported: %q", got)
 	}
 }

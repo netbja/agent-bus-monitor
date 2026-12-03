@@ -89,19 +89,23 @@ func planNextDraft(ctx context.Context, b *bus.Bus, repo, caller, path string, o
 	return err
 }
 
+// carryLine is a context line's budget in runes: two lines and their
+// break fit the question's 600, so a long first line never hides the second.
+const carryLine = 299
+
 // carryContext is what the question tells the person beside the state
 // diff: the plan:next items the draft does not carry, and the unplanned
-// items nobody sorted, for the person to sort in busmon (never tasks). A
-// read that failed says so: it is never an empty list.
+// items nobody sorted, for the person to sort in busmon (never tasks), one
+// line each, each clipped alone. A read that failed says so: it is never
+// an empty list.
 func carryContext(ctx context.Context, b *bus.Bus, draft plan.File) string {
 	in := map[string]bool{}
 	for _, t := range draft.Tasks {
 		in[t.ID] = true
 	}
-	var s strings.Builder
-	next, err := b.PlanNext(ctx)
-	if err != nil {
-		fmt.Fprintf(&s, "next items: not read (%v)", err)
+	var nextLine string
+	if next, err := b.PlanNext(ctx); err != nil {
+		nextLine = fmt.Sprintf("next items: not read (%v)", err)
 	} else {
 		var miss []string
 		for _, it := range next {
@@ -109,23 +113,23 @@ func carryContext(ctx context.Context, b *bus.Bus, draft plan.File) string {
 				miss = append(miss, strings.TrimSpace(it.Item+" "+it.Title))
 			}
 		}
-		fmt.Fprintf(&s, "next items not in the draft %d", len(miss))
+		nextLine = fmt.Sprintf("next items not in the draft %d", len(miss))
 		if len(miss) > 0 {
-			s.WriteString(": " + strings.Join(miss, "; "))
+			nextLine += ": " + strings.Join(miss, "; ")
 		}
 	}
-	u, err := b.PlanUnplanned(ctx)
-	if err != nil {
-		fmt.Fprintf(&s, "\nunplanned: not read (%v)", err)
-		return s.String()
+	var unLine string
+	if u, err := b.PlanUnplanned(ctx); err != nil {
+		unLine = fmt.Sprintf("unplanned: not read (%v)", err)
+	} else {
+		var keys []string
+		for _, it := range plan.Unsorted(u.Items) {
+			keys = append(keys, strings.TrimSpace(it.Key+" "+it.Title))
+		}
+		unLine = fmt.Sprintf("unplanned not sorted %d", len(keys))
+		if len(keys) > 0 {
+			unLine += " (sort them in busmon): " + strings.Join(keys, "; ")
+		}
 	}
-	var keys []string
-	for _, it := range plan.Unsorted(u.Items) {
-		keys = append(keys, strings.TrimSpace(it.Key+" "+it.Title))
-	}
-	fmt.Fprintf(&s, "\nunplanned not sorted %d", len(keys))
-	if len(keys) > 0 {
-		s.WriteString(" (sort them in busmon): " + strings.Join(keys, "; "))
-	}
-	return s.String()
+	return clipRunes(nextLine, carryLine) + "\n" + clipRunes(unLine, carryLine)
 }
