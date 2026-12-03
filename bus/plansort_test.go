@@ -279,3 +279,39 @@ func TestPlanNextACL(t *testing.T) {
 		t.Fatal("the agent may write plan:unplanned")
 	}
 }
+
+// Fail closed: a corrupt entry or meta in plan:unplanned refuses a sort (who
+// sorted it is unknown), and nothing is written; a corrupt plan:next record
+// fails the read, never a shorter list.
+func TestSortUnplannedCorrupt(t *testing.T) {
+	b, ctx := sortFixture(t)
+	k := PlanUnplannedKey(b.project)
+	for _, bad := range []string{"{not json", `"a string"`, `{"source":"off-bus","sort":"master"}`} {
+		b.r.HSet(ctx, k, "pr:901", bad)
+		if _, err := b.SortUnplanned(ctx, Sort{Action: SortNext, Item: "pr:901", By: "master", Reason: "r"}); err == nil || !strings.Contains(err.Error(), "pr:901 is unreadable") {
+			t.Errorf("entry %s: %v", bad, err)
+		}
+	}
+	meta, _ := b.r.HGet(ctx, k, "meta").Result()
+	b.r.HSet(ctx, k, "meta", "{bad")
+	if _, err := b.SortUnplanned(ctx, Sort{Action: SortNext, Item: "req:other", By: "master", Reason: "r"}); err == nil || !strings.Contains(err.Error(), "meta is unreadable") {
+		t.Errorf("meta: %v", err)
+	}
+	if n, _ := b.r.LLen(ctx, PlanNextKey(b.project)).Result(); n != 0 {
+		t.Fatalf("a refused sort wrote plan:next (%d)", n)
+	}
+	b.r.HSet(ctx, k, "meta", meta)
+	if _, err := b.SortUnplanned(ctx, Sort{Action: SortNext, Item: "req:other", By: "master", Reason: "r"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"{bad", `{"item":"issue:3","by":"x"}`, `{"by":"x"}`} {
+		b.r.RPush(ctx, PlanNextKey(b.project), bad)
+		if got, err := b.PlanNext(ctx); !errors.Is(err, ErrPlanNextCorrupt) || got != nil {
+			t.Errorf("plan:next with %s: %+v %v", bad, got, err)
+		}
+		b.r.RPop(ctx, PlanNextKey(b.project))
+	}
+	if got, err := b.PlanNext(ctx); err != nil || len(got) != 1 {
+		t.Fatalf("plan:next: %+v %v", got, err)
+	}
+}
