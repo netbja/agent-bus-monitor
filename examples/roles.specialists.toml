@@ -5,9 +5,10 @@
 # first needed. Each role's prompt is roles/<role>.md.
 #
 # Schema 2, for a manifest like this repository's roles.toml: the roles use its
-# profiles (claude-opus, claude-opus-manual, claude-sonnet-edits) and the two
-# below. In a schema 1 manifest, write the profile's model and permission on the
-# role instead (model = "opus", permission = "manual", ...).
+# profiles (claude-opus, claude-opus-manual, claude-sonnet-edits,
+# claude-sonnet-manual) and the one below. In a schema 1 manifest, write the
+# profile's model and permission on the role instead (model = "opus",
+# permission = "manual", ...).
 #
 # approval = "person": master's agentbus pop of the role is an ask in its terminal,
 # for the roles that may touch a live system. permission = "manual": the person
@@ -19,13 +20,6 @@ provider = "anthropic"
 model = "opus"
 [profiles.claude-opus-edits.options]
 permission = "acceptEdits"
-
-[profiles.claude-sonnet-manual]
-client = "claude-code"
-provider = "anthropic"
-model = "sonnet"
-[profiles.claude-sonnet-manual.options]
-permission = "manual"
 
 [roles.support]
 profile = "claude-sonnet-edits"

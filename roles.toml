@@ -69,6 +69,15 @@ model = "sonnet"
 [profiles.claude-sonnet.options]
 permission = "auto"
 
+# The concierge's (concierge-manual, the person: "Manuel, comme security"): every tool use
+# prompts in the pane unless its role's rules allow it exactly.
+[profiles.claude-sonnet-manual]
+client = "claude-code"
+provider = "anthropic"
+model = "sonnet"
+[profiles.claude-sonnet-manual.options]
+permission = "manual"
+
 [profiles.claude-sonnet-edits]
 client = "claude-code"
 provider = "anthropic"
@@ -326,13 +335,31 @@ allow = ["Bash(agentbus deliver *)"]
 # project. It reads every project and writes only its own (its broker user, ACLConcierge); it
 # proposes, and busmon sends on the person's press. Sonnet, then Codex read-only (§5.5); it
 # never edits a file, delivers, merges, pushes or pops.
+# concierge-manual (the person, typed: "Manuel, comme security"; security's F1 on concierge-1b):
+# it reads untrusted text from every project, so it runs manual, and only its normal work runs
+# without a prompt. Every allow is one exact command, with no wildcard, as for security: no
+# caller text reaches the shell. A read with a free argument (a project's board, thread, asks or
+# merge queue, an entry id, a memory topic) prompts, and the person sees each one.
 [roles.concierge]
-profile = "claude-sonnet"
+profile = "claude-sonnet-manual"
 tier = "pop"
 fallback_profiles = ["codex-review"]
 skills = ["agent-bus", "concierge"]
 [roles.concierge.tool_rules]
 deny = ["Edit", "Write", "NotebookEdit", "Bash(agentbus deliver *)", "Bash(agentbus merge *)", "Bash(git push *)", "Bash(git commit *)"]
+allow = [
+  # its boot (roles/concierge.md): presence, then what waits in its own project
+  'Bash(agentbus --project concierge status concierge idle "concierge online")',
+  "Bash(agentbus --project concierge subscribe --drain --brief concierge)",
+  # the settings its skill reads: the person's language and the bounded-read limits
+  "Bash(agentbus config get person.language)",
+  "Bash(agentbus config get concierge.context_recent)",
+  "Bash(agentbus config get concierge.context_read_max)",
+  # every project on this host and each one's summary, read-only
+  "Bash(agentbus projects)", "Bash(agentbus summary --all)",
+  # the person's memory, listed read-only (a topic shown names it: it prompts)
+  "Bash(agentbus mem person list)",
+]
 
 # Interface advisors from other makers: they discuss busmon's next interface with the person
 # and master, read-only, and never code.
