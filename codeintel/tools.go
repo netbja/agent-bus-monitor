@@ -110,7 +110,10 @@ func (p *Pool) session(ctx context.Context, b *backend, s Server, w Worktree, q 
 	if err != nil {
 		return result{}, err
 	}
-	a := &answerer{tree: w.Path, files: map[string]text{q.call.File: q.file}}
+	a := &answerer{tree: w.Path, files: map[string]text{}}
+	if q.file.data != nil { // read already: the same text the server was given
+		a.files[q.call.File] = q.file
+	}
 	var lines []string
 	switch {
 	case q.tool == "symbols" && q.at == nil && q.call.Query != nil:
