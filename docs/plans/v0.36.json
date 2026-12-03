@@ -156,6 +156,16 @@
    "check": "go test ./codeintel/ ./cmd/agentbus/ -run 'Relay|Backend' -count=1 -v passes, and at least one test of each name ran with a fake MCP backend; a path outside the worktrees is refused"
   },
   {
+   "id": "code-intel-1i",
+   "title": "Code intelligence step 1i: the relay as an LSP client, six tools by position, checked rename (Q8 A)",
+   "owner": "coder2",
+   "group": "intel",
+   "after": [
+    "code-intel-1h"
+   ],
+   "check": "go test ./codeintel/ ./cmd/agentbus/ -run 'LSP|RenameEdit' -count=1 -v passes, at least one test of each name ran, and an edit outside the task worktree writes nothing"
+  },
+  {
    "id": "code-intel-2",
    "title": "Code intelligence step 2: the launcher and settings (--mcp-config, Codex -c, preflight)",
    "owner": "coder2",
