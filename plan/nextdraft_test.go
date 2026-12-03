@@ -13,15 +13,16 @@ import (
 // items; the drafter fills what the skeleton leaves blank.
 func TestReleaseDraftCarriesTheRemainingWork(t *testing.T) {
 	f := File{Plan: "v0.36", Goal: "the old goal", Checks: ChecksRequired,
-		Groups: []Group{{ID: "plan", Title: "Plan"}, {ID: "ui", Title: "UI"}},
+		Groups: []Group{{ID: "plan", Title: "Plan"}, {ID: "old", Title: "Old"}, {ID: "ui", Title: "UI"}},
 		Tasks: []Task{
 			{ID: "a", Title: "A", Owner: "coder", Group: "plan", Check: "go test ./a/"},
 			{ID: "b", Title: "B", Owner: "coder2", Group: "plan", After: []string{"a"}, Check: "go test ./b/", Priority: bus.PriorityHigh},
 			{ID: "c", Title: "C", Owner: "coder", Group: "ui", After: []string{"b"}, Check: "go test ./c/"},
 			{ID: "d", Title: "D", Owner: Person},
+			{ID: "e", Title: "E", Owner: "coder", Group: "old", Check: "go test ./e/"},
 		}}
 	rows := []Row{{Task: f.Tasks[0], State: Done}, {Task: f.Tasks[1], State: InProgress},
-		{Task: f.Tasks[2], State: Upcoming}, {Task: f.Tasks[3], State: Waiting}}
+		{Task: f.Tasks[2], State: Upcoming}, {Task: f.Tasks[3], State: Waiting}, {Task: f.Tasks[4], State: Done}}
 	next := []bus.PlanNextItem{{Item: "pr:461", Title: "a follow-up\nin two lines", PR: 461}, {Item: "req:wip-limit-step1", Title: "WIP limit"}, {Item: "pr:7"}}
 	md := []byte("# Next directions\n\nintro\n\n## v1\n- Export to CSV — acceptance: the export opens in a spreadsheet\n- Dark mode\n* Sync — acceptance: two hosts agree\n\n## v2\n- Later thing — acceptance: x\n")
 	dirs := Directions(md, 5)
@@ -61,7 +62,7 @@ func TestReleaseDraftCarriesTheRemainingWork(t *testing.T) {
 	if !slices.Equal(c.After, []string{"b"}) {
 		t.Errorf("c waits on carried b: %+v", c)
 	}
-	if !slices.Equal([]string{out.Groups[0].ID, out.Groups[1].ID}, []string{"plan", "ui"}) {
+	if len(out.Groups) != 2 || !slices.Equal([]string{out.Groups[0].ID, out.Groups[1].ID}, []string{"plan", "ui"}) { // old: all done
 		t.Errorf("groups %+v", out.Groups)
 	}
 	pr := out.Tasks[3]

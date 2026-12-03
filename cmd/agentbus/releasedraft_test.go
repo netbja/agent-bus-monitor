@@ -158,6 +158,11 @@ func TestReleaseDraftQuestionContext(t *testing.T) {
 	if strings.Contains(qc, "unplanned not sorted 2") {
 		t.Errorf("a sorted item listed:\n%s", qc)
 	}
+	// A draft that carries the item (pr:901 is task pr-901) leaves none out.
+	carried := plan.File{Tasks: []plan.Task{{ID: "roles"}, {ID: "pr-901"}}}
+	if got := carryContext(ctx, b, carried); !strings.Contains(got, "next items not in the draft 0\n") {
+		t.Errorf("a carried item listed: %q", got)
+	}
 }
 
 // A read the context cannot make says so, never an empty list.
