@@ -236,3 +236,21 @@ func TestRequestRowOwn(t *testing.T) {
 		t.Fatalf("found=%v others=%d", found, others)
 	}
 }
+
+// body-lost-fix: a body the stream trimmed but the history archive holds is
+// shown plainly as archived, with no alert; "body lost" stays for missing.
+func TestArchivedBodyIsNoAlert(t *testing.T) {
+	if w := availabilityWords("archived"); w != "body archived" {
+		t.Errorf("archived reads %q, want body archived", w)
+	}
+	board := boardAlertFixture()
+	board["lost"].Request.Availability = "archived"
+	for _, it := range boardViewOf(board, boardNow, 120, boardDefaults).items {
+		if text := it.Line.text(); it.Key == "lost" && (strings.Contains(text, GlyphWarn) || strings.Contains(text, "body lost")) {
+			t.Errorf("an archived body alerts: %q", text)
+		}
+	}
+	if s, _ := boardAlert(request{Tracked: true, State: "requested", Availability: "archived"}, boardNow, boardDefaults); s != "" {
+		t.Errorf("boardAlert %q for an archived body", s)
+	}
+}

@@ -3,17 +3,15 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/forge"
-	"github.com/netbja/agent-bus-monitor/history"
+	"github.com/netbja/agent-bus-monitor/internal/busarchive"
 	"io"
 	"os"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -25,6 +23,7 @@ const requestSendUsage = "usage: request send <task> <target> (--ref <id> | --pl
 func runRequest(ctx context.Context, b *bus.Bus, self string, args []string, out io.Writer) error {
 	args, asJSON := extractBool(args, "--json")
 	if len(args) == 0 {
+		readArchive(b)
 		board, err := b.Board(ctx)
 		if err != nil {
 			return err
@@ -287,36 +286,12 @@ func atLimitLine(ctx context.Context, b *bus.Bus, target string) {
 	fmt.Fprintln(requestStderr, line)
 }
 
+// readArchive lets b's board reads ask the history archive for a request
+// body the stream trimmed: archived, not missing (body-lost-fix). Each id is
+// read once per process.
+func readArchive(b *bus.Bus) { b.SetEntryArchive(busarchive.Memo(requestArchive(b.Project()))) }
+
 // requestArchive is request send's archive of cmd entries (a seam for tests).
 var requestArchive = func(project string) bus.EntryArchive {
-	return archivedEntry(project, historyDir(project, os.Getenv))
-}
-
-// archivedEntry reads one cmd entry from the project's history archive (the
-// days around its id's time), for request send's --ref; no archive on this
-// host reads nothing.
-func archivedEntry(project, dir string) bus.EntryArchive {
-	return func(_ context.Context, id string) (bus.Event, bool, error) {
-		if dir == "" {
-			return bus.Event{}, false, nil
-		}
-		ms, err := strconv.ParseInt(strings.SplitN(id, "-", 2)[0], 10, 64)
-		if err != nil {
-			return bus.Event{}, false, nil
-		}
-		at := time.UnixMilli(ms)
-		es, cut, err := history.ReadDays(dir, at.Add(-24*time.Hour), at.Add(24*time.Hour), 256<<20)
-		if err != nil {
-			return bus.Event{}, false, err
-		}
-		for _, e := range es {
-			if e.Stream == "cmd" && e.ID == id {
-				return bus.ParseEntry(project+":cmd", e.ID, e.F), true, nil
-			}
-		}
-		if cut {
-			return bus.Event{}, false, errors.New("the archive is larger than one read: the entry may be missed")
-		}
-		return bus.Event{}, false, nil
-	}
+	return busarchive.Entry(project, historyDir(project, os.Getenv))
 }

@@ -134,6 +134,7 @@ func boardDrift(in driftInput) []driftFinding {
 // runBoardDrift reads §5's inputs for project (git in the current
 // directory, as the merge queue's) and prints the findings.
 func runBoardDrift(ctx context.Context, b *bus.Bus, project string, asJSON bool) int {
+	readArchive(b) // a body the archive holds is not lost (body-lost-fix)
 	board, err := b.Board(ctx)
 	if err != nil {
 		die(err.Error())

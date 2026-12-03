@@ -38,7 +38,7 @@ type request struct {
 	Reported  time.Time // the last report naming it (report --task, board-drift §4), zero = none
 
 	Delivery          string // queued | uncertain | output_written | expired | missing | "" unknown
-	Availability      string // retained | missing | expired | "" unknown (derived read-side)
+	Availability      string // retained | archived | missing | expired | "" unknown (derived read-side)
 	ClosedUnaccepted  string // why it was closed without an accept: nothing delivered (request-lost-body)
 	Attempts          int64
 	DuplicatePossible bool
@@ -283,6 +283,10 @@ func availabilityWords(a string) string {
 		// existed are indistinguishable from here, and none of them says the
 		// work was or was not done.
 		return "body not retained — reads back empty, cause unknown (never means done)"
+	case "archived":
+		// body-lost-fix: the stream trimmed it, the history archive holds it
+		// (agentbus thread reads it back): nothing is lost.
+		return "body archived"
 	case "expired":
 		return "body expired"
 	case "":
