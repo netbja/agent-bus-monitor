@@ -587,10 +587,16 @@ Each step is one PR, in this order.
      directive is hidden until `f all`; an untracked one with an escalation is shown.
    - `TestNowKeepsWorkCounters`: `youCount`, `strip()`, `forYouLabel` and triage's count equal
      `workOf`'s on every existing work fixture.
-   - `TestNowReviewCount`: the ledger current; an open gate at an old head beside one at the
-     current head (`n` counts only the second, reviewer-codex r1); a gate naming no head
-     (`a/?`); no plan with a merge item (its `Approvers`); no plan with only a blocked merge row,
-     or the ledger mid catch-up with no merge item (`review` alone).
+   - `TestNowReviewCount`, a table over both branches, the ledger current and no ledger (no
+     plan, with a merge item and its `Approvers`). In each branch:
+     - an open gate at an old head H1 beside one at the current head H2: `n` counts only the
+       H2 gate (reviewer-codex r1, r2);
+     - a gate naming no head: `a/?`;
+     - a gate naming H2 by a 12-character prefix: counted; by an 8-character one: not counted,
+       so `a/?` if it names nothing else.
+
+     Then the cases with no count, `review` alone: no plan with only a blocked merge row; the
+     ledger mid catch-up with no merge item.
    - `TestNowNoNewReads`: the poll's reader interface gains no method.
 2. **The three tabs** (§3, §4.3, §4.5 without `m` and `p`, §4.6, §4.7, §9). Board, Work and
    Requests are removed; their tests move or are deleted as §9 says.
