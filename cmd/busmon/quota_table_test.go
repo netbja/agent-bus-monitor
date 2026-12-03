@@ -267,10 +267,14 @@ func TestQuotaTableEditAndClear(t *testing.T) {
 // §9.3: a per-project cell and an env-set cell are not edited here.
 func TestQuotaTableReadOnlyCells(t *testing.T) {
 	warnEnv, _ := config.Lookup("dispatch.quota_warn")
-	getenv := quotaEnv(t, quotaFixture, map[string]string{warnEnv.Env: "80"})
+	// busmon's project's own Default drain, besides the fixture's
+	getenv := quotaEnv(t, quotaFixture+"\n[project.agent-bus-monitor]\ndispatch.quota_drain = 85\n", map[string]string{warnEnv.Env: "80"})
 	m := quotaShell(t, getenv)
 	before := configText(t, getenv)
-	for _, at := range [][2]int{{1, 2}, {0, 0}} { // anthropic's project hold; the env's Default warn
+	if c := quotaRowNamed(t, quotaTableOf(m), "Default").Cells[1]; c.Style != quotaMuted || c.Editable || c.Text != "85" {
+		t.Fatalf("the project's Default drain: %+v", c)
+	}
+	for _, at := range [][2]int{{1, 2}, {0, 0}, {0, 1}} { // anthropic's project hold; the env's Default warn; the project's Default drain
 		m = selectCell(t, m, at[0], at[1])
 		m = pressAll(t, m, kEnt)
 		if m.rd.top().set.edit != "" || !strings.Contains(m.ui.flash, "is set by") {
