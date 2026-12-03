@@ -199,6 +199,13 @@ func DrainPass(ctx context.Context, d Deps) int {
 	}
 	for i := range jobs {
 		j := &jobs[i]
+		// The gate reads the ask's record; an answered one is swept a week
+		// after the answer, the yes holds until a newer install (Q2).
+		if d.KeepDrainAsk != nil {
+			if err := d.KeepDrainAsk(ctx, j.project, j.rec.Ask); err != nil {
+				fmt.Fprintf(d.Err, "agentbus update --drains: %s: the drain ask %s cannot be kept: %v\n", j.project, j.rec.Ask, err)
+			}
+		}
 		d.say("project %s: holder drain --approved %s: starting", j.project, j.rec.Ask)
 		j.code, j.out = d.Drain(ctx, j.project, j.rec.Ask)
 		d.say("project %s: holder drain: exit %d", j.project, j.code)

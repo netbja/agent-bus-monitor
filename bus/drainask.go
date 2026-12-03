@@ -206,6 +206,31 @@ func (b *Bus) DrainApproved(ctx context.Context, askID, build, tag string) (stri
 	return "", errors.New(strings.Join(whys, "; "))
 }
 
+// keepAnswered: KEYS asks. ARGV id, retention ms. Pushes an answered
+// ask's expiry to now + retention; ASK_GONE or ASK_NOT_ANSWERED otherwise.
+var keepAnswered = redis.NewScript(sweepLua + `
+local now = nowms()
+local st = redis.call('HGET', KEYS[1], ARGV[1] .. '|s')
+if not st then return redis.error_reply('ASK_GONE') end
+if st ~= 'answered' then return redis.error_reply('ASK_NOT_ANSWERED') end
+redis.call('HSET', KEYS[1], ARGV[1] .. '|e', tostring(now + tonumber(ARGV[2])))
+return 1`)
+
+// KeepDrainAsk keeps updater's answered drain ask readable for another
+// askRetention (quiet-update-drain Q2: a yes holds until a newer install,
+// and the gate reads who asked): the updater calls it at each tick while
+// the drain is pending. Any other ask, or one not answered, is refused.
+func (b *Bus) KeepDrainAsk(ctx context.Context, askID string) error {
+	def, err := b.askDef(ctx, askID)
+	if err != nil {
+		return fmt.Errorf("ask %s: %w", askID, err)
+	}
+	if def.From != UpdaterSender {
+		return fmt.Errorf("ask %s is %s's, not updater's", askID, def.From)
+	}
+	return askErr(keepAnswered.Run(ctx, b.r, []string{AsksKey(b.project)}, askID, askRetention.Milliseconds()).Err())
+}
+
 // DrainApprovalNow is the newest ask from updater in this project, when the
 // person typed a yes to it for build and tag (§5.3: the health check stays
 // amber while that drain retries): its id and the choice.

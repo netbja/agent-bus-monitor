@@ -159,8 +159,8 @@ func TestDrainAskOpenedAndApproved(t *testing.T) {
 		"another tag":   {"v2+b", "v2.1"},
 		"the old one":   {"v1+a", "v1"},
 	} {
-		if _, err := b.DrainApproved(ctx, id2, c.build, c.tag); err == nil {
-			t.Errorf("%s: approved", name)
+		if _, err := b.DrainApproved(ctx, id2, c.build, c.tag); err == nil || !strings.Contains(err.Error(), "is not the drain of") {
+			t.Errorf("%s: %v, want not the drain of this build", name, err)
 		}
 	}
 	// The newest ask from updater is found for the health check.
@@ -238,5 +238,60 @@ func TestDrainApprovedRefusals(t *testing.T) {
 	}
 	if !found {
 		t.Error("no reply entry")
+	}
+}
+
+// Q2: a yes holds until a newer install. An answered ask's record is swept
+// askRetention after the answer, and the gate needs it (who asked), so the
+// updater keeps it while the drain is pending: KeepDrainAsk pushes its
+// expiry out, only for updater's answered ask.
+func TestKeepDrainAsk(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	def := DrainAskDef(b.project, "v1+a", "v1", drainAgents(1))
+	id, err := b.OpenDrainAsk(ctx, def)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.KeepDrainAsk(ctx, id); err == nil {
+		t.Error("an open ask kept")
+	}
+	if _, _, err := b.Answer(ctx, id, def.Questions[0].ID, "charlie", DrainYes, ""); err != nil {
+		t.Fatal(err)
+	}
+	// Its expiry passed: the next script's sweep would drop it.
+	b.r.HSet(ctx, AsksKey(b.project), id+"|e", "1")
+	if err := b.KeepDrainAsk(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.OpenDrainAsk(ctx, DrainAskDef(b.project, "v2+b", "v2", drainAgents(1))); err != nil { // a script that sweeps
+		t.Fatal(err)
+	}
+	if c, err := b.DrainApproved(ctx, id, "v1+a", "v1"); err != nil || c != DrainYes {
+		t.Fatalf("kept ask: %q %v", c, err)
+	}
+	// Not kept: swept, and the gate refuses (fail closed).
+	b.r.HSet(ctx, AsksKey(b.project), id+"|e", "1")
+	if _, err := b.OpenDrainAsk(ctx, DrainAskDef(b.project, "v3+c", "v3", drainAgents(1))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.DrainApproved(ctx, id, "v1+a", "v1"); err == nil {
+		t.Error("a swept ask approved")
+	}
+	// Another sender's answered ask is never kept.
+	m := DrainAskDef(b.project, "v1+a", "v1", drainAgents(1))
+	m.From = "master"
+	mid, _, err := b.Ask(ctx, m, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := b.Answer(ctx, mid, m.Questions[0].ID, "charlie", DrainYes, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.KeepDrainAsk(ctx, mid); err == nil {
+		t.Error("master's ask kept")
+	}
+	if err := b.KeepDrainAsk(ctx, "0-1"); err == nil {
+		t.Error("no such ask kept")
 	}
 }

@@ -66,7 +66,8 @@ func TestUpdaterDrainAskChild(t *testing.T) {
 	for name, script := range map[string]string{
 		"failed":   "echo 'holder drain --ask: broker down' >&2; exit 1\n",
 		"garbage":  "echo hello\n",
-		"no qid":   `echo '{"ask":"1-1"}'` + "\n",
+		"no qid":   `echo '{"ask":"1-1","tag":"v1","build":"b"}'` + "\n",
+		"no ask":   `echo '{"qid":"drain-a","tag":"v1","build":"b"}'` + "\n",
 		"args":     `echo '{"ask":"1-1","qid":"drain-a","tag":"v1","build":"b"}'; test "$*" = "--project demo holder drain demo --ask" || exit 1` + "\n",
 		"refusing": "exit 2\n",
 	} {

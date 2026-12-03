@@ -83,6 +83,9 @@ type Deps struct {
 	DrainSetting func() string
 	OpenDrainAsk func(ctx context.Context, project string) (DrainRecord, bool, error)
 	DrainChoice  func(ctx context.Context, project, ask, qid string) (string, error)
+	// KeepDrainAsk keeps p's answered drain ask readable while its drain is
+	// pending (bus.KeepDrainAsk; Q2: a yes holds until a newer install).
+	KeepDrainAsk func(ctx context.Context, project, ask string) error
 	Drain        func(ctx context.Context, project, ask string) (int, string)
 }
 

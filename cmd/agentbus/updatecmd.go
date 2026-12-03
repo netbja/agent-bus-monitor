@@ -162,6 +162,15 @@ func realUpdateDeps(host string, out, errw io.Writer) update.Deps {
 		defer cancel()
 		return b.DrainChoice(ctx, ask, qid)
 	}
+	d.KeepDrainAsk = func(ctx context.Context, p, ask string) error {
+		b, err := sd.Bus(p)
+		if err != nil {
+			return err
+		}
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		return b.KeepDrainAsk(ctx, ask)
+	}
 	d.Drain = func(ctx context.Context, p, ask string) (int, string) {
 		return runDrainChild(ctx, ab, p, ask, updatesDrainTimeout(os.Getenv), os.Environ(), out)
 	}

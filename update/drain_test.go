@@ -163,6 +163,7 @@ type tickWorld struct {
 	reads   int
 	results []drainResult // the drain child's exits, in order
 	runs    []string
+	kept    []string
 	notices []Notice
 	out     bytes.Buffer
 }
@@ -201,6 +202,10 @@ func (w *tickWorld) deps() Deps {
 			return r.code, r.out
 		},
 		Notify: func(_ context.Context, n Notice) error { w.notices = append(w.notices, n); return nil },
+		KeepDrainAsk: func(_ context.Context, p, ask string) error {
+			w.kept = append(w.kept, p+" "+ask)
+			return nil
+		},
 	}
 }
 
@@ -236,8 +241,8 @@ func TestUpdaterDrainTick(t *testing.T) {
 			!strings.Contains(w.notices[0].Text, "2 agent(s)") || strings.Join(w.notices[0].Projects, ",") != "a" {
 			t.Fatalf("max_wait notices %+v", w.notices)
 		}
-		if _, ok := w.rec("a"); !ok || len(w.runs) != 0 {
-			t.Fatalf("max_wait dropped the record or drained: %v", w.runs)
+		if _, ok := w.rec("a"); !ok || len(w.runs) != 0 || len(w.kept) != 0 {
+			t.Fatalf("max_wait dropped the record, drained or kept an unanswered ask: %v %v", w.runs, w.kept)
 		}
 	})
 	t.Run("No", func(t *testing.T) {
@@ -275,6 +280,9 @@ func TestUpdaterDrainTick(t *testing.T) {
 		if len(w.runs) != 3 || w.reads != 1 {
 			t.Fatalf("runs %v, choice read %d times (once: the yes holds)", w.runs, w.reads)
 		}
+		if strings.Join(w.kept, ",") != "a 1-1,a 1-1,a 1-1" {
+			t.Fatalf("the ask kept %v, want at each try", w.kept)
+		}
 		if _, ok := w.rec("a"); ok {
 			t.Fatal("drained: the record is kept")
 		}
@@ -292,9 +300,12 @@ func TestUpdaterDrainTick(t *testing.T) {
 		w.choice["a"] = bus.DrainYesUnknown
 		fail := drainResult{1, "coder: its old terminal is closed and the start failed: boom\nholder drain stopped\n"}
 		w.results = []drainResult{fail, fail, fail, fail, {3, skippedOut}, fail, fail, fail}
-		for i := 0; i < 3; i++ {
-			w.tick()
+		w.tick()
+		w.tick()
+		if len(w.notices) != 0 {
+			t.Fatalf("two failures told: %+v", w.notices)
 		}
+		w.tick()
 		if len(w.notices) != 1 || !w.notices[0].Wake || !strings.Contains(w.notices[0].Text, "holder drain stopped") {
 			t.Fatalf("third failure: %+v", w.notices)
 		}
