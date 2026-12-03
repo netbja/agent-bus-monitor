@@ -541,3 +541,52 @@ func TestPoolRestartsAnIdleDeath(t *testing.T) {
 		t.Error("the dead backend answered")
 	}
 }
+
+// code-intel §9 (step 2): idle_stop, max_backends, backend_memory and
+// soft_memory_ok are the person's settings, read live: each backend start
+// and each sweep takes Limits' values, a running backend keeping the
+// budget it started with.
+func TestPoolLimitsLive(t *testing.T) {
+	p, _ := fakePool(t)
+	var mu sync.Mutex
+	clock := time.Unix(1000, 0)
+	p.Now = func() time.Time { mu.Lock(); defer mu.Unlock(); clock = clock.Add(time.Second); return clock }
+	l := Limits{IdleStop: time.Hour, Max: 1, Budget: 1 << 20, SoftOK: true}
+	p.Limits = func() Limits { mu.Lock(); defer mu.Unlock(); return l }
+	a, b := goTree(t), goTree(t)
+	ctx := context.Background()
+	pa := answered(t, p.Call(ctx, a, "references", at(a.Path))).PID
+	answered(t, p.Call(ctx, b, "references", at(b.Path)))
+	if !deadWithin([]int{pa}, 2*time.Second) || len(p.Running()) != 1 {
+		t.Fatalf("max_backends 1: running %v", p.Running())
+	}
+	mu.Lock()
+	l.Max = 2
+	mu.Unlock()
+	answered(t, p.Call(ctx, a, "references", at(a.Path)))
+	if len(p.Running()) != 2 {
+		t.Fatalf("max_backends 2: running %v", p.Running())
+	}
+	p.mu.Lock()
+	budget := p.running[a.Path].budget
+	p.mu.Unlock()
+	if budget != 1<<20 {
+		t.Fatalf("budget %d, want backend_memory's", budget)
+	}
+	// idle_stop lowered: the next sweep stops both.
+	mu.Lock()
+	l.IdleStop = time.Second
+	clock = clock.Add(time.Minute)
+	mu.Unlock()
+	p.Sweep(nil)
+	if len(p.Running()) != 0 {
+		t.Fatalf("idle_stop 1s: running %v", p.Running())
+	}
+	// soft_memory_ok off: no backend starts here (mode soft), the key named.
+	mu.Lock()
+	l.SoftOK = false
+	mu.Unlock()
+	if res := p.Call(ctx, a, "references", at(a.Path)); !res.IsError || len(res.Content) == 0 || !strings.Contains(res.Content[0].Text, "code_intel.soft_memory_ok") {
+		t.Fatalf("soft_memory_ok off: %+v", res)
+	}
+}

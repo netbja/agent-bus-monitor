@@ -11,6 +11,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/cgroot"
 	"github.com/netbja/agent-bus-monitor/codeintel"
+	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/dispatch"
 	"github.com/netbja/agent-bus-monitor/projlist"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
@@ -87,6 +88,8 @@ type relayDeps struct {
 	// Helper writes the relay's state, {p}:helpers (§8).
 	Helper func(ctx context.Context, project, agent string, rec bus.HelperRecord) error
 	Env    []string // git's environment (relayGitEnv)
+	// Getenv finds the person's config.toml (code_intel.read_only_roles).
+	Getenv func(string) string
 	// Pool is the relay's backends (§3, §5, §6), built once the launch is
 	// verified; nil, or an error, starts none and every call says so.
 	Pool   func() (*codeintel.Pool, error)
@@ -107,7 +110,11 @@ func runCodeIntelMCP(ctx context.Context, args []string, d relayDeps) int {
 		fmt.Fprintf(d.Stderr, "agentbus code-intel mcp: %v\n%s\n", err, mcpUsage)
 		return 2
 	}
-	r := &codeintel.Relay{Project: l.Project, Role: l.Role, ReadOnly: codeintel.DefaultReadOnlyRoles,
+	getenv := d.Getenv
+	if getenv == nil {
+		getenv = func(string) string { return "" }
+	}
+	r := &codeintel.Relay{Project: l.Project, Role: l.Role, ReadOnly: codeIntelReadOnly(getenv, l.Project),
 		Identity: relayIdentity(ctx, l, d),
 		Trees: func(ctx context.Context) (codeintel.Trees, error) {
 			repo, err := d.Repo(l.Project)
@@ -262,7 +269,35 @@ func realPool() (*codeintel.Pool, error) {
 		m.Root = root
 	}
 	return &codeintel.Pool{Servers: codeintel.DefaultServers, Env: backendEnv(os.Environ()),
-		Command: codeintel.WatchCommand([]string{exe, "code-intel", "watch"}), Memory: m}, nil
+		Command: codeintel.WatchCommand([]string{exe, "code-intel", "watch"}), Memory: m,
+		Limits: func() codeintel.Limits { return codeIntelLimits(os.Getenv) }}, nil
+}
+
+// codeIntelLimits are the person's settings for the relay's backends
+// (code-intel §9), read at each backend start and each sweep: a value
+// config.toml's rule refuses is the default.
+func codeIntelLimits(getenv func(string) string) codeintel.Limits {
+	r := config.Machine(getenv)
+	budget, err := config.ParseSize(r.String("code_intel.backend_memory"))
+	if err != nil {
+		budget = codeintel.DefaultBackendMemory
+	}
+	return codeintel.Limits{IdleStop: r.Duration("code_intel.idle_stop"), Max: r.Int("code_intel.max_backends"),
+		Budget: budget, SoftOK: r.Bool("code_intel.soft_memory_ok")}
+}
+
+// codeIntelReadOnly are the roles of project the relay offers no rename
+// (code_intel.read_only_roles), read at its start.
+func codeIntelReadOnly(getenv func(string) string, project string) []string {
+	f := config.Load(config.Path(getenv), "config.toml")
+	v, _ := config.ProjectValue(f, nil, project, "code_intel.read_only_roles").Value.(string)
+	var out []string
+	for _, r := range strings.Split(v, ",") {
+		if r != "" {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 func realRelayDeps() relayDeps {
@@ -317,6 +352,7 @@ func realRelayDeps() relayDeps {
 			return err
 		},
 		Env:    relayGitEnv(os.Environ()),
+		Getenv: os.Getenv,
 		Stdin:  os.Stdin,
 		Stdout: os.Stdout,
 		Stderr: os.Stderr,
