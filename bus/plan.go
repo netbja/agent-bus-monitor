@@ -177,7 +177,7 @@ func (b *Bus) PlanIgnore(ctx context.Context, pr int) error {
 	}
 	err := planIgnore.Run(ctx, b.r, []string{PlanKey(b.project), PlanIgnoreKey(b.project)}, pr).Err()
 	if err != nil && strings.Contains(err.Error(), "PLAN_NONE") {
-		return errors.New("no plan is loaded (agentbus plan load <path>@<commit>)")
+		return errors.New("no plan is loaded (a draft and the person's yes: agentbus plan draft <path>@<commit>, then plan load)")
 	}
 	return err
 }
@@ -305,7 +305,7 @@ func (b *Bus) planFactRun(ctx context.Context, task, op, value, by string) (int6
 	if err != nil && strings.Contains(err.Error(), "PLAN_") {
 		switch {
 		case strings.Contains(err.Error(), "PLAN_NONE"):
-			return 0, errors.New("no plan is loaded (agentbus plan load <path>@<commit>)")
+			return 0, errors.New("no plan is loaded (a draft and the person's yes: agentbus plan draft <path>@<commit>, then plan load)")
 		case strings.Contains(err.Error(), "PLAN_TASK"):
 			return 0, fmt.Errorf("task %q is not in the loaded plan", task)
 		}

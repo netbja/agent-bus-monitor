@@ -456,7 +456,7 @@ func planDraftShow(ctx context.Context, b *bus.Bus, asJSON bool, out io.Writer) 
 	if aerr != nil {
 		fmt.Fprintf(out, "not approved: %v\n", aerr)
 	} else {
-		fmt.Fprintf(out, "approved: the person's yes %s (plan load %s@%s adopts it)\n", entry, d.Path, shortSHA(d.Commit))
+		fmt.Fprintf(out, "approved: the person's yes %s (plan load adopts it: %s@%s)\n", entry, d.Path, shortSHA(d.Commit))
 	}
 	return nil
 }

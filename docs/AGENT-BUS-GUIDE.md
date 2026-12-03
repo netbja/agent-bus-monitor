@@ -193,7 +193,8 @@ agentbus shutdown --force                               # override the guard (yo
 # expires_at = send time + 10m: a later session drains a stale one as an `expired` error
 
 # ── PLAN: the batch's plan, as busmon's Plan view (P) shows it (master writes it) ──
-agentbus plan load docs/plans/v0.22.json@<commit>       # publish a committed plan file (strict JSON); replaces the active plan
+agentbus plan draft --from docs/plans/v0.22.json       # draft a committed plan file (strict JSON) for the person's typed yes
+agentbus plan load                                       # on that yes: loads the approved draft, nothing else; replaces the active plan
 agentbus plan link roles --pr 102                        # record a task's PR (its review then also reads pr:102)
 agentbus plan link roles --ref coder/roles@<sha>          # or the delivered commit, when no PR was opened (link or local mode)
 agentbus plan done roles                                 # the person merged it (or did their step): shown as "merged (recorded 2h ago)"

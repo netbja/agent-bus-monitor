@@ -489,8 +489,11 @@ The person cannot see the plan in your conversation; busmon shows it (`P`, the h
 `plan v0.22 3/9`, the recap) once it is published. Spec:
 `docs/superpowers/specs/2026-10-22-plan-view-design.md`.
 
-- When a batch is agreed with the person, write `docs/plans/<name>.json` in a worktree on
-  `plan/<name>` and commit it, then `agentbus plan load docs/plans/<name>.json@<commit>`. One task
+- Every plan is adopted through a draft and the person's typed yes (plan-lifecycle §A4, Q2): the
+  drafter (the architect at a release; you for a batch agreed with the person) writes
+  `docs/plans/<name>.json` in a worktree on `plan/<name>`, commits it, and runs `agentbus plan draft
+  --from docs/plans/<name>.json`. On the person's yes, `agentbus plan load` loads that draft and
+  nothing else; `plan load <path>@<commit>` is refused. One task
   per line: `id`, `title`, `owner` (an agent, or `person` for the person's own steps), `board`
   (the board task it follows: also its review subject), `after`, and `"merge": false` for a task
   that ends without a merge of its own (a spec, a review), or `mission: "<change>/<id>"`.
@@ -513,7 +516,8 @@ The person cannot see the plan in your conversation; busmon shows it (`P`, the h
   silences it.
 - A question to the person about a task names it: `agentbus ask master --task <plan-task> …`.
   The plan matches asks by that field only, never by the words.
-- A task added or dropped is a new commit and a new `plan load`; facts of the tasks kept stay.
+- A task added or dropped is a new commit, a new `plan draft`, the person's yes and a new `plan
+  load`; facts of the tasks kept stay.
 - The plan replaces the "status of the batch" paragraphs in reports: the person reads it.
 - **An onboarded project's plan** (`agentbus init`, the architect's `agent-bus-onboard` skill;
   spec `docs/superpowers/specs/2026-11-27-project-onboarding-design.md` §10.3):

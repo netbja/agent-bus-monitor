@@ -138,7 +138,7 @@ func TestInitReportWaits(t *testing.T) {
 	if r := initReport(initFacts{State: initState(onboard.PhaseDrafted), Draft: d, NotApproved: "no reply"}); !hasWait(r, "the person", "draft v0 awaits your typed yes (ask 9-0): no reply") {
 		t.Fatalf("draft waits %+v", r.Waits)
 	}
-	if r := initReport(initFacts{State: initState(onboard.PhaseApproved), Draft: d, Approved: "77-0"}); !hasWait(r, "master", "plan load docs/plans/v0.json@3f9c2ab") {
+	if r := initReport(initFacts{State: initState(onboard.PhaseApproved), Draft: d, Approved: "77-0"}); !hasWait(r, "master", "plan load (docs/plans/v0.json@3f9c2ab)") {
 		t.Fatalf("approved waits %+v", r.Waits)
 	}
 	if r := initReport(initFacts{State: initState(onboard.PhaseV0), Plan: &initPlan{Name: "v0", Done: 1, InHand: 1, Total: 3}}); !hasWait(r, "the team", "plan v0: 1 of 3 done, 1 in hand") {

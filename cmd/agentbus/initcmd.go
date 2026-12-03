@@ -270,7 +270,7 @@ func initReport(f initFacts) initStatus {
 	}
 	if d := f.Draft; d != nil {
 		if f.Approved != "" {
-			r.Waits = append(r.Waits, initWait{On: "master", What: fmt.Sprintf("draft %s approved by the person's yes %s: plan load %s@%s", d.Plan, f.Approved, d.Path, shortSHA(d.Commit))})
+			r.Waits = append(r.Waits, initWait{On: "master", What: fmt.Sprintf("draft %s approved by the person's yes %s: plan load (%s@%s)", d.Plan, f.Approved, d.Path, shortSHA(d.Commit))})
 		} else {
 			r.Waits = append(r.Waits, initWait{On: "the person", What: fmt.Sprintf("draft %s awaits your typed yes (ask %s): %s", d.Plan, d.Ask, f.NotApproved)})
 		}

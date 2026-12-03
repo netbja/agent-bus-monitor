@@ -393,7 +393,7 @@ func planShow(ctx context.Context, b *bus.Bus, asJSON bool, now time.Time, out, 
 		return 1
 	}
 	if !ok {
-		fmt.Fprintln(errw, "plan show: no plan is loaded (agentbus plan load <path>@<commit>)")
+		fmt.Fprintln(errw, "plan show: no plan is loaded (a draft and the person's yes: agentbus plan draft <path>@<commit>, then plan load)")
 		return 1
 	}
 	in, errs := plan.Read(ctx, b, act.File)

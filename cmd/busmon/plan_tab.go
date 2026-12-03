@@ -38,7 +38,7 @@ func (m *Model) fillPlanTab(lower int) {
 		return
 	}
 	if !s.planState.loaded {
-		l.SetItems([]ListItem{{Line: Line{{Text: "no plan loaded (master: agentbus plan load <path>@<commit>)", Role: RoleMuted}}}})
+		l.SetItems([]ListItem{{Line: Line{{Text: "no plan loaded (master: agentbus plan draft, the person's yes, then plan load)", Role: RoleMuted}}}})
 		l.SetFrame(m.lowerTitle(PanelPlan, title), nil)
 		l.SetFooter(nil)
 		return

@@ -1,6 +1,6 @@
 ---
 name: agent-bus-onboard
-description: "Run a project's onboarding as the architect on the Agent Bus: the interview in at most 3 rounds of busmon asks, BUILD.md and its checkable definition of done, scripts/check.sh, the v0 plan drafted for the person's typed yes, then the grade and the wrap-up. Use when a directive says 'onboarding <project>: … follow the agent-bus-onboard skill' (agentbus init, --resume, --replace, wrap-up)."
+description: "Run a project's onboarding as the architect on the Agent Bus: the interview in at most 3 rounds of busmon asks, BUILD.md and its checkable definition of done, scripts/check.sh, the v0 plan drafted for the person's typed yes, then the grade and the wrap-up. Use when a directive says 'onboarding <project>: … follow the agent-bus-onboard skill' (agentbus init, --resume, --replace, wrap-up), and when docs' release recap asks you to draft the next plan ('release vX.Y.0 recap: … draft vX.Y+1')."
 ---
 
 # Agent Bus — Onboarding (architect)
@@ -333,7 +333,7 @@ it. Record `draft` in `state.json`, set the phase to `drafted`, and commit.
 
 - **yes**: check with `agentbus plan draft show` that `TypedApproval` passes. Set `approved`,
   commit, and tell master: `agentbus report architect --to master "onboarding <project>: draft
-  <plan> approved (ask <id>): plan load <path>@<commit>"`. Master loads it and delivers
+  <plan> approved (ask <id>): plan load"`. Master loads it (`plan load`, the draft itself) and delivers
   `onboard/<project>` through the two reviews. Set `v0` (with `loaded`) on master's report.
 - **no, or free text**: read it as a revision request. Set `interview`, revise the files, commit,
   and run `plan draft` again: the new qid needs a new yes. Ask a new round only if the answer
@@ -397,6 +397,27 @@ After a passing grade, or on the directive `onboarding <project>: wrap-up, grade
    a title, its acceptance criteria as text, and the source NEXT-DIRECTIONS.md@<commit>. Nothing
    more is planned until the person triages them (`idea set` is theirs).
 3. Record `ideas` and the phase `wrapped` in `state.json`, and commit.
+
+## 7. The next plan, at a release (plan-lifecycle §A4)
+
+You draft every next plan (the person's Q1). Docs' release recap wakes you: a report to you,
+"release vX.Y.0 recap: … draft vX.Y+1", with the tasks shipped and the work done off the plan.
+Docs never edits the plan, and you never load it.
+
+1. **Read what the draft carries:**
+   - the current plan's tasks not done: `agentbus plan show --json`. Each one keeps its id;
+   - the items added for the next plan: `agentbus plan next --json`. Each becomes a task;
+   - NEXT-DIRECTIONS.md's first items, when the file exists;
+   - the recap's off-plan work, and the unplanned items not yet sorted. Both go in the
+     question's context, never as tasks: the person sorts them in busmon.
+2. **Write** `docs/plans/vX.Y+1.json` in a worktree on `plan/vX.Y+1`, and commit it. Any branch
+   works, and it need not be pushed.
+3. **Draft it:** `agentbus plan draft --from docs/plans/vX.Y+1.json`. It is refused while the
+   file has uncommitted changes. The draft records the path, the commit and the file's blob,
+   and agentbus builds the adoption question.
+4. **Tell master:** `agentbus report architect --to master "plan vX.Y+1 drafted (ask <id>): plan
+   load on the person's yes"`. On that yes, master runs `plan load`, which loads only this draft.
+   A no is a revision: edit, commit and draft again.
 
 ## When a command refuses
 
