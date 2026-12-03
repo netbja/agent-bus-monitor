@@ -509,7 +509,11 @@ The person cannot see the plan in your conversation; busmon shows it (`P`, the h
   --pr <n>|--ref <branch>@<sha>` only for a request opened another way; `agentbus plan done <task>` when the
   person says they merged it (or did their own step), `agentbus plan note <task> <text>` for a
   one-line note. A recorded done shows as `merged (recorded 2h ago)`: a claim with its age.
-  For a merge that belongs to no task (notes, a release, a hotfix), `agentbus plan ignore <pr>`.
+  Unplanned work (merged, no task links it) you sort with a reason, recorded on the item:
+  `agentbus plan attach <task> <item> --reason <why>` (its task's work), `agentbus plan next add
+  <item> --reason <why>` (for the next plan's draft only), `agentbus plan ignore <pr> --reason <why>`
+  (not plan work: notes, a release, a hotfix); `--undo` (or `plan next drop`) reverses one. An item
+  the person sorted is theirs: yours is refused, so ask them instead.
   Health `plan-stale` (it replaced `plan-drift`) wakes you once when the plan has had no open task
   for `plan.stale_after` (24h), or a release tag `vX.Y.0` closed it that long ago, and no draft of
   the next plan is recorded: ask the drafter (the architect) for the next plan. A recorded draft

@@ -2,6 +2,7 @@ package bus
 
 import (
 	"context"
+	"fmt"
 	"testing"
 )
 
@@ -16,7 +17,7 @@ func TestPlanAttach(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, item := range []string{"req:wip-limit-step1", "pr:817", "req:wip-limit-step1"} {
-		if err := b.PlanAttach(ctx, "parser", item); err != nil {
+		if err := attachT(ctx, b, "parser", item); err != nil {
 			t.Fatalf("%s: %v", item, err)
 		}
 	}
@@ -29,11 +30,22 @@ func TestPlanAttach(t *testing.T) {
 		t.Fatalf("attached %+v", a)
 	}
 	for _, bad := range []string{"", "pr:0", "pr:-3", "pr:x", "pr:017", "pr:+5", "req:Bad Name", "branch:feat/x", "req:"} {
-		if err := b.PlanAttach(ctx, "parser", bad); err == nil {
+		if err := attachT(ctx, b, "parser", bad); err == nil {
 			t.Errorf("%q attached", bad)
 		}
 	}
-	if err := b.PlanAttach(ctx, "lexer", "pr:1"); err == nil {
+	if err := attachT(ctx, b, "lexer", "pr:1"); err == nil {
 		t.Error("a task not in the plan attached to")
 	}
+}
+
+// attachT and ignoreT are master's sorts (plan-lifecycle §A3, SortUnplanned).
+func attachT(ctx context.Context, b *Bus, task, item string) error {
+	_, err := b.SortUnplanned(ctx, Sort{Action: SortAttach, Task: task, Item: item, By: "master", Reason: "test"})
+	return err
+}
+
+func ignoreT(ctx context.Context, b *Bus, pr int) error {
+	_, err := b.SortUnplanned(ctx, Sort{Action: SortIgnore, Item: fmt.Sprintf("pr:%d", pr), By: "master", Reason: "test"})
+	return err
 }

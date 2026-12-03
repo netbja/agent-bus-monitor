@@ -86,13 +86,34 @@ func TestMergeQueuePassUnplanned(t *testing.T) {
 		}
 	}
 	mergedErr = nil
-	// plan ignore drops the PR.
-	if err := b.PlanIgnore(ctx, 900); err != nil {
+	// An ignored PR is not listed by the pass (the set alone, no sort).
+	if err := r.SAdd(ctx, bus.PlanIgnoreKey(b.Project()), 900).Err(); err != nil {
 		t.Fatal(err)
 	}
+	r.HDel(ctx, bus.PlanUnplannedKey(b.Project()), "pr:900")
 	if u = pass(); len(u.Items) != 1 || u.Items[0].Key != "req:own-x" {
 		t.Fatalf("ignored: %+v", u)
 	}
+	// plan ignore is a sort (step 2b): the item stays, sorted, so busmon
+	// shows who ignored it; its undo lists it again as unsorted work.
+	r.SRem(ctx, bus.PlanIgnoreKey(b.Project()), 900)
+	if u = pass(); len(u.Items) != 2 {
+		t.Fatalf("unignored: %+v", u)
+	}
+	if _, err := b.SortUnplanned(ctx, bus.Sort{Action: bus.SortIgnore, Item: "pr:900", By: "master", Reason: "a release"}); err != nil {
+		t.Fatal(err)
+	}
+	if u = pass(); len(u.Items) != 2 || u.Items[0].Key != "pr:900" || u.Items[0].Sort == nil || u.Items[0].Sort.Action != bus.SortIgnore {
+		t.Fatalf("ignored by a sort: %+v", u)
+	}
+	if _, err := b.SortUnplanned(ctx, bus.Sort{Action: bus.SortUnignore, Item: "pr:900", By: "master", Reason: "wrong one"}); err != nil {
+		t.Fatal(err)
+	}
+	if u = pass(); len(u.Items) != 2 || u.Items[0].Sort == nil || u.Items[0].Sort.Action != bus.SortUnignore {
+		t.Fatalf("unignored by a sort: %+v", u)
+	}
+	r.HDel(ctx, bus.PlanUnplannedKey(b.Project()), "pr:900")
+	r.SAdd(ctx, bus.PlanIgnoreKey(b.Project()), 900)
 	// No gh: no forge call, the board only, the notice.
 	calls = nil
 	c.hasGH = func([]string) bool { return false }

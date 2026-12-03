@@ -209,7 +209,7 @@ func TestPlanIgnore(t *testing.T) {
 	b := dialTest(t)
 	cleanPlan(t, b)
 	ctx := context.Background()
-	if err := b.PlanIgnore(ctx, 458); err == nil || !strings.Contains(err.Error(), "no plan is loaded") {
+	if err := ignoreT(ctx, b, 458); err == nil || !strings.Contains(err.Error(), "no plan is loaded") {
 		t.Fatalf("no plan: %v", err)
 	}
 	if _, err := b.Status(ctx, "master", "idle", "x", AgentIdent{}); err != nil {
@@ -219,11 +219,11 @@ func TestPlanIgnore(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, pr := range []int{458, 460, 458} {
-		if err := b.PlanIgnore(ctx, pr); err != nil {
+		if err := ignoreT(ctx, b, pr); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := b.PlanIgnore(ctx, 0); err == nil {
+	if err := ignoreT(ctx, b, 0); err == nil {
 		t.Fatal("PR 0 ignored")
 	}
 	got, err := b.PlanIgnored(ctx)
@@ -236,7 +236,7 @@ func TestPlanIgnore(t *testing.T) {
 	if got, _ := b.PlanIgnored(ctx); len(got) != 0 {
 		t.Fatalf("a new load kept %v", got)
 	}
-	b.PlanIgnore(ctx, 461)
+	ignoreT(ctx, b, 461)
 	if err := b.ClearPlan(ctx); err != nil {
 		t.Fatal(err)
 	}
