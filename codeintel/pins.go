@@ -152,15 +152,21 @@ func (p Pins) BinDir(getenv func(string) string) string {
 }
 
 // ServersAt is servers with each argv's command a full path in dir: the
-// relay never finds a backend through PATH (§10). An empty dir (no home)
-// is no server at all.
-func ServersAt(servers []Server, dir string) []Server {
+// relay never finds a backend through PATH (§10). Each is pinned, with
+// pins' checksum of it on platform ("" when none: it never starts). An
+// empty dir (no home) is no server at all.
+func ServersAt(servers []Server, dir string, pins Pins, platform string) []Server {
 	if dir == "" {
 		return nil
 	}
 	out := make([]Server, len(servers))
 	for i, s := range servers {
-		s.Argv = append([]string{filepath.Join(dir, filepath.Base(s.Argv[0]))}, s.Argv[1:]...)
+		name := filepath.Base(s.Argv[0])
+		s.Argv = append([]string{filepath.Join(dir, name)}, s.Argv[1:]...)
+		s.Pinned, s.SHA256 = true, ""
+		if p := pins.Find(name); p != nil {
+			s.SHA256 = p.SHA256[platform]
+		}
 		out[i] = s
 	}
 	return out
@@ -192,6 +198,8 @@ func checkFile(path, want string) (PinState, string) {
 		return PinWrong, err.Error()
 	case !st.Mode().IsRegular():
 		return PinWrong, "not a regular file (a link?)"
+	case st.Mode().Perm()&0o100 == 0: // the relay could not run it (reviewer-codex r1)
+		return PinWrong, "not executable"
 	}
 	f, err := os.Open(path)
 	if err != nil {

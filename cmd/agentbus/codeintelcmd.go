@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"strings"
 
 	"github.com/netbja/agent-bus-monitor/bus"
@@ -279,7 +280,7 @@ func realPool() (*codeintel.Pool, error) {
 		return nil, err
 	}
 	// The pinned binaries by full path, never PATH (§10): with no home, no server.
-	servers := codeintel.ServersAt(codeintel.DefaultServers, pins.BinDir(os.Getenv))
+	servers := codeintel.ServersAt(codeintel.DefaultServers, pins.BinDir(os.Getenv), pins, runtime.GOOS+"/"+runtime.GOARCH)
 	return &codeintel.Pool{Servers: servers, Env: backendEnv(os.Environ()), GitEnv: relayGitEnv(os.Environ()),
 		Command: codeintel.WatchCommand([]string{exe, "code-intel", "watch"}), Memory: m,
 		Limits: func() codeintel.Limits { return codeIntelLimits(os.Getenv) }}, nil

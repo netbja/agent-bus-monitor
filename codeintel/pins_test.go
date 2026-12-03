@@ -97,15 +97,20 @@ func TestPinsServersRunByFullPath(t *testing.T) {
 	onPath := t.TempDir()
 	os.WriteFile(filepath.Join(onPath, "gopls"), []byte("#!/bin/sh\necho path\n"), 0o755)
 	t.Setenv("PATH", onPath+string(os.PathListSeparator)+os.Getenv("PATH"))
-	got := ServersAt(DefaultServers, dir)
-	if len(got) != len(DefaultServers) || got[0].Argv[0] != filepath.Join(dir, "gopls") {
+	pins, _ := LoadPins()
+	got := ServersAt(DefaultServers, dir, pins, "linux/amd64")
+	if len(got) != len(DefaultServers) || got[0].Argv[0] != filepath.Join(dir, "gopls") || !got[0].Pinned || got[0].SHA256 != pins.Find("gopls").SHA256["linux/amd64"] {
 		t.Fatalf("servers %+v", got)
+	}
+	// A platform with no pin: still pinned, no checksum (refused at start).
+	if got := ServersAt(DefaultServers, dir, pins, "plan9/386"); !got[0].Pinned || got[0].SHA256 != "" {
+		t.Errorf("unpinned platform %+v", got)
 	}
 	if DefaultServers[0].Argv[0] != "gopls" {
 		t.Error("ServersAt changed the table it was given")
 	}
 	// An empty directory (no home): no server at all, never a bare name.
-	if got := ServersAt(DefaultServers, ""); len(got) != 0 {
+	if got := ServersAt(DefaultServers, "", pins, "linux/amd64"); len(got) != 0 {
 		t.Errorf("no dir: %+v", got)
 	}
 }
@@ -167,6 +172,14 @@ func TestInstallPinned(t *testing.T) {
 	entries, _ := os.ReadDir(filepath.Dir(in.Dir))
 	if len(entries) != 1 {
 		t.Errorf("left beside bin: %v", entries)
+	}
+	// Its exec bit lost: install builds it again (reviewer-codex r1).
+	os.Chmod(filepath.Join(in.Dir, "gopls"), 0o644)
+	if err := in.Run(context.Background()); err != nil || len(*argvs) != 2 {
+		t.Fatalf("a non-executable pin: %v, go ran %d", err, len(*argvs))
+	}
+	if st, _ := os.Stat(filepath.Join(in.Dir, "gopls")); st.Mode().Perm() != 0o755 {
+		t.Errorf("mode after the repair %v", st.Mode())
 	}
 	// Run again: verified as installed, go not run.
 	n := len(*argvs)
@@ -230,6 +243,11 @@ func TestPinsCheck(t *testing.T) {
 		t.Errorf("a link: %+v", st)
 	}
 	os.Remove(p)
+	os.WriteFile(p, []byte("good"), 0o644) // the pin's bytes, not executable (reviewer-codex r1)
+	if st := in.Check(); st[0].State != PinWrong || !strings.Contains(st[0].Why, "not executable") {
+		t.Errorf("not executable: %+v", st)
+	}
+	os.Remove(p)
 	os.WriteFile(p, []byte("good"), 0o755)
 	if st := in.Check(); st[0].State != PinOK || st[0].Path != p {
 		t.Errorf("ok: %+v", st)
@@ -266,17 +284,40 @@ func TestPinsChanged(t *testing.T) {
 	}
 }
 
-// A pinned server that is not installed is refused with the install
-// command, before any process starts (code-intel-3).
-func TestPinsMissingServerSaysInstall(t *testing.T) {
-	p, calls := fakePool(t)
-	p.Servers = ServersAt(p.Servers, t.TempDir()) // the fake by full path in an empty directory
-	w := goTree(t)
-	res := p.Call(context.Background(), w, "symbols", q(w, "Foo"))
-	if !res.IsError || !strings.Contains(res.Content[0].Text, "is not installed: the person runs agentbus code-intel install") {
-		t.Errorf("%+v", res)
+// A pinned server is checked against its pin before it starts (security
+// F1): missing, not executable, another checksum or no pin for this
+// platform is refused with the install command, and nothing starts.
+func TestPinsServerCheckedAtStart(t *testing.T) {
+	fake, err := os.ReadFile(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
 	}
-	if len(p.Running()) != 0 || len(callsOf(t, calls)) != 0 {
-		t.Error("a backend started")
+	for name, c := range map[string]struct {
+		set  func(dir string) string // returns the pin
+		want string
+	}{
+		"missing":        {func(string) string { return sum(fake) }, "is not installed: the person runs agentbus code-intel install"},
+		"another binary": {func(dir string) string { os.WriteFile(filepath.Join(dir, "fake"), []byte("other"), 0o755); return sum(fake) }, "is not the pinned binary"},
+		"not executable": {func(dir string) string { os.WriteFile(filepath.Join(dir, "fake"), fake, 0o644); return sum(fake) }, "is not the pinned binary"},
+		"no pin here":    {func(dir string) string { os.WriteFile(filepath.Join(dir, "fake"), fake, 0o755); return "" }, "no pin for"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, calls := fakePool(t)
+			dir := t.TempDir()
+			pin := c.set(dir)
+			pins := Pins{Version: "1", Binaries: []Pin{{Name: "fake", SHA256: map[string]string{}}}}
+			if pin != "" {
+				pins.Binaries[0].SHA256["linux/amd64"] = pin
+			}
+			p.Servers = ServersAt([]Server{{Name: "fake", Protocol: ProtocolLSP, Markers: []string{"go.mod"}, Argv: []string{"fake"}}}, dir, pins, "linux/amd64")
+			w := goTree(t)
+			res := p.Call(context.Background(), w, "symbols", q(w, "Foo"))
+			if !res.IsError || !strings.Contains(res.Content[0].Text, c.want) {
+				t.Errorf("%+v", res)
+			}
+			if len(p.Running()) != 0 || len(callsOf(t, calls)) != 0 {
+				t.Error("a backend started")
+			}
+		})
 	}
 }

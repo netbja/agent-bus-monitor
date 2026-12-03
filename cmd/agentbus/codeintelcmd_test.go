@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -380,7 +381,7 @@ func TestRelayBackendRealPool(t *testing.T) {
 		t.Fatal(err)
 	}
 	pins, _ := codeintel.LoadPins()
-	if !reflect.DeepEqual(p.Servers, codeintel.ServersAt(codeintel.DefaultServers, pins.BinDir(os.Getenv))) || !reflect.DeepEqual(p.GitEnv, relayGitEnv(os.Environ())) || p.Memory == nil || p.Memory.Client != os.Getppid() || p.Memory.SoftOK {
+	if !reflect.DeepEqual(p.Servers, codeintel.ServersAt(codeintel.DefaultServers, pins.BinDir(os.Getenv), pins, runtime.GOOS+"/"+runtime.GOARCH)) || !reflect.DeepEqual(p.GitEnv, relayGitEnv(os.Environ())) || p.Memory == nil || p.Memory.Client != os.Getppid() || p.Memory.SoftOK {
 		t.Fatalf("pool %+v memory %+v", p, p.Memory)
 	}
 	exe, _ := os.Executable()
