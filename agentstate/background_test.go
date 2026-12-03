@@ -310,14 +310,16 @@ func TestProfilesHelperBranchArgs(t *testing.T) {
 		"/home/u/.codegraph/versions/v1/node /tmp/codegraph.js serve --mcp":                                         false,
 		"bash -c node codegraph.js serve --mcp":                                                                     false,
 		// code-intel's relay, as the launcher declares it (code-intel step 2): its backends are its subtree.
-		"/home/u/.local/bin/agentbus code-intel mcp --project demo --agent coder --role coder":      true,
-		"/opt/bus/agentbus code-intel mcp --project agent-bus-monitor --agent coder2 --role coder2": true,
-		"agentbus code-intel mcp --project demo --agent coder --role coder":                         false,
-		"/home/u/.local/bin/agentbus code-intel watch --project demo":                               false,
-		"/home/u/.local/bin/agentbus code-intel mcp --project demo --agent coder --role coder --x":  false,
-		"/home/u/.local/bin/agentbus subscribe coder":                                               false,
-		"/tmp/agentbus-evil code-intel mcp --project demo --agent coder --role coder":               false,
-		"/home/u/.local/bin/agentbus code-intel mcp --project Demo --agent coder --role coder":      false,
+		"/home/u/.local/bin/agentbus code-intel mcp --project demo --agent coder --role coder":                true,
+		"/opt/bus/agentbus code-intel mcp --project agent-bus-monitor --agent coder2 --role coder2":           true,
+		"agentbus code-intel mcp --project demo --agent coder --role coder":                                   false,
+		"/home/u/.local/bin/agentbus code-intel watch --project demo":                                         false,
+		"/home/u/.local/bin/agentbus code-intel mcp --project demo --agent coder --role coder --x":            false,
+		"/home/u/.local/bin/agentbus subscribe coder":                                                         false,
+		"/tmp/agentbus-evil code-intel mcp --project demo --agent coder --role coder":                         false,
+		"/home/u/.local/bin/agentbus code-intel mcp --project Demo --agent coder --role coder":                false,
+		"/" + strings.Repeat("d", 300) + "/agentbus code-intel mcp --project demo --agent coder --role coder": true,
+		"/" + strings.Repeat("d", 301) + "/agentbus code-intel mcp --project demo --agent coder --role coder": false,
 		"": false,
 	} {
 		if got := anyMatch(bg.HelperBranchArgs, args); got != want {
@@ -327,6 +329,24 @@ func TestProfilesHelperBranchArgs(t *testing.T) {
 	for _, client := range []string{"claude", "grok", "kimi", "agy"} {
 		if Profiles()[client].Background.HelperBranchArgs != nil {
 			t.Errorf("%s lists helper branch args", client)
+		}
+	}
+}
+
+// The holder cuts an argv at 512 bytes (argsMax): a relay argv with more
+// words after it, cut anywhere past its role, never matches, whatever its
+// path's length (security F1 on code-intel-2): a match is at most 449 bytes.
+func TestRelayHelperArgsCut(t *testing.T) {
+	bg := Profiles()["codex"].Background
+	const cut = 512
+	tail := "/agentbus code-intel mcp --project demo --agent coder --role coder"
+	for n := 0; 1+n+len(tail) <= cut; n++ {
+		full := "/" + strings.Repeat("d", n) + tail + " --role foureyes" + strings.Repeat(" x", cut)
+		if anyMatch(bg.HelperBranchArgs, full[:cut]) {
+			t.Fatalf("an argv cut at %d matches (path %d bytes)", cut, n)
+		}
+		if n == cut-1-len(tail) && anyMatch(bg.HelperBranchArgs, "/"+strings.Repeat("d", n)+tail) {
+			t.Fatal("a 512-byte argv, cut right after its role, matches")
 		}
 	}
 }
