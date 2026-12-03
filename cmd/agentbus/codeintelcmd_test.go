@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -409,4 +410,74 @@ func lspMethods(t *testing.T, log string) []string {
 		}
 	}
 	return out
+}
+
+// A rename through the command (step 1i): the coder's own task worktree, by
+// the board, gets the server's edit applied by the relay; an edit with one
+// file outside the worktree writes nothing at all.
+func TestRenameEditThroughTheCommand(t *testing.T) {
+	repo := t.TempDir()
+	foo := "package a\n\nfunc Foo() {}\n"
+	for _, f := range []string{"go.mod", "a.go", "b.go"} {
+		body := foo
+		if f == "go.mod" {
+			body = "module a\n"
+		}
+		if err := os.WriteFile(filepath.Join(repo, f), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, a := range [][]string{{"init", "-q", "-b", "coder/t1"}, {"add", "."}, {"-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "x"}} {
+		if out, err := exec.Command("git", append([]string{"-C", repo}, a...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", a, err, out)
+		}
+	}
+	repo, _ = filepath.EvalSymlinks(repo)
+	outside := filepath.Join(t.TempDir(), "o.go")
+	os.WriteFile(outside, []byte(foo), 0o644)
+	uri := func(p string) string { return (&url.URL{Scheme: "file", Path: p}).String() }
+	edit := func(paths ...string) string {
+		var es []string
+		for _, p := range paths {
+			es = append(es, `"`+uri(p)+`":[{"range":{"start":{"line":2,"character":5},"end":{"line":2,"character":8}},"newText":"Bar"}]`)
+		}
+		return `{"textDocument/prepareRename":{"start":{"line":2,"character":5},"end":{"line":2,"character":8}},"textDocument/rename":{"changes":{` + strings.Join(es, ",") + `}}}`
+	}
+	answers := filepath.Join(t.TempDir(), "answers.json")
+	call := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"rename","arguments":{"path":"` + filepath.Join(repo, "a.go") + `","line":3,"column":6,"new_name":"Bar"}}}` + "\n"
+	run := func() string {
+		f := verifiedRelay(call)
+		f.repo = repo
+		f.board = map[string]bus.BoardEntry{"t1": {State: "accepted", Request: &bus.RequestInfo{Target: "coder", WorkBranch: "coder/t1"}}}
+		d := f.deps()
+		d.Pool = func() (*codeintel.Pool, error) {
+			return &codeintel.Pool{Servers: codeintel.DefaultServers, Env: []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir()},
+				Memory: &codeintel.Memory{SoftOK: true, Cap: 1 << 50, Client: os.Getpid()},
+				Command: func(s codeintel.Server, w codeintel.Worktree, env []string, cgroup string) (*exec.Cmd, error) {
+					c := exec.Command(os.Args[0], "-test.run=^$")
+					c.Env = append(env, "AGENTBUS_E2E_FAKE=lsp", "LSPTEST_ANSWERS="+answers)
+					return c, nil
+				}}, nil
+		}
+		if code := runCodeIntelMCP(context.Background(), []string{"--project", "demo", "--agent", "coder", "--role", "coder"}, d); code != 0 {
+			t.Fatalf("exit %d %q", code, f.err.String())
+		}
+		return f.out.String()
+	}
+	os.WriteFile(answers, []byte(edit(filepath.Join(repo, "a.go"), outside)), 0o644)
+	if out := run(); !strings.Contains(out, "rename refused: ") || !strings.Contains(out, "is outside your task worktree") || !strings.Contains(out, "nothing applied") {
+		t.Errorf("outside: %q", out)
+	}
+	for _, p := range []string{filepath.Join(repo, "a.go"), filepath.Join(repo, "b.go"), outside} {
+		if b, _ := os.ReadFile(p); string(b) != foo {
+			t.Errorf("an edit outside the worktree wrote %s: %q", p, b)
+		}
+	}
+	os.WriteFile(answers, []byte(edit(filepath.Join(repo, "a.go"), filepath.Join(repo, "b.go"))), 0o644)
+	if out := run(); !strings.Contains(out, `renamed to Bar in 2 files:\na.go: 1 edits\nb.go: 1 edits\ngit diff is the preview`) {
+		t.Errorf("own worktree: %q", out)
+	}
+	if diff, _ := exec.Command("git", "-C", repo, "diff", "--stat").Output(); !strings.Contains(string(diff), "2 files changed") {
+		t.Errorf("git diff %q", diff)
+	}
 }
