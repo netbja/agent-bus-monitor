@@ -127,3 +127,30 @@ func TestInitAsksTheDeliveryBase(t *testing.T) {
 		t.Fatal("written without a terminal")
 	}
 }
+
+// agentbus start's line for a new template (§5): each candidate ahead named,
+// nothing asked; none with a base in the template or nothing ahead.
+func TestStartBaseLine(t *testing.T) {
+	tplDir := t.TempDir()
+	env := map[string]string{"HOME": t.TempDir(), "AGENTBUS_PROJECTS_DIR": tplDir}
+	getenv := func(k string) string { return env[k] }
+	ctx := context.Background()
+	dir := aheadRepo(t, "demo", map[string]int{"dev": 2})
+	writeBaseTemplate(t, tplDir, "demo", dir)
+	if got := startBaseLine(ctx, getenv, "demo", dir); got != "origin/dev is ahead of main: agentbus delivery-base dev, or busmon's For you" {
+		t.Errorf("one: %q", got)
+	}
+	two := aheadRepo(t, "demo", map[string]int{"dev": 2, "develop": 1})
+	if got := startBaseLine(ctx, getenv, "demo", two); got != "origin/dev, origin/develop are ahead of main: agentbus delivery-base <branch>, or busmon's For you" {
+		t.Errorf("two: %q", got)
+	}
+	if got := startBaseLine(ctx, getenv, "demo", aheadRepo(t, "demo", nil)); got != "" {
+		t.Errorf("none ahead: %q", got)
+	}
+	if err := os.WriteFile(filepath.Join(tplDir, "demo.toml"), []byte("name = \"demo\"\n[delivery]\nbase = \"main\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := startBaseLine(ctx, getenv, "demo", two); got != "" {
+		t.Errorf("a base in the template: %q", got)
+	}
+}

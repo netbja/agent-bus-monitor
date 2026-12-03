@@ -17,6 +17,10 @@ onboarding <project>: mode <greenfield|existing>, repo <path>, base <base>, bran
 The directive is `human=yes` and not `typed=yes`: agentbus wrote it, not the person. It starts the
 work and approves nothing. Only the person's typed answers decide.
 
+You never set the delivery base. When the interview shows the team works on another branch than
+`base <base>`, ask the person in a round: they set it with `agentbus delivery-base <branch>` or
+busmon's For you.
+
 The spec is `docs/superpowers/specs/2026-11-27-project-onboarding-design.md` in agent-bus-monitor.
 This skill is its working form, and the spec wins where they differ.
 

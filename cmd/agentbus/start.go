@@ -268,6 +268,11 @@ func runStart(args []string, d startDeps) int {
 	if code := d.Up(upArgs); code != 0 {
 		return code
 	}
+	if !p.Existing { // a new template: the base offered, never asked (delivery-base-ui §5)
+		if line := startBaseLine(context.Background(), d.Env, p.Project, p.Folder); line != "" {
+			fmt.Fprintln(d.Out, line)
+		}
+	}
 	if d.Console == nil {
 		return 0
 	}

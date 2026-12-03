@@ -10,6 +10,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/baseoffer"
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/forge"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
 )
 
@@ -76,4 +77,30 @@ func askDeliveryBase(ctx context.Context, b *bus.Bus, d initDeps, top string, in
 	actor, _ := personName(d.Getenv)
 	b.AuditAfter(ctx, bus.DeliveryBaseAudit(actor, p, old, choice))
 	fmt.Fprintf(out, "%s delivers to %s\n", p, choice)
+}
+
+// startBaseLine is agentbus start's one line when it wrote a new template
+// and development branches are ahead of the base in folder (§5): it asks
+// nothing, it often runs without a person; "" when none is ahead or the
+// template names a base.
+func startBaseLine(ctx context.Context, getenv func(string) string, project, folder string) string {
+	if _, has, err := rolecfg.DeliveryBase(getenv, project); err != nil || has {
+		return ""
+	}
+	base, _, err := forge.ProjectDeliveryBase(getenv, project)
+	if err != nil {
+		return ""
+	}
+	ahead, err := baseoffer.AheadIn(ctx, folder, base)
+	if err != nil || len(ahead) == 0 {
+		return ""
+	}
+	var refs []string
+	for _, a := range ahead {
+		refs = append(refs, "origin/"+a.Branch)
+	}
+	if len(refs) == 1 {
+		return fmt.Sprintf("%s is ahead of %s: agentbus delivery-base %s, or busmon's For you", refs[0], base, ahead[0].Branch)
+	}
+	return fmt.Sprintf("%s are ahead of %s: agentbus delivery-base <branch>, or busmon's For you", strings.Join(refs, ", "), base)
 }
