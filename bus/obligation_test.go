@@ -76,6 +76,48 @@ func TestCmdTargetsAndHumanSenders(t *testing.T) {
 	}
 }
 
+// escalate-agentbus-noise: the reply to a request agentbus sent is addressed
+// to agentbus, and a reply to a retro's ask may be addressed to retro: neither
+// is a target the dispatcher wakes; the request's real target stays one.
+func TestCmdTargetsLeaveOutTheSystemSenders(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	if _, err := b.RequestBy(ctx, "retro-x", SystemSender, "dev", "", "retro due", 0, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.AcceptRequest(ctx, "retro-x", "dev"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.CompleteRequest(ctx, "retro-x", "dev", "no lasting lesson"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Cmd(ctx, "dev", RetroSender, CmdReply, "", "x"); err != nil {
+		t.Fatal(err)
+	}
+	evs, _, _ := b.Recent(ctx, []string{"cmd"}, 10)
+	toSystem := 0
+	for _, e := range evs {
+		if e.Target == SystemSender {
+			toSystem++
+		}
+	}
+	if toSystem == 0 {
+		t.Fatalf("no entry addressed to agentbus: %+v", evs)
+	}
+	targets, _, err := b.CmdTargetsAndHumanSenders(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(targets, []string{"dev"}) {
+		t.Fatalf("targets %v, want [dev]", targets)
+	}
+	for _, name := range []string{SystemSender, RetroSender, PeopleTarget, "dev"} {
+		if got, want := SystemTarget(name), name != "dev"; got != want {
+			t.Errorf("SystemTarget(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
 // deliverOne reads the next entry for agent into its PEL without acking.
 func deliverOne(t *testing.T, b *Bus, agent string) {
 	t.Helper()

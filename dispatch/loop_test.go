@@ -458,6 +458,57 @@ func TestRunUnregisteredTargetEscalatesOnce(t *testing.T) {
 	}
 }
 
+// escalate-agentbus-noise: a reply to a request agentbus itself sent (a
+// retro's, a friction signal's) is addressed to "agentbus", and a retro's
+// to "retro": names no agent holds (rolecfg refuses them as roles). The loop
+// never wakes, groups or escalates them, even with a group already made for
+// one by an older dispatcher; a real unregistered target still escalates.
+func TestRunNeverWakesTheSystemSenders(t *testing.T) {
+	b, r := dialRun(t)
+	ctx := context.Background()
+	key := bus.StreamKey(b.Project(), "cmd")
+	if err := r.XGroupCreateMkStream(ctx, key, bus.SystemSender, "0").Err(); err != nil { // an older dispatcher's
+		t.Fatal(err)
+	}
+	if _, err := b.RequestBy(ctx, "retro-x", bus.SystemSender, "coder", "", "retro due", 0, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.AcceptRequest(ctx, "retro-x", "coder"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.CompleteRequest(ctx, "retro-x", "coder", "no lasting lesson"); err != nil {
+		t.Fatal(err)
+	}
+	if o, err := b.Obligation(ctx, bus.SystemSender, bus.DefaultHorizon); err != nil || !o.Wakes() {
+		t.Fatalf("the reply to agentbus is not on the stream as a wake-eligible entry: %+v %v", o, err)
+	}
+	send(t, b, bus.RetroSender, "a reply to a retro's ask")
+	send(t, b, "ghost", "hello?")
+	rt := newFakeRT(alwaysReady)
+	cfg := fastConfig()
+	cfg.EscalateAfter = 100 * time.Millisecond
+	start(t, b, rt, cfg)
+	waitFor(t, 3*time.Second, "the ghost's escalation", func() bool { return len(escalations(t, r, b, "ghost")) >= 1 })
+	time.Sleep(300 * time.Millisecond)
+	for _, name := range []string{bus.SystemSender, bus.RetroSender} {
+		if got := escalations(t, r, b, name); len(got) != 0 {
+			t.Errorf("%s escalated: %+v", name, got)
+		}
+		if got := notifies(t, r, b, name); len(got) != 0 {
+			t.Errorf("%s notified: %+v", name, got)
+		}
+		if _, ok := wakeOf(t, b, name); ok {
+			t.Errorf("%s got a wake record", name)
+		}
+	}
+	if hasGroup(t, b, bus.RetroSender) {
+		t.Error("a group was made for retro")
+	}
+	if n := len(rt.Prompts()); n != 0 {
+		t.Errorf("prompts = %d, want 0", n)
+	}
+}
+
 func TestRunDoesNotEscalateToHumanSender(t *testing.T) {
 	b, r := dialRun(t)
 	ctx := context.Background()
