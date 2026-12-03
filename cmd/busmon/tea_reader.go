@@ -925,7 +925,14 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 	case ovAsk:
 		return m.askKey(act, k)
 	case ovRecap:
-		return m.recapKey(k)
+		if cmd, ok := m.recapKey(act, k); ok {
+			return cmd
+		}
+		switch act { // §7.2: q closes it, F5 F6 F7 and / keep their global meaning; nothing else
+		case ActClose, ActHealth, ActIdeas, ActMemory, ActPalette:
+		default:
+			return nil
+		}
 	case ovSettings:
 		return m.settingsKey(act, k)
 	case ovProjects:
