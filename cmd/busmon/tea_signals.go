@@ -263,10 +263,13 @@ func (m *Model) maybeOpenRecap() {
 // recapTarget is who the summary request goes to.
 func (m *Model) recapTarget() string { return m.sig.recap.Target }
 
-// recapKey: arrows (and Tab, n p) move along the selectable rows, Enter opens one
-// over the recap (Esc returns to it), o shows or folds the For you items older
-// than a day, Y copies the selected item's report, Esc closes.
-func (m *Model) recapKey(k Key) tea.Cmd {
+// recapKey: arrows (and Tab, n p) move along the selectable rows, pgup and
+// pgdn by the page's visible rows, home and g to the first, end and G to the
+// last (busmon-three-tabs §7.2); Enter opens one over the recap (Esc returns
+// to it), o shows or folds the For you items older than a day, Y copies the
+// selected item's report, Esc closes. It reports whether the key was the
+// recap's: any other (q, F5, F6, F7, /) keeps its meaning on every page.
+func (m *Model) recapKey(act Action, k Key) (tea.Cmd, bool) {
 	p := m.rd.top()
 	switch {
 	case k.Code == keyEscape:
@@ -275,8 +278,16 @@ func (m *Model) recapKey(k Key) tea.Cmd {
 		m.moveRecap(p, -1)
 	case k.Code == keyDown || k.Code == keyTab || k.Code == keyRight || k.Code == keyRune && (k.Rune == 'j' || k.Rune == 'n'):
 		m.moveRecap(p, 1)
+	case act == ActPageUp:
+		m.recapTo(p, p.sel-m.readerRows(), -1)
+	case act == ActPageDown:
+		m.recapTo(p, p.sel+m.readerRows(), 1)
+	case act == ActFirst:
+		m.recapTo(p, 0, 1)
+	case act == ActLast:
+		m.recapTo(p, len(p.recap.Rows)-1, -1)
 	case k.Code == keyEnter:
-		return m.activateRecapRow(p)
+		return m.activateRecapRow(p), true
 	case k.Code == keyRune && k.Rune == 'o':
 		p.recapOlder, p.dirty = !p.recapOlder, true
 		m.refresh()
@@ -284,11 +295,42 @@ func (m *Model) recapKey(k Key) tea.Cmd {
 		if r, ok := recapSelected(p); ok && r.ReportID != "" && r.Report.ID == "" { // never the envelope (reviewer-codex)
 			m.ui.flash, m.ui.flashErr = "report "+r.ReportID+" "+reportGone(r)+": nothing to copy", true
 			m.refresh()
-			return nil
+			return nil, true
 		}
-		return m.copy(p.threadPlain, "report")
+		return m.copy(p.threadPlain, "report"), true
+	default:
+		return nil, false
 	}
-	return nil
+	return nil, true
+}
+
+// recapTo selects the selectable row nearest i, clamped to the rows: the
+// first at or after it going down (dir 1), at or before it going up (-1),
+// else the nearest the other way; the page follows the selection.
+func (m *Model) recapTo(p *page, i, dir int) {
+	rows := p.recap.Rows
+	if len(rows) == 0 {
+		return
+	}
+	i = clamp(i, 0, len(rows)-1)
+	for _, d := range []int{dir, -dir} {
+		for j := i; j >= 0 && j < len(rows); j += d {
+			if rows[j].Selectable {
+				m.selectRecap(p, j)
+				return
+			}
+		}
+	}
+}
+
+// selectRecap selects row i and scrolls the page to keep it in view.
+func (m *Model) selectRecap(p *page, i int) {
+	p.sel, p.dirty = i, true
+	m.refresh()
+	if line := p.recapLine; line < p.top || line >= p.top+m.readerRows() {
+		p.top = max(0, line-3)
+		m.clampPage(p)
+	}
 }
 
 func (m *Model) moveRecap(p *page, step int) {
@@ -297,12 +339,7 @@ func (m *Model) moveRecap(p *page, step int) {
 	for n := 0; n < len(rows); n++ {
 		i = (i + step + len(rows)) % len(rows)
 		if rows[i].Selectable {
-			p.sel, p.dirty = i, true
-			m.refresh()
-			if line := p.recapLine; line < p.top || line >= p.top+m.readerRows() {
-				p.top = max(0, line-3)
-				m.clampPage(p)
-			}
+			m.selectRecap(p, i)
 			return
 		}
 	}
