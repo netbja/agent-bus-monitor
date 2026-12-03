@@ -16,12 +16,18 @@ func TestRequestAvailabilityAsksTheArchive(t *testing.T) {
 	b := dialTest(t)
 	ctx := context.Background()
 	ids := map[string]string{}
-	for _, task := range []string{"kept-in-archive", "gone", "unreadable"} {
+	for _, task := range []string{"kept-in-archive", "gone", "unreadable", "closed"} {
 		id, err := b.Request(ctx, task, "master", "coder", "", "body of "+task, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
 		ids[task] = id
+	}
+	if err := b.AcceptRequest(ctx, "closed", "coder"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.CompleteRequestAt(ctx, "closed", "coder", "done", "", ""); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := b.r.XTrimMaxLen(ctx, StreamKey(b.project, "cmd"), 0).Result(); err != nil {
 		t.Fatal(err)
@@ -44,7 +50,7 @@ func TestRequestAvailabilityAsksTheArchive(t *testing.T) {
 	b.SetEntryArchive(func(_ context.Context, id string) (Event, bool, error) {
 		asked[id]++
 		switch id {
-		case ids["kept-in-archive"]:
+		case ids["kept-in-archive"], ids["closed"]:
 			return Event{ID: id, Kind: "cmd", Message: "body of kept-in-archive"}, true, nil
 		case ids["unreadable"]:
 			return Event{}, false, errors.New("the archive is larger than one read")
@@ -55,7 +61,9 @@ func TestRequestAvailabilityAsksTheArchive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for task, want := range map[string]string{"kept-in-archive": "archived", "gone": "missing", "unreadable": "", "retained": "retained"} {
+	// a closed request is never asked: the board holds hundreds, and no alert
+	// or drift reads a closed request's body
+	for task, want := range map[string]string{"kept-in-archive": "archived", "gone": "missing", "unreadable": "", "retained": "retained", "closed": "missing"} {
 		if a := board[task].Request.Availability; a != want {
 			t.Errorf("%s: %q, want %q", task, a, want)
 		}

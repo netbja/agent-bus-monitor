@@ -754,6 +754,8 @@ return result`
 // holds its entry (body-lost-fix): "archived" when the history archive
 // (SetEntryArchive) holds it, "missing" when neither does, "" (unknown) when
 // the archive could not be read, never missing. Without an archive, missing.
+// Only an open request asks: the board keeps hundreds of closed ones, and no
+// alert or drift reads a closed request's body; one stays missing.
 func (b *Bus) trimmedAvailability(ctx context.Context, id string) string {
 	if b.entryArchive == nil {
 		return "missing"
@@ -791,7 +793,10 @@ func (b *Bus) requestAvailability(ctx context.Context, entries map[string]BoardE
 		r := entries[task].Request
 		r.Availability = "retained"
 		if len(check.Val()) == 0 {
-			r.Availability = b.trimmedAvailability(ctx, r.ID)
+			r.Availability = "missing"
+			if st := entries[task].State; st != "done" && st != "superseded" {
+				r.Availability = b.trimmedAvailability(ctx, r.ID)
+			}
 		} else if r.ExpiresAt > 0 && now >= r.ExpiresAt {
 			r.Availability = "expired"
 		}
