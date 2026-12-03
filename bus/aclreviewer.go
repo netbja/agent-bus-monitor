@@ -87,36 +87,78 @@ func ReviewerPasswordFile(getenv func(string) string, project, role string) stri
 	return filepath.Join(base, "agentbus", "reviewer-auth", project, role, "redis.env")
 }
 
-// checkReviewerFile refuses a reviewer's password file, or its directory,
-// that is not the person's own with mode 0600 (0700), or is a link: a
-// credential another user could read or swap is never used nor written.
-// A file that does not exist is fs.ErrNotExist, its directory checked.
+// checkReviewerFile refuses a reviewer's password file, or a directory
+// above it up to reviewer-auth, that is not the person's own or is a link:
+// the file 0600, its role directory 0700, the project's directory and
+// reviewer-auth writable by no one else. A credential another user could
+// read or swap is never used, written or removed, and no path through a
+// link reaches another directory (reviewer-codex r4). A file that does not
+// exist is fs.ErrNotExist, its directories checked first.
 func checkReviewerFile(path string) error {
+	if err := checkReviewerDirs(path); err != nil {
+		return err
+	}
+	return ownedEntry(path, false, func(m os.FileMode) bool { return m == 0o600 }, "0600")
+}
+
+// checkReviewerDirs checks the directories of a reviewer's password file:
+// reviewer-auth, the project's and the role's (see checkReviewerFile).
+func checkReviewerDirs(path string) error {
 	if path == "" {
 		return errors.New("no reviewer password file (no home, or not a reviewer user)")
 	}
-	own := func(p string, dir bool, perm os.FileMode) error {
-		st, err := os.Lstat(p)
-		if err != nil {
+	role := filepath.Dir(path)
+	proj := filepath.Dir(role)
+	auth := filepath.Dir(proj)
+	if filepath.Base(auth) != "reviewer-auth" {
+		return fmt.Errorf("%s is not a reviewer password file", path)
+	}
+	private := func(m os.FileMode) bool { return m&0o022 == 0 }
+	for _, d := range []string{auth, proj} {
+		if err := ownedEntry(d, true, private, "writable by its owner alone"); err != nil {
 			return err
 		}
-		switch {
-		case st.Mode()&os.ModeSymlink != 0:
-			return fmt.Errorf("%s is a link", p)
-		case dir != st.IsDir() || !dir && !st.Mode().IsRegular():
-			return fmt.Errorf("%s is not a %s", p, map[bool]string{true: "directory", false: "file"}[dir])
-		case st.Mode().Perm() != perm:
-			return fmt.Errorf("%s has mode %04o, want %04o", p, st.Mode().Perm(), perm)
-		}
-		if sys, ok := st.Sys().(*syscall.Stat_t); !ok || int(sys.Uid) != os.Geteuid() {
-			return fmt.Errorf("%s is not this user's", p)
-		}
-		return nil
 	}
-	if err := own(filepath.Dir(path), true, 0o700); err != nil {
+	return ownedEntry(role, true, func(m os.FileMode) bool { return m == 0o700 }, "0700")
+}
+
+// ownedEntry: p is no link, a directory (dir) or a regular file, its mode
+// accepted by ok, and owned by this process's user.
+func ownedEntry(p string, dir bool, ok func(os.FileMode) bool, want string) error {
+	st, err := os.Lstat(p)
+	if err != nil {
 		return err
 	}
-	return own(path, false, 0o600)
+	switch {
+	case st.Mode()&os.ModeSymlink != 0:
+		return fmt.Errorf("%s is a link", p)
+	case dir != st.IsDir() || !dir && !st.Mode().IsRegular():
+		return fmt.Errorf("%s is not a %s", p, map[bool]string{true: "directory", false: "file"}[dir])
+	case !ok(st.Mode().Perm()):
+		return fmt.Errorf("%s has mode %04o, want %s", p, st.Mode().Perm(), want)
+	}
+	if sys, isUnix := st.Sys().(*syscall.Stat_t); !isUnix || int(sys.Uid) != os.Geteuid() {
+		return fmt.Errorf("%s is not this user's", p)
+	}
+	return nil
+}
+
+// RemoveReviewerPassword removes a revoked reviewer's password file and its
+// .prev, once its directories pass checkReviewerDirs: never through a link
+// (reviewer-codex r4). A directory or file already gone is no error.
+func RemoveReviewerPassword(path string) error {
+	if err := checkReviewerDirs(path); err != nil {
+		if errors.Is(err, os.ErrNotExist) && path != "" {
+			return nil
+		}
+		return err
+	}
+	for _, f := range []string{path, path + ".prev"} {
+		if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 // ReadReviewerPassword reads a reviewer's password file, refused unless it

@@ -314,3 +314,75 @@ func TestACLFileReviewerUsers(t *testing.T) {
 		t.Error("a malformed reviewer user accepted")
 	}
 }
+
+// reviewer-codex r4: every directory from reviewer-auth down is the
+// person's and no link; a link above the role's directory (reviewer-auth
+// or the project's) is refused too, and removing a stale file never
+// follows one into another directory.
+func TestReviewerPasswordFileAncestorsAndRemove(t *testing.T) {
+	home := t.TempDir()
+	getenv := func(k string) string {
+		if k == "HOME" {
+			return home
+		}
+		return ""
+	}
+	path := ReviewerPasswordFile(getenv, "demo", "auditor")
+	if err := WriteReviewerPassword(path, "pw"); err != nil {
+		t.Fatal(err)
+	}
+	role := filepath.Dir(path)
+	proj := filepath.Dir(role)
+	auth := filepath.Dir(proj)
+	// A directory elsewhere holding a redis.env (and .prev) that must survive.
+	other := filepath.Join(t.TempDir(), "ssh")
+	os.MkdirAll(filepath.Join(other, "auditor"), 0o700)
+	for _, f := range []string{filepath.Join(other, "redis.env"), filepath.Join(other, "redis.env.prev"), filepath.Join(other, "auditor", "redis.env")} {
+		os.WriteFile(f, []byte("keep"), 0o600)
+	}
+	linked := func(name, dir string) {
+		t.Helper()
+		os.Rename(dir, dir+".real")
+		os.Symlink(other, dir)
+		defer func() { os.Remove(dir); os.Rename(dir+".real", dir) }()
+		if _, err := ReadReviewerPassword(path); err == nil {
+			t.Errorf("%s a link: read", name)
+		}
+		if err := WriteReviewerPassword(path, "x"); err == nil {
+			t.Errorf("%s a link: written", name)
+		}
+		if err := RemoveReviewerPassword(path); err == nil {
+			t.Errorf("%s a link: removed", name)
+		}
+	}
+	linked("role dir", role)
+	linked("project dir", proj)
+	linked("reviewer-auth", auth)
+	for _, f := range []string{filepath.Join(other, "redis.env"), filepath.Join(other, "redis.env.prev"), filepath.Join(other, "auditor", "redis.env")} {
+		if b, err := os.ReadFile(f); err != nil || string(b) != "keep" {
+			t.Errorf("%s touched: %q %v", f, b, err)
+		}
+	}
+	// A project directory another may write: refused.
+	os.Chmod(proj, 0o777)
+	if _, err := ReadReviewerPassword(path); err == nil {
+		t.Error("a world-writable project dir read")
+	}
+	os.Chmod(proj, 0o700)
+	// The real removal: file and .prev gone; a missing one is no error.
+	os.WriteFile(path+".prev", []byte("old"), 0o600)
+	if err := RemoveReviewerPassword(path); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{path, path + ".prev"} {
+		if _, err := os.Lstat(f); err == nil {
+			t.Errorf("%s kept", f)
+		}
+	}
+	if err := RemoveReviewerPassword(path); err != nil {
+		t.Errorf("removing it again: %v", err)
+	}
+	if err := RemoveReviewerPassword(""); err == nil {
+		t.Error("an empty path removed")
+	}
+}

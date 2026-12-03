@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -171,12 +170,8 @@ func (in *Installer) aclReconcileReviewers(ctx context.Context, users []string, 
 			o.Fatal("broker ACL: " + u + " could not be deleted (" + err.Error() + "): nothing saved; run this again")
 			return 1, true
 		}
-		if path := reviewerFile(in.Getenv, u); path != "" {
-			for _, f := range []string{path, path + ".prev"} {
-				if err := os.Remove(f); err != nil && !errors.Is(err, fs.ErrNotExist) {
-					o.Warn("broker ACL: " + u + " is deleted, but " + f + " could not be removed: " + err.Error())
-				}
-			}
+		if err := bus.RemoveReviewerPassword(reviewerFile(in.Getenv, u)); err != nil {
+			o.Warn("broker ACL: " + u + " is deleted from the broker, but its password file is left (" + err.Error() + "): check it by hand")
 		}
 	}
 	for _, u := range users {

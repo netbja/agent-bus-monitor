@@ -413,3 +413,34 @@ func TestRotateNamesOnlyMadeReviewerUsers(t *testing.T) {
 		t.Errorf("a dropped role named:\n%s", out)
 	}
 }
+
+// reviewer-codex r4: revoking a stale user whose role directory is a link
+// to another directory removes nothing there; the user is still deleted.
+func TestACLOnRevokeNeverFollowsALink(t *testing.T) {
+	ctx := context.Background()
+	in, out, _, b := aclWorld(t, map[string]string{})
+	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, nil); code != 0 {
+		t.Fatalf("first on: %s", out)
+	}
+	live := &revUsers{usersBroker{live: map[string]string{"rev:demo:auditor": "x"}, saved: map[string]string{}}, map[string][]string{}}
+	dial := func(_ context.Context, user, pw string) (ACLUsers, func(), error) { return live, func() {}, nil }
+	reviewerWorld(t, in, `["reviewer-codex"]`, "demo")
+	path := bus.ReviewerPasswordFile(in.Getenv, "demo", "auditor")
+	os.MkdirAll(filepath.Dir(filepath.Dir(path)), 0o700)
+	other := t.TempDir()
+	keep := filepath.Join(other, "redis.env")
+	os.WriteFile(keep, []byte("keep"), 0o600)
+	os.Symlink(other, filepath.Dir(path))
+	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, dial); code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	if got, err := os.ReadFile(keep); err != nil || string(got) != "keep" {
+		t.Errorf("a file behind the link removed: %q %v", got, err)
+	}
+	if _, ok := live.live["rev:demo:auditor"]; ok {
+		t.Error("the stale user kept")
+	}
+	if !strings.Contains(out.String(), "is a link") {
+		t.Errorf("the left file not said:\n%s", out)
+	}
+}
