@@ -29,6 +29,7 @@ type PlanDraft struct {
 	Plan      string `json:"plan"`
 	Path      string `json:"path"`
 	Commit    string `json:"commit"`
+	Blob      string `json:"blob"` // git rev-parse <commit>:<path>: plan load re-reads it (plan-lifecycle §A4)
 	File      string `json:"file"`
 	Build     string `json:"build"`
 	BuildPath string `json:"build_path"`

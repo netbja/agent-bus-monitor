@@ -269,7 +269,7 @@ func workRows(w workModel, d workDraw) []ListItem {
 	if w.Planned {
 		add(workFoldDone, Line{{Text: fmt.Sprintf("%s done %s %d  (enter or d shows them) %s", GlyphDash, GlyphNone, w.Done, GlyphDash), Role: RoleMuted}}, true)
 	} else {
-		add(workHeadPrefix+"no-plan", Line{{Text: "no plan loaded (master: agentbus plan load <path>@<commit>)", Role: RoleMuted}}, false)
+		add(workHeadPrefix+"no-plan", Line{{Text: "no plan loaded (master: agentbus plan draft, the person's yes, then plan load)", Role: RoleMuted}}, false)
 	}
 	return out
 }

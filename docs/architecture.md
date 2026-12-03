@@ -84,7 +84,7 @@ needs `Supersedes` or `KeepBoth`. `Recall` ranks without an index (exact topic, 
 type, words; then importance, then the newest); `Check` validates hand edits.
 
 **`plan/`** (v0.22) is the batch's plan as the person reads it: `docs/plans/<name>.json` (strict,
-`Parse`), published at a commit by `agentbus plan load` into `{p}:plan` (the file kept opaque:
+`Parse`), drafted at a commit by `agentbus plan draft`, and on the person's typed yes published by `agentbus plan load` into `{p}:plan` (the file kept opaque:
 cjson would rewrite `[]`) plus master's facts in `{p}:plan:facts` (`bus/plan.go`: PR, done, note, and the person's priority,
 Redis `TIME`; one script each, a task not in the plan refused); neither key is in `projectKinds`,
 and a load is refused for a project with no such key. `Derive` (`derive.go`) is pure: a board

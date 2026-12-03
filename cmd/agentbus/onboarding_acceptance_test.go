@@ -153,7 +153,7 @@ func walkToTheLoad(t *testing.T) acceptanceWalk {
 	if _, err := b.Cmd(ctx, "coder", "architect", bus.CmdReply, d.Ask, "yes"); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, errw := planAs(t, b, dir, "master", "load", ref); code == 0 || !strings.Contains(errw, "awaits the person's yes") {
+	if code, _, errw := planAs(t, b, dir, "master", "load"); code == 0 || !strings.Contains(errw, "awaits the person's yes") {
 		t.Fatalf("an agent's plain yes adopted: %d %q", code, errw)
 	}
 	// An edit: the architect re-drafts at a new commit, a new question id;
@@ -168,11 +168,11 @@ func walkToTheLoad(t *testing.T) acceptanceWalk {
 	}
 	errw.Reset()
 	if code := runAnswer(ctx, b, []string{d.Ask, d.QID, "--choice", "yes"}, person, nil, &out, &errw); code == 0 {
-		if code, _, lerr := planAs(t, b, dir, "master", "load", ref2); code == 0 {
+		if code, _, lerr := planAs(t, b, dir, "master", "load"); code == 0 {
 			t.Fatalf("a yes to the older question adopted the edit: %s", lerr)
 		}
 	}
-	if code, _, errw := planAs(t, b, dir, "master", "load", ref); code == 0 {
+	if code, _, errw := planAs(t, b, dir, "master", "load"); code == 0 {
 		t.Fatalf("the older draft loaded after the edit: %s", errw)
 	}
 	// The person's yes to the current question adopts.
@@ -195,7 +195,7 @@ func walkToTheLoad(t *testing.T) acceptanceWalk {
 	}
 
 	// 4. plan load succeeds, and the draft is gone.
-	if code, out, errw := planAs(t, b, dir, "master", "load", ref2); code != 0 || !strings.Contains(out, "the draft the person approved") {
+	if code, out, errw := planAs(t, b, dir, "master", "load"); code != 0 || !strings.Contains(out, "the draft the person approved") {
 		t.Fatalf("load: %d %s %s", code, out, errw)
 	}
 	rec, ok, _ := b.Plan(ctx)

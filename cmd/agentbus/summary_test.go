@@ -324,7 +324,7 @@ func TestSummaryPlan(t *testing.T) {
  {"id":"build","title":"Build","owner":"coder","board":"build-impl"},
  {"id":"pick","title":"Pick one","owner":"person"}]}`)
 	b.Status(ctx, "master", "idle", "x", bus.AgentIdent{})
-	if code, _, errw := runPlanT(t, b, repo, "load", "docs/plans/v0.22.json@"+sha); code != 0 {
+	if code, _, errw := loadPlanT(t, b, repo, "docs/plans/v0.22.json@"+sha); code != 0 {
 		t.Fatalf("load: %s", errw)
 	}
 	b.Request(ctx, "build-impl", "master", "coder", "", "x", 0)

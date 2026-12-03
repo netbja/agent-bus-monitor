@@ -123,13 +123,13 @@ func TestPlanDraftYesFromTheArchive(t *testing.T) {
 	if code, out, _ := planEnv(t, b, repo.dir, "", t.TempDir(), "draft", "show"); code != 0 || !strings.Contains(out, "not approved") {
 		t.Fatalf("show without the archive: %d %s", code, out)
 	}
-	if code, _, errw := planEnv(t, b, repo.dir, "master", t.TempDir(), "load", ref); code == 0 || !strings.Contains(errw, "awaits the person's yes") {
+	if code, _, errw := planEnv(t, b, repo.dir, "master", t.TempDir(), "load"); code == 0 || !strings.Contains(errw, "awaits the person's yes") {
 		t.Fatalf("load without the archive: %d %q", code, errw)
 	}
 	if code, out, errw := planEnv(t, b, repo.dir, "", home, "draft", "show"); code != 0 || !strings.Contains(out, "approved: the person's yes") {
 		t.Fatalf("show with the archive: %d %s %s", code, out, errw)
 	}
-	if code, out, errw := planEnv(t, b, repo.dir, "master", home, "load", ref); code != 0 || !strings.Contains(out, "the draft the person approved") {
+	if code, out, errw := planEnv(t, b, repo.dir, "master", home, "load"); code != 0 || !strings.Contains(out, "the draft the person approved") {
 		t.Fatalf("load with the archive: %d %s %s", code, out, errw)
 	}
 }
@@ -156,7 +156,7 @@ func TestPlanDraftArchiveFailureIsAnError(t *testing.T) {
 	if code == 0 || !strings.Contains(errw, "reading the history archive") || strings.Contains(out, "not approved") {
 		t.Fatalf("show over a failed archive read: %d %q %q", code, out, errw)
 	}
-	if code, _, errw := planEnv(t, b, repo.dir, "master", home, "load", "docs/plans/v0.json@"+sha); code == 0 || !strings.Contains(errw, "reading the history archive") {
+	if code, _, errw := planEnv(t, b, repo.dir, "master", home, "load"); code == 0 || !strings.Contains(errw, "reading the history archive") {
 		t.Fatalf("load over a failed archive read: %d %q", code, errw)
 	}
 }
@@ -172,7 +172,7 @@ func TestPlanDonePersonFromTheArchive(t *testing.T) {
 	b.Status(ctx, "master", "idle", "", bus.AgentIdent{})
 	home := t.TempDir()
 	repo, sha := planRepo(t, personPlan)
-	if code, _, errw := planEnv(t, b, repo, "master", home, "load", "docs/plans/v0.22.json@"+sha); code != 0 {
+	if code, _, errw := loadPlanT(t, b, repo, "docs/plans/v0.22.json@"+sha); code != 0 {
 		t.Fatalf("load: %s", errw)
 	}
 	f, _ := plan.Parse([]byte(personPlan))

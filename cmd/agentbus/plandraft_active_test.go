@@ -55,7 +55,7 @@ func newActiveWorld(t *testing.T) *activeWorld {
 	}
 	w := &activeWorld{b: b, r: r, repo: newDraftRepo(t)}
 	w.sha = w.repo.commit(map[string]string{"docs/plans/v1.json": activeV1, "docs/plans/v2.json": draftV2, "BUILD.md": draftBuildMD})
-	if code, _, errw := planAs(t, b, w.repo.dir, "master", "load", "docs/plans/v1.json@"+w.sha); code != 0 {
+	if code, _, errw := loadPlanT(t, b, w.repo.dir, "docs/plans/v1.json@"+w.sha); code != 0 {
 		t.Fatal(errw)
 	}
 	w.accept("roles-impl")
@@ -172,13 +172,13 @@ func TestPlanLoadDraftOverAnActivePlan(t *testing.T) {
 	}
 	// old, dropped while not in hand, starts: refused.
 	w.accept("old-impl")
-	if code, _, errw := planAs(t, w.b, w.repo.dir, "master", "load", w.ref()); code == 0 || !strings.Contains(errw, "old started since the draft: the architect re-drafts") {
+	if code, _, errw := planAs(t, w.b, w.repo.dir, "master", "load"); code == 0 || !strings.Contains(errw, "old started since the draft: the architect re-drafts") {
 		t.Fatalf("a dropped task in hand: %d %q", code, errw)
 	}
 	w.r.HDel(ctx, bus.BoardKey(p), "old-impl")
 	// api, the stop, finished before the load: reported, not refused.
 	w.r.HSet(ctx, bus.PlanFactsKey(p), "api", `{"done":9,"at":9}`)
-	code, out, errw := planAs(t, w.b, w.repo.dir, "master", "load", w.ref())
+	code, out, errw := planAs(t, w.b, w.repo.dir, "master", "load")
 	if code != 0 {
 		t.Fatalf("load: %s", errw)
 	}
@@ -205,7 +205,7 @@ func TestPlanLoadDraftPrintsItsStops(t *testing.T) {
 	ctx := context.Background()
 	d := mustDraft(t, w.b, w.repo.dir, "architect", w.ref())
 	w.b.Answer(ctx, d.Ask, d.QID, "charlie", "yes", "")
-	code, out, errw := planAs(t, w.b, w.repo.dir, "master", "load", w.ref())
+	code, out, errw := planAs(t, w.b, w.repo.dir, "master", "load")
 	if code != 0 || !strings.Contains(out, "stops api (owner coder, board api-impl): tell its owner") {
 		t.Fatalf("%d %s %s", code, out, errw)
 	}
@@ -244,7 +244,7 @@ func TestPlanLoadDraftRaceOnADroppedTask(t *testing.T) {
 			w.b.Answer(ctx, d.Ask, d.QID, "charlie", "yes", "")
 			before, _ := w.r.Get(ctx, bus.PlanKey(p)).Result()
 			afterDraftDerive = func() { c.change(w) }
-			code, _, errw := planAs(t, w.b, w.repo.dir, "master", "load", w.ref())
+			code, _, errw := planAs(t, w.b, w.repo.dir, "master", "load")
 			afterDraftDerive = nil
 			if code == 0 || !strings.Contains(errw, "a dropped task's state changed while loading") {
 				t.Fatalf("load across the change: %d %q", code, errw)
@@ -255,7 +255,7 @@ func TestPlanLoadDraftRaceOnADroppedTask(t *testing.T) {
 			if _, ok, _ := w.b.PlanDraft(ctx); !ok {
 				t.Fatal("the draft was deleted")
 			}
-			code, _, errw = planAs(t, w.b, w.repo.dir, "master", "load", w.ref())
+			code, _, errw = planAs(t, w.b, w.repo.dir, "master", "load")
 			if c.inHand {
 				if code == 0 || !strings.Contains(errw, "old started since the draft") {
 					t.Fatalf("run again: %d %q", code, errw)
@@ -290,7 +290,7 @@ func TestPlanDraftOverAnUnreadablePlan(t *testing.T) {
 	if code, _, errw := planAs(t, w.b, w.repo.dir, "architect", "draft", ref); code == 0 || !strings.Contains(errw, "cannot tell whether roles is in hand: a read failed") {
 		t.Fatalf("draft over a failed read: %d %q", code, errw)
 	}
-	if code, _, errw := planAs(t, w.b, w.repo.dir, "master", "load", ref); code == 0 || !strings.Contains(errw, "cannot tell whether roles is in hand: a read failed") {
+	if code, _, errw := planAs(t, w.b, w.repo.dir, "master", "load"); code == 0 || !strings.Contains(errw, "cannot tell whether roles is in hand: a read failed") {
 		t.Fatalf("load over a failed read: %d %q", code, errw)
 	}
 	if _, ok, _ := w.b.PlanDraft(ctx); !ok {
@@ -351,7 +351,7 @@ func TestPlanDraftBuildNone(t *testing.T) {
 		t.Fatalf("record %+v", rec)
 	}
 	b.Answer(ctx, d.Ask, d.QID, "charlie", "yes", "")
-	if code, out, errw := planAs(t, b, repo.dir, "master", "load", "docs/plans/v9.json@"+sha); code != 0 || !strings.Contains(out, "the draft the person approved") {
+	if code, out, errw := planAs(t, b, repo.dir, "master", "load"); code != 0 || !strings.Contains(out, "the draft the person approved") {
 		t.Fatalf("load: %d %s %s", code, out, errw)
 	}
 }

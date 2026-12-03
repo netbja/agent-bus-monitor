@@ -49,7 +49,7 @@ func (m *Model) openWorkRow(key string) tea.Cmd {
 // with DONE shown.
 func (m *Model) openPlanDone() tea.Cmd {
 	if !m.snap.planState.loaded {
-		m.ui.flash, m.ui.flashErr = "no plan loaded (master: agentbus plan load <path>@<commit>)", false
+		m.ui.flash, m.ui.flashErr = "no plan loaded (master: agentbus plan draft, the person's yes, then plan load)", false
 		return nil
 	}
 	return m.push(page{kind: ovPlan, drawer: true, expanded: true})

@@ -39,7 +39,7 @@ func TestPlanDoneGuard(t *testing.T) {
 	if _, err := b.Status(ctx, "coder", "idle", "", bus.AgentIdent{}); err != nil { // the project exists
 		t.Fatal(err)
 	}
-	if code, _, errw := runPlanT(t, b, repo, "load", "docs/plans/v0.22.json@"+sha); code != 0 {
+	if code, _, errw := loadPlanT(t, b, repo, "docs/plans/v0.22.json@"+sha); code != 0 {
 		t.Fatalf("load: %s", errw)
 	}
 	if code, _, errw := runPlanT(t, b, repo, "link", "roles", "--pr", "412"); code != 0 {
@@ -148,7 +148,7 @@ func TestPlanDonePerson(t *testing.T) {
 	if _, err := b.Status(ctx, "master", "idle", "", bus.AgentIdent{}); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, errw := runPlanT(t, b, repo, "load", "docs/plans/v0.22.json@"+sha); code != 0 {
+	if code, _, errw := loadPlanT(t, b, repo, "docs/plans/v0.22.json@"+sha); code != 0 {
 		t.Fatalf("load: %s", errw)
 	}
 	f, err := plan.Parse([]byte(personPlan))
@@ -208,7 +208,7 @@ func TestPlanDonePerson(t *testing.T) {
 	// Stale check: a reload changes the check (same task id), so the passes
 	// given to the old one no longer answers it.
 	repo2, sha2 := planRepo(t, strings.Replace(personPlan, "shows v1", "shows v2", 1))
-	if code, _, errw := runPlanT(t, b, repo2, "load", "docs/plans/v0.22.json@"+sha2); code != 0 {
+	if code, _, errw := loadPlanT(t, b, repo2, "docs/plans/v0.22.json@"+sha2); code != 0 {
 		t.Fatalf("reload: %s", errw)
 	}
 	r.HDel(ctx, bus.PlanFactsKey(b.Project()), "release")
@@ -255,15 +255,15 @@ func TestPlanLoadChecksMissions(t *testing.T) {
 		return dir, "docs/plans/v0.22.json@HEAD"
 	}
 	dir, ref := withMissions("true", true)
-	if code, _, errw := runPlanT(t, b, dir, "load", ref); code != 0 {
+	if code, _, errw := loadPlanT(t, b, dir, ref); code != 0 {
 		t.Fatalf("matching: %s", errw)
 	}
 	dir, ref = withMissions("go test ./a", true)
-	if code, _, errw := runPlanT(t, b, dir, "load", ref); code == 0 || !strings.Contains(errw, `its check differs from mission chg/m1's test "true"`) {
+	if code, _, errw := loadPlanT(t, b, dir, ref); code == 0 || !strings.Contains(errw, `its check differs from mission chg/m1's test "true"`) {
 		t.Fatalf("a differing check: %d %q", code, errw)
 	}
 	dir, ref = withMissions("true", false)
-	if code, _, errw := runPlanT(t, b, dir, "load", ref); code == 0 || !strings.Contains(errw, "cannot read chg's missions.json") {
+	if code, _, errw := loadPlanT(t, b, dir, ref); code == 0 || !strings.Contains(errw, "cannot read chg's missions.json") {
 		t.Fatalf("no missions.json: %d %q", code, errw)
 	}
 }
@@ -279,7 +279,7 @@ func TestPlanDoneRefusesLinkedWork(t *testing.T) {
 	if _, err := b.Status(ctx, "coder", "idle", "", bus.AgentIdent{}); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, errw := runPlanT(t, b, repo, "load", "docs/plans/v0.22.json@"+sha); code != 0 {
+	if code, _, errw := loadPlanT(t, b, repo, "docs/plans/v0.22.json@"+sha); code != 0 {
 		t.Fatalf("load: %s", errw)
 	}
 	if _, err := b.RequestFrom(ctx, "notes-1", "master", "coder", "x", 0, false, bus.Provenance{Plan: "notes"}); err != nil {

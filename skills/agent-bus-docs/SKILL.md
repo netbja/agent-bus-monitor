@@ -30,6 +30,10 @@ merges. You never merge, never push `main`, never touch code outside the docs.
      them out, the architecture and operator notes they link (here `docs/architecture.md`, and
      the operator notes as **fragments**: add `docs/operator-notes.d/<change>.md`, one bullet, or
      edit the fragment that holds the bullet; never `docs/operator-notes.md` itself).
+   - **At a minor release `vX.Y.0` only, the release recap** (plan-lifecycle §A4): publish it as a
+     report to the architect, who drafts the next plan. The report wakes the architect:
+     `agentbus report docs --to architect "release vX.Y.0 recap: shipped <the plan's tasks done>;
+     off the plan <the unplanned work merged>; draft vX.Y+1"`. You never edit the plan.
    - **At a release only:** `go run ./cmd/agentbus mem notes` assembles `docs/operator-notes.md`
      from its fragments (and its stamp); commit both in the release's docs PR. It refuses a file
      edited by hand: move that edit into its fragment first.
