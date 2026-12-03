@@ -253,3 +253,71 @@ func TestProfilesDirectHelpers(t *testing.T) {
 		}
 	}
 }
+
+// A direct child whose argv its host matched to this client's
+// helper_branch_args (BranchArgsHelper) is a helper, with its subtree
+// (codegraph's node, MainThread by name, and its watcher), whatever its CPU;
+// a direct child by the same name not matched still counts, and so does one
+// of unknown branch (fail closed).
+func TestJudgeHelperBranchArgs(t *testing.T) {
+	now := time.Unix(1000000, 0)
+	codex := Background{}
+	helpers := []Proc{
+		{Name: "MainThread", Branch: "MainThread", BranchArgsHelper: true, CPUGrowth: 9 * time.Second},
+		{Name: "MainThread", Branch: "MainThread", BranchArgsHelper: true, CPUGrowth: 9 * time.Second}, // its watcher
+	}
+	if j := codex.Judge(Facts{Process: &ProcessFacts{Window: 10 * time.Second, Procs: helpers}}, now); j.Procs() != 0 || j.What() != "" {
+		t.Fatalf("codegraph's MCP server and its watcher: %d %q", j.Procs(), j.What())
+	}
+	work := append(helpers,
+		Proc{Name: "MainThread", Branch: "MainThread"},
+		Proc{Name: "MainThread", BranchArgsHelper: true})
+	if j := codex.Judge(Facts{Process: &ProcessFacts{Window: 10 * time.Second, Procs: work}}, now); j.State != BackgroundRunning || j.Procs() != 2 {
+		t.Fatalf("not matched, an unknown branch: %v %d %q", j.State, j.Procs(), j.What())
+	}
+}
+
+// HelperOf names the clients whose profile matches an argv: codex for
+// codegraph's server, none for anything else or an argv not read.
+func TestHelperOf(t *testing.T) {
+	cg := "/home/u/.codegraph/versions/v1.2.0/node --liftoff-only /home/u/.codegraph/versions/v1.2.0/lib/dist/bin/codegraph.js serve --mcp --path /home/u/p"
+	if got := HelperOf(cg); len(got) != 1 || got[0] != "codex" {
+		t.Errorf("codegraph: %v", got)
+	}
+	for _, args := range []string{"", "node /srv/app/server.js", "bash -c x"} {
+		if got := HelperOf(args); got != nil {
+			t.Errorf("%q: %v", args, got)
+		}
+	}
+}
+
+// The shipped Codex profile knows codegraph's MCP server by its argv, as
+// /proc showed it under codex-cli (2026-12-03); node running anything else,
+// codegraph run as a command, and an unread argv do not match.
+func TestProfilesHelperBranchArgs(t *testing.T) {
+	bg := Profiles()["codex"].Background
+	for args, want := range map[string]bool{
+		"/home/u/.codegraph/versions/v1.2.0/node --liftoff-only /home/u/.codegraph/versions/v1.2.0/lib/dist/bin/codegraph.js serve --mcp --path /home/u/p": true,
+		"/home/u/.codegraph/versions/v1.2.0/node /home/u/.codegraph/versions/v1.2.0/lib/dist/bin/codegraph.js serve --mcp":                                 true,
+		"node /srv/app/server.js --mcp":                                                                             false,
+		"node /home/u/.codegraph/lib/dist/bin/codegraph.js index":                                                   false,
+		"/home/u/.codegraph/versions/v1/node /home/u/.codegraph/versions/v1/lib/dist/bin/codegraph.js serve --mcpx": false,
+		"/tmp/node /tmp/codegraph.js serve --mcp":                                                                   false,
+		"/usr/bin/node /home/u/.codegraph/versions/v1/lib/dist/bin/codegraph.js serve --mcp":                        true,
+		"python3 /home/u/.codegraph/versions/v1/lib/dist/bin/codegraph.js serve --mcp":                              false,
+		"node --require=/tmp/x.js /home/u/.codegraph/versions/v1/lib/dist/bin/codegraph.js serve --mcp":             false,
+		"node --eval=x /home/u/.codegraph/versions/v1/lib/dist/bin/codegraph.js serve --mcp":                        false,
+		"/home/u/.codegraph/versions/v1/node /tmp/codegraph.js serve --mcp":                                         false,
+		"bash -c node codegraph.js serve --mcp":                                                                     false,
+		"":                                                                                                          false,
+	} {
+		if got := anyMatch(bg.HelperBranchArgs, args); got != want {
+			t.Errorf("codex %q: %v, want %v", args, got, want)
+		}
+	}
+	for _, client := range []string{"claude", "grok", "kimi", "agy"} {
+		if Profiles()[client].Background.HelperBranchArgs != nil {
+			t.Errorf("%s lists helper branch args", client)
+		}
+	}
+}

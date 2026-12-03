@@ -76,8 +76,13 @@ type Proc struct {
 	PPID    int
 	Start   uint64
 	Command string
-	CPU     time.Duration
-	RSS     int64 // resident bytes, 0 unknown (agent-resource-limits §5)
+	// HelperOf: the clients whose profile names its argv as their helper
+	// (helper_branch_args), matched by the host, which never sends argv
+	// (background-mcp-helper r2); nil when none matched or the host did not
+	// read it (an older holder, another platform): such a process counts.
+	HelperOf []string
+	CPU      time.Duration
+	RSS      int64 // resident bytes, 0 unknown (agent-resource-limits §5)
 }
 
 // HostInfo describes the host for reports (health, About).

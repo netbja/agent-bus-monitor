@@ -380,6 +380,43 @@ func TestHostRuntimeCodexHelperBranches(t *testing.T) {
 	}
 }
 
+// background-mcp-helper: Codex's codegraph MCP server is told by its argv,
+// which the holder matches and never sends (HelperOf, r2): busy, it and its
+// watcher are no background work for codex; node by the same name not
+// matched is, and so is a matched one under another client's terminal.
+func TestHostRuntimeCodexMCPServerByArgs(t *testing.T) {
+	f := newHostFixture(t)
+	client := "codex"
+	f.rt.Client = func(string) string { return client }
+	f.rt.Ignore = []string{}
+	p := f.term.PID
+	tree := func(cpu time.Duration, more ...termhost.Proc) []termhost.Proc {
+		return append([]termhost.Proc{{PID: p, Start: f.term.PIDStart, Command: "codex"},
+			{PID: p + 1, PPID: p, Start: 5, Command: "MainThread", HelperOf: []string{"codex"}, CPU: cpu},
+			{PID: p + 2, PPID: p + 1, Start: 5, Command: "MainThread", CPU: cpu}}, more...) // its watcher, matched by its branch
+	}
+	f.h.SetProcesses(f.term.ID, tree(time.Second)...)
+	f.inspect()
+	f.now = f.now.Add(10 * time.Second)
+	f.h.SetProcesses(f.term.ID, tree(9*time.Second)...)
+	if in := f.inspect(); in.Background == nil || in.Background.Procs() != 0 || in.Background.What() != "" {
+		t.Fatalf("codegraph's MCP server and its watcher, busy: %+v", in.Background)
+	}
+	f.now = f.now.Add(10 * time.Second)
+	f.h.SetProcesses(f.term.ID, tree(9*time.Second,
+		termhost.Proc{PID: p + 3, PPID: p, Start: 8, Command: "MainThread"},
+		termhost.Proc{PID: p + 4, PPID: p, Start: 8, Command: "MainThread", HelperOf: []string{"grok"}})...)
+	if in := f.inspect(); in.Background.What() != "process 'MainThread', process 'MainThread'" || in.Background.Procs() != 2 {
+		t.Fatalf("not matched, another client's: %q", in.Background.What())
+	}
+	client = "grok" // a grok terminal: codex's helper is work
+	f.now = f.now.Add(10 * time.Second)
+	f.h.SetProcesses(f.term.ID, tree(9*time.Second)...)
+	if in := f.inspect(); in.Background.Procs() != 2 {
+		t.Fatalf("codex's helper under grok: %q", in.Background.What())
+	}
+}
+
 func TestHostRuntimeIgnoresTheClientsMCPServers(t *testing.T) {
 	f := newHostFixture(t)
 	f.rt.Hooks = func(string, int) (agentstate.HookFacts, bool) { return agentstate.HookFacts{}, true }
