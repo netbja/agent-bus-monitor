@@ -228,6 +228,18 @@ type MergeQueueRecord struct {
 	// amber (merge-ready §4): today the conflicting ones, as the items they
 	// would be, with their verdict. Additive; written with Items, on a success.
 	Blocked []MergeItem `json:"blocked,omitempty"`
+	// PRBases are the open non-draft PRs counted by their base, {"dev": 3}
+	// (delivery-base-ui §4 (a)): written with Items, on a success, {} when
+	// none is open. nil when the record holds none, or none its last success
+	// wrote (pr_bases_at is not items_at: an older dispatcher's pass).
+	PRBases map[string]int `json:"pr_bases,omitempty"`
+}
+
+// Fresh: the record's last pass succeeded, and at most MergeQueueFresh
+// before now (the broker's TIME): merge approval's test of a current pass,
+// and the only record whose PRBases busmon's offer reads (§4).
+func (r MergeQueueRecord) Fresh(now time.Time) bool {
+	return r.Reason == "" && r.ItemsAt != 0 && r.AttemptedAt == r.ItemsAt && now.UnixMilli()-r.ItemsAt <= MergeQueueFresh.Milliseconds()
 }
 
 // MergeQueue reads the cache; a missing key is the zero record (unknown).
@@ -260,6 +272,11 @@ func (b *Bus) MergeQueue(ctx context.Context) (MergeQueueRecord, error) {
 			return MergeQueueRecord{}, fmt.Errorf("merge queue: a corrupt blocked field: %w", err)
 		}
 	}
+	if s := h["pr_bases"]; s != "" && h["pr_bases_at"] == h["items_at"] {
+		if err := json.Unmarshal([]byte(s), &rec.PRBases); err != nil {
+			return MergeQueueRecord{}, fmt.Errorf("merge queue: a corrupt pr_bases field: %w", err)
+		}
+	}
 	return rec, nil
 }
 
@@ -268,7 +285,8 @@ func (b *Bus) MergeQueue(ctx context.Context) (MergeQueueRecord, error) {
 // (JSON, kept opaque), ARGV[6] unapproved, ARGV[7] ttl ms, ARGV[8] forge,
 // ARGV[9] base, ARGV[10] conflicting (JSON), ARGV[11] undelivered (JSON),
 // ARGV[13] the CI loop's failure, ARGV[14] the conflict check's, ARGV[15]
-// the blocked rows (JSON, merge-ready §4).
+// the blocked rows (JSON, merge-ready §4), ARGV[16] the PRs counted by base
+// (JSON, delivery-base-ui §4), stamped pr_bases_at with items_at.
 // A failure writes the attempt, the source and the reason only. Either way
 // KEYS[3], the dropped heads, loses each drop older than ARGV[12] ms (a
 // corrupt one too).
@@ -277,7 +295,7 @@ local t = redis.call('TIME')
 local now = tostring(tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000))
 redis.call('HSET', KEYS[2], 'attempted_at', now, 'source', ARGV[3], 'reason', ARGV[4], 'forge', ARGV[8], 'base', ARGV[9], 'ci', ARGV[13], 'conflict_check', ARGV[14])
 if ARGV[2] == '1' then
-  redis.call('HSET', KEYS[2], 'items_at', now, 'items', ARGV[5], 'unapproved', ARGV[6], 'conflicting', ARGV[10], 'undelivered', ARGV[11], 'blocked', ARGV[15])
+  redis.call('HSET', KEYS[2], 'items_at', now, 'items', ARGV[5], 'unapproved', ARGV[6], 'conflicting', ARGV[10], 'undelivered', ARGV[11], 'blocked', ARGV[15], 'pr_bases', ARGV[16], 'pr_bases_at', now)
 end
 redis.call('PEXPIRE', KEYS[2], ARGV[7])
 local drops = redis.call('HGETALL', KEYS[3])
@@ -325,10 +343,18 @@ func (b *Bus) FencedPutMergeQueue(ctx context.Context, token string, rec MergeQu
 	if err != nil {
 		return err
 	}
+	prBases := rec.PRBases
+	if prBases == nil {
+		prBases = map[string]int{}
+	}
+	pjs, err := json.Marshal(prBases)
+	if err != nil {
+		return err
+	}
 	ok := "0"
 	if rec.Reason == "" {
 		ok = "1"
 	}
 	return notHolder(mergeQueuePut.Run(ctx, b.r, []string{DispatchKey(b.project), MergeQueueKey(b.project), MergeQueueDroppedKey(b.project)},
-		token, ok, rec.Source, rec.Reason, string(js), rec.Unapproved, MergeQueueTTL.Milliseconds(), rec.Forge, rec.Base, string(cjs), string(ujs), MergeDropKeep.Milliseconds(), rec.CI, rec.ConflictCheck, string(bjs)).Err())
+		token, ok, rec.Source, rec.Reason, string(js), rec.Unapproved, MergeQueueTTL.Milliseconds(), rec.Forge, rec.Base, string(cjs), string(ujs), MergeDropKeep.Milliseconds(), rec.CI, rec.ConflictCheck, string(bjs), string(pjs)).Err())
 }

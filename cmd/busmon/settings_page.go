@@ -97,6 +97,7 @@ func settingOnPage(k *config.Key) bool {
 // self-repair's (the person: the mode, the budgets and the login option).
 var servicesOnPage = map[string]bool{"sentinel.reload": true, "dispatch.self_repair": true, "dispatch.self_repair_every": true,
 	"dispatch.self_repair_per_day": true, "services.start_at_login": true, "dev": true,
+	"delivery.base":   true, // with the project's own above it (delivery-base-ui §2: projectBaseRows)
 	"board.wip_limit": true, // the person's alone, set here (wip-limit r2 §3.3)
 	// single-approval's, per project, shown read-only (step 3b: projectDeliveryRows)
 	"delivery.single_approval": true, "delivery.small_max_lines": true, "delivery.small_max_files": true,

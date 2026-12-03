@@ -314,7 +314,8 @@ func (m *Model) busyForModal() bool {
 		m.ui.idle || // the idle view: a due modal waits until it is left (foureyes)
 		m.ui.del != nil || // the Projects page's delete confirmation
 		m.ui.dialog != nil || // a yes/no question (busmon-confirm-dialog)
-		m.ui.merge != nil // m's confirm or p's picker
+		m.ui.merge != nil || // m's confirm or p's picker
+		m.ui.base != nil // the delivery base's dialog
 }
 
 // maybeReminder opens the reminder when decisions are due (PopupAfter) and

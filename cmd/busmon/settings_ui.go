@@ -149,6 +149,7 @@ func (m *Model) settingsCmd(write func() error, keys ...string) tea.Cmd {
 		f := readBackupFacts(getenv, host)
 		lines, refs := notifyTargets(getenv)
 		groups := projectDeliveryRows(settingsGroups(getenv, flags, settingsPageGroups), getenv, project) // single-approval step 3b
+		groups = projectBaseRows(groups, getenv, project)                                                 // delivery-base-ui §2
 		for i, g := range groups {
 			if g.Group == config.GroupQuotas { // one table (quota-settings §9.2)
 				groups[i].Quota = quotaTableFor(getenv, g.Rows, project, quotaReaders(getenv))
@@ -439,6 +440,9 @@ func (m *Model) settingsKey(act Action, k Key) tea.Cmd {
 		return nil
 	}
 	row := rows[p.sel]
+	if row.Key == projectBaseKey { // the project's delivery base: the template's, through its dialog
+		return m.projectBaseKeyPress(act, s, row)
+	}
 	switch {
 	case act == ActReset && row.Editable && row.InFile:
 		s.confirm = row.Key
@@ -527,6 +531,9 @@ func (m *Model) settingsEditKey(k Key, row settingRow) tea.Cmd {
 	if k.Code == keyEscape {
 		s.edit, s.err, s.list, s.capture = "", "", nil, false
 		return nil
+	}
+	if s.edit == projectBaseKey {
+		return m.projectBaseEditKey(k, s)
 	}
 	if s.list != nil && s.edit == row.Key { // a key with a fixed list (language-picker)
 		return m.optionListKey(s, k, row.Key, path)
@@ -1135,6 +1142,7 @@ var settingHelps = map[string]string{
 	"updates.check":                "asks GitHub (a newer release) and npm (a newer Codex than its agents run) once a day",
 	"updates.window":               "when updates.auto = install may install a release, local time HH:MM-HH:MM (03:00-05:00 by default; it may cross midnight); agents cannot change it. The updater's loop reads it: agentbus up starts it on a managed build (systemd or launchd)",
 	"identity.as":                  "your name on the bus, as a person",
+	"delivery.base":                "the branch a project delivers to when its template names none: agentbus deliver, missions, requests and the merge queue read it at each run",
 	"person.name":                  "your own name, a bus name (charlie): busmon writes as it when \"Your name on the bus\" is empty",
 	"person.language":              "the language master writes to you in, chosen from the ISO 639-1 list (enter opens it, type to filter: fr, fran, french); the bus stays English",
 	"start.team":                   "the roles agentbus start opens for a new project, separated by commas",

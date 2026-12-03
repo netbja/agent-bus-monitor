@@ -327,6 +327,12 @@ func runInitStart(ctx context.Context, b *bus.Bus, d initDeps, args []string, ou
 		return fail(1, "not in the project's repository (%v): run agentbus init there", err)
 	}
 	top = strings.TrimSpace(top)
+	var stdin io.Reader = strings.NewReader("")
+	if d.In != nil {
+		stdin = d.In
+	}
+	in := bufio.NewReader(stdin)             // one reader of stdin for every question of the run
+	askDeliveryBase(ctx, b, d, top, in, out) // delivery-base-ui §5: before the base is read
 	base, err := d.Base()
 	if err != nil {
 		return fail(1, "the project's delivery base: %v", err)
@@ -376,7 +382,7 @@ func runInitStart(ctx context.Context, b *bus.Bus, d initDeps, args []string, ou
 	}
 	if replace && f.Draft != nil && d.Terminal() {
 		fmt.Fprintf(out, "replace %s? [y/N] ", draft)
-		line, _ := bufio.NewReader(d.In).ReadString('\n')
+		line, _ := in.ReadString('\n')
 		if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
 			return fail(1, "not replaced")
 		}

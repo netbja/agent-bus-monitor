@@ -162,6 +162,7 @@ type uiState struct {
 	sleepSeq       int               // the last run's id
 	reminder       *reminderDialog   // the reminder, when open
 	merge          *mergeDialog      // m's typed-yes confirm or p's picker (merge_keys.go), when open
+	base           *baseDialog       // the delivery base's diff and y (deliverybase.go), when open
 	summarySent    bool              // the summary request is in flight: its success closes the recap
 	tour           *tourState        // the first-launch tour, when open (tour.go)
 	pastedImages   map[string]string // an image pasted in compose: its hash -> the file saved (never saved twice)
@@ -403,6 +404,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.gotAnswer(msg)
 	case draftReplyMsg:
 		return m.gotDraftReply(msg)
+	case baseWrittenMsg: // the delivery base written, or why not (deliverybase.go)
+		return m.gotBaseWritten(msg)
 	case mergeYesMsg:
 		m.gotMergeYes(msg)
 		m.refresh()
@@ -554,6 +557,10 @@ func (m *Model) counts() shellCounts {
 		w = max(w, p.line.Width())
 	}
 	if r, ok := m.forYouPauseRow(); ok { // the pause row: one of the items' rows, the medium cap's included (pausebanner.go)
+		fy++
+		w = max(w, r.Line.Width())
+	}
+	if r, ok := m.forYouBaseRow(); ok { // the delivery base offer (deliverybase.go)
 		fy++
 		w = max(w, r.Line.Width())
 	}

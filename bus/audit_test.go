@@ -69,7 +69,8 @@ func TestAuditRefusesAndWritesNothing(t *testing.T) {
 		"open", "reply", // status-summary §5.4: a report's suggested action pressed
 		"reopen",         // cleaning-up-agents §8.5
 		"merge-approval", // merge-ready §6
-		"inconclusive"}   // verdict-inconclusive §3
+		"inconclusive",   // verdict-inconclusive §3
+		"delivery-base"}  // delivery-base-ui §3
 	if !slices.Equal(AuditActions, want) {
 		t.Fatalf("actions %v, want §2's %v", AuditActions, want)
 	}

@@ -779,7 +779,7 @@ var Keys = append([]*Key{
 			}
 			return nil, "want auto, github, gitlab, bitbucket, none or local"
 		}},
-	{Name: "delivery.base", Env: "AGENT_BUS_DELIVERY_BASE", Kind: String, Default: "main", ReadBy: "agentbus deliver, agentbus missions, dispatch", MachineOnly: true,
+	{Name: "delivery.base", Env: "AGENT_BUS_DELIVERY_BASE", Kind: String, Default: "main", ReadBy: "agentbus deliver, missions, request, request steps, init, retro; dispatch (board-drift, losable, merge-queue chores)", MachineOnly: true,
 		env: func(raw string) (any, envResult) {
 			if ValidBranchName(raw) {
 				return raw, envUse

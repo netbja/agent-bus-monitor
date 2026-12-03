@@ -1,0 +1,22 @@
+                  │ focus: keys · ← or tab: the groups ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   Display        │ Services
+   Attention      │
+   Identity       │     Development mode                 ○ off
+   Notifications  │     Self-repair                      ‹ on ›
+ › Services       │     Self-repair at most once per     30m
+   Quotas         │     Self-repairs a day per agent     3
+   Backup         │     Start services at login          ○ off
+   Projects       │     Auto-restart on update           ‹ on ›
+                  │     Requests per agent at once (w…   2
+                  │ ▶ • Delivery base (this project)     dev
+                  │   • Delivery base, projects witho…   trunk
+                  │     One approval for a small chan…   off
+                  │     Small: lines at most             150
+                  │     Small: files at most             5
+                  │     Never small (globs added)        none
+                  │     One approval of the author's …   off
+                  │
+                  │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+                  │ Delivery base (this project) · delivery.base (project) · from template <projects>/demo.toml (default: the machine's (below)) · read by agentbus deliver, missions, request, request steps, init, retro; dispatch (board-drift, losable, merge-queue chores) · applies at the next run
+                  │ the template's [delivery] base: enter sets another (its diff, then y), d removes it (the machine's applies); yours only
+                  │

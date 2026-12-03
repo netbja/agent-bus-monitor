@@ -47,6 +47,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 
+	"github.com/netbja/agent-bus-monitor/baseoffer"
 	"github.com/netbja/agent-bus-monitor/buildinfo"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
@@ -682,6 +683,11 @@ type shared struct {
 	releasesOf func(context.Context) (releaseData, error)
 	releases   releaseData
 	releasesAt time.Time // the last read attempt
+	// baseOfferOf computes the delivery base offer of the open project on
+	// this machine (deliverybase.go); nil without one. baseOffer is its last
+	// read, nil when none.
+	baseOfferOf baseOfferReader
+	baseOffer   *baseoffer.Offer
 
 	// delivery is single-approval's facts (step 3b): the 7-day provider
 	// warning and deliver's one-approval traces, read by readDelivery;

@@ -285,3 +285,43 @@ func TestRolesTemplateKeepBase(t *testing.T) {
 		t.Fatal("--keep-base without a file")
 	}
 }
+
+// delivery-base-ui-build r2 (reviewer-codex): roles template --write <file>
+// writes the template under the projects dir's lock, the base it held kept,
+// printing nothing; a file that does not decode is refused and left as it
+// was; --keep-base beside it is refused.
+func TestRolesTemplateWrite(t *testing.T) {
+	_, env := rolesFixture(t)
+	dir := t.TempDir()
+	p := filepath.Join(dir, "demo.toml")
+	code, out, errOut := roles(env, "template", "demo", "/work", "/repo/scripts", "/repo", "0", "0", "--write", p, "--roles", "master")
+	if code != 0 || out != "" {
+		t.Fatalf("a new template = %d %q %s", code, out, errOut)
+	}
+	b, _ := os.ReadFile(p)
+	if !strings.Contains(string(b), `name = "master"`) || strings.Contains(string(b), "[delivery]") {
+		t.Fatalf("written:\n%s", b)
+	}
+	if err := os.WriteFile(p, []byte(strings.Replace(string(b), "\n\n[[tabs]]", "\n\n[delivery]\nbase = \"dev\"\n\n[[tabs]]", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errOut = roles(env, "template", "demo", "/work", "/repo/scripts", "/repo", "0", "0", "charlie", "--write", p); code != 0 {
+		t.Fatalf("a rewrite = %d %s", code, errOut)
+	}
+	b, _ = os.ReadFile(p)
+	if !strings.Contains(string(b), "working_dir = \"/work\"\n\n[delivery]\nbase = \"dev\"\n\n[[tabs]]") || !strings.Contains(string(b), "--as charlie") {
+		t.Fatalf("the base kept:\n%s", b)
+	}
+	if err := os.WriteFile(p, []byte("name = \n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errOut = roles(env, "template", "demo", "/work", "/repo/scripts", "/repo", "0", "0", "--write", p); code == 0 || !strings.Contains(errOut, "demo.toml") {
+		t.Fatalf("an undecodable file = %d %q", code, errOut)
+	}
+	if b, _ = os.ReadFile(p); string(b) != "name = \n" {
+		t.Fatalf("changed: %q", b)
+	}
+	if code, _, _ = roles(env, "template", "demo", "/work", "/repo/scripts", "/repo", "0", "0", "--keep-base", p, "--write", p); code == 0 {
+		t.Fatal("--keep-base beside --write")
+	}
+}

@@ -102,6 +102,9 @@ func (m Model) grid() *grid {
 	if m.ui.merge != nil {
 		m.drawMergeDialog(g)
 	}
+	if m.ui.base != nil {
+		m.drawBaseDialog(g)
+	}
 	if m.ui.tour != nil {
 		m.drawTour(g)
 	}
@@ -243,8 +246,12 @@ func (m *Model) fillLists() {
 	fy := &m.lists.forYou
 	items := forYouPanelItems(m.forYou)
 	pauseRow, paused := m.forYouPauseRow()
+	baseRow, offered := m.forYouBaseRow()
 	shown := forYouMediumRows
 	if paused { // the pause row is one of the four
+		shown--
+	}
+	if offered { // so is the delivery base offer
 		shown--
 	}
 	more := 0
@@ -264,6 +271,9 @@ func (m *Model) fillLists() {
 		}
 	} else if p, ok := planPointer(s); ok { // below the decisions, muted, never counted (§3.3)
 		rows = append(rows, ListItem{Key: p.key, Line: p.line, Selectable: true})
+	}
+	if offered { // the delivery base offer, above the decisions (deliverybase.go)
+		rows = append([]ListItem{baseRow}, rows...)
 	}
 	if paused { // the project paused: For you's first line (pausebanner.go)
 		rows = append([]ListItem{pauseRow}, rows...)

@@ -1,0 +1,11 @@
+demo delivers to main (default), but origin/dev is 38 commits ahead of main,
+origin/develop 4: deliver to which?
+←  dev  develop  →
+--- <projects>/demo.toml
++++ <projects>/demo.toml
+@@ line 4 @@
++[delivery]
++base = "dev"
++
+
+←→ choose · y write · n not for this project · esc cancel
