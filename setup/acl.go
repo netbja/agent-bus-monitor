@@ -89,9 +89,9 @@ func (in *Installer) ACL(ctx context.Context, p *Prompter, on bool, refuse func(
 		// Its ACL is live: on would replace the password files its users
 		// log in with (reviewer-codex). Remaking the users is off, then on;
 		// the reviewer users alone are added live, their passwords kept.
-		rev, rerr := ReviewerUsers(in.Getenv)
+		rev, rerr := in.reviewerUsers()
 		if rerr != nil {
-			o.Fatal("broker ACL: the projects' templates: " + rerr.Error() + ": nothing changed")
+			o.Fatal("broker ACL: reviewer users: " + rerr.Error() + ": nothing changed")
 			return 1
 		}
 		if len(rev) > 0 {
@@ -141,7 +141,7 @@ func (in *Installer) aclOn(ctx context.Context, compose, cfg, def string, login 
 	}
 	// The reviewer users (reviewer-acl-user §5): their files, an existing
 	// one kept; users.acl sets the default user off, proved below.
-	rev, err := ReviewerUsers(in.Getenv)
+	rev, err := in.reviewerUsers()
 	var revPW map[string]string
 	if err == nil {
 		revPW, err = reviewerPasswords(in.Getenv, rev)

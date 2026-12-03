@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -21,10 +22,12 @@ import (
 // ACL-on broker it adds them live. The rotation walks the ones with a file.
 
 // ReviewerUsers is every reviewer user of this host, sorted: none while
-// broker.reviewers names none. master and the concierge are dropped as
-// Connect drops them.
-func ReviewerUsers(getenv func(string) string) ([]string, error) {
-	roles, _ := bus.Reviewers(getenv, nil, nil)
+// broker.reviewers names none. A role Connect drops is dropped here too:
+// master and the concierge always, an observer or a delivering role by
+// isObserver and isDeliverer (nil: none known, the rotation's view, which
+// rotates whatever has a file).
+func ReviewerUsers(getenv func(string) string, isObserver, isDeliverer func(string) bool) ([]string, error) {
+	roles, _ := bus.Reviewers(getenv, isObserver, isDeliverer)
 	if len(roles) == 0 {
 		return nil, nil
 	}
@@ -45,6 +48,23 @@ func ReviewerUsers(getenv func(string) string) ([]string, error) {
 	}
 	slices.Sort(users)
 	return users, nil
+}
+
+// reviewerUsers is the users acl on creates: ReviewerUsers with the roles
+// manifest's observers and delivering roles dropped, as Connect drops them
+// (reviewer-codex r1: a dropped role's user would still write its outbox).
+// The manifest is ROLES_TOML, else the checkout's roles.toml; unreadable
+// while reviewers are named, it is an error: no user is made blind.
+func (in *Installer) reviewerUsers() ([]string, error) {
+	if roles, _ := bus.Reviewers(in.Getenv, nil, nil); len(roles) == 0 {
+		return nil, nil
+	}
+	path := cmp.Or(in.Getenv("ROLES_TOML"), filepath.Join(in.Repo, "roles.toml"))
+	m, err := rolecfg.Load(path)
+	if err != nil {
+		return nil, fmt.Errorf("broker.reviewers names reviewers, but the roles manifest %s cannot be read (%v): its observers and delivering roles must get no reviewer user", path, err)
+	}
+	return ReviewerUsers(in.Getenv, m.IsObserver, m.Delivers)
 }
 
 func reviewerFile(getenv func(string) string, user string) string {
@@ -80,7 +100,7 @@ func reviewerPasswords(getenv func(string) string, users []string) (map[string]s
 // password file (rotated) and the ones without (the next acl on adds them).
 // A file that exists but fails the check is an error.
 func reviewersToRotate(getenv func(string) string) (have, missing []string, err error) {
-	users, err := ReviewerUsers(getenv)
+	users, err := ReviewerUsers(getenv, nil, nil)
 	if err != nil {
 		return nil, nil, err
 	}

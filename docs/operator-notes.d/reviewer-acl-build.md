@@ -7,4 +7,6 @@
   `~/.config/agentbus`. `./setup.sh acl on` writes them for every project with a template (run it
   again after adding a project or a reviewer: it adds the missing users live and keeps the
   existing passwords); `rotate-redis-password` rotates the ones with a file. Master, the concierge,
-  observers and delivering roles are dropped from the list, and `agentbus config` says so.
+  observers and delivering roles are dropped from the list: they get no reviewer user, and
+  `agentbus config` says so (`acl on` reads `ROLES_TOML`, else the checkout's `roles.toml`, and refuses
+  when it cannot).

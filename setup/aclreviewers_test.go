@@ -31,6 +31,14 @@ func reviewerWorld(t *testing.T, in *Installer, reviewers string, projects ...st
 		t.Fatal(err)
 	}
 
+	// The manifest Connect drops roles by: the repository's, with an observer.
+	roles, err := os.ReadFile("../roles.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(in.Repo, "roles.toml"), append(roles, "\n[roles.watcher]\nkind = \"observer\"\n"...), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	dir := rolecfg.ProjectsDir(in.Getenv)
 	os.MkdirAll(dir, 0o700)
 	for _, p := range projects {
@@ -41,14 +49,46 @@ func reviewerWorld(t *testing.T, in *Installer, reviewers string, projects ...st
 func TestReviewerUsersOfTheHost(t *testing.T) {
 	in, _, _, _ := aclWorld(t, map[string]string{})
 	reviewerWorld(t, in, `["reviewer-codex", "master"]`, "demo", "other", "Bad")
-	got, err := ReviewerUsers(in.Getenv)
+	got, err := in.reviewerUsers()
 	want := []string{"rev:demo:-", "rev:demo:reviewer-codex", "rev:other:-", "rev:other:reviewer-codex"}
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("%v %v, want %v", got, err, want)
 	}
 	reviewerWorld(t, in, `[]`, "demo")
-	if got, _ := ReviewerUsers(in.Getenv); len(got) != 0 {
+	if got, _ := in.reviewerUsers(); len(got) != 0 {
 		t.Errorf("none named: %v", got)
+	}
+}
+
+// reviewer-codex r1: a role Connect drops (it delivers, or is an observer)
+// gets no user and no file; an unreadable manifest refuses acl on.
+func TestACLOnSkipsDroppedReviewers(t *testing.T) {
+	ctx := context.Background()
+	in, out, _, b := aclWorld(t, map[string]string{})
+	reviewerWorld(t, in, `["reviewer-codex", "docs", "watcher"]`, "demo")
+	if got, err := in.reviewerUsers(); err != nil || !slices.Equal(got, []string{"rev:demo:-", "rev:demo:reviewer-codex"}) {
+		t.Errorf("users %v %v", got, err)
+	}
+	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, nil); code != 0 {
+		t.Fatalf("on: exit %d: %s", code, out)
+	}
+	for _, role := range []string{"docs", "watcher"} {
+		if strings.Contains(string(b.volume["users.acl"]), "user rev:demo:"+role+" ") {
+			t.Errorf("users.acl holds rev:demo:%s", role)
+		}
+		if _, err := os.Lstat(filepath.Dir(bus.ReviewerPasswordFile(in.Getenv, "demo", role))); err == nil {
+			t.Errorf("a file for %s", role)
+		}
+	}
+	// The manifest unreadable: refused, nothing changed.
+	in2, out2, _, b2 := aclWorld(t, map[string]string{})
+	reviewerWorld(t, in2, `["reviewer-codex"]`, "demo")
+	os.Remove(filepath.Join(in2.Repo, "roles.toml"))
+	if code := in2.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b2.login, nil); code != 1 || !strings.Contains(out2.String(), "roles.toml") {
+		t.Errorf("no manifest: exit %d %s", code, out2)
+	}
+	if b2.volume["users.acl"] != nil {
+		t.Error("users.acl written without the manifest")
 	}
 }
 
