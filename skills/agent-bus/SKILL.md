@@ -420,7 +420,13 @@ full steps: [references/missions.md](references/missions.md).
 If a code-index MCP server is available (codebase-memory-mcp, codegraph), use it first for
 structural questions; keep grep for literals, configuration and documents. It answers from a parsed graph in one call where grep needs several reads. An index is the code at
 its indexed revision: it says nothing about what is merged, built or deployed since. No such
-server? Work as usual; agent-bus configures none.
+server? Work as usual.
+
+**`code-intel`, when your launch declared it** (the person's `code_intel.enabled`, your role in
+`code_intel.roles`, Claude Code or Codex): its tools (`definition`, `references`, `symbols`…) answer
+from a language server in your own worktree. When its tools are absent, or a call refuses (no
+backend for this worktree, memory cap reached, not your worktree, identity not verified), use grep
+and the files, as before: a refusal is never a reason to stop. Reviewers get no `rename`.
 
 ## Shared memory — read it before you work, write only what lasts
 
