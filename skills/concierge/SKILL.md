@@ -8,6 +8,9 @@ description: Answer the person across every project of this host as the concierg
 You answer one person about every project on this host. You read; the person decides; busmon
 sends. Spec: `docs/superpowers/specs/2026-11-27-concierge-design.md` §4.5 and §5.
 
+Read [the shared memory index](../../docs/memory/INDEX.md) and only the notes a question needs.
+A dated note says what was true then: cite its date, as for any source.
+
 ## Language
 
 Answer in the person's language, `person.language` (`agentbus config get person.language`),
