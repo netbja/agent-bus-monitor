@@ -21,7 +21,7 @@ func TestPlanPriorityCLI(t *testing.T) {
 	person(t)
 	repo, _ := planRepo(t, testPlan)
 	b.Status(ctx, "master", "idle", "x", bus.AgentIdent{})
-	if code, _, errw := runPlanT(t, b, repo, "load", "docs/plans/v0.22.json@HEAD"); code != 0 {
+	if code, _, errw := loadPlanT(t, b, repo, "docs/plans/v0.22.json@HEAD"); code != 0 {
 		t.Fatalf("load: %s", errw)
 	}
 	if code, out, errw := runPlanT(t, b, repo, "priority", "roles", "high", "--as", "charlie"); code != 0 || out != "roles: high (was normal)\n" {
@@ -85,7 +85,7 @@ func TestPlanPriorityRefusesAnAgent(t *testing.T) {
 	t.Setenv("HERDR_ENV", "")
 	repo, _ := planRepo(t, testPlan)
 	b.Status(ctx, "master", "idle", "x", bus.AgentIdent{})
-	if code, _, errw := runPlanT(t, b, repo, "load", "docs/plans/v0.22.json@HEAD"); code != 0 {
+	if code, _, errw := loadPlanT(t, b, repo, "docs/plans/v0.22.json@HEAD"); code != 0 {
 		t.Fatalf("load: %s", errw)
 	}
 	old := requestDeps

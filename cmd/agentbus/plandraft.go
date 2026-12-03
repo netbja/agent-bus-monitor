@@ -17,7 +17,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/plan"
 )
 
-const planDraftUsage = "usage: plan draft <path>@<commit> [--build <path>|none] | plan draft show [--json] | plan draft --drop"
+const planDraftUsage = "usage: plan draft <path>@<commit> [--build <path>|none] | plan draft --from <file> [--build <path>|none] | plan draft show [--json] | plan draft --drop"
 
 // runPlanDraft is `plan draft` (onboarding §8.1, spec
 // docs/superpowers/specs/2026-11-27-project-onboarding-design.md): record a
@@ -62,11 +62,24 @@ func runPlanDraft(ctx context.Context, b *bus.Bus, repo string, getenv func(stri
 		return 0
 	}
 	rest, buildPath := extractFlag(rest, "--build")
+	rest, from := extractFlag(rest, "--from")
+	g := mission.Git{Repo: repo}
+	if from != "" { // plan-lifecycle §A4: <file>@HEAD, committed on any branch
+		if len(rest) != 0 {
+			fmt.Fprintln(errw, planDraftUsage)
+			return 2
+		}
+		ref, err := draftFromFile(ctx, g, from)
+		if err != nil {
+			return fail(err)
+		}
+		rest = []string{ref}
+	}
 	if len(rest) != 1 {
 		fmt.Fprintln(errw, planDraftUsage)
 		return 2
 	}
-	d, err := planDraft(ctx, b, mission.Git{Repo: repo}, caller, rest[0], buildPath)
+	d, err := planDraft(ctx, b, g, caller, rest[0], buildPath)
 	if err != nil {
 		return fail(err)
 	}
@@ -83,6 +96,24 @@ func printJSON(out io.Writer, v any) int {
 	return 0
 }
 
+// draftFromFile is plan draft --from <file>: <file>@HEAD (plan-lifecycle
+// §A4, the person's follow-up), refused while the file has uncommitted
+// changes (modified, staged or untracked): the draft binds a commit, never
+// the working tree. Any branch, pushed or not.
+func draftFromFile(ctx context.Context, g mission.Git, file string) (string, error) {
+	if file == "" || strings.HasPrefix(file, "-") || strings.Contains(file, "@") {
+		return "", fmt.Errorf("--from %q: a file of the repository", file)
+	}
+	st, err := g.Run(ctx, "status", "--porcelain", "--untracked-files=all", "--", file)
+	if err != nil {
+		return "", fmt.Errorf("cannot tell whether %s has uncommitted changes: %v", file, err)
+	}
+	if strings.TrimSpace(st) != "" {
+		return "", fmt.Errorf("%s has uncommitted changes: commit it on any branch, then run plan draft again", file)
+	}
+	return file + "@HEAD", nil
+}
+
 // planDraft is §8.1's steps 1 to 7.
 func planDraft(ctx context.Context, b *bus.Bus, g mission.Git, caller, ref, buildPath string) (bus.PlanDraft, error) {
 	i := strings.LastIndex(ref, "@")
@@ -97,6 +128,10 @@ func planDraft(ctx context.Context, b *bus.Bus, g mission.Git, caller, ref, buil
 	data, err := g.Show(ctx, commit, path)
 	if err != nil {
 		return bus.PlanDraft{}, fmt.Errorf("%s not found at %s", path, commit[:7])
+	}
+	blob, err := g.Run(ctx, "rev-parse", "--verify", "--quiet", commit+":"+path) // plan load re-reads it (§A4)
+	if blob = strings.TrimSpace(blob); err != nil || blob == "" {
+		return bus.PlanDraft{}, fmt.Errorf("%s at %s: no blob (%v)", path, commit[:7], err)
 	}
 	f, err := plan.Parse(data)
 	if err != nil {
@@ -169,7 +204,7 @@ func planDraft(ctx context.Context, b *bus.Bus, g mission.Git, caller, ref, buil
 	if err != nil {
 		return bus.PlanDraft{}, err
 	}
-	d := bus.PlanDraft{Plan: f.Plan, Path: path, Commit: commit, File: string(data), Build: string(build), BuildPath: buildPath,
+	d := bus.PlanDraft{Plan: f.Plan, Path: path, Commit: commit, Blob: blob, File: string(data), Build: string(build), BuildPath: buildPath,
 		Replaces: ov.replaces(), Stops: strings.Join(ov.stopIDs(), ","), QID: qid, Ask: askID, By: caller}
 	if err := b.SetPlanDraft(ctx, d, prev); err != nil {
 		if werr := b.Withdraw(ctx, caller, askID); werr != nil {

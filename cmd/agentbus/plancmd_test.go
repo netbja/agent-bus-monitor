@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +15,8 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/health"
+	"github.com/netbja/agent-bus-monitor/mission"
+	"github.com/netbja/agent-bus-monitor/plan"
 )
 
 const testPlan = `{"plan":"v0.22","goal":"one batch","tasks":[
@@ -81,7 +84,7 @@ func TestPlanWritesAreMasters(t *testing.T) {
 	if _, ok, _ := b.Plan(ctx); ok {
 		t.Fatal("an agent's refused load wrote the plan")
 	}
-	if code, errw := as("master", "load", "docs/plans/v0.22.json@"+sha); code != 0 {
+	if code, errw := loadPlanAs(t, b, repo, "docs/plans/v0.22.json@"+sha); code != 0 {
 		t.Fatalf("master load: %d %s", code, errw)
 	}
 	if code, errw := as("coder", "show"); code != 0 {
@@ -104,14 +107,14 @@ func TestPlanCLI(t *testing.T) {
 	if code, _, errw := runPlanT(t, b, repo, "show"); code == 0 || !strings.Contains(errw, "no plan") {
 		t.Fatalf("show with no plan: %d %s", code, errw)
 	}
-	if code, _, errw := runPlanT(t, b, repo, "load", "docs/plans/v0.22.json@"+sha); code == 0 || !strings.Contains(errw, "no such project") {
+	if code, _, errw := loadPlanT(t, b, repo, "docs/plans/v0.22.json@"+sha); code == 0 || !strings.Contains(errw, "no such project") {
 		t.Fatalf("load for an unknown project: %d %s", code, errw)
 	}
 	b.Status(ctx, "master", "idle", "x", bus.AgentIdent{})
-	if code, _, errw := runPlanT(t, b, repo, "load", "docs/plans/missing.json@"+sha); code == 0 {
+	if code, _, errw := loadPlanT(t, b, repo, "docs/plans/missing.json@"+sha); code == 0 {
 		t.Fatalf("a missing file was loaded: %s", errw)
 	}
-	if code, out, errw := runPlanT(t, b, repo, "load", "docs/plans/v0.22.json@HEAD"); code != 0 || !strings.Contains(out, sha[:7]) {
+	if code, out, errw := loadPlanT(t, b, repo, "docs/plans/v0.22.json@HEAD"); code != 0 || !strings.Contains(out, sha[:7]) {
 		t.Fatalf("load: %d %s %s", code, out, errw)
 	}
 	if code, _, errw := runPlanT(t, b, repo, "link", "roles", "--pr", "102"); code != 0 {
@@ -191,7 +194,7 @@ func TestPlanShowFailsOnAFailedRead(t *testing.T) {
 	t.Setenv("HERDR_ENV", "")
 	repo, sha := planRepo(t, testPlan)
 	b.Status(ctx, "master", "idle", "x", bus.AgentIdent{})
-	if code, _, errw := runPlanT(t, b, repo, "load", "docs/plans/v0.22.json@"+sha); code != 0 {
+	if code, _, errw := loadPlanT(t, b, repo, "docs/plans/v0.22.json@"+sha); code != 0 {
 		t.Fatal(errw)
 	}
 	r.Set(ctx, bus.BoardKey(b.Project()), "not a hash", 0) // WRONGTYPE on every board read
@@ -213,7 +216,7 @@ func TestPlanShowStaleFollowsPlanStale(t *testing.T) {
 	t.Setenv("HERDR_ENV", "")
 	repo, sha := planRepo(t, testPlan)
 	b.Status(ctx, "master", "idle", "x", bus.AgentIdent{})
-	if code, _, errw := runPlanT(t, b, repo, "load", "docs/plans/v0.22.json@"+sha); code != 0 {
+	if code, _, errw := loadPlanT(t, b, repo, "docs/plans/v0.22.json@"+sha); code != 0 {
 		t.Fatal(errw)
 	}
 	if code, out, errw := runPlanT(t, b, repo, "show"); code != 0 || strings.Contains(out, "stale") {
@@ -328,7 +331,7 @@ func TestPlanAttachCommand(t *testing.T) {
 	})
 	repo, sha := planRepo(t, testPlan)
 	b.Status(ctx, "master", "idle", "x", bus.AgentIdent{})
-	if code, _, errw := runPlanT(t, b, repo, "load", "docs/plans/v0.22.json@"+sha); code != 0 {
+	if code, _, errw := loadPlanT(t, b, repo, "docs/plans/v0.22.json@"+sha); code != 0 {
 		t.Fatalf("load: %s", errw)
 	}
 	if code, out, errw := runPlanT(t, b, repo, "attach", "roles", "pr:817"); code != 0 || out != "roles: pr:817 attached\n" {
@@ -342,4 +345,43 @@ func TestPlanAttachCommand(t *testing.T) {
 			t.Errorf("%v accepted", args)
 		}
 	}
+}
+
+// loadPlanT loads <path>@<commit> of repo straight on the bus, a test's
+// fixture: the CLI loads only an approved draft (plan-lifecycle §A4, Q2).
+func loadPlanT(t *testing.T, b *bus.Bus, repo, ref string) (int, string, string) {
+	t.Helper()
+	ctx := context.Background()
+	i := strings.LastIndex(ref, "@")
+	g := mission.Git{Repo: repo}
+	commit, err := g.ResolveCommit(ctx, ref[i+1:])
+	if err != nil {
+		return 1, "", err.Error()
+	}
+	data, err := g.Show(ctx, commit, ref[:i])
+	if err != nil {
+		return 1, "", err.Error()
+	}
+	f, err := plan.Parse(data)
+	if err != nil {
+		return 1, "", err.Error()
+	}
+	if err := planMissions(ctx, g, commit, f); err != nil { // the checks plan draft and plan load make
+		return 1, "", err.Error()
+	}
+	ids := make([]string, len(f.Tasks))
+	for i, t := range f.Tasks {
+		ids[i] = t.ID
+	}
+	if err := b.LoadPlan(ctx, ref[:i], commit, data, ids); err != nil {
+		return 1, "", err.Error()
+	}
+	return 0, fmt.Sprintf("loaded plan %s (%d tasks) from %s@%s\n", f.Plan, len(f.Tasks), ref[:i], commit[:7]), ""
+}
+
+// loadPlanAs is loadPlanT's code and error, as TestPlanWritesAreMasters' as.
+func loadPlanAs(t *testing.T, b *bus.Bus, repo, ref string) (int, string) {
+	t.Helper()
+	code, _, errw := loadPlanT(t, b, repo, ref)
+	return code, errw
 }

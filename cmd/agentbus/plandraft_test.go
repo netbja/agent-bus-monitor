@@ -165,9 +165,16 @@ func TestPlanDraftAdoption(t *testing.T) {
 	sha := repo.commit(map[string]string{"docs/plans/v0.json": draftPlanV0, "BUILD.md": draftBuildMD})
 	ref := "docs/plans/v0.json@" + sha
 
-	// No draft: a plan with checks required is refused.
-	if code, _, errw := planAs(t, b, repo.dir, "master", "load", ref); code == 0 || !strings.Contains(errw, "loaded only as an approved draft") {
-		t.Fatalf("checks required, no draft: %d %q", code, errw)
+	// No draft: plan load is refused, and its old form is refused with the
+	// migration error (plan-lifecycle §A4, Q2).
+	if code, _, errw := planAs(t, b, repo.dir, "master", "load"); code == 0 || !strings.Contains(errw, "no draft is recorded") {
+		t.Fatalf("no draft: %d %q", code, errw)
+	}
+	if code, _, errw := planAs(t, b, repo.dir, "master", "load", ref); code == 0 || !strings.Contains(errw, "plans are adopted through a draft and the person's yes: agentbus plan draft <path>@<commit>, then plan load") {
+		t.Fatalf("the old form, no draft: %d %q", code, errw)
+	}
+	if _, ok, _ := b.Plan(ctx); ok {
+		t.Fatal("a refused load wrote the plan")
 	}
 	d := mustDraft(t, b, repo.dir, "architect", ref)
 	a := askState(t, b, d.Ask)
@@ -184,14 +191,14 @@ func TestPlanDraftAdoption(t *testing.T) {
 	if code, out, _ := planAs(t, b, repo.dir, "", "draft", "show"); code != 0 || !strings.Contains(out, "not approved") || !strings.Contains(out, d.QID) {
 		t.Fatalf("show before the yes: %d %s", code, out)
 	}
-	if code, _, errw := planAs(t, b, repo.dir, "master", "load", ref); code == 0 || !strings.Contains(errw, "awaits the person's yes") {
+	if code, _, errw := planAs(t, b, repo.dir, "master", "load"); code == 0 || !strings.Contains(errw, "awaits the person's yes") {
 		t.Fatalf("load before the yes: %d %q", code, errw)
 	}
 	// An agent's yes is no approval: the answer is the asker's own.
 	if _, _, err := b.Answer(ctx, d.Ask, d.QID, "architect", "yes", ""); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, errw := planAs(t, b, repo.dir, "master", "load", ref); code == 0 {
+	if code, _, errw := planAs(t, b, repo.dir, "master", "load"); code == 0 {
 		t.Fatalf("the asker's own yes loaded: %s", errw)
 	}
 	// The architect re-drafts (answered: a new ask), and the person says yes.
@@ -202,12 +209,45 @@ func TestPlanDraftAdoption(t *testing.T) {
 	if code, out, _ := planAs(t, b, repo.dir, "", "draft", "show", "--json"); code != 0 || !strings.Contains(out, `"approved":"`) {
 		t.Fatalf("show after the yes: %d %s", code, out)
 	}
-	// Another file is not the draft.
+	// The old form stays refused with an approved draft; another file is
+	// never named, and another qid is not the draft.
 	other := repo.commit(map[string]string{"docs/plans/v0.json": strings.Replace(draftPlanV0, "Store", "Storage", 1)})
-	if code, _, errw := planAs(t, b, repo.dir, "master", "load", "docs/plans/v0.json@"+other); code == 0 || !strings.Contains(errw, "not the draft the person approved") {
-		t.Fatalf("another file: %d %q", code, errw)
+	for _, r := range []string{ref, "docs/plans/v0.json@" + other} {
+		if code, _, errw := planAs(t, b, repo.dir, "master", "load", r); code == 0 || !strings.Contains(errw, "plans are adopted through a draft") {
+			t.Fatalf("the old form %s, approved draft: %d %q", r, code, errw)
+		}
 	}
-	if code, out, errw := planAs(t, b, repo.dir, "master", "load", ref); code != 0 || !strings.Contains(out, "the draft the person approved") {
+	if code, _, errw := planAs(t, b, repo.dir, "master", "load", "plan-0123456789abcdef"); code == 0 || !strings.Contains(errw, "the recorded draft is "+d.QID) {
+		t.Fatalf("another qid: %d %q", code, errw)
+	}
+	// The blob drafted is re-read: a record naming another, or none, refuses.
+	cur, _, _ := b.PlanDraft(ctx)
+	if cur.Blob == "" || len(cur.Blob) != 40 {
+		t.Fatalf("the draft records blob %q", cur.Blob)
+	}
+	for _, blob := range []string{"0123456789012345678901234567890123456789", ""} {
+		rec, _, _ := b.PlanDraft(ctx)
+		bad := rec
+		bad.Blob = blob
+		if err := b.SetPlanDraft(ctx, bad, rec); err != nil {
+			t.Fatal(err)
+		}
+		want := "not " + shortSHA(blob) + " as drafted"
+		if blob == "" {
+			want = "records no blob"
+		}
+		if code, _, errw := planAs(t, b, repo.dir, "master", "load"); code == 0 || !strings.Contains(errw, want) {
+			t.Fatalf("blob %q: %d %q", blob, code, errw)
+		}
+		now, _, _ := b.PlanDraft(ctx)
+		if err := b.SetPlanDraft(ctx, cur, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, ok, _ := b.Plan(ctx); ok {
+		t.Fatal("a refused load wrote the plan")
+	}
+	if code, out, errw := planAs(t, b, repo.dir, "master", "load", d.QID); code != 0 || !strings.Contains(out, "the draft the person approved") {
 		t.Fatalf("load: %d %s %s", code, out, errw)
 	}
 	rec, ok, _ := b.Plan(ctx)
@@ -236,7 +276,7 @@ func TestPlanDraftReadsTheBuildSheet(t *testing.T) {
 	if _, _, err := b.Answer(context.Background(), d.Ask, d.QID, "charlie", "yes", ""); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, errw := planAs(t, b, repo.dir, "master", "load", "docs/plans/v0.json@"+sha); code != 0 {
+	if code, _, errw := planAs(t, b, repo.dir, "master", "load"); code != 0 {
 		t.Fatalf("load with --build: %s", errw)
 	}
 	// A plan without checks required drafts without a build sheet.

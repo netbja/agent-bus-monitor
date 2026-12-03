@@ -17,7 +17,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/plan"
 )
 
-const planUsage = "usage: plan show [--json] | plan load <path>@<commit> | plan draft <path>@<commit> [--build <path>|none] | plan draft show [--json] | plan draft --drop | plan link <task> --pr <n> | plan attach <task> req:<task>|pr:<n> | plan done <task> | plan note <task> <text...> | plan priority <task> high|normal|low --as <person> | plan ignore <pr> | plan clear"
+const planUsage = "usage: plan show [--json] | plan load [<qid>] | plan draft <path>@<commit>|--from <file> [--build <path>|none] | plan draft show [--json] | plan draft --drop | plan link <task> --pr <n> | plan attach <task> req:<task>|pr:<n> | plan done <task> | plan note <task> <text...> | plan priority <task> high|normal|low --as <person> | plan ignore <pr> | plan clear"
 
 // planWrites are the plan verbs that write it: master's (priority is the
 // person's, by its own rule).
@@ -56,11 +56,11 @@ func runPlan(ctx context.Context, b *bus.Bus, repo string, getenv func(string) s
 			break
 		}
 		return planShow(ctx, b, asJSON, time.Now(), out, errw)
-	case "load":
-		if len(rest) != 1 {
+	case "load": // the approved draft only (plan-lifecycle §A4, Q2)
+		if len(rest) > 1 {
 			break
 		}
-		msg, err := planLoad(ctx, b, repo, rest[0])
+		msg, err := planLoad(ctx, b, repo, rest)
 		if err != nil {
 			return fail(err)
 		}
@@ -174,21 +174,47 @@ func runPlan(ctx context.Context, b *bus.Bus, repo string, getenv func(string) s
 	return 2
 }
 
-// planLoad reads <path>@<commit> from Git, validates it and publishes it.
-func planLoad(ctx context.Context, b *bus.Bus, repo, ref string) (string, error) {
-	i := strings.LastIndex(ref, "@")
-	if i <= 0 || i == len(ref)-1 {
-		return "", fmt.Errorf("%q is not <path>@<commit>", ref)
+// errPlanLoadMigration is the old form plan load <path>@<commit>, refused
+// with or without an approved draft (plan-lifecycle §A4, Q2).
+var errPlanLoadMigration = errors.New("plans are adopted through a draft and the person's yes: agentbus plan draft <path>@<commit>, then plan load")
+
+// errNoDraftToLoad: plan load with no draft recorded.
+var errNoDraftToLoad = errors.New("no draft is recorded: plans are adopted through a draft and the person's yes (agentbus plan draft <path>@<commit>, or plan draft --from <file>), then plan load")
+
+// planLoad loads the recorded draft, the only plan load loads
+// (plan-lifecycle §A4, Q2; onboarding §8.5): args are none, or the draft's
+// question id. The file is re-read at the draft's commit, and refused
+// unless its blob is the one drafted; then the draft's own checks (the
+// person's yes, the active plan's derive, the script).
+func planLoad(ctx context.Context, b *bus.Bus, repo string, args []string) (string, error) {
+	if len(args) == 1 && strings.Contains(args[0], "@") {
+		return "", errPlanLoadMigration
 	}
-	path := ref[:i]
-	g := mission.Git{Repo: repo}
-	commit, err := g.ResolveCommit(ctx, ref[i+1:])
+	d, drafted, err := b.PlanDraft(ctx)
 	if err != nil {
 		return "", err
 	}
+	if !drafted {
+		return "", errNoDraftToLoad
+	}
+	if len(args) == 1 && args[0] != d.QID {
+		return "", fmt.Errorf("the recorded draft is %s, not %s (agentbus plan draft show)", d.QID, args[0])
+	}
+	path, commit := d.Path, d.Commit
+	g := mission.Git{Repo: repo}
+	if d.Blob == "" {
+		return "", fmt.Errorf("the draft records no blob of %s: run plan draft again", path)
+	}
+	blob, err := g.Run(ctx, "rev-parse", "--verify", "--quiet", commit+":"+path)
+	if err != nil {
+		return "", fmt.Errorf("%s at %s cannot be read again (%v): run plan draft again", path, shortSHA(commit), err)
+	}
+	if blob = strings.TrimSpace(blob); blob != d.Blob {
+		return "", fmt.Errorf("%s at %s is blob %s, not %s as drafted: run plan draft again", path, shortSHA(commit), shortSHA(blob), shortSHA(d.Blob))
+	}
 	data, err := g.Show(ctx, commit, path)
 	if err != nil {
-		return "", fmt.Errorf("%s not found at %s", path, commit[:7])
+		return "", fmt.Errorf("%s not found at %s", path, shortSHA(commit))
 	}
 	f, err := plan.Parse(data)
 	if err != nil {
@@ -201,42 +227,27 @@ func planLoad(ctx context.Context, b *bus.Bus, repo, ref string) (string, error)
 	for i, t := range f.Tasks {
 		ids[i] = t.ID
 	}
-	// onboarding §8.5: a recorded draft loads only as itself, approved; a
-	// plan with checks required loads only as an approved draft.
-	d, drafted, err := b.PlanDraft(ctx)
+	var build []byte
+	if d.BuildPath != "" && d.BuildPath != "none" {
+		if build, err = g.Show(ctx, commit, d.BuildPath); err != nil {
+			if d.Build != "" {
+				return "", fmt.Errorf("%s not found at %s", d.BuildPath, shortSHA(commit))
+			}
+			build = nil // the draft had none: absent here too
+		}
+	}
+	ov, report, inputs, err := draftLoadPart1(ctx, b, f, d)
 	if err != nil {
 		return "", err
 	}
-	if drafted {
-		var build []byte
-		if d.BuildPath != "" && d.BuildPath != "none" {
-			if build, err = g.Show(ctx, commit, d.BuildPath); err != nil {
-				if d.Build != "" {
-					return "", fmt.Errorf("%s not found at %s", d.BuildPath, commit[:7])
-				}
-				build = nil // the draft had none: absent here too
-			}
-		}
-		ov, report, inputs, err := draftLoadPart1(ctx, b, f, d)
-		if err != nil {
-			return "", err
-		}
-		if afterDraftDerive != nil {
-			afterDraftDerive()
-		}
-		entry, err := b.LoadPlanDraft(ctx, path, commit, data, build, ids, func(qid string) bus.AskQuestion { return adoptionQuestion(f, path, qid, ov) }, inputs)
-		if err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("loaded plan %s (%d tasks) from %s@%s, the draft the person approved (%s)", f.Plan, len(f.Tasks), path, commit[:7], entry) + report, nil
+	if afterDraftDerive != nil {
+		afterDraftDerive()
 	}
-	if f.Checks == plan.ChecksRequired {
-		return "", errors.New("a plan with checks required is loaded only as an approved draft (agentbus plan draft)")
-	}
-	if err := b.LoadPlan(ctx, path, commit, data, ids); err != nil {
+	entry, err := b.LoadPlanDraft(ctx, path, commit, data, build, ids, func(qid string) bus.AskQuestion { return adoptionQuestion(f, path, qid, ov) }, inputs)
+	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("loaded plan %s (%d tasks) from %s@%s", f.Plan, len(f.Tasks), path, commit[:7]), nil
+	return fmt.Sprintf("loaded plan %s (%d tasks) from %s@%s, the draft the person approved (%s)", f.Plan, len(f.Tasks), path, shortSHA(commit), entry) + report, nil
 }
 
 // afterDraftDerive runs between the load's derive (part 1) and the rest
