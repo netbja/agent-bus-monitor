@@ -1,6 +1,7 @@
 package codeintel
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -91,8 +92,9 @@ type logged struct {
 func logOf(t *testing.T, file string) []logged {
 	t.Helper()
 	b, _ := os.ReadFile(file)
+	whole := string(b[:bytes.LastIndexByte(b, '\n')+1]) // a line still being written waits for the next look
 	var out []logged
-	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+	for _, l := range strings.Split(whole, "\n") {
 		if l == "" {
 			continue
 		}
@@ -519,5 +521,25 @@ func TestPoolLimitsLive(t *testing.T) {
 	mu.Unlock()
 	if res := p.Call(ctx, a, "symbols", q(a, "Foo")); !res.IsError || len(res.Content) == 0 || !strings.Contains(res.Content[0].Text, "code_intel.soft_memory_ok") {
 		t.Fatalf("soft_memory_ok off: %+v", res)
+	}
+}
+
+// The fake server appends each log line in one write, but a reader can see
+// that write half done (reviewer-codex on code-intel-1i: TestLSPMethodsPerTool
+// read `{"meth` and failed): logOf reads only whole lines, those ended by a
+// newline, and the rest is read at the next look.
+func TestLSPLogOfReadsWholeLinesOnly(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "log")
+	if err := os.WriteFile(f, []byte(`{"method":"initialize"}`+"\n"+`{"meth`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := logOf(t, f); len(got) != 1 || got[0].Method != "initialize" {
+		t.Fatalf("logOf %+v, want the one whole line", got)
+	}
+	if err := os.WriteFile(f, []byte(`{"method":"initialize"}`+"\n"+`{"method":"exit"}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := logOf(t, f); len(got) != 2 || got[1].Method != "exit" {
+		t.Fatalf("logOf %+v, want both lines", got)
 	}
 }
