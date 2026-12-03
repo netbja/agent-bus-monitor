@@ -726,7 +726,7 @@ func serviceDispatchDeps(b *bus.Bus, host, escalateTo string, paths service.Path
 	}
 	workdir, _ := os.Getwd()
 	return dispatchsvc.Deps{Bus: b, Getenv: os.Getenv, Paths: paths, Workdir: workdir, Boot: runBootID(), Log: log,
-		Base: base, HostOps: hostOpsConfig(b, b.Project(), host),
+		Base: base, HostOps: hostOpsConfig(b, b.Project(), host), Relay: reviewerRelay(os.Getenv),
 		PopEnd: func(c dispatch.PopRetireConfig, rt dispatch.Runtime) dispatch.PopRetireConfig {
 			return withPopEnd(c, b, rt, os.Getenv)
 		},

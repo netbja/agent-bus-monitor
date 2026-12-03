@@ -529,3 +529,40 @@ func (b *Bus) FencedPruneOutbox(ctx context.Context, token, role string, keep ti
 		token, keep.Milliseconds()).Int()
 	return n, notHolder(err)
 }
+
+// WaitOutboxes blocks until one of the outboxes (role → the last id read,
+// "" from the start) has an entry after its id, or for at most block: a
+// read, a signal only.
+func (b *Bus) WaitOutboxes(ctx context.Context, from map[string]string, block time.Duration) error {
+	roles := make([]string, 0, len(from))
+	for r := range from {
+		if !ValidName(r) {
+			return fmt.Errorf("relay: invalid role %q", r)
+		}
+		roles = append(roles, r)
+	}
+	if len(roles) == 0 {
+		select {
+		case <-ctx.Done():
+		case <-time.After(block):
+		}
+		return nil
+	}
+	sort.Strings(roles)
+	streams := make([]string, 0, 2*len(roles))
+	for _, r := range roles {
+		streams = append(streams, OutboxKey(b.project, r))
+	}
+	for _, r := range roles {
+		id := from[r]
+		if id == "" {
+			id = "0-0"
+		}
+		streams = append(streams, id)
+	}
+	err := b.r.XRead(ctx, &redis.XReadArgs{Streams: streams, Count: 1, Block: block}).Err()
+	if errors.Is(err, redis.Nil) {
+		return nil
+	}
+	return err
+}

@@ -111,6 +111,9 @@ type Config struct {
 	// HostOps is the relay of host commands run inside an agent's terminal
 	// (hostops.go, herdr exit §4.2); off when its Run is nil.
 	HostOps HostOpsConfig
+	// Relay applies the reviewer roles' outbox entries (relaychore.go,
+	// reviewer-acl-user §3); off with no role.
+	Relay RelayConfig
 }
 
 // DefaultConfig returns the spec's pinned values.
@@ -325,6 +328,14 @@ func Run(ctx context.Context, b *bus.Bus, rt Runtime, cfg Config) error {
 		go func() {
 			defer wg.Done()
 			l.hostOpsLoop(inner)
+		}()
+	}
+
+	if cfg.Relay.on() {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			l.relayLoop(inner)
 		}()
 	}
 
