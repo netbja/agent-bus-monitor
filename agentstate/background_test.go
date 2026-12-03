@@ -2,6 +2,7 @@ package agentstate
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -319,5 +320,44 @@ func TestProfilesHelperBranchArgs(t *testing.T) {
 		if Profiles()[client].Background.HelperBranchArgs != nil {
 			t.Errorf("%s lists helper branch args", client)
 		}
+	}
+}
+
+// code-intel §8: Codex's profile declares the relay (code_intel_relay):
+// an argv of exactly its shape, its three names valid, is the clients'
+// that declare it; any other word, order or name is none. The executable is
+// the holder's to check (holder.relayHelperOf), never this argv's first word.
+func TestRelayHelperOf(t *testing.T) {
+	relay := []string{"/any/agentbus", "code-intel", "mcp", "--project", "demo", "--agent", "coder", "--role", "coder"}
+	if got := RelayHelperOf(relay); !slices.Equal(got, []string{"codex"}) {
+		t.Fatalf("relay: %v", got)
+	}
+	with := func(i int, v string) []string { a := slices.Clone(relay); a[i] = v; return a }
+	for name, argv := range map[string][]string{
+		"empty":         nil,
+		"argv0 only":    relay[:1],
+		"a word short":  relay[:8],
+		"a word more":   append(slices.Clone(relay), "--x"),
+		"watch":         with(2, "watch"),
+		"subscribe":     with(1, "subscribe"),
+		"flags swapped": with(3, "--agent"),
+		"Demo":          with(4, "Demo"),
+		"multibyte":     with(4, "dém"),
+		"long name":     with(6, "c"+strings.Repeat("o", 32)),
+		"empty role":    with(8, ""),
+		"a space":       with(8, "coder x"),
+	} {
+		if got := RelayHelperOf(argv); got != nil {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	for _, client := range []string{"claude", "grok", "kimi", "agy"} {
+		if Profiles()[client].Background.CodeIntelRelay {
+			t.Errorf("%s declares the relay", client)
+		}
+	}
+	// No argv pattern stands for it any more (reviewer-codex on r3).
+	if got := HelperOf("/tmp/agentbus code-intel mcp --project demo --agent coder --role coder"); got != nil {
+		t.Errorf("an argv alone passes: %v", got)
 	}
 }

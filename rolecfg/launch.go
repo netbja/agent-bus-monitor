@@ -295,7 +295,9 @@ const BootLine = "Run the On boot steps of your role now."
 
 // build is Python's build(): the client command line. dry replaces the
 // prompt and the generated files with placeholders and writes nothing.
-func build(p Profile, rules ToolRules, project, prompt, promptPath, resumeID string, dry bool, env []string) ([]string, error) {
+// relay, when set, is the code-intel relay's argv (codeIntelRelay), declared
+// to Claude Code and Codex.
+func build(p Profile, rules ToolRules, project, prompt, promptPath, resumeID string, dry bool, env []string, relay []string) ([]string, error) {
 	model, opts := p.Model, p.Options
 	switch p.Client {
 	case "claude-code":
@@ -316,6 +318,16 @@ func build(p Profile, rules ToolRules, project, prompt, promptPath, resumeID str
 		cmd = append(cmd, "--settings", settings)
 		if p.Reasoning != "" {
 			cmd = append(cmd, "--effort", p.Reasoning)
+		}
+		if relay != nil {
+			mcp, err := mcpConfigJSON(relay)
+			if err != nil {
+				return nil, err
+			}
+			// --mcp-config <configs...> takes every word up to the next
+			// option (claude 2.x): --name must follow it, or it would read
+			// the boot line as a config file.
+			cmd = append(cmd, "--mcp-config", mcp)
 		}
 		cmd = append(cmd, "--name", project+":"+p.Role)
 		// The role is the system prompt; BootLine is the first turn, fresh or resumed.
@@ -343,6 +355,9 @@ func build(p Profile, rules ToolRules, project, prompt, promptPath, resumeID str
 			cmd = append(cmd, "-c", "model_reasoning_effort="+jsonString(p.Reasoning))
 		}
 		cmd = append(cmd, codexHookArgs(launchHooks(newEnv(env)))...)
+		if relay != nil {
+			cmd = append(cmd, codexMCPArgs(relay)...)
+		}
 		// The initial prompt is additive: never replace the user's developer instructions.
 		if dry {
 			return append(cmd, "<role prompt and skill paths>"), nil
@@ -408,7 +423,7 @@ func build(p Profile, rules ToolRules, project, prompt, promptPath, resumeID str
 
 // preflight checks a builtin client's --help for the flags this launch will
 // pass, before any cache file is written. --help never starts a session.
-func preflight(p Profile, rules ToolRules, resume bool, e *envMap) error {
+func preflight(p Profile, rules ToolRules, resume, mcp bool, e *envMap) error {
 	binary := builtinBinary[p.Client]
 	path, err := lookPath(binary, e.or("PATH", ""))
 	if err != nil {
@@ -455,6 +470,9 @@ func preflight(p Profile, rules ToolRules, resume bool, e *envMap) error {
 			needed = append(needed, "--permission-mode")
 		}
 		needed = append(needed, "--settings") // the resume hook, and the tool rules
+		if mcp {
+			needed = append(needed, "--mcp-config") // the code-intel relay (code-intel §8)
+		}
 	}
 	if p.Client == "kimi-cli" && perm != "" && perm != "default" {
 		needed = append(needed, "--"+perm)
@@ -577,12 +595,21 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 		rules = ToolRules{}
 	}
 	dry := e.or("AGENT_LAUNCH_DRYRUN", "") == "1"
+	relay, note := codeIntelRelay(e, p.Client, project, role)
+	if note != "" {
+		fmt.Fprintln(cfg.Stderr, note)
+	}
+	if relay != nil && p.Client == "claude-code" && !slices.Contains(rules.Allow, codeIntelAllow) {
+		// Its tools are read-only until step 1i's rename, which the relay
+		// gates itself (§7): no prompt on each call.
+		rules.Allow = append(slices.Clone(rules.Allow), codeIntelAllow)
+	}
 	if _, builtin := builtinBinary[p.Client]; !dry && !p.Legacy && builtin {
-		if err := preflight(p, rules, resumeID != "", e); err != nil {
+		if err := preflight(p, rules, resumeID != "", relay != nil, e); err != nil {
 			return err
 		}
 	}
-	cmd, err := build(p, rules, project, prompt, promptPath, resumeID, dry, cfg.Env)
+	cmd, err := build(p, rules, project, prompt, promptPath, resumeID, dry, cfg.Env, relay)
 	if err != nil {
 		return err
 	}

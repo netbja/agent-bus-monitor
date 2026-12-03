@@ -28,6 +28,19 @@ func ParseSize(s string) (int64, error) {
 	return int64(f * mult), nil
 }
 
+// fileSize is a size (ParseSize).
+func fileSize(v any) (any, string) {
+	const want = `want a size such as "2G" or "512M"`
+	s, ok := v.(string)
+	if !ok {
+		return nil, want
+	}
+	if _, err := ParseSize(s); err != nil {
+		return nil, want
+	}
+	return s, ""
+}
+
 // fileSizeOrOff is a size (ParseSize) or "off".
 func fileSizeOrOff(v any) (any, string) {
 	const want = `want a size such as "8G", or "off"`
