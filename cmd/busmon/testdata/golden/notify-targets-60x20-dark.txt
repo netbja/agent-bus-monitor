@@ -4,7 +4,7 @@
  1 For you   2 Agents   3 Act   4 Board   5 Work   6 Plan   
 ╭─ Settings · 2 set here · 1 elsewhere · 73 default ─ esc…─╮
 │  focus: keys · ← or tab: the tabs                        ▲
-│ …  Identity   Notifications   Services   Backup  …       ┃
+│ …  Identity   Notifications   Services   Quotas  …       ┃
 │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ ┃
 │  Notifications  what reaches your phone or desktop; tar… ┃
 │                                                          ┃

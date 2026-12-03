@@ -1,0 +1,34 @@
+ [1magent-bus-monitor[m   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ● 2 unread                        15:04:05 
+ ♙ Charlie [human]   pilot master   claude 5h ━━━│─ 62% │ 7d ━━━━──│─── 41%   grok 5h ━━━━╋ 100% held 15:44             
+[1m╭─[m[1;7m For you [m[1m─────────────────────────[m 4 decide [1m─╮[m╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ·…─╮
+[1m│[m  ● answer master    review lot 1? (2 ques… 4m[1m│[m│    agent     state     updated queue ctx  flags            message   ▲
+[1m│[m  ♙ answer foureyes  need a decision on th… 6m[1m│[m│[7m▶ [m[7m♙ [m[7mfoureyes  [m[7mwaiting   [m[7m6m     [m[7m [m[7m—    [m[7m [m[7m—   [m[7m [m[7mescalated  [m[7m      need a de…[m┃
+[1m│[m  ♙ answer sentinel  blocked: waiting for … 1m[1m│[m│  ♙ master    waiting   12m     —     21%  pilot            see my ask┃
+[1m│[m  ◆ review coder     by charlie  look at b1   [1m│[m│  ▲ sentinel  blocked   30m     —     —    model≠           health ok ┃
+[1m│[m                                              [1m│[m│  ✓ architect done      40m     —     —    escalating       spec merg…┃
+[1m│[m                                              [1m│[m│  ○ coder     paused    2m      —     85%  gate 1           busmon-ch…│
+[1m│[m                                              [1m│[m│  ▲ docs      blocked   50m     —     —    armed            waiting f…│
+[1m│[m                                              [1m│[m│  ▲ qa        blocked   11m     —     —    held             out of qu…▼
+[1m╰──────────────────────────────────────────────╯[m╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────╯
+[1m╭─[m[1;7m Settings · 3 set here · 2 elsewhere · 74 default [m[1m────────────────────────────────────────────────────────[m esc back [1m─╮[m
+[1m│[m                   │ focus: [1mkeys[m · ← or tab: the groups [1m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[m [1m│[m
+[1m│[m    Display        │   [1mQuotas            [mwarn    drain   hold                                                         [1m│[m
+[1m│[m    Attention      │   Default           80      80      85      ← set here · set elsewhere: env AGENT_BUS_QUOTA_WARN [1m│[m
+[1m│[m    Identity       │   anthropic         ·       ·       92      ← overridden                                         [1m│[m
+[1m│[m    Notifications  │   moonshot          ·       ·       ·                                                            [1m│[m
+[1m│[m    Services       │ ▶ openai            [7m80    [m  ·       ·       ← overridden                                         [1m│[m
+[1m│[m  › Quotas         │   3 without usage reader (1 set)                                                                 [1m│[m
+[1m│[m    Backup         │                                                                                                  [1m│[m
+[1m│[m    Projects       │ % of the provider's window. warn notifies, drain finishes the current run, hold pauses.          [1m│[m
+[1m│[m                   │ suggested: 80 / 90 / 95: today warn and drain fire together at 80                                [1m│[m
+[1m│[m                   │                                                                                                  [1m│[m
+[1m│[m                   │ ───────────────────────────────────────────────────────────────────────────────────────────────  [1m│[m
+[1m│[m                   │ quota.openai.warn · config.toml                                                                  [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
+ [1m↑↓ j k[m move   [1m←→[m panel   [1mtab[m focus   [1menter[m edit   [1md[m reset   [1mD[m reset group   [1mesc q[m back                                 

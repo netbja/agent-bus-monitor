@@ -26,7 +26,7 @@ import (
 // written by busmon; settingOnPage). Services shows one key, sentinel.reload
 // ("Auto-restart on update", auto-reload): the other thresholds stay in the
 // file.
-var settingsPageGroups = []config.Group{config.GroupDisplay, config.GroupAttention, config.GroupIdentity, config.GroupNotifications, config.GroupServices, config.GroupBackup, config.GroupProjects}
+var settingsPageGroups = []config.Group{config.GroupDisplay, config.GroupAttention, config.GroupIdentity, config.GroupNotifications, config.GroupServices, config.GroupQuotas, config.GroupBackup, config.GroupProjects}
 
 // settingsPage is the page's state (settings-panels: the groups on the left,
 // the selected group's keys on the right; page.sel is the row in that group).
@@ -55,6 +55,12 @@ type settingsPage struct {
 	want      string // a key to select once the rows are read (/set <key>), then ""
 	drawn     string // how busmon draws now and what decided it (renderingNote)
 
+	// quotaCol is the Quotas table's selected column (warn, drain, hold),
+	// quotaOpen whether its providers without a usage reader are unfolded
+	// (per session, quota-settings §9.2).
+	quotaCol  int
+	quotaOpen bool
+
 	// deliveryWarning is single-approval's 7-day provider warning (§4.8),
 	// from the snapshot: a line under a selected delivery row.
 	deliveryWarning string
@@ -65,6 +71,9 @@ type settingsPage struct {
 func (s *settingsPage) selectable() int {
 	n := len(s.rows())
 	if s.group >= 0 && s.group < len(s.groups) {
+		if t := s.groups[s.group].Quota; t != nil {
+			return len(quotaLines(t, s.quotaOpen))
+		}
 		switch s.groups[s.group].Group {
 		case config.GroupBackup:
 			n += backupItems(s.backup)
@@ -140,6 +149,11 @@ func (m *Model) settingsCmd(write func() error, keys ...string) tea.Cmd {
 		f := readBackupFacts(getenv, host)
 		lines, refs := notifyTargets(getenv)
 		groups := projectDeliveryRows(settingsGroups(getenv, flags, settingsPageGroups), getenv, project) // single-approval step 3b
+		for i, g := range groups {
+			if g.Group == config.GroupQuotas { // one table (quota-settings §9.2)
+				groups[i].Quota = quotaTableFor(getenv, g.Rows, project, quotaReaders(getenv))
+			}
+		}
 		return settingsMsg{groups: groups, targets: lines, refs: refs, backup: &f, keys: keys, err: err}
 	}
 }
@@ -325,6 +339,14 @@ func (m *Model) settingsKey(act Action, k Key) tea.Cmd {
 			return nil
 		}
 		return m.startBackup(s.backup)
+	}
+	if act == ActHistory && s.edit == "" { // H is busmon's History on this page too (quota-settings §9.2)
+		return m.openHistory()
+	}
+	if s.keys && s.groups[s.group].Quota != nil { // the Quotas table's own keys
+		if cmd, done := m.quotaKey(act, k, p); done {
+			return cmd
+		}
 	}
 	if s.edit != "" && len(rows) > 0 && p.sel < len(rows) {
 		return m.settingsEditKey(k, rows[p.sel])
@@ -850,6 +872,9 @@ func settingsTabs(groups []settingGroup, active, width int, focused bool) Line {
 // one; selLine is that row's line.
 func settingsPanel(s *settingsPage, sel, width int) ([]Line, int) {
 	g := s.groups[s.group]
+	if g.Quota != nil {
+		return quotaPanelLines(s, g.Quota, sel, width)
+	}
 	var b body
 	b.text(" ").segs(Seg{Text: string(g.Group), Role: RoleText, Bold: true}).
 		seg(RoleMuted, "  "+settingsGroupNotes[g.Group]).text("\n\n")

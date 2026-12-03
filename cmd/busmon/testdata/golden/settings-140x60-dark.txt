@@ -21,9 +21,9 @@
 │    Identity       │     Fade and slide                  ● on                                                                             │
 │    Notifications  │   • Theme                           ‹ dark ›                                                                         │
 │    Services       │ ▶ • Icons                           ‹ nerd ›                                                                         │
-│    Backup         │    off · nerd 󰬈 󰬖 󰬒 󰬟 󰬎 · agent-font         (what your terminal draws is what you get)                         │
-│    Projects       │     Sparklines (old)                ‹ auto ›                                                                         │
-│                   │     Rendering                       ‹ auto ›                                                                         │
+│    Quotas         │    off · nerd 󰬈 󰬖 󰬒 󰬟 󰬎 · agent-font         (what your terminal draws is what you get)                         │
+│    Backup         │     Sparklines (old)                ‹ auto ›                                                                         │
+│    Projects       │     Rendering                       ‹ auto ›                                                                         │
 │                   │     @ inserts paths as              ‹ absolute ›                                                                     │
 │                   │     Context chip key                ‹ ctrl+o ›                                                                       │
 │                   │     Date format                     ‹ relative ›                                                                     │

@@ -4,9 +4,9 @@
    Identity       │     Fade and slide                  ● on
    Notifications  │   • Theme                           ‹ dark ›
    Services       │ ▶ • Icons                           ‹ nerd ›
-   Backup         │    off · nerd 󰬈 󰬖 󰬒 󰬟 󰬎 · agent-font     
-   Projects       │     Sparklines (old)                ‹ auto ›
-                  │     Rendering                       ‹ auto ›
+   Quotas         │    off · nerd 󰬈 󰬖 󰬒 󰬟 󰬎 · agent-font     
+   Backup         │     Sparklines (old)                ‹ auto ›
+   Projects       │     Rendering                       ‹ auto ›
                   │     @ inserts paths as              ‹ absolute ›
                   │     Context chip key                ‹ ctrl+o ›
                   │     Date format                     ‹ relative ›
