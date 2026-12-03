@@ -6,7 +6,7 @@
   last one; files git ignores are not reported, which the first answer says. `rename` is listed again for every role
   outside `code_intel.read_only_roles`: the relay applies the server's edit itself, only in the caller's own task
   worktree, and refuses the whole edit, writing nothing, for any file outside that worktree (symlinks resolved, a
-  nested worktree counting as outside), a create, rename or delete, a non-`file://` URI, a version that does not fit,
+  nested worktree counting as outside), a file of git's own (`.git`), a create, rename or delete, a non-`file://` URI, a version that does not fit,
   a file git ignores, overlapping edits or a range outside the file. A file changed during the write puts back the
   files already written. `git diff` is the preview. The server's own `workspace/applyEdit` is always answered
   `applied: false`.

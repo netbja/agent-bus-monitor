@@ -84,9 +84,15 @@ type fileEvent struct {
 }
 
 // changes is what differs from old to now, as file events, sorted by path.
-func (p *Pool) changes(ctx context.Context, w Worktree, old, now *diskState) []fileEvent {
+// A path is Created when it exists now and did not at old: listed then as
+// gone, or unlisted then and untracked now, or added by the HEAD change
+// (reviewer-codex r1: a file committed between two calls is clean in both
+// statuses). A HEAD change whose
+// diff git cannot read is an error: nothing is reported, so the caller keeps
+// old and the diff is tried again at the next call.
+func (p *Pool) changes(ctx context.Context, w Worktree, old, now *diskState) ([]fileEvent, error) {
 	if old == nil || old.err != nil || now.err != nil {
-		return nil
+		return nil, nil
 	}
 	set := map[string]bool{}
 	for path, s := range now.paths {
@@ -99,12 +105,21 @@ func (p *Pool) changes(ctx context.Context, w Worktree, old, now *diskState) []f
 			set[path] = true
 		}
 	}
+	added := map[string]bool{} // absent from the old HEAD's tree
 	if old.head != now.head {
-		if out, err := git(ctx, w.Path, p.gitEnv(), "diff", "--name-only", "-z", "--no-renames", old.head, now.head); err == nil {
-			for _, path := range strings.Split(out, "\x00") {
-				if path != "" {
-					set[path] = true
-				}
+		out, err := git(ctx, w.Path, p.gitEnv(), "diff", "--name-status", "-z", "--no-renames", old.head, now.head)
+		if err != nil {
+			return nil, fmt.Errorf("the files between %s and %s: %w", short(old.head), short(now.head), err)
+		}
+		recs := strings.Split(out, "\x00")
+		for i := 0; i+1 < len(recs); i += 2 {
+			status, path := recs[i], recs[i+1]
+			if path == "" {
+				continue
+			}
+			set[path] = true
+			if strings.HasPrefix(status, "A") {
+				added[path] = true
 			}
 		}
 	}
@@ -116,25 +131,42 @@ func (p *Pool) changes(ctx context.Context, w Worktree, old, now *diskState) []f
 	var out []fileEvent
 	for _, path := range paths {
 		abs := filepath.Join(w.Path, path)
+		// Not listed at old: clean then, so tracked and present, unless the
+		// HEAD change added it or it is untracked now (absent then).
+		existed := !added[path] && !strings.HasPrefix(now.paths[path], "??")
+		if s, listed := old.paths[path]; listed {
+			existed = !strings.HasSuffix(s, " gone")
+		}
 		typ := fileChanged
 		if _, err := os.Lstat(abs); err != nil {
 			typ = fileDeleted
-		} else if _, was := old.paths[path]; !was && strings.HasPrefix(now.paths[path], "??") {
+		} else if !existed {
 			typ = fileCreated
 		}
 		out = append(out, fileEvent{URI: fileURI(abs), Type: typ})
 	}
-	return out
+	return out, nil
+}
+
+func short(head string) string {
+	if len(head) > 12 {
+		return head[:12]
+	}
+	return head
 }
 
 // report sends what changed on disk since b's last call, and keeps the new
-// state; a state git could not read is said in the answer, never guessed.
+// state; a state or a diff git could not read is said in the answer, never
+// guessed, and the last state reported is kept for the next call.
 func (p *Pool) report(ctx context.Context, b *backend, w Worktree) (note string, err error) {
 	now := p.scan(ctx, w)
 	if now.err != nil {
 		return fmt.Sprintf("note: changes on disk not reported to the server: %v", now.err), nil
 	}
-	ev := p.changes(ctx, w, b.disk, now)
+	ev, err := p.changes(ctx, w, b.disk, now)
+	if err != nil {
+		return fmt.Sprintf("note: changes on disk not reported to the server: %v", err), nil
+	}
 	b.disk = now
 	if len(ev) == 0 {
 		return "", nil

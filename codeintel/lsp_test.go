@@ -452,10 +452,50 @@ func TestLSPChangesOnDisk(t *testing.T) {
 	l.g.git("add", "b.go")
 	l.g.git("commit", "-qm", "four")
 	got := call()
-	for _, w := range []fileEvent{ev("a.go", fileChanged), ev("b.go", fileChanged), ev("c.go", fileDeleted), ev("new.go", fileChanged)} {
+	for _, w := range []fileEvent{ev("a.go", fileChanged), ev("b.go", fileCreated), ev("c.go", fileDeleted), ev("new.go", fileChanged)} {
 		if !slices.Contains(got, w) {
 			t.Errorf("after the HEAD change %v lacks %v", got, w)
 		}
+	}
+	// A file added and committed between two calls is clean in both
+	// statuses: Created all the same, from the diff (reviewer-codex r1).
+	os.WriteFile(l.file("d.go"), []byte("package a\n"), 0o644)
+	l.g.git("add", "d.go")
+	l.g.git("commit", "-qm", "five")
+	if got, want := call(), []fileEvent{ev("d.go", fileCreated)}; !slices.Equal(got, want) {
+		t.Errorf("a committed addition: %v, want %v", got, want)
+	}
+	// A HEAD change whose diff git cannot read: said in the answer, nothing
+	// reported, the last state kept and the diff tried again (reviewer-codex r1).
+	os.WriteFile(l.file("e.go"), []byte("package a\n"), 0o644)
+	l.g.git("add", "e.go")
+	l.g.git("commit", "-qm", "six")
+	l.p.mu.Lock()
+	b := l.p.running[l.w.Path]
+	l.p.mu.Unlock()
+	b.call.Lock()
+	real := b.disk.head
+	b.disk.head = strings.Repeat("d", 40) // a commit git does not have
+	b.call.Unlock()
+	mark := l.mark()
+	res := l.call("symbols", q(l.w, "Foo"))
+	if text := text0(res); res.IsError || !strings.Contains(text, "note: changes on disk not reported to the server: the files between dddddddddddd and ") {
+		t.Errorf("an unreadable diff: %q", text)
+	}
+	for _, m := range l.sent(mark) {
+		if m.Method == "workspace/didChangeWatchedFiles" {
+			t.Errorf("an unreadable diff reported %s", m.Params)
+		}
+	}
+	b.call.Lock()
+	kept := b.disk.head
+	b.disk.head = real // the old commit readable again
+	b.call.Unlock()
+	if kept != strings.Repeat("d", 40) {
+		t.Errorf("the baseline moved on to %s", kept)
+	}
+	if got, want := call(), []fileEvent{ev("e.go", fileCreated)}; !slices.Equal(got, want) {
+		t.Errorf("the diff tried again: %v, want %v", got, want)
 	}
 }
 

@@ -30,6 +30,8 @@ func newRenameWorld(t *testing.T) *renameWorld {
 	nested := l.file("nest") // a worktree inside the caller's, which git does not ignore here
 	os.MkdirAll(nested, 0o755)
 	os.WriteFile(filepath.Join(nested, "n.go"), []byte(fooGo), 0o644)
+	os.MkdirAll(l.file("sub"), 0o755)
+	os.WriteFile(l.file("sub/.git"), []byte("gitdir: /elsewhere\n\nFoo\n"), 0o644)
 	os.MkdirAll(l.file("gen"), 0o755)
 	os.WriteFile(l.file("gen/g.go"), []byte(fooGo), 0o644)
 	outDir := resolve(t, t.TempDir())
@@ -50,7 +52,7 @@ func (w *renameWorld) snapshot() map[string]string {
 	out := map[string]string{}
 	for _, root := range []string{w.w.Path, filepath.Dir(w.outside)} {
 		filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() && d.Name() == ".git" {
+			if err != nil {
 				return filepath.SkipDir
 			}
 			if d.Type().IsRegular() {
@@ -155,6 +157,9 @@ func TestRenameEditRefusedWritesNothing(t *testing.T) {
 		{"a symlinked directory, as changes", changes(a, w.file("linkdir/o.go")), "is outside your task worktree"},
 		{"a nested worktree", documentChanges(ok, docEdit(filepath.Join(w.nested, "n.go"), "0")), "is outside your task worktree"},
 		{"a nested worktree, as changes", changes(a, filepath.Join(w.nested, "n.go")), "is outside your task worktree"},
+		{"git's own config", documentChanges(ok, docEdit(w.file(".git/config"), "0")), ".git/config is in git's own files"},
+		{"git's own config, as changes", changes(a, w.file(".git/config")), ".git/config is in git's own files"},
+		{"a linked worktree's .git file", documentChanges(ok, docEdit(w.file("sub/.git"), "0")), "sub/.git is in git's own files"},
 		{"a create", documentChanges(ok, `{"kind":"create","uri":"`+fileURI(w.file("new.go"))+`"}`), "the edit holds a create operation"},
 		{"a rename", documentChanges(ok, `{"kind":"rename","oldUri":"`+fileURI(b)+`","newUri":"`+fileURI(w.file("z.go"))+`"}`), "the edit holds a rename operation"},
 		{"a delete", documentChanges(ok, `{"kind":"delete","uri":"`+fileURI(b)+`"}`), "the edit holds a delete operation"},

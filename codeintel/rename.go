@@ -104,9 +104,10 @@ func (p *Pool) rename(ctx context.Context, b *backend, s Server, w Worktree, q *
 // and builds every file's new content; any entry that fails a check refuses
 // the whole edit (§3.1): a create, rename or delete; a URI not file://; a
 // file whose resolved path lies outside w by §4's deepest root (a worktree
-// nested in w is outside it); a version that does not fit (the opened file
-// 1, any other 0: gopls marks a file it has not opened 0; null for either);
-// a file git ignores; overlapping edits, or a range outside the file's text.
+// nested in w is outside it); a file of git's own (.git, security r1); a
+// version that does not fit (the opened file 1, any other 0: gopls marks a
+// file it has not opened 0; null for either); a file git ignores;
+// overlapping edits, or a range outside the file's text.
 func planEdit(ctx context.Context, raw json.RawMessage, opened string, w Worktree, trees Trees, env []string) ([]*fileEdit, error) {
 	nothing := func(format string, a ...any) error {
 		return refusal("rename refused: " + fmt.Sprintf(format, a...) + "; nothing applied")
@@ -172,6 +173,9 @@ func planEdit(ctx context.Context, raw json.RawMessage, opened string, w Worktre
 		if owner, ok := trees.owner(real); !ok || owner.Path != w.Path {
 			return nil, nothing("%s is outside your task worktree %s", path, w.Path)
 		}
+		if inGitDir(w.Path, real) { // .git/config's core.hooksPath runs code (security r1)
+			return nil, nothing("%s is in git's own files", path)
+		}
 		if v := strings.TrimSpace(string(e.version)); v != "" && v != "null" {
 			want := "0"
 			if real == opened {
@@ -214,6 +218,21 @@ func planEdit(ctx context.Context, raw json.RawMessage, opened string, w Worktre
 		f.next = next
 	}
 	return order, nil
+}
+
+// inGitDir is whether real, below tree, has a .git element: the
+// repository's own directory, or a linked worktree's .git file.
+func inGitDir(tree, real string) bool {
+	rel, err := filepath.Rel(tree, real)
+	if err != nil {
+		return true
+	}
+	for _, e := range strings.Split(rel, string(filepath.Separator)) {
+		if strings.EqualFold(e, ".git") {
+			return true
+		}
+	}
+	return false
 }
 
 // ignored is the first of files git ignores in tree, or "".
