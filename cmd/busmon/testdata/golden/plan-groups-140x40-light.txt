@@ -25,16 +25,16 @@
 │ h1 · in progress · coder                                                                                                                 │
 │ for you: nothing        enter: task page   + - priority   d done                                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Activity   2 Board   3 Work   4 Plan    auto-scroll on ──────────────────────────────────────────────────── 7 events · filter: none ─╮
-│    time   from      to         type       message                                                                                        │
-│  ── Mon 2026-10-26 - (today) ────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│    14:24  architect            status     done · spec merged                                                                             │
-│    14:50  ♙ Charlie → coder    directive  review lot 1                                                                                   │
-│    14:51  coder                report     Lot 1 delivered (+197)                                                                         │
-│  ○ 14:52  master    → charlie  directive  please look at the plan                                                                        │
-│  ● 14:56  dispatch             notify     project paused until 16:56                                                                     │
-│  ● 15:00  master               ask        asks · review lot 1? (2 question(s), 2 open)                                                   │
-│    15:02  coder                status     working · busmon-charm-b: b1 shell                                                             │
+╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────── 10 open ─╮
+│    subject                                          owner      state        stage                   note                      prio  age  ▲
+│▼ ▼ Needs you  4                                                                                                                          ┃
+│  ! review lot 1?                                  master     ask                                                                  4m     ┃
+│  ! need a decision on the width rule              foureyes   wait                                                                 6m     ┃
+│  ! look at b1                                     coder      review                                                                      ┃
+│  ! h2 title h2                                    person     decide                                                                      ┃
+│▼ ▼ In progress  1                                                                                                                        ┃
+│  ◐ h1 title h1                                    coder      accepted                                                                    │
+│  › Waiting  1                                                                                                                            ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                                                             
  ↑↓ j k scroll   y copy   n p ←→ next/prev   d done   esc q close   + - priority   F5 health   F6 ideas                                     

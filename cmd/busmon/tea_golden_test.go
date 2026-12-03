@@ -152,9 +152,9 @@ func inState(t testing.TB, m Model, state string) Model {
 			return keys(t, m, 'p')
 		}
 		if m.layout.Tier == TierNarrow {
-			return keys(t, m, '6')
+			return keys(t, m, '2')
 		}
-		return keys(t, m, '4')
+		return keys(t, m, '2')
 	case "notify-subscribe", "notify-qr", "notify-discord", "notify-desktop", "notify-result", "notify-failed", "notify-targets":
 		return notifyGolden(t, m, state)
 	case "compose-at", "compose-at-above", "compose-at-reading", "compose-at-outside", "compose-at-incomplete": // the @ popup (compose-at-file §4.3, §9)
@@ -171,11 +171,7 @@ func inState(t testing.TB, m Model, state string) Model {
 		m = typeText(t, keys(t, m, kTab), "Review lot 1 please: the reader, the ask mode and the cache.")
 		return typeText(t, keys(t, m, kEnter), "Thanks")
 	}
-	tab := rune('1') // Activity, the tabbed panel's first tab
-	if m.layout.Tier == TierNarrow {
-		tab = '3' // the narrow tier's Activity view
-	}
-	m = keys(t, m, tab)
+	m = keys(t, m, '3') // Activity, the third tab at every tier (busmon-three-tabs §3)
 	m.lists.activity.Select(feedKey(t, m, reportID))
 	m = keys(t, m, kEnter)
 	if state == "reader" {
@@ -280,7 +276,7 @@ func shellGolden(t *testing.T, state, pal string, size [2]int) {
 // (busmon Charm spec, "Flags and header items that survive unchanged").
 func TestShellGoldensCarryEverySurvivingFlag(t *testing.T) {
 	pinLocal(t)
-	got := fixtureShell(t, 140, 60).grid().plain()
+	got := keys(t, fixtureShell(t, 140, 60), '3').grid().plain() // Activity's marks on its tab (Now is the default)
 	for _, w := range []string{
 		// agent row flags and state looks
 		"busy", "update", "model" + GlyphNotEqual, "swapping", "fallback kimi-alt", "held", "quota",

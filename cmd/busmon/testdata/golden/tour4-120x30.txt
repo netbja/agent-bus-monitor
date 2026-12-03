@@ -9,16 +9,16 @@
 │  ◆ review coder     │                                                                          │ting       spec merg…│
 │                     │   T      walk what waits for you, one by one                             │           busmon-ch…▼
 ╰─────────────────────│   enter  open a line (once: in place; twice: the full text)              │─────────────────────╯
-╭─  1 Activity   2 Boa│   u      the next unread line for you                                    │ents · filter: none ─╮
-│    time   from      │   R      where was I? the recap since your last visit                    │                     │
-│  ── Mon 2026-10-26 -│   p P    the plan, in a drawer (d shows what is done)                    │─────────────────────│
-│    14:24  architect │   f      filter Activity                                                 │                     │
-│    14:50  ♙ Charlie │   + -    Requests: a tracked request's priority; agents take high first  │                     │
-│    14:51  coder     │   F1 ?   help, every key                                                 │                     │
-│  ○ 14:52  master    │   F2 F3  requests, services                                              │                     │
-│  ● 14:56  dispatch  │   F5     project health                                                  │                     │
-│  ● 15:00  master    │   q      quit                                                            │                     │
-│    15:02  coder     │                                                                          │                     │
+╭─  1 Now   2 Plan   3│   u      the next unread line for you                                    │──────────── 5 open ─╮
+│    subject          │   R      where was I? the recap since your last visit                    │             ↑↓ age  │
+│▼ ▼ Needs you  4     │   p P    the plan, in a drawer (d shows what is done)                    │                     │
+│  ! review lot 1?    │   f      filter Activity                                                 │              4m     │
+│  ! need a decision o│   + -    Requests: a tracked request's priority; agents take high first  │              6m     │
+│  ! blocked: waiting │   F1 ?   help, every key                                                 │              1m     │
+│  ! look at b1       │   F2 F3  requests, services                                              │                     │
+│  › Other open  1    │   F5     project health                                                  │                     │
+│                     │   q      quit                                                            │                     │
+│                     │                                                                          │                     │
 │                     │ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │
 │                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
 │                                                                                                                      │

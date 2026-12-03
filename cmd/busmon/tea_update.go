@@ -89,6 +89,9 @@ func (m *Model) modeKey(k Key) tea.Cmd {
 	if act == ActQuit { // q (Ctrl-C quit above, in key): asked first (busmon-quit-confirm)
 		return m.askQuit()
 	}
+	if mode == ModeShell && act == ActOpen && m.ui.focus == PanelNow && k.Code == keyRune && k.Rune == 'v' {
+		act = ActNowPage // Now: enter is the drawer, v the row's page (busmon-three-tabs §4.5)
+	}
 	if act != ActNone || mode == ModeCompose || mode == ModeComposeFile || mode == ModeInput {
 		m.ui.flash, m.ui.flashErr = "", false
 	}

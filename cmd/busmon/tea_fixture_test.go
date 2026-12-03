@@ -28,7 +28,7 @@ func shellFixture(now time.Time) snapshot {
 		return bus.AskQuestionState{AskQuestion: bus.AskQuestion{ID: id, Header: id, Question: text,
 			Options: []bus.AskOption{{Label: "yes"}, {Label: "no"}}}}
 	}
-	return snapshot{
+	s := snapshot{
 		person: "charlie", pilot: "master", dispatch: "up", missions: "up",
 		health: health{ok: true, since: ago(time.Hour)},
 		pause:  &bus.PauseRecord{Until: now.Add(112 * time.Minute).UnixMilli(), By: "charlie", Reason: "lunch", At: ms(8 * time.Minute)},
@@ -75,8 +75,9 @@ func shellFixture(now time.Time) snapshot {
 				armed: true, stale: 2},
 			"security": {state: "idle", message: "nothing new", stateAt: ago(26 * time.Hour), lastSeen: ago(26 * time.Hour), registered: true},
 		},
-		requests: []request{},
 	}
+	s.requests = boardRequests(s.board) // as the poll reads them: one board, two views
+	return s
 }
 
 // shellEvents is the fixture's Activity: statuses, two unread lines for the

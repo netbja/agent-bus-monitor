@@ -104,8 +104,8 @@ func (m *Model) headerClick(x, row int) tea.Cmd {
 			continue
 		}
 		switch s.hit {
-		case hitDecide: // For you's row, else Work's: the chip counts both (foureyes)
-			if !m.forYouHas(isDecide) && m.selectWork(func(it workItem) bool { return it.Verb != verbMerge }) {
+		case hitDecide: // For you's row, else Now's first Needs you row: the chip counts both (busmon-three-tabs §9)
+			if !m.forYouHas(isDecide) && m.selectNowNeedsYou() {
 				return nil
 			}
 			m.selectForYou(isDecide)

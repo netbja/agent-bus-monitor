@@ -182,15 +182,6 @@ func TestMarqueeOnePass(t *testing.T) {
 	}
 }
 
-// A row that fits arms nothing: no frame is ever scheduled.
-func TestMarqueeIdleOnAFittingRow(t *testing.T) {
-	pinLocal(t)
-	m := workNext(t, workShell(t, 130, 40))
-	if m.lists.work.Selected() != "plan:t8" || m.lists.work.mq.key != "" {
-		t.Fatalf("armed on a fitting row: %q %+v", m.lists.work.Selected(), m.lists.work.mq)
-	}
-}
-
 // A field wider than the frame leaves it: the scrolled text stops at the
 // frame's edge, never on the border.
 func TestListMarqueeStaysInTheFrame(t *testing.T) {

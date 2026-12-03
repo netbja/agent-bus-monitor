@@ -210,7 +210,7 @@ func detailAt(screen string, r Rect) []string {
 // columns too; the list takes the frame's width.
 func TestPlanTabDetailBelowTheList(t *testing.T) {
 	for _, w := range []int{160, 80} {
-		m := keys(t, planShellOf(t, chantierPlan(), w, 44), '4')
+		m := keys(t, planShellOf(t, chantierPlan(), w, 44), '2')
 		r := m.layout.rect(PanelPlan)
 		d := detailAt(m.grid().plain(), r)
 		if !strings.HasPrefix(d[1], "h1 "+GlyphNone+" in progress") || !strings.HasPrefix(d[2], "for you:") {
@@ -230,7 +230,7 @@ func TestPlanTabSelectionAboveTheDetail(t *testing.T) {
 	for i := 0; i < 30; i++ {
 		rows = append(rows, boardRow(fmt.Sprintf("t%02d", i), plan.Upcoming, "coder"))
 	}
-	m := keys(t, planShellOf(t, boardPlan(rows...), 160, 34), '4')
+	m := keys(t, planShellOf(t, boardPlan(rows...), 160, 34), '2')
 	m = keys(t, m, 'G')
 	r := m.layout.rect(PanelPlan)
 	lines := strings.Split(m.grid().plain(), "\n")
@@ -311,7 +311,7 @@ func TestShellDrawerForYouRows(t *testing.T) {
 // DONE) end inside the frame: their padding is not cut into a "…" (it was
 // hidden under the side panel before §4.1).
 func TestPlanTabLinesEndInsideTheFrame(t *testing.T) {
-	m := keys(t, planShellOf(t, chantierPlan(), 160, 44), '4')
+	m := keys(t, planShellOf(t, chantierPlan(), 160, 44), '2')
 	r := m.layout.rect(PanelPlan)
 	lines := strings.Split(m.grid().plain(), "\n")
 	for y := r.Y + 1; y < r.Y+r.H-1; y++ {
@@ -393,7 +393,7 @@ func TestPlanDrawerShrinksActiveTabBelow(t *testing.T) {
 	if lines := strings.Split(m.grid().plain(), "\n"); !strings.Contains(lines[m.layout.Lower.Y], "Activity") {
 		t.Fatalf("no active tab under the drawer:\n%s", m.grid().plain())
 	}
-	m = keys(t, keys(t, planShellOf(t, shortPlan(), 140, 40), '4'), 'p')
+	m = keys(t, keys(t, planShellOf(t, shortPlan(), 140, 40), '2'), 'p')
 	if r := m.readerRect(); r.Y+r.H != m.layout.Footer.Y {
 		t.Fatalf("the Plan tab active: drawer %+v", r)
 	}
@@ -406,7 +406,7 @@ func TestPlanDrawerShrinksActiveTabBelow(t *testing.T) {
 // The tab drops the board's mark cells, not its first segment: an upcoming
 // row (a blank glyph, merged with the mark by FitLine) keeps its title.
 func TestPlanTabUpcomingRowKeepsItsTitle(t *testing.T) {
-	m := keys(t, planShellOf(t, chantierPlan(), 140, 44), '4')
+	m := keys(t, planShellOf(t, chantierPlan(), 140, 44), '2')
 	if s := m.grid().plain(); !strings.Contains(s, "title s1") || !strings.Contains(s, "title o1") {
 		t.Fatalf("upcoming titles lost:\n%s", s)
 	}

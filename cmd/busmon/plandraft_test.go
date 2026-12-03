@@ -79,7 +79,7 @@ func draftShell(t *testing.T, a bus.Ask, w, h int) Model {
 	st.plan = draftState(t, a)
 	m := newShell(shellConfig{project: "demo", self: "charlie", st: st})
 	m = step(t, m, tea.WindowSizeMsg{Width: w, Height: h})
-	return keys(t, step(t, m, pollMsg{snap: takeSnapshot(st, shellNow), at: shellNow}), '4')
+	return keys(t, step(t, m, pollMsg{snap: takeSnapshot(st, shellNow), at: shellNow}), '2')
 }
 
 func TestPlanDraftFold(t *testing.T) {
@@ -279,7 +279,7 @@ func TestPlanDraftNarrow(t *testing.T) {
 	st.plan = draftState(t, draftAsk("", ""))
 	m := newShell(shellConfig{project: "demo", self: "charlie", st: st})
 	m = step(t, m, tea.WindowSizeMsg{Width: 60, Height: 30})
-	m = keys(t, step(t, m, pollMsg{snap: takeSnapshot(st, shellNow), at: shellNow}), '6')
+	m = keys(t, step(t, m, pollMsg{snap: takeSnapshot(st, shellNow), at: shellNow}), '2')
 	if m.layout.Tier != TierNarrow || m.layout.Active != PanelPlan {
 		t.Fatalf("tier %v active %v", m.layout.Tier, m.layout.Active)
 	}

@@ -121,10 +121,12 @@ const (
 	nowSubjectMin                                      = 16
 )
 
-// nowColsFor fits the columns to width for subjects needing need cells.
-func nowColsFor(width, need int) nowCols {
+// nowColsFor fits the columns to the list's width for subjects needing
+// need cells, on a terminal screen columns wide (the directive's 130 is the
+// screen's: prio is a glyph below it).
+func nowColsFor(width, screen, need int) nowCols {
 	c := nowCols{owner: nowOwnerW, state: nowStateW, stage: nowStageW, note: nowNoteW, prio: 6, age: nowAgeW}
-	if width < nowNarrowCols {
+	if screen < nowNarrowCols {
 		c.prio = 3
 	}
 	fixed := func() int { return listGutter + c.owner + c.state + c.stage + c.note + c.prio + c.age }
@@ -220,8 +222,8 @@ func (m *Model) fillNow(width int) {
 		bySec[r.Section] = append(bySec[r.Section], r)
 		need = max(need, Width(Preview(r.Subject))+3)
 	}
-	c := nowColsFor(width, need)
-	narrow := width < nowNarrowCols
+	c := nowColsFor(width, m.width, need)
+	narrow := m.width < nowNarrowCols
 	var items []ListItem
 	open, drawerRows := 0, 0
 	for s := nowNeedsYou; s <= nowDone; s++ {
@@ -232,12 +234,12 @@ func (m *Model) fillNow(width int) {
 		if s != nowDone {
 			open += len(rows)
 		}
-		folded := m.ui.now.folded(s) && !f.done
+		folded := m.ui.now.folded(s) && m.ui.now.filter == "" // a filter shows what it matched: r lands on every thread
 		mark := GlyphDown
 		if folded {
 			mark = GlyphChoiceR
 		}
-		items = append(items, ListItem{Key: nowSecKey + s.String(), Selectable: true, Line: Line{
+		items = append(items, ListItem{Key: nowSecKey + s.String(), Selectable: true, Expanded: !folded, Line: Line{
 			{Text: mark + " " + s.String(), Role: nowSectionRole[s], Bold: true}, {Text: fmt.Sprintf("  %d", len(rows)), Role: RoleMuted}}})
 		if folded {
 			continue

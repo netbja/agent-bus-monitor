@@ -7,18 +7,18 @@
 │  ♙│                                                                      │ 6m│
 │  ♙│   For you     what needs you: questions, waits, merges               │ 1m│
 │  ◆│   Agents      each agent, its state and how fresh it is              │   │
-╰───│   1 Activity  everything said on the bus, live                       │───╯
-╭─ A│   2 Board     who owns which task                                    │ …─╮
-│▶ ♙│   3 Work      who owes what: you, the team, what comes next, ideas   │th…▲
-│  ♙│   4 Plan      the plan's roadmap: now, next, later                   │   ┃
+╰───│   3 Activity  everything said on the bus, live                       │───╯
+╭─ A│   Board       who owns which task                                    │ …─╮
+│▶ ♙│   Work        who owes what: you, the team, what comes next, ideas   │th…▲
+│  ♙│   2 Plan      the plan's roadmap: now, next, later                   │   ┃
 │  ▲│                                                                      │   ▼
-╰─ ⚙│ tab moves the focus between panels; 1-4 pick one of the tabs.        │───╯
-╭─  │                                                                      │l…─╮
-│   │ New project? Run agentbus init in your shell: it interviews you and  │   ▲
-│  ○│ drafts a plan.                                                       │   │
-│  ●│                                                                      │   │
-│  ●│ ● ○ ○ ○ ○   enter next · ← back · esc skip                           │2 …┃
-│   ╰──────────────────────────────────────────────────────────────────────╯   ▼
+╰─ ⚙│ tab moves the focus between panels; 1-3 pick one of the tabs.        │───╯
+╭─  │                                                                      │n ─╮
+│   │ New project? Run agentbus init in your shell: it interviews you and  │e  ▲
+│▼ ▼│ drafts a plan.                                                       │   ┃
+│  !│                                                                      │   ┃
+│  !│ ● ○ ○ ○ ○   enter next · ← back · esc skip                           │   │
+│  !╰──────────────────────────────────────────────────────────────────────╯   ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

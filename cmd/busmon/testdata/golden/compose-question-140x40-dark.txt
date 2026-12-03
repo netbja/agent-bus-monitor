@@ -12,16 +12,16 @@
 │                                                      ││  ▲ qa        blocked   11m     —        —    held                     out of quo…│
 │                   ╭─ Compose ─────────────────────────────────────────────────────────────────────────── question ▼ ─╮        reviewed   ▼
 ╰───────────────────│ to: @master                                                                           · question │───────────────────╯
-╭─  1 Activity   2 B│ is anything left before I merge it?                                                              │ts · filter: none ─╮
-│    time   from    │                                                                                                  │                   │
-│  ── Mon 2026-10-26│                                                                                                  │───────────────────│
-│    14:24  architec│                                                                                                  │                   │
-│    14:50  ♙ Charli│                                                                                                  │                   │
-│    14:51  coder   │                                                                                                  │                   │
-│  ○ 14:52  master  │                                                                                                  │                   │
-│  ● 14:56  dispatch│                                                                                                  │                   │
-│  ● 15:00  master  │                                                                                                  │                   │
-│    15:02  coder   │                                                                                                  │                   │
+╭─  1 Now   2 Plan  │ is anything left before I merge it?                                                              │────────── 5 open ─╮
+│    subject        │                                                                                                  │        prio  age  │
+│▼ ▼ Needs you  4   │                                                                                                  │                   │
+│  ! review lot 1?  │                                                                                                  │            4m     │
+│  ! need a decision│                                                                                                  │            6m     │
+│  ! blocked: waitin│                                                                                                  │            1m     │
+│  ! look at b1     │                                                                                                  │                   │
+│  › Other open  1  │                                                                                                  │                   │
+│                   │                                                                                                  │                   │
+│                   │                                                                                                  │                   │
 │                   │                                                                                                  │                   │
 │                   │                                                                                                  │                   │
 │                   │ Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   Ctrl+N mode               1 line │                   │

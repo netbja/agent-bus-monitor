@@ -12,16 +12,16 @@
 │                                                      ││  ▲ qa        blocked   11m     —        —    held                     out of quo…│
 │                   ╭─ Compose ────────────────────────────────────────────────────────────────────────── directive ▼ ─╮        reviewed   ▼
 ╰───────────────────│ to: @coder                                                                           · directive │───────────────────╯
-╭─  1 Activity   2 B│ Please read @                                                                                    │ts · filter: none ─╮
-│    time   from    │╭────────────────────────────────────────────────────────────────────────────────────────────────╮│                   │
-│  ── Mon 2026-10-26││ reading the file list…                                                                         ││───────────────────│
-│    14:24  architec││                                                                                                ││                   │
-│    14:50  ♙ Charli││                                                                                                ││                   │
-│    14:51  coder   ││                                                                                                ││                   │
-│  ○ 14:52  master  ││                                                                                                ││                   │
-│  ● 14:56  dispatch││                                                                                                ││                   │
-│  ● 15:00  master  ││                                                                                                ││                   │
-│    15:02  coder   ││                                                                                                ││                   │
+╭─  1 Now   2 Plan  │ Please read @                                                                                    │────────── 5 open ─╮
+│    subject        │╭────────────────────────────────────────────────────────────────────────────────────────────────╮│        prio  age  │
+│▼ ▼ Needs you  4   ││ reading the file list…                                                                         ││                   │
+│  ! review lot 1?  ││                                                                                                ││            4m     │
+│  ! need a decision││                                                                                                ││            6m     │
+│  ! blocked: waitin││                                                                                                ││            1m     │
+│  ! look at b1     ││                                                                                                ││                   │
+│  › Other open  1  ││                                                                                                ││                   │
+│                   ││                                                                                                ││                   │
+│                   ││                                                                                                ││                   │
 │                   │╰────────────────────────────────────────────────────────────────────────────────────────────────╯│                   │
 │                   │                                                                                                  │                   │
 │                   │ ↑↓ choose   enter insert   tab open folder   esc keep text                reading the file list… │                   │

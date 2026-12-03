@@ -9,16 +9,16 @@
 │  ◆ review coder     ╭─ Answering a question ───────────────────────────────────────────── 3/5 ─╮ting       spec merg…│
 │                     │                                                                          │           busmon-ch…▼
 ╰─────────────────────│ An agent that needs your decision asks a question. It shows in For you   │─────────────────────╯
-╭─  1 Activity   2 Boa│ with ●, and the agent reads waiting.                                     │ents · filter: none ─╮
-│    time   from      │                                                                          │                     │
-│  ── Mon 2026-10-26 -│   ! F4  open its questions                                               │─────────────────────│
-│    14:24  architect │   1-9   pick an answer                                                   │                     │
-│    14:50  ♙ Charlie │   o     Other: write your own answer in the compose window               │                     │
-│    14:51  coder     │                                                                          │                     │
-│  ○ 14:52  master    │ Your answer wakes the agent; nothing else is needed.                     │                     │
-│  ● 14:56  dispatch  │                                                                          │                     │
-│  ● 15:00  master    │ ○ ○ ● ○ ○   enter next · ← back · esc skip                               │                     │
-│    15:02  coder     ╰──────────────────────────────────────────────────────────────────────────╯                     │
+╭─  1 Now   2 Plan   3│ with ●, and the agent reads waiting.                                     │──────────── 5 open ─╮
+│    subject          │                                                                          │             ↑↓ age  │
+│▼ ▼ Needs you  4     │   ! F4  open its questions                                               │                     │
+│  ! review lot 1?    │   1-9   pick an answer                                                   │              4m     │
+│  ! need a decision o│   o     Other: write your own answer in the compose window               │              6m     │
+│  ! blocked: waiting │                                                                          │              1m     │
+│  ! look at b1       │ Your answer wakes the agent; nothing else is needed.                     │                     │
+│  › Other open  1    │                                                                          │                     │
+│                     │ ○ ○ ● ○ ○   enter next · ← back · esc skip                               │                     │
+│                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

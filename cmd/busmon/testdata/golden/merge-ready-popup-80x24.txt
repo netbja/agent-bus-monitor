@@ -14,11 +14,11 @@
 ╰│                                                                            │╯
 ╭│   PR 904  ▲ stale approval: approved at f98091b, now e1e1e1e  30m          │╮
 ││     older (1 approval)                                                     │▲
-││                                                                            ││
-││                                                                            ││
-│╰────────────────────────────────────────────────────────────────────────────╯┃
-│  ● 15:00 master            ask       asks · review lot 1? (2 question(s), 2 …┃
-│    15:02 coder             status    working · busmon-charm-b: b1 shell      ▼
+││                                                                            │┃
+││                                                                            │┃
+│╰────────────────────────────────────────────────────────────────────────────╯│
+│  ! blocked: waiting for an answer in its … sentinel   wait            1m     │
+│  ! look at b1                              coder      review                 ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  T triage   p P plan   tab focus   / ^P commands   F1 help   F5 health          

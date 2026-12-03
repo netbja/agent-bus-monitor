@@ -160,9 +160,9 @@ const (
 	ActInfoFold       // an agent's page below 30 rows: z, open or fold its Info frame (agent-detail-frames Q3)
 	ActSources        // a report's page: s, unfold or fold its sources line (status-summary §5.3)
 	ActRunAction      // a report's page: 1-3, run its n-th suggested action (status-summary §5.4)
-	ActNowPage  // Now: v, the row's full page (busmon-three-tabs §4.5)
-	ActNowFold  // Now: space, fold or unfold the section
-	ActNowClose // Now: x, close an untracked thread after y
+	ActNowPage        // Now: v, the row's full page (busmon-three-tabs §4.5)
+	ActNowFold        // Now: space, fold or unfold the section
+	ActNowClose       // Now: x, close an untracked thread after y
 )
 
 // binding is one row of a mode's key table. The same rows drive the handler
@@ -273,9 +273,8 @@ var (
 		{Keys: "home g", Help: "first row", Act: ActFirst, match: either(keyIs(keyHome), runeIs('g'))},
 		{Keys: "end G", Hint: "live", Act: ActLive, Panels: activityOnly, match: either(keyIs(keyEnd), runeIs('G'))},
 		{Keys: "end G", Help: "last row", Act: ActLast, Panels: notActivity, match: either(keyIs(keyEnd), runeIs('G'))},
-		// Now (busmon-three-tabs §4.5): v opens the row's page, space folds
-		// its section, x closes an untracked thread; before the shell's own.
-		{Keys: "v", Help: "Now: the row's full page (enter opens its drawer)", Act: ActNowPage, Panels: []PanelID{PanelNow}, match: runeIs('v')},
+		// Now (busmon-three-tabs §4.5): space folds its section, x closes an
+		// untracked thread; v (enter's alias) opens the row's page (modeKey).
 		{Keys: "space", Help: "Now: fold or unfold the selected row's section (on a heading, that section)", Act: ActNowFold, Panels: []PanelID{PanelNow}, match: runeIs(' ')},
 		{Keys: "x", Help: "Now: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)", Act: ActNowClose, Panels: []PanelID{PanelNow}, match: runeIs('x')},
 		{Keys: "enter", Hint: "detail", Alt: "v", Act: ActOpen, match: either(keyIs(keyEnter), runeIs('v'))},

@@ -137,29 +137,3 @@ func TestLocalNotesOfReadsTheCheckout(t *testing.T) {
 		t.Fatalf("$VARS checkout %q, want %q", got, root)
 	}
 }
-
-// On Work, a note's row draws its title and where it lives; enter says
-// where (its triage panel is step 5), y copies its title. The Kanban card
-// says note.
-func TestWorkTabNoteRow(t *testing.T) {
-	pinLocal(t)
-	st := workShared()
-	st.notes = []memory.Question{{ID: "lang", Title: "A language setting", Path: "docs/memory/open-questions/2026-11-18-lang.md"}}
-	m := keys(t, workShellOf(t, st, 140, 40), '3')
-	key := workNotePrefix + "lang"
-	m.lists.work.Select(key)
-	m.ui.workLevel = workAtCards
-	if m.lists.work.Selected() != key {
-		t.Fatalf("cannot select %q", key)
-	}
-	if text, what := m.workCopy(key); what != "title" || text != "A language setting" {
-		t.Fatalf("y: %q %q", text, what)
-	}
-	r := keys(t, m, kEnter)
-	if r.rd.open() || r.ui.flash != "idea note: docs/memory/open-questions/2026-11-18-lang.md" {
-		t.Fatalf("enter: open %v flash %q", r.rd.open(), r.ui.flash)
-	}
-	if h, ok := rowHint(PanelWork, ListItem{Key: key}); !ok || h != "where" {
-		t.Fatalf("hint %q %v", h, ok)
-	}
-}

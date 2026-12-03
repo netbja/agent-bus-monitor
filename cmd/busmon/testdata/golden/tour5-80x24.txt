@@ -13,12 +13,12 @@
 │  ♙│   claude 62%/40%     your account's windows, shared by every agent   │   ┃
 │  ▲│   ♙ Charlie [human]  you, as the agents see you                      │   ▼
 ╰─ ⚙│                                                                      │───╯
-╭─  │ That is all. F1 then t shows these pages again.                      │l…─╮
-│   │                                                                      │   ▲
-│  ○│ ○ ○ ○ ○ ●   enter next · ← back · esc skip                           │   │
-│  ●╰──────────────────────────────────────────────────────────────────────╯   │
-│  ● 15:00 master            ask       asks · review lot 1? (2 question(s), 2 …┃
-│    15:02 coder             status    working · busmon-charm-b: b1 shell      ▼
+╭─  │ That is all. F1 then t shows these pages again.                      │n ─╮
+│   │                                                                      │e  ▲
+│▼ ▼│ ○ ○ ○ ○ ●   enter next · ← back · esc skip                           │   ┃
+│  !╰──────────────────────────────────────────────────────────────────────╯   ┃
+│  ! need a decision on the width rule       foureyes   wait            6m     │
+│  ! blocked: waiting for an answer in its … sentinel   wait            1m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

@@ -293,7 +293,7 @@ func TestReportOneRowGoldens(t *testing.T) {
 	for _, size := range [][2]int{{140, 40}, {100, 30}} {
 		withPalette(t, "dark", false, 1<<24)
 		m := fixtureShell(t, size[0], size[1])
-		m = step(t, m, tailMsg{events: []bus.Event{rep, n}})
+		m = keys(t, step(t, m, tailMsg{events: []bus.Event{rep, n}}), '3') // Activity
 		m.paint = newPainter(th)
 		plain := m.grid().plain()
 		want := 1 // Activity: one line for the report and its notice; For you draws no unread line (home-inbox-drawer §3.2)

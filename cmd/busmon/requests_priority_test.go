@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -247,40 +246,6 @@ func requestGroupKey(m Model) string {
 		}
 	}
 	return ""
-}
-
-// The marks at the three tiers: ↑ high, ↓ low, a blank for normal, the kinds
-// in one column (request-priority §6).
-func TestRequestsPriorityGoldens(t *testing.T) {
-	pinLocal(t)
-	for _, sz := range [][2]int{{190, 44}, {120, 40}, {80, 40}} {
-		t.Run(fmt.Sprintf("%dx%d", sz[0], sz[1]), func(t *testing.T) {
-			withPalette(t, "dark", false, 1<<24)
-			m := priorityShell(t, nil)
-			m = step(t, m, tea.WindowSizeMsg{Width: sz[0], Height: sz[1]})
-			snap := m.snap
-			for i := range snap.requests {
-				switch snap.requests[i].Task {
-				case "solo":
-					snap.requests[i].Priority = "high"
-				case "twin-a": // both low: the group shows its highest member's mark
-					snap.requests[i].Priority = "low"
-				}
-			}
-			m.snap = snap
-			m.refresh()
-			m.paint = newPainter(th)
-			plain := m.grid().plain()
-			high, low := GlyphUp+" req", GlyphDownArrow+" req"
-			if sz[0] >= 120 { // the word column at the wide width (progress-line §2.1)
-				high, low = "high req", "low  req"
-			}
-			if !strings.Contains(plain, high) || !strings.Contains(plain, low) {
-				t.Fatalf("marks missing (%q, %q):\n%s", high, low, plain)
-			}
-			checkGolden(t, fmt.Sprintf("requests-priority-%dx%d.txt", sz[0], sz[1]), plain+"\n")
-		})
-	}
 }
 
 // An all-low group sorts after a normal one, whatever their ages

@@ -76,6 +76,13 @@ func rowHint(p PanelID, it ListItem) (word string, known bool) {
 		if key != "" {
 			return "task", true
 		}
+	case PanelNow: // a row's drawer, a section's fold (busmon-three-tabs §4.4, §4.5)
+		if has(nowSecKey) {
+			return inPlace("fold", "unfold")
+		}
+		if !has(nowDrawerKey) {
+			return inPlace("fold", "expand")
+		}
 	case PanelPlan: // a task's page, or a folded section opened in place (below the wide tier)
 		switch {
 		case has(planTabTask):

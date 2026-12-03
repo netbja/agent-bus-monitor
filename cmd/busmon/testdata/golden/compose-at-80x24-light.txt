@@ -15,10 +15,10 @@
 ╰─│╰────────────────────────────────────────────────────────────────────────╯│─╯
 ╭─│                                                                          │─╮
 │ │                                                                          │ ▲
-│ │                                                                          │ │
-│ │ ↑↓ choose   enter insert   tab open folder   esc keep text       6 files │ │
-│ ╰──────────────────────────────────────────────────────────────────────────╯…┃
-│    15:02 coder             status    working · busmon-charm-b: b1 shell      ▼
+│▼│                                                                          │ ┃
+│ │ ↑↓ choose   enter insert   tab open folder   esc keep text       6 files │ ┃
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│  ! blocked: waiting for an answer in its … sentinel   wait            1m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  ↑↓ choose   enter insert   tab open folder   esc keep text                     

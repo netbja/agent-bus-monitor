@@ -35,10 +35,10 @@ func TestReplyKeyR(t *testing.T) {
 		t.Fatalf("r on an agent's page opened %+v", m.ui.compose)
 	}
 
-	// The shell: r is still Requests, the sub-view now (views-redesign §3, (a)).
+	// The shell: r is every thread, Now with the filter all (busmon-three-tabs §3).
 	m = fixtureShell(t, 140, 40)
-	if m = keys(t, m, 'r'); m.ui.compose != nil || m.rd.open() || m.ui.focus != PanelRequests {
-		t.Fatalf("r on the shell no longer opens Requests")
+	if m = keys(t, m, 'r'); m.ui.compose != nil || m.rd.open() || m.ui.focus != PanelNow || m.ui.now.filter != "all" {
+		t.Fatalf("r on the shell no longer opens every thread: focus %v filter %q", m.ui.focus, m.ui.now.filter)
 	}
 }
 

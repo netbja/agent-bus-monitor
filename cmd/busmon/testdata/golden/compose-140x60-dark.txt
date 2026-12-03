@@ -14,16 +14,16 @@
 │                                                      ││  ● release   working   7m      —        —    fallback kimi-alt        tagging    │
 │                                                      ││  ○ ui-kimi   paused    9m      —        —    for you                  charlie: y…│
 ╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────╯
-╭─  1 Activity   2 Board   3 Work   4 Plan    auto-scroll on ──────────────────────────────────────────────────── 7 events · filter: none ─╮
-│    time   from      to         type       message                                                                                        │
-│  ── Mon 2026-10-26 - (today) ────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│    14:24  architect            status     done · spec merged                                                                             │
-│    14:50  ♙ Charlie → coder    directive  review lot 1                                                                                   │
-│    14:51  coder                report     Lot 1 delivered (+197)                                                                         │
-│  ○ 14:52  master  ╭─ Compose ────────────────────────────────────────────────────────────────────────── directive ▼ ─╮                   │
-│  ● 14:56  dispatch│ to: @coder                                                                           · directive │                   │
-│  ● 15:00  master  │ Review lot 1 please: the reader, the ask mode and the cache.                                     │                   │
-│    15:02  coder   │ Thanks                                                                                           │                   │
+╭─  1 Now   2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────────────────────────── 5 open ─╮
+│    subject                                          owner      state        stage                   note                      prio  age  │
+│▼ ▼ Needs you  4                                                                                                                          │
+│  ! review lot 1?                                  master     ask                                                                  4m     │
+│  ! need a decision on the width rule              foureyes   wait                                                                 6m     │
+│  ! blocked: waiting for an answer in its terminal sentinel   wait                                                                 1m     │
+│  ! look at b1     ╭─ Compose ────────────────────────────────────────────────────────────────────────── directive ▼ ─╮                   │
+│  › Other open  1  │ to: @coder                                                                           · directive │                   │
+│                   │ Review lot 1 please: the reader, the ask mode and the cache.                                     │                   │
+│                   │ Thanks                                                                                           │                   │
 │                   │                                                                                                  │                   │
 │                   │                                                                                                  │                   │
 │                   │                                                                                                  │                   │

@@ -99,7 +99,7 @@ func TestShellExpansionIsCapped(t *testing.T) {
 	m := fixtureShell(t, 140, 40)
 	long := strings.Repeat("a line of the report\n\n", 60)
 	m = step(t, m, tailMsg{events: []bus.Event{{ID: "1793030000000-0", Kind: "report", Agent: "coder", RKind: bus.ReportNote, Message: "long", Full: long}}})
-	m = keys(t, m, '1')
+	m = keys(t, m, '3') // Activity
 	m.lists.activity.Select(feedKey(t, m, "1793030000000-0"))
 	m = keys(t, m, kEnter)
 	rows := expansionRows(m, PanelActivity)
@@ -200,7 +200,13 @@ func TestShellReaderPages(t *testing.T) {
 			return pressCmd(t, m, kEnter)
 		}, ovMessage, "pr-122"},
 		{"agent", func(m Model) (Model, tea.Cmd) { m = keys(t, m, kTab); return pressCmd(t, m, kEnter) }, ovAgent, ""},
-		{"task", func(m Model) (Model, tea.Cmd) { m = keys(t, m, '2', kDown); return pressCmd(t, m, kEnter) }, ovTask, ""},
+		{"task", func(m Model) (Model, tea.Cmd) { // Now's task row, v its page (busmon-three-tabs §4.4)
+			m = keys(t, m, '1')
+			m.ui.now.toggled = map[nowSection]bool{nowOther: true} // an untracked board task: Other open, folded by default
+			m.refresh()
+			m.lists.now.Select("task:busmon-charm-b")
+			return pressCmd(t, m, 'v')
+		}, ovTask, "busmon-charm-b"},
 		{"health", func(m Model) (Model, tea.Cmd) { return pressCmd(t, m, tea.Key{Code: tea.KeyF5}) }, ovHealth, ""},
 		{"help", func(m Model) (Model, tea.Cmd) { return pressCmd(t, m, '?') }, ovHelp, ""},
 		{"answer", func(m Model) (Model, tea.Cmd) { return pressCmd(t, m, '!') }, ovAsk, m.snap.asks[0].ID},
@@ -430,7 +436,7 @@ func TestShellAskAnswersByClick(t *testing.T) {
 func TestShellClickExpandsThenReads(t *testing.T) {
 	pinLocal(t)
 	m := fixtureShell(t, 140, 40)
-	m = keys(t, m, '1')
+	m = keys(t, m, '3') // Activity
 	key := feedKey(t, m, reportID)
 	m.lists.activity.Select(key)
 	m.refresh()

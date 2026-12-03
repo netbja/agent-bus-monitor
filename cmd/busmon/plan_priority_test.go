@@ -29,7 +29,7 @@ func TestPlanPriorityKeys(t *testing.T) {
 		return press(m, k...), fw
 	}
 	// The tab: the first task (n, normal) up to high.
-	m, fw := fresh('4')
+	m, fw := fresh('2')
 	if m.lists.plan.Selected() != "plan:n" {
 		t.Fatalf("selected %q", m.lists.plan.Selected())
 	}
@@ -42,7 +42,7 @@ func TestPlanPriorityKeys(t *testing.T) {
 		t.Fatalf("+ twice: %v %q", fw.sent, m.ui.flash)
 	}
 	// The low task (from the file) one step up: normal.
-	m, fw = fresh('4')
+	m, fw = fresh('2')
 	m.lists.plan.Select("plan:lo")
 	if m = press(m, '+'); strings.Join(fw.sent, "|") != "plan priority lo normal charlie" {
 		t.Fatalf("+ on lo: %v", fw.sent)
@@ -52,18 +52,18 @@ func TestPlanPriorityKeys(t *testing.T) {
 	if strings.Join(fw.sent, "|") != "plan priority n low charlie" {
 		t.Fatalf("- in the drawer: %v", fw.sent)
 	}
-	m, fw = fresh('4', kEnter, '+')
+	m, fw = fresh('2', kEnter, '+')
 	if m.rd.top() == nil || m.rd.top().kind != ovPlanTask || strings.Join(fw.sent, "|") != "plan priority n high charlie" {
 		t.Fatalf("+ on the task page: %v", fw.sent)
 	}
 	// A done task, the DONE fold line: nothing written, the reason said.
-	m, fw = fresh('4', 'd')
+	m, fw = fresh('2', 'd')
 	m.lists.plan.Select("plan:d")
 	if m = press(m, '+'); len(fw.sent) != 0 || !strings.Contains(m.ui.flash, "done") {
 		t.Fatalf("+ on a done task: %v %q", fw.sent, m.ui.flash)
 	}
 	// The tab's frame says the keys, as the mock-ups do.
-	if m, _ = fresh('4'); !strings.Contains(m.grid().plain(), "+ - priority") {
+	if m, _ = fresh('2'); !strings.Contains(m.grid().plain(), "+ - priority") {
 		t.Fatal("the Plan tab does not say + - priority")
 	}
 }

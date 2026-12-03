@@ -12,29 +12,29 @@
 │                                                      ││  ▲ qa        blocked   11m     —        —    held                     out of quo…│
 │                                                      ││  ○ ui-grok   quota     3m      —        —    swapping · update        reviewed   ▼
 ╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────╯
-[1m╭─[m[1m [m 1 Activity [1m [m 2 Board [1m [m[1;7m 3 Work [m[1m [m 4 Plan [1m  [m[1m───────────────────────────────────────────────────[m 4 for you · 2 at work · 0 next · 0 ideas [1m─╮[m
-[1m│[m[1;7m For you  4 [m                      [1m In progress  2 [m                  [1m Next  0 [m                         [1m Ideas  0 [m                          [1m│[m
-[1m│[m▎ ? [1mreview lot 1? (2 questions)  [m[1m│[m▎ ● [1mpark-cmd                     [m[1m│[m                                 [1m│[m▎ — between agents · 2              [1m│[m
-[1m│[m▎  4m · master                   [1m│[m▎  coder2                        [1m│[m                                 [1m│[m▎  nobody waits on you (enter)      [1m│[m
-[1m│[m▎ ♙ [1mneed a decision on the width…[m[1m│[m▎  build › [1mreview[m › merge 25m    [1m│[m                                 [1m│[m                                    [1m│[m
-[1m│[m▎  6m · foureyes                 [1m│[m▎ ● [1mtag-release                  [m[1m│[m                                 [1m│[m                                    [1m│[m
-[1m│[m▎ ♙ [1mblocked: waiting for an answ…[m[1m│[m▎  release                       [1m│[m                                 [1m│[m                                    [1m│[m
-[1m│[m▎  1m · sentinel                 [1m│[m▎  ▇▇▇░░░ ~50%                   [1m│[m                                 [1m│[m                                    [1m│[m
-[1m│[m▎ ◆ [1mlook at b1                   [m[1m│[m▎ ○ idle, can take a request     [1m│[m                                 [1m│[m                                    [1m│[m
-[1m│[m▎  coder                         [1m│[m▎  architect                     [1m│[m                                 [1m│[m                                    [1m│[m
-[1m│[m                                 [1m│[m                                 [1m│[m                                 [1m│[m                                    [1m│[m
-[1m│[m                                 [1m│[m                                 [1m│[m                                 [1m│[m                                    [1m│[m
-[1m│[m                                 [1m│[m                                 [1m│[m                                 [1m│[m                                    [1m│[m
-[1m│[m                                 [1m│[m                                 [1m│[m                                 [1m│[m                                    [1m│[m
-[1m│[m                                 [1m│[m                                 [1m│[m                                 [1m│[m                                    [1m│[m
-[1m│[m                                 [1m│[m                                 [1m│[m                                 [1m│[m                                    [1m│[m
-[1m│[m                                 [1m│[m                                 [1m│[m                                 [1m│[m                                    [1m│[m
-[1m│[m                                 [1m│[m                                 [1m│[m                                 [1m│[m                                    [1m│[m
-[1m│[m                                 [1m│[m                                 [1m│[m                                 [1m│[m                                    [1m│[m
-[1m│[m                                 [1m│[m                                 [1m│[m                                 [1m│[m                                    [1m│[m
-[1m│[m                                 [1m│[m                                 [1m│[m                                 [1m│[m                                    [1m│[m
-[1m│[m                                 [1m│[m                                 [1m│[m                                 [1m│[m                                    [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
-[1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
 ›                                                                                                                                           
- [1mT[m triage   [1mp P[m plan   [1mtab[m column   [1m/ ^P[m commands   [1m1-4[m tabs   [1m←→[m column   [1m↑↓ j k[m select   [1my[m copy   [1mf[m filter   [1mF1[m help   [1mF5[m health          
+ [1mT[m triage   [1mp P[m plan   [1mtab[m column   [1m/ ^P[m commands   [1m1-3[m tabs   [1m↑↓ j k[m select   [1my[m copy   [1mf[m filter   [1m![m answer   [1mF1[m help   [1mF5[m health           

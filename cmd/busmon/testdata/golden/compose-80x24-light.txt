@@ -15,10 +15,10 @@
 ╰─│                                                                          │─╯
 ╭─│                                                                          │─╮
 │ │                                                                          │ ▲
-│ │                                                                          │ │
-│ │ Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context  … 2 lines │ │
-│ ╰──────────────────────────────────────────────────────────────────────────╯…┃
-│    15:02 coder             status    working · busmon-charm-b: b1 shell      ▼
+│▼│                                                                          │ ┃
+│ │ Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context  … 2 lines │ ┃
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│  ! blocked: waiting for an answer in its … sentinel   wait            1m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   Ctrl+N mode    

@@ -12,29 +12,29 @@
 │                                                      ││  ○ ui-grok   quota     3m      —        —    swapping                 reviewed   │
 │                                                      ││  ● release   working   7m      —        —    fallback kimi-alt        tagging    ▼
 ╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────╯
-╭─  1 Activity   2 Board   3 Work   4 Plan   ─────────────────────────────────────────────────── 4 for you · 1 at work · 2 next · 0 ideas ─╮
-│ For you  4                        In progress  1                    Next  2                           Ideas  0                           │
-│▎ ? review lot 1? (2 questions)  │▎ ● tagging                      │▎ ○ title requests               │▎ — between agents · 0              │
-│▎  4m · master                   │▎  release                       │▎  coder · #requests             │▎  nobody waits on you (enter)      │
-│▎ ♙ need a decision on the width…│▎ ○ idle, can take a request     │▎ ○ title tag                    │▎ — done · 1                        │
-│▎  6m · foureyes                 │▎  architect                     │▎  ♙ you · #tag waits on requests│▎  enter or d shows them            │
-│▎ ◆ look at b1                   │                                 │                                 │                                    │
-│▎  coder                         │                                 │                                 │                                    │
-│▎ ♙ title notes                  │                                 │                                 │                                    │
-│▎  #notes                        │                                 │                                 │                                    │
-│                                 │                                 │                                 │                                    │
-│                                 │                                 │                                 │                                    │
-│                                 │                                 │                                 │                                    │
-│                                 │                                 │                                 │                                    │
-│                                 │                                 │                                 │                                    │
-│                                 │                                 │                                 │                                    │
-│                                 │                                 │                                 │                                    │
-│                                 │                                 │                                 │                                    │
-│                                 │                                 │                                 │                                    │
-│                                 │                                 │                                 │                                    │
-│                                 │                                 │                                 │                                    │
-│                                 │                                 │                                 │                                    │
-│                                                                                                                                          │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
 ›                                                                                                                                           
- enter task   T triage   p P plan   tab column   / ^P commands   1-4 tabs   ←→ column   ↑↓ j k select   y copy   F1 help   F5 health        
+ enter task   T triage   p P plan   tab column   / ^P commands   1-3 tabs   ↑↓ j k select   y copy   f filter   F1 help   F5 health         

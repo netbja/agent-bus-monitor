@@ -13,12 +13,12 @@
 │  ♙[1m│[m   [1mo[m     Other: write your own answer in the compose window           [1m│[m   ┃
 │  ▲[1m│[m                                                                      [1m│[m   ▼
 ╰─ ⚙[1m│[m Your answer wakes the agent; nothing else is needed.                 [1m│[m───╯
-╭─ [1;7m [m[1m│[m                                                                      [1m│[ml…─╮
-│   [1m│[m ○ ○ ● ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                           [1m│[m   ▲
-│  ○[1m╰──────────────────────────────────────────────────────────────────────╯[m   │
-│  ● 14:56 dispatch          notify    project paused until 16:56              │
-│  ● 15:00 master            ask       asks · review lot 1? (2 question(s), 2 …┃
-│    15:02 coder             status    working · busmon-charm-b: b1 shell      ▼
+╭─ [1;7m [m[1m│[m                                                                      [1m│[mn ─╮
+│   [1m│[m ○ ○ ● ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                           [1m│[me  ▲
+│▼ [1m▼[m[1m╰──────────────────────────────────────────────────────────────────────╯[m   ┃
+│  ! review lot 1?                           master     ask             4m     ┃
+│  ! need a decision on the width rule       foureyes   wait            6m     │
+│  ! blocked: waiting for an answer in its … sentinel   wait            1m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  [1menter[m next   [1m←[m back   [1mesc[m skip                                                 

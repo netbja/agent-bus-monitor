@@ -9,16 +9,16 @@
 │  ◆ review coder     │ short pages; esc skips, and F1 then t brings them back.                  │ting       spec merg…│
 │                     │                                                                          │           busmon-ch…▼
 ╰─────────────────────│   For you     what needs you: questions, waits, merges                   │─────────────────────╯
-╭─  1 Activity   2 Boa│   Agents      each agent, its state and how fresh it is                  │ents · filter: none ─╮
-│    time   from      │   1 Activity  everything said on the bus, live                           │                     │
-│  ── Mon 2026-10-26 -│   2 Board     who owns which task                                        │─────────────────────│
-│    14:24  architect │   3 Work      who owes what: you, the team, what comes next, ideas       │                     │
-│    14:50  ♙ Charlie │   4 Plan      the plan's roadmap: now, next, later                       │                     │
-│    14:51  coder     │                                                                          │                     │
-│  ○ 14:52  master    │ tab moves the focus between panels; 1-4 pick one of the tabs.            │                     │
-│  ● 14:56  dispatch  │                                                                          │                     │
-│  ● 15:00  master    │ New project? Run agentbus init in your shell: it interviews you and      │                     │
-│    15:02  coder     │ drafts a plan.                                                           │                     │
+╭─  1 Now   2 Plan   3│   Agents      each agent, its state and how fresh it is                  │──────────── 5 open ─╮
+│    subject          │   3 Activity  everything said on the bus, live                           │             ↑↓ age  │
+│▼ ▼ Needs you  4     │   Board       who owns which task                                        │                     │
+│  ! review lot 1?    │   Work        who owes what: you, the team, what comes next, ideas       │              4m     │
+│  ! need a decision o│   2 Plan      the plan's roadmap: now, next, later                       │              6m     │
+│  ! blocked: waiting │                                                                          │              1m     │
+│  ! look at b1       │ tab moves the focus between panels; 1-3 pick one of the tabs.            │                     │
+│  › Other open  1    │                                                                          │                     │
+│                     │ New project? Run agentbus init in your shell: it interviews you and      │                     │
+│                     │ drafts a plan.                                                           │                     │
 │                     │                                                                          │                     │
 │                     │ ● ○ ○ ○ ○   enter next · ← back · esc skip                               │                     │
 │                     ╰──────────────────────────────────────────────────────────────────────────╯                     │

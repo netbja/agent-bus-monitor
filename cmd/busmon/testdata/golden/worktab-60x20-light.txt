@@ -1,20 +1,20 @@
  agent-bus-monitor  ● bus  ● disp  ● miss  ♙4  ●2  15:04:05 
  paused · resumes in 1h52 (lunch)  claude 5h 62%            
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
- 1 For you   2 Agents   3 Act   4 Board   5 Work   6 Plan   
-╭─ Work ───────────────────────────────────── ♙4 ●1 ○2 ◇0 ─╮
-│   ♙ decide you       title notes                         ▲
+ 1 Now   2 Plan   3 Activity   4 For you   5 Agents         
+╭─ For you ───────────────────────────────────── 4 decide ─╮
+│  Project paused · /resume                                │
+│  ● answer master    review lot 1? (2 questions)        4m│
+│  ♙ answer foureyes  need a decision on the width rule  6m│
+│  ◆ review coder     by charlie  look at b1               │
+│  Next for you: title notes                               │
 │                                                          │
-│  TEAM  1   at work · 1 idle                              │
-│   ● release         tagging                              │
-│   ○ architect   idle, can take a request                 ┃
-│                                                          ┃
-│  NEXT  2   the plan, then requests not in it             ┃
-│   ○ title requests          coder         plan #requests ┃
-│   ○ title tag               ♙ you         plan #tag · wa…┃
-│                                                          ┃
-│  IDEAS  0   to discuss (F6: all of them)                 ┃
 │                                                          │
-│▶ — between agents · 0, nobody waits on you  (enter shows…▼
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
 ╰──────────────────────────────────────────────────────────╯
  enter board   T triage   p P plan   F1 help   F5 health    

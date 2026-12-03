@@ -9,16 +9,16 @@
 │  ◆ review coder     │                                                                          │ting       spec merg…│
 │                     │   ♙2  ◆1  ●3         what waits for you: ♙ to decide, ◆ to merge, ●      │           busmon-ch…▼
 ╰─────────────────────│                      unread; a click goes to the first                   │─────────────────────╯
-╭─  1 Activity   2 Boa│   ● bus ok           busmon reads the bus                                │ents · filter: none ─╮
-│    time   from      │   ● dispatch up      the service that wakes idle agents runs             │                     │
-│  ── Mon 2026-10-26 -│   ● missions up      the conductor runs                                  │─────────────────────│
-│    14:24  architect │   health ▲2          two checks only you can fix; F5 says which          │                     │
-│    14:50  ♙ Charlie │   claude 62%/40%     your account's windows, shared by every agent       │                     │
-│    14:51  coder     │   ♙ Charlie [human]  you, as the agents see you                          │                     │
-│  ○ 14:52  master    │                                                                          │                     │
-│  ● 14:56  dispatch  │ That is all. F1 then t shows these pages again.                          │                     │
-│  ● 15:00  master    │                                                                          │                     │
-│    15:02  coder     │ ○ ○ ○ ○ ●   enter next · ← back · esc skip                               │                     │
+╭─  1 Now   2 Plan   3│   ● bus ok           busmon reads the bus                                │──────────── 5 open ─╮
+│    subject          │   ● dispatch up      the service that wakes idle agents runs             │             ↑↓ age  │
+│▼ ▼ Needs you  4     │   ● missions up      the conductor runs                                  │                     │
+│  ! review lot 1?    │   health ▲2          two checks only you can fix; F5 says which          │              4m     │
+│  ! need a decision o│   claude 62%/40%     your account's windows, shared by every agent       │              6m     │
+│  ! blocked: waiting │   ♙ Charlie [human]  you, as the agents see you                          │              1m     │
+│  ! look at b1       │                                                                          │                     │
+│  › Other open  1    │ That is all. F1 then t shows these pages again.                          │                     │
+│                     │                                                                          │                     │
+│                     │ ○ ○ ○ ○ ●   enter next · ← back · esc skip                               │                     │
 │                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
 │                                                                                                                      │
 │                                                                                                                      │

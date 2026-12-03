@@ -92,6 +92,23 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 	return nil, false
 }
 
+// selectNowNeedsYou selects Now's first Needs you row that is no merge (the
+// decide chip's click, §9), its section unfolded; false when it has none.
+func (m *Model) selectNowNeedsYou() bool {
+	for _, r := range m.nowM.Rows {
+		if r.Section == nowNeedsYou && !nowMerge(r) && parseNowFilter(m.ui.now.filter).shows(r) {
+			if m.ui.now.folded(nowNeedsYou) {
+				m.toggleNowSection(nowNeedsYou)
+			}
+			m.focusTab(PanelNow)
+			m.refresh()
+			m.lists.now.Select(r.Key)
+			return true
+		}
+	}
+	return false
+}
+
 // nowHeading is the section a heading's key names.
 func nowHeading(key string) (nowSection, bool) {
 	name, ok := strings.CutPrefix(key, nowSecKey)
