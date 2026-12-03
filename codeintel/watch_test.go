@@ -143,6 +143,13 @@ func (w *world) backendPids() []int {
 	return nil
 }
 
+// stopBudget is how long a backend's stop may take before its process is
+// gone: shutdown answered, then exit awaited (shutdownWait each), then SIGTERM
+// and SIGKILL (stopWait each), and a second for a loaded machine. A test that
+// waits less fails on a slow stop with no bug (TestRelayWithBackends, once,
+// under two suites at a time: 2 s, from before stop said shutdown and exit).
+var stopBudget = 2*shutdownWait + 2*stopWait + time.Second
+
 func deadWithin(pids []int, d time.Duration) bool {
 	deadline := time.Now().Add(d)
 	for time.Now().Before(deadline) {
@@ -179,7 +186,7 @@ func relayKilled(t *testing.T, reap bool) {
 	if reap {
 		w.relay.Wait()
 	}
-	if !deadWithin(p[:2], 2*time.Second) {
+	if !deadWithin(p[:2], stopBudget) {
 		t.Fatalf("backend %d or its child %d alive 2 s after the relay died", p[0], p[1])
 	}
 	done := make(chan error, 1)
@@ -220,7 +227,7 @@ func TestWatchBackendExits(t *testing.T) {
 	if !errors.As(err, &ee) || ee.ExitCode() != 7 {
 		t.Fatalf("watchdog: %v", err)
 	}
-	if !deadWithin(p[1:2], 2*time.Second) {
+	if !deadWithin(p[1:2], stopBudget) {
 		t.Fatal("the backend's child in its group outlived it")
 	}
 }
@@ -238,7 +245,7 @@ func TestWatchTerminated(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the watchdog did not end on SIGTERM")
 	}
-	if !deadWithin(p[:2], 2*time.Second) {
+	if !deadWithin(p[:2], stopBudget) {
 		t.Fatal("the backend outlived a terminated watchdog")
 	}
 }
@@ -357,7 +364,7 @@ func TestWatchRelayKilledHard(t *testing.T) {
 	p := w.backendPids()
 	w.relay.Process.Signal(syscall.SIGKILL)
 	w.relay.Wait()
-	if !deadWithin(p, 2*time.Second) {
+	if !deadWithin(p, stopBudget) {
 		t.Fatal("a backend process outlived the relay in a hard mode")
 	}
 }
@@ -378,7 +385,7 @@ func TestEnd(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(dir, "cgroup.kill")); string(b) != "1" {
 		t.Fatalf("the cgroup was not killed: %q", b)
 	}
-	if !deadWithin([]int{c.Process.Pid}, 2*time.Second) {
+	if !deadWithin([]int{c.Process.Pid}, stopBudget) {
 		t.Fatal("the group was not killed")
 	}
 }
@@ -399,7 +406,7 @@ func TestEndReportsACgroupLeft(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "was not emptied") {
 		t.Fatalf("end: %v", err)
 	}
-	if !deadWithin([]int{c.Process.Pid}, 2*time.Second) {
+	if !deadWithin([]int{c.Process.Pid}, stopBudget) {
 		t.Fatal("the group was not killed")
 	}
 	g := exec.Command("sleep", "1000")

@@ -168,7 +168,7 @@ func TestLSPFraming(t *testing.T) {
 	if !res.IsError || !strings.Contains(text0(res), "failed") {
 		t.Errorf("a frame past 16 MiB: %+v", res)
 	}
-	if !deadWithin([]int{pid}, 3*time.Second) || len(l.p.Running()) != 0 {
+	if !deadWithin([]int{pid}, stopBudget) || len(l.p.Running()) != 0 {
 		t.Error("the backend outlived a frame past 16 MiB")
 	}
 }
