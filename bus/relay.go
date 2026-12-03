@@ -1,0 +1,531 @@
+package bus
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/redis/go-redis/v9"
+
+	"github.com/netbja/agent-bus-monitor/health"
+)
+
+// The relay (reviewer-acl-user §3, PR 2a): a reviewer role's ACL user writes
+// only its outbox, {p}:outbox:<role>; the dispatcher reads it and makes the
+// real writes, each under its lease, as the outbox's owner. A payload's
+// from, agent or by is never read: the owner is the key's. Each entry is
+// answered once in {p}:outbox:<role>:result (entry id → applied or refused,
+// and a text), in the same script as its writes, so an entry relayed again
+// after a crash is applied once. A refusal is audited (action relay).
+//
+// Relayed so far: verdict (approve, reject), gate-close and report. The
+// verbs of the authority table still to come (reply, status, the owner's own
+// keys, the delivery marks) are step 2b; until then they are refused like
+// any verb the relay never applies.
+
+// OutboxKey is a reviewer role's outbox, its ACL user's only write key.
+func OutboxKey(project, role string) string { return project + ":outbox:" + role }
+
+// OutboxResultKey is the relay's answers to role's outbox entries.
+func OutboxResultKey(project, role string) string { return OutboxKey(project, role) + ":result" }
+
+// InboxKey is the stream the relay fills with a reviewer's addressed
+// entries (step 2b), consumed only by its owner.
+func InboxKey(project, role string) string { return project + ":inbox:" + role }
+
+// The relay's answers.
+const (
+	RelayApplied = "applied"
+	RelayRefused = "refused"
+)
+
+// RelayResult is one entry's answer: its state, a text (what the CLI
+// prints: the reason of a refusal, the report's id...), Redis TIME in ms.
+type RelayResult struct {
+	State string `json:"state"`
+	Text  string `json:"text"`
+	At    string `json:"at"`
+}
+
+// OutboxEntry is one outbox entry as the relay reads it: the owner is the
+// key's role; Args are the payload's arguments, Bad why they could not be
+// read.
+type OutboxEntry struct {
+	ID, Owner, Verb string
+	Args            map[string]string
+	Bad             string
+}
+
+// OutboxAfter is role's outbox entries after cursor, oldest first, at most
+// n, and the last id read (cursor when none).
+func (b *Bus) OutboxAfter(ctx context.Context, role, cursor string, n int64) ([]OutboxEntry, string, error) {
+	if !ValidName(role) {
+		return nil, cursor, fmt.Errorf("relay: invalid role %q", role)
+	}
+	msgs, err := b.r.XRangeN(ctx, OutboxKey(b.project, role), "("+cursor, "+", n).Result()
+	if err != nil {
+		return nil, cursor, err
+	}
+	var out []OutboxEntry
+	for _, m := range msgs {
+		e := OutboxEntry{ID: m.ID, Owner: role}
+		e.Verb, _ = m.Values["verb"].(string)
+		raw, _ := m.Values["args"].(string)
+		if raw != "" {
+			if err := json.Unmarshal([]byte(raw), &e.Args); err != nil {
+				e.Bad = "its args are not a JSON object of strings"
+			}
+		}
+		out = append(out, e)
+		cursor = m.ID
+	}
+	return out, cursor, nil
+}
+
+// RelayResultOf is the relay's answer to role's entry id, ok false when it
+// has none yet.
+func (b *Bus) RelayResultOf(ctx context.Context, role, id string) (RelayResult, bool, error) {
+	raw, err := b.r.HGet(ctx, OutboxResultKey(b.project, role), id).Result()
+	if errors.Is(err, redis.Nil) {
+		return RelayResult{}, false, nil
+	}
+	if err != nil {
+		return RelayResult{}, false, err
+	}
+	var r RelayResult
+	if err := json.Unmarshal([]byte(raw), &r); err != nil {
+		return RelayResult{}, false, fmt.Errorf("relay: result %s: %w", id, err)
+	}
+	return r, true, nil
+}
+
+// relayPlan is what the script does for one entry: refuse with Refuse, or
+// check every Pre (a hash field still holding the value read, else refuse
+// with its Why), then run the Ops, answer applied with Text (or, with
+// TextOp, the id of that op's XADD) and append Audit (its ref, with
+// AuditRefOp, that op's id). Keys index the script's KEYS from 4.
+type relayPlan struct {
+	keys       []string
+	Refuse     string     `json:"refuse,omitempty"`
+	Pre        []relayPre `json:"pre,omitempty"`
+	Ops        []relayOp  `json:"ops,omitempty"`
+	Text       string     `json:"text,omitempty"`
+	TextOp     int        `json:"text_op,omitempty"`
+	Audit      []string   `json:"audit,omitempty"`
+	AuditRefOp int        `json:"audit_ref_op,omitempty"`
+}
+
+type relayPre struct {
+	K   int    `json:"k"`
+	F   string `json:"f"`
+	V   string `json:"v"`
+	Why string `json:"why"`
+}
+
+// relayOp: xadd (FV, capped at Max; each Sub sets FV[I] to Parts joined by
+// the id of op Op), hdel (F), hdelif (F when it still holds V).
+type relayOp struct {
+	Op   string     `json:"op"`
+	K    int        `json:"k"`
+	Max  string     `json:"max,omitempty"`
+	F    string     `json:"f,omitempty"`
+	V    string     `json:"v,omitempty"`
+	FV   []string   `json:"fv,omitempty"`
+	Subs []relaySub `json:"subs,omitempty"`
+}
+
+type relaySub struct {
+	I     int      `json:"i"`
+	Op    int      `json:"op"`
+	Parts []string `json:"parts"`
+}
+
+func (p *relayPlan) key(k string) int {
+	for i, have := range p.keys {
+		if have == k {
+			return i + 4
+		}
+	}
+	p.keys = append(p.keys, k)
+	return len(p.keys) + 3
+}
+
+// xadd adds an XADD of values (sorted by field) and returns its op number.
+func (p *relayPlan) xadd(key string, max int64, values map[string]string, subs ...relaySub) int {
+	fields := make([]string, 0, len(values))
+	for f := range values {
+		fields = append(fields, f)
+	}
+	sort.Strings(fields)
+	var fv []string
+	for _, f := range fields {
+		fv = append(fv, f, values[f])
+	}
+	p.Ops = append(p.Ops, relayOp{Op: "xadd", K: p.key(key), Max: strconv.FormatInt(max, 10), FV: fv, Subs: subs})
+	return len(p.Ops)
+}
+
+// subField is a sub of field f of values (sorted as xadd writes them).
+func subField(values map[string]string, f string, op int, parts []string) relaySub {
+	fields := make([]string, 0, len(values))
+	for k := range values {
+		fields = append(fields, k)
+	}
+	sort.Strings(fields)
+	for i, k := range fields {
+		if k == f {
+			return relaySub{I: 2*i + 2, Op: op, Parts: parts}
+		}
+	}
+	panic("relay: no field " + f)
+}
+
+func refuse(format string, a ...any) relayPlan { return relayPlan{Refuse: fmt.Sprintf(format, a...)} }
+
+// relayNever are the verbs of the table's last row, said as such.
+var relayNever = map[string]bool{"request": true, "ask": true, "plan": true, "deliver": true, "merge-queue": true, "board": true, "merge": true, "push": true}
+
+// relayPlan reads what the entry's verb needs and plans it. An error is a
+// read that failed: the entry is left for the next pass, never refused.
+func (b *Bus) relayPlan(ctx context.Context, e OutboxEntry) (relayPlan, error) {
+	if !ValidName(e.Owner) {
+		return relayPlan{}, fmt.Errorf("relay: invalid owner %q", e.Owner)
+	}
+	if e.Bad != "" {
+		return refuse("%s %s: %s", e.Verb, e.ID, e.Bad), nil
+	}
+	switch e.Verb {
+	case "verdict":
+		return b.planVerdict(ctx, e)
+	case "gate-close":
+		return b.planGateClose(ctx, e)
+	case "report":
+		return b.planReport(e), nil
+	}
+	if relayNever[e.Verb] {
+		return refuse("verb %q is not relayed: a reviewer never does it", e.Verb), nil
+	}
+	return refuse("verb %q is not relayed", e.Verb), nil
+}
+
+func (b *Bus) planVerdict(ctx context.Context, e OutboxEntry) (relayPlan, error) {
+	a := e.Args
+	v := Verdict{Subject: a["subject"], Author: a["author"], Reviewer: e.Owner, Decision: a["decision"], Message: a["message"], Ref: a["ref"], Head: a["head"]}
+	if v.Decision == Inconclusive {
+		return refuse("an inconclusive verdict is not relayed yet (reviewer-acl step 2b)"), nil
+	}
+	if v.Decision != "approve" && v.Decision != "reject" {
+		return refuse("verdict decision must be approve or reject"), nil
+	}
+	if err := v.validate(); err != nil {
+		return refuse("%v", err), nil
+	}
+	if v.Ref == "" {
+		return refuse("no open challenge: a verdict needs the ref of a challenge on %s", e.Owner), nil
+	}
+	gate := GateKey(b.project, e.Owner)
+	meta, err := b.r.HGet(ctx, gate, v.Ref).Result()
+	if errors.Is(err, redis.Nil) {
+		return refuse("no open challenge %s on %s", v.Ref, e.Owner), nil
+	}
+	if err != nil {
+		return relayPlan{}, err
+	}
+	g := ParseGateMeta(meta)
+	if g.Subject != v.Subject {
+		return refuse("challenge %s on %s is for subject %q, not %q", v.Ref, e.Owner, g.Subject, v.Subject), nil
+	}
+	if g.Challenger != ConductorAgent && g.Challenger != v.Author {
+		return refuse("challenge %s was opened by %s (the challenger), not %s", v.Ref, g.Challenger, v.Author), nil
+	}
+	cmdMsg := v.Decision
+	if v.Message != "" {
+		cmdMsg += ": " + v.Message
+	}
+	if err := ValidateText(cmdMsg, CmdMaxRunes); err != nil {
+		return refuse("%v", err), nil
+	}
+	if agents, err := b.Agents(ctx); err == nil {
+		v.AuthorProvider = ProviderFor(agents[v.Author].Client, agents[v.Author].Provider)
+		v.ReviewerProvider = ProviderFor(agents[e.Owner].Client, agents[e.Owner].Provider)
+	} else {
+		return relayPlan{}, err
+	}
+	closing, err := b.reviewGatesToClose(ctx, e.Owner, v.Author, v.Subject, v.Ref)
+	if err != nil {
+		return relayPlan{}, err
+	}
+	p := relayPlan{}
+	p.Pre = []relayPre{{K: p.key(gate), F: v.Ref, V: meta, Why: "challenge " + v.Ref + " on " + e.Owner + " closed or changed meanwhile"}}
+	verdictOp := p.xadd(VerdictsKey(b.project), int64(verdictMaxLen()), verdictValues(v))
+	p.xadd(StreamKey(b.project, "cmd"), streamMaxLen, map[string]string{
+		"from": e.Owner, "target": v.Author, "type": CmdVerdict, "ref": v.Ref, "command": cmdMsg, "text_complete": "yes"})
+	refs := make([]string, 0, len(closing))
+	for r := range closing {
+		refs = append(refs, r)
+	}
+	sort.Strings(refs)
+	for _, r := range refs {
+		p.Ops = append(p.Ops, relayOp{Op: "hdelif", K: p.key(gate), F: r, V: closing[r]})
+	}
+	p.Text = fmt.Sprintf("verdict recorded: %s %s on %s", v.Decision, v.Subject, v.Author)
+	detail := "on " + v.Author + "'s work"
+	if v.Head != "" {
+		detail += ", head " + v.Head[:8]
+	}
+	audit, err := auditArgs(AuditEntry{Action: v.Decision, Actor: e.Owner, Target: v.Subject, Ref: "-", Outcome: AuditOK, Detail: detail}, 1)
+	if err != nil {
+		return refuse("%v", err), nil
+	}
+	p.Audit, p.AuditRefOp = auditStrings(audit[1:]), verdictOp
+	return p, nil
+}
+
+func (b *Bus) planGateClose(ctx context.Context, e OutboxEntry) (relayPlan, error) {
+	agent, ref, note := e.Args["agent"], e.Args["ref"], strings.TrimSpace(e.Args["note"])
+	if !ValidName(agent) || ref == "" {
+		return refuse("gate-close needs a valid agent and a ref"), nil
+	}
+	if note == "" {
+		return refuse("gate-close needs a note (it is the audit trace)"), nil
+	}
+	gate := GateKey(b.project, agent)
+	meta, err := b.r.HGet(ctx, gate, ref).Result()
+	if errors.Is(err, redis.Nil) {
+		return refuse("no open gate %s on %s", ref, agent), nil
+	}
+	if err != nil {
+		return relayPlan{}, err
+	}
+	g := ParseGateMeta(meta)
+	if g.Challenger != e.Owner { // the CLI's rule: an agent closes only the gates it opened
+		return refuse("gate %s on %s was opened by %s; only its challenger or a person closes it", ref, agent, g.Challenger), nil
+	}
+	text := fmt.Sprintf("gate %s closed without a verdict by %s: %s", ref, e.Owner, note)
+	if err := ValidateText(text, CmdMaxRunes); err != nil {
+		return refuse("%v", err), nil
+	}
+	p := relayPlan{}
+	p.Pre = []relayPre{{K: p.key(gate), F: ref, V: meta, Why: "gate " + ref + " on " + agent + " closed or changed meanwhile"}}
+	p.Ops = append(p.Ops, relayOp{Op: "hdel", K: p.key(gate), F: ref})
+	p.xadd(StreamKey(b.project, "cmd"), streamMaxLen, map[string]string{
+		"from": e.Owner, "target": agent, "type": CmdReply, "ref": ref, "command": text, "text_complete": "yes", "wake": "no"})
+	p.Text = fmt.Sprintf("closed %s %s (opened by %s)", agent, ref, g.Challenger)
+	return p, nil
+}
+
+func (b *Bus) planReport(e OutboxEntry) relayPlan {
+	a := e.Args
+	msg, kind, needs := a["message"], a["kind"], a["needs"]
+	if kind == "" {
+		kind = ReportNote
+	}
+	if kind != ReportNote && kind != ReportAuto {
+		return refuse("report kind %q: note or auto", kind)
+	}
+	if strings.TrimSpace(msg) == "" {
+		return refuse("an empty report")
+	}
+	if !ValidNeeds(needs) {
+		return refuse("needs %q: answer or read", needs)
+	}
+	if err := ValidateText(msg, reportFullMax()); err != nil {
+		return refuse("%v", err)
+	}
+	var to []string
+	if a["to"] != "" {
+		to = strings.Split(a["to"], ",")
+	}
+	for _, t := range to {
+		if !ValidName(t) || t == "anonymous" {
+			return refuse("report to %q: not an agent", t)
+		}
+	}
+	values := map[string]string{"agent": e.Owner, "kind": kind, "message": SanitizeReportMessage(msg), "text_complete": "yes"}
+	if msg != values["message"] {
+		values["full"] = msg
+	}
+	if len(to) > 0 {
+		values["to"] = strings.Join(to, ",")
+	}
+	if needs != "" {
+		values["needs"] = needs
+	}
+	p := relayPlan{}
+	reportOp := p.xadd(StreamKey(b.project, "report"), streamMaxLen, values)
+	p.Ops = append(p.Ops, relayOp{Op: "hdel", K: p.key(HandoffKey(b.project)), F: e.Owner}) // a report voids the owner's hand-off
+	parts := strings.Split(ReportNoticeText("\x00", msg), "\x00")
+	for _, t := range to {
+		n := map[string]string{"from": e.Owner, "target": t, "type": CmdDirective, "ref": "", "command": "", "text_complete": "yes"}
+		if needs != "" {
+			n["needs"] = needs
+		}
+		p.xadd(StreamKey(b.project, "cmd"), streamMaxLen, n,
+			subField(n, "ref", reportOp, []string{"", ""}), subField(n, "command", reportOp, parts))
+	}
+	p.TextOp = reportOp
+	return p
+}
+
+// ReportNoticeText is the directive report --to sends each addressee: the
+// report's id and its headline.
+func ReportNoticeText(id, msg string) string {
+	first := ReportHeadline(msg)
+	if first == "" {
+		first, _, _ = strings.Cut(msg, "\n")
+	}
+	first = SanitizeReportMessage(first)
+	if r := []rune(first); len(r) > 300 {
+		first = string(r[:300]) + "…"
+	}
+	return "Report " + id + " for you (full text: agentbus reports " + id + "): " + first
+}
+
+func auditStrings(a []any) []string {
+	out := make([]string, len(a))
+	for i, v := range a {
+		out[i] = fmt.Sprint(v)
+	}
+	return out
+}
+
+// relayText is s fit for the audit's detail and target: no control
+// character, at most n runes, redacted.
+func relayText(s string, n int) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, s)
+	if r := []rune(s); len(r) > n {
+		s = string(r[:n-1]) + "…"
+	}
+	return health.Redact(s)
+}
+
+// relayApply: KEYS[1] the lease, KEYS[2] the result hash, KEYS[3] the
+// audit stream, KEYS[4..] the plan's; ARGV[1] the token, ARGV[2] the entry
+// id, ARGV[3] the plan, ARGV[4] the audit retention (ms), ARGV[5..7] the
+// refusal's audit actor, target and ref. It returns {state, text}; an
+// entry already answered returns its answer, unchanged.
+var relayApply = redis.NewScript(fenceCheck + auditLua + `
+local had = redis.call('HGET', KEYS[2], ARGV[2])
+if had then local r = cjson.decode(had) return {r['state'], r['text']} end
+local plan = cjson.decode(ARGV[3])
+local t = redis.call('TIME')
+local now = tostring(tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000))
+local function answer(state, text)
+  redis.call('HSET', KEYS[2], ARGV[2], cjson.encode({state = state, text = text, at = now}))
+  return {state, text}
+end
+local function refused(why)
+  audit_try(KEYS[3], ARGV[4], {'relay', ARGV[5], '', '', ARGV[6], ARGV[7], 'refused', string.sub(why, 1, 280)})
+  return answer('refused', why)
+end
+if plan['refuse'] then return refused(plan['refuse']) end
+for _, p in ipairs(plan['pre'] or {}) do
+  if redis.call('HGET', KEYS[p['k']], p['f']) ~= p['v'] then return refused(p['why']) end
+end
+local ids = {}
+for i, o in ipairs(plan['ops'] or {}) do
+  if o['op'] == 'xadd' then
+    local fv = o['fv']
+    for _, s in ipairs(o['subs'] or {}) do fv[s['i']] = table.concat(s['parts'], ids[s['op']]) end
+    ids[i] = redis.call('XADD', KEYS[o['k']], 'MAXLEN', '~', o['max'], '*', unpack(fv))
+  elseif o['op'] == 'hdel' then
+    redis.call('HDEL', KEYS[o['k']], o['f'])
+  elseif o['op'] == 'hdelif' then
+    if redis.call('HGET', KEYS[o['k']], o['f']) == o['v'] then redis.call('HDEL', KEYS[o['k']], o['f']) end
+  end
+end
+local text = plan['text'] or ''
+if plan['text_op'] then text = ids[plan['text_op']] end
+if plan['audit'] then
+  local a = plan['audit']
+  if plan['audit_ref_op'] then a[6] = ids[plan['audit_ref_op']] end
+  audit_try(KEYS[3], ARGV[4], a)
+end
+return answer('applied', text)`)
+
+// relayOps are the ops the script knows; any other is refused in Go before
+// it runs (a plan never half-applies on an unknown op).
+var relayOps = map[string]bool{"xadd": true, "hdel": true, "hdelif": true}
+
+// applyRelay runs plan for e under the lease token.
+func (b *Bus) applyRelay(ctx context.Context, token string, e OutboxEntry, plan relayPlan) (RelayResult, error) {
+	for _, o := range plan.Ops {
+		if !relayOps[o.Op] {
+			return RelayResult{}, fmt.Errorf("relay: op %q", o.Op)
+		}
+	}
+	plan.Refuse = relayText(plan.Refuse, AuditDetailMax)
+	for i := range plan.Pre {
+		plan.Pre[i].Why = relayText(plan.Pre[i].Why, AuditDetailMax)
+	}
+	raw, err := json.Marshal(plan)
+	if err != nil {
+		return RelayResult{}, err
+	}
+	keys := append([]string{DispatchKey(b.project), OutboxResultKey(b.project, e.Owner), AuditKey(b.project)}, plan.keys...)
+	res, err := relayApply.Run(ctx, b.r, keys, token, e.ID, string(raw), AuditRetention(os.Getenv).Milliseconds(),
+		e.Owner, relayText(e.Verb, auditFieldMax), e.ID).StringSlice()
+	if err := notHolder(err); err != nil {
+		return RelayResult{}, err
+	}
+	if len(res) != 2 {
+		return RelayResult{}, fmt.Errorf("relay: answer %q", res)
+	}
+	return RelayResult{State: res[0], Text: res[1]}, nil
+}
+
+// Relay plans and applies one outbox entry under the lease token: its
+// answer (applied or refused), or an error when a read or the write failed
+// (ErrNotHolder without the lease), the entry then left for a later pass.
+func (b *Bus) Relay(ctx context.Context, token string, e OutboxEntry) (RelayResult, error) {
+	if r, ok, err := b.RelayResultOf(ctx, e.Owner, e.ID); err != nil || ok {
+		if ok {
+			return r, nil
+		}
+		return RelayResult{}, err
+	}
+	plan, err := b.relayPlan(ctx, e)
+	if err != nil {
+		return RelayResult{}, err
+	}
+	return b.applyRelay(ctx, token, e, plan)
+}
+
+// pruneOutbox: KEYS[1] the lease, KEYS[2] the outbox, KEYS[3] its results;
+// ARGV[1] token, ARGV[2] keep (ms). Entries older than keep that were
+// answered are deleted with their answer; an unanswered one stays.
+var pruneOutbox = redis.NewScript(fenceCheck + `
+local t = redis.call('TIME')
+local cutoff = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000) - tonumber(ARGV[2])
+local n = 0
+for _, e in ipairs(redis.call('XRANGE', KEYS[2], '-', tostring(cutoff), 'COUNT', 1000)) do
+  if redis.call('HEXISTS', KEYS[3], e[1]) == 1 then
+    redis.call('XDEL', KEYS[2], e[1])
+    redis.call('HDEL', KEYS[3], e[1])
+    n = n + 1
+  end
+end
+return n`)
+
+// FencedPruneOutbox drops role's answered entries older than keep, and
+// their answers; it returns how many.
+func (b *Bus) FencedPruneOutbox(ctx context.Context, token, role string, keep time.Duration) (int, error) {
+	if !ValidName(role) {
+		return 0, fmt.Errorf("relay: invalid role %q", role)
+	}
+	n, err := pruneOutbox.Run(ctx, b.r, []string{DispatchKey(b.project), OutboxKey(b.project, role), OutboxResultKey(b.project, role)},
+		token, keep.Milliseconds()).Int()
+	return n, notHolder(err)
+}

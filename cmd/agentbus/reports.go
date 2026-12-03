@@ -66,17 +66,7 @@ func reportDetail(e bus.Event) string {
 // reportNotice is the directive report --to sends: the report's id (its full
 // text is "agentbus reports <id>") and its headline (bus.ReportHeadline,
 // report-one-row §4), else its first line; sanitised and cut at 300 runes.
-func reportNotice(id, msg string) string {
-	first := bus.ReportHeadline(msg)
-	if first == "" {
-		first, _, _ = strings.Cut(msg, "\n")
-	}
-	first = bus.SanitizeReportMessage(first)
-	if r := []rune(first); len(r) > 300 {
-		first = string(r[:300]) + "…"
-	}
-	return "Report " + id + " for you (full text: agentbus reports " + id + "): " + first
-}
+func reportNotice(id, msg string) string { return bus.ReportNoticeText(id, msg) }
 
 // sendNotice sends report --to's notice (a seam for the failure test).
 var sendNotice = func(ctx context.Context, b *bus.Bus, from, to, id, text, needs string) (string, error) {
