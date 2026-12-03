@@ -124,13 +124,13 @@ func TestPlanCLI(t *testing.T) {
 		t.Fatal("a fact for an unknown task was accepted")
 	}
 	// plan ignore <pr> (plan-drift): a merge no task links, said on purpose.
-	if code, out, errw := runPlanT(t, b, repo, "ignore", "#458"); code != 0 || !strings.Contains(out, "#458 ignored") {
+	if code, out, errw := runPlanAs(t, b, repo, "", "", "ignore", "#458", "--as", "charlie"); code != 0 || !strings.Contains(out, "#458 ignored") {
 		t.Fatalf("ignore: %d %s %s", code, out, errw)
 	}
 	if got, _ := b.PlanIgnored(ctx); !got[458] {
 		t.Fatalf("ignored %v", got)
 	}
-	for _, bad := range [][]string{{"ignore"}, {"ignore", "x"}, {"ignore", "0"}, {"ignore", "1", "2"}} {
+	for _, bad := range [][]string{{"ignore"}, {"ignore", "x"}, {"ignore", "0"}, {"ignore", "1", "2"}, {"ignore", "1"}} {
 		if code, _, _ := runPlanT(t, b, repo, bad...); code == 0 {
 			t.Errorf("%v accepted", bad)
 		}
@@ -334,13 +334,13 @@ func TestPlanAttachCommand(t *testing.T) {
 	if code, _, errw := loadPlanT(t, b, repo, "docs/plans/v0.22.json@"+sha); code != 0 {
 		t.Fatalf("load: %s", errw)
 	}
-	if code, out, errw := runPlanT(t, b, repo, "attach", "roles", "pr:817"); code != 0 || out != "roles: pr:817 attached\n" {
+	if code, out, errw := runPlanAs(t, b, repo, "", "", "attach", "roles", "pr:817", "--as", "charlie"); code != 0 || out != "roles: pr:817 attached\n" {
 		t.Fatalf("attach: %d %q %q", code, out, errw)
 	}
 	if facts, _ := b.PlanFacts(ctx); len(facts["roles"].Attached) != 1 || facts["roles"].Attached[0].Item != "pr:817" {
 		t.Fatalf("facts %+v", facts["roles"])
 	}
-	for _, args := range [][]string{{"attach", "roles", "#817"}, {"attach", "roles"}, {"attach"}} {
+	for _, args := range [][]string{{"attach", "roles", "#817", "--as", "charlie"}, {"attach", "roles", "--as", "charlie"}, {"attach"}, {"attach", "roles", "pr:818"}} {
 		if code, _, _ := runPlanT(t, b, repo, args...); code == 0 {
 			t.Errorf("%v accepted", args)
 		}

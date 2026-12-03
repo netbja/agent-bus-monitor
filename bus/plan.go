@@ -166,24 +166,6 @@ func (b *Bus) ClearPlan(ctx context.Context) error {
 	return b.r.Del(ctx, PlanKey(b.project), PlanFactsKey(b.project), PlanIgnoreKey(b.project), PlanUnplannedKey(b.project)).Err()
 }
 
-// planIgnore adds a PR to the ignore set, only while a plan is loaded.
-var planIgnore = redis.NewScript(`
-if redis.call('EXISTS', KEYS[1]) == 0 then return redis.error_reply('PLAN_NONE') end
-return redis.call('SADD', KEYS[2], ARGV[1])`)
-
-// PlanIgnore records that PR belongs to no task of the loaded plan: its
-// merge no longer warns plan-drift.
-func (b *Bus) PlanIgnore(ctx context.Context, pr int) error {
-	if pr <= 0 {
-		return fmt.Errorf("invalid PR number %d", pr)
-	}
-	err := planIgnore.Run(ctx, b.r, []string{PlanKey(b.project), PlanIgnoreKey(b.project)}, pr).Err()
-	if err != nil && strings.Contains(err.Error(), "PLAN_NONE") {
-		return errors.New("no plan is loaded (a draft and the person's yes: agentbus plan draft <path>@<commit>, then plan load)")
-	}
-	return err
-}
-
 // PlanIgnored is the set of ignored PRs.
 func (b *Bus) PlanIgnored(ctx context.Context) (map[int]bool, error) {
 	all, err := b.r.SMembers(ctx, PlanIgnoreKey(b.project)).Result()
@@ -246,15 +228,6 @@ func (b *Bus) PlanDoneApproved(ctx context.Context, task, entry, qid string) err
 	}
 	_, err := b.planFactRun(ctx, task, "pdone", entry, qid)
 	return err
-}
-
-// PlanAttach ties item to task (plan-lifecycle §A1 rule 2, plan attach):
-// req:<task> (a board entry) or pr:<n>; one already attached is left.
-func (b *Bus) PlanAttach(ctx context.Context, task, item string) error {
-	if !validAttachment(item) {
-		return fmt.Errorf("an item is req:<task> or pr:<n>, not %q", item)
-	}
-	return b.planFact(ctx, task, "attach", item)
 }
 
 // validAttachment: req:<a valid name> or pr:<a positive number>.
@@ -342,10 +315,6 @@ elseif ARGV[2] == 'done' then
 elseif ARGV[2] == 'pdone' then
   f.done = now; f.approved = ARGV[3]; f.approved_qid = ARGV[4]; f.head = nil
 elseif ARGV[2] == 'note' then f.note = ARGV[3]
-elseif ARGV[2] == 'attach' then
-  if type(f.attached) ~= 'table' then f.attached = {} end
-  for _, a in ipairs(f.attached) do if a.item == ARGV[3] then return 0 end end
-  f.attached[#f.attached + 1] = {item = ARGV[3], at = now}
 end
 f.at = now
 redis.call('HSET', KEYS[2], ARGV[1], cjson.encode(f))

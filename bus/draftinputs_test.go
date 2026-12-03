@@ -84,7 +84,7 @@ func activeDraftFixture(t *testing.T, b *Bus) (PlanDraft, string) {
 		t.Fatal(err)
 	}
 	b.r.HSet(ctx, PlanFactsKey(p), "t0", `{"note":"old","at":1}`, "t1", `{"pr":7,"at":2}`)
-	if err := b.PlanIgnore(ctx, 99); err != nil {
+	if err := ignoreT(ctx, b, 99); err != nil {
 		t.Fatal(err)
 	}
 	d := PlanDraft{Plan: "v0", Path: "docs/plans/v0.json", Commit: "c1", File: draftFile, Build: draftBuild, BuildPath: "BUILD.md", By: "architect",

@@ -199,7 +199,9 @@ agentbus plan link roles --pr 102                        # record a task's PR (i
 agentbus plan link roles --ref coder/roles@<sha>          # or the delivered commit, when no PR was opened (link or local mode)
 agentbus plan done roles                                 # the person merged it (or did their step): shown as "merged (recorded 2h ago)"
 agentbus plan note roles rebased on main                 # a one-line note on the task
-agentbus plan ignore 458                                 # a merge that belongs to no task (notes, a release, a hotfix)
+agentbus plan ignore 458 --reason "release notes"       # not plan work (notes, a release, a hotfix); a sort: master gives --reason, the person --as
+agentbus plan attach roles pr:461 --reason "its rework"   # unplanned work tied to its task; --undo reverses a sort
+agentbus plan next add pr:462 --reason "for v0.37"        # for the next plan's draft only (plan next drop; plan next [--json] lists)
 agentbus plan show [--json]                              # tasks by DERIVED state; exit 1 when a read failed ('?' tasks)
 agentbus ask master --task roles -F q.json               # an ask about a plan task names it by field (never by its words)
 # ask's <agent> is YOU (AGENT_BUS_AGENT), the asker; any other name is refused. The person answers in busmon; agentbus answer is refused from an agent
