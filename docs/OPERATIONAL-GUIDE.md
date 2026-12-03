@@ -317,6 +317,15 @@ clone:
    It moves only idle agents. Exit code 3 means some were skipped (busy, or with background work
    running): run it again later. `--ignore-background` moves an agent whose background work is
    running or unknown, and is yours alone.
+
+   After `agentbus update`, or an automatic update, you can let the updater do this step. busmon's
+   For you shows an ask from `updater`: "Move myapp's agents to <tag>". Answer `Yes` and it moves
+   each idle agent within 5 minutes, then retries the busy ones every 5 minutes until a newer
+   update. The second yes also moves an agent whose background state is unknown (every Codex,
+   Grok, Kimi and agy agent): its background shells end. Neither moves an agent whose background
+   work runs. `No` moves nothing. Master hears when it is done, after 3 failures in a row, and
+   about the agents still left 24 hours after your yes, then daily. `updates.drain = "off"` in
+   `config.toml` turns the ask off.
 4. **The old holder goes.** When every agent is on the new build, `holder drain` removes the old
    build's holder itself. `agentbus -p myapp service gc` does the same by hand, and health's
    `holder-leftovers` check points to it.
