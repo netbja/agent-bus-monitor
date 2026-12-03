@@ -15,7 +15,7 @@ import (
 // a report that wakes it (a directive on the cmd stream, never wake=no),
 // and the skills say so: docs publishes the recap and never edits the plan,
 // the architect drafts with plan draft --from and never loads.
-func TestReleaseRecapWakesTheDrafter(t *testing.T) {
+func TestReleaseDraftRecapWakesTheDrafter(t *testing.T) {
 	b, ctx := reportTaskWorld(t)
 	line := "release v0.36.0 recap: shipped merge-ready, plan-lifecycle-2; off the plan #901; draft v0.37"
 	id, err := sendReport(ctx, b, []string{"docs", "--to", "architect", line}, io.Discard)

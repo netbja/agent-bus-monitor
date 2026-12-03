@@ -12,7 +12,7 @@ import (
 // follow-up): refused while the file has uncommitted changes, naming it;
 // accepted on any branch, pushed or not, recording path, full commit and
 // blob; and the draft it records loads once approved.
-func TestPlanDraftFrom(t *testing.T) {
+func TestPlanLoadOfADraftFromAFile(t *testing.T) {
 	b := draftBus(t)
 	ctx := context.Background()
 	repo := newDraftRepo(t)
@@ -60,5 +60,47 @@ func TestPlanDraftFrom(t *testing.T) {
 	}
 	if code, out, errw := planAs(t, b, repo.dir, "master", "load"); code != 0 || !strings.Contains(out, "from docs/plans/v0.json@"+sha[:7]+", the draft the person approved") {
 		t.Fatalf("load: %d %q %q", code, out, errw)
+	}
+}
+
+// The task's check (plan v0.36, plan-lifecycle-3): plan load without an
+// approved draft is refused, and writes nothing. With no draft, with a
+// draft not yet approved (and the asker's own yes), and by the old
+// <path>@<commit> form, which is refused even once the draft is approved;
+// then the approved draft loads (plan-lifecycle §A4, Q2).
+func TestPlanLoadRefusedWithoutAnApprovedDraft(t *testing.T) {
+	b := draftBus(t)
+	ctx := context.Background()
+	repo := newDraftRepo(t)
+	sha := repo.commit(map[string]string{"docs/plans/v0.json": draftPlanV0, "BUILD.md": draftBuildMD})
+	ref := "docs/plans/v0.json@" + sha
+	refused := func(why string, args []string, want string) {
+		t.Helper()
+		code, out, errw := planAs(t, b, repo.dir, "master", append([]string{"load"}, args...)...)
+		if code == 0 || !strings.Contains(errw, want) {
+			t.Fatalf("%s: %d %q %q, want %q", why, code, out, errw, want)
+		}
+		if _, ok, _ := b.Plan(ctx); ok {
+			t.Fatalf("%s: a refused load wrote the plan", why)
+		}
+	}
+	refused("no draft", nil, "no draft is recorded")
+	refused("no draft, the old form", []string{ref}, "plans are adopted through a draft and the person's yes")
+	d := mustDraft(t, b, repo.dir, "architect", "--from", "docs/plans/v0.json")
+	refused("not approved", nil, "awaits the person's yes")
+	refused("not approved, by qid", []string{d.QID}, "awaits the person's yes")
+	if _, _, err := b.Answer(ctx, d.Ask, d.QID, "architect", "yes", ""); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errw := planAs(t, b, repo.dir, "master", "load"); code == 0 {
+		t.Fatalf("the asker's own yes loaded: %s", errw)
+	}
+	d = mustDraft(t, b, repo.dir, "architect", "--from", "docs/plans/v0.json")
+	if _, _, err := b.Answer(ctx, d.Ask, d.QID, "charlie", "yes", ""); err != nil {
+		t.Fatal(err)
+	}
+	refused("approved, the old form", []string{ref}, "plans are adopted through a draft and the person's yes")
+	if code, out, errw := planAs(t, b, repo.dir, "master", "load"); code != 0 || !strings.Contains(out, "the draft the person approved") {
+		t.Fatalf("the approved draft: %d %q %q", code, out, errw)
 	}
 }
