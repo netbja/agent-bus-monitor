@@ -1,6 +1,10 @@
 # busmon in three tabs: Now, Plan, Activity (busmon-three-tabs)
 
-- Status: design note r3, not built. Subject `busmon-three-tabs-spec`.
+- Status: design note r4, not built. Subjects `busmon-three-tabs-spec` (r1-r3, merged as #995)
+  and `busmon-three-tabs-answers` (r4).
+  - r4: the person's six typed answers (§12) folded in: Q1 (§5, §10), Q2 (§6), Q3 (§5), Q4
+    (§7.1), Q5 (§3), and Q6, the review counter's 7-40 hex head prefixes, for display only, with
+    the approval's binding at merge unchanged on the full SHA (§4.3).
   - r2, foureyes r1 (reject, three points): only untracked agent-to-agent threads are hidden, so
     tracked tasks between agents stay in In progress and Waiting (§4.2, §4.6, §9); Triage's acts
     move from `R` `A` `X`, which are the recap, About and Services' restart, to one `c` and a
@@ -99,7 +103,8 @@ Three constraints from the directive hold throughout:
   - `1`, `2`, `3` pick Now, Plan and Activity at every tier;
   - `←/→` step the three and wrap;
   - `tab` and shift-tab cycle the visible panels, as today.
-- **Narrow:** the views become `{Now, Plan, Activity, ForYou, Agents}`, with keys `1-5`. The three
+- **Narrow** (the person, Q5, `1796336074737-0`): the views become `{Now, Plan, Activity,
+  ForYou, Agents}`, with keys `1-5`. The three
   tabs keep their numbers at every width; For you and Agents follow. This changes the narrow
   order, where For you was `1`. The For you summary in the header still shows its counts.
 - **`r` and `F2`** no longer open a Requests sub-view. They select Now with the filter `all`
@@ -190,11 +195,29 @@ bottom, each foldable (`space`), and each shows its count in its heading.
   - those with a verdict (approve or reject) whose `head` is the current head;
   - plus those with an open gate on the subject **whose challenge names the current head**. A
     gate has no head field (`GateMeta` is challenger, subject, text: `bus/gates.go:22`), but its
-    text is the whole challenge, stored unchanged (`cmd/agentbus/main.go:527`). A gate counts when
-    that text holds the head's 40 hex characters, or a prefix of 12 or more as a whole word.
-  - A gate on the subject whose text names another head is not counted: it is an old head's.
-  - A gate on the subject whose text names no head at all cannot be placed. The count then shows
-    `review a/?`, and the drawer lists that gate as `head not named`.
+    text is the whole challenge, stored unchanged (`cmd/agentbus/main.go:527`). A **head token**
+    is a whole word of 7 to 40 lowercase hex characters (the person, Q6: git's default short sha
+    is 7, this project's challenges use 8, e.g. `42920a63`).
+  - A gate counts when one of its head tokens is a prefix of the current head. A text that names
+    both an old head and the current one ("supersedes b04cc929") counts.
+  - A gate whose head tokens all prefix something other than the current head is an old head's,
+    and is not counted.
+  - A gate with no head token cannot be placed. The count then shows `review a/?`, and the
+    drawer lists that gate as `head not named`.
+
+  So no gate on the subject is silently left out: each is counted, judged old, or makes the count
+  unknown.
+
+  **For display only** (the person, Q6). The prefix match decides one number on one screen, and
+  nothing else reads it. **The approval's binding at merge stays on the full SHA:**
+  - `a` is not a prefix match: `CurrentApprovers` keeps a verdict only when `v.Head == h`, the
+    full head (`bus/approvers.go:20`);
+  - the person's merge yes is refused unless its head is a full commit SHA
+    (`bus/mergeapproval.go:118`, `:247`), and master's check matches the merge item's full
+    `Head` (`:307`).
+
+  None of these changes. No path from the counter reaches them: the counter is computed in
+  `nowOf` and drawn, and nothing writes or decides from it. A test pins this (§11, step 1).
 
   Both reads exist already (the gates in `agentState.gates`, the ledger in §8.4).
 
@@ -336,8 +359,8 @@ from 130 columns and toggled with `V`.
   - Below 130 the list drops, in order, the prio column, then the agent column clipped to 7 cells
     (plan-lifecycle §B7), before it cuts a title.
 - **The collision with plan-lifecycle §B7.** §B7 puts the selected task's detail and mini
-  timeline in a right pane from 160 columns. The directive's side pane takes the same place. This
-  note's proposal, which is Q1:
+  timeline in a right pane from 160 columns. The directive's side pane takes the same place. The
+  person's answer (Q1, `1796335932858-0`):
   - the side pane takes the right from 130 columns;
   - the detail and timeline stay in §B7's bottom strip at every width;
   - the strip grows from 2 to 6 lines from 160 columns, to hold the timeline's newest four
@@ -346,9 +369,9 @@ from 130 columns and toggled with `V`.
   - `enter`: the task's page, or a group fold (§B9, unchanged);
   - `+` and `-`: priority (unchanged);
   - `d`: show or fold the done rows (unchanged, §B9);
-  - `p`: **Q3**. busmon has no "promote". On the Plan tab `p` would shadow the global plan
-    drawer, which is redundant there. The proposal: `p` on an Ideas row sets the idea to
-    `decided`. That is today's `y` on F6 (`SetIdeaState`, `ideas_actions.go:32`), which puts it
+  - `p` (the person, Q3, `1796335980366-0`): busmon has no "promote". On the Plan tab `p`
+    shadows the global plan drawer, which is redundant there. `p` on an Ideas row sets the idea
+    to `decided`. That is today's `y` on F6 (`SetIdeaState`, `ideas_actions.go:32`), which puts it
     in the Releases view's "next". On a Next or task row it does nothing, with a flash.
   - §B9's other keys are unchanged: `c`, `f`, `D`, `V`, `a n x z`.
 
@@ -374,10 +397,9 @@ Today's feed (`activity.go`), with:
 - **`G` / `End`** go live (today, `ActLive`).
 - **`y`** copies (today).
 - **`f`** filters (today).
-- **`/` search: Q2.** Today `/` is the palette, everywhere (`keys.go:258`). The proposal: Activity
-  keeps `/` as the palette, and search is `f`, which already matches free words. The directive's
-  `/ search` would cost the palette's most common key on the busiest tab. If the person keeps
-  `/ search`, then `/` on Activity opens `f`'s line, and the palette stays on `^P` there.
+- **Search is `f`; `/` stays the palette** (the person, Q2, `1796335948520-0`). `/` opens the
+  palette on every tab, Activity included (`keys.go:258`), and `f` already matches free words.
+  The directive's "/ search" is answered by `f`; nothing new is bound.
 - **`t` jump to task:** on a line whose event names a task (a request's task, a report's
   `--task`, a verdict's subject that is a task id), `t` selects Now, unfolds that row's section,
   selects the row, and opens its drawer. A line with no task flashes "no task on this line". `t`
@@ -418,8 +440,8 @@ The key test checks that `c` on `ovRequest` opens the picker and that every othe
 is unchanged.
 
 This keeps today's rule that dispatch resends and master cancels and reassigns (`board.go:203-209`),
-and that busmon only writes a message the person sends. Whether the keys should act directly
-instead is Q4. The plan task "start" action, `s`, which prefills a compose to master, is the
+and that busmon only writes a message the person sends (the person, Q4, `1796336001812-0`: no
+direct act). The plan task "start" action, `s`, which prefills a compose to master, is the
 precedent (`plan.go:423-433`).
 
 ### 7.2 Where was I (`R`, "Shift+R")
@@ -547,8 +569,8 @@ pressed in its new place, and the test checks the act ran.
 1. **plan-lifecycle-6** (the Plan tab). It is built as specified, with three changes, which
    master sends with the task:
    - its mock-ups' tab bar becomes ` 1 Now  2 Plan  3 Activity `;
-   - its 160-column detail pane depends on Q1. With the proposal, the detail stays in the bottom
-     strip at every width and the right is the side pane;
+   - its 160-column detail pane moves (the person, Q1): the detail stays in the bottom strip at
+     every width, 6 lines from 160 columns, and the right is the side pane;
    - its `V` overlay becomes the side pane's.
 
    If plan-lifecycle-6 lands before this note's step 5, step 5 changes those goldens.
@@ -592,12 +614,20 @@ Each step is one PR, in this order.
      - an open gate at an old head H1 beside one at the current head H2: `n` counts only the
        H2 gate (reviewer-codex r1, r2);
      - a gate naming no head: `a/?`;
-     - a gate naming H2 by a 12-character prefix: counted; by an 8-character one: not counted,
-       so `a/?` if it names nothing else.
+     - a gate naming H2 by its 8-character prefix, and one by its 40 characters: both counted
+       (the person, Q6);
+     - a gate naming only a 6-character hex word: no head token, so `a/?`;
+     - a gate naming both H1 and H2: counted.
 
      Then the cases with no count, `review` alone: no plan with only a blocked merge row; the
      ledger mid catch-up with no merge item.
    - `TestNowNoNewReads`: the poll's reader interface gains no method.
+   - `TestReviewCountIsDisplayOnly` (the person, Q6): an open gate whose challenge names H2 by its
+     8-character prefix is counted in `nowOf`'s `n`; an approve verdict whose `head` holds only that
+     prefix is not in `CurrentApprovers(vs, H2)`, so not in `a`; and `TypedMergeApproval` given
+     the prefix as its head is refused ("must be a full commit SHA"). A guard test fails if a
+     non-test file other than `now_model.go` and the Now panel's drawing reads the counter's
+     fields.
 2. **The three tabs** (§3, §4.3, §4.5 without `m` and `p`, §4.6, §4.7, §9). Board, Work and
    Requests are removed; their tests move or are deleted as §9 says.
    - Goldens `now-100x30`, `now-160x45`, `plan-100x30`, `plan-160x45`, `activity-100x30` and
@@ -621,14 +651,15 @@ Each step is one PR, in this order.
    - `TestPlanSidePane`: `tab`, `[` and `]` switch the views, the pane shows from 130 columns, and
      `V` opens the overlay below 130.
    - `TestPlanSidePaneNextIsWorkNext`.
-   - `TestPlanPromote`, once Q3 is answered.
+   - `TestPlanPromote`: `p` on an Ideas row writes `decided` through `SetIdeaState`; on a Next
+     or task row it writes nothing and flashes.
    - plan-lifecycle-6's goldens are regenerated.
 6. **Activity** (§6).
    - `TestActivityQuickFilters`: each chip on a fixture with one event of each kind.
    - `TestActivityJumpToTask`: `t` on a verdict line selects the task's Now row with its drawer
      open.
    - `TestActivitySelectionPausesLive`.
-   - `TestActivitySlash`, once Q2 is answered.
+   - `TestActivitySlash`: `/` on Activity opens the palette, as on the other tabs.
 
 The directive's acceptance maps to these steps:
 - the goldens at 100 and 160 columns are step 2, then steps 5 and 6;
@@ -636,29 +667,22 @@ The directive's acceptance maps to these steps:
   `TestNowDrawer` and `TestEveryViewPages`, with `T` in step 4 and `R` in step 0;
 - answering from Now as from For you is `TestNowAnswerRecordsAsForYou`.
 
-## 12. Open questions for the person (master asks; the proposal comes first)
+## 12. The person's answers (r4)
 
-- **Q1. The Plan tab's right side from 160 columns.** plan-lifecycle §B7 (r6, merged) gives it to
-  the selected task's detail and mini timeline. The directive gives the side pane (Next, Ideas,
-  Releases).
-  - **(A, proposed)** The side pane takes the right from 130 columns. The detail stays in the
-    bottom strip, which grows to 6 lines from 160 columns for the timeline.
-  - (B) The side pane gets a fourth view, Detail, the default from 160 columns.
-  - (C) The detail keeps the right from 160 columns, and the side pane is the `V` overlay at
-    every width.
-- **Q2. `/` on Activity.** Today `/` opens the command palette on every tab.
-  - **(A, proposed)** `/` stays the palette. Activity's search is `f`, which already matches
-    words.
-  - (B) On Activity, `/` opens the search line and the palette is `^P` there.
-- **Q3. `p promote` on the Plan tab.** busmon has no promote act.
-  - **(A, proposed)** On an Ideas row, `p` sets the idea to decided, which feeds Releases "next".
-  - (B) Something else: the person's words.
-- **Q4. Triage's resend, reassign and cancel.** Today these are only hints; dispatch and master do
-  the work.
-  - **(A, proposed)** `c` on the diagnostics page picks resend, reassign or cancel, and opens the
-    compose window to master, prefilled. Nothing is sent until the person sends it.
-  - (B) They act directly. That needs new writes, guarded as the person's acts, and is a larger
-    change.
-- **Q5. The narrow tier's order.** For you is view 1 today.
-  - **(A, proposed)** `1-3` are the three tabs at every width, then `4` For you and `5` Agents.
-  - (B) For you stays first, and the tabs are `2-4`.
+Each is a typed reply from `bernard` (`human=yes`, `typed=yes`) to master's ask, relayed as task
+`busmon-three-tabs-answers` (cmd `1796336184993-0`). Every one took the proposal.
+
+| Q | The answer | Entry | Where |
+|---|---|---|---|
+| Q1 | the side pane takes the right from 130 columns; the detail stays in the bottom strip, 6 lines from 160 | `1796335932858-0` | §5, §10 |
+| Q2 | `/` stays the palette on every tab; Activity's search is `f` | `1796335948520-0` | §6 |
+| Q3 | `p` on a Plan Ideas row sets the idea to decided | `1796335980366-0` | §5 |
+| Q4 | `c` on the diagnostics page opens a prefilled compose to master; nothing sent until the person sends it | `1796336001812-0` | §7.1 |
+| Q5 | narrow: `1-3` the tabs, `4` For you, `5` Agents | `1796336074737-0` | §3 |
+| Q6 | the review counter accepts head prefixes of 7 to 40 hex characters, **for display only**; the approval's binding at merge stays on the full SHA | `1796336130489-0` | §4.3 |
+
+Q6 in the person's words: "review a/n counter: accept 7-40 hex prefixes for display only;
+approval binding at merge stays on the full SHA." They give the reason: a 7 or 8 character prefix
+finds a commit in a repository of this size and is what git shows by default, and a counter that
+reads `?` most of the time is useless; the full SHA at merge is the retro rule "an approval is
+bound to the exact object".
