@@ -166,8 +166,13 @@ func workVerbOf(it attentionItem) string {
 	return verbAnswer
 }
 
-func workOf(in workInput) workModel {
-	var w workModel
+// youOf is YOU, in its order: For you's items (no unread line, no unknown
+// merge queue), the threads the person owes (a gate on the person is For
+// you's review row), then the person's plan tasks nothing blocks (decide),
+// one not already listed as the request the person answers. workOf and
+// nowOf both count with it (busmon-three-tabs §4.1).
+func youOf(in workInput) []workItem {
+	var you []workItem
 	for _, it := range in.forYou {
 		if it.Rank == rankUnread || it.Key == mergeUnknownKey {
 			continue
@@ -176,23 +181,54 @@ func workOf(in workInput) workModel {
 		if it.Rank == rankAsk && it.Count > 1 { // as For you's row says it
 			text += fmt.Sprintf(" (%d questions)", it.Count)
 		}
-		w.You = append(w.You, workItem{Verb: workVerbOf(it), Key: it.Key, Who: it.Agent, Text: text, At: it.At})
+		you = append(you, workItem{Verb: workVerbOf(it), Key: it.Key, Who: it.Agent, Text: text, At: it.At})
 	}
 	for _, g := range in.reqs.groups[secOwed] {
 		for _, th := range g.Threads {
 			if th.Kind == kindChallenge { // a gate on the person: For you's review row
 				continue
 			}
-			w.You = append(w.You, workItem{Verb: verbAnswer, Key: threadKey(th), Who: th.From, Text: th.Subject, At: th.At, Req: th.Request})
+			you = append(you, workItem{Verb: verbAnswer, Key: threadKey(th), Who: th.From, Text: th.Subject, At: th.At, Req: th.Request})
 		}
 	}
-	links := planLinks(in.plan)
-	owed := map[string]bool{} // board tasks the person owes: their answer row stands for their plan task
-	for _, it := range w.You {
+	owed := owedTasks(you)
+	if in.plan.loaded {
+		for _, r := range in.plan.rows {
+			if youDecides(r, owed) {
+				you = append(you, workItem{Verb: verbDecide, Key: "plan:" + r.Task.ID, Who: plan.Person,
+					Text: r.Task.Title, At: msTime(r.LastFact), Plan: r.Task.ID})
+			}
+		}
+	}
+	return you
+}
+
+// owedTasks are the board tasks the person owes: their answer row stands
+// for their plan task.
+func owedTasks(you []workItem) map[string]bool {
+	owed := map[string]bool{}
+	for _, it := range you {
 		if it.Req != nil {
 			owed[it.Req.Task] = true
 		}
 	}
+	return owed
+}
+
+// youDecides: a plan task of the person's that waits on them, nothing
+// blocking it, its ask not the row, and not already the request they answer.
+func youDecides(r plan.Row, owed map[string]bool) bool {
+	if r.Task.Board != "" && owed[r.Task.Board] && r.State != plan.Done {
+		return false // listed once, as the request the person answers (reviewer-codex)
+	}
+	return r.Task.Owner == plan.Person && r.State == plan.Waiting && r.Ask == ""
+}
+
+func workOf(in workInput) workModel {
+	var w workModel
+	w.You = youOf(in)
+	links := planLinks(in.plan)
+	owed := owedTasks(w.You)
 	w.Planned = in.plan.loaded
 	if in.plan.loaded {
 		for _, r := range in.plan.rows {
@@ -201,9 +237,8 @@ func workOf(in workInput) workModel {
 				// listed once, as the request the person answers (reviewer-codex)
 			case r.State == plan.Done:
 				w.Done++
-			case r.Task.Owner == plan.Person && r.State == plan.Waiting && r.Ask == "":
-				w.You = append(w.You, workItem{Verb: verbDecide, Key: "plan:" + r.Task.ID, Who: plan.Person,
-					Text: r.Task.Title, At: msTime(r.LastFact), Plan: r.Task.ID})
+			case youDecides(r, owed):
+				// YOU's decide row (youOf)
 			case r.State == plan.Upcoming:
 				w.Next = append(w.Next, workItem{Key: "plan:" + r.Task.ID, Who: r.Task.Owner, Text: r.Task.Title,
 					Plan: r.Task.ID, After: r.WaitingOn, Req: boardRequest(in.requests, r.Task.Board)})
