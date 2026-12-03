@@ -155,7 +155,8 @@ func fileURI(path string) string {
 // uriPath is a file:// URI's path; any other URI is an error.
 func uriPath(uri string) (string, error) {
 	u, err := url.Parse(uri)
-	if err != nil || u.Scheme != "file" || (u.Host != "" && u.Host != "localhost") || u.Path == "" || u.Opaque != "" {
+	if err != nil || u.Scheme != "file" || (u.Host != "" && u.Host != "localhost") || u.Path == "" || u.Opaque != "" ||
+		u.RawQuery != "" || u.Fragment != "" || u.User != nil {
 		return "", fmt.Errorf("not a file:// URI: %q", uri)
 	}
 	return filepath.FromSlash(u.Path), nil

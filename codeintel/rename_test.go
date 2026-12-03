@@ -112,7 +112,7 @@ func TestRenameEditApplied(t *testing.T) {
 			w := newRenameWorld(t)
 			res := w.rename(edit(w))
 			text := text0(res)
-			if res.IsError || !strings.Contains(text, "renamed to Bar in 3 files:\na.go: 1 edits\nb.go: 1 edits\nc.go: 1 edits\ngit diff is the preview") {
+			if res.IsError || !strings.Contains(text, "renamed to Bar in 3 files:\na.go: 1 edit\nb.go: 1 edit\nc.go: 1 edit\ngit diff is the preview") {
 				t.Fatalf("%q", text)
 			}
 			for _, f := range []string{"a.go", "b.go", "c.go"} {
@@ -160,6 +160,8 @@ func TestRenameEditRefusedWritesNothing(t *testing.T) {
 		{"a delete", documentChanges(ok, `{"kind":"delete","uri":"`+fileURI(b)+`"}`), "the edit holds a delete operation"},
 		{"not file://", documentChanges(ok, `{"textDocument":{"uri":"untitled:x.go","version":null},"edits":[`+fooEdit+`]}`), "not a file:// URI"},
 		{"not file://, as changes", `{"changes":{"` + fileURI(a) + `":[` + fooEdit + `],"https://x/a.go":[` + fooEdit + `]}}`, "not a file:// URI"},
+		{"a file:// URI with a query", documentChanges(ok, `{"textDocument":{"uri":"`+fileURI(b)+`?x=1","version":0},"edits":[`+fooEdit+`]}`), "not a file:// URI"},
+		{"a file:// URI with a fragment", documentChanges(ok, `{"textDocument":{"uri":"`+fileURI(b)+`#f","version":0},"edits":[`+fooEdit+`]}`), "not a file:// URI"},
 		{"a file:// URI with a host", documentChanges(ok, `{"textDocument":{"uri":"file://host`+b+`","version":0},"edits":[`+fooEdit+`]}`), "not a file:// URI"},
 		{"the opened file's version", documentChanges(docEdit(a, "2"), docEdit(b, "0")), "carries version 2, not 1"},
 		{"the opened file at 0", documentChanges(docEdit(a, "0"), docEdit(b, "0")), "carries version 0, not 1"},

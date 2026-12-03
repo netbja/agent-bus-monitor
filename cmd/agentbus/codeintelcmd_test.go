@@ -474,7 +474,7 @@ func TestRenameEditThroughTheCommand(t *testing.T) {
 		}
 	}
 	os.WriteFile(answers, []byte(edit(filepath.Join(repo, "a.go"), filepath.Join(repo, "b.go"))), 0o644)
-	if out := run(); !strings.Contains(out, `renamed to Bar in 2 files:\na.go: 1 edits\nb.go: 1 edits\ngit diff is the preview`) {
+	if out := run(); !strings.Contains(out, `renamed to Bar in 2 files:\na.go: 1 edit\nb.go: 1 edit\ngit diff is the preview`) {
 		t.Errorf("own worktree: %q", out)
 	}
 	if diff, _ := exec.Command("git", "-C", repo, "diff", "--stat").Output(); !strings.Contains(string(diff), "2 files changed") {

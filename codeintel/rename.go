@@ -88,7 +88,11 @@ func (p *Pool) rename(ctx context.Context, b *backend, s Server, w Worktree, q *
 		b.disk = p.scan(ctx, w) // reported at once: not again at the next call
 		lines = append(lines, fmt.Sprintf("renamed to %s in %d files:", q.newName, len(plan)))
 		for _, f := range plan {
-			lines = append(lines, fmt.Sprintf("%s: %d edits", f.shown, len(f.edits)))
+			n := fmt.Sprintf("%d edits", len(f.edits))
+			if len(f.edits) == 1 {
+				n = "1 edit"
+			}
+			lines = append(lines, f.shown+": "+n)
 		}
 		lines = append(lines, "git diff is the preview")
 		return nil
