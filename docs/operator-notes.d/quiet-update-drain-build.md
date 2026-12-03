@@ -7,7 +7,7 @@
   typed yes runs `holder drain <p> --approved <ask>`, which checks the yes itself: from `updater`,
   this binary's build and tag, typed by the person; exit 2 otherwise; refused for a `dev` build and
   beside `--ignore-background`. The yes is proven by `{p}:drainyes:<ask>`, which busmon writes
-  before the answer (`TypedDrainApproval`, busmon's alone: an `aclPersonOnly` kind). The gate
+  with the answer in one script (`TypedDrainApproval`, busmon's alone: an `aclPersonOnly` kind). The gate
   and the tick require it, matching the answer's question, choice and person, with the broker ACL
   enforced (`MergeACLEnforced`); an agent can forge the answer and its typed reply, never the
   proof. With the ACL off, busmon refuses the yes. Each tick keeps that answered ask readable (`KeepDrainAsk`, its expiry and its proof's pushed a week out): the gate reads who asked, so the yes holds until a newer install. Exit 3 retries the next tick. Exit 0 tells master without a wake.
