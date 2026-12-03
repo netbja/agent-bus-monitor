@@ -553,7 +553,9 @@ func (b *nowBuilder) finish(r *nowRow) nowRow {
 // agent: a name that is an agent, not the person and not empty.
 func (b *nowBuilder) agent(name string) bool { return name != "" && name != b.in.self }
 
-// headWord is a whole word of 7 to 40 hex characters (the person's Q6).
+// headWord is a head token: a whole word of 7 to 40 lowercase hex
+// characters (the person's Q6). For display only: nothing but the count
+// reads it, and an approval's binding stays on the full SHA.
 var headWord = regexp.MustCompile(`\b[0-9a-f]{7,40}\b`)
 
 // review is a request's count at its head (§4.3).
@@ -574,26 +576,41 @@ func (b *nowBuilder) review(r request) *nowReview {
 		rv.NoLedger = true
 		return rv
 	}
+	p := b.in.plan
+	current := p.loaded && p.in.VerdictsOK && !p.failed["verdicts"]
+	// the heads the subject is known to have had: its ledger verdicts' (with
+	// the ledger), its merge items' Head and ApprovedHead (r4b, foureyes r4)
+	var known []string
+	if current {
+		for _, v := range p.ledger[r.Task] {
+			known = appendNew(known, v.Head)
+		}
+	}
+	for _, it := range b.merge[r.Task] {
+		known = appendNew(appendNew(known, it.Head), it.ApprovedHead)
+	}
 	var counted []string
 	for _, g := range b.gates[r.Task] {
-		named, other := false, false
+		named, old := false, false
 		for _, w := range headWord.FindAllString(g.Text, -1) {
 			if strings.HasPrefix(head, w) {
 				named = true
-			} else if strings.ContainsAny(w, "abcdef") {
-				other = true // a sha-like word: another head's
+			}
+			for _, k := range known {
+				if k != "" && k != head && strings.HasPrefix(k, w) {
+					old = true
+				}
 			}
 		}
 		switch {
-		case named:
+		case named: // a text naming the old head and the current one counts
 			counted = appendNew(counted, g.Reviewer)
-		case !other:
+		case !old: // no token, or none prefixing a head the subject had
 			rv.Unplaced = append(rv.Unplaced, g.Ref)
 		}
 	}
-	p := b.in.plan
 	switch {
-	case p.loaded && p.in.VerdictsOK && !p.failed["verdicts"]:
+	case current:
 		vs := p.ledger[r.Task]
 		rv.Approvers = bus.CurrentApprovers(vs, head)
 		for _, v := range bus.Conclusive(vs) {

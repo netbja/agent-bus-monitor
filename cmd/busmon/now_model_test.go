@@ -1,7 +1,12 @@
 package main
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"reflect"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -334,16 +339,18 @@ func TestNowKeepsWorkCounters(t *testing.T) {
 	}
 }
 
-// §4.3 with the person's Q6 (1796336130489-0): a/n over the ledger when it
-// is current, else over a merge item that is not a blocked row; n counts
-// only the reviewers asked at the current head: a verdict at it, or a gate
-// whose challenge names it in full or by a 7-40 hex prefix as a whole word.
-// A gate naming another head is not counted; one naming none makes it a/?.
+// §4.3 r4b with the person's Q6 (1796336130489-0), the table of §11 step
+// 1: a/n over the ledger when it is current, else over a merge item that is
+// no blocked row. n counts the reviewers asked at the current head: a
+// verdict at it, or a gate with a head token (a whole word of 7-40 lowercase
+// hex) prefixing it. A gate is an old head's, and not counted, only when a
+// token prefixes a head the subject is known to have had (a ledger verdict's
+// head, the merge item's Head or ApprovedHead); any other makes it a/?.
 func TestNowReviewCount(t *testing.T) {
 	now := shellNow
 	h1 := "1111111aaaa" + strings.Repeat("0", 29) // an old head
 	h2 := "2222222bbbb" + strings.Repeat("0", 29) // the current head
-	gate := func(subject, text string) string { return bus.FormatGateMeta("coder", subject, text) }
+	gate := func(text string) string { return bus.FormatGateMeta("coder", "feat", text) }
 	ref := func(min int) string { return msID(now.Add(-time.Duration(min) * time.Minute)) }
 
 	base := func() nowInput {
@@ -357,82 +364,139 @@ func TestNowReviewCount(t *testing.T) {
 		in.plan.in.VerdictsOK = true
 		return in
 	}
-	withMerge := func(in nowInput, approvers ...string) nowInput {
-		in.merge = bus.MergeQueueRecord{Items: []bus.MergeItem{{Head: h2, Subjects: []string{"feat"}, Approvers: approvers}}}
-		return in
-	}
 	approve := func(who, head string) bus.Verdict {
 		return bus.Verdict{Subject: "feat", Reviewer: who, Author: "coder", Decision: "approve", Head: head}
 	}
 	// the count, as the row's state shows it; a row with a merge item is
 	// Needs you (merge), its count kept on Review for the drawer
-	state := func(in nowInput) (string, nowRow) {
+	count := func(in nowInput) (string, nowRow) {
 		r := nowRowOf(t, nowOf(grouped(in)), "task:feat")
 		if len(in.merge.Items)+len(in.merge.Blocked) == 0 && r.State != r.Review.word() {
 			t.Errorf("state %q, review %q", r.State, r.Review.word())
 		}
 		return r.Review.word(), r
 	}
-
-	for _, branch := range []string{"ledger", "merge item"} {
-		build := func(gates map[string]string) nowInput {
+	branches := map[string]func(gates map[string]string) nowInput{
+		// h1 is known: reviewer-codex's verdict names it
+		"ledger": func(gates map[string]string) nowInput {
 			in := base()
 			in.agents["foureyes"].gates = gates
-			if branch == "ledger" {
-				return withLedger(in, approve("security", h2), approve("reviewer-codex", h1))
+			return withLedger(in, approve("security", h2), approve("reviewer-codex", h1))
+		},
+		// h1 is known: the merge item's ApprovedHead
+		"no ledger, merge item": func(gates map[string]string) nowInput {
+			in := base()
+			in.agents["foureyes"].gates = gates
+			in.merge = bus.MergeQueueRecord{Items: []bus.MergeItem{{Head: h2, ApprovedHead: h1, Subjects: []string{"feat"}, Approvers: []string{"security"}}}}
+			return in
+		},
+	}
+	cases := []struct {
+		name  string
+		gates map[string]string
+		want  string
+	}{
+		{"an old head's gate beside the current head's", map[string]string{ref(30): gate("review feat at " + h1[:8]), ref(5): gate("review feat at " + h2[:8])}, "review 1/2"},
+		{"a gate naming no head", map[string]string{ref(5): gate("please review feat")}, "review 1/?"},
+		{"the 8-character prefix", map[string]string{ref(5): gate("review feat at " + h2[:8])}, "review 1/2"},
+		{"the 40 characters", map[string]string{ref(5): gate("review feat at " + h2)}, "review 1/2"},
+		{"the 7-character prefix", map[string]string{ref(5): gate("review feat at " + h2[:7] + " please")}, "review 1/2"},
+		{"only a 6-character hex word", map[string]string{ref(5): gate("review feat at " + h2[:6] + " please")}, "review 1/?"},
+		{"both H1 and H2", map[string]string{ref(5): gate("review feat at " + h2[:8] + ", supersedes " + h1[:8])}, "review 1/2"},
+		{"a bus id and a date", map[string]string{ref(5): gate("review feat, see 1796328686481-0 of 20261203")}, "review 1/?"},
+		{"a hex-looking word that is no head", map[string]string{ref(5): gate("from origin/dev d5bc8f82 (deadbeef), decade")}, "review 1/?"},
+		{"a prefix glued to a word", map[string]string{ref(5): gate("review feat at x" + h2[:12])}, "review 1/?"},
+		{"H1, a known old head, alone", map[string]string{ref(5): gate("review feat at " + h1[:8])}, "review 1/1"},
+	}
+	for name, build := range branches {
+		for _, c := range cases {
+			got, r := count(build(c.gates))
+			if got != c.want {
+				t.Errorf("%s, %s: %q, want %q (review %+v)", name, c.name, got, c.want, r.Review)
 			}
-			return withMerge(in, "security")
+			if c.want == "review 1/?" && len(r.Review.Unplaced) != 1 {
+				t.Errorf("%s, %s: the drawer's head not named %v, want the gate", name, c.name, r.Review.Unplaced)
+			}
 		}
-		// an old head's gate beside the current head's: only the current counts
-		got, _ := state(build(map[string]string{ref(30): gate("feat", "review feat at "+h1), ref(5): gate("feat", "review feat at "+h2)}))
-		if got != "review 1/2" {
-			t.Errorf("%s, gates at H1 and H2: %q, want review 1/2 (security approved, foureyes asked at H2)", branch, got)
-		}
-		// a gate naming no head: a/?, and the drawer names it
-		got, r := state(build(map[string]string{ref(5): gate("feat", "please review feat")}))
-		if got != "review 1/?" || r.Review == nil || len(r.Review.Unplaced) != 1 {
-			t.Errorf("%s, a gate naming no head: %q %+v, want review 1/?", branch, got, r.Review)
-		}
-		// Q6: a 7-character prefix counts, a 6-character one does not
-		if got, _ := state(build(map[string]string{ref(5): gate("feat", "review feat at "+h2[:7]+" please")})); got != "review 1/2" {
-			t.Errorf("%s, a 7-hex prefix: %q, want review 1/2", branch, got)
-		}
-		if got, _ := state(build(map[string]string{ref(5): gate("feat", "review feat at "+h2[:6]+" please")})); got != "review 1/?" {
-			t.Errorf("%s, a 6-hex prefix: %q, want review 1/? (names nothing else)", branch, got)
-		}
-		// a prefix inside a longer word is no whole word
-		if got, _ := state(build(map[string]string{ref(5): gate("feat", "review feat at x"+h2[:12])})); got != "review 1/?" {
-			t.Errorf("%s, a prefix glued to a word: %q, want review 1/?", branch, got)
-		}
+	}
+	// no ledger, the merge item names no H1: a gate at H1 cannot be placed
+	in := base()
+	in.agents["foureyes"].gates = map[string]string{ref(5): gate("review feat at " + h1[:8])}
+	in.merge = bus.MergeQueueRecord{Items: []bus.MergeItem{{Head: h2, Subjects: []string{"feat"}, Approvers: []string{"security"}}}}
+	if got, _ := count(in); got != "review 1/?" {
+		t.Errorf("no ledger, H1 unknown: %q, want review 1/?", got)
 	}
 
 	// no count, review alone: no plan, only a blocked merge row
-	in := base()
+	in = base()
 	in.merge = bus.MergeQueueRecord{Blocked: []bus.MergeItem{{Head: h2, Subjects: []string{"feat"}, Approvers: []string{"security"}, Approval: "stale"}}}
-	in.agents["foureyes"].gates = map[string]string{ref(5): gate("feat", "review at "+h2)}
-	if got, r := state(in); got != "review" || r.Review == nil || !r.Review.NoLedger {
+	in.agents["foureyes"].gates = map[string]string{ref(5): gate("review at " + h2)}
+	if got, r := count(in); got != "review" || r.Review == nil || !r.Review.NoLedger {
 		t.Errorf("blocked merge row, no plan: %q %+v, want review alone", got, r.Review)
 	}
 	// no count: the ledger mid catch-up, no merge item
 	in = withLedger(base(), approve("security", h2))
 	in.plan.in.VerdictsOK = false
-	in.agents["foureyes"].gates = map[string]string{ref(5): gate("feat", "review at "+h2)}
-	if got, r := state(in); got != "review" || r.Review == nil || !r.Review.NoLedger {
+	in.agents["foureyes"].gates = map[string]string{ref(5): gate("review at " + h2)}
+	if got, r := count(in); got != "review" || r.Review == nil || !r.Review.NoLedger {
 		t.Errorf("ledger mid catch-up: %q %+v, want review alone", got, r.Review)
 	}
 	// a failed ledger read is not current either
 	in = withLedger(base(), approve("security", h2))
 	in.plan.failed["verdicts"] = true
-	if got, _ := state(in); got != "review" {
+	if got, _ := count(in); got != "review" {
 		t.Errorf("ledger read failed: %q, want review alone", got)
 	}
 	// no challenge yet: review alone
-	if got, _ := state(withLedger(base())); got != "review" {
+	if got, _ := count(withLedger(base())); got != "review" {
 		t.Errorf("no verdict, no gate: %q, want review", got)
 	}
 	// a reject at the head is asked, not approving
-	if got, _ := state(withLedger(base(), approve("security", h2), bus.Verdict{Subject: "feat", Reviewer: "foureyes", Author: "coder", Decision: "reject", Head: h2})); got != "review 1/2" {
+	if got, _ := count(withLedger(base(), approve("security", h2), bus.Verdict{Subject: "feat", Reviewer: "foureyes", Author: "coder", Decision: "reject", Head: h2})); got != "review 1/2" {
 		t.Errorf("an approve and a reject at the head: %q, want review 1/2", got)
+	}
+}
+
+// §4.3, the person's Q6: the prefix match is for display only. A gate
+// naming H2 by its 8-character prefix is in n; an approve whose head holds
+// only that prefix is not in CurrentApprovers, so not in a; the person's
+// merge yes with the prefix is refused. And nothing but the model reads the
+// counter: no other non-test file of busmon names its fields.
+func TestReviewCountIsDisplayOnly(t *testing.T) {
+	now := shellNow
+	h2 := "2222222bbbb" + strings.Repeat("0", 29)
+	in := nowIn(now)
+	in.requests = []request{{Task: "feat", Owner: "coder", State: "review", Tracked: true, From: "master", Target: "coder", Created: now.Add(-time.Hour), Commit: h2}}
+	in.agents["foureyes"].gates = map[string]string{msID(now.Add(-time.Minute)): bus.FormatGateMeta("coder", "feat", "review feat at "+h2[:8])}
+	prefixed := bus.Verdict{Subject: "feat", Reviewer: "security", Author: "coder", Decision: "approve", Head: h2[:8]}
+	in.plan = planState{loaded: true, ledger: map[string][]bus.Verdict{"feat": {prefixed}}, failed: map[string]bool{}}
+	in.plan.in.VerdictsOK = true
+	rv := nowRowOf(t, nowOf(grouped(in)), "task:feat").Review
+	if !slices.Contains(rv.Asked, "foureyes") || slices.Contains(rv.Approvers, "security") {
+		t.Fatalf("asked %v approvers %v: the prefixed gate is in n, the prefixed approve not in a", rv.Asked, rv.Approvers)
+	}
+	if a := bus.CurrentApprovers([]bus.Verdict{prefixed}, h2); len(a) != 0 {
+		t.Fatalf("CurrentApprovers took a prefix: %v", a)
+	}
+	if _, _, err := (*bus.Bus)(nil).TypedMergeApproval(context.Background(), nowSelf, 1, h2[:8]); err == nil || !strings.Contains(err.Error(), "must be a full commit SHA") {
+		t.Fatalf("a merge yes on a prefix: %v", err)
+	}
+	reads := regexp.MustCompile(`\bnowReview\b|\.Review\.(Approvers|Asked|Unplaced|Head|NoLedger|word)\b|\bheadWord\b`)
+	files, err := filepath.Glob("*.go")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("glob: %v %v", files, err)
+	}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") || f == "now_model.go" {
+			continue
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if loc := reads.FindIndex(b); loc != nil {
+			t.Errorf("%s reads the review counter (%q): it is for display only (busmon-three-tabs §4.3, Q6)", f, b[loc[0]:loc[1]])
+		}
 	}
 }
 
