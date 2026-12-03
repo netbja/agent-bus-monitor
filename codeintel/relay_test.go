@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -227,12 +228,16 @@ func TestRelayLongLine(t *testing.T) {
 	}
 }
 
-// No role is offered rename until the relay builds its own (spec r12, Q8):
-// the five read tools for every verified role.
+// The five read tools for every verified role; rename, which the relay
+// applies itself from step 1i (§3.1, Q8 A), only outside the read-only
+// roles (§7).
 func TestRelayToolsPerRole(t *testing.T) {
-	all := []string{"symbols", "definition", "references", "callers", "implementations"}
-	for _, role := range []string{"coder", "coder2", "foureyes", "reviewer-codex"} {
-		if got := toolNames(t, serve(t, relayFor(role, nil, Trees{})).call(1, "tools/list", "")); strings.Join(got, ",") != strings.Join(all, ",") {
+	read := []string{"symbols", "definition", "references", "callers", "implementations"}
+	for role, want := range map[string][]string{
+		"coder": append(slices.Clone(read), "rename"), "coder2": append(slices.Clone(read), "rename"),
+		"foureyes": read, "reviewer-codex": read,
+	} {
+		if got := toolNames(t, serve(t, relayFor(role, nil, Trees{})).call(1, "tools/list", "")); strings.Join(got, ",") != strings.Join(want, ",") {
 			t.Errorf("%s: %v", role, got)
 		}
 	}

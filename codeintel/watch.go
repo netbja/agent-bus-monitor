@@ -30,7 +30,7 @@ type WatchOpts struct {
 	Cgroup                string
 	Argv                  []string
 	Env                   []string
-	Stdin, Stdout, Stderr *os.File // passed to the backend as they are: the relay speaks MCP to it
+	Stdin, Stdout, Stderr *os.File // passed to the backend as they are: the relay speaks LSP to it
 	// StartOf reads a pid's start time; nil is dispatch.ProcStart.
 	StartOf func(pid int) (uint64, error)
 	// Backstop is how often the relay's (pid, start) is read again besides

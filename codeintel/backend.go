@@ -1,16 +1,15 @@
 package codeintel
 
 // The backends (code-intel §3, §5): one per worktree, each a child of the
-// relay under its watchdog, spoken to over MCP on its stdio. The relay
-// forwards only the tools its server's kind maps (mapping.go); every other backend tool is
-// never listed and never called. A backend stops with the relay, when its
+// relay under its watchdog, a language server the relay speaks LSP to on its
+// stdio (§3.1, lsp.go). The relay sends only the methods compiled into it
+// (lspMethods); nothing a setting names can add one. A backend stops with the relay, when its
 // worktree leaves the project's list, after code_intel.idle_stop unused, and
 // when one more would pass code_intel.max_backends (the least recently used
 // first).
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -46,15 +45,18 @@ var (
 const maxBackendLine = 16 << 20
 
 // Server is one entry of code_intel.servers (§3, §9): the markers that
-// select it at a worktree's root, its argv, and its kind, whose compiled
-// mapping (mapping.go) says which relay tools it answers and how. A relay
-// tool its kind does not map is refused, never sent.
+// select it at a worktree's root, its argv, and its protocol, "lsp", the
+// only one the relay speaks (§3.1, r13). Which methods it is sent is
+// compiled into the relay, never part of an entry.
 type Server struct {
-	Name    string
-	Kind    string
-	Markers []string
-	Argv    []string
+	Name     string
+	Protocol string
+	Markers  []string
+	Argv     []string
 }
+
+// ProtocolLSP is the one protocol a server entry may name.
+const ProtocolLSP = "lsp"
 
 // Pool is one relay's backends, by worktree.
 type Pool struct {
@@ -62,6 +64,9 @@ type Pool struct {
 	// Env is the backend's whole environment, GOTOOLCHAIN=local added (§4):
 	// nothing else is inherited, so the caller gives PATH and HOME.
 	Env []string
+	// GitEnv is the environment of the relay's own git, which reads what
+	// changed on disk (§3.1) and what a rename may write; nil: Env.
+	GitEnv []string
 	// Command builds a backend's process, in cgroup when one is given (a
 	// hard mode, §6); WatchCommand is the real one.
 	Command  func(s Server, w Worktree, env []string, cgroup string) (*exec.Cmd, error)
@@ -84,13 +89,16 @@ type backend struct {
 	cgroup       string // its ci-<n> in a hard mode, removed once it is reaped
 	cmd          *exec.Cmd
 	in           io.WriteCloser
-	lines        chan []byte   // the backend's answers and requests; closed at its stdout's end
+	lines        chan []byte   // the backend's answers and requests; closed at its stdout's end or a bad frame
 	done         chan struct{} // closed once it is reaped
 	quit         chan struct{} // closed by stop: the reader delivers nothing more
 	quitOnce     sync.Once
-	call         sync.Mutex // one request in flight
+	call         sync.Mutex // one tool's whole sequence in flight (§3.1)
 	next         int
 	used         time.Time
+	caps         serverCaps // what the server said it offers at initialize
+	disk         *diskState // what was last reported of the worktree's files (§3.1)
+	noted        bool       // its first answer said what is not reported
 }
 
 // WatchCommand starts each backend under the watchdog (§5): prefix is the
@@ -151,14 +159,18 @@ func (p *Pool) markers() string {
 	return strings.Join(ms, ", ")
 }
 
-// Call forwards one relay tool to w's backend, started when none runs, as
-// the backend tool and arguments its kind maps (§3).
+// Call answers one relay tool on w's backend, started when none runs (§3.1).
+// A position is checked against the file on disk before any backend starts:
+// a refusal there sends nothing.
 func (p *Pool) Call(ctx context.Context, w Worktree, tool string, c Call) result {
 	s, ok := p.serverFor(w.Path)
 	if !ok {
 		return refuse(fmt.Sprintf("no code-intel backend for this worktree (markers: %s): use grep and the files", p.markers()))
 	}
-	bt, args, err := backendArgs(s, tool, c)
+	if s.Protocol != ProtocolLSP {
+		return refuse(fmt.Sprintf("code-intel: the %s backend's protocol %q is not %s: use grep and the files", s.Name, s.Protocol, ProtocolLSP))
+	}
+	q, err := prepare(tool, c)
 	var r refusal
 	if errors.As(err, &r) {
 		return refuse(string(r))
@@ -172,28 +184,19 @@ func (p *Pool) Call(ctx context.Context, w Worktree, tool string, c Call) result
 	}
 	cctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	raw, err := b.request(cctx, "tools/call", map[string]any{"name": bt, "arguments": args})
+	b.call.Lock()
+	res, err := p.session(cctx, b, s, w, q)
+	b.call.Unlock()
+	if errors.As(err, &r) {
+		return refuse(string(r))
+	}
+	var se *serverError
+	if errors.As(err, &se) && b.alive() { // the server answered: it is not broken
+		return refuse(fmt.Sprintf("code-intel: the %s backend answered %v; use grep and the files", s.Name, se))
+	}
 	if err != nil {
 		p.drop(b)
 		return refuse(fmt.Sprintf("code-intel: the %s backend for %s failed: %v; use grep and the files", s.Name, w.Path, err))
-	}
-	var res result
-	var in struct {
-		Content    []content       `json:"content"`
-		IsError    bool            `json:"isError"`
-		Structured json.RawMessage `json:"structuredContent"`
-	}
-	if err := json.Unmarshal(raw, &in); err != nil {
-		return refuse(fmt.Sprintf("code-intel: the %s backend's answer unreadable: %v", s.Name, err))
-	}
-	for _, c := range in.Content { // text only: nothing else is the agent's to read here
-		if c.Type == "text" {
-			res.Content = append(res.Content, c)
-		}
-	}
-	res.IsError = in.IsError
-	if len(in.Structured) > 0 && string(in.Structured) != "null" {
-		res.Structured = in.Structured
 	}
 	return res
 }
@@ -243,7 +246,7 @@ func (p *Pool) get(ctx context.Context, s Server, w Worktree) (*backend, error) 
 	return b, nil
 }
 
-// start runs s in w and completes MCP's handshake.
+// start runs s in w and completes LSP's handshake (§3.1).
 func (p *Pool) start(ctx context.Context, s Server, w Worktree) (*backend, error) {
 	if p.Command == nil || len(s.Argv) == 0 {
 		return nil, errors.New("no backend command")
@@ -277,42 +280,55 @@ func (p *Pool) start(ctx context.Context, s Server, w Worktree) (*backend, error
 	}
 	started = true
 	b := &backend{tree: w.Path, server: s.Name, budget: p.Memory.budget(), cgroup: cgroup, cmd: cmd, in: in, lines: make(chan []byte, 16), done: make(chan struct{}), quit: make(chan struct{})}
-	go func() { // reads to the end whatever comes, so the backend is always reaped (reviewer-codex)
-		sc := bufio.NewScanner(out)
-		sc.Buffer(make([]byte, 64<<10), maxBackendLine)
-		for sc.Scan() {
-			line := bytes.TrimSpace(sc.Bytes())
-			if len(line) == 0 || notification(line) {
-				continue // nothing waits for one: dropped here, never queued
-			}
-			select {
-			case b.lines <- slices.Clone(line):
-			case <-b.quit: // stopping: read on to EOF, deliver nothing
-			}
-		}
-		close(b.lines)
-		cmd.Wait() // after the last read: Wait closes the pipe
-		if b.cgroup != "" {
-			os.Remove(b.cgroup) // emptied by the watchdog before it exits
-		}
-		close(b.done)
-	}()
+	go b.read(out)
+	b.disk = p.scan(ctx, w) // the server reads the disk as it starts: changes count from here
 	hctx, cancel := context.WithTimeout(ctx, startTimeout)
 	defer cancel()
-	if _, err := b.request(hctx, "initialize", map[string]any{
-		"protocolVersion": protocolVersion,
-		"capabilities":    map[string]any{},
-		"clientInfo":      map[string]any{"name": "agentbus-code-intel", "version": "1"},
-	}); err != nil {
-		b.stop()
-		return nil, fmt.Errorf("initialize: %w", err)
-	}
-	if err := b.send(map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"}); err != nil {
+	if err := b.handshake(hctx, w); err != nil {
 		b.stop()
 		return nil, err
 	}
 	return b, nil
 }
+
+// read delivers the backend's messages, to the end whatever comes, so the
+// backend is always reaped (reviewer-codex). A frame it cannot read (a
+// Content-Length past maxBackendLine, a header without one) ends the
+// backend: nothing after it can be trusted to be framed.
+func (b *backend) read(out io.Reader) {
+	br := bufio.NewReaderSize(out, 64<<10)
+	for {
+		body, err := readFrame(br)
+		if err != nil {
+			if !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+				_ = b.cmd.Process.Signal(syscall.SIGTERM) // its watchdog kills its group
+				kill := time.AfterFunc(stopWait, func() { _ = b.cmd.Process.Kill() })
+				defer kill.Stop()
+			}
+			break
+		}
+		if notification(body) {
+			continue // nothing waits for one: dropped here, never queued
+		}
+		select {
+		case b.lines <- body:
+		case <-b.quit: // stopping: read on to EOF, deliver nothing
+		}
+	}
+	close(b.lines)
+	_, _ = io.Copy(io.Discard, out) // to EOF, the backend ending
+	b.cmd.Wait()                    // after the last read: Wait closes the pipe
+	if b.cgroup != "" {
+		os.Remove(b.cgroup) // emptied by the watchdog before it exits
+	}
+	close(b.done)
+}
+
+// serverError is the server's own error answer to a request: a refusal the
+// agent reads, the backend kept.
+type serverError struct{ method, message string }
+
+func (e *serverError) Error() string { return e.method + ": " + e.message }
 
 // notification is a message with a method and no id: no answer is owed.
 func notification(line []byte) bool {
@@ -333,19 +349,28 @@ func (b *backend) alive() bool {
 }
 
 func (b *backend) send(v any) error {
-	line, err := json.Marshal(v)
+	body, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	_, err = b.in.Write(append(line, '\n'))
-	return err
+	return writeFrame(b.in, body)
 }
 
-// request sends one request and waits for its answer. A request from the
-// backend is answered "method not found": the relay offers it nothing.
+// notify sends one notification of §3.1's list.
+func (b *backend) notify(method string, params any) error {
+	if !slices.Contains(lspMethods, method) {
+		return fmt.Errorf("code-intel: %s is not a method the relay sends", method)
+	}
+	return b.send(map[string]any{"jsonrpc": "2.0", "method": method, "params": params})
+}
+
+// request sends one request of §3.1's list and waits for its answer; the
+// caller holds b.call. A request from the server meanwhile gets §3.1's
+// answer (answer), never an action.
 func (b *backend) request(ctx context.Context, method string, params any) (json.RawMessage, error) {
-	b.call.Lock()
-	defer b.call.Unlock()
+	if !slices.Contains(lspMethods, method) {
+		return nil, fmt.Errorf("code-intel: %s is not a method the relay sends", method)
+	}
 	b.next++
 	id := b.next
 	if err := b.send(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params}); err != nil {
@@ -365,6 +390,7 @@ func (b *backend) request(ctx context.Context, method string, params any) (json.
 		var m struct {
 			ID     json.RawMessage `json:"id"`
 			Method string          `json:"method"`
+			Params json.RawMessage `json:"params"`
 			Result json.RawMessage `json:"result"`
 			Error  *rpcError       `json:"error"`
 		}
@@ -373,7 +399,7 @@ func (b *backend) request(ctx context.Context, method string, params any) (json.
 		}
 		if m.Method != "" {
 			if len(m.ID) > 0 && string(m.ID) != "null" {
-				_ = b.send(map[string]any{"jsonrpc": "2.0", "id": m.ID, "error": rpcError{-32601, "method not found"}})
+				_ = b.send(serverReply(m.ID, m.Method, m.Params))
 			}
 			continue
 		}
@@ -381,18 +407,26 @@ func (b *backend) request(ctx context.Context, method string, params any) (json.
 			continue // a late answer to an abandoned request
 		}
 		if m.Error != nil {
-			return nil, fmt.Errorf("%s: %s", method, m.Error.Message)
+			return nil, &serverError{method, m.Error.Message}
 		}
 		return m.Result, nil
 	}
 }
 
-// stop ends the backend: its stdin closed and its process (the watchdog,
+// stop ends the backend: shutdown and exit when no call holds it (§3.1),
+// then its stdin closed and its process (the watchdog,
 // which kills the backend's group and cgroup) terminated, then killed after
 // stopWait.
 func (b *backend) stop() {
+	exited := b.shutdown()
 	b.quitOnce.Do(func() { close(b.quit) })
 	b.in.Close()
+	if exited { // told to exit: a moment to do so before the signals
+		select {
+		case <-b.done:
+		case <-time.After(shutdownWait):
+		}
+	}
 	if !b.alive() {
 		return
 	}

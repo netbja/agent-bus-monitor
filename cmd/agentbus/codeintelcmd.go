@@ -261,7 +261,7 @@ func realPool() (*codeintel.Pool, error) {
 	if root, err := cgroot.Self(); err == nil {
 		m.Root = root
 	}
-	return &codeintel.Pool{Servers: codeintel.DefaultServers, Env: backendEnv(os.Environ()),
+	return &codeintel.Pool{Servers: codeintel.DefaultServers, Env: backendEnv(os.Environ()), GitEnv: relayGitEnv(os.Environ()),
 		Command: codeintel.WatchCommand([]string{exe, "code-intel", "watch"}), Memory: m}, nil
 }
 

@@ -49,6 +49,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/netbja/agent-bus-monitor/internal/lsptest"
 	"io"
 	"os"
 	"os/exec"
@@ -87,8 +88,8 @@ func TestMain(m *testing.M) {
 	case "claude":
 		e2eFakeClaude()
 		return
-	case "mcp": // a fake MCP backend for the code-intel relay (codeintelcmd_test.go)
-		codeIntelFakeMCP()
+	case "lsp": // a fake language server for the code-intel relay (codeintelcmd_test.go)
+		lsptest.Main()
 		return
 	case "fakeclient": // agentbus fake-client, its argv in AGENTBUS_FAKE_ARGS (fakeclient_test.go)
 		os.Exit(runFakeClient(strings.Split(os.Getenv("AGENTBUS_FAKE_ARGS"), "\x1f"), os.Stdin, os.Stdout, os.Stderr))
