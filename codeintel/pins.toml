@@ -1,0 +1,25 @@
+# code-intel §10: the binaries the relay runs, pinned. The person's install
+# (agentbus code-intel install) builds each and keeps it only if its SHA-256
+# is the one below for this platform; a mismatch installs nothing. A
+# version bump is a reviewed PR that changes version (the directory
+# ~/.local/share/agentbus/code-intel/<version>/bin) and every checksum.
+#
+# Go tools: go install <module>@<tag>, the module verified by the Go
+# checksum database, built reproducibly by the pinned toolchain (an
+# upstream one, fetched by GOTOOLCHAIN) with CGO_ENABLED=0, GOEXPERIMENT
+# empty, -trimpath -buildvcs=false and -ldflags=-buildid=. To recompute a
+# checksum: GOOS=<os> GOARCH=<arch> with those settings, in an empty GOPATH.
+
+version = "1"
+toolchain = "go1.27.4"
+
+[[binary]]
+name = "gopls"
+method = "go"
+module = "golang.org/x/tools/gopls"
+tag = "v0.24.0"
+[binary.sha256]
+"linux/amd64" = "faa6db865646906d82458fca9ab86bb799ff18c25f2cffdb0bf8a1377c363b97"
+"linux/arm64" = "b3fd57ba7c37b47e3616a07a4933feee5a014d126a9f677dfff082af459a28d9"
+"darwin/amd64" = "6bd339b49f22c505cb20bb8fb16f339a2b7bbe0f27807aa47eb3c9ab9ae4e5be"
+"darwin/arm64" = "81f0af7af0824bb01ed7eb5c69c5c76c09e638736d8fb83a92b08326b74e468c"
