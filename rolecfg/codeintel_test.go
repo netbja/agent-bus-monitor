@@ -2,7 +2,10 @@ package rolecfg
 
 import (
 	"os"
+
+	"github.com/netbja/agent-bus-monitor/agentstate"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -25,7 +28,7 @@ const (
 // --mcp-config (not strict: the person's own servers stay) and a Codex launch
 // by -c mcp_servers.code-intel; the dry run shows it. Off, a role not
 // listed, another project turned off, and the other clients declare none.
-func TestCodeIntelDeclaredByTheLauncher(t *testing.T) {
+func TestMcpConfigCodeIntelDeclaredByTheLauncher(t *testing.T) {
 	f := newLaunchFixture(t)
 	f.env = append(f.env, "AGENTBUS_BIN=/opt/bus/agentbus")
 	dry := func(client string) string {
@@ -83,7 +86,7 @@ func TestCodeIntelDeclaredByTheLauncher(t *testing.T) {
 
 // The relay is called by full path: with no absolute agentbus, none is
 // declared, and the launch says why; the agent starts, with grep.
-func TestCodeIntelNeedsTheFullPath(t *testing.T) {
+func TestMcpConfigNeedsTheFullPath(t *testing.T) {
 	f := newLaunchFixture(t)
 	f.codeIntelConfig("[code_intel]\nenabled = true\n")
 	f.env = append(f.env, "AGENTBUS_BIN=agentbus")
@@ -99,7 +102,7 @@ func TestCodeIntelNeedsTheFullPath(t *testing.T) {
 
 // A real launch carries the same flags, and preflight checks claude's
 // --mcp-config only when it is passed.
-func TestCodeIntelPreflight(t *testing.T) {
+func TestPreflightCodeIntelMcpConfig(t *testing.T) {
 	f := newLaunchFixture(t)
 	f.env = append(f.env, "AGENTBUS_BIN=/opt/bus/agentbus")
 	m := f.config("claude-code", "", "", "")
@@ -126,5 +129,32 @@ func TestCodeIntelPreflight(t *testing.T) {
 	}
 	if got := strings.Join(f.execed, "\x00"); !strings.Contains(got, "-c\x00mcp_servers.code-intel.command=\"/opt/bus/agentbus\"\x00-c\x00mcp_servers.code-intel.args=[") {
 		t.Fatalf("codex exec argv %q", f.execed)
+	}
+}
+
+// ExtraHelpers (code-intel §8): the relay a launch declares, and so its
+// backends below it, is never an agent's background work. Claude Code
+// counts every direct non-shell child a helper (direct_helpers); Codex's
+// profile knows the relay by the exact argv the launcher builds. A second
+// agentbus process (subscribe, run) is not hidden: no name rule.
+func TestExtraHelpersKnowTheRelay(t *testing.T) {
+	f := newLaunchFixture(t)
+	f.codeIntelConfig("[code_intel]\nenabled = true\n")
+	for _, bin := range []string{"/opt/bus/agentbus", "/home/u/.local/bin/agentbus"} {
+		relay, note := codeIntelRelay(newEnv(append(append([]string{}, f.env...), "AGENTBUS_BIN="+bin)), "codex", "agent-bus-monitor", "reviewer-codex")
+		if relay == nil || note != "" {
+			t.Fatalf("no relay: %q", note)
+		}
+		if got := agentstate.HelperOf(strings.Join(relay, " ")); !slices.Contains(got, "codex") {
+			t.Errorf("codex does not know %q as a helper: %v", relay, got)
+		}
+	}
+	if !agentstate.Profiles()["claude"].Background.DirectHelpers {
+		t.Error("claude's profile no longer counts its direct children helpers")
+	}
+	for _, args := range []string{"/opt/bus/agentbus subscribe coder", "/opt/bus/agentbus run --cap -- go test ./..."} {
+		if got := agentstate.HelperOf(args); got != nil {
+			t.Errorf("%q hidden: %v", args, got)
+		}
 	}
 }
