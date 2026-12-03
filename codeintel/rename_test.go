@@ -27,7 +27,7 @@ func newRenameWorld(t *testing.T) *renameWorld {
 		os.WriteFile(l.file(f), []byte(fooGo), 0o644)
 	}
 	os.Chmod(l.file("b.go"), 0o640)
-	nested := l.file(".worktrees/n")
+	nested := l.file("nest") // a worktree inside the caller's, which git does not ignore here
 	os.MkdirAll(nested, 0o755)
 	os.WriteFile(filepath.Join(nested, "n.go"), []byte(fooGo), 0o644)
 	os.MkdirAll(l.file("gen"), 0o755)
@@ -160,6 +160,8 @@ func TestRenameEditRefusedWritesNothing(t *testing.T) {
 		{"a delete", documentChanges(ok, `{"kind":"delete","uri":"`+fileURI(b)+`"}`), "the edit holds a delete operation"},
 		{"not file://", documentChanges(ok, `{"textDocument":{"uri":"untitled:x.go","version":null},"edits":[`+fooEdit+`]}`), "not a file:// URI"},
 		{"not file://, as changes", `{"changes":{"` + fileURI(a) + `":[` + fooEdit + `],"https://x/a.go":[` + fooEdit + `]}}`, "not a file:// URI"},
+		{"another scheme with a path", documentChanges(ok, `{"textDocument":{"uri":"vscode://`+b+`","version":0},"edits":[`+fooEdit+`]}`), "not a file:// URI"},
+		{"another scheme, as changes", `{"changes":{"` + fileURI(a) + `":[` + fooEdit + `],"vscode://` + b + `":[` + fooEdit + `]}}`, "not a file:// URI"},
 		{"a file:// URI with a query", documentChanges(ok, `{"textDocument":{"uri":"`+fileURI(b)+`?x=1","version":0},"edits":[`+fooEdit+`]}`), "not a file:// URI"},
 		{"a file:// URI with a fragment", documentChanges(ok, `{"textDocument":{"uri":"`+fileURI(b)+`#f","version":0},"edits":[`+fooEdit+`]}`), "not a file:// URI"},
 		{"a file:// URI with a host", documentChanges(ok, `{"textDocument":{"uri":"file://host`+b+`","version":0},"edits":[`+fooEdit+`]}`), "not a file:// URI"},

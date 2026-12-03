@@ -154,6 +154,10 @@ func TestLSPFraming(t *testing.T) {
 			t.Errorf("%s: read", name)
 		}
 	}
+	big := `{"pad":"` + strings.Repeat("x", maxBackendLine+1-10) + `"}`
+	if _, err := readFrame(bufio.NewReader(strings.NewReader(fmt.Sprintf("Content-Length: %d\r\n\r\n%s", len(big), big)))); err == nil || len(big) != maxBackendLine+1 {
+		t.Errorf("a whole frame past 16 MiB read (%d bytes)", len(big))
+	}
 	if _, err := readFrame(bufio.NewReader(strings.NewReader("Content-Length: 9\r\n\r\n{}"))); err == nil {
 		t.Error("a short body read")
 	}

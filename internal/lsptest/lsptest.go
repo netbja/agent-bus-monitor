@@ -18,7 +18,7 @@
 //
 // workspace/symbol's query picks a behaviour: "die" exits, "hang" never
 // answers, "ask" first sends the server requests of §3.1's table and waits
-// for each reply, "big" sends a frame past 16 MiB. Its default answer is one
+// for each reply, "big" answers in a frame past 16 MiB. Its default answer is one
 // symbol whose container says "pid=<pid>,toolchain=<GOTOOLCHAIN>,dir=<cwd>".
 package lsptest
 
@@ -174,9 +174,11 @@ func handle(br *bufio.Reader, m msg) {
 			os.Exit(0)
 		case "hang":
 			return
-		case "big":
+		case "big": // a whole answer, one byte past 16 MiB
+			head := fmt.Sprintf(`{"jsonrpc":"2.0","id":%s,"result":[],"pad":"`, m.ID)
+			pad := strings.Repeat("x", 16<<20+1-len(head)-2)
 			outMu.Lock()
-			fmt.Fprintf(os.Stdout, "Content-Length: %d\r\n\r\n{", 16<<20+1)
+			fmt.Fprintf(os.Stdout, "Content-Length: %d\r\n\r\n%s%s\"}", 16<<20+1, head, pad)
 			outMu.Unlock()
 			return
 		case "ask":
