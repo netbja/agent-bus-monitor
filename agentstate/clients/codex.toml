@@ -35,8 +35,9 @@ helper_branches = ['^codex-code-mode$', '^codebase-memory$']
 # Its MCP servers named only MainThread, by argv (background-mcp-helper): codegraph's, from its own install
 # (/proc/<pid>/cmdline under codex-cli, 2026-12-03: "~/.codegraph/versions/v1.2.0/node --liftoff-only
 # ~/.codegraph/versions/v1.2.0/lib/dist/bin/codegraph.js serve --mcp --path …"), its watcher with it. Node running
-# anything else, codegraph run as a command (index…), and an argv the host could not read still count.
-helper_branch_args = ['^\S*/\.codegraph/versions/[^/ ]+/node( --\S+)* \S*/\.codegraph/versions/[^/ ]+/lib/dist/bin/codegraph\.js serve --mcp( |$)']
+# anything else, codegraph run as a command (index…), a codegraph.js outside its install, and an argv the host
+# could not read still count.
+helper_branch_args = ['^(\S*/)?node( --\S+)* \S*/\.codegraph/versions/[^/ ]+/lib/dist/bin/codegraph\.js serve --mcp( |$)']
 screen = []
 
 # The attach prefix (herdr exit spec 4.6, 4.9): F12 free by the f12-at-input probe, codex-cli 0.169.0

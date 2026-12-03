@@ -290,6 +290,9 @@ func TestProfilesHelperBranchArgs(t *testing.T) {
 		"node /home/u/.codegraph/lib/dist/bin/codegraph.js index":                                                   false,
 		"/home/u/.codegraph/versions/v1/node /home/u/.codegraph/versions/v1/lib/dist/bin/codegraph.js serve --mcpx": false,
 		"/tmp/node /tmp/codegraph.js serve --mcp":                                                                   false,
+		"/usr/bin/node /home/u/.codegraph/versions/v1/lib/dist/bin/codegraph.js serve --mcp":                        true,
+		"python3 /home/u/.codegraph/versions/v1/lib/dist/bin/codegraph.js serve --mcp":                              false,
+		"/home/u/.codegraph/versions/v1/node /tmp/codegraph.js serve --mcp":                                         false,
 		"bash -c node codegraph.js serve --mcp":                                                                     false,
 		"":                                                                                                          false,
 	} {
