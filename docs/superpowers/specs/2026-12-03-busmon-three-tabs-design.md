@@ -5,6 +5,9 @@
   - r4: the person's six typed answers (§12) folded in: Q1 (§5, §10), Q2 (§6), Q3 (§5), Q4
     (§7.1), Q5 (§3), and Q6, the review counter's 7-40 hex head prefixes, for display only, with
     the approval's binding at merge unchanged on the full SHA (§4.3).
+  - r4, foureyes r4: a gate is judged an old head's only against a head the subject is known to
+    have had (the ledger's verdict heads, the merge item's `Head`/`ApprovedHead`); any other gate
+    gives `a/?`, so a bus id or a date in a challenge never drops it (§4.3, §11).
   - r2, foureyes r1 (reject, three points): only untracked agent-to-agent threads are hidden, so
     tracked tasks between agents stay in In progress and Waiting (§4.2, §4.6, §9); Triage's acts
     move from `R` `A` `X`, which are the recap, About and Services' restart, to one `c` and a
@@ -200,13 +203,18 @@ bottom, each foldable (`space`), and each shows its count in its heading.
     is 7, this project's challenges use 8, e.g. `42920a63`).
   - A gate counts when one of its head tokens is a prefix of the current head. A text that names
     both an old head and the current one ("supersedes b04cc929") counts.
-  - A gate whose head tokens all prefix something other than the current head is an old head's,
-    and is not counted.
-  - A gate with no head token cannot be placed. The count then shows `review a/?`, and the
-    drawer lists that gate as `head not named`.
+  - A gate is an old head's, and is not counted, only when one of its tokens prefixes a head the
+    subject is **known** to have had other than the current one: a `head` of the subject's
+    verdicts in the ledger, or the merge item's `Head` or `ApprovedHead` (both already read,
+    §8.4). A hex-looking word is not a head by its shape: a bus id (`1796328686481-0`), a date
+    (`20261203`) or a word like `decade` matches no known head (foureyes r4).
+  - Any other gate cannot be placed: no token, or tokens that prefix neither the current head
+    nor a known old one. The count then shows `review a/?`, and the drawer lists that gate as
+    `head not named`.
 
-  So no gate on the subject is silently left out: each is counted, judged old, or makes the count
-  unknown.
+  So no gate on the subject is silently left out: each is counted, judged old against a head the
+  subject had, or makes the count unknown. In the no-ledger branch the known heads are the merge
+  item's alone, so an old-head gate there is `a/?` unless the merge item names that head.
 
   **For display only** (the person, Q6). The prefix match decides one number on one screen, and
   nothing else reads it. **The approval's binding at merge stays on the full SHA:**
@@ -617,7 +625,12 @@ Each step is one PR, in this order.
      - a gate naming H2 by its 8-character prefix, and one by its 40 characters: both counted
        (the person, Q6);
      - a gate naming only a 6-character hex word: no head token, so `a/?`;
-     - a gate naming both H1 and H2: counted.
+     - a gate naming both H1 and H2: counted;
+     - a gate whose only hex-like words are a bus id and a date (`1796328686481-0`, `20261203`):
+       `a/?`, not judged old (foureyes r4);
+     - a gate naming H1 where H1 is a known old head (a ledger verdict's `head`, or the merge
+       item's `ApprovedHead`): not counted; the same gate in the no-ledger branch with no merge
+       item naming H1: `a/?`.
 
      Then the cases with no count, `review` alone: no plan with only a blocked merge row; the
      ledger mid catch-up with no merge item.
