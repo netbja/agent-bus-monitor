@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/dispatch"
 	"github.com/netbja/agent-bus-monitor/internal/dispatchsvc"
 )
@@ -34,7 +35,14 @@ var dispatchBaseConfig = func() dispatch.Config {
 // reviewerRelay is the relay's reviewer roles (reviewer-acl-user §3):
 // broker.reviewers as Connect reads it, master, the concierge, an observer
 // and a delivering role dropped; sorted, so the passes are in one order.
+//
+// None while broker.acl is off (security r1 F2): every process then
+// connects as the default user, so any agent could fill a reviewer's
+// outbox and the relay would stamp it with the reviewer's name.
 func reviewerRelay(getenv func(string) string) dispatch.RelayConfig {
+	if config.Machine(getenv).String("broker.acl") != "on" {
+		return dispatch.RelayConfig{}
+	}
 	roles, _ := bus.Reviewers(getenv, launcherObservers(), launcherDeliverers())
 	out := make([]string, 0, len(roles))
 	for r := range roles {

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -36,42 +35,19 @@ func resolveVerdictHead(dir, sha string) (string, error) {
 	return sha, nil
 }
 
-// missionSubjectSHA is the full sha a mission subject names
-// (mission:<change>/<id>@<sha>), "" for any other subject.
-func missionSubjectSHA(subject string) string {
-	if !strings.HasPrefix(subject, "mission:") {
-		return ""
-	}
-	_, sha, ok := strings.Cut(subject, "@")
-	if !ok || !bus.ValidHead(sha) {
-		return ""
-	}
-	return sha
-}
+// missionSubjectSHA is bus.MissionSubjectSHA.
+func missionSubjectSHA(subject string) string { return bus.MissionSubjectSHA(subject) }
 
-// verdictHeadFor is the head a verdict records (plan-lifecycle §A2): an
-// approval names the head it read, so approve with no --head is refused;
-// a reject may omit it. A mission subject names its full sha: with no
-// --head that sha is the head (a challenge text sent before the rule is
-// still answered), and a --head that differs is refused. resolve checks a
-// given --head (resolveVerdictHead in the reviewer's checkout).
+// verdictHeadFor is the head a verdict records: a given --head resolved in
+// the reviewer's checkout (resolve), then bus.VerdictHead's rule, the one
+// the relay applies too.
 func verdictHeadFor(subject, decision, flag string, resolve func(string) (string, error)) (string, error) {
-	sha := missionSubjectSHA(subject)
-	if flag == "" {
-		if sha != "" {
-			return sha, nil
+	head := ""
+	if flag != "" {
+		var err error
+		if head, err = resolve(flag); err != nil {
+			return "", err
 		}
-		if decision == "approve" {
-			return "", errors.New("an approval names the head it read: --head $(git rev-parse HEAD)")
-		}
-		return "", nil
 	}
-	head, err := resolve(flag)
-	if err != nil {
-		return "", err
-	}
-	if sha != "" && head != sha {
-		return "", fmt.Errorf("the subject names %s: --head must match it", sha)
-	}
-	return head, nil
+	return bus.VerdictHead(subject, decision, head)
 }
