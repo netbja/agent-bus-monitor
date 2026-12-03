@@ -31,7 +31,7 @@ func newRenameWorld(t *testing.T) *renameWorld {
 	os.MkdirAll(nested, 0o755)
 	os.WriteFile(filepath.Join(nested, "n.go"), []byte(fooGo), 0o644)
 	os.MkdirAll(l.file("sub"), 0o755)
-	os.WriteFile(l.file("sub/.git"), []byte("gitdir: /elsewhere\n\nFoo\n"), 0o644)
+	os.WriteFile(l.file("sub/.git"), []byte("gitdir: /elsewhere\n\nfunc Foo() {}\n"), 0o644)
 	os.MkdirAll(l.file("gen"), 0o755)
 	os.WriteFile(l.file("gen/g.go"), []byte(fooGo), 0o644)
 	outDir := resolve(t, t.TempDir())
