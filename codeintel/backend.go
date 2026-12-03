@@ -246,7 +246,7 @@ func (p *Pool) get(ctx context.Context, s Server, w Worktree) (*backend, error) 
 	return b, nil
 }
 
-// start runs s in w and completes MCP's handshake.
+// start runs s in w and completes LSP's handshake (§3.1).
 func (p *Pool) start(ctx context.Context, s Server, w Worktree) (*backend, error) {
 	if p.Command == nil || len(s.Argv) == 0 {
 		return nil, errors.New("no backend command")
