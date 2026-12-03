@@ -1,0 +1,125 @@
+package rolecfg
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// codeIntelConfig writes the person's config.toml in the fixture's HOME.
+func (f *launchFixture) codeIntelConfig(body string) {
+	f.t.Helper()
+	dir := filepath.Join(f.root, ".config", "agentbus")
+	must(f.t, os.MkdirAll(dir, 0o755))
+	must(f.t, os.WriteFile(filepath.Join(dir, "config.toml"), []byte(body), 0o600))
+}
+
+const (
+	claudeCodeIntel = `--mcp-config '{"mcpServers":{"code-intel":{"command":"/opt/bus/agentbus","args":["code-intel","mcp","--project","demo","--agent","coder","--role","coder"]}}}'`
+	codexCodeIntel  = `-c 'mcp_servers.code-intel.command="/opt/bus/agentbus"' -c 'mcp_servers.code-intel.args=["code-intel","mcp","--project","demo","--agent","coder","--role","coder"]'`
+)
+
+// code-intel §8 (step 2): with code_intel.enabled for the project and the
+// role in code_intel.roles, a Claude Code launch declares the relay by
+// --mcp-config (not strict: the person's own servers stay) and a Codex launch
+// by -c mcp_servers.code-intel; the dry run shows it. Off, a role not
+// listed, another project turned off, and the other clients declare none.
+func TestCodeIntelDeclaredByTheLauncher(t *testing.T) {
+	f := newLaunchFixture(t)
+	f.env = append(f.env, "AGENTBUS_BIN=/opt/bus/agentbus")
+	dry := func(client string) string {
+		t.Helper()
+		out, _, err := f.launch(f.config(client, "", "", ""), "coder", "AGENT_LAUNCH_DRYRUN=1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	declared := func(out string) bool {
+		return strings.Contains(out, "code-intel") || strings.Contains(out, "mcp-config") || strings.Contains(out, "mcp_servers")
+	}
+	// No config.toml: off, the default.
+	for _, c := range []string{"claude-code", "codex"} {
+		if out := dry(c); declared(out) {
+			t.Errorf("%s with no setting: %q", c, out)
+		}
+	}
+	f.codeIntelConfig("[code_intel]\nenabled = true\n")
+	if out := dry("claude-code"); !strings.Contains(out, claudeCodeIntel) || strings.Contains(out, "--strict-mcp-config") {
+		t.Errorf("claude:\n%s\nwant %s", out, claudeCodeIntel)
+	}
+	// Its tools are allowed, no prompt on each call; off, not.
+	if out := dry("claude-code"); !strings.Contains(out, `"allow": ["mcp__code-intel"]`) {
+		t.Errorf("claude's settings do not allow the relay's tools: %s", out)
+	}
+	if out := dry("codex"); !strings.Contains(out, codexCodeIntel) {
+		t.Errorf("codex:\n%s\nwant %s", out, codexCodeIntel)
+	}
+	for _, c := range []string{"kimi-cli", "grok"} {
+		if out := dry(c); declared(out) {
+			t.Errorf("%s declares it: %q", c, out)
+		}
+	}
+	for name, body := range map[string]string{
+		"a role not listed":     "[code_intel]\nenabled = true\nroles = [\"foureyes\"]\n",
+		"the project turned off": "[code_intel]\nenabled = true\n\n[project.demo.code_intel]\nenabled = false\n",
+		"off":                    "[code_intel]\nenabled = false\n",
+		"an invalid value":       "[code_intel]\nenabled = \"yes\"\n",
+	} {
+		f.codeIntelConfig(body)
+		for _, c := range []string{"claude-code", "codex"} {
+			if out := dry(c); declared(out) {
+				t.Errorf("%s, %s: %q", name, c, out)
+			}
+		}
+	}
+	// On for this project alone, its roles listed there.
+	f.codeIntelConfig("[project.demo.code_intel]\nenabled = true\nroles = [\"coder\"]\n")
+	if out := dry("claude-code"); !strings.Contains(out, claudeCodeIntel) {
+		t.Errorf("on for demo: %q", out)
+	}
+}
+
+// The relay is called by full path: with no absolute agentbus, none is
+// declared, and the launch says why; the agent starts, with grep.
+func TestCodeIntelNeedsTheFullPath(t *testing.T) {
+	f := newLaunchFixture(t)
+	f.codeIntelConfig("[code_intel]\nenabled = true\n")
+	f.env = append(f.env, "AGENTBUS_BIN=agentbus")
+	out, errw, err := f.launch(f.config("claude-code", "", "", ""), "coder", "AGENT_LAUNCH_DRYRUN=1")
+	if err != nil || strings.Contains(out, "mcp-config") || !strings.Contains(errw, "code-intel: not declared") {
+		t.Fatalf("out %q err %q %v", out, errw, err)
+	}
+}
+
+// A real launch carries the same flags, and preflight checks claude's
+// --mcp-config only when it is passed.
+func TestCodeIntelPreflight(t *testing.T) {
+	f := newLaunchFixture(t)
+	f.env = append(f.env, "AGENTBUS_BIN=/opt/bus/agentbus")
+	m := f.config("claude-code", "", "", "")
+	if _, _, err := f.launch(m, "coder"); err != nil { // off: the fixture's help has no --mcp-config
+		t.Fatalf("off: %v", err)
+	}
+	f.codeIntelConfig("[code_intel]\nenabled = true\n")
+	if _, _, err := f.launch(m, "coder"); err == nil || !strings.Contains(err.Error(), "lacks required launch flags") {
+		t.Fatalf("a claude without --mcp-config: %v", err)
+	}
+	f.fake("claude", "#!/bin/sh\n[ \"$1\" = --help ] && echo '"+fakeHelp+" --mcp-config'\nexit 0\n")
+	if _, _, err := f.launch(m, "coder"); err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(f.execed, "\x00")
+	want := strings.Join([]string{"--mcp-config", `{"mcpServers":{"code-intel":{"command":"/opt/bus/agentbus","args":["code-intel","mcp","--project","demo","--agent","coder","--role","coder"]}}}`}, "\x00")
+	if !strings.Contains(got, want) {
+		t.Fatalf("exec argv %q", f.execed)
+	}
+	// Codex: the same command through -c.
+	if _, _, err := f.launch(f.config("codex", "", "", ""), "coder"); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(f.execed, "\x00"); !strings.Contains(got, "-c\x00mcp_servers.code-intel.command=\"/opt/bus/agentbus\"\x00-c\x00mcp_servers.code-intel.args=[") {
+		t.Fatalf("codex exec argv %q", f.execed)
+	}
+}
