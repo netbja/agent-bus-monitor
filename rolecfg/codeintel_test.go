@@ -111,7 +111,8 @@ func TestCodeIntelPreflight(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := strings.Join(f.execed, "\x00")
-	want := strings.Join([]string{"--mcp-config", `{"mcpServers":{"code-intel":{"command":"/opt/bus/agentbus","args":["code-intel","mcp","--project","demo","--agent","coder","--role","coder"]}}}`}, "\x00")
+	// --mcp-config is variadic in claude: an option follows its one value.
+	want := strings.Join([]string{"--mcp-config", `{"mcpServers":{"code-intel":{"command":"/opt/bus/agentbus","args":["code-intel","mcp","--project","demo","--agent","coder","--role","coder"]}}}`, "--name"}, "\x00")
 	if !strings.Contains(got, want) {
 		t.Fatalf("exec argv %q", f.execed)
 	}
