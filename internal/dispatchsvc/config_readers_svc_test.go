@@ -102,7 +102,7 @@ func TestServiceReadersReadConfigTOML(t *testing.T) {
 func TestServiceReadersWithoutAFile(t *testing.T) {
 	getenv := func(string) string { return "" }
 	q := serviceQuota(getenv, io.Discard)
-	if q.Read == nil || q.WarnPct != 85 || q.HoldPct != 95 || q.MaxAge != 30*time.Minute || q.LongHold != 2*time.Hour {
+	if q.Read == nil || q.WarnPct != 80 || q.HoldPct != 95 || q.MaxAge != 30*time.Minute || q.LongHold != 2*time.Hour {
 		t.Errorf("default quota = %+v", q)
 	}
 	if !serviceClear(getenv, noLook, nil).On || dispatch.PromptGrace(getenv) != 30*time.Second || bus.ContextAlert(getenv) != 80 {
@@ -124,7 +124,7 @@ func TestRunawayThresholdsReadConfigTOML(t *testing.T) {
 // quota settings.
 func TestSettingsBadValueFallsBack(t *testing.T) {
 	getenv := cmdtest.WithConfig(t, "[dispatch]\nquota_warn = 0\n[x]\ntoken = \"SECRET-v\"\n", nil)
-	if q := serviceQuota(getenv, io.Discard); q.WarnPct != 85 {
+	if q := serviceQuota(getenv, io.Discard); q.WarnPct != 80 {
 		t.Errorf("the bad value did not fall back: %v", q.WarnPct)
 	}
 }

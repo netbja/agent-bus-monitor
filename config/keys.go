@@ -444,12 +444,13 @@ var Keys = append([]*Key{
 		file: fileBool},
 	// The quota thresholds (quota settings spec §2.1): master warned and agents
 	// with work told to finish their step at quota_warn; the run drained,
-	// nothing new started, at quota_drain (unset: quota_warn's value, today's
-	// behaviour); the provider held at quota_hold. warn <= drain <= hold, or
+	// nothing new started, at quota_drain (unset: its default, raised to the
+	// warning in force); the provider held at quota_hold. Defaults 80/90/95,
+	// the person's (quota-default-thresholds). warn <= drain <= hold, or
 	// the dispatcher uses the defaults for all three. Per project too
 	// ([project.<name>] in config.toml, ProjectValue), read each minute.
-	{Name: "dispatch.quota_warn", Env: "AGENT_BUS_QUOTA_WARN", Kind: Float, Default: 85.0, ReadBy: "dispatch", Project: true, env: envPositiveFloat, file: filePositivePercent},
-	{Name: "dispatch.quota_drain", Env: "AGENT_BUS_QUOTA_DRAIN", Kind: Float, Default: 85.0, ReadBy: "dispatch", Project: true, env: envPositiveFloat, file: filePositivePercent},
+	{Name: "dispatch.quota_warn", Env: "AGENT_BUS_QUOTA_WARN", Kind: Float, Default: 80.0, ReadBy: "dispatch", Project: true, env: envPositiveFloat, file: filePositivePercent},
+	{Name: "dispatch.quota_drain", Env: "AGENT_BUS_QUOTA_DRAIN", Kind: Float, Default: 90.0, ReadBy: "dispatch", Project: true, env: envPositiveFloat, file: filePositivePercent},
 	{Name: "dispatch.quota_hold", Env: "AGENT_BUS_QUOTA_HOLD", Kind: Float, Default: 95.0, ReadBy: "dispatch", Project: true, env: envPositiveFloat, file: filePositivePercent},
 	{Name: "dispatch.quota_max_age", Env: "AGENT_BUS_QUOTA_MAX_AGE", Kind: Duration, Default: 30 * time.Minute, ReadBy: "dispatch", Project: true,
 		env: func(raw string) (any, envResult) {

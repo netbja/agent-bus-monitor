@@ -31,10 +31,10 @@ func TestQuotaShowsTheThresholdsPerRow(t *testing.T) {
 		t.Fatalf("no thresholds column:\n%s", text)
 	}
 	for p, want := range map[string]string{
-		"anthropic": "85/85/95 (default)",
-		"openai":    "70/70/80 (quota.openai)",
-		"xai":       "85/85/95 (quota.xai: order broken, default)",
-		"moonshot":  "85/85/95 (default)",
+		"anthropic": "85/90/95 (default)",                          // an unset drain: the default 90 (quota-default-thresholds)
+		"openai":    "70/80/80 (quota.openai)",                     // ... lowered to the provider's hold
+		"xai":       "85/90/95 (quota.xai: order broken, default)", // a warning over its own hold
+		"moonshot":  "85/90/95 (default)",
 	} {
 		row := ""
 		for _, l := range strings.Split(text, "\n") {
@@ -57,7 +57,7 @@ func TestQuotaShowsAProviderOverBrokenDefaults(t *testing.T) {
 	if got := quotaThresholdCell(th, "openai"); got != "60/70/80 (quota.openai)" {
 		t.Fatalf("openai %q", got)
 	}
-	if got := quotaThresholdCell(th, "anthropic"); got != "85/85/95 (dispatch.quota_*: order broken, default)" {
+	if got := quotaThresholdCell(th, "anthropic"); got != "80/90/95 (dispatch.quota_*: order broken, default)" {
 		t.Fatalf("anthropic %q", got)
 	}
 }
@@ -78,7 +78,7 @@ func TestQuotaShowsAProviderWithoutAReader(t *testing.T) {
 			row = l
 		}
 	}
-	if !strings.Contains(row, "no usage reader") || !strings.Contains(row, "85/85/90 (quota.deepseek)") {
+	if !strings.Contains(row, "no usage reader") || !strings.Contains(row, "85/90/90 (quota.deepseek)") {
 		t.Fatalf("deepseek row %q in\n%s", row, out.String())
 	}
 	if n := strings.Count(out.String(), "anthropic "); n != 1 {

@@ -176,7 +176,7 @@ func serviceQuota(getenv func(string) string, log io.Writer) dispatch.QuotaConfi
 // table, then the project's service env file (the shell at up), then the
 // machine keys, then the defaults (config.ProjectValue). The process
 // environment is never read: it is the service's start-time copy. A drain no
-// file sets follows the warning (today's behaviour). A config.toml or env
+// file sets is dispatch.UnsetDrain of the warning and the hold. A config.toml or env
 // file that cannot be read is an error, and the dispatcher keeps the last
 // values; a missing env file is none.
 func quotaThresholds(getenv func(string) string, project, envFile string) func() (dispatch.QuotaThresholds, error) {
@@ -210,7 +210,7 @@ func ThresholdsFrom(f *config.File, ef map[string]string, project string) dispat
 	th := dispatch.QuotaThresholds{Warn: get("dispatch.quota_warn").Value.(float64), Hold: get("dispatch.quota_hold").Value.(float64),
 		MaxAge: get("dispatch.quota_max_age").Value.(time.Duration)}
 	if d := get("dispatch.quota_drain"); d.Source == "default" {
-		th.Drain = th.Warn
+		th.Drain = dispatch.UnsetDrain(th.Warn, th.Hold) // unset: the default, between the warning and the hold (quota-default-thresholds)
 	} else {
 		th.Drain, th.DrainSet = d.Value.(float64), true
 	}

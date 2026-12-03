@@ -44,7 +44,7 @@ func runQuota(project string, args []string, out, errw io.Writer) int {
 	th, err := dispatchsvc.QuotaThresholds(os.Getenv, project, quotaEnvFile(project))()
 	if err != nil {
 		fmt.Fprintf(errw, "quota thresholds: %v (the defaults shown)\n", err)
-		th = dispatch.QuotaThresholds{Warn: 85, Drain: 85, Hold: 95}
+		th = dispatch.DefaultQuotaThresholds()
 	}
 	if len(rs) == 0 {
 		fmt.Fprintln(out, "no quota reader configured (none of claude, codex, grok on PATH; see "+quota.ConfigPath()+")")

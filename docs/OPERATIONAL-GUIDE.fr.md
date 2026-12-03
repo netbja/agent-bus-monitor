@@ -216,8 +216,10 @@ agentbus -p myapp audit                   # qui a approuvé, fusionné, poussé 
 
 **Quotas.** Le dispatcher lit les fenêtres d'usage localement :
 
-- près de la limite (`dispatch.quota_warn`, 85 %), les agents qui tiennent du travail sont priés de
+- près de la limite (`dispatch.quota_warn`, 80 %), les agents qui tiennent du travail sont priés de
   finir leur étape ;
+- à `dispatch.quota_drain` (90 %), le run se vide : rien de nouveau ne démarre ; non réglé, il vaut
+  90, relevé jusqu'à l'avertissement et abaissé jusqu'à la retenue que vous avez réglés ;
 - à `dispatch.quota_hold` (95 %), les agents de ce fournisseur sont retenus jusqu'à la
   réinitialisation de la fenêtre ;
 - un fournisseur peut avoir ses propres seuils, `[quota.<fournisseur>]` `warn`, `drain`, `hold` dans

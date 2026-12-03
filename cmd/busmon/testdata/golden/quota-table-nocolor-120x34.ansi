@@ -13,14 +13,14 @@
 [1m╭─[m[1;7m Settings · 3 set here · 2 elsewhere · 74 default [m[1m────────────────────────────────────────────────────────[m esc back [1m─╮[m
 [1m│[m                   │ focus: [1mkeys[m · ← or tab: the groups [1m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[m [1m│[m
 [1m│[m    Display        │   [1mQuotas            [mwarn    drain   hold                                                         [1m│[m
-[1m│[m    Attention      │   Default           80      80      85      ← set here · set elsewhere: env AGENT_BUS_QUOTA_WARN [1m│[m
+[1m│[m    Attention      │   Default           80      85      85      ← set here · set elsewhere: env AGENT_BUS_QUOTA_WARN [1m│[m
 [1m│[m    Identity       │   anthropic         ·       ·       92      ← overridden                                         [1m│[m
 [1m│[m    Notifications  │   moonshot          ·       ·       ·                                                            [1m│[m
 [1m│[m    Services       │ ▶ openai            [7m80    [m  ·       ·       ← overridden                                         [1m│[m
 [1m│[m  › Quotas         │   3 without usage reader (1 set)                                                                 [1m│[m
 [1m│[m    Backup         │                                                                                                  [1m│[m
 [1m│[m    Projects       │ % of the provider's window. warn notifies, drain finishes the current run, hold pauses.          [1m│[m
-[1m│[m                   │ suggested: 80 / 90 / 95: today warn and drain fire together at 80                                [1m│[m
+[1m│[m                   │ suggested: 80 / 90 / 95: today drain and hold fire together at 85                                [1m│[m
 [1m│[m                   │                                                                                                  [1m│[m
 [1m│[m                   │ ───────────────────────────────────────────────────────────────────────────────────────────────  [1m│[m
 [1m│[m                   │ quota.openai.warn · config.toml                                                                  [1m│[m

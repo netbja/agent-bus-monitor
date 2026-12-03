@@ -141,8 +141,10 @@ func quotaTableFor(getenv func(string) string, rows []settingRow, project string
 			c.Style, setHere = quotaPlain, true
 		case fromDefault:
 			c.Style = quotaDim
-			if level == "drain" { // an unset drain follows the warning (DrainSet false)
-				c.Text = def.Cells[0].Text
+			if level == "drain" { // an unset drain: the default between the warning and the hold shown (quota-default-thresholds)
+				w, _ := strconv.ParseFloat(byKey["dispatch.quota_warn"].Value, 64)
+				h, _ := strconv.ParseFloat(byKey["dispatch.quota_hold"].Value, 64)
+				c.Text = quotaNumber(dispatch.UnsetDrain(w, h))
 			}
 		default:
 			c.Style, c.Editable = quotaMuted, false
@@ -250,6 +252,8 @@ func quotaOrigin(from string) string {
 	switch from {
 	case "warn":
 		return "the warning"
+	case "hold":
+		return "the hold"
 	case "own":
 		return "its own value"
 	}
@@ -302,8 +306,11 @@ func quotaCheck(getenv func(string) string, project, key string, cfg, after *con
 		}
 		if _, _, ok := now.Defaults(); !ok {
 			if _, _, before := was.Defaults(); before {
-				l := dispatch.QuotaLevels{Warn: now.Warn, Drain: now.Drain, Hold: now.Hold}
-				return &config.RefusedError{Key: key, Why: "refused" + where + ": " + quotaBreak("Default", l, [3]string{"Default", "Default", "Default"})}
+				l, from := dispatch.QuotaLevels{Warn: now.Warn, Drain: now.Drain, Hold: now.Hold}, [3]string{"Default", "Default", "Default"}
+				if !now.DrainSet && now.Hold < now.Warn { // an unset drain lowered to the hold
+					from[1] = "hold"
+				}
+				return &config.RefusedError{Key: key, Why: "refused" + where + ": " + quotaBreak("Default", l, from)}
 			}
 		}
 		ids := dispatchsvc.QuotaProviderIDs(after)
@@ -331,10 +338,13 @@ func quotaCheck(getenv func(string) string, project, key string, cfg, after *con
 // "openai warn 92 (Default) > drain 90 (own)".
 func quotaBreak(name string, l dispatch.QuotaLevels, from [3]string) string {
 	o := func(i int) string {
-		if from[i] == "warn" {
-			return "follows warn"
+		if from[i] == "warn" || from[i] == "hold" {
+			return "follows " + from[i]
 		}
 		return from[i]
+	}
+	if l.Warn > l.Hold && from[1] == "hold" { // an unset drain lowered to the hold: the warning is over the hold
+		return fmt.Sprintf("%s warn %s (%s) > hold %s (%s)", name, quotaNumber(l.Warn), o(0), quotaNumber(l.Hold), o(2))
 	}
 	if l.Warn > l.Drain {
 		return fmt.Sprintf("%s warn %s (%s) > drain %s (%s)", name, quotaNumber(l.Warn), o(0), quotaNumber(l.Drain), o(1))
