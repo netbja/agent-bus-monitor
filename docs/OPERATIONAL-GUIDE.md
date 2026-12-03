@@ -211,7 +211,9 @@ agentbus -p myapp audit                   # who approved, merged, pushed or forc
 
 **Quotas.** The dispatcher reads usage windows locally:
 
-- near the limit (`dispatch.quota_warn`, 85 %) the agents holding work are told to finish their step;
+- near the limit (`dispatch.quota_warn`, 80 %) the agents holding work are told to finish their step;
+- at `dispatch.quota_drain` (90 %) the run drains: nothing new starts; unset, it is 90 raised to the
+  warning and lowered to the hold you set;
 - at `dispatch.quota_hold` (95 %) that provider's agents are held until the window resets;
 - a provider may have its own thresholds, `[quota.<provider>]` `warn`, `drain`, `hold` in config.toml or
   busmon's Shift+C (any provider id; 0 = the default above; without a usage reader they do nothing); one provider at its hold never holds the others, and

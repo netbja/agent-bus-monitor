@@ -95,16 +95,16 @@ func TestRunQuotaWarnBelowTheDrain(t *testing.T) {
 }
 
 // warn <= drain <= hold is a rule (Q3): a broken order read from the files
-// uses the defaults for all three (85, 85, 95), logged once per episode,
+// uses the defaults for all three (80, 90, 95), logged once per episode,
 // never the last good set (foureyes on r2).
 func TestRunQuotaBrokenOrderUsesTheDefaults(t *testing.T) {
 	f := &fakeThresholds{}
-	f.set(QuotaThresholds{Warn: 90, Drain: 80, Hold: 95, MaxAge: 30 * time.Minute}, nil)
+	f.set(QuotaThresholds{Warn: 90, Drain: 80, Hold: 95, DrainSet: true, MaxAge: 30 * time.Minute}, nil)
 	b, q, cfg := drainWorld(t, f)
-	q.set(reading("anthropic", 86)) // over the default 85: warned and drained
+	q.set(reading("anthropic", 91)) // over the default 90: warned and drained
 	start(t, b, newFakeRT(alwaysReady), cfg)
 	waitFor(t, 3*time.Second, "the defaults applied", func() bool {
-		return countTo(t, b, "master", "Quota anthropic 86%") == 1 && runState(b) == bus.RunDraining
+		return countTo(t, b, "master", "Quota anthropic 91%") == 1 && runState(b) == bus.RunDraining
 	})
 	time.Sleep(200 * time.Millisecond)
 	if n := strings.Count(cfg.Log.(*syncBuf).String(), `"action":"quota-order"`); n != 1 {
@@ -115,18 +115,16 @@ func TestRunQuotaBrokenOrderUsesTheDefaults(t *testing.T) {
 // A threshold file that cannot be read keeps the last values in force.
 func TestRunQuotaUnreadableThresholdsKeepTheLast(t *testing.T) {
 	f := &fakeThresholds{}
-	f.set(QuotaThresholds{Warn: 80, Drain: 90, Hold: 95, MaxAge: 30 * time.Minute}, nil)
+	f.set(QuotaThresholds{Warn: 60, Drain: 70, Hold: 99, DrainSet: true, MaxAge: 30 * time.Minute}, nil)
 	b, q, cfg := drainWorld(t, f)
 	q.set(reading("anthropic", 50))
 	start(t, b, newFakeRT(alwaysReady), cfg)
 	waitFor(t, 3*time.Second, "a first read", func() bool { return f.reads.Load() > 0 })
 	f.set(QuotaThresholds{}, errors.New("config.toml does not parse"))
-	q.set(reading("anthropic", 86)) // drains at the default 85, not at the last 90
-	waitFor(t, 3*time.Second, "warned", func() bool { return countTo(t, b, "master", "Quota anthropic 86%") == 1 })
-	time.Sleep(200 * time.Millisecond)
-	if s := runState(b); s != bus.RunRunning {
-		t.Fatalf("drained at 86%% with the last drain of 90%%: %q", s)
-	}
+	q.set(reading("anthropic", 75)) // under the defaults (80/90/95), over the last 60/70: the last applies
+	waitFor(t, 3*time.Second, "warned and drained at the last values", func() bool {
+		return countTo(t, b, "master", "Quota anthropic 75%") == 1 && runState(b) == bus.RunDraining
+	})
 }
 
 // reviewer-codex on 0cc1cc2f: with Thresholds wired, a first read that fails
@@ -144,9 +142,9 @@ func TestRunQuotaFirstReadFailureUsesTheDefaults(t *testing.T) {
 	if n, s := countTo(t, b, "master", "Quota anthropic"), runState(b); n != 0 || s != bus.RunRunning {
 		t.Fatalf("at 70%% under the defaults: %d quota messages, run %q", n, s)
 	}
-	q.set(reading("anthropic", 86))
-	waitFor(t, 3*time.Second, "warned and drained at the default 85", func() bool {
-		return countTo(t, b, "master", "Quota anthropic 86%") == 1 && runState(b) == bus.RunDraining
+	q.set(reading("anthropic", 91))
+	waitFor(t, 3*time.Second, "warned and drained at the default 90", func() bool {
+		return countTo(t, b, "master", "Quota anthropic 91%") == 1 && runState(b) == bus.RunDraining
 	})
 }
 
@@ -154,7 +152,7 @@ func TestRunQuotaFirstReadFailureUsesTheDefaults(t *testing.T) {
 // episode; the second broken order is logged again.
 func TestRunQuotaBrokenOrderAgainIsLoggedAgain(t *testing.T) {
 	f := &fakeThresholds{}
-	broken := QuotaThresholds{Warn: 90, Drain: 80, Hold: 95, MaxAge: 30 * time.Minute}
+	broken := QuotaThresholds{Warn: 90, Drain: 80, Hold: 95, DrainSet: true, MaxAge: 30 * time.Minute}
 	f.set(broken, nil)
 	b, q, cfg := drainWorld(t, f)
 	q.set(reading("anthropic", 10))

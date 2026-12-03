@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/netbja/agent-bus-monitor/config"
+	"github.com/netbja/agent-bus-monitor/dispatch"
 	"github.com/netbja/agent-bus-monitor/internal/dispatchsvc"
 	"github.com/netbja/agent-bus-monitor/internal/finedraw"
 )
@@ -103,7 +104,7 @@ func TestQuotaTableModel(t *testing.T) {
 		t.Fatalf("folded %v, %d set", folded, tb.FoldedSet)
 	}
 	def := quotaRowNamed(t, tb, "Default")
-	if cellTexts(def) != "80 80 85" || def.Cells[0].Style != quotaMuted || def.Cells[0].Editable || def.Cells[1].Style != quotaDim || def.Cells[2].Style != quotaPlain {
+	if cellTexts(def) != "80 85 85" || def.Cells[0].Style != quotaMuted || def.Cells[0].Editable || def.Cells[1].Style != quotaDim || def.Cells[2].Style != quotaPlain {
 		t.Fatalf("Default %+v", def.Cells)
 	}
 	if !strings.Contains(def.Hint, "← set here") || !strings.Contains(def.Hint, "set elsewhere: env") {
@@ -133,12 +134,12 @@ func TestQuotaTableModel(t *testing.T) {
 			}
 		}
 	}
-	if tb.Suggest != "" { // 80 / 80 / 85 here: warn and drain together
-		if !strings.Contains(tb.Suggest, "warn and drain fire together at 80") {
+	if tb.Suggest != "" { // 80 / 85 / 85 here: the unset drain lowered to the hold
+		if !strings.Contains(tb.Suggest, "drain and hold fire together at 85") {
 			t.Fatalf("suggest %q", tb.Suggest)
 		}
 	} else {
-		t.Fatal("no suggestion with warn and drain at 80")
+		t.Fatal("no suggestion with drain and hold at 85")
 	}
 }
 
@@ -299,10 +300,10 @@ func TestQuotaTableValidation(t *testing.T) {
 		typed     []any
 		want      string
 	}{
-		{"its own row", "[quota.openai]\nwarn = 80\n", 3, 2, []any{'7', '0'}, "refused: openai drain 80 (follows warn) > hold 70 (own)"},
-		{"an inheriting provider", "[quota.openai]\nwarn = 92\n", 0, 2, []any{'9', '0'}, "refused: openai drain 92 (follows warn) > hold 90 (Default)"},
-		{"the project only", "[project.agent-bus-monitor]\ndispatch.quota_hold = 86\n", 0, 0, []any{'8', '8'}, "refused: Default drain 88 (Default) > hold 86 (Default)"},
-		{"another project", "[project.other]\ndispatch.quota_hold = 86\n", 0, 0, []any{'8', '8'}, "refused for project other: Default drain 88"},
+		{"its own row", "[quota.openai]\nwarn = 80\n", 3, 2, []any{'7', '0'}, "refused: openai warn 80 (own) > hold 70 (own)"},
+		{"an inheriting provider", "[quota.openai]\nwarn = 92\n", 0, 2, []any{'9', '0'}, "refused: openai warn 92 (own) > hold 90 (Default)"},
+		{"the project only", "[project.agent-bus-monitor]\ndispatch.quota_hold = 86\n", 0, 0, []any{'8', '8'}, "refused: Default warn 88 (Default) > hold 86 (Default)"},
+		{"another project", "[project.other]\ndispatch.quota_hold = 86\n", 0, 0, []any{'8', '8'}, "refused for project other: Default warn 88"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			getenv := quotaEnv(t, c.cfg, nil)
@@ -387,8 +388,9 @@ func TestQuotaTableNavigation(t *testing.T) {
 // §9.4: the suggestion only when two Default levels are equal; never a write.
 func TestQuotaTableSuggestion(t *testing.T) {
 	for cfg, want := range map[string]string{
-		"":                              "suggested: 80 / 90 / 95: today warn and drain fire together at 85",
-		"[dispatch]\nquota_hold = 85\n": "warn, drain and hold fire together at 85",
+		"":                              "", // the defaults are 80/90/95 now (quota-default-thresholds)
+		"[dispatch]\nquota_hold = 85\n": "drain and hold fire together at 85",
+		"[dispatch]\nquota_warn = 85\nquota_drain = 85\n": "warn and drain fire together at 85",
 		"[dispatch]\nquota_warn = 80\nquota_drain = 90\n": "",
 	} {
 		getenv := quotaEnv(t, cfg, nil)
@@ -476,5 +478,25 @@ func TestQuotaTableConcurrentWrites(t *testing.T) {
 		if _, _, ok := th.Defaults(); !ok || refused != 1 {
 			t.Fatalf("refused %d, defaults in order %v:\n%s", refused, ok, configText(t, getenv))
 		}
+	}
+}
+
+// reviewer-codex on quota-default-thresholds r1: the drain's help says what
+// an unset drain is, with examples that hold against dispatch.UnsetDrain.
+func TestQuotaDrainHelpSaysTheUnsetDrain(t *testing.T) {
+	h := settingHelps["dispatch.quota_drain"]
+	if strings.Contains(h, "follows the warning") || !strings.Contains(h, "unset, it is 90, raised to the warning and lowered to the hold") {
+		t.Fatalf("help %q", h)
+	}
+	for ex, want := range map[string]float64{"warn 80, hold 95: 90": dispatch.UnsetDrain(80, 95), "warn 95 alone: 95": dispatch.UnsetDrain(95, 95), "hold 85 alone: 85": dispatch.UnsetDrain(80, 85)} {
+		if !strings.Contains(h, ex) || !strings.HasSuffix(ex, ": "+quotaNumber(want)) {
+			t.Errorf("example %q: UnsetDrain gives %v", ex, want)
+		}
+	}
+	if p := quotaSettingHelp(config.QuotaProviderKey("openai", "drain")); !strings.Contains(p, "0: 90, raised to its warning and lowered to its hold") || strings.Contains(p, "0 uses the default") {
+		t.Fatalf("provider drain help %q", p)
+	}
+	if p := quotaSettingHelp(config.QuotaProviderKey("openai", "warn")); !strings.Contains(p, "0 uses the default (dispatch.quota_warn)") {
+		t.Fatalf("provider warn help %q", p)
 	}
 }

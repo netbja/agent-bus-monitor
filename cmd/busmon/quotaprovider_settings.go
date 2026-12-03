@@ -21,9 +21,14 @@ func init() {
 	settingLabels["dispatch.quota_drain"] = "Quota: drain the run at (every provider)"
 	settingLabels["dispatch.quota_hold"] = "Quota: hold at (every provider)"
 	settingHelps["dispatch.quota_warn"] = "percent of a provider's window: master warned, agents with work told to finish their step; a provider's own value below overrides it"
-	settingHelps["dispatch.quota_drain"] = "percent of master's provider's window: the run drains, nothing new starts; unset, it follows the warning"
+	settingHelps["dispatch.quota_drain"] = quotaDrainHelp
 	settingHelps["dispatch.quota_hold"] = "percent of a provider's window: that provider's agents are held until it resets, the others run; master's held pauses the project"
 }
+
+// quotaDrainHelp is dispatch.quota_drain's help: what an unset drain is
+// (dispatch.UnsetDrain, quota-default-thresholds), with its examples.
+const quotaDrainHelp = "percent of master's provider's window: the run drains, nothing new starts; " +
+	"unset, it is 90, raised to the warning and lowered to the hold in force (warn 80, hold 95: 90; warn 95 alone: 95; hold 85 alone: 85)"
 
 var quotaLevelWords = map[string]string{"warn": "warn at", "drain": "drain the run at", "hold": "hold at"}
 
@@ -77,6 +82,11 @@ func quotaSettingHelp(name string) string {
 	p, level, ok := config.ParseQuotaProviderKey(name)
 	if !ok {
 		return ""
+	}
+	if level == "drain" { // an unset drain is not the default's value but UnsetDrain of this provider's warn and hold
+		return fmt.Sprintf("%s's own drain threshold, a percent of its window; 0: 90, raised to its warning and lowered to its hold in force. "+
+			"warn <= drain <= hold once resolved, else %s uses the defaults; per project in config.toml [project.<name>.quota.%s]; "+
+			"without a usage reader it is kept and does nothing; agents cannot change it", p, p, p)
 	}
 	return fmt.Sprintf("%s's own %s threshold, a percent of its window; 0 uses the default (dispatch.quota_%s). "+
 		"warn <= drain <= hold once resolved, else %s uses the defaults; per project in config.toml [project.<name>.quota.%s]; "+

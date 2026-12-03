@@ -785,7 +785,7 @@ func TestRunQuotaWarnsAgentsWithWorkAndDrainsTheRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := &fakeQuota{}
-	f.set(reading("anthropic", 88), reading("moonshot", 10))
+	f.set(reading("anthropic", 91), reading("moonshot", 10))
 	start(t, b, newFakeRT(alwaysReady), quotaConfig(f))
 
 	count := func(target, prefix string) int {
@@ -800,16 +800,16 @@ func TestRunQuotaWarnsAgentsWithWorkAndDrainsTheRun(t *testing.T) {
 	}
 	waitFor(t, 3*time.Second, "coder warned and the run draining", func() bool {
 		r, _ := b.Run(ctx)
-		return count("coder", "Quota anthropic 88%") == 1 && r != nil && r.State == bus.RunDraining
+		return count("coder", "Quota anthropic 91%") == 1 && r != nil && r.State == bus.RunDraining
 	})
 	time.Sleep(200 * time.Millisecond) // more passes
-	if n := count("coder", "Quota anthropic 88%"); n != 1 {
+	if n := count("coder", "Quota anthropic 91%"); n != 1 {
 		t.Fatalf("coder warned %d times, want 1", n)
 	}
 	if count("docs", "Quota") != 0 || count("kimi", "Quota") != 0 {
 		t.Fatal("an agent without work, or on another provider, was warned")
 	}
-	if n := count("master", "Quota anthropic 88%"); n != 1 {
+	if n := count("master", "Quota anthropic 91%"); n != 1 {
 		t.Fatalf("master warned %d times, want 1", n)
 	}
 	if n := count("master", "Run draining"); n != 1 {
@@ -867,7 +867,7 @@ func quotaDrainRetried(t *testing.T, unknownReading bool) {
 		t.Fatal(err)
 	}
 	f := &fakeQuota{}
-	f.set(reading("anthropic", 88))
+	f.set(reading("anthropic", 91))
 	if unknownReading { // reviewer-codex: the reading gone after the failed write
 		f.set(quota.Unknown("anthropic", "x", "gone"))
 	}
@@ -921,7 +921,7 @@ func TestRunQuotaMessagesDateTheirReset(t *testing.T) {
 	reset := time.Date(y, m, d, 12, 0, 0, 0, time.Local).Unix()
 	f := &fakeQuota{}
 	f.set(quota.Reading{Provider: "anthropic", ObservedAt: now.UnixMilli(),
-		Windows: []quota.Window{{Name: "seven_day", UsedPct: 88, ResetsAt: reset, Minutes: 7 * 24 * 60}}})
+		Windows: []quota.Window{{Name: "seven_day", UsedPct: 91, ResetsAt: reset, Minutes: 7 * 24 * 60}}})
 	cfg := quotaConfig(f)
 	var asked atomic.Int32
 	cfg.Quota.DateFormat = func() string { asked.Add(1); return quota.DateRelative }
@@ -939,7 +939,7 @@ func TestRunQuotaMessagesDateTheirReset(t *testing.T) {
 				continue
 			}
 			switch {
-			case e.Target == "master" && strings.HasPrefix(e.Message, "Quota anthropic 88%"):
+			case e.Target == "master" && strings.HasPrefix(e.Message, "Quota anthropic 91%"):
 				seen["master's warning"] = true
 			case e.Target == "coder":
 				seen["the agent's warning"] = true

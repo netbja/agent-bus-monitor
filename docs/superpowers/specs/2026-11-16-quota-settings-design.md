@@ -105,6 +105,8 @@ Every choice below is the person's answer (§8); none is left open.
 
 - **New key `dispatch.quota_drain`:** "start nothing new above", a percent, read by dispatch.
   - Default: the warning's, 85, so a person who sets nothing keeps today's behaviour (Q1).
+    *Superseded by Q9's answer (§9.8): the defaults are 80 / 90 / 95, and an unset drain is 90,
+    raised to the warning and lowered to the hold in force.*
   - It alone triggers act 2 (the run drains).
 - **`dispatch.quota_warn`** keeps act 3, master's one warning per window, and act 1: agents with
   work are told to finish their step at the warning, before the drain (Q2).
@@ -515,6 +517,12 @@ One PR, owner coder, which does not depend on plan-lifecycle step 6:
 
 ### 9.8 Question for the person
 
+- **Answer (the person, typed, 2026-12-03, entry 1796279391081-0): 80 / 90 / 95.** Built by
+  `quota-default-thresholds`. An unset drain is the default 90, raised to the warning in force and
+  lowered to the hold in force (`dispatch.UnsetDrain`). So a warning set alone at 95 drains at 95,
+  in order, never falling back to the defaults; a hold set alone at 85 drains at 85. Only a
+  warning above the hold still breaks the order. A provider's own warning or hold moves its own
+  unset drain alike. The suggestion line (§9.4) now shows only when two levels meet.
 - **Q9. The registry's defaults.** Recommended: change them to 80 / 90 / 95, so that a person who
   sets nothing is warned before the run drains, and the run drains before agents are held. This
   takes effect on every installation at its next update, and the operator note says so. Your own

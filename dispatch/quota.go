@@ -23,8 +23,8 @@ import (
 type QuotaConfig struct {
 	Read     func(ctx context.Context) []quota.Reading
 	Every    time.Duration // collection interval (default 60 s)
-	WarnPct  float64       // default 85
-	DrainPct float64       // start nothing new above (quota settings §2.1); default WarnPct
+	WarnPct  float64       // default 80
+	DrainPct float64       // start nothing new above (quota settings §2.1); 0: unset, UnsetDrain
 	HoldPct  float64       // default 95
 	MaxAge   time.Duration // a reading older than this is unknown for policy (default 30 min)
 	// LongHold (v0.15 §5): a hold whose reset is further away than this asks
@@ -47,8 +47,8 @@ type QuotaConfig struct {
 type QuotaThresholds struct {
 	Warn, Drain, Hold float64
 	MaxAge            time.Duration
-	// DrainSet: a file set the drain; unset, the drain follows the warning in
-	// force, the provider's own included.
+	// DrainSet: a file set the drain; unset, the drain is UnsetDrain of the
+	// warning and the hold in force, the provider's own included.
 	DrainSet  bool
 	Providers map[string]QuotaLevels
 }
@@ -73,6 +73,9 @@ func (l QuotaLevels) ordered() bool { return l.Warn > 0 && l.Warn <= l.Drain && 
 // agentbus quota and busmon's Quotas table resolve alike, reviewer-codex).
 func (th QuotaThresholds) Defaults() (d QuotaLevels, drainSet, ok bool) {
 	d = QuotaLevels{th.Warn, th.Drain, th.Hold}
+	if !th.DrainSet { // unset: the default drain, between the warning and the hold (quota-default-thresholds)
+		d.Drain = UnsetDrain(th.Warn, th.Hold)
+	}
 	if !d.ordered() {
 		return QuotaLevels{defaultWarnPct, defaultDrainPct, defaultHoldPct}, false, false
 	}
@@ -80,8 +83,8 @@ func (th QuotaThresholds) Defaults() (d QuotaLevels, drainSet, ok bool) {
 }
 
 // For is provider p's thresholds in force and where they come from: its own
-// values over the defaults; an unset drain follows the warning in force
-// unless a file set it, then it is raised to that warning at least. A broken
+// values over the defaults; an unset drain is UnsetDrain of the warning and
+// the hold in force; one a file set is raised to that warning at least. A broken
 // order uses the defaults, for that provider alone; broken defaults are the
 // registry's, a provider's own values still over them.
 func (th QuotaThresholds) For(p string) (QuotaLevels, string) {
@@ -99,18 +102,23 @@ func (th QuotaThresholds) For(p string) (QuotaLevels, string) {
 	return l, QuotaFromProvider
 }
 
+// UnsetDrain is the drain in force when no file sets it: the default drain
+// (90), raised to the warning and lowered to the hold in force, so an unset
+// drain never breaks warn <= drain <= hold on its own (the person's
+// 80/90/95, quota-default-thresholds): a warning set alone at 95 drains at
+// 95, a hold set alone at 85 drains at 85. Only a warning above the hold
+// still breaks the order.
+func UnsetDrain(warn, hold float64) float64 { return min(max(defaultDrainPct, warn), hold) }
+
 // Resolve is provider p's levels as For resolves them before its order
-// check, each level's origin ("own", "Default", or "warn" for a drain that
-// follows the warning), and whether they are in order (busmon's Quotas table
-// names what breaks, quota-settings §9.3). With no value of its own, p's
-// levels are the Defaults.
+// check, each level's origin ("own", "Default", or "warn" or "hold" for an
+// unset drain the warning raised or the hold lowered), and whether they are in order
+// (busmon's Quotas table names what breaks, quota-settings §9.3). With no
+// value of its own, p's levels are the Defaults.
 func (th QuotaThresholds) Resolve(p string) (QuotaLevels, [3]string, bool) {
 	d, drainSet, _ := th.Defaults()
 	own := th.Providers[p]
 	l, from := d, [3]string{"Default", "Default", "Default"}
-	if !drainSet {
-		from[1] = "warn"
-	}
 	if own.Warn > 0 {
 		l.Warn, from[0] = own.Warn, "own"
 	}
@@ -123,18 +131,42 @@ func (th QuotaThresholds) Resolve(p string) (QuotaLevels, [3]string, bool) {
 	case drainSet:
 		l.Drain = max(d.Drain, l.Warn)
 	default:
-		l.Drain = l.Warn
+		raised := max(defaultDrainPct, l.Warn)
+		l.Drain = min(raised, l.Hold) // UnsetDrain
+		switch {
+		case l.Hold < raised:
+			from[1] = "hold"
+		case l.Warn > defaultDrainPct:
+			from[1] = "warn"
+		}
 	}
 	return l, from, l.ordered()
 }
 
+// DefaultQuotaThresholds are the registry's thresholds, 80 / 90 / 95, the
+// drain unset: what agentbus quota shows when the files cannot be read.
+func DefaultQuotaThresholds() QuotaThresholds {
+	return QuotaThresholds{Warn: defaultWarnPct, Drain: UnsetDrain(defaultWarnPct, defaultHoldPct), Hold: defaultHoldPct, MaxAge: defaultMaxAge}
+}
+
 // The thresholds a broken order falls back to (the registry's defaults).
 const (
-	defaultWarnPct  = 85
-	defaultDrainPct = 85
+	defaultWarnPct  = 80
+	defaultDrainPct = 90
 	defaultHoldPct  = 95
 	defaultMaxAge   = 30 * time.Minute
 )
+
+// staticThresholds are q's own fields as thresholds, for a loop with no
+// Thresholds reader: a DrainPct given is set (DrainSet), else the drain is
+// UnsetDrain's, as a file that sets none.
+func staticThresholds(q QuotaConfig) QuotaThresholds {
+	th := QuotaThresholds{Warn: q.WarnPct, Drain: q.DrainPct, Hold: q.HoldPct, MaxAge: q.MaxAge, DrainSet: q.DrainPct > 0}
+	if !th.DrainSet {
+		th.Drain = UnsetDrain(th.Warn, th.Hold)
+	}
+	return th
+}
 
 // resetStamp is a window's reset in a stored message: the absolute date and
 // time in the person's format, never today or tomorrow (master's decision,
@@ -154,11 +186,11 @@ func (q QuotaConfig) filled() QuotaConfig {
 	if q.WarnPct <= 0 {
 		q.WarnPct = defaultWarnPct
 	}
-	if q.DrainPct <= 0 {
-		q.DrainPct = q.WarnPct // unset: today's behaviour, one threshold
+	if q.DrainPct < 0 {
+		q.DrainPct = 0 // unset: staticThresholds leaves it to UnsetDrain
 	}
 	if q.HoldPct <= 0 {
-		q.HoldPct = 95
+		q.HoldPct = defaultHoldPct
 	}
 	if q.MaxAge <= 0 {
 		q.MaxAge = defaultMaxAge
@@ -192,7 +224,7 @@ func (l *loop) refreshThresholds(q QuotaConfig) {
 	if !l.quota.thSet {
 		l.quota.thSet = true
 		if q.Thresholds == nil {
-			l.quota.th = QuotaThresholds{Warn: q.WarnPct, Drain: q.DrainPct, Hold: q.HoldPct, MaxAge: q.MaxAge}
+			l.quota.th = staticThresholds(q)
 		} else { // the files decide: a first read that fails keeps the registry defaults (reviewer-codex)
 			l.quota.th = QuotaThresholds{Warn: defaultWarnPct, Drain: defaultDrainPct, Hold: defaultHoldPct, MaxAge: defaultMaxAge}
 		}

@@ -12,7 +12,8 @@ import (
 // quota-per-provider (the person, 2026-11-25): a default for every provider
 // and an optional value per provider. A provider's own value wins over the
 // default; one left at 0 is the default's. A drain no file sets follows the
-// warning in force (the provider's); a drain set by the files stays, raised to
+// default drain (90) raised to the warning in force, the provider's included
+// (quota-default-thresholds); a drain set by the files stays, raised to
 // a provider's warning above it. A provider whose resolved order is broken
 // (warn <= drain <= hold) runs on the defaults in force, never half of each.
 func TestQuotaThresholdsFor(t *testing.T) {
@@ -26,19 +27,20 @@ func TestQuotaThresholdsFor(t *testing.T) {
 		want QuotaLevels
 		from string
 	}{
-		{"no provider value", base, QuotaLevels{}, QuotaLevels{85, 85, 95}, ""},
-		{"hold only", base, QuotaLevels{Hold: 90}, QuotaLevels{85, 85, 90}, "provider"},
-		{"warn: the unset drain follows it", base, QuotaLevels{Warn: 70}, QuotaLevels{70, 70, 95}, "provider"},
+		{"no provider value", base, QuotaLevels{}, QuotaLevels{85, 90, 95}, ""},
+		{"hold only", base, QuotaLevels{Hold: 90}, QuotaLevels{85, 90, 90}, "provider"},
+		{"warn under 90: the unset drain is 90", base, QuotaLevels{Warn: 70}, QuotaLevels{70, 90, 95}, "provider"},
+		{"warn over 90: the unset drain follows it", base, QuotaLevels{Warn: 93}, QuotaLevels{93, 93, 95}, "provider"},
 		{"all three", base, QuotaLevels{60, 70, 80}, QuotaLevels{60, 70, 80}, "provider"},
 		{"a set drain stays", set, QuotaLevels{Warn: 70}, QuotaLevels{70, 88, 95}, "provider"},
 		{"a set drain raised to the warn", set, QuotaLevels{Warn: 90}, QuotaLevels{90, 90, 95}, "provider"},
-		{"hold under the warn: the defaults", base, QuotaLevels{Hold: 80}, QuotaLevels{85, 85, 95}, "order"},
-		{"drain over the hold: the defaults", base, QuotaLevels{Drain: 97}, QuotaLevels{85, 85, 95}, "order"},
-		{"the defaults' own order broken", QuotaThresholds{Warn: 90, Drain: 80, Hold: 95}, QuotaLevels{}, QuotaLevels{85, 85, 95}, "order"},
+		{"hold under the warn: the defaults", base, QuotaLevels{Hold: 80}, QuotaLevels{85, 90, 95}, "order"},
+		{"drain over the hold: the defaults", base, QuotaLevels{Drain: 97}, QuotaLevels{85, 90, 95}, "order"},
+		{"the defaults' own order broken", QuotaThresholds{Warn: 90, Drain: 80, Hold: 95, DrainSet: true}, QuotaLevels{}, QuotaLevels{80, 90, 95}, "order"},
 		// reviewer-codex: broken defaults are replaced by the registry's, and a
 		// provider's own values still apply over those, as the dispatcher does.
 		{"broken defaults, a provider's own set", QuotaThresholds{Warn: 90, Drain: 80, Hold: 95, DrainSet: true}, QuotaLevels{60, 70, 80}, QuotaLevels{60, 70, 80}, "provider"},
-		{"broken defaults, a provider's warn: the drain follows it", QuotaThresholds{Warn: 90, Drain: 80, Hold: 95, DrainSet: true}, QuotaLevels{Warn: 60}, QuotaLevels{60, 60, 95}, "provider"},
+		{"broken defaults, a provider's warn: the registry's drain", QuotaThresholds{Warn: 90, Drain: 80, Hold: 95, DrainSet: true}, QuotaLevels{Warn: 60}, QuotaLevels{60, 90, 95}, "provider"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -49,7 +51,7 @@ func TestQuotaThresholdsFor(t *testing.T) {
 				t.Fatalf("For = %+v %q, want %+v %q", got, from, c.want, c.from)
 			}
 			if c.th.Warn == 85 && c.th.Drain == 85 && !c.th.DrainSet { // another provider keeps the defaults, whatever openai's value
-				if other, from := th.For("xai"); other != (QuotaLevels{85, 85, 95}) || from != "" {
+				if other, from := th.For("xai"); other != (QuotaLevels{85, 90, 95}) || from != "" {
 					t.Fatalf("another provider: %+v %q", other, from)
 				}
 			}
@@ -217,17 +219,21 @@ func TestQuotaThresholdsResolve(t *testing.T) {
 	if ok || l != (QuotaLevels{92, 91, 95}) || from != [3]string{"own", "own", "Default"} {
 		t.Fatalf("openai %v %v %v", l, from, ok)
 	}
-	if got, src := th.For("openai"); src != QuotaFromOrder || got != (QuotaLevels{85, 90, 95}) {
+	if got, src := th.For("openai"); src != QuotaFromOrder || got != (QuotaLevels{85, 90, 95}) { // the defaults in force
 		t.Fatalf("For %v %s", got, src)
 	}
 	th.DrainSet, th.Providers["openai"] = false, QuotaLevels{Warn: 92}
 	if l, from, _ := th.Resolve("openai"); l.Drain != 92 || from[1] != "warn" {
-		t.Fatalf("an unset drain follows the warning: %v %v", l, from)
+		t.Fatalf("an unset drain raised to the warning: %v %v", l, from)
 	}
-	if _, from, ok := th.Resolve("xai"); !ok || from != [3]string{"Default", "warn", "Default"} {
-		t.Fatalf("xai %v", from)
+	if l, from, ok := th.Resolve("xai"); !ok || l.Drain != 90 || from != [3]string{"Default", "Default", "Default"} {
+		t.Fatalf("xai %v %v", l, from)
 	}
-	if d, set, ok := (QuotaThresholds{Warn: 92, Drain: 90, Hold: 95}).Defaults(); ok || set || d != (QuotaLevels{85, 85, 95}) {
-		t.Fatalf("broken defaults %v %v %v", d, set, ok)
+	// warn 92 set alone: the unset drain follows it, the order holds (master's case).
+	if d, set, ok := (QuotaThresholds{Warn: 92, Drain: 90, Hold: 95}).Defaults(); !ok || set || d != (QuotaLevels{92, 92, 95}) {
+		t.Fatalf("warn alone %v %v %v", d, set, ok)
+	}
+	if d, _, ok := (QuotaThresholds{Warn: 97, Hold: 95}).Defaults(); ok || d != (QuotaLevels{80, 90, 95}) {
+		t.Fatalf("a warning over the hold: broken, the registry's %v %v", d, ok)
 	}
 }

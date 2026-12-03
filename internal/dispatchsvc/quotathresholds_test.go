@@ -37,9 +37,9 @@ func TestQuotaThresholdsFromTheFiles(t *testing.T) {
 		return ""
 	}
 	read := quotaThresholds(getenv, "demo", envFile)
-	// Nothing set: the defaults, the drain following the warning.
+	// Nothing set: the defaults, 80/90/95 (quota-default-thresholds).
 	th, err := read()
-	if err != nil || th.Warn != 85 || th.Drain != 85 || th.Hold != 95 || th.MaxAge == 0 {
+	if err != nil || th.Warn != 80 || th.Drain != 90 || th.Hold != 95 || th.DrainSet || th.MaxAge == 0 {
 		t.Fatalf("defaults: %+v %v", th, err)
 	}
 	write(cfg, "[dispatch]\nquota_hold = 97\n\n[project.demo.dispatch]\nquota_warn = 80\nquota_drain = 90\n")
@@ -54,9 +54,10 @@ func TestQuotaThresholdsFromTheFiles(t *testing.T) {
 	if th, err = read(); err != nil || th.Drain != 70 {
 		t.Fatalf("after the removal: %+v %v", th, err)
 	}
-	// A drain the files never set follows the warning, whatever its source.
+	// A drain the files never set is the default 90 between the warning and
+	// the hold in force, whatever their source (quota-default-thresholds).
 	write(envFile, "")
-	if th, err = read(); err != nil || th.Drain != 80 {
+	if th, err = read(); err != nil || th.Drain != 90 || th.DrainSet {
 		t.Fatalf("an unset drain: %+v %v", th, err)
 	}
 	// A config.toml that does not parse is an error: the dispatcher keeps the last.
@@ -87,7 +88,7 @@ func TestQuotaThresholdsMissingConfigKeepsTheLast(t *testing.T) {
 		return ""
 	}
 	read := quotaThresholds(getenv, "demo", filepath.Join(dir, "demo.env"))
-	if th, err := read(); err != nil || th.Warn != 85 {
+	if th, err := read(); err != nil || th.Warn != 80 {
 		t.Fatalf("no config.toml at start: %+v %v", th, err)
 	}
 	// Still none at the next read: no error, the env file still read
@@ -201,7 +202,26 @@ func TestThresholdsFrom(t *testing.T) {
 		t.Fatalf("providers %+v", th.Providers)
 	}
 	other := ThresholdsFrom(f, nil, "other")
-	if other.Drain != 80 || other.DrainSet || other.Hold != 95 || other.Providers["xai"] != (dispatch.QuotaLevels{}) {
+	if other.Drain != 90 || other.DrainSet || other.Hold != 95 || other.Providers["xai"] != (dispatch.QuotaLevels{}) {
 		t.Fatalf("other %+v", other)
+	}
+	// quota-default-thresholds: a warning set alone above the default drain
+	// raises the unset drain to it (in order, never the fallback), and a hold
+	// set alone under it lowers the drain to it.
+	for text, want := range map[string]dispatch.QuotaLevels{
+		"[dispatch]\nquota_warn = 95\n": {Warn: 95, Drain: 95, Hold: 95},
+		"[dispatch]\nquota_hold = 85\n": {Warn: 80, Drain: 85, Hold: 85},
+		"[dispatch]\nquota_warn = 60\n": {Warn: 60, Drain: 90, Hold: 95},
+	} {
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		th := ThresholdsFrom(config.Load(path, "config.toml"), nil, "demo")
+		if got := (dispatch.QuotaLevels{Warn: th.Warn, Drain: th.Drain, Hold: th.Hold}); got != want || th.DrainSet {
+			t.Errorf("%q: %+v", text, th)
+		}
+		if _, ok := th.For("anthropic"); ok != dispatch.QuotaFromDefault {
+			t.Errorf("%q: not in order: %q", text, ok)
+		}
 	}
 }
