@@ -361,8 +361,19 @@ func TestDrainYesProof(t *testing.T) {
 	if _, err := b.DrainApproved(ctx, id, "v1+a", "v1"); err == nil || !strings.Contains(err.Error(), "cannot tell") {
 		t.Fatalf("an unknown probe: %v", err)
 	}
-	if _, _, err := b.TypedDrainApproval(ctx, "charlie", id, qid, DrainYes); err == nil {
-		t.Error("written with the ACL unknown")
+	// No yes is written with the ACL unknown or off: no proof, no answer.
+	for name, probe := range map[string]error{"unknown": errors.New("probe failed"), "off": ErrMergeACLOff} {
+		b.SetMergeACLCheck(func(context.Context) error { return probe })
+		fid, fqid := open()
+		if _, _, err := b.TypedDrainApproval(ctx, "charlie", fid, fqid, DrainYes); err == nil || !strings.Contains(err.Error(), "broker ACL") {
+			t.Errorf("written with the ACL %s: %v", name, err)
+		}
+		if n, _ := b.r.Exists(ctx, DrainYesKey(b.project, fid)).Result(); n != 0 {
+			t.Errorf("a proof written with the ACL %s", name)
+		}
+		if _, err := b.drainAnswer(ctx, fid, fqid); err == nil {
+			t.Errorf("answered with the ACL %s", name)
+		}
 	}
 	b.SetMergeACLCheck(func(context.Context) error { return nil })
 	// Refusals: No is no yes; another sender's ask; a bad name.
