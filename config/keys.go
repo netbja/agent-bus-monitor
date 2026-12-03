@@ -1013,6 +1013,25 @@ var Keys = append([]*Key{
 		file: fileDuration(true)},
 	{Name: "limits.command_cpu", Kind: Int, Default: 0, ReadBy: "agentbus run --cap (a CPU percentage, 0: no CPU cap; only where systemd-run runs the command)", MachineOnly: true, PersonOnly: true,
 		file: fileInt(func(n int) bool { return n >= 0 }, "want a whole percentage, 0 for no CPU cap")},
+	// Code intelligence (code-intel §9): the person's alone, no agent raises
+	// one. The launcher reads enabled and roles at each launch and declares
+	// the relay; the relay reads read_only_roles at its start, and the four
+	// limits at each backend start and each sweep. code_intel.servers waits
+	// for step 1i, whose server table it overrides (Q8 A).
+	{Name: "code_intel.enabled", Kind: Bool, Default: false, ReadBy: "the role launcher (agentbus code-intel mcp declared to Claude Code and Codex), each launch", MachineOnly: true, Project: true, PersonOnly: true,
+		file: fileBool},
+	{Name: "code_intel.roles", Kind: String, List: true, Default: "coder,coder2,foureyes,reviewer-codex", ReadBy: "the role launcher, each launch", MachineOnly: true, Project: true, PersonOnly: true,
+		file: fileNameList("want a list of role names, such as [\"coder\", \"foureyes\"]", validName)},
+	{Name: "code_intel.read_only_roles", Kind: String, List: true, Default: "foureyes,reviewer-codex", ReadBy: "agentbus code-intel mcp (no rename for these roles), at its start", MachineOnly: true, Project: true, PersonOnly: true,
+		file: fileNameList("want a list of role names, such as [\"foureyes\"]", validName)},
+	{Name: "code_intel.idle_stop", Kind: Duration, Default: 15 * time.Minute, ReadBy: "agentbus code-intel mcp (a backend unused this long stops), each sweep", MachineOnly: true, PersonOnly: true,
+		file: fileDuration(false)},
+	{Name: "code_intel.max_backends", Kind: Int, Default: 2, ReadBy: "agentbus code-intel mcp (backends per agent), each backend start", MachineOnly: true, PersonOnly: true,
+		file: filePositiveInt},
+	{Name: "code_intel.backend_memory", Kind: String, Default: "2G", ReadBy: "agentbus code-intel mcp (each backend's memory budget), each backend start", MachineOnly: true, PersonOnly: true,
+		file: fileSize},
+	{Name: "code_intel.soft_memory_ok", Kind: Bool, Default: false, ReadBy: "agentbus code-intel mcp (backends allowed with no hard memory bound), each backend start", MachineOnly: true, PersonOnly: true,
+		file: fileBool},
 }, quotaProviderKeys()...) // quota.<provider>.warn|drain|hold, quotaprovider.go
 
 // fileTeam is start.team's rule: "" or role[:profile] items, comma-separated,
