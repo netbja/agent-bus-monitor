@@ -330,3 +330,60 @@ func TestSortUnplannedCorrupt(t *testing.T) {
 		t.Fatalf("plan:next: %+v %v", got, err)
 	}
 }
+
+// foureyes on 4b4b4b10: a load drops plan:unplanned but keeps plan:next
+// and the tasks' attachments, so the person's mark rides on those records
+// too. After a load, master's drop of the person's next item, or undo of
+// the person's attachment, is refused; the person's own is allowed; and an
+// item never listed is guarded the same way.
+func TestSortPersonWinsAfterALoad(t *testing.T) {
+	b, ctx := sortFixture(t)
+	do := func(s Sort) error {
+		_, err := b.SortUnplanned(ctx, s)
+		return err
+	}
+	for _, s := range []Sort{
+		{Action: SortNext, Item: "pr:901", By: "charlie", Person: true},
+		{Action: SortAttach, Item: "pr:901", Task: "a", By: "charlie", Person: true},
+		{Action: SortNext, Item: "pr:77", By: "charlie", Person: true}, // never listed
+		{Action: SortNext, Item: "req:other", By: "master", Reason: "r"},
+	} {
+		if err := do(s); err != nil {
+			t.Fatalf("%+v: %v", s, err)
+		}
+	}
+	facts, _ := b.PlanFacts(ctx)
+	if a := facts["a"].Attached; len(a) != 1 || a[0].By != "charlie" || !a[0].Person {
+		t.Fatalf("the attachment names no person: %+v", a)
+	}
+	if err := b.LoadPlan(ctx, "p.json", "abc1239", []byte(`{"plan":"v","tasks":[{"id":"a","title":"A","owner":"coder"}]}`), []string{"a"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []Sort{
+		{Action: SortUnnext, Item: "pr:901", By: "master", Reason: "r"},
+		{Action: SortNext, Item: "pr:901", By: "master", Reason: "r"},
+		{Action: SortUnnext, Item: "pr:77", By: "master", Reason: "r"},
+		{Action: SortUnattach, Item: "pr:901", Task: "a", By: "master", Reason: "r"},
+		{Action: SortAttach, Item: "pr:901", Task: "a", By: "master", Reason: "r"},
+	} {
+		if err := do(s); !errors.Is(err, ErrPersonSorted) {
+			t.Errorf("master's %s of %s after a load: %v", s.Action, s.Item, err)
+		}
+	}
+	if next, _ := b.PlanNext(ctx); len(next) != 3 {
+		t.Fatalf("a refused drop removed an item: %+v", next)
+	}
+	// master's own item stays master's to drop; the person drops theirs.
+	for _, s := range []Sort{
+		{Action: SortUnnext, Item: "req:other", By: "master", Reason: "r"},
+		{Action: SortUnnext, Item: "pr:901", By: "charlie", Person: true},
+		{Action: SortUnattach, Item: "pr:901", Task: "a", By: "charlie", Person: true},
+	} {
+		if err := do(s); err != nil {
+			t.Errorf("%+v: %v", s, err)
+		}
+	}
+	if next, _ := b.PlanNext(ctx); len(next) != 1 || next[0].Item != "pr:77" {
+		t.Fatalf("plan:next: %+v", next)
+	}
+}
