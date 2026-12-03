@@ -6,8 +6,6 @@ import (
 	"strings"
 
 	"golang.org/x/sys/unix"
-
-	"github.com/netbja/agent-bus-monitor/agentstate"
 )
 
 // clockTicks is USER_HZ, the unit of /proc/<pid>/stat's times (100 on
@@ -74,11 +72,12 @@ func processTree(root int) []ProcInfo {
 		return nil
 	}
 	var out []ProcInfo
+	self := selfExe()
 	queue := []procStat{top}
 	for len(queue) > 0 {
 		p := queue[0]
 		queue = queue[1:]
-		out = append(out, ProcInfo{PID: p.pid, PPID: p.ppid, Start: p.start, Command: p.comm, HelperOf: agentstate.HelperOf(procArgs(p.pid)), CPUms: p.cpuTicks * 1000 / clockTicks, RSSkb: rssKB(p.pid)})
+		out = append(out, ProcInfo{PID: p.pid, PPID: p.ppid, Start: p.start, Command: p.comm, HelperOf: helperOf(p.pid, self), CPUms: p.cpuTicks * 1000 / clockTicks, RSSkb: rssKB(p.pid)})
 		queue = append(queue, kids[p.pid]...)
 	}
 	return out

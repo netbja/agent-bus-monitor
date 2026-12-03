@@ -58,6 +58,12 @@ type Background struct {
 	// name says nothing (codegraph's node is MainThread, like any node;
 	// background-mcp-helper). An argv not read matches none: it counts.
 	HelperBranchArgs []*regexp.Regexp
+	// CodeIntelRelay: the code-intel relay the launcher declares to this
+	// client is its helper, with its backends (code-intel §8), when its host
+	// proved it: its executable is the host's own agentbus and its argv
+	// exactly the relay's (RelayHelperOf). Claude Code needs none
+	// (DirectHelpers).
+	CodeIntelRelay bool
 }
 
 // shells are the names a client's tool command runs under: a direct child by
@@ -313,4 +319,28 @@ func age(d time.Duration) string {
 		return fmt.Sprintf("%dm", int(d/time.Minute))
 	}
 	return fmt.Sprintf("%dh", int(d/time.Hour))
+}
+
+// relayName is ValidName's rule: a project, agent or role name.
+var relayName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`).MatchString
+
+// RelayHelperOf names the clients whose profile declares the code-intel
+// relay (CodeIntelRelay) when argv, every word, is exactly the relay the
+// launcher declares: <agentbus> code-intel mcp --project <p> --agent <a>
+// --role <r>, each name valid; nil for anything else. argv[0] is not read:
+// the caller proves the executable (holder.relayHelperOf), since any
+// process may set its argv (reviewer-codex on code-intel-2 r3).
+func RelayHelperOf(argv []string) []string {
+	if len(argv) != 9 || argv[1] != "code-intel" || argv[2] != "mcp" || argv[3] != "--project" || argv[5] != "--agent" || argv[7] != "--role" ||
+		!relayName(argv[4]) || !relayName(argv[6]) || !relayName(argv[8]) {
+		return nil
+	}
+	var out []string
+	for name, p := range profiles {
+		if p.Background.CodeIntelRelay {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
 }

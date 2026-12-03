@@ -2,6 +2,7 @@ package agentstate
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -309,18 +310,7 @@ func TestProfilesHelperBranchArgs(t *testing.T) {
 		"node --eval=x /home/u/.codegraph/versions/v1/lib/dist/bin/codegraph.js serve --mcp":                        false,
 		"/home/u/.codegraph/versions/v1/node /tmp/codegraph.js serve --mcp":                                         false,
 		"bash -c node codegraph.js serve --mcp":                                                                     false,
-		// code-intel's relay, as the launcher declares it (code-intel step 2): its backends are its subtree.
-		"/home/u/.local/bin/agentbus code-intel mcp --project demo --agent coder --role coder":                true,
-		"/opt/bus/agentbus code-intel mcp --project agent-bus-monitor --agent coder2 --role coder2":           true,
-		"agentbus code-intel mcp --project demo --agent coder --role coder":                                   false,
-		"/home/u/.local/bin/agentbus code-intel watch --project demo":                                         false,
-		"/home/u/.local/bin/agentbus code-intel mcp --project demo --agent coder --role coder --x":            false,
-		"/home/u/.local/bin/agentbus subscribe coder":                                                         false,
-		"/tmp/agentbus-evil code-intel mcp --project demo --agent coder --role coder":                         false,
-		"/home/u/.local/bin/agentbus code-intel mcp --project Demo --agent coder --role coder":                false,
-		"/" + strings.Repeat("d", 300) + "/agentbus code-intel mcp --project demo --agent coder --role coder": true,
-		"/" + strings.Repeat("d", 301) + "/agentbus code-intel mcp --project demo --agent coder --role coder": false,
-		"": false,
+		"":                                                                                                          false,
 	} {
 		if got := anyMatch(bg.HelperBranchArgs, args); got != want {
 			t.Errorf("codex %q: %v, want %v", args, got, want)
@@ -333,20 +323,41 @@ func TestProfilesHelperBranchArgs(t *testing.T) {
 	}
 }
 
-// The holder cuts an argv at 512 bytes (argsMax): a relay argv with more
-// words after it, cut anywhere past its role, never matches, whatever its
-// path's length (security F1 on code-intel-2): a match is at most 449 bytes.
-func TestRelayHelperArgsCut(t *testing.T) {
-	bg := Profiles()["codex"].Background
-	const cut = 512
-	tail := "/agentbus code-intel mcp --project demo --agent coder --role coder"
-	for n := 0; 1+n+len(tail) <= cut; n++ {
-		full := "/" + strings.Repeat("d", n) + tail + " --role foureyes" + strings.Repeat(" x", cut)
-		if anyMatch(bg.HelperBranchArgs, full[:cut]) {
-			t.Fatalf("an argv cut at %d matches (path %d bytes)", cut, n)
+// code-intel §8: Codex's profile declares the relay (code_intel_relay):
+// an argv of exactly its shape, its three names valid, is the clients'
+// that declare it; any other word, order or name is none. The executable is
+// the holder's to check (holder.relayHelperOf), never this argv's first word.
+func TestRelayHelperOf(t *testing.T) {
+	relay := []string{"/any/agentbus", "code-intel", "mcp", "--project", "demo", "--agent", "coder", "--role", "coder"}
+	if got := RelayHelperOf(relay); !slices.Equal(got, []string{"codex"}) {
+		t.Fatalf("relay: %v", got)
+	}
+	with := func(i int, v string) []string { a := slices.Clone(relay); a[i] = v; return a }
+	for name, argv := range map[string][]string{
+		"empty":         nil,
+		"argv0 only":    relay[:1],
+		"a word short":  relay[:8],
+		"a word more":   append(slices.Clone(relay), "--x"),
+		"watch":         with(2, "watch"),
+		"subscribe":     with(1, "subscribe"),
+		"flags swapped": with(3, "--agent"),
+		"Demo":          with(4, "Demo"),
+		"multibyte":     with(4, "dém"),
+		"long name":     with(6, "c"+strings.Repeat("o", 32)),
+		"empty role":    with(8, ""),
+		"a space":       with(8, "coder x"),
+	} {
+		if got := RelayHelperOf(argv); got != nil {
+			t.Errorf("%s: %v", name, got)
 		}
-		if n == cut-1-len(tail) && anyMatch(bg.HelperBranchArgs, "/"+strings.Repeat("d", n)+tail) {
-			t.Fatal("a 512-byte argv, cut right after its role, matches")
+	}
+	for _, client := range []string{"claude", "grok", "kimi", "agy"} {
+		if Profiles()[client].Background.CodeIntelRelay {
+			t.Errorf("%s declares the relay", client)
 		}
+	}
+	// No argv pattern stands for it any more (reviewer-codex on r3).
+	if got := HelperOf("/tmp/agentbus code-intel mcp --project demo --agent coder --role coder"); got != nil {
+		t.Errorf("an argv alone passes: %v", got)
 	}
 }

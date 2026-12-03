@@ -38,13 +38,12 @@ helper_branches = ['^codex-code-mode$', '^codebase-memory$']
 # anything else, node with another flag (--require, --eval: foureyes), codegraph run as a command (index…), a
 # codegraph.js outside its install, and an argv the holder could not read still count. The holder matches it and
 # sends only the clients matched (helper_of), never argv (reviewer-codex on r1).
-# The code-intel relay the launcher declares (code-intel step 2, §8), by its full argv: agentbus by an absolute path,
-# then code-intel mcp and the three names; its backends run in its subtree. An agentbus by bare name, another
-# subcommand (code-intel watch, subscribe…) or any extra word still counts. The path is at most 300 bytes, so a
-# match is at most 449: the holder cuts an argv at 512 (argsMax), and a cut argv, whose end is not its end, can never
-# match the $ (security F1 on code-intel-2).
-helper_branch_args = ['^(\S*/)?node( --liftoff-only)? \S*/\.codegraph/versions/[^/ ]+/lib/dist/bin/codegraph\.js serve --mcp( |$)',
-  '^/\S{0,300}/agentbus code-intel mcp --project [a-z][a-z0-9_-]{0,31} --agent [a-z][a-z0-9_-]{0,31} --role [a-z][a-z0-9_-]{0,31}$']
+helper_branch_args = ['^(\S*/)?node( --liftoff-only)? \S*/\.codegraph/versions/[^/ ]+/lib/dist/bin/codegraph\.js serve --mcp( |$)']
+# The code-intel relay the launcher declares (code-intel step 2, §8) is a helper, with its backends, only when the
+# holder proved it: its executable (/proc/<pid>/exe) is the holder's own agentbus, and its whole argv, uncut, is
+# exactly `code-intel mcp --project <p> --agent <a> --role <r>`. No argv pattern: any process may set its argv
+# (reviewer-codex on code-intel-2 r3).
+code_intel_relay = true
 screen = []
 
 # The attach prefix (herdr exit spec 4.6, 4.9): F12 free by the f12-at-input probe, codex-cli 0.169.0
