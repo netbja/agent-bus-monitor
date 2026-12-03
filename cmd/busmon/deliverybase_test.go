@@ -343,3 +343,28 @@ func TestLocalBaseOfferLeavesOutTheDismissed(t *testing.T) {
 		t.Fatalf("a branch more: %+v %v", o, err)
 	}
 }
+
+// foureyes on r1: y checks the refusal again, the dialog having been open a
+// while: an agent's environment by then writes nothing, the dialog closed,
+// the refusal said.
+func TestBaseWriteChecksTheRefusalAgain(t *testing.T) {
+	env := map[string]string{}
+	getenv, tpl := baseEnv(t, "", baseTpl, nil)
+	m, f := baseShell(t, func(k string) string {
+		if v, ok := env[k]; ok {
+			return v
+		}
+		return getenv(k)
+	}, "")
+	m.snap.baseOffer = &baseoffer.Offer{Project: "demo", Base: "main", Source: "default", Ahead: []baseoffer.Ahead{{Branch: "dev", Count: 3}}}
+	m = run(t, m, m.openBaseOffer())
+	if m.ui.base == nil || m.ui.base.plan == nil {
+		t.Fatal("no dialog")
+	}
+	env["AGENT_BUS_AGENT"] = "coder"
+	m, cmd := pressCmd(t, m, 'y')
+	m = run(t, m, cmd)
+	if m.ui.base != nil || !m.ui.flashErr || !strings.Contains(m.ui.flash, "not coder's") || tplText(t, tpl) != baseTpl || len(f.audits) != 0 {
+		t.Fatalf("dialog %v flash %q audits %v\n%s", m.ui.base, m.ui.flash, f.audits, tplText(t, tpl))
+	}
+}
