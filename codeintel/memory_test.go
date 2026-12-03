@@ -98,7 +98,7 @@ type started struct {
 
 func guarded(t *testing.T, m *Memory) (*Pool, string, *started) {
 	t.Helper()
-	p, calls := fakePool(t, refsTools)
+	p, calls := fakePool(t)
 	m.Client = os.Getpid()
 	p.Memory, p.Max = m, 5
 	cmd, st := p.Command, &started{}
@@ -118,11 +118,11 @@ func refused(t *testing.T, res result, want string) {
 	}
 }
 
-var refsArgs = map[string]any{"path": "x", "line": 1, "column": 1}
+var refsArgs = at("x")
 
 // §6: no guard, no backend.
 func TestMemoryNoGuard(t *testing.T) {
-	p, calls := fakePool(t, refsTools)
+	p, calls := fakePool(t)
 	p.Memory = nil
 	refused(t, p.Call(context.Background(), goTree(t), "references", refsArgs), "no memory guard")
 	if len(callsOf(t, calls)) != 0 || len(p.Running()) != 0 {

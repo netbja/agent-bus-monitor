@@ -88,16 +88,23 @@ func resolved(project string, ws []Worktree) Trees {
 // the relay's directory is its launch's, not the agent's current one, so
 // no base would route it right (reviewer-codex).
 func (t Trees) Resolve(path string) (Worktree, error) {
+	w, _, err := t.ResolveFile(path)
+	return w, err
+}
+
+// ResolveFile is Resolve with the path as resolved: absolute, its symlinks
+// resolved, inside the worktree returned; it is what a backend is given (§3).
+func (t Trees) ResolveFile(path string) (Worktree, string, error) {
 	if !filepath.IsAbs(path) {
-		return Worktree{}, fmt.Errorf("not an absolute path: %s (code-intel takes a file's full path)", path)
+		return Worktree{}, "", fmt.Errorf("not an absolute path: %s (code-intel takes a file's full path)", path)
 	}
 	p, err := filepath.EvalSymlinks(path)
 	if err == nil {
 		if w, ok := t.owner(p); ok {
-			return w, nil
+			return w, p, nil
 		}
 	}
-	return Worktree{}, fmt.Errorf("not a worktree of %s: %s", t.Project, path)
+	return Worktree{}, "", fmt.Errorf("not a worktree of %s: %s", t.Project, path)
 }
 
 // owner is the deepest root containing p, compared element by element.

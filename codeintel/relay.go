@@ -102,22 +102,44 @@ type tool struct {
 
 const (
 	pathSchema = `"path":{"type":"string","description":"the file's absolute path, in one of the project's worktrees"}`
-	posSchema  = `{"type":"object","properties":{` + pathSchema + `,"line":{"type":"integer","minimum":1},"column":{"type":"integer","minimum":1}},"required":["path","line","column"],"additionalProperties":false}`
+	lineSchema = `"line":{"type":"integer","minimum":1},"column":{"type":"integer","minimum":1}`
+	posSchema  = `{"type":"object","properties":{` + pathSchema + `,` + lineSchema + `},"required":["path","line","column"],"additionalProperties":false}`
+	// eitherSchema is definition's and references': a position or a symbol,
+	// one of the two (r11).
+	eitherSchema = `{"type":"object","properties":{` + pathSchema + `,` + lineSchema + `,"symbol":{"type":"string","description":"the symbol's name, optionally qualified: Foo, T.M, lib.Bar; in place of line and column"}},"required":["path"],"additionalProperties":false}`
 )
 
 // tools is §3's table, in its order; rename last.
 var tools = []tool{
 	{"symbols", "Symbols of a file, or matching a query, in its worktree.", json.RawMessage(`{"type":"object","properties":{` + pathSchema + `,"query":{"type":"string"}},"required":["path"],"additionalProperties":false}`)},
-	{"definition", "Where the symbol at a position is defined.", json.RawMessage(posSchema)},
-	{"references", "Every reference to the symbol at a position.", json.RawMessage(posSchema)},
+	{"definition", "Where a symbol is defined, given by position or by name.", json.RawMessage(eitherSchema)},
+	{"references", "Every reference to a symbol, given by position or by name.", json.RawMessage(eitherSchema)},
 	{"callers", "The callers of the function at a position.", json.RawMessage(posSchema)},
 	{"implementations", "The implementations of the interface or method at a position.", json.RawMessage(posSchema)},
 	{"rename", "Rename the symbol at a position, in your own task worktree only; git diff is the preview.", json.RawMessage(`{"type":"object","properties":{` + pathSchema + `,"line":{"type":"integer","minimum":1},"column":{"type":"integer","minimum":1},"new_name":{"type":"string"}},"required":["path","line","column","new_name"],"additionalProperties":false}`)},
 }
 
-// offered is the tools this relay lists: none unverified, rename only for a
-// role outside the read-only ones (§7).
+// renameBuilt is whether any backend can rename: none until Q8 builds the
+// relay's own checked rename (r12). Until then rename is listed for no role.
+const renameBuilt = false
+
+// offered is the tools this relay lists: none unverified; rename only once
+// built, and then only for a role outside the read-only ones (§7).
 func (r *Relay) offered() []tool {
+	out := []tool{} // never null: an unverified relay lists []
+	for _, t := range r.callable() {
+		if t.Name == "rename" && !renameBuilt {
+			continue
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+// callable is the tools a call may name: none unverified, rename only for a
+// role outside the read-only ones (§7). Unlisted until built, a rename call
+// passes §7's checks and answers that its backend has none (§3, r12).
+func (r *Relay) callable() []tool {
 	if r.Identity != nil {
 		return []tool{}
 	}
@@ -285,6 +307,7 @@ func (r *Relay) handle(ctx context.Context, line []byte, long bool) []byte {
 type args struct {
 	Path    *string `json:"path"`
 	Query   *string `json:"query"`
+	Symbol  *string `json:"symbol"`
 	Line    *int    `json:"line"`
 	Column  *int    `json:"column"`
 	NewName *string `json:"new_name"`
@@ -313,7 +336,7 @@ func (r *Relay) call(ctx context.Context, name string, raw json.RawMessage) resu
 	if r.Identity != nil {
 		return refuse(r.Identity.Error())
 	}
-	if !slices.ContainsFunc(r.offered(), func(t tool) bool { return t.Name == name }) {
+	if !slices.ContainsFunc(r.callable(), func(t tool) bool { return t.Name == name }) {
 		return refuse("unknown tool " + name)
 	}
 	var a args
@@ -328,8 +351,8 @@ func (r *Relay) call(ctx context.Context, name string, raw json.RawMessage) resu
 	if a.Path == nil || *a.Path == "" {
 		return refuse(name + ": path is required")
 	}
-	if name != "symbols" && (a.Line == nil || a.Column == nil || *a.Line < 1 || *a.Column < 1) {
-		return refuse(name + ": line and column are required, from 1")
+	if msg := a.form(name); msg != "" {
+		return refuse(msg)
 	}
 	if name == "rename" && (a.NewName == nil || strings.TrimSpace(*a.NewName) == "") {
 		return refuse("rename: new_name is required")
@@ -341,7 +364,7 @@ func (r *Relay) call(ctx context.Context, name string, raw json.RawMessage) resu
 	if r.Pool != nil { // every call checks each backend's worktree is still listed (§5)
 		r.Pool.Sweep(&trees)
 	}
-	w, err := trees.Resolve(*a.Path)
+	w, file, err := trees.ResolveFile(*a.Path)
 	if err != nil {
 		return refuse(err.Error())
 	}
@@ -356,7 +379,7 @@ func (r *Relay) call(ctx context.Context, name string, raw json.RawMessage) resu
 	}
 	res := refuse("no code-intel backend for this worktree yet: use grep and the files")
 	if r.Pool != nil {
-		res = r.Pool.Call(ctx, w, name, a.forward())
+		res = r.Pool.Call(ctx, w, name, Call{File: file, Query: a.Query, Symbol: a.Symbol, Line: a.Line, Column: a.Column, NewName: a.NewName})
 	}
 	res.Content = append(res.Content, content{"text", "read " + describe(rev)})
 	st := map[string]any{"revision": rev}
@@ -367,22 +390,35 @@ func (r *Relay) call(ctx context.Context, name string, raw json.RawMessage) resu
 	return res
 }
 
-// forward is the arguments as the backend gets them: the ones given.
-func (a args) forward() map[string]any {
-	m := map[string]any{"path": *a.Path}
-	if a.Query != nil {
-		m["query"] = *a.Query
+// form checks how the call names its symbol, before any read (§3, r11):
+// definition and references take a position or a symbol, exactly one;
+// callers, implementations and rename a position; symbols neither. It is
+// the refusal, or "".
+func (a args) form(name string) string {
+	pos := a.Line != nil || a.Column != nil
+	if name == "symbols" {
+		if pos || a.Symbol != nil {
+			return "symbols takes path and query only"
+		}
+		return ""
 	}
-	if a.Line != nil {
-		m["line"] = *a.Line
+	if name == "definition" || name == "references" {
+		if pos == (a.Symbol != nil) {
+			return name + ": give either line and column, or symbol (Foo, T.M, lib.Bar), not both"
+		}
+		if a.Symbol != nil {
+			if strings.TrimSpace(*a.Symbol) == "" {
+				return name + ": symbol is empty"
+			}
+			return ""
+		}
+	} else if a.Symbol != nil {
+		return name + ": takes line and column, not symbol"
 	}
-	if a.Column != nil {
-		m["column"] = *a.Column
+	if a.Line == nil || a.Column == nil || *a.Line < 1 || *a.Column < 1 {
+		return name + ": line and column are required, from 1"
 	}
-	if a.NewName != nil {
-		m["new_name"] = *a.NewName
-	}
-	return m
+	return ""
 }
 
 // ownsTree refuses a rename outside the agent's own task worktree: its

@@ -99,7 +99,7 @@ func fakeMCP() {
 
 // fakePool runs the fake MCP backend under the real watchdog, the test
 // process as the relay; calls is the file the backend logs its calls to.
-func fakePool(t *testing.T, tools map[string]string, env ...string) (*Pool, string) {
+func fakePool(t *testing.T, env ...string) (*Pool, string) {
 	t.Helper()
 	calls := filepath.Join(t.TempDir(), "calls")
 	start, err := dispatch.ProcStart(os.Getpid())
@@ -107,7 +107,7 @@ func fakePool(t *testing.T, tools map[string]string, env ...string) (*Pool, stri
 		t.Fatal(err)
 	}
 	p := &Pool{
-		Servers: []Server{{Name: "fake", Markers: []string{"go.mod"}, Argv: []string{os.Args[0], "-test.run=^$"}, Tools: tools}},
+		Servers: []Server{{Name: "fake", Kind: "fake", Markers: []string{"go.mod"}, Argv: []string{os.Args[0], "-test.run=^$"}}},
 		Env:     []string{"PATH=" + os.Getenv("PATH")},
 		Memory:  &Memory{Root: &fakeRoot{mode: cgroot.ModeSoft}, SoftOK: true, Cap: 1 << 50, Client: os.Getpid()},
 		Command: func(s Server, w Worktree, benv []string, cgroup string) (*exec.Cmd, error) {
@@ -159,41 +159,63 @@ func callsOf(t *testing.T, file string) []string {
 
 var refsTools = map[string]string{"references": "find_refs", "symbols": "find_symbols", "definition": "die", "callers": "ask", "implementations": "hang"}
 
+// The fake kind, compiled in for the tests only: each of refsTools by
+// position, its arguments path, line and column; symbols by query.
+func init() {
+	k := kind{Tools: map[string]mapping{}}
+	for rt, bt := range refsTools {
+		k.Tools[rt] = mapping{Tool: bt, Form: FormPosition, Args: func(c Call) map[string]any {
+			return map[string]any{"path": c.File, "line": *c.Line, "column": *c.Column}
+		}}
+	}
+	k.Tools["symbols"] = mapping{Tool: "find_symbols", Form: FormQuery, Args: func(c Call) map[string]any { return map[string]any{"query": *c.Query} }}
+	kinds["fake"] = k
+}
+
+// at is a call by position on path.
+func at(path string) Call {
+	one := 1
+	return Call{File: path, Line: &one, Column: &one}
+}
+
+func str(s string) *string { return &s }
+
 // A mapped tool is forwarded, as its backend tool, with the call's
 // arguments, in the worktree, GOTOOLCHAIN=local; only text comes back. A
 // tool the server does not map is refused and never sent.
 func TestPoolForwardsOnlyMappedTools(t *testing.T) {
-	p, calls := fakePool(t, refsTools)
+	p, calls := fakePool(t)
 	w := goTree(t)
 	ctx := context.Background()
-	a := answered(t, p.Call(ctx, w, "references", map[string]any{"path": w.Path + "/x.go", "line": 3, "column": 4}))
+	three, four := 3, 4
+	a := answered(t, p.Call(ctx, w, "references", Call{File: w.Path + "/x.go", Line: &three, Column: &four}))
 	if a.Tool != "find_refs" || a.Args["path"] != w.Path+"/x.go" || a.Args["line"] != 3.0 || a.Args["column"] != 4.0 {
 		t.Errorf("forwarded %+v", a)
 	}
 	if a.Toolchain != "local" || a.Dir != w.Path {
 		t.Errorf("toolchain %q dir %q", a.Toolchain, a.Dir)
 	}
-	res := p.Call(ctx, w, "references", map[string]any{"path": w.Path})
+	res := p.Call(ctx, w, "references", at(w.Path))
 	if len(res.Content) != 1 || res.Structured == nil {
 		t.Errorf("text only, structured kept: %+v", res)
 	}
-	if res := p.Call(ctx, w, "rename", map[string]any{"path": w.Path}); !res.IsError || !strings.Contains(res.Content[0].Text, "the fake backend has no rename") {
+	if res := p.Call(ctx, w, "rename", at(w.Path)); !res.IsError || !strings.Contains(res.Content[0].Text, "the fake backend has no rename") {
 		t.Errorf("unmapped: %+v", res)
 	}
 	if got := callsOf(t, calls); !slices.Equal(got, []string{"find_refs", "find_refs"}) {
 		t.Errorf("backend calls %v", got)
 	}
 	// The backend's own requests and its stray lines are skipped.
-	if a := answered(t, p.Call(ctx, w, "callers", map[string]any{"path": w.Path})); a.Tool != "ask" {
+	if a := answered(t, p.Call(ctx, w, "callers", at(w.Path))); a.Tool != "ask" {
 		t.Errorf("ask %+v", a)
 	}
 }
 
 func TestPoolNoMarker(t *testing.T) {
-	p, calls := fakePool(t, refsTools)
+	p, calls := fakePool(t)
 	dir := resolve(t, t.TempDir())
 	mkdir(t, filepath.Join(dir, "go.mod")) // a directory is no marker
-	res := p.Call(context.Background(), Worktree{Path: dir}, "references", map[string]any{"path": dir})
+	res := p.Call(context.Background(), Worktree{Path: dir}, "references", at(dir))
 	if !res.IsError || !strings.Contains(res.Content[0].Text, "no code-intel backend for this worktree (markers: go.mod)") {
 		t.Errorf("%+v", res)
 	}
@@ -204,35 +226,35 @@ func TestPoolNoMarker(t *testing.T) {
 
 // One backend per worktree, reused; a backend that ended is started again.
 func TestPoolReuseAndRestart(t *testing.T) {
-	p, _ := fakePool(t, refsTools)
+	p, _ := fakePool(t)
 	w := goTree(t)
 	ctx := context.Background()
-	first := answered(t, p.Call(ctx, w, "references", map[string]any{"path": w.Path})).PID
-	if again := answered(t, p.Call(ctx, w, "symbols", map[string]any{"path": w.Path})).PID; again != first {
+	first := answered(t, p.Call(ctx, w, "references", at(w.Path))).PID
+	if again := answered(t, p.Call(ctx, w, "symbols", Call{File: w.Path, Query: str("q")})).PID; again != first {
 		t.Errorf("a second backend: %d then %d", first, again)
 	}
-	if res := p.Call(ctx, w, "definition", map[string]any{"path": w.Path}); !res.IsError || !strings.Contains(res.Content[0].Text, "failed") {
+	if res := p.Call(ctx, w, "definition", at(w.Path)); !res.IsError || !strings.Contains(res.Content[0].Text, "failed") {
 		t.Errorf("a backend that died: %+v", res)
 	}
 	if !deadWithin([]int{first}, 2*time.Second) {
 		t.Fatal("still alive")
 	}
-	if next := answered(t, p.Call(ctx, w, "references", map[string]any{"path": w.Path})).PID; next == first {
+	if next := answered(t, p.Call(ctx, w, "references", at(w.Path))).PID; next == first {
 		t.Error("not restarted")
 	}
 }
 
 // max_backends: one more stops the least recently used first.
 func TestPoolLeastRecentlyUsed(t *testing.T) {
-	p, _ := fakePool(t, refsTools)
+	p, _ := fakePool(t)
 	clock := time.Unix(1000, 0)
 	p.Now = func() time.Time { clock = clock.Add(time.Second); return clock }
 	a, b, c := goTree(t), goTree(t), goTree(t)
 	ctx := context.Background()
-	pa := answered(t, p.Call(ctx, a, "references", map[string]any{"path": a.Path})).PID
-	pb := answered(t, p.Call(ctx, b, "references", map[string]any{"path": b.Path})).PID
-	answered(t, p.Call(ctx, a, "references", map[string]any{"path": a.Path})) // a used last: b goes
-	pc := answered(t, p.Call(ctx, c, "references", map[string]any{"path": c.Path})).PID
+	pa := answered(t, p.Call(ctx, a, "references", at(a.Path))).PID
+	pb := answered(t, p.Call(ctx, b, "references", at(b.Path))).PID
+	answered(t, p.Call(ctx, a, "references", at(a.Path))) // a used last: b goes
+	pc := answered(t, p.Call(ctx, c, "references", at(c.Path))).PID
 	if !deadWithin([]int{pb}, 2*time.Second) {
 		t.Error("the least recently used still runs")
 	}
@@ -249,15 +271,15 @@ func sorted(s ...string) []string { slices.Sort(s); return s }
 // The sweep: a worktree no longer listed, or a backend idle past
 // idle_stop, is stopped; unreadable trees stop none for their worktree.
 func TestPoolSweep(t *testing.T) {
-	p, _ := fakePool(t, refsTools)
+	p, _ := fakePool(t)
 	var mu sync.Mutex
 	clock := time.Unix(1000, 0)
 	p.Now = func() time.Time { mu.Lock(); defer mu.Unlock(); return clock }
 	p.IdleStop = time.Minute
 	a, b := goTree(t), goTree(t)
 	ctx := context.Background()
-	pa := answered(t, p.Call(ctx, a, "references", map[string]any{"path": a.Path})).PID
-	pb := answered(t, p.Call(ctx, b, "references", map[string]any{"path": b.Path})).PID
+	pa := answered(t, p.Call(ctx, a, "references", at(a.Path))).PID
+	pb := answered(t, p.Call(ctx, b, "references", at(b.Path))).PID
 	p.Sweep(nil)
 	p.Sweep(&Trees{List: []Worktree{a, b}})
 	if len(p.Running()) != 2 {
@@ -286,18 +308,18 @@ func TestPoolSweep(t *testing.T) {
 // Close stops every backend, and none starts after; a backend deaf to its
 // stdin's end too (its watchdog terminated).
 func TestPoolClose(t *testing.T) {
-	p, calls := fakePool(t, refsTools, "CI_MCP_STAY=1")
+	p, calls := fakePool(t, "CI_MCP_STAY=1")
 	a, b := goTree(t), goTree(t)
 	ctx := context.Background()
 	pids := []int{
-		answered(t, p.Call(ctx, a, "references", map[string]any{"path": a.Path})).PID,
-		answered(t, p.Call(ctx, b, "references", map[string]any{"path": b.Path})).PID,
+		answered(t, p.Call(ctx, a, "references", at(a.Path))).PID,
+		answered(t, p.Call(ctx, b, "references", at(b.Path))).PID,
 	}
 	p.Close()
 	if !deadWithin(pids, 2*time.Second) {
 		t.Fatal("a backend outlived Close")
 	}
-	if res := p.Call(ctx, a, "references", map[string]any{"path": a.Path}); !res.IsError || !strings.Contains(res.Content[0].Text, "did not start") {
+	if res := p.Call(ctx, a, "references", at(a.Path)); !res.IsError || !strings.Contains(res.Content[0].Text, "did not start") {
 		t.Errorf("after Close: %+v", res)
 	}
 	if n := len(callsOf(t, calls)); n != 2 {
@@ -325,9 +347,9 @@ func TestPoolStartTimeout(t *testing.T) {
 	startTimeout = 300 * time.Millisecond
 	t.Cleanup(func() { startTimeout = old })
 	pids := filepath.Join(t.TempDir(), "pid")
-	p, _ := fakePool(t, refsTools, "CI_MCP_SILENT=1", "CI_PIDS="+pids)
+	p, _ := fakePool(t, "CI_MCP_SILENT=1", "CI_PIDS="+pids)
 	w := goTree(t)
-	res := p.Call(context.Background(), w, "references", map[string]any{"path": w.Path})
+	res := p.Call(context.Background(), w, "references", at(w.Path))
 	if !res.IsError || !strings.Contains(res.Content[0].Text, "initialize") {
 		t.Errorf("%+v", res)
 	}
@@ -344,11 +366,11 @@ func TestPoolCallTimeout(t *testing.T) {
 	old := callTimeout
 	callTimeout = 300 * time.Millisecond
 	t.Cleanup(func() { callTimeout = old })
-	p, _ := fakePool(t, refsTools)
+	p, _ := fakePool(t)
 	w := goTree(t)
 	ctx := context.Background()
-	pid := answered(t, p.Call(ctx, w, "references", map[string]any{"path": w.Path})).PID
-	res := p.Call(ctx, w, "implementations", map[string]any{"path": w.Path})
+	pid := answered(t, p.Call(ctx, w, "references", at(w.Path))).PID
+	res := p.Call(ctx, w, "implementations", at(w.Path))
 	if !res.IsError || !strings.Contains(res.Content[0].Text, "no answer") {
 		t.Errorf("%+v", res)
 	}
@@ -360,14 +382,14 @@ func TestPoolCallTimeout(t *testing.T) {
 // A worktree whose marker now selects another server: the old backend
 // stops before the new one starts.
 func TestPoolServerChanges(t *testing.T) {
-	p, _ := fakePool(t, refsTools)
-	p.Servers = append(p.Servers, Server{Name: "other", Markers: []string{"Cargo.toml"}, Argv: p.Servers[0].Argv, Tools: refsTools})
+	p, _ := fakePool(t)
+	p.Servers = append(p.Servers, Server{Name: "other", Kind: "fake", Markers: []string{"Cargo.toml"}, Argv: p.Servers[0].Argv})
 	w := goTree(t)
 	ctx := context.Background()
-	first := answered(t, p.Call(ctx, w, "references", map[string]any{"path": w.Path})).PID
+	first := answered(t, p.Call(ctx, w, "references", at(w.Path))).PID
 	os.Remove(filepath.Join(w.Path, "go.mod"))
 	touch(t, filepath.Join(w.Path, "Cargo.toml"))
-	if next := answered(t, p.Call(ctx, w, "references", map[string]any{"path": w.Path})).PID; next == first {
+	if next := answered(t, p.Call(ctx, w, "references", at(w.Path))).PID; next == first {
 		t.Fatal("the old server's backend answered")
 	}
 	if !deadWithin([]int{first}, 2*time.Second) {
@@ -392,7 +414,7 @@ func TestWatchArgv(t *testing.T) {
 // client's end (stdin closed) stops every backend; the 30 s sweep stops a
 // removed worktree's backend with no call.
 func TestRelayWithBackends(t *testing.T) {
-	p, _ := fakePool(t, refsTools)
+	p, _ := fakePool(t)
 	a, b := goTree(t), goTree(t)
 	var mu sync.Mutex
 	trees := Trees{Project: "demo", List: []Worktree{a, b}}
@@ -441,7 +463,7 @@ func TestRelayWithBackends(t *testing.T) {
 // Every call checks each backend's worktree is still listed (§5), the
 // 30 s sweep aside.
 func TestRelayCallSweeps(t *testing.T) {
-	p, _ := fakePool(t, refsTools)
+	p, _ := fakePool(t)
 	a, b := goTree(t), goTree(t)
 	var mu sync.Mutex
 	trees := Trees{Project: "demo", List: []Worktree{a, b}}
@@ -472,10 +494,10 @@ func TestPoolNotificationFlood(t *testing.T) {
 }
 
 func flood(t *testing.T, env ...string) {
-	p, calls := fakePool(t, refsTools, env...)
+	p, calls := fakePool(t, env...)
 	w := goTree(t)
 	ctx := context.Background()
-	pid := answered(t, p.Call(ctx, w, "references", map[string]any{"path": w.Path})).PID
+	pid := answered(t, p.Call(ctx, w, "references", at(w.Path))).PID
 	for end := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		if _, err := os.Stat(calls + ".flooded"); err == nil {
 			break
@@ -502,10 +524,10 @@ func flood(t *testing.T, env ...string) {
 // A backend that died while idle is started again by the next call, never
 // reused (foureyes r1).
 func TestPoolRestartsAnIdleDeath(t *testing.T) {
-	p, _ := fakePool(t, refsTools)
+	p, _ := fakePool(t)
 	w := goTree(t)
 	ctx := context.Background()
-	first := answered(t, p.Call(ctx, w, "references", map[string]any{"path": w.Path})).PID
+	first := answered(t, p.Call(ctx, w, "references", at(w.Path))).PID
 	p.mu.Lock()
 	b := p.running[w.Path]
 	p.mu.Unlock()
@@ -515,7 +537,7 @@ func TestPoolRestartsAnIdleDeath(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the watchdog did not end")
 	}
-	if next := answered(t, p.Call(ctx, w, "references", map[string]any{"path": w.Path})).PID; next == first {
+	if next := answered(t, p.Call(ctx, w, "references", at(w.Path))).PID; next == first {
 		t.Error("the dead backend answered")
 	}
 }
