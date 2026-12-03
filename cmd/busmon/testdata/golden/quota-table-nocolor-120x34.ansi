@@ -10,7 +10,7 @@
 [1m│[m                                              [1m│[m│  ▲ docs      blocked   50m     —     —    armed            waiting f…│
 [1m│[m                                              [1m│[m│  ▲ qa        blocked   11m     —     —    held             out of qu…▼
 [1m╰──────────────────────────────────────────────╯[m╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────╯
-[1m╭─[m[1;7m Settings · 3 set here · 2 elsewhere · 76 default [m[1m────────────────────────────────────────────────────────[m esc back [1m─╮[m
+[1m╭─[m[1;7m Settings · 3 set here · 2 elsewhere · 78 default [m[1m────────────────────────────────────────────────────────[m esc back [1m─╮[m
 [1m│[m                   │ focus: [1mkeys[m · ← or tab: the groups [1m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[m [1m│[m
 [1m│[m    Display        │   [1mQuotas            [mwarn    drain   hold                                                         [1m│[m
 [1m│[m    Attention      │   Default           80      85      85      ← set here · set elsewhere: env AGENT_BUS_QUOTA_WARN [1m│[m
