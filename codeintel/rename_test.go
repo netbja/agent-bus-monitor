@@ -52,18 +52,28 @@ func (w *renameWorld) snapshot() map[string]string {
 	out := map[string]string{}
 	for _, root := range []string{w.w.Path, filepath.Dir(w.outside)} {
 		filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return filepath.SkipDir
+			if err != nil || d.IsDir() && p == filepath.Join(w.w.Path, ".git") {
+				return filepath.SkipDir // git's own files come and go: config alone is kept, below
 			}
 			if d.Type().IsRegular() {
-				b, _ := os.ReadFile(p)
-				fi, _ := os.Stat(p)
-				out[p] = fi.Mode().String() + " " + string(b)
+				out[p] = fileState(p)
 			}
 			return nil
 		})
 	}
+	cfg := filepath.Join(w.w.Path, ".git", "config")
+	out[cfg] = fileState(cfg)
 	return out
+}
+
+// fileState is a file's mode and content, or that it cannot be read.
+func fileState(p string) string {
+	fi, err := os.Stat(p)
+	if err != nil {
+		return "unreadable: " + err.Error()
+	}
+	b, _ := os.ReadFile(p)
+	return fi.Mode().String() + " " + string(b)
 }
 
 // edit is one TextEdit renaming Foo (line 2, characters 5-8) to Bar.

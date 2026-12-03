@@ -497,6 +497,16 @@ func TestLSPChangesOnDisk(t *testing.T) {
 	if got, want := call(), []fileEvent{ev("e.go", fileCreated)}; !slices.Equal(got, want) {
 		t.Errorf("the diff tried again: %v, want %v", got, want)
 	}
+	// A tracked file reported gone, then put back: Created, since the server
+	// was told it was deleted (foureyes r2).
+	os.Remove(l.file("e.go"))
+	if got, want := call(), []fileEvent{ev("e.go", fileDeleted)}; !slices.Equal(got, want) {
+		t.Errorf("gone: %v, want %v", got, want)
+	}
+	os.WriteFile(l.file("e.go"), []byte("package a\n"), 0o644)
+	if got, want := call(), []fileEvent{ev("e.go", fileCreated)}; !slices.Equal(got, want) {
+		t.Errorf("put back: %v, want %v", got, want)
+	}
 }
 
 // The symbol convenience: one match is used as the position; none answers
