@@ -321,10 +321,14 @@ func TestMemPersonPurgeSlowYes(t *testing.T) {
 			t.Fatal(errw)
 		}
 	}
+	// The answer comes just past the verb's bound: a deadline started
+	// before it would have expired when the purge begins. The bound itself is
+	// long enough for git under load (busmon-caprun-flakes: at 100ms, the
+	// purge's git commit was killed in a loaded full suite).
 	old := memPersonWait
-	memPersonWait = 100 * time.Millisecond
+	memPersonWait = 2 * time.Second
 	t.Cleanup(func() { memPersonWait = old })
-	d.In = slowReader{wait: 300 * time.Millisecond, text: "yes\n"}
+	d.In = slowReader{wait: memPersonWait + 100*time.Millisecond, text: "yes\n"}
 	code, out, errw := mp(t, d, "purge")
 	if code != 0 || !strings.Contains(out, "purged") {
 		t.Fatalf("a slow yes: %d %q %q", code, out, errw)

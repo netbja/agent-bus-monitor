@@ -19,6 +19,16 @@ import (
 // (agentbus __capexec).
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == HelperArg {
+		if os.Getenv("CAPRUN_TEST_CHURN") == "1" { // the runtime busy on other threads while it execs (TestRunRlimitNeverTripsTheHelper)
+			for range 4 {
+				go func() {
+					for {
+						churnSink = make([]byte, 4<<20)
+					}
+				}()
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
 		os.Exit(Exec(os.Args[2:], os.Stderr))
 	}
 	os.Exit(m.Run())
@@ -254,4 +264,37 @@ func parentAS(t *testing.T) string {
 		return "unlimited"
 	}
 	return strconv.FormatUint(r.Cur/1024, 10)
+}
+
+// churnSink keeps the churning allocations alive.
+var churnSink []byte
+
+// RLIMIT_AS is never set in the Go helper (busmon-caprun-flakes): its
+// runtime's other threads (sysmon, the scavenger) may map memory between the
+// limit and the exec, and the runtime then dies ("fatal error: runtime:
+// cannot allocate memory", 2 runs in 300 of TestRunNestedStaysInTheOuterCgroup
+// before). A shell sets it and execs the command.
+func TestRunRlimitNeverTripsTheHelper(t *testing.T) {
+	// The helper allocates on four goroutines while it execs: with the
+	// limit set in it, the runtime dies on the cap at once; the shell's
+	// leaves it unlimited. Then 100 plain runs.
+	t.Setenv("CAPRUN_TEST_CHURN", "1")
+	for i := 0; i < 20; i++ {
+		d, out, errw := deps(t, inHolder)
+		code := Run(context.Background(), Limits{Mem: 64 << 20, MemText: "64M"}, []string{"sh", "-c", "ulimit -v"}, d)
+		if code != 0 || errw.Len() != 0 || strings.TrimSpace(out.String()) != strconv.Itoa(64<<10) {
+			t.Fatalf("churning run %d: exit %d, out %q, stderr %q", i, code, out, errw)
+		}
+	}
+	t.Setenv("CAPRUN_TEST_CHURN", "")
+	if testing.Short() {
+		return
+	}
+	for i := 0; i < 100; i++ {
+		d, out, errw := deps(t, inHolder)
+		code := Run(context.Background(), Limits{Mem: 64 << 20, MemText: "64M"}, []string{"sh", "-c", "ulimit -v"}, d)
+		if code != 0 || errw.Len() != 0 || strings.TrimSpace(out.String()) != strconv.Itoa(64<<10) {
+			t.Fatalf("run %d: exit %d, out %q, stderr %q", i, code, out, errw)
+		}
+	}
 }

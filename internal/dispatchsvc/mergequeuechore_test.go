@@ -233,7 +233,10 @@ func TestMergeQueueChoreBudgetSpentStillRecords(t *testing.T) {
 	if err := c.pass(ctx, "mq"); err != nil {
 		t.Fatal(err)
 	}
-	c.budget = 50 * time.Millisecond
+	// The reads spend their whole share; the write still has its own. 1s,
+	// not 50ms: the write's half (25ms then) also bounds a real Redis write,
+	// which a loaded full suite overran (busmon-caprun-flakes).
+	c.budget = time.Second
 	c.github = func(ctx context.Context, _ string, _ []string, _ bool) ([]mergequeue.PR, error) {
 		<-ctx.Done()
 		return nil, ctx.Err()
