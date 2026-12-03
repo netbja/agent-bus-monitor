@@ -38,6 +38,11 @@ func TestUpdateArgs(t *testing.T) {
 		{[]string{"--auto", "--yes"}, updateArgs{}, true}, // the setting is its yes (quiet-update-auto §4.3)
 		{[]string{"--auto", "--list"}, updateArgs{}, true},
 		{[]string{"--auto", "--rollback"}, updateArgs{}, true},
+		// the updater's drain step (quiet-update-drain §5): alone
+		{[]string{"--drains"}, updateArgs{drains: true}, false},
+		{[]string{"--drains", "--auto"}, updateArgs{}, true},
+		{[]string{"--drains", "--check"}, updateArgs{}, true},
+		{[]string{"--drains", "--yes"}, updateArgs{}, true},
 	} {
 		got, err := parseUpdateArgs(c.args)
 		if (err != nil) != c.bad || (!c.bad && got != c.want) {

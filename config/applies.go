@@ -56,6 +56,8 @@ var applies = map[string]Applies{
 	// busmon, read at its start
 	"display.limit": AppliesBusmon, "display.idle_hint_after": AppliesBusmon, "display.bg_warn_after": AppliesBusmon, "identity.as": AppliesBusmon, "person.name": AppliesBusmon,
 	"updates.check": AppliesBusmon, "updates.auto": AppliesBusmon, "updates.window": AppliesBusmon, "updates.max_wait": AppliesBusmon,
+	"updates.drain": AppliesRun, "updates.drain_timeout": AppliesRun, // read by each update and each drain step (quiet-update-drain §9)
+
 	// master reads it with agentbus config at its boot
 	"person.language": AppliesAgent,
 	// the dispatcher, built once at its start
