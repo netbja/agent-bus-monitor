@@ -38,7 +38,11 @@ helper_branches = ['^codex-code-mode$', '^codebase-memory$']
 # anything else, node with another flag (--require, --eval: foureyes), codegraph run as a command (index…), a
 # codegraph.js outside its install, and an argv the holder could not read still count. The holder matches it and
 # sends only the clients matched (helper_of), never argv (reviewer-codex on r1).
-helper_branch_args = ['^(\S*/)?node( --liftoff-only)? \S*/\.codegraph/versions/[^/ ]+/lib/dist/bin/codegraph\.js serve --mcp( |$)']
+# The code-intel relay the launcher declares (code-intel step 2, §8), by its full argv: agentbus by an absolute path,
+# then code-intel mcp and the three names; its backends run in its subtree. An agentbus by bare name, another
+# subcommand (code-intel watch, subscribe…) or any extra word still counts.
+helper_branch_args = ['^(\S*/)?node( --liftoff-only)? \S*/\.codegraph/versions/[^/ ]+/lib/dist/bin/codegraph\.js serve --mcp( |$)',
+  '^/\S*/agentbus code-intel mcp --project [a-z][a-z0-9_-]{0,31} --agent [a-z][a-z0-9_-]{0,31} --role [a-z][a-z0-9_-]{0,31}$']
 screen = []
 
 # The attach prefix (herdr exit spec 4.6, 4.9): F12 free by the f12-at-input probe, codex-cli 0.169.0

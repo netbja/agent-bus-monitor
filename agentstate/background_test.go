@@ -309,7 +309,16 @@ func TestProfilesHelperBranchArgs(t *testing.T) {
 		"node --eval=x /home/u/.codegraph/versions/v1/lib/dist/bin/codegraph.js serve --mcp":                        false,
 		"/home/u/.codegraph/versions/v1/node /tmp/codegraph.js serve --mcp":                                         false,
 		"bash -c node codegraph.js serve --mcp":                                                                     false,
-		"":                                                                                                          false,
+		// code-intel's relay, as the launcher declares it (code-intel step 2): its backends are its subtree.
+		"/home/u/.local/bin/agentbus code-intel mcp --project demo --agent coder --role coder":      true,
+		"/opt/bus/agentbus code-intel mcp --project agent-bus-monitor --agent coder2 --role coder2": true,
+		"agentbus code-intel mcp --project demo --agent coder --role coder":                         false,
+		"/home/u/.local/bin/agentbus code-intel watch --project demo":                               false,
+		"/home/u/.local/bin/agentbus code-intel mcp --project demo --agent coder --role coder --x":  false,
+		"/home/u/.local/bin/agentbus subscribe coder":                                               false,
+		"/tmp/agentbus-evil code-intel mcp --project demo --agent coder --role coder":               false,
+		"/home/u/.local/bin/agentbus code-intel mcp --project Demo --agent coder --role coder":      false,
+		"": false,
 	} {
 		if got := anyMatch(bg.HelperBranchArgs, args); got != want {
 			t.Errorf("codex %q: %v, want %v", args, got, want)
