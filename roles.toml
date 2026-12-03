@@ -321,6 +321,19 @@ delivers = true
 [roles.docs.tool_rules]
 allow = ["Bash(agentbus deliver *)"]
 
+# The concierge (spec 2026-11-27-concierge-design.md §5): one per host, in the host project
+# concierge alone (the holder refuses it elsewhere), the person's conversation across every
+# project. It reads every project and writes only its own (its broker user, ACLConcierge); it
+# proposes, and busmon sends on the person's press. Sonnet, then Codex read-only (§5.5); it
+# never edits a file, delivers, merges, pushes or pops.
+[roles.concierge]
+profile = "claude-sonnet"
+tier = "pop"
+fallback_profiles = ["codex-review"]
+skills = ["agent-bus", "concierge"]
+[roles.concierge.tool_rules]
+deny = ["Edit", "Write", "NotebookEdit", "Bash(agentbus deliver *)", "Bash(agentbus merge *)", "Bash(git push *)", "Bash(git commit *)"]
+
 # Interface advisors from other makers: they discuss busmon's next interface with the person
 # and master, read-only, and never code.
 [roles.ui-grok]
