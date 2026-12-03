@@ -2,7 +2,6 @@ package codeintel
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -118,13 +117,13 @@ func refused(t *testing.T, res result, want string) {
 	}
 }
 
-var refsArgs = at("x")
+var refsArgs = Call{Query: str("Foo")} // a query: no file read
 
 // §6: no guard, no backend.
 func TestMemoryNoGuard(t *testing.T) {
 	p, calls := fakePool(t)
 	p.Memory = nil
-	refused(t, p.Call(context.Background(), goTree(t), "references", refsArgs), "no memory guard")
+	refused(t, p.Call(context.Background(), goTree(t), "symbols", refsArgs), "no memory guard")
 	if len(callsOf(t, calls)) != 0 || len(p.Running()) != 0 {
 		t.Fatal("a backend started")
 	}
@@ -139,7 +138,7 @@ func TestMemorySoftGate(t *testing.T) {
 	for name, root := range map[string]*fakeRoot{"soft": softRoot(), "no kill": noKill} {
 		t.Run(name, func(t *testing.T) {
 			p, calls, _ := guarded(t, &Memory{Root: root, Cap: 100 * gib, TreeRSS: (&rssTable{}).read})
-			res := p.Call(context.Background(), goTree(t), "references", refsArgs)
+			res := p.Call(context.Background(), goTree(t), "symbols", refsArgs)
 			refused(t, res, "code-intel has no hard memory bound here (mode soft): set code_intel.soft_memory_ok, or use grep")
 			if len(callsOf(t, calls)) != 0 || len(p.Running()) != 0 {
 				t.Fatal("a backend started")
@@ -150,7 +149,7 @@ func TestMemorySoftGate(t *testing.T) {
 		t.Errorf("reason %q", why)
 	}
 	p, _, st := guarded(t, &Memory{Root: softRoot(), SoftOK: true, Cap: 100 * gib, Budget: 3 * gib, TreeRSS: (&rssTable{}).read})
-	answered(t, p.Call(context.Background(), goTree(t), "references", refsArgs))
+	answered(t, p.Call(context.Background(), goTree(t), "symbols", refsArgs))
 	if st.cgroups[0] != "" || !slices.Contains(st.envs[0], "GOMEMLIMIT=3221225472") || !slices.Contains(st.envs[0], "NODE_OPTIONS=--max-old-space-size=3072") {
 		t.Errorf("soft start: cgroup %q env %q", st.cgroups[0], st.envs[0])
 	}
@@ -166,26 +165,26 @@ func TestMemoryCapReached(t *testing.T) {
 	a, b, c := goTree(t), goTree(t), goTree(t)
 	rss.set(5*gib, 0)
 	rss.set(8*gib, 0)
-	answered(t, p.Call(ctx, a, "references", refsArgs)) // 8 + 0 + 2 = 10: at the cap, started
+	answered(t, p.Call(ctx, a, "symbols", refsArgs)) // 8 + 0 + 2 = 10: at the cap, started
 	p.Close()
 	p, calls, _ = guarded(t, &Memory{Root: softRoot(), SoftOK: true, Cap: 10 * gib, Budget: 2 * gib, TreeRSS: rss.read})
 	rss.set(5*gib, 0)
-	answered(t, p.Call(ctx, a, "references", refsArgs)) // 5 + 0 + 2 ≤ 10
+	answered(t, p.Call(ctx, a, "symbols", refsArgs)) // 5 + 0 + 2 ≤ 10
 	rss.set(6*gib, 1*gib)
-	answered(t, p.Call(ctx, b, "references", refsArgs)) // 6 + 1 + 2 ≤ 10
+	answered(t, p.Call(ctx, b, "symbols", refsArgs)) // 6 + 1 + 2 ≤ 10
 	rss.set(7*gib, 1*gib)
-	res := p.Call(ctx, c, "references", refsArgs) // 7 + 2 + 2 > 10
+	res := p.Call(ctx, c, "symbols", refsArgs) // 7 + 2 + 2 > 10
 	if want := "memory cap reached (9.0G + 2.0G > 10.0G): code-intel unavailable, use grep"; !res.IsError || len(res.Content) != 1 || res.Content[0].Text != want {
 		t.Fatalf("want exactly %q, got %+v", want, res) // said as is, never wrapped
 	}
 	if got := p.Running(); !slices.Equal(got, sorted(a.Path, b.Path)) || len(callsOf(t, calls)) != 2 {
 		t.Fatalf("running %v, calls %v", got, callsOf(t, calls))
 	}
-	answered(t, p.Call(ctx, a, "references", refsArgs)) // a running backend needs no room
+	answered(t, p.Call(ctx, a, "symbols", refsArgs)) // a running backend needs no room
 	rss.set(9*gib, 3*gib)                               // above their budget: nothing reserved for them, never less
-	refused(t, p.Call(ctx, c, "references", refsArgs), "memory cap reached (9.0G + 2.0G > 10.0G)")
+	refused(t, p.Call(ctx, c, "symbols", refsArgs), "memory cap reached (9.0G + 2.0G > 10.0G)")
 	rss.set(5*gib, 3*gib)
-	answered(t, p.Call(ctx, c, "references", refsArgs)) // 5 + 0 + 2 ≤ 10
+	answered(t, p.Call(ctx, c, "symbols", refsArgs)) // 5 + 0 + 2 ≤ 10
 	if _, err := (&Memory{Root: softRoot(), TreeRSS: func(int) (int64, error) { return 0, errors.New("no /proc") }, Cap: gib}).usage(); err == nil {
 		t.Error("an unreadable usage read as 0")
 	}
@@ -197,7 +196,7 @@ func TestMemoryDeadBackendReservesNothing(t *testing.T) {
 	p, _, _ := guarded(t, &Memory{Root: softRoot(), SoftOK: true, Cap: 10 * gib, Budget: 2 * gib, TreeRSS: rss.read})
 	ctx := context.Background()
 	a, b := goTree(t), goTree(t)
-	pid := answered(t, p.Call(ctx, a, "references", refsArgs)).PID
+	pid := answered(t, p.Call(ctx, a, "symbols", refsArgs)).PID
 	syscall.Kill(pid, syscall.SIGKILL)
 	p.mu.Lock()
 	ba := p.running[a.Path]
@@ -208,13 +207,13 @@ func TestMemoryDeadBackendReservesNothing(t *testing.T) {
 		t.Fatal("the backend's watchdog did not end")
 	}
 	rss.set(7*gib, 0) // 7 + 2 ≤ 10; with a's budget, 11
-	answered(t, p.Call(ctx, b, "references", refsArgs))
+	answered(t, p.Call(ctx, b, "symbols", refsArgs))
 }
 
 // An unreadable usage refuses the start.
 func TestMemoryUsageUnreadable(t *testing.T) {
 	p, calls, _ := guarded(t, &Memory{Root: softRoot(), SoftOK: true, Cap: 10 * gib, TreeRSS: func(int) (int64, error) { return 0, errors.New("no /proc") }})
-	refused(t, p.Call(context.Background(), goTree(t), "references", refsArgs), "no /proc")
+	refused(t, p.Call(context.Background(), goTree(t), "symbols", refsArgs), "no /proc")
 	if len(callsOf(t, calls)) != 0 {
 		t.Fatal("a backend started")
 	}
@@ -253,7 +252,7 @@ func TestMemoryHardChild(t *testing.T) {
 	os.Mkdir(filepath.Join(root.dir, "ci-1"), 0o755) // a former relay's
 	p, _, st := guarded(t, &Memory{Root: root, Cap: 100 * gib, Budget: 1 * gib, TreeRSS: (&rssTable{}).read})
 	w := goTree(t)
-	answered(t, p.Call(context.Background(), w, "references", refsArgs))
+	answered(t, p.Call(context.Background(), w, "symbols", refsArgs))
 	want := filepath.Join(root.dir, "ci-2")
 	if st.cgroups[0] != want {
 		t.Fatalf("cgroup %q, want %q", st.cgroups[0], want)
@@ -283,7 +282,7 @@ func TestMemoryHardChild(t *testing.T) {
 	fp, _, _ := guarded(t, &Memory{Root: root, Cap: 100 * gib, TreeRSS: (&rssTable{}).read})
 	fp.ci = 2
 	fp.Command = func(Server, Worktree, []string, string) (*exec.Cmd, error) { return nil, errors.New("no binary") }
-	refused(t, fp.Call(context.Background(), w, "references", refsArgs), "no binary")
+	refused(t, fp.Call(context.Background(), w, "symbols", refsArgs), "no binary")
 	if _, err := os.Stat(filepath.Join(root.dir, "ci-3")); !os.IsNotExist(err) {
 		t.Errorf("a failed start left ci-3: %v", err)
 	}
@@ -298,7 +297,7 @@ func TestMemoryWatch(t *testing.T) {
 	p, _, _ := guarded(t, &Memory{Root: softRoot(), SoftOK: true, Cap: 100 * gib, Budget: 2 * gib, TreeRSS: rss.read})
 	ctx := context.Background()
 	a, b := goTree(t), goTree(t)
-	pa := answered(t, p.Call(ctx, a, "references", refsArgs)).PID
+	pa := answered(t, p.Call(ctx, a, "symbols", refsArgs)).PID
 	rss.set(gib, 2*gib) // at its budget: kept
 	p.WatchMemory()
 	if len(p.Running()) != 1 {
@@ -310,11 +309,11 @@ func TestMemoryWatch(t *testing.T) {
 		t.Fatal("a backend above its budget lives")
 	}
 	rss.set(gib, 0)
-	refused(t, p.Call(ctx, a, "references", refsArgs), "was killed above its memory budget (2.0G + 1 B, code_intel.backend_memory 2.0G)")
-	answered(t, p.Call(ctx, b, "references", refsArgs))
+	refused(t, p.Call(ctx, a, "symbols", refsArgs), "was killed above its memory budget (2.0G + 1 B, code_intel.backend_memory 2.0G)")
+	answered(t, p.Call(ctx, b, "symbols", refsArgs))
 
 	hp, _, _ := guarded(t, &Memory{Root: hardRoot(t), Cap: 100 * gib, Budget: 2 * gib, TreeRSS: rss.read})
-	answered(t, hp.Call(ctx, a, "references", refsArgs))
+	answered(t, hp.Call(ctx, a, "symbols", refsArgs))
 	rss.set(gib, 5*gib)
 	hp.WatchMemory()
 	if len(hp.Running()) != 1 {
@@ -330,11 +329,8 @@ func TestRelayWatchesMemory(t *testing.T) {
 	r := relayFor("coder", nil, Trees{Project: "demo", List: []Worktree{w}})
 	r.Pool, r.SweepEvery, r.WatchEvery = p, time.Hour, 50*time.Millisecond
 	c := serve(t, r)
-	text, _ := callText(t, c.call(1, "tools/call", `{"name":"references","arguments":{"path":"`+w.Path+`","line":1,"column":1}}`))
-	var got answer
-	if err := json.Unmarshal([]byte(text[:strings.Index(text, "\n")]), &got); err != nil || got.PID == 0 {
-		t.Fatalf("answer %q", text)
-	}
+	text, _ := callText(t, c.call(1, "tools/call", `{"name":"symbols","arguments":{"path":"`+w.Path+`","query":"Foo"}}`))
+	got := answered(t, result{Content: []content{{"text", text}}})
 	rss.set(0, 2*gib)
 	if !deadWithin([]int{got.PID}, 2*time.Second) {
 		t.Fatal("the relay's watch left a backend above its budget")
@@ -390,7 +386,7 @@ func TestParsePS(t *testing.T) {
 // The live reader: a child's memory is in its parent's tree.
 func TestTreeRSSLive(t *testing.T) {
 	c := exec.Command(os.Args[0], "-test.run=^$")
-	c.Env = append(os.Environ(), "CI_HELPER=mcp", "CI_MCP_STAY=1")
+	c.Env = append(os.Environ(), "CI_HELPER=lsp", "LSPTEST_STAY=1")
 	stdin, _ := c.StdinPipe()
 	if err := c.Start(); err != nil {
 		t.Fatal(err)

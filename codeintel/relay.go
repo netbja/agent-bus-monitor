@@ -16,8 +16,8 @@ import (
 // The relay, agentbus code-intel mcp (code-intel §3, §7): the one MCP server
 // the launcher declares, over stdio, JSON-RPC 2.0, one message per line. It
 // offers only its own tools; a call that passes the launch check, its
-// arguments and §4's worktree resolution goes to its worktree's backend
-// (backend.go), or, with no pool, answers that there is none; either way
+// arguments and §4's worktree resolution goes to its worktree's language
+// server (backend.go, lsp.go), or, with no pool, answers that there is none; either way
 // with the revision it read.
 
 // DefaultReadOnlyRoles are code_intel.read_only_roles' default (§9): roles
@@ -119,31 +119,17 @@ var tools = []tool{
 	{"rename", "Rename the symbol at a position, in your own task worktree only; git diff is the preview.", json.RawMessage(`{"type":"object","properties":{` + pathSchema + `,"line":{"type":"integer","minimum":1},"column":{"type":"integer","minimum":1},"new_name":{"type":"string"}},"required":["path","line","column","new_name"],"additionalProperties":false}`)},
 }
 
-// renameBuilt is whether any backend can rename: none until Q8 builds the
-// relay's own checked rename (r12). Until then rename is listed for no role.
-const renameBuilt = false
-
-// offered is the tools this relay lists: none unverified; rename only once
-// built, and then only for a role outside the read-only ones (§7).
-func (r *Relay) offered() []tool {
-	out := []tool{} // never null: an unverified relay lists []
-	for _, t := range r.callable() {
-		if t.Name == "rename" && !renameBuilt {
-			continue
-		}
-		out = append(out, t)
-	}
-	return out
-}
+// offered is the tools this relay lists, the ones a call may name.
+func (r *Relay) offered() []tool { return r.callable() }
 
 // callable is the tools a call may name: none unverified, rename only for a
-// role outside the read-only ones (§7). Unlisted until built, a rename call
-// passes §7's checks and answers that its backend has none (§3, r12).
+// role outside the read-only ones (§7). The relay applies a rename itself,
+// every file in it checked (§3.1, step 1i).
 func (r *Relay) callable() []tool {
+	out := []tool{} // never null: an unverified relay lists []
 	if r.Identity != nil {
-		return []tool{}
+		return out
 	}
-	var out []tool
 	for _, t := range tools {
 		if t.Name == "rename" && slices.Contains(r.ReadOnly, r.Role) {
 			continue
@@ -379,7 +365,7 @@ func (r *Relay) call(ctx context.Context, name string, raw json.RawMessage) resu
 	}
 	res := refuse("no code-intel backend for this worktree yet: use grep and the files")
 	if r.Pool != nil {
-		res = r.Pool.Call(ctx, w, name, Call{File: file, Query: a.Query, Symbol: a.Symbol, Line: a.Line, Column: a.Column, NewName: a.NewName})
+		res = r.Pool.Call(ctx, w, name, Call{File: file, Query: a.Query, Symbol: a.Symbol, Line: a.Line, Column: a.Column, NewName: a.NewName, Trees: &trees})
 	}
 	res.Content = append(res.Content, content{"text", "read " + describe(rev)})
 	st := map[string]any{"revision": rev}

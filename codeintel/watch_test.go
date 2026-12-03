@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/netbja/agent-bus-monitor/internal/lsptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,8 +24,8 @@ func TestMain(m *testing.M) {
 	switch os.Getenv("CI_HELPER") {
 	case "backend":
 		fakeBackend()
-	case "mcp":
-		fakeMCP()
+	case "lsp":
+		lsptest.Main()
 	case "watchdog":
 		var o struct {
 			Parent      int

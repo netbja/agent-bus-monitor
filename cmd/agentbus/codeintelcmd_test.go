@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -125,8 +124,8 @@ func TestRunCodeIntelMCPLaunch(t *testing.T) {
 	if code := runCodeIntelMCP(context.Background(), argv, f.deps()); code != 0 {
 		t.Fatalf("exit %d %q", code, f.err.String())
 	}
-	// No role is offered rename until one is built (spec r12, Q8).
-	if strings.Join(f.asked, ",") != "demo/coder" || !strings.Contains(f.out.String(), `"symbols"`) || strings.Contains(f.out.String(), `"rename"`) || f.err.Len() != 0 {
+	// The coder is offered rename, which the relay applies itself (step 1i, Q8 A).
+	if strings.Join(f.asked, ",") != "demo/coder" || !strings.Contains(f.out.String(), `"symbols"`) || !strings.Contains(f.out.String(), `"rename"`) || f.err.Len() != 0 {
 		t.Fatalf("asked %v, out %q, err %q", f.asked, f.out.String(), f.err.String())
 	}
 	// A parent that is not the agent's verified client: served, with no tool,
@@ -282,46 +281,12 @@ func TestHelperError(t *testing.T) {
 	}
 }
 
-// codeIntelFakeMCP is a fake MCP backend: it answers initialize, and each
-// tools/call with its tool, arguments, directory and GOTOOLCHAIN, after
-// appending the tool to AGENTBUS_FAKE_CALLS.
-func codeIntelFakeMCP() {
-	sc := bufio.NewScanner(os.Stdin)
-	out := json.NewEncoder(os.Stdout)
-	for sc.Scan() {
-		var q struct {
-			ID     json.RawMessage `json:"id"`
-			Method string          `json:"method"`
-			Params struct {
-				Name      string         `json:"name"`
-				Arguments map[string]any `json:"arguments"`
-			} `json:"params"`
-		}
-		if json.Unmarshal(sc.Bytes(), &q) != nil || len(q.ID) == 0 {
-			continue
-		}
-		switch q.Method {
-		case "initialize":
-			out.Encode(map[string]any{"jsonrpc": "2.0", "id": q.ID, "result": map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]any{"name": "fake", "version": "1"}}})
-		case "tools/call":
-			f, _ := os.OpenFile(os.Getenv("AGENTBUS_FAKE_CALLS"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-			fmt.Fprintln(f, q.Params.Name)
-			f.Close()
-			wd, _ := os.Getwd()
-			text, _ := json.Marshal(map[string]any{"tool": q.Params.Name, "args": q.Params.Arguments, "dir": wd, "toolchain": os.Getenv("GOTOOLCHAIN")})
-			out.Encode(map[string]any{"jsonrpc": "2.0", "id": q.ID, "result": map[string]any{"content": []any{map[string]any{"type": "text", "text": string(text)}}}})
-		default:
-			out.Encode(map[string]any{"jsonrpc": "2.0", "id": q.ID, "error": map[string]any{"code": -32601, "message": "no"}})
-		}
-	}
-}
-
 // The command's relay starts a backend from §3's server table (go.mod: the
-// gopls entry, its mapping compiled in), here the fake MCP backend in its
-// place: a Go worktree's symbols call reaches it as go_search{query}, in the
-// worktree, GOTOOLCHAIN=local; a path outside the project's worktrees is
-// refused and starts nothing (code-intel step 1h).
-func TestRunCodeIntelMCPRelayStartsBackend(t *testing.T) {
+// gopls entry, LSP on its stdio), here the fake language server in its
+// place: a Go worktree's symbols call reaches it as workspace/symbol{query},
+// in the worktree, GOTOOLCHAIN=local, after the handshake; a path outside
+// the project's worktrees is refused and starts nothing (code-intel step 1i).
+func TestLSPCommandRelayStartsBackend(t *testing.T) {
 	repo := t.TempDir()
 	for _, a := range [][]string{{"init", "-q", "-b", "dev"}, {"-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "x"}} {
 		if out, err := exec.Command("git", append([]string{"-C", repo}, a...)...).CombinedOutput(); err != nil {
@@ -353,7 +318,7 @@ func TestRunCodeIntelMCPRelayStartsBackend(t *testing.T) {
 			Command: func(s codeintel.Server, w codeintel.Worktree, env []string, cgroup string) (*exec.Cmd, error) {
 				started = append(started, s.Name+" "+strings.Join(s.Argv, " ")+" in "+w.Path)
 				c := exec.Command(os.Args[0], "-test.run=^$")
-				c.Env = append(env, "AGENTBUS_E2E_FAKE=mcp", "AGENTBUS_FAKE_CALLS="+calls)
+				c.Env = append(env, "AGENTBUS_E2E_FAKE=lsp", "LSPTEST_LOG="+calls)
 				return c, nil
 			}}, nil
 	}
@@ -373,23 +338,14 @@ func TestRunCodeIntelMCPRelayStartsBackend(t *testing.T) {
 	if err := json.Unmarshal([]byte(lines[1]), &rep); err != nil || rep.Result.IsError || len(rep.Result.Content) == 0 {
 		t.Fatalf("answer %q: %v", lines[1], err)
 	}
-	var a struct {
-		Tool      string         `json:"tool"`
-		Args      map[string]any `json:"args"`
-		Dir       string         `json:"dir"`
-		Toolchain string         `json:"toolchain"`
+	if text := rep.Result.Content[0].Text; !strings.Contains(text, ",toolchain=local,dir="+repo+"  ") && !strings.HasSuffix(strings.SplitN(text, "\n", 2)[0], ",toolchain=local,dir="+repo) {
+		t.Errorf("backend answer %q", text)
 	}
-	if err := json.Unmarshal([]byte(rep.Result.Content[0].Text), &a); err != nil {
-		t.Fatalf("backend answer %q: %v", rep.Result.Content[0].Text, err)
-	}
-	if a.Tool != "go_search" || len(a.Args) != 1 || a.Args["query"] != "Foo" || a.Dir != repo || a.Toolchain != "local" {
-		t.Errorf("backend got %+v", a)
-	}
-	if !slices.Equal(started, []string{"gopls gopls mcp in " + repo}) {
+	if !slices.Equal(started, []string{"gopls gopls in " + repo}) {
 		t.Errorf("started %q", started)
 	}
-	if b, _ := os.ReadFile(calls); string(b) != "go_search\n" {
-		t.Errorf("backend calls %q", b)
+	if got := lspMethods(t, calls); strings.Join(got, " ") != "initialize initialized workspace/symbol shutdown exit" {
+		t.Errorf("backend calls %q", got)
 	}
 	// An unverified launch never builds the pool; a pool that cannot be
 	// built leaves every call answered with no backend.
@@ -410,8 +366,8 @@ func TestRunCodeIntelMCPRelayStartsBackend(t *testing.T) {
 	if built != 1 || !strings.Contains(f.out.String(), "no code-intel backend for this worktree yet") || !strings.Contains(f.err.String(), "no backend: no binary path") {
 		t.Errorf("pool error: built %d, %q %q", built, f.out.String(), f.err.String())
 	}
-	if b, _ := os.ReadFile(calls); string(b) != "go_search\n" {
-		t.Errorf("backend calls after: %q", b)
+	if got := lspMethods(t, calls); strings.Join(got, " ") != "initialize initialized workspace/symbol shutdown exit" {
+		t.Errorf("backend calls after: %q", got)
 	}
 }
 
@@ -422,7 +378,7 @@ func TestRelayBackendRealPool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(p.Servers, codeintel.DefaultServers) || p.Memory == nil || p.Memory.Client != os.Getppid() || p.Memory.SoftOK {
+	if !reflect.DeepEqual(p.Servers, codeintel.DefaultServers) || !reflect.DeepEqual(p.GitEnv, relayGitEnv(os.Environ())) || p.Memory == nil || p.Memory.Client != os.Getppid() || p.Memory.SoftOK {
 		t.Fatalf("pool %+v memory %+v", p, p.Memory)
 	}
 	exe, _ := os.Executable()
@@ -430,11 +386,27 @@ func TestRelayBackendRealPool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(c.Args, " "); !strings.HasPrefix(got, exe+" code-intel watch --parent ") || !strings.HasSuffix(got, " -- gopls mcp") {
+	if got := strings.Join(c.Args, " "); !strings.HasPrefix(got, exe+" code-intel watch --parent ") || !strings.HasSuffix(got, " -- gopls") {
 		t.Errorf("argv %q", got)
 	}
 	env := backendEnv([]string{"PATH=/bin", "HOME=/h", "GOPATH=/g", "GOFLAGS=-mod=mod", "GOTOOLCHAIN=auto", "GIT_DIR=/x", "AGENT_BUS_AGENT=master"})
 	if strings.Join(env, " ") != "PATH=/bin HOME=/h GOPATH=/g GOFLAGS=-mod=mod" {
 		t.Errorf("env %q", env)
 	}
+}
+
+// lspMethods is each method the fake language server logged, in order.
+func lspMethods(t *testing.T, log string) []string {
+	t.Helper()
+	b, _ := os.ReadFile(log)
+	var out []string
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		var m struct {
+			Method string `json:"method"`
+		}
+		if l != "" && json.Unmarshal([]byte(l), &m) == nil && m.Method != "" {
+			out = append(out, m.Method)
+		}
+	}
+	return out
 }
