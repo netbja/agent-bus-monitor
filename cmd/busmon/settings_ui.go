@@ -149,7 +149,7 @@ func (m *Model) settingsCmd(write func() error, keys ...string) tea.Cmd {
 		f := readBackupFacts(getenv, host)
 		lines, refs := notifyTargets(getenv)
 		groups := projectDeliveryRows(settingsGroups(getenv, flags, settingsPageGroups), getenv, project) // single-approval step 3b
-		groups = projectBaseRows(groups, getenv, project) // delivery-base-ui §2
+		groups = projectBaseRows(groups, getenv, project)                                                 // delivery-base-ui §2
 		for i, g := range groups {
 			if g.Group == config.GroupQuotas { // one table (quota-settings §9.2)
 				groups[i].Quota = quotaTableFor(getenv, g.Rows, project, quotaReaders(getenv))

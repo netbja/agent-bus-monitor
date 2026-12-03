@@ -1,15 +1,12 @@
                   │ focus: keys · ← or tab: the groups ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    Display        │ Services
    Attention      │
-   Identity       │     Quota: warn at (every provide…   85
-   Notifications  │     Quota: drain the run at (ever…   85
- › Services       │     Quota: hold at (every provide…   95
-   Backup         │     Development mode                 ○ off
-   Projects       │     Self-repair                      ‹ on ›
-                  │     Self-repair at most once per     30m
-                  │     Self-repairs a day per agent     3
-                  │     Start services at login          ○ off
-                  │     Auto-restart on update           ‹ on ›
+   Identity       │     Development mode                 ○ off
+   Notifications  │     Self-repair                      ‹ on ›
+ › Services       │     Self-repair at most once per     30m
+   Quotas         │     Self-repairs a day per agent     3
+   Backup         │     Start services at login          ○ off
+   Projects       │     Auto-restart on update           ‹ on ›
                   │     Requests per agent at once (w…   2
                   │ ▶ • Delivery base (this project)     dev
                   │   • Delivery base, projects witho…   trunk
@@ -18,21 +15,6 @@
                   │     Small: files at most             5
                   │     Never small (globs added)        none
                   │     One approval of the author's …   off
-                  │     Quota anthropic: warn at         0
-                  │     Quota anthropic: drain the ru…   0
-                  │     Quota anthropic: hold at         0
-                  │     Quota google: warn at            0
-                  │     Quota google: drain the run at   0
-                  │     Quota google: hold at            0
-                  │     Quota moonshot: warn at          0
-                  │     Quota moonshot: drain the run…   0
-                  │     Quota moonshot: hold at          0
-                  │     Quota openai: warn at            0
-                  │     Quota openai: drain the run at   0
-                  │     Quota openai: hold at            0
-                  │     Quota xai: warn at               0
-                  │     Quota xai: drain the run at      0
-                  │     Quota xai: hold at               0
                   │
                   │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
                   │ Delivery base (this project) · delivery.base (project) · from template <projects>/demo.toml (default: the machine's (below)) · read by agentbus deliver, missions, request, request steps, init, retro; dispatch (board-drift, losable, merge-queue chores) · applies at the next run
