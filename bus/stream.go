@@ -274,7 +274,7 @@ type Event struct {
 	ID           string // redis stream entry id
 	Project      string
 	Kind         string // status | report | notify | cmd
-	Agent        string // status/report: the author
+	Agent        string // status/report: the author; an escalation (cmd): the agent it is about
 	From         string // notify/cmd: the sender
 	Target       string // cmd: the addressed agent
 	State        string // status: working|idle|blocked|waiting|done
@@ -350,6 +350,7 @@ func ParseEntry(streamKey, id string, fields map[string]string) Event {
 	case "cmd":
 		e.From, e.Target, e.Type, e.Ref, e.Message =
 			fields["from"], fields["target"], fields["type"], fields["ref"], fields["command"]
+		e.Agent = fields["agent"] // an escalation's: the agent it is about (FencedEscalation)
 	}
 	return e
 }

@@ -22,6 +22,7 @@ type request struct {
 	Task    string
 	Owner   string
 	Branch  string
+	Commit  string // the head recorded by request review or done --commit: the review's head (busmon-three-tabs §4.3)
 	State   string // requested | accepted | blocked | done (board state)
 	Updated time.Time
 
@@ -81,6 +82,7 @@ func boardRequests(m map[string]bus.BoardEntry) []request {
 		}
 		if q := e.Request; q != nil {
 			r.Tracked = true
+			r.Commit = q.Commit
 			r.ID, r.Thread, r.From, r.Target = q.ID, q.Thread, q.From, q.Target
 			r.Created, r.Expires = msTime(q.CreatedAt), msTime(q.ExpiresAt)
 			r.Accepted, r.Responded, r.Reported = msTime(q.AcceptedAt), msTime(q.RespondedAt), msTime(q.ReportedAt)
