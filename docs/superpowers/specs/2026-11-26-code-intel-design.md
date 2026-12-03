@@ -1,7 +1,16 @@
 # Code intelligence helpers for coding agents (code-intel)
 
-Status: spec r12, for review (subject `code-intel-gopls-mapping`). Steps 1a-1g built.
-Base: origin/dev `97b91f48`.
+Status: spec r14, for review (subject `code-intel-q8-spec`). Steps 1a-1h built.
+Base: origin/dev `a7748642`.
+r14, foureyes' reject of r13: gopls marks every file it has not opened as version 0
+(`internal/cache/fs_memoized.go:56`, `diskFile.Version`), so r13's version rule refused every
+cross-file rename. The rule is now per file: the opened file carries the relay's version, any
+other file 0 or `null`. A file git ignores is refused, since its changes are not reported (§3.1).
+r13, the person's answer to Q8 (entry `1796279815995-0`, ask `1796279413905-0`, typed): A. The
+relay speaks LSP itself, to each language server directly, and drops both MCP wrappers. All six
+tools work by position. `symbol` stays as a convenience. The relay alone applies a rename, after
+checking every path in it (§3, §7). It is step 1i, before step 5, which now runs through the same
+client (§11). This replaces Q2's "mcp-language-server first" (§12).
 r12, foureyes' reject of r11: mcp-language-server's `rename_symbol` applies every file its
 WorkspaceEdit names, including creates, renames and deletes. The relay checks none of them, so §7's
 own-worktree rule cannot hold through it. No backend's rename is forwarded. A rename exists only if
@@ -89,18 +98,19 @@ index, built from another tree, that may not match the agent's branch.
 ```
 client (claude / codex)
  └─ agentbus code-intel mcp --project <p> --agent <a> --role <r>     the relay, one per agent
-     ├─ backend for worktree A   gopls mcp                                     (go.mod)
-     └─ backend for worktree B   mcp-language-server + pyright-langserver      (pyproject.toml)
+     ├─ backend for worktree A   gopls                       LSP over stdio   (go.mod)
+     └─ backend for worktree B   pyright-langserver --stdio  LSP over stdio   (pyproject.toml)
 ```
 
 **The relay**, `agentbus code-intel mcp`, is the one MCP server the launcher declares, named
 `code-intel`. It is Go, in this repository, with no new dependency: MCP over stdio is JSON-RPC 2.0,
-one message per line.
+one message per line. Towards its backends it is an LSP client from step 1i (r13, Q8 A): JSON-RPC
+2.0 with `Content-Length` framing, also with no new dependency.
 
-**Allowlist, not trust (the person, Q2).** The relay offers only its own tools and forwards each
-to one known backend tool. Every other backend tool is never listed and never called:
-mcp-language-server's `edit_file` and `rename_symbol` (r12), and any shell or
-write tool.
+**Allowlist, not trust (the person, Q2).** The relay offers only its own tools, and towards a
+backend it sends only the LSP methods in §3.1's list. Nothing else is ever sent: no
+`workspace/executeCommand`, no code action, no formatting. A request the server sends to the relay
+(server to client) never writes anything (§3.1).
 
 | Relay tool | Arguments | What it asks |
 |---|---|---|
@@ -112,8 +122,12 @@ write tool.
 | `rename` | same, `new_name` | a rename that applies edits, under §7; **coders only** |
 
 `path` always selects the worktree (§4). `symbol` is a name, optionally qualified
-(`Foo`, `T.M`, `lib.Bar`); it is an additive argument (r11) because neither backend answers
-definition or references by position. A call gives one form: both forms, or neither, is refused.
+(`Foo`, `T.M`, `lib.Bar`). It is an additive argument (r11); from 1i it is a convenience resolved by
+the relay (§3.1). A call gives one form: both forms, or neither, is refused.
+
+**What step 1h built, replaced by 1i (r11-r12, kept as the record).** The table below is the
+`gopls mcp` mapping 1h built. Step 1i removes it, with the `gopls mcp` server entry. The
+`mcp-language-server` column was never built and never will be (Q8 A).
 
 **What each backend answers (r11, checked in source: `gopls` v0.24.0
 `internal/mcp/mcp.go`, `mcp-language-server` v0.1.1 `tools.go`).** A server entry maps a relay tool
@@ -156,9 +170,129 @@ forwards. The relay builds the backend's arguments itself from the checked relay
   no backend able to rename, `tools/list` does not list `rename` for any role until Q8 builds it.
   §7's rename rules stay in the spec for that build.
 
-There is no rename preview, and none is built in the relay (the person, Q2: dropped). Once Q8
-builds a rename, the edit lands uncommitted in the coder's own worktree, and `git diff` is the
-preview.
+There is no rename preview, and none is built in the relay (the person, Q2: dropped). From 1i the
+relay applies a rename itself (§3.1); the edit lands uncommitted in the coder's own worktree, and
+`git diff` is the preview.
+
+### 3.1 The relay as an LSP client (step 1i; the person, Q8 A)
+
+**One server process per worktree**, as before: the same pool, watchdog, memory guard, idle stop
+and LRU limit (§5, §6, steps 1c-1g). Only the protocol changes. A server entry gains `Protocol:
+"lsp"`, and the gopls entry's argv becomes `gopls` (stdio LSP, no `-remote`, §5).
+
+**The handshake.** The relay sends `initialize` with:
+- `processId` = the relay's pid;
+- `rootUri` and one `workspaceFolders` entry, both the worktree's resolved root;
+- `clientInfo` `agentbus-code-intel`;
+- capabilities limited to what the methods below use, with `workspace.applyEdit` **false**;
+- `general.positionEncodings` = `["utf-16"]`;
+- `workspace.didChangeWatchedFiles.dynamicRegistration` false.
+
+Then it sends `initialized`. The 30 s start timeout and 2-minute call timeout of 1f still apply.
+`shutdown` and `exit` are sent before the 1f stop (SIGTERM, then SIGKILL after 2 s).
+
+**Methods the relay sends: the whole list.**
+
+| Relay tool | LSP request |
+|---|---|
+| `symbols` with `query` | `workspace/symbol` |
+| `symbols` without `query` | `textDocument/documentSymbol` on `path` |
+| `definition` | `textDocument/definition` |
+| `references` | `textDocument/references`, `includeDeclaration` true |
+| `callers` | `textDocument/prepareCallHierarchy`, then `callHierarchy/incomingCalls` on each item |
+| `implementations` | `textDocument/implementation` |
+| `rename` | `textDocument/prepareRename` when the server offers it, then `textDocument/rename` |
+
+The lifecycle methods are also sent: `initialize`, `initialized`, `shutdown`, `exit`, `didOpen`,
+`didClose` and `workspace/didChangeWatchedFiles`. Nothing else is. The method list is compiled in,
+like 1h's mapping; `code_intel.servers` picks markers and argv only (§9).
+
+**Requests from the server.** The relay answers what servers need and never acts on them:
+
+| Request | Answer |
+|---|---|
+| `workspace/applyEdit` | `{applied: false, failureReason: "code-intel applies only its own rename"}` |
+| `workspace/configuration` | one `null` per item |
+| `client/registerCapability`, `client/unregisterCapability`, `window/workDoneProgress/create` | an empty success |
+| `window/showMessageRequest` | `null` |
+| any other request | the JSON-RPC error `-32601` |
+
+The server's notifications are read and dropped. 1f's flood bound and 16 MiB message limit apply
+to LSP messages as well.
+
+**Positions.**
+- The relay's `line` and `column` count from 1. `column` counts Unicode code points (what an agent
+  sees in a file).
+- The relay converts to the server's 0-based UTF-16 positions from the line's text on disk. gopls
+  v0.24.0 does not negotiate an encoding, so UTF-16 is the default.
+- Results are converted back the same way.
+- A position past the line's end, or a file that is not UTF-8, is refused before any request:
+  `line L has N characters`, or `not UTF-8`.
+
+**Open files.** Before a positional request the relay sends `didOpen` for `path`, with its text read
+from disk and version 1. It sends `didClose` after the answer. 1f's per-backend call lock
+(`codeintel/backend.go:91`, one request in flight) is held across a tool's whole sequence, from
+`didOpen` through `didClose`, so two calls never interleave on one server.
+
+**Changes on disk.** Servers do not all watch files; gopls v0.24.0's own watcher is off by default
+(`FileWatcher: off`). So at each call the relay reports what changed since its last call to that
+backend, in one `workspace/didChangeWatchedFiles`:
+- the paths whose state in `git status --porcelain=v1 -z --untracked-files=all` differs from the
+  last call (staged, unstaged or untracked, including deleted). This git status already runs for
+  each answer's `dirty`;
+- for a dirty path, also a change in size or mtime;
+- after a HEAD change, `git diff --name-only <old> <new>` as well.
+
+A file ignored by git (generated code, vendored and ignored) is not reported: its change may be seen
+late. The first answer from each backend says so in one line: `note: files git ignores are not
+reported to the server; their changes may be seen late`. A rename the relay applied
+reports its own files at once.
+
+**Symbol convenience.** With `symbol` in place of a position, the relay:
+1. sends `workspace/symbol` with the last part of the name;
+2. keeps the results whose name equals that part and whose container (when the name is qualified,
+   `T.M` or `lib.Bar`) ends with the qualifier;
+3. with exactly one match, uses its location as the position;
+4. with none, answers `no symbol <name>`;
+5. with several, refuses and lists each match as `path:line:column` for a positional retry.
+
+It never guesses between matches.
+
+**Answers.** Each location is printed as `path:line:column` and the line's text. The path is
+relative to the worktree, or absolute when it is outside it (the standard library, the module
+cache; those are reads). An answer holds at most 200 locations, and above that ends with
+`(N more; narrow the query)`. Each answer carries 1a's `{worktree, branch, head, dirty}`.
+
+**Rename: the relay is the one writer (§7).**
+1. §7's checks first: the role, the caller's own task worktree, and the branch's ownership.
+2. `prepareRename`, when the server offers it, refuses a position that is not a symbol.
+3. `textDocument/rename` returns a WorkspaceEdit. The relay builds the whole edit in memory before
+   writing anything, and refuses the **whole** edit, writing nothing, when:
+   - an entry in `documentChanges` is a `create`, `rename` or `delete` operation;
+   - a URI is not `file://`;
+   - a path, resolved with its symlinks (`filepath.EvalSymlinks` on the file, or on its nearest
+     existing parent), does not lie in the caller's own task worktree. "In" uses §4's deepest-root
+     rule, so a worktree nested in it is outside it;
+   - a `TextDocumentEdit`'s version does not fit its file (r14). The file the relay opened for
+     this call (`path`) must carry the version the relay sent (1) or `null`. Any other file must
+     carry `0` or `null`: gopls v0.24.0 gives every file it has not opened version 0
+     (`internal/cache/fs_memoized.go:56`). A file the server has not opened is checked against
+     the disk instead. The server's view was brought up to date before the request (changes on
+     disk, above), and step 4 re-checks each file's content before writing it;
+   - a file in the edit is ignored by git (`git check-ignore`). Its changes are not reported to the
+     server, so the server's view of it may be stale (r14);
+   - edits in one file overlap, or a range falls outside the file's text.
+   It reads `changes` and `documentChanges` both, the way a server may send either.
+4. It writes each file through a temporary file in the same directory, then a rename, keeping the
+   file's mode. Before each rename it checks the file's content is still what it read in step 3. If
+   it is not (the coder or another tool wrote it meanwhile), the files already written are restored
+   from their originals, and the answer says `rename refused: <file> changed during the rename;
+   nothing applied`. If a restore itself fails, the answer names each file left changed.
+5. It reports the written files to the server (`didChangeWatchedFiles`). The answer lists each file
+   and how many edits it took, and ends with `git diff is the preview`.
+
+`rename` is listed again for every role outside `code_intel.read_only_roles` once 1i is merged
+(§7). r12's line that it is listed for no role holds only until then.
 
 **Every answer says which revision it read (the person, Q1).** Each result carries
 `{worktree, branch, head, dirty}`: `git rev-parse HEAD`, and whether the tree has uncommitted
@@ -166,17 +300,18 @@ changes. A branch moves; a head does not.
 
 **Language detection per worktree**, first match from `code_intel.servers` (§9):
 
-| Marker at the worktree root | Backend |
-|---|---|
-| `go.mod` | `gopls mcp` |
-| `pyproject.toml`, `setup.py`, `requirements.txt` | `mcp-language-server` + `pyright-langserver --stdio` |
-| `package.json` and `tsconfig.json` | `mcp-language-server` + `typescript-language-server --stdio` |
-| `Cargo.toml` | `mcp-language-server` + `rust-analyzer` |
+| Marker at the worktree root | Backend (LSP over stdio, r13) | Step |
+|---|---|---|
+| `go.mod` | `gopls` | 1i |
+| `pyproject.toml`, `setup.py`, `requirements.txt` | `pyright-langserver --stdio` | 5 |
+| `package.json` and `tsconfig.json` | `typescript-language-server --stdio` | 5 |
+| `Cargo.toml` | `rust-analyzer` | 5 |
 
 If nothing matches, the tools answer `no code-intel backend for this worktree (markers: …): use
-grep`. The tool mapping (the table above) is compiled into the relay, per backend
-kind, and is never read from `code_intel.servers`. A setting picks markers and argv; it cannot map a
-relay tool to `edit_file` or any other unlisted tool. Serena is a later mapping entry (the person, Q2: mcp-language-server first).
+grep`. The method list (§3.1) is compiled into the relay and is never read from
+`code_intel.servers`. A setting picks markers and argv; it cannot add an LSP method or a tool.
+Serena, named in r1 as a later entry, is out of this spec: adding it would be a new question for
+the person.
 
 ## 4. Which worktrees: the project's own, resolved fail-closed
 
@@ -412,7 +547,7 @@ settings step runs alone.
 - **Checksums come from the repository's pins, never from the download site.** One file,
   `codeintel/pins.toml`, holds each binary's version, source and SHA-256. Each install method
   checks against it:
-  - Go tools (`gopls`, `mcp-language-server`): `go install <module>@<tag>`, verified by the Go
+  - Go tools (`gopls`; mcp-language-server is dropped, Q8 A): `go install <module>@<tag>`, verified by the Go
     checksum database, then the built binary's SHA-256 is checked against the pin.
   - Node servers (`pyright`, `typescript-language-server`): `npm install --ignore-scripts` of the
     exact version, with the pinned `integrity`.
@@ -493,12 +628,66 @@ settings step runs alone.
      - a `code_intel.servers` value cannot add or change a tool mapping.
 
      The integration test checks `go_search` and `go_symbol_references` on a real gopls v0.24.0.
+   - **Step 1i (r13, the person's Q8 A): the relay as an LSP client (§3.1).** It removes 1h's
+     `gopls mcp` entry and mapping, makes the gopls entry `Protocol: "lsp"` with argv `gopls`, and
+     lists `rename` again for coders.
+     - Test names, so the plan's check can select them:
+       - `TestLSP…` for the client: framing, handshake, methods, server requests, positions,
+         changes on disk, the symbol convenience and answers;
+       - `TestRenameEdit…` for the rename's checks and writes.
+
+       No existing test matches either prefix (`grep -rn 'func Test[A-Za-z]*\(LSP\|RenameEdit\)'`
+       at `a7748642`: none).
+     - Tests on a fake LSP server (a Go test binary speaking `Content-Length` JSON-RPC):
+       - framing: a message split across reads, two in one read, and a `Content-Length` above
+         16 MiB, which ends the backend;
+       - the handshake sends `workspace.applyEdit` false and the worktree as root;
+       - each relay tool sends exactly its row's methods; the fake records every method, and
+         nothing outside §3.1's list is ever received;
+       - the server's `workspace/applyEdit` is answered `applied: false` and no file changes; its
+         `workspace/configuration`, `registerCapability` and an unknown request get §3.1's answers;
+       - positions: a line with multi-byte characters and an emoji before the symbol converts both
+         ways (code points ↔ UTF-16); a column past the line's end and a non-UTF-8 file are refused
+         with no request;
+       - `didOpen` precedes a positional request and `didClose` follows it;
+       - changes on disk: an edited tracked file, a new untracked file, a deleted file and a HEAD
+         change each reach the server in `didChangeWatchedFiles` at the next call, and an unchanged
+         tree sends none;
+       - symbol convenience: one match is used; none answers `no symbol`; two are refused with both
+         listed and no positional request sent; `T.M` keeps only the container `T`;
+       - answers: relative paths inside the worktree, absolute outside, and the 200-location cap with
+         its `more` line.
+     - Rename tests (`TestRenameEdit…`), each checking the files on disk afterwards:
+       - an edit wholly inside the coder's own task worktree is applied, the file's mode kept, and
+         the answer lists the files;
+       - a cross-file rename, as gopls sends it, is applied: the opened file at version 1, and two
+         unopened files at version 0 (r14);
+       - writing nothing at all:
+         - one URI outside the worktree;
+         - one path reaching outside through a symlink (a file and a parent directory);
+         - one path inside a worktree nested in the caller's;
+         - a `create`, `rename` or `delete` entry;
+         - a non-`file://` URI;
+         - a wrong `TextDocumentEdit` version: the opened file with a version other than 1, or
+           another file with a version other than 0 or `null`;
+         - a file git ignores;
+         - overlapping edits;
+         - a range past the end of the file;
+       - the same checks on an edit sent as `changes` and as `documentChanges`;
+       - a file changed between read and write: the earlier files are restored and the answer says
+         nothing was applied;
+       - `rename` for a read-only role, and outside the caller's task worktree, is refused before
+         any LSP request (1e's checks, kept).
+     - One integration test runs a real `gopls` (v0.24.0 when installed, skipped otherwise) on a
+       scratch module: `definition`, `references`, `callers`, `implementations` and a `rename`
+       applied inside the worktree, then `git diff` showing it.
 2. **The launcher and settings:** `--mcp-config`, Codex's `-c`, `preflight`, `ExtraHelpers`, the
    six keys, and the skill's grep fallback.
    - Tests: each client's argv with code-intel on and off, a role not listed, and the dry run.
    - **A live check per client, recorded in the PR:** a coder and a reviewer launched on each
      client list the tools; `rename` is absent for the reviewer (the person, Q4: tested, not
-     assumed). Until Q8 builds a rename, it is absent for the coder too.
+     assumed). For the coder, `rename` is listed once 1i has merged and absent before; the PR
+     records which.
 3. **Install and doctor:** `codeintel/pins.toml`, `agentbus code-intel install`, the doctor
    section, and `update`'s pin notice.
    - Tests stub `go`, `npm` and the network:
@@ -507,8 +696,8 @@ settings step runs alone.
      - the relay ignores a same-named binary on `PATH`.
 4. **busmon:** the helper cell and the page section. Goldens regenerated.
 5. **The non-Go servers** (pyright, typescript-language-server, rust-analyzer) with their pins,
-   through §3's mcp-language-server column (no rename). If Q8 is answered yes, this step is replaced by the
-   relay's LSP client.
+   through 1i's LSP client (§3.1), each with its marker entry and one integration test that skips
+   when the server is not installed. It runs after 1i (r13).
 
 Each step is its own PR and review, in series (merge-conflicts §3, sibling-enforce).
 
@@ -524,7 +713,9 @@ Each step is its own PR and review, in series (merge-conflicts §3, sibling-enfo
 
    §3, §4, §5, §11.
 2. mcp-language-server first. Plus an allowlist of tools, the rename preview built or dropped
-   (dropped), and the LSP servers pinned and checked. §3, §10.
+   (dropped), and the LSP servers pinned and checked. §3, §10. **"mcp-language-server first" is
+   replaced by Q8's answer (r13):** the relay speaks LSP to the servers directly. The allowlist,
+   the dropped preview and the pins stand.
 3. Coders only rename. Plus the role taken from the launch identity, never the environment, and
    a rename only in the coder's own task worktree. §7.
 4. Claude Code and Codex now, MCP config and enforcement tested per client. Plus the grep
@@ -547,37 +738,16 @@ Each step is its own PR and review, in series (merge-conflicts §3, sibling-enfo
 
    §10.
 
-8. **Open (r11): should the relay speak LSP itself?** Neither MCP wrapper gives what §1 promises.
-   On Go, `gopls mcp` answers only `symbols` (by query) and `references` (by name). Through
-   mcp-language-server, the other languages get `definition` and `references` by name, plus a
-   rename. Neither wrapper has `callers` or `implementations`.
-
-   The language servers themselves (`gopls`, `pyright-langserver`, `typescript-language-server`,
-   `rust-analyzer`) answer all six over LSP, by position: `workspace/symbol`,
-   `textDocument/documentSymbol`, `definition`, `references`, `prepareCallHierarchy` with
-   `incomingCalls`, `implementation`, and `rename`.
-
-   - **A (proposed).** The relay is an LSP client: Content-Length framing and JSON-RPC, still with
-     no new dependency. It talks to each server directly and drops both wrappers.
-     - All six tools work in every language, by position, and `symbol` stays as a convenience.
-     - The relay applies a rename's WorkspaceEdit itself, as the one writer. First it checks
-       every file the edit names, under both `changes` and `documentChanges`. Each path, with its
-       symlinks resolved (`filepath.EvalSymlinks` on the file or its nearest existing parent), must
-       lie in the coder's own task worktree (§4, §7). It refuses the whole edit, writing nothing, if any path falls outside, or if the edit
-       creates, renames or deletes a file. `git diff` is the preview.
-     - Cost: a larger relay to build and test (initialize, `didOpen` of the file asked, applying
-       an edit), and it changes Q2's "mcp-language-server first".
-   - **B.** Keep the wrappers, as in r12. No language gets `callers`, `implementations` or a
-     rename. Go also gets no `definition`. A rename would need the relay to apply and check the
-     edit itself, as A does: either gopls's diff, or an LSP rename.
-
-     - Its step (1i) tests that an edit naming one file outside the worktree writes nothing:
-       outside directly, through a symlink, or in another worktree nested in the main checkout.
-       It also tests that an edit with a create, rename or delete writes nothing, and that an edit
-       wholly inside the worktree is applied.
-
-   Step 1h builds r12's mapping either way. It is already what the wrappers can do, and A would
-   replace it later, as step 1i, before step 5.
+8. **Answered (r13; entry `1796279815995-0`, ask `1796279413905-0`, typed): A, the relay speaks
+   LSP itself.** The question, asked at r11-r12: neither MCP wrapper gave what §1 promises.
+   `gopls mcp` answered only `symbols` by query and `references` by name, and its rename returned a
+   diff. mcp-language-server had no `callers` or `implementations`, and its rename wrote every path
+   unchecked. The language servers answer all six tools over LSP, by position.
+   - The relay is an LSP client (§3.1), step 1i, before step 5.
+   - All six tools work by position, and `symbol` stays as a convenience.
+   - The relay alone applies a rename, after checking every path in the edit (§3.1 Rename, §7).
+   - Both wrappers are dropped (§3, §10).
+   - B, keeping the wrappers with no `callers`, `implementations` or rename, was declined.
 
 Item 6 of the request (fuzzy or semantic search through one shared read-only index,
 codebase-memory-mcp or Zoekt) is not in this spec. It is evaluated separately, later.
