@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -94,7 +95,8 @@ func TestFakeClaudeOnATerminal(t *testing.T) {
 	dir := t.TempDir()
 	rec := filepath.Join(dir, "rec")
 	hook := func(name string) string {
-		return "printf '" + name + " ' >> " + rec + "; cat >> " + rec + "; echo >> " + rec
+		// a pause between the name and the JSON: every run meets the half-written line (fakeclaude-flake)
+		return "printf '" + name + " ' >> " + rec + "; sleep 0.2; cat >> " + rec + "; echo >> " + rec
 	}
 	bin := filepath.Join(dir, "agentbus")
 	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho \"agentbus $*\" >> "+rec+"\nprintf '{\"v\":1,\"event\":\"cmd\"}\\n'\n"), 0o755); err != nil {
@@ -115,7 +117,12 @@ func TestFakeClaudeOnATerminal(t *testing.T) {
 	var screen e2eBuf
 	go io.Copy(&screen, f)
 	read := func() string { b, _ := os.ReadFile(rec); return string(b) }
-	if !until(10*time.Second, func() bool { return strings.Contains(read(), "stop ") && strings.Contains(screen.String(), "❯") }) {
+	// A stop hook's record is three writes (its name, the JSON, the newline):
+	// only a whole line counts, or the check below reads half of it
+	// (fakeclaude-flake).
+	stopLine := regexp.MustCompile(`stop \{[^\n]*\}\n`)
+	stops := func() int { return len(stopLine.FindAllString(read(), -1)) }
+	if !until(10*time.Second, func() bool { return stops() == 1 && strings.Contains(screen.String(), "❯") }) {
 		t.Fatalf("no boot turn:\n%s\nscreen:\n%s", read(), screen.String())
 	}
 	got := read()
@@ -135,7 +142,7 @@ func TestFakeClaudeOnATerminal(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	f.WriteString("\r")
 	if !until(10*time.Second, func() bool {
-		return strings.Contains(read(), "subscribe --drain coder") && strings.Count(read(), "stop ") == 2
+		return strings.Contains(read(), "subscribe --drain coder") && stops() == 2
 	}) {
 		t.Fatalf("no drain turn:\n%s", read())
 	}
