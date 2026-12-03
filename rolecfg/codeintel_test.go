@@ -91,6 +91,10 @@ func TestCodeIntelNeedsTheFullPath(t *testing.T) {
 	if err != nil || strings.Contains(out, "mcp-config") || !strings.Contains(errw, "code-intel: not declared") {
 		t.Fatalf("out %q err %q %v", out, errw, err)
 	}
+	// A client code-intel does not reach says nothing about it.
+	if _, errw, err := f.launch(f.config("kimi-cli", "", "", ""), "coder", "AGENT_LAUNCH_DRYRUN=1"); err != nil || strings.Contains(errw, "code-intel") {
+		t.Fatalf("kimi: %q %v", errw, err)
+	}
 }
 
 // A real launch carries the same flags, and preflight checks claude's
