@@ -143,6 +143,15 @@ func (w *world) backendPids() []int {
 	return nil
 }
 
+// stopBudget is how long a backend's stop may take before its process is
+// gone: shutdown answered, then exit awaited (shutdownWait each), then SIGTERM
+// and SIGKILL (stopWait each), and a second for a loaded machine. A test that
+// waits less fails on a slow stop with no bug (TestRelayWithBackends, once,
+// under two suites at a time: 2 s, from before stop said shutdown and exit).
+// The watchdog's waits below keep 2 s: its end sends no shutdown, and §11 1d
+// requires its kill within 2 s (foureyes on code-intel-1i-flake).
+var stopBudget = 2*shutdownWait + 2*stopWait + time.Second
+
 func deadWithin(pids []int, d time.Duration) bool {
 	deadline := time.Now().Add(d)
 	for time.Now().Before(deadline) {
