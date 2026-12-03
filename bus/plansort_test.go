@@ -387,3 +387,43 @@ func TestSortPersonWinsAfterALoad(t *testing.T) {
 		t.Fatalf("plan:next: %+v", next)
 	}
 }
+
+// reviewer-codex on 5263c3a1: the person's ignore of a PR plan:unplanned
+// does not list (no entry to carry the mark) is still the person's: master
+// may not undo it, the person may; master's own ignore stays master's to
+// undo. The mark is no ignored PR to the pass.
+func TestSortPersonIgnoreUnlisted(t *testing.T) {
+	b, ctx := sortFixture(t)
+	if ch, err := b.SortUnplanned(ctx, Sort{Action: SortIgnore, Item: "pr:999", By: "charlie", Person: true}); err != nil || !ch {
+		t.Fatalf("the person's ignore: %v %v", ch, err)
+	}
+	if _, err := b.SortUnplanned(ctx, Sort{Action: SortUnignore, Item: "pr:999", By: "master", Reason: "x"}); !errors.Is(err, ErrPersonSorted) {
+		t.Fatalf("master undid the person's ignore: %v", err)
+	}
+	if ign, err := b.PlanIgnored(ctx); err != nil || len(ign) != 1 || !ign[999] {
+		t.Fatalf("ignored %v %v", ign, err)
+	}
+	if _, err := b.SortUnplanned(ctx, Sort{Action: SortUnignore, Item: "pr:999", By: "charlie", Person: true}); err != nil {
+		t.Fatalf("the person's undo: %v", err)
+	}
+	if n, _ := b.r.SCard(ctx, PlanIgnoreKey(b.project)).Result(); n != 0 {
+		t.Fatalf("the undo left %d members", n)
+	}
+	// Master's ignore of an unlisted PR is master's to undo.
+	if _, err := b.SortUnplanned(ctx, Sort{Action: SortIgnore, Item: "pr:998", By: "master", Reason: "notes"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.SortUnplanned(ctx, Sort{Action: SortUnignore, Item: "pr:998", By: "master", Reason: "a task's"}); err != nil {
+		t.Fatalf("master's own undo: %v", err)
+	}
+	// The person's ignore over master's takes it over.
+	if _, err := b.SortUnplanned(ctx, Sort{Action: SortIgnore, Item: "pr:997", By: "master", Reason: "notes"}); err != nil {
+		t.Fatal(err)
+	}
+	if ch, err := b.SortUnplanned(ctx, Sort{Action: SortIgnore, Item: "pr:997", By: "charlie", Person: true}); err != nil || !ch {
+		t.Fatalf("the person's ignore over master's: %v %v", ch, err)
+	}
+	if _, err := b.SortUnplanned(ctx, Sort{Action: SortUnignore, Item: "pr:997", By: "master", Reason: "x"}); !errors.Is(err, ErrPersonSorted) {
+		t.Fatalf("master undid the person's ignore over its own: %v", err)
+	}
+}

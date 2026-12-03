@@ -74,7 +74,8 @@ var (
 // for req:). The item's entry is read only from a hash judged for the active
 // load; when listed, master's act on the person's sort is refused before any
 // write, and a changed act records the sort on the entry. An item not listed
-// is acted on with no record. A corrupt meta or entry refuses: who sorted it
+// is acted on with no record, but the person's ignore keeps its mark in the
+// ignore set (<pr>:person), which PlanIgnored skips. A corrupt meta or entry refuses: who sorted it
 // is unknown, never "nobody".
 var unplannedSort = redis.NewScript(`
 local raw = redis.call('GET', KEYS[1])
@@ -163,10 +164,18 @@ else
   if pr == 0 and entry and type(entry.pr) == 'number' then pr = entry.pr end
   if pr <= 0 then return redis.error_reply('PLAN_NO_PR') end
   pr = string.format('%d', pr)
+  -- The person's mark beside the PR, in the same set: it holds with no
+  -- entry to carry it and goes with the set at a load (codex on 5263c3a1).
+  local mark = pr .. ':person'
+  if not person and redis.call('SISMEMBER', KEYS[3], mark) == 1 then
+    return redis.error_reply('PLAN_PERSON_SORTED')
+  end
   if act == 'ignore' then
     changed = redis.call('SADD', KEYS[3], pr)
-  elseif redis.call('SREM', KEYS[3], pr) == 0 then
-    return redis.error_reply('PLAN_NOT_DONE')
+    if person and redis.call('SADD', KEYS[3], mark) == 1 then changed = 1 end
+  else
+    if redis.call('SREM', KEYS[3], pr) == 0 then return redis.error_reply('PLAN_NOT_DONE') end
+    redis.call('SREM', KEYS[3], mark)
   end
 end
 if entry and changed == 1 then
