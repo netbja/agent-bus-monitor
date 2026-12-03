@@ -62,7 +62,7 @@ func TestCodeIntelDeclaredByTheLauncher(t *testing.T) {
 		}
 	}
 	for name, body := range map[string]string{
-		"a role not listed":     "[code_intel]\nenabled = true\nroles = [\"foureyes\"]\n",
+		"a role not listed":      "[code_intel]\nenabled = true\nroles = [\"foureyes\"]\n",
 		"the project turned off": "[code_intel]\nenabled = true\n\n[project.demo.code_intel]\nenabled = false\n",
 		"off":                    "[code_intel]\nenabled = false\n",
 		"an invalid value":       "[code_intel]\nenabled = \"yes\"\n",

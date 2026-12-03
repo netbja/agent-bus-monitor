@@ -72,7 +72,11 @@ type Pool struct {
 	Command  func(s Server, w Worktree, env []string, cgroup string) (*exec.Cmd, error)
 	IdleStop time.Duration // 0: DefaultIdleStop
 	Max      int           // 0: DefaultMaxBackends
-	Now      func() time.Time
+	// Limits, when set, are the person's settings (code-intel §9), read at
+	// each backend start and each sweep: they replace IdleStop, Max and
+	// Memory's Budget and SoftOK then.
+	Limits func() Limits
+	Now    func() time.Time
 	// Memory is §6's guard; nil starts no backend.
 	Memory *Memory
 
@@ -201,11 +205,33 @@ func (p *Pool) Call(ctx context.Context, w Worktree, tool string, c Call) result
 	return res
 }
 
+// Limits are the pool's settings: code_intel.idle_stop, max_backends,
+// backend_memory (bytes) and soft_memory_ok.
+type Limits struct {
+	IdleStop time.Duration
+	Max      int
+	Budget   int64
+	SoftOK   bool
+}
+
+// live takes Limits' values (p.mu held).
+func (p *Pool) live() {
+	if p.Limits == nil {
+		return
+	}
+	l := p.Limits()
+	p.IdleStop, p.Max = l.IdleStop, l.Max
+	if p.Memory != nil {
+		p.Memory.Budget, p.Memory.SoftOK = l.Budget, l.SoftOK
+	}
+}
+
 // get is w's running backend for s, or a new one, the least recently used
 // stopped first when the pool is full.
 func (p *Pool) get(ctx context.Context, s Server, w Worktree) (*backend, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.live()
 	if p.closed {
 		return nil, errors.New("the relay is ending")
 	}
@@ -459,6 +485,7 @@ func (p *Pool) drop(b *backend) {
 func (p *Pool) Sweep(trees *Trees) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.live()
 	idle := p.IdleStop
 	if idle <= 0 {
 		idle = DefaultIdleStop
