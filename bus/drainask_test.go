@@ -362,8 +362,10 @@ func TestDrainYesProof(t *testing.T) {
 	}
 	// The proof holds the answer's question, choice and person.
 	id, qid = open()
-	drainYesT(t, b, id, qid, DrainYesUnknown)
-	if p, _ := b.r.HGetAll(ctx, DrainYesKey(b.project, id)).Result(); p["qid"] != qid || p["choice"] != DrainYesUnknown || p["by"] != "charlie" || p["at"] == "" {
+	if _, _, err := b.TypedDrainApproval(ctx, "delta", id, qid, DrainYesUnknown); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := b.r.HGetAll(ctx, DrainYesKey(b.project, id)).Result(); p["qid"] != qid || p["choice"] != DrainYesUnknown || p["by"] != "delta" || p["at"] == "" {
 		t.Fatalf("the proof: %v", p)
 	}
 	if ttl, _ := b.r.PTTL(ctx, DrainYesKey(b.project, id)).Result(); ttl < time.Hour {

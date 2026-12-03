@@ -329,7 +329,6 @@ if #KEYS >= 3 then
   -- The person's proof (DrainYesKey: busmon's alone), with the answer in
   -- this one script: no answer lands between them (reviewer-codex on
   -- f1a98e73).
-  redis.call('DEL', KEYS[3])
   redis.call('HSET', KEYS[3], 'qid', qid, 'choice', a['choice'], 'by', ARGV[13], 'at', tostring(now))
   redis.call('PEXPIRE', KEYS[3], ARGV[12])
 end
