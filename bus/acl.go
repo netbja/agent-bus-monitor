@@ -27,10 +27,11 @@ const (
 	ACLBusmon     = "busmon"     // busmon and the person's own CLI outside agents
 	ACLPing       = "ping"       // the compose healthcheck
 	ACLObserver   = "observer"   // an observer role's session (observer-role): reads only
+	ACLConcierge  = "concierge"  // the concierge (concierge §5.2): every project read, its own project written
 )
 
 // ACLRoles is every user, in the spec's order.
-var ACLRoles = []string{ACLAdmin, ACLMaster, ACLDispatcher, ACLAgent, ACLBusmon, ACLPing, ACLObserver}
+var ACLRoles = []string{ACLAdmin, ACLMaster, ACLDispatcher, ACLAgent, ACLBusmon, ACLPing, ACLObserver, ACLConcierge}
 
 // aclMasterOnly are the kinds only master writes (spec §5 Q4, the person's
 // answer: as proposed).
@@ -42,9 +43,11 @@ var aclMasterOnly = map[string]bool{
 }
 
 // aclPersonOnly are the kinds only busmon (the person) and admin write: no
-// agent, master or the services (merge-ready §6, reviewer-codex r1): the
-// proof of the person's typed yes to merge.
-var aclPersonOnly = map[string]bool{"mergeyes:*": true}
+// agent, master, the services or the concierge (merge-ready §6,
+// reviewer-codex r1): the proof of the person's typed yes to merge; the
+// person stream, the rejected proposals and the pinned entries (concierge
+// §5.3, the spec's aclBusmonOnly), so no agent appends to the person's words.
+var aclPersonOnly = map[string]bool{"mergeyes:*": true, "person": true, "rejected": true, "person:pinned": true}
 
 // aclDispatcherOnly are the leases and records the services' fenced scripts
 // own; master writes missionops too (ACLRules).
@@ -77,6 +80,11 @@ func ACLRules(role string) []string {
 		return append(data, "+info", "+config|get", "+memory|usage", "~*")
 	case ACLPing:
 		return []string{"-@all", "+ping"}
+	case ACLConcierge:
+		// concierge §5.2: every key read (the observer's %R~*), writes only
+		// to its host project's kinds, never another project's cmd stream,
+		// board or lease, nor the person's kinds there.
+		return append(append(data, "%R~*"), aclProjectWrites(ConciergeProject, aclMasterOnly, aclDispatcherOnly, aclPersonOnly)...)
 	case ACLObserver:
 		// observer-role (the person, 2026-11-25): every key read, nothing
 		// written, no script; -@dangerous after the grants takes KEYS and the
@@ -103,6 +111,16 @@ func aclWrites(except ...map[string]bool) []string {
 		}
 	}
 	sort.Strings(out)
+	return out
+}
+
+// aclProjectWrites is aclWrites for one project's keys only:
+// "~concierge:board", "~concierge:gate:*".
+func aclProjectWrites(project string, except ...map[string]bool) []string {
+	out := aclWrites(except...)
+	for i, p := range out {
+		out[i] = "~" + project + ":" + strings.TrimPrefix(p, "~*:")
+	}
 	return out
 }
 
@@ -270,11 +288,20 @@ func SetObservers(isObserver func(identity string) bool) {
 // it (the least rights); the admin entry stays refused to any of them.
 func aclUserOf(entry ACLEntry, identity, ancestor string, isObserver func(string) bool) (string, error) {
 	user, err := ACLUserFor(entry, identity, ancestor)
-	if err != nil || isObserver == nil {
+	if err != nil {
 		return user, err
 	}
-	if identity != "" && isObserver(identity) || ancestor != "" && isObserver(ancestor) {
+	// An observer's tree first: read-only whatever it claims, the concierge's
+	// identity included (the least rights; reviewer-codex on concierge-1a).
+	if isObserver != nil && (identity != "" && isObserver(identity) || ancestor != "" && isObserver(ancestor)) {
 		return ACLObserver, nil
+	}
+	// Anything under the registered concierge, whatever it claims: its own
+	// user, every project read, its project alone written (concierge §5.2).
+	// Proven by the ancestry, never by AGENT_BUS_AGENT alone, which the caller
+	// sets (the person and master, quoting reviewer-codex, on b896511b).
+	if ancestor == ConciergeAgent {
+		return ACLConcierge, nil
 	}
 	return user, nil
 }
@@ -310,7 +337,8 @@ func connectUser(ctx context.Context, getenv func(string) string) (string, error
 		if id := getenv("AGENT_BUS_AGENT"); id != "" && isObserver != nil && isObserver(id) {
 			return ACLObserver, nil // an observer's ancestry read reads only, like the rest of it
 		}
-		return ACLAgent, nil // the ancestry's own read of the agents: never asks again
+		return ACLAgent, nil // the ancestry's own read of the agents: never asks again; AGENT_BUS_AGENT names no concierge
+
 	}
 	ancestor := ""
 	if ancestorOf != nil {

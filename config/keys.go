@@ -749,6 +749,12 @@ var Keys = append([]*Key{
 	// for the project that reach the person (agentbus retro propose refuses the
 	// next one), and the size past which a target file's propose notes a
 	// pruning pass; per project, no env variable.
+	// The concierge (concierge §5.2, §5.3): its context per answer, and the
+	// person stream's retention, read from concierge step 2 on.
+	{Name: "concierge.context_recent", Kind: Int, Default: 30, ReadBy: "the concierge, per answer: each chosen project's last entries (concierge step 2)", MachineOnly: true, file: filePositiveInt},
+	{Name: "concierge.context_read_max", Kind: Int, Default: 20, ReadBy: "the concierge, per answer: targeted reads (concierge step 2)", MachineOnly: true, file: filePositiveInt},
+	{Name: "concierge.person_maxlen", Kind: Int, Default: 2000, ReadBy: "the person stream's writer, at each write: its trim by length (concierge step 2)", MachineOnly: true, file: filePositiveInt},
+	{Name: "concierge.person_max_age", Kind: Duration, Default: 30 * 24 * time.Hour, ReadBy: "the person stream's writer, at each write: its trim by age (concierge step 2)", MachineOnly: true, file: fileDuration(false)},
 	{Name: "retro.max_per_day", Kind: Int, Default: 3, ReadBy: "agentbus retro propose", MachineOnly: true, Project: true,
 		file: fileInt(func(n int) bool { return n >= 0 }, "want a whole number, 0 or more (0: no cap)")},
 	{Name: "retro.prune_lines", Kind: Int, Default: 400, ReadBy: "agentbus retro propose", MachineOnly: true, Project: true,
