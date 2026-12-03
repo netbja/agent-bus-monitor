@@ -490,7 +490,7 @@ func TestPoolLimitsLive(t *testing.T) {
 	ctx := context.Background()
 	pa := answered(t, p.Call(ctx, a, "symbols", q(a, "Foo"))).PID
 	answered(t, p.Call(ctx, b, "symbols", q(b, "Foo")))
-	if !deadWithin([]int{pa}, 2*time.Second) || len(p.Running()) != 1 {
+	if !deadWithin([]int{pa}, stopBudget) || len(p.Running()) != 1 {
 		t.Fatalf("max_backends 1: running %v", p.Running())
 	}
 	mu.Lock()
