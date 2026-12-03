@@ -34,6 +34,11 @@ type configRow struct {
 	Flag     string     `json:"flag,omitempty"`
 	Invalid  bool       `json:"invalid,omitempty"`
 	Services *configSvc `json:"services,omitempty"`
+	// MachineValue, MachineSource: on the delivery.base row with a project,
+	// whose Value and Source are then the project's effective base
+	// (delivery-base-ui §2): the machine key's own value and source.
+	MachineValue  string `json:"machine_value,omitempty"`
+	MachineSource string `json:"machine_source,omitempty"`
 }
 
 type configSvc struct {
@@ -208,6 +213,10 @@ func buildConfigDoc(project string, getenv func(string) string) (configDoc, erro
 			legacyUsed++
 			row.Source = legacy.Label + " (legacy)"
 		}
+		if k.Name == "delivery.base" && proj != nil { // the project's effective base, the machine's beside it (§2)
+			row.MachineValue, row.MachineSource = row.Value, row.Source
+			row.Value, row.Source, row.Line = proj.DeliveryBase, proj.DeliveryBaseSource, 0
+		}
 		if services != nil && servedByServices(k) {
 			s := services.Get(k.Name)
 			svc := &configSvc{Value: config.Format(s.Value), Source: s.Source}
@@ -220,6 +229,9 @@ func buildConfigDoc(project string, getenv func(string) string) (configDoc, erro
 			if s.Invalid {
 				svc.Value = "invalid"
 				doc.Warnings = append(doc.Warnings, fmt.Sprintf("project %s %s: %s; %s", project, svcSource(s.Source, k.Env), cmp.Or(s.Why, "invalid"), k.Invalid))
+			}
+			if row.MachineSource != "" && strings.HasPrefix(row.Source, "template") {
+				svc.Value, svc.Source = row.Value, row.Source // the services read the same template at each call (§1)
 			}
 			svc.Differs = svc.Value != row.Value
 			row.Services = svc
@@ -379,6 +391,9 @@ func printConfigDoc(out io.Writer, doc configDoc) {
 		fmt.Fprintln(tw, "key\tvalue\tsource\tread by\tapplies")
 	}
 	for _, r := range doc.Rows {
+		if r.MachineSource != "" && r.Source != r.MachineSource { // the project's base over the machine's (delivery-base-ui §2)
+			r.Source += fmt.Sprintf(" (machine: %s, %s)", r.MachineValue, r.MachineSource)
+		}
 		if r.Services != nil {
 			mark := ""
 			if r.Services.Differs {

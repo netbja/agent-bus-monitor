@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -107,14 +108,40 @@ func TestConfigProjectDeliveryBase(t *testing.T) {
 	if !strings.Contains(out, "delivery base dev (template "+tpl+")") {
 		t.Errorf("template's base:\n%s", out)
 	}
+	// delivery-base-ui §2: the key row itself is the project's, the machine's a note on it.
+	if row := strings.Join(rowOf(t, out, "delivery.base"), " "); !strings.HasPrefix(row, "delivery.base dev template "+tpl+" (machine: trunk, config.toml)") {
+		t.Errorf("delivery.base row %q", row)
+	} else if strings.Contains(row, " *") {
+		t.Errorf("the services read the same template: %q", row)
+	}
 	jout, _, _ := f.run(t, "demo", "--json")
 	if !strings.Contains(jout, `"delivery_base": "dev"`) && !strings.Contains(jout, `"delivery_base":"dev"`) {
 		t.Errorf("json lacks delivery_base dev:\n%s", jout)
+	}
+	var doc configDoc
+	if err := json.Unmarshal([]byte(jout), &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range doc.Rows {
+		want := configRow{Value: "dev", Source: "template " + tpl, MachineValue: "trunk", MachineSource: "config.toml"}
+		if r.Key == "delivery.base" && (r.Value != want.Value || r.Source != want.Source || r.MachineValue != want.MachineValue || r.MachineSource != want.MachineSource) {
+			t.Errorf("json delivery.base row %+v", r)
+		}
+		if r.Key != "delivery.base" && (r.MachineValue != "" || r.MachineSource != "") {
+			t.Errorf("%s carries a machine value", r.Key)
+		}
+	}
+	// Without a project the row is the machine's, as before, with no note.
+	if row := strings.Join(rowOf(t, func() string { o, _, _ := f.run(t, ""); return o }(), "delivery.base"), " "); !strings.HasPrefix(row, "delivery.base trunk config.toml ") || strings.Contains(row, "machine:") {
+		t.Errorf("no project: %q", row)
 	}
 	// A broken template: said as a warning, never a base guessed.
 	f.write(t, "projects/demo.toml", "[delivery]\nbase = \"a..b\"\n")
 	out, _, code = f.run(t, "demo")
 	if code != 0 || !strings.Contains(out, "delivery base unknown") || !strings.Contains(out, `[delivery] base "a..b" is not a valid branch name`) {
 		t.Errorf("broken template: exit %d\n%s", code, out)
+	}
+	if row := strings.Join(rowOf(t, out, "delivery.base"), " "); !strings.HasPrefix(row, "delivery.base unknown template (machine: trunk, config.toml)") {
+		t.Errorf("broken template row %q", row)
 	}
 }
