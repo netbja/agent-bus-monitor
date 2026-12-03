@@ -181,8 +181,9 @@ blob id at propose, state queued/open/routed/closed, its ask id, the outcomes at
 `bus/retros.go` (the store script checks the cap); a retro's ask is from the reserved author `retro`, its answers to
 master; in `projectKinds`, survives `--reset`), `{p}:retros:rejected` (Redis hash: `<file>|<lesson>` → `<task>#<n>`,
 the rejected list; a master-only kind: master's `retro route` and `retro unreject` write it, every agent reads it for
-propose's repeat check; a `rej|<file>|<lesson>` field an earlier release left in `{p}:retros` is still read, and moved
-here by master's next route or unreject),
+propose's repeat check; a `rej|<file>|<lesson>` field an earlier release left in `{p}:retros` is still read until
+master's next route or unreject moves it here, once — only a field naming a routed retro's rejected row, the rest
+dropped — and marks the move done in the list's `moved` field),
 `{p}:pause` (v0.12.5, a JSON string: until in Unix ms from Redis `TIME`, reason, by, notify; absent = not
 paused; in `projectKinds`), `{p}:services` (v0.12, Redis hash: the `installed` marker `agentbus up` writes, plus one JSON state per
 service kind — state, detail, `at` from Redis `TIME`, pid, host, last error, log path; in `projectKinds`).
