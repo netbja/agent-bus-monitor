@@ -255,3 +255,21 @@ func parentAS(t *testing.T) string {
 	}
 	return strconv.FormatUint(r.Cur/1024, 10)
 }
+
+// RLIMIT_AS is never set in the Go helper (busmon-caprun-flakes): its
+// runtime's other threads (sysmon, the scavenger) may map memory between the
+// limit and the exec, and the runtime then dies ("fatal error: runtime:
+// cannot allocate memory", 2 runs in 300 of TestRunNestedStaysInTheOuterCgroup
+// before). A shell sets it and execs the command. 300 runs, each clean.
+func TestRunRlimitNeverTripsTheHelper(t *testing.T) {
+	if testing.Short() {
+		t.Skip("300 runs")
+	}
+	for i := 0; i < 300; i++ {
+		d, out, errw := deps(t, inHolder)
+		code := Run(context.Background(), Limits{Mem: 64 << 20, MemText: "64M"}, []string{"sh", "-c", "ulimit -v"}, d)
+		if code != 0 || errw.Len() != 0 || strings.TrimSpace(out.String()) != strconv.Itoa(64<<10) {
+			t.Fatalf("run %d: exit %d, out %q, stderr %q", i, code, out, errw)
+		}
+	}
+}

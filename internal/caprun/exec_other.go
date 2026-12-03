@@ -15,5 +15,13 @@ func execLimited(c cExec, limit bool, lim *syscall.Rlimit) (string, error) {
 	return "exec", syscall.Exec(c.path, c.argv, c.envv)
 }
 
+// shellLimit outside Linux: RLIMIT_AS is not enforced (macOS), so the
+// runtime cannot trip on it: the helper sets it itself, as before.
+const shellLimit = false
+
+const shellPath = ""
+
+func limitedArgv(argv []string, _ int64) []string { return argv }
+
 // cgroupAttr outside Linux: no cgroup (cgroot is soft there), a process group only.
 var cgroupAttr = func(int) *syscall.SysProcAttr { return &syscall.SysProcAttr{Setpgid: true} }

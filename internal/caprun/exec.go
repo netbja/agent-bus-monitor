@@ -35,6 +35,9 @@ func Exec(args []string, errw io.Writer) int {
 		fmt.Fprintf(errw, "agentbus run: %s: command not found\n", argv[0])
 		return 127
 	}
+	if n > 0 && shellLimit { // the limit set by a one-thread shell, never by this runtime
+		path, argv, n = shellPath, limitedArgv(argv, n), 0
+	}
 	_ = os.WriteFile("/proc/self/oom_score_adj", []byte("500"), 0) // Linux only
 	p, err := syscall.BytePtrFromString(path)
 	if err != nil {
