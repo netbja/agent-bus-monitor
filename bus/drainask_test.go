@@ -344,6 +344,57 @@ func TestDrainYesProof(t *testing.T) {
 			t.Errorf("a proof of another %s approved", name)
 		}
 	}
+	// reviewer-codex on f1a98e73: the agent's answer lands first, then the
+	// person's yes in busmon. The yes is refused and no proof is written:
+	// the proof is written with the answer, in one script, or not at all.
+	id, qid = open()
+	if _, _, err := b.Answer(ctx, id, qid, "charlie", DrainYesUnknown, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := b.TypedDrainApproval(ctx, "charlie", id, qid, DrainYesUnknown); err == nil {
+		t.Fatal("the person's yes after a forged answer succeeded")
+	}
+	if n, _ := b.r.Exists(ctx, DrainYesKey(b.project, id)).Result(); n != 0 {
+		t.Fatal("a proof written beside the forged answer")
+	}
+	if _, err := b.DrainApproved(ctx, id, "v1+a", "v1"); err == nil {
+		t.Fatal("the forged answer approved")
+	}
+	// The proof holds the answer's question, choice and person.
+	id, qid = open()
+	drainYesT(t, b, id, qid, DrainYesUnknown)
+	if p, _ := b.r.HGetAll(ctx, DrainYesKey(b.project, id)).Result(); p["qid"] != qid || p["choice"] != DrainYesUnknown || p["by"] != "charlie" || p["at"] == "" {
+		t.Fatalf("the proof: %v", p)
+	}
+	if ttl, _ := b.r.PTTL(ctx, DrainYesKey(b.project, id)).Result(); ttl < time.Hour {
+		t.Fatalf("the proof's life: %v", ttl)
+	}
+	// The same drain asked again carries its question to the replacement:
+	// a yes sent to the old id is refused (busmon follows replaced_by),
+	// nothing written; on the replacement it proves.
+	old, qid := open()
+	cur, _ := open()
+	if _, _, err := b.TypedDrainApproval(ctx, "charlie", old, qid, DrainYes); err == nil || !errors.Is(err, ErrAskRefused) {
+		t.Fatalf("a yes to the replaced ask: %v", err)
+	}
+	if n, _ := b.r.Exists(ctx, DrainYesKey(b.project, old), DrainYesKey(b.project, cur)).Result(); n != 0 {
+		t.Fatal("a proof written for a yes to the replaced ask")
+	}
+	if _, err := b.drainAnswer(ctx, cur, qid); err == nil {
+		t.Fatal("the replacement answered by a refused yes")
+	}
+	drainYesT(t, b, cur, qid, DrainYes)
+	if c, err := b.DrainApproved(ctx, cur, "v1+a", "v1"); err != nil || c != DrainYes {
+		t.Fatalf("the replacement's yes: %q %v", c, err)
+	}
+	// A plain answer writes no proof.
+	id, qid = open()
+	if _, _, err := b.Answer(ctx, id, qid, "charlie", DrainNo, ""); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := b.r.Exists(ctx, DrainYesKey(b.project, id)).Result(); n != 0 {
+		t.Fatal("a plain answer wrote a proof")
+	}
 	// busmon's yes approves; the ACL off refuses it, and an unknown probe.
 	id, qid = open()
 	drainYesT(t, b, id, qid, DrainYes)

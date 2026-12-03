@@ -229,16 +229,6 @@ func DrainYesKey(project, askID string) string { return project + ":drainyes:" +
 // no drain yes is proven; the person drains by hand.
 var ErrDrainACLOff = errors.New("the broker ACL is not enforced, so no drain yes can be proven: run agentbus holder drain <project> in your own shell, or turn broker.acl on (./setup.sh acl on)")
 
-// drainYesWrite: KEYS[1] DrainYesKey. ARGV qid, choice, person, life ms.
-// The person's newest yes to this ask replaces an earlier proof.
-var drainYesWrite = redis.NewScript(`
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-redis.call('DEL', KEYS[1])
-redis.call('HSET', KEYS[1], 'qid', ARGV[1], 'choice', ARGV[2], 'by', ARGV[3], 'at', tostring(now))
-redis.call('PEXPIRE', KEYS[1], ARGV[4])
-return 1`)
-
 // drainACL is nil when the broker enforces its ACL (MergeACLEnforced's
 // probe); ErrDrainACLOff, or the probe's failure, otherwise.
 func (b *Bus) drainACL(ctx context.Context) error {
@@ -253,8 +243,8 @@ func (b *Bus) drainACL(ctx context.Context) error {
 }
 
 // TypedDrainApproval is busmon's answer of a yes to updater's drain ask:
-// first the proof (DrainYesKey, busmon's alone under the ACL), then the
-// answer (Answer: the reply typed=yes). Refused with the ACL off, for
+// the proof (DrainYesKey, busmon's alone under the ACL) and the answer (the
+// reply typed=yes) in one script, on the ask named, not a replacement. Refused with the ACL off, for
 // another sender's ask, a question it does not hold, or a choice that is no
 // yes. busmon only (TestOnlyBusmonWritesDrainApprovals).
 func (b *Bus) TypedDrainApproval(ctx context.Context, person, askID, qid, choice string) (string, int, error) {
@@ -274,22 +264,9 @@ func (b *Bus) TypedDrainApproval(ctx context.Context, person, askID, qid, choice
 	if err := b.drainACL(ctx); err != nil {
 		return "", 0, err
 	}
-	write := func(id string) error {
-		return drainYesWrite.Run(ctx, b.r, []string{DrainYesKey(b.project, id)}, qid, choice, person, askRetention.Milliseconds()).Err()
-	}
-	if err := write(askID); err != nil {
-		return "", 0, err
-	}
-	id, left, err := b.Answer(ctx, askID, qid, person, choice, "")
-	if err != nil {
-		return "", 0, err
-	}
-	if id != askID { // answered on its replacement: the proof goes with it
-		if err := write(id); err != nil {
-			return "", 0, err
-		}
-	}
-	return id, left, nil
+	// One script writes the proof and the answer: an agent's answer cannot
+	// land between them and take the proof (reviewer-codex on f1a98e73).
+	return b.answer(ctx, askID, qid, person, choice, "", DrainYesKey(b.project, askID))
 }
 
 // drainAnswer is the recorded answer to askID's question qid.

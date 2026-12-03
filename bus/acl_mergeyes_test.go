@@ -141,8 +141,8 @@ func TestACLDrainYesIsThePersons(t *testing.T) {
 	key := DrainYesKey(p, id)
 	for _, role := range []string{ACLAgent, ACLMaster, ACLDispatcher, ACLObserver} {
 		x := as(role)
-		if err := drainYesWrite.Run(ctx, x.r, []string{key}, qid, DrainYesUnknown, "charlie", time.Hour.Milliseconds()).Err(); !noperm(err) {
-			t.Errorf("%s writes a proof: %v", role, err)
+		if err := x.r.Eval(ctx, "return redis.call('HSET', KEYS[1], 'qid', ARGV[1])", []string{key}, qid).Err(); !noperm(err) {
+			t.Errorf("%s writes a proof by a script: %v", role, err)
 		}
 		if err := x.r.HSet(ctx, key, "qid", qid, "choice", DrainYesUnknown, "by", "charlie").Err(); !noperm(err) {
 			t.Errorf("%s HSETs a proof: %v", role, err)
