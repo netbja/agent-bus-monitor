@@ -309,3 +309,36 @@ func TestWriteTemplateUnderTheLock(t *testing.T) {
 		t.Fatalf("an unreadable base dropped: %v", err)
 	}
 }
+
+// ApplyDeliveryBase waits for the projects dir's lock too, its link's
+// directory aside: the check and the rename happen with no other writer in
+// between.
+func TestApplyDeliveryBaseWaitsForTheLock(t *testing.T) {
+	env, dir := projectsEnv(t)
+	target := filepath.Join(t.TempDir(), "demo.toml")
+	if err := os.WriteFile(target, []byte("name = \"demo\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(dir, "demo.toml")); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := PlanDeliveryBase(env, "demo", "dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := lockDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- ApplyDeliveryBase(plan) }()
+	select {
+	case err := <-done:
+		t.Fatalf("applied while the lock was held: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	unlock()
+	if err := <-done; err != nil || !strings.Contains(readFile(t, target), "base = \"dev\"") {
+		t.Fatalf("after the unlock: %v", err)
+	}
+}
