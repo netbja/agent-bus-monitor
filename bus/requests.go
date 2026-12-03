@@ -66,7 +66,7 @@ type RequestInfo struct {
 	// recorded commit the merge queue's pass found delivered into the base;
 	// the dispatcher's record, fenced, written once.
 	Merged       *Merged `json:"merged,omitempty"`
-	Availability string  `json:"availability,omitempty"` // derived, never persisted
+	Availability string  `json:"availability,omitempty"` // derived, never persisted: retained, archived, missing, expired, "" unknown
 	// ClosedUnaccepted says why a request was closed without an accept:
 	// "body missing" (cmd retention removed it) or "expired" (request-lost-body).
 	ClosedUnaccepted string `json:"closed_unaccepted,omitempty"`
@@ -750,6 +750,24 @@ e.updated=math.floor(now/1000)
 redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(e))
 return result`
 
+// trimmedAvailability is a request's availability once {p}:cmd no longer
+// holds its entry (body-lost-fix): "archived" when the history archive
+// (SetEntryArchive) holds it, "missing" when neither does, "" (unknown) when
+// the archive could not be read, never missing. Without an archive, missing.
+func (b *Bus) trimmedAvailability(ctx context.Context, id string) string {
+	if b.entryArchive == nil {
+		return "missing"
+	}
+	_, ok, err := b.entryArchive(ctx, id)
+	switch {
+	case err != nil:
+		return ""
+	case ok:
+		return "archived"
+	}
+	return "missing"
+}
+
 func (b *Bus) requestAvailability(ctx context.Context, entries map[string]BoardEntry) error {
 	pipe := b.r.Pipeline()
 	checks := make(map[string]*redis.XMessageSliceCmd)
@@ -773,7 +791,7 @@ func (b *Bus) requestAvailability(ctx context.Context, entries map[string]BoardE
 		r := entries[task].Request
 		r.Availability = "retained"
 		if len(check.Val()) == 0 {
-			r.Availability = "missing"
+			r.Availability = b.trimmedAvailability(ctx, r.ID)
 		} else if r.ExpiresAt > 0 && now >= r.ExpiresAt {
 			r.Availability = "expired"
 		}

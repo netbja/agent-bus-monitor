@@ -63,8 +63,12 @@ RequestInfo fields (Go / JSON):
 - AcceptedAt/accepted_at: explicit target-agent acceptance only.
 - ResponseID/response_id, RespondedAt/responded_at: explicit completion reply.
 - BlockedReason/blocked_reason: explicit target-agent blockage.
-- Availability/availability: read-time `retained`, `missing`, or `expired`;
-  missing cannot distinguish retention from deletion and never implies done.
+- Availability/availability: read-time `retained`, `archived`, `missing`, `expired`,
+  or empty (unknown); missing cannot distinguish retention from deletion and never
+  implies done. `archived` (body-lost-fix): the stream trimmed the entry and this
+  host's history archive holds it, for a reader that set an archive (busmon,
+  `agentbus board`, `board drift`, `request`); a failed archive read leaves it
+  unknown, never missing.
 
 Board State for tracked requests: `requested` -> `accepted` -> `done`, with
 `blocked` available before/after acceptance and acceptance permitting resumption.

@@ -30,8 +30,8 @@ const OwnReasonMax = 200
 // the archive has none either.
 type EntryArchive func(ctx context.Context, id string) (Event, bool, error)
 
-// SetEntryArchive makes RequestFrom's --ref check read the history archive
-// after the cmd stream.
+// SetEntryArchive makes RequestFrom's --ref check, and a request's
+// availability on the board, read the history archive after the cmd stream.
 func (b *Bus) SetEntryArchive(f EntryArchive) { b.entryArchive = f }
 
 // RequestFrom is RequestBy with its provenance, checked before anything is

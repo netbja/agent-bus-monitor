@@ -30,6 +30,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/dispatch"
 	"github.com/netbja/agent-bus-monitor/holder"
 	"github.com/netbja/agent-bus-monitor/internal/agentcaller"
+	"github.com/netbja/agent-bus-monitor/internal/busarchive"
 	"github.com/netbja/agent-bus-monitor/internal/caprun"
 	"github.com/netbja/agent-bus-monitor/internal/dispatchsvc"
 	"github.com/netbja/agent-bus-monitor/lifecycle"
@@ -501,7 +502,11 @@ func main() {
 		if err != nil {
 			die(err.Error())
 		}
-		fmt.Print(threadReport(rest[0], evs, time.Now()))
+		now := time.Now()
+		evs, archived, note := threadWithArchive(rest[0], evs, func() ([]bus.Event, error) { // body-lost-fix
+			return busarchive.Thread(b.Project(), historyDir(b.Project(), os.Getenv), rest[0], now)
+		})
+		fmt.Print(threadReportWith(rest[0], evs, archived, note, now))
 
 	case "challenge":
 		rest, ref := extractFlag(rest, "--ref")
@@ -879,6 +884,7 @@ func main() {
 		rest, asJSON := extractBool(rest, "--json")
 		rest, branch := extractFlag(rest, "--branch")
 		if len(rest) == 0 { // list the whole board
+			readArchive(b)
 			m, err := b.Board(ctx)
 			if err != nil {
 				die(err.Error())

@@ -53,6 +53,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/config"
 	guardian "github.com/netbja/agent-bus-monitor/health"
 	"github.com/netbja/agent-bus-monitor/internal/agentcaller"
+	"github.com/netbja/agent-bus-monitor/internal/busarchive"
 	"github.com/netbja/agent-bus-monitor/internal/textfmt"
 	"github.com/netbja/agent-bus-monitor/memory"
 	"github.com/netbja/agent-bus-monitor/projfiles"
@@ -822,6 +823,9 @@ func main() {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
+	// body-lost-fix: a request body the stream trimmed is read from this
+	// host's history archive, each id once: archived, not lost.
+	b.SetEntryArchive(busarchive.Memo(busarchive.Entry(project, historyDirOf(project))))
 	// Last used, at start (a crash or a closed terminal still records it).
 	_ = writeLastUsed(lastUsedPath(), brokerKey(client.Options()), project)
 	ctx := context.Background()
