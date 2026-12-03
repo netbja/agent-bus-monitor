@@ -193,7 +193,16 @@ func roles1(args, env []string, stdout, stderr io.Writer) error {
 		return nil
 	case "template":
 		var team []rolecfg.TeamRole
-		base := ""
+		base, write := "", ""
+		if i := slices.Index(rest, "--write"); i >= 0 { // bootstrap's writer: the base kept and the file written under the projects dir's lock
+			if i+1 >= len(rest) || strings.HasPrefix(rest[i+1], "--") {
+				return errors.New("usage: template ... --write <template>")
+			}
+			write, rest = rest[i+1], append(rest[:i:i], rest[i+2:]...)
+			if slices.Contains(rest, "--keep-base") {
+				return errors.New("--write keeps the base of the file it writes: no --keep-base beside it")
+			}
+		}
 		if i := slices.Index(rest, "--keep-base"); i >= 0 { // the base of the template being rewritten (delivery-base-ui §3)
 			if i+1 >= len(rest) || strings.HasPrefix(rest[i+1], "--") {
 				return errors.New("usage: template ... --keep-base <template>")
@@ -212,11 +221,16 @@ func roles1(args, env []string, stdout, stderr io.Writer) error {
 			team, rest = t, rest[:n-2]
 		}
 		if len(rest) != 6 && len(rest) != 7 {
-			return errors.New("usage: template <project> <cwd> <scripts> <repo> <0|1 dispatch> <0|1 missions> [<busmon --as name>] [--keep-base <template>] [--roles <role[:profile],...>]")
+			return errors.New("usage: template <project> <cwd> <scripts> <repo> <0|1 dispatch> <0|1 missions> [<busmon --as name>] [--keep-base <template> | --write <template>] [--roles <role[:profile],...>]")
 		}
 		as := ""
 		if len(rest) == 7 {
 			as = rest[6]
+		}
+		if write != "" { // delivery-base-ui-build r2 (reviewer-codex): one lock with SetDeliveryBase
+			return rolecfg.WriteTemplate(write, func(kept string) (string, error) {
+				return rolecfg.TemplateTeam(m, path, rest[0], rest[1], rest[2], rest[3], as, kept, rest[4] == "1", rest[5] == "1", team), nil
+			})
 		}
 		fmt.Fprint(stdout, rolecfg.TemplateTeam(m, path, rest[0], rest[1], rest[2], rest[3], as, base, rest[4] == "1", rest[5] == "1", team))
 		return nil

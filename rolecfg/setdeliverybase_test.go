@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // projectsEnv is an env whose projects directory is a fresh temp dir.
@@ -233,5 +234,78 @@ func TestSetDeliveryBaseThroughALink(t *testing.T) {
 	}
 	if !strings.Contains(readFile(t, target), "[delivery]\nbase = \"dev\"\n") || readFile(t, target+".prev") != body {
 		t.Fatalf("target:\n%s", readFile(t, target))
+	}
+}
+
+// reviewer-codex on r1: every template writer takes the projects directory's
+// lock. WriteTemplate renders with the base the file holds under that lock,
+// so a base set before it is kept; a plan made before it is refused at its
+// apply (the bytes changed), never written over the new tabs; and it waits
+// while the lock is held.
+func TestWriteTemplateUnderTheLock(t *testing.T) {
+	env, dir := projectsEnv(t)
+	path := filepath.Join(dir, "demo.toml")
+	render := func(tab string) func(string) (string, error) {
+		return func(base string) (string, error) {
+			s := "name = \"demo\"\nworking_dir = \"/w\"\n"
+			if base != "" {
+				s += "\n[delivery]\nbase = \"" + base + "\"\n"
+			}
+			return s + "\n[[tabs]]\nname = \"" + tab + "\"\ncommand = \"x\"\n", nil
+		}
+	}
+	if err := WriteTemplate(path, render("coder")); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := os.Stat(path); st.Mode().Perm() != 0o644 {
+		t.Fatalf("mode %v", st.Mode().Perm())
+	}
+	if _, err := SetDeliveryBase(env, "demo", "dev"); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteTemplate(path, render("foureyes")); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, path); !strings.Contains(got, "base = \"dev\"") || !strings.Contains(got, "\"foureyes\"") {
+		t.Fatalf("a team change after the base:\n%s", got)
+	}
+	plan, err := PlanDeliveryBase(env, "demo", "develop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteTemplate(path, render("security")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyDeliveryBase(plan); err == nil || !strings.Contains(err.Error(), "changed") {
+		t.Fatalf("a plan older than the team change: %v", err)
+	}
+	if got := readFile(t, path); !strings.Contains(got, "\"security\"") || !strings.Contains(got, "base = \"dev\"") {
+		t.Fatalf("lost:\n%s", got)
+	}
+	unlock, err := lockDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- WriteTemplate(path, render("docs")) }()
+	select {
+	case err := <-done:
+		t.Fatalf("wrote while the lock was held: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	unlock()
+	if err := <-done; err != nil || !strings.Contains(readFile(t, path), "\"docs\"") {
+		t.Fatalf("after the unlock: %v", err)
+	}
+	// A render that fails writes nothing; a base that does not decode is never dropped.
+	before := readFile(t, path)
+	if err := WriteTemplate(path, func(string) (string, error) { return "", errors.New("no") }); err == nil || readFile(t, path) != before {
+		t.Fatal("a failed render wrote")
+	}
+	if err := os.WriteFile(path, []byte("[delivery]\nbase = \"a..b\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteTemplate(path, render("x")); err == nil || readFile(t, path) != "[delivery]\nbase = \"a..b\"\n" {
+		t.Fatalf("an unreadable base dropped: %v", err)
 	}
 }

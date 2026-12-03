@@ -119,12 +119,16 @@ func ApplyDeliveryBase(p DeliveryBasePlan) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Dir(path)
-	unlock, err := lockDir(dir)
+	unlock, err := lockDir(filepath.Dir(p.Path)) // the projects directory's, as WriteTemplate's: one lock whatever the link
 	if err != nil {
 		return err
 	}
 	defer unlock()
+	return applyLocked(p, path)
+}
+
+// applyLocked is ApplyDeliveryBase's write, its lock held.
+func applyLocked(p DeliveryBasePlan, path string) error {
 	cur, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -332,4 +336,36 @@ func boolInt(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+// WriteTemplate writes the template at path whole, as bootstrap does on a
+// new project or a team change (agentbus roles template --write), under the
+// projects directory's lock that ApplyDeliveryBase takes: render gets the
+// base the file holds then ("" none), so a base set before is kept, and a
+// base plan made before is refused at its apply, the bytes having changed
+// (reviewer-codex on delivery-base-ui-build r1). A base that does not decode
+// is never dropped: refused, nothing written. The file is 0644, written
+// through a synced temp file renamed over it (a link's target).
+func WriteTemplate(path string, render func(base string) (string, error)) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	unlock, err := lockDir(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	base, _, err := DeliveryBaseFile(path)
+	if err != nil {
+		return err
+	}
+	text, err := render(base)
+	if err != nil {
+		return err
+	}
+	target := path
+	if t, err := filepath.EvalSymlinks(path); err == nil {
+		target = t
+	}
+	return writeAtomic(target, []byte(text), 0o644)
 }
