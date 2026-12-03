@@ -351,9 +351,10 @@ func aclUserOf(entry ACLEntry, identity, ancestor string, isObserver func(string
 // aclUserIn is ACLUserFor narrowed to the least rights the process may
 // have: an identity isObserver names, or a process under a registered
 // observer whatever identity it claims (reviewer-codex), logs in as
-// observer; else a reviewer identity, or a process under a registered
-// reviewer whatever it claims, as that reviewer's user in project
-// (reviewer-acl-user §4; refused with no project); else under the
+// observer; else a process under a registered reviewer whatever it claims,
+// or a reviewer identity with no registered ancestor, as that reviewer's
+// user in project (reviewer-acl-user §4; refused with no project); else
+// under the
 // concierge, the concierge's. The admin entry stays refused to any of them.
 func aclUserIn(entry ACLEntry, identity, ancestor, project string, isObserver func(string) bool, reviewers map[string]bool) (string, error) {
 	user, err := ACLUserFor(entry, identity, ancestor)
@@ -365,9 +366,16 @@ func aclUserIn(entry ACLEntry, identity, ancestor, project string, isObserver fu
 	if isObserver != nil && (identity != "" && isObserver(identity) || ancestor != "" && isObserver(ancestor)) {
 		return ACLObserver, nil
 	}
-	// A reviewer's tree, proven by the ancestry; its name alone only narrows
-	// (its user is a subset of agent's).
-	if role := cmp.Or(reviewerRole(reviewers, ancestor), reviewerRole(reviewers, identity)); role != "" {
+	// A reviewer's tree, proven by the ancestry. Its name alone selects it
+	// only with no registered ancestor: a reviewer user is not a subset of
+	// agent's (it writes the reviewer's outbox, which the relay stamps with
+	// the reviewer's name), so another agent claiming it keeps its own user
+	// (security on reviewer-acl-build, (c)).
+	role := reviewerRole(reviewers, ancestor)
+	if role == "" && ancestor == "" {
+		role = reviewerRole(reviewers, identity)
+	}
+	if role != "" {
 		if !ValidName(project) {
 			return "", fmt.Errorf("%s is a reviewer: its broker user needs the project (--project)", role)
 		}

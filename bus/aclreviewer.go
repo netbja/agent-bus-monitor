@@ -46,8 +46,9 @@ func validReviewerRole(role string) bool { return role == ReviewerAnonymous || V
 
 // ReviewerACLRules is rev:<project>:<role>'s ACL SETUSER rules, without its
 // password; nil for a project or role that is not a valid name. Every
-// command is taken away, then: reads of the project's keys (no SCAN or KEYS,
-// whose results a key pattern does not filter), and for a named role one
+// command is taken away, then: reads of the project's keys (no SCAN, KEYS
+// or RANDOMKEY, whose results a key pattern does not filter: other
+// projects' key names, security F1), and for a named role one
 // selector per write: XADD to its outbox; its inbox's group commands; SET,
 // DEL and expiry on its receiver and armed keys. Selectors need Redis 7.
 func ReviewerACLRules(project, role string) []string {
@@ -55,7 +56,7 @@ func ReviewerACLRules(project, role string) []string {
 		return nil
 	}
 	own := func(kind string) string { return project + ":" + kind + ":" + role }
-	rules := []string{"-@all", "+@read", "+@connection", "-@dangerous", "-scan", "-keys", "+time", "%R~" + project + ":*"}
+	rules := []string{"-@all", "+@read", "+@connection", "-@dangerous", "-scan", "-keys", "-randomkey", "+time", "%R~" + project + ":*"}
 	if role == ReviewerAnonymous {
 		return rules
 	}

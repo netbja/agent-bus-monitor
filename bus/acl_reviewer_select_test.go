@@ -38,7 +38,8 @@ func TestACLUserOfAReviewer(t *testing.T) {
 		"under it, claiming coder":       {ACLEntryCLI, "coder", "reviewer-codex", "rev:demo:reviewer-codex", false},
 		"busmon under it":                {ACLEntryBusmon, "", "reviewer-codex", "rev:demo:reviewer-codex", false},
 		"service run under it":           {ACLEntryService, "", "reviewer-codex", "rev:demo:reviewer-codex", false},
-		"another agent claiming it":      {ACLEntryCLI, "reviewer-codex", "coder", "rev:demo:reviewer-codex", false},
+		"another agent claiming it":      {ACLEntryCLI, "reviewer-codex", "coder", ACLAgent, false}, // security (c): never the reviewer's outbox
+		"busmon under another, claiming": {ACLEntryBusmon, "reviewer-codex", "coder", ACLAgent, false},
 		"admin under it":                 {ACLEntryAdmin, "", "reviewer-codex", "", true},
 		"an observer":                    {ACLEntryCLI, "watcher", "watcher", ACLObserver, false},
 		"under an observer, claiming it": {ACLEntryCLI, "reviewer-codex", "watcher", ACLObserver, false},

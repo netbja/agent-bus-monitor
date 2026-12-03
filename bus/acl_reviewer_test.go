@@ -74,6 +74,7 @@ func TestACLReviewerDirectWritesAreRefused(t *testing.T) {
 		"GET other":               c.HGetAll(ctx, other+":board").Err(),
 		"SCAN 0":                  c.Scan(ctx, 0, "*", 10).Err(),
 		"KEYS *":                  c.Keys(ctx, "*").Err(),
+		"RANDOMKEY":               c.RandomKey(ctx).Err(), // security F1: another project's key names
 		"SET pilot":               c.Set(ctx, p+":pilot", "x", 0).Err(),
 		"SET receiver of another": c.Set(ctx, p+":receiver:foureyes", "x", 0).Err(),
 	}
@@ -121,6 +122,9 @@ func TestACLReviewerOwnsOnlyItsKeys(t *testing.T) {
 		if !strings.Contains(rules, k) {
 			t.Errorf("rules lack %q: %s", k, rules)
 		}
+	}
+	if !strings.Contains(rules, "-randomkey") {
+		t.Errorf("rules lack -randomkey: %s", rules)
 	}
 	for _, bad := range []string{"~*", "%W~demo:*", "%RW~demo:*", "+@all", "allkeys", "+eval", "+@scripting"} {
 		for _, f := range strings.Fields(strings.Trim(rules, "()")) {
