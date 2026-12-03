@@ -326,6 +326,13 @@ var Keys = append([]*Key{
 			}
 			return nil, "want days such as \"7d\", or a duration such as \"36h\", above 0 and at most 365d"
 		}},
+	// The drain after an update (quiet-update-drain §9): ask opens the drain
+	// ask after an install that restarted a project's dispatcher; off never
+	// does. The drain child's bound. The person's, per host, config.toml.
+	{Name: "updates.drain", Kind: String, Default: "ask", ReadBy: "agentbus update and update --auto (the drain ask after an install)", MachineOnly: true, PersonOnly: true,
+		file: fileOneOf("ask", "off")},
+	{Name: "updates.drain_timeout", Kind: Duration, Default: 10 * time.Minute, ReadBy: "agentbus update --drains (each holder drain --approved child)", MachineOnly: true, PersonOnly: true,
+		file: filePositiveDuration},
 	// How long the person's typed yes to merge a PR stays usable (merge-ready
 	// §6): agentbus merge approved refuses an older one. The person's alone:
 	// master, who runs the check, must not lengthen it; at most a day, the

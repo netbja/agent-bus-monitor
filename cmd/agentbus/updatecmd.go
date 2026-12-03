@@ -30,10 +30,11 @@ import (
 type updateArgs struct {
 	check, yes, list, rollback, restore bool
 	auto                                bool // the updater's pass (quiet-update-auto §4.3)
+	drains                              bool // the updater's drain step (quiet-update-drain §5)
 	id                                  string
 }
 
-var errUpdateUsage = errors.New("usage: agentbus [--project <p>] update [--check] [--yes] | update --auto [--check] | update --rollback [<id>] [--yes] | update --list")
+var errUpdateUsage = errors.New("usage: agentbus [--project <p>] update [--check] [--yes] | update --auto [--check] | update --drains | update --rollback [<id>] [--yes] | update --list")
 
 func parseUpdateArgs(args []string) (updateArgs, error) {
 	var a updateArgs
@@ -43,6 +44,8 @@ func parseUpdateArgs(args []string) (updateArgs, error) {
 			a.check = true
 		case "--auto":
 			a.auto = true
+		case "--drains":
+			a.drains = true
 		case "--yes", "-y":
 			a.yes = true
 		case "--list":
@@ -70,6 +73,7 @@ func parseUpdateArgs(args []string) (updateArgs, error) {
 	switch {
 	case modes > 1, a.list && a.yes, a.restore && (a.id == "" || a.yes),
 		a.auto && (a.yes || a.list || a.rollback || a.restore), // --auto never asks; the setting is its yes
+		a.drains && (a.auto || a.check || a.yes || a.list || a.rollback || a.restore),
 		a.id != "" && (a.id != filepath.Base(a.id) || a.id == "." || a.id == ".."):
 		return updateArgs{}, errUpdateUsage
 	}
@@ -112,6 +116,8 @@ func runUpdate(ctx context.Context, args []string, project, host string, out, er
 		return update.RollbackTo(ctx, d, a.id, a.yes)
 	case a.auto:
 		return autoPass(a.check)(ctx, d)
+	case a.drains:
+		return update.DrainPass(ctx, d)
 	}
 	return update.Run(ctx, d, update.Options{Project: project, Check: a.check, Yes: a.yes})
 }
@@ -139,6 +145,35 @@ func realUpdateDeps(host string, out, errw io.Writer) update.Deps {
 	d.AutoSetting = func() string { return updatesAuto(os.Getenv) }
 	d.MaxWait = func() time.Duration { return updatesMaxWait(os.Getenv) }
 	d.Notify = func(ctx context.Context, n update.Notice) error { return updateNotify(ctx, sd.Bus, os.Getenv, n) }
+	// The drain after an install (quiet-update-drain §4, §5): the installed
+	// binary opens the ask and runs the approved drain.
+	ab := filepath.Join(d.BinDir, "agentbus")
+	d.DrainSetting = func() string { return updatesDrain(os.Getenv) }
+	d.OpenDrainAsk = func(ctx context.Context, p string) (update.DrainRecord, bool, error) {
+		return runDrainAsk(ctx, ab, p, os.Environ())
+	}
+	d.DrainChoice = func(ctx context.Context, p, ask, qid string) (string, error) {
+		b, err := sd.Bus(p)
+		if err != nil {
+			return "", err
+		}
+		b.SetApprovalArchive(archivedReplies(p, historyDir(p, os.Getenv)))
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		return b.DrainChoice(ctx, ask, qid)
+	}
+	d.KeepDrainAsk = func(ctx context.Context, p, ask string) error {
+		b, err := sd.Bus(p)
+		if err != nil {
+			return err
+		}
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		return b.KeepDrainAsk(ctx, ask)
+	}
+	d.Drain = func(ctx context.Context, p, ask string) (int, string) {
+		return runDrainChild(ctx, ab, p, ask, updatesDrainTimeout(os.Getenv), os.Environ(), out)
+	}
 	if tty := setup.OpenTTY(); tty != nil {
 		d.TTY = tty
 	}

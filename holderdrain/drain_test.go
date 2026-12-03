@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -540,5 +541,64 @@ func TestHolderDrainNewOldTerminal(t *testing.T) {
 		if e.Kind == bus.EventHolderDrained {
 			t.Fatal("called drained with an old terminal left")
 		}
+	}
+}
+
+// quiet-update-drain §5.2, §6: IgnoreUnknownBackground, the second yes,
+// moves an agent whose background state is unknown (no judgement, or one
+// judged unknown: every Codex, Grok, Kimi, agy), never one whose background
+// work is running; it lifts nothing else.
+func TestHolderDrainIgnoreUnknownBackground(t *testing.T) {
+	for name, c := range map[string]struct {
+		look dispatch.Inspection
+		code int
+	}{
+		"unknown": {idleLook(func(in *dispatch.Inspection) { in.Background = &agentstate.Judgement{} }), 0},
+		"nil":     {idleLook(func(in *dispatch.Inspection) { in.Background = nil }), 0},
+		"running": {idleLook(func(in *dispatch.Inspection) {
+			in.Background = &agentstate.Judgement{State: agentstate.BackgroundRunning}
+		}), Skipped},
+		"person active, unknown": {idleLook(func(in *dispatch.Inspection) { in.Background, in.Focused = nil, true }), Skipped},
+		"working, unknown":       {idleLook(func(in *dispatch.Inspection) { in.Background, in.State = nil, "working" }), Skipped},
+	} {
+		w := newDrainWorld(t, "coder")
+		w.looks["coder"] = c.look
+		d := w.deps()
+		d.IgnoreUnknownBackground = true
+		var out bytes.Buffer
+		if code := Run(context.Background(), d, &out); code != c.code {
+			t.Fatalf("%s: exit %d, want %d:\n%s", name, code, c.code, out.String())
+		}
+	}
+}
+
+// Survey is the ask's list (§4): each agent on an old build, its build, and
+// whether its background state is unknown; a silent holder socket refuses.
+func TestHolderDrainSurvey(t *testing.T) {
+	w := newDrainWorld(t, "coder", "foureyes", "reviewer-codex")
+	w.looks["reviewer-codex"] = idleLook(func(in *dispatch.Inspection) { in.Background = &agentstate.Judgement{} })
+	w.looks["foureyes"] = idleLook(func(in *dispatch.Inspection) { in.Background = nil })
+	got, err := Survey(context.Background(), w.deps())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "coder:false foureyes:true reviewer-codex:true"
+	var parts []string
+	for _, a := range got {
+		if a.Build == "" {
+			t.Errorf("%s: no build", a.Name)
+		}
+		parts = append(parts, fmt.Sprintf("%s:%v", a.Name, a.Unknown))
+	}
+	if strings.Join(parts, " ") != want {
+		t.Fatalf("survey %v, want %s", parts, want)
+	}
+	if len(w.ops) != 0 || w.gcs != 0 {
+		t.Fatalf("a survey acted: %v gcs %d", w.ops, w.gcs)
+	}
+	d := w.deps()
+	d.Sockets = func() ([]string, error) { return []string{"/x/silent.sock"}, nil }
+	if _, err := Survey(context.Background(), d); err == nil {
+		t.Fatal("a silent socket: surveyed")
 	}
 }

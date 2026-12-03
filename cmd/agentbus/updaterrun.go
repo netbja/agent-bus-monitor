@@ -85,6 +85,7 @@ func runUpdater(ctx context.Context, d updaterDeps, log io.Writer) int {
 		Window: func() string { return updatesWindow(d.Getenv) },
 		State:  func() update.AutoState { return update.ReadAuto(updates) },
 		Pass:   func(ctx context.Context, check bool) int { return updaterPass(ctx, d.Bin, check, log) },
+		Drains: func(ctx context.Context) int { return updaterChild(ctx, d.Bin, []string{"update", "--drains"}, log) },
 		Log:    log,
 	}
 	fmt.Fprintf(log, "updater: running %s update --auto in the window, every %s\n", d.Bin, update.LoopEvery)
@@ -98,7 +99,17 @@ func runUpdater(ctx context.Context, d updaterDeps, log io.Writer) int {
 // returns -1 and leaves the pass running: stopping the loop never kills a
 // pass in flight (§4.1).
 func updaterPass(ctx context.Context, bin string, check bool, log io.Writer) int {
-	cmd := updaterCmd(bin, check, log)
+	args := []string{"update", "--auto"}
+	if check {
+		args = append(args, "--check")
+	}
+	return updaterChild(ctx, bin, args, log)
+}
+
+// updaterChild runs bin args as updaterPass runs a pass: its own process
+// group, its output in log, left running when ctx ends (-1).
+func updaterChild(ctx context.Context, bin string, args []string, log io.Writer) int {
+	cmd := updaterArgsCmd(bin, args, log)
 	if err := cmd.Start(); err != nil {
 		fmt.Fprintln(log, "updater: the pass cannot start: "+err.Error())
 		return 1
@@ -134,6 +145,11 @@ func updaterCmd(bin string, check bool, log io.Writer) *exec.Cmd {
 	if check {
 		args = append(args, "--check")
 	}
+	return updaterArgsCmd(bin, args, log)
+}
+
+// updaterArgsCmd is bin args, its output in log, in its own process group.
+func updaterArgsCmd(bin string, args []string, log io.Writer) *exec.Cmd {
 	cmd := exec.Command(bin, args...)
 	cmd.Stdout, cmd.Stderr = log, log
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

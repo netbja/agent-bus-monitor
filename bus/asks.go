@@ -319,9 +319,19 @@ if not s then return redis.error_reply('ASK_GONE') end
 if s ~= 'open' then return redis.error_reply('ASK_' .. string.upper(s)) end
 if not csvhas(redis.call('HGET', KEYS[1], id .. '|q'), qid) then return redis.error_reply('ASK_NO_QUESTION') end
 if redis.call('HEXISTS', KEYS[1], id .. '|a|' .. qid) == 1 then return redis.error_reply('ASK_ANSWERED') end
+-- A proof is only for the ask named, never a replacement; refused before
+-- any write (a script's error keeps what it wrote).
+if #KEYS >= 3 and id ~= ARGV[2] then return redis.error_reply('ASK_REPLACED') end
 local a = cjson.decode(ARGV[4])
 a['at'] = now
 redis.call('HSET', KEYS[1], id .. '|a|' .. qid, cjson.encode(a))
+if #KEYS >= 3 then
+  -- The person's proof (DrainYesKey: busmon's alone), with the answer in
+  -- this one script: no answer lands between them (reviewer-codex on
+  -- f1a98e73).
+  redis.call('HSET', KEYS[3], 'qid', qid, 'choice', a['choice'], 'by', ARGV[13], 'at', tostring(now))
+  redis.call('PEXPIRE', KEYS[3], ARGV[12])
+end
 local left = remaining(KEYS[1], id)
 local text = ARGV[7]
 if left > 0 then text = text .. ' (' .. left .. ' question(s) still open)' end
@@ -466,6 +476,12 @@ func (b *Bus) askDef(ctx context.Context, id string) (AskDef, error) {
 // label; otherwise text is the free answer. It returns the ask id answered
 // (the replacement when the ask was replaced) and the questions still open.
 func (b *Bus) Answer(ctx context.Context, askID, qid, by, choice, text string) (string, int, error) {
+	return b.answer(ctx, askID, qid, by, choice, text, "")
+}
+
+// answer is Answer; a proof key (DrainYesKey) is written by the same script
+// with the answer, holding its question, choice and person.
+func (b *Bus) answer(ctx context.Context, askID, qid, by, choice, text, proof string) (string, int, error) {
 	if !ValidName(by) {
 		return "", 0, fmt.Errorf("invalid person %q", by)
 	}
@@ -506,13 +522,17 @@ func (b *Bus) Answer(ctx context.Context, askID, qid, by, choice, text string) (
 	raw, _ := json.Marshal(a)
 	target, wake := def.From, ""
 	switch def.From {
-	case SystemSender: // agentbus's own ask: nobody to wake
+	case SystemSender, UpdaterSender: // agentbus's own ask, the updater's drain ask: nobody to wake; the updater reads the answer on its tick (quiet-update-drain §4)
 		target, wake = PeopleTarget, "no"
 	case RetroSender: // a retro's answers go to master, woken, who routes it (retro §4, §6)
 		target = RetroAnswerTo
 	}
-	res, err := askAnswer.Run(ctx, b.r, []string{AsksKey(b.project), StreamKey(b.project, "cmd")},
-		streamMaxLen, askID, qid, string(raw), by, def.From, reply, askRetention.Milliseconds(), target, wake, a.Value()).Slice()
+	keys := []string{AsksKey(b.project), StreamKey(b.project, "cmd")}
+	if proof != "" {
+		keys = append(keys, proof)
+	}
+	res, err := askAnswer.Run(ctx, b.r, keys,
+		streamMaxLen, askID, qid, string(raw), by, def.From, reply, askRetention.Milliseconds(), target, wake, a.Value(), askRetention.Milliseconds(), by).Slice()
 	if err != nil {
 		return "", 0, askErr(err)
 	}

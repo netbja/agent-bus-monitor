@@ -15,6 +15,12 @@ import (
 // TypedMergeApproval outside cmd/busmon/ (merge-ready §6: the person's yes
 // has one writer, busmon's m; no agentbus verb reaches it).
 func mergeApprovalCallers(t *testing.T, root string) []string {
+	return busmonOnlyCallers(t, root, "TypedMergeApproval")
+}
+
+// busmonOnlyCallers are the non-test .go files under root that call method
+// outside cmd/busmon/.
+func busmonOnlyCallers(t *testing.T, root, method string) []string {
 	t.Helper()
 	var out []string
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -36,7 +42,7 @@ func mergeApprovalCallers(t *testing.T, root string) []string {
 			return err
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
-			if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "TypedMergeApproval" && !strings.HasPrefix(filepath.ToSlash(rel), "cmd/busmon/") {
+			if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == method && !strings.HasPrefix(filepath.ToSlash(rel), "cmd/busmon/") {
 				out = append(out, filepath.ToSlash(rel))
 			}
 			return true
@@ -73,5 +79,24 @@ func TestOnlyBusmonWritesMergeApprovals(t *testing.T) {
 	plant("cmd/agentbus/merge.go", call)
 	if got := mergeApprovalCallers(t, root); len(got) != 1 || got[0] != "cmd/agentbus/merge.go" {
 		t.Fatalf("a planted caller in agentbus: %v", got)
+	}
+}
+
+// quiet-update-drain, security F1: the person's yes to the drain ask has one
+// writer, busmon's ask page; no agentbus verb, the updater included, writes it.
+func TestOnlyBusmonWritesDrainApprovals(t *testing.T) {
+	if got := busmonOnlyCallers(t, "..", "TypedDrainApproval"); len(got) != 0 {
+		t.Fatalf("only busmon writes the person's drain yes; called from %v", got)
+	}
+	root := t.TempDir()
+	p := filepath.Join(root, "update", "drain.go")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("package update\nfunc f(b interface{ TypedDrainApproval() }) { b.TypedDrainApproval() }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := busmonOnlyCallers(t, root, "TypedDrainApproval"); len(got) != 1 || got[0] != "update/drain.go" {
+		t.Fatalf("a planted caller in update: %v", got)
 	}
 }

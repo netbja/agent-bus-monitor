@@ -91,3 +91,16 @@ func asMaster(k string) string {
 	}
 	return ""
 }
+
+// TestUpdaterSenderReservedForAsk: agentbus ask refuses updater, the drain
+// ask's sender (quiet-update-drain §4), to ask as to withdraw, before any
+// broker call: no agent opens or closes the person's drain question.
+func TestUpdaterSenderReservedForAsk(t *testing.T) {
+	for _, args := range [][]string{{"updater"}, {"updater", "--replace", "a1"}, {"updater", "--withdraw", "a1"}} {
+		var out, errw bytes.Buffer
+		in := `{"title":"t","questions":[{"id":"drain-0123456789abcdef","header":"Drain","question":"q?","options":[{"label":"Yes"}]}]}`
+		if code := runAsk(context.Background(), nil, args, strings.NewReader(in), asMaster, &out, &errw); code == 0 || !strings.Contains(errw.String(), "reserved") {
+			t.Errorf("%v: exit %d, %q", args, code, errw.String())
+		}
+	}
+}

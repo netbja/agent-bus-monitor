@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/agentstate"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/dispatch"
 	"github.com/netbja/agent-bus-monitor/health"
@@ -227,7 +228,7 @@ func TestHolderDrainingCheck(t *testing.T) {
 	var agentsErr error
 	agents := func(context.Context) (map[string]bus.AgentSnapshot, error) { return snaps, agentsErr }
 	stale := 6 * time.Hour
-	run := holderDrainingCheck("demo", agents, now, func() time.Duration { return stale })
+	run := holderDrainingCheck("demo", agents, now, func() time.Duration { return stale }, nil, nil)
 	if out, _ := run(context.Background()); out.Status != health.Fail || !strings.Contains(out.Detail, "holds coder: agentbus holder drain demo") {
 		t.Fatalf("stale: %+v", out)
 	}
@@ -277,5 +278,51 @@ func TestHolderMemoryCheckNamesTheMost(t *testing.T) {
 	out, _ := holderMemoryCheck(now, func() float64 { return 80 }, most)(context.Background())
 	if out.Status != health.Warn || !strings.HasSuffix(out.Detail, ", most: coder 21.0G") {
 		t.Fatalf("%+v", out)
+	}
+}
+
+// quiet-update-drain §5.3: an approved drain keeps holder-draining amber past
+// the limit, each agent left with its reason; no approval, or a failed read
+// of it, fails as before.
+func TestHolderDrainingApprovedPass(t *testing.T) {
+	k1, k2 := service.BuildKey("v1"), service.BuildKey("v2")
+	now := func() (health.HolderEvidence, error) {
+		return health.HolderEvidence{Known: true, Builds: []health.HolderBuild{
+			{Key: k2, Raw: "v2", Current: true, Unit: true, Active: true, Answers: true, Since: 20 * time.Hour},
+			{Key: k1, Raw: "v1", Unit: true, Active: true, Answers: true, Terms: 2, Since: 30 * time.Hour}}}, nil
+	}
+	snaps := map[string]bus.AgentSnapshot{"coder": {Pane: k1 + "/t1", State: "working"}, "reviewer-codex": {Pane: k1 + "/t2"}}
+	agents := func(context.Context) (map[string]bus.AgentSnapshot, error) { return snaps, nil }
+	stale := func() time.Duration { return 6 * time.Hour }
+	look := drainWhy(func(context.Context, string) dispatch.Inspection { return dispatch.Inspection{State: "idle"} })
+	ok := func(context.Context) (string, error) { return "1-1", nil }
+	out, _ := holderDrainingCheck("demo", agents, now, stale, ok, look)(context.Background())
+	if out.Status != health.Warn || !strings.Contains(out.Detail, "coder (working), reviewer-codex (background state unknown)") {
+		t.Fatalf("approved: %+v", out)
+	}
+	bad := func(context.Context) (string, error) { return "", errors.New("broker down") }
+	if out, _ := holderDrainingCheck("demo", agents, now, stale, bad, look)(context.Background()); out.Status != health.Fail {
+		t.Fatalf("a failed approval read: %+v", out)
+	}
+}
+
+// drainWhy's reasons: an unknown background state is said so, never busy.
+func TestDrainWhy(t *testing.T) {
+	for want, c := range map[string]struct {
+		snap bus.AgentSnapshot
+		in   dispatch.Inspection
+	}{
+		"working":                        {bus.AgentSnapshot{State: "working"}, dispatch.Inspection{State: "idle"}},
+		"blocked":                        {bus.AgentSnapshot{}, dispatch.Inspection{State: "blocked"}},
+		"a person active":                {bus.AgentSnapshot{}, dispatch.Inspection{State: "idle", Focused: true}},
+		"background state unknown":       {bus.AgentSnapshot{}, dispatch.Inspection{State: "idle", Background: &agentstate.Judgement{}}},
+		"background running":             {bus.AgentSnapshot{}, dispatch.Inspection{State: "idle", Background: &agentstate.Judgement{State: agentstate.BackgroundRunning}}},
+		"its terminal could not be read": {bus.AgentSnapshot{}, dispatch.Inspection{Err: errors.New("x")}},
+		"idle: moved at the next try":    {bus.AgentSnapshot{}, dispatch.Inspection{State: "idle", Background: &agentstate.Judgement{State: agentstate.BackgroundNone}}},
+	} {
+		in := c.in
+		if got := drainWhy(func(context.Context, string) dispatch.Inspection { return in })(context.Background(), c.snap); got != want {
+			t.Errorf("%+v: %q, want %q", c, got, want)
+		}
 	}
 }

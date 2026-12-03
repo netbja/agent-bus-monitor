@@ -236,3 +236,42 @@ func TestEvaluateHolderGone(t *testing.T) {
 		t.Fatalf("an answering build: %+v", got)
 	}
 }
+
+// quiet-update-drain §5.3: past the stale limit, a drain the person approved
+// and the updater retries keeps holder-draining warn (amber), naming each
+// agent left with its reason, an unknown background never called busy; with
+// no approval it fails as before.
+func TestHolderDrainingApproved(t *testing.T) {
+	cur := HolderBuild{Key: "k2", Raw: "v2", Current: true, Unit: true, Active: true, Answers: true, Since: 21 * time.Hour}
+	old := HolderBuild{Key: "k1", Raw: "v1", Unit: true, Active: true, Answers: true, Terms: 2, Since: 26 * time.Hour}
+	e := HolderEvidence{Known: true, Builds: []HolderBuild{cur, old}}
+	held := map[string][]string{"k1": {"coder", "reviewer-codex"}, "k2": {"master"}}
+	why := map[string]string{"coder": "working", "reviewer-codex": "background state unknown"}
+	got := EvaluateHolderDrainingApproved(e, 6*time.Hour, held, "demo", &DrainApproved{Ask: "1-1", Why: func(a string) string { return why[a] }})
+	if got.Status != Warn {
+		t.Fatalf("approved: %+v", got)
+	}
+	for _, want := range []string{"build v1 holds coder (working), reviewer-codex (background state unknown)", "ask 1-1", "retried every 5 minutes"} {
+		if !strings.Contains(got.Detail, want) {
+			t.Errorf("approved: %q lacks %q", got.Detail, want)
+		}
+	}
+	if strings.Contains(got.Detail, "busy") {
+		t.Errorf("busy: %q", got.Detail)
+	}
+	if got := EvaluateHolderDrainingApproved(e, 6*time.Hour, held, "demo", nil); got.Status != Fail {
+		t.Fatalf("no approval: %+v", got)
+	}
+	// Before the limit, or with nothing old, an approval changes nothing.
+	young := HolderEvidence{Known: true, Builds: []HolderBuild{{Key: "k2", Raw: "v2", Current: true, Unit: true, Active: true, Answers: true, Since: time.Hour}, old}}
+	if a, b := EvaluateHolderDrainingApproved(young, 6*time.Hour, held, "demo", &DrainApproved{Ask: "1-1"}), EvaluateHolderDraining(young, 6*time.Hour, held, "demo"); a != b {
+		t.Errorf("before the limit: %+v vs %+v", a, b)
+	}
+	if got := EvaluateHolderDrainingApproved(HolderEvidence{}, 6*time.Hour, held, "demo", &DrainApproved{Ask: "1-1"}); got.Status != Unknown {
+		t.Errorf("unknown evidence: %+v", got)
+	}
+	// The agents unknown: still amber, said.
+	if got := EvaluateHolderDrainingApproved(e, 6*time.Hour, nil, "demo", &DrainApproved{Ask: "1-1"}); got.Status != Warn || !strings.Contains(got.Detail, "agents unknown") {
+		t.Errorf("held unknown: %+v", got)
+	}
+}

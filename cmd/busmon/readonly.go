@@ -129,6 +129,13 @@ func (w roWriter) Answer(ctx context.Context, askID, qid, by, choice, text strin
 	return w.busWriter.Answer(ctx, askID, qid, by, choice, text)
 }
 
+func (w roWriter) TypedDrainApproval(ctx context.Context, person, askID, qid, choice string) (string, int, error) {
+	if w.ro.on() {
+		return "", 0, errReadOnly
+	}
+	return w.busWriter.TypedDrainApproval(ctx, person, askID, qid, choice)
+}
+
 func (w roWriter) ForgetAgent(ctx context.Context, agent string) (bool, error) {
 	if w.ro.on() {
 		return false, errReadOnly

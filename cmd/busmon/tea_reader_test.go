@@ -619,3 +619,28 @@ func TestShellPlanTaskPage(t *testing.T) {
 		t.Fatal("Esc did not return to the plan")
 	}
 }
+
+// quiet-update-drain, security F1: a yes to updater's drain ask is sent as
+// the person's proven yes (TypedDrainApproval: busmon's proof, then the
+// answer); its No, and another sender's ask, as a plain answer.
+func TestAskDrainYesSendsTheProof(t *testing.T) {
+	fw := &fakeWriter{left: 0}
+	m := unpaused(t, 140, 40, fw)
+	m.cfg.self = "charlie"
+	drain := bus.Ask{ID: "9-1", From: bus.UpdaterSender}
+	q := bus.AskQuestionState{AskQuestion: bus.AskQuestion{ID: "drain-0123456789abcdef"}}
+	for _, choice := range []string{bus.DrainYes, bus.DrainYesUnknown, bus.DrainNo} {
+		m.answerCmd(drain, q, choice, "")()
+	}
+	other := bus.Ask{ID: "9-2", From: "master"}
+	m.answerCmd(other, q, bus.DrainYes, "")()
+	want := []string{
+		"drain yes 9-1 drain-0123456789abcdef " + bus.DrainYes + " by charlie",
+		"drain yes 9-1 drain-0123456789abcdef " + bus.DrainYesUnknown + " by charlie",
+		"answer 9-1 drain-0123456789abcdef " + bus.DrainNo,
+		"answer 9-2 drain-0123456789abcdef " + bus.DrainYes,
+	}
+	if !slices.Equal(fw.sent, want) {
+		t.Fatalf("sent %q\nwant %q", fw.sent, want)
+	}
+}

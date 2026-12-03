@@ -329,6 +329,18 @@ depuis un clone :
    (occupés, ou avec un travail d'arrière-plan en cours) : relancez-le plus tard.
    `--ignore-background` déplace un agent dont le travail d'arrière-plan tourne ou est inconnu, et
    n'appartient qu'à vous.
+
+   Après `agentbus update`, ou une mise à jour automatique, vous pouvez laisser l'updater faire
+   cette étape. Le For you de busmon montre une question de `updater` : « Move myapp's agents to
+   <tag> ». Répondez `Yes` : il déplace chaque agent au repos dans les 5 minutes, puis réessaie les
+   agents occupés toutes les 5 minutes jusqu'à une mise à jour plus récente. Le second oui déplace
+   aussi un agent dont l'état d'arrière-plan est inconnu (chaque agent Codex, Grok, Kimi et agy) :
+   ses shells d'arrière-plan s'arrêtent. Aucun des deux ne déplace un agent dont le travail
+   d'arrière-plan tourne. `No` ne déplace rien. Master est prévenu quand c'est fini, après 3 échecs
+   de suite, et des agents encore restants 24 heures après votre oui, puis chaque jour.
+   `updates.drain = "off"` dans `config.toml` coupe la question. Votre oui ne compte que depuis
+   busmon avec l'ACL du broker active (`./setup.sh acl on`) : aucun agent ne peut répondre à votre
+   place. ACL coupée, busmon refuse le oui : lancez vous-même `agentbus holder drain myapp`.
 4. **L'ancien holder part.** Quand chaque agent est sur la nouvelle version, `holder drain` retire
    lui-même le holder de l'ancienne version. `agentbus -p myapp service gc` fait de même à la main, et
    la vérification `holder-leftovers` de la santé y renvoie.
