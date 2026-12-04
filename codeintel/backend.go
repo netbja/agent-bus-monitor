@@ -83,16 +83,24 @@ type Pool struct {
 	Now    func() time.Time
 	// Memory is §6's guard; nil starts no backend.
 	Memory *Memory
+	// OnChange, when set, gets the pool's state after each backend start,
+	// stop and refused start (§8: the relay records it in {p}:helpers).
+	OnChange func(PoolState)
 
 	mu      sync.Mutex
 	running map[string]*backend // by the worktree's resolved path
 	killed  map[string]string   // a worktree whose backend the soft watch killed: why
 	ci      int                 // the last ci-<n> tried
 	closed  bool
+	reason  string     // why the last start was refused (Reason*), "" once one started
+	why     string     // that refusal, in full
+	nmu     sync.Mutex // one OnChange report at a time, in order
 }
 
 type backend struct {
 	tree, server string
+	branch, head string    // the worktree's, as listed when it started (§8)
+	started      time.Time // its start, by the pool's clock
 	budget       int64  // §6: reserved at its start
 	cgroup       string // its ci-<n> in a hard mode, removed once it is reaped
 	cmd          *exec.Cmd
@@ -183,7 +191,10 @@ func (p *Pool) Call(ctx context.Context, w Worktree, tool string, c Call) result
 	if errors.As(err, &r) {
 		return refuse(string(r))
 	}
-	b, err := p.get(ctx, s, w)
+	b, fresh, err := p.get(ctx, s, w)
+	if fresh || err != nil {
+		p.notify()
+	}
 	if errors.As(err, &r) {
 		return refuse(string(r))
 	}
@@ -204,6 +215,7 @@ func (p *Pool) Call(ctx context.Context, w Worktree, tool string, c Call) result
 	}
 	if err != nil {
 		p.drop(b)
+		p.notify()
 		return refuse(fmt.Sprintf("code-intel: the %s backend for %s failed: %v; use grep and the files", s.Name, w.Path, err))
 	}
 	return res
@@ -230,25 +242,26 @@ func (p *Pool) live() {
 	}
 }
 
-// get is w's running backend for s, or a new one, the least recently used
-// stopped first when the pool is full.
-func (p *Pool) get(ctx context.Context, s Server, w Worktree) (*backend, error) {
+// get is w's running backend for s, or a new one (fresh), the least
+// recently used stopped first when the pool is full. A refused or failed
+// start is recorded for the pool's state (§8), a start clears it.
+func (p *Pool) get(ctx context.Context, s Server, w Worktree) (*backend, bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.live()
 	if p.closed {
-		return nil, errors.New("the relay is ending")
+		return nil, false, errors.New("the relay is ending")
 	}
 	if p.running == nil {
 		p.running = map[string]*backend{}
 	}
 	if why := p.killed[w.Path]; why != "" {
-		return nil, refusal(why)
+		return nil, false, refusal(why)
 	}
 	if b := p.running[w.Path]; b != nil {
 		if b.alive() && b.server == s.Name {
 			b.used = p.now()
-			return b, nil
+			return b, false, nil
 		}
 		b.stop()
 		delete(p.running, w.Path)
@@ -268,12 +281,22 @@ func (p *Pool) get(ctx context.Context, s Server, w Worktree) (*backend, error) 
 		delete(p.running, lru.tree)
 	}
 	b, err := p.start(ctx, s, w)
-	if err != nil {
-		return nil, err
+	var r refusal
+	switch {
+	case errors.As(err, &r) && strings.HasPrefix(string(r), "memory cap reached"):
+		p.refused(ReasonCap, err)
+	case errors.As(err, &r) && strings.Contains(string(r), "no hard memory bound"):
+		p.refused(ReasonSoft, err)
+	case err != nil:
+		p.refused(ReasonStart, fmt.Errorf("code-intel: the %s backend for %s did not start: %w", s.Name, w.Path, err))
 	}
-	b.used = p.now()
+	if err != nil {
+		return nil, true, err
+	}
+	p.reason, p.why = "", ""
+	b.used, b.started, b.branch, b.head = p.now(), p.now(), w.Branch, w.Head
 	p.running[w.Path] = b
-	return b, nil
+	return b, true, nil
 }
 
 // start runs s in w and completes LSP's handshake (§3.1).
@@ -501,6 +524,12 @@ func (p *Pool) drop(b *backend) {
 // worktree trees no longer lists (§5); with trees nil (unreadable) none is
 // stopped for its worktree.
 func (p *Pool) Sweep(trees *Trees) {
+	stopped := false
+	defer func() { // registered first, so it runs after the unlock: notify takes p.mu
+		if stopped {
+			p.notify()
+		}
+	}()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.live()
@@ -514,6 +543,7 @@ func (p *Pool) Sweep(trees *Trees) {
 		if gone || !b.alive() || now.Sub(b.used) > idle {
 			b.stop()
 			delete(p.running, tree)
+			stopped = true
 		}
 	}
 }
