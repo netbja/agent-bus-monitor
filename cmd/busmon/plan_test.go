@@ -397,3 +397,24 @@ func TestPlanTitleNeverTouchesTheOwner(t *testing.T) {
 		}
 	}
 }
+
+// The catch-up line only while the ledger's first read is pending and a row
+// reads '?' (mutants noverdok, noanyunk).
+func TestPlanBoardCatchUpLineOnlyWhileCatchingUp(t *testing.T) {
+	const line = "reading the review ledger"
+	ok := func(verdicts bool, rows ...plan.Row) planState {
+		p := boardPlan(rows...)
+		p.loaded, p.failed = true, map[string]bool{}
+		p.in.FactsOK, p.in.BoardOK, p.in.AsksOK, p.in.VerdictsOK = true, true, true, verdicts
+		return p
+	}
+	if v := planBoard(ok(false, boardRow("x", plan.Unknown, "coder")), -1, true, time.Now(), 120, TierWide, false, nil).plain; !strings.Contains(v, line) {
+		t.Errorf("catching up with a '?' row:\n%s", v)
+	}
+	if v := planBoard(ok(true, boardRow("x", plan.Unknown, "coder")), -1, true, time.Now(), 120, TierWide, false, nil).plain; strings.Contains(v, line) {
+		t.Errorf("caught up, a '?' row from elsewhere:\n%s", v)
+	}
+	if v := planBoard(ok(false, boardRow("x", plan.InProgress, "coder"), boardRow("d", plan.Done, "coder")), -1, true, time.Now(), 120, TierWide, false, nil).plain; strings.Contains(v, line) {
+		t.Errorf("catching up, no '?' row:\n%s", v)
+	}
+}
