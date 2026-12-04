@@ -156,7 +156,7 @@ var helpSections = []cli.Section{
 	{Title: "TERMINAL COMMANDS", Names: []string{"agents", "pop", "retire", "reload", "swap", "swaps", "pane", "bind", "screen", "attach", "self-repair", "pilot"}},
 	{Title: "PROJECT COMMANDS", Names: []string{"up", "start", "down", "pause", "resume", "suspend", "shutdown", "projects", "service", "holder", "dispatch", "missions", "mission", "delivery-base"}},
 	{Title: "USAGE COMMANDS", Names: []string{"usage", "budget", "tokens", "quota", "models", "refresh", "limits"}},
-	{Title: "ADMIN COMMANDS", Names: []string{"config", "identity", "notifications", "roles", "health", "backup", "restore", "update", "mem", "check", "term", "version", "help"}},
+	{Title: "ADMIN COMMANDS", Names: []string{"config", "identity", "notifications", "roles", "health", "backup", "restore", "acl", "update", "mem", "check", "term", "version", "help"}},
 	{Title: "INTERNAL COMMANDS", Names: []string{"setup", "peer", "fake-client", "statusline", "agent-enter", "code-intel"}},
 }
 
