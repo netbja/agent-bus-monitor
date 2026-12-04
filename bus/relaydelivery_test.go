@@ -101,3 +101,34 @@ func TestRelayDeliveryMarks(t *testing.T) {
 		t.Errorf("no task %+v", res)
 	}
 }
+
+// The request changed between the plan and the script (accepted
+// meanwhile): refused, nothing written over the newer entry.
+func TestRelayDeliveryMovedMeanwhile(t *testing.T) {
+	b, _ := relayWorld(t)
+	ctx := context.Background()
+	cur, _, _ := b.FillInbox(ctx, "tok", relayOwner, "")
+	id, _ := b.Request(ctx, "t1", "master", relayOwner, "", "review t1", time.Hour)
+	b.FillInbox(ctx, "tok", relayOwner, cur)
+	inboxID := inbox(t, b, relayOwner)[0].ID
+	oid := outbox(t, b, relayOwner, "delivery", map[string]string{"inbox_id": inboxID, "cmd_id": id, "task": "t1", "mode": "attempt", "delivery": "uncertain"})
+	es, _, _ := b.OutboxAfter(ctx, relayOwner, "0-0", 100)
+	e := es[len(es)-1]
+	if e.ID != oid {
+		t.Fatal("entry")
+	}
+	plan, err := b.relayPlan(ctx, e, relayHost)
+	if err != nil || plan.Refuse != "" {
+		t.Fatalf("plan %+v %v", plan, err)
+	}
+	raw, _ := b.r.HGet(ctx, BoardKey(b.project), "t1").Result()
+	moved := strings.Replace(raw, `"from":"master"`, `"from":"master","accepted_meanwhile":true`, 1)
+	b.r.HSet(ctx, BoardKey(b.project), "t1", moved)
+	res, err := b.applyRelay(ctx, "tok", e, plan)
+	if err != nil || res.State != RelayRefused {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if now, _ := b.r.HGet(ctx, BoardKey(b.project), "t1").Result(); now != moved {
+		t.Errorf("overwritten: %s", now)
+	}
+}
