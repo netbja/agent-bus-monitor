@@ -14,12 +14,12 @@
 ╰───────────────────│ to: @master                                                                               · note │───────────────────╯
 ╭─  1 Now   2 Plan  │ back at three                                                                                    │────────── 5 open ─╮
 │    subject        │                                                                                                  │        prio  age  │
-│▼ ▼ Needs you  4   │                                                                                                  │                   │
+│▼ Needs you  4     │                                                                                                  │                   │
 │  ! review lot 1?  │                                                                                                  │            4m     │
 │  ! need a decision│                                                                                                  │            6m     │
 │  ! blocked: waitin│                                                                                                  │            1m     │
 │  ! look at b1     │                                                                                                  │                   │
-│  › Other open  1  │                                                                                                  │                   │
+│› Other open  1    │                                                                                                  │                   │
 │                   │                                                                                                  │                   │
 │                   │                                                                                                  │                   │
 │                   │                                                                                                  │                   │

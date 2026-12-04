@@ -239,7 +239,9 @@ func (m *Model) fillNow(width int) {
 		if folded {
 			mark = GlyphChoiceR
 		}
-		items = append(items, ListItem{Key: nowSecKey + s.String(), Selectable: true, Expanded: !folded, Line: Line{
+		// Wide: the heading carries its own fold mark from the gutter's cell
+		// (as the Plan's headers do); Expanded says it is open (the row hint).
+		items = append(items, ListItem{Key: nowSecKey + s.String(), Selectable: true, Expanded: !folded, Wide: true, Line: Line{
 			{Text: mark + " " + s.String(), Role: nowSectionRole[s], Bold: true}, {Text: fmt.Sprintf("  %d", len(rows)), Role: RoleMuted}}})
 		if folded {
 			continue

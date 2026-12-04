@@ -11,12 +11,12 @@
 ╰─────────────────────│   enter  open a line (once: in place; twice: the full text)              │─────────────────────╯
 ╭─  1 Now   2 Plan   3│   u      the next unread line for you                                    │──────────── 5 open ─╮
 │    subject          │   R      where was I? the recap since your last visit                    │             ↑↓ age  │
-│▼ ▼ Needs you  4     │   p P    the plan, in a drawer (d shows what is done)                    │                     │
+│▼ Needs you  4       │   p P    the plan, in a drawer (d shows what is done)                    │                     │
 │  ! review lot 1?    │   f      filter Activity                                                 │              4m     │
 │  ! need a decision o│   + -    Requests: a tracked request's priority; agents take high first  │              6m     │
 │  ! blocked: waiting │   F1 ?   help, every key                                                 │              1m     │
 │  ! look at b1       │   F2 F3  requests, services                                              │                     │
-│  › Other open  1    │   F5     project health                                                  │                     │
+│› Other open  1      │   F5     project health                                                  │                     │
 │                     │   q      quit                                                            │                     │
 │                     │                                                                          │                     │
 │                     │ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │

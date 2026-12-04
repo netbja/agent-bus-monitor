@@ -16,14 +16,14 @@
 ╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────────────────────────── 12 open ─╮
 │    subject                                                              owner      state        stage                   note                      prio  age  │
-│▼ ▼ Needs you  4                                                                                                                                              │
+│▼ Needs you  4                                                                                                                                                │
 │  ! review lot 1?                                                      master     ask                                                                  4m     │
 │  ! need a decision on the width rule                                  foureyes   wait                                                                 6m     │
 │  ! look at b1                                                         coder      review                                                                      │
 │  ! notes title notes                                                  person     decide                                                                      │
-│▼ ▼ Needs attention  1                                                                                                                                        │
+│▼ Needs attention  1                                                                                                                                          │
 │  ● quota-fix                                                          qa         blocked                              out of quota                    40m    │
-│▼ ▼ In progress  3                                                                                                                                            │
+│▼ In progress  3                                                                                                                                              │
 │  ◐ busmon-charm-b                                                     coder      accepted     build › review › merge                            high  1h     │
 │  ◐ drawer title drawer                                                coder      accepted                                                                    │
 │▼ ◐ spec-review                                                        coder      review       build › review › merge                                  25m    │
@@ -31,8 +31,8 @@
 │    gate 1793025545000-0: review                                                                                                                              │
 │    review count needs the verdict ledger, read with a loaded plan                                                                                            │
 │    › i reply to coder · v the page                                                                                                                           │
-│  › Waiting  2                                                                                                                                                │
-│  › Other open  2                                                                                                                                             │
+│› Waiting  2                                                                                                                                                  │
+│› Other open  2                                                                                                                                               │
 │                                                                                                                                                              │
 │                                                                                                                                                              │
 │                                                                                                                                                              │

@@ -27,15 +27,15 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────────────────────────── 9 open ─╮
 │    subject                                          owner      state        stage                   note                      prio  age  │
-│▼ ▼ Needs you  4                                                                                                                          │
+│▼ Needs you  4                                                                                                                            │
 │  ! review lot 1?                                  master     ask                                                                  4m     │
 │  ! need a decision on the width rule              foureyes   wait                                                                 6m     │
 │  ! look at b1                                     coder      review                                                                      │
 │  ! notes title notes                              person     decide                                                                      │
-│▼ ▼ In progress  1                                                                                                                        │
+│▼ In progress  1                                                                                                                          │
 │  ◐ drawer title drawer                            coder      accepted                                                                    │
-│  › Waiting  1                                                                                                                            │
-│  › Other open  3                                                                                                                         │
+│› Waiting  1                                                                                                                              │
+│› Other open  3                                                                                                                           │
 │                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │

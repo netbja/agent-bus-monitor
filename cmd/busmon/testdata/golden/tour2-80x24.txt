@@ -15,7 +15,7 @@
 ╰─ ⚙│ Text without @name is a broadcast nobody reads: busmon asks for a    │───╯
 ╭─  │ second enter before it sends one.                                    │n ─╮
 │   │                                                                      │e  ▲
-│▼ ▼│ ○ ● ○ ○ ○   enter next · ← back · esc skip                           │   ┃
+│▼ N│ ○ ● ○ ○ ○   enter next · ← back · esc skip                           │   ┃
 │  !╰──────────────────────────────────────────────────────────────────────╯   ┃
 │  ! need a decision on the width rule       foureyes   wait            6m     │
 │  ! blocked: waiting for an answer in its … sentinel   wait            1m     ▼

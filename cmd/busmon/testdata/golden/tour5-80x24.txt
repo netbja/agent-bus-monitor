@@ -15,7 +15,7 @@
 ╰─ ⚙│                                                                      │───╯
 ╭─  │ That is all. F1 then t shows these pages again.                      │n ─╮
 │   │                                                                      │e  ▲
-│▼ ▼│ ○ ○ ○ ○ ●   enter next · ← back · esc skip                           │   ┃
+│▼ N│ ○ ○ ○ ○ ●   enter next · ← back · esc skip                           │   ┃
 │  !╰──────────────────────────────────────────────────────────────────────╯   ┃
 │  ! need a decision on the width rule       foureyes   wait            6m     │
 │  ! blocked: waiting for an answer in its … sentinel   wait            1m     ▼

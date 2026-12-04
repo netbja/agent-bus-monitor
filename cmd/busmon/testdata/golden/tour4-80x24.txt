@@ -15,7 +15,7 @@
 ╰─ ⚙│   F2 F3  requests, services                                          │───╯
 ╭─  │   F5     project health                                              │n ─╮
 │   │   q      quit                                                        │e  ▲
-│▼ ▼│                                                                      │   ┃
+│▼ N│                                                                      │   ┃
 │  !│ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   ┃
 │  !╰──────────────────────────────────────────────────────────────────────╯   │
 │  ! blocked: waiting for an answer in its … sentinel   wait            1m     ▼

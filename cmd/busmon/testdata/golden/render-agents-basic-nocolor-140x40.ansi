@@ -14,12 +14,12 @@
 [1m╰──────────────────────────────────────────────────────╯[m╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────╯
 ╭─ [1;7m 1 Now [m  2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────────────────────────── 5 open ─╮
 │    subject                                          owner      state        stage                   note                      prio  age  │
-│▼ [1m▼ Needs you[m  4                                                                                                                          │
+│[1m▼ Needs you[m  4                                                                                                                            │
 │  ! review lot 1?                                  master     ask                                                                  4m     │
 │  ! need a decision on the width rule              foureyes   wait                                                                 6m     │
 │  ! blocked: waiting for an answer in its terminal sentinel   wait                                                                 1m     │
 │  ! look at b1                                     coder      review                                                                      │
-│  [1m› Other open[m  1                                                                                                                         │
+│[1m› Other open[m  1                                                                                                                           │
 │                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │

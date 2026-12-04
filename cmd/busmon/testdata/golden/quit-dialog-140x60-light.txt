@@ -16,12 +16,12 @@
 ╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────────────────────────── 5 open ─╮
 │    subject                                          owner      state        stage                   note                      prio  age  │
-│▼ ▼ Needs you  4                                                                                                                          │
+│▼ Needs you  4                                                                                                                            │
 │  ! review lot 1?                                  master     ask                                                                  4m     │
 │  ! need a decision on the width rule              foureyes   wait                                                                 6m     │
 │  ! blocked: waiting for an answer in its terminal sentinel   wait                                                                 1m     │
 │  ! look at b1                                     coder      review                                                                      │
-│  › Other open  1                                                                                                                         │
+│› Other open  1                                                                                                                           │
 │                                                                                                                                          │
 │                                                                                                                                          │
 │                                                         ╭──────────────────────╮                                                         │

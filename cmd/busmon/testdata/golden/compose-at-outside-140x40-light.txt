@@ -14,12 +14,12 @@
 ╰───────────────────│ to: @coder                                                                           · directive │───────────────────╯
 ╭─  1 Now   2 Plan  │ Please read @/etc                                                                                │────────── 5 open ─╮
 │    subject        │╭────────────────────────────────────────────────────────────────────────────────────────────────╮│        prio  age  │
-│▼ ▼ Needs you  4   ││ outside the project: type the path yourself                                                    ││                   │
+│▼ Needs you  4     ││ outside the project: type the path yourself                                                    ││                   │
 │  ! review lot 1?  ││                                                                                                ││            4m     │
 │  ! need a decision││                                                                                                ││            6m     │
 │  ! blocked: waitin││                                                                                                ││            1m     │
 │  ! look at b1     ││                                                                                                ││                   │
-│  › Other open  1  ││                                                                                                ││                   │
+│› Other open  1    ││                                                                                                ││                   │
 │                   ││                                                                                                ││                   │
 │                   ││                                                                                                ││                   │
 │                   │╰────────────────────────────────────────────────────────────────────────────────────────────────╯│                   │

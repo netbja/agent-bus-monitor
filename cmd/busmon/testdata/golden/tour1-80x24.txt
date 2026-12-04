@@ -15,7 +15,7 @@
 ╰─ ⚙│ tab moves the focus between panels; 1-3 pick one of the tabs.        │───╯
 ╭─  │                                                                      │n ─╮
 │   │ New project? Run agentbus init in your shell: it interviews you and  │e  ▲
-│▼ ▼│ drafts a plan.                                                       │   ┃
+│▼ N│ drafts a plan.                                                       │   ┃
 │  !│                                                                      │   ┃
 │  !│ ● ○ ○ ○ ○   enter next · ← back · esc skip                           │   │
 │  !╰──────────────────────────────────────────────────────────────────────╯   ▼
