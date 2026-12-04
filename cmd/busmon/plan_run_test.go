@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -52,5 +53,29 @@ func TestDraftTaskPageRun(t *testing.T) {
 	}
 	if _, body, _ := draftTaskDetail(d, "build"); strings.Contains(plainOf(body), "Run:") {
 		t.Errorf("a task with no command shows one:\n%s", plainOf(body))
+	}
+}
+
+// The forge a merge's command names comes from the project's checkout
+// (delivery.forge, its origin), into every snapshot's plan state; none
+// without a checkout.
+func TestPlanForgeFromTheCheckout(t *testing.T) {
+	dir := t.TempDir()
+	for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", "git@github.com:o/r.git"}} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	none := func(string) string { return "" }
+	if f := forgeOfCheckout(dir, none); f.Kind != forge.GitHub || f.Owner != "o" || f.Repo != "r" {
+		t.Fatalf("a GitHub origin: %+v", f)
+	}
+	if f := forgeOfCheckout("", none); f.Kind != "" {
+		t.Fatalf("no checkout: %+v", f)
+	}
+	st := newShared("charlie", loadBusmonSettings(none, settingsFlags{}))
+	st.forge = forge.Forge{Kind: forge.GitLab}
+	if got := takeSnapshot(st, shellNow).planState.forge.Kind; got != forge.GitLab {
+		t.Fatalf("the snapshot's plan state names forge %q", got)
 	}
 }

@@ -47,7 +47,12 @@ func wireLocalReaders(st *shared, project string, getenv func(string) string) {
 // deliver resolves it (delivery.forge, the origin remote); the zero Forge
 // without a checkout here: no merge command is named then.
 func localForgeOf(project string, getenv func(string) string) forge.Forge {
-	root := projectCheckout(project, getenv)
+	return forgeOfCheckout(projectCheckout(project, getenv), getenv)
+}
+
+// forgeOfCheckout is the forge of the checkout at root ("" none: the zero
+// Forge).
+func forgeOfCheckout(root string, getenv func(string) string) forge.Forge {
 	if root == "" {
 		return forge.Forge{}
 	}
