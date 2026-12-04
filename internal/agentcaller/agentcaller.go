@@ -38,12 +38,12 @@ func Ancestor(ctx context.Context) (string, error) {
 		return "", err
 	}
 	defer r.Close()
-	projects, err := bus.Projects(ctx, r)
+	projects, err := ancestryProjects(r.Options().Username, func() ([]string, error) { return bus.ProjectNames(ctx, r) })
 	if err != nil {
 		return "", err
 	}
 	for _, p := range projects {
-		b, err := bus.Open(r, p.Project)
+		b, err := bus.Open(r, p)
 		if err != nil {
 			return "", err
 		}
@@ -58,12 +58,24 @@ func Ancestor(ctx context.Context) (string, error) {
 			}
 			for _, a := range chain {
 				if a.PID == s.PID && a.Start == s.PIDStart {
-					return p.Project + "/" + name, nil
+					return p + "/" + name, nil
 				}
 			}
 		}
 	}
 	return "", nil
+}
+
+// ancestryProjects are the projects whose agents the ancestry reads: every
+// project on the broker, except for a reviewer's user, which reads its own
+// project alone (reviewer-acl-user §4: "the ancestry's own read of
+// {p}:agents"; its ACL denies SCAN and every other project's keys, so the
+// listing would fail and the reviewer fall to rev:<p>:-).
+func ancestryProjects(user string, all func() ([]string, error)) ([]string, error) {
+	if p, _, ok := bus.ParseReviewerUser(user); ok {
+		return []string{p}, nil
+	}
+	return all()
 }
 
 // Refuse is the refusal of an agent caller before the person's act what

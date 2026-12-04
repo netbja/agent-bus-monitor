@@ -364,6 +364,11 @@ func main() {
 	}
 	ctx := context.Background()
 	cmd, rest := args[0], args[1:]
+	// A reviewer's user writes only its outbox: its verbs go through the
+	// relay (reviewer-acl-user §3, PR 3a).
+	if role, ok := b.RelayedRole(); ok && relayedCommand(cmd, rest) {
+		os.Exit(runRelayed(ctx, b, role, cmd, rest, os.Stdout, os.Stderr))
+	}
 
 	switch cmd {
 	case "missions":
