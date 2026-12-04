@@ -65,6 +65,11 @@ type AskQuestion struct {
 	Question string      `json:"question"`
 	Context  string      `json:"context,omitempty"`
 	Options  []AskOption `json:"options"`
+	// Install is a code-intel install question's target (code-intel §10,
+	// step 3b, security F1): busmon recomputes the question id from it and
+	// its own pins, and draws the binaries from those pins, never from the
+	// context. Only on an install question.
+	Install *InstallTarget `json:"install,omitempty"`
 }
 
 // AskDef is what an agent asks: only these fields are ever stored from it.
@@ -172,6 +177,11 @@ func ValidateAskDef(d AskDef) error {
 		}{{"header", q.Header, askMaxHeader, true}, {"question", q.Question, askMaxQuestion, true}, {"context", q.Context, askMaxContext, false}} {
 			if err := textField(where+" "+f.name, f.v, f.max, f.required); err != nil {
 				return err
+			}
+		}
+		if q.Install != nil || InstallQuestion(q.ID) {
+			if err := validateInstallTarget(q); err != nil {
+				return fmt.Errorf("%s: %w", where, err)
 			}
 		}
 		if len(q.Options) == 0 || len(q.Options) > AskMaxOptions {

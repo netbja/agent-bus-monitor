@@ -510,6 +510,16 @@ func (f *fakeWriter) TypedDrainApproval(_ context.Context, person, askID, qid, c
 	return askID, f.left, f.fail
 }
 
+func (f *fakeWriter) TypedInstallApproval(_ context.Context, person, askID, qid, choice string) (string, int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sent = append(f.sent, "install yes "+askID+" "+qid+" "+choice+" by "+person)
+	if f.answerID != "" {
+		askID = f.answerID
+	}
+	return askID, f.left, f.fail
+}
+
 func (f *fakeReader) Asks(context.Context) ([]bus.Ask, error) {
 	f.n("Asks")
 	return f.asks, f.asksErr

@@ -321,3 +321,37 @@ func TestPinsServerCheckedAtStart(t *testing.T) {
 		})
 	}
 }
+
+// code-intel §10, step 3b: the install ask binds Digest, so each field of
+// what would be installed changes it.
+func TestInstallDigest(t *testing.T) {
+	base := func() *Install {
+		return &Install{Dir: "/d", Platform: "linux/amd64", Pins: Pins{Version: "1", Toolchain: "go1.27.4", Binaries: []Pin{{
+			Name: "gopls", Method: "go", Module: "golang.org/x/tools/gopls", Tag: "v0.24.0", SHA256: map[string]string{"linux/amd64": "aa"}}}}}
+	}
+	d := base().Digest()
+	if d != base().Digest() || len(d) != 64 {
+		t.Fatalf("digest %q not deterministic or not a SHA-256", d)
+	}
+	for name, mod := range map[string]func(*Install){
+		"version":   func(in *Install) { in.Pins.Version = "2" },
+		"toolchain": func(in *Install) { in.Pins.Toolchain = "go1.27.5" },
+		"platform":  func(in *Install) { in.Platform = "darwin/arm64"; in.Pins.Binaries[0].SHA256["darwin/arm64"] = "aa" },
+		"dir":       func(in *Install) { in.Dir = "/e" },
+		"name":      func(in *Install) { in.Pins.Binaries[0].Name = "gopls2" },
+		"method":    func(in *Install) { in.Pins.Binaries[0].Method = "npm" },
+		"module":    func(in *Install) { in.Pins.Binaries[0].Module = "example.com/gopls" },
+		"tag":       func(in *Install) { in.Pins.Binaries[0].Tag = "v0.24.1" },
+		"checksum":  func(in *Install) { in.Pins.Binaries[0].SHA256["linux/amd64"] = "bb" },
+		"a binary":  func(in *Install) { in.Pins.Binaries = append(in.Pins.Binaries, Pin{Name: "x"}) },
+		"a shifted field": func(in *Install) {
+			in.Pins.Version, in.Pins.Toolchain = "1g", "o1.27.4"
+		},
+	} {
+		in := base()
+		mod(in)
+		if in.Digest() == d {
+			t.Errorf("%s: the same digest", name)
+		}
+	}
+}

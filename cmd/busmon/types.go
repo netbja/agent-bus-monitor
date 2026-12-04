@@ -32,6 +32,10 @@ type busWriter interface {
 	// TypedDrainApproval is the person's yes to updater's drain ask: its
 	// proof, busmon's alone, then the answer (quiet-update-drain, security F1).
 	TypedDrainApproval(ctx context.Context, person, askID, qid, choice string) (string, int, error)
+	// TypedInstallApproval is the person's yes to an agent's code-intel
+	// install ask: its proof, busmon's alone, with the answer (code-intel
+	// §10, step 3b).
+	TypedInstallApproval(ctx context.Context, person, askID, qid, choice string) (string, int, error)
 	Asks(ctx context.Context) ([]bus.Ask, error)
 	ForgetAgent(ctx context.Context, agent string) (bool, error)
 	Thread(ctx context.Context, threadID string) ([]bus.Event, error)

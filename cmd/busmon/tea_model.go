@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/codeintel"
 )
 
 // The Elm shell (busmon Charm spec, step b): one Model, Update drives every
@@ -51,6 +52,9 @@ type shellConfig struct {
 	w             busWriter // sends, answers, thread reads, removals, resume
 	st            *shared
 	project, self string
+	// codeIntelPins are the pins an install ask is checked against (code-intel
+	// 3b, security F1); nil: busmon's own embedded pins.
+	codeIntelPins func() (codeintel.Pins, error)
 	settings      busmonSettings // bell, fade, reminder and recap timings (config.toml, busmon.toml)
 	cache         *busmonCache   // the local cache: snoozes, last visit
 	cachePath     string         // where it is saved ("" never saves)
