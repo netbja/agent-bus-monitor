@@ -352,10 +352,11 @@ func aclUserOf(entry ACLEntry, identity, ancestor string, isObserver func(string
 // have: an identity isObserver names, or a process under a registered
 // observer whatever identity it claims (reviewer-codex), logs in as
 // observer; else a process under a registered reviewer whatever it claims,
-// or a reviewer identity with no registered ancestor, as that reviewer's
-// user in project (reviewer-acl-user §4; refused with no project); else
-// under the
-// concierge, the concierge's. The admin entry stays refused to any of them.
+// as that reviewer's user in project (reviewer-acl-user §4; refused with no
+// project), and a reviewer identity with no registered ancestor as the
+// project's anonymous reviewer, rev:<p>:- (reads only: a claimed name proves
+// nothing, security on reviewer-acl-cli 3a); else under the concierge, the
+// concierge's. The admin entry stays refused to any of them.
 func aclUserIn(entry ACLEntry, identity, ancestor, project string, isObserver func(string) bool, reviewers map[string]bool) (string, error) {
 	user, err := ACLUserFor(entry, identity, ancestor)
 	if err != nil {
@@ -366,14 +367,16 @@ func aclUserIn(entry ACLEntry, identity, ancestor, project string, isObserver fu
 	if isObserver != nil && (identity != "" && isObserver(identity) || ancestor != "" && isObserver(ancestor)) {
 		return ACLObserver, nil
 	}
-	// A reviewer's tree, proven by the ancestry. Its name alone selects it
-	// only with no registered ancestor: a reviewer user is not a subset of
-	// agent's (it writes the reviewer's outbox, which the relay stamps with
-	// the reviewer's name), so another agent claiming it keeps its own user
-	// (security on reviewer-acl-build, (c)).
+	// A reviewer's tree, proven by the ancestry alone: a reviewer user is not
+	// a subset of agent's (it writes the reviewer's outbox, which the relay
+	// stamps with the reviewer's name), so another agent claiming it keeps
+	// its own user (security on reviewer-acl-build, (c)), and a claim with no
+	// registered ancestor reads only (security on reviewer-acl-cli 3a: an
+	// agent of another project, whose ancestry a reviewer's read cannot
+	// see, would otherwise write as the reviewer).
 	role := reviewerRole(reviewers, ancestor)
-	if role == "" && ancestor == "" {
-		role = reviewerRole(reviewers, identity)
+	if role == "" && ancestor == "" && reviewerRole(reviewers, identity) != "" {
+		role = ReviewerAnonymous
 	}
 	if role != "" {
 		if !ValidName(project) {
@@ -461,6 +464,15 @@ func connectUser(ctx context.Context, getenv func(string) string) (string, error
 				return ACLConcierge, nil
 			}
 			return ACLAgent, nil
+		}
+		// "<project>/<agent>" (AncestorIn): a reviewer registered in another
+		// project proves nothing here, and gets this project's anonymous
+		// reviewer (reads only); a bare name is the agent's, as before.
+		if ap, name, ok := strings.Cut(a, "/"); ok {
+			if reviewers[name] && ap != project {
+				return reviewerUser(ReviewerAnonymous)
+			}
+			a = name
 		}
 		ancestor = a
 	}

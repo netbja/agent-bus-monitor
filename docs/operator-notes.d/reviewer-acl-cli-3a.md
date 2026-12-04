@@ -7,4 +7,8 @@
   the `gate close` sweeps and `--as` are refused for a reviewer; `rev:<p>:-` writes nothing. The
   other writes (status, the turn hooks, hand-off…) still go direct until PR 3b, so
   `broker.reviewers` stays empty by default until 3c. A reviewer's ancestry check now reads its
-  own project's agents only (its ACL denies listing the others).
+  own project's agents only (its ACL denies listing the others), and the reviewer's user is
+  selected only under that reviewer's registered process in the project it connects to: a
+  claimed `AGENT_BUS_AGENT` alone, or a reviewer registered in another project, gets `rev:<p>:-`
+  (reads only). A reviewer not yet registered with a verified process therefore cannot write
+  until 3b relays its first status and prove-session.

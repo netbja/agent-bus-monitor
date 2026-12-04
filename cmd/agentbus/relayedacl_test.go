@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/dispatch"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -27,7 +28,8 @@ func TestReviewerVerdictThroughTheRelay(t *testing.T) {
 		t.Skip("no redis-server on PATH")
 	}
 	rev := bus.ReviewerUser("demo", "reviewer-codex")
-	pw := map[string]string{rev: "pw-of-rev"}
+	anon := bus.ReviewerUser("demo", bus.ReviewerAnonymous)
+	pw := map[string]string{rev: "pw-of-rev", anon: "pw-of-anon"}
 	for _, r := range bus.ACLRoles {
 		pw[r] = "pw-of-" + r
 	}
@@ -54,15 +56,16 @@ func TestReviewerVerdictThroughTheRelay(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	as := func(user string) *bus.Bus {
+	in := func(user, project string) *bus.Bus {
 		c := redis.NewClient(&redis.Options{Network: "unix", Addr: sock, Username: user, Password: pw[user]})
 		t.Cleanup(func() { c.Close() })
-		b, err := bus.Open(c, "demo")
+		b, err := bus.Open(c, project)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return b
 	}
+	as := func(user string) *bus.Bus { return in(user, "demo") }
 	m := as(bus.ACLMaster)
 	ref, err := m.Cmd(ctx, "coder", "reviewer-codex", bus.CmdChallenge, "", "review s1")
 	if err != nil {
@@ -101,6 +104,9 @@ func TestReviewerVerdictThroughTheRelay(t *testing.T) {
 	if err := bus.WriteReviewerPassword(bus.ReviewerPasswordFile(getenv, "demo", "reviewer-codex"), pw[rev]); err != nil {
 		t.Fatal(err)
 	}
+	if err := bus.WriteReviewerPassword(bus.ReviewerPasswordFile(getenv, "demo", bus.ReviewerAnonymous), pw[anon]); err != nil {
+		t.Fatal(err)
+	}
 	bin := filepath.Join(t.TempDir(), "agentbus")
 	if out, err := runOut("go", "build", "-o", bin, "."); err != nil {
 		t.Fatalf("build: %v %s", err, out)
@@ -111,7 +117,42 @@ func TestReviewerVerdictThroughTheRelay(t *testing.T) {
 		out, err := c.CombinedOutput()
 		return string(out), err
 	}
-	out, err := run("verdict", "--subject", "s1", "--ref", ref, "coder", "reject", "a finding")
+	// The binary's parent is this test process: registered as an agent, it
+	// is the binary's registered ancestor.
+	start, err := dispatch.ProcStart(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	register := func(project, agent string) {
+		t.Helper()
+		if _, err := in(bus.ACLMaster, project).Status(ctx, agent, "working", "", bus.AgentIdent{PID: os.Getpid(), PIDStart: start}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	verdict := func() (string, error) {
+		return run("verdict", "--subject", "s1", "--ref", ref, "coder", "reject", "a finding")
+	}
+	// A claimed name alone proves nothing: rev:demo:-, which writes nothing.
+	if out, err := verdict(); err == nil || !strings.Contains(out, "writes nothing") {
+		t.Fatalf("claimed name: %v %s", err, out)
+	}
+	// Under another project's agent (security on 3a): the reviewer's read sees
+	// only demo, so no ancestor; still rev:demo:-, never the reviewer's user.
+	register("other", "coder")
+	if out, err := verdict(); err == nil || !strings.Contains(out, "writes nothing") {
+		t.Fatalf("under another project's agent: %v %s", err, out)
+	}
+	// Under reviewer-codex of another project: proves nothing in demo.
+	register("other", "reviewer-codex")
+	if out, err := verdict(); err == nil || !strings.Contains(out, "writes nothing") {
+		t.Fatalf("under another project's reviewer: %v %s", err, out)
+	}
+	if vs, err := m.Verdicts(ctx, "s1"); err != nil || len(vs) != 0 {
+		t.Fatalf("written: %+v %v", vs, err)
+	}
+	// Under reviewer-codex registered in demo: its user, through the relay.
+	register("demo", "reviewer-codex")
+	out, err := verdict()
 	if err != nil || !strings.Contains(out, "verdict recorded: reject s1 on coder") {
 		t.Fatalf("relayed verdict: %v %s", err, out)
 	}

@@ -77,6 +77,26 @@ func TestRelayedVerdict(t *testing.T) {
 	if vs, _ := b.Verdicts(ctx, "s1"); len(vs) != 1 {
 		t.Fatalf("a refused verdict was recorded: %+v", vs)
 	}
+	// An approve names its head; the ledger records the one sent (foureyes
+	// nit on 3a r1).
+	headOut, err := runOut("git", "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatalf("head: %v %s", err, headOut)
+	}
+	head := strings.TrimSpace(string(headOut))
+	ref2, err := b.Cmd(ctx, "coder", "reviewer-codex", bus.CmdChallenge, "", "review s1 again")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.OpenChallenge(ctx, "reviewer-codex", ref2, bus.FormatGateMeta("coder", "s1", "review s1 again")); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errw := runRelayedT(t, b, "reviewer-codex", "verdict", "--subject", "s1", "--ref", ref2, "--head", head, "coder", "approve", "read it"); code != 0 || !strings.Contains(out, "verdict recorded: approve s1 on coder") {
+		t.Fatalf("approve: %d %q %q", code, out, errw)
+	}
+	if vs, err := b.Verdicts(ctx, "s1"); err != nil || len(vs) != 2 || vs[1].Decision != "approve" || vs[1].Head != head {
+		t.Fatalf("approve's head: %+v %v", vs, err)
+	}
 	// Usage is checked before anything is written.
 	if code, _, errw := runRelayedT(t, b, "reviewer-codex", "verdict", "--subject", "s1", "coder", "maybe"); code != 2 || !strings.Contains(errw, "approve, reject or inconclusive") {
 		t.Fatalf("usage: %d %q", code, errw)
@@ -115,6 +135,15 @@ func TestRelayedReportReplyGateClose(t *testing.T) {
 	}
 	if e, err := b.ReportByID(ctx, id); err != nil || e.Agent != "reviewer-codex" || !strings.Contains(e.Message, "review done") {
 		t.Fatalf("report %s: %+v %v", id, e, err)
+	}
+	// Two recipients, each told (foureyes nit on 3a r1).
+	code, out, errw = runRelayedT(t, b, "reviewer-codex", "report", "reviewer-codex", "--to", "master", "--to", "coder", "two readers")
+	id2 := strings.TrimSpace(out)
+	if code != 0 || id2 == "" {
+		t.Fatalf("report to two: %d %q %q", code, out, errw)
+	}
+	if e, err := b.ReportByID(ctx, id2); err != nil || e.To != "master,coder" {
+		t.Fatalf("report %s to: %+v %v", id2, e, err)
 	}
 	// report as another agent, or with a flag the relay does not take: refused before writing.
 	for _, args := range [][]string{

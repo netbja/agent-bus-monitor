@@ -92,7 +92,7 @@ func main() {
 	}
 	// The broker user, while broker.acl is on (step 4b): by command, identity
 	// and ancestry; nothing changes while it is off.
-	bus.SetConnectEntry(connectEntryOf(args), agentcaller.AncestorOrNone)
+	bus.SetConnectEntry(connectEntryOf(args), agentcaller.AncestorIn)
 	// A reviewer's user is rev:<project>:<role> (reviewer-acl-user §4); a
 	// delivering role is never one.
 	bus.SetConnectProject(project)

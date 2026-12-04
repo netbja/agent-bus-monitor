@@ -112,6 +112,17 @@ func AncestorOrNone(ctx context.Context) (string, error) {
 	return agentOf(a), err
 }
 
+// AncestorIn is AncestorOrNone keeping the project, "<project>/<agent>",
+// for bus.SetConnectEntry: a reviewer's user is selected only for its
+// registered process in the project it connects to (reviewer-acl-cli 3a).
+func AncestorIn(ctx context.Context) (string, error) {
+	a, err := Ancestor(ctx)
+	if errors.Is(err, ErrNoAncestry) {
+		return "", nil
+	}
+	return a, err
+}
+
 // agentOf is the agent of Ancestor's "<project>/<agent>"; the broker user
 // follows the agent, whatever its project.
 func agentOf(ancestor string) string {
