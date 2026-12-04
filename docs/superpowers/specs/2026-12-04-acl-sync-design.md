@@ -19,7 +19,9 @@
     - **names are escaped** in every drift line (S5);
     - foureyes r1's other points: the first switch-on keeps the guard's whole refusal (§5), a
       `broker.reviewers` change is seen by busmon and status (§5), and the `~` test pins that the
-      narrower rules apply to an open connection at once (§10).
+      narrower rules apply to an open connection at once (§10);
+    - the r2 approvals' nits: the compared flag is the Want's, and a `nopass` user's `~` is
+      blocked (§3, §6).
 - Date: 2026-12-04. Author: architect. Base: origin/dev `d7c2e1d0`.
 - Source: the person's typed directive `1796365695183-0` (to master), relayed as task
   `acl-sync-spec` (cmd `1796365710340-0`). Goal, in the person's words: the owner never has to
@@ -81,7 +83,8 @@ And nothing tells the person that the live users and what this host would make h
   - **`~` rule change:** a user in both whose live rules differ from the wanted rules, both in
     the broker's **canonical form** (below). Passwords are never part of the compare.
 - **Canonical form:** what `ACL GETUSER` returns for `commands`, `keys`, `channels` and
-  `selectors`, plus the `on`/`off` flag. Redis rewrites rules on the way in, so a literal rule
+  `selectors`, plus the `on`/`off` flag. The flag compared is the **Want's** (every wanted user is
+  `on`), never the probe's, which is always `off` (foureyes and security r2). Redis rewrites rules on the way in, so a literal rule
   string is never compared. The Want's canonical form comes from the broker itself: in one
   `MULTI`, `ACL SETUSER <probe> off resetpass <wanted rules>`, `ACL GETUSER <probe>`,
   `ACL DELUSER <probe>`. The probe (`aclsync-probe-<16 hex>`) is `off`, has no password, is never
@@ -186,7 +189,10 @@ gate. This spec adds **no new reader** of the admin file outside the person's ow
   - `-`: `ACL DELUSER` (Redis closes that user's connections), then its password file removed.
   - `~`: `ACL SETUSER <u> reset on #<hash> … <rules>`, with each SHA-256 hash `ACL GETUSER`
     returned for that user (security S3). The password stays exactly what it was, no password file
-    is read, and a user with no password stays without one. Probed on `redis:8-alpine`: a
+    is read.
+  - **A `nopass` user is never re-ruled (security r2, n2):** `GETUSER` shows it no hash, and
+    `reset on` with none would lock it out. Its `~` is blocked and shown (`nopass: fix by hand`);
+    the sync is never the step that keeps or adds a passwordless login. Probed on `redis:8-alpine`: a
     connection authenticated before the re-rule keeps answering, and the old password still logs
     in. Only a connection subscribed to a channel the new rules drop is closed by Redis; no fixed
     role's or reviewer's rules grant channels.
@@ -277,6 +283,9 @@ func (in *Installer) Sync(ctx context.Context, scope SyncScope, dial UsersDialer
 - **`~` keeps what it must, and narrows at once:** a connection authenticated as the user before
   the re-rule answers `PING` after it, and a write the new rules drop is `NOPERM` on that same
   connection at once (Q1's reason); the old password logs in after it; no password file is opened (inventory).
+- **The flag and `nopass`:** a wanted user `on` whose live user is `on` with the same canonical
+  rules is no drift (the probe's `off` is ignored); a live `nopass` user with other rules is a
+  blocked `~`, and `acl sync --all` leaves it untouched.
 - **Names (S5):** a live user `"a\nb"` is shown escaped and never as two lines.
 - **`Sync`, on the disposable broker only** (`AGENTBUS_TEST_REDIS_URL`, with a test `users.acl`):
   - `--adds` creates the user, keeps an existing password file, disconnects nobody (a connection
