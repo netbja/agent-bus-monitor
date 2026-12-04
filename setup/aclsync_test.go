@@ -172,6 +172,13 @@ func TestPlanDigest(t *testing.T) {
 	if len(base) != 16 {
 		t.Errorf("digest %q", base)
 	}
+	// Two drifts alike but for what the live user holds (its detail): the
+	// person confirmed one, not the other (security r1 F1).
+	l1, l2 := slices.Clone(live), slices.Clone(live)
+	l1[0].Flags, l2[0].Flags = []string{"a"}, []string{"b"}
+	if Plan(want, l1, ActiveProjects{}, "b1").Digest == Plan(want, l2, ActiveProjects{}, "b1").Digest {
+		t.Error("the detail does not change it")
+	}
 }
 
 // The automatic-addition invariant (S4, reviewer-codex r2): Want from a
