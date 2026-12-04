@@ -63,15 +63,23 @@ func templateProjects(getenv func(string) string) ([]string, error) {
 	return out, nil
 }
 
-// untemplated is reviewer-acl-template-guard's check for acl on: with a
-// reviewer named, every project active on the broker (a key of its own
+// untemplated is reviewer-acl-template-guard's check for acl on: with
+// reviewer users to make (rev, reviewerUsers': observers and delivering
+// roles dropped), every project active on the broker (a key of its own
 // there, bus.ProjectNames, read as user with pw) that has no template here
 // and is not in --without-project; acl on would leave its reviewer users
-// out, or revoke them on a rerun. With none named, acl on makes no reviewer
-// user for any project: nothing is read. A read that fails, or no reader,
-// is an error: a project is never assumed absent.
-func (in *Installer) untemplated(ctx context.Context, user, pw string) ([]string, error) {
-	if roles, _ := bus.Reviewers(in.Getenv, nil, nil); len(roles) == 0 {
+// out, or revoke them on a rerun. With none to make, only a project one of
+// whose reviewer users is live (live: a rerun's) counts, as the rerun
+// would revoke it; with none live either, nothing is read. A read that
+// fails, or no reader, is an error: a project is never assumed absent.
+func (in *Installer) untemplated(ctx context.Context, user, pw string, rev, live []string) ([]string, error) {
+	held := map[string]bool{} // projects with a live reviewer user
+	for _, u := range live {
+		if p, _, ok := bus.ParseReviewerUser(u); ok {
+			held[p] = true
+		}
+	}
+	if len(rev) == 0 && len(held) == 0 {
 		return nil, nil
 	}
 	if in.BrokerProjects == nil {
@@ -87,7 +95,7 @@ func (in *Installer) untemplated(ctx context.Context, user, pw string) ([]string
 	}
 	var missing []string
 	for _, p := range active {
-		if !slices.Contains(have, p) && !slices.Contains(in.Opt.Without, p) {
+		if !slices.Contains(have, p) && !slices.Contains(in.Opt.Without, p) && (len(rev) > 0 || held[p]) {
 			missing = append(missing, p)
 		}
 	}
@@ -96,11 +104,12 @@ func (in *Installer) untemplated(ctx context.Context, user, pw string) ([]string
 }
 
 // guardTemplates refuses acl on (true: refused, said) when untemplated
-// finds a project or cannot read them; rerun names what a rerun would do
-// to their users. --without-project's projects are said when it goes on.
-func (in *Installer) guardTemplates(ctx context.Context, user, pw string, rerun bool) bool {
+// finds a project or cannot read them; rerun (live: the broker's users)
+// names what a rerun would do to their users. --without-project's projects
+// are said when it goes on.
+func (in *Installer) guardTemplates(ctx context.Context, user, pw string, rev []string, rerun bool, live []string) bool {
 	o := in.O
-	missing, err := in.untemplated(ctx, user, pw)
+	missing, err := in.untemplated(ctx, user, pw, rev, live)
 	if err != nil {
 		o.Fatal("broker ACL: reviewers are named, but the broker's projects cannot be read (" + err.Error() + "): nothing changed; a project's reviewer users are never left out unseen")
 		return true
@@ -131,6 +140,32 @@ func (in *Installer) guardTemplates(ctx context.Context, user, pw string, rerun 
 		o.Info("broker ACL: going on without " + strings.Join(without, ", ") + " (--without-project): no reviewer user of theirs is made, and a live one is revoked")
 	}
 	return false
+}
+
+// liveReviewerUsers is the reviewer users live on the broker, read as
+// admin, for a rerun's guard when acl on would make none (rev empty): the
+// reconcile revokes them. Not needed otherwise (nil), nor with no dialer
+// (the reconcile then revokes nothing). A failed read is an error.
+func (in *Installer) liveReviewerUsers(ctx context.Context, rev []string, adm string, dial UsersDialer) ([]string, error) {
+	if len(rev) > 0 || dial == nil {
+		return nil, nil
+	}
+	live, closeLive, err := dial(ctx, bus.ACLAdmin, adm)
+	if err != nil {
+		return nil, fmt.Errorf("admin does not log in (%v)", err)
+	}
+	defer closeLive()
+	all, err := live.Users(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("the broker's users cannot be listed (%v)", err)
+	}
+	var out []string
+	for _, u := range all {
+		if strings.HasPrefix(u, "rev:") {
+			out = append(out, u)
+		}
+	}
+	return out, nil
 }
 
 // reviewerUsers is the users acl on creates: ReviewerUsers with the roles

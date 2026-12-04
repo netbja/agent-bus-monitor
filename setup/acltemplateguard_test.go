@@ -281,3 +281,66 @@ func TestParseWithoutProject(t *testing.T) {
 		}
 	}
 }
+
+// reviewer-codex r1: the guard reads the reviewer users acl on would make
+// (the effective set: observers and delivering roles dropped). Only a
+// dropped role named makes none: no false refusal, the dry run neither.
+// On a rerun the reconcile would still revoke a live reviewer user, so one
+// of a project with no template here still refuses (master).
+func TestACLOnGuardsTheEffectiveReviewers(t *testing.T) {
+	ctx := context.Background()
+	in, out, _, b := aclWorld(t, map[string]string{})
+	reviewerWorld(t, in, `["watcher"]`, "demo")
+	b.projects = []string{"demo", "other"}
+	for _, dry := range []bool{true, false} {
+		in.Opt.DryRun = dry
+		out.Reset()
+		if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, nil); code != 0 {
+			t.Fatalf("dry %v: only an observer named: exit %d: %s", dry, code, out)
+		}
+	}
+	if acl := string(b.volume["users.acl"]); strings.Contains(acl, "rev:") {
+		t.Errorf("a reviewer user made:\n%s", acl)
+	}
+
+	// A rerun: rev:other made while other had its template and a reviewer
+	// was named, then the template gone and only the observer named.
+	live := &revUsers{usersBroker{live: map[string]string{}, saved: map[string]string{}}, map[string][]string{}}
+	dial := func(_ context.Context, user, pw string) (ACLUsers, func(), error) {
+		if b.login(ctx, user, pw) != nil {
+			return nil, nil, errors.New("WRONGPASS")
+		}
+		return live, func() {}, nil
+	}
+	reviewerWorld(t, in, `["reviewer-codex"]`, "demo", "other")
+	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, dial); code != 0 || live.live["rev:other:reviewer-codex"] == "" {
+		t.Fatalf("add: exit %d %v: %s", code, live.live, out)
+	}
+	os.Remove(filepath.Join(rolecfg.ProjectsDir(in.Getenv), "other.toml"))
+	reviewerWorld(t, in, `["watcher"]`, "demo")
+	for _, dry := range []bool{true, false} {
+		in.Opt.DryRun = dry
+		out.Reset()
+		if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, dial); code != 1 || !strings.Contains(out.String(), "--without-project other") {
+			t.Errorf("dry %v: rev:other unprotected: exit %d: %s", dry, code, out)
+		}
+		if len(live.deleted) != 0 {
+			t.Errorf("dry %v: revoked %v", dry, live.deleted)
+		}
+	}
+	// The live users unreadable: refused, nothing revoked (never "none").
+	in.Opt.DryRun = false
+	live.listErr = errors.New("NOPERM")
+	out.Reset()
+	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, dial); code != 1 || !strings.Contains(out.String(), "cannot be listed") || len(live.deleted) != 0 {
+		t.Errorf("unlisted: exit %d deleted %v: %s", code, live.deleted, out)
+	}
+	live.listErr = nil
+	// other gone from the broker: nothing left to protect, revoked as named.
+	in.Opt.DryRun = false
+	b.projects = []string{"demo"}
+	out.Reset()
+	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, dial); code != 0 || !slices.Contains(live.deleted, "rev:other:reviewer-codex") {
+		t.Errorf("gone: exit %d deleted %v: %s", code, live.deleted, out)
+	}
+}
