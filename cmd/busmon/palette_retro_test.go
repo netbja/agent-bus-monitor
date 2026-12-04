@@ -47,18 +47,17 @@ func TestPaletteRetro(t *testing.T) {
 		}
 	}
 
-	// The selected Requests row: the fixture's tracked request.
+	// The selected Now row of a tracked request (busmon-three-tabs §9: the
+	// Requests row's).
 	w = newPalCWorld(t, "charlie")
-	m := reqShell(t, 140, 40, nil) // the Requests fixture, with the world's runner
+	m := reqShell(t, 140, 40, nil) // Now with every thread, with the world's runner
 	m.cfg.settings.Identity, m.cfg.sleepWait, m.cfg.sleepLog, m.cfg.sleepRunner = w.m.cfg.settings.Identity, w.m.cfg.sleepWait, w.m.cfg.sleepLog, w.m.cfg.sleepRunner
 	w.m = m
-	row := hasKey(w.m, "req:")
-	if row == "" {
-		t.Fatal("the fixture has no tracked request row")
+	if w.m.lists.now.Select("task:busmon-group-a"); w.m.lists.now.Selected() != "task:busmon-group-a" {
+		t.Fatalf("the fixture has no tracked request row: %v", rowKeys(w.m))
 	}
-	w.m.lists.requests.Select(row)
 	w.run(t, "/retro")
-	asked(t, w, strings.TrimPrefix(row, "req:"))
+	asked(t, w, "busmon-group-a")
 
 	// A done request's page: a retro follows a task.
 	w = newPalCWorld(t, "charlie")

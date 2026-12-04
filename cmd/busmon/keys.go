@@ -110,7 +110,6 @@ const (
 	ActNextItem       // reader: the next item of the list the page came from (A5)
 	ActPrevItem       // reader: the previous one
 	ActAskOther       // the shell's ask: a free answer ("Other") in the compose window
-	ActFold           // Requests: show or hide the answered and older threads
 	ActTour           // the help: the first-launch tour again
 	ActAttach         // Agents: agentbus attach to the selected agent's terminal (t)
 	ActComplete       // the line: complete the @agent (the field does it)
@@ -249,11 +248,11 @@ func either(fs ...func(Key) bool) func(Key) bool {
 
 var (
 	quitBinding   = binding{Keys: "^C", Help: "quit (everywhere)", Act: ActQuit, match: keyIs(keyCtrlC)}
-	notActivity   = []PanelID{PanelAgents, PanelBoard, PanelRequests, PanelWork, PanelPlan, PanelReleases, PanelNow}
+	notActivity   = []PanelID{PanelAgents, PanelPlan, PanelReleases, PanelNow}
 	activityOnly  = []PanelID{PanelActivity}
 	arrows        = GlyphUp + GlyphDownArrow
 	panelBindings = []binding{
-		{Keys: "tab", Hint: "focus", Help: "focus the next panel; inside Work's columns (Kanban), the next column (shift-tab the previous)", Act: ActNextPanel, match: keyIs(keyTab)},
+		{Keys: "tab", Hint: "focus", Help: "focus the next panel (shift-tab the previous)", Act: ActNextPanel, match: keyIs(keyTab)},
 		{Keys: "shift-tab", Help: "focus the previous panel", Act: ActPrevPanel, match: keyIs(keyBacktab)},
 		{Keys: "F5", Hint: "health", Act: ActHealth, match: keyIs(keyF5)},
 		{Keys: "F6", Hint: "ideas", Act: ActIdeas, match: keyIs(keyF6)},
@@ -288,22 +287,21 @@ var (
 		{Keys: "!", Hint: "answer", Alt: "F4", Act: ActAsk, match: either(keyIs(keyF4), runeIs('!'))},
 		{Keys: "w", Help: "answer the open question, or with none open write to master", Act: ActAskOrWrite, match: runeIs('w')},
 		{Keys: "Z", Help: "put the project to sleep (agentbus suspend), or, when it is suspended, bring it back (agentbus resume); asks first", Act: ActSleep, match: runeIs('Z')},
-		{Keys: "d del", Hint: "remove", Act: ActDelete, Panels: []PanelID{PanelAgents, PanelRequests}, match: either(runeIs('d'), keyIs(keyDelete))},
+		{Keys: "d del", Hint: "remove", Act: ActDelete, Panels: []PanelID{PanelAgents}, match: either(runeIs('d'), keyIs(keyDelete))},
 		{Keys: "a", Help: "show or hide the agents silent for more than a day", Act: ActShowAll, Panels: []PanelID{PanelAgents}, match: runeIs('a')},
 		{Keys: "t", Help: "Agents: attach to the selected agent's terminal on a holder (agentbus attach; the prefix then d returns here)", Act: ActAttach, Panels: []PanelID{PanelAgents}, match: runeIs('t')},
-		{Keys: "o", Help: "Requests: show or hide the answered threads and those older than 7 days", Act: ActFold, Panels: []PanelID{PanelRequests}, match: runeIs('o')},
 		// request-priority §6: on one tracked request, written at once (the opposite key undoes it).
-		{Keys: "+ -", Hint: "priority", Help: "Requests and Plan: raise or lower a tracked request's or a plan task's priority (low, normal, high); agents take the high ones first, and a request sent for a plan task starts at its level", Act: ActPriorityUp, Panels: []PanelID{PanelRequests, PanelWork, PanelPlan, PanelNow}, OnPage: true, match: runeIs('+')},
-		{Keys: "-", Act: ActPriorityDown, Panels: []PanelID{PanelRequests, PanelWork, PanelPlan, PanelNow}, OnPage: true, match: runeIs('-')},
+		{Keys: "+ -", Hint: "priority", Help: "Now and Plan: raise or lower a tracked request's or a plan task's priority (low, normal, high); agents take the high ones first, and a request sent for a plan task starts at its level", Act: ActPriorityUp, Panels: []PanelID{PanelPlan, PanelNow}, OnPage: true, match: runeIs('+')},
+		{Keys: "-", Act: ActPriorityDown, Panels: []PanelID{PanelPlan, PanelNow}, OnPage: true, match: runeIs('-')},
 		{Keys: "i", Hint: "write", Alt: ":", Act: ActCompose, match: runeIs('i', ':')},
 		{Keys: "@", Act: ActComposeAt, match: runeIs('@')},
 		{Keys: "I", Help: "write in the compose window (several lines, Ctrl+S sends)", Act: ActComposeOpen, match: runeIs('I')},
 		{Keys: "esc", Hint: "back", Act: ActEscape, match: keyIs(keyEscape)},
-		{Keys: "F2", Hint: "requests", Alt: "r", Act: ActRequests, match: either(keyIs(keyF2), runeIs('r'))},
+		{Keys: "F2", Hint: "requests", Alt: "r", Help: "Now with every open thread (filter all)", Act: ActRequests, match: either(keyIs(keyF2), runeIs('r'))},
 		{Keys: "F3", Hint: "services", Alt: "s", Act: ActServices, match: either(keyIs(keyF3), runeIs('s'))},
 		{Keys: "R", Help: "where was I? open the project recap", Act: ActRecap, match: runeIs('R')},
 		{Keys: "p P", Hint: "plan", Help: "the batch's plan in a drawer: NOW, NEXT, LATER, DONE, the progress; enter opens a task, d shows done, esc closes", Act: ActPlan, match: runeIs('p', 'P')},
-		{Keys: "d", Hint: "done", Help: "Work: the plan with its done tasks (the drawer; d there folds them); Board and Plan: show or fold their done tasks", Act: ActShowDone, Panels: []PanelID{PanelWork, PanelBoard, PanelPlan, PanelNow}, match: runeIs('d')},
+		{Keys: "d", Hint: "done", Help: "Now and Plan: show or fold their done tasks", Act: ActShowDone, Panels: []PanelID{PanelPlan, PanelNow}, match: runeIs('d')},
 		{Keys: "D", Help: "Plan: switch between the active plan and the draft that awaits your yes, when both exist (the draft alone is shown directly)", Act: ActPlanDraft, Panels: []PanelID{PanelPlan}, match: runeIs('D')},
 		{Keys: "V", Help: "Plan: show or hide the Releases column (past releases, the current one, the next one's decided ideas); shown by itself from 130 columns", Act: ActReleases, Panels: []PanelID{PanelPlan, PanelReleases}, match: runeIs('V')},
 		{Keys: "U", Help: "tokens: the account windows, every project side by side, this project by agent", Act: ActTokens, match: runeIs('U')},
@@ -352,6 +350,10 @@ var (
 	askBindings = []binding{
 		{Keys: arrows + " j k", Hint: "choose", Act: ActUp, match: either(keyIs(keyUp), runeIs('k'))},
 		{Keys: "j", Act: ActDown, match: either(keyIs(keyDown), runeIs('j'))},
+		{Keys: "pgup pgdn", Help: "a page of options", Act: ActPageUp, match: keyIs(keyPgUp)},
+		{Keys: "pgdn", Act: ActPageDown, match: keyIs(keyPgDn)},
+		{Keys: "home end", Help: "the first option, the last (Other)", Act: ActFirst, match: keyIs(keyHome)},
+		{Keys: "end", Act: ActLast, match: keyIs(keyEnd)},
 		{Keys: "1-9", Help: "choose an option by its number", Act: ActAskPick, match: runeIs('1', '2', '3', '4', '5', '6', '7', '8', '9')},
 		{Keys: "enter", Hint: "answer", Act: ActSend, match: keyIs(keyEnter)},
 		{Keys: GlyphArrowL + GlyphArrowR + " tab", Hint: "question", Act: ActAskNext, match: either(keyIs(keyRight), keyIs(keyTab))},
@@ -465,6 +467,10 @@ var (
 		{Keys: "^P", Help: "the command palette (not while a value is being edited)", Act: ActPalette, match: keyIs(keyCtrlP)},
 		{Keys: arrows + " j k", Hint: "move", Help: "the groups (or the keys, with the focus there); on a narrow page " + GlyphDownArrow + " from the tabs goes to the keys, " + GlyphUp + " on the first key back", Act: ActUp, match: either(keyIs(keyUp), runeIs('k'))},
 		{Keys: "j", Act: ActDown, match: either(keyIs(keyDown), runeIs('j'))},
+		{Keys: "pgup pgdn", Help: "a page of keys, or of groups with the focus there", Act: ActPageUp, match: keyIs(keyPgUp)},
+		{Keys: "pgdn", Act: ActPageDown, match: keyIs(keyPgDn)},
+		{Keys: "home end", Help: "the first key or group, the last", Act: ActFirst, match: keyIs(keyHome)},
+		{Keys: "end", Act: ActLast, match: keyIs(keyEnd)},
 		{Keys: GlyphArrowL + GlyphArrowR, Hint: "panel", Help: GlyphArrowR + " into the keys, " + GlyphArrowL + " back to the groups (a narrow page: they step the tabs); on an open choice they change its value", Act: ActGroupNext, match: keyIs(keyRight)},
 		{Keys: GlyphArrowL, Act: ActGroupPrev, match: keyIs(keyLeft)},
 		{Keys: "tab", Hint: "focus", Help: "move the focus between the groups and the keys", Act: ActFocusToggle, match: either(keyIs(keyTab), keyIs(keyBacktab))},

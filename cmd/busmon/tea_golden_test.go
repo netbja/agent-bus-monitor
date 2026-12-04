@@ -64,7 +64,7 @@ func checkGolden(t *testing.T, name, got string) {
 // goldenStates are the screens the goldens draw (busmon Charm spec, step b
 // tests): the dashboard, the report with a long code block expanded in
 // Activity, that report in the reader, and the compose window open.
-var goldenStates = []string{"dashboard", "expanded", "reader", "compose", "notice", "health", "settings", "plan", "worktab", "plan-groups", "plantab-groups",
+var goldenStates = []string{"dashboard", "expanded", "reader", "compose", "notice", "health", "settings", "plan", "plan-groups", "plantab-groups",
 	"notify-subscribe", "notify-qr", "notify-discord", "notify-desktop", "notify-result", "notify-failed", "notify-targets", "projects", "projects-detail", "projects-unknown", "projects-delete-backup", "projects-delete-name", "idle",
 	"compose-at", "compose-at-above", "compose-at-reading", "compose-at-outside", "compose-at-incomplete",
 	"quit-dialog", "quit-dialog-quit"}
@@ -136,14 +136,11 @@ func inState(t testing.TB, m Model, state string) Model {
 			map[string]string{"AGENT_BUS_NO_UPDATE_CHECK": "1"})
 		m = stepCmd(t, m, tea.KeyPressMsg(tea.Key{Code: 'C', Text: "C"}))
 		return keys(t, m, kEnter, kDown, kDown) // into Display's keys, then Icons
-	case "plan", "worktab": // home-inbox-drawer §4: the drawer (p); the Work tab (requests-plan-redesign) on NEXT, two rows down
+	case "plan": // home-inbox-drawer §4: the drawer (p)
 		snap := shellFixture(shellNow)
 		snap.planState = goldenPlan()
 		m = step(t, m, pollMsg{snap: snap, at: shellNow})
-		if state == "plan" {
-			return keys(t, m, 'p', 'j')
-		}
-		return keys(t, workNext(t, m), 'j', 'j') // what key 4 did before it opened the Plan
+		return keys(t, m, 'p', 'j')
 	case "plan-groups", "plantab-groups": // views-redesign §4.1: a plan with groups, the drawer (p) and the tab (4)
 		snap := shellFixture(shellNow)
 		snap.planState = chantierPlan()

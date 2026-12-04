@@ -108,19 +108,14 @@ type shellConfig struct {
 // uiState is the person's place on the screen.
 type uiState struct {
 	focus          PanelID
-	tab            PanelID   // the tabbed panel's tab
-	view           PanelID   // the narrow tier's view
-	showAll        bool      // dormant agents listed (a)
-	agentsTouched  bool      // the person moved in Agents: stop following the top row
-	boardDone      bool      // d on the Board: its done tasks shown (views-redesign §3)
-	now            nowUI     // the Now tab's drawer, folds, Done and filter (busmon-three-tabs §4)
-	planDone       bool      // d on the Plan tab: DONE shown (views-redesign §4)
-	planDraft      bool      // D on the Plan tab: the draft over the active plan shown (onboarding §12.2)
-	planLater      bool      // Enter on the Plan tab's folded LATER (below the wide tier): open
-	boardBetween   bool      // the Board filtered to the rows between agents (Work's line; views-redesign §3, (a))
-	reqFrom        PanelID   // the lower tab the Requests sub-view was opened from: Esc, the tab bar and the arrows read it, never d/o/+/-
-	workLevel      workLevel // where the focus is on Work's Kanban: its tab, its column selector, a column's cards
-	workCol        int       // the Kanban's column the selector is on
+	tab            PanelID // the tabbed panel's tab
+	view           PanelID // the narrow tier's view
+	showAll        bool    // dormant agents listed (a)
+	agentsTouched  bool    // the person moved in Agents: stop following the top row
+	now            nowUI   // the Now tab's drawer, folds, Done and filter (busmon-three-tabs §4)
+	planDone       bool    // d on the Plan tab: DONE shown (views-redesign §4)
+	planDraft      bool    // D on the Plan tab: the draft over the active plan shown (onboarding §12.2)
+	planLater      bool    // Enter on the Plan tab's folded LATER (below the wide tier): open
 	filter         feedFilter
 	line           lineKind // what the input line edits (tea_input.go)
 	edit           string   // its text
@@ -133,7 +128,6 @@ type uiState struct {
 	expanded       string                  // the row expanded in place (its list key), "" none
 	expandIn       PanelID                 // the list it is in: Activity or For you
 	walk           *walk                   // the triage walk in progress (T, triage.go), nil when none
-	reqOpen        reqOpen                 // the Requests view's expanded groups and folded section
 	prioBusy       bool                    // a priority write is in flight: + and - wait for its answer
 	prioSeen       map[string]prioOverride // task -> the level this busmon wrote, until a board read begun after it
 	compose        *composeState           // the compose window, when open (tea_compose.go)
@@ -203,9 +197,9 @@ func projectFromLastUsed(flag, env string) bool { return flag == "" && env == ""
 // shellLists are the shell's lists. They live behind a pointer: the Model is
 // copied by value through Update, the lists' selection rules are listState's.
 type shellLists struct {
-	forYou, agents, activity, board, requests, work, plan, now listState
-	releases                                              listState // the Plan tab's Releases column (plan-tab-r3 item 5)
-	reqView                                               reqView   // the Requests view refresh computed: the layout, fillLists and the header read it
+	forYou, agents, activity, plan, now listState
+	releases                            listState // the Plan tab's Releases column (plan-tab-r3 item 5)
+	reqView                             reqView   // the Requests view refresh computed: the layout, fillLists and the header read it
 }
 
 func (ls *shellLists) of(p PanelID) *listState {
@@ -216,12 +210,6 @@ func (ls *shellLists) of(p PanelID) *listState {
 		return &ls.agents
 	case PanelActivity:
 		return &ls.activity
-	case PanelBoard:
-		return &ls.board
-	case PanelRequests:
-		return &ls.requests
-	case PanelWork:
-		return &ls.work
 	case PanelPlan:
 		return &ls.plan
 	case PanelReleases:
@@ -366,8 +354,6 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case tickMsg:
 		m.tick++
 		return m.pollCmd(m.tick + 1)
-	case marqueeMsg:
-		return m.marqueeStep(msg)
 	case fadeMsg:
 		m.sig.fading = false
 		sliding := m.barView().moving() // its last frame draws the bar at rest
@@ -551,7 +537,7 @@ func (m *Model) counts() shellCounts {
 	}
 	fy, extra := len(items), 0
 	if fy == 0 { // the empty state's lines (the pointer among them), shown whole, as wide as they need (capped by the layout)
-		empty := forYouEmpty(m.snap, m.lists.reqView.count(secOwed), m.work.decideCount())
+		empty := forYouEmpty(m.snap, m.lists.reqView.count(secOwed), m.nowM.decideCount())
 		fy = len(empty)
 		for _, l := range empty {
 			w = max(w, l.Width())

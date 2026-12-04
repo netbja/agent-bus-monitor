@@ -1,6 +1,6 @@
 KEYS
   panels
-  tab                  focus the next panel; inside Work's columns (Kanban), the next column (shift-tab the previous)
+  tab                  focus the next panel (shift-tab the previous)
   shift-tab            focus the previous panel
   F5                   health
   F6                   ideas
@@ -31,16 +31,15 @@ KEYS
   d del                remove
   a                    show or hide the agents silent for more than a day
   t                    Agents: attach to the selected agent's terminal on a holder (agentbus attach; the prefix then d returns here)
-  o                    Requests: show or hide the answered threads and those older than 7 days
-  + -                  Requests and Plan: raise or lower a tracked request's or a plan task's priority (low, normal, high); agents take the high ones first, and a request sent for a plan task starts at its level
+  + -                  Now and Plan: raise or lower a tracked request's or a plan task's priority (low, normal, high); agents take the high ones first, and a request sent for a plan task starts at its level
   i :                  write
   I                    write in the compose window (several lines, Ctrl+S sends)
   esc                  back
-  F2 r                 requests
+  F2 r                 Now with every open thread (filter all)
   F3 s                 services
   R                    where was I? open the project recap
   p P                  the batch's plan in a drawer: NOW, NEXT, LATER, DONE, the progress; enter opens a task, d shows done, esc closes
-  d                    Work: the plan with its done tasks (the drawer; d there folds them); Board and Plan: show or fold their done tasks
+  d                    Now and Plan: show or fold their done tasks
   D                    Plan: switch between the active plan and the draft that awaits your yes, when both exist (the draft alone is shown directly)
   V                    Plan: show or hide the Releases column (past releases, the current one, the next one's decided ideas); shown by itself from 130 columns
   U                    tokens: the account windows, every project side by side, this project by agent
@@ -114,6 +113,8 @@ KEYS
   ^C                   quit (everywhere)
   answering questions
   ↑↓ j k               choose
+  pgup pgdn            a page of options
+  home end             the first option, the last (Other)
   1-9                  choose an option by its number
   enter                answer
   ←→ tab               question
@@ -124,6 +125,8 @@ KEYS
   the settings page (C)
   ^P                   the command palette (not while a value is being edited)
   ↑↓ j k               the groups (or the keys, with the focus there); on a narrow page ↓ from the tabs goes to the keys, ↑ on the first key back
+  pgup pgdn            a page of keys, or of groups with the focus there
+  home end             the first key or group, the last
   ←→                   → into the keys, ← back to the groups (a narrow page: they step the tabs); on an open choice they change its value
   tab                  move the focus between the groups and the keys
   enter                on a group: go to its keys; on a key: flip an on/off, open a choice or the line editor (enter writes, esc leaves the file as it is; a number or a duration takes only its digits and units, + and - step it)

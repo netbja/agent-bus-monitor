@@ -7,7 +7,7 @@ import (
 
 func TestFooterMatchesBindings(t *testing.T) {
 	for _, m := range []Mode{ModePanel, ModeInput, ModeFilter, ModeOverlay} {
-		for _, p := range []PanelID{PanelAgents, PanelActivity, PanelBoard, PanelRequests} {
+		for _, p := range []PanelID{PanelAgents, PanelActivity, PanelNow, PanelPlan} {
 			for _, tier := range []Tier{TierWide, TierMedium, TierNarrow} {
 				shown := footerHints(m, p, tier, 400).text()
 				for _, b := range bindings(m) {

@@ -10,7 +10,6 @@
                   │     @ inserts paths as              ‹ absolute ›
                   │     Context chip key                ‹ ctrl+o ›
                   │     Date format                     ‹ relative ›
-                  │     Work layout                     ‹ auto ›
                   │     Activity auto-scroll            ● on
                   │     Back to auto-scroll after       off
                   │     Ask before q quits              ● on
@@ -18,8 +17,8 @@
                   │     Idle? hint after                10m
                   │     bgN badge warns after           30m
                   │     Screensaver (idle view) after   off
-                  │     Board: no acceptance after      30m
-                  │     Board: no reply after           2h
+                  │     Alert: no acceptance after      30m
+                  │     Alert: no reply after           2h
                   │     Attach prefix key               f12
                   │
                   │ ───────────────────────────────────────────────────────────────────────────

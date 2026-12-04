@@ -31,24 +31,7 @@ func TestRowHintTable(t *testing.T) {
 		{PanelForYou, "health:team-stall:1", false, "health"},
 		{PanelActivity, "1-0", false, "expand"},
 		{PanelActivity, "1-0", true, "full text"},
-		{PanelRequests, "asks", false, "answer"},
-		{PanelRequests, "ask:1-0", false, "answer"},
-		{PanelRequests, "req:t1", false, "request"},
-		{PanelRequests, "thr:1-0", false, "thread"},
-		{PanelRequests, "ntc:grp:1|a|b|report", false, "notices"},
-		{PanelRequests, reqNoticesKey, false, "unfold"},
-		{PanelRequests, reqNoticesKey, true, "fold"},
-		{PanelRequests, "fold", false, "unfold"},
-		{PanelRequests, "fold", true, "fold"},
-		{PanelRequests, "grp:1|a|b|report", false, "unfold"},
-		{PanelRequests, "older:grp:1|a|b|report", true, "fold"},
 		{PanelAgents, "coder", false, "agent"},
-		{PanelBoard, "busmon-charm-b", false, "task"},
-		{PanelWork, "plan:t1", false, "task"},
-		{PanelWork, "idea:q", false, "where"},
-		{PanelWork, workFoldBetween, false, "board"},
-		{PanelWork, workFoldDone, false, "done"},
-		{PanelWork, "agent:coder", false, "agent"},
 		{PanelForYou, "", false, rowNoPair},
 		{PanelAgents, "", false, rowNoPair},
 	} {
@@ -111,27 +94,6 @@ var enterOutcome = map[string][]overlayKind{
 
 var inPlaceWords = map[string]bool{"expand": true, "fold": true, "unfold": true}
 
-// reqOpenShell is the Requests fixture with every group, every older row and
-// the notices line open, and the answered threads shown: the open state of
-// each in-place row, and the ntc: rows the notices line holds.
-func reqOpenShell(t *testing.T) Model {
-	t.Helper()
-	m := reqShell(t, 140, 40, nil)
-	m.ui.reqOpen.folded = true
-	if m.ui.reqOpen.groups == nil {
-		m.ui.reqOpen.groups = map[string]bool{}
-	}
-	for i := 0; i < 3; i++ { // opening a group can show an older row inside it
-		for _, it := range m.lists.requests.items {
-			if strings.HasPrefix(it.Key, "grp:") || strings.HasPrefix(it.Key, "older:") || it.Key == reqNoticesKey {
-				m.ui.reqOpen.groups[it.Key] = true
-			}
-		}
-		m.refresh()
-	}
-	return m
-}
-
 // checkEnter holds the footer and Enter to word on the selected row of p in
 // m: the footer opens with "enter <word>" (no enter at all for rowNoPair),
 // and Enter opens the page the word names, changes the row in place, or does
@@ -160,10 +122,6 @@ func checkEnter(t *testing.T, m Model, p PanelID, key, what string) (Model, stri
 		if top != nil {
 			t.Errorf("%s: Enter opened %v", what, top.kind)
 		}
-	case word == "board": // Work's between-agents line: the Board, filtered, no page (views-redesign §3, (a))
-		if top != nil || m.ui.focus != PanelBoard || !m.ui.boardBetween {
-			t.Errorf("%s: Enter left focus %v, page %v", what, m.ui.focus, top)
-		}
 	case inPlaceWords[word]:
 		if top != nil {
 			t.Errorf("%s: Enter opened %v, want a change in place", what, top.kind)
@@ -175,8 +133,7 @@ func checkEnter(t *testing.T, m Model, p PanelID, key, what string) (Model, stri
 				t.Errorf("%s: nothing changed in place", what)
 			}
 			// The word says which way: expand and unfold open the row, fold
-			// closes it (a Requests fold's open is ListItem.Expanded, whatever
-			// reqOpen.folded is called).
+			// closes it.
 			if open := m.selectedItem(p).Expanded; open != (word != "fold") {
 				t.Errorf("%s: after %s the row is open=%v", what, word, open)
 			}
@@ -203,9 +160,7 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 		{"rich", func(t *testing.T) Model { return rowsFixture(t, false, false) }},
 		{"merge unknown", func(t *testing.T) Model { return rowsFixture(t, true, false) }},
 		{"empty", func(t *testing.T) Model { return rowsFixture(t, false, true) }},
-		{"requests", func(t *testing.T) Model { return reqShell(t, 140, 40, nil) }},
-		{"requests open", reqOpenShell},
-		{"work", func(t *testing.T) Model { return workShell(t, 140, 40) }},
+		{"requests", func(t *testing.T) Model { return reqShell(t, 140, 40, nil) }}, // r: Now with every thread
 	} {
 		base := fx.build(t)
 		for _, p := range shellPanels {
@@ -250,7 +205,6 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 		PanelAgents:   {"agent"},
 		PanelActivity: {"expand", "full text"},
 		PanelPlan:     {"task"},
-		PanelRequests: {"answer", "request", "thread", "notices", "fold", "unfold"},
 		PanelNow:      {"expand", "fold", "unfold"}, // a row's drawer, a section's heading (busmon-three-tabs §4.4)
 	} {
 		for _, w := range words {
@@ -264,12 +218,10 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 	}
 	// Each row-key kind of each producer, so a word shared by two kinds
 	// (task: and plan-next:) cannot hide a kind never met. For you has no
-	// plan: or unread: rows any more (home-inbox-drawer §3). The
-	// Requests "asks" key has no producer: openRequestRow alone knows it.
+	// plan: or unread: rows any more (home-inbox-drawer §3).
 	for p, ks := range map[PanelID][]string{
-		PanelForYou:   {"ask", "wait", "prompt", "gate", "plan-next", "merge", mergeUnknownKey, "health"},
-		PanelRequests: {"ask", "req", "thr", "ntc", reqNoticesKey, "fold", "grp", "older"},
-		PanelNow:      {"sec", "ask", "wait", "prompt", "thr", "merge", "plan", "master"},
+		PanelForYou: {"ask", "wait", "prompt", "gate", "plan-next", "merge", mergeUnknownKey, "health"},
+		PanelNow:    {"sec", "ask", "wait", "prompt", "thr", "merge", "plan", "master"},
 	} {
 		for _, k := range ks {
 			if !kinds[fmt.Sprintf("%d %s", p, k)] {
@@ -283,7 +235,7 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 // itself for a fixed one (merge:unknown, ntc:all, fold, toggle).
 func keyKind(key string) string {
 	switch {
-	case key == mergeUnknownKey, key == reqNoticesKey, !strings.Contains(key, ":"):
+	case key == mergeUnknownKey, !strings.Contains(key, ":"):
 		return key
 	}
 	return key[:strings.Index(key, ":")]

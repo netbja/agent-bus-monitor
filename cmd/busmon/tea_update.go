@@ -129,9 +129,6 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 	if m.ui.focus == PanelAgents && movesSelection(act) {
 		m.ui.agentsTouched = true
 	}
-	if m.ui.focus == PanelWork && m.lists.work.kanban != nil && m.workKanbanKey(act) {
-		return nil
-	}
 	if m.ui.focus == PanelNow { // its drawer, folds, filter and row keys (busmon-three-tabs §4.5)
 		if cmd, done := m.nowKey(act); done {
 			return cmd
@@ -165,8 +162,6 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 		if !m.lists.activity.Follows() { // G jumps once but stays put: say why (busmon-three-fixes 2)
 			m.ui.flash, m.ui.flashErr = "auto-scroll is off (display.follow): /follow or the settings (Shift+C) turn it on", false
 		}
-	case ActFold:
-		m.ui.reqOpen.folded = !m.ui.reqOpen.folded
 	case ActPriorityUp, ActPriorityDown:
 		cmd = m.setPriority(act == ActPriorityUp)
 	case ActOpen:
@@ -174,7 +169,7 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 	case ActCopy:
 		cmd = m.copySelected()
 	case ActRequests: // r, F2: Now with the filter all, every thread (busmon-three-tabs §3)
-		m.ui.now.filter = "all"
+		m.ui.now.setFilter("all")
 		m.focusTab(PanelNow)
 		m.refresh()
 	case ActServices:
@@ -193,11 +188,8 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 		cmd = m.pushPlan()
 	case ActPlanDraft:
 		m.togglePlanDraft()
-	case ActShowDone: // Work: the plan's drawer with DONE shown; the Board and the Plan tab: their done tasks (views-redesign §3, §4)
+	case ActShowDone: // the Plan tab: its done tasks (views-redesign §4); Now's d is nowKey's
 		switch m.ui.focus {
-		case PanelBoard:
-			m.ui.boardDone = !m.ui.boardDone
-			m.refresh()
 		case PanelPlan:
 			if m.planDraftShown() { // a draft: nothing done (onboarding §12.1)
 				m.ui.flash, m.ui.flashErr = proposedWhy, true
@@ -205,8 +197,6 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 			}
 			m.ui.planDone = !m.ui.planDone
 			m.refresh()
-		default:
-			cmd = m.openPlanDone()
 		}
 	case ActTokens:
 		cmd = m.push(page{kind: ovTokens})
@@ -293,7 +283,6 @@ func (m *Model) open(p PanelID) tea.Cmd {
 	if key == "" {
 		return nil
 	}
-	s := m.snap
 	switch p {
 	case PanelActivity:
 		fl, ok := m.feedLine(key)
@@ -323,21 +312,10 @@ func (m *Model) open(p PanelID) tea.Cmd {
 		return m.openForYouItem(m.forYou[i]) // no unread row: the panel draws none (home-inbox-drawer §3.2)
 	case PanelAgents:
 		return m.pushAgent(key)
-	case PanelBoard: // a tracked request's diagnostics, else the task (views-redesign §3)
-		if e, ok := s.board[key]; ok {
-			if e.Request != nil {
-				return m.openRequestRow("req:" + key)
-			}
-			return m.push(page{kind: ovTask, key: key})
-		}
-	case PanelWork:
-		return m.openWorkRow(key)
 	case PanelPlan:
 		return m.openPlanRow(key)
 	case PanelReleases:
 		return m.openRelease(key)
-	case PanelRequests:
-		return m.openRequestRow(key)
 	}
 	return nil
 }
@@ -412,36 +390,9 @@ func (m *Model) copySelected() tea.Cmd {
 				return m.copy(CopyText(it.Text), "text")
 			}
 		}
-	case PanelBoard:
-		if e, ok := s.board[key]; ok {
-			_, _, plain := taskDetail(e, key, m.now)
-			return m.copy(plain, "task")
-		}
 	case PanelNow:
 		if r, ok := m.nowRowByKey(key); ok {
 			return m.copy(CopyText(nowCopyText(r)), "row")
-		}
-	case PanelWork:
-		if text, what := m.workCopy(key); text != "" {
-			return m.copy(CopyText(text), what)
-		}
-	case PanelRequests:
-		for _, r := range s.requests {
-			if "req:"+r.Task == key {
-				_, _, plain := requestDetail(r, m.now)
-				return m.copy(plain, "request")
-			}
-		}
-		if ths := m.reqThreadsOf(key); len(ths) > 0 {
-			var lines []string
-			for _, th := range ths {
-				text := th.Subject
-				if th.Root.ID != "" {
-					text = messageBody(th.Root)
-				}
-				lines = append(lines, text)
-			}
-			return m.copy(strings.Join(lines, "\n"), "message")
 		}
 	}
 	return nil
@@ -471,7 +422,7 @@ func (m *Model) editFilter(act Action, k Key) {
 		m.leaveLine(false)
 		m.refresh()
 	case act == ActSend && m.ui.line == lineNowFilter: // Now's own filter (busmon-three-tabs §4.6)
-		m.ui.now.filter = strings.TrimSpace(m.ui.edit)
+		m.ui.now.setFilter(strings.TrimSpace(m.ui.edit))
 		m.leaveLine(false)
 		m.refresh()
 	case act == ActSend:
@@ -489,25 +440,17 @@ func (m *Model) editFilter(act Action, k Key) {
 // narrow tier shows the focused view.
 func (m *Model) focusPanel(p PanelID) {
 	m.ui.focus, m.ui.view = p, p
-	if p != PanelBoard { // the between-agents filter is Work's line's, while on the Board
-		m.ui.boardBetween = false
-	}
-	if p != PanelPlan && p != PanelRequests { // LATER opened on the Plan tab folds again once you leave it (the drawer's is per page)
+	if p != PanelPlan { // LATER opened on the Plan tab folds again once you leave it (the drawer's is per page)
 		m.ui.planLater = false
 	}
 	if isLowerTab(p) {
 		m.ui.tab = p
 	}
-	if p == PanelWork { // a card chosen for the person (4, a chip, esc from between agents): its column's level
-		m.ui.workLevel = workAtCards
-	}
 }
 
-// focusTab focuses tab p at its own level: on Work's Kanban, the tab, so ←→
-// keep stepping the tabs (busmon-work-focus).
+// focusTab focuses tab p (a tab bar's click, the digits).
 func (m *Model) focusTab(p PanelID) {
 	m.focusPanel(p)
-	m.ui.workLevel = workAtTabs
 }
 
 // cyclePanel walks the visible panels (Tab, Shift-Tab); the narrow tier walks
@@ -545,7 +488,7 @@ func (m *Model) switchTab(n int) tea.Cmd {
 // stepTab moves the focus to the lower panel's next or previous tab, wrapping
 // as a terminal's own next and previous tab do (busmon-keys).
 func (m *Model) stepTab(next bool) {
-	focus := m.tabOf(m.ui.focus) // the sub-view steps from its origin
+	focus := m.ui.focus
 	i := slices.Index(lowerTabs, focus)
 	if i < 0 {
 		return
@@ -578,11 +521,6 @@ func (m *Model) escape() {
 	switch l := m.lists.of(m.ui.focus); {
 	case m.ui.expanded != "":
 		m.collapse()
-	case m.ui.focus == PanelRequests: // the sub-view: back to the tab it was opened from
-		m.focusPanel(m.reqOrigin())
-	case m.ui.focus == PanelBoard && m.ui.boardBetween: // Work's line filtered it: back to Work, on that line
-		m.focusPanel(PanelWork)
-		m.lists.work.Select(workFoldBetween)
 	case l.Selected() != "":
 		l.ClearSelection()
 	case !act.Live() && act.Follows(): // follow off: there is no live to return to
@@ -728,9 +666,6 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		return cmd
 	}
 	if l.Tabs.H > 0 && ms.Y == l.Tabs.Y {
-		if l.Active == PanelRequests { // no tab bar drawn there (busmon-three-fixes 3)
-			return nil
-		}
 		if p, ok := tabAt(narrowPanels, l.Active, m.width, 0, ms.X, m.tabNotes()); ok {
 			m.focusTab(p)
 			m.refresh()
@@ -746,7 +681,7 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 	}
 	r := l.rect(p)
 	if ms.Y == r.Y {
-		if l.Tier != TierNarrow && r == l.Lower && p != PanelRequests { // Requests' title holds no tabs
+		if l.Tier != TierNarrow && r == l.Lower {
 			if tab, ok := tabAt(lowerTabs, p, r.W-4, r.X+3, ms.X, m.tabNotes()); ok {
 				p = tab
 			}
@@ -767,9 +702,6 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		cmd = m.openTracked(p, false)
 	} else {
 		lst.click(ms.X, ms.Y)
-	}
-	if p == PanelWork && lst.kanban != nil && lst.Selected() != "" { // a card clicked: its column's level
-		m.ui.workLevel = workAtCards
 	}
 	m.syncPause()
 	m.refresh()
@@ -798,15 +730,4 @@ func tabAt(tabs []PanelID, active PanelID, width, x0, x int, notes map[PanelID]s
 		pos += w
 	}
 	return 0, false
-}
-
-// openRequestsView focuses the Requests sub-view (r, F2), remembering the
-// lower tab it is opened from for Esc, the tab bar and the arrows; d, o, +
-// and - read the focused panel only, the same from every origin.
-func (m *Model) openRequestsView() {
-	if m.ui.focus != PanelRequests {
-		m.ui.reqFrom = m.tabOf(m.ui.tab)
-	}
-	m.focusPanel(PanelRequests)
-	m.refresh()
 }

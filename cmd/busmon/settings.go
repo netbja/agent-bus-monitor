@@ -37,7 +37,6 @@ type busmonSettings struct {
 	RenderingBy                 string        // what decided it (finedraw.By*), for the settings page
 	AtPath                      string        // compose.at_path: absolute or relative (compose-at-file §5)
 	ContextKey                  string        // compose.context_key: the chip's key (status-summary §4.1)
-	WorkLayout                  string        // display.work_layout: auto, list or kanban (requests-plan-redesign Q1)
 	DateFormat                  string        // display.date_format: relative, iso or clock12 (quota settings §2.3)
 	NoFollow                    bool          // display.follow off: Activity never scrolls by itself (palette spec §8.3); the zero value is the default, on
 	// projects.delete_files and delete_backups: what a delete also removes
@@ -75,7 +74,6 @@ func loadBusmonSettings(getenv func(string) string, flags settingsFlags) busmonS
 		Icons:       r.String("display.icons"),
 		AtPath:      r.String("compose.at_path"),
 		ContextKey:  r.String("compose.context_key"),
-		WorkLayout:  r.String("display.work_layout"),
 		DateFormat:  r.String("display.date_format"),
 		NoFollow:    !r.Bool("display.follow"),
 		ConfirmQuit: r.Bool("display.confirm_quit"),

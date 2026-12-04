@@ -170,36 +170,6 @@ func (v reqView) titleCounts() (forYou, wait, agents int) {
 	return v.count(secOwed), v.count(secWait), v.count(secTracked) + v.count(secReviews) + v.count(secDirectives)
 }
 
-// owedOldest is the age of the oldest thread owed by the person (the open
-// questions have none): zero when none is dated.
-func (v reqView) owedOldest(now time.Time) time.Duration {
-	var oldest time.Duration
-	for _, g := range v.groups[secOwed] {
-		if t := g.Oldest(); !t.IsZero() && now.Sub(t) > oldest {
-			oldest = now.Sub(t)
-		}
-	}
-	return oldest
-}
-
-// owedText is the header's orange item (busmon-req-header): the view's own
-// count of what the person owes, with its oldest; "" when nothing is owed.
-func owedText(v reqView, now time.Time) string {
-	n, _, _ := v.titleCounts()
-	if n == 0 {
-		return ""
-	}
-	word := "requests"
-	if n == 1 {
-		word = "request"
-	}
-	text := fmt.Sprintf("%d %s waiting", n, word)
-	if oldest := v.owedOldest(now); oldest > 0 {
-		text += " " + GlyphNone + " oldest " + humanAge(oldest)
-	}
-	return text
-}
-
 // reportPrefix is what `report --to` writes before the report's first line.
 func reportPrefix(id string) string {
 	return "Report " + id + " for you (full text: agentbus reports " + id + "): "
@@ -425,26 +395,6 @@ func splitStreamID(id string) (ms, seq int64) {
 	return ms, seq
 }
 
-// reqSectionNote is the sentence a section's heading used to carry: the first
-// line of a thread's page now (busmon pages, Requests).
-func reqSectionNote(s reqSection) string {
-	switch s {
-	case secOwed:
-		return "Owed by you: the sender waits for your answer on this thread."
-	case secWait:
-		return "You wait on it: no reply on its thread yet."
-	case secTracked:
-		return "Tracked: the board records its acceptance and completion."
-	case secReviews:
-		return "Review still gated: the reviewer's gate stays open until a verdict."
-	case secDirectives:
-		return "Between agents: no reply on the thread yet. Untracked: the protocol records no acceptance for it."
-	case secNotices:
-		return "Notices: nobody owes an answer."
-	}
-	return "Answered, or older than 7 days."
-}
-
 // threadRank is a thread's place by priority: a requested request's level
 // (bus.PriorityRank); accepted, blocked and done ones, and every other
 // thread, sort as normal: the display never claims to reorder work in hand.
@@ -465,22 +415,4 @@ func groupRank(g reqGroup) int {
 		best = min(best, threadRank(th))
 	}
 	return best
-}
-
-// groupPriority is the level a group's mark shows: its highest member's
-// stored level ("" normal), whatever its state.
-func groupPriority(g reqGroup) string {
-	best := bus.PriorityRank(bus.PriorityLow) + 1 // above every level: no request, no mark
-	for _, th := range g.Threads {
-		if th.Request != nil {
-			best = min(best, bus.PriorityRank(th.Request.Priority))
-		}
-	}
-	switch best {
-	case bus.PriorityRank(bus.PriorityHigh):
-		return bus.PriorityHigh
-	case bus.PriorityRank(bus.PriorityLow):
-		return bus.PriorityLow
-	}
-	return ""
 }

@@ -279,7 +279,7 @@ func TestPlanDraftKey(t *testing.T) {
 	if a := lookup(ModeShell, PanelPlan, TierNarrow, d); a != ActPlanDraft {
 		t.Fatalf("D on Plan, narrow: %v", a)
 	}
-	for _, p := range []PanelID{PanelActivity, PanelBoard, PanelWork, PanelRequests, PanelAgents} {
+	for _, p := range []PanelID{PanelActivity, PanelNow, PanelAgents} {
 		if a := lookup(ModeShell, p, TierWide, d); a != ActNone {
 			t.Errorf("D on %v: %v, want it free", p, a)
 		}

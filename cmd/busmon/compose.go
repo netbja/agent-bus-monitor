@@ -165,15 +165,12 @@ func nextMode(mode string) string {
 type contextChip struct{ ctx, label string }
 
 // chipOf is the chip for the row keyed key on panel p, ok false for a row
-// that names nothing to attach: a PR, a board task (a request is its
+// that names nothing to attach: a PR, a Now task (a request is its
 // task), an ask, a plan task, a thread or a gate's challenge, an agent.
 func chipOf(p PanelID, key string) (contextChip, bool) {
 	mk := func(kind, id, label string) (contextChip, bool) {
 		c := contextChip{ctx: kind + ":" + id, label: "[" + label + "]"}
 		return c, bus.ValidContext(c.ctx)
-	}
-	if p == PanelBoard && key != "" {
-		return mk("board", key, "board: "+key)
 	}
 	if task, ok := strings.CutPrefix(key, "task:"); p == PanelNow && ok { // a Now task row (busmon-three-tabs §9)
 		return mk("task", task, "task: "+task)
@@ -202,9 +199,6 @@ func chipOf(p PanelID, key string) (contextChip, bool) {
 		if len(parts) == 3 {
 			return mk("challenge", parts[2], "challenge "+parts[2])
 		}
-	case strings.HasPrefix(key, workAgentPrefix):
-		a := strings.TrimPrefix(key, workAgentPrefix)
-		return mk("agent", a, "agent "+a)
 	}
 	return contextChip{}, false
 }

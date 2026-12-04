@@ -122,17 +122,13 @@ func (m *Model) priorityTarget() (request, string) {
 }
 
 // selectedRequestKey is the key of the row the person has selected where a
-// tracked request can stand: its page, a Requests row, a Work row that
-// stands for one (correction 7); ok false elsewhere.
+// tracked request can stand: its page, a Now row that stands for one
+// (correction 7, busmon-three-tabs §9); ok false elsewhere.
 func (m *Model) selectedRequestKey() (string, bool) {
 	if p := m.rd.top(); p != nil {
 		return p.key, p.kind == ovRequest
 	}
 	switch m.ui.focus {
-	case PanelWork:
-		return m.workRequestKey()
-	case PanelRequests:
-		return m.lists.of(PanelRequests).Selected(), true
 	case PanelNow: // a task row with its tracked request (busmon-three-tabs §4.5)
 		if r, ok := m.nowRowByKey(m.lists.now.Selected()); ok && r.request != nil {
 			return "req:" + r.request.Task, true

@@ -464,3 +464,22 @@ func CopyText(s string) string {
 		return r
 	}, s)
 }
+
+// dropCells is l without its first n cells; half a wide cluster is a space.
+func dropCells(l Line, n int) Line {
+	var out Line
+	skip := n
+	lineClusters(l, func(text string, width int, style Seg) bool {
+		switch {
+		case skip <= 0:
+			out = appendSegment(out, text, style)
+		case width > skip:
+			out = appendSegment(out, " ", style)
+			skip = 0
+		default:
+			skip -= width
+		}
+		return true
+	})
+	return out
+}

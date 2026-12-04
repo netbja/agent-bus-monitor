@@ -301,7 +301,7 @@ func (m *Model) triageSummary(p *page, width int) {
 	if n := len(m.markAllSet("")); n > 0 { // triage-unread §3: the unread lines no item holds
 		p.body = append(p.body, FitLine(Line{{Text: fmt.Sprintf("  %d unread in Activity, none needs you  %s  ", n, GlyphArrowR), Role: RoleMuted}, {Text: "u", Role: RoleAccent}}, width))
 	}
-	for _, r := range forYouEmptyRows(m.snap, m.lists.reqView.count(secOwed), m.work.decideCount()) {
+	for _, r := range forYouEmptyRows(m.snap, m.lists.reqView.count(secOwed), m.nowM.decideCount()) {
 		if task, ok := strings.CutPrefix(r.key, planNextPrefix); ok {
 			p.body = append(p.body, nil)
 			l := append(Line{mark(), {Text: "next plan task: ", Role: RoleMuted}}, r.line...)

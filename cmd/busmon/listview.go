@@ -8,8 +8,7 @@ type ListItem struct {
 	Key        string
 	Line       Line
 	Selectable bool
-	Expanded   bool        // its text is open below it: the gutter shows ▼, not ▶
-	Marquee    *rowMarquee // its cut title field, scrolled once when selected (marquee.go)
+	Expanded   bool // its text is open below it: the gutter shows ▼, not ▶
 	// Wide is drawn from the gutter's first cell, over the whole inside: a
 	// line that carries its own mark (the Plan's headers and folds,
 	// views-redesign §4.2); no selection marker is drawn for it.
@@ -46,9 +45,7 @@ type listState struct {
 	onChange       func(key string, live bool)
 	lastSeen       string // the last item drawn while live (holdSelection)
 	onOpen         func(key string)
-	kanban         *kanbanView // set: the rows are a Kanban's cards, drawn as columns (the Work tab)
-	mq             marquee     // the selected row's scroll (Work, marquee.go)
-	bottom         int         // rows kept under the items, inside the frame, for the caller to draw (the Plan tab's detail)
+	bottom         int // rows kept under the items, inside the frame, for the caller to draw (the Plan tab's detail)
 }
 
 func (l *listState) SetHeader(h Line) { l.header = h }
@@ -451,20 +448,9 @@ func (l *listState) draw(screen cellSink) {
 	}
 	l.viewport()
 	scroll := l.Scroll()
-	if l.kanban != nil { // each column scrolls on its own: no frame scrollbar
-		scroll = ScrollState{}
-	}
 	drawFrame(screen, x, y, w, h, Frame{Title: l.title, Label: l.label, Footer: l.footer, Focused: l.focused, Scroll: scroll, Hue: l.hue})
 	ix, iy, iw, ih := l.inner()
 	if iw <= 0 {
-		return
-	}
-	if l.kanban != nil {
-		off := 0
-		if l.mq.key == l.sel {
-			off = l.mq.off
-		}
-		l.kanban.draw(screen, ix, iy, iw, ih, l.sel, off, borderCell(l.hue, l.focused)) // the rules as the frame's lines (work-bars-wider)
 		return
 	}
 	gutter := min(listGutter, iw)
@@ -492,24 +478,12 @@ func (l *listState) draw(screen cellSink) {
 		}
 		drawLine(screen, ix, iy+r, gutter, mark, selected)
 		drawLine(screen, ix+gutter, iy+r, iw-gutter, it.Line, selected)
-		if mq := it.Marquee; selected && mq != nil && l.mq.key == it.Key && l.mq.off > 0 {
-			if fw := min(mq.w, iw-gutter-mq.x); fw > 0 { // the field over itself, the rest of the row unmoved
-				drawLine(screen, ix+gutter+mq.x, iy+r, fw, FitLine(scrolled(mq.text, mq.w, l.mq.off), mq.w), selected)
-			}
-		}
 	}
 }
 
 // click selects the row under (mx, my) or opens it when it is the selected
 // one; on the scrollbar column it pages towards the click.
 func (l *listState) click(mx, my int) {
-	if l.kanban != nil { // a card: selected (the shell opens the selected one before, as Enter)
-		ix, iy, iw, ih := l.inner()
-		if key := l.kanban.cardAt(mx, my, ix, iy, iw, ih, l.sel); key != "" {
-			l.Select(key)
-		}
-		return
-	}
 	x, w := l.rect.X, l.rect.W
 	_, iy, _, ih := l.inner()
 	if my < iy || my >= iy+ih {
@@ -533,12 +507,6 @@ func (l *listState) click(mx, my int) {
 
 // itemAt is the index of the row under (mx, my), off the scrollbar column.
 func (l *listState) itemAt(mx, my int) (int, bool) {
-	if l.kanban != nil {
-		ix, iy, iw, ih := l.inner()
-		key := l.kanban.cardAt(mx, my, ix, iy, iw, ih, l.sel)
-		i := l.index(key)
-		return i, key != "" && i >= 0
-	}
 	_, iy, _, ih := l.inner()
 	if my < iy || my >= iy+ih || mx <= l.rect.X || mx >= l.rect.X+l.rect.W-1 {
 		return 0, false

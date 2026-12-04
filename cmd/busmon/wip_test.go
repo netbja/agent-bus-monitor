@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/netbja/agent-bus-monitor/bus"
 )
 
 // wipRequests: coder holds two accepted (one accepted 3h ago, past a 1h
@@ -113,40 +111,30 @@ func TestAgentPageListsInFlight(t *testing.T) {
 	}
 }
 
-// A queued request whose target is at its limit reads waits: on the Board
-// and in the Requests view; one to an agent under it does not.
+// A queued request whose target is at its limit reads waits: in Now's
+// Waiting note (busmon-three-tabs §9: the Board's and Requests' tag); one to
+// an agent under it does not.
 func TestWaitsTag(t *testing.T) {
 	now := time.Now()
 	ag := wipAgents()
 	reqs := wipRequests(now)
 	stampWip(ag, reqs, 2, 0)
-	board := map[string]bus.BoardEntry{}
-	for _, r := range reqs {
-		if r.Tracked {
-			q := &bus.RequestInfo{Target: r.Target, CreatedAt: r.Created.UnixMilli()}
-			if !r.Accepted.IsZero() {
-				q.AcceptedAt = r.Accepted.UnixMilli()
-			}
-			board[r.Task] = bus.BoardEntry{Owner: r.Owner, State: r.State, Updated: now.Unix(), Request: q}
-		}
-	}
-	v := boardViewOf(board, now, 160, boardOpts{agents: ag})
-	rows := map[string]string{}
-	for _, it := range v.items {
-		rows[it.Key] = it.Line.text()
-	}
-	if !strings.Contains(rows["next-one"], "waits: coder at wip limit") {
-		t.Errorf("next-one: %q", rows["next-one"])
-	}
-	for _, k := range []string{"for-coder2", "parser", "pr-42"} {
-		if strings.Contains(rows[k], "waits:") {
-			t.Errorf("%s: %q", k, rows[k])
-		}
-	}
 	s := snapshot{agents: ag, requests: reqs}
 	in := requestInputOf(s, "charlie", now)
 	if in.waits["next-one"] != "waits: coder at wip limit" || in.waits["for-coder2"] != "" || len(in.waits) != 1 {
 		t.Errorf("requests input: %v", in.waits)
+	}
+	ni := nowIn(now)
+	ni.requests, ni.agents, ni.reqs = reqs, ag, requestGroups(in)
+	ni.noAccept = 0 // the fixture's requests are 4h old: no acceptance alert over the tag
+	nm := nowOf(ni)
+	if r := nowRowOf(t, nm, "task:next-one"); r.Section != nowWaiting || r.Note != "waits: coder at wip limit" {
+		t.Errorf("next-one: %v %q", r.Section, r.Note)
+	}
+	for _, k := range []string{"for-coder2", "parser", "pr-42"} {
+		if r := nowRowOf(t, nm, "task:"+k); strings.Contains(r.Note, "waits:") {
+			t.Errorf("%s: %q", k, r.Note)
+		}
 	}
 }
 

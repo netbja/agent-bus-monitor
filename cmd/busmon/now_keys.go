@@ -40,7 +40,7 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 		case m.ui.now.drawer != "":
 			m.ui.now.drawer = ""
 		case m.ui.now.filter != "":
-			m.ui.now.filter = ""
+			m.ui.now.setFilter("")
 		default:
 			return nil, false
 		}

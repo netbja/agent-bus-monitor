@@ -153,3 +153,20 @@ func TestFitLinePaddingIsNotReversed(t *testing.T) {
 		t.Fatalf("%d reversed cells, want only the cursor: %+v", reversed, got)
 	}
 }
+
+// dropCells drops a line's first n cells, a wide cluster cut in half
+// becoming a space, and keeps the styles.
+func TestDropCells(t *testing.T) {
+	l := Line{{Text: "ab", Role: RoleMuted}, {Text: "cdé", Role: RoleText}}
+	for n, want := range map[int]string{0: "abcdé", 1: "bcdé", 3: "dé", 5: "", 9: ""} {
+		if got := dropCells(l, n).text(); got != want {
+			t.Errorf("drop %d: %q; want %q", n, got, want)
+		}
+	}
+	if got := dropCells(l, 3); len(got) != 1 || got[0].Role != RoleText {
+		t.Errorf("styles lost: %+v", got)
+	}
+	if got := dropCells(Line{{Text: "日本x"}}, 1).text(); got != " 本x" {
+		t.Errorf("half a wide cluster: %q", got)
+	}
+}

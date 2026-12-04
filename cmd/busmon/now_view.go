@@ -25,7 +25,18 @@ type nowUI struct {
 // nowFoldedByDefault: Waiting and Other open start folded (§4.2).
 func nowFoldedByDefault(s nowSection) bool { return s == nowWaiting || s == nowOther }
 
-func (u nowUI) folded(s nowSection) bool { return nowFoldedByDefault(s) != u.toggled[s] }
+// folded: a section's default, then space or enter on its heading against
+// it; a filter opens every section by default (§4.6: r lands on every
+// thread), and its heading still folds it.
+func (u nowUI) folded(s nowSection) bool {
+	return (nowFoldedByDefault(s) && u.filter == "") != u.toggled[s]
+}
+
+// setFilter is f's (and r's) filter; the folds start again from the
+// defaults it gives.
+func (u *nowUI) setFilter(f string) {
+	u.filter, u.toggled = f, nil
+}
 
 // Now's list keys: a section heading, a drawer line.
 const (
@@ -234,7 +245,7 @@ func (m *Model) fillNow(width int) {
 		if s != nowDone {
 			open += len(rows)
 		}
-		folded := m.ui.now.folded(s) && m.ui.now.filter == "" // a filter shows what it matched: r lands on every thread
+		folded := m.ui.now.folded(s)
 		mark := GlyphDown
 		if folded {
 			mark = GlyphChoiceR
@@ -304,6 +315,11 @@ func (m *Model) nowDrawer(r nowRow, width int) []Line {
 		}
 		out = append(out, line(RoleMuted, s))
 	}
+	if q := r.request; q != nil && q.Tracked && q.State == "accepted" { // progress-line §3 (§9: the line under a Requests row)
+		if l, ok := progressLine(*q, m.lists.reqView.paces[reqOwner(*q)], m.now); ok {
+			out = append(out, append(Line{{Text: "  ", Role: RoleDim}}, l...))
+		}
+	}
 	thread := m.nowThread(r)
 	if n := len(thread) - nowThreadMax; n > 0 {
 		out = append(out, line(RoleDim, fmt.Sprintf("%s %d earlier (v opens the page)", GlyphEllipsis, n)))
@@ -335,7 +351,11 @@ func (m *Model) nowDrawer(r nowRow, width int) []Line {
 // (tracking.go): what it waits on, its delivery, its attempts, its body.
 func requestFacts(r request, now time.Time) []string {
 	next, _ := nextAction(r, now)
-	facts := []string{next, deliveryWords(r.Delivery)}
+	facts := []string{next}
+	if r.Own != "" { // status-summary §4.3: the sender's own idea, in plain sight (§9: the Requests row's)
+		facts = append(facts, "own: "+Preview(r.Own))
+	}
+	facts = append(facts, deliveryWords(r.Delivery))
 	if r.Attempts > 1 {
 		facts = append(facts, fmt.Sprintf("%d delivery attempts", r.Attempts))
 	}

@@ -14,12 +14,12 @@ var lowerTabs = []PanelID{PanelNow, PanelPlan, PanelActivity}
 // three tabs keep their numbers, For you and Agents follow (the person, Q5).
 var narrowPanels = []PanelID{PanelNow, PanelPlan, PanelActivity, PanelForYou, PanelAgents}
 
-// tabbedPanels are the lower panel's lists: its tabs and Work's sub-view.
-var tabbedPanels = append(slices.Clone(lowerTabs), PanelRequests)
+// tabbedPanels are the lower panel's lists: its tabs.
+var tabbedPanels = slices.Clone(lowerTabs)
 
-// shellPanels are every list the shell fills: the views, Work's sub-view
-// and the Plan tab's Releases column.
-var shellPanels = append(slices.Clone(narrowPanels), PanelRequests, PanelReleases)
+// shellPanels are every list the shell fills: the views and the Plan tab's
+// Releases column.
+var shellPanels = append(slices.Clone(narrowPanels), PanelReleases)
 
 // shellCounts is what the shell's layout needs to know about the content.
 type shellCounts struct {
@@ -87,8 +87,8 @@ func fitDrawer(l shellLayout, need int) shellLayout {
 }
 
 // releasesMinWidth is busmon's width from which the Plan tab shows its
-// Releases column by itself (plan-tab-r3 item 5: the Work tab's Kanban rule).
-const releasesMinWidth = kanbanMinWidth
+// Releases column by itself (plan-tab-r3 item 5).
+const releasesMinWidth = 130
 
 // releasesWidth is the column's width at a zone w cells wide: a quarter,
 // between 32 and 44 cells.
@@ -153,7 +153,7 @@ func shellLayoutFor(w, h int, c shellCounts, view, tab PanelID) shellLayout {
 }
 
 func isLowerTab(p PanelID) bool {
-	return p == PanelNow || p == PanelActivity || p == PanelBoard || p == PanelWork || p == PanelPlan || p == PanelRequests
+	return p == PanelNow || p == PanelActivity || p == PanelPlan
 }
 
 func shellWide(w, h int, c shellCounts, tab PanelID) (shellLayout, bool) {

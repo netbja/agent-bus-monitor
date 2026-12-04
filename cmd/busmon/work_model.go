@@ -84,14 +84,6 @@ type workIdea struct {
 	Path          string // a note's path, relative to the checkout; "" for a broker idea
 }
 
-// key is the row's key: a note's and a broker idea's ids may be the same.
-func (i workIdea) key() string {
-	if i.Path != "" {
-		return workNotePrefix + i.ID
-	}
-	return workIdeaPrefix + i.ID
-}
-
 // workModel is the computed page.
 type workModel struct {
 	You      []workItem

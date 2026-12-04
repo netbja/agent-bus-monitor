@@ -892,7 +892,7 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 		}
 		ch, ok := contextChip{}, false
 		if p := m.rd.top(); p != nil { // a page open under the window: its own item
-			ch, ok = chipOf(PanelWork, p.key)
+			ch, ok = chipOf(PanelForYou, p.key) // a page's key: its prefix alone names it
 		}
 		if !ok {
 			ch, ok = chipOf(m.ui.focus, m.selectedItem(m.ui.focus).Key)

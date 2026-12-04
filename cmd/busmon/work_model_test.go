@@ -4,7 +4,6 @@ import (
 	"errors"
 	"slices"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -349,14 +348,5 @@ func TestWorkTeamStableOrder(t *testing.T) {
 	in.agents["alpha"] = &agentState{state: "done", lastSeen: shellNow}
 	if idle := workOf(in).Idle; !slices.IsSorted(idle) || len(idle) < 3 {
 		t.Fatalf("idle %v, want by name", idle)
-	}
-	// The Kanban's In progress column: the same agents, the same order, the free line last.
-	k := workKanban(after, workDraw{now: shellNow})
-	var cards []string
-	for _, c := range k.cols[1].cards {
-		cards = append(cards, strings.TrimPrefix(c.key, workAgentPrefix))
-	}
-	if !slices.Equal(cards[:len(want)], want) || (len(after.Idle) > 0 && cards[len(cards)-1] != "") {
-		t.Fatalf("Kanban In progress %q, want %v then the free line", cards, want)
 	}
 }

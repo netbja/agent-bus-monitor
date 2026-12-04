@@ -27,11 +27,8 @@ func TestWorkIdeasReadTheNotes(t *testing.T) {
 		t.Fatalf("IDEAS = %+v", w.Ideas)
 	}
 	n := w.Ideas[1]
-	if n.ID != "lang" || n.Title != "A language setting" || n.Path != "docs/memory/open-questions/2026-11-18-lang.md" || n.key() != workNotePrefix+"lang" {
-		t.Fatalf("the note's row: %+v key %q", n, n.key())
-	}
-	if k := w.Ideas[0].key(); k != workIdeaPrefix+"i1" {
-		t.Fatalf("a broker idea's key: %q", k)
+	if n.ID != "lang" || n.Title != "A language setting" || n.Path != "docs/memory/open-questions/2026-11-18-lang.md" {
+		t.Fatalf("the note's row: %+v", n)
 	}
 	in.ideas[0].Source = "docs/memory/open-questions/2026-11-18-lang.md" // i1 now stands for the note
 	if w := workOf(in); len(w.Ideas) != 1 || w.Ideas[0].ID != "i1" {

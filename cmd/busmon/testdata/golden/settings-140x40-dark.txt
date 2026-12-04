@@ -12,7 +12,7 @@
 │                                                      ││  ▲ qa        blocked   11m     —        —    held                     out of quo…│
 │                                                      ││  ○ ui-grok   quota     3m      —        —    swapping · update        reviewed   ▼
 ╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────╯
-╭─ Settings · 2 set here · 1 elsewhere · 1 refused · 76 default ──────────────────────────────────────────────────────────────── esc back ─╮
+╭─ Settings · 2 set here · 1 elsewhere · 1 refused · 75 default ──────────────────────────────────────────────────────────────── esc back ─╮
 │                   │ focus: keys · ← or tab: the groups ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ ▲
 │  › Display        │ Display  how busmon looks; theme, icons and fade apply at once                                                       ┃
 │    Attention      │                                                                                                                      ┃
@@ -25,16 +25,16 @@
 │                   │     @ inserts paths as              ‹ absolute ›                                                                     ┃
 │                   │     Context chip key                ‹ ctrl+o ›                                                                       ┃
 │                   │     Date format                     ‹ relative ›                                                                     ┃
-│                   │     Work layout                     ‹ auto ›                                                                         ┃
 │                   │     Activity auto-scroll            ● on                                                                             ┃
 │                   │     Back to auto-scroll after       off                                                                              ┃
 │                   │     Ask before q quits              ● on                                                                             ┃
 │                   │     Activity lines at start         25                                                                               ┃
 │                   │     Idle? hint after                10m                                                                              ┃
-│                   │     bgN badge warns after           30m                                                                              │
+│                   │     bgN badge warns after           30m                                                                              ┃
 │                   │     Screensaver (idle view) after   off                                                                              │
-│                   │     Board: no acceptance after      30m                                                                              │
-│                   │     Board: no reply after           2h                                                                               │
-│                   │     Attach prefix key               f12                                                                              ▼
+│                   │     Alert: no acceptance after      30m                                                                              │
+│                   │     Alert: no reply after           2h                                                                               │
+│                   │     Attach prefix key               f12                                                                              │
+│                   │                                                                                                                      ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
  ↑↓ j k move   ←→ panel   tab focus   enter edit   d reset   D reset group   esc q back                                                     

@@ -208,16 +208,6 @@ var Keys = append([]*Key{
 			}
 			return nil, "want relative (today 13:59), iso (2026-11-18 13:59) or clock12 (today 1:59 PM)"
 		}},
-	// requests-plan-redesign (the person, Q1): the Work tab is the list (layout
-	// A) below 130 columns of busmon's pane and the Kanban (layout B) from 130;
-	// list or kanban keeps one at every width.
-	{Name: "display.work_layout", Kind: String, Default: "auto", ReadBy: "busmon",
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && (s == "auto" || s == "list" || s == "kanban") {
-				return s, ""
-			}
-			return nil, "want auto, list or kanban"
-		}},
 	// Activity's auto-scroll (palette spec §8.3): on, it scrolls with new
 	// lines (a wheel up or a selection above the live window pauses it); off,
 	// it never scrolls by itself and end/G jumps to the newest line once.

@@ -13,7 +13,7 @@
 │  ♙ master    waiting  12m  —   pilot            see my ask                   ┃
 │  ▲ sentinel  blocked  30m  —   model≠           health ok                    ▼
 ╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────╯
-╭─ Settings · 2 set here · 1 elsewhere · 1 refused · 76 default ──── esc back ─╮
+╭─ Settings · 2 set here · 1 elsewhere · 1 refused · 75 default ──── esc back ─╮
 │                                                                              ▲
 │      Fade and slide                  ● on                                    ┃
 │    • Theme                           ‹ dark ›                                │

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -162,30 +161,6 @@ func TestPlanBoardProgressLine(t *testing.T) {
 	}
 }
 
-// §3.1 in Requests: under an accepted tracked request alone in its row, one
-// line that is not selectable; none under a requested one or a folded group.
-func TestRequestsProgressLine(t *testing.T) {
-	pinLocal(t)
-	now := shellNow
-	reqs := []request{inHandReq("solo", "coder", 10*time.Minute), doneReq("old", "coder", time.Hour, 2*time.Hour)}
-	waiting := inHandReq("later", "qa", time.Minute)
-	waiting.State, waiting.Accepted = "requested", time.Time{}
-	twinA, twinB := inHandReq("twin-a", "sentinel", 5*time.Minute), inHandReq("twin-b", "sentinel", 6*time.Minute)
-	reqs = append(reqs, waiting, twinA, twinB)
-	items := requestRows(requestGroups(reqInput{now: now, self: "charlie", reqs: reqs}), reqOpen{}, now, 140)
-	for i, it := range items {
-		text := it.Line.text()
-		if strings.Contains(text, "solo") {
-			if i+1 >= len(items) || !strings.Contains(items[i+1].Line.text(), "started") || items[i+1].Selectable || items[i+1].Key != "" {
-				t.Fatalf("under solo: %+v", items[min(i+1, len(items)-1)])
-			}
-		}
-		if (strings.Contains(text, "later") || strings.Contains(text, "twin")) && i+1 < len(items) && strings.Contains(items[i+1].Line.text(), "started") {
-			t.Errorf("a line under %q", text)
-		}
-	}
-}
-
 // The cap: 58 of a usual 60 minutes reads ~95 %, never ~96 %; a fifth done
 // request makes the end sure.
 func TestProgressLineCapAndThreshold(t *testing.T) {
@@ -240,19 +215,6 @@ func TestProgressLineOnlyWhileAccepted(t *testing.T) {
 	pinLocal(t)
 	stuck := inHandReq("stuck", "coder", 10*time.Minute)
 	stuck.State = "blocked"
-	items := requestRows(requestGroups(reqInput{now: shellNow, self: "charlie", reqs: []request{stuck}}), reqOpen{}, shellNow, 140)
-	seen := false
-	for i, it := range items {
-		if strings.Contains(it.Line.text(), "stuck") {
-			seen = true
-			if i+1 < len(items) && strings.Contains(items[i+1].Line.text(), "started") {
-				t.Errorf("a line under a blocked request: %q", items[i+1].Line.text())
-			}
-		}
-	}
-	if !seen {
-		t.Fatal("no row for the blocked request")
-	}
 	row := plan.Row{Task: plan.Task{ID: "b", Title: "title b", Owner: "coder", Board: "stuck"}, State: plan.InProgress}
 	if l, ok := planProgressLine(row, []request{stuck}, nil, shellNow); ok {
 		t.Errorf("a plan line for a blocked request: %q", l.text())
@@ -295,53 +257,5 @@ func TestProgressLineHasEighths(t *testing.T) {
 	l, _ := progressLine(r, pace{usual: time.Hour, n: 6}, shellNow)
 	if got := l.text(); !strings.Contains(got, strings.Repeat(GlyphBarFull, 3)+GlyphEighth6) || !strings.Contains(got, "~37%") {
 		t.Errorf("progress %q", got)
-	}
-}
-
-// tui-rendering §4.4: an In progress card shows its task's progress, short:
-// a 6-cell bar and "~N%"; "estimate" on a thin pace; nothing without one.
-func TestKanbanCardProgress(t *testing.T) {
-	withRendering(t, finedraw.ModeFine)
-	withPalette(t, "dark", false, 1<<24)
-	r := inHandReq("x", "coder", 30*time.Minute)
-	for _, c := range []struct {
-		p    pace
-		want string
-		ok   bool
-	}{
-		{pace{usual: time.Hour, n: 6}, " ~50%", true},
-		{pace{usual: time.Hour, n: 3}, " estimate", true},
-		{pace{usual: 20 * time.Minute, n: 6}, " longer than usual", true},
-		{pace{}, "", false},
-	} {
-		l, ok := progressBrief(r, c.p, shellNow)
-		if ok != c.ok {
-			t.Fatalf("%+v: ok %v", c.p, ok)
-		}
-		if !ok {
-			continue
-		}
-		bar := Line(progressBar(0, kanbanBarW, RoleMuted)).text()
-		if got := l.text(); !strings.HasSuffix(got, c.want) || Width(got) != 2+Width(bar)+Width(c.want) {
-			t.Errorf("%+v: %q", c.p, got)
-		}
-	}
-	if _, ok := progressBrief(request{Task: "z", Tracked: true, State: "requested"}, pace{usual: time.Hour, n: 6}, shellNow); ok {
-		t.Error("a card's progress for a request not started")
-	}
-	// On the card, under its title.
-	reqs := []request{r}
-	for i := 0; i < 6; i++ {
-		reqs = append(reqs, doneReq(fmt.Sprintf("d%d", i), "coder", time.Hour, time.Duration(i+1)*time.Hour))
-	}
-	w := workModel{Team: []teamRow{{Agent: "coder", Word: "working", Task: &reqs[0]}}}
-	k := workKanban(w, workDraw{now: shellNow, requests: reqs})
-	card := k.cols[1].cards[0]
-	if len(card.lines) != 3 || !strings.HasSuffix(card.lines[2].text(), " ~50%") {
-		var got []string
-		for _, l := range card.lines {
-			got = append(got, l.text())
-		}
-		t.Errorf("card lines %q", got)
 	}
 }

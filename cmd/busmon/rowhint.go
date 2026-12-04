@@ -55,26 +55,9 @@ func rowHint(p PanelID, it ListItem) (word string, known bool) {
 		if key != "" {
 			return inPlace("full text", "expand")
 		}
-	case PanelRequests:
-		switch {
-		case key == "asks", has("ask:"):
-			return "answer", true
-		case has("req:"):
-			return "request", true
-		case has("thr:"):
-			return "thread", true
-		case key == "fold", key == reqNoticesKey, has("grp:"), has("older:"):
-			return inPlace("fold", "unfold")
-		case has("ntc:"):
-			return "notices", true
-		}
 	case PanelAgents:
 		if key != "" {
 			return "agent", true
-		}
-	case PanelBoard:
-		if key != "" {
-			return "task", true
 		}
 	case PanelNow: // a row's drawer, a section's fold (busmon-three-tabs §4.4, §4.5)
 		if has(nowSecKey) {
@@ -89,29 +72,6 @@ func rowHint(p PanelID, it ListItem) (word string, known bool) {
 			return "task", true
 		case has(planTabFold):
 			return "unfold", true
-		}
-	case PanelWork:
-		switch {
-		case has("ask:"):
-			return "answer", true
-		case has("wait:"), has("prompt:"), has(workAgentPrefix):
-			return "agent", true
-		case has("gate:"), has("thr:"):
-			return "thread", true
-		case has("req:"):
-			return "request", true
-		case has("plan:"):
-			return "task", true
-		case has("merge:"):
-			return "PR", true
-		case has("health:"):
-			return "health", true
-		case has(workIdeaPrefix), has(workNotePrefix):
-			return "where", true
-		case key == workFoldBetween:
-			return "board", true
-		case key == workFoldDone:
-			return "done", true
 		}
 	}
 	return "", false
@@ -133,16 +93,6 @@ func (m Model) selectedItem(p PanelID) ListItem {
 // the picker's or a text mode's): Enter's on the selected row (rowHint),
 // else the binding's own.
 func (m Model) shellHint(act Action) string {
-	if m.mode() == ModeShell && m.ui.focus == PanelWork && m.lists.work.kanban != nil { // the Kanban's levels (work_focus.go)
-		switch {
-		case (act == ActTabNext || act == ActNextPanel) && m.ui.workLevel != workAtTabs:
-			return "column" // ←→ and tab choose or change column
-		case act == ActOpen && m.ui.workLevel == workAtTabs:
-			return "columns"
-		case act == ActOpen && m.ui.workLevel == workAtCols:
-			return "cards"
-		}
-	}
 	if act != ActOpen || m.mode() != ModeShell {
 		return ""
 	}

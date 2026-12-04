@@ -433,7 +433,7 @@ func TestShellClickTabsAndTitles(t *testing.T) {
 // one column wider than before; the click spans are the same segments.
 func TestTabsAreHerdrBlocks(t *testing.T) {
 	for _, focused := range []bool{true, false} {
-		l := tabBar(lowerTabs, PanelBoard, 200, focused)
+		l := tabBarNotes(lowerTabs, PanelNow, 200, focused, nil)
 		if len(l) != 2*len(lowerTabs) {
 			t.Fatalf("%d segments, want a block and a blank column per tab", len(l))
 		}
@@ -446,7 +446,7 @@ func TestTabsAreHerdrBlocks(t *testing.T) {
 			if !block.Tab || inner != strings.TrimSpace(block.Text) || inner == "" || len(block.Text) != len(inner)+2 {
 				t.Errorf("tab %d's block %+v", i+1, block)
 			}
-			if p == PanelBoard {
+			if p == PanelNow {
 				wantFade := 0
 				if !focused {
 					wantFade = frameFade
@@ -463,13 +463,13 @@ func TestTabsAreHerdrBlocks(t *testing.T) {
 		}
 	}
 	// frameTitle leaves the tabs alone: no pill borrowed, nothing recoloured.
-	title := frameTitle(tabBar(lowerTabs, PanelBoard, 200, true), RoleOK, true)
+	title := frameTitle(tabBarNotes(lowerTabs, PanelNow, 200, true, nil), RoleOK, true)
 	for _, s := range title {
-		if s.Tab && s.Pill && s.Role != panelHue[PanelBoard] {
+		if s.Tab && s.Pill && s.Role != panelHue[PanelNow] {
 			t.Errorf("frameTitle pilled an inactive tab: %+v", s)
 		}
 	}
-	if frameTitle(tabBar(lowerTabs, PanelBoard, 200, true), RoleOK, true).Width() != tabBar(lowerTabs, PanelBoard, 200, true).Width()+2 {
+	if frameTitle(tabBarNotes(lowerTabs, PanelNow, 200, true, nil), RoleOK, true).Width() != tabBarNotes(lowerTabs, PanelNow, 200, true, nil).Width()+2 {
 		t.Error("frameTitle changed the bar's width")
 	}
 }
@@ -479,11 +479,11 @@ func TestTabsAreHerdrBlocks(t *testing.T) {
 // name shortens rather than being cut by the frame (reviewer-codex).
 func TestLowerTitleReservesTheSuffix(t *testing.T) {
 	suffix := Line{{Text: "Activity", Role: RoleText}, {Text: "  auto-scroll paused", Role: RoleMuted}}
-	short := tabBar(lowerTabs, PanelActivity, 0, true).Width() // every name at its short form
+	short := tabBarNotes(lowerTabs, PanelActivity, 0, true, nil).Width() // every name at its short form
 	m := Model{}
 	m.layout.Tier = TierMedium
 	m.layout.Lower.W = 4 + short + suffix[1:].Width() + 2 // full names fit alone, not with the suffix
-	if full := tabBar(lowerTabs, PanelActivity, 1000, true).Width(); full > m.layout.Lower.W-4 {
+	if full := tabBarNotes(lowerTabs, PanelActivity, 1000, true, nil).Width(); full > m.layout.Lower.W-4 {
 		t.Fatalf("fixture: the full names (%d) do not fit alone in %d", full, m.layout.Lower.W-4)
 	}
 	title := m.lowerTitle(PanelActivity, suffix)

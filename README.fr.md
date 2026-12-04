@@ -234,8 +234,9 @@ travail, le regarder, répondre aux questions, fusionner, mettre à jour et arr�
 - l'en-tête avec l'état des services ;
 - *For you* : ce qui vous attend ;
 - les agents ;
-- les onglets (touches numériques) : `1` Activity, `2` Board, `3` Work, `4` Plan, la feuille de route
-  du plan chargé (`p` l'ouvre en tiroir) ; sous 80 colonnes, une vue à la fois, de `1` For you à `6` Plan.
+- les onglets (touches numériques) : `1` Now, ce qui est ouvert, une ligne par tâche (`r` montre tous
+  les fils) ; `2` Plan, la feuille de route du plan chargé (`p` l'ouvre en tiroir) ; `3` Activity ; sous
+  80 colonnes, une vue à la fois, puis `4` For you et `5` Agents.
 
 Touches utiles :
 
@@ -255,7 +256,6 @@ Réglages d'affichage, modifiés depuis `C` ou dans `config.toml` :
 | `display.graphs` | `auto`, `block`, `braille`, `ascii` |
 | `display.icons` | `off`, `nerd`, `agent-font` |
 | `display.date_format` | `relative`, `iso`, `clock12` |
-| `display.work_layout` | `auto`, `list`, `kanban` |
 
 `agentbus config` liste chaque réglage, sa valeur et sa source.
 

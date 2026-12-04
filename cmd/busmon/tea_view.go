@@ -1,10 +1,8 @@
 package main
 
 import (
-	"cmp"
 	"fmt"
 	"github.com/netbja/agent-bus-monitor/bus"
-	"slices"
 	"strings"
 	"time"
 
@@ -46,8 +44,8 @@ func (m Model) grid() *grid {
 		}
 		drawLine(g, b.X, b.Y, b.W, line, false)
 	}
-	if l.Tabs.H > 0 && l.Active != PanelRequests { // the Requests view has its own title, not the tabs
-		drawLine(g, 0, l.Tabs.Y, m.width, tabBarNotes(narrowPanels, m.tabOf(l.Active), m.width, true, m.tabNotes()), false)
+	if l.Tabs.H > 0 {
+		drawLine(g, 0, l.Tabs.Y, m.width, tabBarNotes(narrowPanels, l.Active, m.width, true, m.tabNotes()), false)
 	}
 	reading := m.rd.open()
 	drawer := reading && l.Tier == TierWide && m.rd.pages[0].drawer
@@ -127,16 +125,9 @@ func (m Model) headerData() headerData {
 	_, _, between := m.lists.reqView.titleCounts()
 	return headerData{icons: m.cfg.settings.Icons, dev: m.cfg.settings.Dev, project: m.cfg.project, badge: m.now.Before(m.ui.badgeUntil), health: s.health, guardian: s.guardian, dispatch: s.dispatch,
 		missions: s.missions, pilot: s.pilot, self: m.cfg.self, update: s.update, codex: s.codexUpdate, note: s.configNote,
-		between: between, background: backgroundChip(s.agents, s.pilot, m.now), strip: m.work.strip(activityUnread(m.feed.feed)),
+		between: between, background: backgroundChip(s.agents, s.pilot, m.now), strip: m.nowM.strip(activityUnread(m.feed.feed)),
 		unread: activityUnread(m.feed.feed), pause: s.pause, holds: s.holds, pace: s.pace, budgets: s.budgets, bars: m.barView(),
 		plan: s.plan, now: m.now, shell: true, others: othersSummary(m.others, m.cfg.project, time.Now())}
-}
-
-// tabBar is "1 Activity  2 Board  3 Requests" with the active tab
-// highlighted; names shorten when they do not
-// fit width.
-func tabBar(tabs []PanelID, active PanelID, width int, focused bool) Line {
-	return tabBarNotes(tabs, active, width, focused, nil)
 }
 
 // tabNotes are the tab bar's notes after a tab's name: what came into
@@ -157,14 +148,11 @@ func (m *Model) tabNotes() map[PanelID]string {
 	return map[PanelID]string{PanelActivity: fmt.Sprintf("%d new", n)}
 }
 
-// tabBarNotes is tabBar with a note after an inactive tab's name, " · 3
-// new"; the notes go first when the bar is too wide, before any name
-// shortens.
+// tabBarNotes is "1 Now  2 Plan  3 Activity" with the active tab
+// highlighted and a note after an inactive tab's name, " · 3 new"; the notes
+// go first when the bar is too wide, before any name shortens.
 func tabBarNotes(tabs []PanelID, active PanelID, width int, focused bool, notes map[PanelID]string) Line {
-	if active == PanelRequests { // a caller that names no origin (tabOf does): Work's
-		active = PanelWork
-	}
-	short := map[PanelID]string{PanelForYou: "You", PanelAgents: "Agt", PanelActivity: "Act", PanelBoard: "Brd", PanelRequests: "Req", PanelWork: "Wrk", PanelPlan: "Pln", PanelNow: "Now"}
+	short := map[PanelID]string{PanelForYou: "You", PanelAgents: "Agt", PanelActivity: "Act", PanelPlan: "Pln", PanelNow: "Now"}
 	names := make([]string, len(tabs))
 	for i, p := range tabs {
 		names[i] = panelLabel(p)
@@ -266,7 +254,7 @@ func (m *Model) fillLists() {
 		rows = append(rows, ListItem{Key: "more", Line: Line{{Text: fmt.Sprintf("+%d more", more), Role: RoleMuted}}, Selectable: true})
 	}
 	if len(rows) == 0 { // say what is expected, if anything, then the plan pointer
-		for _, r := range forYouEmptyRows(s, m.lists.reqView.count(secOwed), m.work.decideCount()) {
+		for _, r := range forYouEmptyRows(s, m.lists.reqView.count(secOwed), m.nowM.decideCount()) {
 			rows = append(rows, ListItem{Key: r.key, Line: r.line, Selectable: r.key != ""})
 		}
 	} else if p, ok := planPointer(s); ok { // below the decisions, muted, never counted (§3.3)
@@ -279,7 +267,7 @@ func (m *Model) fillLists() {
 		rows = append([]ListItem{pauseRow}, rows...)
 	}
 	fy.SetItems(rows)
-	fy.SetFrame(Line{{Text: "For you", Role: RoleText}}, Line{{Text: forYouLabel(m.work.strip(0)), Role: RoleMuted}})
+	fy.SetFrame(Line{{Text: "For you", Role: RoleText}}, Line{{Text: forYouLabel(m.nowM.strip(0)), Role: RoleMuted}})
 
 	// Agents: today's rows and sort.
 	ag := &m.lists.agents
@@ -336,45 +324,9 @@ func (m *Model) fillLists() {
 	at, al := activityFrame(&m.ui.pause, len(admitted), events, m.ui.filter)
 	act.SetFrame(m.lowerTitle(PanelActivity, at), al)
 
-	bd := &m.lists.board
-	bv := boardViewOf(s.board, now, lower, boardOpts{noAccept: m.cfg.settings.NoAcceptAfter, noReply: m.cfg.settings.NoReplyAfter,
-		showDone: m.ui.boardDone, masterDown: masterDown(s.agents, cmp.Or(s.pilot, "master")), between: m.ui.boardBetween, self: m.cfg.self, agents: s.agents})
-	bd.SetHeader(bv.header)
-	bd.SetItems(bv.items)
-	bd.SetFrame(m.lowerTitle(PanelBoard, Line{{Text: "Board", Role: RoleText}}), bv.label)
-	bd.SetFooter(bv.footer)
-
 	m.fillNow(lower)     // what is open, the first tab (busmon-three-tabs §4)
 	m.fillPlanTab(lower) // the roadmap, the second tab (views-redesign §4)
 	m.fillReleases()     // its Releases column (plan-tab-r3 item 5)
-
-	wk := &m.lists.work // who owes what (requests-plan-redesign, layout A)
-	compact := lower < workCompactW
-	wd := workDraw{requests: s.requests, mergeQ: s.mergeQ, now: now, width: lower}
-	wk.kanban = nil
-	if workKanbanOn(m.cfg.settings.WorkLayout, m.width) { // layout B: the same model as columns
-		v := workKanban(m.work, wd)
-		v.level, v.col = m.ui.workLevel, m.ui.workCol
-		if v.level == workAtCards { // in the cards the column is the selected card's, however it was reached (4, a chip, a click; foureyes)
-			if c, _ := v.cardPlace(wk.Selected()); c >= 0 {
-				v.col = c
-			}
-		}
-		wk.kanban = &v
-		wk.SetItems(v.items())
-	} else {
-		wk.SetItems(workRows(m.work, wd))
-	}
-	wk.SetFrame(m.lowerTitle(PanelWork, Line{{Text: "Work", Role: RoleText}}), Line{{Text: workLabel(m.work, compact), Role: RoleMuted}})
-
-	rq := &m.lists.requests
-	rv := m.lists.reqView // refresh computed it before the layout
-	rq.SetItems(requestRows(rv, m.ui.reqOpen, now, lower))
-	// The Requests sub-view, every thread (r, F2; views-redesign §3, (a)):
-	// drawn under the tab it was opened from, where esc returns.
-	// Its own title, not the tab bar (busmon-three-fixes 3): a full view, as
-	// For you and Agents are titled; the tab it came from is the way back.
-	rq.SetFrame(Line{{Text: "Requests", Role: RoleText}, {Text: " " + GlyphArrowR + " all threads, esc back to " + panelNames[m.reqOrigin()], Role: RoleMuted}}, requestsTitle(rv, lower))
 
 	m.keepInView()
 	for _, p := range shellPanels {
@@ -395,13 +347,7 @@ func (m *Model) lowerTitle(p PanelID, own Line) Line {
 	}
 	// The tabs get what the suffix leaves, so a name shortens rather than
 	// being cut by the frame (reviewer-codex).
-	// Inside Work's Kanban columns the focus is below the tabs: the pill
-	// fades as for an unfocused panel (busmon-work-focus).
-	inside := p == PanelWork && m.lists.work.kanban != nil && m.ui.workLevel != workAtTabs
-	focused := m.ui.focus == p && !inside
-	if p == PanelRequests { // the sub-view's tab is its origin's
-		p = m.reqOrigin()
-	}
+	focused := m.ui.focus == p
 	t := tabBarNotes(lowerTabs, p, m.layout.Lower.W-4-suffix.Width(), focused, m.tabNotes())
 	return append(t, suffix...)
 }
@@ -478,21 +424,4 @@ func forYouParts(it attentionItem, now time.Time) (head, text, age Line) {
 		text = append(text, Seg{Text: "  " + it.Bar, Role: RoleAccent})
 	}
 	return head, text, age
-}
-
-// reqOrigin is the lower tab the Requests sub-view was opened from (r, F2,
-// views-redesign §3, (a)); Work when none was recorded.
-func (m *Model) reqOrigin() PanelID {
-	if slices.Contains(lowerTabs, m.ui.reqFrom) {
-		return m.ui.reqFrom
-	}
-	return PanelWork
-}
-
-// tabOf is the tab a panel is drawn under: the sub-view's is its origin's.
-func (m *Model) tabOf(p PanelID) PanelID {
-	if p == PanelRequests {
-		return m.reqOrigin()
-	}
-	return p
 }

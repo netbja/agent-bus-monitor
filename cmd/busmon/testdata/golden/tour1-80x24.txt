@@ -7,10 +7,10 @@
 │  ♙│                                                                      │ 6m│
 │  ♙│   For you     what needs you: questions, waits, merges               │ 1m│
 │  ◆│   Agents      each agent, its state and how fresh it is              │   │
-╰───│   3 Activity  everything said on the bus, live                       │───╯
-╭─ A│   Board       who owns which task                                    │ …─╮
-│▶ ♙│   Work        who owes what: you, the team, what comes next, ideas   │th…▲
-│  ♙│   2 Plan      the plan's roadmap: now, next, later                   │   ┃
+╰───│   1 Now       what is open, one row per task: what needs you, what   │───╯
+╭─ A│               is in progress, what waits                             │ …─╮
+│▶ ♙│   2 Plan      the plan's roadmap: now, next, later                   │th…▲
+│  ♙│   3 Activity  everything said on the bus, live                       │   ┃
 │  ▲│                                                                      │   ▼
 ╰─ ⚙│ tab moves the focus between panels; 1-3 pick one of the tabs.        │───╯
 ╭─  │                                                                      │n ─╮
