@@ -24,12 +24,14 @@ const (
 	lineMessage             // a message: "@agent body", "@all body" or a broadcast
 	lineFilter              // Activity's filter
 	lineHistFilter          // a page's filter: History's (f), a service log's (f)
+	lineNowFilter           // the Now tab's filter (busmon-three-tabs §4.6)
+	lineNowReply            // the Now drawer's reply box (§4.4)
 )
 
 // filterLike: the lines edited the filter's way (ModeFilter): Enter applies,
 // Esc cancels, no completions.
 func (k lineKind) filterLike() bool {
-	return k == lineFilter || k == lineHistFilter
+	return k == lineFilter || k == lineHistFilter || k == lineNowFilter
 }
 
 // sendResultMsg is one send's outcome: the plan and its calls' errors.
@@ -108,6 +110,9 @@ func (m *Model) names(showAll bool) []string {
 
 // lineKey is a key while the line has the keyboard (ModeInput, ModeFilter).
 func (m *Model) lineKey(act Action, k Key) tea.Cmd {
+	if m.ui.line == lineNowReply { // the Now drawer's box (busmon-three-tabs §4.4)
+		return m.nowReplyKey(act, k)
+	}
 	if m.ui.line.filterLike() {
 		m.editFilter(act, k)
 		return nil
@@ -340,11 +345,11 @@ func (m *Model) answerPrefilled(agent, text string) tea.Cmd {
 // cells.
 func (m *Model) inputRow(width int) Line {
 	label := GlyphPrompt + " "
-	if m.ui.line == lineFilter || m.ui.line == lineHistFilter {
+	if m.ui.line.filterLike() {
 		label = "filter" + GlyphPrompt + " "
 	}
 	l := Line{{Text: label, Role: RoleAccent}}
-	if m.ui.line == lineNone {
+	if m.ui.line == lineNone || m.ui.line == lineNowReply { // the box is drawn in its drawer
 		return l
 	}
 	room := max(1, width-Width(label))

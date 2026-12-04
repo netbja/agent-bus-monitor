@@ -1,7 +1,6 @@
 package main
 
 import (
-	"slices"
 	"testing"
 )
 
@@ -15,12 +14,8 @@ func TestArrowsStepTheLowerTabs(t *testing.T) {
 	pinLocal(t)
 	for _, size := range [][2]int{{200, 50}, {100, 40}, {70, 40}} {
 		m := hostileShell(t, size[0], size[1], false)
-		tabs := lowerTabs // the digit that shows Activity: the lower tabs', or the narrow tier's views
-		if m.layout.Tier == TierNarrow {
-			tabs = narrowPanels
-		}
-		m = keys(t, m, rune('1'+slices.Index(tabs, PanelActivity)))
-		if m.ui.focus != PanelActivity {
+		m = keys(t, m, '1') // the first tab, Now, at every tier (busmon-three-tabs §3)
+		if m.ui.focus != lowerTabs[0] {
 			t.Fatalf("%v: 1 focused %v", size, m.ui.focus)
 		}
 		n := len(lowerTabs)

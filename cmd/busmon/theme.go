@@ -420,6 +420,7 @@ const (
 	// The updated column's freshness gauge: the same two dots as working/idle.
 	GlyphDotFull  = GlyphWorking
 	GlyphDotEmpty = GlyphIdle
+	GlyphHalfDot  = "◐" // Now's In progress section (busmon-three-tabs §4.3)
 	GlyphPrompt   = "›"
 	GlyphGear     = "⚙" // a service in the Agents panel's Services footer (agents-services-footer)
 	GlyphStage    = "›" // between a request's stages, build › review › merge (work-view-polish §1)

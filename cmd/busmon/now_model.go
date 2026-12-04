@@ -109,6 +109,7 @@ type nowRow struct {
 	since    time.Time // the oldest record's
 	planIdx  int       // its plan row's index, -1 none
 	reviewOf *request  // its tracked request in review
+	request  *request  // its tracked request: the stage column, + and -
 }
 
 // nowModel is the computed tab, and the counters others read (§4.1).
@@ -197,16 +198,19 @@ func (b *nowBuilder) addBoard() {
 			row.Records = append(row.Records, rec)
 			continue
 		}
+		row.request = &r
 		rec := func(sec nowSection, word, note string) nowRecord {
 			return nowRecord{Kind: "request", ID: r.Task, Section: sec, Word: word, Note: note, At: at, From: r.From, To: target(r)}
 		}
 		var recs []nowRecord
 		alert, alertAt := boardAlert(r, b.in.now, o)
 		switch {
-		case r.ClosedUnaccepted != "":
-			recs = append(recs, rec(nowAttention, "body lost", r.ClosedUnaccepted))
-		case !r.waiting():
-			recs = append(recs, rec(nowDone, "done", ""))
+		case !r.waiting(): // done or superseded: Done, whatever else it says (§4.2; foureyes on busmon-tabs-2a)
+			note := ""
+			if r.ClosedUnaccepted != "" {
+				note = "closed, nothing delivered (" + r.ClosedUnaccepted + ")"
+			}
+			recs = append(recs, rec(nowDone, "done", note))
 		default:
 			if r.State == "blocked" {
 				recs = append(recs, rec(nowAttention, "blocked", r.BlockedReason))

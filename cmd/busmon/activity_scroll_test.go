@@ -21,7 +21,7 @@ func longActivity(t *testing.T, w, h int) Model {
 			Kind: "status", Agent: "coder", State: "working", Message: fmt.Sprintf("line %d", i)})
 	}
 	m = step(t, m, tailMsg{events: evs})
-	m = step(t, m, tea.KeyPressMsg(tea.Key{Code: '1', Text: "1"}))
+	m = step(t, m, tea.KeyPressMsg(tea.Key{Code: '3', Text: "3"})) // Activity
 	m.focusPanel(PanelActivity)
 	m.refresh()
 	return m

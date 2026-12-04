@@ -40,7 +40,7 @@ func TestLiveKeySaysAutoScrollIsOff(t *testing.T) {
 	pinLocal(t)
 	m := shellWith(t, 140, 40, shellConfig{settings: busmonSettings{NoFollow: true}}, false)
 	m = moreLines(t, m, 40, time.Second)
-	m = keys(t, m, '3', '1', 'g', 'G')
+	m = keys(t, m, '1', '3', 'g', 'G')
 	if !strings.Contains(m.ui.flash, "display.follow") || !strings.Contains(m.ui.flash, "off") || m.ui.flashErr {
 		t.Fatalf("follow off: flash %q (err %v)", m.ui.flash, m.ui.flashErr)
 	}

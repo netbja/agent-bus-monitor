@@ -12,12 +12,18 @@ func reminderRow(t *testing.T, m Model, s string) int {
 	r := m.reminderRect()
 	lines := strings.Split(m.grid().plain(), "\n")
 	for y := r.Y + 1; y < r.Y+r.H-1 && y < len(lines); y++ {
-		if strings.Contains(lines[y], s) {
+		if strings.Contains(rectCols(lines[y], r), s) { // the popup's columns: the panel under it may list the same item
 			return y
 		}
 	}
 	t.Fatalf("%q not in the reminder:\n%s", s, m.grid().plain())
 	return -1
+}
+
+// rectCols is the part of a plain screen line inside r's columns.
+func rectCols(line string, r Rect) string {
+	rs := []rune(line)
+	return string(rs[min(r.X, len(rs)):min(r.X+r.W, len(rs))])
 }
 
 // remindedShell is the shell with the reminder open on two items: master's

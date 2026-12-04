@@ -253,8 +253,9 @@ func TestLookupMatrix(t *testing.T) {
 		{"ask o is Other", ModeShellAsk, PanelAgents, TierWide, rk('o'), ActAskOther},
 		{"wide 1 is a tab", ModeShell, PanelAgents, TierWide, rk('1'), ActTab1},
 		{"medium 3", ModeShell, PanelAgents, TierMedium, rk('3'), ActTab3},
-		{"medium 4 is Plan (A11)", ModeShell, PanelAgents, TierMedium, rk('4'), ActTab4},
-		{"medium 5 unbound", ModeShell, PanelAgents, TierMedium, rk('5'), ActNone},
+		{"medium 2 is Plan (busmon-three-tabs §3)", ModeShell, PanelAgents, TierMedium, rk('2'), ActTab2},
+		{"medium 4 unbound", ModeShell, PanelAgents, TierMedium, rk('4'), ActNone},
+		{"narrow 4", ModeShell, PanelAgents, TierNarrow, rk('4'), ActTab4},
 		{"narrow 5", ModeShell, PanelAgents, TierNarrow, rk('5'), ActTab5},
 		{"Tab next", ModeShell, PanelAgents, TierWide, kc(keyTab), ActNextPanel},
 		{"Backtab prev", ModeShell, PanelAgents, TierWide, kc(keyBacktab), ActPrevPanel},
@@ -699,17 +700,17 @@ func TestShellDeleteClosesAnOpenThreadWithAReply(t *testing.T) {
 	id := fmt.Sprintf("%d-0", time.Now().Add(-time.Hour).UnixMilli())
 	st.cmdHistory = []bus.Event{{Kind: "cmd", ID: id, Type: "directive", From: "master", Target: "claude-hl-coder", Message: "x"}}
 	fw := &fakeWriter{}
-	m := keys(t, shellOf(t, st, 160, 45, fw), 'r') // the Requests sub-view (views-redesign §3, (a))
-	m.lists.requests.Select("thr:" + id)
-	if m.lists.requests.Selected() != "thr:"+id {
+	m := keys(t, shellOf(t, st, 160, 45, fw), 'r') // every thread: Now, f all (busmon-three-tabs §3); x closes (§4.5)
+	m.lists.now.Select("thr:" + id)
+	if m.lists.now.Selected() != "thr:"+id {
 		t.Fatalf("no row for the thread")
 	}
-	m, cmd := pressCmd(t, keys(t, m, 'd'), 'y')
+	m, cmd := pressCmd(t, keys(t, m, 'x'), 'y')
 	m = run(t, m, cmd)
 	if sentBy(fw) != "close master "+id {
 		t.Fatalf("sent %q", sentBy(fw))
 	}
-	for _, it := range m.lists.requests.items {
+	for _, it := range m.lists.now.items {
 		if it.Key == "thr:"+id {
 			t.Fatal("the closed thread is still listed")
 		}
@@ -736,17 +737,17 @@ func TestShellTooSmallRoundTrip(t *testing.T) {
 // From TestFocusSurvivesTierChange: the focused tab keeps the focus through
 // the medium and narrow tiers and back.
 func TestShellFocusSurvivesTierChange(t *testing.T) {
-	m := keys(t, shellOf(t, demoShared(time.Now()), 160, 45, nil), '2') // Board
-	if m.ui.focus != PanelBoard {
-		t.Fatalf("focus %v, want Board", m.ui.focus)
+	m := keys(t, shellOf(t, demoShared(time.Now()), 160, 45, nil), '2') // Plan
+	if m.ui.focus != PanelPlan {
+		t.Fatalf("focus %v, want Plan", m.ui.focus)
 	}
-	if m = step(t, m, tea.WindowSizeMsg{Width: 100, Height: 30}); m.layout.Tier != TierMedium || m.layout.Active != PanelBoard || m.ui.focus != PanelBoard {
+	if m = step(t, m, tea.WindowSizeMsg{Width: 100, Height: 30}); m.layout.Tier != TierMedium || m.layout.Active != PanelPlan || m.ui.focus != PanelPlan {
 		t.Fatalf("medium: active %v focus %v", m.layout.Active, m.ui.focus)
 	}
-	if m = step(t, m, tea.WindowSizeMsg{Width: 64, Height: 22}); m.layout.Tier != TierNarrow || m.layout.Visible[0] != PanelBoard {
+	if m = step(t, m, tea.WindowSizeMsg{Width: 64, Height: 22}); m.layout.Tier != TierNarrow || m.layout.Visible[0] != PanelPlan {
 		t.Fatalf("narrow shows %v", m.layout.Visible)
 	}
-	if m = step(t, m, tea.WindowSizeMsg{Width: 160, Height: 45}); m.ui.focus != PanelBoard {
+	if m = step(t, m, tea.WindowSizeMsg{Width: 160, Height: 45}); m.ui.focus != PanelPlan {
 		t.Fatal("focus lost back in wide")
 	}
 }
@@ -757,7 +758,7 @@ func TestShellEscLadder(t *testing.T) {
 	m := shellOf(t, demoShared(time.Now()), 160, 45, nil)
 	m = step(t, m, tailMsg{events: feedEvents()})
 	m.ui.filter = parseFilter("tests")
-	m = keys(t, m, '1', kUp) // Activity; select the newest, still live
+	m = keys(t, m, '3', kUp) // Activity; select the newest, still live
 	act := &m.lists.activity
 	if act.Selected() == "" || !act.Live() {
 		t.Fatalf("Up: sel %q live %v", act.Selected(), act.Live())
@@ -839,7 +840,7 @@ func TestShellOpeningAMarkedLineReadsItAndSavesTheCache(t *testing.T) {
 	if !m.feed.unread.forPerson["200-0"] || m.feed.feed[len(m.feed.feed)-1].mark != markUnread {
 		t.Fatal("a cmd to the person is not marked unread")
 	}
-	m = keys(t, m, '1')
+	m = keys(t, m, '3') // Activity
 	m.lists.activity.Select(feedKey(t, m, "200-0"))
 	m, _ = pressCmd(t, m, kEnter)    // expanded: not read yet
 	m, cmd := pressCmd(t, m, kEnter) // the reader: read, the save in a command

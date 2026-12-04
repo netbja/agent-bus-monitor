@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 
@@ -37,19 +36,6 @@ func reqShell(t *testing.T, w, h int, fw *fakeWriter) Model {
 	m.focusPanel(PanelRequests)
 	m.refresh()
 	return m
-}
-
-// The view at 190, 120 and 80 columns, from the spec's fixture.
-func TestRequestsGoldens(t *testing.T) {
-	pinLocal(t)
-	for _, sz := range [][2]int{{190, 44}, {120, 40}, {80, 40}} {
-		t.Run(fmt.Sprintf("%dx%d", sz[0], sz[1]), func(t *testing.T) {
-			withPalette(t, "dark", false, 1<<24)
-			m := reqShell(t, sz[0], sz[1], nil)
-			m.paint = newPainter(th)
-			checkGolden(t, fmt.Sprintf("requests-%dx%d.txt", sz[0], sz[1]), m.grid().plain()+"\n")
-		})
-	}
 }
 
 func rowKeys(m Model) []string {

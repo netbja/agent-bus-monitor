@@ -164,7 +164,7 @@ func tabBarNotes(tabs []PanelID, active PanelID, width int, focused bool, notes 
 	if active == PanelRequests { // a caller that names no origin (tabOf does): Work's
 		active = PanelWork
 	}
-	short := map[PanelID]string{PanelForYou: "You", PanelAgents: "Agt", PanelActivity: "Act", PanelBoard: "Brd", PanelRequests: "Req", PanelWork: "Wrk", PanelPlan: "Pln"}
+	short := map[PanelID]string{PanelForYou: "You", PanelAgents: "Agt", PanelActivity: "Act", PanelBoard: "Brd", PanelRequests: "Req", PanelWork: "Wrk", PanelPlan: "Pln", PanelNow: "Now"}
 	names := make([]string, len(tabs))
 	for i, p := range tabs {
 		names[i] = panelLabel(p)
@@ -344,7 +344,8 @@ func (m *Model) fillLists() {
 	bd.SetFrame(m.lowerTitle(PanelBoard, Line{{Text: "Board", Role: RoleText}}), bv.label)
 	bd.SetFooter(bv.footer)
 
-	m.fillPlanTab(lower) // the roadmap, the fourth tab (views-redesign §4)
+	m.fillNow(lower)     // what is open, the first tab (busmon-three-tabs §4)
+	m.fillPlanTab(lower) // the roadmap, the second tab (views-redesign §4)
 	m.fillReleases()     // its Releases column (plan-tab-r3 item 5)
 
 	wk := &m.lists.work // who owes what (requests-plan-redesign, layout A)

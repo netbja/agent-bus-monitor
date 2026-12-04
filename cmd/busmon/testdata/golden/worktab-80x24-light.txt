@@ -13,12 +13,12 @@
 │  ♙ master    waiting  12m  —   pilot            see my ask                   ┃
 │  ✓ architect done     40m  —   escalating       spec merged                  ▼
 ╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────╯
-╭─  1 Activity   2 Board   3 Work   4 Plan   ──────────────────── ♙4 ●1 ○2 ◇0 ─╮
-│   ○ title tag               ♙ you         plan #tag · waits on requests      ▲
-│                                                                              │
-│  IDEAS  0   to discuss (F6: all of them)                                     ┃
-│                                                                              │
-│▶ — between agents · 0, nobody waits on you  (enter shows them) —             ▼
-╰──────────────────────────────────────────────────────────────────────────────╯
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
 ›                                                                               
- enter board   T triage   p P plan   tab focus   ←→ tab   F1 help   F5 health   
+ enter board   T triage   p P plan   tab focus   y copy   F1 help   F5 health   

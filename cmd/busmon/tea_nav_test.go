@@ -68,20 +68,22 @@ func TestShellFocusCycle(t *testing.T) {
 		got = append(got, m.ui.focus)
 		m = keys(t, m, kTab)
 	}
-	if want := []PanelID{PanelForYou, PanelAgents, PanelActivity, PanelForYou}; !slices.Equal(got, want) {
+	if want := []PanelID{PanelForYou, PanelAgents, PanelNow, PanelForYou}; !slices.Equal(got, want) { // the lower panel's first tab, Now (busmon-three-tabs §3)
 		t.Fatalf("wide tab order %v, want %v", got, want)
 	}
 	if m = keys(t, m, kBacktab); m.ui.focus != PanelForYou {
 		t.Fatalf("shift-tab: focus %d", m.ui.focus)
 	}
-	// Narrow: Tab walks the six views, the view follows the focus.
+	// Narrow: Tab walks the five views from For you, the focus at start;
+	// the view follows the focus.
 	n := fixtureShell(t, 60, 20)
 	got = nil
 	for i := 0; i <= len(narrowPanels); i++ {
 		got = append(got, n.layout.Active)
 		n = keys(t, n, kTab)
 	}
-	if want := append(append([]PanelID{}, narrowPanels...), PanelForYou); !slices.Equal(got, want) {
+	at := slices.Index(narrowPanels, PanelForYou)
+	if want := append(append(slices.Clone(narrowPanels[at:]), narrowPanels[:at]...), PanelForYou); !slices.Equal(got, want) {
 		t.Fatalf("narrow views %v, want %v", got, want)
 	}
 }
@@ -197,7 +199,7 @@ func TestShellActivityTail(t *testing.T) {
 	if !act.Live() || act.top != len(act.items)-act.rows() {
 		t.Fatalf("not following the bottom: top %d of %d (%d rows)", act.top, len(act.items), act.rows())
 	}
-	m = keys(t, m, '3', '1', kUp) // Activity, a line selected
+	m = keys(t, m, '1', '3', kUp) // Activity, a line selected
 	if !m.lists.activity.Live() {
 		t.Fatal("selecting a line left live")
 	}
@@ -365,22 +367,31 @@ func TestShellWheelScrollsEveryZone(t *testing.T) {
 func TestShellClickSelectsOpensAndPages(t *testing.T) {
 	pinLocal(t)
 	m := hostileShell(t, 120, 30, false)
-	m = keys(t, m, '2') // Board: many rows
+	m = keys(t, m, '3') // Activity: many rows
 	m.ui.focus = PanelForYou
 	m.refresh()
 	r := m.layout.Lower
-	_, iy, _, _ := m.lists.board.inner()
-	m = clickAt(t, m, r.X+5, iy+1)
-	if m.ui.focus != PanelBoard || m.lists.board.Selected() != m.lists.board.items[1].Key {
-		t.Fatalf("click: focus %d, selected %q", m.ui.focus, m.lists.board.Selected())
+	act := &m.lists.activity
+	_, iy, _, _ := act.inner()
+	row := iy + 1
+	for act.items[act.top+row-iy].Key == "" || !act.items[act.top+row-iy].Selectable { // a line, not a day separator
+		row++
 	}
-	if m = clickAt(t, m, r.X+5, iy+1); !m.rd.open() || m.rd.top().kind != ovTask || m.rd.top().key != m.lists.board.Selected() {
-		t.Fatalf("a click on the selected row did not open its task: %+v", m.rd.pages)
+	m = clickAt(t, m, r.X+5, row)
+	key := act.items[act.top+row-iy].Key
+	if m.ui.focus != PanelActivity || act.Selected() != key {
+		t.Fatalf("click: focus %d, selected %q, want %q", m.ui.focus, act.Selected(), key)
 	}
-	m = keys(t, m, kEsc)
-	_, _, _, ih := m.lists.board.inner()
-	if m = clickAt(t, m, r.X+r.W-1, iy+ih-2); m.lists.board.top == 0 {
-		t.Fatal("a click low on the scrollbar did not page down")
+	if m = clickAt(t, m, r.X+5, row); m.ui.expanded != key {
+		t.Fatalf("a click on the selected row did not open it in place: expanded %q", m.ui.expanded)
+	}
+	m = keys(t, m, kEsc, kEsc)
+	top := act.top // the newest rows: a click high on the scrollbar pages up towards it
+	if top == 0 {
+		t.Fatalf("the fixture does not scroll: %d items", len(act.items))
+	}
+	if m = clickAt(t, m, r.X+r.W-1, iy+1); act.top >= top {
+		t.Fatalf("a click high on the scrollbar did not page up: top %d, was %d", act.top, top)
 	}
 }
 
@@ -447,7 +458,7 @@ func TestTabsAreHerdrBlocks(t *testing.T) {
 				t.Errorf("inactive tab %d %+v", i+1, block)
 			}
 		}
-		if got, want := l.Width(), Width(" 1 Activity   2 Board   3 Work   4 Plan  "); got != want {
+		if got, want := l.Width(), Width(" 1 Now   2 Plan   3 Activity  "); got != want {
 			t.Errorf("bar is %d cells, want %d (a padded block and a gap per tab)", got, want)
 		}
 	}

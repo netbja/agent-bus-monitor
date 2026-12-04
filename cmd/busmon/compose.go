@@ -175,6 +175,9 @@ func chipOf(p PanelID, key string) (contextChip, bool) {
 	if p == PanelBoard && key != "" {
 		return mk("board", key, "board: "+key)
 	}
+	if task, ok := strings.CutPrefix(key, "task:"); p == PanelNow && ok { // a Now task row (busmon-three-tabs §9)
+		return mk("task", task, "task: "+task)
+	}
 	if p == PanelAgents && key != "" {
 		return mk("agent", key, "agent "+key)
 	}

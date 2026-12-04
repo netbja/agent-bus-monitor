@@ -249,10 +249,9 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 		PanelForYou:   {"answer", "agent", "thread", "task", "PR", rowNoPair, "health"},
 		PanelAgents:   {"agent"},
 		PanelActivity: {"expand", "full text"},
-		PanelBoard:    {"task"},
 		PanelPlan:     {"task"},
 		PanelRequests: {"answer", "request", "thread", "notices", "fold", "unfold"},
-		PanelWork:     {"answer", "agent", "thread", "task", "PR", "health", "request", "where", "board", "done"},
+		PanelNow:      {"expand", "fold", "unfold"}, // a row's drawer, a section's heading (busmon-three-tabs §4.4)
 	} {
 		for _, w := range words {
 			want = append(want, fmt.Sprintf("%d %s", p, w))
@@ -270,7 +269,7 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 	for p, ks := range map[PanelID][]string{
 		PanelForYou:   {"ask", "wait", "prompt", "gate", "plan-next", "merge", mergeUnknownKey, "health"},
 		PanelRequests: {"ask", "req", "thr", "ntc", reqNoticesKey, "fold", "grp", "older"},
-		PanelWork:     {"ask", "wait", "prompt", "gate", "merge", "health", "plan", "agent", "idea", "req", "thr", workFoldBetween, workFoldDone},
+		PanelNow:      {"sec", "ask", "wait", "prompt", "thr", "merge", "plan", "master"},
 	} {
 		for _, k := range ks {
 			if !kinds[fmt.Sprintf("%d %s", p, k)] {

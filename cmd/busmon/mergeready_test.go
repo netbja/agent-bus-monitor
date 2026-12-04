@@ -95,7 +95,7 @@ func TestMergePopupRow(t *testing.T) {
 	// the long title: two lines, the second cut with …, the third word-line never drawn
 	y := reminderRow(t, m, "busmon: the merge-ready popup")
 	lines := strings.Split(got, "\n")
-	if second := strings.TrimRight(lines[y+1], " │"); !strings.HasSuffix(second, GlyphEllipsis) || strings.Contains(got, "next row away") {
+	if second := strings.TrimRight(rectCols(lines[y+1], m.reminderRect()), " │"); !strings.HasSuffix(second, GlyphEllipsis) || strings.Contains(got, "next row away") {
 		t.Errorf("second title line %q not cut with %s:\n%s", second, GlyphEllipsis, got)
 	}
 }

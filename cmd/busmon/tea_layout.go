@@ -6,14 +6,13 @@ import "slices"
 // For you and Agents on top, Activity/Board/Work/Plan as one tabbed panel,
 // the input line and the footer. Pure geometry, like computeLayout.
 
-// lowerTabs are the tabbed panel's tabs, in key order (1, 2, 3, 4): Plan is
-// the fourth (views-redesign §4); Requests is a sub-view, drawn under the tab
-// it was opened from (§3).
-var lowerTabs = []PanelID{PanelActivity, PanelBoard, PanelWork, PanelPlan}
+// lowerTabs are the tabbed panel's tabs, in key order (1, 2, 3): Now, Plan
+// and Activity (busmon-three-tabs §3).
+var lowerTabs = []PanelID{PanelNow, PanelPlan, PanelActivity}
 
-// narrowPanels are the narrow tier's views, in Tab and digit order; 6 is
-// the Plan.
-var narrowPanels = []PanelID{PanelForYou, PanelAgents, PanelActivity, PanelBoard, PanelWork, PanelPlan}
+// narrowPanels are the narrow tier's views, in Tab and digit order: the
+// three tabs keep their numbers, For you and Agents follow (the person, Q5).
+var narrowPanels = []PanelID{PanelNow, PanelPlan, PanelActivity, PanelForYou, PanelAgents}
 
 // tabbedPanels are the lower panel's lists: its tabs and Work's sub-view.
 var tabbedPanels = append(slices.Clone(lowerTabs), PanelRequests)
@@ -154,7 +153,7 @@ func shellLayoutFor(w, h int, c shellCounts, view, tab PanelID) shellLayout {
 }
 
 func isLowerTab(p PanelID) bool {
-	return p == PanelActivity || p == PanelBoard || p == PanelWork || p == PanelPlan || p == PanelRequests
+	return p == PanelNow || p == PanelActivity || p == PanelBoard || p == PanelWork || p == PanelPlan || p == PanelRequests
 }
 
 func shellWide(w, h int, c shellCounts, tab PanelID) (shellLayout, bool) {

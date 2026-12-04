@@ -13,12 +13,12 @@
 │  ♙│          first                                                       │   ┃
 │  ▲│   F1 ?   help, every key                                             │   ▼
 ╰─ ⚙│   F2 F3  requests, services                                          │───╯
-╭─  │   F5     project health                                              │l…─╮
-│   │   q      quit                                                        │   ▲
-│  ○│                                                                      │   │
-│  ●│ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   │
-│  ●╰──────────────────────────────────────────────────────────────────────╯2 …┃
-│    15:02 coder             status    working · busmon-charm-b: b1 shell      ▼
+╭─  │   F5     project health                                              │n ─╮
+│   │   q      quit                                                        │e  ▲
+│▼ N│                                                                      │   ┃
+│  !│ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   ┃
+│  !╰──────────────────────────────────────────────────────────────────────╯   │
+│  ! blocked: waiting for an answer in its … sentinel   wait            1m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

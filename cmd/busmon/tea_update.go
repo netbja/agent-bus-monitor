@@ -28,7 +28,7 @@ func (m *Model) mode() Mode {
 		return ModeCompose
 	case m.ui.line.filterLike():
 		return ModeFilter
-	case m.ui.line == lineMessage:
+	case m.ui.line == lineMessage, m.ui.line == lineNowReply:
 		return ModeInput
 	case m.rd.open() && m.rd.top().kind == ovAsk:
 		return ModeShellAsk
@@ -89,6 +89,9 @@ func (m *Model) modeKey(k Key) tea.Cmd {
 	if act == ActQuit { // q (Ctrl-C quit above, in key): asked first (busmon-quit-confirm)
 		return m.askQuit()
 	}
+	if mode == ModeShell && act == ActOpen && m.ui.focus == PanelNow && k.Code == keyRune && k.Rune == 'v' {
+		act = ActNowPage // Now: enter is the drawer, v the row's page (busmon-three-tabs §4.5)
+	}
 	if act != ActNone || mode == ModeCompose || mode == ModeComposeFile || mode == ModeInput {
 		m.ui.flash, m.ui.flashErr = "", false
 	}
@@ -129,6 +132,11 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 	if m.ui.focus == PanelWork && m.lists.work.kanban != nil && m.workKanbanKey(act) {
 		return nil
 	}
+	if m.ui.focus == PanelNow { // its drawer, folds, filter and row keys (busmon-three-tabs §4.5)
+		if cmd, done := m.nowKey(act); done {
+			return cmd
+		}
+	}
 	switch act {
 	case ActNextPanel, ActPrevPanel:
 		m.cyclePanel(act == ActNextPanel)
@@ -165,8 +173,10 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 		cmd = m.openTracked(m.ui.focus, false)
 	case ActCopy:
 		cmd = m.copySelected()
-	case ActRequests: // the Requests sub-view, every thread, from wherever (views-redesign §3, (a))
-		m.openRequestsView()
+	case ActRequests: // r, F2: Now with the filter all, every thread (busmon-three-tabs §3)
+		m.ui.now.filter = "all"
+		m.focusTab(PanelNow)
+		m.refresh()
 	case ActServices:
 		cmd = m.servicesCmd(0)
 	case ActHealth:
@@ -407,6 +417,10 @@ func (m *Model) copySelected() tea.Cmd {
 			_, _, plain := taskDetail(e, key, m.now)
 			return m.copy(plain, "task")
 		}
+	case PanelNow:
+		if r, ok := m.nowRowByKey(key); ok {
+			return m.copy(CopyText(nowCopyText(r)), "row")
+		}
 	case PanelWork:
 		if text, what := m.workCopy(key); text != "" {
 			return m.copy(CopyText(text), what)
@@ -454,6 +468,10 @@ func (m *Model) editFilter(act Action, k Key) {
 		if p := m.rd.top(); p != nil && p.kind == ovServiceLog && p.slog != nil { // a word (services-restart-buttons §4)
 			p.slog.word, p.top, p.dirty = strings.TrimSpace(m.ui.edit), 0, true
 		}
+		m.leaveLine(false)
+		m.refresh()
+	case act == ActSend && m.ui.line == lineNowFilter: // Now's own filter (busmon-three-tabs §4.6)
+		m.ui.now.filter = strings.TrimSpace(m.ui.edit)
 		m.leaveLine(false)
 		m.refresh()
 	case act == ActSend:

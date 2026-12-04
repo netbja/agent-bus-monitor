@@ -169,11 +169,11 @@ func TestNowSectionPrecedence(t *testing.T) {
 		{"a tracked request blocked", func(in *nowInput) {
 			in.requests = []request{tracked("blk", "blocked", "coder", ago(time.Hour))}
 		}, "task:blk", nowAttention, "blocked"},
-		{"a request closed unaccepted", func(in *nowInput) {
-			r := tracked("cu", "done", "coder", ago(time.Hour))
+		{"a request closed unaccepted: done, in no section (foureyes on busmon-tabs-2a)", func(in *nowInput) {
+			r := tracked("cu", "done", "coder", ago(20*24*time.Hour))
 			r.ClosedUnaccepted = "body missing"
 			in.requests = []request{r}
-		}, "task:cu", nowAttention, "body lost"},
+		}, "task:cu", nowDone, "done"},
 		{"body lost", func(in *nowInput) {
 			r := tracked("bl", "requested", "coder", ago(time.Minute))
 			r.Availability = "missing"
@@ -249,6 +249,15 @@ func TestNowSectionPrecedence(t *testing.T) {
 				t.Errorf("section %v state %q, want %v %q", r.Section, r.State, c.sec, c.word)
 			}
 		})
+	}
+
+	// a request closed unaccepted keeps the fact as its Done row's note
+	in0 := nowIn(now)
+	cu := tracked("cu", "done", "coder", ago(time.Hour))
+	cu.ClosedUnaccepted = "body missing"
+	in0.requests = []request{cu}
+	if r := nowRowOf(t, nowOf(grouped(in0)), "task:cu"); r.Note != "closed, nothing delivered (body missing)" {
+		t.Errorf("closed unaccepted: note %q", r.Note)
 	}
 
 	// precedence: the highest record wins, whatever came first

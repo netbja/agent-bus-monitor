@@ -1,0 +1,45 @@
+ agent-bus-monitor   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ● 2 unread                                                                15:04:05 
+ paused · resumes in 1h52 (lunch)   ♙ Charlie [human]   pilot master   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44                  
+ PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                                            
+╭─ For you ───────────────────────────────── 4 decide ─╮╭─ Agents ─────────────────────────────────── 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─╮
+│  Project paused · /resume                            ││    agent     state     updated queue    ctx  flags                    message                        │
+│  ● answer master    review lot 1? (2 questions)    4m││▶ ♙ foureyes  waiting   6m      —        —    escalated                need a decision on the width r…│
+│  ♙ answer foureyes  need a decision on the width … 6m││  ♙ master    waiting   12m     —        21%  pilot · armed            see my ask                     │
+│  ◆ review coder     by charlie  look at b1           ││  ✓ architect done      40m     —        —    escalating               spec merged                    │
+│  Next for you: title notes                           ││  ○ coder     paused    2m      —        85%  gate 1 · deferred        busmon-charm-b: b1 shell       │
+│                                                      ││  ▲ docs      blocked   50m     —        —    armed · stale 2          waiting for the PR             │
+│                                                      ││  ▲ qa        blocked   11m     —        —    held                     out of quota                   │
+│                                                      ││  ○ ui-grok   quota     3m      —        —    swapping                 reviewed                       │
+│                                                      ││  ● release   working   7m      —        —    fallback kimi-alt        tagging                        │
+│                                                      ││  ○ sentinel  paused    30m     —        —    model≠                   health ok                      │
+│                                                      ││  ○ ui-kimi   paused    9m      —        —    for you                  charlie: your call on the tabs │
+╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────────────────────────╯
+╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────────────────────────── 12 open ─╮
+│    subject                                                              owner      state        stage                   note                      prio  age  │
+│▼ Needs you  4                                                                                                                                                │
+│  ! review lot 1?                                                      master     ask                                                                  4m     │
+│  ! need a decision on the width rule                                  foureyes   wait                                                                 6m     │
+│  ! look at b1                                                         coder      review                                                                      │
+│  ! notes title notes                                                  person     decide                                                                      │
+│▼ Needs attention  1                                                                                                                                          │
+│  ● quota-fix                                                          qa         blocked                              out of quota                    40m    │
+│▼ In progress  3                                                                                                                                              │
+│  ◐ busmon-charm-b                                                     coder      accepted     build › review › merge                            high  1h     │
+│  ◐ drawer title drawer                                                coder      accepted                                                                    │
+│▼ ◐ spec-review                                                        coder      review       build › review › merge                                  25m    │
+│    request spec-review: review · state review — not a tracked request state · delivery unknown · availability unknown                                        │
+│    gate 1793025545000-0: review                                                                                                                              │
+│    review count needs the verdict ledger, read with a loaded plan                                                                                            │
+│    › i reply to coder · v the page                                                                                                                           │
+│› Waiting  2                                                                                                                                                  │
+│› Other open  2                                                                                                                                               │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+›                                                                                                                                                               
+ enter fold   + - priority   T triage   p P plan   tab focus   / ^P commands   1-3 tabs   ←→ tab   ↑↓ j k select   y copy   f filter   F1 help   F5 health      

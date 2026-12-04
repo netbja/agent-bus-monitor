@@ -152,7 +152,7 @@ func (m *Model) retroTask(args []string) ([]string, string) {
 		key, ok := m.selectedRequestKey()
 		t, isReq := strings.CutPrefix(key, "req:")
 		if !ok || !isReq {
-			return nil, "retro: name the task (/retro <task>), or select its request on Requests"
+			return nil, "retro: name the task (/retro <task>), or select its row on Now"
 		}
 		task = t
 	}

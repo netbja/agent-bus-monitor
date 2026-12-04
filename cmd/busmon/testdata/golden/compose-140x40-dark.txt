@@ -12,16 +12,16 @@
 │                                                      ││  ▲ qa        blocked   11m     —        —    held                     out of quo…│
 │                   ╭─ Compose ────────────────────────────────────────────────────────────────────────── directive ▼ ─╮        reviewed   ▼
 ╰───────────────────│ to: @coder                                                                           · directive │───────────────────╯
-╭─  1 Activity   2 B│ Review lot 1 please: the reader, the ask mode and the cache.                                     │ts · filter: none ─╮
-│    time   from    │ Thanks                                                                                           │                   │
-│  ── Mon 2026-10-26│                                                                                                  │───────────────────│
-│    14:24  architec│                                                                                                  │                   │
-│    14:50  ♙ Charli│                                                                                                  │                   │
-│    14:51  coder   │                                                                                                  │                   │
-│  ○ 14:52  master  │                                                                                                  │                   │
-│  ● 14:56  dispatch│                                                                                                  │                   │
-│  ● 15:00  master  │                                                                                                  │                   │
-│    15:02  coder   │                                                                                                  │                   │
+╭─  1 Now   2 Plan  │ Review lot 1 please: the reader, the ask mode and the cache.                                     │────────── 5 open ─╮
+│    subject        │ Thanks                                                                                           │        prio  age  │
+│▼ Needs you  4     │                                                                                                  │                   │
+│  ! review lot 1?  │                                                                                                  │            4m     │
+│  ! need a decision│                                                                                                  │            6m     │
+│  ! blocked: waitin│                                                                                                  │            1m     │
+│  ! look at b1     │                                                                                                  │                   │
+│› Other open  1    │                                                                                                  │                   │
+│                   │                                                                                                  │                   │
+│                   │                                                                                                  │                   │
 │                   │                                                                                                  │                   │
 │                   │                                                                                                  │                   │
 │                   │ Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   Ctrl+N mode              2 lines │                   │

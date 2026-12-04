@@ -1,7 +1,6 @@
 package main
 
 import (
-	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -170,101 +169,6 @@ func texts(its []ListItem) []string {
 	return out
 }
 
-// In the shell: the Board's footer is on its frame; d shows and folds the
-// done tasks; Enter on a tracked request opens its diagnostics (the request's
-// page), on a plain task its task page.
-func TestBoardShellKeys(t *testing.T) {
-	pinLocal(t)
-	m := shellWith(t, 140, 40, shellConfig{}, false)
-	snap := m.snap
-	snap.board = maps.Clone(snap.board)
-	snap.board["late"] = bus.BoardEntry{Owner: "coder2", State: "requested", Updated: shellNow.Add(-40 * time.Minute).Unix(),
-		Request: &bus.RequestInfo{ID: "9-0", From: "master", Target: "coder2", CreatedAt: shellNow.Add(-40 * time.Minute).UnixMilli()}}
-	m.cfg.settings.NoAcceptAfter = 30 * time.Minute
-	m = keys(t, step(t, m, pollMsg{snap: snap, at: shellNow}), '2')
-	if m.ui.focus != PanelBoard {
-		t.Fatalf("focus %v", m.ui.focus)
-	}
-	if got := keysOf(m.lists.board.items); strings.Join(got, " ") != "late busmon-charm-b" {
-		t.Fatalf("rows %q", got)
-	}
-	if !strings.Contains(m.grid().plain(), "enter diagnostics "+GlyphNone+" d done "+GlyphNone+" resend (dispatch)") {
-		t.Fatalf("no footer on the frame:\n%s", m.grid().plain())
-	}
-	m = keys(t, m, 'd')
-	if got := keysOf(m.lists.board.items); !m.ui.boardDone || got[len(got)-1] != "grok-adapter" {
-		t.Fatalf("d: %v %q", m.ui.boardDone, got)
-	}
-	if m.rd.open() {
-		t.Fatal("d on the Board opened a page")
-	}
-	m = keys(t, m, 'd')
-	if m.ui.boardDone {
-		t.Fatal("d again: the done tasks stay")
-	}
-	m.lists.board.Select("late")
-	m = keys(t, m, kEnter)
-	if p := m.rd.top(); p == nil || p.kind != ovRequest || p.key != "req:late" {
-		t.Fatalf("enter on a tracked request: %+v", p)
-	}
-	m = keys(t, m, kEsc)
-	m.lists.board.Select("busmon-charm-b")
-	if p := keys(t, m, kEnter).rd.top(); p == nil || p.kind != ovTask || p.key != "busmon-charm-b" {
-		t.Fatalf("enter on a plain task: %+v", p)
-	}
-}
-
-// The Board as the mock-ups draw it (views-redesign §3): at 160 columns one
-// alert, its column first and the actions on the bottom border; at 80
-// columns no alert, no alert column. The golden is the Board's frame only.
-func TestBoardGoldens(t *testing.T) {
-	withPalette(t, "dark", false, 1<<24)
-	at := func(d time.Duration) int64 { return shellNow.Add(-d).Unix() }
-	ms := func(d time.Duration) int64 { return shellNow.Add(-d).UnixMilli() }
-	req := func(target string, created, accepted time.Duration) *bus.RequestInfo {
-		r := &bus.RequestInfo{ID: "1-0", From: "master", Target: target, CreatedAt: ms(created)}
-		if accepted > 0 {
-			r.AcceptedAt = ms(accepted)
-		}
-		return r
-	}
-	board := map[string]bus.BoardEntry{
-		"quota-step-3":         {Owner: "coder", State: "accepted", Updated: at(3 * time.Hour), Request: req("coder", 4*time.Hour, 3*time.Hour)},
-		"ask-refuses-person":   {Owner: "coder2", State: "working", Updated: at(12 * time.Minute)},
-		"agent-screen-blocked": {Owner: "coder", State: "working", Updated: at(40 * time.Minute)},
-		"views-redesign-spec":  {Owner: "coder2", State: "accepted", Updated: at(5 * time.Minute), Request: req("coder2", 6*time.Minute, 5*time.Minute)},
-		"holder-g1-part2":      {Owner: "coder", State: "requested", Updated: at(time.Hour)},
-		"grok-adapter":         {Owner: "coder", State: "done", Updated: at(3 * time.Hour)},
-	}
-	for _, c := range []struct {
-		name string
-		w    int
-		drop string
-	}{{"board-160x20-alert.txt", 160, ""}, {"board-80x20-no-alert.txt", 80, "quota-step-3"}} {
-		m := shellWith(t, c.w, 20, shellConfig{}, false)
-		m.cfg.settings.NoAcceptAfter, m.cfg.settings.NoReplyAfter = 30*time.Minute, 2*time.Hour
-		snap := m.snap
-		snap.board = maps.Clone(board)
-		delete(snap.board, c.drop)
-		m = step(t, m, pollMsg{snap: snap, at: shellNow})
-		key := rune('2')
-		if m.layout.Tier == TierNarrow { // one view at a time: the Board is the fourth
-			key = '4'
-		}
-		m = keys(t, m, key)
-		r := m.layout.rect(PanelBoard)
-		if m.ui.focus != PanelBoard || r.W == 0 {
-			t.Fatalf("%s: no Board (focus %v, rect %+v)", c.name, m.ui.focus, r)
-		}
-		lines := strings.Split(m.grid().plain(), "\n")
-		var frame []string
-		for y := r.Y; y < r.Y+r.H && y < len(lines); y++ {
-			frame = append(frame, strings.TrimRight(string([]rune(lines[y])[r.X:r.X+r.W]), " "))
-		}
-		checkGolden(t, c.name, strings.Join(frame, "\n")+"\n")
-	}
-}
-
 // foureyes: a closed request has no alert, its body lost or not (the
 // closed-unaccepted request shown under d): no ⚠, no alert column.
 func TestBoardViewClosedRequestNoAlert(t *testing.T) {
@@ -280,49 +184,6 @@ func TestBoardViewClosedRequestNoAlert(t *testing.T) {
 	}
 	if all := strings.Join(texts(v.items), "\n"); strings.Contains(all, GlyphWarn) {
 		t.Fatalf("a closed request alerts:\n%s", all)
-	}
-}
-
-// foureyes: the shell computes master's liveness from the agents. With
-// master's terminal gone, an alert row says so and cancel/reassign leave the
-// footer; with master gone from the agents, the same.
-func TestBoardShellMasterDown(t *testing.T) {
-	pinLocal(t)
-	for _, c := range []struct {
-		name   string
-		master func(map[string]*agentState)
-	}{
-		{"no terminal", func(a map[string]*agentState) {
-			c := *a["master"]
-			c.pane, c.host.termsRead, c.host.live = "t9", true, false
-			a["master"] = &c
-		}},
-		{"no entry", func(a map[string]*agentState) { delete(a, "master") }},
-	} {
-		m := shellWith(t, 160, 40, shellConfig{}, false)
-		m.cfg.settings.NoAcceptAfter = 30 * time.Minute
-		snap := m.snap
-		snap.board = maps.Clone(snap.board)
-		snap.board["late"] = bus.BoardEntry{Owner: "coder2", State: "requested", Updated: shellNow.Add(-40 * time.Minute).Unix(),
-			Request: &bus.RequestInfo{ID: "9-0", From: "master", Target: "coder2", CreatedAt: shellNow.Add(-40 * time.Minute).UnixMilli()}}
-		snap.agents = maps.Clone(snap.agents)
-		c.master(snap.agents)
-		m = keys(t, step(t, m, pollMsg{snap: snap, at: shellNow}), '2')
-		screen := m.grid().plain()
-		if !strings.Contains(screen, "master is down; self-repair relaunches it") || strings.Contains(screen, "cancel/reassign (master)") || !strings.Contains(screen, "resend (dispatch)") {
-			t.Fatalf("%s:\n%s", c.name, screen)
-		}
-	}
-	// A live master: the footer names master's actions, no row says it is down.
-	m := shellWith(t, 160, 40, shellConfig{}, false)
-	m.cfg.settings.NoAcceptAfter = 30 * time.Minute
-	snap := m.snap
-	snap.board = maps.Clone(snap.board)
-	snap.board["late"] = bus.BoardEntry{Owner: "coder2", State: "requested", Updated: shellNow.Add(-40 * time.Minute).Unix(),
-		Request: &bus.RequestInfo{ID: "9-0", From: "master", Target: "coder2", CreatedAt: shellNow.Add(-40 * time.Minute).UnixMilli()}}
-	m = keys(t, step(t, m, pollMsg{snap: snap, at: shellNow}), '2')
-	if screen := m.grid().plain(); strings.Contains(screen, "master is down") || !strings.Contains(screen, "cancel/reassign (master)") {
-		t.Fatalf("live master:\n%s", screen)
 	}
 }
 

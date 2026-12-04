@@ -1,7 +1,6 @@
 package main
 
 import (
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -63,35 +62,6 @@ func workShellOf(t *testing.T, st *shared, w, h int) Model {
 	return step(t, m, pollMsg{snap: takeSnapshot(st, shellNow), at: shellNow})
 }
 
-// Tab 3 is Work, in place of Requests; 4 is the Plan tab (views-redesign §4:
-// no longer an alias to Work's NEXT; plan_tab_test.go); at the narrow tier
-// 5 is Work, 6 the Plan.
-func TestWorkTabKeys(t *testing.T) {
-	pinLocal(t)
-	bar := tabText(tabBar(lowerTabs, PanelActivity, 200, true))
-	if !strings.Contains(bar, " 3 Work ") || strings.Contains(bar, "Requests") || !strings.Contains(bar, " 4 Plan ") {
-		t.Fatalf("tab bar %q", bar)
-	}
-	m := keys(t, workShell(t, 140, 40), '3')
-	if m.ui.focus != PanelWork || m.layout.Active != PanelWork {
-		t.Fatalf("3: focus %v active %v", m.ui.focus, m.layout.Active)
-	}
-	if m = keys(t, workShell(t, 140, 40), '4'); m.rd.open() || m.ui.focus != PanelPlan {
-		t.Fatalf("4: focus %v, want the Plan tab", m.ui.focus)
-	}
-	m = keys(t, workShell(t, 60, 24), '5')
-	if m.layout.Active != PanelWork {
-		t.Fatalf("5 at narrow: %v", m.layout.Active)
-	}
-	if m = keys(t, workShell(t, 60, 24), '6'); m.rd.open() || m.layout.Active != PanelPlan {
-		t.Fatalf("6 at narrow: %v, want the Plan", m.layout.Active)
-	}
-	nb := tabText(tabBar(narrowPanels, PanelForYou, 200, true))
-	if !strings.Contains(nb, "5 Work") || !strings.Contains(nb, "6 Plan") {
-		t.Fatalf("narrow bar %q", nb)
-	}
-}
-
 // The page reads top-down: YOU, TEAM (the reviewers and the gate's age, the
 // idle line), NEXT, IDEAS, the folded lines; the label counts them.
 func TestWorkTabRows(t *testing.T) {
@@ -120,90 +90,6 @@ func TestWorkTabRows(t *testing.T) {
 	}
 }
 
-// Correction 6: the 80-column view labels its counts with the glyphs and
-// keeps the idle line.
-func TestWorkTabCompact(t *testing.T) {
-	pinLocal(t)
-	m := keys(t, workShell(t, 80, 40), '3')
-	if got := m.lists.work.label.text(); got != GlyphHuman+"2 "+GlyphWorking+"2 "+GlyphIdle+"2 "+GlyphIdea+"1" {
-		t.Fatalf("compact label %q", got)
-	}
-	idle := false
-	for _, it := range m.lists.work.items {
-		if it.Line.Width() > m.lists.work.rect.W {
-			t.Errorf("row wider than the frame: %q", it.Line.text())
-		}
-		idle = idle || strings.Contains(it.Line.text(), GlyphIdle+" sentinel")
-	}
-	if !idle {
-		t.Fatal("no idle line at 80 columns")
-	}
-}
-
-// Enter: each row opens its own page; the folded lines open the traffic
-// between agents (a sub-view of Work, esc back) and the plan with DONE.
-func TestWorkTabEnter(t *testing.T) {
-	pinLocal(t)
-	open := func(key string) Model {
-		m := keys(t, workShell(t, 140, 40), '3')
-		m.lists.work.Select(key)
-		m.ui.workLevel = workAtCards // on the card (the Kanban at 140 columns)
-		if m.lists.work.Selected() != key {
-			t.Fatalf("cannot select %q", key)
-		}
-		return keys(t, m, kEnter)
-	}
-	if p := open("plan:t5").rd.top(); p == nil || p.kind != ovPlanTask || p.key != "t5" {
-		t.Fatalf("decide row: %+v", p)
-	}
-	if p := open("agent:coder").rd.top(); p == nil || p.kind != ovAgent {
-		t.Fatalf("team row: %+v", p)
-	}
-	p := open("idea:i7").rd.top()
-	if p == nil || p.kind != ovIdea || p.threadPlain != "Three ideas from DeepSeek's Super-Agent prototype" { // Y copies it: y is decided there (ideas-triage)
-		t.Fatalf("idea row: %+v", p)
-	}
-	if p := open("req:kimi-quota").rd.top(); p == nil || p.kind != ovRequest {
-		t.Fatalf("request row: %+v", p)
-	}
-	m := open(workFoldBetween) // the Board, filtered (views-redesign §3, (a))
-	if m.ui.focus != PanelBoard || m.layout.Active != PanelBoard || !m.ui.boardBetween || m.rd.open() {
-		t.Fatalf("between agents: focus %v active %v filter %v", m.ui.focus, m.layout.Active, m.ui.boardBetween)
-	}
-	if r := keys(t, m, tea.Key{Code: tea.KeyRight}); r.ui.focus != PanelWork || r.ui.boardBetween { // leaving the Board drops the filter
-		t.Fatalf("→ on the filtered Board: focus %v filter %v", r.ui.focus, r.ui.boardBetween)
-	}
-	m = keys(t, m, kEsc)
-	if m.ui.focus != PanelWork || m.lists.work.Selected() != workFoldBetween {
-		t.Fatalf("esc: focus %v selected %q", m.ui.focus, m.lists.work.Selected())
-	}
-	if p := open(workFoldDone).rd.top(); p == nil || p.kind != ovPlan || !p.expanded {
-		t.Fatalf("done line: %+v", p)
-	}
-	m = keys(t, keys(t, workShell(t, 140, 40), '3'), 'd')
-	if p := m.rd.top(); p == nil || p.kind != ovPlan || !p.expanded {
-		t.Fatalf("d on Work: %+v", p)
-	}
-}
-
-// Correction 7: + and - act on a row that stands for a tracked request; on
-// any other, nothing, and the footer says why.
-func TestWorkTabPriorityTarget(t *testing.T) {
-	m := keys(t, workShell(t, 140, 40), '3')
-	m.lists.work.Select("plan:t8") // names requests-plan
-	if r, why := m.priorityTarget(); why != "" || r.Task != "requests-plan" {
-		t.Fatalf("plan row with its request: %q %q", r.Task, why)
-	}
-	m.lists.work.Select("plan:t5")
-	if _, why := m.priorityTarget(); why != "only a tracked request has a priority" {
-		t.Fatalf("a decide row: %q", why)
-	}
-	m = keys(t, m, '+')
-	if m.ui.flash != "only a tracked request has a priority" {
-		t.Fatalf("+ on a decide row: flash %q", m.ui.flash)
-	}
-}
-
 // y copies a row's text, an idea's title.
 func TestWorkTabCopy(t *testing.T) {
 	m := keys(t, workShell(t, 140, 40), '3')
@@ -216,8 +102,9 @@ func TestWorkTabCopy(t *testing.T) {
 }
 
 // foureyes: the decide chip counts the person's plan tasks too; with no
-// For you row to select, its click selects Work's.
-func TestDecideChipSelectsWork(t *testing.T) {
+// For you row to select, its click selects Now's first Needs you row
+// (busmon-three-tabs §9).
+func TestDecideChipSelectsNow(t *testing.T) {
 	pinLocal(t)
 	m := workShell(t, 140, 40)
 	if m.forYouHas(isDecide) {
@@ -236,8 +123,18 @@ func TestDecideChipSelectsWork(t *testing.T) {
 		t.Fatal("no decide chip")
 	}
 	m.headerClick(x, 0)
-	if m.ui.focus != PanelWork || m.lists.work.Selected() != m.work.You[0].Key || m.work.You[0].Verb == verbMerge {
-		t.Fatalf("decide chip: focus %v selected %q", m.ui.focus, m.lists.work.Selected())
+	// Now's first Needs you row that is no merge (busmon-three-tabs §9: Work's YOU is Needs you)
+	r, ok := m.nowRowByKey(m.lists.now.Selected())
+	if m.ui.focus != PanelNow || !ok || r.Section != nowNeedsYou || nowMerge(r) {
+		t.Fatalf("decide chip: focus %v selected %q", m.ui.focus, m.lists.now.Selected())
+	}
+	for _, o := range m.nowM.Rows { // the first such row
+		if o.Section == nowNeedsYou && !nowMerge(o) {
+			if o.Key != r.Key {
+				t.Fatalf("decide chip selected %q, the first is %q", r.Key, o.Key)
+			}
+			break
+		}
 	}
 }
 
@@ -269,45 +166,5 @@ func TestWorkTabTaskAndGateBoth(t *testing.T) {
 	all := strings.Join(page, "\n")
 	if !strings.Contains(all, "compose-at-file  "+GlyphNone+" plan #t7") || !strings.Contains(all, "reviewing lot-1 for master") {
 		t.Fatalf("task or gate missing:\n%s", all)
-	}
-}
-
-// foureyes (step 2, P3): in Work's Requests sub-view the tab bar's pill is
-// Work's; an answered agent is free; an idle agent holding a task reads ○,
-// not the working ●, in the list and in the Kanban.
-func TestWorkTabSurvivorsOfStep2(t *testing.T) {
-	for _, s := range tabBar(lowerTabs, PanelRequests, 200, true) {
-		if s.Pill && !strings.Contains(s.Text, "3 Work") {
-			t.Fatalf("the pill is on %q in the sub-view", s.Text)
-		}
-	}
-	pill := false
-	for _, s := range tabBar(lowerTabs, PanelRequests, 200, true) {
-		pill = pill || s.Pill
-	}
-	if !pill {
-		t.Fatal("no pill in the sub-view")
-	}
-
-	in := workFixture(shellNow)
-	in.agents["docs"] = &agentState{state: "waiting", stateAt: shellNow.Add(-time.Hour), answeredAt: shellNow, lastSeen: shellNow}
-	if _, word, _, _ := stateLook(in.agents["docs"]); word != "answered" {
-		t.Fatalf("fixture: docs reads %q, not answered", word)
-	}
-	if w := workOf(in); !slices.Contains(w.Idle, "docs") {
-		t.Fatalf("an answered agent is not free: %v", w.Idle)
-	}
-
-	idle := workModel{Team: []teamRow{{Agent: "coder", Word: "idle", Task: &request{Task: "x", Tracked: true, State: "accepted"}}}}
-	for _, it := range workRows(idle, workDraw{now: shellNow, width: 140}) {
-		if strings.HasPrefix(it.Key, workAgentPrefix) && !strings.Contains(it.Line.text(), GlyphIdle+" coder") {
-			t.Fatalf("list: %q", it.Line.text())
-		}
-	}
-	k := workKanban(idle, workDraw{now: shellNow, width: 140})
-	// work-view-polish §1: the title first after the glyph, the agent on the second line.
-	card := k.cols[1].cards[0]
-	if got := card.lines[0].text(); !strings.HasPrefix(strings.TrimLeft(got, " "), GlyphIdle+" x") || !strings.Contains(card.lines[1].text(), "coder") {
-		t.Fatalf("kanban: %q / %q", got, card.lines[1].text())
 	}
 }

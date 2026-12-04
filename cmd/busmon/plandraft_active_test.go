@@ -57,9 +57,9 @@ func overShell(t *testing.T, a bus.Ask, w, h int) Model {
 	t.Helper()
 	m := planShellWith(t, activeOver(t, a), w, h, func(st *shared) { st.asks = []bus.Ask{a} })
 	if w < 80 {
-		return keys(t, m, '6')
+		return keys(t, m, '2')
 	}
-	return keys(t, m, '4')
+	return keys(t, m, '2')
 }
 
 // The diff is the partition of plan.DraftDiff, derived on every fold.
@@ -245,7 +245,7 @@ func TestPlanDraftToggle(t *testing.T) {
 	}
 	// A plan alone: D changes nothing.
 	plain := planShell(t, 160, 40)
-	plain = keys(t, plain, '4')
+	plain = keys(t, plain, '2')
 	if got := keys(t, plain, 'D'); !strings.Contains(got.ui.flash, "no draft") || strings.Contains(got.grid().plain(), "DRAFT") {
 		t.Fatalf("D on a plan alone: %q", got.ui.flash)
 	}

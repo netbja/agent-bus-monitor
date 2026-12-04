@@ -64,7 +64,7 @@ func TestPaletteEnterCase2MissingArgument(t *testing.T) {
 func TestPaletteEnterCase3TopRow(t *testing.T) {
 	m, _ := palShell(t)
 	m = palette(t, m, "/requ", kEnter)
-	if m.rd.open() || m.ui.focus != PanelRequests { // the Requests sub-view (views-redesign §3, (a))
+	if m.rd.open() || m.ui.focus != PanelNow || m.ui.now.filter != "all" { // Now, every thread (busmon-three-tabs §3)
 		t.Fatalf("/requ + Enter: page %v, focus %v", m.rd.top(), m.ui.focus)
 	}
 }
@@ -110,7 +110,7 @@ func TestFOpensTheFilterLine(t *testing.T) {
 func TestFollowOnPausesTheViewOnly(t *testing.T) {
 	pinLocal(t)
 	m := moreLines(t, fixtureShell(t, 140, 40), 40, time.Second)
-	m = keys(t, m, '3', '1', 'g') // Activity, the first line
+	m = keys(t, m, '1', '3', 'g') // Activity, the first line
 	act := &m.lists.activity
 	if act.Live() || !act.Follows() || m.cfg.settings.NoFollow {
 		t.Fatalf("g: live %v follows %v", act.Live(), act.Follows())
@@ -130,7 +130,7 @@ func TestFollowOffGJumpsOnce(t *testing.T) {
 	if act.Live() || act.Follows() {
 		t.Fatalf("follow off: live %v follows %v", act.Live(), act.Follows())
 	}
-	m = keys(t, m, '3', '1', 'g', 'G')
+	m = keys(t, m, '1', '3', 'g', 'G')
 	act = &m.lists.activity
 	if act.Live() || act.Selected() != "" {
 		t.Fatalf("G: live %v sel %q", act.Live(), act.Selected())

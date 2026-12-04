@@ -78,6 +78,17 @@ func inState(t testing.TB, m Model, state string) Model {
 	switch state {
 	case "dashboard":
 		return m
+	case "tab-now", "tab-plan", "tab-activity": // the three tabs (busmon-three-tabs §11 step 2), keys 1, 2, 3
+		snap := nowSnap(shellNow)
+		snap.planState = goldenPlan()
+		m = step(t, m, pollMsg{snap: snap, at: shellNow})
+		key := map[string]rune{"tab-now": '1', "tab-plan": '2', "tab-activity": '3'}[state]
+		if state == "tab-now" {
+			m = keys(t, m, key)
+			m.lists.now.Select("task:spec-review") // In progress' review row, its drawer open
+			return keys(t, m, kEnter)
+		}
+		return keys(t, m, key)
 	case "idle": // the idle view, layout A (busmon idle view spec)
 		m.cfg.settings.IdleView = time.Minute
 		return pollAt(t, pollAt(t, m, time.Hour), time.Hour+20*time.Second) // the thread 20 cells in (idle-animation)
@@ -141,9 +152,9 @@ func inState(t testing.TB, m Model, state string) Model {
 			return keys(t, m, 'p')
 		}
 		if m.layout.Tier == TierNarrow {
-			return keys(t, m, '6')
+			return keys(t, m, '2')
 		}
-		return keys(t, m, '4')
+		return keys(t, m, '2')
 	case "notify-subscribe", "notify-qr", "notify-discord", "notify-desktop", "notify-result", "notify-failed", "notify-targets":
 		return notifyGolden(t, m, state)
 	case "compose-at", "compose-at-above", "compose-at-reading", "compose-at-outside", "compose-at-incomplete": // the @ popup (compose-at-file §4.3, §9)
@@ -160,11 +171,7 @@ func inState(t testing.TB, m Model, state string) Model {
 		m = typeText(t, keys(t, m, kTab), "Review lot 1 please: the reader, the ask mode and the cache.")
 		return typeText(t, keys(t, m, kEnter), "Thanks")
 	}
-	tab := rune('1') // Activity, the tabbed panel's first tab
-	if m.layout.Tier == TierNarrow {
-		tab = '3' // the narrow tier's Activity view
-	}
-	m = keys(t, m, tab)
+	m = keys(t, m, '3') // Activity, the third tab at every tier (busmon-three-tabs §3)
 	m.lists.activity.Select(feedKey(t, m, reportID))
 	m = keys(t, m, kEnter)
 	if state == "reader" {
@@ -201,6 +208,54 @@ func TestShellGoldens(t *testing.T) {
 	}
 }
 
+// tabGoldens are the three tabs (busmon-three-tabs §11 step 2), at 100 and
+// 160 columns: Now on a board with a request in each section, the Plan tab,
+// Activity.
+var (
+	tabGoldens     = []string{"now", "plan", "activity"}
+	tabGoldenSizes = [][2]int{{100, 30}, {160, 45}}
+)
+
+func TestThreeTabsGoldens(t *testing.T) {
+	pinLocal(t)
+	for _, tab := range tabGoldens {
+		for _, pal := range []string{"dark", "light"} {
+			for _, size := range tabGoldenSizes {
+				t.Run(fmt.Sprintf("%s-%s-%dx%d", tab, pal, size[0], size[1]), func(t *testing.T) {
+					withPalette(t, pal, false, 1<<24)
+					m := inState(t, fixtureShell(t, size[0], size[1]), "tab-"+tab)
+					m.paint = newPainter(th)
+					base := fmt.Sprintf("%s-%dx%d-%s", tab, size[0], size[1], pal)
+					checkGolden(t, base+".txt", m.grid().plain()+"\n")
+					checkGolden(t, base+".ansi", m.View().Content+"\n")
+				})
+			}
+		}
+	}
+}
+
+// nowSnap is the fixture with the board's tracked requests, one in each of
+// Now's sections, and a review gate naming its head (busmon-three-tabs §4).
+func nowSnap(now time.Time) snapshot {
+	s := shellFixture(now)
+	ago := func(d time.Duration) time.Time { return now.Add(-d) }
+	head := "4a1c9e0b" + strings.Repeat("0", 32)
+	s.board["spec-review"] = bus.BoardEntry{Owner: "coder", State: "review", Updated: ago(30 * time.Minute).Unix(),
+		Request: &bus.RequestInfo{ID: msID(ago(3 * time.Hour)), Thread: msID(ago(3 * time.Hour)), From: "master", Target: "coder",
+			CreatedAt: ago(3 * time.Hour).UnixMilli(), AcceptedAt: ago(2 * time.Hour).UnixMilli(), Commit: head}}
+	s.board["busmon-charm-b"] = bus.BoardEntry{Owner: "coder", State: "accepted", Updated: ago(20 * time.Minute).Unix(),
+		Request: &bus.RequestInfo{ID: msID(ago(time.Hour)), From: "master", Target: "coder", CreatedAt: ago(time.Hour).UnixMilli(),
+			AcceptedAt: ago(20 * time.Minute).UnixMilli(), Priority: "high"}}
+	s.board["quota-fix"] = bus.BoardEntry{Owner: "qa", State: "blocked", Updated: ago(11 * time.Minute).Unix(),
+		Request: &bus.RequestInfo{ID: msID(ago(40 * time.Minute)), From: "master", Target: "qa", CreatedAt: ago(40 * time.Minute).UnixMilli(),
+			BlockedReason: "out of quota"}}
+	s.board["notes-tidy"] = bus.BoardEntry{Owner: "docs", State: "requested", Updated: ago(2 * time.Minute).Unix(),
+		Request: &bus.RequestInfo{ID: msID(ago(2 * time.Minute)), From: "master", Target: "docs", CreatedAt: ago(2 * time.Minute).UnixMilli()}}
+	s.agents["foureyes"].gates = map[string]string{msID(ago(25 * time.Minute)): bus.FormatGateMeta("coder", "spec-review", "review spec-review at "+head[:8])}
+	s.requests = boardRequests(s.board)
+	return s
+}
+
 func shellGolden(t *testing.T, state, pal string, size [2]int) {
 	withPalette(t, pal, false, 1<<24)
 	m := inState(t, fixtureShell(t, size[0], size[1]), state)
@@ -221,7 +276,7 @@ func shellGolden(t *testing.T, state, pal string, size [2]int) {
 // (busmon Charm spec, "Flags and header items that survive unchanged").
 func TestShellGoldensCarryEverySurvivingFlag(t *testing.T) {
 	pinLocal(t)
-	got := fixtureShell(t, 140, 60).grid().plain()
+	got := keys(t, fixtureShell(t, 140, 60), '3').grid().plain() // Activity's marks on its tab (Now is the default)
 	for _, w := range []string{
 		// agent row flags and state looks
 		"busy", "update", "model" + GlyphNotEqual, "swapping", "fallback kimi-alt", "held", "quota",

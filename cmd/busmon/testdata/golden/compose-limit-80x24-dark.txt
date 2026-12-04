@@ -15,10 +15,10 @@
 ╰─│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │─╯
 ╭─│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │─╮
 │ │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
-│ │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx                   ┃ │
-│ │ Ctrl+S send   tab recipient   esc keep dr… 3 120 lines · 59 004 / 65 536 ▼ │
-│ ╰──────────────────────────────────────────────────────────────────────────╯…┃
-│    15:02 coder             status    working · busmon-charm-b: b1 shell      ▼
+│▼│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx                   ┃ ┃
+│ │ Ctrl+S send   tab recipient   esc keep dr… 3 120 lines · 59 004 / 65 536 ▼ ┃
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│  ! blocked: waiting for an answer in its … sentinel   wait            1m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   Ctrl+N mode    

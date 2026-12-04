@@ -160,6 +160,9 @@ const (
 	ActInfoFold       // an agent's page below 30 rows: z, open or fold its Info frame (agent-detail-frames Q3)
 	ActSources        // a report's page: s, unfold or fold its sources line (status-summary §5.3)
 	ActRunAction      // a report's page: 1-3, run its n-th suggested action (status-summary §5.4)
+	ActNowPage        // Now: v, the row's full page (busmon-three-tabs §4.5)
+	ActNowFold        // Now: space, fold or unfold the section
+	ActNowClose       // Now: x, close an untracked thread after y
 )
 
 // binding is one row of a mode's key table. The same rows drive the handler
@@ -246,7 +249,7 @@ func either(fs ...func(Key) bool) func(Key) bool {
 
 var (
 	quitBinding   = binding{Keys: "^C", Help: "quit (everywhere)", Act: ActQuit, match: keyIs(keyCtrlC)}
-	notActivity   = []PanelID{PanelAgents, PanelBoard, PanelRequests, PanelWork, PanelPlan, PanelReleases}
+	notActivity   = []PanelID{PanelAgents, PanelBoard, PanelRequests, PanelWork, PanelPlan, PanelReleases, PanelNow}
 	activityOnly  = []PanelID{PanelActivity}
 	arrows        = GlyphUp + GlyphDownArrow
 	panelBindings = []binding{
@@ -261,7 +264,7 @@ var (
 		{Keys: "2", Act: ActTab2, Tiers: []Tier{TierMedium, TierNarrow}, match: runeIs('2')},
 		{Keys: "3", Act: ActTab3, Tiers: []Tier{TierMedium, TierNarrow}, match: runeIs('3')},
 		{Keys: "4", Act: ActTab4, Tiers: []Tier{TierNarrow}, match: runeIs('4')},
-		{Keys: GlyphArrowL + GlyphArrowR, Hint: "tab", Help: "the lower panel's previous or next tab (Activity, Board, Work), wrapping", Act: ActTabNext, Panels: tabbedPanels, match: keyIs(keyRight)},
+		{Keys: GlyphArrowL + GlyphArrowR, Hint: "tab", Help: "the lower panel's previous or next tab (Now, Plan, Activity), wrapping", Act: ActTabNext, Panels: tabbedPanels, match: keyIs(keyRight)},
 		{Keys: GlyphArrowL, Act: ActTabPrev, Panels: tabbedPanels, match: keyIs(keyLeft)},
 		{Keys: arrows + " j k", Hint: "select", Act: ActUp, match: either(keyIs(keyUp), runeIs('k'))},
 		{Keys: "j", Act: ActDown, match: either(keyIs(keyDown), runeIs('j'))},
@@ -270,6 +273,10 @@ var (
 		{Keys: "home g", Help: "first row", Act: ActFirst, match: either(keyIs(keyHome), runeIs('g'))},
 		{Keys: "end G", Hint: "live", Act: ActLive, Panels: activityOnly, match: either(keyIs(keyEnd), runeIs('G'))},
 		{Keys: "end G", Help: "last row", Act: ActLast, Panels: notActivity, match: either(keyIs(keyEnd), runeIs('G'))},
+		// Now (busmon-three-tabs §4.5): space folds its section, x closes an
+		// untracked thread; v (enter's alias) opens the row's page (modeKey).
+		{Keys: "space", Help: "Now: fold or unfold the selected row's section (on a heading, that section)", Act: ActNowFold, Panels: []PanelID{PanelNow}, match: runeIs(' ')},
+		{Keys: "x", Help: "Now: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)", Act: ActNowClose, Panels: []PanelID{PanelNow}, match: runeIs('x')},
 		{Keys: "enter", Hint: "detail", Alt: "v", Act: ActOpen, match: either(keyIs(keyEnter), runeIs('v'))},
 		{Keys: "y", Hint: "copy", Act: ActCopy, match: runeIs('y')},
 		{Keys: "f", Hint: "filter", Act: ActFilter, match: runeIs('f')},
@@ -286,8 +293,8 @@ var (
 		{Keys: "t", Help: "Agents: attach to the selected agent's terminal on a holder (agentbus attach; the prefix then d returns here)", Act: ActAttach, Panels: []PanelID{PanelAgents}, match: runeIs('t')},
 		{Keys: "o", Help: "Requests: show or hide the answered threads and those older than 7 days", Act: ActFold, Panels: []PanelID{PanelRequests}, match: runeIs('o')},
 		// request-priority §6: on one tracked request, written at once (the opposite key undoes it).
-		{Keys: "+ -", Hint: "priority", Help: "Requests and Plan: raise or lower a tracked request's or a plan task's priority (low, normal, high); agents take the high ones first, and a request sent for a plan task starts at its level", Act: ActPriorityUp, Panels: []PanelID{PanelRequests, PanelWork, PanelPlan}, OnPage: true, match: runeIs('+')},
-		{Keys: "-", Act: ActPriorityDown, Panels: []PanelID{PanelRequests, PanelWork, PanelPlan}, OnPage: true, match: runeIs('-')},
+		{Keys: "+ -", Hint: "priority", Help: "Requests and Plan: raise or lower a tracked request's or a plan task's priority (low, normal, high); agents take the high ones first, and a request sent for a plan task starts at its level", Act: ActPriorityUp, Panels: []PanelID{PanelRequests, PanelWork, PanelPlan, PanelNow}, OnPage: true, match: runeIs('+')},
+		{Keys: "-", Act: ActPriorityDown, Panels: []PanelID{PanelRequests, PanelWork, PanelPlan, PanelNow}, OnPage: true, match: runeIs('-')},
 		{Keys: "i", Hint: "write", Alt: ":", Act: ActCompose, match: runeIs('i', ':')},
 		{Keys: "@", Act: ActComposeAt, match: runeIs('@')},
 		{Keys: "I", Help: "write in the compose window (several lines, Ctrl+S sends)", Act: ActComposeOpen, match: runeIs('I')},
@@ -296,7 +303,7 @@ var (
 		{Keys: "F3", Hint: "services", Alt: "s", Act: ActServices, match: either(keyIs(keyF3), runeIs('s'))},
 		{Keys: "R", Help: "where was I? open the project recap", Act: ActRecap, match: runeIs('R')},
 		{Keys: "p P", Hint: "plan", Help: "the batch's plan in a drawer: NOW, NEXT, LATER, DONE, the progress; enter opens a task, d shows done, esc closes", Act: ActPlan, match: runeIs('p', 'P')},
-		{Keys: "d", Hint: "done", Help: "Work: the plan with its done tasks (the drawer; d there folds them); Board and Plan: show or fold their done tasks", Act: ActShowDone, Panels: []PanelID{PanelWork, PanelBoard, PanelPlan}, match: runeIs('d')},
+		{Keys: "d", Hint: "done", Help: "Work: the plan with its done tasks (the drawer; d there folds them); Board and Plan: show or fold their done tasks", Act: ActShowDone, Panels: []PanelID{PanelWork, PanelBoard, PanelPlan, PanelNow}, match: runeIs('d')},
 		{Keys: "D", Help: "Plan: switch between the active plan and the draft that awaits your yes, when both exist (the draft alone is shown directly)", Act: ActPlanDraft, Panels: []PanelID{PanelPlan}, match: runeIs('D')},
 		{Keys: "V", Help: "Plan: show or hide the Releases column (past releases, the current one, the next one's decided ideas); shown by itself from 130 columns", Act: ActReleases, Panels: []PanelID{PanelPlan, PanelReleases}, match: runeIs('V')},
 		{Keys: "U", Help: "tokens: the account windows, every project side by side, this project by agent", Act: ActTokens, match: runeIs('U')},
@@ -310,17 +317,16 @@ var (
 		{Keys: "F1", Hint: "help", Alt: "?", Act: ActHelp, match: either(keyIs(keyF1), runeIs('?'))},
 		{Keys: "q", Hint: "quit", Act: ActQuit, match: runeIs('q')},
 	}
-	// shellTabs: in the shell, 1-4 pick the tabbed panel's tab at the wide and
-	// medium tiers; the narrow tier's six views take 1-6 (For you first).
+	// shellTabs: in the shell, 1-3 pick the tabbed panel's tab, Now, Plan and
+	// Activity, at every tier; the narrow tier's 4 and 5 are For you and
+	// Agents (busmon-three-tabs §3, the person's Q5).
 	shellTabs = []binding{
-		{Keys: "1-4", Hint: "tabs", Act: ActTab1, Tiers: []Tier{TierWide, TierMedium}, match: runeIs('1')},
-		{Keys: "1-6", Hint: "view", Act: ActTab1, Tiers: []Tier{TierNarrow}, match: runeIs('1')},
+		{Keys: "1-3", Hint: "tabs", Help: "the tabs: 1 Now (what is open, one row per task), 2 Plan, 3 Activity", Act: ActTab1, Tiers: []Tier{TierWide, TierMedium}, match: runeIs('1')},
+		{Keys: "1-5", Hint: "view", Help: "the views: 1 Now, 2 Plan, 3 Activity, 4 For you, 5 Agents", Act: ActTab1, Tiers: []Tier{TierNarrow}, match: runeIs('1')},
 		{Keys: "2", Act: ActTab2, match: runeIs('2')},
 		{Keys: "3", Act: ActTab3, match: runeIs('3')},
-		{Keys: "4", Help: "the Plan tab: the roadmap (p and P open it as the drawer)", Act: ActTab4, Tiers: []Tier{TierWide, TierMedium}, match: runeIs('4')},
 		{Keys: "4", Act: ActTab4, Tiers: []Tier{TierNarrow}, match: runeIs('4')},
 		{Keys: "5", Act: ActTab5, Tiers: []Tier{TierNarrow}, match: runeIs('5')},
-		{Keys: "6", Help: "the Plan view: the roadmap (p and P open it as the drawer)", Act: ActTab6, Tiers: []Tier{TierNarrow}, match: runeIs('6')},
 	}
 	shellBindings = shellPanelBindings()
 	// shellAskBindings: in the shell's reader a digit answers with that option,

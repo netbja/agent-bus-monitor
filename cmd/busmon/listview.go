@@ -120,6 +120,21 @@ func (l *listState) SetItems(items []ListItem) {
 	}
 }
 
+// SetItemsKeepLine is SetItems keeping the selected row on its screen line
+// (busmon-three-tabs §4.7): rows that come or go above it shift the
+// viewport, clamped to the list's ends; a departed key falls back as
+// SetItems does.
+func (l *listState) SetItemsKeepLine(items []ListItem) {
+	line, had := 0, false
+	if i := l.index(l.sel); i >= 0 && l.anchor == "" && !l.Live() {
+		line, had = i-l.top, true
+	}
+	l.SetItems(items)
+	if i := l.index(l.sel); had && i >= 0 {
+		l.top = max(0, min(i-line, len(l.items)-l.rows()))
+	}
+}
+
 // Select selects key (ignored when absent or not selectable) and returns the
 // viewport to follow-selection.
 func (l *listState) Select(key string) {
