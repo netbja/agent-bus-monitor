@@ -61,6 +61,11 @@ func TestRelayCheckback(t *testing.T) {
 	if err != nil || len(cbs) != 1 || c.Count != 2 || c.What != "Waiting on CI" || c.DueMs-c.SetID != (10*time.Minute).Milliseconds() {
 		t.Fatalf("checkbacks %+v %v", cbs, err)
 	}
+	// Another thing in flight starts over.
+	set("rebasing", "5m")
+	if c2 := mustCheckback(t, b); c2.Count != 1 || c2.FirstSetID == c.FirstSetID {
+		t.Errorf("another what kept the count: %+v", c2)
+	}
 	for _, bad := range [][2]string{{"", "1m"}, {"x", "0s"}, {"x", "soon"}, {strings.Repeat("x", CheckbackTextMax+1), "1m"}, {"a\tb", "1m"}} {
 		if res := set(bad[0], bad[1]); res.State != RelayRefused {
 			t.Errorf("%q: %+v", bad, res)
@@ -172,8 +177,17 @@ func TestRelayDispatcherKeysRefused(t *testing.T) {
 	b, _ := relayWorld(t)
 	for _, v := range []string{"context", "sessions", "tokens", "audit"} {
 		res := relayOn(t, b, v, map[string]string{"x": "y"})
-		if res.State != RelayRefused || !strings.Contains(res.Text, "not relayed") {
+		if res.State != RelayRefused || !strings.Contains(res.Text, "not relayed") || !strings.Contains(res.Text, relayDispatcherOnly[v]) {
 			t.Errorf("%s: %+v", v, res)
 		}
 	}
+}
+
+func mustCheckback(t *testing.T, b *Bus) Checkback {
+	t.Helper()
+	cbs, err := b.Checkbacks(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cbs[relayOwner]
 }

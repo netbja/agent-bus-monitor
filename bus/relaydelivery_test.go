@@ -3,6 +3,7 @@ package bus
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
@@ -80,6 +81,17 @@ func TestRelayDeliveryMarks(t *testing.T) {
 		if res := mark(a); res.State != RelayRefused {
 			t.Errorf("%v: %+v", a, res)
 		}
+	}
+	// The inbox entry of another cmd, the request the owner's: refused.
+	t3, _ := b.Request(ctx, "t3", "master", relayOwner, "", "not yet copied", time.Hour)
+	if res := mark(map[string]string{"inbox_id": inboxID, "cmd_id": t3, "task": "t3", "mode": "attempt", "delivery": "uncertain"}); res.State != RelayRefused {
+		t.Errorf("another cmd's request: %+v", res)
+	}
+	// The request now names another: refused.
+	raw, _ = b.r.HGet(ctx, BoardKey(b.project), "t1").Result()
+	b.r.HSet(ctx, BoardKey(b.project), "t1", strings.Replace(raw, `"target":"`+relayOwner+`"`, `"target":"foureyes"`, 1))
+	if res := mark(base("attempt", "uncertain")); res.State != RelayRefused {
+		t.Errorf("reassigned request: %+v", res)
 	}
 	if r, _ := boardRequest(t, b, "t2"); r.Attempts != 0 {
 		t.Errorf("t2 marked %+v", r)
