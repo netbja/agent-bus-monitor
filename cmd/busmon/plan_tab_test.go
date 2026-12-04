@@ -1,9 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/internal/finedraw"
@@ -289,6 +291,26 @@ func TestPlanTabConnectors(t *testing.T) {
 	}
 }
 
+// A read failed and every open state is unknown: the list is flat, with no
+// group header, so each row keeps its full title (foureyes: bare "2", "3"
+// from three groups side by side).
+func TestPlanTabUnknownOnlyFullTitles(t *testing.T) {
+	pinLocal(t)
+	p := v6Plan()
+	for i := range p.rows {
+		if p.rows[i].State != plan.Done {
+			p.rows[i].State, p.rows[i].WaitingOn = plan.Unknown, nil
+		}
+	}
+	m := keys(t, planShellOf(t, p, 120, 40), '2')
+	text := strings.Join(planListText(m), "\n")
+	for _, want := range []string{"a read failed: states unknown", "Merge-ready step 2: popup row", "Plan lifecycle step 6: the Plan tab"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("unknown-only: no %q in\n%s", want, text)
+		}
+	}
+}
+
 // §B1 through the tab: a group with 2 of 3 done reads in progress.
 func TestPlanTabGroupState(t *testing.T) {
 	p := v6Plan()
@@ -422,6 +444,7 @@ func TestPlanTabFilter(t *testing.T) {
 		{"ready", []string{"mr-1b", "mr-out", "cc-1"}},
 		{"@coder2", []string{"plan-3", "mr-1b", "mr-2", "mr-3", "mr-4"}},
 		{"@coder ready", []string{"cc-1"}},
+		{"@you", []string{"plan-5"}}, // the person's tasks: their agent column reads you
 		{"retire", []string{"ca-6"}},
 	} {
 		m := filter(c.f)
@@ -487,6 +510,28 @@ func TestPlanTabStrip(t *testing.T) {
 	q := boardPlan(rows...)
 	if got := planUnblocks(planTabIndexOf(q), q.rows, "a"); got != "b "+GlyphArrowR+" c "+GlyphArrowR+" d "+GlyphArrowR+" e "+GlyphArrowR+" +1" {
 		t.Errorf("a long chain: %q", got)
+	}
+	// A chain where each task lists every earlier one (valid: Validate takes
+	// redundant edges) at 50 tasks, the plan's limit: the strip answers at
+	// once (foureyes: the depth unmemoized took minutes from 26).
+	var fan []plan.Row
+	for i := 0; i < 50; i++ {
+		r := boardRow(fmt.Sprintf("f%02d", i), plan.Upcoming, "coder")
+		for _, e := range fan {
+			r.Task.After = append(r.Task.After, e.Task.ID)
+		}
+		fan = append(fan, r)
+	}
+	fp := boardPlan(fan...)
+	done := make(chan string, 1)
+	go func() { done <- planUnblocks(planTabIndexOf(fp), fp.rows, "f00") }()
+	select {
+	case got := <-done:
+		if !strings.HasPrefix(got, "f01, ") {
+			t.Errorf("the fan: %q", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("planUnblocks on a 50-task fan took over 5 s")
 	}
 	m := v6Shell(t, 120, 40)
 	m.lists.plan.Select(planTabTask + "mr-2")

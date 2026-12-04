@@ -174,17 +174,26 @@ func planNextText(ix planTabIndex, rows []plan.Row) string {
 // step: "2 → 3" while each has one, "2, 4" where it branches (the longest
 // chain first), at most 4 named, then +N.
 func planUnblocks(ix planTabIndex, rows []plan.Row, id string) string {
+	kidsOf := map[string][]string{}
 	kids := func(of string) []string {
+		if out, ok := kidsOf[of]; ok {
+			return out
+		}
 		var out []string
 		for _, r := range rows {
 			if r.State != plan.Done && ix.group[r.Task.ID] == ix.group[of] && slices.Contains(r.Task.After, of) {
 				out = append(out, r.Task.ID)
 			}
 		}
+		kidsOf[of] = out
 		return out
 	}
+	depthOf := map[string]int{} // memoized: a task listing every earlier one has exponentially many paths (foureyes)
 	var depth func(string, int) int
 	depth = func(of string, n int) int {
+		if d, ok := depthOf[of]; ok {
+			return d
+		}
 		best := 0
 		if n > len(rows) {
 			return 0
@@ -192,6 +201,7 @@ func planUnblocks(ix planTabIndex, rows []plan.Row, id string) string {
 		for _, k := range kids(of) {
 			best = max(best, 1+depth(k, n+1))
 		}
+		depthOf[of] = best
 		return best
 	}
 	names := func(ids []string) string {
@@ -409,6 +419,7 @@ func (m *Model) planTabItems(p planState, lower int) []ListItem {
 			}
 		}
 		for _, tr := range planTabFrom(planTabRows(p, ix, unknown), f) {
+			tr.step, tr.title = "", Preview(tr.r.Task.Title) // no group header names them here: the whole title
 			row(tr)
 		}
 		doneFold(len(done))
