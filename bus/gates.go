@@ -224,3 +224,16 @@ func (b *Bus) CloseGate(ctx context.Context, agent, ref, meta, by, note string, 
 		ref, meta, "1", streamMaxLen, by, agent, text, human).Int()
 	return n == 1, err
 }
+
+// ChallengeOf is the open challenge ref on reviewer's gate, parsed; ok is
+// false when no such challenge is open (closed, or another reviewer's).
+func (b *Bus) ChallengeOf(ctx context.Context, reviewer, ref string) (GateMeta, bool, error) {
+	meta, err := b.r.HGet(ctx, GateKey(b.project, reviewer), ref).Result()
+	if err == redis.Nil {
+		return GateMeta{}, false, nil
+	}
+	if err != nil {
+		return GateMeta{}, false, err
+	}
+	return ParseGateMeta(meta), true, nil
+}
