@@ -200,7 +200,13 @@ func (b *Bus) ProveSession(ctx context.Context, agent string, pid int, pidStart 
 	if at <= 0 {
 		return fmt.Errorf("prove session: no stamp")
 	}
-	return b.updateSnapshot(ctx, agent, func(old *AgentSnapshot) (AgentSnapshot, error) {
+	return b.updateSnapshot(ctx, agent, proveChange(agent, pid, pidStart, session, at))
+}
+
+// proveChange is the session proof's rule, ProveSession's and the relay's
+// (2b).
+func proveChange(agent string, pid int, pidStart uint64, session string, at int64) func(old *AgentSnapshot) (AgentSnapshot, error) {
+	return func(old *AgentSnapshot) (AgentSnapshot, error) {
 		switch {
 		case old == nil:
 			return AgentSnapshot{}, fmt.Errorf("prove session: %s has no snapshot", agent)
@@ -213,5 +219,5 @@ func (b *Bus) ProveSession(ctx context.Context, agent string, pid int, pidStart 
 		out := *old
 		out.IdentSession, out.IdentSessionAt = session, at
 		return out, nil
-	})
+	}
 }

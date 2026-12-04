@@ -50,7 +50,7 @@ func newRelayState() *relayState {
 
 // relayEntry is bus.Relay (a seam for the failure test).
 var relayEntry = func(ctx context.Context, b *bus.Bus, token string, e bus.OutboxEntry) (bus.RelayResult, error) {
-	return b.Relay(ctx, token, e)
+	return b.Relay(ctx, token, e, procHost{})
 }
 
 // fillInbox is bus.FillInbox (a seam for the failure test).
@@ -158,3 +158,14 @@ func (l *loop) relayPass(ctx context.Context, st *relayState) {
 	}
 	st.pruned = time.Now()
 }
+
+// procHost is this host as the relay checks a status's process on it
+// (BootID, ProcStart from /proc on Linux).
+type procHost struct{}
+
+func (procHost) BootID() string {
+	id, _ := BootID()
+	return id
+}
+
+func (procHost) ProcStart(pid int) (uint64, error) { return ProcStart(pid) }

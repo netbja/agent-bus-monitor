@@ -60,7 +60,7 @@ func relayOne(t *testing.T, b *Bus, owner, id, token string) (RelayResult, error
 	}
 	for _, e := range es {
 		if e.ID == id {
-			return b.Relay(ctx, token, e)
+			return b.Relay(ctx, token, e, nil)
 		}
 	}
 	t.Fatalf("entry %s not read", id)
@@ -230,7 +230,7 @@ func TestRelayVerdictGateGoneAtApply(t *testing.T) {
 	ctx := context.Background()
 	id := outbox(t, b, relayOwner, "verdict", map[string]string{"subject": "s1", "author": "coder", "decision": "approve", "ref": ref, "head": relayHead})
 	es, _, _ := b.OutboxAfter(ctx, relayOwner, "0-0", 10)
-	plan, err := b.relayPlan(ctx, es[0])
+	plan, err := b.relayPlan(ctx, es[0], nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 )
 
 // reviewer-acl-user §3 (PR 2b): the verbs 2a left out.
@@ -78,14 +79,21 @@ func TestRelayVerdictInconclusive(t *testing.T) {
 func TestRelayReply(t *testing.T) {
 	b, ref := relayWorld(t)
 	ctx := context.Background()
-	other, _ := b.Cmd(ctx, "coder", "foureyes", CmdDirective, "", "for foureyes")
+	// Spaced, so no report shares a cmd entry's id (each stream numbers its own).
 	rep, _ := b.ReportActions(ctx, "master", ReportNote, "for you", []string{relayOwner}, "", "", nil)
+	time.Sleep(3 * time.Millisecond)
 	notMine, _ := b.ReportActions(ctx, "master", ReportNote, "not for you", []string{"foureyes"}, "", "", nil)
+	time.Sleep(3 * time.Millisecond)
+	other, _ := b.Cmd(ctx, "coder", "foureyes", CmdDirective, "", "for foureyes")
+	// A thread rooted at another's entry, where master then wrote to the owner.
+	root, _ := b.Cmd(ctx, "coder", "master", CmdDirective, "", "question")
+	b.Cmd(ctx, "master", relayOwner, CmdReply, root, "can you look")
 	for _, c := range []struct {
 		ref, target, msg, want string
 	}{
 		{ref, "coder", "looking now", RelayApplied},
 		{rep, "master", "noted", RelayApplied},
+		{root, "master", "on it", RelayApplied},
 		{other, "coder", "x", RelayRefused},
 		{notMine, "master", "x", RelayRefused},
 		{"1-1", "coder", "x", RelayRefused},

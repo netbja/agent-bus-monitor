@@ -35,9 +35,14 @@ func (b *Bus) TurnState(ctx context.Context, agent, state string, who AgentIdent
 	if err != nil {
 		return err
 	}
-	return b.updateSnapshot(ctx, agent, func(old *AgentSnapshot) (AgentSnapshot, error) {
+	return b.updateSnapshot(ctx, agent, turnChange(state, who.PID, who.PIDStart, now.UnixMilli()))
+}
+
+// turnChange is the flip's rule, TurnState's and the relay's (2b).
+func turnChange(state string, pid int, pidStart uint64, now int64) func(old *AgentSnapshot) (AgentSnapshot, error) {
+	return func(old *AgentSnapshot) (AgentSnapshot, error) {
 		switch {
-		case old == nil || old.PID != who.PID || old.PIDStart != who.PIDStart:
+		case old == nil || old.PID != pid || old.PIDStart != pidStart:
 			return AgentSnapshot{}, ErrNotProved
 		case old.State != "idle" && old.State != "working", old.State == state:
 			return AgentSnapshot{}, ErrNoFlip
@@ -46,9 +51,9 @@ func (b *Bus) TurnState(ctx context.Context, agent, state string, who AgentIdent
 		if old.Auto == "" {
 			out.DeclTS = old.TS // the declaration's time, kept under the flips
 		}
-		out.State, out.TS, out.Auto = state, max(now.UnixMilli(), old.TS), AutoTurn
+		out.State, out.TS, out.Auto = state, max(now, old.TS), AutoTurn
 		return out, nil
-	})
+	}
 }
 
 // DeclaredTS is when the agent last declared its state: TS, or under a turn
