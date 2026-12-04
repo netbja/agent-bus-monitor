@@ -23,7 +23,9 @@
     - the r2 approvals' nits: the compared flag is the Want's, and a `nopass` user's `~` is
       blocked (§3, §6);
     - reviewer-codex r2 (reject): automatic additions are `rev:` users only; a missing fixed
-      role needs the person's yes, and a missing `admin` is blocked, never added (§6, §10).
+      role needs the person's yes, and a missing `admin` is blocked, never added (§6, §10); the
+      sentence on writing a missing password file now applies to `rev:` users only (foureyes and
+      security r3).
 - Date: 2026-12-04. Author: architect. Base: origin/dev `d7c2e1d0`.
 - Source: the person's typed directive `1796365695183-0` (to master), relayed as task
   `acl-sync-spec` (cmd `1796365710340-0`). Goal, in the person's words: the owner never has to
@@ -172,6 +174,9 @@ gate. This spec adds **no new reader** of the admin file outside the person's ow
 ## 6. Acting
 
 - **Reviewer additions (automatic):** `acl sync --adds` applies only `+` lines of `rev:` users.
+  For each such user, its password file is written if missing (an existing file kept,
+  `reviewerPasswords`), then `ACL SETUSER` with its rules, then one `ACL SAVE`. No existing user is
+  touched, nobody is disconnected. A fixed role's password file is never written by the sync.
   - **The invariant that allows it (security S4):** the Want's inputs (the templates directory,
     `broker.reviewers` in config.toml) are files any process of the person's OS user can write.
     An automatic `+` is therefore bounded: its name is `rev:<ValidName>:<ValidName or ->` and
@@ -183,13 +188,10 @@ gate. This spec adds **no new reader** of the admin file outside the person's ow
     `busmon`, `ping`, `observer` or `concierge` is a `+` that only the person's key + typed yes
     applies (`--all`), set from its existing password file, refused when the file is missing.
     A missing `admin` is never added by the sync at all: it is a **blocked** line (`admin missing:
-    ./setup.sh acl off, then acl on`), and the sync could not log in to add it anyway. For each, the password file
-  is written if missing (an existing file kept, `reviewerPasswords`), then `ACL SETUSER` with the
-  rules, then one `ACL SAVE`. No existing user is touched, nobody is disconnected. Called:
-  - by busmon when its check shows `+` and nothing blocks additions;
-  - at the end of `agentbus init` and `busmon --new` (the person's commands);
-  - inside `./setup.sh acl on` run again, as today (`aclReconcileReviewers`, its deletes now behind
-    the guard).
+    ./setup.sh acl off, then acl on`), and the sync could not log in to add it anyway.
+  - **Called:** by busmon when its check shows a reviewer `+` and nothing blocks additions; at the
+    end of `agentbus init` and `busmon --new` (the person's commands); inside `./setup.sh acl on`
+    run again, as today (`aclReconcileReviewers`, its deletes now behind the guard).
 - **Removals and rule changes (the person's):** busmon's Needs you row shows the drift. One key
   opens a confirm box with the exact lines and their digest; the person types `yes`. busmon then
   runs `acl sync --all --expect <digest>` as its child. The child plans again; a different digest
