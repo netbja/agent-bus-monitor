@@ -142,12 +142,6 @@ func TestReviewerVerdictThroughTheRelay(t *testing.T) {
 	if out, err := verdict(); err == nil || !strings.Contains(out, "writes nothing") {
 		t.Fatalf("claimed name: %v %s", err, out)
 	}
-	// Under another project's agent (security on 3a): the reviewer's read sees
-	// only demo, so no ancestor; still rev:demo:-, never the reviewer's user.
-	register("other", "coder")
-	if out, err := verdict(); err == nil || !strings.Contains(out, "writes nothing") {
-		t.Fatalf("under another project's agent: %v %s", err, out)
-	}
 	// Under reviewer-codex of another project: proves nothing in demo.
 	register("other", "reviewer-codex")
 	if out, err := verdict(); err == nil || !strings.Contains(out, "writes nothing") {
@@ -161,6 +155,12 @@ func TestReviewerVerdictThroughTheRelay(t *testing.T) {
 		t.Fatalf("as coder, under another project's reviewer: %v %s", err, out)
 	}
 	identity = "reviewer-codex"
+	// Under another project's agent (security on 3a): the reviewer's read sees
+	// only demo, so no ancestor; still rev:demo:-, never the reviewer's user.
+	register("other", "coder")
+	if out, err := verdict(); err == nil || !strings.Contains(out, "writes nothing") {
+		t.Fatalf("under another project's agent: %v %s", err, out)
+	}
 	if vs, err := m.Verdicts(ctx, "s1"); err != nil || len(vs) != 0 {
 		t.Fatalf("written: %+v %v", vs, err)
 	}
