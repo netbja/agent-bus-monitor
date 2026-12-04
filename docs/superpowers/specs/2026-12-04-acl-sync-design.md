@@ -16,7 +16,10 @@
     - **the digest covers the full canonical rules and the acting build** (S1);
     - **the admin child is the binary beside busmon only** (S2);
     - **automatic additions are bounded by an invariant**, tested (S4);
-    - **names are escaped** in every drift line (S5).
+    - **names are escaped** in every drift line (S5);
+    - foureyes r1's other points: the first switch-on keeps the guard's whole refusal (§5), a
+      `broker.reviewers` change is seen by busmon and status (§5), and the `~` test pins that the
+      narrower rules apply to an open connection at once (§10).
 - Date: 2026-12-04. Author: architect. Base: origin/dev `d7c2e1d0`.
 - Source: the person's typed directive `1796365695183-0` (to master), relayed as task
   `acl-sync-spec` (cmd `1796365710340-0`). Goal, in the person's words: the owner never has to
@@ -131,6 +134,10 @@ gate. This spec adds **no new reader** of the admin file outside the person's ow
   with `ACL GETUSER` per user, Plan, and report the drift, its blocked reasons and its digest. It
   writes nothing durable: the probe lives and dies inside one transaction. Password hashes are
   read only by `acl sync` for `~` and never appear in `--json`, Health, the audit or a report.
+- **A change to `broker.reviewers`** (foureyes r1, 6): `agentbus config set` refuses that key
+  (`PersonOnly`), so the person changes it in `config.toml` by hand. busmon's fingerprint and
+  `./setup.sh status` are what see it; any person-side command that does write it in a later
+  build prints the drift line at its end.
 - **Inputs fingerprint:** busmon re-runs the check when the cheap local fingerprint changes
   (template directory listing, `broker.reviewers`, the owner's roles manifest mtime, its own
   build), at its start, on F5, and otherwise every 10 minutes (a user changed out of band). The
@@ -146,6 +153,9 @@ gate. This spec adds **no new reader** of the admin file outside the person's ow
     missing template. The sync refuses only its removals, because an addition and a re-rule
     remove nobody's access to a project. `./setup.sh acl on` itself keeps that PR's whole
     refusal: the fallback stays the conservative path.
+  - **The first switch-on** (`./setup.sh acl on` on a broker still on `requirepass`) is not
+    the sync's: it creates every user from scratch, and that PR's whole refusal applies to it
+    unchanged. The sync runs only while the broker's users are live.
 - **Other blocks:** `default` user on while `broker.acl` is on (as `acl on` refuses today), a
   Redis older than 7 (reviewer users need selectors), admin not logging in. Each is one row in
   Health, none acts.
@@ -264,8 +274,9 @@ func (in *Installer) Sync(ctx context.Context, scope SyncScope, dial UsersDialer
 - **Zero drift after `acl on` (foureyes r1), on `redis:8-alpine` and `valkey/valkey:8`:** a fresh
   `acl on` then `acl check` reports no line. The same for a broker whose reviewer users were added
   by `acl sync --adds`. This is the canonical form's proof; a literal compare fails it.
-- **`~` keeps what it must:** a connection authenticated as the user before the re-rule answers
-  after it; the old password logs in after it; no password file is opened (inventory).
+- **`~` keeps what it must, and narrows at once:** a connection authenticated as the user before
+  the re-rule answers `PING` after it, and a write the new rules drop is `NOPERM` on that same
+  connection at once (Q1's reason); the old password logs in after it; no password file is opened (inventory).
 - **Names (S5):** a live user `"a\nb"` is shown escaped and never as two lines.
 - **`Sync`, on the disposable broker only** (`AGENTBUS_TEST_REDIS_URL`, with a test `users.acl`):
   - `--adds` creates the user, keeps an existing password file, disconnects nobody (a connection
