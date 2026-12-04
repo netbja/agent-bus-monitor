@@ -1,5 +1,6 @@
 # Historical checkpoints
 
+- [2026-12-04: retro merge-ready-ux, name each trusted proof's writer, replay and freshness](../retros/2026-12-04-merge-ready-ux.md)
 - [2026-12-03: the delegated holder read live: tree, caps A/B/C, coder at its cap B, slice at its MemoryHigh](2026-12-03-delegated-holder-live.md)
 - [2026-12-03: retro onboarding-build, an approval is bound to the exact record](../retros/2026-12-03-onboarding-build.md)
 - [2026-12-03: retro delivery-base-keep, a shell script also runs under bash 3.2](../retros/2026-12-03-delivery-base-keep.md)

@@ -43,7 +43,10 @@ you from stepping on each other:
   owner holds is refused, and only a request's target may accept, block or complete it. A
   refusal is the answer: never drop or re-claim the other coder's entry. Ask master instead.
 - **Fail closed:** for each read your change adds, name what its failure yields and test it; a failed or
-  partial read is unknown, never ok, empty or clean.
+  partial read is unknown, never ok, empty or clean. Before challenging a change that trusts a proof or an
+  authority (a typed yes, a verdict, a gate, an identity), name for each: who can write it and how the reader
+  knows it was them, whether it can be replayed, how fresh it must be, and the widest fallback a failed check
+  yields; test each.
 
 When master dispatches a task: implement it test-first, commit frequently, run the full suite
 before each challenge (Redis tests on a disposable broker only), challenge both reviewers, then
