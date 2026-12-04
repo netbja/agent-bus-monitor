@@ -132,12 +132,13 @@ type relayPre struct {
 	F      string `json:"f"`
 	V      string `json:"v"`
 	Absent bool   `json:"absent,omitempty"` // the field must not exist (V unused)
+	Get    bool   `json:"get,omitempty"`    // a string key's value (GET), not a hash field
 	Why    string `json:"why"`
 }
 
 // relayOp: xadd (FV, capped at Max; each Sub sets FV[I] to Parts joined by
 // the id of op Op), hdel (F), hdelif (F when it still holds V), hset (F to
-// V).
+// V, or the pairs FV), del, setpx (V, expiring in Max ms), pexpire (Max ms).
 type relayOp struct {
 	Op   string     `json:"op"`
 	K    int        `json:"k"`
@@ -223,6 +224,23 @@ func (b *Bus) relayPlan(ctx context.Context, e OutboxEntry, host HostProc) (rela
 		return b.planTurn(ctx, e)
 	case "prove-session":
 		return b.planProveSession(ctx, e)
+	case "handoff":
+		return b.planHandoff(ctx, e)
+	case "checkback":
+		return b.planCheckback(ctx, e)
+	case "background":
+		return b.planBackground(ctx, e)
+	case "bgtasks":
+		return b.planBgTasks(ctx, e)
+	case "helpers":
+		return b.planHelpers(ctx, e)
+	case "usage":
+		return b.planUsage(e)
+	case "resume":
+		return b.planResume(ctx, e)
+	}
+	if relayDispatcherOnly[e.Verb] != "" {
+		return refuse("verb %q is not relayed: no agent writes it (%s)", e.Verb, relayDispatcherOnly[e.Verb]), nil
 	}
 	if relayNever[e.Verb] {
 		return refuse("verb %q is not relayed: a reviewer never does it", e.Verb), nil
@@ -536,7 +554,8 @@ local function refused(why)
 end
 if plan['refuse'] then return refused(plan['refuse']) end
 for _, p in ipairs(plan['pre'] or {}) do
-  local have = redis.call('HGET', KEYS[p['k']], p['f'])
+  local have
+  if p['get'] then have = redis.call('GET', KEYS[p['k']]) else have = redis.call('HGET', KEYS[p['k']], p['f']) end
   if p['absent'] then
     if have then return refused(p['why']) end
   elseif have ~= p['v'] then return refused(p['why']) end
@@ -552,7 +571,13 @@ for i, o in ipairs(plan['ops'] or {}) do
   elseif o['op'] == 'hdelif' then
     if redis.call('HGET', KEYS[o['k']], o['f']) == o['v'] then redis.call('HDEL', KEYS[o['k']], o['f']) end
   elseif o['op'] == 'hset' then
-    redis.call('HSET', KEYS[o['k']], o['f'], o['v'])
+    if o['fv'] then redis.call('HSET', KEYS[o['k']], unpack(o['fv'])) else redis.call('HSET', KEYS[o['k']], o['f'], o['v']) end
+  elseif o['op'] == 'del' then
+    redis.call('DEL', KEYS[o['k']])
+  elseif o['op'] == 'setpx' then
+    redis.call('SET', KEYS[o['k']], o['v'], 'PX', o['max'])
+  elseif o['op'] == 'pexpire' then
+    redis.call('PEXPIRE', KEYS[o['k']], o['max'])
   end
 end
 local text = plan['text'] or ''
@@ -566,7 +591,7 @@ return answer('applied', text)`)
 
 // relayOps are the ops the script knows; any other is refused in Go before
 // it runs (a plan never half-applies on an unknown op).
-var relayOps = map[string]bool{"xadd": true, "hdel": true, "hdelif": true, "hset": true}
+var relayOps = map[string]bool{"xadd": true, "hdel": true, "hdelif": true, "hset": true, "del": true, "setpx": true, "pexpire": true}
 
 // applyRelay runs plan for e under the lease token.
 func (b *Bus) applyRelay(ctx context.Context, token string, e OutboxEntry, plan relayPlan) (RelayResult, error) {
