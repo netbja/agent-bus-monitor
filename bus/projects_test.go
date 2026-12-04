@@ -2,6 +2,8 @@ package bus
 
 import (
 	"context"
+	"slices"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -347,5 +349,38 @@ func TestHasKeysBesidesDispatch(t *testing.T) {
 	}
 	if ok, err := b.HasKeysBesidesDispatch(ctx); err != nil || !ok {
 		t.Fatalf("lease + notify = %v %v, want true nil", ok, err)
+	}
+}
+
+// reviewer-acl-template-guard: ProjectNames is the discovery alone, sorted,
+// each project once; a key of another owner (or a phantom from a two-colon
+// key) is not one.
+func TestProjectNames(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	if _, err := b.Status(ctx, "coder", "working", "hello", AgentIdent{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.OpenChallenge(ctx, "coder", "ref1", "meta"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { b.r.Del(ctx, GateKey(b.project, "coder")) })
+	b.r.Set(ctx, "someone-else:thing", "x", 0)
+	t.Cleanup(func() { b.r.Del(ctx, "someone-else:thing") })
+	names, err := ProjectNames(ctx, b.r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sort.StringsAreSorted(names) || slices.Contains(names, "someone-else") {
+		t.Errorf("names %v", names)
+	}
+	n := 0
+	for _, p := range names {
+		if p == b.project {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("%s found %d times in %v", b.project, n, names)
 	}
 }

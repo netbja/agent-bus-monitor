@@ -69,6 +69,19 @@ func Projects(ctx context.Context, r *redis.Client) ([]ProjectSummary, error) {
 	return out, nil
 }
 
+// ProjectNames is every project with a footprint on the broker (a key of a
+// kind in projectKinds), sorted: Projects' discovery without its rows.
+// setup's acl on and rotation read it as the active projects
+// (reviewer-acl-template-guard).
+func ProjectNames(ctx context.Context, r *redis.Client) ([]string, error) {
+	names, err := scanProjects(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(names)
+	return names, nil
+}
+
 // summary collects one project's row.
 func (b *Bus) summary(ctx context.Context) (ProjectSummary, error) {
 	s := ProjectSummary{Project: b.project}

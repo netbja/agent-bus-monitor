@@ -1,6 +1,10 @@
 package setup
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/netbja/agent-bus-monitor/bus"
+)
 
 // Options are setup.sh's flags.
 type Options struct {
@@ -10,6 +14,10 @@ type Options struct {
 	DryRun, Force              bool
 	StartDocker, InstallSkills bool
 	Yes, Purge                 bool
+	// Without is --without-project, repeated: acl on and
+	// rotate-redis-password go on without these projects' reviewer users
+	// (reviewer-acl-template-guard).
+	Without []string
 }
 
 // SkillsHome and SkillsRef are where the external skills go, and their pin.
@@ -56,6 +64,13 @@ func ParseArgs(args []string, getenv func(string) string, o *Output) (Options, i
 			}
 			opt.BinDir = args[i+1]
 			i++
+		case "--without-project":
+			if i+1 >= len(args) || !bus.ValidName(args[i+1]) {
+				o.Fatal("--without-project requires a project name (see --help)")
+				return opt, 1
+			}
+			opt.Without = append(opt.Without, args[i+1])
+			i++
 		case "--dry-run":
 			opt.DryRun = true
 		case "--force":
@@ -77,7 +92,11 @@ func ParseArgs(args []string, getenv func(string) string, o *Output) (Options, i
 		}
 	}
 	if (opt.Sub == "rotate-redis-password" || opt.Sub == "acl") && (opt.Purge || opt.Force || !opt.StartDocker || !opt.InstallSkills) {
-		o.Fatal(opt.Sub + " takes only --dry-run and --yes (see --help)")
+		o.Fatal(opt.Sub + " takes only --dry-run, --yes and --without-project (see --help)")
+		return opt, 1
+	}
+	if len(opt.Without) > 0 && !(opt.Sub == "acl" && opt.ACL == "on") && opt.Sub != "rotate-redis-password" {
+		o.Fatal("--without-project goes only with acl on and rotate-redis-password (see --help)")
 		return opt, 1
 	}
 	if opt.Sub == "uninstall" && opt.DryRun {
@@ -91,8 +110,9 @@ func ParseArgs(args []string, getenv func(string) string, o *Output) (Options, i
 }
 
 // RotateHelp is the help's line for the broker password's rotation.
-const RotateHelp = "  ./setup.sh rotate-redis-password [--dry-run] [--yes]  replace the broker's password (each ACL user's with broker.acl on)\n" +
-	"  ./setup.sh acl on|off [--dry-run] [--yes]  the broker's ACL users (broker.acl), the person's act\n"
+const RotateHelp = "  ./setup.sh rotate-redis-password [--dry-run] [--yes] [--without-project <p>]  replace the broker's password (each ACL user's with broker.acl on)\n" +
+	"  ./setup.sh acl on|off [--dry-run] [--yes] [--without-project <p>]  the broker's ACL users (broker.acl), the person's act;\n" +
+	"      a project on the broker with no template here refuses on: --without-project <p> goes on without its reviewer users\n"
 
 // Usage is setup.sh's help text.
 func Usage(getenv func(string) string) string {

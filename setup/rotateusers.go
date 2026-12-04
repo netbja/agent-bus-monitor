@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/rolecfg"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -161,6 +163,9 @@ func (in *Installer) rotateACLUsers(ctx context.Context, p *Prompter, users User
 		return 1
 	}
 	defer closeLive()
+	if in.guardRotation(ctx, live) {
+		return 1
+	}
 	if in.Opt.DryRun {
 		o.Info("[dry-run] would write a new random password for each broker user beside " + bus.PasswordFile(in.Getenv) + " (0600, the previous one kept as .prev), set it on the running broker as admin (admin last), prove each, save users.acl, put ping's in the broker's data volume for the healthcheck, then restart the running project services")
 		return 0
@@ -200,4 +205,66 @@ func (in *Installer) rotateACLUsers(ctx context.Context, p *Prompter, users User
 	code := in.restartRunningServices(ctx)
 	o.Info("reopen busmon; a client on another machine (SSH tunnel) needs its user's new password file")
 	return code
+}
+
+// guardRotation (reviewer-acl-template-guard) refuses the rotation (true:
+// refused, said) when a reviewer user live on the broker would keep its old
+// password: RotateUsers walks only the ones acl on makes here that have a
+// file (reviewersToRotate). One whose project has no template here is
+// named with --without-project, which leaves that project's users
+// unrotated, said; any other (its role no longer made, or its file gone)
+// points at acl on, which revokes or rewrites it. A failed listing refuses.
+func (in *Installer) guardRotation(ctx context.Context, live ACLUsers) bool {
+	o := in.O
+	all, err := live.Users(ctx)
+	if err != nil {
+		o.Fatal("broker ACL users: the broker's users cannot be listed (" + err.Error() + "): nothing changed; a reviewer user is never left on its old password unseen")
+		return true
+	}
+	have, _, err := reviewersToRotate(in.Getenv)
+	if err != nil {
+		o.Fatal("broker ACL users: " + err.Error() + ": nothing changed")
+		return true
+	}
+	tpl, err := templateProjects(in.Getenv)
+	if err != nil {
+		o.Fatal("broker ACL users: the project templates cannot be read (" + err.Error() + "): nothing changed")
+		return true
+	}
+	var untemplated, stale, without, projects []string
+	for _, u := range all {
+		p, _, ok := bus.ParseReviewerUser(u)
+		if !ok || slices.Contains(have, u) {
+			continue
+		}
+		switch {
+		case slices.Contains(tpl, p):
+			stale = append(stale, u)
+		case slices.Contains(in.Opt.Without, p):
+			without = append(without, u)
+		default:
+			untemplated = append(untemplated, u)
+			if !slices.Contains(projects, p) {
+				projects = append(projects, p)
+			}
+		}
+	}
+	if len(untemplated)+len(stale) > 0 {
+		var ways []string
+		if len(untemplated) > 0 {
+			dir := rolecfg.ProjectsDir(in.Getenv)
+			for _, p := range projects {
+				ways = append(ways, p+" has no template here: put it at "+filepath.Join(dir, p+".toml")+" and run ./setup.sh acl on, or leave its users on their old password deliberately: --without-project "+p)
+			}
+		}
+		if len(stale) > 0 {
+			ways = append(ways, strings.Join(stale, ", ")+": run ./setup.sh acl on first (it revokes a user no longer made and writes a missing file)")
+		}
+		o.Fatal("broker ACL users: the rotation would leave these reviewer users on the broker with their old password: " + strings.Join(append(untemplated, stale...), ", ") + "; nothing changed. " + strings.Join(ways, "; "))
+		return true
+	}
+	if len(without) > 0 {
+		o.Info("broker ACL users: not rotated (--without-project): " + strings.Join(without, ", "))
+	}
+	return false
 }
