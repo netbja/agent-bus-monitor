@@ -228,6 +228,11 @@ func TestRelayStatusAdoptsNoProcess(t *testing.T) {
 	if s := snapshotOf(t, b, relayOwner); s.PID != 0 || s.PIDStart != 0 || s.BootID != "" || s.Pane != "" {
 		t.Errorf("adopted: %+v", s)
 	}
+	// The owner's own pid and start, but another boot's: not this process.
+	relayOn(t, b, "status", statusArgs("working", "x", "4242", "99", "boot-2"))
+	if s := snapshotOf(t, b, relayOwner); s.PID != 0 || s.Pane != "" {
+		t.Errorf("another boot's process adopted: %+v", s)
+	}
 	// No process named: no pane either.
 	relayOn(t, b, "status", statusArgs("idle", "y", "", "", ""))
 	if s := snapshotOf(t, b, relayOwner); s.Pane != "" {
