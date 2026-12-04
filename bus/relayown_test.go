@@ -234,4 +234,9 @@ func TestRelayOwnKeysMovedMeanwhile(t *testing.T) {
 		func() { b.r.Set(ctx, bgKey, `{"pid":1}`, time.Hour) }, readBG)
 	movedMeanwhile(t, b, "bgtasks", map[string]string{"record": rec},
 		func() { b.r.Set(ctx, bgKey, `{"pid":2}`, time.Hour) }, readBG)
+	// resume: the stored process replaced meanwhile.
+	relayOn(t, b, "status", statusArgs("working", "x", "4242", "99", "boot-1"))
+	readResume := func() string { v, _ := b.r.HGet(ctx, ResumeKey(b.project), relayOwner).Result(); return v }
+	movedMeanwhile(t, b, "resume", map[string]string{"session": "0199d2b4-1c2e-7a00-9a1b-0123456789ab", "chain": "4242:99"},
+		func() { putSnap(t, b, relayOwner, AgentSnapshot{State: "working", PID: 5000, PIDStart: 7, BootID: "boot-1"}) }, readResume)
 }
