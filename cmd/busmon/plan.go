@@ -177,8 +177,7 @@ func (p *planState) fold(r planReads, board map[string]bus.BoardEntry, boardErr 
 			setRead(p, "missions", r.mErr, func() { p.in.Missions, p.in.MissionsOK = r.missions, r.missions != nil })
 		}
 	}
-	if !p.loaded {
-		p.catching = false
+	if !p.loaded { // never loaded, or reset whole above: catching is false
 		return
 	}
 	defer func() { p.catching = p.catchingUp() }()
