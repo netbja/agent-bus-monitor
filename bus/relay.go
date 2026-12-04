@@ -26,10 +26,10 @@ import (
 // and a text), in the same script as its writes, so an entry relayed again
 // after a crash is applied once. A refusal is audited (action relay).
 //
-// Relayed so far: verdict (approve, reject), gate-close and report. The
-// verbs of the authority table still to come (reply, status, the owner's own
-// keys, the delivery marks) are step 2b; until then they are refused like
-// any verb the relay never applies.
+// Relayed: verdict (approve, reject, inconclusive), gate-close and report
+// (2a); reply, status, turn, prove-session and the owner's own keys
+// (relaystatus.go, relayown.go), the delivery marks (relaydelivery.go) and
+// the inbox fill (inbox.go) (2b). Any other verb is refused.
 
 // OutboxKey is a reviewer role's outbox, its ACL user's only write key.
 func OutboxKey(project, role string) string { return project + ":outbox:" + role }
@@ -745,4 +745,34 @@ func VerdictHead(subject, decision, head string) (string, error) {
 		return "", fmt.Errorf("the subject names %s: --head must match it", sha)
 	}
 	return head, nil
+}
+
+// OutboxBacklog is role's outbox entries the relay has not answered, and
+// the oldest one's time (zero for none): the relay's health (2b).
+func (b *Bus) OutboxBacklog(ctx context.Context, role string) (int, time.Time, error) {
+	if !ValidName(role) {
+		return 0, time.Time{}, fmt.Errorf("relay: invalid role %q", role)
+	}
+	es, err := b.r.XRange(ctx, OutboxKey(b.project, role), "-", "+").Result()
+	if err != nil {
+		return 0, time.Time{}, err
+	}
+	answered, err := b.r.HKeys(ctx, OutboxResultKey(b.project, role)).Result()
+	if err != nil {
+		return 0, time.Time{}, err
+	}
+	done := make(map[string]bool, len(answered))
+	for _, id := range answered {
+		done[id] = true
+	}
+	n, oldest := 0, time.Time{}
+	for _, e := range es {
+		if !done[e.ID] {
+			if n == 0 {
+				oldest = IDTime(e.ID)
+			}
+			n++
+		}
+	}
+	return n, oldest, nil
 }

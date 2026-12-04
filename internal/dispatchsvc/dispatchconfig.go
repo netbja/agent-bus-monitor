@@ -72,6 +72,7 @@ func Config(d Deps, cfg *dispatch.Config) (*dispatch.HostRuntime, error) {
 	// A skip that lasts, told once (§4a).
 	cfg.BackgroundNoticeAfter = config.Machine(os.Getenv).Duration("dispatch.background_notice_after")
 	cfg.Health = realHealthConfig(b, h, d.Manager, paths, cfg.Clear, target)
+	cfg.Health.Checks = append(cfg.Health.Checks, relayHealthCheck(b, cfg.Relay.Roles)) // the relay's backlog (reviewer-acl-user §3)
 	// The self-repair watcher: shadow passes only (step 6); its check in every mode.
 	repair, repairCfg := serviceSelfRepair(b, os.Getenv, target, d.Boot)
 	if skew := d.SelfRepairSkew; skew != nil { // tests only
@@ -130,6 +131,8 @@ func ForegroundConfig(d Deps, cfg *dispatch.Config, rt dispatch.Runtime) {
 	}
 	if paths, err := service.PathsFrom(os.Getenv); err == nil {
 		cfg.Health = realHealthConfig(b, rt, d.Manager, paths, cfg.Clear, &cfg.EscalateTo)
+		// The relay's check: off here, the service runs the relay.
+		cfg.Health.Checks = append(cfg.Health.Checks, relayHealthCheck(b, cfg.Relay.Roles))
 		if b != nil { // a bad flag exits before any bus is used
 			cfg.ReloadPolicy = serviceReloadPolicy(os.Getenv, paths.EnvFile(b.Project()))
 		}

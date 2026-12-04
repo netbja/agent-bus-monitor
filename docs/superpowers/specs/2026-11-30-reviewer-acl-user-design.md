@@ -283,9 +283,25 @@ Each is the recommended option, as master relayed it with the bus entry of the t
        (fenced).
      - **`gate close`:** the relay applies the CLI's rule, a gate the owner opened (its
        challenger), so it never grants a reviewer more than its CLI has today.
-   - **2b:** `reply`, `status` and the turn hooks' flip, the owner's own keys (`handoff`,
+   - **2b, built:** `reply`, `status` and the turn hooks' flip, the owner's own keys (`handoff`,
      `checkback`, `usage`, `context`...), the inconclusive verdict (it reports to master), the
-     inbox fill and the delivery marks, and the health (outbox depth, oldest entry age).
+     inbox fill and the delivery marks, and the health (outbox depth, oldest entry age). Each
+     verb takes its writer's rule, planned in Go on the values read and applied only while they
+     are unchanged (the script re-checks them). Readings of §3:
+     - **`reply`:** the entry it answers (`ref`) was addressed to the owner: a cmd entry whose
+       target it is, a report to it, or a thread `ref` roots in which one was.
+     - **`status`:** a pid and start count as verified only when `/proc` on the dispatcher's host
+       shows them, on the same boot; otherwise the status is applied without the identity (so it
+       never replaces a verified one). A pid and start another agent's entry holds are refused.
+       The turn flip, the session proof, `handoff` and `resume` need the stored verified process,
+       as their CLI writers do.
+     - **Not relayed:** `context`, `sessions` and `tokens` (the dispatcher writes them, no agent
+       does) and `audit` (an audit line comes with the verb that writes it).
+     - **The inbox:** an empty inbox starts where the role's subscribe group stands on `{p}:cmd`
+       (else at its end); each copy carries `cmd_id`. The reviewer's subscribe moves to its inbox,
+       and its wake count with it, in PR 3: until then the inbox fills unread.
+     - **The delivery marks:** sent naming the inbox entry and its `cmd_id`; copied to the request
+       on the board as JSON, never through a struct.
 3. **The reviewer's CLI.** Verbs run as a reviewer go through the outbox and wait for the result.
    `broker.reviewers` defaults to `reviewer-codex`. This is the one Q3 then switches on.
 

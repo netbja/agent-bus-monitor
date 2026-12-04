@@ -122,3 +122,23 @@ func TestRelayReply(t *testing.T) {
 		}
 	}
 }
+
+// The health's reading (2b): the entries of an outbox the relay has not
+// answered yet, and the oldest one's time.
+func TestOutboxBacklog(t *testing.T) {
+	b, _ := relayWorld(t)
+	ctx := context.Background()
+	if n, oldest, err := b.OutboxBacklog(ctx, relayOwner); err != nil || n != 0 || !oldest.IsZero() {
+		t.Fatalf("empty: %d %v %v", n, oldest, err)
+	}
+	first := outbox(t, b, relayOwner, "report", map[string]string{"message": "a"})
+	time.Sleep(3 * time.Millisecond) // two times, so the oldest is told apart
+	outbox(t, b, relayOwner, "report", map[string]string{"message": "b"})
+	if n, oldest, err := b.OutboxBacklog(ctx, relayOwner); err != nil || n != 2 || !oldest.Equal(IDTime(first)) {
+		t.Fatalf("two: %d %v %v", n, oldest, err)
+	}
+	relayOne(t, b, relayOwner, first, "tok")
+	if n, oldest, _ := b.OutboxBacklog(ctx, relayOwner); n != 1 || oldest.Equal(IDTime(first)) {
+		t.Errorf("one answered: %d %v", n, oldest)
+	}
+}
