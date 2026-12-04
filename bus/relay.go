@@ -231,6 +231,11 @@ func (b *Bus) planVerdict(ctx context.Context, e OutboxEntry) (relayPlan, error)
 	if err := v.validate(); err != nil {
 		return refuse("%v", err), nil
 	}
+	head, err := VerdictHead(v.Subject, v.Decision, v.Head) // the CLI's rule (security r1 F1)
+	if err != nil {
+		return refuse("%v", err), nil
+	}
+	v.Head = head
 	if v.Ref == "" {
 		return refuse("no open challenge: a verdict needs the ref of a challenge on %s", e.Owner), nil
 	}
@@ -569,4 +574,40 @@ func (b *Bus) WaitOutboxes(ctx context.Context, from map[string]string, block ti
 		return nil
 	}
 	return err
+}
+
+// MissionSubjectSHA is the full sha a mission subject names
+// (mission:<change>/<id>@<sha>), "" for any other subject.
+func MissionSubjectSHA(subject string) string {
+	if !strings.HasPrefix(subject, "mission:") {
+		return ""
+	}
+	_, sha, ok := strings.Cut(subject, "@")
+	if !ok || !ValidHead(sha) {
+		return ""
+	}
+	return sha
+}
+
+// VerdictHead is the head a verdict records (plan-lifecycle §A2), the
+// CLI's rule and the relay's: an approval names the head it read, so an
+// approve with none is refused, a reject may omit it; a mission subject
+// names its full sha, the head when none is given, and a head that differs
+// is refused. head is already checked (the CLI resolves it in the
+// reviewer's checkout; the relay takes ValidHead).
+func VerdictHead(subject, decision, head string) (string, error) {
+	sha := MissionSubjectSHA(subject)
+	if head == "" {
+		if sha != "" {
+			return sha, nil
+		}
+		if decision == "approve" {
+			return "", errors.New("an approval names the head it read: --head $(git rev-parse HEAD)")
+		}
+		return "", nil
+	}
+	if sha != "" && head != sha {
+		return "", fmt.Errorf("the subject names %s: --head must match it", sha)
+	}
+	return head, nil
 }

@@ -191,6 +191,12 @@ func TestRelayVerdictRefused(t *testing.T) {
 		"a bad decision": {func(ref string) map[string]string {
 			return map[string]string{"subject": "s1", "author": "coder", "decision": "maybe", "ref": ref}
 		}, "decision"},
+		"an approve with no head": {func(ref string) map[string]string {
+			return map[string]string{"subject": "s1", "author": "coder", "decision": "approve", "ref": ref}
+		}, "names the head it read"},
+		"a short head": {func(ref string) map[string]string {
+			return map[string]string{"subject": "s1", "author": "coder", "decision": "approve", "ref": ref, "head": "abc123"}
+		}, "head"},
 		"inconclusive (2b)": {func(ref string) map[string]string {
 			return map[string]string{"subject": "s1", "author": "coder", "decision": Inconclusive, "ref": ref, "message": "x"}
 		}, "inconclusive"},
@@ -393,5 +399,33 @@ func TestRelayPrune(t *testing.T) {
 	}
 	if _, ok, _ := b.RelayResultOf(ctx, relayOwner, done); ok {
 		t.Error("result kept")
+	}
+}
+
+// A mission subject names its sha: the relay records it as the head when
+// none is given, and refuses another (security r1 F1, the CLI's rule).
+func TestRelayVerdictMissionHead(t *testing.T) {
+	b := dialDispatch(t)
+	ctx := context.Background()
+	if ok, err := b.AcquireDispatch(ctx, "tok", 15*time.Second); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	subject := "mission:c1/t1@" + relayHead
+	for i, head := range []string{"", strings.Repeat("b", 40)} {
+		ref, _ := b.Cmd(ctx, "coder", relayOwner, CmdChallenge, "", "m")
+		if err := b.OpenChallenge(ctx, relayOwner, ref, FormatGateMeta("coder", subject, "m")); err != nil {
+			t.Fatal(err)
+		}
+		id := outbox(t, b, relayOwner, "verdict", map[string]string{"subject": subject, "author": "coder", "decision": "approve", "ref": ref, "head": head})
+		res, err := relayOne(t, b, relayOwner, id, "tok")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 && (res.State != RelayApplied || ledger(t, b)[0].Head != relayHead) {
+			t.Errorf("no head: %+v %+v", res, ledger(t, b))
+		}
+		if i == 1 && (res.State != RelayRefused || !strings.Contains(res.Text, "must match")) {
+			t.Errorf("another head: %+v", res)
+		}
 	}
 }
