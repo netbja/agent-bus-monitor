@@ -37,17 +37,42 @@ const (
 func (c RelayConfig) on() bool { return len(c.Roles) > 0 }
 
 type relayState struct {
-	cursor map[string]string
-	pruned time.Time
+	cursor  map[string]string
+	scanned map[string]string // the last {p}:cmd id the role's inbox fill examined
+	pruned  time.Time
 }
 
 // newRelayState reads every retained entry again: the answered ones are
 // skipped by their answer.
-func newRelayState() *relayState { return &relayState{cursor: map[string]string{}} }
+func newRelayState() *relayState {
+	return &relayState{cursor: map[string]string{}, scanned: map[string]string{}}
+}
 
 // relayEntry is bus.Relay (a seam for the failure test).
 var relayEntry = func(ctx context.Context, b *bus.Bus, token string, e bus.OutboxEntry) (bus.RelayResult, error) {
 	return b.Relay(ctx, token, e)
+}
+
+// fillInbox is bus.FillInbox (a seam for the failure test).
+var fillInbox = func(ctx context.Context, b *bus.Bus, token, role, scanned string) (string, int, error) {
+	return b.FillInbox(ctx, token, role, scanned)
+}
+
+// cmdFrom is where the wait watches {p}:cmd from: the least id the roles'
+// fills examined, so an unexamined entry wakes it at once; "" (new entries
+// only) while one has not started.
+func (st *relayState) cmdFrom(roles []string) string {
+	least := ""
+	for _, r := range roles {
+		s := st.scanned[r]
+		if s == "" {
+			return ""
+		}
+		if least == "" || bus.IDLess(s, least) {
+			least = s
+		}
+	}
+	return least
 }
 
 func (l *loop) relayLoop(ctx context.Context) {
@@ -62,7 +87,7 @@ func (l *loop) relayLoop(ctx context.Context) {
 		for _, r := range l.cfg.Relay.Roles {
 			from[r] = st.cursor[r]
 		}
-		if err := l.b.WaitOutboxes(ctx, from, wait); err != nil && ctx.Err() == nil {
+		if err := l.b.WaitOutboxes(ctx, from, st.cmdFrom(l.cfg.Relay.Roles), wait); err != nil && ctx.Err() == nil {
 			l.logOnce("relay", map[string]any{"action": "relay-failed", "error": err.Error()})
 			select {
 			case <-ctx.Done():
@@ -101,6 +126,21 @@ func (l *loop) relayPass(ctx context.Context, st *relayState) {
 			if st.cursor[role] = e.ID; res.State != "" {
 				l.log(map[string]any{"agent": role, "action": "relay-" + res.State, "verb": e.Verb, "id": e.ID, "text": res.Text})
 			}
+		}
+	}
+	// The inboxes (2b): each role's addressed {p}:cmd entries copied, once.
+	for _, role := range l.cfg.Relay.Roles {
+		cur, n, err := fillInbox(ctx, l.b, l.token, role, st.scanned[role])
+		if errors.Is(err, bus.ErrNotHolder) {
+			return
+		}
+		if err != nil { // read again from the inbox's last copy next pass
+			l.logOnce("relay", map[string]any{"action": "relay-inbox-failed", "agent": role, "error": err.Error()})
+			continue
+		}
+		st.scanned[role] = cur
+		if n > 0 {
+			l.log(map[string]any{"agent": role, "action": "relay-inbox", "copied": n})
 		}
 	}
 	if time.Since(st.pruned) < relayPrune {

@@ -540,9 +540,10 @@ func (b *Bus) FencedPruneOutbox(ctx context.Context, token, role string, keep ti
 }
 
 // WaitOutboxes blocks until one of the outboxes (role → the last id read,
-// "" from the start) has an entry after its id, or for at most block: a
+// "" from the start) has an entry after its id, or {p}:cmd one after cmd
+// ("" new ones only: the inbox fill's signal), or for at most block: a
 // read, a signal only.
-func (b *Bus) WaitOutboxes(ctx context.Context, from map[string]string, block time.Duration) error {
+func (b *Bus) WaitOutboxes(ctx context.Context, from map[string]string, cmd string, block time.Duration) error {
 	roles := make([]string, 0, len(from))
 	for r := range from {
 		if !ValidName(r) {
@@ -558,10 +559,11 @@ func (b *Bus) WaitOutboxes(ctx context.Context, from map[string]string, block ti
 		return nil
 	}
 	sort.Strings(roles)
-	streams := make([]string, 0, 2*len(roles))
+	streams := make([]string, 0, 2*len(roles)+2)
 	for _, r := range roles {
 		streams = append(streams, OutboxKey(b.project, r))
 	}
+	streams = append(streams, StreamKey(b.project, "cmd"))
 	for _, r := range roles {
 		id := from[r]
 		if id == "" {
@@ -569,6 +571,10 @@ func (b *Bus) WaitOutboxes(ctx context.Context, from map[string]string, block ti
 		}
 		streams = append(streams, id)
 	}
+	if cmd == "" {
+		cmd = "$"
+	}
+	streams = append(streams, cmd)
 	err := b.r.XRead(ctx, &redis.XReadArgs{Streams: streams, Count: 1, Block: block}).Err()
 	if errors.Is(err, redis.Nil) {
 		return nil
