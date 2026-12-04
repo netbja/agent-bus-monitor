@@ -55,6 +55,10 @@ func TestVerdictAuthorIsTheChallenger(t *testing.T) {
 	if err := verdictAuthorCheck(cctx, b, "reviewer-codex", "coder2", ref); err == nil || !strings.Contains(err.Error(), "cannot be checked") {
 		t.Errorf("failed read: %v", err)
 	}
+	// No ref reads nothing: a cmd-requested review is recorded even then.
+	if err := verdictAuthorCheck(cctx, b, "reviewer-codex", "coder", ""); err != nil {
+		t.Errorf("no ref read the broker: %v", err)
+	}
 }
 
 // The built binary's verdict runs the check before it writes: a wrong
