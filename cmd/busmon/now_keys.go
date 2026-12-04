@@ -213,9 +213,19 @@ func (m *Model) nowReplyKey(act Action, k Key) tea.Cmd {
 	case act == ActComposeOpen:
 		text := strings.TrimSpace(m.ui.edit)
 		m.leaveLine(false)
-		if id := nowAsk(r); id != "" {
-			m.ui.flash, m.ui.flashErr = "! opens the ask: answer there in the compose window", false
-			return m.pushAsk(id)
+		if id := nowAsk(r); id != "" { // the answer's compose window, the text in it (reviewer-codex)
+			if a, ok := findAsk(m.snap.asks, id); ok {
+				a = m.withLocalAnswers(a)
+				for _, q := range a.Questions {
+					if q.Answer == nil {
+						m.openAnswerCompose(a, q, text)
+						return nil
+					}
+				}
+			}
+			m.ui.flash, m.ui.flashErr = "this ask is closed: your text is in the input line's draft", true
+			m.ui.msgDraft = text
+			return nil
 		}
 		m.openMessageCompose("@"+nowTarget(r)+" "+text, "")
 	case act == ActSend:

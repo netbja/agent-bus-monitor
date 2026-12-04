@@ -104,8 +104,17 @@ func TestNowDrawer(t *testing.T) {
 	if m = keys(t, m, ' '); m.ui.now.folded(nowInProgress) {
 		t.Fatal("space on the heading: still folded")
 	}
-	// ! on an ask row: that ask's page
+	// Ctrl+O in the box on an ask row: the answer's compose window, the
+	// typed text in it, never lost (reviewer-codex)
 	ask := m.snap.asks[0].ID
+	m.lists.now.Select("ask:" + ask)
+	m = keys(t, m, kEnter, 'i')
+	m = typeText(t, m, "dev")
+	if m = keys(t, m, kCtrlO); m.ui.compose == nil || m.ui.compose.kind != composeAnswer || m.ui.compose.askID != ask || string(m.ui.compose.area.text) != "dev" {
+		t.Fatalf("ctrl+o on an ask row: compose %+v", m.ui.compose)
+	}
+	m = keys(t, m, kEsc) // the window closes, its draft kept as For you's
+	// ! on an ask row: that ask's page
 	m.lists.now.Select("ask:" + ask)
 	if m = keys(t, m, '!'); m.rd.top() == nil || m.rd.top().kind != ovAsk || m.rd.top().key != ask {
 		t.Fatalf("! on the ask row: page %+v", m.rd.top())
