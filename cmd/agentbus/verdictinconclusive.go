@@ -36,7 +36,7 @@ func runVerdictInconclusive(ctx context.Context, b *bus.Bus, reviewer, author, s
 		fmt.Fprintln(errw, "verdict inconclusive:", err)
 		return 1
 	}
-	text := inconclusiveReport(reviewer, author, subject, ref, head, message, stands)
+	text := bus.InconclusiveReport(reviewer, author, subject, ref, head, message, stands)
 	id, err := b.ReportActions(ctx, reviewer, bus.ReportNote, text, []string{"master"}, "", "", nil)
 	if err != nil {
 		fmt.Fprintf(errw, "inconclusive recorded on %s, but the report to master failed: %v\n", subject, err)
@@ -56,46 +56,12 @@ var inconclusiveLedger = func(ctx context.Context, b *bus.Bus, subject string) (
 }
 
 // standingLine says what of reviewer's stands on subject: its latest
-// conclusive verdict, or none. A failed read says so, never "none".
+// conclusive verdict, or none (bus.StandingText). A failed read says so,
+// never "none".
 func standingLine(ctx context.Context, b *bus.Bus, reviewer, subject string) string {
 	vs, err := inconclusiveLedger(ctx, b, subject)
 	if err != nil {
 		return fmt.Sprintf("whether an earlier verdict of %s's on %s stands could not be read (%v): ask agentbus verdicts --subject %s.", reviewer, subject, err, subject)
 	}
-	var last *bus.Verdict
-	for _, v := range bus.Conclusive(vs) {
-		if v.Reviewer == reviewer {
-			last = &v
-		}
-	}
-	if last == nil {
-		return fmt.Sprintf("%s has no earlier verdict on %s.", reviewer, subject)
-	}
-	at := ""
-	if last.Head != "" {
-		at = " at " + last.Head[:min(12, len(last.Head))]
-	}
-	return fmt.Sprintf("%s's %s%s on %s stands.", reviewer, last.Decision, at, subject)
-}
-
-// inconclusiveReport is the report to master: first line
-// `<s>: INCONCLUSIVE (challenge <ref>, head <head8>): <cause>`, then who
-// still owes whose review and what of the reviewer's stands.
-func inconclusiveReport(reviewer, author, subject, ref, head, message, stands string) string {
-	var at []string
-	if ref != "" {
-		at = append(at, "challenge "+ref)
-	}
-	if head != "" {
-		at = append(at, "head "+head[:min(8, len(head))])
-	} else {
-		at = append(at, "no head")
-	}
-	cause, rest, _ := strings.Cut(message, "\n")
-	s := fmt.Sprintf("%s: INCONCLUSIVE (%s): %s\n\n%s could not finish the review of %s's change. The verdict counts for nothing: %s The gate on %s stays open (the review is still owed). Once the cause is fixed, ask %s to finish on the same thread, not with a new challenge.",
-		subject, strings.Join(at, ", "), cause, reviewer, author, stands, reviewer, reviewer)
-	if rest = strings.TrimSpace(rest); rest != "" {
-		s += "\n\n" + message
-	}
-	return s
+	return bus.StandingText(vs, reviewer, subject)
 }

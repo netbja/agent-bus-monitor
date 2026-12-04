@@ -197,9 +197,9 @@ func TestRelayVerdictRefused(t *testing.T) {
 		"a short head": {func(ref string) map[string]string {
 			return map[string]string{"subject": "s1", "author": "coder", "decision": "approve", "ref": ref, "head": "abc123"}
 		}, "head"},
-		"inconclusive (2b)": {func(ref string) map[string]string {
-			return map[string]string{"subject": "s1", "author": "coder", "decision": Inconclusive, "ref": ref, "message": "x"}
-		}, "inconclusive"},
+		"another decision": {func(ref string) map[string]string {
+			return map[string]string{"subject": "s1", "author": "coder", "decision": "maybe", "ref": ref, "message": "x"}
+		}, "approve, reject or inconclusive"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b, ref := relayWorld(t)

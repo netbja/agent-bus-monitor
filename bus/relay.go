@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -212,6 +213,8 @@ func (b *Bus) relayPlan(ctx context.Context, e OutboxEntry) (relayPlan, error) {
 		return b.planGateClose(ctx, e)
 	case "report":
 		return b.planReport(e), nil
+	case "reply":
+		return b.planReply(ctx, e)
 	}
 	if relayNever[e.Verb] {
 		return refuse("verb %q is not relayed: a reviewer never does it", e.Verb), nil
@@ -222,11 +225,8 @@ func (b *Bus) relayPlan(ctx context.Context, e OutboxEntry) (relayPlan, error) {
 func (b *Bus) planVerdict(ctx context.Context, e OutboxEntry) (relayPlan, error) {
 	a := e.Args
 	v := Verdict{Subject: a["subject"], Author: a["author"], Reviewer: e.Owner, Decision: a["decision"], Message: a["message"], Ref: a["ref"], Head: a["head"]}
-	if v.Decision == Inconclusive {
-		return refuse("an inconclusive verdict is not relayed yet (reviewer-acl step 2b)"), nil
-	}
-	if v.Decision != "approve" && v.Decision != "reject" {
-		return refuse("verdict decision must be approve or reject"), nil
+	if v.Decision != "approve" && v.Decision != "reject" && v.Decision != Inconclusive {
+		return refuse("verdict decision must be approve, reject or inconclusive"), nil
 	}
 	if err := v.validate(); err != nil {
 		return refuse("%v", err), nil
@@ -267,6 +267,9 @@ func (b *Bus) planVerdict(ctx context.Context, e OutboxEntry) (relayPlan, error)
 	} else {
 		return relayPlan{}, err
 	}
+	if v.Decision == Inconclusive {
+		return b.planInconclusive(ctx, e, v, gate, meta)
+	}
 	closing, err := b.reviewGatesToClose(ctx, e.Owner, v.Author, v.Subject, v.Ref)
 	if err != nil {
 		return relayPlan{}, err
@@ -294,6 +297,83 @@ func (b *Bus) planVerdict(ctx context.Context, e OutboxEntry) (relayPlan, error)
 		return refuse("%v", err), nil
 	}
 	p.Audit, p.AuditRefOp = auditStrings(audit[1:]), verdictOp
+	return p, nil
+}
+
+// planInconclusive is verdict … inconclusive's writes (2b), the CLI's: the
+// ledger entry and its audit line, the report to master with its notice
+// (ref = the report id), the owner's hand-off voided; no gate closed and no
+// cmd on the challenge's ref (the review is still owed). The challenge must
+// still be open when it applies.
+func (b *Bus) planInconclusive(ctx context.Context, e OutboxEntry, v Verdict, gate, meta string) (relayPlan, error) {
+	vs, err := b.Verdicts(ctx, v.Subject)
+	if err != nil {
+		return relayPlan{}, err
+	}
+	text := InconclusiveReport(e.Owner, v.Author, v.Subject, v.Ref, v.Head, v.Message, StandingText(vs, e.Owner, v.Subject))
+	if err := ValidateText(text, reportFullMax()); err != nil {
+		return refuse("%v", err), nil
+	}
+	p := relayPlan{}
+	p.Pre = []relayPre{{K: p.key(gate), F: v.Ref, V: meta, Why: "challenge " + v.Ref + " on " + e.Owner + " closed or changed meanwhile"}}
+	verdictOp := p.xadd(VerdictsKey(b.project), int64(verdictMaxLen()), verdictValues(v))
+	values := map[string]string{"agent": e.Owner, "kind": ReportNote, "message": SanitizeReportMessage(text), "to": "master", "text_complete": "yes"}
+	if text != values["message"] {
+		values["full"] = text
+	}
+	reportOp := p.xadd(StreamKey(b.project, "report"), streamMaxLen, values)
+	p.Ops = append(p.Ops, relayOp{Op: "hdel", K: p.key(HandoffKey(b.project)), F: e.Owner})
+	n := map[string]string{"from": e.Owner, "target": "master", "type": CmdDirective, "ref": "", "command": "", "text_complete": "yes"}
+	p.xadd(StreamKey(b.project, "cmd"), streamMaxLen, n,
+		subField(n, "ref", reportOp, []string{"", ""}), subField(n, "command", reportOp, strings.Split(ReportNoticeText("\x00", text), "\x00")))
+	p.Text = fmt.Sprintf("inconclusive recorded on %s; the gate on %s stays open (the review is still owed)", v.Subject, e.Owner)
+	detail := "on " + v.Author + "'s work"
+	if v.Head != "" {
+		detail += ", head " + v.Head[:8]
+	}
+	audit, err := auditArgs(AuditEntry{Action: Inconclusive, Actor: e.Owner, Target: v.Subject, Ref: "-", Outcome: AuditOK, Detail: detail}, 1)
+	if err != nil {
+		return refuse("%v", err), nil
+	}
+	p.Audit, p.AuditRefOp = auditStrings(audit[1:]), verdictOp
+	return p, nil
+}
+
+// planReply is reply (2b): relayed when the entry it answers, ref, was
+// addressed to the owner: a {p}:cmd entry whose target it is, or a report
+// to it. The reply's target is the owner's choice, as the CLI's; its from is
+// the owner. The answer's text is the reply's id.
+func (b *Bus) planReply(ctx context.Context, e OutboxEntry) (relayPlan, error) {
+	ref, target, msg := e.Args["ref"], e.Args["target"], e.Args["message"]
+	if !ValidName(target) || target == "anonymous" {
+		return refuse("reply to %q: not an agent or the person", target), nil
+	}
+	if strings.TrimSpace(msg) == "" {
+		return refuse("an empty reply"), nil
+	}
+	if err := ValidateText(msg, CmdMaxRunes); err != nil {
+		return refuse("%v", err), nil
+	}
+	if !validStreamID(ref) {
+		return refuse("reply needs the ref of the entry it answers"), nil
+	}
+	mine := false
+	for _, kind := range []string{"cmd", "report"} {
+		es, err := b.r.XRange(ctx, StreamKey(b.project, kind), ref, ref).Result()
+		if err != nil {
+			return relayPlan{}, err
+		}
+		for _, x := range es {
+			f := toStringMap(x.Values)
+			mine = mine || kind == "cmd" && f["target"] == e.Owner || kind == "report" && slices.Contains(strings.Split(f["to"], ","), e.Owner)
+		}
+	}
+	if !mine {
+		return refuse("%s was not addressed to %s (or is no longer retained): a reviewer replies only to what it was sent", ref, e.Owner), nil
+	}
+	p := relayPlan{}
+	p.TextOp = p.xadd(StreamKey(b.project, "cmd"), streamMaxLen, map[string]string{
+		"from": e.Owner, "target": target, "type": CmdReply, "ref": ref, "command": msg, "text_complete": "yes"})
 	return p, nil
 }
 
