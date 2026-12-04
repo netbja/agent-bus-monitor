@@ -238,6 +238,8 @@ func (b *Bus) relayPlan(ctx context.Context, e OutboxEntry, host HostProc) (rela
 		return b.planUsage(e)
 	case "resume":
 		return b.planResume(ctx, e)
+	case "delivery":
+		return b.planDelivery(ctx, e)
 	}
 	if relayDispatcherOnly[e.Verb] != "" {
 		return refuse("verb %q is not relayed: no agent writes it (%s)", e.Verb, relayDispatcherOnly[e.Verb]), nil
