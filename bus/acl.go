@@ -470,6 +470,9 @@ func connectUser(ctx context.Context, getenv func(string) string) (string, error
 		// reviewer (reads only); a bare name is the agent's, as before.
 		if ap, name, ok := strings.Cut(a, "/"); ok {
 			if reviewers[name] && ap != project {
+				if _, err := ACLUserFor(entry, id, name); err != nil {
+					return "", err // the admin entry's refusal first (foureyes on 3a r2)
+				}
 				return reviewerUser(ReviewerAnonymous)
 			}
 			a = name
