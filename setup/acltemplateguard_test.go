@@ -100,7 +100,7 @@ func TestACLOnRefusesUnreadProjects(t *testing.T) {
 		in, out, _, b := aclWorld(t, map[string]string{})
 		reviewerWorld(t, in, `["reviewer-codex"]`, "demo")
 		c.set(in, b)
-		if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, nil); code != 1 || !strings.Contains(out.String(), "cannot be read") {
+		if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, nil); code != 1 || !strings.Contains(out.String(), "cannot tell which projects") {
 			t.Errorf("%s: exit %d %s", c.name, code, out)
 		}
 		if b.volume["users.acl"] != nil {
@@ -350,5 +350,58 @@ func TestACLOnGuardsTheEffectiveReviewers(t *testing.T) {
 	out.Reset()
 	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, dial); code != 0 {
 		t.Errorf("third, no user of its own: exit %d: %s", code, out)
+	}
+}
+
+// foureyes r2: a reviewer named and no template here at all makes no
+// reviewer user either, but every active project is then left out: the
+// guard decides on the effective roles, not on the users, and refuses
+// (first on, its dry run, a rerun).
+func TestACLOnRefusesWithNoTemplateAtAll(t *testing.T) {
+	ctx := context.Background()
+	in, out, _, b := aclWorld(t, map[string]string{})
+	reviewerWorld(t, in, `["reviewer-codex"]`)
+	b.projects = []string{"other"}
+	for _, dry := range []bool{true, false} {
+		in.Opt.DryRun = dry
+		out.Reset()
+		if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, nil); code != 1 || !strings.Contains(out.String(), "--without-project other") {
+			t.Errorf("dry %v: first on: exit %d: %s", dry, code, out)
+		}
+	}
+	// A rerun: on without reviewers, then one named, still no template.
+	in.Opt.DryRun = false
+	reviewerWorld(t, in, `[]`)
+	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, nil); code != 0 {
+		t.Fatalf("first on: %s", out)
+	}
+	live := &revUsers{usersBroker{live: map[string]string{}, saved: map[string]string{}}, map[string][]string{}}
+	dial := func(_ context.Context, user, pw string) (ACLUsers, func(), error) {
+		if b.login(ctx, user, pw) != nil {
+			return nil, nil, errors.New("WRONGPASS")
+		}
+		return live, func() {}, nil
+	}
+	reviewerWorld(t, in, `["reviewer-codex"]`)
+	for _, dry := range []bool{true, false} {
+		in.Opt.DryRun = dry
+		out.Reset()
+		if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, dial); code != 1 || !strings.Contains(out.String(), "--without-project other") {
+			t.Errorf("dry %v: rerun: exit %d: %s", dry, code, out)
+		}
+	}
+}
+
+// The roles manifest unreadable while a reviewer is named: which roles
+// are made cannot be told, refused (never "none").
+func TestACLOnRefusesAnUnreadManifest(t *testing.T) {
+	ctx := context.Background()
+	in, out, _, b := aclWorld(t, map[string]string{})
+	reviewerWorld(t, in, `["reviewer-codex"]`, "demo")
+	b.projects = []string{"demo", "other"}
+	os.Remove(filepath.Join(in.Repo, "roles.toml"))
+	in.Opt.DryRun = true
+	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, nil); code != 1 || !strings.Contains(out.String(), "roles manifest") {
+		t.Errorf("exit %d: %s", code, out)
 	}
 }

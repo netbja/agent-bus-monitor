@@ -94,12 +94,12 @@ func (in *Installer) ACL(ctx context.Context, p *Prompter, on bool, refuse func(
 			o.Fatal("broker ACL: reviewer users: " + rerr.Error() + ": nothing changed")
 			return 1
 		}
-		liveRev, lerr := in.liveReviewerUsers(ctx, rev, adm, users)
+		liveRev, lerr := in.liveReviewerUsers(ctx, adm, users)
 		if lerr != nil {
 			o.Fatal("broker ACL: " + lerr.Error() + ": nothing changed; a live reviewer user is never revoked unseen")
 			return 1
 		}
-		if in.guardTemplates(ctx, bus.ACLAdmin, adm, rev, true, liveRev) {
+		if in.guardTemplates(ctx, bus.ACLAdmin, adm, true, liveRev) {
 			return 1
 		}
 		if code, acted := in.aclReconcileReviewers(ctx, rev, adm, users); acted {
@@ -110,15 +110,8 @@ func (in *Installer) ACL(ctx context.Context, p *Prompter, on bool, refuse func(
 	}
 	// reviewer-acl-template-guard: the broker's projects read as the default
 	// user, which just logged in (its ACL is off), before the dry run.
-	if on {
-		rev, rerr := in.reviewerUsers()
-		if rerr != nil {
-			o.Fatal("broker ACL: reviewer users: " + rerr.Error() + ": nothing changed")
-			return 1
-		}
-		if in.guardTemplates(ctx, "", def, rev, false, nil) {
-			return 1
-		}
+	if on && in.guardTemplates(ctx, "", def, false, nil) {
+		return 1
 	}
 	if in.Opt.DryRun {
 		if on {

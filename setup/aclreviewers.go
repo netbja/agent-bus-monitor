@@ -64,22 +64,27 @@ func templateProjects(getenv func(string) string) ([]string, error) {
 }
 
 // untemplated is reviewer-acl-template-guard's check for acl on: with
-// reviewer users to make (rev, reviewerUsers': observers and delivering
-// roles dropped), every project active on the broker (a key of its own
+// reviewer roles to make users for (effectiveRoles: observers and
+// delivering roles dropped), every project active on the broker (a key of its own
 // there, bus.ProjectNames, read as user with pw) that has no template here
 // and is not in --without-project; acl on would leave its reviewer users
-// out, or revoke them on a rerun. With none to make, only a project one of
+// out, or revoke them on a rerun. With no such role, only a project one of
 // whose reviewer users is live (live: a rerun's) counts, as the rerun
 // would revoke it; with none live either, nothing is read. A read that
 // fails, or no reader, is an error: a project is never assumed absent.
-func (in *Installer) untemplated(ctx context.Context, user, pw string, rev, live []string) ([]string, error) {
+func (in *Installer) untemplated(ctx context.Context, user, pw string, live []string) ([]string, error) {
+	roles, err := in.effectiveRoles()
+	if err != nil {
+		return nil, fmt.Errorf("which reviewers are made cannot be told: %w", err)
+	}
+	rev := len(roles) > 0
 	held := map[string]bool{} // projects with a live reviewer user
 	for _, u := range live {
 		if p, _, ok := bus.ParseReviewerUser(u); ok {
 			held[p] = true
 		}
 	}
-	if len(rev) == 0 && len(held) == 0 {
+	if !rev && len(held) == 0 {
 		return nil, nil
 	}
 	if in.BrokerProjects == nil {
@@ -95,7 +100,7 @@ func (in *Installer) untemplated(ctx context.Context, user, pw string, rev, live
 	}
 	var missing []string
 	for _, p := range active {
-		if !slices.Contains(have, p) && !slices.Contains(in.Opt.Without, p) && (len(rev) > 0 || held[p]) {
+		if !slices.Contains(have, p) && !slices.Contains(in.Opt.Without, p) && (rev || held[p]) {
 			missing = append(missing, p)
 		}
 	}
@@ -107,11 +112,11 @@ func (in *Installer) untemplated(ctx context.Context, user, pw string, rev, live
 // finds a project or cannot read them; rerun (live: the broker's users)
 // names what a rerun would do to their users. --without-project's projects
 // are said when it goes on.
-func (in *Installer) guardTemplates(ctx context.Context, user, pw string, rev []string, rerun bool, live []string) bool {
+func (in *Installer) guardTemplates(ctx context.Context, user, pw string, rerun bool, live []string) bool {
 	o := in.O
-	missing, err := in.untemplated(ctx, user, pw, rev, live)
+	missing, err := in.untemplated(ctx, user, pw, live)
 	if err != nil {
-		o.Fatal("broker ACL: reviewers are named, but the broker's projects cannot be read (" + err.Error() + "): nothing changed; a project's reviewer users are never left out unseen")
+		o.Fatal("broker ACL: reviewers are named, but the guard cannot tell which projects would lose their reviewer users (" + err.Error() + "): nothing changed; a project's reviewer users are never left out unseen")
 		return true
 	}
 	if len(missing) > 0 {
@@ -143,11 +148,15 @@ func (in *Installer) guardTemplates(ctx context.Context, user, pw string, rev []
 }
 
 // liveReviewerUsers is the reviewer users live on the broker, read as
-// admin, for a rerun's guard when acl on would make none (rev empty): the
+// admin, for a rerun's guard when no reviewer role is effective: the
 // reconcile revokes them. Not needed otherwise (nil), nor with no dialer
 // (the reconcile then revokes nothing). A failed read is an error.
-func (in *Installer) liveReviewerUsers(ctx context.Context, rev []string, adm string, dial UsersDialer) ([]string, error) {
-	if len(rev) > 0 || dial == nil {
+func (in *Installer) liveReviewerUsers(ctx context.Context, adm string, dial UsersDialer) ([]string, error) {
+	roles, err := in.effectiveRoles()
+	if err != nil {
+		return nil, err
+	}
+	if len(roles) > 0 || dial == nil {
 		return nil, nil
 	}
 	live, closeLive, err := dial(ctx, bus.ACLAdmin, adm)
@@ -174,6 +183,16 @@ func (in *Installer) liveReviewerUsers(ctx context.Context, rev []string, adm st
 // The manifest is ROLES_TOML, else the checkout's roles.toml; unreadable
 // while reviewers are named, it is an error: no user is made blind.
 func (in *Installer) reviewerUsers() ([]string, error) {
+	m, err := in.reviewerManifest()
+	if err != nil || m == nil {
+		return nil, err
+	}
+	return ReviewerUsers(in.Getenv, m.IsObserver, m.Delivers)
+}
+
+// reviewerManifest is the roles manifest reviewerUsers drops roles by: nil
+// with no reviewer named; unreadable while one is, an error.
+func (in *Installer) reviewerManifest() (*rolecfg.Manifest, error) {
 	if roles, _ := bus.Reviewers(in.Getenv, nil, nil); len(roles) == 0 {
 		return nil, nil
 	}
@@ -182,7 +201,20 @@ func (in *Installer) reviewerUsers() ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("broker.reviewers names reviewers, but the roles manifest %s cannot be read (%v): its observers and delivering roles must get no reviewer user", path, err)
 	}
-	return ReviewerUsers(in.Getenv, m.IsObserver, m.Delivers)
+	return m, nil
+}
+
+// effectiveRoles is the reviewer roles acl on makes users for, with the
+// manifest's observers and delivering roles dropped (foureyes r2: the
+// guard decides on these, not on the users, which are none too when this
+// host has no template at all).
+func (in *Installer) effectiveRoles() (map[string]bool, error) {
+	m, err := in.reviewerManifest()
+	if err != nil || m == nil {
+		return nil, err
+	}
+	roles, _ := bus.Reviewers(in.Getenv, m.IsObserver, m.Delivers)
+	return roles, nil
 }
 
 func reviewerFile(getenv func(string) string, user string) string {
