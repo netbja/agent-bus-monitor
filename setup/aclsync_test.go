@@ -34,7 +34,7 @@ func revWant(p, role string) WantUser {
 func liveOf(w ACLWant) []LiveUser {
 	var out []LiveUser
 	for _, u := range w.Users {
-		out = append(out, LiveUser{Name: u.Name, Canon: Canon{Rules: u.Canon, On: true}})
+		out = append(out, LiveUser{Name: u.Name, Canon: Canon{Rules: u.Canon, On: true, Hashes: []string{"h"}}})
 	}
 	return out
 }
@@ -354,5 +354,45 @@ func TestPlanLineOrder(t *testing.T) {
 	}
 	if !slices.Equal(got, []string{"+rev:a:-", "+rev:b:-", "-rev:c:-", "-rev:z:-", "~" + live[0].Name}) {
 		t.Errorf("%v", got)
+	}
+}
+
+// The login is part of the drift (security r1 F1): nopass, no password or
+// several, or another flag, with the right rules, is a ~; the first three
+// are blocked (never re-ruled in place), a flag is not.
+func TestPlanSeesTheLogin(t *testing.T) {
+	want := fixedWant()
+	for i := range want.Users {
+		want.Users[i].Flags = []string{"sanitize-payload"}
+	}
+	base := func() []LiveUser {
+		l := liveOf(want)
+		for i := range l {
+			l[i].Flags = []string{"sanitize-payload"}
+		}
+		return l
+	}
+	if d := Plan(want, base(), ActiveProjects{}, "b"); len(d.Lines) != 0 {
+		t.Fatalf("in sync: %v", d.Text())
+	}
+	for _, c := range []struct {
+		name    string
+		edit    func(*LiveUser)
+		blocked string
+		detail  string
+	}{
+		{"nopass", func(l *LiveUser) { l.NoPass, l.Hashes = true, nil }, BlockNoPass, "-nopass"},
+		{"nopass with a password", func(l *LiveUser) { l.NoPass = true }, BlockNoPass, "-nopass"},
+		{"two passwords", func(l *LiveUser) { l.Hashes = []string{"a", "b"} }, BlockPasswords, "2 passwords"},
+		{"no password", func(l *LiveUser) { l.Hashes = nil }, BlockPasswords, "0 passwords"},
+		{"another flag", func(l *LiveUser) { l.Flags = []string{"skip-sanitize-payload"} }, "", "+sanitize-payload -skip-sanitize-payload"},
+	} {
+		live := base()
+		c.edit(&live[0])
+		d := Plan(want, live, ActiveProjects{}, "b")
+		l, _ := lineOf(d, live[0].Name)
+		if len(d.Lines) != 1 || l.Kind != DriftRules || l.Blocked != c.blocked || !strings.Contains(l.Detail, c.detail) {
+			t.Errorf("%s: %+v", c.name, d.Lines)
+		}
 	}
 }

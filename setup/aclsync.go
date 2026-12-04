@@ -29,6 +29,7 @@ type WantUser struct {
 	Name  string
 	Rules []string
 	Canon []string
+	Flags []string // the broker's other flags for these rules (Canon.Flags)
 	Fixed bool // one of bus.ACLRoles: never added unattended
 }
 
@@ -65,14 +66,24 @@ func Want(getenv func(string) string, m *rolecfg.Manifest) (ACLWant, error) {
 }
 
 // Canon is a live user as ACL GETUSER shows it: its canonical rules, its
-// flag, whether it logs in without a password, and its password hashes
-// (read for a re-rule only: never printed).
+// flag, whether it logs in without a password, its other flags (sorted:
+// sanitize-payload...) and its password hashes (read for a re-rule only:
+// never printed).
 type Canon struct {
 	Rules  []string
 	On     bool
 	NoPass bool
+	Flags  []string
 	Hashes []string
 }
+
+// A login that is not one password (security r1 F1): never re-ruled in
+// place, which keeps the hashes it has. ./setup.sh acl on run again sets a
+// reviewer user's from its file.
+const (
+	BlockNoPass    = "nopass: fix by hand"
+	BlockPasswords = "not one password: fix by hand"
+)
 
 // LiveUser is one of the broker's users.
 type LiveUser struct {
@@ -139,10 +150,13 @@ func Plan(want ACLWant, live []LiveUser, active ActiveProjects, build string) Dr
 			d.Blocked = append(d.Blocked, "admin missing: ./setup.sh acl off, then acl on")
 		case !ok:
 			d.Lines = append(d.Lines, DriftLine{Kind: DriftAdd, User: w.Name, Want: w.Canon, Auto: autoAddition(w)})
-		case !l.On || !slices.Equal(l.Rules, w.Canon):
-			line := DriftLine{Kind: DriftRules, User: w.Name, Want: w.Canon, Detail: ruleDiff(w.Canon, l)}
-			if l.NoPass {
-				line.Blocked = "nopass: fix by hand"
+		case !l.On || !slices.Equal(l.Rules, w.Canon) || !slices.Equal(l.Flags, w.Flags) || l.NoPass || len(l.Hashes) != 1:
+			line := DriftLine{Kind: DriftRules, User: w.Name, Want: w.Canon, Detail: ruleDiff(w, l)}
+			switch {
+			case l.NoPass:
+				line.Blocked = BlockNoPass
+			case len(l.Hashes) != 1:
+				line.Blocked = BlockPasswords
 			}
 			d.Lines = append(d.Lines, line)
 		}
@@ -192,11 +206,29 @@ func autoAddition(w WantUser) bool {
 }
 
 // ruleDiff is a re-rule's tokens: + the wanted ones the live user lacks,
-// - the live ones not wanted; "on" when it is off.
-func ruleDiff(want []string, l LiveUser) string {
+// - the live ones not wanted; +on when it is off; -nopass, the count of
+// its passwords when not one, and its other flags' difference.
+func ruleDiff(w WantUser, l LiveUser) string {
+	want := w.Canon
 	var out []string
 	if !l.On {
 		out = append(out, "+on")
+	}
+	if l.NoPass {
+		out = append(out, "-nopass")
+	}
+	if n := len(l.Hashes); n != 1 {
+		out = append(out, strconv.Itoa(n)+" passwords")
+	}
+	for _, f := range w.Flags {
+		if !slices.Contains(l.Flags, f) {
+			out = append(out, "+"+f)
+		}
+	}
+	for _, f := range l.Flags {
+		if !slices.Contains(w.Flags, f) {
+			out = append(out, "-"+f)
+		}
 	}
 	for _, t := range want {
 		if !slices.Contains(l.Rules, t) {
@@ -221,7 +253,7 @@ func digest(build string, d Drift) string {
 	h := sha256.New()
 	fmt.Fprintf(h, "build %q\n", build)
 	for _, l := range d.Lines {
-		fmt.Fprintf(h, "%s %q %q %q\n", l.Kind, l.User, l.Want, l.Blocked)
+		fmt.Fprintf(h, "%s %q %q %q %q\n", l.Kind, l.User, l.Want, l.Detail, l.Blocked)
 	}
 	for _, b := range d.Blocked {
 		fmt.Fprintf(h, "blocked %q\n", b)
@@ -297,7 +329,7 @@ func Canonicalize(ctx context.Context, live ACLUsers, w *ACLWant) error {
 		if err != nil {
 			return fmt.Errorf("the broker refused %s's rules (%v; reviewer users need Redis 7 or later)", ShownUser(w.Users[i].Name), err)
 		}
-		w.Users[i].Canon = c
+		w.Users[i].Canon, w.Users[i].Flags = c.Rules, c.Flags
 	}
 	return nil
 }

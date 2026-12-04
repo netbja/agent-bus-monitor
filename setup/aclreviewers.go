@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -308,12 +309,43 @@ func (in *Installer) aclReconcileReviewers(ctx context.Context, adm string, dial
 			if l.Kind != DriftUnknown {
 				fixed = append(fixed, l.Kind+" "+ShownUser(l.User))
 			}
+		case l.Blocked == BlockNoPass || l.Blocked == BlockPasswords:
+			// Set from its file (security r1 F1): one password again, the
+			// file's, whatever logins it had.
+			set = append(set, l.User)
 		case l.Blocked != "":
 			o.Warn("broker ACL: " + l.Kind + " " + ShownUser(l.User) + " left as it is: " + l.Blocked)
 		case l.Kind == DriftRemove:
 			stale = append(stale, l.User)
 		default:
 			set = append(set, l.User)
+		}
+	}
+	// A live reviewer user in sync whose password file is gone (foureyes
+	// r1): set again, its file written, as before Plan; the rotation's
+	// guard sends the person here for it. Its old password stops logging
+	// in; an open connection stays.
+	want, err := in.reviewerUsers()
+	if err != nil {
+		o.Fatal("broker ACL: reviewer users: " + err.Error() + ": nothing changed")
+		return 1, true
+	}
+	all, err := live.Users(ctx)
+	if err != nil {
+		o.Fatal("broker ACL: the broker's users cannot be listed (" + err.Error() + "): nothing changed; run this again")
+		return 1, true
+	}
+	for _, u := range want {
+		if !slices.Contains(all, u) || slices.Contains(set, u) {
+			continue
+		}
+		_, err := os.Lstat(reviewerFile(in.Getenv, u))
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			set = append(set, u)
+		case err != nil:
+			o.Fatal("broker ACL: " + u + "'s password file: " + err.Error() + ": nothing changed")
+			return 1, true
 		}
 	}
 	if len(fixed) > 0 {

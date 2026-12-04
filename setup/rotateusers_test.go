@@ -31,8 +31,9 @@ type usersBroker struct {
 	rules       map[string][]string // a user's rules as SetUser set them
 	nopass      map[string]bool
 	off         map[string]bool
-	rulesErr    error // ACL GETUSER fails
-	probeErr    error // the probe's MULTI fails
+	rulesErr    error          // ACL GETUSER fails
+	probeErr    error          // the probe's MULTI fails
+	passwords   map[string]int // a user's count of passwords when not one
 }
 
 // Rules is a user's rules as set (the fake's canonical form is the rules
@@ -44,11 +45,24 @@ func (b *usersBroker) Rules(_ context.Context, user string) (Canon, bool, error)
 	if _, ok := b.live[user]; !ok {
 		return Canon{}, false, nil
 	}
-	return Canon{Rules: b.rules[user], On: !b.off[user], NoPass: b.nopass[user]}, true, nil
+	return Canon{Rules: b.rules[user], On: !b.off[user], NoPass: b.nopass[user], Hashes: b.hashesOf(user)}, true, nil
 }
 
-func (b *usersBroker) Probe(_ context.Context, rules []string) ([]string, error) {
-	return slices.Clone(rules), b.probeErr
+func (b *usersBroker) Probe(_ context.Context, rules []string) (Canon, error) {
+	return Canon{Rules: slices.Clone(rules)}, b.probeErr
+}
+
+// hashesOf is a fake live user's password hashes: one, none on nopass, or
+// passwords[user] of them.
+func (b *usersBroker) hashesOf(user string) []string {
+	if b.nopass[user] {
+		return nil
+	}
+	n := 1
+	if c, ok := b.passwords[user]; ok {
+		n = c
+	}
+	return make([]string, n)
 }
 
 func (b *usersBroker) SetUserPassword(_ context.Context, user, pw string) error {

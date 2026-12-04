@@ -2,6 +2,7 @@ package setup
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,6 +56,8 @@ func TestACLSyncOnADisposableRedis(t *testing.T) {
 	for _, proto := range []int{2, 3} {
 		admin := redis.NewClient(&redis.Options{Network: "unix", Addr: sock, Username: bus.ACLAdmin, Password: pw[bus.ACLAdmin], Protocol: proto})
 		defer admin.Close()
+		rec := &cmdRecorder{}
+		admin.AddHook(rec)
 		u := RedisUsers{C: admin}
 		before, _ := admin.Do(ctx, "ACL", "LIST").StringSlice()
 		w := want
@@ -68,6 +71,16 @@ func TestACLSyncOnADisposableRedis(t *testing.T) {
 		}
 		if d := Plan(w, live, ActiveProjects{}, "b"); len(d.Lines) != 0 || len(d.Blocked) != 0 {
 			t.Errorf("RESP%d: a fresh users.acl drifts (a literal compare?):\n%s", proto, strings.Join(d.Text(), "\n"))
+		}
+		// Each probe is one MULTI ... EXEC: its user is never seen by
+		// another client (foureyes r1).
+		if len(rec.tx) != len(w.Users) {
+			t.Errorf("RESP%d: %d transactions for %d probes", proto, len(rec.tx), len(w.Users))
+		}
+		for _, tx := range rec.tx {
+			if len(tx) != 5 || tx[0] != "multi" || tx[4] != "exec" || !strings.HasPrefix(tx[1], "acl setuser aclsync-probe-") || !strings.HasPrefix(tx[3], "acl deluser aclsync-probe-") {
+				t.Errorf("RESP%d: a probe outside one transaction: %q", proto, tx)
+			}
 		}
 		// A probe leaves nothing: the same users, the file untouched.
 		if after, _ := admin.Do(ctx, "ACL", "LIST").StringSlice(); !slices.Equal(before, after) {
@@ -91,6 +104,11 @@ func TestACLSyncOnADisposableRedis(t *testing.T) {
 	admin.Do(ctx, "ACL", "SETUSER", bus.ACLObserver, "nopass", "+get")
 	admin.Do(ctx, "ACL", "DELUSER", anon)
 	admin.Do(ctx, "ACL", "SETUSER", "someone", "on", ">x", "+ping")
+	// The login (security r1 F1): master on nopass, reviewer-codex with a
+	// second password, each with its rules unchanged. (Valkey shows no
+	// sanitize-payload flag; Redis does: TestPlanSeesTheLogin covers it.)
+	admin.Do(ctx, "ACL", "SETUSER", bus.ACLMaster, "nopass")
+	admin.Do(ctx, "ACL", "SETUSER", codex, ">second")
 	live, err := ReadLive(ctx, u)
 	if err != nil {
 		t.Fatal(err)
@@ -108,13 +126,46 @@ func TestACLSyncOnADisposableRedis(t *testing.T) {
 	if l, _ := lineOf(d, "someone"); l.Kind != DriftUnknown {
 		t.Errorf("someone: %+v", l)
 	}
-	if len(d.Lines) != 4 {
+	if l, _ := lineOf(d, bus.ACLMaster); l.Kind != DriftRules || l.Blocked != BlockNoPass {
+		t.Errorf("master: %+v", l)
+	}
+	if l, _ := lineOf(d, codex); l.Kind != DriftRules || l.Blocked != BlockPasswords || !strings.Contains(l.Detail, "2 passwords") {
+		t.Errorf("codex: %+v", l)
+	}
+	if len(d.Lines) != 6 {
 		t.Errorf("lines:\n%s", strings.Join(d.Text(), "\n"))
 	}
 	// A hash is read for a live user with a password, never for nopass.
 	for _, l := range live {
-		if l.Name == codex && len(l.Hashes) != 1 || l.Name == bus.ACLObserver && !l.NoPass {
+		if l.Name == codex && len(l.Hashes) != 2 || l.Name == bus.ACLObserver && !l.NoPass {
 			t.Errorf("%s: %+v", l.Name, l.Canon)
 		}
+	}
+}
+
+// cmdRecorder records each transaction's commands, lower case.
+type cmdRecorder struct{ tx [][]string }
+
+func (r *cmdRecorder) DialHook(next redis.DialHook) redis.DialHook          { return next }
+func (r *cmdRecorder) ProcessHook(next redis.ProcessHook) redis.ProcessHook { return next }
+func (r *cmdRecorder) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return func(ctx context.Context, cmds []redis.Cmder) error {
+		var tx []string
+		probe := false
+		for _, c := range cmds {
+			var w []string
+			for i, a := range c.Args() {
+				if i > 2 {
+					break
+				}
+				w = append(w, strings.ToLower(fmt.Sprint(a)))
+			}
+			tx = append(tx, strings.Join(w, " "))
+			probe = probe || strings.Contains(tx[len(tx)-1], "aclsync-probe-")
+		}
+		if probe { // the connection's own setup pipeline is not a probe
+			r.tx = append(r.tx, tx)
+		}
+		return next(ctx, cmds)
 	}
 }

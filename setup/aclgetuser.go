@@ -28,10 +28,10 @@ func (r RedisUsers) Rules(ctx context.Context, user string) (Canon, bool, error)
 	return c, err == nil, err
 }
 
-func (r RedisUsers) Probe(ctx context.Context, rules []string) ([]string, error) {
+func (r RedisUsers) Probe(ctx context.Context, rules []string) (Canon, error) {
 	name, err := newProbeName()
 	if err != nil {
-		return nil, err
+		return Canon{}, err
 	}
 	set := probeArgs(name, rules)
 	var get *redis.Cmd
@@ -42,17 +42,13 @@ func (r RedisUsers) Probe(ctx context.Context, rules []string) ([]string, error)
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return Canon{}, err
 	}
 	v, err := get.Result()
 	if err != nil {
-		return nil, err
+		return Canon{}, err
 	}
-	c, err := canonOf(v)
-	if err != nil {
-		return nil, err
-	}
-	return c.Rules, nil
+	return canonOf(v)
 }
 
 // probeArgs is the probe's ACL SETUSER: reset, off, no password, then
@@ -80,6 +76,12 @@ func canonOf(v any) (Canon, error) {
 		return Canon{}, fmt.Errorf("flags: %w", err)
 	}
 	c.On, c.NoPass = slices.Contains(flags, "on"), slices.Contains(flags, "nopass")
+	for _, x := range flags {
+		if x != "on" && x != "off" && x != "nopass" {
+			c.Flags = append(c.Flags, x)
+		}
+	}
+	slices.Sort(c.Flags)
 	if c.Hashes, err = words(f["passwords"]); err != nil {
 		return Canon{}, fmt.Errorf("passwords: %w", err)
 	}

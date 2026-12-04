@@ -38,7 +38,7 @@ type ACLUsers interface {
 	Rules(ctx context.Context, user string) (c Canon, ok bool, err error)
 	// Probe is rules' canonical form: a probe user, off and without a
 	// password, set, read and deleted in one MULTI (acl-sync §3).
-	Probe(ctx context.Context, rules []string) ([]string, error)
+	Probe(ctx context.Context, rules []string) (Canon, error)
 }
 
 // RedisUsers changes them on an admin connection.

@@ -108,9 +108,11 @@ func (f fakeUsers) SetUserPassword(context.Context, string, string) error {
 func (f fakeUsers) SetUser(context.Context, string, string, []string) error {
 	return errors.New("read only")
 }
-func (f fakeUsers) DelUser(context.Context, string) error                     { return errors.New("read only") }
-func (f fakeUsers) SaveACL(context.Context) error                             { return errors.New("read only") }
-func (f fakeUsers) Probe(_ context.Context, rules []string) ([]string, error) { return rules, nil }
+func (f fakeUsers) DelUser(context.Context, string) error { return errors.New("read only") }
+func (f fakeUsers) SaveACL(context.Context) error         { return errors.New("read only") }
+func (f fakeUsers) Probe(_ context.Context, rules []string) (setup.Canon, error) {
+	return setup.Canon{Rules: rules}, nil
+}
 func (f fakeUsers) Users(context.Context) ([]string, error) {
 	var out []string
 	for u := range f.rules {
@@ -120,7 +122,7 @@ func (f fakeUsers) Users(context.Context) ([]string, error) {
 }
 func (f fakeUsers) Rules(_ context.Context, u string) (setup.Canon, bool, error) {
 	r, ok := f.rules[u]
-	return setup.Canon{Rules: r, On: true}, ok, nil
+	return setup.Canon{Rules: r, On: true, Hashes: []string{"h"}}, ok, nil
 }
 
 // The drift, as busmon will read it: the owner checkout found from the
