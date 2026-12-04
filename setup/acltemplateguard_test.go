@@ -332,7 +332,7 @@ func TestACLOnGuardsTheEffectiveReviewers(t *testing.T) {
 	in.Opt.DryRun = false
 	live.listErr = errors.New("NOPERM")
 	out.Reset()
-	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, dial); code != 1 || !strings.Contains(out.String(), "cannot be listed") || len(live.deleted) != 0 {
+	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, dial); code != 1 || !strings.Contains(out.String(), "never revoked unseen") || len(live.deleted) != 0 {
 		t.Errorf("unlisted: exit %d deleted %v: %s", code, live.deleted, out)
 	}
 	live.listErr = nil
@@ -342,5 +342,13 @@ func TestACLOnGuardsTheEffectiveReviewers(t *testing.T) {
 	out.Reset()
 	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, dial); code != 0 || !slices.Contains(live.deleted, "rev:other:reviewer-codex") {
 		t.Errorf("gone: exit %d deleted %v: %s", code, live.deleted, out)
+	}
+	// Only a templated project's user live: an active project with no
+	// template and no live user is no reason to refuse.
+	live.live["rev:demo:reviewer-codex"] = "x"
+	b.projects = []string{"demo", "third"}
+	out.Reset()
+	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, dial); code != 0 {
+		t.Errorf("third, no user of its own: exit %d: %s", code, out)
 	}
 }
