@@ -323,3 +323,36 @@ func TestACLOnRefusesWhileLocked(t *testing.T) {
 		t.Error("something changed")
 	}
 }
+
+// The probe is never a login (spec §3): reset, off, no password, then the
+// rules; its name a fresh probe name.
+func TestProbeIsNeverALogin(t *testing.T) {
+	name, err := newProbeName()
+	if err != nil || !probeName.MatchString(name) {
+		t.Fatalf("%q %v", name, err)
+	}
+	if other, _ := newProbeName(); other == name {
+		t.Error("the same probe name twice")
+	}
+	got := probeArgs(name, []string{"+get", "~a"})
+	want := []any{"ACL", "SETUSER", name, "reset", "off", "resetpass", "+get", "~a"}
+	if !slices.Equal(got, want) {
+		t.Errorf("%v", got)
+	}
+}
+
+// Lines are grouped by kind, then by user: the person reads them in one
+// order everywhere.
+func TestPlanLineOrder(t *testing.T) {
+	want := fixedWant(revWant("b", "-"), revWant("a", "-"))
+	live := liveOf(fixedWant())
+	live = append(live, LiveUser{Name: "rev:z:-", Canon: Canon{On: true}}, LiveUser{Name: "rev:c:-", Canon: Canon{On: true}})
+	live[0].Rules = nil
+	var got []string
+	for _, l := range Plan(want, live, ActiveProjects{}, "b").Lines {
+		got = append(got, l.Kind+l.User)
+	}
+	if !slices.Equal(got, []string{"+rev:a:-", "+rev:b:-", "-rev:c:-", "-rev:z:-", "~" + live[0].Name}) {
+		t.Errorf("%v", got)
+	}
+}

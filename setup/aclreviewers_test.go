@@ -205,6 +205,20 @@ func TestACLOnAgainAddsReviewerUsers(t *testing.T) {
 	if len(live.saves) != 1 || dialed[0] != bus.ACLAdmin {
 		t.Errorf("saves %v dialed %v", live.saves, dialed)
 	}
+	// The fixed users this fake lacks are said, never set here.
+	if !strings.Contains(out.String(), "the fixed users differ from this build's (+ agent,") || live.set[bus.ACLAgent] != nil {
+		t.Errorf("fixed users:\n%s", out)
+	}
+	// A reviewer user on nopass with other rules: said, left as it is.
+	live.nopass = map[string]bool{"rev:demo:reviewer-codex": true}
+	live.set["rev:demo:reviewer-codex"] = []string{"+@all"}
+	out.Reset()
+	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, dial); code != 1 || !strings.Contains(out.String(), "~ rev:demo:reviewer-codex left as it is: nopass: fix by hand") ||
+		!slices.Equal(live.set["rev:demo:reviewer-codex"], []string{"+@all"}) {
+		t.Errorf("nopass: exit %d %s", code, out)
+	}
+	live.nopass = nil
+	live.set["rev:demo:reviewer-codex"] = bus.ReviewerACLRules("demo", "reviewer-codex")
 	// A refused SETUSER (a broker older than 7): said, exit 1. The user is
 	// missing again, or the rerun has nothing to set (acl-sync: a user in
 	// sync is left alone).

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 )
@@ -57,6 +58,18 @@ func TestACLCheckStates(t *testing.T) {
 	if err != nil || r.State != CheckDrift || r.Count(DriftAdd) != 2 || r.Digest == "" {
 		t.Fatalf("drift: %+v %v", r, err)
 	}
+	// A live reviewer user of a project active on the broker with no
+	// template here: its removal is blocked (the guard), the additions not.
+	live.live["rev:other:reviewer-codex"] = "z"
+	in.BrokerProjects = func(context.Context, string, string) ([]string, error) { return []string{"demo", "other"}, nil }
+	r, err = in.ACLCheck(ctx, dial)
+	if l, _ := lineOf(r.Drift, "rev:other:reviewer-codex"); err != nil || l.Kind != DriftRemove || !strings.Contains(l.Blocked, "no template here for other") {
+		t.Errorf("guard: %+v %v", l, err)
+	}
+	if l, _ := lineOf(r.Drift, "rev:demo:-"); l.Blocked != "" {
+		t.Errorf("an addition blocked: %+v", l)
+	}
+	delete(live.live, "rev:other:reviewer-codex")
 	// Nothing was written by the check.
 	if len(live.saves) != 0 || len(live.set) != len(bus.ACLRoles) {
 		t.Errorf("the check wrote: saves %v set %d", live.saves, len(live.set))
@@ -140,6 +153,18 @@ func TestSyncAddsOnlyReviewerAdditions(t *testing.T) {
 	if r, applied, err := in.SyncAdds(ctx, dial); err != nil || len(applied) != 0 || len(r.Blocked) == 0 {
 		t.Errorf("default on: %v %v %+v", applied, err, r.Blocked)
 	}
+	// Another ACL change running: refused after the wait, nothing applied.
+	unlock, err := lockACL(in.Getenv, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := aclLockWait
+	aclLockWait = 10 * time.Millisecond
+	if _, applied, err := in.SyncAdds(ctx, dial); !errors.Is(err, ErrACLBusy) || len(applied) != 0 {
+		t.Errorf("locked: %v %v", applied, err)
+	}
+	aclLockWait = old
+	unlock()
 	// A failed SETUSER: an error naming it, no save.
 	delete(live.live, "default")
 	live.refuse = "rev:next:-"

@@ -33,10 +33,7 @@ func (r RedisUsers) Probe(ctx context.Context, rules []string) ([]string, error)
 	if err != nil {
 		return nil, err
 	}
-	set := []any{"ACL", "SETUSER", name, "reset", "off", "resetpass"}
-	for _, x := range rules {
-		set = append(set, x)
-	}
+	set := probeArgs(name, rules)
 	var get *redis.Cmd
 	_, err = r.C.TxPipelined(ctx, func(p redis.Pipeliner) error {
 		p.Do(ctx, set...)
@@ -56,6 +53,16 @@ func (r RedisUsers) Probe(ctx context.Context, rules []string) ([]string, error)
 		return nil, err
 	}
 	return c.Rules, nil
+}
+
+// probeArgs is the probe's ACL SETUSER: reset, off, no password, then
+// rules (acl-sync §3: never a login, even for the instant it lives).
+func probeArgs(name string, rules []string) []any {
+	set := []any{"ACL", "SETUSER", name, "reset", "off", "resetpass"}
+	for _, x := range rules {
+		set = append(set, x)
+	}
+	return set
 }
 
 // canonOf reads a GETUSER reply (RESP2's flat list or RESP3's map): flags
