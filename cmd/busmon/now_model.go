@@ -205,10 +205,12 @@ func (b *nowBuilder) addBoard() {
 		var recs []nowRecord
 		alert, alertAt := boardAlert(r, b.in.now, o)
 		switch {
-		case r.ClosedUnaccepted != "":
-			recs = append(recs, rec(nowAttention, "body lost", r.ClosedUnaccepted))
-		case !r.waiting():
-			recs = append(recs, rec(nowDone, "done", ""))
+		case !r.waiting(): // done or superseded: Done, whatever else it says (§4.2; foureyes on busmon-tabs-2a)
+			note := ""
+			if r.ClosedUnaccepted != "" {
+				note = "closed, nothing delivered (" + r.ClosedUnaccepted + ")"
+			}
+			recs = append(recs, rec(nowDone, "done", note))
 		default:
 			if r.State == "blocked" {
 				recs = append(recs, rec(nowAttention, "blocked", r.BlockedReason))
