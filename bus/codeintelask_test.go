@@ -42,7 +42,7 @@ func TestInstallQID(t *testing.T) {
 // limits: a long list ends with how many more.
 func TestInstallAskDef(t *testing.T) {
 	qid := InstallQID("demo", "laptop", "d1")
-	def := InstallAskDef("coder", "laptop", "/home/c/.local/share/agentbus/code-intel/1/bin", qid,
+	def := InstallAskDef("coder", "laptop", "linux/amd64", "/home/c/.local/share/agentbus/code-intel/1/bin", qid,
 		[]string{"gopls v0.24.0 go install golang.org/x/tools/gopls@v0.24.0 (toolchain go1.27.4) sha256 ab12"})
 	if err := ValidateAskDef(def); err != nil {
 		t.Fatalf("invalid def: %v", err)
@@ -60,7 +60,7 @@ func TestInstallAskDef(t *testing.T) {
 	for range 200 {
 		many = append(many, strings.Repeat("x", 60))
 	}
-	long := InstallAskDef("coder", "laptop", "/d", qid, many)
+	long := InstallAskDef("coder", "laptop", "linux/amd64", "/d", qid, many)
 	if err := ValidateAskDef(long); err != nil || utf8.RuneCountInString(long.Questions[0].Context) > askMaxContext || !strings.Contains(long.Questions[0].Context, "more (agentbus code-intel pins lists them)") {
 		t.Fatalf("a long list: %v, %d runes", err, utf8.RuneCountInString(long.Questions[0].Context))
 	}
@@ -74,7 +74,7 @@ func TestInstallAnswer(t *testing.T) {
 	ctx := context.Background()
 	b.SetMergeACLCheck(func(context.Context) error { return nil })
 	qid := InstallQID(b.project, "laptop", "d1")
-	def := InstallAskDef("coder", "laptop", "/d", qid, []string{"gopls"})
+	def := InstallAskDef("coder", "laptop", "linux/amd64", "/d", qid, []string{"gopls"})
 	state := func() (string, string) {
 		t.Helper()
 		id, st, err := b.InstallAnswer(ctx, "coder", qid)
@@ -196,7 +196,7 @@ func TestACLInstallYesIsThePersons(t *testing.T) {
 		return x
 	}
 	qid := InstallQID(p, "laptop", "d1")
-	def := InstallAskDef("coder", "laptop", "/d", qid, []string{"gopls"})
+	def := InstallAskDef("coder", "laptop", "linux/amd64", "/d", qid, []string{"gopls"})
 	id, _, err := as(ACLAgent).Ask(ctx, def, "")
 	if err != nil {
 		t.Fatal(err)
@@ -240,5 +240,35 @@ func TestOnlyBusmonWritesInstallApprovals(t *testing.T) {
 	}
 	if got := busmonOnlyCallers(t, root, "TypedInstallApproval"); len(got) != 1 || got[0] != "cmd/agentbus/codeintelinstall.go" {
 		t.Fatalf("a planted caller in agentbus: %v", got)
+	}
+}
+
+// security F1 on code-intel-3b: an install question carries its target
+// (host, platform, dir), busmon's input to recompute the question id; only
+// an install question has one, each field one printable line.
+func TestInstallTargetValidated(t *testing.T) {
+	qid := InstallQID("demo", "laptop", "d1")
+	def := InstallAskDef("coder", "laptop", "linux/amd64", "/home/c/bin", qid, []string{"gopls"})
+	if tg := def.Questions[0].Install; tg == nil || *tg != (InstallTarget{Host: "laptop", Platform: "linux/amd64", Dir: "/home/c/bin"}) {
+		t.Fatalf("target %+v", tg)
+	}
+	if err := ValidateAskDef(def); err != nil {
+		t.Fatal(err)
+	}
+	for name, mod := range map[string]func(*AskQuestion){
+		"an install question with no target": func(q *AskQuestion) { q.Install = nil },
+		"a target on another question":       func(q *AskQuestion) { q.ID = "q1" },
+		"a newline in the dir":               func(q *AskQuestion) { q.Install = &InstallTarget{Host: "h", Platform: "p", Dir: "/d\n/e"} },
+		"an escape in the host":              func(q *AskQuestion) { q.Install = &InstallTarget{Host: "h\x1b[2J", Platform: "p", Dir: "/d"} },
+		"an empty platform":                  func(q *AskQuestion) { q.Install = &InstallTarget{Host: "h", Platform: " ", Dir: "/d"} },
+		"a 201-character dir": func(q *AskQuestion) {
+			q.Install = &InstallTarget{Host: "h", Platform: "p", Dir: strings.Repeat("d", 201)}
+		},
+	} {
+		d := InstallAskDef("coder", "laptop", "linux/amd64", "/home/c/bin", qid, []string{"gopls"})
+		mod(&d.Questions[0])
+		if err := ValidateAskDef(d); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
 	}
 }

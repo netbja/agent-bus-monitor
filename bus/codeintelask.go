@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/redis/go-redis/v9"
@@ -43,11 +44,44 @@ func InstallQID(project, host, digest string) string {
 // InstallQuestion reports whether qid is an install question's id.
 func InstallQuestion(qid string) bool { return strings.HasPrefix(qid, installQIDPrefix) }
 
+// InstallTarget is where an install question would install: the host, the
+// platform (GOOS/GOARCH) and the directory, the three inputs of its question
+// id besides the pins and the project.
+type InstallTarget struct {
+	Host     string `json:"host"`
+	Platform string `json:"platform"`
+	Dir      string `json:"dir"`
+}
+
+// maxInstallField bounds each of the target's fields.
+const maxInstallField = 200
+
+// validateInstallTarget: an install question carries its target, and only
+// an install question does; each field one printable line, 1 to 200
+// characters.
+func validateInstallTarget(q AskQuestion) error {
+	switch {
+	case !InstallQuestion(q.ID):
+		return fmt.Errorf("an install target on question %q, which is no install question", q.ID)
+	case q.Install == nil:
+		return fmt.Errorf("install question %q has no target", q.ID)
+	}
+	for name, v := range map[string]string{"host": q.Install.Host, "platform": q.Install.Platform, "dir": q.Install.Dir} {
+		if err := textField("install "+name, v, maxInstallField, true); err != nil {
+			return err
+		}
+		if strings.ContainsFunc(v, func(r rune) bool { return !unicode.IsGraphic(r) }) {
+			return fmt.Errorf("install %s: one line of printable characters", name)
+		}
+	}
+	return nil
+}
+
 // InstallAskDef is the ask of step 3b: from agent, one question, header
 // Code-intel, the binaries (one line each: name, version, source,
 // checksum) in its context with the directory, and the two choices. The
 // lines are cut to the context's limit, ending with how many more.
-func InstallAskDef(agent, host, dir, qid string, lines []string) AskDef {
+func InstallAskDef(agent, host, platform, dir, qid string, lines []string) AskDef {
 	head := "On " + host + ", into " + dir + ", each built from its pinned source and kept only if its SHA-256 is the pin:"
 	ctx := head
 	tail := func(n int) string { return fmt.Sprintf("\n… and %d more (agentbus code-intel pins lists them)", n) }
@@ -64,7 +98,7 @@ func InstallAskDef(agent, host, dir, qid string, lines []string) AskDef {
 		ctx = next
 	}
 	return AskDef{From: agent, Title: "Install code-intel on " + host, Questions: []AskQuestion{{
-		ID: qid, Header: "Code-intel", Context: ctx,
+		ID: qid, Header: "Code-intel", Context: ctx, Install: &InstallTarget{Host: host, Platform: platform, Dir: dir},
 		Question: "Install code-intel's pinned binaries on " + host + " for " + agent + "?",
 		Options: []AskOption{
 			{Label: InstallYes, Description: "Build and install them; " + agent + " runs agentbus code-intel install again to do it. A checksum mismatch installs nothing."},

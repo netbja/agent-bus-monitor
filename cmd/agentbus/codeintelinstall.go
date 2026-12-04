@@ -306,7 +306,7 @@ func agentCodeIntelInstall(ctx context.Context, d codeIntelInstallDeps, out, err
 		fmt.Fprintf(out, "ask %s waits for the person's answer in busmon: nothing installed yet; run agentbus code-intel install again after it\n", id)
 		return 1
 	}
-	id, _, err = a.Ask(ctx, bus.InstallAskDef(agent, host, in.Dir, qid, lines), "")
+	id, _, err = a.Ask(ctx, bus.InstallAskDef(agent, host, in.Platform, in.Dir, qid, lines), "")
 	if err != nil {
 		return fail(fmt.Errorf("the install ask: %w", err))
 	}

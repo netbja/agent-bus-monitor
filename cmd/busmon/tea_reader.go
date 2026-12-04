@@ -712,6 +712,7 @@ func (m *Model) buildPage() bool {
 			p.ask.q = 0
 		}
 		p.title = askTitle(a)
+		a = withInstallViews(m.cfg.project, a, m.cfg.codeIntelPins) // busmon's own text, never the agent's (code-intel 3b)
 		p.body, p.spans = askPanelLayout(a, p.ask, width)
 		p.plain = askPlain(a.Questions[p.ask.q])
 	case ovTriageSummary:
@@ -847,7 +848,7 @@ func (m *Model) answer(n int) tea.Cmd {
 }
 
 func (m *Model) answerCmd(a bus.Ask, q bus.AskQuestionState, choice, text string) tea.Cmd {
-	w, ctx, self := m.cfg.w, m.cfg.ctx, m.cfg.self
+	w, ctx, self, project, pins := m.cfg.w, m.cfg.ctx, m.cfg.self, m.cfg.project, m.cfg.codeIntelPins
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -864,7 +865,11 @@ func (m *Model) answerCmd(a bus.Ask, q bus.AskQuestionState, choice, text string
 		}
 		if bus.InstallQuestion(q.ID) && text == "" && choice == bus.InstallYes {
 			// The install's yes needs busmon's proof too: an agent asks, and
-			// can answer its own ask, never write the proof (code-intel §10, 3b).
+			// can answer its own ask, never write the proof (code-intel §10, 3b);
+			// and only to the install busmon's own pins give (security F1).
+			if _, err := installView(project, q.AskQuestion, pins); err != nil {
+				return answerMsg{ask: a, qid: q.ID, header: q.Header, choice: choice, err: err, key: a.ID + "|" + q.ID}
+			}
 			answer = func(c context.Context, askID, qid, by, choice, _ string) (string, int, error) {
 				return w.TypedInstallApproval(c, by, askID, qid, choice)
 			}

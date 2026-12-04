@@ -278,6 +278,9 @@ func TestCodeIntelInstallAgentAsks(t *testing.T) {
 				t.Errorf("%s: the ask lacks %q:\n%s", name, want, ctx)
 			}
 		}
+		if tg := def.Questions[0].Install; tg == nil || *tg != (bus.InstallTarget{Host: "laptop", Platform: "linux/amd64", Dir: in.Dir}) {
+			t.Errorf("%s: the ask's target %+v, busmon's input to recompute the question", name, tg)
+		}
 		if !strings.Contains(text, "asked the person in busmon (ask 7-0)") {
 			t.Errorf("%s: %s", name, text)
 		}

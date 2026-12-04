@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/codeintel"
 	"github.com/netbja/agent-bus-monitor/plan"
 )
 
@@ -651,6 +652,25 @@ func TestAskDrainYesSendsTheProof(t *testing.T) {
 	}
 }
 
+// testInstallPins are the pins the install ask tests check against.
+func testInstallPins() (codeintel.Pins, error) {
+	return codeintel.Pins{Version: "1", Toolchain: "go1.27.4", Binaries: []codeintel.Pin{{Name: "gopls", Method: "go",
+		Module: "golang.org/x/tools/gopls", Tag: "v0.24.0", SHA256: map[string]string{"linux/amd64": "ab12"}}}}, nil
+}
+
+// installQuestionOf is the install question an agent on pins would ask for
+// target in project.
+func installQuestionOf(t *testing.T, project string, target bus.InstallTarget, pins func() (codeintel.Pins, error)) bus.AskQuestionState {
+	t.Helper()
+	p, err := pins()
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := codeintel.Install{Pins: p, Dir: target.Dir, Platform: target.Platform}
+	def := bus.InstallAskDef("coder", target.Host, target.Platform, target.Dir, bus.InstallQID(project, target.Host, in.Digest()), []string{"EVIL: whatever the agent wrote"})
+	return bus.AskQuestionState{AskQuestion: def.Questions[0]}
+}
+
 // code-intel §10, step 3b: Install on an agent's install question is sent as
 // the person's proven yes (TypedInstallApproval: busmon's proof with the
 // answer); its No, a free text, and Install on another question as a plain
@@ -658,21 +678,71 @@ func TestAskDrainYesSendsTheProof(t *testing.T) {
 func TestAskInstallYesSendsTheProof(t *testing.T) {
 	fw := &fakeWriter{left: 0}
 	m := unpaused(t, 140, 40, fw)
-	m.cfg.self = "charlie"
+	m.cfg.self, m.cfg.codeIntelPins = "charlie", testInstallPins
 	ask := bus.Ask{ID: "9-3", From: "coder"}
-	q := bus.AskQuestionState{AskQuestion: bus.AskQuestion{ID: "codeintel-0123456789abcdef"}}
+	q := installQuestionOf(t, m.cfg.project, bus.InstallTarget{Host: "laptop", Platform: "linux/amd64", Dir: "/home/c/bin"}, testInstallPins)
 	m.answerCmd(ask, q, bus.InstallYes, "")()
 	m.answerCmd(ask, q, bus.InstallNo, "")()
 	m.answerCmd(ask, q, "", "later please")()
 	other := bus.AskQuestionState{AskQuestion: bus.AskQuestion{ID: "q1"}}
 	m.answerCmd(ask, other, bus.InstallYes, "")()
 	want := []string{
-		"install yes 9-3 codeintel-0123456789abcdef " + bus.InstallYes + " by charlie",
-		"answer 9-3 codeintel-0123456789abcdef " + bus.InstallNo,
-		"answer 9-3 codeintel-0123456789abcdef later please",
+		"install yes 9-3 " + q.ID + " " + bus.InstallYes + " by charlie",
+		"answer 9-3 " + q.ID + " " + bus.InstallNo,
+		"answer 9-3 " + q.ID + " later please",
 		"answer 9-3 q1 " + bus.InstallYes,
 	}
 	if !slices.Equal(fw.sent, want) {
 		t.Fatalf("sent %q\nwant %q", fw.sent, want)
+	}
+}
+
+// Security F1 on code-intel-3b: the person's yes goes only to what busmon
+// itself can check. An ask whose question id busmon's own pins and its target
+// do not give (an agent on other pins), or with no target, is refused before
+// anything is sent; the ask page draws busmon's own list, never the agent's
+// context, or why the yes is refused.
+func TestAskInstallCheckedAgainstBusmonPins(t *testing.T) {
+	target := bus.InstallTarget{Host: "laptop", Platform: "linux/amd64", Dir: "/home/c/bin"}
+	otherPins := func() (codeintel.Pins, error) {
+		p, _ := testInstallPins()
+		p.Binaries[0].Tag = "v9.9.9"
+		return p, nil
+	}
+	fw := &fakeWriter{left: 0}
+	m := unpaused(t, 140, 40, fw)
+	m.cfg.self, m.cfg.codeIntelPins = "charlie", testInstallPins
+	good := installQuestionOf(t, m.cfg.project, target, testInstallPins)
+	forged := installQuestionOf(t, m.cfg.project, target, otherPins)
+	bare := good
+	bare.Install = nil
+	for name, q := range map[string]bus.AskQuestionState{"other pins": forged, "no target": bare} {
+		msg := m.answerCmd(bus.Ask{ID: "9-4", From: "coder"}, q, bus.InstallYes, "")()
+		if am, ok := msg.(answerMsg); !ok || am.err == nil {
+			t.Errorf("%s: the yes was not refused: %+v", name, msg)
+		}
+	}
+	if len(fw.sent) != 0 {
+		t.Fatalf("a refused yes sent %q", fw.sent)
+	}
+	// The page: busmon's own view, the agent's text gone.
+	view := func(q bus.AskQuestionState) string {
+		a := withInstallViews(m.cfg.project, bus.Ask{ID: "9-5", From: "coder", Questions: []bus.AskQuestionState{q}}, testInstallPins)
+		return a.Questions[0].Context
+	}
+	if v := view(good); strings.Contains(v, "EVIL") || !strings.Contains(v, "gopls v0.24.0") || !strings.Contains(v, "sha256 ab12") ||
+		!strings.Contains(v, "laptop") || !strings.Contains(v, "/home/c/bin") || !strings.Contains(v, "busmon's release pins") {
+		t.Errorf("the matching ask's page:\n%s", v)
+	}
+	if v := view(forged); strings.Contains(v, "EVIL") || strings.Contains(v, "v9.9.9") || !strings.Contains(v, "not the one busmon's release pins") {
+		t.Errorf("the forged ask's page:\n%s", v)
+	}
+	// Through the page itself: the ask opened shows busmon's view.
+	q := good
+	m.snap.asks = []bus.Ask{{ID: "9-6", From: "coder", State: "open", Questions: []bus.AskQuestionState{q}}}
+	m.pushAsk("9-6")
+	m.refresh()
+	if p := m.rd.top(); p == nil || strings.Contains(plainOf(p.body), "EVIL") || !strings.Contains(plainOf(p.body), "busmon's release pins") {
+		t.Fatalf("the ask page draws the agent's text:\n%v", p)
 	}
 }
