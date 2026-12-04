@@ -265,7 +265,7 @@ Make it executable, and keep its parts named after the tasks they check.
 
 With `checks: required`, every agent task has a `check`: one line, 1 to 200 characters. A `person`
 task's check is a manual step. A `person` task may also carry a `command`, the exact command the
-person runs to do it (`"command": "agentbus migrate solana"`, one line, 1 to 200 characters), shown
+person runs to do it (`"command": "scripts/migrate.sh solana"`, one line, 1 to 200 characters), shown
 as "Run:"; `plan draft` refuses a `command` on any other task.
 
 ### `state.json`, version 1 (§6.3)
