@@ -608,6 +608,7 @@ type agentState struct {
 	handoff        bool                // a pending declared hand-off ({p}:handoff, lifecycle part A)
 	trustFolder    string              // the folder its client's prompt asks to trust, not trusted yet (first-run-trust); "" = none or unknown
 	fallback       *bus.FallbackRecord // it runs on a fallback profile ({p}:fallback, v0.15.1)
+	helper         *bus.HelperRecord   // its code-intel relay ({p}:helpers, code-intel §8), nil: none recorded
 	model          *bus.ModelVerdict   // the last roles doctor verdict ({p}:doctor, v0.15.1)
 	judgedAt       time.Time           // the shell's snapshot time (clock); zero in shared's own state
 }

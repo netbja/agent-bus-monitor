@@ -9,7 +9,7 @@
 │  ◆ review coder     by charlie  look at b1           ││  ✓ architect done      40m     —        —    escalating · busy        spec merged┃
 │                                                      ││  ○ coder     paused    2m      —        85%  gate 1 · deferred        busmon-cha…┃
 │                                                      ││  ▲ docs      blocked   50m     —        —    armed · stale 2          waiting fo…│
-│                                                      ││  ▲ qa        blocked   11m     —        —    held                     out of quo…│
+│                                                      ││  ▲ qa        blocked   11m     —        —    held · code-intel ✗      out of quo…│
 │                                                      ││  ○ ui-grok   quota     3m      —        —    swapping · update        reviewed   ▼
 ╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────╯
 ╭─ Projects · 5 · read╭─ Delete project 'old' ───────────────────────────────────────────────────────────────────────╮────────── esc back ─╮

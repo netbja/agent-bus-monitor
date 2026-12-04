@@ -118,6 +118,12 @@ func agentDetail(name string, a *agentState, pilot bool, board map[string]bus.Bo
 	if u := usageText(a, now); u != "" {
 		rowWrap("Resources", RoleText, u)
 	}
+	if _, page, role := codeIntelLook(a.helper, now); page != "" { // code-intel §8: the relay, then each backend
+		rowWrap("Code-intel", role, page)
+		for _, be := range codeIntelBackends(a.helper, now) {
+			rowWrap("Backend", RoleText, be)
+		}
+	}
 	if h := a.host; h.blocked {
 		why := "its client's prompt"
 		if h.blockedWhy != "" {

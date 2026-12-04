@@ -1,0 +1,6 @@
+- **busmon shows each agent's code-intel relay (code-intel step 4, §8).**
+  - The Agents row carries a `code-intel ✓` or `code-intel ✗` flag when it fits beside the others, like every flag.
+  - The agent's page always says why, on a Code-intel row: `✓ serving`, `✓ soft memory bound` (no cgroup holds the backends), or `✗` with the reason (no relay, cap reached, last start failed, identity not verified, soft bound not allowed, stale).
+  - The page also lists each backend, with its worktree, branch, head, server and age.
+  - The relay now records its backends, the reason for a refused start and its memory bound in `{p}:helpers`. It rewrites the record every 4 minutes, so a record unwritten for 10 minutes means the relay is gone.
+  - busmon treats the record as the agent's text: each field is stripped of controls and cut to a bound, and a time in the future reads stale.

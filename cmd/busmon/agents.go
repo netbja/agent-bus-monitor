@@ -247,6 +247,13 @@ func agentFlags(a *agentState, pilot bool) []agentFlag {
 	if a.stale > 0 {
 		add(fmt.Sprintf("stale %d", a.stale), RoleMuted, 10, 0)
 	}
+	if word, _, role := codeIntelLook(a.helper, a.clock()); word != "" { // code-intel §8: ✗ beside the attention flags, ✓ last
+		prio := 12
+		if role == RoleAttention {
+			prio = 5
+		}
+		add(word, role, prio, 0)
+	}
 	sort.SliceStable(fs, func(i, j int) bool { return fs[i].Prio < fs[j].Prio })
 	return fs
 }

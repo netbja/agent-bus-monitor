@@ -9,7 +9,7 @@
 │  ◆ review coder     by charlie  look at b1           ││  ✓ architect done      ○○○○○○○○○○ 40m      —        —           —     —     escalating · busy        spec merged                             │
 │                                                      ││  ○ coder     paused    ●●●●●●●●○○ 2m       —        █████▏ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 shell                │
 │                                                      ││  ▲ docs      blocked   ○○○○○○○○○○ 50m      —        —           —     —     armed · stale 2          waiting for the PR                      │
-│                                                      ││  ▲ qa        blocked   ○○○○○○○○○○ 11m      —        —           —     —     held                     out of quota                            │
+│                                                      ││  ▲ qa        blocked   ○○○○○○○○○○ 11m      —        —           —     —     held · code-intel ✗      out of quota                            │
 │                                                      ││  ○ ui-grok   quota     ●●●●●●●○○○ 3m       —        —           —     —     swapping · update        reviewed                                │
 │                                                      ││  ● release   working   ●●●○○○○○○○ 7m       —        —           —     —     fallback kimi-alt        tagging                                 │
 │                                                      ││  ○ ui-kimi   paused    ●○○○○○○○○○ 9m       —        —           —     —     for you                  charlie: your call on the tabs          │
@@ -48,13 +48,13 @@
 │ Declared:        waiting · 6m ago (14:58:05)                                                                                                                                                         ┃
 │ Last seen:       6m ago (any status or report)                                                                                                                                                       ┃
 │ Observed:        pane not observed (no dispatch service, or no verified pane)                                                                                                                        ┃
-│ Pane:            not recorded                                                                                                                                                                        ┃
-│ Receiver lease:  not armed                                                                                                                                                                           ┃
+│ Code-intel:      ✓ soft memory bound                                                                                                                                                                 ┃
+│ Pane:            not recorded                                                                                                                                                                        │
+│ Receiver lease:  not armed                                                                                                                                                                           │
 │ Queue:           not measured yet                                                                                                                                                                    │
 │                  lag 0: entries of the SHARED cmd stream this agent's group has not read - not a work queue                                                                                          │
 │ Wake:            clear - nothing to wake for · tries 0 · escalated                                                                                                                                   │
 │ Gate:            none                                                                                                                                                                                │
-│ Context:         not reported                                                                                                                                                                        │
-│ Fill:            unknown (no fresh reading from its client)                                                                                                                                          ▼
+│ Context:         not reported                                                                                                                                                                        ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
  ↑↓ j k scroll   y copy status   n p ←→ next/prev   f frame   N mark read   esc q close   r reply   F5 health   F6 ideas                                                                                
