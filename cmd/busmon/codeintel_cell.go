@@ -58,6 +58,9 @@ func codeIntelLook(h *bus.HelperRecord, now time.Time) (row, page string, role R
 	bad := func(why string) (string, string, Role) {
 		return "code-intel " + GlyphCross, GlyphCross + " " + why, RoleAttention
 	}
+	if err := h.Valid(); err != nil { // a hostile writer, or a newer relay: never read as healthy (reviewer-codex r1)
+		return bad("unreadable record: " + helperShow(err.Error(), bus.HelperErrorMax))
+	}
 	age := now.Sub(time.UnixMilli(h.At))
 	errText := helperShow(h.Error, bus.HelperErrorMax)
 	switch {

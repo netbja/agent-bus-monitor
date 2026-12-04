@@ -78,6 +78,10 @@ func helperText(s string, max int) bool {
 	return utf8.ValidString(s) && utf8.RuneCountInString(s) <= max && !strings.ContainsFunc(s, unicode.IsControl)
 }
 
+// Valid refuses what the relay must not write, and what a reader must not
+// take as a healthy relay (busmon shows such a record as unreadable).
+func (r HelperRecord) Valid() error { return r.valid() }
+
 // valid refuses what the relay must not write.
 func (r HelperRecord) valid() error {
 	if r.State != HelperOn && r.State != HelperRefused && r.State != HelperOff {

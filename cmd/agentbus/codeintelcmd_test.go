@@ -552,3 +552,32 @@ func TestRunCodeIntelMCPHelperState(t *testing.T) {
 		t.Errorf("a reason with no error kept: %+v", rec)
 	}
 }
+
+// reviewer-codex r1, foureyes' nit 1: the beat writes the record current
+// when it writes, and the relay stops the beat before it writes off. The
+// barrier: the beat's hook (inside its write) ends the relay and gives it
+// time to write off; off must still come last, after the beat, and no
+// write may follow it.
+func TestRunCodeIntelMCPBeatBeforeOff(t *testing.T) {
+	argv := []string{"--project", "demo", "--agent", "coder", "--role", "coder"}
+	f := verifiedRelay("")
+	pr, pw := io.Pipe()
+	d := f.deps()
+	ticks := make(chan time.Time)
+	d.Stdin, d.Ticks = pr, ticks
+	hooked := make(chan struct{})
+	d.BeatHook = func() {
+		pw.Close()                        // the client ends while the beat is writing
+		time.Sleep(50 * time.Millisecond) // room for an unjoined relay to write off first
+		close(hooked)
+	}
+	done := make(chan int)
+	go func() { done <- runCodeIntelMCP(context.Background(), argv, d) }()
+	ticks <- time.Now()
+	<-hooked
+	<-done
+	got := strings.Join(f.helpers, "|")
+	if got != "demo/coder on |demo/coder on |demo/coder off " {
+		t.Fatalf("writes %q: off must come last, after the beat", got)
+	}
+}

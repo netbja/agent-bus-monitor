@@ -143,3 +143,22 @@ func TestPollReadsHelpers(t *testing.T) {
 		t.Fatalf("a record gone kept: %+v", h)
 	}
 }
+
+// reviewer-codex r1: a record bus would refuse never reads healthy. An
+// unknown state, reason or memory (a hostile writer, or a newer relay than
+// this busmon) shows ✗ unreadable record, and so does a reason with no error.
+func TestCodeIntelUnreadableRecord(t *testing.T) {
+	now := shellNow
+	for name, rec := range map[string]bus.HelperRecord{
+		"unknown state":    {State: "unknown", At: now.UnixMilli()},
+		"unknown reason":   {State: bus.HelperOn, Reason: "warp", Error: "x", At: now.UnixMilli()},
+		"unknown memory":   {State: bus.HelperOn, Memory: "medium", At: now.UnixMilli()},
+		"reason, no error": {State: bus.HelperOn, Reason: bus.HelperReasonCap, At: now.UnixMilli()},
+		"bad backend":      {State: bus.HelperOn, At: now.UnixMilli(), Backends: []bus.HelperBackend{{Worktree: "relative", Head: strings.Repeat("a", 40), Server: "gopls", PID: 1, Started: 1}}},
+	} {
+		row, page, role := codeIntelLook(&rec, now)
+		if row != "code-intel "+GlyphCross || !strings.HasPrefix(page, GlyphCross+" unreadable record") || role != RoleAttention {
+			t.Errorf("%s: (%q, %q, %v)", name, row, page, role)
+		}
+	}
+}

@@ -98,7 +98,11 @@ type relayDeps struct {
 	Helper func(ctx context.Context, project, agent string, rec bus.HelperRecord) error
 	// Beat is how often the record is written again; 0 is helperBeat.
 	Beat time.Duration
-	Env  []string // git's environment (relayGitEnv)
+	// Ticks, when set, drive the beat instead of Beat's ticker, and BeatHook
+	// runs inside each beat's write, the lock held (tests).
+	Ticks    <-chan time.Time
+	BeatHook func()
+	Env      []string // git's environment (relayGitEnv)
 	// Getenv finds the person's config.toml (code_intel.read_only_roles).
 	Getenv func(string) string
 	// Pool is the relay's backends (§3, §5, §6), built once the launch is
@@ -161,48 +165,62 @@ func runCodeIntelMCP(ctx context.Context, args []string, d relayDeps) int {
 		fmt.Fprintln(d.Stderr, r.Identity)
 		start = bus.HelperRecord{State: bus.HelperRefused, Reason: bus.HelperReasonIdentity, Error: helperError(r.Identity.Error())}
 	}
+	// One lock holds the record and its write: a write always sends the
+	// newest record, and two writes never cross (reviewer-codex r1).
 	var (
 		mu   sync.Mutex
 		last bus.HelperRecord
 	)
-	record := func(rec bus.HelperRecord) { // the record never stops the relay (§8)
-		mu.Lock()
-		defer mu.Unlock()
+	write := func(rec bus.HelperRecord) { // mu held; the record never stops the relay (§8)
 		last = rec
 		if err := d.Helper(ctx, l.Project, l.Agent, rec); err != nil {
 			fmt.Fprintln(d.Stderr, "agentbus code-intel mcp: {p}:helpers not written:", err)
 		}
 	}
+	record := func(rec bus.HelperRecord) {
+		mu.Lock()
+		defer mu.Unlock()
+		write(rec)
+	}
 	record(start)
 	if r.Pool != nil { // each backend start, stop and refused start (§8, step 4)
 		r.Pool.OnChange = func(st codeintel.PoolState) { record(helperOf(st)) }
 	}
-	beat := d.Beat
-	if beat <= 0 {
-		beat = helperBeat
-	}
-	served := make(chan struct{})
-	defer close(served)
-	go func() { // the same record again, so a live relay is never read as stale (busmon: 10 minutes)
+	ticks := d.Ticks
+	if ticks == nil {
+		beat := d.Beat
+		if beat <= 0 {
+			beat = helperBeat
+		}
 		t := time.NewTicker(beat)
 		defer t.Stop()
+		ticks = t.C
+	}
+	served, beaten := make(chan struct{}), make(chan struct{})
+	go func() { // the newest record again, so a live relay is never read as stale (busmon: 10 minutes)
+		defer close(beaten)
 		for {
 			select {
 			case <-served:
 				return
-			case <-t.C:
+			case <-ticks:
 				mu.Lock()
-				rec := last
-				mu.Unlock()
-				if rec.State != bus.HelperOff {
-					record(rec)
+				if d.BeatHook != nil {
+					d.BeatHook()
 				}
+				if last.State != bus.HelperOff {
+					write(last)
+				}
+				mu.Unlock()
 			}
 		}
 	}()
-	defer record(bus.HelperRecord{State: bus.HelperOff})
-	if err := r.Serve(ctx, d.Stdin, d.Stdout); err != nil {
-		fmt.Fprintln(d.Stderr, "agentbus code-intel mcp:", err)
+	serveErr := r.Serve(ctx, d.Stdin, d.Stdout)
+	close(served)
+	<-beaten // the beat is over before off: nothing is written after it
+	record(bus.HelperRecord{State: bus.HelperOff})
+	if serveErr != nil {
+		fmt.Fprintln(d.Stderr, "agentbus code-intel mcp:", serveErr)
 		return 1
 	}
 	return 0
