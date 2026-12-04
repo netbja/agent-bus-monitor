@@ -332,11 +332,46 @@ func TestPlanVerdictsUnknownUntilTheLedgerCaughtUp(t *testing.T) {
 			t.Fatalf("mid catch-up the review is not known yet: %+v", r)
 		}
 	}
-	pollOnce(context.Background(), f, st, 6)
+	// The catch-up goes on at the very next tick, not 5 s later
+	// (busmon-states-unknown: 4,553 verdicts took 10 s at startup).
+	pollOnce(context.Background(), f, st, 2)
 	for _, r := range st.plan.rows {
 		if r.Task.ID == "roles" && r.State != plan.Waiting {
 			t.Fatalf("caught up: approved, waiting for the person: %+v", r)
 		}
+	}
+	// Caught up, the ledger is read at the requests' cadence again.
+	f.ledger = append(f.ledger, bus.Verdict{ID: "9999999-0", Subject: "t", Author: "coder", Reviewer: "foureyes", Decision: "reject"})
+	pollOnce(context.Background(), f, st, 3)
+	if st.plan.cursor != "999999-0" {
+		t.Fatalf("read off cadence once caught up: cursor %s", st.plan.cursor)
+	}
+}
+
+// busmon-states-unknown: while the catch-up is the only cause of the '?'
+// rows, the board says so; a read that failed is still said as such.
+func TestPlanBoardCatchingUpIsNotAFailedRead(t *testing.T) {
+	f := newPlanFake(true)
+	for i := 0; i < planLedgerPage*planLedgerPages+10; i++ {
+		f.ledger = append(f.ledger, bus.Verdict{ID: fmt.Sprintf("%d-0", i+1), Subject: "other", Author: "a", Reviewer: "b", Decision: "approve"})
+	}
+	st := newPlanShared()
+	pollOnce(context.Background(), f, st, 1)
+	plain := planBoard(st.plan, -1, true, time.Now(), 120, TierWide, false, nil).plain
+	if !strings.Contains(plain, "reading the review ledger: states known in a moment") || strings.Contains(plain, "a read failed") {
+		t.Fatalf("catching up:\n%s", plain)
+	}
+	// A failed read besides: never called a catch-up.
+	st.plan.failed["board"] = true
+	plain = planBoard(st.plan, -1, true, time.Now(), 120, TierWide, false, nil).plain
+	if strings.Contains(plain, "reading the review ledger") {
+		t.Fatalf("a failed read said as a catch-up:\n%s", plain)
+	}
+	// Every row unknown and a read failed: the failure is what is said.
+	all := boardPlan(boardRow("x", plan.Unknown, "coder"), boardRow("y", plan.Unknown, plan.Person))
+	all.loaded, all.failed = true, map[string]bool{"facts": true}
+	if v := planBoard(all, -1, true, time.Now(), 120, TierWide, false, nil).plain; !strings.Contains(v, "a read failed: states unknown") || strings.Contains(v, "reading the review ledger") {
+		t.Fatalf("failed read, all unknown:\n%s", v)
 	}
 }
 

@@ -195,6 +195,21 @@ func (p planState) kept(r plan.Row) bool {
 	return p.failed["board"] || p.failed["facts"] || p.failed["verdicts"] || p.failed["asks"]
 }
 
+// catchingUp: the verdict ledger's first read is still paging and is the
+// only cause of the '?' rows; every other input was read and no read failed
+// (busmon-states-unknown).
+func (p planState) catchingUp() bool {
+	if !p.loaded || p.in.VerdictsOK || !p.in.FactsOK || !p.in.BoardOK || !p.in.AsksOK {
+		return false
+	}
+	for _, failed := range p.failed {
+		if failed {
+			return false
+		}
+	}
+	return true
+}
+
 func setRead(p *planState, name string, err error, keep func()) {
 	p.failed[name] = err != nil
 	if err == nil {

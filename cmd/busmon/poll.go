@@ -247,12 +247,18 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 	asks, asksErr := b.Asks(pollCtx)
 	// The plan's own keys, ledger and missions follow the requests' cadence;
 	// its rows are derived every tick from the board and asks just read.
+	// Until the verdict ledger is caught up, every review reads '?': the
+	// catch-up goes on at each tick, not at the requests' cadence
+	// (busmon-states-unknown: 4,553 verdicts took 10 s at startup).
 	var planR planReads
-	if tick%requestPoll == 1 {
-		st.mu.Lock()
-		cursor, pf, known := st.plan.cursor, st.plan.file, st.plan.loaded
-		st.mu.Unlock()
+	st.mu.Lock()
+	cursor, pf, known := st.plan.cursor, st.plan.file, st.plan.loaded
+	catchingUp := known && !st.plan.in.VerdictsOK
+	st.mu.Unlock()
+	if tick%requestPoll == 1 || catchingUp {
 		planR = readPlan(pollCtx, b, cursor, pf, known)
+	}
+	if tick%requestPoll == 1 {
 		readMergeQueue(pollCtx, b, st)
 		readBaseOffer(pollCtx, b, st)            // after the queue: its record (delivery-base-ui §4)
 		readDelivery(pollCtx, b, st, time.Now()) // after the queue: its heads
