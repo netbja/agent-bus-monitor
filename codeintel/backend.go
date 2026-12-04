@@ -101,8 +101,8 @@ type backend struct {
 	tree, server string
 	branch, head string    // the worktree's, as listed when it started (§8)
 	started      time.Time // its start, by the pool's clock
-	budget       int64  // §6: reserved at its start
-	cgroup       string // its ci-<n> in a hard mode, removed once it is reaped
+	budget       int64     // §6: reserved at its start
+	cgroup       string    // its ci-<n> in a hard mode, removed once it is reaped
 	cmd          *exec.Cmd
 	in           io.WriteCloser
 	lines        chan []byte   // the backend's answers and requests; closed at its stdout's end or a bad frame
