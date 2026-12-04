@@ -107,8 +107,8 @@ func TestInstallAnswer(t *testing.T) {
 	if _, _, err := b.Answer(ctx, id2, qid, "charlie", InstallYes, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, st, err := b.InstallAnswer(ctx, "coder", qid); err == nil || st == InstallApproved {
-		t.Fatalf("an agent's answer approved: %q %v", st, err)
+	if _, st, err := b.InstallAnswer(ctx, "coder", qid); err == nil || st == InstallApproved || !strings.Contains(err.Error(), "no proof of the person's yes") {
+		t.Fatalf("an agent's answer approved, or not said why: %q %v", st, err)
 	}
 	// A proof that names another question, or another person, proves nothing.
 	for _, f := range []map[string]any{{"qid": "codeintel-0000000000000000", "choice": InstallYes, "by": "charlie"}, {"qid": qid, "choice": InstallYes, "by": "delta"}} {
