@@ -290,9 +290,13 @@ Each is the recommended option, as master relayed it with the bus entry of the t
      are unchanged (the script re-checks them). Readings of §3:
      - **`reply`:** the entry it answers (`ref`) was addressed to the owner: a cmd entry whose
        target it is, a report to it, or a thread `ref` roots in which one was.
-     - **`status`:** a pid and start count as verified only when `/proc` on the dispatcher's host
-       shows them, on the same boot; otherwise the status is applied without the identity (so it
-       never replaces a verified one). A pid and start another agent's entry holds are refused.
+     - **`status`:** a pid and start count as verified only when they are the owner's own: on the
+       dispatcher's host, the same boot, the holder shows the owner's live terminal of this project
+       whose program is that process or an ancestor of it, both start times matching (the proof
+       `closeBoundPane` uses). A process that merely exists proves nothing: a reviewer could
+       otherwise claim an ancestor of every agent. The pane is that terminal's, never the payload's.
+       Unproved, the status is applied without the identity or a pane (so it never replaces a
+       verified one). A pid and start another agent's entry holds are refused.
        The turn flip, the session proof, `handoff` and `resume` need the stored verified process,
        as their CLI writers do.
      - **Not relayed:** `context`, `sessions` and `tokens` (the dispatcher writes them, no agent

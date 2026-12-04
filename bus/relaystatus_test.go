@@ -3,7 +3,6 @@ package bus
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
 )
@@ -13,20 +12,28 @@ import (
 // count as verified only when /proc on the dispatcher's host (same boot id)
 // shows that process; one another agent's snapshot holds is refused.
 
+// fakeHost: the processes alive on the host, and which owner's terminal
+// (its pane) each runs in.
 type fakeHost struct {
 	boot   string
 	starts map[int]uint64
+	terms  map[string]map[int]string // owner → pid → pane
 }
 
 func (h fakeHost) BootID() string { return h.boot }
-func (h fakeHost) ProcStart(pid int) (uint64, error) {
-	if s, ok := h.starts[pid]; ok {
-		return s, nil
+func (h fakeHost) OwnerTerm(_ context.Context, owner string, pid int, start uint64) (string, string) {
+	if s, ok := h.starts[pid]; !ok || s != start {
+		return "", "no such process"
 	}
-	return 0, errors.New("no such process")
+	if pane := h.terms[owner][pid]; pane != "" {
+		return pane, ""
+	}
+	return "", "not in " + owner + "'s terminal"
 }
 
-var relayHost = fakeHost{boot: "boot-1", starts: map[int]uint64{4242: 99, 5000: 7}}
+// 4242 runs in the owner's terminal; 5000 is alive, in master's.
+var relayHost = fakeHost{boot: "boot-1", starts: map[int]uint64{4242: 99, 5000: 7},
+	terms: map[string]map[int]string{relayOwner: {4242: "t-own"}, "master": {5000: "t-master"}}}
 
 func relayOn(t *testing.T, b *Bus, verb string, args map[string]string, extra ...string) RelayResult {
 	t.Helper()
@@ -77,7 +84,7 @@ func TestRelayStatus(t *testing.T) {
 		t.Fatalf("verified: %+v", res)
 	}
 	s := snapshotOf(t, b, relayOwner)
-	if s == nil || s.State != "working" || s.Message != "reviewing s1" || s.PID != 4242 || s.PIDStart != 99 || s.BootID != "boot-1" || s.Client != "codex" {
+	if s == nil || s.State != "working" || s.Message != "reviewing s1" || s.PID != 4242 || s.PIDStart != 99 || s.BootID != "boot-1" || s.Client != "codex" || s.Pane != "t-own" {
 		t.Fatalf("snapshot %+v", s)
 	}
 	if snapshotOf(t, b, "master") != nil {
@@ -90,18 +97,20 @@ func TestRelayStatus(t *testing.T) {
 	if len(sts) != 1 || sts[0].Agent != relayOwner || sts[0].State != "working" {
 		t.Errorf("status stream %+v", sts)
 	}
-	// Unverified (another boot, a wrong start): applied without the
-	// identity; the verified one stays.
+	// Unverified (another boot, a wrong start, no process, a live process
+	// outside the owner's terminal, security r1): applied without the
+	// identity; the verified one, and its pane, stay.
 	for _, a := range []map[string]string{
 		statusArgs("idle", "x", "5000", "7", "boot-2"),
 		statusArgs("idle", "y", "5000", "8", "boot-1"),
 		statusArgs("idle", "z", "6000", "1", "boot-1"),
+		statusArgs("idle", "w", "5000", "7", "boot-1"),
 	} {
 		res := relayOn(t, b, "status", a)
 		if res.State != RelayApplied || !strings.Contains(res.Text, "not verified") {
 			t.Errorf("%v: %+v", a, res)
 		}
-		if s := snapshotOf(t, b, relayOwner); s.PID != 4242 || s.State != "idle" {
+		if s := snapshotOf(t, b, relayOwner); s.PID != 4242 || s.State != "idle" || s.Pane != "t-own" {
 			t.Errorf("%v: snapshot %+v", a, s)
 		}
 	}
@@ -204,5 +213,24 @@ func TestRelaySnapshotMovedMeanwhile(t *testing.T) {
 	}
 	if s := snapshotOf(t, b, relayOwner); s.State != "blocked" {
 		t.Errorf("overwritten: %+v", s)
+	}
+}
+
+// security r1: a reviewer claiming a live process that is not its own
+// (an ancestor of everything, another agent's) gets no identity, and no
+// pane from its payload, on a first status.
+func TestRelayStatusAdoptsNoProcess(t *testing.T) {
+	b, _ := relayWorld(t)
+	res := relayOn(t, b, "status", statusArgs("working", "x", "5000", "7", "boot-1"))
+	if res.State != RelayApplied || !strings.Contains(res.Text, "not verified as "+relayOwner+"'s own") {
+		t.Fatalf("%+v", res)
+	}
+	if s := snapshotOf(t, b, relayOwner); s.PID != 0 || s.PIDStart != 0 || s.BootID != "" || s.Pane != "" {
+		t.Errorf("adopted: %+v", s)
+	}
+	// No process named: no pane either.
+	relayOn(t, b, "status", statusArgs("idle", "y", "", "", ""))
+	if s := snapshotOf(t, b, relayOwner); s.Pane != "" {
+		t.Errorf("payload pane taken: %+v", s)
 	}
 }

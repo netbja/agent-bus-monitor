@@ -14,16 +14,23 @@ import (
 // (reviewer-acl-user §3, PR 2b): each changes the owner's own {p}:agents
 // entry by putSnapshot's rule (mergeSnapshot, turnChange, proveChange),
 // planned in Go on the entry as read and applied only while that entry is
-// unchanged. A status's process counts as verified only when the
-// dispatcher's host, the same boot, shows that pid with that start time
-// (/proc); unverified, the status is applied without it, so it never
-// replaces a verified identity. A pid and start another agent's entry
-// holds are refused.
+// unchanged. A status's process counts as verified only when it is the
+// owner's own (security r1: existing proves nothing): the dispatcher's
+// host, the same boot, shows it in the owner's live terminal of this
+// project on the holder, that terminal's program or below it, both start
+// times matching (termHosts' proof); the pane is that terminal's, never the
+// payload's. Unverified, the status is applied without the identity or a
+// pane, so it never replaces a verified one. A pid and start another
+// agent's entry holds are refused.
 
 // HostProc is the dispatcher's host as the relay checks a process on it.
 type HostProc interface {
 	BootID() string
-	ProcStart(pid int) (uint64, error)
+	// OwnerTerm is the terminal (its pane) of owner's in this project on
+	// the holder that runs pid, started at start: its program, or one of
+	// that program's descendants, both start times matching. "" with why
+	// when none does, or it cannot be told.
+	OwnerTerm(ctx context.Context, owner string, pid int, start uint64) (pane, why string)
 }
 
 // relaySnapshot reads the owner's entry: its raw value ("" absent) and
@@ -72,13 +79,18 @@ func relayPID(a map[string]string) (int, uint64, error) {
 	return pid, start, nil
 }
 
-// verifiedOn reports whether pid with start is a process of host now.
-func verifiedOn(host HostProc, pid int, start uint64, boot string) bool {
-	if host == nil || pid <= 0 || boot == "" || boot != host.BootID() {
-		return false
+// ownedOn is the pane of owner's terminal running pid (started at start)
+// on host now, or "" and why not.
+func ownedOn(ctx context.Context, host HostProc, owner string, pid int, start uint64, boot string) (string, string) {
+	switch {
+	case host == nil:
+		return "", "no host to check it on"
+	case pid <= 0 || start == 0:
+		return "", "no process named"
+	case boot == "" || boot != host.BootID():
+		return "", "not this boot"
 	}
-	got, err := host.ProcStart(pid)
-	return err == nil && got == start
+	return host.OwnerTerm(ctx, owner, pid, start)
 }
 
 func (b *Bus) planStatus(ctx context.Context, e OutboxEntry, host HostProc) (relayPlan, error) {
@@ -113,10 +125,14 @@ func (b *Bus) planStatus(ctx context.Context, e OutboxEntry, host HostProc) (rel
 				return refuse("pid %d (start %d) is %s's process, not %s's", pid, start, name, e.Owner), nil
 			}
 		}
-		if !verifiedOn(host, pid, start, who.BootID) {
-			text += "; its process (pid " + strconv.Itoa(pid) + ") is not verified on the dispatcher's host: the identity is not recorded"
+		pane, why := ownedOn(ctx, host, e.Owner, pid, start, who.BootID)
+		if pane == "" {
+			text += "; its process (pid " + strconv.Itoa(pid) + ") is not verified as " + e.Owner + "'s own (" + why + "): the identity is not recorded"
 			who.PID, who.PIDStart, who.BootID = 0, 0, ""
 		}
+		who.Pane = pane
+	} else {
+		who.Pane = "" // a pane is only ever the proven terminal's
 	}
 	now, err := b.ServerTime(ctx)
 	if err != nil {

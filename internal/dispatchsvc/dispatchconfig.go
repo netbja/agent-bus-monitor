@@ -21,6 +21,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/quota"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
 	"github.com/netbja/agent-bus-monitor/service"
+	"github.com/netbja/agent-bus-monitor/termhost"
 	"github.com/netbja/agent-bus-monitor/tokens"
 )
 
@@ -67,6 +68,8 @@ func Config(d Deps, cfg *dispatch.Config) (*dispatch.HostRuntime, error) {
 		return nil, err
 	}
 	wireRuntime(h, b) // the bus-backed facts of the background judgement
+	// The relay proves a reviewer's process by its terminal on the holder (security r1 on 2b).
+	cfg.Relay.Terms = func(ctx context.Context) ([]termhost.Term, error) { return h.Host.List(ctx, project) }
 	// The agents' declared texts: a judgement source (background-work-visible §4b).
 	h.Declared = dispatch.DeclaredFrom(b)
 	// A skip that lasts, told once (§4a).

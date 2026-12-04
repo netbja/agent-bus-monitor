@@ -115,11 +115,11 @@ func TestRelayPassFailureKeepsOrder(t *testing.T) {
 	second := outboxWrite(t, r, b, "reviewer-codex", "report", map[string]string{"message": "2"})
 	real := relayEntry
 	defer func() { relayEntry = real }()
-	relayEntry = func(ctx context.Context, b *bus.Bus, token string, e bus.OutboxEntry) (bus.RelayResult, error) {
+	relayEntry = func(ctx context.Context, b *bus.Bus, token string, e bus.OutboxEntry, host bus.HostProc) (bus.RelayResult, error) {
 		if e.ID == first {
 			return bus.RelayResult{}, errors.New("read failed")
 		}
-		return real(ctx, b, token, e)
+		return real(ctx, b, token, e, host)
 	}
 	st := newRelayState()
 	l.relayPass(ctx, st)
