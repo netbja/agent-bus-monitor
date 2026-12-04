@@ -1,7 +1,10 @@
 # The broker's ACL kept in sync without the person typing `acl on` (acl-sync)
 
-- Status: design note r3, spec only, for review (subject `acl-sync-spec`): foureyes,
-  reviewer-codex, security. Not built.
+- Status: design note r4, spec only, approved at r3 by foureyes, reviewer-codex and security
+  (subject `acl-sync-spec`, #1006); r4 records the person's answers (subject
+  `acl-sync-spec-answers`). Not built.
+  - r4: the person answered §12's four questions on ask `1796367607143-0`, each the recommended
+    option (§12).
   - r2, foureyes r1 (reject) and security r1 (approve, S1-S5), each checked on a throwaway
     `redis:8-alpine` container:
     - **`~` is compared in the broker's canonical form** (§3, §5): `ACL GETUSER` rewrites rules
@@ -344,3 +347,19 @@ func (in *Installer) Sync(ctx context.Context, scope SyncScope, dial UsersDialer
 4. **Q4, a busmon not on the broker's host:** shows `checked on the broker's host only`
    (recommended for now); or the check publishes its result in a host key for remote busmons,
    which needs a new key class and its writer.
+
+### The person's answers (typed, 2026-12-04)
+
+Each is the recommended option, as master relayed it (cmd `1796368018261-0`) with the bus entry
+of the typed answer:
+
+- **Q1:** a rule change (`~`) outside an update waits for the person's key + typed yes, like a
+  removal (`1796367925973-0`).
+- **Q2:** the unattended updater does not install a release that changes the ACL, and tells the
+  person (`vX needs you`) (`1796367937867-0`).
+- **Q3:** an update re-rules the live users in place, passwords kept, broker not recreated;
+  `acl off`/`acl on` only for a release marked `remake` (`1796367949778-0`).
+- **Q4:** a busmon not on the broker's host shows `checked on the broker's host only`
+  (`1796367965820-0`).
+
+The body above already describes each of these; nothing else changes.
