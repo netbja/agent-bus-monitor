@@ -142,7 +142,7 @@ func TestRelayedReportReplyGateClose(t *testing.T) {
 		t.Fatalf("gate still open: %v %v", m, err)
 	}
 	// The sweeps and --as are not relayed.
-	for _, args := range [][]string{{"close", "--mine", "--note", "x"}, {"close", "--subject", "s1", "--note", "x"}, {"close", "foureyes", "r", "--note", "x", "--as", "charlie"}} {
+	for _, args := range [][]string{{"close", "--mine", "--note", "x"}, {"close", "--subject", "s1", "--note", "x"}, {"close", "foureyes", "r", "--note", "x", "--as", "charlie"}, {"close", "foureyes", "r"}, {"close", "foureyes", "r", "--note", " "}} {
 		if code, _, errw := runRelayedT(t, b, "reviewer-codex", "gate", args...); code != 2 || errw == "" {
 			t.Errorf("gate %v: %d %q", args, code, errw)
 		}
