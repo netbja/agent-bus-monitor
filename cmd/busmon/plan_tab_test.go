@@ -272,6 +272,12 @@ func TestPlanTabConnectors(t *testing.T) {
 		}
 	}
 	withRendering(t, finedraw.ModeFine)
+	run := boardRow("b", plan.Upcoming, "coder", "a") // a run that ends before a row with no chain
+	run.Task.After = []string{"a"}
+	q := boardPlan(boardRow("a", plan.InProgress, "coder"), run, boardRow("u", plan.Unknown, "coder"))
+	if trs := planTabRows(q, planTabIndexOf(q), planTabOrder(planTabIndexOf(q), q.rows)); trs[1].conn != "└─ " || trs[2].conn != "" {
+		t.Errorf("a run's last row before an unchained one: %q %q", trs[1].conn, trs[2].conn)
+	}
 	below := boardRow("w", plan.Upcoming, "coder", "u") // its dependency unknown: drawn below it
 	below.Task.After = []string{"u"}
 	p := boardPlan(below, boardRow("u", plan.Unknown, "coder"), boardRow("x", plan.InProgress, "coder"))
@@ -533,6 +539,11 @@ func TestPlanTabPalette(t *testing.T) {
 			m.lists.plan.Select(sel)
 			lines = append(lines, m.planTabDetail(w-4)...)
 		}
+		b := keys(t, planShellOf(t, boardPlan(boardRow("x", plan.Blocked, "coder"), boardRow("u", plan.Unknown, "coder")), w, 45), '2') // the states the fixture lacks
+		for _, it := range b.lists.plan.items {
+			lines = append(lines, it.Line)
+		}
+		lines = append(lines, b.planTabDetail(w-4)...)
 		for _, l := range lines {
 			for _, s := range l {
 				text := strings.TrimSpace(s.Text)
