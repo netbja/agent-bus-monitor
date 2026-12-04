@@ -16,15 +16,15 @@
 ╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   · v0.29 ─────────────────────────────────────────────────╮
 │                                                                                                  ▲
-│v0.29  ━━━━━─────────────────────────    1/6   5 left · 2 for you                                 ┃
-│──────────────────────────────────────────────────────────────────────────────────────────────────┃
-│▼ NOW  1                                                                                          ┃
-│▶ ● title drawer    coder   in progress                                                           ┃
-│▼ APPROVED  1                                                                                     │
-│  ✓ title strip     coder   approved                                                              │
+│v0.29  ━━━━━━━━━━━━━━▍───────────────────────────────────────────────────────────────────────  1/6┃
+│       1 ready · 2 in progress · 1 for you · Next: requests → coder                               ┃
+│                                                                                                  ┃
+│▼ NOW  2                                                                                          ┃
+│▶        title drawer                                                        coder  in progress   │
+│         title notes                                                         you    for you       │
 │ ──────────────────────────────────────────────────────────────────────────────────────────────── │
-│ drawer · in progress · coder                                                                     │
-│ for you: nothing        enter: task page   + - priority   d done                                 ▼
+│ drawer · coder · in progress                                                                     │
+│ enter page  f filter  c fold all  V releases                                                     ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   
  enter task   + - priority   T triage   p P plan   tab focus   1-3 tabs   F1 help   F5 health       

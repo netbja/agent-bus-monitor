@@ -213,12 +213,13 @@ func TestPlanTabDetailBelowTheList(t *testing.T) {
 		m := keys(t, planShellOf(t, chantierPlan(), w, 44), '2')
 		r := m.layout.rect(PanelPlan)
 		d := detailAt(m.grid().plain(), r)
-		if !strings.HasPrefix(d[1], "h1 "+GlyphNone+" in progress") || !strings.HasPrefix(d[2], "for you:") {
+		if !strings.HasPrefix(d[1], "h1 "+GlyphNone+" coder "+GlyphNone+" in progress") || !strings.HasPrefix(d[2], "enter page") {
 			t.Fatalf("%d: strip %q\n%s", w, d, m.grid().plain())
 		}
 		m = keys(t, m, 'j')
-		if d := detailAt(m.grid().plain(), r); !strings.HasPrefix(d[1], "h5 ") {
-			t.Fatalf("%d: after j %q", w, d)
+		next := strings.TrimPrefix(m.lists.plan.Selected(), planTabTask)
+		if d := detailAt(m.grid().plain(), r); next == "h1" || !strings.HasPrefix(d[1], next+" ") {
+			t.Fatalf("%d: after j (%s) %q", w, next, d)
 		}
 	}
 }

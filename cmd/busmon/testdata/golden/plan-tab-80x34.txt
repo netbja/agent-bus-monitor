@@ -1,23 +1,23 @@
-╭─  1 Now   2 Plan   3 Activity   · v0.29 ─────────────────────────────────────╮
-│                                                                              │
-│v0.29  ━━━━━▌────────────────────────   2/11   9 left · 1 for you             │
-│──────────────────────────────────────────────────────────────────────────────│
-│▼ NOW  2                                                                      │
-│▶ ●   agent-screen-blocked     coder   in progress                            │
-│  ○   ask-refuses-person       coder2  in review                              │
-│▼ APPROVED  1                                                                 │
-│  ✓   human-not-an-agent-test  coder2  approved                               │
-│▼ NEXT  3                                                                     │
-│    ↑ quota-step-3             coder   upcoming                               │
-│      holder-g1-part2          coder   upcoming                               │
-│  ♙   decide-compose-undo      person  decide                                 │
-│▶ LATER 3 · 1 ↑   (enter)                                                     │
-│▶ DONE · 2 tasks   (d shows)                                                  │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
+╭─  1 Now   2 Plan   3 Activity   · v0.36 ─────────────────────────────────────╮
+│                                                                              ▲
+│v0.36  ━━━━━━━━━━━━━────────────────────────────────────────────────────  3/15┃
+│       3 ready · 2 in progress · 1 for you · Next: 1b → coder2                ┃
+│                                                                              ┃
+│▼ Plan lifecycle             ━━──────        1/4  → for you: 5                ┃
+│▶   3    release draft and internal load           coder2    approved         ┃
+│    5    a person task's command                   you       for you          ┃
+│    6    the Plan tab (rows, detail, releases, t…  coder     waits mq:3       ┃
+│▼ Cleaning up agents         ────            0/2  → 5 in progress             ┃
+│    5    the park record                           coder     in progress      ┃
+│    6    └─ the retire page                        coder     waits 5      high┃
+│▼ Merge queue and merge-re…  ──────────      0/5  → 2 ready                   ┃
+│    1b   stale and rewritten approvals, branch a…  coder2    ready            ┃
+│         output: sections, dropped summary, conf…  archite…  ready            ┃
+│    2    ├─ popup row and busmon detail, goldens…  coder2    waits 1b         ┃
+│    3    ├─ m and p, TypedMergeApproval, merge a…  coder2    waits 2          ┃
+│    4    └─ the queue's notice line                coder2    waits 1b         │
+│▼ Concierge                  ────            0/2  → 1 ready                   │
 │ ──────────────────────────────────────────────────────────────────────────── │
-│ agent-screen-blocked · in progress · coder · after holder-g1 ✓               │
-│ for you: nothing        enter: task page   + - priority   d done             │
+│ 3 · coder2 · approved                                                        │
+│ enter page  f filter  c fold all  V releases                                 ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯

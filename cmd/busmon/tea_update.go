@@ -134,6 +134,11 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 			return cmd
 		}
 	}
+	if m.ui.focus == PanelPlan { // its folds and filter (plan-lifecycle §B9)
+		if cmd, done := m.planKey(act); done {
+			return cmd
+		}
+	}
 	switch act {
 	case ActNextPanel, ActPrevPanel:
 		m.cyclePanel(act == ActNextPanel)
@@ -421,6 +426,10 @@ func (m *Model) editFilter(act Action, k Key) {
 		}
 		m.leaveLine(false)
 		m.refresh()
+	case act == ActSend && m.ui.line == linePlanFilter: // the Plan tab's own filter (plan-lifecycle §B7)
+		m.ui.plan.filter = strings.TrimSpace(m.ui.edit)
+		m.leaveLine(false)
+		m.refresh()
 	case act == ActSend && m.ui.line == lineNowFilter: // Now's own filter (busmon-three-tabs §4.6)
 		m.ui.now.setFilter(strings.TrimSpace(m.ui.edit))
 		m.leaveLine(false)
@@ -440,9 +449,6 @@ func (m *Model) editFilter(act Action, k Key) {
 // narrow tier shows the focused view.
 func (m *Model) focusPanel(p PanelID) {
 	m.ui.focus, m.ui.view = p, p
-	if p != PanelPlan { // LATER opened on the Plan tab folds again once you leave it (the drawer's is per page)
-		m.ui.planLater = false
-	}
 	if isLowerTab(p) {
 		m.ui.tab = p
 	}

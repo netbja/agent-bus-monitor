@@ -16,20 +16,20 @@
 ╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   · v0.29 ─────────────────────────────────────────────────────────────────────╮╭─ Releases ───────────────────────────╮
 │                                                                                                                      ││▶ next  0 decided ideas               │
-│v0.29  ━━━━━─────────────────────────    1/6   5 left · 2 for you                                                     ││  ● v0.29  1/6  now                   │
-│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────││  no checkout here                    │
-│▼ NOW  1                                                                                                              ││                                      │
-│▶ ● title drawer    coder   in progress                                                                               ││                                      │
+│v0.29  ━━━━━━━━━━━━━━━━━▋────────────────────────────────────────────────────────────────────────────────────────  1/6││  ● v0.29  1/6  now                   │
+│       1 ready · 2 in progress · 1 for you · Next: requests → coder                                                   ││  no checkout here                    │
+│                                                                                                                      ││                                      │
+│    #    task                                                                                    agent  state         ││                                      │
+│▼ NOW  2                                                                                                              ││                                      │
+│▶        title drawer                                                                            coder  in progress   ││                                      │
+│         title notes                                                                             you    for you       ││                                      │
 │▼ APPROVED  1                                                                                                         ││                                      │
-│  ✓ title strip     coder   approved                                                                                  ││                                      │
-│▼ NEXT  2                                                                                                             ││                                      │
-│  ♙ title notes     person  decide                                                                                    ││                                      │
-│    title requests  coder   upcoming                                                                                  ││                                      │
+│         title strip                                                                             coder  approved      ││                                      │
+│▼ NEXT  1                                                                                                             ││                                      │
+│         title requests                                                                          coder  ready         ││                                      │
 │▼ LATER  1                                                                                                            ││                                      │
-│  ‖ title tag       person  after requests                                                                            ││                                      │
-│▶ DONE · 1 task   (d shows)                                                                                           ││                                      │
-│                                                                                                                      ││                                      │
-│                                                                                                                      ││                                      │
+│         title tag                                                                               you    waits requests││                                      │
+│▶ DONE 1  d shows                                                                                                     ││                                      │
 │                                                                                                                      ││                                      │
 │                                                                                                                      ││                                      │
 │                                                                                                                      ││                                      │
@@ -38,8 +38,8 @@
 │                                                                                                                      ││                                      │
 │                                                                                                                      ││                                      │
 │ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ││                                      │
-│ drawer · in progress · coder                                                                                         ││                                      │
-│ for you: nothing        enter: task page   + - priority   d done                                                     ││                                      │
+│ drawer · coder · in progress                                                                                         ││                                      │
+│ enter page  + - priority  d done  f filter (@agent, ready)  c fold all  V releases                                   ││                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯╰─ enter plan · V hide ────────────────╯
 ›                                                                                                                                                               
  enter task   + - priority   T triage   p P plan   tab focus   / ^P commands   1-3 tabs   ←→ tab   ↑↓ j k select   y copy   f filter   F1 help   F5 health      

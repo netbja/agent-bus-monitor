@@ -387,6 +387,8 @@ const (
 	GlyphOpenHere  = "◂" // projects (M): the project busmon has open
 	GlyphDash      = "—"
 	GlyphWarn      = "⚠" // the Board's alert column (views-redesign §3); text presentation, one cell
+	GlyphTreeMid   = "├" // the Plan tab's chain inside a run (plan-lifecycle §B2.2), box drawing, one cell
+	GlyphTreeLast  = "└" // the chain's last row
 	GlyphBarFull   = finedraw.Full
 	GlyphBarEmpty  = finedraw.Empty
 	GlyphGauge     = finedraw.Gauge
@@ -520,5 +522,5 @@ var UIGlyphs = []string{
 	glyphHorizontal, glyphTopLeft, glyphTopRight, glyphBottomLeft, glyphBottomRight, GlyphPrompt, GlyphHuman,
 	GlyphNotEqual, GlyphGate, GlyphReturn, GlyphTimes, GlyphSpark1, GlyphSpark2, GlyphSpark3, GlyphSpark4, GlyphSpark5, GlyphSpark6, GlyphUpperHalf,
 	GlyphEighth1, GlyphEighth2, GlyphEighth3, GlyphEighth4, GlyphEighth5, GlyphEighth6, GlyphEighth7, GlyphThinBar, GlyphThinMark, GlyphChoiceL, GlyphSet, GlyphOpenHere, GlyphIdea, GlyphWarn,
-	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphGear,
+	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphGear, GlyphTreeMid, GlyphTreeLast,
 }
