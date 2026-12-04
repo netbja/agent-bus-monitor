@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -112,5 +114,32 @@ func TestCodeIntelHostileRecord(t *testing.T) {
 	future := &bus.HelperRecord{State: bus.HelperOn, At: now.Add(time.Hour).UnixMilli()}
 	if row, page, _ := codeIntelLook(future, now); row != "code-intel "+GlyphCross || !strings.HasPrefix(page, GlyphCross+" stale") {
 		t.Errorf("a record from the future: %q %q", row, page)
+	}
+}
+
+// The poll reads {p}:helpers into each agent: a failed read keeps the last
+// record (its age says when it was written), a record gone clears it.
+func TestPollReadsHelpers(t *testing.T) {
+	f := &fakeReader{calls: map[string]int{}, snaps: map[string]bus.AgentSnapshot{"coder": {State: "idle", TS: 1}},
+		helpers: map[string]bus.HelperRecord{"coder": {State: bus.HelperOn, Memory: bus.HelperMemorySoft, At: 5}}}
+	st := &shared{agents: map[string]*agentState{}, budgets: map[string]bus.BudgetSnapshot{}, board: map[string]bus.BoardEntry{}, health: health{ok: true}}
+	poll := func() {
+		for i := 0; i < 5; i++ {
+			pollOnce(context.Background(), f, st, i)
+		}
+	}
+	poll()
+	if h := st.agents["coder"].helper; h == nil || h.Memory != bus.HelperMemorySoft || h.At != 5 {
+		t.Fatalf("read %+v", h)
+	}
+	f.helpersErr = errors.New("timeout")
+	poll()
+	if h := st.agents["coder"].helper; h == nil || h.At != 5 {
+		t.Fatalf("a failed read dropped the record: %+v", h)
+	}
+	f.helpersErr, f.helpers = nil, nil
+	poll()
+	if h := st.agents["coder"].helper; h != nil {
+		t.Fatalf("a record gone kept: %+v", h)
 	}
 }
