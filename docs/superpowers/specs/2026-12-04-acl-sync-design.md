@@ -2,7 +2,9 @@
 
 - Status: design note r4, spec only, approved at r3 by foureyes, reviewer-codex and security
   (subject `acl-sync-spec`, #1006); r4 records the person's answers (subject
-  `acl-sync-spec-answers`). Not built.
+  `acl-sync-spec-answers`). PR 1 built (task `acl-sync-1`, §11): Want, Plan, `acl check`, the
+  lock, the drift line in `./setup.sh status` and at the end of `agentbus init`, which also
+  applies the reviewer additions; PRs 2 and 3 not built.
   - r4: the person answered §12's four questions on ask `1796367607143-0`, each the recommended
     option (§12).
   - r2, foureyes r1 (reject) and security r1 (approve, S1-S5), each checked on a throwaway

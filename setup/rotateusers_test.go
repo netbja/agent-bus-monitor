@@ -27,7 +27,28 @@ type usersBroker struct {
 	saves       []int // len(order) at each save: one save per user
 	order       []string
 	deleted     []string
-	listErr     error // ACL USERS fails
+	listErr     error               // ACL USERS fails
+	rules       map[string][]string // a user's rules as SetUser set them
+	nopass      map[string]bool
+	off         map[string]bool
+	rulesErr    error // ACL GETUSER fails
+	probeErr    error // the probe's MULTI fails
+}
+
+// Rules is a user's rules as set (the fake's canonical form is the rules
+// themselves); a user it never set has none.
+func (b *usersBroker) Rules(_ context.Context, user string) (Canon, bool, error) {
+	if b.rulesErr != nil {
+		return Canon{}, false, b.rulesErr
+	}
+	if _, ok := b.live[user]; !ok {
+		return Canon{}, false, nil
+	}
+	return Canon{Rules: b.rules[user], On: !b.off[user], NoPass: b.nopass[user]}, true, nil
+}
+
+func (b *usersBroker) Probe(_ context.Context, rules []string) ([]string, error) {
+	return slices.Clone(rules), b.probeErr
 }
 
 func (b *usersBroker) SetUserPassword(_ context.Context, user, pw string) error {
@@ -39,8 +60,15 @@ func (b *usersBroker) SetUserPassword(_ context.Context, user, pw string) error 
 	return nil
 }
 
-func (b *usersBroker) SetUser(_ context.Context, user, pw string, _ []string) error {
-	return b.SetUserPassword(context.Background(), user, pw)
+func (b *usersBroker) SetUser(_ context.Context, user, pw string, rules []string) error {
+	if err := b.SetUserPassword(context.Background(), user, pw); err != nil {
+		return err
+	}
+	if b.rules == nil {
+		b.rules = map[string][]string{}
+	}
+	b.rules[user] = rules
+	return nil
 }
 
 func (b *usersBroker) Users(context.Context) ([]string, error) {

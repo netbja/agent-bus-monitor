@@ -156,6 +156,16 @@ func (r *revUsers) SetUser(_ context.Context, user, pw string, rules []string) e
 	return nil
 }
 
+func (r *revUsers) Rules(_ context.Context, user string) (Canon, bool, error) {
+	if r.rulesErr != nil {
+		return Canon{}, false, r.rulesErr
+	}
+	if _, ok := r.live[user]; !ok {
+		return Canon{}, false, nil
+	}
+	return Canon{Rules: r.set[user], On: !r.off[user], NoPass: r.nopass[user]}, true, nil
+}
+
 // Run again on an ACL-on broker: the missing reviewer users added with
 // their rules, the existing files' passwords kept, users.acl saved; without
 // reviewers named, the old refusal stands.
@@ -195,7 +205,10 @@ func TestACLOnAgainAddsReviewerUsers(t *testing.T) {
 	if len(live.saves) != 1 || dialed[0] != bus.ACLAdmin {
 		t.Errorf("saves %v dialed %v", live.saves, dialed)
 	}
-	// A refused SETUSER (a broker older than 7): said, exit 1.
+	// A refused SETUSER (a broker older than 7): said, exit 1. The user is
+	// missing again, or the rerun has nothing to set (acl-sync: a user in
+	// sync is left alone).
+	delete(live.live, "rev:demo:-")
 	live.refuse = "rev:demo:-"
 	out.Reset()
 	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, dial); code != 1 || !strings.Contains(out.String(), "Redis 7") {
