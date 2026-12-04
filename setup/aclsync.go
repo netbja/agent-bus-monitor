@@ -151,7 +151,7 @@ func Plan(want ACLWant, live []LiveUser, active ActiveProjects, build string) Dr
 		if wanted[l.Name] || l.Name == "default" {
 			continue
 		}
-		if _, _, ok := bus.ParseReviewerUser(l.Name); ok && !probeName.MatchString(l.Name) {
+		if _, _, ok := bus.ParseReviewerUser(l.Name); ok {
 			line := DriftLine{Kind: DriftRemove, User: l.Name}
 			switch {
 			case active.Err != nil:
