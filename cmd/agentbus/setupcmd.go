@@ -76,7 +76,7 @@ func runSetup(args []string, getenv func(string) string, r setup.Runner, stdout,
 		}
 		return in.RotateRedisPassword(context.Background(), &setup.Prompter{Yes: opt.Yes, TTY: tty}, dialLocalBroker, dialLocalUser)
 	case "acl":
-		in := &setup.Installer{R: r, O: o, Opt: opt, Repo: repo, Getenv: getenv}
+		in := &setup.Installer{R: r, O: o, Opt: opt, Repo: repo, Getenv: getenv, BrokerProjects: localBrokerProjects}
 		var tty io.ReadWriter
 		if t := setup.OpenTTY(); t != nil {
 			defer t.Close()
@@ -191,6 +191,15 @@ func dialLocalBroker(ctx context.Context, pw string) (setup.PasswordSetter, func
 		return nil, nil, err
 	}
 	return setup.RedisSetter{C: c}, func() { _ = c.Close() }, nil
+}
+
+// localBrokerProjects is the projects on the local broker (bus.ProjectNames),
+// logged in as user ("" the default user) with pw: acl on's
+// reviewer-acl-template-guard.
+func localBrokerProjects(ctx context.Context, user, pw string) ([]string, error) {
+	c := redis.NewClient(&redis.Options{Addr: "127.0.0.1:6380", Username: user, Password: pw, DialTimeout: 5 * time.Second})
+	defer c.Close()
+	return bus.ProjectNames(ctx, c)
 }
 
 // dialLocalUser is the rotation's connection with broker.acl on: the local

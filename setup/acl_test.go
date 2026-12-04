@@ -31,6 +31,11 @@ type aclBroker struct {
 	// a recreate without users.acl refuses the default password
 	offRefusesDefault bool
 	logins            int
+	// the projects with a footprint on the broker (BrokerProjects), and a
+	// failure of that read
+	projects    []string
+	projectsErr error
+	projectsAs  []string // the user each read logged in as
 }
 
 func (b *aclBroker) login(_ context.Context, user, pw string) error {
@@ -97,6 +102,13 @@ func aclWorld(t *testing.T, env map[string]string) (*Installer, *bytes.Buffer, *
 		b.live = b.volume["users.acl"]
 		b.down = b.live != nil && b.refuseFile
 	}}
+	in.BrokerProjects = func(ctx context.Context, user, pw string) ([]string, error) {
+		if err := b.login(ctx, user, pw); err != nil {
+			return nil, err
+		}
+		b.projectsAs = append(b.projectsAs, user)
+		return b.projects, b.projectsErr
+	}
 	return in, out, f, b
 }
 

@@ -41,6 +41,12 @@ type Installer struct {
 	// links from another build); nil for install.
 	SkillsEnv []string
 
+	// BrokerProjects is every project with a footprint on the local broker
+	// (bus.ProjectNames), read logged in as user with pw: acl on and the
+	// rotation refuse a project there with no template here
+	// (reviewer-acl-template-guard). nil: unread, refused.
+	BrokerProjects func(ctx context.Context, user, pw string) ([]string, error)
+
 	saidDirty bool // the dirty tree is said once per install
 }
 

@@ -94,10 +94,18 @@ func (in *Installer) ACL(ctx context.Context, p *Prompter, on bool, refuse func(
 			o.Fatal("broker ACL: reviewer users: " + rerr.Error() + ": nothing changed")
 			return 1
 		}
+		if in.guardTemplates(ctx, bus.ACLAdmin, adm, true) {
+			return 1
+		}
 		if code, acted := in.aclReconcileReviewers(ctx, rev, adm, users); acted {
 			return code
 		}
 		o.Fatal("the broker's ACL users are already on: nothing changed. To remake them, run ./setup.sh acl off, then ./setup.sh acl on")
+		return 1
+	}
+	// reviewer-acl-template-guard: the broker's projects read as the default
+	// user, which just logged in (its ACL is off), before the dry run.
+	if on && in.guardTemplates(ctx, "", def, false) {
 		return 1
 	}
 	if in.Opt.DryRun {

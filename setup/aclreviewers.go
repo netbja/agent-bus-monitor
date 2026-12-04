@@ -31,16 +31,12 @@ func ReviewerUsers(getenv func(string) string, isObserver, isDeliverer func(stri
 	if len(roles) == 0 {
 		return nil, nil
 	}
-	tpls, err := filepath.Glob(filepath.Join(rolecfg.ProjectsDir(getenv), "*.toml"))
+	projects, err := templateProjects(getenv)
 	if err != nil {
 		return nil, err
 	}
 	var users []string
-	for _, t := range tpls {
-		p := strings.TrimSuffix(filepath.Base(t), ".toml")
-		if !bus.ValidName(p) {
-			continue
-		}
+	for _, p := range projects {
 		users = append(users, bus.ReviewerUser(p, bus.ReviewerAnonymous))
 		for r := range roles {
 			users = append(users, bus.ReviewerUser(p, r))
@@ -48,6 +44,93 @@ func ReviewerUsers(getenv func(string) string, isObserver, isDeliverer func(stri
 	}
 	slices.Sort(users)
 	return users, nil
+}
+
+// templateProjects is the projects with a template on this host
+// (rolecfg.ProjectsDir/<p>.toml, p a valid name), sorted.
+func templateProjects(getenv func(string) string) ([]string, error) {
+	tpls, err := filepath.Glob(filepath.Join(rolecfg.ProjectsDir(getenv), "*.toml"))
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, t := range tpls {
+		if p := strings.TrimSuffix(filepath.Base(t), ".toml"); bus.ValidName(p) {
+			out = append(out, p)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+// untemplated is reviewer-acl-template-guard's check for acl on: with a
+// reviewer named, every project active on the broker (a key of its own
+// there, bus.ProjectNames, read as user with pw) that has no template here
+// and is not in --without-project; acl on would leave its reviewer users
+// out, or revoke them on a rerun. With none named, acl on makes no reviewer
+// user for any project: nothing is read. A read that fails, or no reader,
+// is an error: a project is never assumed absent.
+func (in *Installer) untemplated(ctx context.Context, user, pw string) ([]string, error) {
+	if roles, _ := bus.Reviewers(in.Getenv, nil, nil); len(roles) == 0 {
+		return nil, nil
+	}
+	if in.BrokerProjects == nil {
+		return nil, errors.New("no connection to read them with")
+	}
+	active, err := in.BrokerProjects(ctx, user, pw)
+	if err != nil {
+		return nil, err
+	}
+	have, err := templateProjects(in.Getenv)
+	if err != nil {
+		return nil, err
+	}
+	var missing []string
+	for _, p := range active {
+		if !slices.Contains(have, p) && !slices.Contains(in.Opt.Without, p) {
+			missing = append(missing, p)
+		}
+	}
+	slices.Sort(missing)
+	return slices.Compact(missing), nil
+}
+
+// guardTemplates refuses acl on (true: refused, said) when untemplated
+// finds a project or cannot read them; rerun names what a rerun would do
+// to their users. --without-project's projects are said when it goes on.
+func (in *Installer) guardTemplates(ctx context.Context, user, pw string, rerun bool) bool {
+	o := in.O
+	missing, err := in.untemplated(ctx, user, pw)
+	if err != nil {
+		o.Fatal("broker ACL: reviewers are named, but the broker's projects cannot be read (" + err.Error() + "): nothing changed; a project's reviewer users are never left out unseen")
+		return true
+	}
+	if len(missing) > 0 {
+		dir := rolecfg.ProjectsDir(in.Getenv)
+		fate := "left out (none made for them)"
+		if rerun {
+			fate = "revoked on the broker, their password files removed"
+		}
+		var ways []string
+		for _, p := range missing {
+			ways = append(ways, "put "+p+"'s template at "+filepath.Join(dir, p+".toml")+" (its reviewer users are then made), or, if "+p+" is retired, busmon --delete "+p+", or go on without its reviewer users: --without-project "+p)
+		}
+		o.Fatal("broker ACL: active on the broker with no template here: " + strings.Join(missing, ", ") + ". acl on makes reviewer users only for the projects with a template on this host, so theirs would be " + fate + ": nothing changed. For each: " + strings.Join(ways, "; "))
+		return true
+	}
+	have, _ := templateProjects(in.Getenv)
+	var without []string
+	for _, p := range in.Opt.Without {
+		if slices.Contains(have, p) {
+			o.Warn("broker ACL: " + p + " has its template here: --without-project changes nothing for it")
+		} else {
+			without = append(without, p)
+		}
+	}
+	if len(without) > 0 {
+		o.Info("broker ACL: going on without " + strings.Join(without, ", ") + " (--without-project): no reviewer user of theirs is made, and a live one is revoked")
+	}
+	return false
 }
 
 // reviewerUsers is the users acl on creates: ReviewerUsers with the roles
