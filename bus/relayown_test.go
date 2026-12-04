@@ -63,7 +63,7 @@ func TestRelayCheckback(t *testing.T) {
 	}
 	// Another thing in flight starts over.
 	set("rebasing", "5m")
-	if c2 := mustCheckback(t, b); c2.Count != 1 || c2.FirstSetID == c.FirstSetID {
+	if c2 := mustCheckback(t, b); c2.Count != 1 || c2.What != "rebasing" {
 		t.Errorf("another what kept the count: %+v", c2)
 	}
 	for _, bad := range [][2]string{{"", "1m"}, {"x", "0s"}, {"x", "soon"}, {strings.Repeat("x", CheckbackTextMax+1), "1m"}, {"a\tb", "1m"}} {
@@ -190,4 +190,48 @@ func mustCheckback(t *testing.T, b *Bus) Checkback {
 		t.Fatal(err)
 	}
 	return cbs[relayOwner]
+}
+
+// movedMeanwhile plans verb's entry, runs change, then applies the plan:
+// refused, what change wrote kept.
+func movedMeanwhile(t *testing.T, b *Bus, verb string, args map[string]string, change func(), read func() string) {
+	t.Helper()
+	ctx := context.Background()
+	id := outbox(t, b, relayOwner, verb, args)
+	es, _, _ := b.OutboxAfter(ctx, relayOwner, "0-0", 1000)
+	e := es[len(es)-1]
+	if e.ID != id {
+		t.Fatal("entry")
+	}
+	plan, err := b.relayPlan(ctx, e, relayHost)
+	if err != nil || plan.Refuse != "" {
+		t.Fatalf("plan %+v %v", plan, err)
+	}
+	change()
+	want := read()
+	res, err := b.applyRelay(ctx, "tok", e, plan)
+	if err != nil || res.State != RelayRefused {
+		t.Fatalf("%s: %+v %v", verb, res, err)
+	}
+	if got := read(); got != want {
+		t.Errorf("%s overwritten: %s", verb, got)
+	}
+}
+
+func TestRelayOwnKeysMovedMeanwhile(t *testing.T) {
+	b, _ := relayWorld(t)
+	ctx := context.Background()
+	cbKey, bgKey := CheckbackKey(b.project), BgTasksKey(b.project, relayOwner)
+	// Set meanwhile, then changed meanwhile: each refused.
+	readCB := func() string { v, _ := b.r.HGet(ctx, cbKey, relayOwner).Result(); return v }
+	movedMeanwhile(t, b, "checkback", map[string]string{"what": "ci", "for": "1m"},
+		func() { b.r.HSet(ctx, cbKey, relayOwner, `{"what":"other"}`) }, readCB)
+	movedMeanwhile(t, b, "checkback", map[string]string{"what": "ci", "for": "1m"},
+		func() { b.r.HSet(ctx, cbKey, relayOwner, `{"what":"third"}`) }, readCB)
+	rec := `{"event":"Stop","pid":4242,"tasks":[]}`
+	readBG := func() string { v, _ := b.r.Get(ctx, bgKey).Result(); return v }
+	movedMeanwhile(t, b, "bgtasks", map[string]string{"record": rec},
+		func() { b.r.Set(ctx, bgKey, `{"pid":1}`, time.Hour) }, readBG)
+	movedMeanwhile(t, b, "bgtasks", map[string]string{"record": rec},
+		func() { b.r.Set(ctx, bgKey, `{"pid":2}`, time.Hour) }, readBG)
 }
