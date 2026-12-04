@@ -44,6 +44,15 @@ func TestSendOutboxAndAwait(t *testing.T) {
 	if _, ok, err := b.AwaitRelay(cctx, relayOwner, id, time.Second); err == nil || ok {
 		t.Fatalf("failed read: ok %v, %v", ok, err)
 	}
+	// An answer that cannot be read is an error at once, never a wait that
+	// ends in "no answer".
+	if err := b.r.HSet(ctx, OutboxResultKey(b.project, relayOwner), "9-9", "{not json").Err(); err != nil {
+		t.Fatal(err)
+	}
+	start = time.Now()
+	if _, ok, err := b.AwaitRelay(ctx, relayOwner, "9-9", 5*time.Second); err == nil || ok || time.Since(start) > time.Second {
+		t.Fatalf("unreadable answer: ok %v, %v after %v", ok, err, time.Since(start))
+	}
 	if _, err := b.SendOutbox(ctx, "Not A Name", "report", nil); err == nil {
 		t.Fatal("an invalid role was written")
 	}
