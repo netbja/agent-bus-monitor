@@ -2,7 +2,7 @@
  paused · resumes in 1h52 (lunch)  claude 5h 62%            
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
  1 Now   2 Plan   3 Activity   4 For you   5 Agents         
-╭─ Settings · 2 set here · 1 elsewhere · 77 default ─ esc…─╮
+╭─ Settings · 2 set here · 1 elsewhere · 76 default ─ esc…─╮
 │  focus: keys · ← or tab: the tabs                        ▲
 │ …  Identity   Notifications   Services   Quotas  …       ┃
 │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ ┃

@@ -8,8 +8,9 @@ import (
 	"github.com/netbja/agent-bus-monitor/plan"
 )
 
-// sibling-enforce §3: the person sees every parallel exception, on the
-// Board row and under the plan task whose board field names the request.
+// sibling-enforce §3: the person sees every parallel exception, in Now's
+// note (busmon-three-tabs §9: the Board row's) and under the plan task whose
+// board field names the request.
 func TestParallelIsShown(t *testing.T) {
 	board := map[string]bus.BoardEntry{
 		"build-a": {Owner: "coder", State: "accepted", Updated: boardNow.Unix(), Request: &bus.RequestInfo{ID: "1-0", From: "master", Target: "coder",
@@ -17,15 +18,13 @@ func TestParallelIsShown(t *testing.T) {
 		"build-b": {Owner: "coder", State: "accepted", Updated: boardNow.Unix(), Request: &bus.RequestInfo{ID: "2-0", From: "master", Target: "coder",
 			CreatedAt: boardNow.UnixMilli(), AcceptedAt: boardNow.UnixMilli()}},
 	}
-	v := boardViewOf(board, boardNow, 160, boardDefaults)
-	rows := map[string]string{}
-	for _, it := range v.items {
-		rows[it.Key] = it.Line.text()
-	}
-	if !strings.Contains(rows["build-a"], "parallel: 2 and 3 share no file") || strings.Contains(rows["build-b"], "parallel") {
-		t.Fatalf("board rows: %q", rows)
-	}
 	reqs := boardRequests(board)
+	in := nowIn(boardNow)
+	in.requests = reqs
+	nm := nowOf(grouped(in))
+	if a, b := nowRowOf(t, nm, "task:build-a"), nowRowOf(t, nm, "task:build-b"); a.Note != "parallel: 2 and 3 share no file" || strings.Contains(b.Note, "parallel") {
+		t.Fatalf("Now's notes: %q, %q", a.Note, b.Note)
+	}
 	if got := planParallel(plan.Row{Task: plan.Task{ID: "t1", Board: "build-a"}}, reqs); got != "2 and 3 share no file" {
 		t.Fatalf("plan task of build-a: %q", got)
 	}

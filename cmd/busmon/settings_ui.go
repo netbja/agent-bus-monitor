@@ -90,7 +90,7 @@ var themeChoices = []string{"auto", "dark", "light"}
 // settingChoices are the keys chosen with ←→ among their values, in the
 // page's order (busmon-icons: display.icons joins the theme).
 var settingChoices = map[string][]string{"display.theme": themeChoices, "display.icons": {iconsOff, iconsNerd, iconsFont},
-	"sentinel.reload": {"on", "propose", "off"}, "compose.at_path": {"absolute", "relative"}, "compose.context_key": {"ctrl+o", "ctrl+g", "ctrl+k"}, "display.work_layout": {"auto", "list", "kanban"}, "display.graphs": {graphsAuto, graphsBlock, graphsBraille, graphsASCII}, "display.rendering": {"auto", "fine", "basic"},
+	"sentinel.reload": {"on", "propose", "off"}, "compose.at_path": {"absolute", "relative"}, "compose.context_key": {"ctrl+o", "ctrl+g", "ctrl+k"}, "display.graphs": {graphsAuto, graphsBlock, graphsBraille, graphsASCII}, "display.rendering": {"auto", "fine", "basic"},
 	"display.date_format": quota.DateFormats}
 
 // settingsMsg is the rows read again, after an open or a write.
@@ -271,9 +271,6 @@ func (m *Model) applySettings(key string) string {
 	case "display.date_format": // quota settings §2.3: the next frame dates every reset with it
 		cur.DateFormat, dateFormat = ns.DateFormat, ns.DateFormat
 		return "applied and saved"
-	case "display.work_layout": // requests-plan-redesign: the next frame draws it
-		cur.WorkLayout = ns.WorkLayout
-		return "applied and saved"
 	case "display.graphs", "display.rendering": // tui-rendering §3: the next frame draws in it
 		cur.Rendering, cur.RenderingBy, renderMode = ns.Rendering, ns.RenderingBy, ns.Rendering
 		return strings.TrimPrefix(key, "display.") + " applied and saved"
@@ -384,6 +381,27 @@ func (m *Model) settingsKey(act Action, k Key) tea.Cmd {
 			s.keys = false
 		default:
 			p.sel, s.err = clamp(p.sel+d, 0, max(0, s.selectable()-1)), ""
+		}
+		return nil
+	case ActPageUp, ActPageDown, ActFirst, ActLast: // §8.2: a page of keys, or of groups with the focus there
+		page := max(1, m.readerRows())
+		to := func(cur, n int) int {
+			switch act {
+			case ActPageUp:
+				return clamp(cur-page, 0, max(0, n-1))
+			case ActPageDown:
+				return clamp(cur+page, 0, max(0, n-1))
+			case ActFirst:
+				return 0
+			}
+			return max(0, n-1)
+		}
+		switch {
+		case !s.keys && side:
+			step(to(s.group, len(s.groups)) - s.group)
+		case !s.keys: // the tab bar: nothing to page
+		default:
+			p.sel, s.err = to(p.sel, s.selectable()), ""
 		}
 		return nil
 	case ActGroupNext, ActGroupPrev:
@@ -1124,15 +1142,14 @@ var settingHelps = map[string]string{
 	"display.follow":               "Activity scrolls with new lines (a wheel up or a selection above the newest lines pauses it); off, it never scrolls by itself and end or G jumps to the newest line once",
 	"attach.prefix":                "agentbus attach's way out: prefix then d detaches, prefix twice sends it to the agent; f1-f12 or ctrl+<letter>; refused unless verified free for every client the project's roles run on. Enter, then press the key (Esc cancels; e types its name, for SSH or tmux)",
 	"display.date_format":          dateFormatHelp(),
-	"display.work_layout":          "the Work tab (3): auto is the list below 130 columns of busmon's pane and the Kanban from 130; list or kanban keeps one",
 	"display.graphs":               "replaced by display.rendering, kept this release: when display.rendering is not set, block is basic, braille fine, ascii ascii",
 	"display.rendering":            "how fine bars, gauges and sparklines draw: fine (eighths and braille), basic (whole cells and blocks); auto is fine; a locale without UTF-8 draws ascii whatever is set",
 	"display.idle_hint_after":      "flags idle? on a working agent whose pane looks ready this long; 0 is off",
 	"display.bg_warn_after":        "the Agents row's bgN badge turns to the warning colour once a background task is older than this; 0 keeps it dim",
 	"display.idle_view_after":      "the screensaver: a calm screen after this long without input; 0 = off",
 	"display.follow_resume_after":  "Activity scrolled away from its newest lines goes back to auto-scroll after this long without input; 0 = off; nothing moves while auto-scroll is off",
-	"board.no_accept_after":        "the Board flags a tracked request not accepted this long after it was sent; 0 = off",
-	"board.no_reply_after":         "the Board flags an accepted request with no reply this long; 0 = off",
+	"board.no_accept_after":        "Now flags a tracked request not accepted this long after it was sent (Needs attention); 0 = off",
+	"board.no_reply_after":         "Now flags an accepted request with no reply this long (Needs attention); 0 = off",
 	"waiting.fade":                 "fades a waiting agent in and out and slides the gauges (true colour only)",
 	"waiting.popup_after":          "the reminder opens once a decision has waited this long; 0 turns it off",
 	"waiting.snooze":               "how long a dismissed reminder stays away",

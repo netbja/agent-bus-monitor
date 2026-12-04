@@ -61,141 +61,57 @@ func boardAlertFixture() map[string]bus.BoardEntry {
 
 var boardDefaults = boardOpts{noAccept: 30 * time.Minute, noReply: 2 * time.Hour}
 
-// views-redesign §3: one list, the alerts first (oldest alert first), then
-// the others newest first; done hidden by default; the alert column only
-// while a row has an alert; the label counts open and done.
-func TestBoardViewAlerts(t *testing.T) {
-	v := boardViewOf(boardAlertFixture(), boardNow, 120, boardDefaults)
-	if got := keysOf(v.items); strings.Join(got, " ") != "late-reply late-accept lost plain on-time" {
-		t.Fatalf("order %q", got)
-	}
-	if h := v.header.text(); !strings.HasPrefix(h, "ALERT") || !strings.Contains(h, "TASK") || !strings.Contains(h, "OWNER") || !strings.Contains(h, "STATE") || !strings.Contains(h, "CHANGED") || strings.Contains(h, "AGE") {
-		t.Fatalf("header %q", h)
-	}
-	want := map[string]string{"late-reply": GlyphWarn + " no reply 3h since accept", "late-accept": GlyphWarn + " no acceptance 40m since request", "lost": GlyphWarn + " body lost (request 2m)"}
-	for _, it := range v.items {
-		text := it.Line.text()
-		if w, ok := want[it.Key]; ok != strings.HasPrefix(text, w) && ok {
-			t.Errorf("%s: %q, want it to start with %q", it.Key, text, w)
+// alertsOf is each tracked request's alert on board m, as Now's note column
+// and state word read it (busmon-three-tabs §9: the Board's ALERT column).
+func alertsOf(m map[string]bus.BoardEntry, o boardOpts) map[string]string {
+	out := map[string]string{}
+	for _, r := range boardRequests(m) {
+		if a, _ := boardAlert(r, boardNow, o); a != "" {
+			out[r.Task] = a
 		}
-		if _, ok := want[it.Key]; !ok && strings.Contains(text, GlyphWarn) {
-			t.Errorf("%s has an alert: %q", it.Key, text)
-		}
-		if it.Line.Width() != 120 {
-			t.Errorf("%s width %d", it.Key, it.Line.Width())
-		}
-	}
-	if l := v.label.text(); l != "5 open "+GlyphNone+" 1 done (d)" {
-		t.Fatalf("label %q", l)
-	}
-	if f := v.footer.text(); f != "enter diagnostics "+GlyphNone+" d done "+GlyphNone+" resend (dispatch) "+GlyphNone+" cancel/reassign (master)" {
-		t.Fatalf("footer %q", f)
-	}
-	// d shows the done tasks, after the others.
-	o := boardDefaults
-	o.showDone = true
-	if got := keysOf(boardViewOf(boardAlertFixture(), boardNow, 120, o).items); got[len(got)-1] != "finished" || len(got) != 6 {
-		t.Fatalf("with done: %q", got)
-	}
-	// 0 turns a setting off; a lost body is said at once, always.
-	o = boardOpts{}
-	v = boardViewOf(boardAlertFixture(), boardNow, 120, o)
-	if keysOf(v.items)[0] != "lost" || strings.Count(strings.Join(texts(v.items), "\n"), GlyphWarn) != 1 {
-		t.Fatalf("settings off: %q", texts(v.items))
-	}
-}
-
-// No alert: no alert column, never a column of blanks; the footer has no
-// action words.
-func TestBoardViewNoAlertNoColumn(t *testing.T) {
-	m := boardAlertFixture()
-	delete(m, "late-accept")
-	delete(m, "late-reply")
-	delete(m, "lost")
-	v := boardViewOf(m, boardNow, 80, boardDefaults)
-	if h := v.header.text(); !strings.HasPrefix(h, "TASK") || strings.Contains(h, "ALERT") {
-		t.Fatalf("header %q", h)
-	}
-	if f := v.footer.text(); f != "enter diagnostics "+GlyphNone+" d done" {
-		t.Fatalf("footer %q", f)
-	}
-}
-
-// At 80 columns the alert takes the first 12 cells, cut with …; the task
-// gives up its room first.
-func TestBoardViewNarrowAlert(t *testing.T) {
-	v := boardViewOf(boardAlertFixture(), boardNow, 80, boardDefaults)
-	first := v.items[0].Line.text()
-	if !strings.HasPrefix(first, GlyphWarn+" no reply"+GlyphEllipsis+" ") || Width(first[:strings.Index(first, "late-reply")]) != 12 {
-		t.Fatalf("row %q", first)
-	}
-	if !strings.Contains(first, "coder2") || !strings.Contains(first, "accepted") {
-		t.Fatalf("owner or state cut: %q", first)
-	}
-}
-
-// Master down (views-redesign §3, the person's Q2 and Q8): an alert row says
-// self-repair relaunches it; cancel and reassign leave the footer, resend
-// (the dispatcher's) stays.
-func TestBoardViewMasterDown(t *testing.T) {
-	o := boardDefaults
-	o.masterDown = true
-	v := boardViewOf(boardAlertFixture(), boardNow, 160, o)
-	if !strings.Contains(v.items[0].Line.text(), "master is down; self-repair relaunches it") {
-		t.Fatalf("alert row %q", v.items[0].Line.text())
-	}
-	if f := v.footer.text(); strings.Contains(f, "cancel") || !strings.Contains(f, "resend (dispatch)") {
-		t.Fatalf("footer %q", f)
-	}
-	for _, it := range v.items[3:] { // no alert: nothing to say
-		if strings.Contains(it.Line.text(), "master is down") {
-			t.Fatalf("%s: %q", it.Key, it.Line.text())
-		}
-	}
-	a := map[string]*agentState{"master": {state: "working", pane: "t1", host: hostFacts{termsRead: true, live: true}}}
-	if masterDown(a, "master") {
-		t.Fatal("a live master is down")
-	}
-	if !masterDown(nil, "master") || !masterDown(map[string]*agentState{"master": {state: "working", pane: "t1", host: hostFacts{termsRead: true, live: false}}}, "master") {
-		t.Fatal("a master with no terminal, or none at all, is not down")
-	}
-}
-
-func texts(its []ListItem) []string {
-	var out []string
-	for _, it := range its {
-		out = append(out, it.Line.text())
 	}
 	return out
 }
 
-// foureyes: a closed request has no alert, its body lost or not (the
-// closed-unaccepted request shown under d): no ⚠, no alert column.
-func TestBoardViewClosedRequestNoAlert(t *testing.T) {
-	ms := boardNow.Add(-time.Hour).UnixMilli()
-	m := map[string]bus.BoardEntry{
-		"lost-done":   {Owner: "coder", State: "done", Updated: boardNow.Unix(), Request: &bus.RequestInfo{ID: "1-0", Target: "coder", CreatedAt: ms, Availability: "missing", ClosedUnaccepted: "body missing"}},
-		"superseded":  {Owner: "coder", State: "superseded", Updated: boardNow.Unix(), Request: &bus.RequestInfo{ID: "2-0", Target: "coder", CreatedAt: ms, Availability: "missing"}},
-		"plain-alive": {Owner: "coder2", State: "working", Updated: boardNow.Unix()},
+// views-redesign §3, board-drift §7: each alert names what it measures from;
+// a setting at 0 is off, a lost body is said at once, always.
+func TestBoardAlerts(t *testing.T) {
+	got := alertsOf(boardAlertFixture(), boardDefaults)
+	want := map[string]string{"late-reply": "no reply 3h since accept", "late-accept": "no acceptance 40m since request", "lost": "body lost (request 2m)"}
+	if len(got) != len(want) {
+		t.Fatalf("alerts %q, want %q", got, want)
 	}
-	v := boardViewOf(m, boardNow, 120, boardOpts{noAccept: time.Minute, noReply: time.Minute, showDone: true})
-	if h := v.header.text(); strings.Contains(h, "ALERT") {
-		t.Fatalf("header %q", h)
+	for k, w := range want {
+		if got[k] != w {
+			t.Errorf("%s: %q, want %q", k, got[k], w)
+		}
 	}
-	if all := strings.Join(texts(v.items), "\n"); strings.Contains(all, GlyphWarn) {
-		t.Fatalf("a closed request alerts:\n%s", all)
+	if got := alertsOf(boardAlertFixture(), boardOpts{}); len(got) != 1 || got["lost"] == "" {
+		t.Fatalf("settings off: %q", got)
 	}
 }
 
-// board-drift §7 (step 4): no reply is the accepted request's alert alone; a
-// request in review waits on its reviewers, a blocked one on someone else.
+// A closed request has no alert, its body lost or not.
+func TestBoardClosedRequestNoAlert(t *testing.T) {
+	ms := boardNow.Add(-time.Hour).UnixMilli()
+	m := map[string]bus.BoardEntry{
+		"lost-done":  {Owner: "coder", State: "done", Updated: boardNow.Unix(), Request: &bus.RequestInfo{ID: "1-0", Target: "coder", CreatedAt: ms, Availability: "missing", ClosedUnaccepted: "body missing"}},
+		"superseded": {Owner: "coder", State: "superseded", Updated: boardNow.Unix(), Request: &bus.RequestInfo{ID: "2-0", Target: "coder", CreatedAt: ms, Availability: "missing"}},
+	}
+	if got := alertsOf(m, boardOpts{noAccept: time.Minute, noReply: time.Minute}); len(got) != 0 {
+		t.Fatalf("a closed request alerts: %q", got)
+	}
+}
+
+// No reply is measured only while accepted: in review a request waits on its
+// reviewers, blocked on someone else.
 func TestBoardNoReplyOnlyWhenAccepted(t *testing.T) {
 	ms := func(d time.Duration) int64 { return boardNow.Add(-d).UnixMilli() }
 	for _, state := range []string{"review", "blocked"} {
 		m := map[string]bus.BoardEntry{"t": {Owner: "coder", State: state, Updated: boardNow.Add(-time.Minute).Unix(),
 			Request: &bus.RequestInfo{ID: "2-0", From: "master", Target: "coder", CreatedAt: ms(4 * time.Hour), AcceptedAt: ms(3 * time.Hour)}}}
-		if v := boardViewOf(m, boardNow, 120, boardDefaults); strings.Contains(v.items[0].Line.text(), GlyphWarn) {
-			t.Errorf("%s: %q", state, v.items[0].Line.text())
+		if got := alertsOf(m, boardDefaults); len(got) != 0 {
+			t.Errorf("%s: %q", state, got)
 		}
 	}
 }
@@ -236,13 +152,12 @@ func TestBoardNoReplySinceReport(t *testing.T) {
 		reported int64
 		want     string // "" no alert
 	}{
-		{"a report 3h ago", ms(3 * time.Hour), GlyphWarn + " no reply 3h since report"},
+		{"a report 3h ago", ms(3 * time.Hour), "no reply 3h since report"},
 		{"a report 20m ago", ms(20 * time.Minute), ""}, // under the 2h default
-		{"no report", 0, GlyphWarn + " no reply 5h since accept"},
-		{"a report before the accept", ms(5*time.Hour + time.Minute), GlyphWarn + " no reply 5h since accept"},
+		{"no report", 0, "no reply 5h since accept"},
+		{"a report before the accept", ms(5*time.Hour + time.Minute), "no reply 5h since accept"},
 	} {
-		got := boardViewOf(entry(c.reported), boardNow, 120, boardDefaults).items[0].Line.text()
-		if c.want == "" && strings.Contains(got, GlyphWarn) || c.want != "" && !strings.Contains(got, c.want) {
+		if got := alertsOf(entry(c.reported), boardDefaults)["t"]; got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}

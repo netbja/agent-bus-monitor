@@ -343,3 +343,66 @@ func TestNowBelow130(t *testing.T) {
 		}
 	}
 }
+
+// busmon-three-tabs §9: the Requests row's own and progress line live in
+// Now's drawer: the sender's own idea in plain sight (status-summary §4.3),
+// and under one accepted request its progress (progress-line §3); none for
+// a blocked one.
+func TestNowDrawerOwnAndProgress(t *testing.T) {
+	pinLocal(t)
+	m := reqShell(t, 140, 40, nil)
+	solo := inHandReq("solo", "coder", 10*time.Minute)
+	solo.Own = "flaky test"
+	stuck := inHandReq("stuck", "coder", 10*time.Minute)
+	stuck.State = "blocked"
+	snap := m.snap
+	snap.requests = append(append([]request{}, snap.requests...), solo, stuck, doneReq("old", "coder", time.Hour, 2*time.Hour))
+	m.snap = snap
+	m.refresh()
+	drawer := func(task string) string {
+		r, ok := m.nowRowByKey("task:" + task)
+		if !ok {
+			t.Fatalf("no Now row for %s", task)
+		}
+		var b strings.Builder
+		for _, l := range m.nowDrawer(r, 140) {
+			b.WriteString(l.text() + "\n")
+		}
+		return b.String()
+	}
+	if d := drawer("solo"); !strings.Contains(d, "own: flaky test") || !strings.Contains(d, "started") {
+		t.Fatalf("solo's drawer lacks its own or its progress:\n%s", d)
+	}
+	if d := drawer("stuck"); strings.Contains(d, "started") || strings.Contains(d, "own:") {
+		t.Fatalf("a blocked request's drawer:\n%s", d)
+	}
+}
+
+// A filter opens every section (§4.6: r lands on every thread), and the
+// heading's Enter still folds and unfolds one under it, as its word says; a
+// new filter, or its end, starts the sections from their defaults again.
+func TestNowFoldUnderAFilter(t *testing.T) {
+	pinLocal(t)
+	m := keys(t, nowShell(t, 160, 45), 'r')
+	heading := nowSecKey + "Waiting"
+	m.lists.now.Select(heading)
+	if !m.selectedItem(PanelNow).Expanded {
+		t.Fatalf("under f all, Waiting is folded: %v", rowKeys(m))
+	}
+	m = keys(t, m, kEnter)
+	if m.lists.now.Selected() != heading || m.selectedItem(PanelNow).Expanded {
+		t.Fatalf("enter did not fold Waiting under the filter")
+	}
+	m = keys(t, m, kEnter)
+	if !m.selectedItem(PanelNow).Expanded {
+		t.Fatalf("enter did not unfold it again")
+	}
+	m = keys(t, m, kEnter, kEsc) // folded, then the filter ends: Waiting folded by default
+	if m.ui.now.filter != "" || len(m.ui.now.toggled) != 0 {
+		t.Fatalf("esc kept filter %q, toggles %v", m.ui.now.filter, m.ui.now.toggled)
+	}
+	m = keys(t, m, 'r')
+	if m.lists.now.Select(heading); !m.selectedItem(PanelNow).Expanded {
+		t.Fatal("a new filter kept the fold made under the last one")
+	}
+}

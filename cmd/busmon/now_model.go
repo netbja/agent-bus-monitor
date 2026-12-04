@@ -202,6 +202,15 @@ func (b *nowBuilder) addBoard() {
 		rec := func(sec nowSection, word, note string) nowRecord {
 			return nowRecord{Kind: "request", ID: r.Task, Section: sec, Word: word, Note: note, At: at, From: r.From, To: target(r)}
 		}
+		parallel := func(note string) string { // sibling-enforce §3: the exception in plain sight (§9: the Board row's)
+			if r.Parallel == "" {
+				return note
+			}
+			if note != "" {
+				note += " " + GlyphNone + " "
+			}
+			return note + "parallel: " + r.Parallel
+		}
 		var recs []nowRecord
 		alert, alertAt := boardAlert(r, b.in.now, o)
 		switch {
@@ -234,12 +243,12 @@ func (b *nowBuilder) addBoard() {
 			}
 			switch r.State {
 			case "accepted", "working":
-				recs = append(recs, rec(nowInProgress, "accepted", ""))
+				recs = append(recs, rec(nowInProgress, "accepted", parallel("")))
 			case "review":
-				recs = append(recs, rec(nowInProgress, "review", ""))
+				recs = append(recs, rec(nowInProgress, "review", parallel("")))
 				row.reviewOf = &r
 			case "requested":
-				recs = append(recs, rec(nowWaiting, "queued", b.in.reqs.waits[r.Task]))
+				recs = append(recs, rec(nowWaiting, "queued", parallel(b.in.reqs.waits[r.Task])))
 			case "blocked":
 			default:
 				recs = append(recs, rec(nowOther, r.State, ""))

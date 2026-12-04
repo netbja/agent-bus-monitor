@@ -331,3 +331,14 @@ func (m *Model) gotIdea(msg ideaMsg) {
 		}
 	}
 }
+
+// pushIdea is an idea's page (F6's enter): its facts, text
+// and changes, rebuilt at each poll; s sets its state, y copies its title.
+func (m *Model) pushIdea(id string) tea.Cmd {
+	for _, it := range m.snap.ideas {
+		if it.ID == id {
+			return m.push(page{kind: ovIdea, key: id})
+		}
+	}
+	return nil
+}

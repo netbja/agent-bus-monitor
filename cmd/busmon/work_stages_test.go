@@ -90,25 +90,6 @@ func TestStageLine(t *testing.T) {
 	}
 }
 
-// On the In progress card: the stages under the badge line, unless the
-// request has a progress bar, which keeps its place.
-func TestKanbanCardShowsStages(t *testing.T) {
-	r := request{Task: "t1", Tracked: true, State: "accepted", Target: "coder", Accepted: shellNow.Add(-time.Hour), Updated: shellNow.Add(-time.Hour)}
-	w := workModel{Team: []teamRow{{Agent: "coder", Word: "working", Task: &r}}}
-	card := workKanban(w, workDraw{now: shellNow}).cols[1].cards[0]
-	if len(card.lines) != 3 || !strings.Contains(card.lines[2].text(), "build "+GlyphStage) {
-		t.Fatalf("card %q", linesText(card.lines))
-	}
-	var done []request // coder's pace: enough finished requests for a bar
-	for i := 0; i < 10; i++ {
-		done = append(done, request{Task: "d", Tracked: true, State: "done", Target: "coder", Accepted: shellNow.Add(-5 * time.Hour), Responded: shellNow.Add(-3 * time.Hour)})
-	}
-	card = workKanban(w, workDraw{now: shellNow, requests: done}).cols[1].cards[0]
-	if len(card.lines) != 3 || strings.Contains(card.lines[2].text(), GlyphStage) {
-		t.Fatalf("with a bar: %q", linesText(card.lines))
-	}
-}
-
 // An idle agent at work only for the gates it holds keeps its "reviewing"
 // card: its own request in review is not in hand.
 func TestWorkTeamIdleReviewerKeepsItsGates(t *testing.T) {
@@ -124,36 +105,4 @@ func TestWorkTeamIdleReviewerKeepsItsGates(t *testing.T) {
 		}
 	}
 	t.Fatal("docs, holding a gate, is not at work")
-}
-
-// The shell hands the merge queue's record to the Kanban: a head it holds
-// approved shows its card's merge stage.
-func TestKanbanShellMergeStage(t *testing.T) {
-	m := fixtureShell(t, 140, 40)
-	m.cfg.settings.WorkLayout = "kanban"
-	c2 := *m.snap.agents["release"]
-	m.snap.agents["coder2"] = &c2
-	r := inHandReq("park-cmd", "coder2", time.Hour)
-	r.State, r.Branch = "review", "coder2/park-cmd"
-	m.snap.requests = append(m.snap.requests, r)
-	m.snap.mergeQ = bus.MergeQueueRecord{Items: []bus.MergeItem{{Branch: "coder2/park-cmd", Head: "abc"}}}
-	m = workNext(t, m)
-	k := m.lists.work.kanban
-	if k == nil {
-		t.Fatal("no Kanban")
-	}
-	for _, c := range k.cols[1].cards {
-		if c.key != workAgentPrefix+"coder2" {
-			continue
-		}
-		for _, s := range c.lines[2] {
-			if s.Bold && s.Role == RoleText {
-				if s.Text != "merge" {
-					t.Fatalf("stage %q, want merge", s.Text)
-				}
-				return
-			}
-		}
-	}
-	t.Fatalf("no coder2 card with a bright stage: %+v", k.cols[1].cards)
 }

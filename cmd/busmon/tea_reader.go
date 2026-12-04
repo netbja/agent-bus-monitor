@@ -695,7 +695,7 @@ func (m *Model) buildPage() bool {
 			p.title, p.body = svcLogPage(*p.slog, width)
 		}
 	case ovRecap: // the panel is on screen beside the page in the wide and medium tiers; a resize can change that (reviewer-codex)
-		rec := recapFold(recapForScreen(p.recapAll, m.layout.Tier != TierNarrow, forYouEmpty(s, m.lists.reqView.count(secOwed), m.work.decideCount())), p.recapOlder)
+		rec := recapFold(recapForScreen(p.recapAll, m.layout.Tier != TierNarrow, forYouEmpty(s, m.lists.reqView.count(secOwed), m.nowM.decideCount())), p.recapOlder)
 		p.sel = recapKeepCursor(p.recap.Rows, p.sel, rec.Rows)
 		p.recap = rec
 		p.body, p.recapLine = recapBody(p.recap.Rows, p.sel, width)
@@ -1281,6 +1281,14 @@ func (m *Model) askKey(act Action, k Key) tea.Cmd {
 		p.ask.opt = max(p.ask.opt-1, 0)
 	case ActDown:
 		p.ask.opt = min(p.ask.opt+1, len(q.Options))
+	case ActPageUp: // §8.2: a page of options; Other is the last
+		p.ask.opt = max(p.ask.opt-max(1, m.readerRows()), 0)
+	case ActPageDown:
+		p.ask.opt = min(p.ask.opt+max(1, m.readerRows()), len(q.Options))
+	case ActFirst:
+		p.ask.opt = 0
+	case ActLast:
+		p.ask.opt = len(q.Options)
 	case ActAskNext, ActAskPrev:
 		step := 1
 		if act == ActAskPrev {

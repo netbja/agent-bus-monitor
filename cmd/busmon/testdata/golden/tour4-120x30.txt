@@ -4,18 +4,18 @@
 ╭─ For you ───────────────────────── 4 decide ─╮╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ·…─╮
 │  Project paused · /resume                    ││    agent     state     updated queue ctx  flags            message   ▲
 │  ● answer master    review lot 1? (2 ques… 4m││▶ ♙ foureyes  waiting   6m      —     —    escalated        need a de…┃
-│  ♙ answer foureyes  need a decision on th… 6m││  ♙ master    waiting   12m     —     21%  pilot            see my ask┃
-│  ♙ answer sentinel  ╭─ Useful keys ────────────────────────────────────────────────────── 4/5 ─╮           health ok │
-│  ◆ review coder     │                                                                          │ting       spec merg…│
-│                     │   T      walk what waits for you, one by one                             │           busmon-ch…▼
-╰─────────────────────│   enter  open a line (once: in place; twice: the full text)              │─────────────────────╯
-╭─  1 Now   2 Plan   3│   u      the next unread line for you                                    │──────────── 5 open ─╮
-│    subject          │   R      where was I? the recap since your last visit                    │             ↑↓ age  │
-│▼ Needs you  4       │   p P    the plan, in a drawer (d shows what is done)                    │                     │
-│  ! review lot 1?    │   f      filter Activity                                                 │              4m     │
-│  ! need a decision o│   + -    Requests: a tracked request's priority; agents take high first  │              6m     │
+│  ♙ answer foureyes  ╭─ Useful keys ────────────────────────────────────────────────────── 4/5 ─╮           see my ask┃
+│  ♙ answer sentinel  │                                                                          │           health ok │
+│  ◆ review coder     │   T      walk what waits for you, one by one                             │ting       spec merg…│
+│                     │   enter  open a line (once: in place; twice: the full text)              │           busmon-ch…▼
+╰─────────────────────│   u      the next unread line for you                                    │─────────────────────╯
+╭─  1 Now   2 Plan   3│   R      where was I? the recap since your last visit                    │──────────── 5 open ─╮
+│    subject          │   p P    the plan, in a drawer (d shows what is done)                    │             ↑↓ age  │
+│▼ Needs you  4       │   f      filter Activity                                                 │                     │
+│  ! review lot 1?    │   + -    Now and Plan: a tracked request's priority; agents take high    │              4m     │
+│  ! need a decision o│          first                                                           │              6m     │
 │  ! blocked: waiting │   F1 ?   help, every key                                                 │              1m     │
-│  ! look at b1       │   F2 F3  requests, services                                              │                     │
+│  ! look at b1       │   F2 F3  every open thread on Now, services                              │                     │
 │› Other open  1      │   F5     project health                                                  │                     │
 │                     │   q      quit                                                            │                     │
 │                     │                                                                          │                     │

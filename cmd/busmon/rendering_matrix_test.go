@@ -23,12 +23,10 @@ func TestRenderingMatrixGoldens(t *testing.T) {
 	screens := map[string]func(t *testing.T, w, h int) Model{
 		"agents": func(t *testing.T, w, h int) Model { return fixtureShell(t, w, h) },
 		"tokens": tokShell,
-		"kanban": func(t *testing.T, w, h int) Model {
+		"now": func(t *testing.T, w, h int) Model { // the first tab (busmon-three-tabs §4), in place of Work's Kanban
 			m := fixtureShell(t, w, h)
-			m.cfg.settings.WorkLayout = "kanban"
-			m.snap.requests = append(m.snap.requests, inHandReq("tag-release", "release", 30*time.Minute)) // a card with its progress
-			// A second working agent, its request in review: a card with its
-			// stages (work-view-polish step 2).
+			m.snap.requests = append(m.snap.requests, inHandReq("tag-release", "release", 30*time.Minute)) // in progress, its stage
+			// A second working agent, its request in review: its stage column.
 			c2 := *m.snap.agents["release"]
 			c2.message = "fixing the review"
 			m.snap.agents["coder2"] = &c2
@@ -38,7 +36,9 @@ func TestRenderingMatrixGoldens(t *testing.T) {
 			for i := range 6 {
 				m.snap.requests = append(m.snap.requests, doneReq(fmt.Sprintf("done%d", i), "release", time.Hour, time.Duration(i+1)*time.Hour))
 			}
-			return workNext(t, m)
+			m.focusTab(PanelNow)
+			m.refresh()
+			return m
 		},
 		"agent": func(t *testing.T, w, h int) Model {
 			m := fixtureShell(t, w, h)
@@ -46,7 +46,7 @@ func TestRenderingMatrixGoldens(t *testing.T) {
 			return m
 		},
 	}
-	for _, screen := range []string{"agents", "tokens", "kanban", "agent"} {
+	for _, screen := range []string{"agents", "tokens", "now", "agent"} {
 		for _, mode := range []finedraw.Mode{finedraw.ModeFine, finedraw.ModeBasic} {
 			for _, pal := range palettes {
 				for _, size := range [][2]int{{80, 25}, {140, 40}} {

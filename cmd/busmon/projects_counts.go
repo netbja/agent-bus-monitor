@@ -125,5 +125,5 @@ func (m *Model) liveCounts() *workCounts {
 	if !m.snap.health.ok {
 		return nil
 	}
-	return &workCounts{you: m.work.youCount(), team: len(m.work.Team)}
+	return &workCounts{you: m.nowM.youCount(), team: len(m.work.Team)}
 }

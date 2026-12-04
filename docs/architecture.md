@@ -521,34 +521,19 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   nothing is **hidden** from the panel and from `@all` (`a` shows it), never relabelled; `d`/`Delete`
   then `y` forgets an agent (`Bus.ForgetAgent`, `agentbus agents forget`, refused while it listens
   or declared within 10 min) or closes an untracked thread with a `human=yes`, `wake=no` reply
-  (`Bus.HumanClose`). The Work tab (`3`, requests-plan-redesign; `work_model.go` the one producer,
-  `work_view.go` the rows) lists who owes what: YOU, TEAM, NEXT, IDEAS; its "between agents" line
-  opens the Requests list, which answers who owes whom an answer (spec
-  `docs/superpowers/specs/2026-10-28-requests-view-design.md`; `requests_view.go` pure, `requests_rows.go`
-  rows): a thread is the unit, a row a group (section, sender, target, kind); sections owed by you, you wait on,
-  tracked requests, reviews still gated, directives between agents, notices, drawn under three headings with
-  their counts since home-inbox-drawer §5 (`Owed by you`, `You wait on`, `Between agents` for the next three and
-  the notices line; the title's directive count reads `directives`) (report notices by
-  `reportNotice`'s exact prefix, `from = dispatch`, `wake=no`), then answered or older than 7 days folded
-  (`o`; `reqFoldAfter`, the person's answer, was 24 h). Since busmon pages step 2 it is the one list pattern: short
-  section names, one line per group (`◆` owed or gated, `●`/`○` unread/read, `you` for the person, the kind short
-  below 106 cells, `(+N)` for a group), the title a counter summary, one row per open ask (`ask:<id>`), the notices
-  in one line (`ntc:all`: Enter shows their groups in place, each opened or closed by `d` as before; `d` on the line
-  itself closes nothing), and the sentence a heading carried as the first line of the page a
-  row opens (`reqSectionNote`, `page.lead`). A challenge is owed iff its gate is open now, never from its thread; unread/read come from the
-  target's cursor (`Obligation.LastDelivered`, `PendingIDs`, read with the dispatcher facts); the title's
-  numbers are the sums of their sections. The header reads the same view (`fillLists` keeps it in
-  `shellLists.reqView`; busmon-req-header, the person's "orange = what is owed to you"): its orange `N requests
-  waiting · oldest X` is the owed section's count (`owedText`, questions included, the oldest dated thread),
-  and what agents owe each other a muted `N between agents` (no age, the first item to go for room), each
-  absent at 0. Enter expands a group (or `+ N older`), opens a thread, a
-  report notice's report, a request, or a notice group's list; `d`/`y` closes each thread of a group once.
-  Request priority (request-priority §6, `priority.go`): `+`/`-` on a single tracked request's row (Requests, `OnPage`
-  through `pageOffers`, which reads the row key only, `priorityTarget`) or on its page write the person's level through
-  `busWriter.SetRequestPriority` in a command, said by a flash (the next poll reads the board; busmon never edits its
-  copy); a group, a row that is no request and a done one say why; each row carries a mark column (`listRow.HasMark`:
-  `↑` attention high, `↓` muted low, blank normal; a group its highest member's); the tracked section sorts by
-  `threadRank` (a requested request's level, anything else normal), groups by unread, best rank, then oldest.
+  (`Bus.HumanClose`). The Now tab (`1`, busmon-three-tabs; spec
+  `docs/superpowers/specs/2026-12-03-busmon-three-tabs-design.md`; `now_model.go` the one producer, pure,
+  `now_view.go` the rows and the drawer, `now_keys.go` its keys) replaced Board, Work and Requests (§9 the
+  migration table): one row per task, keyed `task:<id>`, `thr:<id>`, `ask:<id>`, `merge:<head>`, under the
+  sections Needs you, Needs attention, In progress, Waiting, Other open and Done (`d`); `f` filters (`all`,
+  `between`, `done`, `notices`, `@agent`, words) and `r`/`F2` open it with `all`. It reads only what busmon
+  already polls: the board (`boardRequests`), the request groups (`requestGroups`, `requests_view.go`, still
+  pure, for the threads and the waits tags), gates, asks, merge items and the ledger; a tracked request's
+  alert is `boardAlert`'s, its stage `stageLine`'s. `youCount`, `strip()` and `forYouLabel` are computed over
+  `nowModel`. Request priority (request-priority §6, `priority.go`): `+`/`-` on a Now row that stands for a
+  tracked request, or on its page (`OnPage` through `pageOffers`, `priorityTarget`), write the person's level
+  through `busWriter.SetRequestPriority` in a command, said by a flash (the next poll reads the board; busmon
+  never edits its copy); a row that is no request and a done one say why.
   Activity auto-scroll (v0.12.3): selecting, clicking or opening a line keeps it live; only `f`
   (`listState.Pause`) and a wheel-up leave it, and (A3) moving the selection down onto the newest
   line or wheeling back to the bottom resumes it (`f`/End still do).

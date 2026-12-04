@@ -77,6 +77,7 @@ const (
 	ovMemoryTopic   // one topic of the Memory page, its key the topic
 	ovRelease       // a release of the Plan tab's Releases column: its plan, read only (plan-tab-r3 item 5)
 	ovAudit         // the Audit list (a on History): the last audit entries, read only (audit spec §4)
+	ovKinds         // keep last: the number of kinds (TestEveryViewPages has a row per kind)
 )
 
 // pendingRemoval is a d that waits for its y: the next key confirms or drops it.
@@ -345,7 +346,7 @@ func plainLine(e bus.Event, et time.Time) string {
 	return ts + " " + e.Message
 }
 
-var panelNames = map[PanelID]string{PanelAgents: "Agents", PanelActivity: "Activity", PanelBoard: "Board", PanelRequests: "Requests", PanelWork: "Work", PanelPlan: "Plan", PanelNow: "Now"}
+var panelNames = map[PanelID]string{PanelAgents: "Agents", PanelActivity: "Activity", PanelPlan: "Plan", PanelNow: "Now"}
 
 // panelLabel is a panel's name as the shell shows it, For you included.
 func panelLabel(p PanelID) string {

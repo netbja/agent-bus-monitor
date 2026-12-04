@@ -115,25 +115,3 @@ func progressPct(used, usual time.Duration) float64 {
 func progressBar(pct float64, cells int, role Role) Line {
 	return gaugeSegs(pct, cells, role, false)
 }
-
-// progressBrief is a kanban card's progress (tui-rendering §4.4): a short
-// bar and "~N%"; "estimate" while the pace is thin, "longer than usual"
-// past it; ok false when r has not started or its owner has no pace.
-func progressBrief(r request, p pace, now time.Time) (Line, bool) {
-	if r.Accepted.IsZero() || p.n == 0 {
-		return nil, false
-	}
-	used := max(now.Sub(r.Accepted), 0)
-	lead := Line{{Text: "  ", Role: RoleDim}}
-	switch {
-	case p.n < paceSure:
-		return append(append(lead, progressBar(0, kanbanBarW, RoleMuted)...), Seg{Text: " estimate", Role: RoleDim}), true
-	case used >= p.usual:
-		return append(append(lead, progressBar(progressCap, kanbanBarW, RoleMuted)...), Seg{Text: " longer than usual", Role: RoleDim}), true
-	}
-	pct := progressPct(used, p.usual)
-	return append(append(lead, progressBar(pct, kanbanBarW, RoleDone)...), Seg{Text: fmt.Sprintf(" ~%.0f%%", math.Floor(pct)), Role: RoleDim}), true
-}
-
-// kanbanBarW is an In progress card's bar.
-const kanbanBarW = 6

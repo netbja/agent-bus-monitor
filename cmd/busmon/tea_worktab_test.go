@@ -1,7 +1,6 @@
 package main
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -62,45 +61,6 @@ func workShellOf(t *testing.T, st *shared, w, h int) Model {
 	return step(t, m, pollMsg{snap: takeSnapshot(st, shellNow), at: shellNow})
 }
 
-// The page reads top-down: YOU, TEAM (the reviewers and the gate's age, the
-// idle line), NEXT, IDEAS, the folded lines; the label counts them.
-func TestWorkTabRows(t *testing.T) {
-	pinLocal(t)
-	m := workShell(t, 140, 40)
-	m.cfg.settings.WorkLayout = "list" // layout A at any width (the Kanban has its own tests)
-	m = keys(t, m, '3')
-	var text []string
-	for _, it := range m.lists.work.items {
-		text = append(text, it.Line.text())
-	}
-	page := strings.Join(text, "\n")
-	order := []string{"YOU  2", "answer", "which tag?", "decide", "Decide: notifications order", "TEAM  2", "coder", "review: foureyes 12m",
-		"reviewing compose-at-file-home for coder", "sentinel", "NEXT  2", "requests-plan redesign", "waits on t7", "kimi-quota", "not in the plan",
-		"IDEAS  1", "Three ideas from DeepSeek", "between agents", "done " + GlyphNone + " 1"}
-	at := 0
-	for _, w := range order {
-		i := strings.Index(page[at:], w)
-		if i < 0 {
-			t.Fatalf("%q missing or out of order:\n%s", w, page)
-		}
-		at += i
-	}
-	if got := m.lists.work.label.text(); got != "2 for you "+GlyphNone+" 2 at work "+GlyphNone+" 2 next "+GlyphNone+" 1 ideas" {
-		t.Fatalf("label %q", got)
-	}
-}
-
-// y copies a row's text, an idea's title.
-func TestWorkTabCopy(t *testing.T) {
-	m := keys(t, workShell(t, 140, 40), '3')
-	if text, what := m.workCopy("idea:i7"); what != "title" || text != "Three ideas from DeepSeek's Super-Agent prototype" {
-		t.Fatalf("idea: %q %q", text, what)
-	}
-	if text, _ := m.workCopy("plan:t5"); text != "Decide: notifications order" {
-		t.Fatalf("decide row: %q", text)
-	}
-}
-
 // foureyes: the decide chip counts the person's plan tasks too; with no
 // For you row to select, its click selects Now's first Needs you row
 // (busmon-three-tabs §9).
@@ -135,36 +95,5 @@ func TestDecideChipSelectsNow(t *testing.T) {
 			}
 			break
 		}
-	}
-}
-
-// A gate whose ref is no stream id has no age (never "106751d"); the
-// person's own rows say you once.
-func TestWorkTabGateAgeAndYou(t *testing.T) {
-	if got := teamReviewers(teamRow{Reviewers: []teamGate{{Who: "foureyes"}}}, shellNow); got != "  review: foureyes" {
-		t.Fatalf("undated gate: %q", got)
-	}
-	m := keys(t, workShell(t, 140, 40), '3')
-	for _, it := range m.lists.work.items {
-		if strings.Contains(it.Line.text(), GlyphHuman+" decide "+GlyphHuman) || strings.Contains(it.Line.text(), "decide   "+GlyphHuman+" you") {
-			t.Fatalf("doubled mark: %q", it.Line.text())
-		}
-	}
-}
-
-// reviewer-codex: an agent with a task in hand and a gate shows both, the
-// task and its plan task on its row, the gate under it.
-func TestWorkTabTaskAndGateBoth(t *testing.T) {
-	w := workModel{Team: []teamRow{{Agent: "coder", Word: "working",
-		Task:      &request{Task: "compose-at-file", Tracked: true, State: "accepted"},
-		Plan:      "t7",
-		Reviewing: []teamGate{{Who: "master", Subject: "lot-1", Since: shellNow.Add(-5 * time.Minute)}}}}}
-	var page []string
-	for _, it := range workRows(w, workDraw{now: shellNow, width: 140}) {
-		page = append(page, it.Line.text())
-	}
-	all := strings.Join(page, "\n")
-	if !strings.Contains(all, "compose-at-file  "+GlyphNone+" plan #t7") || !strings.Contains(all, "reviewing lot-1 for master") {
-		t.Fatalf("task or gate missing:\n%s", all)
 	}
 }

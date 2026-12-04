@@ -215,28 +215,6 @@ func TestRequestBlockOwn(t *testing.T) {
 	}
 }
 
-// The Requests list row carries own: <reason> in its note.
-func TestRequestRowOwn(t *testing.T) {
-	pinLocal(t)
-	now := shellNow
-	own := inHandReq("fix-flake", "coder", 10*time.Minute)
-	own.Own = "flaky test"
-	plain := inHandReq("parser", "docs", 5*time.Minute) // another target: its own row
-	found, others := false, 0
-	for _, it := range requestRows(requestGroups(reqInput{now: now, self: "charlie", reqs: []request{own, plain}}), reqOpen{}, now, 140) {
-		text := it.Line.text()
-		if strings.Contains(text, "fix-flake") && strings.Contains(text, "own: flaky test") {
-			found = true
-		}
-		if strings.Contains(text, "parser") && strings.Contains(text, "own:") {
-			others++
-		}
-	}
-	if !found || others != 0 {
-		t.Fatalf("found=%v others=%d", found, others)
-	}
-}
-
 // body-lost-fix: a body the stream trimmed but the history archive holds is
 // shown plainly as archived, with no alert; "body lost" stays for missing.
 func TestArchivedBodyIsNoAlert(t *testing.T) {
@@ -245,10 +223,8 @@ func TestArchivedBodyIsNoAlert(t *testing.T) {
 	}
 	board := boardAlertFixture()
 	board["lost"].Request.Availability = "archived"
-	for _, it := range boardViewOf(board, boardNow, 120, boardDefaults).items {
-		if text := it.Line.text(); it.Key == "lost" && (strings.Contains(text, GlyphWarn) || strings.Contains(text, "body lost")) {
-			t.Errorf("an archived body alerts: %q", text)
-		}
+	if a := alertsOf(board, boardDefaults)["lost"]; a != "" {
+		t.Errorf("an archived body alerts: %q", a)
 	}
 	if s, _ := boardAlert(request{Tracked: true, State: "requested", Availability: "archived"}, boardNow, boardDefaults); s != "" {
 		t.Errorf("boardAlert %q for an archived body", s)

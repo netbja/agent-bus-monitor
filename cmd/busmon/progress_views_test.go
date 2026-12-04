@@ -3,7 +3,6 @@ package main
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/netbja/agent-bus-monitor/plan"
 )
@@ -88,79 +87,6 @@ func TestPlanInHandHighlighted(t *testing.T) {
 	}
 }
 
-// §2.1: at the wide width the priority is a word in a 4-cell column; under
-// reqKindWidth the one-cell mark stays.
-func TestRequestPriorityColumn(t *testing.T) {
-	at := shellNow.Add(-time.Minute)
-	for _, c := range []struct {
-		width     int
-		level     string
-		want      string
-		role      Role
-		wantShort bool
-	}{
-		{120, "high", "high", RoleAttention, false},
-		{120, "low", "low", RoleMuted, false},
-		{120, "", "", RoleText, false},
-		{90, "high", GlyphUp, RoleAttention, true},
-		{90, "low", GlyphDownArrow, RoleMuted, true},
-	} {
-		lay := reqLayoutFor(c.width)
-		row := lay.row(S(RoleMuted, GlyphIdle), lay.priority(c.level), "master", "coder", "", kindRequest, "a task", at, shellNow)
-		if row.Width() != c.width {
-			t.Errorf("%d %q: %d cells", c.width, c.level, row.Width())
-		}
-		found := c.want == ""
-		for _, s := range row {
-			if c.want != "" && strings.TrimSpace(s.Text) == c.want {
-				found = s.Role == c.role
-			}
-		}
-		if !found {
-			t.Errorf("%d %q: no %q in %v: %q", c.width, c.level, c.want, c.role, row.text())
-		}
-		// the kind starts at the same cell whatever the level
-		if i := strings.Index(row.text(), kindRequest[:3]); c.width == 120 && i != strings.Index(lay.row(S(RoleMuted, GlyphIdle), lay.priority("high"), "master", "coder", "", kindRequest, "a task", at, shellNow).text(), kindRequest[:3]) {
-			t.Errorf("%q: the kind moved", c.level)
-		}
-	}
-}
-
-// §2.2: a tracked request a plan task names shows "plan #<id>" and the plan
-// state, muted; an unlinked one shows nothing; too narrow, it goes first.
-func TestRequestPlanLink(t *testing.T) {
-	now := shellNow
-	rq := func(task string) request {
-		return request{Task: task, Tracked: true, ID: task + "-id", Thread: task + "-id", From: "master", Target: "coder",
-			State: "accepted", Created: now.Add(-time.Hour), Updated: now.Add(-time.Hour), Accepted: now.Add(-time.Hour)}
-	}
-	p := boardPlan(plan.Row{Task: plan.Task{ID: "t4", Title: "the thread", Owner: "coder", Board: "idle-animation"}, State: plan.InProgress})
-	in := reqInput{now: now, self: "charlie", reqs: []request{rq("idle-animation")}, plans: planLinks(p)}
-	rowOf := func(in reqInput, width int) string {
-		for _, it := range requestRows(requestGroups(in), reqOpen{}, now, width) {
-			if strings.Contains(it.Line.text(), "idle-anim") {
-				return it.Line.text()
-			}
-		}
-		t.Fatalf("no row at %d", width)
-		return ""
-	}
-	if got := rowOf(in, 140); !strings.Contains(got, "plan #t4 in progress") {
-		t.Errorf("linked: %q", got)
-	}
-	if got := rowOf(in, 60); strings.Contains(got, "plan #") || !strings.Contains(got, "idle-anim") {
-		t.Errorf("narrow: the link goes first, never the subject: %q", got)
-	}
-	in.plans = planLinks(planState{})
-	if got := rowOf(in, 140); strings.Contains(got, "plan #") {
-		t.Errorf("no plan: %q", got)
-	}
-	in.plans = planLinks(boardPlan(plan.Row{Task: plan.Task{ID: "t9", Title: "other", Board: "other-task"}, State: plan.Upcoming}))
-	if got := rowOf(in, 140); strings.Contains(got, "plan #") {
-		t.Errorf("unlinked: %q", got)
-	}
-}
-
 // §2.2: the request's page names its plan task.
 func TestRequestPagePlanLine(t *testing.T) {
 	p := boardPlan(plan.Row{Task: plan.Task{ID: "t4", Title: "the thread", Board: "idle-animation"}, State: plan.InReview})
@@ -170,34 +96,6 @@ func TestRequestPagePlanLine(t *testing.T) {
 	}
 	if _, ok := planLinkLine(planLinks(p), "nothing"); ok {
 		t.Fatal("a line for an unlinked request")
-	}
-}
-
-// §2.2 on screen: the Requests row and the request's page name the plan
-// task, from the snapshot's plan.
-func TestRequestPlanLinkOnScreen(t *testing.T) {
-	m := reqShell(t, 140, 40, nil)
-	m.snap.planState = boardPlan(plan.Row{Task: plan.Task{ID: "t1", Title: "group a", Owner: "coder", Board: "busmon-group-a"}, State: plan.InProgress})
-	m.refresh()
-	row := ""
-	for _, it := range m.lists.requests.items {
-		if it.Key == "req:busmon-group-a" {
-			row = it.Line.text()
-		}
-	}
-	if !strings.Contains(row, "plan #t1 in progress") {
-		t.Fatalf("the row: %q", row)
-	}
-	m.lists.requests.Select("req:busmon-group-a")
-	if m = keys(t, m, kEnter); !m.rd.open() || m.rd.top().kind != ovRequest {
-		t.Fatal("no request page")
-	}
-	page := ""
-	for _, l := range m.rd.top().body {
-		page += l.text() + "\n"
-	}
-	if !strings.Contains(page, "plan  #t1 group a (in progress)") {
-		t.Fatalf("the page:\n%s", page)
 	}
 }
 
