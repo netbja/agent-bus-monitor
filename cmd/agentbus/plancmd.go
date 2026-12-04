@@ -6,12 +6,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/config"
+	"github.com/netbja/agent-bus-monitor/forge"
 	"github.com/netbja/agent-bus-monitor/health"
 	"github.com/netbja/agent-bus-monitor/mission"
 	"github.com/netbja/agent-bus-monitor/plan"
@@ -363,6 +367,7 @@ type planTaskJSON struct {
 	Ask       string   `json:"ask,omitempty"`
 	Quiet     bool     `json:"quiet,omitempty"`
 	LastFact  int64    `json:"last_fact,omitempty"`
+	Run       []string `json:"run,omitempty"` // what the person runs (plan-lifecycle §A6)
 }
 
 // planStaleLabel is whether plan show calls the plan stale: the
@@ -398,6 +403,7 @@ func planShow(ctx context.Context, b *bus.Bus, asJSON bool, now time.Time, out, 
 	for _, e := range errs {
 		fmt.Fprintf(errw, "plan show: %v\n", e)
 	}
+	fg := planForge(ctx)
 	code := 0
 	if len(errs) > 0 {
 		code = 1
@@ -419,7 +425,7 @@ func planShow(ctx context.Context, b *bus.Bus, asJSON bool, now time.Time, out, 
 		for _, r := range rows {
 			js.Tasks = append(js.Tasks, planTaskJSON{ID: r.Task.ID, Title: r.Task.Title, Owner: r.Task.Owner, State: string(r.State),
 				Label: rowLabel(r, now), PR: r.PR, Ref: r.Ref, Verdict: r.Verdict, Note: r.Note, Reason: r.Reason, WaitingOn: r.WaitingOn,
-				Ask: r.Ask, Quiet: plan.Quiet(r, now), LastFact: r.LastFact})
+				Ask: r.Ask, Quiet: plan.Quiet(r, now), LastFact: r.LastFact, Run: plan.PersonCommand(r, fg)})
 		}
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
@@ -445,6 +451,9 @@ func planShow(ctx context.Context, b *bus.Bus, asJSON bool, now time.Time, out, 
 		fmt.Fprintf(out, "\n%s (%d)\n", plan.Label(s), len(group))
 		for _, r := range group {
 			fmt.Fprintf(out, "  %-16s %s  [%s]%s\n", r.Task.ID, r.Task.Title, r.Task.Owner, rowDetails(r, now))
+			for _, c := range plan.PersonCommand(r, fg) {
+				fmt.Fprintf(out, "      Run: %s\n", c)
+			}
 		}
 	}
 	return code
@@ -497,4 +506,13 @@ func short7(s string) string {
 		return s[:7]
 	}
 	return s
+}
+
+// planForge is the forge a merge's command names (plan-lifecycle §A6): the
+// one deliver uses, delivery.forge and this checkout's origin; with no
+// origin, local (no command). A seam for tests.
+var planForge = func(ctx context.Context) forge.Forge {
+	origin, err := exec.CommandContext(ctx, "git", "remote", "get-url", "origin").Output()
+	has := err == nil && strings.TrimSpace(string(origin)) != ""
+	return forge.Resolve(config.Machine(os.Getenv).String("delivery.forge"), strings.TrimSpace(string(origin)), has)
 }

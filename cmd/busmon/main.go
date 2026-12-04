@@ -51,6 +51,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/buildinfo"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
+	"github.com/netbja/agent-bus-monitor/forge"
 	guardian "github.com/netbja/agent-bus-monitor/health"
 	"github.com/netbja/agent-bus-monitor/internal/agentcaller"
 	"github.com/netbja/agent-bus-monitor/internal/busarchive"
@@ -682,6 +683,9 @@ type shared struct {
 	// checkout on this machine (the Plan tab's Releases column, releases.go);
 	// nil: no checkout here.
 	releasesOf func(context.Context) (releaseData, error)
+	// forge is the checkout's forge (delivery.forge and its origin), read
+	// once at start: a merge's command names it (plan-lifecycle §A6).
+	forge      forge.Forge
 	releases   releaseData
 	releasesAt time.Time // the last read attempt
 	// baseOfferOf computes the delivery base offer of the open project on

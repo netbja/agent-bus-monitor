@@ -314,7 +314,8 @@ func TestSummaryEdges(t *testing.T) {
 }
 
 // The plan line: done/total, the task in progress and the first task
-// waiting for the person, the plan's commit on the sources line.
+// waiting for the person, with its command (plan-lifecycle §A6), the plan's
+// commit on the sources line.
 func TestSummaryPlan(t *testing.T) {
 	b, r := dialMain(t)
 	ctx := context.Background()
@@ -322,7 +323,7 @@ func TestSummaryPlan(t *testing.T) {
 	t.Setenv("HERDR_ENV", "")
 	repo, sha := planRepo(t, `{"plan":"v0.22","goal":"g","tasks":[
  {"id":"build","title":"Build","owner":"coder","board":"build-impl"},
- {"id":"pick","title":"Pick one","owner":"person"}]}`)
+ {"id":"pick","title":"Pick one","owner":"person","command":"agentbus migrate solana"}]}`)
 	b.Status(ctx, "master", "idle", "x", bus.AgentIdent{})
 	if code, _, errw := loadPlanT(t, b, repo, "docs/plans/v0.22.json@"+sha); code != 0 {
 		t.Fatalf("load: %s", errw)
@@ -332,7 +333,7 @@ func TestSummaryPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, out, _ := summaryRun(t, b, summaryOpts{}, 200)
-	if !strings.Contains(out, "Plan      v0.22 0/2 · in progress: build (coder) · waits for you: pick") ||
+	if !strings.Contains(out, "Plan      v0.22 0/2 · in progress: build (coder) · waits for you: pick · Run: agentbus migrate solana") ||
 		!strings.Contains(out, "plan v0.22@"+sha[:7]) {
 		t.Fatalf("plan:\n%s", out)
 	}

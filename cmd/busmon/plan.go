@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/forge"
 	"github.com/netbja/agent-bus-monitor/mission"
 	"github.com/netbja/agent-bus-monitor/plan"
 )
@@ -48,6 +49,10 @@ type planState struct {
 	// plan-lifecycle §A5), set by takeSnapshot from the health records: the
 	// label never judges the load's age by itself.
 	stale bool
+	// forge is the one a merge's command names (plan-lifecycle §A6): the
+	// checkout's origin and delivery.forge, read once at start (shared.forge);
+	// zero without a checkout here, so no merge command.
+	forge forge.Forge
 }
 
 // planReads are this tick's plan reads, done before the shared lock.
@@ -398,6 +403,13 @@ func planTaskDetail(p planState, id string, now time.Time) (title string, body [
 	}
 	if r.Ask != "" {
 		add("ask", r.Ask+" (! answers it)")
+	}
+	for _, c := range plan.PersonCommand(r, p.forge) { // what the person runs (plan-lifecycle §A6)
+		v := []Seg{S(RoleText, Preview(c))}
+		if Preview(c) != c { // never drawn changed in silence, as the check
+			v = append(v, S(RoleAttention, "  "+checkAlteredNote))
+		}
+		f.add("run", v...)
 	}
 	if len(r.WaitingOn) > 0 {
 		add("after", strings.Join(r.WaitingOn, ", "))

@@ -493,6 +493,13 @@ func draftTaskDetail(d draftView, id string) (title string, body []Line, plain s
 			}
 			f.add("check", v...)
 		}
+		if c := t.Command; c != "" { // read before the yes that loads it (plan-lifecycle §A6)
+			v := []Seg{S(RoleText, Preview(c))}
+			if Preview(c) != c {
+				v = append(v, S(RoleAttention, "  "+checkAlteredNote))
+			}
+			f.add("run", v...)
+		}
 		add("after", strings.Join(t.After, ", "))
 		for _, g := range d.file.Groups {
 			if g.ID == t.Group {

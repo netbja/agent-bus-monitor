@@ -2,9 +2,14 @@ package main
 
 import (
 	"context"
+	"strings"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/config"
+	"github.com/netbja/agent-bus-monitor/forge"
 	"github.com/netbja/agent-bus-monitor/memory"
+	"github.com/netbja/agent-bus-monitor/mission"
 )
 
 // brokerIdeasOf reads the project's ideas from the broker ({p}:ideas, ideas
@@ -35,6 +40,22 @@ func wireLocalReaders(st *shared, project string, getenv func(string) string) {
 	st.trustOf, st.notesOf, st.releasesOf = localTrustOf(project, getenv), localNotesOf(project, getenv), localReleasesOf(project, getenv)
 	st.sameProviderOf = localSameProviderOf(project, getenv) // single-approval step 3b
 	st.baseOfferOf = localBaseOfferOf(project, getenv)       // delivery-base-ui §4
+	st.forge = localForgeOf(project, getenv)                 // plan-lifecycle §A6
+}
+
+// localForgeOf is the forge of project's checkout on this machine, as
+// deliver resolves it (delivery.forge, the origin remote); the zero Forge
+// without a checkout here: no merge command is named then.
+func localForgeOf(project string, getenv func(string) string) forge.Forge {
+	root := projectCheckout(project, getenv)
+	if root == "" {
+		return forge.Forge{}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second) // once, at start: never holds it up
+	defer cancel()
+	origin, err := mission.Git{Repo: root}.Run(ctx, "remote", "get-url", "origin")
+	has := err == nil && strings.TrimSpace(origin) != ""
+	return forge.Resolve(config.Machine(getenv).String("delivery.forge"), strings.TrimSpace(origin), has)
 }
 
 // readIdeas refreshes the shared ideas and idea notes at the requests'
