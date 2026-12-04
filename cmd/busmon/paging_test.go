@@ -269,9 +269,11 @@ func TestOverlayReturns(t *testing.T) {
 			t.Run(panelNames[tab]+", "+o.name, func(t *testing.T) {
 				m := tallShell(t)
 				m = keys(t, m, rune('1'+slices.Index(lowerTabs, tab)))
-				m = keys(t, m, tea.Key{Code: tea.KeyHome}, tea.Key{Code: tea.KeyPgDown}, tea.Key{Code: tea.KeyPgDown}, kDown)
+				// Scrolled, and the selection up in the middle of the view: a
+				// reset top would come back elsewhere, the selection kept in view.
+				m = keys(t, m, tea.Key{Code: tea.KeyHome}, tea.Key{Code: tea.KeyPgDown}, tea.Key{Code: tea.KeyPgDown}, tea.Key{Code: tea.KeyPgDown}, kUp, kUp, kUp, kUp)
 				before := at(m)
-				if l := m.lists.of(tab); before.sel == "" || l.top == 0 {
+				if l := m.lists.of(tab); before.sel == "" || l.top == 0 || l.index(l.sel)-l.top >= l.rows()-1 {
 					t.Fatalf("fixture: no middle row selected and scrolled: %+v", before)
 				}
 				m = o.open(t, m)
