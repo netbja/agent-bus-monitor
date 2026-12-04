@@ -16,6 +16,7 @@ import (
 func TestRelayVerdictInconclusive(t *testing.T) {
 	b, ref := relayWorld(t)
 	ctx := context.Background()
+	time.Sleep(3 * time.Millisecond) // the report's id is never the challenge's (each stream numbers its own)
 	id := outbox(t, b, relayOwner, "verdict", map[string]string{"subject": "s1", "author": "coder", "decision": Inconclusive, "ref": ref,
 		"message": "bus-refused: the sandbox denied the disposable socket"})
 	res, err := relayOne(t, b, relayOwner, id, "tok")
