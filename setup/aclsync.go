@@ -30,7 +30,7 @@ type WantUser struct {
 	Rules []string
 	Canon []string
 	Flags []string // the broker's other flags for these rules (Canon.Flags)
-	Fixed bool // one of bus.ACLRoles: never added unattended
+	Fixed bool     // one of bus.ACLRoles: never added unattended
 }
 
 // ACLWant is the users this host's broker should hold, sorted by name.
