@@ -108,6 +108,32 @@ func (b *Bus) CloseReviewGates(ctx context.Context, reviewer, author, subject, r
 	if reviewer == author {
 		return nil, nil
 	}
+	toClose, err := b.reviewGatesToClose(ctx, reviewer, author, subject, ref)
+	if err != nil {
+		return nil, err
+	}
+	var closed []string
+	for r, meta := range toClose {
+		n, err := closeGateIf.Run(ctx, b.r, []string{GateKey(b.project, reviewer), StreamKey(b.project, "cmd")},
+			r, meta, "0").Int()
+		if err != nil {
+			return closed, err
+		}
+		if n == 1 {
+			closed = append(closed, r)
+		}
+	}
+	sort.Strings(closed)
+	return closed, nil
+}
+
+// reviewGatesToClose are the gates (ref → meta) on reviewer's own gate a
+// verdict by reviewer on author's work answers, as CloseReviewGates closes
+// them; the relay deletes each in its script, compare-and-delete.
+func (b *Bus) reviewGatesToClose(ctx context.Context, reviewer, author, subject, ref string) (map[string]string, error) {
+	if reviewer == author {
+		return nil, nil
+	}
 	open, err := b.OpenChallenges(ctx, reviewer)
 	if err != nil {
 		return nil, err
@@ -119,7 +145,7 @@ func (b *Bus) CloseReviewGates(ctx context.Context, reviewer, author, subject, r
 			return nil, err
 		}
 	}
-	var closed []string
+	out := map[string]string{}
 	for r, meta := range open {
 		g := ParseGateMeta(meta)
 		if g.Challenger == ConductorAgent {
@@ -138,17 +164,9 @@ func (b *Bus) CloseReviewGates(ctx context.Context, reviewer, author, subject, r
 		default:
 			continue
 		}
-		n, err := closeGateIf.Run(ctx, b.r, []string{GateKey(b.project, reviewer), StreamKey(b.project, "cmd")},
-			r, meta, "0").Int()
-		if err != nil {
-			return closed, err
-		}
-		if n == 1 {
-			closed = append(closed, r)
-		}
+		out[r] = meta
 	}
-	sort.Strings(closed)
-	return closed, nil
+	return out, nil
 }
 
 // challengesOpened reads the cmd stream once: opened maps each ref of a

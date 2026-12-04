@@ -271,6 +271,21 @@ Each is the recommended option, as master relayed it with the bus entry of the t
    list being empty (the default stays empty until PR 3; the person sets it).
 2. **The relay.** The dispatcher chore, the fenced writers, the authority table, the result
    hash, the inbox fill and the delivery marks' copy-back, plus health.
+   Split in two (master, 2026-12-04):
+   - **2a, built:** the chore, the result hash, applied once, the fence, refusals audited
+     (action `relay`), and the verbs `verdict` (approve, reject), `gate-close` and `report`.
+     Each entry is planned in Go and applied by one fenced script that re-checks what it read
+     (the gate's meta), writes, answers and audits in the same step. Two readings of §3:
+     - **No consumer group:** the chore reads each outbox with XRANGE after a cursor and blocks
+       with XREAD between passes. A group's XREADGROUP and XACK are writes outside the fence;
+       the result hash already records what was applied, and a new dispatcher reads again from
+       the start, skipping the answered entries. Answered entries older than a day are pruned
+       (fenced).
+     - **`gate close`:** the relay applies the CLI's rule, a gate the owner opened (its
+       challenger), so it never grants a reviewer more than its CLI has today.
+   - **2b:** `reply`, `status` and the turn hooks' flip, the owner's own keys (`handoff`,
+     `checkback`, `usage`, `context`...), the inconclusive verdict (it reports to master), the
+     inbox fill and the delivery marks, and the health (outbox depth, oldest entry age).
 3. **The reviewer's CLI.** Verbs run as a reviewer go through the outbox and wait for the result.
    `broker.reviewers` defaults to `reviewer-codex`. This is the one Q3 then switches on.
 

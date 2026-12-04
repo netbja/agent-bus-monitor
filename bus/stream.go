@@ -621,35 +621,12 @@ func (b *Bus) cmd(ctx context.Context, from, target, typ, ref, command string, e
 // (reviewer == author) — so the audit trail is complete; the independence rule
 // is enforced only at read time by the roll-up. The cap is verdictMaxLen().
 func (b *Bus) AppendVerdict(ctx context.Context, v Verdict) (string, error) {
-	if !ValidName(v.Author) {
-		return "", fmt.Errorf("invalid author %q", v.Author)
-	}
-	if !ValidName(v.Reviewer) {
-		return "", fmt.Errorf("invalid reviewer %q", v.Reviewer)
-	}
-	if v.Subject == "" {
-		return "", fmt.Errorf("verdict subject required")
-	}
-	if v.Decision != "approve" && v.Decision != "reject" && v.Decision != Inconclusive {
-		return "", fmt.Errorf("verdict decision must be approve, reject or inconclusive")
-	}
-	if v.Decision == Inconclusive && strings.TrimSpace(v.Message) == "" {
-		return "", fmt.Errorf("an inconclusive verdict needs its cause: what could not run, and why")
-	}
-	if err := ValidateText(v.Message, reportFullMax()); err != nil {
+	if err := v.validate(); err != nil {
 		return "", err
 	}
-	if v.Head != "" && !ValidHead(v.Head) {
-		return "", fmt.Errorf("verdict head must be a full commit SHA (40 or 64 lower-case hex characters)")
-	}
-	values := map[string]interface{}{
-		"subject": v.Subject, "author": v.Author, "reviewer": v.Reviewer,
-		"decision": v.Decision, "message": SanitizeReportMessage(v.Message), "ref": v.Ref,
-		"full": v.Message, "text_complete": "yes",
-		"author_provider": v.AuthorProvider, "reviewer_provider": v.ReviewerProvider,
-	}
-	if v.Head != "" {
-		values["head"] = v.Head
+	values := map[string]interface{}{}
+	for k, val := range verdictValues(v) {
+		values[k] = val
 	}
 	id, err := b.r.XAdd(ctx, &redis.XAddArgs{
 		Stream: VerdictsKey(b.project),
@@ -667,6 +644,46 @@ func (b *Bus) AppendVerdict(ctx context.Context, v Verdict) (string, error) {
 	}
 	b.AuditAfter(ctx, AuditEntry{Action: v.Decision, Actor: v.Reviewer, Target: v.Subject, Ref: id, Outcome: AuditOK, Detail: detail})
 	return id, nil
+}
+
+// validate is AppendVerdict's checks, the relay's too.
+func (v Verdict) validate() error {
+	if !ValidName(v.Author) {
+		return fmt.Errorf("invalid author %q", v.Author)
+	}
+	if !ValidName(v.Reviewer) {
+		return fmt.Errorf("invalid reviewer %q", v.Reviewer)
+	}
+	if v.Subject == "" {
+		return fmt.Errorf("verdict subject required")
+	}
+	if v.Decision != "approve" && v.Decision != "reject" && v.Decision != Inconclusive {
+		return fmt.Errorf("verdict decision must be approve, reject or inconclusive")
+	}
+	if v.Decision == Inconclusive && strings.TrimSpace(v.Message) == "" {
+		return fmt.Errorf("an inconclusive verdict needs its cause: what could not run, and why")
+	}
+	if err := ValidateText(v.Message, reportFullMax()); err != nil {
+		return err
+	}
+	if v.Head != "" && !ValidHead(v.Head) {
+		return fmt.Errorf("verdict head must be a full commit SHA (40 or 64 lower-case hex characters)")
+	}
+	return nil
+}
+
+// verdictValues are a ledger entry's fields.
+func verdictValues(v Verdict) map[string]string {
+	values := map[string]string{
+		"subject": v.Subject, "author": v.Author, "reviewer": v.Reviewer,
+		"decision": v.Decision, "message": SanitizeReportMessage(v.Message), "ref": v.Ref,
+		"full": v.Message, "text_complete": "yes",
+		"author_provider": v.AuthorProvider, "reviewer_provider": v.ReviewerProvider,
+	}
+	if v.Head != "" {
+		values["head"] = v.Head
+	}
+	return values
 }
 
 // Verdicts returns ledger entries oldest→newest (XRANGE is ascending, which the

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
@@ -30,6 +31,19 @@ var dispatchBaseConfig = func() dispatch.Config {
 	return cfg
 }
 
+// reviewerRelay is the relay's reviewer roles (reviewer-acl-user §3):
+// broker.reviewers as Connect reads it, master, the concierge, an observer
+// and a delivering role dropped; sorted, so the passes are in one order.
+func reviewerRelay(getenv func(string) string) dispatch.RelayConfig {
+	roles, _ := bus.Reviewers(getenv, launcherObservers(), launcherDeliverers())
+	out := make([]string, 0, len(roles))
+	for r := range roles {
+		out = append(out, r)
+	}
+	sort.Strings(out)
+	return dispatch.RelayConfig{Roles: out}
+}
+
 // dispatchHostOps is the relay's runner (herdr exit §4.2): main sets it for
 // the service, so tests that run the loop never run a host command.
 var dispatchHostOps func(b *bus.Bus) dispatch.HostOpsConfig
@@ -40,6 +54,7 @@ func runDispatch(ctx context.Context, b *bus.Bus, args []string, rt dispatch.Run
 	cfg.Observe = dispatch.ObserveEvery
 	if dispatchHostOps != nil && b != nil {
 		cfg.HostOps = dispatchHostOps(b)
+		cfg.Relay = reviewerRelay(os.Getenv)
 	}
 	dispatchsvc.ForegroundConfig(dispatchsvc.Deps{Bus: b, Getenv: os.Getenv, PopEnd: func(c dispatch.PopRetireConfig, rt dispatch.Runtime) dispatch.PopRetireConfig {
 		return withPopEnd(c, b, rt, os.Getenv)

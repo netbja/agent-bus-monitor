@@ -70,7 +70,8 @@ func TestAuditRefusesAndWritesNothing(t *testing.T) {
 		"reopen",         // cleaning-up-agents §8.5
 		"merge-approval", // merge-ready §6
 		"inconclusive",   // verdict-inconclusive §3
-		"delivery-base"}  // delivery-base-ui §3
+		"delivery-base",  // delivery-base-ui §3
+		"relay"}          // reviewer-acl-user §3: a reviewer's outbox entry refused
 	if !slices.Equal(AuditActions, want) {
 		t.Fatalf("actions %v, want §2's %v", AuditActions, want)
 	}

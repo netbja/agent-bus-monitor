@@ -44,6 +44,7 @@ func Config(d Deps, cfg *dispatch.Config) (*dispatch.HostRuntime, error) {
 	target := &cfg.EscalateTo
 	cfg.Log = log
 	cfg.HostOps = d.HostOps // host commands from inside an agent's terminal
+	cfg.Relay = d.Relay     // the reviewers' outboxes (reviewer-acl-user §3)
 	cfg.Quota = serviceQuota(os.Getenv, log)
 	if cfg.Quota.Read != nil { // the thresholds re-read from the files each minute (quota settings §2.2)
 		cfg.Quota.Thresholds = quotaThresholds(os.Getenv, project, paths.EnvFile(project))
@@ -105,11 +106,12 @@ type Deps struct {
 
 	Base    dispatch.Config        // dispatch.DefaultConfig with the person's name set
 	HostOps dispatch.HostOpsConfig // the relay's runner: CLI commands
+	Relay   dispatch.RelayConfig   // the reviewer roles whose outboxes the relay applies (reviewer-acl-user §3)
 	PopEnd  func(dispatch.PopRetireConfig, dispatch.Runtime) dispatch.PopRetireConfig
 	// ParkStop is the stop of a parking agent (cleaning-up-agents §4.3),
 	// built on the runtime; nil: no park pass.
 	ParkStop func(dispatch.Runtime) func(ctx context.Context, token, role string, p bus.Park) dispatch.ParkStop
-	Manager service.Manager // the service manager the health checks read (the caller's detection)
+	Manager  service.Manager // the service manager the health checks read (the caller's detection)
 
 	// SelfRepairSkew moves the time each self-repair read got from Redis
 	// TIME. Tests only: nil in production (TestNoProductionSelfRepairSkew).
