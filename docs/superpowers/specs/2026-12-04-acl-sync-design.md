@@ -1,6 +1,6 @@
 # The broker's ACL kept in sync without the person typing `acl on` (acl-sync)
 
-- Status: design note r2, spec only, for review (subject `acl-sync-spec`): foureyes,
+- Status: design note r3, spec only, for review (subject `acl-sync-spec`): foureyes,
   reviewer-codex, security. Not built.
   - r2, foureyes r1 (reject) and security r1 (approve, S1-S5), each checked on a throwaway
     `redis:8-alpine` container:
@@ -21,7 +21,9 @@
       `broker.reviewers` change is seen by busmon and status (§5), and the `~` test pins that the
       narrower rules apply to an open connection at once (§10);
     - the r2 approvals' nits: the compared flag is the Want's, and a `nopass` user's `~` is
-      blocked (§3, §6).
+      blocked (§3, §6);
+    - reviewer-codex r2 (reject): automatic additions are `rev:` users only; a missing fixed
+      role needs the person's yes, and a missing `admin` is blocked, never added (§6, §10).
 - Date: 2026-12-04. Author: architect. Base: origin/dev `d7c2e1d0`.
 - Source: the person's typed directive `1796365695183-0` (to master), relayed as task
   `acl-sync-spec` (cmd `1796365710340-0`). Goal, in the person's words: the owner never has to
@@ -55,7 +57,7 @@ And nothing tells the person that the live users and what this host would make h
   (`+ rev:demo:reviewer-codex`, `- rev:old:reviewer-codex`, `~ agent (+~*:outbox:*:result)` …).
   Shown in `./setup.sh status`, busmon's Health page (F5) and a busmon **Needs you** row, and at the
   end of `agentbus init`.
-- **Additions happen on their own.** A new project or a new reviewer: its users are created the
+- **Reviewer additions happen on their own.** A new project or a new reviewer: its users are created the
   next time a person-side process looks (§4), no broker cut, no existing password touched. One
   audit line per user, shown in Activity.
 - **Removals and rule changes wait for them.** busmon's Needs you row lists them; the person
@@ -111,7 +113,7 @@ gate. This spec adds **no new reader** of the admin file outside the person's ow
 |---|---|---|
 | `./setup.sh status`, `acl on/off`, rotation | yes (setup, today) | as today, plus the drift line |
 | `agentbus init` (the person's command), `busmon --new` | yes, through the `acl sync` child (below) | additions, at its end |
-| busmon on the broker's host | **no**: it spawns `agentbus acl check` / `acl sync` as children | additions without a key; removals and `~` on the person's key + typed yes |
+| busmon on the broker's host | **no**: it spawns `agentbus acl check` / `acl sync` as children | reviewer additions without a key; everything else on the person's key + typed yes |
 | `agentbus update` (manual, the person's yes) | yes, through the **target** build's `acl sync` child | the diff shown in the update's plan |
 | dispatch, missions, holder, the updater service, sentinel | **never** | none. The unattended updater refuses a release that needs an ACL change (§7) |
 | any agent | **never** (refused by the admin entry) | none |
@@ -169,13 +171,19 @@ gate. This spec adds **no new reader** of the admin file outside the person's ow
 
 ## 6. Acting
 
-- **Additions (automatic):** `acl sync --adds` applies only `+` lines.
+- **Reviewer additions (automatic):** `acl sync --adds` applies only `+` lines of `rev:` users.
   - **The invariant that allows it (security S4):** the Want's inputs (the templates directory,
     `broker.reviewers` in config.toml) are files any process of the person's OS user can write.
-    An automatic `+` is therefore bounded: its name is a fixed role of `bus.ACLRoles` or
-    `rev:<ValidName>:<ValidName or ->`, and its rules are the binary's own (`ACLRules`,
-    `ReviewerACLRules`), never read from an input. A `rev:` user is weaker than any agent user (its
-    project's reads, its own outbox). `Plan` emits no automatic `+` outside that set, tested. For each, the password file
+    An automatic `+` is therefore bounded: its name is `rev:<ValidName>:<ValidName or ->` and
+    nothing else, and its rules are the binary's own (`ReviewerACLRules`), never read from an
+    input. A `rev:` user is weaker than any agent user (its project's reads, its own outbox).
+    `Plan` emits no automatic `+` outside that set, tested.
+  - **A missing fixed role is never added automatically (reviewer-codex r2):** `bus.ACLRoles`
+    holds `admin`, which is stronger than any agent. A missing `master`, `dispatcher`, `agent`,
+    `busmon`, `ping`, `observer` or `concierge` is a `+` that only the person's key + typed yes
+    applies (`--all`), set from its existing password file, refused when the file is missing.
+    A missing `admin` is never added by the sync at all: it is a **blocked** line (`admin missing:
+    ./setup.sh acl off, then acl on`), and the sync could not log in to add it anyway. For each, the password file
   is written if missing (an existing file kept, `reviewerPasswords`), then `ACL SETUSER` with the
   rules, then one `ACL SAVE`. No existing user is touched, nobody is disconnected. Called:
   - by busmon when its check shows `+` and nothing blocks additions;
@@ -274,9 +282,11 @@ func (in *Installer) Sync(ctx context.Context, scope SyncScope, dial UsersDialer
 - **`Plan`, pure, table-driven:** each of `+`, `-`, `~`, `?`; `default` and fixed roles never `-`;
   the guard blocks `-` only; the digest is stable over order and changes with any line, with any
   wanted rule of a line, and with the build id (S1).
-- **The automatic-addition invariant (S4):** a template named `evil..`, a `broker.reviewers`
-  naming `master`, an observer or an invalid name: `Plan` emits no `+` outside `bus.ACLRoles` ∪
-  `rev:<ValidName>:<ValidName or ->`.
+- **The automatic-addition invariant (S4, reviewer-codex r2):** a template named `evil..`, a
+  `broker.reviewers` naming `master`, an observer or an invalid name: `Plan` emits no automatic
+  `+` outside `rev:<ValidName>:<ValidName or ->`. A live broker missing `admin` gives a blocked
+  line and no `+`, under `--adds` and `--all` alike; one missing `agent` gives a `+` that
+  `--adds` leaves alone and `--all` applies.
 - **Zero drift after `acl on` (foureyes r1), on `redis:8-alpine` and `valkey/valkey:8`:** a fresh
   `acl on` then `acl check` reports no line. The same for a broker whose reviewer users were added
   by `acl sync --adds`. This is the canonical form's proof; a literal compare fails it.
