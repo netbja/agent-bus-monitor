@@ -111,9 +111,15 @@ func TestReviewerVerdictThroughTheRelay(t *testing.T) {
 	if out, err := runOut("go", "build", "-o", bin, "."); err != nil {
 		t.Fatalf("build: %v %s", err, out)
 	}
+	// The agent user's file too: a process with no identity reads the
+	// ancestry as agent, across projects.
+	if err := bus.WritePassword(bus.UserPasswordFile(getenv, bus.ACLAgent), pw[bus.ACLAgent]); err != nil {
+		t.Fatal(err)
+	}
+	identity := "reviewer-codex"
 	run := func(args ...string) (string, error) {
 		c := exec.Command(bin, append([]string{"-p", "demo"}, args...)...)
-		c.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + home, "AGENT_BUS_AGENT=reviewer-codex", "REDIS_URL=unix://" + sock}
+		c.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + home, "AGENT_BUS_AGENT=" + identity, "REDIS_URL=unix://" + sock}
 		out, err := c.CombinedOutput()
 		return string(out), err
 	}
@@ -147,6 +153,14 @@ func TestReviewerVerdictThroughTheRelay(t *testing.T) {
 	if out, err := verdict(); err == nil || !strings.Contains(out, "writes nothing") {
 		t.Fatalf("under another project's reviewer: %v %s", err, out)
 	}
+	// Claiming another agent, the ancestry is read as agent across projects
+	// and finds other/reviewer-codex: a reviewer of another project proves
+	// nothing in demo (AncestorIn keeps the project), so rev:demo:-.
+	identity = "coder"
+	if out, err := verdict(); err == nil || !strings.Contains(out, "writes nothing") {
+		t.Fatalf("as coder, under another project's reviewer: %v %s", err, out)
+	}
+	identity = "reviewer-codex"
 	if vs, err := m.Verdicts(ctx, "s1"); err != nil || len(vs) != 0 {
 		t.Fatalf("written: %+v %v", vs, err)
 	}
