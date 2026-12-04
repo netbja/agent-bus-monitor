@@ -62,23 +62,30 @@ func relayOutcome(roles []string, backlogs map[string]outboxBacklog, now time.Ti
 // it is off).
 func relayHealthCheck(b *bus.Bus, roles []string) dispatch.HealthCheck {
 	return healthTask("relay", func(ctx context.Context) (health.Status, string, error) {
-		if len(roles) == 0 {
-			s, d := relayOutcome(nil, nil, time.Time{})
-			return s, d, nil
-		}
-		now, err := b.ServerTime(ctx)
-		if err != nil {
-			return health.Unknown, "server time unavailable", err
-		}
-		backlogs := map[string]outboxBacklog{}
-		for _, r := range roles {
-			n, oldest, err := b.OutboxBacklog(ctx, r)
-			if err != nil {
-				return health.Unknown, "the outbox of " + r + " is unreadable", err
-			}
-			backlogs[r] = outboxBacklog{n, oldest}
-		}
-		s, d := relayOutcome(roles, backlogs, now)
-		return s, d, nil
+		return relayHealth(ctx, roles, b.ServerTime, b.OutboxBacklog)
 	})
+}
+
+// relayHealth reads each role's backlog at the server's time: a failed
+// read is unknown, never ok.
+func relayHealth(ctx context.Context, roles []string, now func(context.Context) (time.Time, error),
+	backlog func(context.Context, string) (int, time.Time, error)) (health.Status, string, error) {
+	if len(roles) == 0 {
+		s, d := relayOutcome(nil, nil, time.Time{})
+		return s, d, nil
+	}
+	at, err := now(ctx)
+	if err != nil {
+		return health.Unknown, "server time unavailable", err
+	}
+	backlogs := map[string]outboxBacklog{}
+	for _, r := range roles {
+		n, oldest, err := backlog(ctx, r)
+		if err != nil {
+			return health.Unknown, "the outbox of " + r + " is unreadable", err
+		}
+		backlogs[r] = outboxBacklog{n, oldest}
+	}
+	s, d := relayOutcome(roles, backlogs, at)
+	return s, d, nil
 }

@@ -1,6 +1,8 @@
 package dispatchsvc
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -36,5 +38,33 @@ func TestRelayOutcome(t *testing.T) {
 func TestRelayHealthDefined(t *testing.T) {
 	if _, ok := health.ByID("relay"); !ok {
 		t.Fatal("no relay definition")
+	}
+}
+
+// A failed read is unknown, never ok; the backlog is read at the server's time.
+func TestRelayHealthReads(t *testing.T) {
+	ctx := context.Background()
+	at := time.UnixMilli(5_000_000)
+	now := func(context.Context) (time.Time, error) { return at, nil }
+	noTime := func(context.Context) (time.Time, error) { return time.Time{}, errors.New("down") }
+	fresh := func(context.Context, string) (int, time.Time, error) { return 1, at.Add(-2 * time.Minute), nil }
+	broken := func(_ context.Context, r string) (int, time.Time, error) {
+		if r == "security" {
+			return 0, time.Time{}, errors.New("NOPERM")
+		}
+		return 0, time.Time{}, nil
+	}
+	roles := []string{"reviewer-codex", "security"}
+	if s, d, err := relayHealth(ctx, roles, now, broken); s != health.Unknown || err == nil || !strings.Contains(d, "security") {
+		t.Errorf("unread outbox: %v %q %v", s, d, err)
+	}
+	if s, _, err := relayHealth(ctx, roles, noTime, fresh); s != health.Unknown || err == nil {
+		t.Errorf("no server time: %v %v", s, err)
+	}
+	if s, _, err := relayHealth(ctx, roles, now, fresh); s != health.Warn || err != nil {
+		t.Errorf("two minutes: %v %v", s, err)
+	}
+	if s, _, err := relayHealth(ctx, nil, noTime, broken); s != health.OK || err != nil {
+		t.Errorf("off reads nothing: %v %v", s, err)
 	}
 }
