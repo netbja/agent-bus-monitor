@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/forge"
 	"github.com/netbja/agent-bus-monitor/health"
 	"github.com/netbja/agent-bus-monitor/mission"
 	"github.com/netbja/agent-bus-monitor/plan"
@@ -384,4 +385,43 @@ func loadPlanAs(t *testing.T, b *bus.Bus, repo, ref string) (int, string) {
 	t.Helper()
 	code, _, errw := loadPlanT(t, b, repo, ref)
 	return code, errw
+}
+
+// plan-lifecycle §A6: a person task waiting shows the command to run, the
+// plan's own or one derived from the wait (plan.PersonCommand), as "Run:"
+// under its row, and as run in --json; a task that waits on no one shows none.
+func TestPlanShowCommand(t *testing.T) {
+	b, r := dialMain(t)
+	ctx := context.Background()
+	t.Cleanup(func() { r.Del(ctx, bus.PlanKey(b.Project()), bus.PlanFactsKey(b.Project()), bus.BoardKey(b.Project())) })
+	t.Setenv("HERDR_ENV", "")
+	old := planForge
+	planForge = func(context.Context) forge.Forge { return forge.Forge{Kind: forge.GitHub} }
+	t.Cleanup(func() { planForge = old })
+	repo, sha := planRepo(t, `{"plan":"v0.22","goal":"g","tasks":[
+ {"id":"build","title":"Build","owner":"coder","board":"build-impl"},
+ {"id":"migrate","title":"Migrate","owner":"person","command":"agentbus migrate solana"}]}`)
+	b.Status(ctx, "master", "idle", "x", bus.AgentIdent{})
+	if code, _, errw := loadPlanT(t, b, repo, "docs/plans/v0.22.json@"+sha); code != 0 {
+		t.Fatal(errw)
+	}
+	code, out, errw := runPlanT(t, b, repo, "show")
+	if code != 0 || !strings.Contains(out, "migrate") || !strings.Contains(out, "\n      Run: agentbus migrate solana\n") || strings.Count(out, "Run:") != 1 {
+		t.Fatalf("plan show: %d\n%s\n%s", code, out, errw)
+	}
+	code, out, _ = runPlanT(t, b, repo, "show", "--json")
+	var js struct {
+		Tasks []struct {
+			ID  string   `json:"id"`
+			Run []string `json:"run"`
+		} `json:"tasks"`
+	}
+	if err := json.Unmarshal([]byte(out), &js); code != 0 || err != nil {
+		t.Fatalf("--json: %d %v\n%s", code, err, out)
+	}
+	for _, tk := range js.Tasks {
+		if want := map[string]int{"migrate": 1}[tk.ID]; len(tk.Run) != want || want == 1 && tk.Run[0] != "agentbus migrate solana" {
+			t.Errorf("%s: run %q", tk.ID, tk.Run)
+		}
+	}
 }

@@ -95,7 +95,7 @@ func takeSnapshot(st *shared, now time.Time) snapshot {
 	// never change); rows is a new slice per Derive.
 	s.planState = planState{loaded: p.loaded, rec: p.rec, file: p.file, rows: p.rows, partial: p.partial, stale: p.stale,
 		in:     plan.Inputs{Board: maps.Clone(p.in.Board), Facts: maps.Clone(p.in.Facts)},
-		ledger: maps.Clone(p.ledger), draft: p.draft}
+		ledger: maps.Clone(p.ledger), draft: p.draft, forge: st.forge}
 	if a := p.draft.ask; a != nil { // the poller replaces it, never edits it: a copy of the value
 		cp := *a
 		s.planState.draft.ask = &cp

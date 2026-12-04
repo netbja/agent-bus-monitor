@@ -130,6 +130,7 @@ type PlanSection struct {
 	InProgress string `json:"in_progress,omitempty"`
 	Owner      string `json:"owner,omitempty"`
 	WaitsOnYou string `json:"waits_for_you,omitempty"`
+	Run        string `json:"run,omitempty"` // its first command (plan-lifecycle §A6)
 }
 
 type TeamSection struct {
@@ -373,6 +374,9 @@ func planSection(ctx context.Context, b *bus.Bus) (PlanSection, string) {
 			if r.PR > 0 {
 				p.WaitsOnYou = "#" + strconv.Itoa(r.PR)
 			}
+			if c := plan.PersonCommand(r, planForge(ctx)); len(c) > 0 {
+				p.Run = c[0]
+			}
 			break
 		}
 	}
@@ -565,6 +569,9 @@ func (s Summary) lines() []string {
 		}
 		if p.WaitsOnYou != "" {
 			parts = append(parts, "waits for you: "+p.WaitsOnYou)
+			if p.Run != "" {
+				parts = append(parts, "Run: "+p.Run)
+			}
 		}
 		out = append(out, row("Plan", strings.Join(parts, " · ")))
 	}

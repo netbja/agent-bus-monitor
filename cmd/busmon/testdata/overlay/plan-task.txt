@@ -4,3 +4,5 @@ Title:   Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[re
 Owner:   person
 Action:  enter  start the discussion with master
 Ask:     9-0 (! answers it)
+Run:     answer in busmon: For you, ask 9-0
+Run:     agentbus answer 9-0 <question> --choice <label>

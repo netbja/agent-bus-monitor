@@ -79,6 +79,10 @@ type Task struct {
 	// Check is the command or manual step that proves the task done: one
 	// line of 1 to 200 characters, no control character (onboarding §7.1).
 	Check string `json:"check,omitempty"`
+	// Command is what the person runs to do a person task, shown as "Run:"
+	// (plan-lifecycle §A6): one line of 1 to 200 printable characters, on a
+	// person task only.
+	Command string `json:"command,omitempty"`
 }
 
 // MergeTask reports whether the task ends with a merge by the person: an
@@ -155,6 +159,12 @@ func Validate(f File) error {
 		}
 		if t.Check != "" && !validCheck(t.Check) {
 			return fmt.Errorf("plan: task %s: the check must be one line of 1 to %d printable characters, not only spaces", t.ID, maxCheck)
+		}
+		if t.Command != "" && t.Owner != Person {
+			return fmt.Errorf("plan: task %s: a command is the person's to run: only a person task has one", t.ID)
+		}
+		if t.Command != "" && !validCheck(t.Command) {
+			return fmt.Errorf("plan: task %s: the command must be one line of 1 to %d printable characters, not only spaces", t.ID, maxCheck)
 		}
 		if f.Checks == ChecksRequired && t.Owner != Person && t.Check == "" {
 			return fmt.Errorf("plan: task %s: a check is required (checks: required)", t.ID)
