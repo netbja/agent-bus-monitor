@@ -87,6 +87,11 @@ type Deps struct {
 	// pending (bus.KeepDrainAsk; Q2: a yes holds until a newer install).
 	KeepDrainAsk func(ctx context.Context, project, ask string) error
 	Drain        func(ctx context.Context, project, ask string) (int, string)
+	// CodeIntelPins runs the installed binary's code-intel pins --changed
+	// (code-intel §10): the line to print when the new build's pins differ
+	// from what is installed, "" otherwise; nil never asks. A failure is
+	// said, never an update's failure.
+	CodeIntelPins func(ctx context.Context) (string, error)
 }
 
 // Act is an update's end, for the audit trail: the versions, the projects
@@ -197,9 +202,26 @@ func Run(ctx context.Context, d Deps, o Options) int {
 	out := &installOut{}
 	result, code := d.install(ctx, installSpec{rel: rel, tree: tree, id: id, mine: mine, others: others, changed: changed, kind: "update", acted: acted, out: out})
 	if result == "installed" {
+		d.codeIntelPinsNotice(ctx)
 		d.openDrainsAfter(ctx, out.restarted)
 	}
 	return code
+}
+
+// codeIntelPinsNotice is update's code-intel line (§10): only the new
+// build knows its pins, so it asks the installed binary; nothing installs.
+func (d Deps) codeIntelPinsNotice(ctx context.Context) {
+	if d.CodeIntelPins == nil {
+		return
+	}
+	line, err := d.CodeIntelPins(ctx)
+	if err != nil {
+		fmt.Fprintln(d.Err, "agentbus update: the code-intel pins cannot be checked ("+err.Error()+"): run agentbus code-intel pins")
+		return
+	}
+	if line = strings.TrimSpace(line); line != "" {
+		d.say("%s", line)
+	}
 }
 
 // installSpec is what differs between agentbus update's install and the

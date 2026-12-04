@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
+	"runtime"
 	"strings"
 
 	"github.com/netbja/agent-bus-monitor/bus"
@@ -87,7 +89,16 @@ func runDoctor(ctx context.Context, b *bus.Bus, d modelcheck.DoctorDeps, args []
 	if len(rows) == 0 {
 		fmt.Fprintln(out, "no registered agent has a role in roles.toml")
 	}
-	fmt.Fprintln(out, doctorHostLine(ctx)) // one line per host (resource-limits §12.7)
+	if m, err := d.Manifest(); err == nil { // code-intel §8: per role (the --agent one alone), then each pinned binary
+		getenv := d.Env
+		if getenv == nil {
+			getenv = os.Getenv
+		}
+		for _, l := range doctorCodeIntelLines(m, getenv, b.Project(), runtime.GOOS+"/"+runtime.GOARCH, agent) {
+			fmt.Fprintln(out, l)
+		}
+	}
+	fmt.Fprintln(out, doctorHostLine(ctx)) // one line per host, last (resource-limits §12.7)
 	return code
 }
 

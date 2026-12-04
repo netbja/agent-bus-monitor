@@ -941,3 +941,31 @@ func TestUpdateUnplannableLinksRollBack(t *testing.T) {
 		t.Fatal("the fallback did not roll back")
 	}
 }
+
+// code-intel §10: after an install, the new build's pins line, if any; a
+// failed check is said and the update still succeeds; nothing without it.
+func TestUpdateCodeIntelPinsNotice(t *testing.T) {
+	for name, c := range map[string]struct {
+		line    string
+		err     error
+		out, ew string
+	}{
+		"changed":   {line: "code-intel pins changed: run agentbus code-intel install\n", out: "code-intel pins changed: run agentbus code-intel install"},
+		"unchanged": {},
+		"failed":    {err: errors.New("exit 1"), ew: "the code-intel pins cannot be checked (exit 1): run agentbus code-intel pins"},
+	} {
+		f := newFlow(t)
+		d := f.deps(false)
+		asked := 0
+		d.CodeIntelPins = func(context.Context) (string, error) { asked++; return c.line, c.err }
+		if code := Run(context.Background(), d, Options{Project: "a", Yes: true}); code != 0 || asked != 1 {
+			t.Fatalf("%s: exit %d, asked %d\n%s", name, code, asked, f.errw.String())
+		}
+		if c.out != "" && !strings.Contains(f.out.String(), c.out) || c.out == "" && strings.Contains(f.out.String(), "code-intel") {
+			t.Errorf("%s: out %s", name, f.out.String())
+		}
+		if c.ew != "" && !strings.Contains(f.errw.String(), c.ew) {
+			t.Errorf("%s: err %s", name, f.errw.String())
+		}
+	}
+}

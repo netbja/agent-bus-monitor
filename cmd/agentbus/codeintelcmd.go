@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"strings"
 
 	"github.com/netbja/agent-bus-monitor/bus"
@@ -24,13 +25,19 @@ import (
 // backend's exit code, 2 for a usage error, 1 when the backend could not be
 // started (the relay gone included).
 func runCodeIntel(args []string, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "install" {
+		return runCodeIntelInstall(context.Background(), realCodeIntelInstallDeps(), args[1:], os.Stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "pins" {
+		return runCodeIntelPins(realCodeIntelInstallDeps(), args[1:], os.Stdout, stderr)
+	}
 	if len(args) > 0 && args[0] == "mcp" {
 		d := realRelayDeps()
 		d.Stderr = stderr
 		return runCodeIntelMCP(context.Background(), args[1:], d)
 	}
 	if len(args) == 0 || args[0] != "watch" {
-		fmt.Fprintln(stderr, "usage: agentbus code-intel watch --parent <pid>:<start> [--cgroup <dir>] -- <backend argv...>\n       "+mcpUsage)
+		fmt.Fprintln(stderr, "usage: agentbus code-intel watch --parent <pid>:<start> [--cgroup <dir>] -- <backend argv...>\n       "+mcpUsage+"\n       "+codeIntelInstallUsage+"\n       usage: agentbus code-intel pins [--changed]")
 		return 2
 	}
 	o := codeintel.WatchOpts{Env: os.Environ(), Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr}
@@ -268,7 +275,13 @@ func realPool() (*codeintel.Pool, error) {
 	if root, err := cgroot.Self(); err == nil {
 		m.Root = root
 	}
-	return &codeintel.Pool{Servers: codeintel.DefaultServers, Env: backendEnv(os.Environ()), GitEnv: relayGitEnv(os.Environ()),
+	pins, err := codeintel.LoadPins()
+	if err != nil {
+		return nil, err
+	}
+	// The pinned binaries by full path, never PATH (§10): with no home, no server.
+	servers := codeintel.ServersAt(codeintel.DefaultServers, pins.BinDir(os.Getenv), pins, runtime.GOOS+"/"+runtime.GOARCH)
+	return &codeintel.Pool{Servers: servers, Env: backendEnv(os.Environ()), GitEnv: relayGitEnv(os.Environ()),
 		Command: codeintel.WatchCommand([]string{exe, "code-intel", "watch"}), Memory: m,
 		Limits: func() codeintel.Limits { return codeIntelLimits(os.Getenv) }}, nil
 }

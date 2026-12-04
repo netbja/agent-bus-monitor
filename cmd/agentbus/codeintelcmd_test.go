@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -379,15 +380,16 @@ func TestRelayBackendRealPool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(p.Servers, codeintel.DefaultServers) || !reflect.DeepEqual(p.GitEnv, relayGitEnv(os.Environ())) || p.Memory == nil || p.Memory.Client != os.Getppid() || p.Memory.SoftOK {
+	pins, _ := codeintel.LoadPins()
+	if !reflect.DeepEqual(p.Servers, codeintel.ServersAt(codeintel.DefaultServers, pins.BinDir(os.Getenv), pins, runtime.GOOS+"/"+runtime.GOARCH)) || !reflect.DeepEqual(p.GitEnv, relayGitEnv(os.Environ())) || p.Memory == nil || p.Memory.Client != os.Getppid() || p.Memory.SoftOK {
 		t.Fatalf("pool %+v memory %+v", p, p.Memory)
 	}
 	exe, _ := os.Executable()
-	c, err := p.Command(codeintel.DefaultServers[0], codeintel.Worktree{Path: "/w"}, nil, "")
+	c, err := p.Command(p.Servers[0], codeintel.Worktree{Path: "/w"}, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(c.Args, " "); !strings.HasPrefix(got, exe+" code-intel watch --parent ") || !strings.HasSuffix(got, " -- gopls") {
+	if got := strings.Join(c.Args, " "); !strings.HasPrefix(got, exe+" code-intel watch --parent ") || !strings.HasSuffix(got, " -- "+p.Servers[0].Argv[0]) || !filepath.IsAbs(p.Servers[0].Argv[0]) {
 		t.Errorf("argv %q", got)
 	}
 	env := backendEnv([]string{"PATH=/bin", "HOME=/h", "GOPATH=/g", "GOFLAGS=-mod=mod", "GOTOOLCHAIN=auto", "GIT_DIR=/x", "AGENT_BUS_AGENT=master"})

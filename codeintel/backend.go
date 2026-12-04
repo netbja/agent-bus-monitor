@@ -53,6 +53,10 @@ type Server struct {
 	Protocol string
 	Markers  []string
 	Argv     []string
+	// Pinned: Argv[0] is a binary of codeintel/pins.toml, checked against
+	// SHA256 (this platform's pin, "" none) before each start (§10).
+	Pinned bool
+	SHA256 string
 }
 
 // ProtocolLSP is the one protocol a server entry may name.
@@ -276,6 +280,20 @@ func (p *Pool) get(ctx context.Context, s Server, w Worktree) (*backend, error) 
 func (p *Pool) start(ctx context.Context, s Server, w Worktree) (*backend, error) {
 	if p.Command == nil || len(s.Argv) == 0 {
 		return nil, errors.New("no backend command")
+	}
+	// A pinned server is the pin's binary or does not start (§10, security
+	// F1): its checksum read again here, not only at install. A same-uid
+	// swap between this read and the exec is outside what it closes.
+	if s.Pinned {
+		if s.SHA256 == "" {
+			return nil, fmt.Errorf("%s has no pin for this platform: nothing to run", s.Argv[0])
+		}
+		switch st, why := checkFile(s.Argv[0], s.SHA256); st {
+		case PinMissing:
+			return nil, fmt.Errorf("%s is not installed: the person runs agentbus code-intel install", s.Argv[0])
+		case PinWrong:
+			return nil, fmt.Errorf("%s is not the pinned binary (%s): the person runs agentbus code-intel install", s.Argv[0], why)
+		}
 	}
 	cgroup, limits, err := p.admit()
 	if err != nil {
