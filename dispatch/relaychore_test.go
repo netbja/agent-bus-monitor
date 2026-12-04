@@ -115,11 +115,11 @@ func TestRelayPassFailureKeepsOrder(t *testing.T) {
 	second := outboxWrite(t, r, b, "reviewer-codex", "report", map[string]string{"message": "2"})
 	real := relayEntry
 	defer func() { relayEntry = real }()
-	relayEntry = func(ctx context.Context, b *bus.Bus, token string, e bus.OutboxEntry) (bus.RelayResult, error) {
+	relayEntry = func(ctx context.Context, b *bus.Bus, token string, e bus.OutboxEntry, host bus.HostProc) (bus.RelayResult, error) {
 		if e.ID == first {
 			return bus.RelayResult{}, errors.New("read failed")
 		}
-		return real(ctx, b, token, e)
+		return real(ctx, b, token, e, host)
 	}
 	st := newRelayState()
 	l.relayPass(ctx, st)
@@ -139,4 +139,58 @@ func TestRelayPassFailureKeepsOrder(t *testing.T) {
 			t.Errorf("%s: %+v %v", id, r, ok)
 		}
 	}
+}
+
+// reviewer-acl-user §2 (2b): the pass fills each reviewer role's inbox
+// from {p}:cmd, only with the lease, each entry once.
+func TestRelayPassFillsInboxes(t *testing.T) {
+	b, r := dialRun(t)
+	ctx := context.Background()
+	var log bytes.Buffer
+	l := relayLoopOf(b, &log, "reviewer-codex")
+	st := newRelayState()
+	l.relayPass(ctx, st) // no lease: nothing, not even the start
+	if ok, err := b.AcquireDispatch(ctx, "relay-holder", time.Minute); err != nil || !ok {
+		t.Fatalf("AcquireDispatch = %v, %v", ok, err)
+	}
+	l.relayPass(ctx, st) // the start: the stream's end
+	id, _ := b.Cmd(ctx, "coder", "reviewer-codex", bus.CmdDirective, "", "review this")
+	b.Cmd(ctx, "coder", "foureyes", bus.CmdDirective, "", "not yours")
+	l.relayPass(ctx, st)
+	l.relayPass(ctx, st)
+	es, _ := r.XRange(ctx, bus.InboxKey(b.Project(), "reviewer-codex"), "-", "+").Result()
+	if len(es) != 1 || es[0].Values["cmd_id"] != id {
+		t.Fatalf("inbox %v", es)
+	}
+	if st.scanned["reviewer-codex"] == "" {
+		t.Error("the scan cursor is not kept")
+	}
+}
+
+// The loop wakes on a new {p}:cmd entry too: it reaches the inbox well
+// before the wait's bound.
+func TestRelayLoopWakesOnACmd(t *testing.T) {
+	b, r := dialRun(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if ok, err := b.AcquireDispatch(ctx, "relay-holder", time.Minute); err != nil || !ok {
+		t.Fatalf("AcquireDispatch = %v, %v", ok, err)
+	}
+	var log bytes.Buffer
+	l := relayLoopOf(b, &log, "reviewer-codex")
+	l.cfg.Relay.Wait = 4 * time.Second
+	done := make(chan struct{})
+	go func() { l.relayLoop(ctx); close(done) }()
+	time.Sleep(300 * time.Millisecond)
+	b.Cmd(ctx, "coder", "reviewer-codex", bus.CmdDirective, "", "x")
+	deadline := time.Now().Add(1500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if n, _ := r.XLen(ctx, bus.InboxKey(b.Project(), "reviewer-codex")).Result(); n == 1 {
+			cancel()
+			<-done
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("not copied within 1.5s while the wait is 4s")
 }

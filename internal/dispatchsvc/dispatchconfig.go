@@ -21,6 +21,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/quota"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
 	"github.com/netbja/agent-bus-monitor/service"
+	"github.com/netbja/agent-bus-monitor/termhost"
 	"github.com/netbja/agent-bus-monitor/tokens"
 )
 
@@ -67,11 +68,14 @@ func Config(d Deps, cfg *dispatch.Config) (*dispatch.HostRuntime, error) {
 		return nil, err
 	}
 	wireRuntime(h, b) // the bus-backed facts of the background judgement
+	// The relay proves a reviewer's process by its terminal on the holder (security r1 on 2b).
+	cfg.Relay.Terms = func(ctx context.Context) ([]termhost.Term, error) { return h.Host.List(ctx, project) }
 	// The agents' declared texts: a judgement source (background-work-visible §4b).
 	h.Declared = dispatch.DeclaredFrom(b)
 	// A skip that lasts, told once (§4a).
 	cfg.BackgroundNoticeAfter = config.Machine(os.Getenv).Duration("dispatch.background_notice_after")
 	cfg.Health = realHealthConfig(b, h, d.Manager, paths, cfg.Clear, target)
+	cfg.Health.Checks = append(cfg.Health.Checks, relayHealthCheck(b, cfg.Relay.Roles)) // the relay's backlog (reviewer-acl-user §3)
 	// The self-repair watcher: shadow passes only (step 6); its check in every mode.
 	repair, repairCfg := serviceSelfRepair(b, os.Getenv, target, d.Boot)
 	if skew := d.SelfRepairSkew; skew != nil { // tests only
@@ -128,8 +132,15 @@ func ForegroundConfig(d Deps, cfg *dispatch.Config, rt dispatch.Runtime) {
 	if d.ParkStop != nil && b != nil {
 		cfg.ParkStop = d.ParkStop(rt)
 	}
+	// The foreground runs the relay too (agentbus dispatch sets cfg.Relay):
+	// a reviewer's process is proved by its terminal on this holder.
+	if h, ok := rt.(*dispatch.HostRuntime); ok && h != nil && h.Host != nil {
+		cfg.Relay.Terms = func(ctx context.Context) ([]termhost.Term, error) { return h.Host.List(ctx, h.Project) }
+	}
 	if paths, err := service.PathsFrom(os.Getenv); err == nil {
 		cfg.Health = realHealthConfig(b, rt, d.Manager, paths, cfg.Clear, &cfg.EscalateTo)
+		// The relay's check, over the roles agentbus dispatch relays (none when off).
+		cfg.Health.Checks = append(cfg.Health.Checks, relayHealthCheck(b, cfg.Relay.Roles))
 		if b != nil { // a bad flag exits before any bus is used
 			cfg.ReloadPolicy = serviceReloadPolicy(os.Getenv, paths.EnvFile(b.Project()))
 		}

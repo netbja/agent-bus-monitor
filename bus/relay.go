@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,10 +26,10 @@ import (
 // and a text), in the same script as its writes, so an entry relayed again
 // after a crash is applied once. A refusal is audited (action relay).
 //
-// Relayed so far: verdict (approve, reject), gate-close and report. The
-// verbs of the authority table still to come (reply, status, the owner's own
-// keys, the delivery marks) are step 2b; until then they are refused like
-// any verb the relay never applies.
+// Relayed: verdict (approve, reject, inconclusive), gate-close and report
+// (2a); reply, status, turn, prove-session and the owner's own keys
+// (relaystatus.go, relayown.go), the delivery marks (relaydelivery.go) and
+// the inbox fill (inbox.go) (2b). Any other verb is refused.
 
 // OutboxKey is a reviewer role's outbox, its ACL user's only write key.
 func OutboxKey(project, role string) string { return project + ":outbox:" + role }
@@ -127,14 +128,17 @@ type relayPlan struct {
 }
 
 type relayPre struct {
-	K   int    `json:"k"`
-	F   string `json:"f"`
-	V   string `json:"v"`
-	Why string `json:"why"`
+	K      int    `json:"k"`
+	F      string `json:"f"`
+	V      string `json:"v"`
+	Absent bool   `json:"absent,omitempty"` // the field must not exist (V unused)
+	Get    bool   `json:"get,omitempty"`    // a string key's value (GET), not a hash field
+	Why    string `json:"why"`
 }
 
 // relayOp: xadd (FV, capped at Max; each Sub sets FV[I] to Parts joined by
-// the id of op Op), hdel (F), hdelif (F when it still holds V).
+// the id of op Op), hdel (F), hdelif (F when it still holds V), hset (F to
+// V, or the pairs FV), del, setpx (V, expiring in Max ms), pexpire (Max ms).
 type relayOp struct {
 	Op   string     `json:"op"`
 	K    int        `json:"k"`
@@ -198,7 +202,7 @@ var relayNever = map[string]bool{"request": true, "ask": true, "plan": true, "de
 
 // relayPlan reads what the entry's verb needs and plans it. An error is a
 // read that failed: the entry is left for the next pass, never refused.
-func (b *Bus) relayPlan(ctx context.Context, e OutboxEntry) (relayPlan, error) {
+func (b *Bus) relayPlan(ctx context.Context, e OutboxEntry, host HostProc) (relayPlan, error) {
 	if !ValidName(e.Owner) {
 		return relayPlan{}, fmt.Errorf("relay: invalid owner %q", e.Owner)
 	}
@@ -212,6 +216,33 @@ func (b *Bus) relayPlan(ctx context.Context, e OutboxEntry) (relayPlan, error) {
 		return b.planGateClose(ctx, e)
 	case "report":
 		return b.planReport(e), nil
+	case "reply":
+		return b.planReply(ctx, e)
+	case "status":
+		return b.planStatus(ctx, e, host)
+	case "turn":
+		return b.planTurn(ctx, e)
+	case "prove-session":
+		return b.planProveSession(ctx, e)
+	case "handoff":
+		return b.planHandoff(ctx, e)
+	case "checkback":
+		return b.planCheckback(ctx, e)
+	case "background":
+		return b.planBackground(ctx, e)
+	case "bgtasks":
+		return b.planBgTasks(ctx, e)
+	case "helpers":
+		return b.planHelpers(ctx, e)
+	case "usage":
+		return b.planUsage(e)
+	case "resume":
+		return b.planResume(ctx, e)
+	case "delivery":
+		return b.planDelivery(ctx, e)
+	}
+	if relayDispatcherOnly[e.Verb] != "" {
+		return refuse("verb %q is not relayed: no agent writes it (%s)", e.Verb, relayDispatcherOnly[e.Verb]), nil
 	}
 	if relayNever[e.Verb] {
 		return refuse("verb %q is not relayed: a reviewer never does it", e.Verb), nil
@@ -222,11 +253,8 @@ func (b *Bus) relayPlan(ctx context.Context, e OutboxEntry) (relayPlan, error) {
 func (b *Bus) planVerdict(ctx context.Context, e OutboxEntry) (relayPlan, error) {
 	a := e.Args
 	v := Verdict{Subject: a["subject"], Author: a["author"], Reviewer: e.Owner, Decision: a["decision"], Message: a["message"], Ref: a["ref"], Head: a["head"]}
-	if v.Decision == Inconclusive {
-		return refuse("an inconclusive verdict is not relayed yet (reviewer-acl step 2b)"), nil
-	}
-	if v.Decision != "approve" && v.Decision != "reject" {
-		return refuse("verdict decision must be approve or reject"), nil
+	if v.Decision != "approve" && v.Decision != "reject" && v.Decision != Inconclusive {
+		return refuse("verdict decision must be approve, reject or inconclusive"), nil
 	}
 	if err := v.validate(); err != nil {
 		return refuse("%v", err), nil
@@ -267,6 +295,9 @@ func (b *Bus) planVerdict(ctx context.Context, e OutboxEntry) (relayPlan, error)
 	} else {
 		return relayPlan{}, err
 	}
+	if v.Decision == Inconclusive {
+		return b.planInconclusive(ctx, e, v, gate, meta)
+	}
 	closing, err := b.reviewGatesToClose(ctx, e.Owner, v.Author, v.Subject, v.Ref)
 	if err != nil {
 		return relayPlan{}, err
@@ -294,6 +325,90 @@ func (b *Bus) planVerdict(ctx context.Context, e OutboxEntry) (relayPlan, error)
 		return refuse("%v", err), nil
 	}
 	p.Audit, p.AuditRefOp = auditStrings(audit[1:]), verdictOp
+	return p, nil
+}
+
+// planInconclusive is verdict … inconclusive's writes (2b), the CLI's: the
+// ledger entry and its audit line, the report to master with its notice
+// (ref = the report id), the owner's hand-off voided; no gate closed and no
+// cmd on the challenge's ref (the review is still owed). The challenge must
+// still be open when it applies.
+func (b *Bus) planInconclusive(ctx context.Context, e OutboxEntry, v Verdict, gate, meta string) (relayPlan, error) {
+	vs, err := b.Verdicts(ctx, v.Subject)
+	if err != nil {
+		return relayPlan{}, err
+	}
+	text := InconclusiveReport(e.Owner, v.Author, v.Subject, v.Ref, v.Head, v.Message, StandingText(vs, e.Owner, v.Subject))
+	if err := ValidateText(text, reportFullMax()); err != nil {
+		return refuse("%v", err), nil
+	}
+	p := relayPlan{}
+	p.Pre = []relayPre{{K: p.key(gate), F: v.Ref, V: meta, Why: "challenge " + v.Ref + " on " + e.Owner + " closed or changed meanwhile"}}
+	verdictOp := p.xadd(VerdictsKey(b.project), int64(verdictMaxLen()), verdictValues(v))
+	values := map[string]string{"agent": e.Owner, "kind": ReportNote, "message": SanitizeReportMessage(text), "to": "master", "text_complete": "yes"}
+	if text != values["message"] {
+		values["full"] = text
+	}
+	reportOp := p.xadd(StreamKey(b.project, "report"), streamMaxLen, values)
+	p.Ops = append(p.Ops, relayOp{Op: "hdel", K: p.key(HandoffKey(b.project)), F: e.Owner})
+	n := map[string]string{"from": e.Owner, "target": "master", "type": CmdDirective, "ref": "", "command": "", "text_complete": "yes"}
+	p.xadd(StreamKey(b.project, "cmd"), streamMaxLen, n,
+		subField(n, "ref", reportOp, []string{"", ""}), subField(n, "command", reportOp, strings.Split(ReportNoticeText("\x00", text), "\x00")))
+	p.Text = fmt.Sprintf("inconclusive recorded on %s; the gate on %s stays open (the review is still owed)", v.Subject, e.Owner)
+	detail := "on " + v.Author + "'s work"
+	if v.Head != "" {
+		detail += ", head " + v.Head[:8]
+	}
+	audit, err := auditArgs(AuditEntry{Action: Inconclusive, Actor: e.Owner, Target: v.Subject, Ref: "-", Outcome: AuditOK, Detail: detail}, 1)
+	if err != nil {
+		return refuse("%v", err), nil
+	}
+	p.Audit, p.AuditRefOp = auditStrings(audit[1:]), verdictOp
+	return p, nil
+}
+
+// planReply is reply (2b): relayed when the entry it answers, ref, was
+// addressed to the owner: a {p}:cmd entry whose target it is, a report to
+// it, or the thread ref roots holding one addressed to it. The reply's target is the owner's choice, as the CLI's; its from is
+// the owner. The answer's text is the reply's id.
+func (b *Bus) planReply(ctx context.Context, e OutboxEntry) (relayPlan, error) {
+	ref, target, msg := e.Args["ref"], e.Args["target"], e.Args["message"]
+	if !ValidName(target) || target == "anonymous" {
+		return refuse("reply to %q: not an agent or the person", target), nil
+	}
+	if strings.TrimSpace(msg) == "" {
+		return refuse("an empty reply"), nil
+	}
+	if err := ValidateText(msg, CmdMaxRunes); err != nil {
+		return refuse("%v", err), nil
+	}
+	if !validStreamID(ref) {
+		return refuse("reply needs the ref of the entry it answers"), nil
+	}
+	// The entry ref names (a cmd entry, or a report), or the thread it
+	// roots: one entry of it addressed to the owner.
+	mine := false
+	reps, err := b.r.XRange(ctx, StreamKey(b.project, "report"), ref, ref).Result()
+	if err != nil {
+		return relayPlan{}, err
+	}
+	for _, x := range reps {
+		mine = mine || slices.Contains(strings.Split(toStringMap(x.Values)["to"], ","), e.Owner)
+	}
+	cmds, err := b.r.XRange(ctx, StreamKey(b.project, "cmd"), "-", "+").Result()
+	if err != nil {
+		return relayPlan{}, err
+	}
+	for _, x := range cmds {
+		f := toStringMap(x.Values)
+		mine = mine || f["target"] == e.Owner && (x.ID == ref || f["ref"] == ref)
+	}
+	if !mine {
+		return refuse("%s was not addressed to %s (or is no longer retained): a reviewer replies only to what it was sent", ref, e.Owner), nil
+	}
+	p := relayPlan{}
+	p.TextOp = p.xadd(StreamKey(b.project, "cmd"), streamMaxLen, map[string]string{
+		"from": e.Owner, "target": target, "type": CmdReply, "ref": ref, "command": msg, "text_complete": "yes"})
 	return p, nil
 }
 
@@ -441,7 +556,11 @@ local function refused(why)
 end
 if plan['refuse'] then return refused(plan['refuse']) end
 for _, p in ipairs(plan['pre'] or {}) do
-  if redis.call('HGET', KEYS[p['k']], p['f']) ~= p['v'] then return refused(p['why']) end
+  local have
+  if p['get'] then have = redis.call('GET', KEYS[p['k']]) else have = redis.call('HGET', KEYS[p['k']], p['f']) end
+  if p['absent'] then
+    if have then return refused(p['why']) end
+  elseif have ~= p['v'] then return refused(p['why']) end
 end
 local ids = {}
 for i, o in ipairs(plan['ops'] or {}) do
@@ -453,6 +572,14 @@ for i, o in ipairs(plan['ops'] or {}) do
     redis.call('HDEL', KEYS[o['k']], o['f'])
   elseif o['op'] == 'hdelif' then
     if redis.call('HGET', KEYS[o['k']], o['f']) == o['v'] then redis.call('HDEL', KEYS[o['k']], o['f']) end
+  elseif o['op'] == 'hset' then
+    if o['fv'] then redis.call('HSET', KEYS[o['k']], unpack(o['fv'])) else redis.call('HSET', KEYS[o['k']], o['f'], o['v']) end
+  elseif o['op'] == 'del' then
+    redis.call('DEL', KEYS[o['k']])
+  elseif o['op'] == 'setpx' then
+    redis.call('SET', KEYS[o['k']], o['v'], 'PX', o['max'])
+  elseif o['op'] == 'pexpire' then
+    redis.call('PEXPIRE', KEYS[o['k']], o['max'])
   end
 end
 local text = plan['text'] or ''
@@ -466,7 +593,7 @@ return answer('applied', text)`)
 
 // relayOps are the ops the script knows; any other is refused in Go before
 // it runs (a plan never half-applies on an unknown op).
-var relayOps = map[string]bool{"xadd": true, "hdel": true, "hdelif": true}
+var relayOps = map[string]bool{"xadd": true, "hdel": true, "hdelif": true, "hset": true, "del": true, "setpx": true, "pexpire": true}
 
 // applyRelay runs plan for e under the lease token.
 func (b *Bus) applyRelay(ctx context.Context, token string, e OutboxEntry, plan relayPlan) (RelayResult, error) {
@@ -498,14 +625,16 @@ func (b *Bus) applyRelay(ctx context.Context, token string, e OutboxEntry, plan 
 // Relay plans and applies one outbox entry under the lease token: its
 // answer (applied or refused), or an error when a read or the write failed
 // (ErrNotHolder without the lease), the entry then left for a later pass.
-func (b *Bus) Relay(ctx context.Context, token string, e OutboxEntry) (RelayResult, error) {
+// host is the dispatcher's host, where a status's process is verified (nil:
+// none is).
+func (b *Bus) Relay(ctx context.Context, token string, e OutboxEntry, host HostProc) (RelayResult, error) {
 	if r, ok, err := b.RelayResultOf(ctx, e.Owner, e.ID); err != nil || ok {
 		if ok {
 			return r, nil
 		}
 		return RelayResult{}, err
 	}
-	plan, err := b.relayPlan(ctx, e)
+	plan, err := b.relayPlan(ctx, e, host)
 	if err != nil {
 		return RelayResult{}, err
 	}
@@ -540,9 +669,10 @@ func (b *Bus) FencedPruneOutbox(ctx context.Context, token, role string, keep ti
 }
 
 // WaitOutboxes blocks until one of the outboxes (role → the last id read,
-// "" from the start) has an entry after its id, or for at most block: a
+// "" from the start) has an entry after its id, or {p}:cmd one after cmd
+// ("" new ones only: the inbox fill's signal), or for at most block: a
 // read, a signal only.
-func (b *Bus) WaitOutboxes(ctx context.Context, from map[string]string, block time.Duration) error {
+func (b *Bus) WaitOutboxes(ctx context.Context, from map[string]string, cmd string, block time.Duration) error {
 	roles := make([]string, 0, len(from))
 	for r := range from {
 		if !ValidName(r) {
@@ -558,10 +688,11 @@ func (b *Bus) WaitOutboxes(ctx context.Context, from map[string]string, block ti
 		return nil
 	}
 	sort.Strings(roles)
-	streams := make([]string, 0, 2*len(roles))
+	streams := make([]string, 0, 2*len(roles)+2)
 	for _, r := range roles {
 		streams = append(streams, OutboxKey(b.project, r))
 	}
+	streams = append(streams, StreamKey(b.project, "cmd"))
 	for _, r := range roles {
 		id := from[r]
 		if id == "" {
@@ -569,6 +700,10 @@ func (b *Bus) WaitOutboxes(ctx context.Context, from map[string]string, block ti
 		}
 		streams = append(streams, id)
 	}
+	if cmd == "" {
+		cmd = "$"
+	}
+	streams = append(streams, cmd)
 	err := b.r.XRead(ctx, &redis.XReadArgs{Streams: streams, Count: 1, Block: block}).Err()
 	if errors.Is(err, redis.Nil) {
 		return nil
@@ -610,4 +745,34 @@ func VerdictHead(subject, decision, head string) (string, error) {
 		return "", fmt.Errorf("the subject names %s: --head must match it", sha)
 	}
 	return head, nil
+}
+
+// OutboxBacklog is role's outbox entries the relay has not answered, and
+// the oldest one's time (zero for none): the relay's health (2b).
+func (b *Bus) OutboxBacklog(ctx context.Context, role string) (int, time.Time, error) {
+	if !ValidName(role) {
+		return 0, time.Time{}, fmt.Errorf("relay: invalid role %q", role)
+	}
+	es, err := b.r.XRange(ctx, OutboxKey(b.project, role), "-", "+").Result()
+	if err != nil {
+		return 0, time.Time{}, err
+	}
+	answered, err := b.r.HKeys(ctx, OutboxResultKey(b.project, role)).Result()
+	if err != nil {
+		return 0, time.Time{}, err
+	}
+	done := make(map[string]bool, len(answered))
+	for _, id := range answered {
+		done[id] = true
+	}
+	n, oldest := 0, time.Time{}
+	for _, e := range es {
+		if !done[e.ID] {
+			if n == 0 {
+				oldest = IDTime(e.ID)
+			}
+			n++
+		}
+	}
+	return n, oldest, nil
 }
