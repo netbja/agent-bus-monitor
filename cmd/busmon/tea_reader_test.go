@@ -650,3 +650,29 @@ func TestAskDrainYesSendsTheProof(t *testing.T) {
 		t.Fatalf("sent %q\nwant %q", fw.sent, want)
 	}
 }
+
+// code-intel §10, step 3b: Install on an agent's install question is sent as
+// the person's proven yes (TypedInstallApproval: busmon's proof with the
+// answer); its No, a free text, and Install on another question as a plain
+// answer.
+func TestAskInstallYesSendsTheProof(t *testing.T) {
+	fw := &fakeWriter{left: 0}
+	m := unpaused(t, 140, 40, fw)
+	m.cfg.self = "charlie"
+	ask := bus.Ask{ID: "9-3", From: "coder"}
+	q := bus.AskQuestionState{AskQuestion: bus.AskQuestion{ID: "codeintel-0123456789abcdef"}}
+	m.answerCmd(ask, q, bus.InstallYes, "")()
+	m.answerCmd(ask, q, bus.InstallNo, "")()
+	m.answerCmd(ask, q, "", "later please")()
+	other := bus.AskQuestionState{AskQuestion: bus.AskQuestion{ID: "q1"}}
+	m.answerCmd(ask, other, bus.InstallYes, "")()
+	want := []string{
+		"install yes 9-3 codeintel-0123456789abcdef " + bus.InstallYes + " by charlie",
+		"answer 9-3 codeintel-0123456789abcdef " + bus.InstallNo,
+		"answer 9-3 codeintel-0123456789abcdef later please",
+		"answer 9-3 q1 " + bus.InstallYes,
+	}
+	if !slices.Equal(fw.sent, want) {
+		t.Fatalf("sent %q\nwant %q", fw.sent, want)
+	}
+}

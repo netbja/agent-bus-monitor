@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/codeintel"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
 )
@@ -25,10 +26,39 @@ type installFix struct {
 	tty   bool
 	ran   int
 	built []byte
+	asker *fakeInstallAsker
+	host  string
+}
+
+// fakeInstallAsker is the broker as an agent's install sees it: the ACL
+// check, the newest answer to the question, the asks opened.
+type fakeInstallAsker struct {
+	aclErr  error
+	id      string
+	state   string
+	readErr error
+	askErr  error
+	asked   []bus.AskDef
+	readQID string
+	readBy  string
+	project string
+}
+
+func (a *fakeInstallAsker) InstallProvable(context.Context) error { return a.aclErr }
+func (a *fakeInstallAsker) InstallAnswer(_ context.Context, agent, qid string) (string, string, error) {
+	a.readBy, a.readQID = agent, qid
+	return a.id, a.state, a.readErr
+}
+func (a *fakeInstallAsker) Ask(_ context.Context, def bus.AskDef, _ string) (string, string, error) {
+	if a.askErr != nil {
+		return "", "", a.askErr
+	}
+	a.asked = append(a.asked, def)
+	return "7-0", "", nil
 }
 
 func newInstallFix(t *testing.T) *installFix {
-	return &installFix{home: t.TempDir(), env: map[string]string{}, tty: true, built: []byte("gopls-bytes")}
+	return &installFix{home: t.TempDir(), env: map[string]string{}, tty: true, built: []byte("gopls-bytes"), asker: &fakeInstallAsker{}, host: "laptop"}
 }
 
 func (f *installFix) deps(answer string) codeIntelInstallDeps {
@@ -51,6 +81,11 @@ func (f *installFix) deps(answer string) codeIntelInstallDeps {
 				}
 			}
 			return nil, errors.New("no GOBIN")
+		},
+		Host: func() (string, error) { return f.host, nil },
+		Asker: func(_ context.Context, project string) (installAsker, func(), error) {
+			f.asker.project = project
+			return f.asker, func() {}, nil
 		},
 	}
 }
@@ -97,13 +132,11 @@ func TestCodeIntelInstallNeedsYes(t *testing.T) {
 	}
 }
 
-// An agent, or a process under one, is refused before anything is read;
-// so is a run with no terminal (code-intel-3: the agent's ask is step 3b).
+// The person's run with no terminal is refused before anything is read
+// (an agent's run is the ask, step 3b: TestCodeIntelInstallAgentAsks).
 func TestCodeIntelInstallRefusals(t *testing.T) {
 	for name, set := range map[string]func(*installFix){
-		"an agent":       func(f *installFix) { f.env["AGENT_BUS_AGENT"] = "coder" },
-		"under an agent": func(f *installFix) { f.anc = "coder" },
-		"no terminal":    func(f *installFix) { f.tty = false },
+		"no terminal": func(f *installFix) { f.tty = false },
 	} {
 		f := newInstallFix(t)
 		set(f)
@@ -205,5 +238,115 @@ func TestDoctorCodeIntelSection(t *testing.T) {
 	lines = doctorCodeIntelLines(m, getenv, "other", "linux/amd64", "")
 	if text := strings.Join(lines, "\n"); !strings.Contains(text, "code_intel.enabled is off for other") || !strings.Contains(text, "gopls") {
 		t.Errorf("off:\n%s", text)
+	}
+}
+
+// code-intel §10, step 3b: an agent's run is an ask in busmon from that agent
+// (the verified ancestor first, else AGENT_BUS_AGENT and AGENT_BUS_PROJECT),
+// naming each binary, the host and the directory, its question bound to the
+// project, the host and what would be installed; it installs nothing until
+// the person's proven yes, read at a later run. Never a terminal question.
+func TestCodeIntelInstallAgentAsks(t *testing.T) {
+	run := func(f *installFix) (int, string) {
+		t.Helper()
+		var out, errw bytes.Buffer
+		code := runCodeIntelInstall(context.Background(), f.deps("yes\n"), nil, &out, &errw)
+		return code, out.String() + errw.String()
+	}
+	for name, set := range map[string]func(*installFix){
+		"under an agent": func(f *installFix) { f.anc = "demo/coder"; f.tty = true },
+		"an agent's env": func(f *installFix) {
+			f.env["AGENT_BUS_AGENT"], f.env["AGENT_BUS_PROJECT"] = "coder", "demo"
+			f.tty = false
+		},
+	} {
+		f := newInstallFix(t)
+		set(f)
+		code, text := run(f)
+		if code != 1 || f.ran != 0 || len(f.asker.asked) != 1 || strings.Contains(text, "Type yes") {
+			t.Fatalf("%s: exit %d, ran %d, asked %d:\n%s", name, code, f.ran, len(f.asker.asked), text)
+		}
+		def := f.asker.asked[0]
+		ctx := def.Questions[0].Context
+		in, _ := f.deps("").install()
+		wantQID := bus.InstallQID("demo", "laptop", in.Digest())
+		if def.From != "coder" || f.asker.project != "demo" || def.Questions[0].ID != wantQID || f.asker.readQID != wantQID || f.asker.readBy != "coder" {
+			t.Errorf("%s: from %q project %q qid %q (read %q by %q), want %q", name, def.From, f.asker.project, def.Questions[0].ID, f.asker.readQID, f.asker.readBy, wantQID)
+		}
+		for _, want := range []string{"laptop", in.Dir, "gopls v0.24.0", "golang.org/x/tools/gopls@v0.24.0", "go1.27.4", "sha256 " + in.Pins.Binaries[0].SHA256["linux/amd64"]} {
+			if !strings.Contains(ctx+def.Questions[0].Question, want) {
+				t.Errorf("%s: the ask lacks %q:\n%s", name, want, ctx)
+			}
+		}
+		if !strings.Contains(text, "asked the person in busmon (ask 7-0)") {
+			t.Errorf("%s: %s", name, text)
+		}
+	}
+	agent := func() *installFix {
+		f := newInstallFix(t)
+		f.anc = "demo/coder"
+		return f
+	}
+	// Open: waits, asks nothing more, installs nothing.
+	f := agent()
+	f.asker.id, f.asker.state = "6-0", bus.InstallOpen
+	if code, text := run(f); code != 1 || f.ran != 0 || len(f.asker.asked) != 0 || !strings.Contains(text, "ask 6-0 waits for the person's answer") {
+		t.Errorf("open: exit %d ran %d asked %d: %s", code, f.ran, len(f.asker.asked), text)
+	}
+	// A No stands: nothing installed, nothing asked again.
+	f = agent()
+	f.asker.id, f.asker.state = "6-0", bus.InstallRefused
+	if code, text := run(f); code != 1 || f.ran != 0 || len(f.asker.asked) != 0 || !strings.Contains(text, "answered No") {
+		t.Errorf("a No: exit %d ran %d asked %d: %s", code, f.ran, len(f.asker.asked), text)
+	}
+	// The proven yes: installed, exit 0; again, nothing to ask.
+	f = agent()
+	f.asker.id, f.asker.state = "6-0", bus.InstallApproved
+	if code, text := run(f); code != 0 || f.ran != 1 || len(f.asker.asked) != 0 {
+		t.Errorf("a yes: exit %d ran %d asked %d: %s", code, f.ran, len(f.asker.asked), text)
+	}
+	if _, err := os.Stat(f.bin()); err != nil {
+		t.Errorf("not installed: %v", err)
+	}
+	if code, text := run(f); code != 0 || f.ran != 1 || !strings.Contains(text, "nothing to ask") {
+		t.Errorf("installed already: exit %d ran %d: %s", code, f.ran, text)
+	}
+	// A yes not proven (the read's error), the ACL off, a refused ask:
+	// nothing installed.
+	for name, set := range map[string]func(*fakeInstallAsker){
+		"an unproven yes": func(a *fakeInstallAsker) { a.readErr = errors.New("no proof of the person's yes") },
+		"the ACL off":     func(a *fakeInstallAsker) { a.aclErr = bus.ErrInstallACLOff },
+		"the ask refused": func(a *fakeInstallAsker) { a.askErr = errors.New("coder has an open ask") },
+	} {
+		f := agent()
+		set(f.asker)
+		if code, text := run(f); code != 1 || f.ran != 0 {
+			t.Errorf("%s: exit %d ran %d: %s", name, code, f.ran, text)
+		}
+	}
+	f = agent()
+	f.asker.aclErr = bus.ErrInstallACLOff
+	if _, text := run(f); len(f.asker.asked) != 0 || !strings.Contains(text, "agentbus code-intel install in their own shell") {
+		t.Errorf("the ACL off asked, or no pointer to the person's shell: %s", text)
+	}
+	// Moved pins: another question, so an earlier answer does not carry over.
+	f = agent()
+	run(f)
+	first := f.asker.readQID
+	f.built = []byte("gopls-bytes-2")
+	d := f.deps("")
+	p, _ := d.Pins()
+	p.Binaries[0].Tag = "v0.24.1"
+	d.Pins = func() (codeintel.Pins, error) { return p, nil }
+	var out, errw bytes.Buffer
+	runCodeIntelInstall(context.Background(), d, nil, &out, &errw)
+	if f.asker.readQID == first {
+		t.Error("moved pins read the same question")
+	}
+	// No agent or project to name: refused, nothing asked.
+	f = newInstallFix(t)
+	f.env["AGENT_BUS_AGENT"] = "coder"
+	if code, _ := run(f); code != 1 || len(f.asker.asked) != 0 || f.ran != 0 {
+		t.Errorf("no project: exit %d asked %d", code, len(f.asker.asked))
 	}
 }

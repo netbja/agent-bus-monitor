@@ -351,3 +351,24 @@ func Changed(p Pins, getenv func(string) string, platform string) bool {
 	in := &Install{Pins: p, Dir: p.BinDir(getenv), Platform: platform}
 	return slices.ContainsFunc(in.Check(), func(s PinStatus) bool { return s.State != PinOK })
 }
+
+// Digest is a SHA-256 of what Run would install: the pins' version and
+// toolchain, the platform, the directory, and each binary's name, method,
+// module, tag and this platform's checksum. The install ask's question id
+// binds it (code-intel §10, step 3b): a yes covers exactly this install.
+func (in *Install) Digest() string {
+	h := sha256.New()
+	field := func(s string) { h.Write([]byte(s)); h.Write([]byte{0}) }
+	field(in.Pins.Version)
+	field(in.Pins.Toolchain)
+	field(in.Platform)
+	field(in.Dir)
+	for _, b := range in.Pins.Binaries {
+		field(b.Name)
+		field(b.Method)
+		field(b.Module)
+		field(b.Tag)
+		field(b.SHA256[in.Platform])
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}

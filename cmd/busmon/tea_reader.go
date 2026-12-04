@@ -862,6 +862,13 @@ func (m *Model) answerCmd(a bus.Ask, q bus.AskQuestionState, choice, text string
 				return w.TypedDrainApproval(c, by, askID, qid, choice)
 			}
 		}
+		if bus.InstallQuestion(q.ID) && text == "" && choice == bus.InstallYes {
+			// The install's yes needs busmon's proof too: an agent asks, and
+			// can answer its own ask, never write the proof (code-intel §10, 3b).
+			answer = func(c context.Context, askID, qid, by, choice, _ string) (string, int, error) {
+				return w.TypedInstallApproval(c, by, askID, qid, choice)
+			}
+		}
 		id, left, err := answer(c, a.ID, q.ID, self, choice, text)
 		return answerMsg{ask: a, qid: q.ID, header: q.Header, choice: choice, text: text, id: id, left: left, err: err,
 			key: a.ID + "|" + q.ID}
