@@ -330,7 +330,8 @@ func (in *Installer) Sync(ctx context.Context, scope SyncScope, dial UsersDialer
 
 1. **Q1, rule changes outside an update** (a `go install`, a hand-installed build): treat `~` like a
    removal, on the person's key + typed yes (recommended: a narrowing can cut a running agent), or
-   apply `~` automatically like additions.
+   apply `~` automatically like reviewer additions. A missing fixed role is not in question: it
+   always takes the person's yes, and a missing `admin` is never added (§6).
 2. **Q2, the unattended updater:** a release that changes the ACL is not installed at night, `vX
    needs you` (recommended: admin is never unattended); or give the updater service the admin
    password, which makes a long-running service admin-equivalent.
