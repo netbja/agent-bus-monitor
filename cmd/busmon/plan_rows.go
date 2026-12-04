@@ -382,9 +382,11 @@ func planTabGroupsOf(p planState, ix planTabIndex) []planTabGroup {
 }
 
 // planGroupFact is a group header's next fact (§B3), the first that
-// applies: what waits for the person; the first in-hand row; the ready
-// rows; what it waits on in another group; when it finished. short drops
-// the agent and the title (80 columns).
+// applies: what waits for the person; the first row in progress, in review
+// or answered (never a blocked one, which would hide a ready task); the
+// ready rows; what it waits on in another group; when it finished; none
+// otherwise (a group whose open work is blocked). short drops the agent and
+// the title (80 columns).
 func planGroupFact(ix planTabIndex, g planTabGroup, now time.Time, short bool) string {
 	if g.state == plan.GroupDone {
 		if g.newestDone == 0 {
@@ -406,8 +408,8 @@ func planGroupFact(ix planTabIndex, g planTabGroup, now time.Time, short bool) s
 			return "for you: " + ix.label(tr.r.Task.ID) + " " + clip(tr.title, 24)
 		}
 	}
-	for _, tr := range g.open {
-		if c := planOrderClass(tr.r); c == 0 || c == 2 {
+	for _, tr := range g.open { // in progress, in review, answered: a blocked task is no progress (reviewer-codex)
+		if planOrderClass(tr.r) == 0 {
 			return ix.label(tr.r.Task.ID) + " " + tr.word + who(tr)
 		}
 	}
@@ -428,7 +430,7 @@ func planGroupFact(ix planTabIndex, g planTabGroup, now time.Time, short bool) s
 	for _, tr := range g.open {
 		deps := ix.openDeps(tr.r)
 		if tr.r.State != plan.Upcoming || len(deps) == 0 || ix.group[deps[0]] == g.id {
-			return ""
+			return "" // §B3 has no other fact: a blocked task's group says none
 		}
 		if across == "" {
 			across = ix.depName(tr.r.Task.ID, deps[0])
@@ -437,7 +439,7 @@ func planGroupFact(ix planTabIndex, g planTabGroup, now time.Time, short bool) s
 			}
 		}
 	}
-	if across == "" {
+	if across == "" { // no open row: a listed group with no task
 		return ""
 	}
 	return "waits " + across

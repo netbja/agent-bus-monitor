@@ -361,6 +361,26 @@ func TestPlanGroupFact(t *testing.T) {
 			}
 		}
 	}
+	// A blocked task is no fact of §B3: a ready one beside it is named
+	// (reviewer-codex); a group with only blocked work has none.
+	blk := func(rows ...plan.Row) string {
+		p := boardPlan(rows...)
+		for i := range p.rows {
+			p.rows[i].Task.Group, p.file.Tasks[i].Group = "g", "g"
+		}
+		p.file.Groups = []plan.Group{{ID: "g", Title: "G"}}
+		gix := planTabIndexOf(p)
+		return planGroupFact(gix, planTabGroupsOf(p, gix)[0], shellNow, false)
+	}
+	if got := blk(boardRow("b1", plan.Blocked, "coder"), boardRow("r2", plan.Upcoming, "coder")); got != "r2 ready (coder)" {
+		t.Errorf("blocked and ready: %q, want r2 ready (coder)", got)
+	}
+	if got := blk(boardRow("b1", plan.Blocked, "coder"), boardRow("w2", plan.Upcoming, "coder", "b1")); got != "" {
+		t.Errorf("blocked only: %q, want no fact", got)
+	}
+	if got := blk(boardRow("b1", plan.Blocked, "coder"), boardRow("p2", plan.InProgress, "coder2")); got != "p2 in progress (coder2)" {
+		t.Errorf("blocked and in progress: %q", got)
+	}
 	// The header at 80 columns carries the short form.
 	m := v6Shell(t, 80, 40)
 	if l := planItemLine(t, m, planTabGroupKey+"ca"); !strings.Contains(l, GlyphArrowR+" 5 in progress") || strings.Contains(l, "(coder)") {
