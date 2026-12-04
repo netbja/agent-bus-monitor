@@ -1,0 +1,43 @@
+package dispatchsvc
+
+import (
+	"context"
+	"testing"
+
+	"github.com/netbja/agent-bus-monitor/dispatch"
+	"github.com/netbja/agent-bus-monitor/termhost"
+)
+
+// listOnly is a holder whose terminals are listed, per project.
+type listOnly struct {
+	termhost.Host
+	terms map[string][]termhost.Term
+}
+
+func (l listOnly) List(_ context.Context, project string) ([]termhost.Term, error) {
+	return l.terms[project], nil
+}
+
+// The foreground agentbus dispatch runs the relay too (foureyes' nit on
+// 2b): it proves a reviewer's process by the runtime's holder, its own
+// project's terminals; with no holder runtime, no proof.
+func TestForegroundRelayReadsTheHolder(t *testing.T) {
+	b := notifyBus(t)
+	h := &dispatch.HostRuntime{Host: listOnly{terms: map[string][]termhost.Term{
+		b.Project(): {{ID: "t1", Name: "reviewer-codex"}}, "other": {{ID: "t9"}}}}, Project: b.Project()}
+	end := func(c dispatch.PopRetireConfig, _ dispatch.Runtime) dispatch.PopRetireConfig { return c }
+	var cfg dispatch.Config
+	ForegroundConfig(Deps{Bus: b, PopEnd: end}, &cfg, h)
+	if cfg.Relay.Terms == nil {
+		t.Fatal("no holder for the relay's proof")
+	}
+	terms, err := cfg.Relay.Terms(context.Background())
+	if err != nil || len(terms) != 1 || terms[0].ID != "t1" {
+		t.Errorf("terms %v %v", terms, err)
+	}
+	var none dispatch.Config
+	ForegroundConfig(Deps{Bus: b, PopEnd: end}, &none, nil)
+	if none.Relay.Terms != nil {
+		t.Error("a proof without a holder")
+	}
+}

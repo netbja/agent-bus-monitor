@@ -132,9 +132,14 @@ func ForegroundConfig(d Deps, cfg *dispatch.Config, rt dispatch.Runtime) {
 	if d.ParkStop != nil && b != nil {
 		cfg.ParkStop = d.ParkStop(rt)
 	}
+	// The foreground runs the relay too (agentbus dispatch sets cfg.Relay):
+	// a reviewer's process is proved by its terminal on this holder.
+	if h, ok := rt.(*dispatch.HostRuntime); ok && h != nil && h.Host != nil {
+		cfg.Relay.Terms = func(ctx context.Context) ([]termhost.Term, error) { return h.Host.List(ctx, h.Project) }
+	}
 	if paths, err := service.PathsFrom(os.Getenv); err == nil {
 		cfg.Health = realHealthConfig(b, rt, d.Manager, paths, cfg.Clear, &cfg.EscalateTo)
-		// The relay's check: off here, the service runs the relay.
+		// The relay's check, over the roles agentbus dispatch relays (none when off).
 		cfg.Health.Checks = append(cfg.Health.Checks, relayHealthCheck(b, cfg.Relay.Roles))
 		if b != nil { // a bad flag exits before any bus is used
 			cfg.ReloadPolicy = serviceReloadPolicy(os.Getenv, paths.EnvFile(b.Project()))
