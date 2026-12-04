@@ -270,7 +270,10 @@ func TestCanonOfBothProtocols(t *testing.T) {
 	if !slices.Equal(a.Rules, want) || !slices.Equal(b.Rules, want) || !a.On || a.NoPass || !slices.Equal(a.Hashes, []string{"h1"}) {
 		t.Errorf("%+v\n%+v", a, b)
 	}
-	if c, _ := canonOf([]any{"flags", []any{"off", "nopass"}}); c.On || !c.NoPass {
+	if !slices.Equal(a.Flags, []string{"sanitize-payload"}) || !slices.Equal(b.Flags, a.Flags) {
+		t.Errorf("other flags: %v %v", a.Flags, b.Flags)
+	}
+	if c, _ := canonOf([]any{"flags", []any{"off", "nopass"}}); c.On || !c.NoPass || c.Flags != nil {
 		t.Errorf("flags %+v", c)
 	}
 	for _, bad := range []any{"x", []any{"flags"}, []any{1, "x"}, map[any]any{"commands": 3}, []any{"selectors", "x"}} {
