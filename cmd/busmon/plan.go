@@ -49,6 +49,11 @@ type planState struct {
 	// plan-lifecycle §A5), set by takeSnapshot from the health records: the
 	// label never judges the load's age by itself.
 	stale bool
+	// catching: the verdict ledger's first read is still paging and is the
+	// only cause of '?' rows (catchingUp), decided by the poller's fold and
+	// carried by the snapshot, which keeps no read flags
+	// (busmon-states-unknown, foureyes).
+	catching bool
 	// forge is the one a merge's command names (plan-lifecycle §A6): the
 	// checkout's origin and delivery.forge, read once at start (shared.forge);
 	// zero without a checkout here, so no merge command.
@@ -173,8 +178,10 @@ func (p *planState) fold(r planReads, board map[string]bus.BoardEntry, boardErr 
 		}
 	}
 	if !p.loaded {
+		p.catching = false
 		return
 	}
+	defer func() { p.catching = p.catchingUp() }()
 	setRead(p, "board", boardErr, func() { p.in.Board, p.in.BoardOK = board, true })
 	setRead(p, "asks", asksErr, func() { p.in.Asks, p.in.AsksOK = asks, true })
 	p.in.Verdicts = p.ledger

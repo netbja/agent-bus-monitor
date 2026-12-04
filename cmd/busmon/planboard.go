@@ -126,7 +126,7 @@ func planBoardOf(p planState, sel int, showDone, laterOpen bool, now time.Time, 
 		}
 	}
 	switch {
-	case p.catchingUp() && slices.ContainsFunc(p.rows, func(r plan.Row) bool { return r.State == plan.Unknown }):
+	case p.catching && slices.ContainsFunc(p.rows, func(r plan.Row) bool { return r.State == plan.Unknown }):
 		// No read failed: the '?' rows wait for the ledger's first read
 		// (busmon-states-unknown).
 		emit(Line{{Text: "reading the review ledger: states known in a moment", Role: RoleMuted}})

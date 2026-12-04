@@ -363,6 +363,7 @@ func TestPlanBoardCatchingUpIsNotAFailedRead(t *testing.T) {
 	}
 	// A failed read besides: never called a catch-up.
 	st.plan.failed["board"] = true
+	st.plan.catching = st.plan.catchingUp()
 	plain = planBoard(st.plan, -1, true, time.Now(), 120, TierWide, false, nil).plain
 	if strings.Contains(plain, "reading the review ledger") {
 		t.Fatalf("a failed read said as a catch-up:\n%s", plain)
@@ -406,6 +407,7 @@ func TestPlanBoardCatchUpLineOnlyWhileCatchingUp(t *testing.T) {
 		p := boardPlan(rows...)
 		p.loaded, p.failed = true, map[string]bool{}
 		p.in.FactsOK, p.in.BoardOK, p.in.AsksOK, p.in.VerdictsOK = true, true, true, verdicts
+		p.catching = p.catchingUp() // as the poller's fold decides it
 		return p
 	}
 	if v := planBoard(ok(false, boardRow("x", plan.Unknown, "coder")), -1, true, time.Now(), 120, TierWide, false, nil).plain; !strings.Contains(v, line) {
@@ -416,5 +418,25 @@ func TestPlanBoardCatchUpLineOnlyWhileCatchingUp(t *testing.T) {
 	}
 	if v := planBoard(ok(false, boardRow("x", plan.InProgress, "coder"), boardRow("d", plan.Done, "coder")), -1, true, time.Now(), 120, TierWide, false, nil).plain; strings.Contains(v, line) {
 		t.Errorf("catching up, no '?' row:\n%s", v)
+	}
+}
+
+// foureyes on busmon-states-unknown r1: the tab draws the snapshot's copy of
+// the plan, not st.plan; the catch-up line must survive it.
+func TestPlanCatchUpLineThroughTheSnapshot(t *testing.T) {
+	f := newPlanFake(true)
+	for i := 0; i < planLedgerPage*planLedgerPages+10; i++ {
+		f.ledger = append(f.ledger, bus.Verdict{ID: fmt.Sprintf("%d-0", i+1), Subject: "other", Author: "a", Reviewer: "b", Decision: "approve"})
+	}
+	st := newPlanShared()
+	pollOnce(context.Background(), f, st, 1)
+	snap := takeSnapshot(st, time.Now())
+	if v := planBoardOf(snap.planState, -1, true, false, time.Now(), 120, TierWide, false, nil).plain; !strings.Contains(v, "reading the review ledger: states known in a moment") || strings.Contains(v, "a read failed") {
+		t.Fatalf("catching up, through the snapshot:\n%s", v)
+	}
+	pollOnce(context.Background(), f, st, 2) // caught up
+	snap = takeSnapshot(st, time.Now())
+	if v := planBoardOf(snap.planState, -1, true, false, time.Now(), 120, TierWide, false, nil).plain; strings.Contains(v, "reading the review ledger") {
+		t.Fatalf("caught up, through the snapshot:\n%s", v)
 	}
 }
