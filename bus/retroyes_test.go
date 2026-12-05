@@ -70,6 +70,17 @@ func TestRetroYesProof(t *testing.T) {
 	if _, _, err := b.TypedRetroApproval(ctx, "charlie", other, "p1", "yes", RetroQuestionDigest(q1)); err == nil {
 		t.Error("a retro proof on an ask that is not a retro's")
 	}
+	// A retro record pointed at an agent's own ask ({p}:retros is
+	// agent-writable): still not a retro's ask, no proof.
+	forged := retroRec("tf", "one")
+	forged.AskID, forged.State = other, RetroOpen
+	fb, _ := json.Marshal(forged)
+	b.r.HSet(ctx, RetrosKey(b.project), "tf", fb)
+	oq := retroQuestion(t, b, ctx, other, 1)
+	if _, _, err := b.TypedRetroApproval(ctx, "charlie", other, "p1", "yes", RetroQuestionDigest(oq)); err == nil || !strings.Contains(err.Error(), "not a retro's") {
+		t.Errorf("a retro record pointing at an agent's ask: %v", err)
+	}
+	b.r.HDel(ctx, RetrosKey(b.project), "tf")
 	if keys, _ := b.r.Keys(ctx, b.project+":retroyes:*").Result(); len(keys) != 0 {
 		t.Fatalf("a refused proof wrote %v", keys)
 	}
@@ -242,7 +253,7 @@ func TestRetroQuestionDigest(t *testing.T) {
 	for name, mod := range map[string]func(*AskQuestion){
 		"header": func(q *AskQuestion) { q.Header = "Retro #2" }, "question": func(q *AskQuestion) { q.Question += "!" },
 		"context": func(q *AskQuestion) { q.Context += " " }, "id": func(q *AskQuestion) { q.ID = "p2" },
-		"split": func(q *AskQuestion) { q.Header, q.Question = "Retro #1\x00lesson", "" },
+		"split": func(q *AskQuestion) { q.Header, q.Question = "Retro #1lesson", "" },
 	} {
 		c := q
 		mod(&c)

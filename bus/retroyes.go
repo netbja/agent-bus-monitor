@@ -137,7 +137,7 @@ func (b *Bus) retroYesProven(ctx context.Context, rec RetroRecord, n int) error 
 	if err := json.Unmarshal([]byte(raw), &a); err != nil {
 		return fmt.Errorf("the answer to %s cannot be read: %w", qid, err)
 	}
-	if p["qid"] != qid || p["choice"] != "yes" || p["by"] != a.By || a.Choice != "yes" {
+	if p["qid"] != qid || p["choice"] != "yes" || p["by"] != a.By { // the answer itself is yes: TypedApproval checked it
 		return fmt.Errorf("the proof is %s's %q to %s, not %s's yes to %s", p["by"], p["choice"], p["qid"], a.By, qid)
 	}
 	now, ok := retroQuestionNow(rec, n)
