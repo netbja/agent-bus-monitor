@@ -1,5 +1,6 @@
 # Historical checkpoints
 
+- [2026-12-05: retro busmon-states-unknown, a busmon view test goes through what the screen draws](../retros/2026-12-05-busmon-states-unknown.md)
 - [2026-12-04: retro acl-sync-spec, an external system's output is probed; a grant lists every set member](../retros/2026-12-04-acl-sync-spec.md)
 - [2026-12-04: retro merge-ready-ux, name each trusted proof's writer, replay and freshness](../retros/2026-12-04-merge-ready-ux.md)
 - [2026-12-03: the delegated holder read live: tree, caps A/B/C, coder at its cap B, slice at its MemoryHigh](2026-12-03-delegated-holder-live.md)
