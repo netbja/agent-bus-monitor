@@ -34,6 +34,37 @@ type usersBroker struct {
 	rulesErr    error          // ACL GETUSER fails
 	probeErr    error          // the probe's MULTI fails
 	passwords   map[string]int // a user's count of passwords when not one
+	rerules     []string       // "user #hash" per ReRule, in order
+	audits      map[string][]bus.AuditEntry
+	auditErr    error
+	reruleErr   error
+	delErr      error
+}
+
+// ReRule re-rules a user keeping its password hash (acl-sync §6 ~).
+func (b *usersBroker) ReRule(_ context.Context, user, hash string, rules []string) error {
+	if b.reruleErr != nil {
+		return b.reruleErr
+	}
+	if b.rules == nil {
+		b.rules = map[string][]string{}
+	}
+	b.rules[user] = rules
+	b.order = append(b.order, user)
+	b.rerules = append(b.rerules, user+" #"+hash)
+	return nil
+}
+
+// Audit records an audit entry per project.
+func (b *usersBroker) Audit(_ context.Context, project string, e bus.AuditEntry) error {
+	if b.auditErr != nil {
+		return b.auditErr
+	}
+	if b.audits == nil {
+		b.audits = map[string][]bus.AuditEntry{}
+	}
+	b.audits[project] = append(b.audits[project], e)
+	return nil
 }
 
 // Rules is a user's rules as set (the fake's canonical form is the rules
@@ -98,6 +129,9 @@ func (b *usersBroker) Users(context.Context) ([]string, error) {
 }
 
 func (b *usersBroker) DelUser(_ context.Context, user string) error {
+	if b.delErr != nil {
+		return b.delErr
+	}
 	delete(b.live, user)
 	b.deleted = append(b.deleted, user)
 	return nil

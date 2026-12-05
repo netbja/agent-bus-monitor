@@ -43,7 +43,8 @@ var AuditActions = []string{"approve", "reject", "answer", "merge", "push", "del
 	"merge-approval", // merge-ready §6: the person's typed yes to merge, written, used or expired
 	"inconclusive",   // verdict-inconclusive §3: a review that could not finish
 	"delivery-base",  // delivery-base-ui §3: the person set a project's delivery base
-	"relay"}          // reviewer-acl-user §3: the relay refused a reviewer's outbox entry
+	"relay",          // reviewer-acl-user §3: the relay refused a reviewer's outbox entry
+	"acl-sync"}       // acl-sync §6: a broker user added, removed or re-ruled, or the sync refused
 
 // DeliveryBaseAudit is the line of a project's base the person changed from
 // old to base ("" none) on a typed yes; actor is the person's name, "person"

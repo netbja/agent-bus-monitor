@@ -1,0 +1,5 @@
+- **`agentbus acl sync` applies the broker's ACL drift** (acl-sync PR 2a), as admin and from the person's shell only, like `acl check`.
+  - `--adds` adds only the reviewer users that are missing.
+  - `--all --expect <digest> [--by <person>]` applies the drift whose digest the person confirmed: reviewer users no longer wanted are deleted with their password files, rules are updated by `ACL SETUSER <u> reset on #<hash>` so each password and open connection is kept, and a fixed role is added only from its own password file.
+  - A fresh digest that differs from `--expect` exits 3 and prints the new drift, with nothing applied. A global block, or any precondition that fails, refuses before the first write.
+  - Each line applied, refused or failed is one `acl-sync` entry in `{p}:audit` (a reviewer user's in its project, a fixed role's in every project of the broker). busmon's confirm box (PR 2b) is the person's way to `--all`.
