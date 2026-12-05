@@ -382,7 +382,12 @@ green task gets none, and a retro never triggers another. The rules (self-improv
    private exchange: a rule names a behaviour.
 2. **Root cause first:** one sentence, evidence → trigger → mechanism → cause.
 3. **At most three proposals**, one table, every column filled:
-   `n | lesson | evidence | destination | file | change`. Evidence is bus ids that exist (cmd,
+   `n | lesson | evidence | destination | file | change | scope`, and `| escalate` (`yes`) when
+   you want the person to decide it whatever the rules say. `scope` is `project` (this project
+   only) or `general` (true of any project). `general` is checked: a row whose added text names
+   this project, its paths, its code's identifiers, its agents, a person, a bus id, a URL or a
+   host is read as `project`. In agent-bus-monitor a `project` row must not target `skills/` or
+   `roles/`, which ship to every project. Evidence is bus ids that exist (cmd,
    verdict, CI hand-off, event); no proposal without a real exchange behind it. Approval is
    never inferred from silence, and one task's own choice is not a rule.
 4. **Before each row, read the target file** on `origin/<base>`, check the rule is not already
@@ -397,7 +402,9 @@ green task gets none, and a retro never triggers another. The rules (self-improv
    `Patch <n>:` followed by a fenced `diff` block. One file per patch, its paths `a/<file>` and
    `b/<file>` (`--- /dev/null` for a new file), no mode or rename lines, at most 1000 bytes; keep
    git's context lines, whose last one is what anchors a hunk mid-file. What the person approves is these lines, and
-   docs applies them as they are.
+   docs applies them as they are. `propose` prints each row's scope and class: a removed or
+   changed line, a weakening or check word, a protected file or word, a letter that is not ASCII,
+   an added comment or fence, more than 3 sentences or 600 characters all send a row to the person.
 
 Then file it, with a `Root cause:` line above the table, and close the request:
 

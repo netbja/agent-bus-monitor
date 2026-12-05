@@ -40,7 +40,7 @@ func TestSkillsCarryTheRetro(t *testing.T) {
 		want          []string
 	}{
 		{"skills/agent-bus/SKILL.md", "## A retro after a task with friction", []string{
-			"retro-<task>", "agentbus retro evidence <task>", "root cause", "at most three", "n | lesson | evidence | destination | file | change",
+			"retro-<task>", "agentbus retro evidence <task>", "root cause", "at most three", "n | lesson | evidence | destination | file | change | scope", "| escalate", "read as `project`", "must not target `skills/`",
 			"bus id", "read the target file", "an existing skill", "a context file", "new skill", "edit an existing rule",
 			"agentbus retro rejected --file", "agentbus retro propose <task> --file", "agentbus retro none <task>",
 			"agentbus request done retro-<task>", "never inferred from silence", "queued", "never a quote", "capped",

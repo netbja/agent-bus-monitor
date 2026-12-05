@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -106,6 +107,15 @@ type RetroRow struct {
 	// filed before step 2 has neither: retro apply refuses its rows.
 	Patch  string `json:"patch,omitempty"`
 	Digest string `json:"digest,omitempty"`
+	// Scope is the proposer's tag, project or general, and Escalate its
+	// escalate tag (§5, §7.1, step 3). ScopeRead is what propose's check
+	// read: project stays project; general is read as project when its
+	// added text names something of this project, ScopeWhy saying which
+	// kind (never the value). A record filed before step 3 has none.
+	Scope     string `json:"scope,omitempty"`
+	Escalate  bool   `json:"escalate,omitempty"`
+	ScopeRead string `json:"scope_read,omitempty"`
+	ScopeWhy  string `json:"scope_why,omitempty"`
 }
 
 // RetroOutcome is a proposal's outcome at route, with the entry id that
@@ -274,6 +284,9 @@ func ValidateRetro(r RetroRecord) error {
 		if err := ValidRetroRow(row); err != nil {
 			return fmt.Errorf("%s: %w", where, err)
 		}
+		if err := validRetroScope(row); err != nil {
+			return fmt.Errorf("%s: %w", where, err)
+		}
 		if len(row.Evidence) == 0 {
 			return fmt.Errorf("%s has no evidence: a bus id is required", where)
 		}
@@ -331,6 +344,55 @@ func ValidRetroRow(row RetroRow) error {
 	return validRetroPatch(row)
 }
 
+// RetroScopes are a row's scope tags (§7.1).
+var RetroScopes = []string{"project", "general"}
+
+// validRetroScope checks a row's scope (§7.1): a tag of RetroScopes, and a
+// read result that is one too, project for a project row (never
+// challenged), and a short why.
+func validRetroScope(row RetroRow) error {
+	if !slices.Contains(RetroScopes, row.Scope) || !slices.Contains(RetroScopes, row.ScopeRead) {
+		return fmt.Errorf("scope %q read %q: each is project or general", row.Scope, row.ScopeRead)
+	}
+	if row.Scope == "project" && row.ScopeRead != "project" {
+		return errors.New("a project row is read as project: general is only ever narrowed")
+	}
+	return textField("scope_why", row.ScopeWhy, 200, false)
+}
+
+// retroClassLine is the ask's Class line (§5): the rules that send a row to
+// the person, or none matched. Routing to the peers is step 4: until then
+// every row is the person's, and the line says so.
+func retroClassLine(row RetroRow) string { return "Class: " + RetroClassText(row) }
+
+// RetroClassText is a row's class in words, as the ask, propose's report
+// and retro show give it.
+func RetroClassText(row RetroRow) string {
+	c := RetroClass(row.File, row.Patch, row.Escalate, DefaultRetroPeers)
+	if !c.Escalate {
+		return "no rule matched (routing to the peers comes later: you decide)"
+	}
+	return "to the person (" + strings.Join(c.Reasons, "; ") + ")"
+}
+
+// RetroScopeText is a row's scope in words: as read, and the tag and why
+// when the check narrowed it; "" for a row filed before scopes.
+func RetroScopeText(row RetroRow) string {
+	if row.Scope == "" {
+		return ""
+	}
+	return strings.TrimPrefix(retroScopeLine(row), "Scope: ")
+}
+
+// retroScopeLine is the ask's Scope line: the scope as read, and the tag
+// and why when the check narrowed it.
+func retroScopeLine(row RetroRow) string {
+	if row.ScopeRead != "" && row.ScopeRead != row.Scope {
+		return fmt.Sprintf("Scope: %s (tagged %s: %s)", row.ScopeRead, row.Scope, row.ScopeWhy)
+	}
+	return "Scope: " + row.Scope
+}
+
 // validRetroPatch checks a row's exact patch (§4.1): there, at most
 // RetroMaxPatch bytes, read by ParseRetroPatch as a change of the row's
 // file, from /dev/null exactly when the file is absent on the base, and
@@ -370,8 +432,11 @@ func retroAskDef(r RetroRecord, of int) AskDef {
 		for _, n := range r.Notes {
 			ctx += "\nNote: " + n
 		}
+		if row.Scope != "" {
+			ctx += "\n" + retroScopeLine(row)
+		}
 		if row.Patch != "" {
-			ctx += "\nDigest: " + row.Digest + "\nPatch:\n" + row.Patch
+			ctx += "\n" + retroClassLine(row) + "\nDigest: " + row.Digest + "\nPatch:\n" + row.Patch
 		}
 		d.Questions = append(d.Questions, AskQuestion{ID: "p" + strconv.Itoa(row.N), Header: "Retro #" + strconv.Itoa(row.N), Question: row.Lesson, Context: ctx,
 			Options: []AskOption{{Label: "yes", Description: "apply it"}, {Label: "no", Description: "reject it: never proposed again"}, {Label: "later", Description: "not now: a later retro may propose it again"}}})

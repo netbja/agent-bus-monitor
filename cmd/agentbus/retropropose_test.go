@@ -25,7 +25,11 @@ func (f fakeBase) git(file string) (gitFile, error) { return f[file], nil }
 
 func retroPlus(base fakeBase, files map[string]string, sets map[string]int) retroPlusDeps {
 	return retroPlusDeps{
-		Git: base.git,
+		Git:           base.git,
+		OnBase:        func(string) bool { return false },
+		GrepBase:      func(string) bool { return false },
+		ProjectAgents: func(context.Context) ([]string, error) { return nil, nil },
+		People:        func() []string { return nil },
 		ApplyCheck: func(file, patch string) error {
 			if _, err := bus.ParseRetroPatch(file, patch); err != nil { // git sees only a parsed patch
 				return errors.New("ApplyCheck ran on a patch the parser refuses")
@@ -47,9 +51,16 @@ func retroPlus(base fakeBase, files map[string]string, sets map[string]int) retr
 	}
 }
 
+// retroTable is a retro file with rows; a row of the six step-2 columns is
+// given the scope project (retro-peer-3: the scope column is required).
 func retroTable(rows ...string) string {
+	for i, r := range rows {
+		if strings.Count(r, "|") == 7 {
+			rows[i] = r + " project |"
+		}
+	}
 	return "Root cause: the review read 1-0 late -> trigger -> mechanism -> cause.\n\n" +
-		"| n | lesson | evidence | destination | file | change |\n|---|---|---|---|---|---|\n" + strings.Join(rows, "\n") + "\n"
+		"| n | lesson | evidence | destination | file | change | scope |\n|---|---|---|---|---|---|---|\n" + strings.Join(rows, "\n") + "\n"
 }
 
 // patchBlock is a retro file's patch for row n: a pure addition of line to
@@ -87,7 +98,7 @@ func TestRetroProposeCLI(t *testing.T) {
 		"absent.md":    retroTable(row(1, "a lesson", "skill", "skills/drift/SKILL.md")) + patchBlock(1, "skills/drift/SKILL.md", "x", false),
 		"numbered.md":  retroTable(row(2, "a lesson", "context", "AGENTS.md")) + patchBlock(2, "AGENTS.md", "x", false),
 		"sensroot.md":  strings.Replace(retroTable(row(1, "x", "context", "AGENTS.md")), "Root cause: the review", "Root cause: the "+"token=placeholder12 review", 1) + agents,
-		"noroot.md":    "| n | lesson | evidence | destination | file | change |\n|---|---|---|---|---|---|\n" + row(1, "x", "context", "AGENTS.md") + "\n" + agents,
+		"noroot.md":    "| n | lesson | evidence | destination | file | change | scope |\n|---|---|---|---|---|---|---|\n" + row(1, "x", "context", "AGENTS.md") + " project |\n" + agents,
 		"nopatch.md":   retroTable(row(1, "x", "context", "AGENTS.md")),
 		"strayp.md":    retroTable(row(1, "x", "context", "AGENTS.md")) + agents + patchBlock(2, "AGENTS.md", "y", false),
 		"twicep.md":    retroTable(row(1, "x", "context", "AGENTS.md")) + agents + agents,
