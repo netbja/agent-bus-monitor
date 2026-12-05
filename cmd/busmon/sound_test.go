@@ -286,6 +286,16 @@ func TestSettingsPageSounds(t *testing.T) {
 	if !strings.Contains(m.rd.top().set.err, "none") {
 		t.Fatalf("none said %q", m.rd.top().set.err)
 	}
+	// Over SSH: p says the player would play on the remote host.
+	sshOut, h := newFakeSounds(t, true, &now)
+	sshOut.ssh = true
+	r := shellWith(t, 120, 40, shellConfig{getenv: getenv, sound: sshOut}, false)
+	r = selectSetting(t, press(t, r, 'C'), "sound.file.fail")
+	r = press(t, r, 'p')
+	h.none(t, "over SSH")
+	if !strings.Contains(r.rd.top().set.err, "over SSH") {
+		t.Fatalf("over SSH said %q", r.rd.top().set.err)
+	}
 	// No player on this machine: p says so.
 	noOut, g := newFakeSounds(t, false, &now)
 	n := shellWith(t, 120, 40, shellConfig{getenv: getenv, sound: noOut}, false)

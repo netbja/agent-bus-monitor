@@ -112,7 +112,7 @@ func TestEmbeddedSounds(t *testing.T) {
 			t.Errorf("CREDITS does not name %s.wav", n)
 		}
 	}
-	if Data("nope") != nil || Data("../CREDITS") != nil {
+	if Data("nope") != nil || Data("../CREDITS") != nil || Data("../sounds/request") != nil || Data("./request") != nil {
 		t.Error("Data reads something that is not an embedded sound")
 	}
 	for _, l := range strings.Split(credits, "\n") {
