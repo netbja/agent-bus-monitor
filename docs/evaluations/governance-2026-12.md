@@ -24,16 +24,17 @@ reviewers deliver fewer defects than one agent with one review, because there is
 arm to compare with (section 5). What the data does show:
 
 - **The second reviewer changes the work, often.** In 19 days, 452 PRs were merged into `dev`.
-  - On 181 of them (40%), one reviewer rejected a head that the other reviewer had approved, and the
-    author then pushed a new head before the merge.
-  - reviewer-codex did this on 130 PRs, foureyes on 71, security on 2.
-  - Under a single-review rule with only the approving reviewer, those 275 rejects would not have
-    happened.
-  - **Whether they were defects or noise is not measured**: that needs the 275 reject messages
+  - On 178 of them (39%), a reviewer rejected a head that foureyes or reviewer-codex had approved,
+    and the author then pushed a new head before the merge.
+  - Those are 253 reject verdicts, each counted once: reviewer-codex 184 (on 124 PRs), foureyes 67
+    (on 67 PRs), security 2.
+  - A single-review arm keeps one of foureyes and reviewer-codex. If it kept the one that approved,
+    none of those 253 rejects would have been written.
+  - **Whether they were defects or noise is not measured**: that needs the 253 reject messages
     graded, the first follow-up in section 4.
 - **The cost is rounds and hours, not blocked work.**
   - Median: 2 review rounds per PR, and 1.9 hours from the first commit to the merge.
-  - 67% of PRs needed more than one round.
+  - 66% of PRs needed more than one round.
   - Reviewers wrote 36% of the output tokens on the one day that can be split by agent.
 - **It does not catch everything.** Four defects reached `dev` despite two approvals. Each was a
   test broken by two PRs that crossed, or by one PR that left a golden file stale. Each was fixed
@@ -43,7 +44,7 @@ arm to compare with (section 5). What the data does show:
   - **The merge queue's stale-approval block (#920):** it keeps no record of what it blocked.
   - **The audit trail:** it covers 5.3 days, not 90 (section 3).
 
-**What would turn this into an answer:** grade the 275 single-reviewer rejects (a few hours of
+**What would turn this into an answer:** grade the 253 single-reviewer rejects (a few hours of
 reading, no code), and run the baseline arm, which is the person's decision (section 5).
 
 ## 1. Volume
@@ -56,8 +57,8 @@ reading, no code), and run the baseline arm, which is the person's decision (sec
 | …docs, retros and memory (`pr/`, `retro/`, `docs/`, `memory/`) | 52 | branch prefix |
 | PRs whose final head carries at least one verdict | **452 of 452** | the join in section 6: the merged PR's `headRefOid` equals a verdict's `head` |
 | PRs merged since 2026-10-20, all bases | 898. On 707, the final head carries a verdict; the 191 others are older PRs, mostly into `main`, from before verdicts recorded a head (1,592 ledger verdicts have none) | same query |
-| Verdicts on those 452 PRs' subjects, up to each merge | 2,149: foureyes on 452 PRs, reviewer-codex on 433, security on 37 | verdict ledger |
-| PRs reviewed by one reviewer only | 19 (#557 to #605, foureyes alone, the first two days of the dev flow) | verdict ledger (section 6, step 4) |
+| Verdicts on those 452 PRs, each counted once (section 6, step 4) | 2,093: foureyes on 451 PRs, reviewer-codex on 433, security on 37 | verdict ledger |
+| PRs reviewed by one reviewer only | 20: #557 to #605 (19, foureyes alone, the first two days of the dev flow), and #681 (release notes, merged 22 s before #682 under the same subject, which holds the rest of the verdicts) | verdict ledger (section 6, step 4) |
 | Steps per PR | **not measured**: a request names a delivered PR on 51 of 609 records only (`delivered.pr`), so steps cannot be counted per PR (section 4) | `agentbus request --json` |
 
 ## 2. What the governance caught
@@ -68,12 +69,18 @@ A reject on head H counts when the same subject later received a verdict on a di
 the PR merged at that later head. This is the brief's definition ("a reject that led to a change
 before merge").
 
-| Reviewer | Rejects followed by a new head | …the other reviewer approved H (a single-review miss) | …the other reviewer rejected H too | …no other verdict on H |
+| Reviewer | Rejects followed by a new head | …foureyes or reviewer-codex (the other one) approved H: a single-review miss | …the other one rejected H too | …no verdict from the other one on H |
 |---|---|---|---|---|
-| reviewer-codex | 363 | **198** (on 130 PRs) | 113 | 52 |
-| foureyes | 228 | **75** (on 71 PRs) | 103 | 50 |
+| reviewer-codex | 348 | **184** (on 124 PRs) | 114 | 50 |
+| foureyes | 222 | **67** (on 67 PRs) | 105 | 50 |
 | security | 6 | **2** (#1012, #959) | 4 | 0 |
-| **All** | **597, on 273 PRs** | **275, on 181 PRs** | 220 | 102 |
+| **All** | **576, on 268 PRs** | **253, on 178 PRs** | 223 | 100 |
+
+- **Counted once:** each reject is one verdict id, counted for one PR (section 6, step 4).
+- **Only the two functional reviewers count as "the other approved".** A single-review arm keeps
+  foureyes or reviewer-codex, never security, so a security approve on H is not counted
+  (foureyes, `dncwpavb9l49`). If security's approves are counted too, the column reads 266 on 179
+  PRs (reviewer-codex 190, foureyes 74, security 2).
 
 - **Evidence:** every reject is a ledger id. Samples:
   - reviewer-codex: `1796480232794-0` (#1031), `1796480011428-0` (#1030), `1796470764770-0`
@@ -82,8 +89,8 @@ before merge").
   - security: `1796370170766-0` (#1012), `1796167774228-0` (#959).
 
   Section 7 lists every single-reviewer reject by id.
-- **Rejects that did not change the head:** 46 rejects fell on the head that merged, all by
-  reviewer-codex, on 35 PRs.
+- **Rejects that did not change the head:** 45 rejects fell on the head that merged, all by
+  reviewer-codex, on 34 PRs.
   - **44 were withdrawn before the merge:** reviewer-codex approved the same head later.
   - **1 was overruled:** `1794953373568-0` on #593.
   - **1 came after the merge:** `1794870641462-0` on #571. That PR merged on foureyes' approval
@@ -156,18 +163,17 @@ A round is a distinct head that received a verdict under the PR's subjects, up t
 | Class | PRs | Rounds: median / p75 / p90 / max | More than one round | Rejects per PR: median / p90 / max |
 |---|---|---|---|---|
 | code | 327 | 2 / 3 / 4 / 7 | 213 (65%) | 1 / 3 / 8 |
-| spec | 73 | 3 / 5 / 7 / 11 | 63 (86%) | 2 / 6 / 12 |
-| docs, retro, memory | 52 | 2 / 2 / 3 / 14 | 28 (54%) | 1 / 3 / 5 |
-| **all** | **452** | **2 / 3 / 4 / 14** (mean 2.40) | **304 (67%)** | **1 / 4 / 12** (686 in all) |
+| spec | 73 | 3 / 4 / 6 / 11 | 60 (82%) | 2 / 5 / 12 |
+| docs, retro, memory | 52 | 1 / 2 / 3 / 14 | 25 (48%) | 1 / 2 / 5 |
+| **all** | **452** | **2 / 3 / 4 / 14** (mean 2.33) | **298 (66%)** | **1 / 4 / 12** (662 in all) |
 
-- **A subject can span several PRs.** 24 PRs share a subject with another PR merged into `dev`, so
-  their rounds include their siblings' heads. Without them: 428 PRs, median 2 rounds, mean 2.34,
-  66% with more than one.
+- **A subject can span several PRs:** 24 PRs share one of 13 subjects with another PR merged into
+  `dev`. Each verdict is counted for one PR only (section 6, step 4), so no verdict, round or reject
+  is counted twice.
 - **Most rounds:**
   - #645 (`busmon-merge-idea`): 14 rounds, 5 rejects;
   - #833 (`code-intel-spec`): 11 rounds, 12 rejects;
-  - #728 (`conflict-owner`): 11 rounds;
-  - #688 (`broker-hardening`): 11 rounds.
+  - #688 (`broker-hardening`): 11 rounds, 10 rejects.
 
 ### 3.2 Hours to merge
 
@@ -215,7 +221,7 @@ Today (2026-12-05, partial day), by agent. The agents' sum equals the day's tota
 
 | Number | Why not | What it would take |
 |---|---|---|
-| Whether a reject found a defect | A reject's severity is in its text, not in a field | **No code.** Grade the 275 single-reviewer rejects (or a random 60) as defect, test gap, wording or wrong, from their ids (section 7). The most useful next step |
+| Whether a reject found a defect | A reject's severity is in its text, not in a field | **No code.** Grade the 253 single-reviewer rejects (or a random 60) as defect, test gap, wording or wrong, from their ids (section 7). The most useful next step |
 | Tokens per PR, and per reviewer per PR, over the window | `tokens` keeps 8 days by day and today by agent; no token count names a subject or a request | A per-request token stamp: the dispatcher adds the session's counters to the request it is working on. New persistence, the person's decision |
 | Steps per PR | `delivered.pr` is on 51 of 609 requests | Fill `delivered.pr` at every merge, from the merge queue's own join (head SHA) |
 | Stale approvals blocked (#920) | The queue overwrites its rows and records no block | An audit action `blocked-stale` (head, PR, reason) on the queue's pass |
@@ -259,9 +265,14 @@ Every number above comes from these reads, joined in Python over the saved JSON:
 3. **Verdicts:** `agentbus verdicts --json` (all 4,640; the ledger is capped at 10,000).
 4. **Join:**
    - A PR's subjects are those of the verdicts whose `head` starts with the PR's `headRefOid[:8]`.
-   - Its verdicts are all the verdicts of those subjects with an id time no later than its merge
-     plus 60 s.
-   - Its rounds are their distinct heads.
+   - **Each verdict is counted for one PR only.** A verdict on a PR's own final head belongs to
+     that PR, if it comes no later than its merge plus 60 s. Any other verdict of the subject
+     belongs to the first PR of that subject merged at or after the verdict (plus 60 s). Result:
+     2,093 verdicts, 2,093 distinct ids.
+   - This matters for the 24 PRs that share a subject. r1 of this report gave a shared subject's
+     verdicts to every sibling and counted some rejects twice (reviewer-codex's reject
+     `dncwpavpsh9u`).
+   - A PR's rounds are the distinct heads of its verdicts.
 5. **Rejects followed by a new head:** a reject whose head differs from the merged head.
 6. **"The other reviewer approved H":** another reviewer's approve on the same subject and the same
    head.
@@ -277,20 +288,21 @@ Every number above comes from these reads, joined in Python over the saved JSON:
 - The history archive keeps what it archived. The live `cmd` stream rolls in about a day.
 - Today's token split changes until midnight.
 
-## 7. Appendix: the 275 single-reviewer rejects, by reviewer and PR
+## 7. Appendix: the 253 single-reviewer rejects, by reviewer and PR
 
-Each is a reject on a head that the other reviewer approved, followed by a new head before the
-merge (section 2.1). 275 ids. Read one with `agentbus verdicts --subject <s>` or `agentbus history --thread <id>`.
+Each is a reject on a head that the other functional reviewer (foureyes or reviewer-codex)
+approved, followed by a new head before the merge (section 2.1). 253 ids, each listed once,
+under the one PR it is counted for (section 6, step 4). Read one with `agentbus verdicts
+--subject <s>` or `agentbus history --thread <id>`.
 
-**reviewer-codex** (198 rejects, 130 PRs):
+**reviewer-codex** (184 rejects, 124 PRs):
 
-#1031 `1796480232794-0`; #1030 `1796480011428-0`; #1029 `1796470764770-0`; #1028 `1796467132824-0`; #1025 `1796465090258-0`; #1023 `1796442192860-0`; #1018 `1796424180993-0`; #1017 `1796423454826-0`; #1015 `1796419712526-0`; #1010 `1796367039092-0`; #1006 `1796367402332-0`; #1001 `1796340557204-0`; #999 `1796336654168-0`, `1796337106593-0`, `1796337418608-0`, `1796338160607-0`; #996 `1796335363419-0`; #995 `1796335384020-0`, `1796335508198-0`; #994 `1796333702229-0`; #989 `1796290995184-0`, `1796291180065-0`, `1796291538936-0`, `1796292308527-0`; #987 `1796304003422-0`; #984 `1796284512319-0`; #982 `1796285680804-0`; #980 `1796278862522-0`, `1796282102429-0`; #975 `1796276648541-0`, `1796276675325-0`; #973 `1796273608494-0`; #972 `1796179667481-0`, `1796180282845-0`; #968 `1796259564901-0`; #967 `1796255917070-0`; #965 `1796255916638-0`, `1796256522744-0`, `1796257467400-0`; #964 `1796159904892-0`, `1796166499066-0`, `1796177775727-0`, `1796179691576-0`; #959 `1796149488539-0`, `1796153555503-0`, `1796155444511-0`, `1796178070275-0`; #958 `1796251762010-0`; #957 `1796159904892-0`, `1796166499066-0`, `1796177775727-0`; #954 `1796248374850-0`; #953 `1796248799817-0`; #950 `1796164307978-0`; #948 `1796162657575-0`; #947 `1796161006695-0`, `1796161023974-0`; #945 `1796147650197-0`, `1796153563111-0`, `1796155454236-0`, `1796156913023-0`; #943 `1796159164200-0`, `1796160047778-0`; #939 `1796145771648-0`, `1796146069755-0`, `1796147650135-0`; #937 `1796150224084-0`; #935 `1796147051630-0`, `1796147762966-0`, `1796147917611-0`; #934 `1796134851085-0`, `1796142694205-0`; #930 `1796131890040-0`, `1796131905816-0`; #926 `1796026343982-0`, `1796131458394-0`, `1796132020120-0`; #925 `1796023077761-0`, `1796023217420-0`; #920 `1796023483285-0`; #909 `1795986247669-0`; #905 `1795981728489-0`; #902 `1795978118965-0`; #901 `1795977417831-0`; #900 `1795977551788-0`; #896 `1795969385112-0`, `1795969399133-0`; #895 `1795963043779-0`, `1795963820627-0`, `1795964432277-0`; #892 `1795956037569-0`, `1795957475180-0`; #890 `1795950846831-0`; #888 `1795945630669-0`, `1795948087959-0`, `1795949097058-0`; #881 `1795940265432-0`; #880 `1795908631177-0`; #879 `1795909425259-0`, `1795910419008-0`; #869 `1795887041852-0`; #867 `1795883254751-0`; #862 `1795869260379-0`; #858 `1795859167644-0`, `1795860132955-0`; #856 `1795859015382-0`; #853 `1795856220178-0`; #844 `1795817643604-0`; #843 `1795816187840-0`; #840 `1795808821222-0`; #837 `1795739951156-0`; #836 `1795739781876-0`; #833 `1795734551631-0`, `1795734901422-0`, `1795735135387-0`, `1795737102359-0`, `1795737434605-0`; #832 `1795737404936-0`; #831 `1795736857667-0`; #829 `1795726441625-0`; #825 `1795675666808-0`; #816 `1795655134027-0`; #814 `1795655733238-0`; #806 `1795632283824-0`; #804 `1795638151611-0`; #797 `1795630771652-0`; #789 `1795609916623-0`; #782 `1795610045083-0`, `1795610162738-0`; #781 `1795610044834-0`; #780 `1795609917446-0`; #779 `1795609916488-0`; #773 `1795592088032-0`; #771 `1795575397463-0`; #769 `1795574033604-0`; #768 `1795574033497-0`; #765 `1795555960565-0`, `1795555971149-0`; #758 `1795362562257-0`; #752 `1795340737784-0`; #746 `1795300406643-0`; #743 `1795287764052-0`; #733 `1795286046146-0`; #732 `1795286144479-0`; #730 `1795283761903-0`; #728 `1795223004911-0`; #726 `1795262851847-0`; #721 `1795262851847-0`; #718 `1795261195114-0`; #715 `1795257365672-0`, `1795259225024-0`; #705 `1795252716815-0`; #702 `1795251920765-0`; #701 `1795250548794-0`; #696 `1795248630094-0`; #694 `1795248433067-0`, `1795248448586-0`; #690 `1795228141340-0`, `1795228934176-0`, `1795229068679-0`; #687 `1795223004911-0`; #677 `1795218046153-0`; #673 `1795206870828-0`, `1795207134020-0`, `1795207152601-0`; #663 `1795192492404-0`; #658 `1794961645412-0`; #657 `1794964242146-0`, `1795188647741-0`, `1795189085445-0`; #652 `1795182156612-0`; #646 `1795172832957-0`, `1795173180403-0`, `1795173380455-0`, `1795173606036-0`, `1795173873353-0`; #645 `1795170210996-0`; #643 `1795167691369-0`; #640 `1795132563512-0`; #638 `1795124088405-0`; #631 `1795066440266-0`, `1795066814411-0`, `1795067019173-0`, `1795067196497-0`; #622 `1795049265647-0`, `1795049362139-0`; #611 `1794964242146-0`; #610 `1794961645412-0`; #601 `1794956080498-0`; #598 `1794955836415-0`; #595 `1794952780655-0`; #581 `1794872375706-0`, `1794872561293-0`, `1794872954509-0`, `1794873188722-0`; #576 `1794866617124-0`; #548 `1794810743835-0`, `1794810762176-0`
+#1031 `1796480232794-0`; #1030 `1796480011428-0`; #1029 `1796470764770-0`; #1025 `1796465090258-0`; #1018 `1796424180993-0`; #1017 `1796423454826-0`; #1015 `1796419712526-0`; #1010 `1796367039092-0`; #1006 `1796367402332-0`; #1001 `1796340557204-0`; #999 `1796337106593-0`, `1796337418608-0`, `1796338160607-0`; #996 `1796335363419-0`; #995 `1796335384020-0`, `1796335508198-0`; #994 `1796333702229-0`; #989 `1796292308527-0`; #987 `1796304003422-0`; #984 `1796284512319-0`; #982 `1796285680804-0`; #980 `1796278862522-0`, `1796282102429-0`; #975 `1796276648541-0`, `1796276675325-0`; #973 `1796273608494-0`; #972 `1796179667481-0`, `1796180282845-0`; #968 `1796259564901-0`; #967 `1796255917070-0`; #965 `1796255916638-0`, `1796256522744-0`, `1796257467400-0`; #959 `1796149488539-0`, `1796153555503-0`, `1796155444511-0`, `1796178070275-0`; #958 `1796251762010-0`; #957 `1796159904892-0`, `1796166499066-0`, `1796177775727-0`; #954 `1796248374850-0`; #953 `1796248799817-0`; #950 `1796164307978-0`; #948 `1796162657575-0`; #947 `1796161006695-0`, `1796161023974-0`; #945 `1796147650197-0`, `1796153563111-0`, `1796155454236-0`, `1796156913023-0`; #943 `1796159164200-0`, `1796160047778-0`; #939 `1796145771648-0`, `1796146069755-0`, `1796147650135-0`; #937 `1796150224084-0`; #935 `1796147051630-0`, `1796147762966-0`, `1796147917611-0`; #934 `1796134851085-0`, `1796142694205-0`; #930 `1796131890040-0`, `1796131905816-0`; #926 `1796026343982-0`, `1796131458394-0`, `1796132020120-0`; #925 `1796023077761-0`, `1796023217420-0`; #920 `1796023483285-0`; #909 `1795986247669-0`; #905 `1795981728489-0`; #902 `1795978118965-0`; #901 `1795977417831-0`; #900 `1795977551788-0`; #896 `1795969385112-0`, `1795969399133-0`; #895 `1795963043779-0`, `1795963820627-0`, `1795964432277-0`; #892 `1795956037569-0`, `1795957475180-0`; #890 `1795950846831-0`; #888 `1795945630669-0`, `1795948087959-0`, `1795949097058-0`; #881 `1795940265432-0`; #880 `1795908631177-0`; #879 `1795909425259-0`, `1795910419008-0`; #869 `1795887041852-0`; #867 `1795883254751-0`; #862 `1795869260379-0`; #858 `1795859167644-0`, `1795860132955-0`; #856 `1795859015382-0`; #853 `1795856220178-0`; #844 `1795817643604-0`; #843 `1795816187840-0`; #840 `1795808821222-0`; #837 `1795739951156-0`; #836 `1795739781876-0`; #833 `1795734551631-0`, `1795734901422-0`, `1795735135387-0`, `1795737102359-0`, `1795737434605-0`; #832 `1795737404936-0`; #831 `1795736857667-0`; #829 `1795726441625-0`; #825 `1795675666808-0`; #816 `1795655134027-0`; #814 `1795655733238-0`; #806 `1795632283824-0`; #804 `1795638151611-0`; #797 `1795630771652-0`; #789 `1795609916623-0`; #782 `1795610045083-0`, `1795610162738-0`; #781 `1795610044834-0`; #780 `1795609917446-0`; #779 `1795609916488-0`; #773 `1795592088032-0`; #771 `1795575397463-0`; #769 `1795574033604-0`; #768 `1795574033497-0`; #765 `1795555960565-0`, `1795555971149-0`; #758 `1795362562257-0`; #752 `1795340737784-0`; #746 `1795300406643-0`; #743 `1795287764052-0`; #733 `1795286046146-0`; #732 `1795286144479-0`; #730 `1795283761903-0`; #721 `1795262851847-0`; #718 `1795261195114-0`; #715 `1795257365672-0`, `1795259225024-0`; #705 `1795252716815-0`; #702 `1795251920765-0`; #701 `1795250548794-0`; #696 `1795248630094-0`; #694 `1795248433067-0`, `1795248448586-0`; #690 `1795228141340-0`, `1795228934176-0`, `1795229068679-0`; #687 `1795223004911-0`; #677 `1795218046153-0`; #673 `1795206870828-0`, `1795207134020-0`, `1795207152601-0`; #663 `1795192492404-0`; #657 `1795188647741-0`, `1795189085445-0`; #652 `1795182156612-0`; #646 `1795172832957-0`, `1795173180403-0`, `1795173380455-0`, `1795173606036-0`, `1795173873353-0`; #645 `1795170210996-0`; #643 `1795167691369-0`; #640 `1795132563512-0`; #638 `1795124088405-0`; #631 `1795066440266-0`, `1795066814411-0`, `1795067019173-0`, `1795067196497-0`; #622 `1795049265647-0`, `1795049362139-0`; #611 `1794964242146-0`; #610 `1794961645412-0`; #601 `1794956080498-0`; #598 `1794955836415-0`; #595 `1794952780655-0`; #581 `1794872375706-0`, `1794872561293-0`, `1794872954509-0`, `1794873188722-0`; #576 `1794866617124-0`; #548 `1794810743835-0`, `1794810762176-0`
 
-**foureyes** (75 rejects, 71 PRs):
+**foureyes** (67 rejects, 67 PRs):
 
-#1028 `1796468900194-0`; #1027 `1796468909592-0`; #1023 `1796442496763-0`; #1022 `1796436317287-0`; #1017 `1796424350118-0`; #1010 `1796368601438-0`; #1006 `1796366373755-0`; #999 `1796336020277-0`; #998 `1796336886576-0`; #993 `1796332900389-0`; #989 `1796290455212-0`, `1796290808586-0`, `1796291223688-0`, `1796292186344-0`; #987 `1796304643911-0`; #984 `1796274052508-0`; #934 `1796134563735-0`; #904 `1795981271754-0`; #903 `1795981897139-0`; #897 `1795970120076-0`; #894 `1795960989979-0`; #883 `1795941801555-0`; #876 `1795903905211-0`; #860 `1795867698218-0`; #859 `1795860815439-0`; #850 `1795853373644-0`; #849 `1795819187443-0`, `1795853198159-0`; #847 `1795819187443-0`; #843 `1795815514292-0`; #841 `1795813589477-0`; #832 `1795737000843-0`; #827 `1795732396276-0`; #811 `1795649393865-0`; #806 `1795634963468-0`; #792 `1795610812302-0`; #772 `1795575792900-0`; #771 `1795575456537-0`; #770 `1795575010073-0`; #768 `1795574372600-0`; #762 `1795557250656-0`; #753 `1795342177544-0`; #748 `1795301883354-0`; #747 `1795294534996-0`; #746 `1795288387760-0`; #743 `1795288783576-0`; #737 `1795289373994-0`; #729 `1795283274674-0`; #728 `1795283041861-0`; #724 `1795279696788-0`; #723 `1795278671610-0`; #719 `1795262273142-0`; #714 `1795255785880-0`; #698 `1795252495261-0`; #697 `1795251385068-0`; #689 `1795225578051-0`; #667 `1795194999846-0`; #665 `1795193706055-0`; #660 `1795189340767-0`; #659 `1795189903295-0`; #658 `1795188907062-0`; #655 `1795187953708-0`; #654 `1795183717034-0`; #652 `1795181694547-0`; #651 `1795179532211-0`; #650 `1795177602587-0`; #649 `1795176369717-0`; #643 `1795167062305-0`; #636 `1795071968116-0`; #621 `1795047665134-0`; #609 `1794959722691-0`; #592 `1794952720187-0`; #583 `1794879971155-0`; #575 `1794865935073-0`; #549 `1794811150409-0`
+#1028 `1796468900194-0`; #1027 `1796468909592-0`; #1022 `1796436317287-0`; #1017 `1796424350118-0`; #998 `1796336886576-0`; #993 `1796332900389-0`; #989 `1796292186344-0`; #987 `1796304643911-0`; #984 `1796274052508-0`; #934 `1796134563735-0`; #904 `1795981271754-0`; #903 `1795981897139-0`; #897 `1795970120076-0`; #894 `1795960989979-0`; #883 `1795941801555-0`; #876 `1795903905211-0`; #860 `1795867698218-0`; #859 `1795860815439-0`; #850 `1795853373644-0`; #849 `1795853198159-0`; #847 `1795819187443-0`; #843 `1795815514292-0`; #841 `1795813589477-0`; #832 `1795737000843-0`; #827 `1795732396276-0`; #811 `1795649393865-0`; #806 `1795634963468-0`; #792 `1795610812302-0`; #772 `1795575792900-0`; #771 `1795575456537-0`; #770 `1795575010073-0`; #768 `1795574372600-0`; #762 `1795557250656-0`; #753 `1795342177544-0`; #748 `1795301883354-0`; #747 `1795294534996-0`; #746 `1795288387760-0`; #743 `1795288783576-0`; #737 `1795289373994-0`; #729 `1795283274674-0`; #728 `1795283041861-0`; #724 `1795279696788-0`; #723 `1795278671610-0`; #719 `1795262273142-0`; #714 `1795255785880-0`; #698 `1795252495261-0`; #697 `1795251385068-0`; #689 `1795225578051-0`; #667 `1795194999846-0`; #665 `1795193706055-0`; #660 `1795189340767-0`; #659 `1795189903295-0`; #658 `1795188907062-0`; #655 `1795187953708-0`; #654 `1795183717034-0`; #652 `1795181694547-0`; #651 `1795179532211-0`; #650 `1795177602587-0`; #649 `1795176369717-0`; #643 `1795167062305-0`; #636 `1795071968116-0`; #621 `1795047665134-0`; #609 `1794959722691-0`; #592 `1794952720187-0`; #583 `1794879971155-0`; #575 `1794865935073-0`; #549 `1794811150409-0`
 
 **security** (2 rejects, 2 PRs):
 
 #1012 `1796370170766-0`; #959 `1796167774228-0`
-
