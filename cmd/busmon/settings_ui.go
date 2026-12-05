@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -12,7 +13,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/netbja/agent-bus-monitor/config"
-	"github.com/netbja/agent-bus-monitor/internal/sound"
 	"github.com/netbja/agent-bus-monitor/quota"
 )
 
@@ -90,10 +90,6 @@ var themeChoices = []string{"auto", "dark", "light"}
 
 // settingChoices are the keys chosen with ←→ among their values, in the
 // page's order (busmon-icons: display.icons joins the theme).
-// soundChoices are what a sound.file.<event> row picks among: the embedded
-// sounds, then none (a path of your own is written in config.toml).
-var soundChoices = append(sound.Builtins(), "none")
-
 var settingChoices = map[string][]string{"sound.mode": {"player", "bell", "off"}, "display.theme": themeChoices, "display.icons": {iconsOff, iconsNerd, iconsFont},
 	"sentinel.reload": {"on", "propose", "off"}, "compose.at_path": {"absolute", "relative"}, "compose.context_key": {"ctrl+o", "ctrl+g", "ctrl+k"}, "display.graphs": {graphsAuto, graphsBlock, graphsBraille, graphsASCII}, "display.rendering": {"auto", "fine", "basic"},
 	"display.date_format": quota.DateFormats}
@@ -487,6 +483,11 @@ func (m *Model) settingsKey(act Action, k Key) tea.Cmd {
 		case key.Kind == config.Bool: // one key, one meaning: written at once
 			v := row.Value != "on"
 			return m.settingsCmd(func() error { return config.SetAsPerson(path, row.Key, v) }, row.Key)
+		case strings.HasPrefix(row.Key, "sound.file."): // a list that plays as it moves (sound-settings-fix)
+			event := strings.TrimPrefix(row.Key, "sound.file.")
+			cur := m.cfg.settings.Sound.Files[event]
+			s.edit, s.list, s.err = row.Key, newOptionList(soundOptions(event, cur), choiceValue(row)), ""
+			s.list.hint = "each sound plays as the cursor reaches it"
 		case key.Choices() != nil: // a fixed list: chosen from it, never typed (language-picker)
 			s.edit, s.list = row.Key, newOptionList(key.Choices(), row.Value)
 		case rowChoices(row) != nil:
@@ -555,6 +556,18 @@ func (m *Model) keepSettingInView(p *page) {
 		p.top = max(0, p.set.selLine-3)
 		m.clampPage(p)
 	}
+	// An open list under the row shows whole: its entries and its two lines
+	// (sound-settings-fix: the sound list opened below the window).
+	if l := p.set.list; l != nil && p.set.edit != "" {
+		end := p.set.selLine + min(len(l.visible()), optionListRows) + 2
+		if l.hint != "" {
+			end++
+		}
+		if rows := m.readerRows(); rows > 0 && end >= p.top+rows {
+			p.top = min(p.set.selLine, end-rows+1)
+			m.clampPage(p)
+		}
+	}
 }
 
 // settingsEditKey is a key while a row is being changed: the theme's choice
@@ -582,10 +595,6 @@ func (m *Model) settingsEditKey(k Key, row settingRow) tea.Cmd {
 		case keyEnter:
 			v := choices[s.choice]
 			return m.settingsCmd(func() error { return config.SetAsPerson(path, row.Key, v) }, row.Key)
-		case keyRune: // p plays the sound under the cursor before it is chosen (busmon-sounds)
-			if event, ok := strings.CutPrefix(row.Key, "sound.file."); ok && k.Rune == 'p' {
-				s.err = m.previewSound(event, choices[s.choice])
-			}
 		}
 		return nil
 	}
@@ -596,12 +605,20 @@ func (m *Model) settingsEditKey(k Key, row settingRow) tea.Cmd {
 		}
 	case k.Code == keyRune:
 		key, _ := config.Lookup(s.edit)
-		s.text, _ = settingFieldRune(key, s.text, k.Rune)
+		next, stepped := settingFieldRune(key, s.text, k.Rune)
+		s.err = ""
+		if next == s.text && !stepped {
+			s.err = settingRuneRefusal(key, s.text, k.Rune)
+		}
+		s.text = next
 	case k.Code == keyEnter:
 		key, _ := config.Lookup(s.edit)
 		v, why := parseSetting(key, s.text)
 		if why == "" {
 			why = settingRefusal(m.settingsGetenv(), s.edit, v)
+		}
+		if p, ok := v.(string); why == "" && ok && strings.HasPrefix(s.edit, "sound.file.") {
+			why = m.ownSoundRefusal(p) // the path of a file of your own (sound-settings-fix)
 		}
 		if why != "" {
 			s.err = why
@@ -1097,6 +1114,12 @@ func settingControl(s *settingsPage, r settingRow) Line {
 		if choices := rowChoices(r); choices != nil {
 			return Line{S(RoleMuted, GlyphArrowL+" "), {Text: choices[s.choice], Role: RoleAccent, Bold: true}, S(RoleMuted, " "+GlyphArrowR)}
 		}
+		if s.err != "" { // beside the field too: the detail below may be scrolled out (sound-settings-fix)
+			return Line{S(RoleAccent, "[ "+Preview(s.text)+" ]"), S(RoleAttention, "  "+Preview(s.err))}
+		}
+		if strings.HasPrefix(r.Key, "sound.file.") {
+			return Line{S(RoleAccent, "[ "+Preview(s.text)+" ]"), S(RoleMuted, "  the absolute path of a .wav, .ogg or .mp3")}
+		}
 		return Line{S(RoleAccent, "[ "+Preview(s.text)+" ]")}
 	}
 	text, role := Preview(r.Value), RoleText
@@ -1210,7 +1233,7 @@ var settingHelps = map[string]string{
 // settingHelp is r's help line: its own, else what its kind takes.
 func settingHelp(r settingRow) string {
 	if strings.HasPrefix(r.Key, "sound.file.") { // busmon-sounds: one help for the eight
-		return "the sound this event plays: " + GlyphArrowL + GlyphArrowR + " picks an embedded one or none, p plays it; a .wav, .ogg or .mp3 of your own goes in config.toml"
+		return "the sound this event plays: enter opens the list, each sound plays as the cursor reaches it, enter sets it; its last entry takes the absolute path of a .wav, .ogg or .mp3 of your own; p plays the one set"
 	}
 	if r.Note != "" {
 		return r.Note
@@ -1305,7 +1328,13 @@ func settingFieldRune(k *config.Key, text string, r rune) (string, bool) {
 	case r == '-' && text == "": // nothing to step down from
 		return text, false
 	case r == '+' || r == '-':
-		return stepSetting(k, text, r == '+'), true
+		next := stepSetting(k, text, r == '+')
+		if n, err := strconv.ParseInt(next, 10, 64); k.Kind == config.Int && next != text && (err != nil || !k.Valid(n)) {
+			return text, false // a step past the rule's bound stays at it
+		}
+		return next, true
+	case digit(r) && k.Kind == config.Int && !intMayFit(k, text+string(r)):
+		return text, false
 	case digit(r):
 		return text + string(r), false
 	case r == '.' && k.Kind != config.Int && digit(last) && !strings.Contains(number, "."):
@@ -1321,6 +1350,52 @@ func settingFieldRune(k *config.Key, text string, r rune) (string, bool) {
 // stepSetting moves text by one of its own unit (a duration's last unit, a
 // minute from 0), never below 0 where k takes no negative; text that does
 // not read is left as it is.
+// intMayFit reports whether text, a whole number being typed, is in k's
+// range or may still come into it with up to three more digits: a digit
+// that puts it out for good is not typed (sound-settings-fix: the person
+// typed 9023434324 as Sound volume, 0 to 100). A negative one always may.
+func intMayFit(k *config.Key, text string) bool {
+	n, err := strconv.ParseInt(text, 10, 64)
+	switch {
+	case err != nil || n >= math.MaxInt64/10000:
+		return false
+	case n < 0 || k.Valid(n):
+		return true
+	}
+	for p := int64(10); p <= 1000; p *= 10 { // the least and the most a longer number reaches
+		if k.Valid(n*p) || k.Valid(n*p+p-1) {
+			return true
+		}
+	}
+	return false
+}
+
+// settingRuneRefusal is the line shown when r is not typed into k's field
+// at text: the rule's own words for a whole number, else what the field
+// takes.
+func settingRuneRefusal(k *config.Key, text string, r rune) string {
+	if k.Kind == config.Int {
+		if why := k.Refusal(int64(math.MinInt64)); why != "" && !settingNegative(k) {
+			return why
+		}
+		if r >= '0' && r <= '9' {
+			n, _ := strconv.ParseInt(text+string(r), 10, 64)
+			if why := k.Refusal(n); why != "" {
+				return why
+			}
+			return "the number is too large"
+		}
+		return "want a whole number"
+	}
+	switch k.Kind {
+	case config.Float:
+		return "want a number"
+	case config.Duration:
+		return "want a duration: digits and h, m or s"
+	}
+	return ""
+}
+
 func stepSetting(k *config.Key, text string, up bool) string {
 	sign := 1
 	if !up {

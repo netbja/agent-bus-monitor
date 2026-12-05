@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -25,6 +26,7 @@ type optionList struct {
 	opts   []config.Option
 	filter string
 	sel    int
+	hint   string // a line of its own under the entries, "" none (sound-settings-fix)
 }
 
 // newOptionList opens on current's entry (the first when it has none).
@@ -62,6 +64,14 @@ func (l *optionList) current() string {
 func (m *Model) optionListKey(s *settingsPage, k Key, name, path string) tea.Cmd {
 	l := s.list
 	n := len(l.visible())
+	before := l.current()
+	if event, ok := strings.CutPrefix(name, "sound.file."); ok { // sound-settings-fix: the sound under the cursor plays
+		defer func() {
+			if v := l.current(); s.list == l && v != before && v != "" && v != soundOwnFile {
+				s.err = m.previewSound(event, v)
+			}
+		}()
+	}
 	switch k.Code {
 	case keyUp:
 		l.sel = max(0, l.sel-1)
@@ -84,6 +94,10 @@ func (m *Model) optionListKey(s *settingsPage, k Key, name, path string) tea.Cmd
 			return nil
 		}
 		s.err = ""
+		if v == soundOwnFile { // the path is typed next, checked on enter (sound-settings-fix)
+			s.list, s.text = nil, ""
+			return nil
+		}
 		return m.settingsCmd(func() error { return config.SetAsPerson(path, name, v) }, name)
 	}
 	return nil
@@ -112,5 +126,8 @@ func (l *optionList) lines(width int) []Line {
 	}
 	out = append(out, FitLine(Line{S(RoleText, indent), S(RoleMuted, fmt.Sprintf("%d of %d %s %s%s choose %s enter sets it %s esc cancels",
 		len(v), len(l.opts), GlyphNone, GlyphUp, GlyphDownArrow, GlyphNone, GlyphNone))}, width))
+	if l.hint != "" {
+		out = append(out, FitLine(Line{S(RoleText, indent), S(RoleMuted, l.hint)}, width))
+	}
 	return out
 }

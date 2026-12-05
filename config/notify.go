@@ -35,8 +35,10 @@ func soundEvent(s string) bool {
 }
 
 // soundFileRE is a sound.file.<event> value: an embedded sound's name
-// (request, request2...), none, or a path to a .wav, .ogg or .mp3 file.
-var soundFileRE = regexp.MustCompile(`^(?:[a-z][a-z0-9]{0,31}|[^\x00-\x1f\x7f]+\.(?i:wav|ogg|mp3))$`)
+// (request, request2...), none, or an absolute path to a .wav, .ogg or .mp3
+// file (sound-settings-fix: never read as a player option; busmon checks
+// the file itself, sound.CheckFile, before it plays it).
+var soundFileRE = regexp.MustCompile(`^(?:[a-z][a-z0-9]{0,31}|/[^\x00-\x1f\x7f]*\.(?i:wav|ogg|mp3))$`)
 
 func notifyEvent(s string) bool {
 	for _, e := range NotifyEvents {

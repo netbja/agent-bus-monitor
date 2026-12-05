@@ -127,3 +127,71 @@ func TestSettingsPageIgnoresLetters(t *testing.T) {
 		t.Fatalf("field %q", s.text)
 	}
 }
+
+// A whole number with a range takes no digit that puts it out of range for
+// good (sound-settings-fix: the person typed 9023434324 as Sound volume):
+// the digit is not typed, + stops at the bound, and the line says why. A
+// digit that a longer number may still bring into range is typed.
+func TestSettingFieldKeepsItsRange(t *testing.T) {
+	vol := mustKey(t, "sound.volume")
+	text := ""
+	for _, r := range "9023434324" {
+		text, _ = settingFieldRune(vol, text, r)
+	}
+	if text != "90" {
+		t.Fatalf("typed %q, want 90", text)
+	}
+	for _, c := range [][3]string{{"10", "0", "100"}, {"100", "0", "100"}, {"100", "+", "100"}, {"99", "+", "100"}, {"0", "5", "05"}, {"", "0", "0"}} {
+		if got, _ := settingFieldRune(vol, c[0], []rune(c[1])[0]); got != c[2] {
+			t.Errorf("volume %q + %q: %q, want %q", c[0], c[1], got, c[2])
+		}
+	}
+	for _, r := range []rune{'1', 'x', '+'} {
+		if why := settingRuneRefusal(vol, "100", r); !strings.Contains(why, "0 to 100") {
+			t.Errorf("volume 100 + %q refused with %q", r, why)
+		}
+	}
+	// A rule with only a floor: every digit is typed, a longer number reaches it.
+	pos := mustKey(t, "backup.keep")
+	if got, _ := settingFieldRune(pos, "", '0'); got != "0" {
+		t.Errorf("backup.keep took no 0: %q", got)
+	}
+	// A number too large for an int is never typed.
+	big := strings.Repeat("9", 18)
+	if got, _ := settingFieldRune(mustKey(t, "display.limit"), big, '9'); got != big {
+		t.Errorf("an overflowing number typed: %q", got)
+	}
+}
+
+// On the page (the person's screenshot): typing 9023434324 into Sound volume
+// leaves 90 in the field and a line naming the range; 95 is typed and
+// written, and
+// config.toml never holds a volume out of 0..100.
+func TestSettingsPageVolumeRange(t *testing.T) {
+	getenv := settingsEnv(t, "", "", map[string]string{"AGENT_BUS_NO_UPDATE_CHECK": "1"})
+	var themed string
+	m := press(t, settingsShell(t, getenv, &themed), 'C')
+	m = press(t, selectSetting(t, m, "sound.volume"), tea.Key{Code: tea.KeyEnter})
+	for range 6 {
+		m = press(t, m, tea.Key{Code: tea.KeyBackspace})
+	}
+	for _, r := range "9023434324" {
+		m = press(t, m, r)
+	}
+	s := m.rd.top().set
+	if s.text != "90" || !strings.Contains(s.err, "0 to 100") {
+		t.Fatalf("field %q, line %q", s.text, s.err)
+	}
+	if !strings.Contains(m.View().Content, "0 to 100") {
+		t.Fatalf("the refusal is not on screen:\n%s", m.View().Content)
+	}
+	m = press(t, m, tea.Key{Code: tea.KeyBackspace})
+	m = press(t, m, '5')
+	if s := m.rd.top().set; s.err != "" || s.text != "95" {
+		t.Fatalf("a digit in range: field %q, line %q", s.text, s.err)
+	}
+	m = press(t, m, tea.Key{Code: tea.KeyEnter})
+	if got := configText(t, getenv); !strings.Contains(got, "volume = 95") {
+		t.Fatalf("config.toml %q", got)
+	}
+}

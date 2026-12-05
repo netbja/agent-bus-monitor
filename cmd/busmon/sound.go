@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -87,7 +88,7 @@ func (m *Model) signal(events []string) (tea.Cmd, bool) {
 // play plays event's sound: silent when its file is none (or none of its
 // family is embedded), played false when no player reads it.
 func (o *soundOut) play(event string, s soundSettings) (played, silent bool) {
-	kind, file := sound.ResolveFile(event, s.Files[event], s.ConfigDir)
+	kind, file := sound.ResolveFile(event, s.Files[event])
 	switch kind {
 	case sound.None:
 		return false, true
@@ -106,10 +107,52 @@ func (o *soundOut) play(event string, s soundSettings) (played, silent bool) {
 	return true, false
 }
 
-func init() { // each sound.file.<event> row picks among soundChoices
-	for _, e := range config.RaisedSoundEvents {
-		settingChoices["sound.file."+e] = soundChoices
+// soundOwnFile is the sound list's last entry: a file of the person's own,
+// whose path enter then asks for (sound-settings-fix). Its spaces keep it
+// from ever being a builtin's name or a path.
+const soundOwnFile = "a file of your own"
+
+// soundOptions are what enter on a sound.file.<event> row offers
+// (sound-settings-fix): the embedded sounds (their numbered variants
+// included), none, the path set now when it is one, then soundOwnFile.
+func soundOptions(event, current string) []config.Option {
+	def := sound.DefaultFile(event)
+	var opts []config.Option
+	for _, b := range sound.Builtins() {
+		label := "a " + strings.TrimRight(b, "0123456789") + " sound"
+		if b == def {
+			label += ", this event's default"
+		}
+		opts = append(opts, config.Option{Value: b, Label: label})
 	}
+	opts = append(opts, config.Option{Value: "none", Label: "no sound for this event"})
+	if strings.HasPrefix(current, "/") {
+		opts = append(opts, config.Option{Value: current, Label: "your file, set now"})
+	}
+	return append(opts, config.Option{Value: soundOwnFile, Label: "enter, then type its absolute path"})
+}
+
+// ownSoundRefusal is why a typed sound.file value cannot be written ("" when
+// it can): a builtin or none, else a path sound.CheckFile accepts and a
+// player found here reads.
+func (m *Model) ownSoundRefusal(v string) string {
+	if v == "none" || slices.Contains(sound.Builtins(), v) {
+		return ""
+	}
+	if why := sound.CheckFile(v); why != "" {
+		return why
+	}
+	out := m.cfg.sound
+	switch {
+	case out == nil:
+		return "no sound output in this busmon: a file of your own cannot be played"
+	case !out.players.Any(): // reviewer-codex on 3e5300de: saved, it would never play here
+		return "no sound player found on this machine (paplay, pw-play, ffplay, mpg123 or mpv): a file of your own cannot be played"
+	}
+	if _, ok := out.players.For(v); !ok {
+		return "no player found here reads " + strings.ToLower(filepath.Ext(v))
+	}
+	return ""
 }
 
 // previewSound plays value as event's sound now, from the settings page (p):

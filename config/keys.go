@@ -1385,12 +1385,17 @@ var filePositiveDuration = fileDuration(false)
 // Valid says whether v, as the file decodes it (a string for a duration, an
 // int64, a float64, a bool), passes the key's own file rule: the settings
 // page asks it which characters a field may take (a negative, a day count).
-func (k *Key) Valid(v any) bool {
+func (k *Key) Valid(v any) bool { return k.Refusal(v) == "" }
+
+// Refusal is why k's own rule refuses v (a value as config.toml decodes it:
+// an int64 for a whole number), "" when it takes it: busmon's editor says it
+// as the person types (sound-settings-fix).
+func (k *Key) Refusal(v any) string {
 	if k.file == nil {
-		return true
+		return ""
 	}
 	_, why := k.file(v)
-	return why == ""
+	return why
 }
 
 // envIntRange is a whole number from lo to hi.
@@ -1436,7 +1441,7 @@ func fileOneOf(values ...string) func(any) (any, string) {
 }
 
 // soundFileKeys are sound.file.<event>, one per RaisedSoundEvents: the sound an
-// event plays, an embedded name, none, or a .wav/.ogg/.mp3 path ("" = its
+// event plays, an embedded name, none, or an absolute .wav/.ogg/.mp3 path ("" = its
 // default).
 func soundFileKeys() []*Key {
 	var out []*Key
@@ -1446,7 +1451,7 @@ func soundFileKeys() []*Key {
 				if s, ok := v.(string); ok && (s == "" || soundFileRE.MatchString(s)) {
 					return s, ""
 				}
-				return nil, "want an embedded sound's name, none, or a path to a .wav, .ogg or .mp3 file"
+				return nil, "want an embedded sound's name, none, or an absolute path to a .wav, .ogg or .mp3 file"
 			}})
 	}
 	return out

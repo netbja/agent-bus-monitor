@@ -5,8 +5,14 @@
   `sound.mode = "bell"`.
   - Settings (config.toml or Shift+C, Attention): `sound.mode` (player, bell, off),
     `sound.volume` (0-100, 70), `sound.events`, `sound.quiet` (empty: `notify.quiet`'s) and
-    `sound.file.<event>`. On a sound row, ←→ picks an embedded sound or none and `p` plays it; a
-    .wav, .ogg or .mp3 of your own is written in config.toml (relative to its folder).
+    `sound.file.<event>`. Sound volume takes only a whole number from 0 to 100: a digit that would
+    leave that range is not typed, and the line beside the field says why (sound-settings-fix).
+    Enter on a sound row opens a list of the embedded sounds, none, and a file of your own; each
+    sound plays as the cursor reaches it, enter sets it, `p` on the row plays the one set. A
+    file of your own is an absolute path to a .wav, .ogg or .mp3 that a player found here reads:
+    a regular file, at most 4 MiB, reached through no symbolic link. busmon checks it again
+    before each play and plays the event's default when it fails. A relative path (accepted
+    before sound-settings-fix, read from config.toml's folder) is now refused: write it whole.
     `AGENT_BUS_SOUND=off` mutes busmon whatever the file says. With `sound.mode` unset, the old
     `waiting.bell = false` still means silent.
   - Ten sounds are embedded, each with its author and licence in `internal/sound/sounds/CREDITS`:
