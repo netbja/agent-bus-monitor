@@ -279,7 +279,7 @@ func (b *Bus) planVerdict(ctx context.Context, e OutboxEntry) (relayPlan, error)
 	if g.Subject != v.Subject {
 		return refuse("challenge %s on %s is for subject %q, not %q", v.Ref, e.Owner, g.Subject, v.Subject), nil
 	}
-	if g.Challenger != ConductorAgent && g.Challenger != v.Author {
+	if !ChallengeAuthorOK(g.Challenger, v.Author) {
 		return refuse("challenge %s was opened by %s (the challenger), not %s", v.Ref, g.Challenger, v.Author), nil
 	}
 	cmdMsg := v.Decision

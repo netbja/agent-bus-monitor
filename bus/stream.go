@@ -430,6 +430,12 @@ func (b *Bus) Status(ctx context.Context, agent, state, message string, who Agen
 	if !ValidStates[state] {
 		return "", fmt.Errorf("invalid state %q (working|idle|blocked|waiting|done)", state)
 	}
+	if relayed, err := b.relayedFor(agent); relayed || err != nil {
+		if err != nil {
+			return "", err
+		}
+		return "", relayStatus(ctx, b, state, message, who)
+	}
 	values := map[string]interface{}{"agent": agent, "state": state, "message": message}
 	var id string
 	var err error
@@ -1175,6 +1181,12 @@ func (b *Bus) Agents(ctx context.Context) (map[string]AgentSnapshot, error) {
 func (b *Bus) SetUsage(ctx context.Context, agent string, snap UsageSnapshot) error {
 	if !ValidName(agent) {
 		return fmt.Errorf("invalid agent %q", agent)
+	}
+	if relayed, err := b.relayedFor(agent); relayed || err != nil {
+		if err != nil {
+			return err
+		}
+		return relayRecord(ctx, b, "usage", "snapshot", snap)
 	}
 	v, err := json.Marshal(snap)
 	if err != nil {

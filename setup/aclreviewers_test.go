@@ -156,6 +156,14 @@ func (r *revUsers) SetUser(_ context.Context, user, pw string, rules []string) e
 	return nil
 }
 
+func (r *revUsers) ReRule(ctx context.Context, user, hash string, rules []string) error {
+	if err := r.usersBroker.ReRule(ctx, user, hash, rules); err != nil {
+		return err
+	}
+	r.set[user] = rules
+	return nil
+}
+
 func (r *revUsers) Rules(_ context.Context, user string) (Canon, bool, error) {
 	if r.rulesErr != nil {
 		return Canon{}, false, r.rulesErr
@@ -164,6 +172,16 @@ func (r *revUsers) Rules(_ context.Context, user string) (Canon, bool, error) {
 		return Canon{}, false, nil
 	}
 	return Canon{Rules: r.set[user], On: !r.off[user], NoPass: r.nopass[user], Hashes: r.hashesOf(user)}, true, nil
+}
+
+// hashesOf is a fake user's hashes, named after it: a re-rule must keep
+// the user's own (acl-sync §6, S3).
+func (r *revUsers) hashesOf(user string) []string {
+	h := r.usersBroker.hashesOf(user)
+	for i := range h {
+		h[i] = "h-" + user
+	}
+	return h
 }
 
 // Run again on an ACL-on broker: the missing reviewer users added with

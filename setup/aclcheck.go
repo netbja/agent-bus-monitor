@@ -86,20 +86,27 @@ func (in *Installer) openCheck(ctx context.Context, dial UsersDialer) (CheckResu
 
 // checkOn plans on an admin connection.
 func (in *Installer) checkOn(ctx context.Context, live ACLUsers, adm string) (CheckResult, error) {
+	r, _, _, err := in.planOn(ctx, live, adm)
+	return r, err
+}
+
+// planOn is checkOn with the Want and the live users it planned from: a
+// sync applies exactly these (the rules set, the hashes kept).
+func (in *Installer) planOn(ctx context.Context, live ACLUsers, adm string) (CheckResult, ACLWant, []LiveUser, error) {
 	m, err := in.reviewerManifest()
 	if err != nil {
-		return CheckResult{}, err
+		return CheckResult{}, ACLWant{}, nil, err
 	}
 	want, err := Want(in.Getenv, m)
 	if err != nil {
-		return CheckResult{}, err
+		return CheckResult{}, ACLWant{}, nil, err
 	}
 	if err := Canonicalize(ctx, live, &want); err != nil {
-		return CheckResult{}, err
+		return CheckResult{}, ACLWant{}, nil, err
 	}
 	users, err := ReadLive(ctx, live)
 	if err != nil {
-		return CheckResult{}, err
+		return CheckResult{}, ACLWant{}, nil, err
 	}
 	var rev []string
 	for _, u := range users {
@@ -114,7 +121,7 @@ func (in *Installer) checkOn(ctx context.Context, live ACLUsers, adm string) (Ch
 	if len(d.Lines) > 0 || len(d.Blocked) > 0 {
 		st = CheckDrift
 	}
-	return CheckResult{State: st, Summary: d.Summary(), Drift: d}, nil
+	return CheckResult{State: st, Summary: d.Summary(), Drift: d}, want, users, nil
 }
 
 // SyncAdds is acl sync --adds (spec §6): under the host's ACL lock, a fresh
@@ -149,15 +156,23 @@ func (in *Installer) SyncAdds(ctx context.Context, dial UsersDialer) (r CheckRes
 	if err != nil {
 		return r, nil, err
 	}
+	a := auditor{in: in, live: live, adm: adm, actor: "auto", ref: r.Digest}
+	var added []DriftLine
 	for _, u := range adds {
 		p, role, _ := bus.ParseReviewerUser(u)
+		line := DriftLine{Kind: DriftAdd, User: u}
 		if err := live.SetUser(ctx, u, pw[u], bus.ReviewerACLRules(p, role)); err != nil {
-			return r, applied, fmt.Errorf("%s refused (%v): the users before it are set live, not saved", u, err)
+			err = fmt.Errorf("%s refused (%v): the users before it are set live, not saved", u, err)
+			return r, applied, a.failed(ctx, append(added, line), err)
 		}
-		applied = append(applied, u)
+		applied, added = append(applied, u), append(added, line)
 	}
 	if err := live.SaveACL(ctx); err != nil {
-		return r, applied, fmt.Errorf("the users are added live but ACL SAVE failed (%v): a restart would drop them", err)
+		err = fmt.Errorf("the users are added live but ACL SAVE failed (%v): a restart would drop them", err)
+		return r, applied, a.failed(ctx, added, err)
+	}
+	if err := a.lines(ctx, added, bus.AuditOK, ""); err != nil {
+		return r, applied, fmt.Errorf("the users are added and saved, but the audit cannot be written (%v)", err)
 	}
 	return r, applied, nil
 }

@@ -65,6 +65,12 @@ func (b *Bus) SetBackground(ctx context.Context, agent, text, by string, d time.
 	if err := ValidateText(text, BackgroundTextMax); err != nil {
 		return err
 	}
+	if relayed, err := b.relayedFor(agent); relayed || err != nil {
+		if err != nil {
+			return err
+		}
+		return b.viaRelay(ctx, "background", map[string]string{"text": text, "for": d.String()})
+	}
 	return setBackground.Run(ctx, b.r, []string{BackgroundKey(b.project, agent)}, text, by, d.Milliseconds()).Err()
 }
 
@@ -72,6 +78,12 @@ func (b *Bus) SetBackground(ctx context.Context, agent, text, by string, d time.
 func (b *Bus) ClearBackground(ctx context.Context, agent string) error {
 	if !ValidName(agent) {
 		return fmt.Errorf("invalid agent %q", agent)
+	}
+	if relayed, err := b.relayedFor(agent); relayed || err != nil {
+		if err != nil {
+			return err
+		}
+		return b.viaRelay(ctx, "background", map[string]string{"clear": "yes"})
 	}
 	return b.r.Del(ctx, BackgroundKey(b.project, agent)).Err()
 }

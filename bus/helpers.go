@@ -137,6 +137,12 @@ func (b *Bus) WriteHelper(ctx context.Context, agent string, rec HelperRecord) e
 	if err := rec.valid(); err != nil {
 		return err
 	}
+	if relayed, err := b.relayedFor(agent); relayed || err != nil {
+		if err != nil {
+			return err
+		}
+		return relayRecord(ctx, b, "helpers", "record", rec)
+	}
 	if rec.Backends == nil {
 		rec.Backends = []HelperBackend{}
 	}

@@ -34,6 +34,9 @@ func runCheckback(ctx context.Context, b *bus.Bus, self string, args []string, o
 	case len(args) == 1 && args[0] == "--clear":
 		ok, err := b.ClearCheckback(ctx, self)
 		switch {
+		case relayedFailure(err):
+			fmt.Fprintln(errw, err)
+			return relayedExit(err)
 		case err != nil:
 			fmt.Fprintln(errw, "checkback:", err)
 			return 2
@@ -51,6 +54,10 @@ func runCheckback(ctx context.Context, b *bus.Bus, self string, args []string, o
 		return usage(fmt.Sprintf("the duration is from 1m to %s (30m, 2h)", checkbackMax))
 	}
 	c, err := b.SetCheckback(ctx, self, d, args[1])
+	if relayedFailure(err) {
+		fmt.Fprintln(errw, err)
+		return relayedExit(err)
+	}
 	if err != nil {
 		return usage(err.Error())
 	}

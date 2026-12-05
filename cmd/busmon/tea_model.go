@@ -179,6 +179,9 @@ type uiState struct {
 	// releases is V's choice on the Plan tab's Releases column: 0 the width
 	// decides (releasesMinWidth), 1 shown, -1 hidden (plan-tab-r3 item 5).
 	releases int
+	// releaseMonth is the Releases column's month opened in place (YYYY-MM,
+	// "" none; plan-lifecycle §B5), per session.
+	releaseMonth string
 	// badgeUntil is when the launch's project badge ends (busmon-project-badge).
 	badgeUntil time.Time
 }

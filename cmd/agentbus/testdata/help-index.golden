@@ -90,7 +90,7 @@ ADMIN COMMANDS
   health:         the project's health
   backup:         archive this host's projects
   restore:        restore an archive
-  acl:            the broker's ACL drift (read only)
+  acl:            check and sync the broker's ACL
   update:         install the latest release
   mem:            the shared memory
   check:          the holder's live check

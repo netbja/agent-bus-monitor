@@ -193,10 +193,15 @@ A change that takes days must not depend on one conversation, so its plan lives 
   it with `├─` or `└─`. A plan with no groups keeps NOW, APPROVED, NEXT (the ready tasks), LATER
   (the waiting ones, after what they wait on) and DONE. Done tasks stay folded until `d`. `f`
   filters the list (`f ready`, `f @coder2`), and Esc clears the filter. The strip under the list
-  shows the selected task's step, agent, state and what it unblocks. Enter opens a task; `p` or `P`
+  shows the selected task's step, agent, state and what it unblocks; from 160 columns it is 6 lines
+  and adds the task's timeline (requested, accepted, PR, review, verdicts, CI, merged, done, newest
+  last, with ages; a wait on you in orange, with how long). Enter opens a task: its state, owner,
+  check, review, Spec (the plan file's `spec` path), Unblocks and Last (its newest event); `p` or `P`
   opens the plan as a drawer. From 130 columns a Releases
   column sits on its right (`V` shows or hides it): the next release's decided ideas, the current
-  plan, the past releases; Enter opens a release's plan, read only.
+  plan, the 5 latest releases one per line (`N tasks` from its plan file, a dim `–` with none),
+  then the older ones one line per month; Enter on a month lists its releases, Esc folds it again.
+  Enter on a release opens its plan, read only.
 - **Keys:**
   - `F3` the services and the holders, with their logs (Enter);
   - `F5` measured health;

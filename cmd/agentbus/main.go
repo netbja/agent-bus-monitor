@@ -439,7 +439,8 @@ func main() {
 		// agent never types either, so neither can drift or be forgotten.
 		who := statusIdent(ctx)
 		if _, err := b.Status(ctx, rest[0], rest[1], strings.Join(rest[2:], " "), who); err != nil {
-			die(err.Error())
+			fmt.Fprintln(os.Stderr, "error: "+err.Error())
+			os.Exit(relayedExit(err))
 		}
 
 	case "report":
@@ -866,7 +867,8 @@ func main() {
 		}
 		snap.TS = time.Now().UnixMilli()
 		if err := b.SetUsage(ctx, rest[0], snap); err != nil {
-			die(err.Error())
+			fmt.Fprintln(os.Stderr, "error: "+err.Error())
+			os.Exit(relayedExit(err))
 		}
 
 	case "budget":

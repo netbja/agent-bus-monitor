@@ -429,3 +429,37 @@ func TestRelayVerdictMissionHead(t *testing.T) {
 		}
 	}
 }
+
+// The relay takes the CLI's author rule (one bus function, ChallengeAuthorOK,
+// after #1016): master challenges on another agent's behalf, so a verdict on
+// a challenge master opened may name the change's author; another agent's
+// challenge only its own.
+func TestRelayVerdictOnMastersChallenge(t *testing.T) {
+	b, _ := relayWorld(t)
+	ctx := context.Background()
+	ref, err := b.Cmd(ctx, "master", relayOwner, CmdChallenge, "", "review s2 for coder")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.OpenChallenge(ctx, relayOwner, ref, FormatGateMeta("master", "s2", "review s2")); err != nil {
+		t.Fatal(err)
+	}
+	id := outbox(t, b, relayOwner, "verdict", map[string]string{"subject": "s2", "author": "coder", "decision": "approve", "ref": ref, "head": relayHead})
+	if res, err := relayOne(t, b, relayOwner, id, "tok"); err != nil || res.State != RelayApplied {
+		t.Fatalf("relay = %+v, %v", res, err)
+	}
+	if l := ledger(t, b); len(l) != 1 || l[0].Author != "coder" || l[0].Subject != "s2" {
+		t.Fatalf("ledger %+v", l)
+	}
+	for _, c := range []struct {
+		challenger, author string
+		ok                 bool
+	}{
+		{"master", "coder", true}, {ConductorAgent, "coder", true}, {"coder", "coder", true},
+		{"coder", "coder2", false}, {"coder", "master", false}, {"foureyes", "coder", false},
+	} {
+		if got := ChallengeAuthorOK(c.challenger, c.author); got != c.ok {
+			t.Errorf("ChallengeAuthorOK(%s, %s) = %v", c.challenger, c.author, got)
+		}
+	}
+}

@@ -119,10 +119,12 @@ func planOfTag(tag string) (string, bool) {
 }
 
 const (
-	releaseNext    = "rel:next"    // the next release's row
-	releaseCurrent = "rel:current" // the current plan's row
-	releaseTagKey  = "tag:"        // a past release's row: the prefix, then its tag
-	releaseIdeas   = 5             // decided ideas listed under next, then "+N more"
+	releaseNext     = "rel:next"    // the next release's row
+	releaseCurrent  = "rel:current" // the current plan's row
+	releaseTagKey   = "tag:"        // a past release's row: the prefix, then its tag
+	releaseIdeas    = 5             // decided ideas listed under next, then "+N more"
+	releaseLatest   = 5             // past releases one per line; the older ones by month (§B5)
+	releaseMonthKey = "month:"      // a month's row: the prefix, then YYYY-MM
 )
 
 // decidedIdeas are the ideas decided and not yet started: the next
@@ -138,9 +140,12 @@ func decidedIdeas(ideas []bus.Idea) []bus.Idea {
 	return out
 }
 
-// releaseItems are the column's rows, width cells wide: next and its
-// decided ideas, the current plan, then the past releases.
-func releaseItems(s snapshot, now time.Time, width int) []ListItem {
+// releaseItemsOf are the column's rows, width cells wide (plan-lifecycle
+// §B5): next and its decided ideas, the current plan, the releaseLatest
+// latest past releases one per line, then the older ones grouped by month,
+// one line each; the month open (YYYY-MM, "" none) lists its releases
+// under its line.
+func releaseItemsOf(s snapshot, now time.Time, width int, open string) []ListItem {
 	sep := Seg{Text: "  ", Role: RoleMuted}
 	ideas := decidedIdeas(s.ideas)
 	next := Line{{Text: "next", Role: RoleText, Bold: true}, sep}
@@ -172,16 +177,77 @@ func releaseItems(s snapshot, now time.Time, width int) []ListItem {
 	case !d.read:
 		items = append(items, ListItem{Line: Line{{Text: "no checkout here", Role: RoleMuted}}})
 	}
-	for _, t := range d.tags {
-		l := Line{{Text: Preview(t.Name), Role: RoleText}, sep, {Text: t.Date, Role: RoleMuted}}
+	release := func(t releaseTag, indent string) ListItem {
+		l := Line{{Text: indent + Preview(t.Name), Role: RoleText}, sep, {Text: Preview(t.Date), Role: RoleMuted}, sep}
+		count := Seg{Text: GlyphEnDash, Role: RoleDim} // no plan file: never 0 (§B5)
 		if name, ok := planOfTag(t.Name); ok {
 			if f, ok := d.plans[name]; ok {
-				l = append(l, sep, Seg{Text: planTasks(len(f.Tasks)), Role: RoleMuted}) // planned: a plan file holds no completion (reviewer-codex)
+				count = Seg{Text: planTasks(len(f.Tasks)), Role: RoleMuted} // planned: a plan file holds no completion (reviewer-codex)
 			}
 		}
-		items = append(items, ListItem{Key: releaseTagKey + t.Name, Line: FitLine(l, width), Selectable: true})
+		return ListItem{Key: releaseTagKey + t.Name, Line: FitLine(append(l, count), width), Selectable: true}
+	}
+	for i, t := range d.tags {
+		if i == releaseLatest {
+			break
+		}
+		items = append(items, release(t, ""))
+	}
+	var months []string
+	byMonth := map[string][]releaseTag{}
+	for _, t := range d.tags[min(releaseLatest, len(d.tags)):] {
+		mo := releaseMonth(t.Date)
+		if _, ok := byMonth[mo]; !ok {
+			months = append(months, mo) // newest first, as the tags
+		}
+		byMonth[mo] = append(byMonth[mo], t)
+	}
+	for _, mo := range months {
+		var names []string
+		for _, t := range byMonth[mo] {
+			names = append(names, Preview(t.Name))
+		}
+		l := Line{{Text: releaseMonthLabel(mo) + ": ", Role: RoleText}, {Text: strings.Join(names, ", "), Role: RoleMuted}}
+		items = append(items, ListItem{Key: releaseMonthKey + mo, Line: FitLine(l, width), Selectable: true})
+		if mo == open {
+			for _, t := range byMonth[mo] {
+				items = append(items, release(t, "  "))
+			}
+		}
 	}
 	return items
+}
+
+// releaseMonth is a tag date's month, YYYY-MM; "" when the date is not one.
+func releaseMonth(date string) string {
+	t, err := time.Parse("2006-01-02", date)
+	if err != nil {
+		return ""
+	}
+	return t.Format("2006-01")
+}
+
+// releaseMonthLabel is a month as its line names it: "Oct 2026", or
+// "undated".
+func releaseMonthLabel(mo string) string {
+	t, err := time.Parse("2006-01", mo)
+	if err != nil {
+		return "undated"
+	}
+	return t.Format("Jan 2006")
+}
+
+// releasesKey takes a key on the Releases column (§B5): esc closes the
+// open month, its line selected; done false otherwise.
+func (m *Model) releasesKey(act Action) bool {
+	if act != ActEscape || m.ui.releaseMonth == "" {
+		return false
+	}
+	mo := m.ui.releaseMonth
+	m.ui.releaseMonth = ""
+	m.refresh()
+	m.lists.releases.Select(releaseMonthKey + mo)
+	return true
 }
 
 // fillReleases fills the column's list; a no-op while it is hidden.
@@ -191,7 +257,7 @@ func (m *Model) fillReleases() {
 		l.SetItems(nil)
 		return
 	}
-	l.SetItems(releaseItems(m.snap, m.now, max(0, m.layout.Side.W-2-listGutter)))
+	l.SetItems(releaseItemsOf(m.snap, m.now, max(0, m.layout.Side.W-2-listGutter), m.ui.releaseMonth))
 	if l.Selected() == "" {
 		l.First()
 	}
@@ -201,7 +267,11 @@ func (m *Model) fillReleases() {
 		label = Line{{Text: "read failed", Role: RoleAttention}}
 	}
 	l.SetFrame(title, label)
-	l.SetFooter(Line{{Text: "enter plan " + GlyphNone + " V hide", Role: RoleMuted}})
+	foot := "enter plan " + GlyphNone + " V hide"
+	if m.ui.releaseMonth != "" { // a month open in place (§B5)
+		foot = "enter open " + GlyphNone + " esc close"
+	}
+	l.SetFooter(Line{{Text: foot, Role: RoleMuted}})
 }
 
 // releasesShown says whether the Plan tab draws its Releases column: V's
@@ -229,8 +299,18 @@ func (m *Model) toggleReleases() {
 	m.refresh()
 }
 
-// openRelease is Enter on the column: a release's plan, read only.
+// openRelease is Enter on the column: a release's plan, read only; on a
+// month, that month opened or closed in place.
 func (m *Model) openRelease(key string) tea.Cmd {
+	if mo, ok := strings.CutPrefix(key, releaseMonthKey); ok {
+		if m.ui.releaseMonth == mo {
+			mo = ""
+		}
+		m.ui.releaseMonth = mo
+		m.refresh()
+		m.lists.releases.Select(key)
+		return nil
+	}
 	width := m.readerWidth()
 	s := m.snap
 	switch {
