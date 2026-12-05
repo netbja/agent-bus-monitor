@@ -136,6 +136,13 @@ func (w roWriter) TypedDrainApproval(ctx context.Context, person, askID, qid, ch
 	return w.busWriter.TypedDrainApproval(ctx, person, askID, qid, choice)
 }
 
+func (w roWriter) TypedRetroApproval(ctx context.Context, person, askID, qid, choice, digest string) (string, int, error) {
+	if w.ro.on() {
+		return "", 0, errReadOnly
+	}
+	return w.busWriter.TypedRetroApproval(ctx, person, askID, qid, choice, digest)
+}
+
 func (w roWriter) TypedInstallApproval(ctx context.Context, person, askID, qid, choice string) (string, int, error) {
 	if w.ro.on() {
 		return "", 0, errReadOnly

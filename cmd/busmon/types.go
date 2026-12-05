@@ -36,6 +36,10 @@ type busWriter interface {
 	// install ask: its proof, busmon's alone, with the answer (code-intel
 	// §10, step 3b).
 	TypedInstallApproval(ctx context.Context, person, askID, qid, choice string) (string, int, error)
+	// TypedRetroApproval is the person's yes to a retro row: its proof,
+	// busmon's alone, with the digest of the question shown, and the
+	// answer (retro-peer-approval §6.4).
+	TypedRetroApproval(ctx context.Context, person, askID, qid, choice, digest string) (string, int, error)
 	Asks(ctx context.Context) ([]bus.Ask, error)
 	ForgetAgent(ctx context.Context, agent string) (bool, error)
 	Thread(ctx context.Context, threadID string) ([]bus.Event, error)

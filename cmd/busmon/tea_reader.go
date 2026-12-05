@@ -863,6 +863,15 @@ func (m *Model) answerCmd(a bus.Ask, q bus.AskQuestionState, choice, text string
 				return w.TypedDrainApproval(c, by, askID, qid, choice)
 			}
 		}
+		if a.From == bus.RetroSender && text == "" && choice == "yes" {
+			// A retro row's yes needs busmon's proof, bound to the question
+			// this page shows: an agent can answer in the person's name,
+			// never write the proof (retro-peer-approval §6.4).
+			digest := bus.RetroQuestionDigest(q.AskQuestion)
+			answer = func(c context.Context, askID, qid, by, choice, _ string) (string, int, error) {
+				return w.TypedRetroApproval(c, by, askID, qid, choice, digest)
+			}
+		}
 		if bus.InstallQuestion(q.ID) && text == "" && choice == bus.InstallYes {
 			// The install's yes needs busmon's proof too: an agent asks, and
 			// can answer its own ask, never write the proof (code-intel §10, 3b);

@@ -528,6 +528,16 @@ func (f *fakeWriter) TypedDrainApproval(_ context.Context, person, askID, qid, c
 	return askID, f.left, f.fail
 }
 
+func (f *fakeWriter) TypedRetroApproval(_ context.Context, person, askID, qid, choice, digest string) (string, int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sent = append(f.sent, "retro yes "+askID+" "+qid+" "+choice+" by "+person+" digest "+digest)
+	if f.answerID != "" {
+		askID = f.answerID
+	}
+	return askID, f.left, f.fail
+}
+
 func (f *fakeWriter) TypedInstallApproval(_ context.Context, person, askID, qid, choice string) (string, int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

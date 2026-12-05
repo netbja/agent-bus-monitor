@@ -652,6 +652,33 @@ func TestAskDrainYesSendsTheProof(t *testing.T) {
 	}
 }
 
+// retro-peer-approval §6.4 (step 1): yes on a retro row is sent as the
+// person's proven yes (TypedRetroApproval) with the digest of the question
+// this page shows; no, later, a free text and another sender's yes as a
+// plain answer.
+func TestAskRetroYesSendsTheProof(t *testing.T) {
+	fw := &fakeWriter{left: 0}
+	m := unpaused(t, 140, 40, fw)
+	m.cfg.self = "charlie"
+	retro := bus.Ask{ID: "9-6", From: bus.RetroSender}
+	q := bus.AskQuestionState{AskQuestion: bus.AskQuestion{ID: "p1", Header: "Retro #1", Question: "the lesson", Context: "Root cause: x"}}
+	for _, choice := range []string{"yes", "no", "later"} {
+		m.answerCmd(retro, q, choice, "")()
+	}
+	m.answerCmd(retro, q, "", "yes, but shorter")()
+	m.answerCmd(bus.Ask{ID: "9-7", From: "master"}, q, "yes", "")()
+	want := []string{
+		"retro yes 9-6 p1 yes by charlie digest " + bus.RetroQuestionDigest(q.AskQuestion),
+		"answer 9-6 p1 no",
+		"answer 9-6 p1 later",
+		"answer 9-6 p1 yes, but shorter",
+		"answer 9-7 p1 yes",
+	}
+	if !slices.Equal(fw.sent, want) {
+		t.Fatalf("sent %q\nwant %q", fw.sent, want)
+	}
+}
+
 // testInstallPins are the pins the install ask tests check against.
 func testInstallPins() (codeintel.Pins, error) {
 	return codeintel.Pins{Version: "1", Toolchain: "go1.27.4", Binaries: []codeintel.Pin{{Name: "gopls", Method: "go",
