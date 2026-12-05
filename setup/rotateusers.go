@@ -36,6 +36,13 @@ type ACLUsers interface {
 	// Rules is user's canonical form (ACL GETUSER); ok false when the
 	// broker has no such user (acl-sync §3).
 	Rules(ctx context.Context, user string) (c Canon, ok bool, err error)
+	// ReRule sets user's rules afresh keeping its password, by the hash
+	// GETUSER showed (ACL SETUSER user reset on #hash rules...: acl-sync
+	// §6 ~, security S3); no password file is read.
+	ReRule(ctx context.Context, user, hash string, rules []string) error
+	// Audit appends e to project's audit stream (acl-sync §6), on this
+	// admin connection.
+	Audit(ctx context.Context, project string, e bus.AuditEntry) error
 	// Probe is rules' canonical form: a probe user, off and without a
 	// password, set, read and deleted in one MULTI (acl-sync §3).
 	Probe(ctx context.Context, rules []string) (Canon, error)
@@ -54,6 +61,26 @@ func (r RedisUsers) SetUser(ctx context.Context, user, pw string, rules []string
 		args = append(args, x)
 	}
 	return r.C.Do(ctx, args...).Err()
+}
+
+func (r RedisUsers) ReRule(ctx context.Context, user, hash string, rules []string) error {
+	if hash == "" {
+		return errors.New("no password hash to keep")
+	}
+	args := []any{"ACL", "SETUSER", user, "reset", "on", "#" + hash}
+	for _, x := range rules {
+		args = append(args, x)
+	}
+	return r.C.Do(ctx, args...).Err()
+}
+
+func (r RedisUsers) Audit(ctx context.Context, project string, e bus.AuditEntry) error {
+	b, err := bus.Open(r.C, project)
+	if err != nil {
+		return err
+	}
+	_, err = b.Audit(ctx, e)
+	return err
 }
 
 func (r RedisUsers) Users(ctx context.Context) ([]string, error) {

@@ -20,37 +20,8 @@ import (
 // is compared, so a fresh users.acl (acl on's) plans no line; a probe leaves
 // no user; a re-rule and a nopass user are seen; RESP2 and RESP3 alike.
 func TestACLSyncOnADisposableRedis(t *testing.T) {
-	if os.Getenv("AGENTBUS_TEST_REDIS_URL") == "" {
-		t.Skip("Redis integration test: set AGENTBUS_TEST_REDIS_URL (this one starts its own disposable redis-server)")
-	}
-	server, err := exec.LookPath("redis-server")
-	if err != nil {
-		t.Skip("no redis-server on PATH")
-	}
-	pw := map[string]string{}
-	for _, u := range bus.ACLRoles {
-		pw[u] = "p-" + u
-	}
+	pw, sock, aclfile, data := aclRedis(t)
 	codex, anon := bus.ReviewerUser("demo", "reviewer-codex"), bus.ReviewerUser("demo", "-")
-	pw[codex], pw[anon] = "rc", "anon"
-	data, err := bus.ACLFile(pw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := t.TempDir()
-	aclfile, sock := filepath.Join(dir, "users.acl"), filepath.Join(dir, "r.sock")
-	_ = os.WriteFile(aclfile, data, 0o600)
-	cmd := exec.Command(server, "--port", "0", "--unixsocket", sock, "--unixsocketperm", "700", "--save", "", "--appendonly", "no", "--aclfile", aclfile)
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-	for range 100 {
-		if _, err := os.Stat(sock); err == nil {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
 	ctx := context.Background()
 	want := fixedWant(revWant("demo", "reviewer-codex"), revWant("demo", bus.ReviewerAnonymous))
 	for _, proto := range []int{2, 3} {
@@ -140,6 +111,104 @@ func TestACLSyncOnADisposableRedis(t *testing.T) {
 		if l.Name == codex && len(l.Hashes) != 2 || l.Name == bus.ACLObserver && !l.NoPass {
 			t.Errorf("%s: %+v", l.Name, l.Canon)
 		}
+	}
+}
+
+// aclRedis starts a disposable redis-server of its own on a users.acl of
+// every fixed role (password p-<role>) and demo's two reviewer users;
+// skipped without the Redis tests' opt-in or a redis-server.
+func aclRedis(t *testing.T) (pw map[string]string, sock, aclfile string, data []byte) {
+	t.Helper()
+	if os.Getenv("AGENTBUS_TEST_REDIS_URL") == "" {
+		t.Skip("Redis integration test: set AGENTBUS_TEST_REDIS_URL (this one starts its own disposable redis-server)")
+	}
+	server, err := exec.LookPath("redis-server")
+	if err != nil {
+		t.Skip("no redis-server on PATH")
+	}
+	pw = map[string]string{}
+	for _, u := range bus.ACLRoles {
+		pw[u] = "p-" + u
+	}
+	pw[bus.ReviewerUser("demo", "reviewer-codex")], pw[bus.ReviewerUser("demo", "-")] = "rc", "anon"
+	data, err = bus.ACLFile(pw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	aclfile, sock = filepath.Join(dir, "users.acl"), filepath.Join(dir, "r.sock")
+	_ = os.WriteFile(aclfile, data, 0o600)
+	cmd := exec.Command(server, "--port", "0", "--unixsocket", sock, "--unixsocketperm", "700", "--save", "", "--appendonly", "no", "--aclfile", aclfile)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	for range 100 {
+		if _, err := os.Stat(sock); err == nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return pw, sock, aclfile, data
+}
+
+// acl-sync §10 ~: a re-rule by the hash GETUSER shows keeps the password
+// (the old one logs in after it) and an open connection (it answers PING),
+// and narrows that connection at once (a write the new rules drop is
+// NOPERM on it); no hash refuses. The audit is written as admin.
+func TestReRuleKeepsThePasswordOnADisposableRedis(t *testing.T) {
+	pw, sock, _, _ := aclRedis(t)
+	ctx := context.Background()
+	admin := redis.NewClient(&redis.Options{Network: "unix", Addr: sock, Username: bus.ACLAdmin, Password: pw[bus.ACLAdmin]})
+	defer admin.Close()
+	u := RedisUsers{C: admin}
+	if err := admin.Do(ctx, "ACL", "SETUSER", bus.ACLAgent, "~zz-extra", "+set").Err(); err != nil {
+		t.Fatal(err)
+	}
+	agent := redis.NewClient(&redis.Options{Network: "unix", Addr: sock, Username: bus.ACLAgent, Password: pw[bus.ACLAgent], PoolSize: 1})
+	defer agent.Close()
+	if err := agent.Set(ctx, "zz-extra", "1", 0).Err(); err != nil {
+		t.Fatalf("the extra rule before the re-rule: %v", err)
+	}
+	c, ok, err := u.Rules(ctx, bus.ACLAgent)
+	if err != nil || !ok || len(c.Hashes) != 1 {
+		t.Fatalf("GETUSER: %+v %v %v", c, ok, err)
+	}
+	if err := u.ReRule(ctx, bus.ACLAgent, "", bus.ACLRules(bus.ACLAgent)); err == nil {
+		t.Error("a re-rule with no hash went through")
+	}
+	if err := u.ReRule(ctx, bus.ACLAgent, c.Hashes[0], bus.ACLRules(bus.ACLAgent)); err != nil {
+		t.Fatal(err)
+	}
+	if err := agent.Ping(ctx).Err(); err != nil {
+		t.Errorf("the open connection after the re-rule: %v", err)
+	}
+	if err := agent.Set(ctx, "zz-extra", "2", 0).Err(); err == nil || !strings.Contains(err.Error(), "NOPERM") {
+		t.Errorf("the dropped rule on the open connection: %v", err)
+	}
+	fresh := redis.NewClient(&redis.Options{Network: "unix", Addr: sock, Username: bus.ACLAgent, Password: pw[bus.ACLAgent]})
+	defer fresh.Close()
+	if err := fresh.Ping(ctx).Err(); err != nil {
+		t.Errorf("the old password after the re-rule: %v", err)
+	}
+	after, _, _ := u.Rules(ctx, bus.ACLAgent)
+	if !after.On || !slices.Equal(after.Hashes, c.Hashes) {
+		t.Errorf("after: %+v", after)
+	}
+	w := fixedWant()
+	if err := Canonicalize(ctx, u, &w); err != nil {
+		t.Fatal(err)
+	}
+	live, _ := ReadLive(ctx, u)
+	if d := Plan(w, live, ActiveProjects{}, "b"); slices.ContainsFunc(d.Lines, func(l DriftLine) bool { return l.User == bus.ACLAgent }) {
+		t.Errorf("agent still drifts: %v", d.Text())
+	}
+	e := bus.AuditEntry{Action: "acl-sync", Actor: "bernard", Typed: "yes", Target: bus.ACLAgent, Ref: "0123456789abcdef", Outcome: bus.AuditOK, Detail: "rules"}
+	if err := u.Audit(ctx, "demo", e); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := admin.XLen(ctx, bus.AuditKey("demo")).Result(); err != nil || n != 1 {
+		t.Errorf("demo's audit: %d %v", n, err)
 	}
 }
 
