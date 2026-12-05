@@ -253,3 +253,21 @@ func TestSyncAddsAudits(t *testing.T) {
 		}
 	}
 }
+
+// Who confirmed is a name in the audit: none, or one that is not a name,
+// is recorded as person (bus.AuditEntry refuses an actor not a name).
+func TestSyncAllActorIsAName(t *testing.T) {
+	ctx := context.Background()
+	for _, by := range []string{"", "Not A Name"} {
+		in, live, dial := syncAllWorld(t)
+		before, _ := in.ACLCheck(ctx, dial)
+		if _, err := in.SyncAll(ctx, dial, before.Digest, by); err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range live.audits["demo"] {
+			if e.Actor != "person" {
+				t.Errorf("by %q: actor %q", by, e.Actor)
+			}
+		}
+	}
+}
