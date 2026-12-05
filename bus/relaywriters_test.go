@@ -337,3 +337,26 @@ func TestRelayedWriterReadBack(t *testing.T) {
 	}
 	b2.r.HDel(ctx, HandoffKey(b2.project), relayOwner)
 }
+
+// foureyes on 3b r1: a relayed status carries every identity field the
+// relay reads; each one the relay keeps lands in the owner's snapshot (the
+// pane is the relay's, never the payload's).
+func TestRelayedStatusKeepsTheIdentity(t *testing.T) {
+	b, _ := relayWorld(t)
+	ctx := context.Background()
+	rb := reviewerBus(t, b, relayOwner)
+	relayRunning(t, b, relayOwner)
+	who := AgentIdent{Pane: "t-payload", Session: "sess-1", PID: 4242, PIDStart: 99, BootID: "boot-1", Terminal: "term-1",
+		Client: "codex", Provider: "openai", Model: "gpt-5", ClientFP: "fp-client", Tier: "pro",
+		Endpoint: "https://api.example", EndpointFP: "fp-endpoint", ClaudeConfigDir: "/home/charlie/.claude"}
+	if _, err := rb.Status(ctx, relayOwner, "working", "x", who); err != nil {
+		t.Fatalf("Status: %v", err)
+	}
+	s := snapshotOf(t, b, relayOwner)
+	want := AgentSnapshot{State: "working", Message: "x", TS: s.TS, Pane: "t-own", Session: "sess-1", PID: 4242, PIDStart: 99,
+		BootID: "boot-1", Terminal: "term-1", IdentTS: s.TS, IdentSession: "sess-1", Client: "codex", Provider: "openai", Model: "gpt-5", ClientFP: "fp-client",
+		Tier: "pro", Endpoint: "https://api.example", EndpointFP: "fp-endpoint", ClaudeConfigDir: "/home/charlie/.claude"}
+	if *s != want {
+		t.Fatalf("snapshot\n got %+v\nwant %+v", *s, want)
+	}
+}
