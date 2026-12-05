@@ -497,13 +497,13 @@ func TestACLConfirmShowsLongLinesWhole(t *testing.T) {
 		}
 	}
 	look()
-	for len(seen) < len(toks) {
+	for steps := 0; len(seen) < len(toks); steps++ {
 		if _, cmd := pressCmd(t, m, kEnterACL); cmd != nil || len(f.verbs()) != 0 {
 			t.Fatalf("applied with %d of %d tokens shown", len(seen), len(toks))
 		}
 		m = keys(t, m, tea.Key{Code: tea.KeyDown})
 		look()
-		if m.ui.acl.top > 200 {
+		if steps > 200 {
 			t.Fatalf("tokens never shown: %d of %d", len(seen), len(toks))
 		}
 	}
