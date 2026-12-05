@@ -10,7 +10,8 @@ import (
 
 // retro build step 3 (self-improving loop §8): the skills carry the retro's
 // rules. The agent-bus skill the retro itself (§4), the master skill its
-// routing (§6), the docs skill the apply steps (§6). Each names only the
+// routing (§6), the docs skill the apply steps (§6; retro-peer-2: the exact
+// patch and retro apply). Each names only the
 // retro verbs agentbus has.
 func TestSkillsCarryTheRetro(t *testing.T) {
 	read := func(rel string) string {
@@ -43,14 +44,15 @@ func TestSkillsCarryTheRetro(t *testing.T) {
 			"bus id", "read the target file", "an existing skill", "a context file", "new skill", "edit an existing rule",
 			"agentbus retro rejected --file", "agentbus retro propose <task> --file", "agentbus retro none <task>",
 			"agentbus request done retro-<task>", "never inferred from silence", "queued", "never a quote", "capped",
+			"Patch <n>:", "fenced `diff` block", "git diff -- <file>",
 		}},
 		{"skills/agent-bus-master/SKILL.md", "## Retros: route each one when its ask closes", []string{
 			"retro 1 of N", "agentbus retro route <task>", "agentbus retro withdraw <task>", "retro-apply-<task>",
 			"whatever the answers", "never an approval", "pop the role again", "agentbus retro request",
 		}},
 		{"skills/agent-bus-docs/SKILL.md", "## Applying a retro (`retro-apply-<task>`)", []string{
-			"agentbus retro show <task>", "accepted", "blob", "conflict", "report docs --to master",
-			"retro/<task>", "Retro: <task> #<n>", "Approved-By: <entry id>", "docs/memory/retros/<date>-<task>.md",
+			"agentbus retro show <task>", "accepted", "agentbus retro apply <task>", "never edit a patch", "moved on the base",
+			"conflict", "report docs --to master", "retro/<task>", "Retro: <task> #<n>", "Retro-Digest: <digest>", "Approved-By: <entry id>", "docs/memory/retros/<date>-<task>.md",
 			"agentbus retro close <task> --pr <n>", "only the record", "never from memory",
 		}},
 	} {

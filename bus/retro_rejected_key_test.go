@@ -198,6 +198,10 @@ func TestRetroRejectedLegacyFieldsMigrate(t *testing.T) {
 func retroRecFile(task, file, lesson string) RetroRecord {
 	r := retroRec(task, lesson)
 	r.Rows[0].File = file
+	if !RetroDestinationFile(r.Rows[0].Destination, file) {
+		r.Rows[0].Destination = "context"
+	}
+	withPatch(&r.Rows[0])
 	return r
 }
 

@@ -17,8 +17,10 @@ import (
 func retroRec(task string, lessons ...string) RetroRecord {
 	r := RetroRecord{Task: task, Owner: "coder", Root: "evidence 1-0 -> trigger -> mechanism -> cause"}
 	for i, l := range lessons {
-		r.Rows = append(r.Rows, RetroRow{N: i + 1, Lesson: l, Evidence: []string{"1-0"}, Destination: "skill",
-			File: "skills/agent-bus/SKILL.md", Change: "edit the review rule", Blob: "abc123"})
+		row := RetroRow{N: i + 1, Lesson: l, Evidence: []string{"1-0"}, Destination: "skill",
+			File: "skills/agent-bus/SKILL.md", Change: "edit the review rule", Blob: "abc123"}
+		withPatch(&row)
+		r.Rows = append(r.Rows, row)
 	}
 	return r
 }

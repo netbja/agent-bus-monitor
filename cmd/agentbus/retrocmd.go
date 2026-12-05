@@ -36,7 +36,7 @@ type retroDeps struct {
 }
 
 const retroUsage = "usage: retro request <task> | retro evidence <task> | retro none <task> <root cause...> | retro propose <task> --file <retro.md> | " +
-	"retro show <task> | retro rejected [--file <f>] | retro route <task> | retro withdraw <task> | retro close <task> --pr <n> | retro unreject <task> <n>"
+	"retro show <task> | retro apply <task> | retro rejected [--file <f>] | retro route <task> | retro withdraw <task> | retro close <task> --pr <n> | retro unreject <task> <n>"
 
 func runRetro(ctx context.Context, d retroDeps, args []string, stdout io.Writer) error {
 	if len(args) >= 1 {

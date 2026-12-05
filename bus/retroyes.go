@@ -45,6 +45,10 @@ func RetroQuestionDigest(q AskQuestion) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// RetroQuestion is proposal n's question as rec gives it now: what the
+// person's yes is bound to (RetroQuestionDigest).
+func RetroQuestion(rec RetroRecord, n int) (AskQuestion, bool) { return retroQuestionNow(rec, n) }
+
 // retroQuestionNow is proposal n's question as rec gives it now.
 func retroQuestionNow(rec RetroRecord, n int) (AskQuestion, bool) {
 	for _, q := range retroAskDef(rec, 1).Questions {
@@ -193,4 +197,37 @@ func (b *Bus) retroYesProven(ctx context.Context, rec RetroRecord, n int) error 
 		return errors.New("the row changed since the person's yes: that yes approves the text shown then, not this one")
 	}
 	return nil
+}
+
+// RetroApplicable is what retro apply asks of proposal n (§6.1, §10 step
+// 2): the row, when it is accepted and still the text approved
+// (RetroAccepted), carries a patch (a record filed before exact patches
+// does not), passes every check its bytes allow again (ValidRetroRow: the
+// destination allowlist, the one parser, the size cap, the digest), and its
+// approving entry is a bus id (it becomes docs' Approved-By trailer). With
+// the ACL off an agent can rewrite a row and its outcome together (Q1):
+// these checks still keep the commit to a retro's destinations and to one
+// file (security R2-1 on 1be2fc94).
+func (b *Bus) RetroApplicable(ctx context.Context, rec RetroRecord, n int) (RetroRow, error) {
+	if err := b.RetroAccepted(ctx, rec, n); err != nil {
+		return RetroRow{}, err
+	}
+	var row RetroRow
+	for _, r := range rec.Rows {
+		if r.N == n {
+			row = r
+		}
+	}
+	if row.Patch == "" {
+		return RetroRow{}, fmt.Errorf("retro: %s #%d was filed before exact patches: nothing to apply, a fresh retro proposes it again", rec.Task, n)
+	}
+	if err := ValidRetroRow(row); err != nil {
+		return RetroRow{}, fmt.Errorf("retro: %s #%d: %w", rec.Task, n, err)
+	}
+	for _, o := range rec.Outcomes {
+		if o.N == n && !streamIDPattern.MatchString(o.Entry) {
+			return RetroRow{}, fmt.Errorf("retro: %s #%d: its approving entry %q is not a bus id", rec.Task, n, o.Entry)
+		}
+	}
+	return row, nil
 }
