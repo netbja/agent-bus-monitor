@@ -339,3 +339,39 @@ func (f *unplannedFake) PlanUnplanned(context.Context) (bus.Unplanned, error) {
 	}
 	return f.u, nil
 }
+
+// One sort at a time: a second press before the first is said writes
+// nothing. The picker's line takes the narrow tier's border; it ends when
+// the plan goes.
+func TestPlanUnplannedBusyNarrowAndGone(t *testing.T) {
+	pinLocal(t)
+	m, _ := unplannedShell(t, 120, 60, unplannedFixture())
+	m.lists.plan.Select(planTabUnplanned + "pr:835")
+	next, cmd := m.Update(keyMsg('n'))
+	if cmd == nil {
+		t.Fatal("n wrote nothing")
+	}
+	m = next.(Model)
+	if next, cmd := m.Update(keyMsg('x')); cmd != nil || !strings.Contains(next.(Model).ui.flash, "on its way") {
+		t.Fatalf("a second sort while the first is on its way: %q", next.(Model).ui.flash)
+	}
+
+	m, _ = unplannedShell(t, 60, 40, unplannedFixture())
+	if m.layout.Tier != TierNarrow {
+		t.Fatalf("60 columns: tier %v", m.layout.Tier)
+	}
+	m.lists.plan.Select(planTabUnplanned + "pr:835")
+	m = unplannedPress(t, m, 'a')
+	if f := m.lists.plan.footer.text(); !strings.Contains(f, "attach #835") {
+		t.Fatalf("the narrow border while a picks: %q", f)
+	}
+
+	m, _ = unplannedShell(t, 120, 60, unplannedFixture())
+	m.lists.plan.Select(planTabUnplanned + "pr:835")
+	m = unplannedPress(t, m, 'a')
+	m.snap.planState.loaded = false
+	m.refresh()
+	if m.ui.plan.attach != "" {
+		t.Fatalf("no plan: the picker ends, %q", m.ui.plan.attach)
+	}
+}
