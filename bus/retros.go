@@ -271,7 +271,7 @@ func ValidateRetro(r RetroRecord) error {
 		if strings.Contains(row.File, "|") {
 			return fmt.Errorf("%s: a file name with | is not a destination", where)
 		}
-		if err := validRetroPatch(row); err != nil {
+		if err := ValidRetroRow(row); err != nil {
 			return fmt.Errorf("%s: %w", where, err)
 		}
 		if len(row.Evidence) == 0 {
@@ -291,6 +291,44 @@ func ValidateRetro(r RetroRecord) error {
 		}
 	}
 	return nil
+}
+
+var (
+	retroSkillFileRE  = regexp.MustCompile(`^skills/[a-z0-9][a-z0-9_-]*/SKILL\.md$`)
+	retroRoleFileRE   = regexp.MustCompile(`^roles/[a-z0-9][a-z0-9_-]*\.md$`)
+	retroLessonFileRE = regexp.MustCompile(`^docs/memory/lessons/[A-Za-z0-9][A-Za-z0-9._-]*\.md$`)
+)
+
+// RetroDestinationFile says whether file fits destination (§4 point 4): an
+// existing skill (skills/<name>/SKILL.md, roles/<name>.md), a context file
+// (AGENTS.md, CLAUDE.md, docs/memory/lessons/<note>.md), or a new skill
+// (skills/<name>/SKILL.md). Propose checks it, and apply again on the bytes
+// it applies (retro-peer §4.1: nothing downstream trusts the row).
+func RetroDestinationFile(dest, file string) bool {
+	if !CleanRetroPath(file) {
+		return false
+	}
+	skill := retroSkillFileRE.MatchString(file)
+	switch dest {
+	case "skill":
+		return skill || retroRoleFileRE.MatchString(file)
+	case "context":
+		return file == "AGENTS.md" || file == "CLAUDE.md" || retroLessonFileRE.MatchString(file)
+	case "new skill":
+		return skill
+	}
+	return false
+}
+
+// ValidRetroRow is every check a row's bytes allow, with no git and no bus
+// read: its file is a destination of its kind (RetroDestinationFile) and
+// its patch is valid (validRetroPatch). ValidateRetro runs it at propose,
+// RetroApplicable before an apply.
+func ValidRetroRow(row RetroRow) error {
+	if !RetroDestinationFile(row.Destination, row.File) {
+		return fmt.Errorf("%s is not a %s destination (skills/<name>/SKILL.md, roles/<name>.md, AGENTS.md, CLAUDE.md, docs/memory/lessons/<note>.md)", row.File, row.Destination)
+	}
+	return validRetroPatch(row)
 }
 
 // validRetroPatch checks a row's exact patch (§4.1): there, at most

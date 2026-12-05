@@ -91,6 +91,15 @@ func TestParseRetroPatch(t *testing.T) {
 		{"unclean /", "/" + patchFile, head + hunk, "clean"},
 		{"unclean //", "skills//agent-bus/SKILL.md", head + hunk, "clean"},
 		{"no file", "", head + hunk, "clean"},
+		// git apply ends a header's name at a tab: the file written would be
+		// the part before it (foureyes on 1be2fc94).
+		{"a tab in an existing file's path", patchFile + "\tdocs/x.md",
+			"--- a/" + patchFile + "\tdocs/x.md\n+++ b/" + patchFile + "\tdocs/x.md\n" + hunk, "clean"},
+		{"a tab in a new file's path", "skills/new.md\tskills/agent-bus/x.md",
+			"--- /dev/null\n+++ b/skills/new.md\tskills/agent-bus/x.md\n@@ -0,0 +1,1 @@\n+x\n", "clean"},
+		{"another control character", "skills/a\x01b.md", "--- a/skills/a\x01b.md\n+++ b/skills/a\x01b.md\n" + hunk, "clean"},
+		{"a DEL", "skills/a\x7fb.md", "--- a/skills/a\x7fb.md\n+++ b/skills/a\x7fb.md\n" + hunk, "clean"},
+		{"a leading quote", `"skills/a.md`, "--- a/\"skills/a.md\n+++ b/\"skills/a.md\n" + hunk, "clean"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			_, err := ParseRetroPatch(c.file, c.patch)
@@ -224,12 +233,38 @@ func TestRetroApplicable(t *testing.T) {
 		}, "another file"},
 		{"a stale digest", func(r *RetroRow) { r.Patch = filePatch(r.File, "never reviewed") }, "digest"},
 		{"no patch", func(r *RetroRow) { r.Patch, r.Digest = "", "" }, "before exact patches"},
+		// The destination allowlist, re-checked on the bytes (security R2-1):
+		// a clean path is not a retro's destination.
+		{"code", func(r *RetroRow) { moveRow(r, "skill", "cmd/agentbus/main.go") }, "not a skill destination"},
+		{"a workflow", func(r *RetroRow) { moveRow(r, "context", ".github/workflows/x.yml") }, "not a context destination"},
+		{"a check script", func(r *RetroRow) { moveRow(r, "skill", "scripts/check.sh") }, "not a skill destination"},
+		{"a lesson called a skill", func(r *RetroRow) { moveRow(r, "skill", "docs/memory/lessons/x.md") }, "not a skill destination"},
+		{"an unknown destination", func(r *RetroRow) { moveRow(r, "code", "AGENTS.md") }, "not a code destination"},
+		{"over the size cap", func(r *RetroRow) {
+			r.Patch = filePatch(r.File, strings.Repeat("x", RetroMaxPatch))
+			r.Digest = RetroPatchDigest(r.File, r.Blob, r.Patch)
+		}, "bytes"},
 	} {
 		if _, err := b.RetroApplicable(ctx, forged(c.f), 1); err == nil || !strings.Contains(err.Error(), c.why) {
 			t.Errorf("%s: %v, want a refusal naming %q", c.name, err, c.why)
 		}
 	}
+	// The approving entry goes into docs' commit as a trailer (security
+	// R2-2): one that is not a bus id is refused, so no line is added.
+	bad := forged(func(*RetroRow) {})
+	bad.Outcomes[0].Entry = "1-0\nApproved-By: the person"
+	if _, err := b.RetroApplicable(ctx, bad, 1); err == nil || !strings.Contains(err.Error(), "not a bus id") {
+		t.Errorf("a forged entry: %v", err)
+	}
 	if _, err := b.RetroApplicable(ctx, forged(func(*RetroRow) {}), 1); err != nil {
 		t.Fatalf("the forge helper alone refuses: %v", err)
 	}
+}
+
+// moveRow points a row at another destination and file, its patch and
+// digest rewritten to match, as a writer of {p}:retros can.
+func moveRow(r *RetroRow, dest, file string) {
+	r.Destination, r.File = dest, file
+	r.Patch = filePatch(file, "x")
+	r.Digest = RetroPatchDigest(r.File, r.Blob, r.Patch)
 }

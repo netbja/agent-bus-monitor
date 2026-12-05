@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -74,32 +73,9 @@ type retroPlusDeps struct {
 	ProveMaster func(ctx context.Context) error
 }
 
-var (
-	skillFileRE  = regexp.MustCompile(`^skills/[a-z0-9][a-z0-9_-]*/SKILL\.md$`)
-	roleFileRE   = regexp.MustCompile(`^roles/[a-z0-9][a-z0-9_-]*\.md$`)
-	lessonFileRE = regexp.MustCompile(`^docs/memory/lessons/[A-Za-z0-9][A-Za-z0-9._-]*\.md$`)
-)
-
-// retroDestination says whether file fits destination (§4 point 4): an
-// existing skill (skills/<name>/SKILL.md, roles/<name>.md), a context file
-// (AGENTS.md, CLAUDE.md, docs/memory/lessons/<note>.md), or a new skill
-// (skills/<name>/SKILL.md, absent).
-func retroDestination(dest, file string) bool {
-	clean := path.Clean(file) == file && !strings.HasPrefix(file, "/") && !strings.Contains(file, "..")
-	if !clean {
-		return false
-	}
-	skill := skillFileRE.MatchString(file)
-	switch dest {
-	case "skill":
-		return skill || roleFileRE.MatchString(file)
-	case "context":
-		return file == "AGENTS.md" || file == "CLAUDE.md" || lessonFileRE.MatchString(file)
-	case "new skill":
-		return skill
-	}
-	return false
-}
+// retroDestination is bus.RetroDestinationFile: propose checks it here,
+// apply again in bus.RetroApplicable.
+func retroDestination(dest, file string) bool { return bus.RetroDestinationFile(dest, file) }
 
 var patchHeadRE = regexp.MustCompile(`(?i)^(?:#+\s*)?patch\s+(\d+)\s*:?\s*$`)
 

@@ -34,11 +34,18 @@ type RetroPatch struct {
 var hunkHeaderRE = regexp.MustCompile(`^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@`)
 
 // CleanRetroPath reports whether file is a clean repository path: its own
-// path.Clean form, relative, with no "." or ".." component and no
-// backslash.
+// path.Clean form, relative, with no "." or ".." component, no backslash,
+// no control character or DEL (git apply ends a header's name at a tab, so
+// "a.md<TAB>b.md" would write a.md: foureyes on 1be2fc94), and no leading
+// double quote (git un-quotes a "..." name).
 func CleanRetroPath(file string) bool {
-	if file == "" || path.Clean(file) != file || strings.HasPrefix(file, "/") || strings.Contains(file, `\`) {
+	if file == "" || path.Clean(file) != file || strings.HasPrefix(file, "/") || strings.HasPrefix(file, `"`) || strings.Contains(file, `\`) {
 		return false
+	}
+	for _, r := range file {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
 	}
 	for _, part := range strings.Split(file, "/") {
 		if part == "." || part == ".." {

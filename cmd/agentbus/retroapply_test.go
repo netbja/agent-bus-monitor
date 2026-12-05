@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -71,7 +72,7 @@ func addAfterTitle(n int, file, title, line string) string {
 // the base as a conflict, and leaves out a row not accepted. Only docs runs
 // it, on a routed retro, in a clean tree, on a branch that does not exist.
 func TestRetroApplyCLI(t *testing.T) {
-	b, _ := dialMain(t)
+	b, rc := dialMain(t)
 	ctx := context.Background()
 	repo := newApplyRepo(t)
 	t.Chdir(repo.dir)
@@ -200,6 +201,50 @@ func TestRetroApplyCLI(t *testing.T) {
 	}
 	if n := repo.git("rev-list", "--count", "origin/dev..retro/t7"); n != "0" {
 		t.Fatalf("%s commits for a row not accepted", n)
+	}
+
+	// Security R2-1: with the ACL off, an agent rewrites a routed row to
+	// another file, its patch, digest and outcome digest recomputed to
+	// match. apply re-checks the destination on the bytes: not applied,
+	// no commit.
+	roughTask(t, b, "t8")
+	board, _ = b.Board(ctx)
+	ev = board["t8"].Request.ID
+	files["t8.md"] = retroTable(fmt.Sprintf("| 1 | agents rule | %s | context | AGENTS.md | add |", ev)) + addAfterTitle(1, "AGENTS.md", "# Agents", "Rule.")
+	if _, err := run("coder", "propose", "t8", "--file", "t8.md"); err != nil {
+		t.Fatal(err)
+	}
+	r8, _ := b.Retro(ctx, "t8")
+	if _, _, err := b.Answer(ctx, r8.AskID, "p1", "charlie", "yes", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run("master", "route", "t8"); err != nil {
+		t.Fatal(err)
+	}
+	for i, target := range []struct{ dest, file string }{{"skill", "cmd/agentbus/main.go"}, {"context", ".github/workflows/x.yml"}, {"skill", "docs/memory/lessons/x.md"}} {
+		rec, _ := b.Retro(ctx, "t8")
+		row := &rec.Rows[0]
+		row.Destination, row.File = target.dest, target.file
+		row.Patch = "--- /dev/null\n+++ b/" + target.file + "\n@@ -0,0 +1,1 @@\n+forged\n"
+		row.Blob = bus.RetroBlobAbsent
+		row.Digest = bus.RetroPatchDigest(row.File, row.Blob, row.Patch)
+		q, _ := bus.RetroQuestion(rec, 1)
+		rec.Outcomes[0].Digest = bus.RetroQuestionDigest(q)
+		raw, _ := json.Marshal(rec)
+		if err := rc.HSet(ctx, bus.RetrosKey(b.Project()), "t8", raw).Err(); err != nil {
+			t.Fatal(err)
+		}
+		repo.git("checkout", "-q", "dev")
+		if i > 0 {
+			repo.git("branch", "-q", "-D", "retro/t8")
+		}
+		out, err := run("docs", "apply", "t8")
+		if err != nil || !strings.Contains(out, "#1 not applied: ") || !strings.Contains(out, "not a "+target.dest+" destination") || !strings.Contains(out, "0 applied on retro/t8") {
+			t.Fatalf("a row rewritten to %s: %v\n%s", target.file, err, out)
+		}
+		if n := repo.git("rev-list", "--count", "origin/dev..retro/t8"); n != "0" {
+			t.Fatalf("%s commits for a row rewritten to %s", n, target.file)
+		}
 	}
 }
 

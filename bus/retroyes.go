@@ -45,6 +45,10 @@ func RetroQuestionDigest(q AskQuestion) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// RetroQuestion is proposal n's question as rec gives it now: what the
+// person's yes is bound to (RetroQuestionDigest).
+func RetroQuestion(rec RetroRecord, n int) (AskQuestion, bool) { return retroQuestionNow(rec, n) }
+
 // retroQuestionNow is proposal n's question as rec gives it now.
 func retroQuestionNow(rec RetroRecord, n int) (AskQuestion, bool) {
 	for _, q := range retroAskDef(rec, 1).Questions {
@@ -198,10 +202,12 @@ func (b *Bus) retroYesProven(ctx context.Context, rec RetroRecord, n int) error 
 // RetroApplicable is what retro apply asks of proposal n (§6.1, §10 step
 // 2): the row, when it is accepted and still the text approved
 // (RetroAccepted), carries a patch (a record filed before exact patches
-// does not), the one parser reads that patch as a change of the row's own
-// file, and the row's digest is its bytes'. With the ACL off an agent can
-// rewrite a row and its outcome together (Q1): the parser still keeps git
-// off any other file.
+// does not), passes every check its bytes allow again (ValidRetroRow: the
+// destination allowlist, the one parser, the size cap, the digest), and its
+// approving entry is a bus id (it becomes docs' Approved-By trailer). With
+// the ACL off an agent can rewrite a row and its outcome together (Q1):
+// these checks still keep the commit to a retro's destinations and to one
+// file (security R2-1 on 1be2fc94).
 func (b *Bus) RetroApplicable(ctx context.Context, rec RetroRecord, n int) (RetroRow, error) {
 	if err := b.RetroAccepted(ctx, rec, n); err != nil {
 		return RetroRow{}, err
@@ -215,11 +221,13 @@ func (b *Bus) RetroApplicable(ctx context.Context, rec RetroRecord, n int) (Retr
 	if row.Patch == "" {
 		return RetroRow{}, fmt.Errorf("retro: %s #%d was filed before exact patches: nothing to apply, a fresh retro proposes it again", rec.Task, n)
 	}
-	if _, err := ParseRetroPatch(row.File, row.Patch); err != nil {
+	if err := ValidRetroRow(row); err != nil {
 		return RetroRow{}, fmt.Errorf("retro: %s #%d: %w", rec.Task, n, err)
 	}
-	if RetroPatchDigest(row.File, row.Blob, row.Patch) != row.Digest {
-		return RetroRow{}, fmt.Errorf("retro: %s #%d: its digest is not its file, blob and patch: the row was rewritten", rec.Task, n)
+	for _, o := range rec.Outcomes {
+		if o.N == n && !streamIDPattern.MatchString(o.Entry) {
+			return RetroRow{}, fmt.Errorf("retro: %s #%d: its approving entry %q is not a bus id", rec.Task, n, o.Entry)
+		}
 	}
 	return row, nil
 }
