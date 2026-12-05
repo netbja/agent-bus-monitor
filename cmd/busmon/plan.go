@@ -49,6 +49,11 @@ type planState struct {
 	// plan-lifecycle §A5), set by takeSnapshot from the health records: the
 	// label never judges the load's age by itself.
 	stale bool
+	// catching: the verdict ledger's first read is still paging and is the
+	// only cause of '?' rows (catchingUp), decided by the poller's fold and
+	// carried by the snapshot, which keeps no read flags
+	// (busmon-states-unknown, foureyes).
+	catching bool
 	// forge is the one a merge's command names (plan-lifecycle §A6): the
 	// checkout's origin and delivery.forge, read once at start (shared.forge);
 	// zero without a checkout here, so no merge command.
@@ -172,9 +177,10 @@ func (p *planState) fold(r planReads, board map[string]bus.BoardEntry, boardErr 
 			setRead(p, "missions", r.mErr, func() { p.in.Missions, p.in.MissionsOK = r.missions, r.missions != nil })
 		}
 	}
-	if !p.loaded {
+	if !p.loaded { // never loaded, or reset whole above: catching is false
 		return
 	}
+	defer func() { p.catching = p.catchingUp() }()
 	setRead(p, "board", boardErr, func() { p.in.Board, p.in.BoardOK = board, true })
 	setRead(p, "asks", asksErr, func() { p.in.Asks, p.in.AsksOK = asks, true })
 	p.in.Verdicts = p.ledger
@@ -193,6 +199,21 @@ func (p planState) kept(r plan.Row) bool {
 		return p.failed["missions"]
 	}
 	return p.failed["board"] || p.failed["facts"] || p.failed["verdicts"] || p.failed["asks"]
+}
+
+// catchingUp: the verdict ledger's first read is still paging and is the
+// only cause of the '?' rows; every other input was read and no read failed
+// (busmon-states-unknown).
+func (p planState) catchingUp() bool {
+	if !p.loaded || p.in.VerdictsOK || !p.in.FactsOK || !p.in.BoardOK || !p.in.AsksOK {
+		return false
+	}
+	for _, failed := range p.failed {
+		if failed {
+			return false
+		}
+	}
+	return true
 }
 
 func setRead(p *planState, name string, err error, keep func()) {
