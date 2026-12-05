@@ -663,17 +663,23 @@ var commands = []cli.Command{
 	},
 	{
 		Name: "start", NoProject: true,
-		Usage:   []string{"start [<path>] [--yes] [--dry-run] [--name <project>] [--as <name>] [--roles <role[:profile],...>]"},
-		Brief:   "start the project here",
-		Summary: "deduce a project from its folder, show it, then run up",
+		Usage: []string{"start [<path>] [--yes] [--dry-run] [--name <project>] [--as <name>] [--roles <role[:profile],...>]",
+			"start <project> --folder <dir> --auto on|off [--as <name>] [--roles <role[:profile],...>] --save"},
+		Brief: "start the project here",
+		Summary: "deduce a project from its folder, show it, then run up; --save writes the project's template (its team and [start] auto) and starts nothing, " +
+			"for busmon to run up; --yes and --save refuse an agent caller (the person's own terminal only); a team may name a pop role, not one that needs the person's approval to pop",
 		Flags: []cli.Flag{
 			{Long: "yes", Short: 'y', Help: "take the deduced values without asking"},
+			{Long: "save", Help: "write the template and start nothing (no up, no start.team, no console)"},
+			{Long: "folder", Arg: "<dir>", Help: "with --save: the project's folder, an existing directory"},
+			{Long: "auto", Arg: "on|off", Help: "with --save: on launches each role as roles.toml says; off launches each in its client's ask-before-acting mode"},
 			{Long: "dry-run", Short: 'n', Help: "show what would happen; write and start nothing"},
 			{Long: "name", Arg: "<project>", Help: "the project's name"},
 			{Long: "as", Short: 'a', Arg: "<name>", Help: "your name (recorded when none is)"},
 			{Long: "roles", Arg: "<role[:profile],...>", Help: "the team; also the default for new projects"},
 		},
-		Examples: []string{"agentbus start", "agentbus start ~/src/shop --yes", "agentbus start --roles master,coder,foureyes:review"},
+		Examples: []string{"agentbus start", "agentbus start ~/src/shop --yes", "agentbus start --roles master,coder,foureyes:review",
+			"agentbus start shop --folder ~/src/shop --roles master,coder,foureyes,reviewer-codex --auto off --save"},
 	},
 	{
 		Name: "screen", Usage: []string{"screen <agent> [--lines N] [--json]"},

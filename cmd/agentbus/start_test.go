@@ -45,12 +45,13 @@ func newStartWorld(t *testing.T) *startWorld {
 
 func (w *startWorld) deps() startDeps {
 	return startDeps{
-		Env:      func(k string) string { return w.env[k] },
-		Manifest: func() (*rolecfg.Manifest, error) { return w.m, nil },
-		Up:       func(args []string) int { w.ups = append(w.ups, args); return 0 },
-		Live:     func(string) (map[string]relaunch.Life, error) { return w.live, nil },
-		Repo:     func() (string, error) { return "/r", nil },
-		Out:      &w.out, Err: &w.err,
+		Env:          func(k string) string { return w.env[k] },
+		Manifest:     func() (*rolecfg.Manifest, error) { return w.m, nil },
+		Up:           func(args []string) int { w.ups = append(w.ups, args); return 0 },
+		Live:         func(string) (map[string]relaunch.Life, error) { return w.live, nil },
+		Repo:         func() (string, error) { return "/r", nil },
+		ManifestPath: func() (string, error) { return w.manifest, nil },
+		Out:          &w.out, Err: &w.err,
 	}
 }
 
