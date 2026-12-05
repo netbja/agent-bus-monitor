@@ -447,3 +447,24 @@ func TestACLJSONGolden(t *testing.T) {
 	d.Projects = func(context.Context, string, string) ([]string, error) { return []string{"demo", "old"}, nil }
 	step("acl-check-blocked", 0, "check", "--json")
 }
+
+// remoteRunner: no broker container on this host (Q4).
+type remoteRunner struct{}
+
+func (remoteRunner) Run(_ context.Context, c setup.Cmd) ([]byte, error) {
+	return []byte("Error: No such object: agent-bus-redis\n"), errors.New("exit status 1")
+}
+func (remoteRunner) LookPath(name string) (string, error) { return "/usr/bin/" + name, nil }
+
+// On a host without the broker (Q4), every sync says where it is checked
+// and exits 0: never "nothing to apply", which would read as in sync.
+func TestACLRemoteText(t *testing.T) {
+	d, _ := syncDeps(t)
+	d.Runner, d.Users = remoteRunner{}, noDial(t)
+	for _, args := range [][]string{{"check"}, {"sync", "--adds"}, {"sync", "--all", "--expect", "0123456789abcdef"}} {
+		var out, errw bytes.Buffer
+		if code := runACLCmd(context.Background(), args, d, &out, &errw); code != 0 || out.String() != "checked on the broker's host only\n" {
+			t.Errorf("%q: %d %q %q", args, code, out.String(), errw.String())
+		}
+	}
+}

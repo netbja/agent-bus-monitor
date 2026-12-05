@@ -331,6 +331,9 @@ func TestACLFingerprint(t *testing.T) {
 			os.MkdirAll(filepath.Join(home, ".config", "agentbus", "projects"), 0o755)
 			os.WriteFile(filepath.Join(home, ".config", "agentbus", "projects", "demo.toml"), []byte("x"), 0o644)
 		},
+		func() { // a template rewritten in place: its directory unchanged
+			os.WriteFile(filepath.Join(home, ".config", "agentbus", "projects", "demo.toml"), []byte("xyz"), 0o644)
+		},
 		func() {
 			os.WriteFile(filepath.Join(home, ".config", "agentbus", "config.toml"), []byte("[broker]\n"), 0o644)
 		},
@@ -373,4 +376,17 @@ func TestWatchACLPublishesAndKicks(t *testing.T) {
 	waitFor(aclInSync)
 	cancel()
 	<-done
+}
+
+// A global block holds every line: none is the person's to confirm, even
+// one the block does not name.
+func TestACLPersonLinesUnderABlock(t *testing.T) {
+	v := aclView{Known: true, Rep: aclReport{State: aclDrift, Digest: "0123456789abcdef", Lines: []aclLine{{Kind: "+", User: "agent"}}}}
+	if len(v.personLines()) != 1 {
+		t.Fatalf("control: %+v", v.personLines())
+	}
+	v.Rep.Blocked = []string{"the default user is on"}
+	if got := v.personLines(); len(got) != 0 {
+		t.Errorf("under a block: %+v", got)
+	}
 }

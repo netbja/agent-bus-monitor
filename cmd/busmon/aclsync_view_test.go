@@ -123,6 +123,7 @@ func TestNowACLRow(t *testing.T) {
 		"guarded and the person's": {v: aclViewOf(t, `{"state":"drift","summary":"s","digest":"7777777777777777","lines":[{"kind":"~","user":"agent"},{"kind":"-","user":"rev:demo:x","blocked":"no template for project demo here"}]}`),
 			section: nowNeedsYou, word: "confirm", note: "no template"},
 		"addition failed": {v: func() aclView { v := aclViewOf(t, aclJSONAuto); v.AddErr = "locked"; return v }(), section: nowAttention, note: "the automatic addition failed: locked"},
+		"an unknown user": {v: aclViewOf(t, `{"state":"drift","summary":"s","digest":"7777777777777777","lines":[{"kind":"?","user":"weird"}]}`), section: nowAttention, word: "blocked"},
 		"additions only":  {v: aclViewOf(t, aclJSONAuto), none: true},
 		"in sync":         {v: aclViewOf(t, aclJSONInSync), none: true},
 		"unknown":         {v: aclView{Err: "x", At: shellNow}, none: true},
