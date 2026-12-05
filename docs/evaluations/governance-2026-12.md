@@ -23,7 +23,8 @@
 reviewers deliver fewer defects than one agent with one review, because there is no single-review
 arm to compare with (section 5). What the data does show:
 
-- **The second reviewer changes the work, often.** In 19 days, 452 PRs were merged into `dev`.
+- **The second reviewer changes the work, often.** In 19 days, 452 PRs were merged into `dev`: 451
+  deliveries, as #681 and #682 merged one head twice (section 1).
   - On 178 of them (39%), a reviewer rejected a head that foureyes or reviewer-codex had approved,
     and the author then pushed a new head before the merge.
   - Those are 253 reject verdicts, each counted once: reviewer-codex 184 (on 124 PRs), foureyes 67
@@ -57,8 +58,9 @@ reading, no code), and run the baseline arm, which is the person's decision (sec
 | …docs, retros and memory (`pr/`, `retro/`, `docs/`, `memory/`) | 52 | branch prefix |
 | PRs whose final head carries at least one verdict | **452 of 452** | the join in section 6: the merged PR's `headRefOid` equals a verdict's `head` |
 | PRs merged since 2026-10-20, all bases | 898. On 707, the final head carries a verdict; the 191 others are older PRs, mostly into `main`, from before verdicts recorded a head (1,592 ledger verdicts have none) | same query |
-| Verdicts on those 452 PRs, each counted once (section 6, step 4) | 2,093: foureyes on 451 PRs, reviewer-codex on 433, security on 37 | verdict ledger |
-| PRs reviewed by one reviewer only | 20: #557 to #605 (19, foureyes alone, the first two days of the dev flow), and #681 (release notes, merged 22 s before #682 under the same subject, which holds the rest of the verdicts) | verdict ledger (section 6, step 4) |
+| #681 and #682: one head merged twice | Both PRs have the same final head (`71fac6f6`, release notes), merged 22 s apart under one subject. The ledger cannot tell them apart, so every per-PR figure below counts them once, as #682: **451 deliveries** | `gh` (`headRefOid`); section 6, step 4 |
+| Verdicts on those 451 deliveries, each counted once (section 6, step 4) | 2,093: foureyes on 451, reviewer-codex on 432, security on 37 | verdict ledger |
+| PRs reviewed by one reviewer only | 19: #557 to #605, foureyes alone, the first two days of the dev flow | verdict ledger (section 6, step 4) |
 | Steps per PR | **not measured**: a request names a delivered PR on 51 of 609 records only (`delivered.pr`), so steps cannot be counted per PR (section 4) | `agentbus request --json` |
 
 ## 2. What the governance caught
@@ -164,8 +166,8 @@ A round is a distinct head that received a verdict under the PR's subjects, up t
 |---|---|---|---|---|
 | code | 327 | 2 / 3 / 4 / 7 | 213 (65%) | 1 / 3 / 8 |
 | spec | 73 | 3 / 4 / 6 / 11 | 60 (82%) | 2 / 5 / 12 |
-| docs, retro, memory | 52 | 1 / 2 / 3 / 14 | 25 (48%) | 1 / 2 / 5 |
-| **all** | **452** | **2 / 3 / 4 / 14** (mean 2.33) | **298 (66%)** | **1 / 4 / 12** (662 in all) |
+| docs, retro, memory | 51 | 2 / 2 / 3 / 14 | 26 (51%) | 1 / 2 / 5 |
+| **all** | **451** | **2 / 3 / 4 / 14** (mean 2.33) | **299 (66%)** | **1 / 4 / 12** (662 in all) |
 
 - **A subject can span several PRs:** 24 PRs share one of 13 subjects with another PR merged into
   `dev`. Each verdict is counted for one PR only (section 6, step 4), so no verdict, round or reject
@@ -269,6 +271,11 @@ Every number above comes from these reads, joined in Python over the saved JSON:
      that PR, if it comes no later than its merge plus 60 s. Any other verdict of the subject
      belongs to the first PR of that subject merged at or after the verdict (plus 60 s). Result:
      2,093 verdicts, 2,093 distinct ids.
+   - **The tie: two PRs with the same final head.** Only #681 and #682 (`71fac6f6`). A verdict
+     names a subject and a head, never a PR, so nothing in the ledger separates them. They are
+     counted as one delivery, under #682, the later merge (a fixed choice; the ledger offers no
+     better one). The pair's 3 verdicts are counted once. #681 is left out of
+     every per-PR figure (reviewer-codex, r2 reject `dncwv2peb04k`).
    - This matters for the 24 PRs that share a subject. r1 of this report gave a shared subject's
      verdicts to every sibling and counted some rejects twice (reviewer-codex's reject
      `dncwpavpsh9u`).
