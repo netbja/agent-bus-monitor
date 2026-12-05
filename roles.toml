@@ -131,6 +131,7 @@ model = "gpt-6-luna"
 sandbox = "read-only"
 approval = "on-request"
 reviewer = "auto_review"
+reviewer_rules = "on"
 
 # agy (Antigravity CLI, Google): a reviewer or panelist from another maker. permission stays
 # default: the session pins toolPermission=request-review and empties the person's agy allows

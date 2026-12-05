@@ -73,21 +73,21 @@ func TestReviewerRulesOption(t *testing.T) {
 	}
 }
 
-// The previous release's update parses this tree's roles.toml with its own
-// strict loader, which refuses reviewer_rules (TestReleaseUpdateFromPrevious).
-// So the repository's manifest turns it on only in the release after the one
-// that carries the option; the person sets it in their own (ROLES_TOML)
-// meanwhile.
-func TestRepositoryManifestHasNoReviewerRulesYet(t *testing.T) {
+// v0.36.0 carries the option, so the previous release's update parses
+// reviewer_rules (TestReleaseUpdateFromPrevious) and the repository's
+// manifest turns it on for codex-review (onboarding-hardening §8.2 item 1):
+// its roles, reviewer-codex and concierge's fallback, get their rules file,
+// and no other profile carries it.
+func TestRepositoryManifestTurnsReviewerRulesOn(t *testing.T) {
 	m, err := Load(repoPath(t, "roles.toml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r := m.RulesRoles(); len(r) != 0 {
-		t.Fatalf("the repository's roles.toml turns reviewer_rules on for %v: the previous release's update cannot read it", r)
+	if r := m.RulesRoles(); !slices.Equal(r, []string{"concierge", "reviewer-codex"}) {
+		t.Fatalf("rules roles %v", r)
 	}
 	raw, _ := os.ReadFile(repoPath(t, "roles.toml"))
-	if strings.Contains(string(raw), "reviewer_rules") {
-		t.Fatal("the repository's roles.toml names reviewer_rules")
+	if n := strings.Count(string(raw), "reviewer_rules"); n != 1 || !strings.Contains(string(raw), "reviewer = \"auto_review\"\nreviewer_rules = \"on\"\n") {
+		t.Fatalf("roles.toml names reviewer_rules %d times, not once on codex-review", n)
 	}
 }
