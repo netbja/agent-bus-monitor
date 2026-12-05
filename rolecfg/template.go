@@ -2,20 +2,23 @@ package rolecfg
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 )
 
 // TeamRole is one role of a team and the profile it runs on: "" for its own
-// in roles.toml, else one of its fallback_profiles (agentbus-start spec).
+// in roles.toml, else another profile it may run on (MayRunOn).
 type TeamRole struct {
 	Role, Profile string
 }
 
 // ParseTeam reads a team, "role[:profile],..." (agentbus start --roles,
-// start.team): boot roles only, each once, a profile the role's own or one of
-// its fallback_profiles. The team comes back in the manifest's order, a
-// role's own profile read as none.
+// start.team): roles of roles.toml, boot or pop (onboarding-hardening §3.2:
+// a pop role named in a team launches as a template tab; its tier is
+// unchanged), each once, on a profile it may run on (MayRunOn: its own, a
+// fallback or an alternate). A role with approval = "person" is refused: its
+// pop is gated on the person's own prompt, and a template tab would skip
+// that gate. The team comes back with the boot roles first, then the pop
+// roles, each in the manifest's order, a role's own profile read as none.
 func (m *Manifest) ParseTeam(spec string) ([]TeamRole, error) {
 	chosen := map[string]string{}
 	for _, item := range strings.Split(spec, ",") {
@@ -27,8 +30,11 @@ func (m *Manifest) ParseTeam(spec string) ([]TeamRole, error) {
 		if strings.Contains(profile, ":") || (colon && profile == "") { // "master:" is no choice (reviewer-codex)
 			return nil, fmt.Errorf("%s: want role or role:profile", item)
 		}
-		if !slices.Contains(m.RolesByTier("boot"), role) {
-			return nil, fmt.Errorf("%s is not a boot role of roles.toml", role)
+		if tier := m.RoleTier(role); tier != "boot" && tier != "pop" {
+			return nil, fmt.Errorf("%s is not a role of roles.toml", role)
+		}
+		if m.Approval(role) == "person" {
+			return nil, fmt.Errorf("%s needs the person's approval to pop (approval = \"person\"): it cannot start with the team", role)
 		}
 		if _, twice := chosen[role]; twice {
 			return nil, fmt.Errorf("%s twice", role)
@@ -40,13 +46,13 @@ func (m *Manifest) ParseTeam(spec string) ([]TeamRole, error) {
 		if profile == own.Profile {
 			profile = ""
 		}
-		if profile != "" && !slices.Contains(m.Fallbacks(role), profile) {
-			return nil, fmt.Errorf("%s is not %s's own profile nor one of its fallback_profiles", profile, role)
+		if !m.MayRunOn(role, profile) {
+			return nil, fmt.Errorf("%s is not a profile %s may run on (its own, fallback_profiles or alt_profiles)", profile, role)
 		}
 		chosen[role] = profile
 	}
 	var team []TeamRole
-	for _, role := range m.RolesByTier("boot") {
+	for _, role := range append(m.RolesByTier("boot"), m.RolesByTier("pop")...) {
 		if profile, ok := chosen[role]; ok {
 			team = append(team, TeamRole{role, profile})
 		}

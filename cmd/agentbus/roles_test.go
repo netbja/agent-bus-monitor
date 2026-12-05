@@ -197,7 +197,7 @@ func TestRolesTemplateTeam(t *testing.T) {
 		t.Fatalf("template --roles master = %d %s\n%s", code, errOut, out)
 	}
 	code, out, errOut = roles(env, "template", "demo", "/work", "/repo/scripts", "/repo", "0", "0", "charlie", "--roles", "master,ghost")
-	if code == 0 || out != "" || !strings.Contains(errOut, "ghost is not a boot role") {
+	if code == 0 || out != "" || !strings.Contains(errOut, "ghost is not a role of roles.toml") {
 		t.Fatalf("an invalid team = %d %q %q", code, out, errOut)
 	}
 }
