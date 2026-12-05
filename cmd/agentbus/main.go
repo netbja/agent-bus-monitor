@@ -577,6 +577,9 @@ func main() {
 		if herr != nil {
 			die(herr.Error())
 		}
+		if err := verdictAuthorCheck(ctx, b, self, author, ref); err != nil {
+			die(err.Error())
+		}
 		rationale := strings.Join(rest[2:], " ")
 		if decision == bus.Inconclusive { // verdict-inconclusive §4: no cmd on the ref, no gate closed
 			os.Exit(runVerdictInconclusive(ctx, b, self, author, subject, ref, head, rationale, os.Stdout, os.Stderr))
