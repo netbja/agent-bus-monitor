@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -288,6 +289,8 @@ func TestRelayedWriterReadBack(t *testing.T) {
 	// A relay that applies, then another record lands in its place.
 	b2, _ := relayWorld(t)
 	rb2 := reviewerBus(t, b2, relayOwner)
+	var storedNext atomic.Value
+	storedNext.Store("{}")
 	cctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
@@ -298,20 +301,32 @@ func TestRelayedWriterReadBack(t *testing.T) {
 				if _, ok, _ := b2.RelayResultOf(cctx, relayOwner, e.ID); ok {
 					continue
 				}
+				answer := `{"state":"applied","text":"ok"}`
 				switch e.Verb {
 				case "checkback":
-					b2.r.HSet(cctx, CheckbackKey(b2.project), relayOwner, "{}")
+					b2.r.HSet(cctx, CheckbackKey(b2.project), relayOwner, storedNext.Load().(string))
 				case "handoff":
 					b2.r.HSet(cctx, HandoffKey(b2.project), relayOwner, `{"report":"9-9"}`)
+				case "usage":
+					answer = "{not json"
 				}
-				b2.r.HSet(cctx, OutboxResultKey(b2.project, relayOwner), e.ID, `{"state":"applied","text":"ok"}`)
+				b2.r.HSet(cctx, OutboxResultKey(b2.project, relayOwner), e.ID, answer)
 			}
 			time.Sleep(20 * time.Millisecond)
 		}
 	}()
 	defer func() { cancel(); <-done }()
-	if _, err := rb2.SetCheckback(ctx, relayOwner, time.Hour, "review s1"); !errors.Is(err, ErrRelayedUnread) {
-		t.Errorf("checkback replaced: %v", err)
+	// What stands in its place: incomplete, or complete with another what.
+	other := `{"due_ms":9,"what":"other","set_id":1,"count":1,"first_set_id":1,"norm":"other"}`
+	for _, stored := range []string{`{"what":"review s1"}`, other} {
+		storedNext.Store(stored)
+		if _, err := rb2.SetCheckback(ctx, relayOwner, time.Hour, "review s1"); !errors.Is(err, ErrRelayedUnread) {
+			t.Errorf("checkback replaced by %s: %v", stored, err)
+		}
+	}
+	// An answer that cannot be read: not known to be applied.
+	if err := rb2.SetUsage(ctx, relayOwner, UsageSnapshot{}); err == nil || !strings.Contains(err.Error(), "not known to be applied") {
+		t.Errorf("unreadable answer: %v", err)
 	}
 	who := AgentIdent{PID: 4242, PIDStart: 99, Session: "0199d2b4-1c2e-7a00-9a1b-0123456789ab"}
 	if _, err := rb2.DeclareHandoff(ctx, relayOwner, "1-1", who); !errors.Is(err, ErrRelayedUnread) || !strings.Contains(err.Error(), "9-9") {
