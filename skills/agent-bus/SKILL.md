@@ -403,8 +403,8 @@ green task gets none, and a retro never triggers another. The rules (self-improv
    `b/<file>` (`--- /dev/null` for a new file), no mode or rename lines, at most 1000 bytes; keep
    git's context lines, whose last one is what anchors a hunk mid-file. What the person approves is these lines, and
    docs applies them as they are. `propose` prints each row's scope and class: a removed or
-   changed line, a weakening or check word, a protected file or word, more than 3 sentences or
-   600 characters all send a row to the person.
+   changed line, a weakening or check word, a protected file or word, a letter that is not ASCII,
+   an added comment or fence, more than 3 sentences or 600 characters all send a row to the person.
 
 Then file it, with a `Root cause:` line above the table, and close the request:
 

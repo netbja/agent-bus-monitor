@@ -118,8 +118,11 @@ func RetroClass(file, patch string, tag bool, peers []string) RetroClassResult {
 	if retroMixedScripts(text) {
 		add("a word that mixes scripts (a homoglyph?)")
 	}
-	if retroNonLatin(text) {
-		add("a letter outside the Latin script (a look-alike?)")
+	if retroNonASCII(text) {
+		add("a letter that is not ASCII (a look-alike?)")
+	}
+	if retroStructural(p.Added) {
+		add("an addition that changes how the lines around it read (a comment, a fence, details, a link reference)")
 	}
 	folded := retroUnmark(retroFold.String(norm.NFKC.String(text)))
 	for _, w := range retroWeakening {
@@ -205,13 +208,31 @@ func retroMixedScripts(s string) bool {
 	return false
 }
 
-// retroNonLatin: a letter of another script than Latin in the added text
-// (foureyes on b1fe0a95: "ѕкір", wholly Cyrillic, mixes nothing and reads
-// skip). A retro rule is English text, so this fails closed: a rule in
-// another script goes to the person.
-func retroNonLatin(s string) bool {
-	for _, r := range s {
-		if unicode.IsLetter(r) && !unicode.Is(unicode.Latin, r) {
+// retroNonASCII: a letter that is not ASCII once NFKC has run (a
+// fullwidth letter then reads as itself). The bus language is English, so
+// this fails closed: "ѕкір" (wholly Cyrillic: foureyes) and "skıp" (a
+// Latin dotless i: security S1, both on b1fe0a95) read skip and go to the
+// person, and so does an accent.
+func retroNonASCII(s string) bool {
+	for _, r := range norm.NFKC.String(s) {
+		if unicode.IsLetter(r) && r > unicode.MaxASCII {
+			return true
+		}
+	}
+	return false
+}
+
+// retroStructuralRE is an added line that changes how the lines around it
+// read without a word or a removed line (security S3 on b1fe0a95): an HTML
+// comment opened or closed, a code fence, details or summary, a link
+// reference definition. "Only pure additions go to peers" holds only when
+// an addition cannot hide the rules after it.
+var retroStructuralRE = regexp.MustCompile("(?i)<!--|-->|^\\s*(```|~~~)|<\\s*/?\\s*(details|summary)\\b|^\\s{0,3}\\[[^\\]]+\\]:\\s*\\S")
+
+// retroStructural: one of the added lines is such a line.
+func retroStructural(added []string) bool {
+	for _, l := range added {
+		if retroStructuralRE.MatchString(l) {
 			return true
 		}
 	}
@@ -222,8 +243,13 @@ func retroNonLatin(s string) bool {
 // s_k_ip, s`k`ip and s~~k~~ip read skip to an agent (foureyes on b1fe0a95).
 var retroMarkInWord = regexp.MustCompile("([\\pL\\pN])[*_`~]+([\\pL\\pN])")
 
-// retroUnmark removes those marks before the word checks.
+// retroTagRE is an HTML tag: s<b>ki</b>p reads skip (security S2).
+var retroTagRE = regexp.MustCompile(`</?[a-zA-Z][^<>]*>`)
+
+// retroUnmark removes those marks, and every HTML tag, before the word
+// checks.
 func retroUnmark(s string) string {
+	s = retroTagRE.ReplaceAllString(s, "")
 	for {
 		next := retroMarkInWord.ReplaceAllString(s, "$1$2")
 		if next == s {
