@@ -29,9 +29,9 @@
 [1m│[m▶ [1mResource limits            [m  ━━━━            2/2  → done 2026-10-24                                                 [1m│[m
 [1m│[m▶ DONE 1  d shows                                                                                                     [1m│[m
 [1m│[m                                                                                                                      [1m│[m
-[1m│[m                                                                                                                      [1m│[m
-[1m│[m                                                                                                                      [1m│[m
-[1m│[m                                                                                                                      [1m│[m
+[1m│[m[1mUNPLANNED[m  2 merged, not in the plan · 1 sorted, d shows                                                              [1m│[m
+[1m│[m  [1m  #840[m wip-limit (coder)                                                                                            [1m│[m
+[1m│[m  [1m  #835[m busmon: the Kanban's column rules  off-bus                                                                   [1m│[m
 [1m│[m ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────── [1m│[m
 [1m│[m [1m3[m · coder2 · approved                                                                                                [1m│[m
 [1m│[m [1menter[m page  [1m+ -[m priority  [1md[m done  [1mf[m filter (@agent, ready)  [1mc[m fold all  [1mV[m releases                                   [1m│[m

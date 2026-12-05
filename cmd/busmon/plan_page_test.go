@@ -109,6 +109,20 @@ func TestPlanTabTimeline(t *testing.T) {
 	if !strings.Contains(strings.Join(d[2:5], "\n"), "! waiting on you") {
 		t.Fatalf("plan-5's strip follows the selection: %q", d)
 	}
+	// CI from the merge queue reaches the strip through the snapshot (6b,
+	// foureyes): plan-3 reviewed under its board subject, its CI red.
+	p := v6Plan()
+	for i := range p.rows {
+		if p.rows[i].Task.ID == "plan-3" {
+			p.rows[i].Task.Board = "plan-3-impl"
+		}
+	}
+	p.in.Merge = map[string]bus.MergeItem{"plan-3-impl": {CI: "red", CIRed: []string{"test"}, ApprovedAt: shellNow.Add(-time.Hour).UnixMilli()}}
+	m = keys(t, planShellWith(t, p, 160, 45, releasesFixture), '2')
+	m.lists.plan.Select(planTabTask + "plan-3")
+	if d := stripAt(m.grid().plain(), m.layout.rect(PanelPlan), 6); !strings.Contains(d[4], "CI red: test") {
+		t.Fatalf("CI on the snapshot's timeline: %q", d)
+	}
 	if b := v6Shell(t, 159, 45).lists.plan.BottomRect(); b.H != planDetailRows {
 		t.Fatalf("at 159: %d lines", b.H)
 	}

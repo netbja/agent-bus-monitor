@@ -13,8 +13,8 @@
 │▼ Merge queue and merge-re…  ──────────      0/5  → 2 ready                   ┃
 │    1b   stale and rewritten approvals, branch a…  coder2    ready            ┃
 │         output: sections, dropped summary, conf…  archite…  ready            ┃
-│    2    ├─ popup row and busmon detail, goldens…  coder2    waits 1b         ┃
-│    3    ├─ m and p, TypedMergeApproval, merge a…  coder2    waits 2          ┃
+│    2    ├─ popup row and busmon detail, goldens…  coder2    waits 1b         │
+│    3    ├─ m and p, TypedMergeApproval, merge a…  coder2    waits 2          │
 │    4    └─ the queue's notice line                coder2    waits 1b         │
 │▼ Concierge                  ────            0/2  → 1 ready                   │
 │ ──────────────────────────────────────────────────────────────────────────── │

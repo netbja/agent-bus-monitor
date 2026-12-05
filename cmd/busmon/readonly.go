@@ -171,6 +171,13 @@ func (w roWriter) SetPlanPriority(ctx context.Context, task, level, by string) (
 	return w.busWriter.SetPlanPriority(ctx, task, level, by)
 }
 
+func (w roWriter) SortUnplanned(ctx context.Context, s bus.Sort) (bool, error) {
+	if w.ro.on() {
+		return false, errReadOnly
+	}
+	return w.busWriter.SortUnplanned(ctx, s)
+}
+
 func (w roWriter) AddIdea(ctx context.Context, d bus.IdeaDef) (string, error) {
 	if w.ro.on() {
 		return "", errReadOnly

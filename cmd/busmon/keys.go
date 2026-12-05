@@ -155,6 +155,10 @@ const (
 	ActMemoryForget   // a topic's page (F7, enter): x, forget the selected observation, after y
 	ActPlanDraft      // the Plan tab: D, the active plan or the draft over it (onboarding §12.2)
 	ActPlanFoldAll    // the Plan tab: c, every group folded, or all unfolded (plan-lifecycle §B3)
+	ActPlanAttach     // the Plan tab: a, attach the selected UNPLANNED item to a task picked in the list (plan-lifecycle §A3)
+	ActPlanNext       // the Plan tab: n, add the selected UNPLANNED item to the next plan
+	ActPlanIgnore     // the Plan tab: x, mark the selected UNPLANNED item not plan work
+	ActPlanUndo       // the Plan tab: z, undo the selected UNPLANNED item's sort
 	ActLinkNext       // a page with ids: tab, the next link (status-summary §5.2); enter opens it
 	ActLinkPrev       // a page with ids: shift-tab, the link before
 	ActInfoFold       // an agent's page below 30 rows: z, open or fold its Info frame (agent-detail-frames Q3)
@@ -304,6 +308,10 @@ var (
 		{Keys: "p P", Hint: "plan", Help: "the batch's plan in a drawer: NOW, NEXT, LATER, DONE, the progress; enter opens a task, d shows done, esc closes", Act: ActPlan, match: runeIs('p', 'P')},
 		{Keys: "d", Hint: "done", Help: "Now and Plan: show or fold their done tasks", Act: ActShowDone, Panels: []PanelID{PanelPlan, PanelNow}, match: runeIs('d')},
 		{Keys: "c", Help: "Plan: fold every group, or unfold them all when all are folded (enter on a group's header folds that one)", Act: ActPlanFoldAll, Panels: []PanelID{PanelPlan}, match: runeIs('c')},
+		{Keys: "a", Hint: "attach", Help: "Plan: attach the selected UNPLANNED item to a task: pick the task in the list, enter attaches, esc cancels (agentbus plan attach)", Act: ActPlanAttach, Panels: []PanelID{PanelPlan}, match: runeIs('a')},
+		{Keys: "n", Hint: "next plan", Help: "Plan: add the selected UNPLANNED item to the next plan; the release draft reads it, the active plan never changes (agentbus plan next add)", Act: ActPlanNext, Panels: []PanelID{PanelPlan}, match: runeIs('n')},
+		{Keys: "x", Hint: "not plan work", Help: "Plan: mark the selected UNPLANNED item not plan work (agentbus plan ignore)", Act: ActPlanIgnore, Panels: []PanelID{PanelPlan}, match: runeIs('x')},
+		{Keys: "z", Hint: "undo", Help: "Plan: undo the selected UNPLANNED item's sort (d shows the sorted items); master never changes what you sorted", Act: ActPlanUndo, Panels: []PanelID{PanelPlan}, match: runeIs('z')},
 		{Keys: "D", Help: "Plan: switch between the active plan and the draft that awaits your yes, when both exist (the draft alone is shown directly)", Act: ActPlanDraft, Panels: []PanelID{PanelPlan}, match: runeIs('D')},
 		{Keys: "V", Help: "Plan: show or hide the Releases column (past releases, the current one, the next one's decided ideas); shown by itself from 130 columns", Act: ActReleases, Panels: []PanelID{PanelPlan, PanelReleases}, match: runeIs('V')},
 		{Keys: "U", Help: "tokens: the account windows, every project side by side, this project by agent", Act: ActTokens, match: runeIs('U')},

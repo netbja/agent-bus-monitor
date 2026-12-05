@@ -101,6 +101,17 @@ func (f *fakeWriter) SetPlanPriority(_ context.Context, task, level, by string) 
 	return true, f.fail
 }
 
+func (f *fakeWriter) SortUnplanned(_ context.Context, s bus.Sort) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	who := s.By
+	if s.Person {
+		who += " person"
+	}
+	f.sent = append(f.sent, "sort "+s.Action+" "+s.Item+" "+s.Task+" "+who)
+	return true, f.fail
+}
+
 func (f *fakeWriter) AddIdea(_ context.Context, d bus.IdeaDef) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

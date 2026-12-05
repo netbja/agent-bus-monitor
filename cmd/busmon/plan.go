@@ -23,6 +23,12 @@ type planReader interface {
 	ReadMissionHash(ctx context.Context, key string) (map[string]string, error)
 }
 
+// unplannedReader reads the plan's unplanned work (plan-lifecycle §A3): the
+// bus's, apart from planReader so a reader without it still reads the plan.
+type unplannedReader interface {
+	PlanUnplanned(ctx context.Context) (bus.Unplanned, error)
+}
+
 // Ledger pages: one tick reads at most planLedgerPages × planLedgerPage new
 // verdicts, from the last seen id; the first read catches up over a few ticks.
 const (
@@ -58,6 +64,11 @@ type planState struct {
 	// checkout's origin and delivery.forge, read once at start (shared.forge);
 	// zero without a checkout here, so no merge command.
 	forge forge.Forge
+	// unplanned is {p}:plan:unplanned as last read for the active plan
+	// (plan-lifecycle §A3, step 6c); unplannedKept: its latest read failed
+	// and these are the last good ones (the snapshot's copy of failed).
+	unplanned     bus.Unplanned
+	unplannedKept bool
 }
 
 // planReads are this tick's plan reads, done before the shared lock.
@@ -73,6 +84,10 @@ type planReads struct {
 	vErr     error
 	missions map[string]mission.State
 	mErr     error
+	// The unplanned work's read (§A3), on the plan's tick.
+	unplanned       bus.Unplanned
+	unplannedErr    error
+	unplannedPolled bool
 	// The draft's read (onboarding §12), beside the plan's on its tick.
 	draftPolled bool
 	draft       bus.PlanDraft
@@ -109,6 +124,10 @@ func readPlan(ctx context.Context, b busReader, cursor string, f plan.File, know
 			break
 		}
 		cursor = page[len(page)-1].ID
+	}
+	if ur, ok := b.(unplannedReader); ok {
+		r.unplanned, r.unplannedErr = ur.PlanUnplanned(ctx)
+		r.unplannedPolled = true
 	}
 	if pf, err := plan.Parse([]byte(r.rec.File)); err == nil {
 		f, known = pf, true
@@ -175,6 +194,9 @@ func (p *planState) fold(r planReads, board map[string]bus.BoardEntry, boardErr 
 				p.in.VerdictsOK = true
 			}
 			setRead(p, "missions", r.mErr, func() { p.in.Missions, p.in.MissionsOK = r.missions, r.missions != nil })
+			if r.unplannedPolled { // not a row's input: a failed read keeps the items, marked, never the rows partial
+				setRead(p, "unplanned", r.unplannedErr, func() { p.unplanned = r.unplanned })
+			}
 		}
 	}
 	if !p.loaded { // never loaded, or reset whole above: catching is false
@@ -208,8 +230,8 @@ func (p planState) catchingUp() bool {
 	if !p.loaded || p.in.VerdictsOK || !p.in.FactsOK || !p.in.BoardOK || !p.in.AsksOK {
 		return false
 	}
-	for _, failed := range p.failed {
-		if failed {
+	for name, failed := range p.failed {
+		if failed && name != "unplanned" { // no row reads it
 			return false
 		}
 	}

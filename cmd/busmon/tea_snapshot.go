@@ -96,7 +96,8 @@ func takeSnapshot(st *shared, now time.Time) snapshot {
 	s.planState = planState{loaded: p.loaded, rec: p.rec, file: p.file, rows: p.rows, partial: p.partial, stale: p.stale, catching: p.catching,
 		in: plan.Inputs{Board: maps.Clone(p.in.Board), Facts: maps.Clone(p.in.Facts),
 			Asks: p.in.Asks, Merge: maps.Clone(p.in.Merge)}, // the asks a new slice per read; the timeline's (6b)
-		ledger: maps.Clone(p.ledger), draft: p.draft, forge: st.forge}
+		ledger: maps.Clone(p.ledger), draft: p.draft, forge: st.forge,
+		unplanned: p.unplanned, unplannedKept: p.failed["unplanned"]} // the items a new slice per read
 	if a := p.draft.ask; a != nil { // the poller replaces it, never edits it: a copy of the value
 		cp := *a
 		s.planState.draft.ask = &cp

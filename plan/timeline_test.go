@@ -107,6 +107,15 @@ func TestTimeline(t *testing.T) {
 			t.Fatalf("got %q", got)
 		}
 	})
+	t.Run("a tie in time goes by the spec's order of kinds", func(t *testing.T) {
+		// Merged is added from the link before the PR linked by hand: at the
+		// same time, the PR still comes first.
+		in := linkedIn(map[string]bus.BoardEntry{"t-impl": mergedReq(at, lkH)})
+		in.Facts["t"] = Fact{PR: 7, Linked: at + 20}
+		if got := kinds(Timeline(Row{Task: task, State: InReview}, in)); got != "requested pr merged" {
+			t.Fatalf("got %q", got)
+		}
+	})
 	t.Run("none", func(t *testing.T) {
 		if got := Timeline(Row{Task: task, State: Upcoming}, linkedIn(map[string]bus.BoardEntry{})); len(got) != 0 {
 			t.Fatalf("got %+v", got)
