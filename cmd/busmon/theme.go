@@ -389,6 +389,8 @@ const (
 	GlyphWarn      = "⚠" // the Board's alert column (views-redesign §3); text presentation, one cell
 	GlyphTreeMid   = "├" // the Plan tab's chain inside a run (plan-lifecycle §B2.2), box drawing, one cell
 	GlyphTreeLast  = "└" // the chain's last row
+	GlyphSmallDot  = "◦" // the Plan timeline's "requested" (plan-lifecycle §B7)
+	GlyphSquare    = "■" // the Plan timeline's "merged"
 	GlyphBarFull   = finedraw.Full
 	GlyphBarEmpty  = finedraw.Empty
 	GlyphGauge     = finedraw.Gauge
@@ -430,9 +432,10 @@ const (
 	GlyphNotEqual = "≠" // model≠: the running model is not the configured one
 	GlyphGate     = "◆" // a 4-eyes gate waiting on a verdict (For you); ▲ means blocked
 	GlyphSources  = "↳" // a report's sources line, folded (status-summary §5.3, concierge §4.2)
-	GlyphIdea     = "◇" // an idea not decided yet (the Work page's IDEAS), nothing else
+	GlyphIdea     = "◇" // an idea not decided yet (the Work page's IDEAS), and the Plan timeline's "PR opened" (plan-lifecycle §B7)
 	GlyphReturn   = "↵" // an expansion's last line: Enter again opens the full text
 	GlyphTimes    = "×" // a repeat count: a subject reviewed three times reads `a ×3`
+	GlyphCross    = "✗" // code-intel's cell when it serves nothing (code-intel §8), as GlyphDone when it serves
 	// An agent's scheduled wakeups (background-work-visible Q2, the person's
 	// ⏰): the clock face, one cell, as ⏰ is an emoji two cells wide.
 	GlyphClock = "◷"
@@ -522,5 +525,6 @@ var UIGlyphs = []string{
 	glyphHorizontal, glyphTopLeft, glyphTopRight, glyphBottomLeft, glyphBottomRight, GlyphPrompt, GlyphHuman,
 	GlyphNotEqual, GlyphGate, GlyphReturn, GlyphTimes, GlyphSpark1, GlyphSpark2, GlyphSpark3, GlyphSpark4, GlyphSpark5, GlyphSpark6, GlyphUpperHalf,
 	GlyphEighth1, GlyphEighth2, GlyphEighth3, GlyphEighth4, GlyphEighth5, GlyphEighth6, GlyphEighth7, GlyphThinBar, GlyphThinMark, GlyphChoiceL, GlyphSet, GlyphOpenHere, GlyphIdea, GlyphWarn,
-	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphGear, GlyphTreeMid, GlyphTreeLast,
+	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphGear, GlyphTreeMid, GlyphTreeLast, GlyphCross,
+	GlyphSmallDot, GlyphSquare,
 }

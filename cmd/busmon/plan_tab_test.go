@@ -103,7 +103,17 @@ func v6Plan() planState {
 		}
 		rows = append(rows, r)
 	}
-	return planState{loaded: true, file: f, rows: rows, rec: bus.PlanRecord{LoadedAt: shellNow.UnixMilli(), Commit: "abcdef0123"}}
+	// The timeline's facts (6b): plan-3's request, PR and verdicts, and
+	// plan-5's ask; the rows above stay as drawn.
+	at := func(h float64) int64 { return shellNow.Add(-time.Duration(h * float64(time.Hour))).UnixMilli() }
+	in := plan.Inputs{Facts: map[string]plan.Fact{"plan-3": {PR: 40, Linked: at(6)}},
+		Board: map[string]bus.BoardEntry{"plan-3-impl": {Owner: "coder2", State: "review", Updated: at(5) / 1000,
+			Request: &bus.RequestInfo{Provenance: "plan:plan-3", From: "master", Target: "coder2", CreatedAt: at(30), AcceptedAt: at(29)}}},
+		Verdicts: map[string][]bus.Verdict{"pr:40": {
+			{ID: "1-0", Subject: "pr:40", Reviewer: "reviewer-codex", Decision: "reject", TS: at(4)},
+			{ID: "2-0", Subject: "pr:40", Reviewer: "foureyes", Decision: "approve", TS: at(2)}}},
+		Asks: []bus.Ask{{ID: "q1", Task: "plan-5", State: "open", CreatedAt: at(20)}}}
+	return planState{loaded: true, file: f, rows: rows, in: in, rec: bus.PlanRecord{LoadedAt: shellNow.UnixMilli(), Commit: "abcdef0123"}}
 }
 
 // v6Shell is the tab on v6Plan at w x h, the releases fixture beside it.
@@ -619,7 +629,7 @@ func TestPlanTabPalette(t *testing.T) {
 						t.Errorf("%d: OK on %q", w, s.Text)
 					}
 				case RoleAttention:
-					if text != "for you" {
+					if text != "for you" && !strings.HasPrefix(text, "! waiting on you ") { // and the timeline's wait (§B7, Q7)
 						t.Errorf("%d: attention on %q", w, s.Text)
 					}
 				default:
