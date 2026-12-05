@@ -1,7 +1,13 @@
 # Retro approval by two peers, and lessons that outlive the project (retro-peer-approval)
 
-- Status: design note r2, for review under subject `retro-peer-approval-spec` (foureyes,
+- Status: design note r3, for review under subject `retro-peer-approval-spec` (foureyes,
   reviewer-codex, security). Not built.
+  - r3, foureyes r2's note on the lists' width is Q7.
+  - r3, reviewer-codex r2 (verdict `1796465090266-0`): a peer writing `{p}:retros` with a
+    non-peer owner. §4.2 now says what stops it (the reviewer user has no write there,
+    `bus/aclreviewer.go:63-66`), what does not (a peer that reads another user's password file:
+    foureyes runs unsandboxed), why a stamp on every proposal cannot be built, and what the residual
+    costs; a test and Q1's text carry it.
   - r2, foureyes r1 (verdict `1796464337426-0`, checked against `81446938`):
     - one challenge per row and peer, subject `retropeer-<task>-p<n>`: the relay refuses a verdict
       whose subject is not its challenge's (`bus/relay.go:280`), and the first verdict closes the
@@ -163,7 +169,30 @@ The three changes that carry the trust:
   `retro-propose` for the relayed reviewers, with the owner stamped by the relay and recorded by
   the chore beside the row; the chore takes the proposer from that stamp when there is one. A
   record whose `owner` is a relayed reviewer without that stamp is refused, logged, never
-  reviewed. Any other owner is an agent that is not a peer, whatever name it wrote.
+  reviewed. Any other owner is taken as an agent that is not a peer.
+- **Why a peer cannot forge a non-peer owner, and where that stops** (reviewer-codex r2):
+  - **What stops it.** A relayed reviewer's broker user `rev:<p>:<role>` may `XADD` only its own
+    outbox, and touch only its inbox, receiver and armed keys (`ReviewerACLRules`,
+    `bus/aclreviewer.go:63-66`). It has no `HSET` anywhere, so through our CLI, whatever
+    identity it claims, it cannot write `{p}:retros`: the CLI picks the reviewer's user from its
+    process ancestry, not from its claimed name (reviewer-acl-user §4). Tested (§11).
+  - **Where it stops.** A peer process that reads another user's password file
+    (`redis-agent.env`) connects as `agent` and can write a retro with any owner. reviewer-codex
+    cannot: its sandbox reads only its own password file (reviewer-acl-user §5, the password
+    wall). **foureyes runs without a sandbox**, so it can. This is §2.1's local-process limit, the
+    one the merge yes lives with too.
+  - **Why not a stamp on every proposal.** Only a relayed reviewer has an identity the broker
+    authenticates. coder, coder2, docs and master write as `agent` or `master`, which any of them
+    can claim. A rule that every proposal carry an authenticated stamp would let only the
+    reviewers propose, which ends retros for everyone else.
+  - **What the residual costs.** A peer that breaks out this way gets its own row reviewed by
+    itself and by **the other peer**, of another family, who still has to approve the exact
+    bytes. One approval is no longer independent; the second still is, and §5's classes still go
+    to the person whatever the peers say.
+  - **Closing it** needs foureyes behind the same wall as reviewer-codex (a sandbox that cannot
+    read the other password files, or its own OS user). That is Q1's option A+ below, the
+    person's choice; until then the spec says plainly that one of the two approvals can be the
+    author's own when that author is foureyes acting outside our CLI.
 - **One challenge per row and per peer,** subject `retropeer-<task>-p<n>`, opened by the
   dispatcher's chore (fenced) with the challenger `retro`. One per row because the relay relays a
   verdict only for its challenge's own subject (`bus/relay.go:280`), and the first verdict closes
@@ -466,6 +495,8 @@ none edits `roles.toml`.
   trick, a CRLF change, a zero-width or bidi character, a Cyrillic homoglyph in "skip", `Roles/Master.md`
   and `./roles/master.md`: each refused or escalated.
 - **Proposer stamp:** a record whose owner is a relayed peer, filed outside the relay: refused.
+  A client as `rev:<p>:foureyes` and one as `rev:<p>:reviewer-codex` each try `HSET {p}:retros`:
+  NOPERM.
 - **Per-row gates:** two rows, each peer approves row 1 only: row 1 approved, row 2 waits, then
   escalates at the timeout. A verdict under `retro-<task>` (docs' subject) counts for nothing.
 - **The relay carries `digest`:** a relayed verdict keeps its digest in the outbox args and the
@@ -502,7 +533,11 @@ Ready to put in French as they stand: short, one decision each.
   - **A (recommended):** peer mode works only with the broker ACL on and both peers routed
     through the relay. foureyes joins `broker.reviewers` with reviewer-codex. The ACL is off on
     this host today: until you turn it on (`./setup.sh acl on`), every retro goes to you as today,
-    and your first acceptance test cannot pass live.
+    and your first acceptance test cannot pass live. One gap stays: foureyes has no sandbox, so if
+    it ever goes around our tools it could file a rule under another agent's name and approve it
+    itself; reviewer-codex's approval would still be needed.
+  - A+: as A, and foureyes is also put in a sandbox (or its own system user) so that gap closes.
+    More setup work, a later step.
   - B: peer mode works now, the ACL off. Any agent could then forge both approvals; you accept it
     as for the rest of the bus today.
 - **Q2. One peer approves, the other rejects:**
@@ -523,6 +558,14 @@ Ready to put in French as they stand: short, one decision each.
 - **Q6. Where a promotion is filed:**
   - **A (recommended):** as a retro of agent-bus-monitor, reviewed by its peers.
   - B: in a queue the agent-bus-monitor master pulls from once a week.
+
+- **Q7. How wide the word lists of §5 are** (foureyes r2): with "test", "check" and "review" on
+  the lists, 4 of the 5 retros on dev would still have come to you, so you would be spared about 1
+  answer in 5, not 9 in 10.
+  - **A (recommended):** start wide, and after a month measure the lists against the retros
+    actually filed, then narrow them in a PR you approve.
+  - B: narrow them now to the dispensation forms only ("no test", "skip the check", "without
+    review").
 
 ## 13. What this does not do
 
