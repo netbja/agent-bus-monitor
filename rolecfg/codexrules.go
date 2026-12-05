@@ -7,8 +7,38 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 )
+
+// allowedBin is an agentbus path a rules file may allow: absolute, clean,
+// ending in /agentbus, valid UTF-8 of printable characters with no quote
+// and no backslash, so its quoted form needs no escape (a space is fine).
+func allowedBin(b string) bool {
+	if !filepath.IsAbs(b) || filepath.Clean(b) != b || filepath.Base(b) != "agentbus" || !utf8.ValidString(b) {
+		return false
+	}
+	for _, r := range b {
+		if r == '"' || r == '\\' || !strconv.IsPrint(r) {
+			return false
+		}
+	}
+	return true
+}
+
+// agentbusPaths are the agentbus a rules role's calls run: the launch's own
+// (AGENTBUS_BIN, else this binary, hookBin), as given and resolved.
+func agentbusPaths(e *envMap) []string {
+	b := hookBin(e)
+	out := []string{b}
+	if filepath.IsAbs(b) {
+		if r := absResolved(b); r != b {
+			out = append(out, r)
+		}
+	}
+	return out
+}
 
 // gateSubVerbs are the words `agentbus gate` reads as a sub-verb: a rules
 // role so named would let `gate <role>` allow `gate close …`.
@@ -19,8 +49,11 @@ var gateSubVerbs = []string{"close"}
 // items 1 and 2). Every rule starts with agentbus --project <project>, and
 // every write or drain names its role; the read verbs, which name no author,
 // come once. The match / not_match lines are the test Codex runs when it
-// loads the file.
-func CodexRulesText(project string, roles []string) string {
+// loads the file. bins are the absolute agentbus paths the rules allow
+// (security on onboarding-4, S1): a host_executable declaration, without
+// which Codex, resolving a host executable, matches an agentbus at any path
+// (one a session built, or a stale build that has no flag audit).
+func CodexRulesText(project string, bins, roles []string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, `# agentbus-%s.rules: written by agentbus at each launch of a Codex role
 # with reviewer_rules = "on" (codex-auto-approve; onboarding-hardening §8.2).
@@ -32,7 +65,11 @@ func CodexRulesText(project string, roles []string) string {
 # role's write or drain only from that role's own session, and refuses any
 # flag that picks a broker host or another project, or trailing words where
 # the verb takes none.
-`, project, project)
+#
+# Only these agentbus binaries match a rule by their path; a bare agentbus
+# still matches by its name.
+host_executable(name = "agentbus", paths = %s)
+`, project, project, quoteList(bins))
 	call := func(words ...string) []string { return append([]string{"agentbus", "--project", project}, words...) }
 	for _, r := range roles {
 		rule(&b, quoteList(call("verdict", "--as", r)), r+"'s own verdicts (codex-auto-approve)",
@@ -117,9 +154,17 @@ func CodexRulesPath(getenv func(string) string, project string) (string, error) 
 // replaced, never followed, and an edit made since the last launch is gone.
 // default.rules is never opened. Every name is checked first: nothing is
 // written for an invalid one.
-func WriteCodexRules(getenv func(string) string, project string, roles []string) (string, error) {
+func WriteCodexRules(getenv func(string) string, project string, bins, roles []string) (string, error) {
 	if !namePattern.MatchString(project) {
 		return "", fmt.Errorf("invalid project name %q", project)
+	}
+	if len(bins) == 0 {
+		return "", errors.New("no agentbus path to allow")
+	}
+	for _, b := range bins {
+		if !allowedBin(b) {
+			return "", fmt.Errorf("the agentbus path %q is not an absolute, clean path to agentbus", b)
+		}
 	}
 	if len(roles) == 0 {
 		return "", errors.New("no rules role")
@@ -147,7 +192,7 @@ func WriteCodexRules(getenv func(string) string, project string, roles []string)
 			os.Remove(tmp.Name())
 		}
 	}()
-	if _, err := tmp.WriteString(CodexRulesText(project, roles)); err != nil {
+	if _, err := tmp.WriteString(CodexRulesText(project, bins, roles)); err != nil {
 		tmp.Close()
 		return "", err
 	}
@@ -175,7 +220,7 @@ func codexRulesAtLaunch(m *Manifest, role, project string, e *envMap, stderr io.
 		roles = append(roles, role)
 	}
 	getenv := func(k string) string { v, _ := e.get(k); return v }
-	path, err := WriteCodexRules(getenv, project, roles)
+	path, err := WriteCodexRules(getenv, project, agentbusPaths(e), roles)
 	if err != nil {
 		fmt.Fprintf(stderr, "warning: the Codex rules file was not written (%v): %s's bus calls will ask\n", err, role)
 		return

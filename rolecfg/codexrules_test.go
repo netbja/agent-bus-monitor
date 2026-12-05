@@ -2,10 +2,14 @@ package rolecfg
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+// demoBins is the agentbus a demo rules file allows.
+var demoBins = []string{"/home/charlie/.local/bin/agentbus"}
 
 // The file's exact text for a project (codex-auto-approve §6; onboarding-
 // hardening §8.2 items 1 and 2). codex execpolicy is not run in the suite (no
@@ -16,7 +20,7 @@ func TestCodexRulesText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := CodexRulesText("demo", []string{"reviewer-codex"}); got != string(want) {
+	if got := CodexRulesText("demo", demoBins, []string{"reviewer-codex"}); got != string(want) {
 		t.Errorf("text:\n%s\nwant:\n%s", got, want)
 	}
 }
@@ -24,7 +28,7 @@ func TestCodexRulesText(t *testing.T) {
 // Two rules roles: each has its own five rules, pinned to its name; the read
 // verbs, which name no author, come once.
 func TestCodexRulesTextTwoRoles(t *testing.T) {
-	text := CodexRulesText("demo", []string{"reviewer-codex", "swapper"})
+	text := CodexRulesText("demo", demoBins, []string{"reviewer-codex", "swapper"})
 	if n := strings.Count(text, "prefix_rule("); n != 11 {
 		t.Fatalf("%d rules:\n%s", n, text)
 	}
@@ -58,9 +62,9 @@ func TestWriteCodexRules(t *testing.T) {
 	must(t, os.MkdirAll(rules, 0o700))
 	def := filepath.Join(rules, "default.rules")
 	must(t, os.WriteFile(def, []byte("prefix_rule(pattern = [\"agentbus\"], decision = \"allow\")\n"), 0o600))
-	want := CodexRulesText("demo", []string{"reviewer-codex"})
+	want := CodexRulesText("demo", demoBins, []string{"reviewer-codex"})
 
-	path, err := WriteCodexRules(getenv, "demo", []string{"reviewer-codex"})
+	path, err := WriteCodexRules(getenv, "demo", demoBins, []string{"reviewer-codex"})
 	if err != nil || path != filepath.Join(rules, "agentbus-demo.rules") {
 		t.Fatalf("%s %v", path, err)
 	}
@@ -79,7 +83,7 @@ func TestWriteCodexRules(t *testing.T) {
 	// Edited and opened up between two launches: the next write restores it.
 	must(t, os.WriteFile(path, []byte("prefix_rule(pattern = [\"agentbus\"], decision = \"allow\")\n"), 0o644))
 	must(t, os.Chmod(path, 0o644))
-	if _, err := WriteCodexRules(getenv, "demo", []string{"reviewer-codex"}); err != nil {
+	if _, err := WriteCodexRules(getenv, "demo", demoBins, []string{"reviewer-codex"}); err != nil {
 		t.Fatal(err)
 	}
 	check("second")
@@ -88,7 +92,7 @@ func TestWriteCodexRules(t *testing.T) {
 	must(t, os.WriteFile(other, []byte("mine\n"), 0o644))
 	must(t, os.Remove(path))
 	must(t, os.Symlink(other, path))
-	if _, err := WriteCodexRules(getenv, "demo", []string{"reviewer-codex"}); err != nil {
+	if _, err := WriteCodexRules(getenv, "demo", demoBins, []string{"reviewer-codex"}); err != nil {
 		t.Fatal(err)
 	}
 	check("over a symlink")
@@ -104,7 +108,7 @@ func TestWriteCodexRules(t *testing.T) {
 
 	// No CODEX_HOME: ~/.codex, its rules folder made 0700.
 	delete(env, "CODEX_HOME")
-	path, err = WriteCodexRules(getenv, "demo", []string{"reviewer-codex"})
+	path, err = WriteCodexRules(getenv, "demo", demoBins, []string{"reviewer-codex"})
 	if err != nil || path != filepath.Join(home, ".codex", "rules", "agentbus-demo.rules") {
 		t.Fatalf("%s %v", path, err)
 	}
@@ -112,18 +116,53 @@ func TestWriteCodexRules(t *testing.T) {
 		t.Errorf("rules folder: %v %v", fi.Mode(), err)
 	}
 	// Neither: an error, nothing written.
-	if _, err := WriteCodexRules(func(string) string { return "" }, "demo", []string{"reviewer-codex"}); err == nil {
+	if _, err := WriteCodexRules(func(string) string { return "" }, "demo", demoBins, []string{"reviewer-codex"}); err == nil {
 		t.Error("no home: written")
 	}
 	// No role, or a name that is not one: nothing written.
-	if _, err := WriteCodexRules(getenv, "demo", nil); err == nil {
+	if _, err := WriteCodexRules(getenv, "demo", demoBins, nil); err == nil {
 		t.Error("no role: written")
 	}
-	if _, err := WriteCodexRules(getenv, "demo", []string{`x", "--host`}); err == nil {
+	if _, err := WriteCodexRules(getenv, "demo", demoBins, []string{`x", "--host`}); err == nil {
 		t.Error("an invalid role: written")
 	}
-	if _, err := WriteCodexRules(getenv, "../x", []string{"reviewer-codex"}); err == nil {
+	if _, err := WriteCodexRules(getenv, "../x", demoBins, []string{"reviewer-codex"}); err == nil {
 		t.Error("an invalid project: written")
+	}
+	// An agentbus path that is not absolute, clean, plain and agentbus's:
+	// nothing written (security on onboarding-4, S1).
+	for _, bins := range [][]string{nil, {"agentbus"}, {"bin/agentbus"}, {"/usr/bin/sh"}, {"/a/../agentbus"},
+		{`/a"b/agentbus`}, {`/a\b/agentbus`}, {"/a\nb/agentbus"}, {"/a\x00b/agentbus"}, {"/a\xffb/agentbus"}, {"/a/agentbus2"},
+		{demoBins[0], "agentbus"}} {
+		must(t, os.Remove(path))
+		if _, err := WriteCodexRules(getenv, "demo", bins, []string{"reviewer-codex"}); err == nil {
+			t.Errorf("%q: written", bins)
+		}
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("%q: a file is there: %v", bins, err)
+		}
+		must(t, os.WriteFile(path, nil, 0o600))
+	}
+}
+
+// The rules allow only the declared agentbus when Codex resolves host
+// executables (security on onboarding-4, S1): another absolute path matches
+// no rule, the declared one and a bare agentbus do. Run only where codex is
+// installed; it also proves Codex loads the file (no contradicting example).
+func TestCodexRulesPinTheBinary(t *testing.T) {
+	if _, err := exec.LookPath("codex"); err != nil {
+		t.Skip("codex not installed")
+	}
+	rules := filepath.Join(t.TempDir(), "agentbus-demo.rules")
+	must(t, os.WriteFile(rules, []byte(CodexRulesText("demo", demoBins, []string{"reviewer-codex"})), 0o600))
+	for bin, allowed := range map[string]bool{demoBins[0]: true, "agentbus": true, "/tmp/x/agentbus": false, "/home/charlie/go/bin/agentbus": false} {
+		out, err := exec.Command("codex", "execpolicy", "check", "--rules", rules, "--resolve-host-executables", bin, "--project", "demo", "gate", "reviewer-codex").CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: %v %s", bin, err, out)
+		}
+		if got := strings.Contains(string(out), `"decision":"allow"`); got != allowed {
+			t.Errorf("%s: allowed %v: %s", bin, got, out)
+		}
 	}
 }
 
@@ -134,17 +173,38 @@ func TestLaunchWritesTheCodexRules(t *testing.T) {
 	f := newLaunchFixture(t)
 	path := filepath.Join(f.root, ".codex", "rules", "agentbus-demo.rules")
 	on := f.config("codex", "", "", "[profiles.main.options]\nsandbox = \"read-only\"\nreviewer_rules = \"on\"")
-	_, errOut, err := f.launch(on, "coder")
+	_, errOut, err := f.launch(on, "coder", "AGENTBUS_BIN="+demoBins[0])
 	if err != nil {
 		t.Fatalf("%v %s", err, errOut)
 	}
-	if b, err := os.ReadFile(path); err != nil || string(b) != CodexRulesText("demo", []string{"coder"}) {
+	if b, err := os.ReadFile(path); err != nil || string(b) != CodexRulesText("demo", demoBins, []string{"coder"}) {
 		t.Fatalf("file: %q %v", b, err)
 	}
 	if !strings.Contains(errOut, "notice: coder's bus calls run with no prompt through "+path) {
 		t.Errorf("no notice naming the file: %s", errOut)
 	}
+	// The agentbus a launch allows is its own, as given and resolved.
+	real := filepath.Join(f.root, "real", "agentbus")
+	must(t, os.MkdirAll(filepath.Dir(real), 0o700))
+	must(t, os.WriteFile(real, nil, 0o700))
+	link := filepath.Join(f.root, "bin", "agentbus")
+	must(t, os.MkdirAll(filepath.Dir(link), 0o700))
+	must(t, os.Symlink(real, link))
+	if _, errOut, err := f.launch(on, "coder", "AGENTBUS_BIN="+link); err != nil || strings.Contains(errOut, "warning") {
+		t.Fatalf("%v %s", err, errOut)
+	}
+	rr, _ := filepath.EvalSymlinks(real)
+	if b, _ := os.ReadFile(path); string(b) != CodexRulesText("demo", []string{link, rr}, []string{"coder"}) {
+		t.Fatalf("a linked agentbus (%s, %s): %s", link, rr, b)
+	}
+	// A relative AGENTBUS_BIN pins nothing: no file, a warning, the role starts.
 	must(t, os.Remove(path))
+	if _, errOut, err := f.launch(on, "coder", "AGENTBUS_BIN=agentbus"); err != nil || !strings.Contains(errOut, "warning: the Codex rules file was not written") {
+		t.Fatalf("relative: %v %s", err, errOut)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("relative: written: %v", err)
+	}
 	if _, _, err := f.launch(on, "coder", "AGENT_LAUNCH_DRYRUN=1"); err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +222,7 @@ func TestLaunchWritesTheCodexRules(t *testing.T) {
 	// CODEX_HOME is a file: no rules folder can be made; the role starts.
 	blocker := filepath.Join(f.root, "not-a-dir")
 	must(t, os.WriteFile(blocker, nil, 0o600))
-	_, errOut, err = f.launch(on, "coder", "CODEX_HOME="+blocker)
+	_, errOut, err = f.launch(on, "coder", "CODEX_HOME="+blocker, "AGENTBUS_BIN="+demoBins[0])
 	if err != nil || f.execed == nil {
 		t.Fatalf("a failed write stopped the launch: %v", err)
 	}

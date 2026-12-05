@@ -146,7 +146,7 @@ func TestRulesVerbFlagsReviewed(t *testing.T) {
 		t.Errorf("global flags %q: judge the new one in auditRulesCall", globals)
 	}
 	// The rules file allows exactly rulesVerbs (watch aside).
-	text := rolecfg.CodexRulesText("demo", []string{"reviewer-codex"})
+	text := rolecfg.CodexRulesText("demo", []string{"/home/charlie/.local/bin/agentbus"}, []string{"reviewer-codex"})
 	for _, v := range rulesVerbs {
 		if v != "watch" && !strings.Contains(text, `"demo", "`+v+`"`) && !strings.Contains(text, `"`+v+`"]`) && !strings.Contains(text, `["`+v+`", `) && !strings.Contains(text, `, "`+v+`"]`) {
 			t.Errorf("%s: not in the rules file", v)

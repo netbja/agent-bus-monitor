@@ -8,6 +8,10 @@
 # role's write or drain only from that role's own session, and refuses any
 # flag that picks a broker host or another project, or trailing words where
 # the verb takes none.
+#
+# Only these agentbus binaries match a rule by their path; a bare agentbus
+# still matches by its name.
+host_executable(name = "agentbus", paths = ["/home/charlie/.local/bin/agentbus"])
 
 prefix_rule(
     pattern = ["agentbus", "--project", "demo", "verdict", "--as", "reviewer-codex"],
