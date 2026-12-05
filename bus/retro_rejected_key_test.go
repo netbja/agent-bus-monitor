@@ -198,6 +198,7 @@ func TestRetroRejectedLegacyFieldsMigrate(t *testing.T) {
 func retroRecFile(task, file, lesson string) RetroRecord {
 	r := retroRec(task, lesson)
 	r.Rows[0].File = file
+	withPatch(&r.Rows[0])
 	return r
 }
 

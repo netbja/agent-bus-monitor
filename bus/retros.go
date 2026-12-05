@@ -101,6 +101,11 @@ type RetroRow struct {
 	File        string   `json:"file"`
 	Change      string   `json:"change"`
 	Blob        string   `json:"blob"`
+	// Patch is the exact text, a unified diff of File against Blob, and
+	// Digest its RetroPatchDigest (retro-peer §4.1, §10 step 2). A record
+	// filed before step 2 has neither: retro apply refuses its rows.
+	Patch  string `json:"patch,omitempty"`
+	Digest string `json:"digest,omitempty"`
 }
 
 // RetroOutcome is a proposal's outcome at route, with the entry id that
@@ -266,6 +271,9 @@ func ValidateRetro(r RetroRecord) error {
 		if strings.Contains(row.File, "|") {
 			return fmt.Errorf("%s: a file name with | is not a destination", where)
 		}
+		if err := validRetroPatch(row); err != nil {
+			return fmt.Errorf("%s: %w", where, err)
+		}
 		if len(row.Evidence) == 0 {
 			return fmt.Errorf("%s has no evidence: a bus id is required", where)
 		}
@@ -285,16 +293,47 @@ func ValidateRetro(r RetroRecord) error {
 	return nil
 }
 
+// validRetroPatch checks a row's exact patch (§4.1): there, at most
+// RetroMaxPatch bytes, read by ParseRetroPatch as a change of the row's
+// file, from /dev/null exactly when the file is absent on the base, and
+// with Digest its RetroPatchDigest.
+func validRetroPatch(row RetroRow) error {
+	if strings.ContainsAny(row.File+row.Blob, "\n\r") {
+		return errors.New("a file or blob with a line break") // the digest keeps its fields apart by newlines
+	}
+	if row.Patch == "" {
+		return errors.New("no patch: write the exact text as a unified diff of the file on the base")
+	}
+	if len(row.Patch) > RetroMaxPatch {
+		return fmt.Errorf("its patch is %d bytes, over %d: a retro rule is a few sentences", len(row.Patch), RetroMaxPatch)
+	}
+	p, err := ParseRetroPatch(row.File, row.Patch)
+	if err != nil {
+		return err
+	}
+	if p.New != (row.Blob == RetroBlobAbsent) {
+		return fmt.Errorf("a patch from /dev/null is for a file absent on the base, and only for it (blob %s)", row.Blob)
+	}
+	if row.Digest != RetroPatchDigest(row.File, row.Blob, row.Patch) {
+		return errors.New("its digest is not the patch's (sha256 of file, blob and patch)")
+	}
+	return nil
+}
+
 // retroAskDef is the retro's ask (§4): from RetroSender, one question p<n>
-// per proposal (the lesson; the root cause, file, change and evidence as
-// its context), each answered yes, no or later. of is the retro's place in
-// the queue ("retro 1 of N").
+// per proposal (the lesson; the root cause, file, change, evidence, the
+// patch's digest and the patch itself as its context, so the person's yes
+// binds the exact text: RetroQuestionDigest), each answered yes, no or
+// later. of is the retro's place in the queue ("retro 1 of N").
 func retroAskDef(r RetroRecord, of int) AskDef {
 	d := AskDef{From: RetroSender, Title: fmt.Sprintf("retro 1 of %d: %s", of, r.Task)}
 	for _, row := range r.Rows {
 		ctx := fmt.Sprintf("Root cause: %s\nFile: %s (%s)\nChange: %s\nEvidence: %s", r.Root, row.File, row.Destination, row.Change, strings.Join(row.Evidence, ", "))
 		for _, n := range r.Notes {
 			ctx += "\nNote: " + n
+		}
+		if row.Patch != "" {
+			ctx += "\nDigest: " + row.Digest + "\nPatch:\n" + row.Patch
 		}
 		d.Questions = append(d.Questions, AskQuestion{ID: "p" + strconv.Itoa(row.N), Header: "Retro #" + strconv.Itoa(row.N), Question: row.Lesson, Context: ctx,
 			Options: []AskOption{{Label: "yes", Description: "apply it"}, {Label: "no", Description: "reject it: never proposed again"}, {Label: "later", Description: "not now: a later retro may propose it again"}}})

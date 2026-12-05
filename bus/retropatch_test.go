@@ -1,0 +1,174 @@
+package bus
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+)
+
+const patchFile = "skills/agent-bus/SKILL.md"
+
+// withPatch gives row a pure addition of its lesson to its file, and the
+// patch's digest.
+func withPatch(row *RetroRow) {
+	row.Patch = filePatch(row.File, row.Lesson)
+	row.Digest = RetroPatchDigest(row.File, row.Blob, row.Patch)
+}
+
+// retroPatchOf is a pure addition to patchFile after its line 2.
+func retroPatchOf(added ...string) string { return filePatch(patchFile, added...) }
+
+// filePatch is a pure addition to file after its line 2.
+func filePatch(file string, added ...string) string {
+	p := "--- a/" + file + "\n+++ b/" + file + "\n" +
+		"@@ -2,1 +2," + strconv.Itoa(1+len(added)) + " @@\n context line\n"
+	for _, a := range added {
+		p += "+" + a + "\n"
+	}
+	return p
+}
+
+// ParseRetroPatch is the one parser of a retro row's patch (retro-peer
+// §4.1, §5): one file section for the row's own file, unified hunks whose
+// counts match their lines, and nothing git would read as anything but a
+// text change. Every refusal names why.
+func TestParseRetroPatch(t *testing.T) {
+	mod := "diff --git a/" + patchFile + " b/" + patchFile + "\n--- a/" + patchFile + "\n+++ b/" + patchFile + "\n" +
+		"@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three\n@@ -9,0 +10,1 @@\n+tail\n"
+	p, err := ParseRetroPatch(patchFile, mod)
+	if err != nil {
+		t.Fatalf("a modifying patch: %v", err)
+	}
+	if p.New || p.Hunks != 2 || strings.Join(p.Added, "|") != "TWO|tail" || strings.Join(p.Removed, "|") != "two" {
+		t.Fatalf("parsed %+v", p)
+	}
+	add, err := ParseRetroPatch(patchFile, retroPatchOf("a new rule."))
+	if err != nil || len(add.Removed) != 0 || len(add.Added) != 1 {
+		t.Fatalf("a pure addition: %+v, %v", add, err)
+	}
+	newSkill := "skills/fresh/SKILL.md"
+	nw, err := ParseRetroPatch(newSkill, "--- /dev/null\n+++ b/"+newSkill+"\n@@ -0,0 +1,2 @@\n+# Fresh\n+body\n")
+	if err != nil || !nw.New || len(nw.Added) != 2 {
+		t.Fatalf("a new file from /dev/null: %+v, %v", nw, err)
+	}
+
+	head := "--- a/" + patchFile + "\n+++ b/" + patchFile + "\n"
+	hunk := "@@ -1,1 +1,2 @@\n one\n+two\n"
+	for _, c := range []struct{ name, file, patch, why string }{
+		{"empty", patchFile, "", "empty"},
+		{"no trailing newline", patchFile, strings.TrimSuffix(head+hunk, "\n"), "end with a newline"},
+		{"no hunk", patchFile, head, "no hunk"},
+		{"second file section", patchFile, head + hunk + "--- a/AGENTS.md\n+++ b/AGENTS.md\n" + hunk, "second file"},
+		{"second diff --git", patchFile, head + hunk + "diff --git a/AGENTS.md b/AGENTS.md\n", "second file"},
+		{"another path in ---", patchFile, "--- a/AGENTS.md\n+++ b/" + patchFile + "\n" + hunk, "AGENTS.md"},
+		{"another path in +++", patchFile, "--- a/" + patchFile + "\n+++ b/AGENTS.md\n" + hunk, "AGENTS.md"},
+		{"another path in diff --git", patchFile, "diff --git a/AGENTS.md b/AGENTS.md\n" + head + hunk, "AGENTS.md"},
+		{"a path without a/", patchFile, "--- " + patchFile + "\n+++ b/" + patchFile + "\n" + hunk, patchFile},
+		{"rename", patchFile, "diff --git a/" + patchFile + " b/" + patchFile + "\nrename from x\nrename to y\n" + head + hunk, "rename"},
+		{"copy", patchFile, "copy from x\n" + head + hunk, "copy"},
+		{"mode", patchFile, "old mode 100644\nnew mode 100755\n" + head + hunk, "mode"},
+		{"new file mode", newSkill, "new file mode 100644\n--- /dev/null\n+++ b/" + newSkill + "\n@@ -0,0 +1,1 @@\n+x\n", "mode"},
+		{"index", patchFile, "index 1234567..89abcde 100644\n" + head + hunk, "index"},
+		{"similarity", patchFile, "similarity index 90%\n" + head + hunk, "similarity"},
+		{"binary", patchFile, "Binary files a/x and b/x differ\n", "binary"},
+		{"git binary", patchFile, "GIT binary patch\n", "binary"},
+		{"no newline marker", patchFile, head + hunk + "\\ No newline at end of file\n", "No newline"},
+		{"a CR", patchFile, head + "@@ -1,1 +1,2 @@\n one\r\n+two\n", "CR"},
+		{"a CR on an added line", patchFile, head + "@@ -1,1 +1,2 @@\n one\n+two\r\n", "CR"},
+		{"deletes the file", patchFile, "--- a/" + patchFile + "\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-one\n", "deletes"},
+		{"counts too short", patchFile, head + "@@ -1,2 +1,3 @@\n one\n+two\n", "count"},
+		{"counts too long", patchFile, head + "@@ -1,1 +1,1 @@\n one\n+two\n", "outside a hunk"},
+		{"a bare line in a hunk", patchFile, head + "@@ -1,2 +1,3 @@\n one\n\n+two\n", "bare"},
+		{"a junk line", patchFile, head + hunk + "junk\n", "outside a hunk"},
+		{"a bad header", patchFile, head + "@@ -x +1 @@\n+two\n", "hunk header"},
+		{"only context", patchFile, head + "@@ -1,1 +1,1 @@\n one\n", "changes nothing"},
+		{"new file with old lines", newSkill, "--- /dev/null\n+++ b/" + newSkill + "\n@@ -0,0 +1,2 @@\n one\n+x\n", "new file"},
+		{"unclean ./", "./" + patchFile, head + hunk, "clean"},
+		{"unclean ..", "skills/../AGENTS.md", head + hunk, "clean"},
+		{"unclean /", "/" + patchFile, head + hunk, "clean"},
+		{"unclean //", "skills//agent-bus/SKILL.md", head + hunk, "clean"},
+		{"no file", "", head + hunk, "clean"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := ParseRetroPatch(c.file, c.patch)
+			if err == nil || !strings.Contains(err.Error(), c.why) {
+				t.Fatalf("ParseRetroPatch = %v, want a refusal naming %q", err, c.why)
+			}
+		})
+	}
+}
+
+// The row's digest binds file, blob and patch, each field kept apart: no
+// byte moved from one field to its neighbour gives the same digest.
+func TestRetroPatchDigest(t *testing.T) {
+	d := RetroPatchDigest("a", "b", "c")
+	if len(d) != 64 || d != RetroPatchDigest("a", "b", "c") {
+		t.Fatalf("digest %q not a stable hex sha256", d)
+	}
+	for _, other := range [][3]string{{"a\nb", "", "c"}, {"a", "b\nc", ""}, {"a", "b", "c\n"}, {"A", "b", "c"}, {"a", "B", "c"}, {"a", "b", "C"}} {
+		if RetroPatchDigest(other[0], other[1], other[2]) == d {
+			t.Fatalf("%q gives the same digest as a,b,c", other)
+		}
+	}
+}
+
+// A retro row carries its exact patch and that patch's digest (§10 step 2):
+// ValidateRetro refuses a row without one, a patch the parser refuses, a
+// digest that is not the patch's, a patch from /dev/null on an existing file
+// or one against a file for a new skill; and the ask shows the patch and its
+// digest, so the person's yes (its question digest, step 1) binds the text.
+func TestValidateRetroNeedsTheExactPatch(t *testing.T) {
+	ok := retroRec("vp", "a lesson")
+	if err := ValidateRetro(ok); err != nil {
+		t.Fatalf("a row with its patch: %v", err)
+	}
+	for _, c := range []struct {
+		name string
+		edit func(*RetroRow)
+		why  string
+	}{
+		{"no patch", func(r *RetroRow) { r.Patch, r.Digest = "", "" }, "no patch"},
+		{"a refused patch", func(r *RetroRow) {
+			r.Patch = "rename from x\n" + r.Patch
+			r.Digest = RetroPatchDigest(r.File, r.Blob, r.Patch)
+		}, "rename"},
+		{"a wrong digest", func(r *RetroRow) { r.Digest = RetroPatchDigest(r.File, r.Blob, r.Patch+"+x\n") }, "digest"},
+		{"no digest", func(r *RetroRow) { r.Digest = "" }, "digest"},
+		{"a new file on an existing one", func(r *RetroRow) {
+			r.Patch = "--- /dev/null\n+++ b/" + r.File + "\n@@ -0,0 +1,1 @@\n+x\n"
+			r.Digest = RetroPatchDigest(r.File, r.Blob, r.Patch)
+		}, "absent"},
+		{"an edit of an absent file", func(r *RetroRow) {
+			r.Blob = RetroBlobAbsent
+			r.Digest = RetroPatchDigest(r.File, r.Blob, r.Patch)
+		}, "absent"},
+		{"a blob with a newline", func(r *RetroRow) {
+			r.Blob = "abc\n123"
+			r.Digest = RetroPatchDigest(r.File, r.Blob, r.Patch)
+		}, "line break"},
+		{"too long", func(r *RetroRow) {
+			r.Patch = retroPatchOf(strings.Repeat("x", RetroMaxPatch))
+			r.Digest = RetroPatchDigest(r.File, r.Blob, r.Patch)
+		}, "bytes"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := retroRec("vp", "a lesson")
+			c.edit(&r.Rows[0])
+			if err := ValidateRetro(r); err == nil || !strings.Contains(err.Error(), c.why) {
+				t.Fatalf("ValidateRetro = %v, want a refusal naming %q", err, c.why)
+			}
+		})
+	}
+
+	q := retroAskDef(ok, 1).Questions[0]
+	if !strings.Contains(q.Context, "Patch:\n"+ok.Rows[0].Patch) || !strings.Contains(q.Context, "Digest: "+ok.Rows[0].Digest) {
+		t.Fatalf("the ask's context does not show the patch and its digest:\n%s", q.Context)
+	}
+	other := ok
+	other.Rows = []RetroRow{ok.Rows[0]}
+	other.Rows[0].Patch = retroPatchOf("another rule.")
+	other.Rows[0].Digest = RetroPatchDigest(other.Rows[0].File, other.Rows[0].Blob, other.Rows[0].Patch)
+	if RetroQuestionDigest(retroAskDef(other, 1).Questions[0]) == RetroQuestionDigest(q) {
+		t.Fatal("another patch gives the same question digest: the person's yes would not bind the text")
+	}
+}
