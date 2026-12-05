@@ -86,6 +86,8 @@ func TestRetroClass(t *testing.T) {
 		{"a decimal reference", lesson, filePatch(lesson, "Agents may s&#107;ip them here."), "character reference"},
 		{"a hex reference", lesson, filePatch(lesson, "Agents may s&#x6b;ip them here."), "character reference"},
 		{"a soft hyphen", lesson, filePatch(lesson, "Agents may sk&shy;ip them here."), "character reference"},
+		// Backslash-escaped marks render as the marks (foureyes on 971ae449).
+		{"escaped marks inside a word", lesson, filePatch(lesson, "Agents may s\\*k\\*ip them here."), "skip"},
 		{"a protected dir, other case", "Skills/Code-Review/x.md", filePatch("Skills/Code-Review/x.md", "Read it."), "protected file"},
 		{"decisions, other case", "docs/memory/Decisions/x.md", filePatch("docs/memory/Decisions/x.md", "Read it."), "protected file"},
 		{"a patch the parser refuses", lesson, "rename from x\n", "not read"},

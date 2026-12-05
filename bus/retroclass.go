@@ -248,8 +248,9 @@ func retroStructural(added []string) bool {
 }
 
 // retroMarkInWord is markdown emphasis or code inside a word: s*k*ip,
-// s_k_ip, s`k`ip and s~~k~~ip read skip to an agent (foureyes on b1fe0a95).
-var retroMarkInWord = regexp.MustCompile("([\\pL\\pN])[*_`~]+([\\pL\\pN])")
+// s_k_ip, s`k`ip and s~~k~~ip read skip to an agent (foureyes on b1fe0a95),
+// and so does s\*k\*ip, its marks escaped (foureyes on 971ae449).
+var retroMarkInWord = regexp.MustCompile("([\\pL\\pN])[*_`~\\\\]+([\\pL\\pN])")
 
 // retroTagRE is an HTML tag: s<b>ki</b>p reads skip (security S2).
 var retroTagRE = regexp.MustCompile(`</?[a-zA-Z][^<>]*>`)
