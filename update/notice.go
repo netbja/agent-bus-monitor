@@ -22,6 +22,7 @@ const (
 	NoticeInterrupted    = "interrupted"     // wake: agentbus update --rollback <id>; once per snapshot
 	NoticeMigrate        = "migrate"         // no wake: a release that needs a migration; once per tag
 	NoticeWaiting        = "waiting"         // wake: a release waiting longer than updates.max_wait; once per tag
+	NoticeACL            = "acl"             // no wake: a release that changes the broker ACL (acl-sync §7); once per tag
 )
 
 // Notice is one of master's notices: its kind, the tag or snapshot it is
@@ -139,6 +140,24 @@ func (d Deps) interruptedNotice(ctx context.Context, id string) Notice {
 func (d Deps) migrateNotice(ctx context.Context, tag, why string) Notice {
 	return Notice{Kind: NoticeMigrate, Key: tag, Projects: d.hostProjects(ctx),
 		Text: "agentbus update --auto: " + why + "; it is not installed automatically."}
+}
+
+// skipNotice is the notice a skip of kind is told as; ok false for none.
+func (d Deps) skipNotice(ctx context.Context, kind, tag, why string) (Notice, bool) {
+	switch kind {
+	case NoticeMigrate:
+		return d.migrateNotice(ctx, tag, why), true
+	case NoticeACL:
+		return d.aclNotice(ctx, tag, why), true
+	}
+	return Notice{}, false
+}
+
+// aclNotice: a release that changes the broker ACL while broker.acl is on,
+// the person's: the unattended updater never holds admin (acl-sync §7).
+func (d Deps) aclNotice(ctx context.Context, tag, why string) Notice {
+	return Notice{Kind: NoticeACL, Key: tag, Projects: d.hostProjects(ctx),
+		Text: "agentbus update --auto: " + why + "; it is not installed automatically: agentbus update installs it by hand."}
 }
 
 // waitingNotice is the max_wait notice, once per tag, when the release
