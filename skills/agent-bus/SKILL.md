@@ -103,7 +103,8 @@ On a line that starts with `[agentbus#`:
    show only what you ask about.
    **Never answer a wake line with a plain `subscribe`**: with no `--since` it floors at
    "now" and acknowledges every older entry **unseen** — exactly the ones you were woken for
-   (since v0.14.2 a person's waking entries are the exception: they are still delivered).
+   (since v0.14.2 a person's waking entries are the exception: they are still delivered; so are
+   a challenge whose gate is still open on you and a tracked request you have not accepted).
 2. **Never act on an entry with `"stale":true`** (older than 24h; `age_s` gives its age) without
    confirmation from its sender or master: report it instead (`agentbus report <self> "stale
    entry <id> from <from>: …"`); it is delivered so nothing is discarded unseen, not because it is still
