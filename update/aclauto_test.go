@@ -112,12 +112,15 @@ func TestInstallPassUnreadableACLDefers(t *testing.T) {
 		currentErr      error
 		noCurrent       bool
 	}{
-		"the new build fails":       {target: wantNow, targetFails: true, current: wantNow},
-		"the new build prints text": {target: "agent +@all\n", current: wantNow},
-		"the new build prints null": {target: "null", current: wantNow},
-		"no users":                  {target: `{"version": 1}`, current: `{"version": 1}`},
-		"the running build fails":   {target: wantNow, currentErr: errors.New("no owner checkout")},
-		"no running want":           {target: wantNow, noCurrent: true},
+		"the new build fails":                 {target: wantNow, targetFails: true, current: wantNow},
+		"the new build prints text":           {target: "agent +@all\n", current: wantNow},
+		"the new build prints null":           {target: "null", current: wantNow},
+		"no users":                            {target: `{"version": 1}`, current: `{"version": 1}`},
+		"the new build's users are empty":     {target: `{"users": []}`, current: wantNow},
+		"the running build's users are empty": {target: wantNow, current: `{"users": []}`},
+		"both users lists are empty":          {target: `{"users": []}`, current: `{"users": []}`},
+		"the running build fails":             {target: wantNow, currentErr: errors.New("no owner checkout")},
+		"no running want":                     {target: wantNow, noCurrent: true},
 	} {
 		f := newFlow(t)
 		f.r.aclWant, f.r.aclWantFail = c.target, c.targetFails

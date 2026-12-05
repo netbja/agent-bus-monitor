@@ -282,8 +282,8 @@ func decodeWant(b []byte) (map[string]any, error) {
 	if err := json.Unmarshal(b, &v); err != nil {
 		return nil, fmt.Errorf("not JSON (%v)", err)
 	}
-	if _, ok := v["users"].([]any); !ok {
-		return nil, errors.New("no users list")
+	if u, ok := v["users"].([]any); !ok || len(u) == 0 {
+		return nil, errors.New("no users list") // a real want always holds the fixed roles
 	}
 	return v, nil
 }
