@@ -10,7 +10,7 @@
     `AGENT_BUS_SOUND=off` mutes busmon whatever the file says. With `sound.mode` unset, the old
     `waiting.bell = false` still means silent.
   - The embedded sounds are CC0 only (Kenney's Interface Sounds), each named with its original in
-    `internal/sound/sounds/CREDITS`. No `done` sound is embedded yet, so done and merged are silent
-    until one is picked.
-  - Only decision and prompt sound for now. blocked, stall, fail, for-you, done and merged have
-    their settings but nothing in busmon triggers them yet.
+    `internal/sound/sounds/CREDITS`.
+  - Only decision and prompt sound for now, and only they have settings (`sound.events` takes
+    those two, `sound.file.decision` and `sound.file.prompt`). blocked, stall, fail, for-you, done
+    and merged get theirs when busmon raises them.

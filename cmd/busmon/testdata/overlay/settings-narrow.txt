@@ -3,29 +3,23 @@
 
  Attention  how busmon calls you; bell and reminder timings apply at …
 
- ▶   Reminder after                 5m
-     Reminder snooze                15m
-   • Bell                           ○ off
-     Sounds                         ‹ player ›
-     Sound volume                   70
-     Events that sound              decision, prompt, blocked, …
-     Quiet hours for sounds         none
-     Recap after away               8h
-     Update check                   ○ off
-     Automatic update               notify
-     Automatic update window        03:00-05:00
-     Tell master after waiting      168h
-     Move agents after an update    ask
-     Agent move time limit          10m
-     Focused pane notice after      30s
-     Sound: a decision for you      ‹ request (default) ›
-     Sound: the team stalled        ‹ alert2 (default) ›
-     Sound: a health check failed   ‹ alert2 (default) ›
-     Sound: blocked                 ‹ alert2 (default) ›
-     Sound: a pane on its prompt    ‹ request (default) ›
-     Sound: a warning for you       ‹ soft2 (default) ›
-     Sound: an agent done           ‹ none (no done sound embedde… ›
-     Sound: a PR merged             ‹ none (no done sound embedde… ›
+ ▶   Reminder after                5m
+     Reminder snooze               15m
+   • Bell                          ○ off
+     Sounds                        ‹ player ›
+     Sound volume                  70
+     Events that sound             decision, prompt
+     Quiet hours for sounds        none
+     Recap after away              8h
+     Update check                  ○ off
+     Automatic update              notify
+     Automatic update window       03:00-05:00
+     Tell master after waiting     168h
+     Move agents after an update   ask
+     Agent move time limit         10m
+     Focused pane notice after     30s
+     Sound: a decision for you     ‹ request (default) ›
+     Sound: a pane on its prompt   ‹ request (default) ›
 
  ────────────────────────────────────────────────────────────────────
  Reminder after · waiting.popup_after · from the default · read by

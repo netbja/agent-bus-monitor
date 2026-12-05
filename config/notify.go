@@ -20,8 +20,13 @@ var NotifyEvents = []string{"decision", "stall", "fail", "blocked", "prompt", "f
 // merged (the merge queue pushed a PR).
 var SoundEvents = append(append([]string{}, NotifyEvents...), "done", "merged")
 
+// RaisedSoundEvents are the events busmon raises today (busmon-sounds,
+// foureyes on 094bf28b): only they have settings. An event joins when its
+// trigger lands; a setting that changes nothing is not offered.
+var RaisedSoundEvents = []string{"decision", "prompt"}
+
 func soundEvent(s string) bool {
-	for _, e := range SoundEvents {
+	for _, e := range RaisedSoundEvents {
 		if s == e {
 			return true
 		}

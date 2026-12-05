@@ -1177,7 +1177,7 @@ var settingHelps = map[string]string{
 	"waiting.bell":                 "rings the terminal's bell on a new decision for you",
 	"sound.mode":                   "player plays a sound through this machine's player (the bell over SSH or with none), bell rings the terminal, off is silent; AGENT_BUS_SOUND=off mutes whatever this says",
 	"sound.volume":                 "the sounds' volume, 0 to 100",
-	"sound.events":                 "the events that sound: decision, prompt, blocked, stall, fail, for-you, done, merged",
+	"sound.events":                 "the events that sound: decision (a new decision for you) and prompt (a pane on its client's prompt)",
 	"sound.quiet":                  "no sound in these hours (HH:MM-HH:MM); empty: notify.quiet's",
 	"recap.auto_after":             "the recap opens by itself after you were away this long",
 	"dispatch.focus_notice":        "a wake never types into the pane you are in: after this long the desktop says so; leave the pane and it is woken; 0 is off (the dispatch service reads it at its start)",

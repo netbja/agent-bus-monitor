@@ -218,12 +218,12 @@ func TestLoadSoundSettings(t *testing.T) {
 	}
 	write("")
 	s := loadBusmonSettings(getenv, settingsFlags{}).Sound
-	if s.Mode != "" || s.Volume != 70 || strings.Join(s.Events, ",") != "decision,prompt,blocked,stall,fail,for-you" || s.Quiet != "" || s.ConfigDir != filepath.Dir(cfg) {
+	if s.Mode != "" || s.Volume != 70 || strings.Join(s.Events, ",") != "decision,prompt" || s.Quiet != "" || s.ConfigDir != filepath.Dir(cfg) {
 		t.Fatalf("defaults: %+v", s)
 	}
-	write("[sound]\nmode = \"bell\"\nvolume = 30\nevents = [\"fail\"]\n[sound.file]\ndone = \"sounds/ding.wav\"\n[notify]\nquiet = \"22:00-07:00\"\n")
+	write("[sound]\nmode = \"bell\"\nvolume = 30\nevents = [\"prompt\"]\n[sound.file]\nprompt = \"sounds/ding.wav\"\n[notify]\nquiet = \"22:00-07:00\"\n")
 	s = loadBusmonSettings(getenv, settingsFlags{}).Sound
-	if s.Mode != "bell" || s.Volume != 30 || strings.Join(s.Events, ",") != "fail" || s.Quiet != "22:00-07:00" || s.Files["done"] != "sounds/ding.wav" {
+	if s.Mode != "bell" || s.Volume != 30 || strings.Join(s.Events, ",") != "prompt" || s.Quiet != "22:00-07:00" || s.Files["prompt"] != "sounds/ding.wav" {
 		t.Fatalf("from config.toml: %+v", s)
 	}
 	write("[sound]\nmode = \"player\"\nquiet = \"12:00-13:00\"\nevents = []\n")
@@ -254,8 +254,13 @@ func TestSettingsPageSounds(t *testing.T) {
 	if v := settingRowOf(t, m.rd.top().set.groups, "sound.file.decision").Value; v != "request (default)" {
 		t.Fatalf("unset decision shows %q", v)
 	}
-	if v := settingRowOf(t, m.rd.top().set.groups, "sound.file.done").Value; v != "none (no done sound embedded)" {
-		t.Fatalf("unset done shows %q", v)
+	// Only the events busmon raises have a row (foureyes on 094bf28b).
+	for _, g := range m.rd.top().set.groups {
+		for _, r := range g.Rows {
+			if strings.HasPrefix(r.Key, "sound.file.") && r.Key != "sound.file.decision" && r.Key != "sound.file.prompt" {
+				t.Errorf("a row for %s, which nothing raises", r.Key)
+			}
+		}
 	}
 	m = selectSetting(t, m, "sound.file.decision")
 	m = press(t, m, 'p')
@@ -290,7 +295,7 @@ func TestSettingsPageSounds(t *testing.T) {
 	sshOut, h := newFakeSounds(t, true, &now)
 	sshOut.ssh = true
 	r := shellWith(t, 120, 40, shellConfig{getenv: getenv, sound: sshOut}, false)
-	r = selectSetting(t, press(t, r, 'C'), "sound.file.fail")
+	r = selectSetting(t, press(t, r, 'C'), "sound.file.prompt")
 	r = press(t, r, 'p')
 	h.none(t, "over SSH")
 	if !strings.Contains(r.rd.top().set.err, "over SSH") {
@@ -299,7 +304,7 @@ func TestSettingsPageSounds(t *testing.T) {
 	// No player on this machine: p says so.
 	noOut, g := newFakeSounds(t, false, &now)
 	n := shellWith(t, 120, 40, shellConfig{getenv: getenv, sound: noOut}, false)
-	n = selectSetting(t, press(t, n, 'C'), "sound.file.fail")
+	n = selectSetting(t, press(t, n, 'C'), "sound.file.prompt")
 	n = press(t, n, 'p')
 	g.none(t, "no player")
 	if !strings.Contains(n.rd.top().set.err, "no sound player") {

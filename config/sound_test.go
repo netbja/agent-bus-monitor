@@ -9,11 +9,17 @@ func TestSoundKeys(t *testing.T) {
 	want := map[string]any{
 		"sound.mode":   "player",
 		"sound.volume": 70,
-		"sound.events": "decision,prompt,blocked,stall,fail,for-you",
+		"sound.events": "decision,prompt",
 		"sound.quiet":  "",
 	}
-	for _, e := range SoundEvents {
+	for _, e := range RaisedSoundEvents {
 		want["sound.file."+e] = ""
+	}
+	// Only the events busmon raises have settings (foureyes on 094bf28b).
+	for _, e := range []string{"blocked", "stall", "fail", "for-you", "done", "merged"} {
+		if _, ok := Lookup("sound.file." + e); ok {
+			t.Errorf("sound.file.%s is offered, but nothing raises %s", e, e)
+		}
 	}
 	if len(SoundEvents) != len(NotifyEvents)+2 || SoundEvents[len(SoundEvents)-2] != "done" || SoundEvents[len(SoundEvents)-1] != "merged" {
 		t.Fatalf("SoundEvents %q: the notify events, then done and merged", SoundEvents)
@@ -47,19 +53,21 @@ func TestSoundFileRules(t *testing.T) {
 		{"sound.volume", int64(100), 100},
 		{"sound.volume", int64(101), nil},
 		{"sound.volume", int64(-1), nil},
-		{"sound.events", []any{"decision", "done"}, "decision,done"},
+		{"sound.events", []any{"prompt", "decision"}, "prompt,decision"},
+		{"sound.events", []any{"decision", "done"}, nil}, // done is not raised yet
+		{"sound.events", []any{"fail"}, nil},
 		{"sound.events", []any{}, ""},
 		{"sound.events", []any{"report"}, nil},
 		{"sound.file.decision", "request2", "request2"},
 		{"sound.file.decision", "none", "none"},
 		{"sound.file.decision", "", ""},
-		{"sound.file.done", "~/sounds/ding.wav", "~/sounds/ding.wav"},
-		{"sound.file.done", "/abs/x.ogg", "/abs/x.ogg"},
-		{"sound.file.done", "x.MP3", "x.MP3"},
-		{"sound.file.done", "x.flac", nil},
-		{"sound.file.done", "Request", nil},
-		{"sound.file.done", "re quest", nil},
-		{"sound.file.done", "a\nb.wav", nil},
+		{"sound.file.prompt", "~/sounds/ding.wav", "~/sounds/ding.wav"},
+		{"sound.file.prompt", "/abs/x.ogg", "/abs/x.ogg"},
+		{"sound.file.prompt", "x.MP3", "x.MP3"},
+		{"sound.file.prompt", "x.flac", nil},
+		{"sound.file.prompt", "Request", nil},
+		{"sound.file.prompt", "re quest", nil},
+		{"sound.file.prompt", "a\nb.wav", nil},
 		{"sound.quiet", "22:00-07:30", "22:00-07:30"},
 		{"sound.quiet", "", ""},
 		{"sound.quiet", "9:00-10:00", nil},

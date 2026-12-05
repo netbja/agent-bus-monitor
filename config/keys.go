@@ -138,8 +138,8 @@ var Keys = append([]*Key{
 		}},
 	{Name: "sound.volume", Kind: Int, Default: 70, ReadBy: "busmon", MachineOnly: true,
 		file: fileInt(func(n int) bool { return n >= 0 && n <= 100 }, "want a whole number from 0 to 100")},
-	{Name: "sound.events", Kind: String, List: true, Default: "decision,prompt,blocked,stall,fail,for-you", ReadBy: "busmon", MachineOnly: true,
-		file: fileNameList("want a list of: "+strings.Join(SoundEvents, ", "), soundEvent)},
+	{Name: "sound.events", Kind: String, List: true, Default: "decision,prompt", ReadBy: "busmon", MachineOnly: true,
+		file: fileNameList("want a list of: "+strings.Join(RaisedSoundEvents, ", "), soundEvent)},
 	{Name: "sound.quiet", Kind: String, Default: "", ReadBy: "busmon", MachineOnly: true,
 		file: func(v any) (any, string) {
 			s, ok := v.(string)
@@ -1435,12 +1435,12 @@ func fileOneOf(values ...string) func(any) (any, string) {
 	}
 }
 
-// soundFileKeys are sound.file.<event>, one per SoundEvents: the sound an
+// soundFileKeys are sound.file.<event>, one per RaisedSoundEvents: the sound an
 // event plays, an embedded name, none, or a .wav/.ogg/.mp3 path ("" = its
 // default).
 func soundFileKeys() []*Key {
 	var out []*Key
-	for _, e := range SoundEvents {
+	for _, e := range RaisedSoundEvents {
 		out = append(out, &Key{Name: "sound.file." + e, Kind: String, Default: "", ReadBy: "busmon", MachineOnly: true,
 			file: func(v any) (any, string) {
 				if s, ok := v.(string); ok && (s == "" || soundFileRE.MatchString(s)) {

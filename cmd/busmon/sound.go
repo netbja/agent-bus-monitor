@@ -107,7 +107,7 @@ func (o *soundOut) play(event string, s soundSettings) (played, silent bool) {
 }
 
 func init() { // each sound.file.<event> row picks among soundChoices
-	for _, e := range config.SoundEvents {
+	for _, e := range config.RaisedSoundEvents {
 		settingChoices["sound.file."+e] = soundChoices
 	}
 }

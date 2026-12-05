@@ -37,8 +37,7 @@ func TestRegistryRows(t *testing.T) {
 		"quota.anthropic.warn", "quota.anthropic.drain", "quota.anthropic.hold", "quota.google.warn", "quota.google.drain", "quota.google.hold",
 		"quota.moonshot.warn", "quota.moonshot.drain", "quota.moonshot.hold", "quota.openai.warn", "quota.openai.drain", "quota.openai.hold",
 		"quota.xai.warn", "quota.xai.drain", "quota.xai.hold",
-		"sound.file.decision", "sound.file.stall", "sound.file.fail", "sound.file.blocked", "sound.file.prompt", "sound.file.for-you",
-		"sound.file.done", "sound.file.merged",
+		"sound.file.decision", "sound.file.prompt",
 	}
 	if len(Keys) != len(want) {
 		t.Fatalf("registry has %d rows, want %d", len(Keys), len(want))

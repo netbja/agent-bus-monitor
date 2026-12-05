@@ -72,7 +72,7 @@ func loadSoundSettings(r config.Resolver, getenv func(string) string) soundSetti
 	if s.Quiet == "" {
 		s.Quiet = r.String("notify.quiet")
 	}
-	for _, e := range config.SoundEvents {
+	for _, e := range config.RaisedSoundEvents {
 		s.Files[e] = r.String("sound.file." + e)
 	}
 	if p := config.Path(getenv); p != "" {
