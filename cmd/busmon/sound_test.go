@@ -377,4 +377,18 @@ func TestSettingsPageSounds(t *testing.T) {
 	if !strings.Contains(n.rd.top().set.err, "no sound player") {
 		t.Fatalf("no player said %q", n.rd.top().set.err)
 	}
+	// ... and a file of your own is refused, not saved: no player here can
+	// play it (reviewer-codex on 3e5300de).
+	n = press(t, n, tea.Key{Code: tea.KeyEnter})
+	for n.rd.top().set.list.current() != soundOwnFile {
+		n = press(t, n, tea.Key{Code: tea.KeyDown})
+	}
+	n = press(t, n, tea.Key{Code: tea.KeyEnter})
+	for _, r := range mine {
+		n = press(t, n, r)
+	}
+	n = press(t, n, tea.Key{Code: tea.KeyEnter})
+	if s := n.rd.top().set; !strings.Contains(s.err, "no sound player found") || strings.Contains(configText(t, getenv), "prompt = ") {
+		t.Fatalf("no player, a file of your own: line %q config %q", s.err, configText(t, getenv))
+	}
 }

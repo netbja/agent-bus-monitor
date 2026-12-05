@@ -142,10 +142,15 @@ func (m *Model) ownSoundRefusal(v string) string {
 	if why := sound.CheckFile(v); why != "" {
 		return why
 	}
-	if out := m.cfg.sound; out != nil && out.players.Any() {
-		if _, ok := out.players.For(v); !ok {
-			return "no player found here reads " + strings.ToLower(filepath.Ext(v))
-		}
+	out := m.cfg.sound
+	switch {
+	case out == nil:
+		return "no sound output in this busmon: a file of your own cannot be played"
+	case !out.players.Any(): // reviewer-codex on 3e5300de: saved, it would never play here
+		return "no sound player found on this machine (paplay, pw-play, ffplay, mpg123 or mpv): a file of your own cannot be played"
+	}
+	if _, ok := out.players.For(v); !ok {
+		return "no player found here reads " + strings.ToLower(filepath.Ext(v))
 	}
 	return ""
 }
