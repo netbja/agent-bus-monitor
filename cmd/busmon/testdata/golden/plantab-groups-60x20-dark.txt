@@ -3,18 +3,18 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
  1 Now   2 Plan   3 Activity   4 For you   5 Agents         
 ╭─ Plan · v0.29 ───────────────────────────────────────────╮
-│                                                          │
-│v0.29  ━━━━────────  3/9   6 left · 1 for you             │
-│──────────────────────────────────────────────────────────│
-│▼ Leave herdr 1/5  waits for you                          │
-│▶ ● title h1  coder   in progress                         │
-│  ✓ title h5  coder   approved                            │
-│  ♙ title h2  person  decide                              │
-│  ‖ title h3  coder   after h1                            │
-│▼ Self-repair watcher 1/2  in progress                    │
-│    title s1  coder   upcoming                            │
-│▼ Other 0/1  not started                                  │
-│    title o1  coder   upcoming                            │
-│▶ 1 group done · 1 task   (d shows)                       │
-╰─ + - priority · d done · enter task ─────────────────────╯
+│                                                          ▲
+│v0.29  ━━━━━━━━━━━━━━━▍──────────────────────────────  3/9┃
+│       2 ready · 2 in progress · 1 for you · Next: s1 → c…┃
+│                                                          ┃
+│▼ Leave herdr         ━━────────      1/5  → for you: h2  ┃
+│▶        title h1                       coder  in progress┃
+│         title h5                       coder  approved   ┃
+│         title h2                       you    for you    ┃
+│         └─ title h3                    coder  waits h1   ┃
+│▼ Self-repair watch…  ━━──            1/2  → s1 ready     ┃
+│         title s1                       coder  ready      │
+│▼ Other               ──              0/1  → o1 ready     │
+│         title o1                       coder  ready      ▼
+╰─ enter page  f filter  c fold all  V releases         ───╯
  enter task   + - priority   ←→ tab   F1 help   F5 health   

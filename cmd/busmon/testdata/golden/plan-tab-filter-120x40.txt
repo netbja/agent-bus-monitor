@@ -1,0 +1,32 @@
+╭─  1 Now   2 Plan   3 Activity   · v0.36 · filter: @coder2 ───────────────────────────────────────────────────────────╮
+│                                                                                                                      │
+│v0.36  ━━━━━━━━━━━━━━━━━━━━━────────────────────────────────────────────────────────────────────────────────────  3/15│
+│       3 ready · 2 in progress · 1 for you · Next: 1b → coder2                                                        │
+│                                                                                                                      │
+│    #    task                                                                             agent      state        prio│
+│▼ Plan lifecycle               ━━──────        1/4  → for you: 5 a person task's command                              │
+│▶   3    release draft and internal load                                                  coder2     approved         │
+│▼ Merge queue and merge-ready  ──────────      0/5  → 2 ready                                                         │
+│    1b   stale and rewritten approvals, branch and subject                                coder2     ready            │
+│    2    ├─ popup row and busmon detail, goldens 80/120                                   coder2     waits 1b         │
+│    3    ├─ m and p, TypedMergeApproval, merge approved                                   coder2     waits 2          │
+│    4    └─ the queue's notice line                                                       coder2     waits 1b         │
+│▶ Resource limits              ━━━━            2/2  → done 2026-10-24                                                 │
+│▶ DONE 1  d shows                                                                                                     │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
+│ 3 · coder2 · approved                                                                                                │
+│ enter page  + - priority  d done  f filter (@agent, ready)  c fold all  V releases                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

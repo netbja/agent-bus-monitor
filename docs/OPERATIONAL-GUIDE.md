@@ -184,9 +184,17 @@ A change that takes days must not depend on one conversation, so its plan lives 
   - `done`.
 
   Its context fill and quota show beside it.
-- **The Plan tab** (`4`; `6` under 80 columns) shows the loaded plan as a roadmap: NOW, APPROVED,
-  NEXT by priority then file order, LATER (blocked, then low priority) and DONE, folded until `d`.
-  Enter opens a task; `p` or `P` opens the same roadmap as a drawer. From 130 columns a Releases
+- **The Plan tab** (`2`) shows the loaded plan. Its header has the progress bar, then the counts
+  `ready`, `in progress` and `for you`, and `Next:`, the next task that can start. Each group is a
+  header with its bar (one scale for all groups), done/total and its next fact (`→ 1b ready
+  (coder2)`). Enter on a header folds it, and `c` folds or unfolds them all; a finished group starts
+  folded. Each task is one line with its step, task, agent, state (`ready`, `waits 1b`,
+  `in progress`, `for you`…) and priority. A task that waits on the one above it is drawn under
+  it with `├─` or `└─`. A plan with no groups keeps NOW, APPROVED, NEXT (the ready tasks), LATER
+  (the waiting ones, after what they wait on) and DONE. Done tasks stay folded until `d`. `f`
+  filters the list (`f ready`, `f @coder2`), and Esc clears the filter. The strip under the list
+  shows the selected task's step, agent, state and what it unblocks. Enter opens a task; `p` or `P`
+  opens the plan as a drawer. From 130 columns a Releases
   column sits on its right (`V` shows or hides it): the next release's decided ideas, the current
   plan, the past releases; Enter opens a release's plan, read only.
 - **Keys:**

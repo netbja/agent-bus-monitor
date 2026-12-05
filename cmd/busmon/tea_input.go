@@ -25,13 +25,14 @@ const (
 	lineFilter              // Activity's filter
 	lineHistFilter          // a page's filter: History's (f), a service log's (f)
 	lineNowFilter           // the Now tab's filter (busmon-three-tabs §4.6)
+	linePlanFilter          // the Plan tab's filter (plan-lifecycle §B7)
 	lineNowReply            // the Now drawer's reply box (§4.4)
 )
 
 // filterLike: the lines edited the filter's way (ModeFilter): Enter applies,
 // Esc cancels, no completions.
 func (k lineKind) filterLike() bool {
-	return k == lineFilter || k == lineHistFilter || k == lineNowFilter
+	return k == lineFilter || k == lineHistFilter || k == lineNowFilter || k == linePlanFilter
 }
 
 // sendResultMsg is one send's outcome: the plan and its calls' errors.

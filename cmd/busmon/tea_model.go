@@ -112,14 +112,14 @@ type shellConfig struct {
 // uiState is the person's place on the screen.
 type uiState struct {
 	focus          PanelID
-	tab            PanelID // the tabbed panel's tab
-	view           PanelID // the narrow tier's view
-	showAll        bool    // dormant agents listed (a)
-	agentsTouched  bool    // the person moved in Agents: stop following the top row
-	now            nowUI   // the Now tab's drawer, folds, Done and filter (busmon-three-tabs §4)
-	planDone       bool    // d on the Plan tab: DONE shown (views-redesign §4)
-	planDraft      bool    // D on the Plan tab: the draft over the active plan shown (onboarding §12.2)
-	planLater      bool    // Enter on the Plan tab's folded LATER (below the wide tier): open
+	tab            PanelID   // the tabbed panel's tab
+	view           PanelID   // the narrow tier's view
+	showAll        bool      // dormant agents listed (a)
+	agentsTouched  bool      // the person moved in Agents: stop following the top row
+	now            nowUI     // the Now tab's drawer, folds, Done and filter (busmon-three-tabs §4)
+	planDone       bool      // d on the Plan tab: DONE shown (views-redesign §4)
+	planDraft      bool      // D on the Plan tab: the draft over the active plan shown (onboarding §12.2)
+	plan           planTabUI // the Plan tab's folds and filter (plan-lifecycle §B3, §B7)
 	filter         feedFilter
 	line           lineKind // what the input line edits (tea_input.go)
 	edit           string   // its text
