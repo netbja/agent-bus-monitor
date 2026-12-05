@@ -1,6 +1,7 @@
 package bus
 
 import (
+	"context"
 	"strconv"
 	"strings"
 	"testing"
@@ -170,5 +171,63 @@ func TestValidateRetroNeedsTheExactPatch(t *testing.T) {
 	other.Rows[0].Digest = RetroPatchDigest(other.Rows[0].File, other.Rows[0].Blob, other.Rows[0].Patch)
 	if RetroQuestionDigest(retroAskDef(other, 1).Questions[0]) == RetroQuestionDigest(q) {
 		t.Fatal("another patch gives the same question digest: the person's yes would not bind the text")
+	}
+}
+
+// RetroApplicable is what retro apply asks of each row (§6.1, §10 step 2):
+// accepted and bound to the text approved (RetroAccepted), with a patch the
+// parser still reads as a change of the row's own file and whose digest is
+// its bytes'. With the ACL off (Q1) an agent can rewrite a row and its
+// outcome's digest together: the parser then still keeps git off any other
+// file, and a stale row digest is still refused.
+func TestRetroApplicable(t *testing.T) {
+	b, ctx := retroWorld(t)
+	b.SetMergeACLCheck(func(context.Context) error { return ErrMergeACLOff })
+	a := propose(t, b, ctx, retroRec("ta", "one", "two"))
+	answer(t, b, ctx, a.AskID, 1, "yes")
+	answer(t, b, ctx, a.AskID, 2, "later")
+	if _, err := b.RetroRoute(ctx, "ta"); err != nil {
+		t.Fatal(err)
+	}
+	rec, _ := b.Retro(ctx, "ta")
+	row, err := b.RetroApplicable(ctx, rec, 1)
+	if err != nil || row.N != 1 || row.Patch != rec.Rows[0].Patch {
+		t.Fatalf("the approved row: %+v, %v", row, err)
+	}
+	if _, err := b.RetroApplicable(ctx, rec, 2); err == nil || !strings.Contains(err.Error(), "not accepted") {
+		t.Fatalf("a row answered later: %v", err)
+	}
+	if _, err := b.RetroApplicable(ctx, rec, 3); err == nil {
+		t.Fatal("a row the retro does not hold")
+	}
+	// forged rewrites row 1 with f, and its outcome's digest to match the
+	// question it now gives, as an agent can with the ACL off.
+	forged := func(f func(*RetroRow)) RetroRecord {
+		r := rec
+		r.Rows = append([]RetroRow(nil), rec.Rows...)
+		r.Outcomes = append([]RetroOutcome(nil), rec.Outcomes...)
+		f(&r.Rows[0])
+		q, _ := retroQuestionNow(r, 1)
+		r.Outcomes[0].Digest = RetroQuestionDigest(q)
+		return r
+	}
+	for _, c := range []struct {
+		name string
+		f    func(*RetroRow)
+		why  string
+	}{
+		{"a patch for another file", func(r *RetroRow) {
+			r.Patch = filePatch("AGENTS.md", "x")
+			r.Digest = RetroPatchDigest(r.File, r.Blob, r.Patch)
+		}, "another file"},
+		{"a stale digest", func(r *RetroRow) { r.Patch = filePatch(r.File, "never reviewed") }, "digest"},
+		{"no patch", func(r *RetroRow) { r.Patch, r.Digest = "", "" }, "before exact patches"},
+	} {
+		if _, err := b.RetroApplicable(ctx, forged(c.f), 1); err == nil || !strings.Contains(err.Error(), c.why) {
+			t.Errorf("%s: %v, want a refusal naming %q", c.name, err, c.why)
+		}
+	}
+	if _, err := b.RetroApplicable(ctx, forged(func(*RetroRow) {}), 1); err != nil {
+		t.Fatalf("the forge helper alone refuses: %v", err)
 	}
 }

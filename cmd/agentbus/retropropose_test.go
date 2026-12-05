@@ -311,4 +311,12 @@ func TestRetroShowRoutedRowRewritten(t *testing.T) {
 			t.Fatalf("patch rewritten (digest kept %v): the digest check:\n%s", keepDigest, got)
 		}
 	}
+	// Closed, the rewritten row still reads unverified (security N1' on
+	// retro-peer-1: show checks an accepted row whatever the state).
+	if err := b.RetroClose(ctx, "t3", 5); err != nil {
+		t.Fatal(err)
+	}
+	if got := show(); !strings.Contains(got, "· closed ·") || strings.Contains(got, "1. accepted") || !strings.Contains(got, "1. unverified") {
+		t.Fatalf("a closed retro's rewritten row:\n%s", got)
+	}
 }

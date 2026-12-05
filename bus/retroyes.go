@@ -194,3 +194,32 @@ func (b *Bus) retroYesProven(ctx context.Context, rec RetroRecord, n int) error 
 	}
 	return nil
 }
+
+// RetroApplicable is what retro apply asks of proposal n (§6.1, §10 step
+// 2): the row, when it is accepted and still the text approved
+// (RetroAccepted), carries a patch (a record filed before exact patches
+// does not), the one parser reads that patch as a change of the row's own
+// file, and the row's digest is its bytes'. With the ACL off an agent can
+// rewrite a row and its outcome together (Q1): the parser still keeps git
+// off any other file.
+func (b *Bus) RetroApplicable(ctx context.Context, rec RetroRecord, n int) (RetroRow, error) {
+	if err := b.RetroAccepted(ctx, rec, n); err != nil {
+		return RetroRow{}, err
+	}
+	var row RetroRow
+	for _, r := range rec.Rows {
+		if r.N == n {
+			row = r
+		}
+	}
+	if row.Patch == "" {
+		return RetroRow{}, fmt.Errorf("retro: %s #%d was filed before exact patches: nothing to apply, a fresh retro proposes it again", rec.Task, n)
+	}
+	if _, err := ParseRetroPatch(row.File, row.Patch); err != nil {
+		return RetroRow{}, fmt.Errorf("retro: %s #%d: %w", rec.Task, n, err)
+	}
+	if RetroPatchDigest(row.File, row.Blob, row.Patch) != row.Digest {
+		return RetroRow{}, fmt.Errorf("retro: %s #%d: its digest is not its file, blob and patch: the row was rewritten", rec.Task, n)
+	}
+	return row, nil
+}

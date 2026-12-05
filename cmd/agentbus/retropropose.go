@@ -46,6 +46,7 @@ type retroPlusBus interface {
 	RetroRejected(ctx context.Context, file string) ([]bus.RejectedRow, error)
 	RetroUnreject(ctx context.Context, task string, n int) error
 	RetroAccepted(ctx context.Context, rec bus.RetroRecord, n int) error
+	RetroApplicable(ctx context.Context, rec bus.RetroRecord, n int) (bus.RetroRow, error)
 	EntryExists(ctx context.Context, id string) (bool, error)
 }
 
@@ -58,6 +59,8 @@ type retroPlusDeps struct {
 	// --cached --check on an index read from origin/<base>): retro propose
 	// refuses without it.
 	ApplyCheck func(file, patch string) error
+	// Repo is the checkout retro apply branches and commits in.
+	Repo retroRepo
 	Archived func(id string) bool
 	Setting  func(name string) int
 	Now      func() time.Time
@@ -332,6 +335,8 @@ func retroShow(ctx context.Context, b retroPlusBus, p retroPlusDeps, task string
 			return err
 		}
 	}
+	judged := rec // RetroAccepted reads the outcomes: the live ones before route
+	judged.Outcomes = outs
 	safe := func(s string) string {
 		if health.Sensitive(s) {
 			return "[withheld: matches a sensitive pattern]"
@@ -351,9 +356,11 @@ func retroShow(ctx context.Context, b retroPlusBus, p retroPlusDeps, task string
 		if i < len(outs) {
 			o = outs[i]
 		}
-		var notAccepted error // routed: accepted only while it is the text approved (retro-peer §6.4)
-		if rec.State == bus.RetroRouted && o.Outcome == bus.OutcomeAccepted {
-			if notAccepted = b.RetroAccepted(ctx, rec, row.N); notAccepted != nil {
+		// Accepted only while it is the text approved (retro-peer §6.4),
+		// whatever the state: routed, closed, or still asked (security N1').
+		var notAccepted error
+		if o.Outcome == bus.OutcomeAccepted {
+			if notAccepted = b.RetroAccepted(ctx, judged, row.N); notAccepted != nil {
 				o.Outcome = bus.OutcomeUnverified
 			}
 		}
@@ -412,7 +419,7 @@ func printRetroPatch(out io.Writer, row bus.RetroRow, safe func(string) string) 
 func runRetroPlus(ctx context.Context, d retroDeps, p retroPlusDeps, verb string, args []string, out io.Writer) (bool, error) {
 	b, has := d.Bus.(retroPlusBus)
 	switch verb {
-	case "propose", "show", "route", "withdraw", "close", "rejected", "unreject":
+	case "propose", "show", "apply", "route", "withdraw", "close", "rejected", "unreject":
 	default:
 		return false, nil
 	}
@@ -476,6 +483,8 @@ func runRetroPlus(ctx context.Context, d retroDeps, p retroPlusDeps, verb string
 		return true, retroPropose(ctx, d, p, task, file, out)
 	case "show":
 		return true, retroShow(ctx, b, p, task, out)
+	case "apply":
+		return true, retroApply(ctx, d, b, p, task, out)
 	case "route", "withdraw":
 		if d.Self != d.Master {
 			return true, fmt.Errorf("retro %s is %s's act, not %q's", verb, d.Master, d.Self)
@@ -571,6 +580,7 @@ func retroPlusFor(project string, getenv func(string) string) retroPlusDeps {
 	return retroPlusDeps{
 		Git:        gitOnBase(base),
 		ApplyCheck: gitApplyCheckOnBase(base),
+		Repo:       gitRetroRepo(base),
 		ProveMaster: func(ctx context.Context) error { // the holder's terminals, built only when asked
 			return callerIsRole(ctx, realSwapDeps(os.Environ(), project), project, "master", os.Getpid())
 		},
