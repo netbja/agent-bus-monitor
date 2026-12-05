@@ -6,7 +6,7 @@ release exists.
 
 ## Unreleased
 
-## v0.36.0 — busmon in three tabs, a typed yes to merge, code intelligence, a drain ask after an update, agent parking
+## v0.36.0 — busmon in three tabs, a typed yes to merge, code intelligence, a drain ask after an update, agent parking, sounds
 
 - busmon's panel is now Now, Plan and Activity (`1`-`3`); the Board, Work and Requests views and
   `display.work_layout` are gone. The Plan tab lists unplanned work. Quota thresholds default to 80/90/95.
@@ -14,7 +14,9 @@ release exists.
   terminals. `plan load` loads only an approved draft.
 - Code intelligence (gopls, off by default), `agentbus park`, `delivery-base`, ACL drift check and sync,
   `inconclusive` verdicts, terminals closed only with the holder's proof. With ACL on, run
-  `./setup.sh acl off` then `on`. Full notes in [`docs/releases/v0.36.0.md`](docs/releases/v0.36.0.md).
+  `./setup.sh acl off` then `on`.
+- busmon plays a sound for a decision or a blocked prompt (`sound.mode`). `agentbus start --save`; a plain
+  `subscribe` keeps open challenges and requests; retro rows carry an exact patch and a class. Full notes in [`docs/releases/v0.36.0.md`](docs/releases/v0.36.0.md).
 
 ## v0.35.0 — onboarding with `agentbus init`, memory and time caps for agents, the audit trail, a quiet automatic update, plan lifecycle and the person's question mode
 

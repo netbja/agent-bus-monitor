@@ -1609,6 +1609,10 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   - `--all --expect <digest> [--by <person>]` applies the drift whose digest the person confirmed: reviewer users no longer wanted are deleted with their password files, rules are updated by `ACL SETUSER <u> reset on #<hash>` so each password and open connection is kept, and a fixed role is added only from its own password file.
   - A fresh digest that differs from `--expect` exits 3 and prints the new drift, with nothing applied. A global block, or any precondition that fails, refuses before the first write.
   - Each line applied, refused or failed is one `acl-sync` entry in `{p}:audit` (a reviewer user's in its project, a fixed role's in every project of the broker). busmon's confirm box (PR 2b) is the person's way to `--all`.
+- **busmon shows and syncs the broker's ACL drift** (acl-sync PR 2b). busmon holds no admin password: it runs `agentbus acl check --json` and `acl sync` as its children, only the `agentbus` beside its own executable (symlinks resolved; no `PATH`), and never when an agent runs it.
+  - The check runs at start, on F5, when the templates, `config.toml` or `ROLES_TOML` change, and every 10 minutes. F5's **Broker ACL** row says in sync, the drift, or why it is not known (refused, not checked yet, a failed check, `checked on the broker's host only` on a busmon whose host has no broker container, `managed from <dir>`). It never says in sync for a check that did not answer.
+  - A missing reviewer user (`rev:<p>:<role>`) is added on its own (`acl sync --adds`, audited `auto`). A failed addition is a For-you row.
+  - Removals, rule changes and a missing fixed role wait for the person: Now's **Needs you** row, `v` opens a box with the exact lines and their digest, and typing `yes` runs `acl sync --all --expect <digest> --by <you>`. A drift that changed meanwhile is shown again, to be confirmed anew. A block, a guarded removal or an unknown user is a Needs-attention row that takes no yes.
 - **busmon's agent page is two frames (agent-detail-frames step 1, the person's answers).** With a terminal on a holder,
   the top frame (about 60 %) is the agent's terminal, read-only and bottom-anchored, scrolling up through its last 200
   lines; Info below (at least 6 rows) holds the status message, the report and the facts. Each scrolls on its own; `f`
@@ -2116,6 +2120,26 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   busmon, `i` or `r` on a message replies to its sender even when an unsent draft to another agent
   is saved: that draft is held and opens again once the reply is sent (before, the draft opened in
   the reply's place, its recipient shown as if it were the reply's).
+- **busmon plays a sound per event (busmon-sounds).** A new decision for you or a pane blocked on
+  its client's prompt plays an embedded sound through this machine's player (paplay, pw-play,
+  ffplay, mpg123 or mpv; afplay on macOS, PowerShell on Windows), at most one every 3 s. The
+  terminal bell plays instead over SSH (`SSH_CONNECTION`), with no player, or with
+  `sound.mode = "bell"`.
+  - Settings (config.toml or Shift+C, Attention): `sound.mode` (player, bell, off),
+    `sound.volume` (0-100, 70), `sound.events`, `sound.quiet` (empty: `notify.quiet`'s) and
+    `sound.file.<event>`. On a sound row, ←→ picks an embedded sound or none and `p` plays it; a
+    .wav, .ogg or .mp3 of your own is written in config.toml (relative to its folder).
+    `AGENT_BUS_SOUND=off` mutes busmon whatever the file says. With `sound.mode` unset, the old
+    `waiting.bell = false` still means silent.
+  - Ten sounds are embedded, each with its author and licence in `internal/sound/sounds/CREDITS`:
+    six from Kenney's Interface Sounds (CC0), and four from the freedesktop sound theme 0.8
+    (alert: Damien Sandras, GPLv2+; done: Ivica Bukvic, CC-BY-SA; soft: Lucas McCallister,
+    CC-BY-SA; done2: the Pidgin developers, GPLv2). The repository is MIT; those four keep their
+    own licence, and their notice ships with them. The defaults are the unnumbered files
+    (request, alert, soft, done).
+  - Only decision and prompt sound for now, and only they have settings (`sound.events` takes
+    those two, `sound.file.decision` and `sound.file.prompt`). blocked, stall, fail, for-you, done
+    and merged get theirs when busmon raises them.
 - **busmon's plan reads its review ledger on every tick until it has caught up**, not every fifth
   tick: a fresh busmon used to show every review as `?` under "a read failed: states unknown" for
   about 10 s with 4,553 verdicts (5 s more per 2,000), though no read had failed. While that
@@ -2595,6 +2619,13 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   alternate: `agentbus pop architect --profile claude-fable`; plain `pop architect` stays on Opus.
   Fable counts against Anthropic's separate `7d-fable` window (`agentbus quota`), and a full window
   holds every Claude agent of the project today (the hold reads the provider's tightest window).
+- **A plain `subscribe` keeps an open challenge or request (first-request-lost).** With no
+  `--since` it floors at the server's now and acknowledges older entries unseen. A review sent to
+  a freshly popped reviewer, who then armed a plain `subscribe` as its role's boot step says, was
+  acknowledged unseen: the drain after it was empty (exit 64) and the gate stayed open. Below the
+  floor, within 24h, it now also delivers a challenge whose gate is still open on the agent and a
+  tracked request not yet accepted, as it already did a person's entry. The consumer
+  group was never the cause: every path creates it 24h back, and a drain delivers such an entry.
 - **In busmon's recap (`R`, "Where was I?"), `n`/`→` and `p`/`←` move to the next or previous row**,
   as `↓`/`↑` do: the reader's next/prev keys, whose list on the recap is its own rows. Before
   this they did nothing there (fix-whereami-keys).
@@ -3127,6 +3158,11 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   password at the next `./setup.sh acl off` then `on`; until then
   `rotate-redis-password` refuses, naming its missing password file. A manifest that cannot be read limits nobody (as before).
   kind is the mechanism the external-wake spec's `kind = "external"` joins later.
+- **A Codex role with `reviewer_rules = "on"` gets its own rules file at each launch** (onboarding-hardening §8.2, codex-auto-approve step 2): `$CODEX_HOME/rules/agentbus-<project>.rules` (`~/.codex` without `CODEX_HOME`), mode 0600, replaced whole every time; agentbus never edits your `default.rules`. The launch notice names the file.
+  - It allows, with no prompt and outside the sandbox, only the rules spelling `agentbus --project <p> <verb> …`: the role's own `verdict --as <role>`, `report <role>`, `status <role>`, `subscribe --drain [--brief] <role>` and `gate <role>`, and `reports` and `thread` for anyone. An environment prefix, a redirection or `$(…)` matches no rule.
+  - The file pins the binary: a `host_executable` line names the launch's own `agentbus` (`AGENTBUS_BIN`, else the launching binary, as given and resolved). When Codex resolves executables, an `agentbus` at any other path (a session's own build, an old `~/go/bin/agentbus`) matches no rule and asks. An `AGENTBUS_BIN` that is not an absolute path ending in `/agentbus` writes no file: a warning, and the role's calls ask.
+  - The file is user-wide: your own Codex sessions match it too. So `agentbus` runs a rules role's writes and its drain only from that role's own session, proven by the holder, and refuses before any read any allowed call that carries `--host`, another `--project`, or words after `gate <role>` or `subscribe --drain <role>` (exit 2).
+  - `roles.toml` turns the option on for `codex-review` only in the release after v0.36.0; until then set it in your own `ROLES_TOML`.
 - **A plan task can carry a check (onboarding step a1).** `docs/plans/*.json` takes `check` on a task (one line, 1
   to 200 printable characters: no control, format or bidi character) and `checks: "required"` on the plan, which makes every agent task
   carry one. busmon's task page shows it in full, and says so when it cannot draw a character as written. Nothing enforces it yet: done still derives as before. Ship
@@ -3252,6 +3288,20 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   from `agentbus init --help` and the onboarding-* fragments, not from a live onboarding. The one line "new project?
   `agentbus init`" on busmon's first tour page (spec §12.7) needs a `tourVersion` bump, so it is Go code: it is not in
   this PR.
+- **Startup choices saved without starting (onboarding-hardening step 1).** `agentbus start <project>
+  --folder <dir> --auto on|off [--roles ...] --save` writes the project's template and nothing else:
+  no `up`, no `start.team`, no name recorded, no console. busmon's start panel (step 2) runs it, then
+  `agentbus up`.
+  - A team may now name a pop role (it launches as a template tab; its tier is unchanged). A role
+    with `approval = "person"` (deploy, infra) is refused. Each profile is checked through
+    `MayRunOn` (own, fallbacks, `alt_profiles`).
+  - The answer is the template's `[start] auto`. With `auto = false`, every launch of the project
+    lowers each builtin client to its ask-before-acting mode: Claude and grok `default`, Codex
+    `workspace-write`, `on-request` and no `auto_review`, kimi and agy without a mode flag. Absent
+    means today's launch. Every template rewrite keeps `[start]`, as it keeps `[delivery] base`.
+  - `start --yes` and `--save` refuse an agent caller (`AGENT_BUS_AGENT`, or a registered agent
+    among the ancestors). Where the broker cannot be read to check, they refuse too: run
+    `agentbus start` without `--yes` in your own terminal.
 - **busmon's header counts what waits in the other projects (project-switch-ux item 3).**
   - **The counter:** "other: N for you · M merge (O)", summed over this broker's other projects.
     N is the for-you rows other than merges, M the merges waiting. It shows only when something
@@ -3951,6 +4001,32 @@ change adds its own fragment there, never an edit here; the newest notes are in 
     text and, with the ACL on, only while your proof holds; otherwise it reads `unverified · not
     applicable: <why>` and docs leaves it out. A retro whose ask two records name is refused until
     master withdraws the wrong one.
+- **A retro row carries its exact text (retro-peer-2).** `retro propose` wants each row's change
+  as a patch under the table (`Patch <n>:` and a fenced diff of the file on the base). It checks
+  the patch with one parser and with `git apply --check` against `origin/<base>`, then files it
+  with its digest. The person's ask shows the patch, so the yes binds those lines.
+  - `retro show` prints each row's digest and patch. It reads an accepted row as `unverified`
+    whenever its text is not the one approved, whatever the retro's state.
+  - docs runs `agentbus retro apply <task>` instead of writing the words. It branches
+    `retro/<task>` from the base and commits each accepted row's patch alone, with the trailers
+    `Retro`, `Retro-Digest` and `Approved-By`. A file that moved on the base is a conflict to
+    report, not applied.
+  - A retro filed before this update has no patches: `retro apply` applies none of its rows, and a
+    fresh retro proposes them again.
+- **A retro row carries its scope and class (retro-peer-3).** The retro table needs a `scope`
+  column (`project` or `general`) and takes an optional `escalate` column (`yes`).
+  - `retro propose` checks a `general` row on the base. A row whose added text names this
+    project, a path of the repository, an identifier of its code, its agents, a person, a bus id,
+    a URL or a host is read as `project`; the row stores the kind of hit, never its value.
+  - In agent-bus-monitor, the template source, a `project` row aimed at `skills/` or `roles/` is
+    refused.
+  - Each row's class (`bus.RetroClass`) is printed at propose, by `retro show` and in the
+    person's ask: a removed or changed line, a weakening or check word, a protected file or word,
+    a hidden character, a mixed-script word or any letter that is not ASCII (an accent too), an
+    HTML character reference, an added comment, fence, `<details>`, raw HTML block or link
+    reference, more than 3 sentences or 600 characters added. Markdown marks and HTML tags inside a word are removed before the word checks.
+    Routing to the peers is the next step: every row still goes to the person.
+  - Retros filed before this update have no scope: `retro show` prints none for them.
 - **A verdict's author must be the challenger of the challenge its `--ref` names.** `agentbus
   verdict --ref <id> <author> …` refuses, writing nothing, when `<id>` is open on the reviewer
   and was opened by another agent (the message names the challenger to use); master's and the
