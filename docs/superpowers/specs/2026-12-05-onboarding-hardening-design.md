@@ -32,7 +32,16 @@
   - **r3, reviewer-codex r2:** `subscribe --drain <role>` is bound to the role's own session. Another
     session is refused before it consumes anything. The caveat, step 4's test and Q5 now say the
     same thing (§8.2, §9, §10).
-- Date: 2026-12-05. Author: architect. Base: origin/dev `b5575013`.
+  - **r4, trust amendment (subject `onboarding-trust-amend`: foureyes, reviewer-codex, security).**
+    It checks outside research notes the person sent (directive `1796481490063-0`) and adds §12.
+    - The person's answers so far (asks `1796480356862-0`, `1796481490201-0`): Q1 A (Codex trust
+      written on a typed yes, Codex only), Q2 A, Q3 A, Q4 A. Q5 is still open.
+    - New: agy 1.5.25, kimi 2.3.3 and grok 1.0.92 now have a trust dialog (§7.1, §12.2).
+    - New: one trust answer covers every worktree of a repository, for Claude and Codex (§12.3).
+    - New: headless modes do not replace the panes (§12.4).
+    - New: full bypass only on a disposable host (§12.5).
+    - New questions: Q6 and Q7 (§10).
+- Date: 2026-12-05. Author: architect. Base: origin/dev `b5575013` (r4: `5eb5f44b`).
 - Source: the person's typed directive `1796479091096-0` (onboarding feedback from the pg-slow-demo
   run, marked urgent), relayed by master as task `onboarding-hardening-spec`. "Directive" below
   means that text.
@@ -294,7 +303,7 @@ second poll does not reopen it, and `Enter` produces exactly one typed directive
 | Moment | Claude Code | Codex | agy, kimi, grok |
 |---|---|---|---|
 | Choose team, client, auto | busmon (§3 to §5) | busmon | busmon |
-| Folder trust dialog | **pane**: no flag or setting; the key `projects[<root>].hasTrustDialogAccepted` is in `~/.claude.json`, the live state file | **pane**, or §7.2 A: `[projects."<root>"] trust_level = "trusted"` in `$CODEX_HOME/config.toml`; a `-c` override is ignored (checked on 0.169) | first-run-trust §3 found no trust store (kimi 2.2, grok 1.0.77, agy 1.5.4); **unchecked on today's versions** |
+| Folder trust dialog | **pane**: no flag or setting; the key `projects[<root>].hasTrustDialogAccepted` is in `~/.claude.json`, the live state file | **pane**, or §7.2 A: `[projects."<root>"] trust_level = "trusted"` in `$CODEX_HOME/config.toml`; a `-c` override is ignored (checked on 0.169) | first-run-trust §3 found no trust store (kimi 2.2, grok 1.0.77, agy 1.5.4). **r4: all three now have a trust dialog** (agy 1.5.25, kimi 2.3.3, grok 1.0.92; §12.2). agentbus does not read their trust yet |
 | A permission prompt during work | pane; prompt-notify rings, busmon shows `prompt` | pane, unless `auto_review` or a rule (§8) answers it | pane |
 
 Everything except the trust dialog and in-work prompts moves to busmon. busmon names in-work
@@ -504,7 +513,9 @@ steps 4 and 5.
 |---|---|---|---|
 | 1 | `start --save` (template only, no `up`, no `start.team`, no console); agent callers refused for `--save` and `--yes`; `ParseTeam` and `fileTeam`: a pop role in a team, except `approval = "person"` roles, and the check through `MayRunOn`; `[start] auto`; `build`'s lowering (§5.2) with a test per value | coder | — |
 | 2 | busmon start panel (§3 to §5): profiles per role, install and model state, elevated marks, the auto question, the argv shown before Enter, then `up`; palette entry. Ships the `alt_profiles` of Q2 (release gate + update from previous). Also checks Claude's first-time auto notice on a fresh `CLAUDE_CONFIG_DIR`, as a note in the PR | coder | 1, Q2 |
-| 3 | trust per Q1. With A: `--trust codex` and `trust revoke` per §7.2 with §7.3's tests, plus busmon's `a` on the trust row. Also the Claude write test against a separate `CLAUDE_CONFIG_DIR`, reported | coder, security review | 2, Q1 |
+| 3 | trust per Q1. With A: `--trust codex` and `trust revoke` per §7.2 with §7.3's tests, plus busmon's `a` on the trust row. The written key is `trust.Key(working_dir)`, and the panel names the repository and its worktrees (§12.3). Also the Claude write test against a separate `CLAUDE_CONFIG_DIR`, reported, including which key a worktree start writes (§12.3) | coder, security review | 2, Q1 |
+| 3b | agy's trust read and gated per Q6 (§12.2) | coder | 3, Q6 |
+| 3c | the full-bypass refusal per Q7 (§12.5), with a test per value | coder, security review | 1, Q7 |
 | 4 | codex-auto-approve step 2, `reviewer_rules = "on"`, the added lines (§8.2 items 1 and 2), the flag audit and its test (item 4), `subscribe --drain` bound to the role's own session with its test (§8.2 caveat) | coder, security review | — |
 | 5 | the one spelling: skill paragraph, launch-prompt line, health-check remedy text; reading pg-slow-demo's rollout to confirm or refute §8.1's inference | coder | 4 |
 | 6 | the second reviewer in the panel and the default team (§8.3) | coder | 2, 5, `first-request-lost` |
@@ -516,7 +527,7 @@ first. Every step that changes `roles.toml` runs the release gate before its cha
 
 ## 10. Questions for the person (French-ready, recommended option first, one decision each)
 
-Five questions, so two asks: Q1 to Q4, then Q5.
+Five questions, so two asks: Q1 to Q4, then Q5. r4 adds Q6 and Q7, one more ask.
 
 **Q1. Folder trust: who answers "do you trust this folder?"**
 Context: today you answer it in the agent's pane, and agentbus only reads it (your choice of
@@ -568,6 +579,28 @@ agentbus today, so this narrows it.
 - **B:** a separate Codex folder for the team. Your sessions are isolated, but the team needs its
   own Codex login, and its history is separate.
 
+**r4 adds two questions, one ask (§12):**
+
+**Q6. Antigravity (agy) now asks "do you trust this folder?" too. What should agentbus do?**
+Context: agy 1.5.25 has the same dialog as Claude and Codex, and keeps its answer in
+`~/.gemini/antigravity-cli/settings.json`. agentbus does not know this yet: an agy agent can sit
+blocked on the dialog without busmon naming it. agy is not offered at startup (your Q2 answer).
+
+- **A (recommended):** agentbus reads agy's answer and names the dialog in For you, as for Claude.
+  It writes nothing.
+- **B:** nothing for now, until agy is offered at startup.
+- **C:** agentbus also writes agy's trust after your typed yes, as for Codex.
+
+**Q7. "Full bypass" modes (no sandbox and no questions at all): may agentbus launch them?**
+Context: the research notes you sent say such a mode belongs only in a throwaway container or VM.
+Codex and Claude say the same in their own help. No role ships with one today, but a profile you
+edit could set one, and agentbus would launch it on this computer with only a warning.
+
+- **A (recommended):** refused, unless your own config says this machine is disposable
+  (`launch.disposable_host = true`, which only you set).
+- **B:** always refused by agentbus.
+- **C:** as today: launched, with the warning.
+
 ## 11. Out of scope
 
 - The fix for the first request that looked lost (`first-request-lost`, coder).
@@ -577,3 +610,166 @@ agentbus today, so this narrows it.
   pane writer, with its fixed line.
 - agy, kimi and grok as coders or reviewers until a live trial; reviewer-agy until its reviewer user
   exists (§8.3).
+
+## 12. r4: the trust amendment (the person's research notes)
+
+The person sent research notes from an outside source (directive `1796481490063-0`): per-client
+trust stores, headless modes, a provisioning script, and the rule that trust and permission bypass
+are two different locks. Each claim was checked on this host, on 2026-12-05, against our code, the
+installed clients' `--help`, their binaries, or a probe with a disposable `HOME` or `CODEX_HOME`.
+No probe used the person's files or logins.
+
+### 12.1 The notes, claim by claim
+
+| # | Claim in the notes | Verdict | Evidence |
+|---|---|---|---|
+| 1 | Claude keeps trust in `~/.claude.json`, `projects[<path>].hasTrustDialogAccepted` | **verified**, but the key is not the exact path | `trust.ClaudeTrusted`; the 2.1.337 binary. The key is the repository root, which for a worktree is its main checkout (§12.3) |
+| 2 | Codex keeps it in `config.toml`, `[projects."<path>"] trust_level` | **verified**, same correction | `trust.CodexTrusted`; probe on 0.169.0 (§12.3) |
+| 3 | agy keeps it in `~/.gemini/antigravity-cli/settings.json`, `trustedWorkspaces` | **verified** that the store exists; its key form is **unchecked** | agy 1.5.25: the person's file holds the key (a list of 2 paths, read by count only); the binary has the field and the dialog text "Yes, I trust this folder" |
+| 4 | `claude -p` does not show the trust dialog | **verified** | `claude --help` (2.1.337): skipped with `-p` and whenever stdout is not a TTY; "only use this in directories you trust" |
+| 5 | `codex exec` loads the project's config only if the project is trusted or `--trust` is passed | **verified** | Probe: in an untrusted repository `exec` runs, warns "Untrusted project-local configuration is disabled", and ignores the repository's `.codex/config.toml` model. `--trust` wrote the key before any login (the call itself then failed with 401) |
+| 6 | `--trust` does not override a project marked untrusted | **verified** (help text only) | `codex exec --help` |
+| 7 | `--dangerously-skip-permissions` / `--yolo` handle tool permissions, not folder trust | **verified for Claude by reading its code; Codex in `exec` only; unchecked for agy, kimi and grok** | Claude 2.1.337's trust check reads no permission mode. Codex `exec` ran with `approval: never` and still refused untrusted project config |
+| 8 | There is no universal environment variable | **true, but two clients have their own** | Claude 2.1.337's trust check accepts `CLAUDE_CODE_SANDBOXED` (undocumented, in the binary); kimi 2.3.3 names `KIMI_CODE_TRUST_WORKSPACE=1` in its own warning. §12.4 says why agentbus sets neither |
+| 9 | Claude in CI needs `--allowedTools` or `--settings`, "or project rules may be ignored" | **not confirmed** | `--help` says `-p` treats the folder as trusted and loads its settings; it is `--bare` that skips them. Not relevant to the panes |
+| 10 | A full bypass belongs only in a container, a VM or a throwaway runner | **agreed**; the clients say so too | Claude: "recommended only for sandboxes with no internet access". Codex: "intended solely for running in environments that are externally sandboxed". §12.5 |
+| 11 | How bots (Grok Bot and others) do it | **not checked**: no bearing on a team on the person's own host | — |
+
+**The provisioning script is not adopted as written.** Each of its three writes has a fault that
+§7.2 A or first-run-trust already deals with:
+
+- **Codex:** it formats the TOML by hand (`printf '[projects."%s"]'`). A path holding `"`, `]` or a
+  newline injects keys into the person's user-wide config. This is §7.3's first risk. Its `grep -qF`
+  check also misses a key written in another quoting. §7.2 A is the safe form of this write.
+- **Claude:** `jq … > tmp && mv` on `~/.claude.json` while Claude Code runs is the race §7.2 keeps
+  Claude in the pane for.
+- **All three:** `pwd -P` gives the folder, not the key the client reads. In a worktree that is the
+  wrong key (§12.3). The script also writes with no backup, no way to revoke, and no yes from the
+  person.
+
+### 12.2 Does this change Q1's reasoning for Claude and agy?
+
+**Claude Code: no.** The person's Q1 answer (A) stands.
+
+- The notes confirm the key and do not address the race: every running Claude Code rewrites
+  `~/.claude.json`.
+- `-p` skips the dialog, but it does not fit a role (§12.4).
+- `CLAUDE_CODE_SANDBOXED` is undocumented. It would make that one process trust every folder it
+  opens, with nothing recorded, nothing to revoke and no yes from the person. agentbus never sets it.
+- One fact makes the pane dialog cheaper than r3 said: the answer is per repository, not per
+  worktree (§12.3, checked on 2.1.322, to be re-checked on 2.1.337 by step 3). The person answers
+  it once per repository, in the first Claude pane.
+
+**agy: the facts change.** first-run-trust found no trust store on agy 1.5.4. On 1.5.25 there is a
+dialog and a store. agentbus does not gate agy (`trust.Gated` holds Claude Code and Codex). So an agy
+pane can sit on the dialog, and busmon then shows `prompt` but not which prompt.
+
+- **Recommended (Q6 A): read and gate, never write.**
+  - A reader `trust.AgyTrusted` reads only `trustedWorkspaces` from
+    `~/.gemini/antigravity-cli/settings.json`, as the two readers do today: a bool, never content.
+  - agy joins `trust.Gated`, so `up` posts the ask and For you names the dialog.
+  - Before it ships, step 3b checks on a logged-in disposable `HOME` which key agy writes from a
+    worktree. If that is not checked, the reader accepts only the exact folder. That direction is
+    safe: at worst the person is asked once too often.
+- **Why no write:**
+  - agy is not offered at startup (Q2 A). Its trial comes first.
+  - That file is agy's user settings. It also holds the person's `permissions.allow` and
+    `allowNonWorkspaceAccess`.
+- **Not used either:** agy's per-session `--settings` (which our launch already passes) might carry
+  `trustedWorkspaces` without writing any file. That is unchecked, and it would be trust with no
+  record and no revoke, like the environment variables.
+- **kimi 2.3.3 and grok 1.0.92 have a dialog too.** kimi's gates the project's MCP servers; grok's
+  gates its hooks, and its binary has a "trust this folder and persist" option. Neither is offered,
+  so neither is gated here. The trial that would offer them adds their readers.
+- **The probe of agy's first start stopped at its Terms of Service screen.** Accepting them, and
+  sharing usage data, is the person's decision, not a probe's.
+
+### 12.3 A worktree and its main checkout's trust, per client
+
+| Client | Which entry covers a worktree | Evidence |
+|---|---|---|
+| Claude Code 2.1.337 | the main checkout's root (`trust.Key`) | checked by first-run-trust on 2.1.322; **not re-checked on 2.1.337**. The person's file has no worktree key, but the team's panes start in the main checkout, so that proves nothing. The 2.1.337 binary also has a `worktrees:<…>` key form. Step 3's Claude test checks which key a worktree start writes |
+| Codex 0.169.0 | the main checkout's root | **Probe:** `codex exec --trust` run in a worktree wrote `[projects."<main checkout>"]`. A later `exec` in the worktree then loaded the project config. `CodexTrusted` also accepts the folder's own key |
+| agy 1.5.25 | **unchecked** | The person's file lists main checkouts. Our worktrees (`<repo>-wt/…`) are siblings of the main checkout, not children, so an ancestor rule would not cover them. Step 3b checks |
+
+What follows:
+
+- **The Codex write (§7.2 A) writes `trust.Key(working_dir)`.** For a worktree, that is the main
+  checkout, which is the key Codex reads. Writing the worktree's own path would be ignored by the
+  coder's later worktrees.
+- **The typed yes covers more than one folder.** The panel says: "trusts `<main checkout>` and
+  every worktree of this repository, now and later". The checks of §7.2 (inside home, path
+  characters) apply to that root.
+- **Consequence for the dispatcher's relaunch:** an agent that moves to a new worktree of a trusted
+  repository is not asked again. Nothing changes in `up`'s gate: it already reads through
+  `trust.Key`.
+
+### 12.4 Headless modes in the startup flow
+
+**The roles stay interactive panes.** `claude -p`, `codex exec` and `agy -p` run one prompt in a
+process that then exits. Without a pane:
+
+- the dispatcher has nothing to wake;
+- the statusLine reports no context fill;
+- there is no `/clear` after a hand-off;
+- the person cannot attach.
+
+**Headless is not used to avoid the dialog either.** `-p` skips Claude's dialog without recording
+anything. The next interactive pane asks again.
+
+**One use was considered and refused: `codex exec --trust` as the writer of §7.2 A.** It would let
+Codex write its own format, which would remove the encoder risk. It is refused because:
+
+- it starts the repository's MCP servers outside the sandbox ("including MCP commands outside the
+  sandbox", `--help`) before the person has seen what the folder carries;
+- it starts a model turn: a request, quota spent, and a 401 when not logged in.
+
+**It is kept as a release-check probe.** On a disposable `CODEX_HOME`, with no login and no MCP
+server, `codex exec --trust` in a scratch repository and its worktree writes the key Codex expects
+for that version. The release check compares it with the key agentbus writes, on the version
+allowlist of §7.2 A. This is a manual release step, not a `go test`: it reaches the network.
+
+**The two locks, as the panel shows them:**
+
+- **Trust:** may the client load the folder's own settings, hooks and MCP servers? (§7.2)
+- **Auto mode:** may the agent act without asking? (§5)
+
+They are two questions with two answers. Neither implies the other.
+
+### 12.5 Full bypass: only on a disposable host
+
+**What counts as a full bypass:** no sandbox and no question at all.
+
+| Client | Full bypass | agentbus produces it today from |
+|---|---|---|
+| Claude Code | `bypassPermissions` (`--dangerously-skip-permissions`) | `permission = "bypassPermissions"` |
+| Codex | `sandbox = "danger-full-access"` with `approval = "never"`; `--dangerously-bypass-approvals-and-sandbox`; `--dangerously-bypass-hook-trust` | the two options together; no option produces the two flags |
+| agy | `--dangerously-skip-permissions` | `permission = "skip"` |
+| kimi | `--auto` ("Never Ask" on 2.3.3) | `permission = "auto"` |
+| grok | `bypassPermissions` | `permission = "bypassPermissions"` |
+
+It is distinct from **elevated** (§5.1): Claude `auto` or `dontAsk`, Codex `auto_review`. Those keep
+a classifier, a reviewer or a sandbox, and they stay the manifest's choice.
+
+**No profile in `roles.toml` sets a full bypass today** (checked at `5eb5f44b`). The rule keeps it
+that way, and also covers a profile the person edits (Q7):
+
+- **With Q7 A:** `rolecfg`'s launch check refuses a full-bypass profile unless the person's config
+  holds `launch.disposable_host = true`.
+  - This is a new key in `config/keys.go`, person scope.
+  - agentbus never writes it, and refuses to set it for an agent caller (`agentcaller.Ancestor`, as
+    in §3.1).
+  - The refusal names the profile, the value, and the remedy: "run it in a container or VM, and set
+    `launch.disposable_host` there".
+- **The manifest check:** the release gate refuses a shipped profile with a full bypass, whatever
+  the setting.
+- **The folder choice (§5.1)** never raises a mode, so `auto = true` cannot produce a full bypass
+  that the profile did not already set.
+- **The trust write (§7.2 A)** is not tied to this. The two locks stay separate (§12.4).
+- **Tests (step 3c):**
+  - one test per row of the table: refused without the setting, launched with it;
+  - the release gate refuses a manifest profile with a full bypass;
+  - setting the key from a faked agent ancestor is refused.
+- **What it does not stop:** an agent, or the person, editing the config file by hand. As for the
+  template (§3.1), the refusal stops agentbus from being the tool that launches it. It is not a
+  boundary against a local process with write access to the person's files.
