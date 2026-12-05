@@ -75,10 +75,13 @@ type nowRecord struct {
 // nowReview is a review's count at its head (§4.3, the person's Q6).
 type nowReview struct {
 	Head      string
-	Approvers []string // a: the head's current approvers
-	Asked     []string // n: the reviewers asked at the head
-	Unplaced  []string // gates on the subject naming no head: "head not named"; the count reads a/?
-	NoLedger  bool     // no count: "review count needs the verdict ledger, read with a loaded plan"
+	Waits     []string  // the reviewers holding an open gate at the head (now-tab-readability)
+	WaitsAt   time.Time // the oldest of those gates
+	Rejected  []string  // the reviewers whose newest verdict at the head is a reject (with the ledger)
+	Approvers []string  // a: the head's current approvers
+	Asked     []string  // n: the reviewers asked at the head
+	Unplaced  []string  // gates on the subject naming no head: "head not named"; the count reads a/?
+	NoLedger  bool      // no count: "review count needs the verdict ledger, read with a loaded plan"
 }
 
 // word is the review's state word.
@@ -107,6 +110,10 @@ type nowRow struct {
 	Between  bool      // every record with two parties is between agents
 	Records  []nowRecord
 	Review   *nowReview
+	System   bool      // a health alert, no task's (master down, an escalation joined to nothing): the banner's
+	Phrase   string    // the row in plain words, no id or SHA (now-tab-readability)
+	Actions  []string  // the keys that act on it next: "i nudge coder2", "! answer"
+	Blocker  string    // Waiting's group: the task it waits on
 	since    time.Time // the oldest record's
 	planIdx  int       // its plan row's index, -1 none
 	reviewOf *request  // its tracked request in review
@@ -270,7 +277,7 @@ func (b *nowBuilder) addPlan() {
 			key = "plan:" + r.Task.ID
 		}
 		row := b.row(key)
-		row.Subject, row.planIdx = r.Task.ID+" "+r.Task.Title, i
+		row.Subject, row.planIdx = r.Task.ID+" "+nowTitle(r.Task.ID, r.Task.Title), i
 		if row.Owner == "" {
 			row.Owner = r.Task.Owner
 		}
@@ -286,6 +293,7 @@ func (b *nowBuilder) addPlan() {
 			rec.Section, rec.Word, rec.rank = nowNeedsYou, "decide", rankMerge+1
 		case r.State == plan.Upcoming && len(r.WaitingOn) > 0:
 			rec.Section, rec.Word = nowWaiting, "waits "+r.WaitingOn[0]
+			row.Blocker = r.WaitingOn[0]
 		case r.State == plan.InProgress:
 			rec.Section, rec.Word = nowInProgress, "accepted"
 		case r.State == plan.Waiting, r.State == plan.Blocked:
@@ -524,6 +532,13 @@ func (b *nowBuilder) addMaster() {
 
 // finish derives the row's section, word, flags and times from its records.
 func (b *nowBuilder) finish(r *nowRow) nowRow {
+	if r.reviewOf != nil { // first: a review held too long is an alert (now-tab-readability)
+		r.Review = b.review(*r.reviewOf)
+		if rv := r.Review; len(rv.Waits) > 0 && b.in.now.Sub(rv.WaitsAt) > nowReviewLate {
+			r.Records = append(r.Records, nowRecord{Kind: "review", ID: r.reviewOf.Task, Section: nowAttention, Word: "review",
+				Note: "waits " + strings.Join(rv.Waits, ", ") + " " + humanAge(b.in.now.Sub(rv.WaitsAt)), At: rv.WaitsAt, alertAt: rv.WaitsAt})
+		}
+	}
 	r.Section = nowDone
 	for _, rec := range r.Records {
 		r.Section = min(r.Section, rec.Section)
@@ -544,11 +559,8 @@ func (b *nowBuilder) finish(r *nowRow) nowRow {
 	if top != nil {
 		r.State, r.Note = top.Word, top.Note
 	}
-	if r.reviewOf != nil {
-		r.Review = b.review(*r.reviewOf)
-		if r.State == "review" {
-			r.State = r.Review.word()
-		}
+	if r.Review != nil && r.State == "review" {
+		r.State = r.Review.word()
 	}
 	parties, between := 0, true
 	for _, rec := range r.Records {
@@ -562,7 +574,194 @@ func (b *nowBuilder) finish(r *nowRow) nowRow {
 	}
 	r.Between = parties > 0 && between
 	r.Hidden = strings.HasPrefix(r.Key, "thr:") && r.Between && r.Section != nowAttention && r.Section != nowNeedsYou
+	r.System = r.Key == "master:down" || strings.HasPrefix(r.Key, "esc:")
+	if r.Section != nowWaiting {
+		r.Blocker = ""
+	}
+	r.Phrase = nowScrub(b.phrase(r, top))
+	r.Actions = b.actions(r)
 	return *r
+}
+
+// nowReviewLate is how long a reviewer may hold a gate at the head before
+// the review is an alert (the person: "a review older than 24h moves to
+// Needs attention"). Only an open gate counts: the board's old "review"
+// entries with none (approved, merged under another subject) are no alert.
+const nowReviewLate = 24 * time.Hour
+
+// phrase is the row in plain words, from its most urgent record.
+func (b *nowBuilder) phrase(r *nowRow, top *nowRecord) string {
+	if top == nil {
+		return ""
+	}
+	q := r.request
+	switch top.Kind {
+	case "master":
+		return ""
+	case "escalation":
+		if r.System {
+			return top.Note
+		}
+		return "dispatch failing: " + top.Note
+	case "review":
+		return top.Note
+	case "ask":
+		return "asks you"
+	case "merge":
+		if top.Note != "" {
+			return top.Note
+		}
+		return "ready to merge"
+	case "plan":
+		switch {
+		case top.Word == "decide":
+			return "your decision"
+		case strings.HasPrefix(top.Word, "waits "):
+			return "after " + strings.TrimPrefix(top.Word, "waits ")
+		case top.Word == "next":
+			return "next up"
+		case top.Word == "accepted":
+			return "in progress"
+		}
+	case "request":
+		switch top.Word {
+		case "stale":
+			return nowAlertWords(top.Note)
+		case "body lost":
+			return "message body lost"
+		case "blocked":
+			if top.Note == "" {
+				return "blocked"
+			}
+			return "blocked: " + top.Note
+		case "failed":
+			return "not delivered (" + strings.TrimPrefix(top.Note, "delivery ") + ")"
+		case "ask":
+			return "asks you"
+		case "accepted":
+			if q != nil && !q.Accepted.IsZero() {
+				return "working, accepted " + humanAge(b.in.now.Sub(q.Accepted)) + " ago"
+			}
+			return "working"
+		case "queued":
+			p := "queued for " + r.Owner
+			if top.Note != "" {
+				p += " " + GlyphNone + " " + top.Note
+			}
+			return p
+		case "review":
+			return r.Review.phrase(b.in.now)
+		}
+	}
+	if top.Note != "" {
+		return top.Note
+	}
+	return top.Word
+}
+
+// nowAlertWords says a board alert in plain words.
+func nowAlertWords(alert string) string {
+	switch {
+	case strings.HasPrefix(alert, "no reply "):
+		a := strings.TrimPrefix(alert, "no reply ")
+		if t, ok := strings.CutSuffix(a, " since report"); ok {
+			return "silent " + t + " since its report"
+		}
+		return "silent " + a
+	case strings.HasPrefix(alert, "no acceptance "):
+		return "not accepted " + strings.TrimSuffix(strings.TrimPrefix(alert, "no acceptance "), " since request") + " after sending"
+	case alert == "owner lost":
+		return "its agent is gone"
+	}
+	return alert
+}
+
+// phrase is a review's state in plain words: who it waits on and since
+// when, else what it waits for.
+func (r *nowReview) phrase(now time.Time) string {
+	switch {
+	case r == nil:
+		return "in review"
+	case len(r.Waits) > 0: // a gate is read every poll, ledger or not
+		return "waits " + strings.Join(r.Waits, ", ") + " " + humanAge(now.Sub(r.WaitsAt))
+	case r.NoLedger: // no verdict read: who approved is not known here
+		return "in review"
+	case len(r.Rejected) > 0:
+		return "changes asked by " + strings.Join(r.Rejected, ", ")
+	case len(r.Approvers) > 0:
+		return "approved by " + strings.Join(r.Approvers, ", ") + ", waits merge"
+	}
+	return "no reviewer asked"
+}
+
+// actions are the keys that act on the row next, as Now binds them.
+func (b *nowBuilder) actions(r *nowRow) []string {
+	switch {
+	case r.System, r.Section == nowDone:
+		return nil
+	case slices.ContainsFunc(r.Records, func(rec nowRecord) bool { return rec.Kind == "ask" }):
+		return []string{"! answer"}
+	case slices.ContainsFunc(r.Records, func(rec nowRecord) bool { return rec.Kind == "merge" }):
+		return []string{"m merge"}
+	case r.Key == aclNowKey:
+		return []string{"v open"}
+	case !b.agent(r.Owner):
+		return []string{"v page"}
+	case r.Section == nowAttention:
+		return []string{"i nudge " + r.Owner}
+	}
+	return []string{"i reply " + r.Owner}
+}
+
+// nowTitle is a plan task's title without a lead-in that repeats its id
+// ("Cleaning up agents step 6: wake on demand" for cleaning-6-wake): the
+// part before ": " goes when its first word starts the id.
+func nowTitle(id, title string) string {
+	lead, rest, ok := strings.Cut(title, ": ")
+	if !ok || rest == "" {
+		return title
+	}
+	first, _, _ := strings.Cut(strings.ToLower(lead), " ")
+	if len(first) >= 3 && strings.HasPrefix(strings.ToLower(id), first) {
+		return rest
+	}
+	return title
+}
+
+// busID and hexWord are what nowScrub takes out of a row's words: a bus id,
+// and a hex word with a digit (a SHA or its prefix; "deadbeef" and
+// "decade" are words).
+var (
+	busID    = regexp.MustCompile(`\b\d{10,}-\d+\b`)
+	hexWord  = regexp.MustCompile(`\b[0-9a-f]{7,40}\b`)
+	scrubEnd = map[string]bool{"at": true, "oldest": true, "of": true, "see": true, "head": true}
+)
+
+// nowScrub takes the bus ids and SHAs out of s (the person: no ids or SHAs
+// on the row), and a word left dangling at a clause's end ("oldest", "at").
+func nowScrub(s string) string {
+	s = busID.ReplaceAllString(s, "")
+	s = hexWord.ReplaceAllStringFunc(s, func(w string) string {
+		if strings.ContainsAny(w, "0123456789") {
+			return ""
+		}
+		return w
+	})
+	var out []string
+	for _, clause := range strings.SplitAfter(s, ",") {
+		words := strings.Fields(clause)
+		end := ""
+		if n := len(words); n > 0 && strings.HasSuffix(words[n-1], ",") {
+			words[n-1], end = strings.TrimSuffix(words[n-1], ","), ","
+		}
+		for len(words) > 0 && (scrubEnd[words[len(words)-1]] || words[len(words)-1] == "") {
+			words = words[:len(words)-1]
+		}
+		if len(words) > 0 {
+			out = append(out, strings.Join(words, " ")+end)
+		}
+	}
+	return strings.Trim(strings.Join(out, " "), " ,;:()")
 }
 
 // agent: a name that is an agent, not the person and not empty.
@@ -620,6 +819,10 @@ func (b *nowBuilder) review(r request) *nowReview {
 		switch {
 		case named: // a text naming the old head and the current one counts
 			counted = appendNew(counted, g.Reviewer)
+			rv.Waits = appendNew(rv.Waits, g.Reviewer)
+			if at := bus.IDTime(g.Ref); rv.WaitsAt.IsZero() || at.Before(rv.WaitsAt) {
+				rv.WaitsAt = at
+			}
 		case !old: // no token, or none prefixing a head the subject had
 			rv.Unplaced = append(rv.Unplaced, g.Ref)
 		}
@@ -631,6 +834,9 @@ func (b *nowBuilder) review(r request) *nowReview {
 		for _, v := range bus.Conclusive(vs) {
 			if v.Head == head {
 				rv.Asked = appendNew(rv.Asked, v.Reviewer)
+				if v.Decision == "reject" && !slices.Contains(rv.Approvers, v.Reviewer) {
+					rv.Rejected = appendNew(rv.Rejected, v.Reviewer)
+				}
 			}
 		}
 	case item != nil && item.Head == head && item.Approval == "":
@@ -644,6 +850,7 @@ func (b *nowBuilder) review(r request) *nowReview {
 		rv.Asked = appendNew(rv.Asked, c)
 	}
 	sort.Strings(rv.Unplaced)
+	sort.Strings(rv.Waits)
 	return rv
 }
 
