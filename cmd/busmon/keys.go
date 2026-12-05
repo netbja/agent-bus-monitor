@@ -99,6 +99,7 @@ const (
 	ActFieldPrev      // the notifications setup: the field before (shift-tab)
 	ActShowCode       // the notifications setup: the code alone, until any key (c)
 	ActTestAgain      // the notifications setup: send the test again (t)
+	ActPlaySound      // the settings page: play a sound key's sound now (p, busmon-sounds)
 	ActEditSetup      // the notifications setup: back to the first step, values kept (e)
 	ActRemoveTarget   // a target's page: remove it, y/n (x)
 	ActRenameTarget   // a target's page: rename it (n)
@@ -488,6 +489,7 @@ var (
 		{Keys: "d", Hint: "reset", Help: "remove the selected key from config.toml (y confirms): what applies next is named", Act: ActReset, match: runeIs('d')},
 		{Keys: "D", Hint: "reset group", Help: "remove every key of the group set in config.toml (y confirms); your own backup.after_* stay", Act: ActResetGroup, match: runeIs('D')},
 		{Keys: "H", Help: "history, as everywhere (not while a value is being edited)", Act: ActHistory, match: runeIs('H')},
+		{Keys: "p", Hint: "play", Help: "on a sound of the Attention group: play it now, the choice open (" + GlyphArrowL + GlyphArrowR + ") or else the one set", Act: ActPlaySound, match: runeIs('p')},
 		{Keys: "esc q", Hint: "back", Act: ActClose, match: either(keyIs(keyEscape), runeIs('q'))},
 	}
 	// notifySetupBindings: the guided setup (notify-guided-setup §5.2). A field

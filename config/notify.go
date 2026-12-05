@@ -1,6 +1,7 @@
 package config
 
 import (
+	"regexp"
 	"strings"
 	"time"
 )
@@ -13,6 +14,29 @@ import (
 // NotifyEvents are the kinds of event a notification can carry, in the
 // spec's order.
 var NotifyEvents = []string{"decision", "stall", "fail", "blocked", "prompt", "for-you"}
+
+// SoundEvents are the events busmon may sound (busmon-sounds): the notify
+// events, one vocabulary, then done (an agent back to idle after work) and
+// merged (the merge queue pushed a PR).
+var SoundEvents = append(append([]string{}, NotifyEvents...), "done", "merged")
+
+// RaisedSoundEvents are the events busmon raises today (busmon-sounds,
+// foureyes on 094bf28b): only they have settings. An event joins when its
+// trigger lands; a setting that changes nothing is not offered.
+var RaisedSoundEvents = []string{"decision", "prompt"}
+
+func soundEvent(s string) bool {
+	for _, e := range RaisedSoundEvents {
+		if s == e {
+			return true
+		}
+	}
+	return false
+}
+
+// soundFileRE is a sound.file.<event> value: an embedded sound's name
+// (request, request2...), none, or a path to a .wav, .ogg or .mp3 file.
+var soundFileRE = regexp.MustCompile(`^(?:[a-z][a-z0-9]{0,31}|[^\x00-\x1f\x7f]+\.(?i:wav|ogg|mp3))$`)
 
 func notifyEvent(s string) bool {
 	for _, e := range NotifyEvents {

@@ -138,6 +138,7 @@ KEYS
   d                    remove the selected key from config.toml (y confirms): what applies next is named
   D                    remove every key of the group set in config.toml (y confirms); your own backup.after_* stay
   H                    history, as everywhere (not while a value is being edited)
+  p                    on a sound of the Attention group: play it now, the choice open (←→) or else the one set
   esc q                back
   ^C                   quit (everywhere)
   the projects page (M)

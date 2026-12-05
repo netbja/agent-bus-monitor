@@ -12,7 +12,7 @@
 │                                                      ││  ▲ qa        blocked   11m     —        —    held · code-intel ✗      out of quo…│
 │                                                      ││  ○ ui-grok   quota     3m      —        —    swapping · update        reviewed   ▼
 ╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────╯
-╭─ Settings · 2 set here · 1 elsewhere · 76 default ──────────────────────────────────────────────────────────────────────────── esc back ─╮
+╭─ Settings · 2 set here · 1 elsewhere · 82 default ──────────────────────────────────────────────────────────────────────────── esc back ─╮
 │                   │ focus: keys · ← or tab: the groups ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
 │    Display        │ Notifications  what reaches your phone or desktop; targets in notify.toml                                            │
 │    Attention      │                                                                                                                      │
@@ -37,4 +37,4 @@
 │                   │                                                                                                                      │
 │                                                                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
- ↑↓ j k move   ←→ panel   tab focus   enter edit   d reset   D reset group   esc q back                                                     
+ ↑↓ j k move   ←→ panel   tab focus   enter edit   d reset   D reset group   p play   esc q back                                            

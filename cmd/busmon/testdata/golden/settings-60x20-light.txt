@@ -2,7 +2,7 @@
  paused · resumes in 1h52 (lunch)  claude 5h 62%            
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
  1 Now   2 Plan   3 Activity   4 For you   5 Agents         
-╭─ Settings · 2 set here · 1 elsewhere · 1 refused · 75 d…─╮
+╭─ Settings · 2 set here · 1 elsewhere · 1 refused · 81 d…─╮
 │  focus: keys · ← or tab: the tabs                        ▲
 │  Display   Attention   Identity   Notifications  …       ┃
 │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ ┃
@@ -17,4 +17,4 @@
 │      @ inserts paths as              ‹ absolute ›        │
 │      Context chip key                ‹ ctrl+o ›          ▼
 ╰──────────────────────────────────────────────────────────╯
- ↑↓ j k move   ←→ panel   tab focus   enter edit            
+ ↑↓ j k move   ←→ panel   tab focus   enter edit   p play   
