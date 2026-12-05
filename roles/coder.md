@@ -30,7 +30,9 @@ frequently, then `agentbus report coder --to master "<task> done — <one-line s
 bash 3.2 (stock macOS, docker.io/library/bash:3.2): under set -u an empty array expanded is unbound
 there, so pass an optional argument through a scalar, ${v:+--flag "$v"}. A test of a user action
 drives it (the keys, the real call) and asserts what it produced; it never assigns the state the
-action should produce. Do not
+action should produce. A busmon view's test goes through takeSnapshot and the view (the screen
+draws that partial copy of shared, never the poller's state), and the change is run in busmon on a
+disposable broker once before its challenge. Do not
 start the next task until master dispatches it. If a decision blocks you: a person's decision is
 `waiting` (tell master, who asks the person); while master or another agent owes you something
 you are `idle`; `blocked` only while a 4-eyes gate on you is open.
