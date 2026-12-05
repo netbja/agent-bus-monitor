@@ -60,7 +60,7 @@ type retroPlusDeps struct {
 	// refuses without it.
 	ApplyCheck func(file, patch string) error
 	// Repo is the checkout retro apply branches and commits in.
-	Repo retroRepo
+	Repo     retroRepo
 	Archived func(id string) bool
 	Setting  func(name string) int
 	Now      func() time.Time
