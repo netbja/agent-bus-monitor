@@ -2,9 +2,12 @@ package main
 
 import (
 	"regexp"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/config"
 )
 
 // code-intel's cell (code-intel §8, step 4): from the agent's {p}:helpers
@@ -31,6 +34,25 @@ const (
 )
 
 var helperHexRE = regexp.MustCompile(`^[0-9a-f]{8,64}$`)
+
+// localCodeIntelRolesOf reads code_intel.roles for project from this
+// machine's config.toml, as the launcher does (rolecfg.CodeIntelActive): a
+// role out of it declares no relay, so busmon shows no cell for it, whatever
+// record an earlier relay left (foureyes' nit 2 on code-intel-4). Read at
+// each call: a role removed shows no cell from the next slow poll.
+func localCodeIntelRolesOf(project string, getenv func(string) string) func() map[string]bool {
+	return func() map[string]bool {
+		f := config.Load(config.Path(getenv), "config.toml")
+		roles, _ := config.ProjectValue(f, nil, project, "code_intel.roles").Value.(string)
+		out := map[string]bool{}
+		for _, r := range strings.Split(roles, ",") {
+			if r = strings.TrimSpace(r); r != "" {
+				out[r] = true
+			}
+		}
+		return out
+	}
+}
 
 // helperShow is untrusted text, bounded: controls gone, at most cells wide.
 func helperShow(s string, cells int) string { return Truncate(Preview(s), cells) }
@@ -82,14 +104,24 @@ func codeIntelLook(h *bus.HelperRecord, now time.Time) (row, page string, role R
 	return "code-intel " + GlyphDone, GlyphDone + " serving", RoleMuted
 }
 
+// codeIntelBackendLines bounds the page's backend lines (security on
+// code-intel-4): the relay's pool cap bounds an honest record, a hostile
+// one is cut here, then "and N more".
+const codeIntelBackendLines = 16
+
 // codeIntelBackends are the page's backend lines: worktree, branch
-// (detached when none), head's first 8, server, age.
+// (detached when none), head's first 8, server, age; at most
+// codeIntelBackendLines, then how many more.
 func codeIntelBackends(h *bus.HelperRecord, now time.Time) []string {
 	if h == nil {
 		return nil
 	}
 	var out []string
-	for _, b := range h.Backends {
+	for i, b := range h.Backends {
+		if i == codeIntelBackendLines {
+			out = append(out, "and "+strconv.Itoa(len(h.Backends)-i)+" more")
+			break
+		}
 		branch := helperShow(b.Branch, helperBranchCells)
 		if branch == "" {
 			branch = "detached"

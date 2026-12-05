@@ -3,6 +3,9 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -56,6 +59,20 @@ func TestCodeIntelBackendLines(t *testing.T) {
 	}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("backends %q, want %q", got, want)
+	}
+	// security on code-intel-4: a hostile record's backends are bounded on
+	// the page, 16 lines then how many more.
+	many := &bus.HelperRecord{State: bus.HelperOn, At: now.UnixMilli()}
+	for i := range 20 {
+		many.Backends = append(many.Backends, bus.HelperBackend{Worktree: "/w/" + strconv.Itoa(i), Head: strings.Repeat("a", 40), Server: "gopls", PID: i + 1, Started: now.UnixMilli()})
+	}
+	got = codeIntelBackends(many, now)
+	if len(got) != codeIntelBackendLines+1 || !strings.HasPrefix(got[15], "/w/15 ") || got[16] != "and 4 more" {
+		t.Errorf("20 backends: %d lines, last %q", len(got), got[len(got)-1])
+	}
+	many.Backends = many.Backends[:codeIntelBackendLines]
+	if got = codeIntelBackends(many, now); len(got) != codeIntelBackendLines || strings.HasPrefix(got[len(got)-1], "and ") {
+		t.Errorf("exactly 16: %d lines, last %q", len(got), got[len(got)-1])
 	}
 	if codeIntelBackends(nil, now) != nil {
 		t.Error("no record: backends")
@@ -137,6 +154,20 @@ func TestPollReadsHelpers(t *testing.T) {
 	if h := st.agents["coder"].helper; h == nil || h.At != 5 {
 		t.Fatalf("a failed read dropped the record: %+v", h)
 	}
+	// foureyes' nit 2 on code-intel-4: a role out of code_intel.roles shows
+	// no cell, whatever record its relay left; back in, it shows again.
+	f.helpersErr = nil
+	st.codeIntelRolesOf = func() map[string]bool { return map[string]bool{"foureyes": true} }
+	poll()
+	if h := st.agents["coder"].helper; h != nil {
+		t.Fatalf("a role out of code_intel.roles kept its cell: %+v", h)
+	}
+	st.codeIntelRolesOf = func() map[string]bool { return map[string]bool{"coder": true} }
+	poll()
+	if h := st.agents["coder"].helper; h == nil {
+		t.Fatal("a role in code_intel.roles lost its cell")
+	}
+	st.codeIntelRolesOf = nil
 	f.helpersErr, f.helpers = nil, nil
 	poll()
 	if h := st.agents["coder"].helper; h != nil {
@@ -160,5 +191,41 @@ func TestCodeIntelUnreadableRecord(t *testing.T) {
 		if row != "code-intel "+GlyphCross || !strings.HasPrefix(page, GlyphCross+" unreadable record") || role != RoleAttention {
 			t.Errorf("%s: (%q, %q, %v)", name, row, page, role)
 		}
+	}
+}
+
+// The roles busmon shows a cell for are the launcher's: code_intel.roles
+// from this machine's config.toml, the project's own value first, the
+// registry's default with none; read at each call (a role removed shows no
+// cell from the next slow poll). wireLocalReaders gives it to the poller.
+func TestCodeIntelRolesOf(t *testing.T) {
+	dir := t.TempDir()
+	getenv := func(k string) string {
+		if k == "XDG_CONFIG_HOME" {
+			return dir
+		}
+		return ""
+	}
+	of := localCodeIntelRolesOf("demo", getenv)
+	if got := of(); !got["coder"] || !got["coder2"] || !got["foureyes"] || !got["reviewer-codex"] || len(got) != 4 {
+		t.Fatalf("no config: %v, want the registry's default", got)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "agentbus"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	conf := "[code_intel]\nroles = [\"foureyes\"]\n\n[project.demo.code_intel]\nroles = [\"coder\", \"qa\"]\n"
+	if err := os.WriteFile(filepath.Join(dir, "agentbus", "config.toml"), []byte(conf), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := of(); !got["coder"] || !got["qa"] || len(got) != 2 {
+		t.Fatalf("the project's roles: %v", got)
+	}
+	if got := localCodeIntelRolesOf("other", getenv)(); !got["foureyes"] || len(got) != 1 {
+		t.Fatalf("another project, the machine's roles: %v", got)
+	}
+	st := &shared{}
+	wireLocalReaders(st, "demo", getenv)
+	if st.codeIntelRolesOf == nil || !st.codeIntelRolesOf()["qa"] {
+		t.Fatal("wireLocalReaders does not give the poller the roles")
 	}
 }

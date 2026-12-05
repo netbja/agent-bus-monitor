@@ -700,6 +700,10 @@ type shared struct {
 	// sameProviderOf reads the project's delivery.same_provider_ok.
 	delivery       deliveryFacts
 	sameProviderOf func() string
+	// codeIntelRolesOf is the roles code-intel runs for (code_intel.roles,
+	// this machine's config): another agent's relay record shows no cell.
+	// nil, every record shows.
+	codeIntelRolesOf func() map[string]bool
 }
 
 func main() {

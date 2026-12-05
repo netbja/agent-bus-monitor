@@ -68,7 +68,8 @@ type ForgetResult struct {
 }
 
 // forgetIfClear: KEYS = swap, cmd, asks, board, gate, agents, usage, wake,
-// armed, receiver, dispatch lease, check-backs (master-idle §4); ARGV = own intent, role, pid, pid_start, episode. Changes
+// armed, receiver, dispatch lease, check-backs (master-idle §4), the
+// code-intel relays' records (code-intel-4b); ARGV = own intent, role, pid, pid_start, episode. Changes
 // nothing unless the stored intent is byte-equal to ARGV[1], the stored
 // registration is still that process in that episode, and nothing waits for
 // the role; then deletes its registration and keeps its consumer group.
@@ -133,6 +134,7 @@ if #held > 0 then return held end
 redis.call('HDEL', KEYS[6], role)
 redis.call('HDEL', KEYS[7], role)
 redis.call('HDEL', KEYS[12], role)
+redis.call('HDEL', KEYS[13], role)
 redis.call('DEL', KEYS[8], KEYS[9], KEYS[10])
 return {}`)
 
@@ -170,7 +172,7 @@ func (b *Bus) forgetIfClear(ctx context.Context, token, role, own string, was Re
 		lease = DispatchKey(p)
 	}
 	keys := []string{SwapKey(p, role), StreamKey(p, "cmd"), AsksKey(p), BoardKey(p), GateKey(p, role),
-		AgentsKey(p), UsageKey(p), WakeKey(p, role), ArmedKey(p, role), ReceiverKey(p, role), lease, CheckbackKey(p)}
+		AgentsKey(p), UsageKey(p), WakeKey(p, role), ArmedKey(p, role), ReceiverKey(p, role), lease, CheckbackKey(p), HelpersKey(p)}
 	held, err := forgetIfClear.Run(ctx, b.r, keys, own, role,
 		strconv.Itoa(was.PID), strconv.FormatUint(was.PIDStart, 10), strconv.FormatInt(was.Episode, 10), token).StringSlice()
 	if err != nil {
