@@ -1,5 +1,6 @@
 # Historical checkpoints
 
+- [2026-12-05: retro acl-sync-2, a test of what is written asserts the count and each destination](../retros/2026-12-05-acl-sync-2.md)
 - [2026-12-05: retro acl-sync-1, a rebuilt function keeps the old behaviours](../retros/2026-12-05-acl-sync-1.md)
 - [2026-12-05: retro busmon-states-unknown, a busmon view test goes through what the screen draws](../retros/2026-12-05-busmon-states-unknown.md)
 - [2026-12-04: retro acl-sync-spec, an external system's output is probed; a grant lists every set member](../retros/2026-12-04-acl-sync-spec.md)
