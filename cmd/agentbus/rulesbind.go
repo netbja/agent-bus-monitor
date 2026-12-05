@@ -44,11 +44,12 @@ func realRulesBind(project string) rulesBind {
 	return d
 }
 
-// rulesWriter is the name a command writes as, for the three verbs a rules
-// file allows: status's and report's author (the first argument left after
-// report's flags, as sendReport reads it), a verdict's author as the ledger
-// records it (senderIdentity: the agent, else the person's identity). ""
-// for any other command, or one that will not parse (it fails on its own).
+// rulesWriter is the name a command writes or drains as, for the verbs a
+// rules file allows that act as a role: status's and report's author (the
+// first argument left after report's flags, as sendReport reads it), a
+// verdict's author as the ledger records it (senderIdentity: the agent, else
+// the person's identity), the agent a subscribe reads for. "" for any other
+// command, or one that will not parse (it fails on its own).
 func rulesWriter(getenv func(string) string, cmd string, rest []string) string {
 	switch cmd {
 	case "status":
@@ -58,6 +59,14 @@ func rulesWriter(getenv func(string) string, cmd string, rest []string) string {
 	case "report":
 		if ra, err := parseReportArgs(rest); err == nil && len(ra.rest) > 0 {
 			return ra.rest[0]
+		}
+	case "subscribe", "watch":
+		// A drain acknowledges the role's waiting entries: it is bound like
+		// a write (onboarding-hardening §8.2, the CODEX_HOME caveat). Every
+		// form is, whatever its flags; one that will not parse exits before
+		// any read.
+		if sa, err := parseSubscribeArgs(rest); err == nil {
+			return sa.agent
 		}
 	case "verdict":
 		// The name the ledger records: the agent, else the person's identity
