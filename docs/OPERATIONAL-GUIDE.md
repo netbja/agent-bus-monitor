@@ -197,7 +197,13 @@ A change that takes days must not depend on one conversation, so its plan lives 
   and adds the task's timeline (requested, accepted, PR, review, verdicts, CI, merged, done, newest
   last, with ages; a wait on you in orange, with how long). Enter opens a task: its state, owner,
   check, review, Spec (the plan file's `spec` path), Unblocks and Last (its newest event); `p` or `P`
-  opens the plan as a drawer. From 130 columns a Releases
+  opens the plan as a drawer. Under the plan, UNPLANNED lists the work merged since the load
+  that belongs to no task (a request with no plan task, a PR merged off the bus), newest first; its
+  header says when off-bus PRs could not be read. Select an item and sort it: `a` attaches it to a
+  task (pick the task in the list, Enter attaches, Esc cancels), `n` adds it to the next plan (the
+  release draft reads it; the active plan never changes), `x` marks it not plan work, `z` undoes
+  its sort. A sorted item folds away until `d`, and the strip shows who sorted it, when and why.
+  Your sort is yours: master's CLI cannot change it. From 130 columns a Releases
   column sits on its right (`V` shows or hides it): the next release's decided ideas, the current
   plan, the 5 latest releases one per line (`N tasks` from its plan file, a dim `–` with none),
   then the older ones one line per month; Enter on a month lists its releases, Esc folds it again.

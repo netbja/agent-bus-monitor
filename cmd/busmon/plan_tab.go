@@ -31,6 +31,11 @@ const (
 type planTabUI struct {
 	toggled map[string]bool // a group's header key, folded against its default
 	filter  string          // f on the tab (§B7)
+	// attach is the UNPLANNED item a is attaching, while the person picks
+	// its task among the rows (§A3, step 6c); sortBusy: a sort's write is
+	// on its way.
+	attach   string
+	sortBusy bool
 }
 
 // folded: a finished group starts folded, every other open; enter on its
@@ -314,6 +319,9 @@ func (m *Model) fillPlanTab(lower int) {
 	if !s.planState.loaded || !s.planState.draft.has {
 		m.ui.planDraft = false // D's choice needs both: a draft that comes later starts on the active plan
 	}
+	if m.planDraftShown() || !s.planState.loaded { // nothing to attach to: the picker ends
+		m.ui.plan.attach = ""
+	}
 	if m.planDraftShown() { // the draft alone, or over the plan after D (onboarding §12.1, §12.2)
 		m.fillPlanDraft(lower)
 		return
@@ -329,8 +337,8 @@ func (m *Model) fillPlanTab(lower int) {
 	if m.ui.plan.filter != "" {
 		title = append(title, Seg{Text: " " + GlyphNone + " filter: " + Preview(m.ui.plan.filter), Role: RoleMuted})
 	}
-	l.SetItems(m.planTabItems(p, lower))
-	if l.Selected() == "" { // the first task selected, not the first group header
+	l.SetItems(append(m.planTabItems(p, lower), planUnplannedItems(p, lower, m.ui.planDone)...)) // the UNPLANNED section under the plan (§A3)
+	if l.Selected() == "" {                                                                      // the first task selected, not the first group header
 		m.selectFirstPlanTask()
 	}
 	var label Line
@@ -351,6 +359,10 @@ func (m *Model) fillPlanTab(lower int) {
 		return
 	}
 	l.SetBottom(0)
+	if m.ui.plan.attach != "" { // the narrow tier: the picker's line on the border
+		l.SetFooter(m.planAttachLine(max(0, lower-4)))
+		return
+	}
 	l.SetFooter(planStripKeysV6(p, max(0, lower-4), false)) // the narrow tier: the keys on the frame's border
 }
 
@@ -522,14 +534,21 @@ func (m *Model) planTabDetail(width int) []Line {
 		return nil
 	}
 	facts := m.planStripFacts(planTabIndexOf(m.snap.planState), width)
-	if m.lists.plan.Selected() == planTabDraftAsk { // the draft's banner: the question it asks
+	keys := planStripKeysV6(m.snap.planState, width, m.planFull())
+	it, unplanned := m.planSelectedUnplanned()
+	switch {
+	case m.ui.plan.attach != "": // a picks the task (§A3)
+		facts = m.planAttachLine(width)
+	case m.lists.plan.Selected() == planTabDraftAsk: // the draft's banner: the question it asks
 		facts = FitLine(draftQuestion(m.snap.planState.draft), width)
+	case unplanned: // an UNPLANNED item: its facts and its keys (§B7)
+		facts, keys = planUnplannedFacts(m.snap.planState, it, m.now, width), planUnplannedKeys(it, width)
 	}
 	out := []Line{planRule(width), facts}
 	if m.planTimelineShown() { // from 160 columns: the selected task's timeline (§B7, three-tabs §10)
 		out = append(out, m.planStripTimeline(width)...)
 	}
-	return append(out, planStripKeysV6(m.snap.planState, width, m.planFull()))
+	return append(out, keys)
 }
 
 // planTimelineRows is the timeline's height in the strip from 160 columns:
@@ -622,6 +641,9 @@ func planEventGlyph(k plan.EventKind) string {
 // unfolded, the done rows shown, or the draft's ask.
 func (m *Model) openPlanRow(key string) tea.Cmd {
 	if task, ok := strings.CutPrefix(key, planTabTask); ok {
+		if m.ui.plan.attach != "" && !m.planDraftShown() { // a's picker: enter attaches the item to this task (§A3)
+			return m.planAttachTo(task)
+		}
 		if m.planDraftShown() { // a proposed task's page, never the active task of that id (onboarding §12.2)
 			task = planDraftPage + task
 		}
@@ -665,6 +687,9 @@ func (m *Model) planFoldAll() {
 func (m *Model) planKey(act Action) (tea.Cmd, bool) {
 	if m.planDraftShown() || !m.snap.planState.loaded {
 		return nil, false
+	}
+	if cmd, done := m.planUnplannedKey(act); done { // a n x z, and a's picker (§A3)
+		return cmd, true
 	}
 	switch act {
 	case ActPlanFoldAll:

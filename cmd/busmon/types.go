@@ -42,6 +42,7 @@ type busWriter interface {
 	Resume(ctx context.Context, by, message string) (bool, error)
 	SetRequestPriority(ctx context.Context, task, level, by string) (bool, error) // the person's, request-priority §6
 	SetPlanPriority(ctx context.Context, task, level, by string) (bool, error)    // the person's, views-redesign §4 (step 4b)
+	SortUnplanned(ctx context.Context, s bus.Sort) (bool, error)                  // the person's sort of unplanned work (plan-lifecycle §A3)
 	AddIdea(ctx context.Context, d bus.IdeaDef) (string, error)
 	SetIdeaState(ctx context.Context, id, expect, to, by string) error // the person's (ideas slice 1)
 	Ideas(ctx context.Context) ([]bus.Idea, error)

@@ -73,6 +73,17 @@ func TestReleasesList(t *testing.T) {
 	if m.ui.releaseMonth != "2026-10" || !strings.Contains(strings.Join(text(m.lists.releases.items), "\n"), "  v0.21.0  2026-10-20") {
 		t.Fatalf("enter did not open October: %q\n%s", m.ui.releaseMonth, strings.Join(text(m.lists.releases.items), "\n"))
 	}
+	if f := m.lists.releases.footer.text(); !strings.Contains(f, "enter open "+GlyphNone+" esc close") {
+		t.Errorf("the footer while a month is open: %q", f)
+	}
+	m = keys(t, m, kEnter) // enter on the open month closes it
+	if m.ui.releaseMonth != "" || m.lists.releases.Selected() != releaseMonthKey+"2026-10" {
+		t.Fatalf("enter did not close October: %q sel %q", m.ui.releaseMonth, m.lists.releases.Selected())
+	}
+	if f := m.lists.releases.footer.text(); strings.Contains(f, "esc close") {
+		t.Errorf("the footer with no month open: %q", f)
+	}
+	m = keys(t, m, kEnter)
 	m = keys(t, m, kEsc)
 	if m.ui.releaseMonth != "" || strings.Contains(strings.Join(text(m.lists.releases.items), "\n"), "  v0.21.0") || m.lists.releases.Selected() != releaseMonthKey+"2026-10" {
 		t.Fatalf("esc did not close October: %q sel %q", m.ui.releaseMonth, m.lists.releases.Selected())

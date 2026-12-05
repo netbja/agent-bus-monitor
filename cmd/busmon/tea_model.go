@@ -429,6 +429,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.refresh()
 	case priorityMsg:
 		m.gotPriority(msg)
+	case sortMsg:
+		m.gotSort(msg)
+		m.refresh()
 	case ideaMsg:
 		m.gotIdea(msg)
 		m.refresh()

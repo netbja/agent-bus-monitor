@@ -23,9 +23,9 @@
 │▶ Resource limits              ━━━━            2/2  → done 2026-10-24                                                 │
 │▶ DONE 1  d shows                                                                                                     │
 │                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
+│UNPLANNED  2 merged, not in the plan · 1 sorted, d shows                                                              │
+│    #840 wip-limit (coder)                                                                                            │
+│    #835 busmon: the Kanban's column rules  off-bus                                                                   │
 │ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
 │ 3 · coder2 · approved                                                                                                │
 │ enter page  + - priority  d done  f filter (@agent, ready)  c fold all  V releases                                   │

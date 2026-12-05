@@ -113,7 +113,12 @@ func v6Plan() planState {
 			{ID: "1-0", Subject: "pr:40", Reviewer: "reviewer-codex", Decision: "reject", TS: at(4)},
 			{ID: "2-0", Subject: "pr:40", Reviewer: "foureyes", Decision: "approve", TS: at(2)}}},
 		Asks: []bus.Ask{{ID: "q1", Task: "plan-5", State: "open", CreatedAt: at(20)}}}
-	return planState{loaded: true, file: f, rows: rows, in: in, rec: bus.PlanRecord{LoadedAt: shellNow.UnixMilli(), Commit: "abcdef0123"}}
+	// The UNPLANNED section (6c): an off-bus PR, a request merged with no
+	// task, and master's sort of a third, folded until d.
+	in.Board["wip-limit"] = bus.BoardEntry{Owner: "coder", State: "done", Branch: "coder/wip-limit",
+		Request: &bus.RequestInfo{From: "master", Target: "coder", Branch: "coder/wip-limit"}}
+	return planState{loaded: true, file: f, rows: rows, in: in, rec: bus.PlanRecord{LoadedAt: shellNow.UnixMilli(), Commit: "abcdef0123"},
+		unplanned: unplannedFixture()}
 }
 
 // v6Shell is the tab on v6Plan at w x h, the releases fixture beside it.
