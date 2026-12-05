@@ -11,7 +11,7 @@ import (
 )
 
 func TestGlyphsAreSingleCell(t *testing.T) {
-	if len(UIGlyphs) != 57 { // GlyphTreeMid and GlyphTreeLast (plan-lifecycle §B2.2, the chains), GlyphGear (agents-services-footer), GlyphSources (status-summary §5.3), GlyphPause (views-redesign §4.2), GlyphClock and GlyphAtLeast (background-work-visible step 3), GlyphWarn (views-redesign §3), GlyphThinBar and GlyphThinMark joined (usage-bars), GlyphChoiceL and GlyphSet (settings-panels), GlyphUpperHalf (about-design), GlyphOpenHere (projects-admin), GlyphIdea (requests-plan-redesign)
+	if len(UIGlyphs) != 61 { // GlyphEnDash (plan-lifecycle §B5), GlyphSmallDot and GlyphSquare (plan-lifecycle §B7, the timeline), GlyphCross (code-intel §8, and the timeline's reject), GlyphTreeMid and GlyphTreeLast (plan-lifecycle §B2.2, the chains), GlyphGear (agents-services-footer), GlyphSources (status-summary §5.3), GlyphPause (views-redesign §4.2), GlyphClock and GlyphAtLeast (background-work-visible step 3), GlyphWarn (views-redesign §3), GlyphThinBar and GlyphThinMark joined (usage-bars), GlyphChoiceL and GlyphSet (settings-panels), GlyphUpperHalf (about-design), GlyphOpenHere (projects-admin), GlyphIdea (requests-plan-redesign)
 		t.Fatal(len(UIGlyphs))
 	}
 	seen := map[string]bool{}

@@ -436,7 +436,16 @@ func planTaskDetail(p planState, id string, now time.Time) (title string, body [
 		add("after", strings.Join(r.WaitingOn, ", "))
 	}
 	add("note", Preview(r.Note))
-	if r.LastFact > 0 {
+	if r.Task.Spec != "" { // a checked relative path (plan.Validate), drawn as text
+		add("spec", Preview(r.Task.Spec))
+	}
+	if u := planUnblocks(planTabIndexOf(p), p.rows, id); u != "" {
+		add("unblocks", u)
+	}
+	if evs := planTimeline(p, r); len(evs) > 0 { // the newest event (§B4)
+		e := evs[len(evs)-1]
+		add("last", planEventWords(e)+", "+plan.Age(e.At, now)+" ago")
+	} else if r.LastFact > 0 {
 		add("last fact", plan.Age(r.LastFact, now)+" ago")
 	}
 	var lines []string
@@ -527,4 +536,46 @@ func planRecapSection(in recapInput, add func(recapRow), section func(string)) {
 	if n == 0 {
 		add(recapRow{Section: "Plan", Title: "no task changed since your last visit"})
 	}
+}
+
+// planEventWords is a timeline event in words (plan-lifecycle §B7): its
+// kind, then who or what, agent-written text escaped.
+func planEventWords(e plan.Event) string {
+	by := func(verb string) string {
+		if e.Who == "" {
+			return verb
+		}
+		return verb + " by " + Preview(e.Who)
+	}
+	switch e.Kind {
+	case plan.EventRequested:
+		return by("requested")
+	case plan.EventAccepted:
+		return by("accepted")
+	case plan.EventPR:
+		return "PR " + Preview(e.Text) + " opened"
+	case plan.EventReview:
+		return by("review asked")
+	case plan.EventApproved:
+		return by("approved")
+	case plan.EventRejected:
+		return by("rejected")
+	case plan.EventWaiting:
+		return "waiting on you"
+	case plan.EventCIRed, plan.EventCIGreen:
+		return Preview(e.Text)
+	case plan.EventMerged:
+		return "merged"
+	case plan.EventDone:
+		return "done"
+	}
+	return Preview(string(e.Kind))
+}
+
+// planTimeline is r's timeline (plan-lifecycle §B7) from the snapshot's
+// facts: its inputs with the ledger it copies as the verdicts.
+func planTimeline(p planState, r plan.Row) []plan.Event {
+	in := p.in
+	in.Verdicts = p.ledger
+	return plan.Timeline(r, in)
 }

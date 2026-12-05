@@ -134,6 +134,9 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 			return cmd
 		}
 	}
+	if m.ui.focus == PanelReleases && m.releasesKey(act) { // esc closes its open month (plan-lifecycle §B5)
+		return nil
+	}
 	if m.ui.focus == PanelPlan { // its folds and filter (plan-lifecycle §B9)
 		if cmd, done := m.planKey(act); done {
 			return cmd

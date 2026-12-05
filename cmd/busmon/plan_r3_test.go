@@ -25,7 +25,12 @@ func planShellWith(t *testing.T, p planState, w, h int, set func(st *shared)) Mo
 	t.Helper()
 	st := &shared{agents: map[string]*agentState{}, person: "charlie"}
 	st.plan = p
-	st.plan.in = plan.Inputs{Board: map[string]bus.BoardEntry{}}
+	if st.plan.in.Board == nil {
+		st.plan.in.Board = map[string]bus.BoardEntry{}
+	}
+	if st.plan.ledger == nil { // the snapshot's verdicts are the ledger (planTimeline)
+		st.plan.ledger = st.plan.in.Verdicts
+	}
 	if set != nil {
 		set(st)
 	}

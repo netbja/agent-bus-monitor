@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -345,7 +346,7 @@ func (m *Model) fillPlanTab(lower int) {
 	}
 	l.SetFrame(m.lowerTitle(PanelPlan, title), label)
 	if _, strip := planTabWidths(lower, m.layout.Tier); strip {
-		l.SetBottom(planDetailRows)
+		l.SetBottom(m.planStripRows())
 		l.SetFooter(nil)
 		return
 	}
@@ -524,7 +525,97 @@ func (m *Model) planTabDetail(width int) []Line {
 	if m.lists.plan.Selected() == planTabDraftAsk { // the draft's banner: the question it asks
 		facts = FitLine(draftQuestion(m.snap.planState.draft), width)
 	}
-	return []Line{planRule(width), facts, planStripKeysV6(m.snap.planState, width, m.planFull())}
+	out := []Line{planRule(width), facts}
+	if m.planTimelineShown() { // from 160 columns: the selected task's timeline (§B7, three-tabs §10)
+		out = append(out, m.planStripTimeline(width)...)
+	}
+	return append(out, planStripKeysV6(m.snap.planState, width, m.planFull()))
+}
+
+// planTimelineRows is the timeline's height in the strip from 160 columns:
+// the strip's 6 lines less its rule, facts and keys.
+const planTimelineRows = 3
+
+// planTimelineShown: busmon is 160 columns wide or more, where the strip
+// holds the selected task's timeline (three-tabs §10, the person's Q1).
+func (m *Model) planTimelineShown() bool { return m.width >= 160 }
+
+// planStripRows is the strip's height: 6 lines from 160 columns, else 3.
+func (m *Model) planStripRows() int {
+	if m.planTimelineShown() {
+		return planDetailRows + planTimelineRows
+	}
+	return planDetailRows
+}
+
+// planStripTimeline is the selected task's timeline, planTimelineRows
+// lines; blank for a group header, or with no plan's facts.
+func (m *Model) planStripTimeline(width int) []Line {
+	id, ok := strings.CutPrefix(m.lists.plan.Selected(), planTabTask)
+	if !ok {
+		return make([]Line, planTimelineRows)
+	}
+	for _, r := range m.snap.planState.rows {
+		if r.Task.ID == id {
+			return planTimelineLines(planTimeline(m.snap.planState, r), m.now, width, planTimelineRows)
+		}
+	}
+	return make([]Line, planTimelineRows)
+}
+
+// planTimelineLines is a timeline as n lines, width cells (§B7): one event
+// a line, newest at the bottom, each with its age dim; "… N earlier" first
+// when they do not fit; the wait on the person in attention, with how
+// long; "no event yet" when there is none.
+func planTimelineLines(evs []plan.Event, now time.Time, width, n int) []Line {
+	out := make([]Line, n)
+	if n == 0 {
+		return out
+	}
+	if len(evs) == 0 {
+		out[0] = Line{{Text: "no event yet", Role: RoleDim}}
+		return out
+	}
+	var lines []Line
+	if len(evs) > n {
+		lines = append(lines, Line{{Text: fmt.Sprintf("%s %d earlier", GlyphEllipsis, len(evs)-(n-1)), Role: RoleDim}})
+		evs = evs[len(evs)-(n-1):]
+	}
+	for _, e := range evs {
+		age := plan.Age(e.At, now)
+		if e.Kind == plan.EventWaiting { // §B2.1's exception (Q7): the one line in attention
+			lines = append(lines, Line{{Text: "! " + planEventWords(e) + " " + age, Role: RoleAttention}})
+			continue
+		}
+		lines = append(lines, Line{{Text: planEventGlyph(e.Kind) + " " + planEventWords(e), Role: RoleText}, {Text: "  " + age, Role: RoleDim}})
+	}
+	for i, l := range lines {
+		out[i] = FitLine(l, width)
+	}
+	return out
+}
+
+// planEventGlyph is an event's mark (§B7): ◦ requested, ● accepted, ◇ PR
+// opened, ◐ review asked, ✓ or ✗ a verdict, ■ merged, ● done; CI is in
+// words, its mark a dot.
+func planEventGlyph(k plan.EventKind) string {
+	switch k {
+	case plan.EventRequested:
+		return GlyphSmallDot
+	case plan.EventAccepted, plan.EventDone:
+		return GlyphDotFull
+	case plan.EventPR:
+		return GlyphIdea
+	case plan.EventReview:
+		return GlyphHalfDot
+	case plan.EventApproved:
+		return GlyphDone
+	case plan.EventRejected:
+		return GlyphCross
+	case plan.EventMerged:
+		return GlyphSquare
+	}
+	return GlyphNone
 }
 
 // openPlanRow is enter on the tab: a task's page, a group folded or

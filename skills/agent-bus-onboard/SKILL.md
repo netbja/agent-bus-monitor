@@ -266,7 +266,9 @@ Make it executable, and keep its parts named after the tasks they check.
 With `checks: required`, every agent task has a `check`: one line, 1 to 200 characters. A `person`
 task's check is a manual step. A `person` task may also carry a `command`, the exact command the
 person runs to do it (`"command": "scripts/migrate.sh solana"`, one line, 1 to 200 characters), shown
-as "Run:"; `plan draft` refuses a `command` on any other task.
+as "Run:"; `plan draft` refuses a `command` on any other task. Any task may carry a `spec`, the
+path of its spec file in the repository (`"spec": "docs/superpowers/specs/<file>.md"`), shown on its
+page in busmon: relative, segments of letters, digits, `.`, `_` and `-`, no `..`, at most 200.
 
 ### `state.json`, version 1 (§6.3)
 

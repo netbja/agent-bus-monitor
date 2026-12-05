@@ -199,11 +199,17 @@ func TestPlanStrip(t *testing.T) {
 // detailAt is the text of the frame's three rows above its bottom border.
 func detailAt(screen string, r Rect) []string {
 	lines := strings.Split(screen, "\n")
-	var out []string
-	for y := r.Y + r.H - 1 - planDetailRows; y < r.Y+r.H-1; y++ {
-		out = append(out, strings.TrimSpace(string([]rune(lines[y])[r.X+1:r.X+r.W-1])))
+	row := func(y int) string { return strings.TrimSpace(string([]rune(lines[y])[r.X+1 : r.X+r.W-1])) }
+	// The strip is 3 lines, or 6 from 160 columns with the timeline (6b):
+	// its rule, its facts, and its keys on the frame's last inner row.
+	top := r.Y + r.H - 1 - planDetailRows
+	for y := r.Y + r.H - 2; y >= r.Y+r.H-1-planDetailRows-planTimelineRows && y > r.Y; y-- {
+		if t := row(y); t != "" && strings.Trim(t, glyphHorizontal) == "" {
+			top = y
+			break
+		}
 	}
-	return out
+	return []string{row(top), row(top + 1), row(r.Y + r.H - 2)}
 }
 
 // §4.2, the tab: the strip at the frame's bottom, following j, at 80
@@ -241,8 +247,8 @@ func TestPlanTabSelectionAboveTheDetail(t *testing.T) {
 			sel = y
 		}
 	}
-	if sel < 0 || sel >= r.Y+r.H-1-planDetailRows {
-		t.Fatalf("selection on row %d, detail from %d:\n%s", sel, r.Y+r.H-1-planDetailRows, m.grid().plain())
+	if b := m.lists.plan.BottomRect(); sel < 0 || sel >= b.Y {
+		t.Fatalf("selection on row %d, detail from %d:\n%s", sel, b.Y, m.grid().plain())
 	}
 	if d := detailAt(m.grid().plain(), r); !strings.HasPrefix(d[1], "t29 ") {
 		t.Fatalf("detail %q", d)

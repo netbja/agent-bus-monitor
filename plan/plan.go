@@ -83,6 +83,10 @@ type Task struct {
 	// (plan-lifecycle §A6): one line of 1 to 200 printable characters, on a
 	// person task only.
 	Command string `json:"command,omitempty"`
+	// Spec is the path of the task's spec file in the checkout, shown on
+	// its page (plan-lifecycle §B4), additive: relative, plain characters
+	// ([A-Za-z0-9._-] per segment, never "." or ".."), at most 200.
+	Spec string `json:"spec,omitempty"`
 }
 
 // MergeTask reports whether the task ends with a merge by the person: an
@@ -165,6 +169,9 @@ func Validate(f File) error {
 		}
 		if t.Command != "" && !validCheck(t.Command) {
 			return fmt.Errorf("plan: task %s: the command must be one line of 1 to %d printable characters, not only spaces", t.ID, maxCheck)
+		}
+		if t.Spec != "" && !validSpec(t.Spec) {
+			return fmt.Errorf("plan: task %s: the spec must be a relative path of at most %d characters, segments of A-Z a-z 0-9 . _ - (no . or ..)", t.ID, maxCheck)
 		}
 		if f.Checks == ChecksRequired && t.Owner != Person && t.Check == "" {
 			return fmt.Errorf("plan: task %s: a check is required (checks: required)", t.ID)
@@ -256,6 +263,23 @@ func ValidCheck(s string) bool { return validCheck(s) }
 func validCheck(s string) bool {
 	return len([]rune(s)) <= maxCheck && strings.TrimSpace(s) != "" &&
 		!strings.ContainsFunc(s, func(r rune) bool { return !unicode.IsGraphic(r) })
+}
+
+// specSegment is one segment of a spec path: plain characters, never
+// starting with "-" (a value can be a flag).
+var specSegment = regexp.MustCompile(`^[A-Za-z0-9._][A-Za-z0-9._-]*$`)
+
+// validSpec: a relative path, its segments plain, none "." or "..".
+func validSpec(s string) bool {
+	if len(s) > maxCheck {
+		return false
+	}
+	for _, seg := range strings.Split(s, "/") {
+		if seg == "." || seg == ".." || !specSegment.MatchString(seg) {
+			return false
+		}
+	}
+	return true
 }
 
 func oneLine(s string, max int) bool {
