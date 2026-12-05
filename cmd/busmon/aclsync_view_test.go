@@ -396,3 +396,74 @@ func TestNowACLDrawerAndNoReply(t *testing.T) {
 		t.Fatalf("flash %q sent %v", m.ui.flash, fw.sent)
 	}
 }
+
+// The yes applies only what the box shows (reviewer-codex on 2b): a box
+// too small to show its lines, its digest and its question runs nothing on
+// enter, and says why; once the window is large enough again, the same yes
+// applies.
+func TestACLConfirmRefusesWhatItCannotShow(t *testing.T) {
+	for _, size := range []tea.WindowSizeMsg{{Width: 21, Height: 40}, {Width: 140, Height: 5}, {Width: 40, Height: 40}, {Width: 140, Height: 7}} {
+		f := &aclFake{answers: map[string][]aclAnswer{"all": {{out: `{"state":"in-sync","summary":"x","lines":[],"digest":"","applied":[{"kind":"~","user":"agent"}]}`}}}}
+		m := keys(t, aclShell(t, f, nil, "", nil), 'v', 'y', 'e', 's')
+		m = step(t, m, size)
+		if m.ui.acl == nil {
+			t.Fatalf("%v: the box closed on a resize", size)
+		}
+		if strings.Contains(m.grid().plain(), "Type yes") {
+			t.Fatalf("%v: the box is drawn: pick a smaller size", size)
+		}
+		m, cmd := pressCmd(t, m, kEnterACL)
+		if cmd != nil || len(f.verbs()) != 0 || m.ui.acl == nil || m.ui.acl.busy {
+			t.Fatalf("%v: applied unseen: %q", size, f.verbs())
+		}
+		if !strings.Contains(m.ui.flash, "too small") || !m.ui.flashErr {
+			t.Errorf("%v: flash %q", size, m.ui.flash)
+		}
+		m = step(t, m, tea.WindowSizeMsg{Width: 140, Height: 40})
+		if screen := m.grid().plain(); !strings.Contains(screen, "digest abcdef0123456789") || !strings.Contains(screen, "~ agent") {
+			t.Fatalf("%v: not shown once large:\n%s", size, screen)
+		}
+		m, cmd = pressCmd(t, m, kEnterACL)
+		if cmd == nil {
+			t.Fatalf("%v: the yes ran nothing once shown", size)
+		}
+		run(t, m, cmd)
+		if !slices.Equal(f.verbs(), []string{"acl sync --all --expect abcdef0123456789 --by charlie --json"}) {
+			t.Errorf("%v: calls %q", size, f.verbs())
+		}
+	}
+}
+
+// Lines below the box's fold have not been shown: the yes waits until ↓ has
+// brought the last one on screen.
+func TestACLConfirmNeedsEveryLineShown(t *testing.T) {
+	var ls []string
+	for i := 0; i < 60; i++ {
+		ls = append(ls, `{"kind":"-","user":"rev:p`+string(rune('a'+i%26))+`:r`+strings.Repeat("x", i/26+1)+`"}`)
+	}
+	js := `{"state":"drift","summary":"many","digest":"8888888888888888","lines":[` + strings.Join(ls, ",") + `]}`
+	f := &aclFake{answers: map[string][]aclAnswer{"all": {{out: `{"state":"in-sync","summary":"x","lines":[],"digest":"","applied":[]}`}}}}
+	m := aclShell(t, f, nil, "", nil)
+	snap := m.snap
+	snap.acl = aclViewOf(t, js)
+	m.snap = snap
+	m = keys(t, m, 'v', 'y', 'e', 's')
+	m, cmd := pressCmd(t, m, kEnterACL)
+	if cmd != nil || len(f.verbs()) != 0 || !strings.Contains(m.ui.acl.note, "↓") {
+		t.Fatalf("applied with lines unseen: %q note %q", f.verbs(), m.ui.acl.note)
+	}
+	last := "- rev:ph:rxxx"
+	downs := 0
+	for !strings.Contains(m.grid().plain(), last) {
+		if _, cmd := pressCmd(t, m, kEnterACL); cmd != nil || len(f.verbs()) != 0 {
+			t.Fatalf("applied after %d ↓, before the last line was shown", downs)
+		}
+		m = keys(t, m, tea.Key{Code: tea.KeyDown})
+		downs++
+	}
+	// Seen to the end, then scrolled back up: every line was shown once.
+	m = keys(t, m, tea.Key{Code: tea.KeyUp}, tea.Key{Code: tea.KeyUp})
+	if _, cmd := pressCmd(t, m, kEnterACL); cmd == nil {
+		t.Fatalf("every line seen, the yes ran nothing: note %q", m.ui.acl.note)
+	}
+}

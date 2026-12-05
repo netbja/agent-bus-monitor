@@ -177,6 +177,7 @@ type aclDialog struct {
 	note  string
 	busy  bool
 	top   int // the first line shown when they do not fit
+	seen  int // the furthest top reached: every line was on screen once it reaches len-room
 }
 
 // aclSyncMsg is the person's sync's outcome.
@@ -223,6 +224,7 @@ func (m *Model) aclDialogKey(k Key) tea.Cmd {
 		d.top = max(0, d.top-1)
 	case k.Code == keyDown:
 		d.top = min(d.top+1, max(0, len(aclText(d.rep))-1))
+		d.seen = max(d.seen, d.top)
 	case k.Code == keyBackspace:
 		if d.typed != "" {
 			_, n := utf8.DecodeLastRuneInString(d.typed)
@@ -244,6 +246,17 @@ func (m *Model) aclYes() tea.Cmd {
 	d := m.ui.acl
 	if strings.TrimSpace(d.typed) != "yes" {
 		d.note = "type yes to apply these lines, esc to cancel"
+		return nil
+	}
+	// The yes applies only what the box has shown (reviewer-codex on 2b):
+	// a box too small to draw runs nothing, nor one with lines never on screen.
+	room, shown := m.aclDialogShown()
+	if !shown {
+		m.ui.flash, m.ui.flashErr = "the Broker ACL box is too small to show its lines: enlarge the window, then enter again", true
+		return nil
+	}
+	if need := len(aclText(d.rep)) - room; need > 0 && d.seen < need {
+		d.note = "↓ to the last line first: every line is shown before yes"
 		return nil
 	}
 	if why := m.aclRefusal(); why != "" {
@@ -297,9 +310,20 @@ func (m *Model) aclDialogRect() Rect {
 	return Rect{(m.width - w) / 2, max(0, (m.height-h)/2), w, h}
 }
 
+// aclDialogMinW: the question whole, inside the frame.
+const aclDialogMinW = 45
+
+// aclDialogShown: the box can be drawn with its question, its digest and at
+// least one line, and room is how many lines it shows at once. A box that
+// cannot be shown is not drawn, and its yes runs nothing.
+func (m *Model) aclDialogShown() (room int, ok bool) {
+	r := m.aclDialogRect()
+	return max(0, r.H-7), r.W >= aclDialogMinW && r.H >= 8
+}
+
 func (m Model) drawACLDialog(g *grid) {
 	d, r := m.ui.acl, m.aclDialogRect()
-	if r.W < 20 || r.H < 6 {
+	if _, ok := m.aclDialogShown(); !ok {
 		return
 	}
 	for y := r.Y; y < r.Y+r.H; y++ {
