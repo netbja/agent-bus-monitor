@@ -1,23 +1,47 @@
 Sound credits
 =============
 
-Every sound in this directory comes from the "Interface Sounds" pack by Kenney
-(www.kenney.nl), released under Creative Commons Zero (CC0 1.0 Universal):
-public domain, attribution not required.
+The sounds in this directory come from two sources, each file keeping its own
+licence. agent-bus-monitor itself is MIT; these sound files are not relicensed
+by it: each stays under the licence below, and its notice travels with it.
+Only six of them are CC0. All were converted to WAV (mono, 44.1 kHz, 16-bit
+PCM); the audio was not edited, only the file names changed. Each file was
+matched to its original by its decoded audio (identical PCM), not by its name.
 
-  Source:  https://kenney.nl/assets/interface-sounds
-  License: https://creativecommons.org/publicdomain/zero/1.0/
+1. Kenney, "Interface Sounds" pack: Creative Commons Zero (CC0 1.0 Universal),
+   public domain, attribution not required.
+   Source:  https://kenney.nl/assets/interface-sounds
+   License: https://creativecommons.org/publicdomain/zero/1.0/
 
-The original OGG files were converted to WAV (mono, 44.1 kHz, 16-bit PCM).
-The audio itself was not edited; only the file names changed.
+  alert2.wav    confirmation_002.ogg
+  request.wav   drop_002.ogg
+  request2.wav  glass_001.ogg
+  request3.wav  maximize_008.ogg
+  request4.wav  question_004.ogg
+  soft2.wav     bong_001.ogg
 
-  File          Event family   Original file in the pack
-  alert2.wav    alert          confirmation_002.ogg
-  request.wav   request        drop_002.ogg
-  request2.wav  request        glass_001.ogg
-  request3.wav  request        maximize_008.ogg
-  request4.wav  request        question_004.ogg
-  soft2.wav     soft           bong_001.ogg
+2. The freedesktop.org sound theme (xdg-sound-theme), version 0.8, as Fedora
+   ships it (package sound-theme-freedesktop-0.8): each file is byte-identical
+   to the theme's stereo/<name>.oga before conversion. Authors and licences as
+   the theme's CREDITS file states them
+   (https://gitlab.freedesktop.org/xdg/xdg-sound-theme/-/blob/master/CREDITS):
 
-Each file was matched to its original by its decoded audio (identical PCM),
-not by its name. Only CC0 sounds are embedded (busmon sounds proposal, item 7).
+  alert.wav     message-new-instant.oga
+                Copyright: Damien Sandras (Ekiga)
+                Source:    https://git.gnome.org/cgit/ekiga/tree/sounds
+                License:   GNU GPL version 2 or later
+  done.wav      message.oga
+                Copyright: Ivica Bukvic ("Borealis" sound theme)
+                Source:    http://gnome-look.org/content/show.php/%22Borealis%22+sound+theme?content=12584
+                License:   Creative Commons Attribution-ShareAlike (CC-BY-SA)
+  soft.wav      audio-volume-change.oga
+                Copyright: Lucas McCallister
+                Source:    http://www.freesound.org/samplesViewSingle.php?id=67091
+                License:   Creative Commons Attribution-ShareAlike (CC-BY-SA),
+                           relicensed with permission from the author
+  done2.wav     service-logout.oga
+                Copyright: The Pidgin developers
+                License:   GNU GPL version 2
+
+The GPL texts are at https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+and the CC-BY-SA terms at https://creativecommons.org/licenses/by-sa/3.0/.

@@ -8,8 +8,10 @@ import (
 	"strings"
 )
 
-// The embedded sounds (busmon-sounds): WAV files under sounds/, CC0 only,
-// each named in sounds/CREDITS with its original. A file's name is its
+// The embedded sounds (busmon-sounds): WAV files under sounds/, each named
+// in sounds/CREDITS with its original, its author and its own licence (six
+// Kenney CC0, four of the freedesktop sound theme under GPL or CC-BY-SA, the
+// person's choice: the repository's MIT does not relicense them). A file's name is its
 // family (request, alert, soft, done) followed by an optional number:
 // request, request2, request3...
 //

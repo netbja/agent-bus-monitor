@@ -9,8 +9,12 @@
     .wav, .ogg or .mp3 of your own is written in config.toml (relative to its folder).
     `AGENT_BUS_SOUND=off` mutes busmon whatever the file says. With `sound.mode` unset, the old
     `waiting.bell = false` still means silent.
-  - The embedded sounds are CC0 only (Kenney's Interface Sounds), each named with its original in
-    `internal/sound/sounds/CREDITS`.
+  - Ten sounds are embedded, each with its author and licence in `internal/sound/sounds/CREDITS`:
+    six from Kenney's Interface Sounds (CC0), and four from the freedesktop sound theme 0.8
+    (alert: Damien Sandras, GPLv2+; done: Ivica Bukvic, CC-BY-SA; soft: Lucas McCallister,
+    CC-BY-SA; done2: the Pidgin developers, GPLv2). The repository is MIT; those four keep their
+    own licence, and their notice ships with them. The defaults are the unnumbered files
+    (request, alert, soft, done).
   - Only decision and prompt sound for now, and only they have settings (`sound.events` takes
     those two, `sound.file.decision` and `sound.file.prompt`). blocked, stall, fail, for-you, done
     and merged get theirs when busmon raises them.

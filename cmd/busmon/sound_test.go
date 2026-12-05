@@ -244,7 +244,7 @@ func TestSettingsPageSounds(t *testing.T) {
 	out, f := newFakeSounds(t, true, &now)
 	m := shellWith(t, 120, 40, shellConfig{getenv: getenv, sound: out}, false)
 	m = press(t, m, 'C')
-	if got := rowChoices(settingRowOf(t, m.rd.top().set.groups, "sound.file.decision")); strings.Join(got, ",") != "alert2,request,request2,request3,request4,soft2,none" {
+	if got := rowChoices(settingRowOf(t, m.rd.top().set.groups, "sound.file.decision")); strings.Join(got, ",") != "alert,alert2,done,done2,request,request2,request3,request4,soft,soft2,none" {
 		t.Fatalf("choices %q", got)
 	}
 	if got := rowChoices(settingRowOf(t, m.rd.top().set.groups, "sound.mode")); strings.Join(got, ",") != "player,bell,off" {

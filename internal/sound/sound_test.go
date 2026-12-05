@@ -84,7 +84,7 @@ func TestDefaultFile(t *testing.T) {
 		t.Errorf("a family with no file: %q, want none", got)
 	}
 	// The embedded set (only CC0 sounds): what each event plays by default.
-	for e, want := range map[string]string{"decision": "request", "fail": "alert2", "for-you": "soft2", "done": ""} {
+	for e, want := range map[string]string{"decision": "request", "fail": "alert", "for-you": "soft", "done": "done"} {
 		if got := DefaultFile(e); got != want {
 			t.Errorf("embedded default of %s: %q, want %q", e, got, want)
 		}
@@ -98,7 +98,7 @@ func TestDefaultFile(t *testing.T) {
 // RIFF/WAVE file, each named in CREDITS with its original; CREDITS names no
 // file that is not embedded.
 func TestEmbeddedSounds(t *testing.T) {
-	want := []string{"alert2", "request", "request2", "request3", "request4", "soft2"}
+	want := []string{"alert", "alert2", "done", "done2", "request", "request2", "request3", "request4", "soft", "soft2"}
 	if got := Builtins(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("Builtins %q, want %q", got, want)
 	}
@@ -121,8 +121,18 @@ func TestEmbeddedSounds(t *testing.T) {
 			t.Errorf("CREDITS names %s, which is not embedded", f[0])
 		}
 	}
-	if !strings.Contains(credits, "CC0 1.0") || !strings.Contains(credits, "https://kenney.nl/assets/interface-sounds") {
-		t.Errorf("CREDITS lacks the licence or the source:\n%s", credits)
+	// Each file's real author and licence (the person's answer, via master):
+	// six Kenney CC0, four of the freedesktop theme under their own licences,
+	// and the line that the repository's MIT does not relicense them.
+	for _, w := range []string{"CC0 1.0", "https://kenney.nl/assets/interface-sounds", "sound-theme-freedesktop-0.8",
+		"Damien Sandras", "Ivica Bukvic", "Lucas McCallister", "The Pidgin developers",
+		"GNU GPL version 2 or later", "GNU GPL version 2\n", "CC-BY-SA", "agent-bus-monitor itself is MIT", "Only six of them are CC0"} {
+		if !strings.Contains(credits, w) {
+			t.Errorf("CREDITS lacks %q", w)
+		}
+	}
+	if strings.Contains(credits, "Every sound in this directory comes from") {
+		t.Error("CREDITS still claims one source for every file")
 	}
 }
 
@@ -393,15 +403,16 @@ func TestResolveFile(t *testing.T) {
 		want       string
 	}{
 		{"decision", "", Builtin, "request"},
-		{"fail", "", Builtin, "alert2"},
+		{"fail", "", Builtin, "alert"},
 		{"decision", "soft2", Builtin, "soft2"},
-		{"done", "", None, ""}, // no done file embedded: silent
+		{"done", "", Builtin, "done"},
 		{"done", " none ", None, ""},
 		{"done", "mine.wav", Path, "/home/u/.config/agentbus/mine.wav"},
 		{"done", "sounds/x.ogg", Path, "/home/u/.config/agentbus/sounds/x.ogg"},
 		{"done", "/abs/x.mp3", Path, "/abs/x.mp3"},
 		{"decision", "nonsense", Builtin, "request"},
-		{"decision", "alert", Builtin, "request"}, // a builtin no longer embedded: the default
+		{"decision", "alert", Builtin, "alert"},
+		{"decision", "beep", Builtin, "request"}, // not embedded: the default
 		{"decision", "x.flac", Builtin, "request"},
 		{"decision", "beep.mp", Builtin, "request"},
 		{"decision", "beep.og", Builtin, "request"},
