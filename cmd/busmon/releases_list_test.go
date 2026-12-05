@@ -45,9 +45,9 @@ func TestReleasesList(t *testing.T) {
 		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	for _, it := range items {
-		for _, sg := range it.Line {
-			if strings.TrimSpace(sg.Text) == GlyphEnDash && sg.Role != RoleDim {
-				t.Errorf("the dash is %v", sg.Role)
+		for _, sg := range it.Line { // same-role segments merge: the dash's own role, whatever it joined
+			if strings.Contains(sg.Text, GlyphEnDash) && sg.Role != RoleDim {
+				t.Errorf("the dash is %v in %q", sg.Role, sg.Text)
 			}
 		}
 		if strings.HasPrefix(it.Line.text(), "Oct 2026") && (!it.Selectable || it.Key != releaseMonthKey+"2026-10") {

@@ -83,6 +83,12 @@ func TestPlanTabTimeline(t *testing.T) {
 	if got := planTimelineLines(evs[:2], now, 60, 3); strings.TrimRight(got[0].text(), " ") != GlyphSmallDot+" requested by master  5h" || got[2] != nil {
 		t.Errorf("fits: %v", got)
 	}
+	if got := planTimelineLines(evs[:4], now, 60, 3); strings.TrimRight(got[0].text(), " ") != GlyphEllipsis+" 2 earlier" { // n+1 events: the first two fold
+		t.Errorf("n+1: %v", got)
+	}
+	if got := planTimelineLines(evs[:3], now, 60, 3); !strings.HasPrefix(got[0].text(), GlyphSmallDot+" requested") { // exactly n: none folds
+		t.Errorf("n: %v", got)
+	}
 	if got := planTimelineLines(nil, now, 60, 3); got[0] == nil || !strings.Contains(got[0].text(), "no event yet") {
 		t.Errorf("none: %v", got)
 	}

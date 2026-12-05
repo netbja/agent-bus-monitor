@@ -98,6 +98,15 @@ func TestTimeline(t *testing.T) {
 			t.Fatalf("got %+v", got)
 		}
 	})
+	t.Run("a delivered PR also linked by hand is one event", func(t *testing.T) {
+		e := bus.BoardEntry{Owner: "coder", State: "working", Request: &bus.RequestInfo{Provenance: "plan:t", CreatedAt: at,
+			Delivered: &bus.DeliveredLink{PR: 7, At: at + 5}}}
+		in := linkedIn(map[string]bus.BoardEntry{"t-impl": e})
+		in.Facts["t"] = Fact{PR: 7, Linked: at + 9}
+		if got := kinds(Timeline(Row{Task: task, State: InReview}, in)); got != "requested pr(coder)" {
+			t.Fatalf("got %q", got)
+		}
+	})
 	t.Run("none", func(t *testing.T) {
 		if got := Timeline(Row{Task: task, State: Upcoming}, linkedIn(map[string]bus.BoardEntry{})); len(got) != 0 {
 			t.Fatalf("got %+v", got)
