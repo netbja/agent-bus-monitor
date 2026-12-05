@@ -768,8 +768,8 @@ func nowTitle(id, title string) string {
 }
 
 // busID and hexWord are what nowScrub takes out of a row's words: a bus id,
-// and a hex word with a digit (a SHA or its prefix; "deadbeef" and
-// "decade" are words).
+// and a hex word with a digit and a letter (a SHA or its prefix; "deadbeef"
+// and "decade" are words, "2000000" a number).
 var (
 	busID    = regexp.MustCompile(`\b\d{10,}-\d+\b`)
 	hexWord  = regexp.MustCompile(`\b[0-9a-f]{7,40}\b`)
@@ -781,10 +781,10 @@ var (
 func nowScrub(s string) string {
 	s = busID.ReplaceAllString(s, "")
 	s = hexWord.ReplaceAllStringFunc(s, func(w string) string {
-		if strings.ContainsAny(w, "0123456789") {
+		if strings.ContainsAny(w, "0123456789") && strings.ContainsAny(w, "abcdef") {
 			return ""
 		}
-		return w
+		return w // a word ("deadbeef") or a number ("2000000"), foureyes' nit
 	})
 	var out []string
 	for _, clause := range strings.SplitAfter(s, ",") {

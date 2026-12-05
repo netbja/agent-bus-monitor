@@ -146,6 +146,15 @@ func TestNowReviewWaitsOn(t *testing.T) {
 	if r := nowRowOf(t, nowOf(grouped(in)), "task:feat"); r.Section != nowInProgress || r.Phrase != "approved by foureyes, waits merge" {
 		t.Errorf("approved: section %v phrase %q", r.Section, r.Phrase)
 	}
+	// a reviewer who rejected, then approved at the same head: approved, no
+	// changes asked (bus.Conclusive keeps both; foureyes' surviving M5)
+	in.plan.ledger["feat"] = []bus.Verdict{
+		{Subject: "feat", Reviewer: "foureyes", Author: "coder", Decision: "reject", Head: head},
+		{Subject: "feat", Reviewer: "foureyes", Author: "coder", Decision: "approve", Head: head},
+	}
+	if r := nowRowOf(t, nowOf(grouped(in)), "task:feat"); r.Phrase != "approved by foureyes, waits merge" {
+		t.Errorf("reject then approve: phrase %q", r.Phrase)
+	}
 	// the ledger read, no verdict at the head, no gate: nobody was asked
 	in.plan.ledger["feat"] = nil
 	if r := nowRowOf(t, nowOf(grouped(in)), "task:feat"); r.Section != nowInProgress || r.Phrase != "no reviewer asked" {
@@ -185,7 +194,8 @@ func TestNowScrub(t *testing.T) {
 		"no snapshot, escalating; 20 waiting, oldest 1796430070578-0": "no snapshot, escalating; 20 waiting",
 		"approved by foureyes at 5dab9035":                            "approved by foureyes",
 		"waits on 3e5300de027f8b71a15dc73b13eb8ddec6da9678 merge":     "waits on merge",
-		"a decade of deadbeef":                                        "a decade of deadbeef", // no digit: a word
+		"a decade of deadbeef":                                        "a decade of deadbeef",          // no digit: a word
+		"blocked: needs 2000000 tokens":                               "blocked: needs 2000000 tokens", // no letter: a number (foureyes' nit)
 		"acl-sync-3 accepted":                                         "acl-sync-3 accepted",
 	} {
 		if got := nowScrub(in); got != want {
