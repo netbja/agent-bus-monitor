@@ -125,6 +125,10 @@ type fakeRun struct {
 	linksError string
 	downOnce   string // "<project> <kind>": inactive after its first restart (crashed), up after the next
 	down       map[string]bool
+	// aclWant is what the new agentbus's acl want --json prints (acl-sync
+	// §7), aclWantFail whether it exits 1.
+	aclWant     string
+	aclWantFail bool
 }
 
 // running is what the real Running reads: the active units only, each with
@@ -182,6 +186,11 @@ func (r *fakeRun) Run(_ context.Context, c setup.Cmd) ([]byte, error) {
 			return []byte(`{"dirs": ["` + filepath.Join(r.f.home, ".agents", "skills") + `"], "links": null, "links_error": "` + r.linksError + `"}`), nil
 		}
 		return r.skillPlan(c.Env), nil
+	case key == "agentbus acl want --json" && c.Name != filepath.Join(r.f.bin, "agentbus"):
+		if r.aclWantFail {
+			return []byte("acl want: refused\n"), errors.New("exit 1")
+		}
+		return []byte(r.aclWant), nil
 	case key == "agentbus version" && r.version != "":
 		return []byte("agentbus protocol v1\nagentbus version " + r.version + "\n"), nil
 	case key == "agentbus version" || key == "busmon --version":

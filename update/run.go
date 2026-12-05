@@ -92,6 +92,13 @@ type Deps struct {
 	// from what is installed, "" otherwise; nil never asks. A failure is
 	// said, never an update's failure.
 	CodeIntelPins func(ctx context.Context) (string, error)
+	// The broker ACL (acl-sync §7). BrokerACL is broker.acl = on (nil:
+	// off). ACLWant is this build's acl want --json: the users the broker
+	// should hold, raw, read with no broker and no admin. The unattended
+	// updater compares it with the new build's own answer and installs
+	// nothing that differs.
+	BrokerACL func() bool
+	ACLWant   func(ctx context.Context) ([]byte, error)
 }
 
 // Act is an update's end, for the audit trail: the versions, the projects
@@ -240,6 +247,10 @@ type installSpec struct {
 	// a failure, nothing rolled back.
 	recheck func(ctx context.Context, project string) string
 	acted   func(outcome, detail string)
+	// gate, when set, runs on the staged build before anything outside its
+	// tree changes: a why ends the install as skipped (exit 0), an error as
+	// deferred (exit 1); nothing is recorded in the history.
+	gate func(ctx context.Context, u *updater) (why string, err error)
 	// out, when set, is told what master's notices need (quiet-update-auto
 	// §4.6): why it failed, the manual commands of a failed rollback, the
 	// services restarted and those left on the old build.
@@ -272,6 +283,19 @@ func (d Deps) install(ctx context.Context, s installSpec) (result string, code i
 		return "failed", 1
 	}
 	defer os.RemoveAll(u.tmp)
+	if s.gate != nil {
+		why, err := s.gate(ctx, u)
+		switch {
+		case err != nil:
+			out.why = err.Error()
+			fmt.Fprintln(d.Err, "agentbus update: "+err.Error()+": deferred")
+			return "deferred", 1
+		case why != "":
+			out.why = why
+			d.say("not installed automatically: %s", why)
+			return "skipped", 0
+		}
+	}
 	if err := u.snapshot(ctx); err != nil {
 		fmt.Fprintln(d.Err, "agentbus update: snapshot: "+err.Error()+" (nothing changed)")
 		acted("failed", "no snapshot")
