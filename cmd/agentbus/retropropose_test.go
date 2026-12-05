@@ -27,6 +27,9 @@ func retroPlus(base fakeBase, files map[string]string, sets map[string]int) retr
 	return retroPlusDeps{
 		Git: base.git,
 		ApplyCheck: func(file, patch string) error {
+			if _, err := bus.ParseRetroPatch(file, patch); err != nil { // git sees only a parsed patch
+				return errors.New("ApplyCheck ran on a patch the parser refuses")
+			}
 			if strings.Contains(patch, "NOAPPLY") {
 				return errors.New("error: patch failed: " + file + ":3")
 			}
