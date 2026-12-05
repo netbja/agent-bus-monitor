@@ -121,6 +121,9 @@ func RetroClass(file, patch string, tag bool, peers []string) RetroClassResult {
 	if retroNonASCII(text) {
 		add("a letter that is not ASCII (a look-alike?)")
 	}
+	if retroCharRefRE.MatchString(text) {
+		add("an HTML character reference (it renders as another character)")
+	}
 	if retroStructural(p.Added) {
 		add("an addition that changes how the lines around it read (a comment, a fence, details, a link reference)")
 	}
@@ -224,10 +227,15 @@ func retroNonASCII(s string) bool {
 
 // retroStructuralRE is an added line that changes how the lines around it
 // read without a word or a removed line (security S3 on b1fe0a95): an HTML
-// comment opened or closed, a code fence, details or summary, a link
-// reference definition. "Only pure additions go to peers" holds only when
+// comment opened or closed, a code fence, details or summary, a raw HTML
+// block (div, template, style, script), a link reference definition. "Only pure additions go to peers" holds only when
 // an addition cannot hide the rules after it.
-var retroStructuralRE = regexp.MustCompile("(?i)<!--|-->|^\\s*(```|~~~)|<\\s*/?\\s*(details|summary)\\b|^\\s{0,3}\\[[^\\]]+\\]:\\s*\\S")
+var retroStructuralRE = regexp.MustCompile("(?i)<!--|-->|^\\s*(```|~~~)|<\\s*/?\\s*(details|summary|div|template|style|script)\\b|^\\s{0,3}\\[[^\\]]+\\]:\\s*\\S")
+
+// retroCharRefRE is an HTML character reference: s&#107;ip, s&#x6b;ip and
+// sk&shy;ip render as skip (security S2b on 971ae449). Any one escalates:
+// fail closed, as for a non-ASCII letter.
+var retroCharRefRE = regexp.MustCompile(`&(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#[xX][0-9A-Fa-f]+);`)
 
 // retroStructural: one of the added lines is such a line.
 func retroStructural(added []string) bool {
