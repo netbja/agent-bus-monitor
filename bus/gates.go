@@ -237,3 +237,16 @@ func (b *Bus) ChallengeOf(ctx context.Context, reviewer, ref string) (GateMeta, 
 	}
 	return ParseGateMeta(meta), true, nil
 }
+
+// OnBehalfChallenger is the agent whose challenge may name another author:
+// master challenges on another agent's behalf (the ledger holds 50+ verdicts
+// on master's challenges for coder's, architect's or docs' work).
+const OnBehalfChallenger = "master"
+
+// ChallengeAuthorOK says whether a verdict on a challenge challenger opened
+// may name author: the challenger itself, or any author on the conductor's
+// gate (its author is the change's owner) or master's. The CLI's verdict and
+// the relay's take this one rule (retro-signals-fix, reviewer-acl-cli 3b).
+func ChallengeAuthorOK(challenger, author string) bool {
+	return challenger == author || challenger == ConductorAgent || challenger == OnBehalfChallenger
+}

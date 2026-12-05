@@ -70,6 +70,12 @@ func (b *Bus) SetCheckback(ctx context.Context, agent string, d time.Duration, w
 	case what == "" || utf8.RuneCountInString(what) > CheckbackTextMax || !health.SafeText(what) || strings.ContainsAny(what, "\n\t"):
 		return Checkback{}, fmt.Errorf("a check-back says what is in flight in one line of plain text, at most %d characters, with no credential", CheckbackTextMax)
 	}
+	if relayed, err := b.relayedFor(agent); relayed || err != nil {
+		if err != nil {
+			return Checkback{}, err
+		}
+		return relayCheckback(ctx, b, agent, d, what)
+	}
 	raw, err := checkbackSet.Run(ctx, b.r, []string{CheckbackKey(b.project)}, agent, d.Milliseconds(), what, strings.ToLower(what)).Text()
 	if err != nil {
 		return Checkback{}, err
@@ -92,6 +98,12 @@ func (c Checkback) complete() bool {
 
 // ClearCheckback deletes agent's check-back; false when it had none.
 func (b *Bus) ClearCheckback(ctx context.Context, agent string) (bool, error) {
+	if relayed, err := b.relayedFor(agent); relayed || err != nil {
+		if err != nil {
+			return false, err
+		}
+		return relayClearCheckback(ctx, b, agent)
+	}
 	n, err := b.r.HDel(ctx, CheckbackKey(b.project), agent).Result()
 	return n > 0, err
 }

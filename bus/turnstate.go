@@ -31,6 +31,12 @@ func (b *Bus) TurnState(ctx context.Context, agent, state string, who AgentIdent
 	if who.PID <= 0 {
 		return ErrNotProved
 	}
+	if relayed, err := b.relayedFor(agent); relayed || err != nil {
+		if err != nil {
+			return err
+		}
+		return relayTurn(ctx, b, state, who)
+	}
 	now, err := b.ServerTime(ctx)
 	if err != nil {
 		return err

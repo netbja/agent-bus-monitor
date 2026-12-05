@@ -200,6 +200,12 @@ func (b *Bus) ProveSession(ctx context.Context, agent string, pid int, pidStart 
 	if at <= 0 {
 		return fmt.Errorf("prove session: no stamp")
 	}
+	if relayed, err := b.relayedFor(agent); relayed || err != nil {
+		if err != nil {
+			return err
+		}
+		return relayProve(ctx, b, pid, pidStart, session, at)
+	}
 	return b.updateSnapshot(ctx, agent, proveChange(agent, pid, pidStart, session, at))
 }
 

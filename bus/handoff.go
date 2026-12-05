@@ -80,6 +80,12 @@ func (b *Bus) DeclareHandoff(ctx context.Context, agent, reportID string, who Ag
 	if who.PID <= 0 || who.PIDStart == 0 || !ValidSessionID(who.Session) {
 		return Handoff{}, ErrHandoffNotVerified
 	}
+	if relayed, err := b.relayedFor(agent); relayed || err != nil {
+		if err != nil {
+			return Handoff{}, err
+		}
+		return relayHandoff(ctx, b, agent, reportID, who)
+	}
 	res, err := handoffDeclare.Run(ctx, b.r,
 		[]string{StreamKey(b.project, "report"), AgentsKey(b.project), HandoffKey(b.project), StreamKey(b.project, "status")},
 		agent, reportID, strconv.Itoa(who.PID), strconv.FormatUint(who.PIDStart, 10), who.Session,
