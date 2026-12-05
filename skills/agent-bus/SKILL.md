@@ -390,11 +390,18 @@ green task gets none, and a retro never triggers another. The rules (self-improv
    then a context file (`AGENTS.md`, `CLAUDE.md`, a `docs/memory/lessons/` note), and a `new skill`
    only for a workflow the evidence shows recur.
 6. **Check the rejected list** first, `agentbus retro rejected --file <f>`: a reworded repeat is a repeat.
+7. **Write the exact text** of each row as a patch: edit the file in a checkout at
+   `origin/<base>`, take `git diff -- <file>` (a new skill: `git diff --no-index /dev/null <file>`),
+   delete its `index` line (and a new file's `new file mode` line), and put it under the table as
+   `Patch <n>:` followed by a fenced `diff` block. One file per patch, its paths `a/<file>` and
+   `b/<file>` (`--- /dev/null` for a new file), no mode or rename lines, at most 1000 bytes; keep
+   git's context lines, whose last one is what anchors a hunk mid-file. What the person approves is these lines, and
+   docs applies them as they are.
 
 Then file it, with a `Root cause:` line above the table, and close the request:
 
 ```bash
-agentbus retro propose <task> --file /tmp/retro-<task>.md   # checks: 1-3 rows, ids, files, secrets, rejected, the cap
+agentbus retro propose <task> --file /tmp/retro-<task>.md   # checks: 1-3 rows, ids, files, patches (git apply on the base), secrets, rejected, the cap
 agentbus request done retro-<task> "proposed"
 ```
 
