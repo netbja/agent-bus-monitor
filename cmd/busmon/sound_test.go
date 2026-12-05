@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/netbja/agent-bus-monitor/internal/sound"
 )
 
@@ -229,5 +231,68 @@ func TestLoadSoundSettings(t *testing.T) {
 	s = loadBusmonSettings(getenv, settingsFlags{}).Sound
 	if s.Mode != "off" || s.Quiet != "12:00-13:00" || len(s.Events) != 0 {
 		t.Fatalf("env off, own quiet, no events: %+v", s)
+	}
+}
+
+// Shift+C (busmon-sounds): each sound.file.<event> row picks among the
+// embedded sounds and none with ←→; p plays the one under the cursor, or
+// the one set; enter writes it, applied at once; sound.mode picks player,
+// bell or off. With no player, p says why nothing plays.
+func TestSettingsPageSounds(t *testing.T) {
+	getenv := settingsEnv(t, "", "", map[string]string{"AGENT_BUS_NO_UPDATE_CHECK": "1"})
+	now := shellNow
+	out, f := newFakeSounds(t, true, &now)
+	m := shellWith(t, 120, 40, shellConfig{getenv: getenv, sound: out}, false)
+	m = press(t, m, 'C')
+	if got := rowChoices(settingRowOf(t, m.rd.top().set.groups, "sound.file.decision")); strings.Join(got, ",") != "alert2,request,request2,request3,request4,soft2,none" {
+		t.Fatalf("choices %q", got)
+	}
+	if got := rowChoices(settingRowOf(t, m.rd.top().set.groups, "sound.mode")); strings.Join(got, ",") != "player,bell,off" {
+		t.Fatalf("mode choices %q", got)
+	}
+	// An unset row shows what it plays: its kind's default, or none.
+	if v := settingRowOf(t, m.rd.top().set.groups, "sound.file.decision").Value; v != "request (default)" {
+		t.Fatalf("unset decision shows %q", v)
+	}
+	if v := settingRowOf(t, m.rd.top().set.groups, "sound.file.done").Value; v != "none (no done sound embedded)" {
+		t.Fatalf("unset done shows %q", v)
+	}
+	m = selectSetting(t, m, "sound.file.decision")
+	m = press(t, m, 'p')
+	if argv := f.wait(t); filepath.Base(argv[len(argv)-1]) != "request.wav" {
+		t.Fatalf("p on the row played %q, want the default request.wav", argv)
+	}
+	m = press(t, m, tea.Key{Code: tea.KeyEnter})
+	if got := soundChoices[m.rd.top().set.choice]; got != "request" {
+		t.Fatalf("the choice opens on %q, want the default request", got)
+	}
+	m = press(t, m, tea.Key{Code: tea.KeyRight})
+	choice := soundChoices[m.rd.top().set.choice]
+	m = press(t, m, 'p')
+	if argv := f.wait(t); filepath.Base(argv[len(argv)-1]) != choice+".wav" {
+		t.Fatalf("p in the choice played %q, want %s.wav", argv, choice)
+	}
+	m = press(t, m, tea.Key{Code: tea.KeyEnter})
+	if !strings.Contains(configText(t, getenv), "decision = \""+choice+"\"") || m.cfg.settings.Sound.Files["decision"] != choice || !strings.Contains(m.ui.flash, "applied") {
+		t.Fatalf("written %q applied %q flash %q", configText(t, getenv), m.cfg.settings.Sound.Files["decision"], m.ui.flash)
+	}
+	// none: p says it is silent, nothing plays.
+	m = press(t, m, tea.Key{Code: tea.KeyEnter})
+	for soundChoices[m.rd.top().set.choice] != "none" {
+		m = press(t, m, tea.Key{Code: tea.KeyRight})
+	}
+	m = press(t, m, 'p')
+	f.none(t, "none")
+	if !strings.Contains(m.rd.top().set.err, "none") {
+		t.Fatalf("none said %q", m.rd.top().set.err)
+	}
+	// No player on this machine: p says so.
+	noOut, g := newFakeSounds(t, false, &now)
+	n := shellWith(t, 120, 40, shellConfig{getenv: getenv, sound: noOut}, false)
+	n = selectSetting(t, press(t, n, 'C'), "sound.file.fail")
+	n = press(t, n, 'p')
+	g.none(t, "no player")
+	if !strings.Contains(n.rd.top().set.err, "no sound player") {
+		t.Fatalf("no player said %q", n.rd.top().set.err)
 	}
 }

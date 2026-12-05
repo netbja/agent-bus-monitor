@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"runtime"
 	"slices"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -103,4 +104,48 @@ func (o *soundOut) play(event string, s soundSettings) (played, silent bool) {
 	}
 	sound.PlayAsync(o.run, p, file, s.Volume, 0)
 	return true, false
+}
+
+func init() { // each sound.file.<event> row picks among soundChoices
+	for _, e := range config.SoundEvents {
+		settingChoices["sound.file."+e] = soundChoices
+	}
+}
+
+// previewSound plays value as event's sound now, from the settings page (p):
+// no throttle, no quiet hours, whatever sound.mode says; it returns why
+// nothing played ("" when it did).
+func (m *Model) previewSound(event, value string) string {
+	out := m.cfg.sound
+	switch {
+	case out == nil:
+		return "no sound output in this busmon"
+	case out.ssh:
+		return "over SSH: a player would play on the remote host, not here"
+	case !out.players.Any():
+		return "no sound player found on this machine (paplay, pw-play, ffplay, mpg123 or mpv)"
+	}
+	s := m.cfg.settings.Sound
+	files := map[string]string{event: value}
+	s.Files = files
+	played, silent := out.play(event, s)
+	switch {
+	case silent:
+		return "none: this event makes no sound"
+	case !played:
+		return "no player found here reads that file"
+	}
+	return ""
+}
+
+// choiceValue is the value a choice row opens on: a sound.file row's
+// "request (default)" opens on request (busmon-sounds), and "none (no done
+// sound embedded)" on none.
+func choiceValue(r settingRow) string {
+	if strings.HasPrefix(r.Key, "sound.file.") {
+		if v, _, cut := strings.Cut(r.Value, " ("); cut {
+			return v
+		}
+	}
+	return r.Value
 }

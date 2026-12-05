@@ -14,7 +14,7 @@
 │                                                      ││  ● release   working   7m      —        —    fallback kimi-alt        tagging    │
 │                                                      ││  ○ ui-kimi   paused    9m      —        —    for you                  charlie: y…│
 ╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────╯
-╭─ Settings · 2 set here · 1 elsewhere · 76 default ──────────────────────────────────────────────────────────────────────────── esc back ─╮
+╭─ Settings · 2 set here · 1 elsewhere · 88 default ──────────────────────────────────────────────────────────────────────────── esc back ─╮
 │                   │ focus: keys · ← or tab: the groups ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
 │    Display        │ Notifications  what reaches your phone or desktop; targets in notify.toml                                            │
 │    Attention      │                                                                                                                      │
@@ -57,4 +57,4 @@
 │                                                                                                                                          │
 │                                                                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
- ↑↓ j k move   ←→ panel   tab focus   enter edit   d reset   D reset group   esc q back                                                     
+ ↑↓ j k move   ←→ panel   tab focus   enter edit   d reset   D reset group   p play   esc q back                                            

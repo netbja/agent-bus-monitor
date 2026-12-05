@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/config"
+	"github.com/netbja/agent-bus-monitor/internal/sound"
 )
 
 // The settings page (spec docs/superpowers/specs/2026-11-01-busmon-config-page-mockups.md):
@@ -66,6 +67,10 @@ type settingGroup struct {
 var settingLabels = map[string]string{
 	"display.theme": "Theme", "display.confirm_quit": "Ask before q quits", "display.icons": "Icons", "display.graphs": "Sparklines (old)", "display.rendering": "Rendering", "display.limit": "Activity lines at start", "display.idle_hint_after": "Idle? hint after", "display.bg_warn_after": "bgN badge warns after", "display.idle_view_after": "Screensaver (idle view) after", "board.no_accept_after": "Alert: no acceptance after", "board.no_reply_after": "Alert: no reply after", "compose.at_path": "@ inserts paths as", "compose.context_key": "Context chip key", "display.date_format": "Date format", "display.follow": "Activity auto-scroll", "display.follow_resume_after": "Back to auto-scroll after", "attach.prefix": "Attach prefix key",
 	"waiting.fade": "Fade and slide", "waiting.popup_after": "Reminder after", "waiting.snooze": "Reminder snooze",
+	"sound.mode": "Sounds", "sound.volume": "Sound volume", "sound.events": "Events that sound", "sound.quiet": "Quiet hours for sounds",
+	"sound.file.decision": "Sound: a decision for you", "sound.file.prompt": "Sound: a pane on its prompt", "sound.file.blocked": "Sound: blocked",
+	"sound.file.stall": "Sound: the team stalled", "sound.file.fail": "Sound: a health check failed", "sound.file.for-you": "Sound: a warning for you",
+	"sound.file.done": "Sound: an agent done", "sound.file.merged": "Sound: a PR merged",
 	"waiting.bell": "Bell", "dispatch.focus_notice": "Focused pane notice after", "recap.auto_after": "Recap after away", "updates.check": "Update check", "updates.auto": "Automatic update", "updates.window": "Automatic update window", "updates.max_wait": "Tell master after waiting", "updates.drain": "Move agents after an update", "updates.drain_timeout": "Agent move time limit", "identity.as": "Your name on the bus", "person.name": "Your name", "person.language": "Your language", "start.team": "Default team",
 	"sentinel.reload":      "Auto-restart on update",
 	"dispatch.self_repair": "Self-repair", "dispatch.self_repair_every": "Self-repair at most once per", "dispatch.self_repair_per_day": "Self-repairs a day per agent",
@@ -205,6 +210,12 @@ func settingValue(k *config.Key, v any) string {
 			return "all" // busmon's backfill replays all history for limit <= 0
 		}
 	case string:
+		if event, ok := strings.CutPrefix(k.Name, "sound.file."); ok && x == "" { // busmon-sounds: unset plays its kind's default
+			if d := sound.DefaultFile(event); d != "" {
+				return d + " (default)"
+			}
+			return "none (no " + sound.Family(event) + " sound embedded)"
+		}
 		if x == "" {
 			return "none"
 		}

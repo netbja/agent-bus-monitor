@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/netbja/agent-bus-monitor/config"
+	"github.com/netbja/agent-bus-monitor/internal/sound"
 	"github.com/netbja/agent-bus-monitor/quota"
 )
 
@@ -89,7 +90,11 @@ var themeChoices = []string{"auto", "dark", "light"}
 
 // settingChoices are the keys chosen with ←→ among their values, in the
 // page's order (busmon-icons: display.icons joins the theme).
-var settingChoices = map[string][]string{"display.theme": themeChoices, "display.icons": {iconsOff, iconsNerd, iconsFont},
+// soundChoices are what a sound.file.<event> row picks among: the embedded
+// sounds, then none (a path of your own is written in config.toml).
+var soundChoices = append(sound.Builtins(), "none")
+
+var settingChoices = map[string][]string{"sound.mode": {"player", "bell", "off"}, "display.theme": themeChoices, "display.icons": {iconsOff, iconsNerd, iconsFont},
 	"sentinel.reload": {"on", "propose", "off"}, "compose.at_path": {"absolute", "relative"}, "compose.context_key": {"ctrl+o", "ctrl+g", "ctrl+k"}, "display.graphs": {graphsAuto, graphsBlock, graphsBraille, graphsASCII}, "display.rendering": {"auto", "fine", "basic"},
 	"display.date_format": quota.DateFormats}
 
@@ -216,6 +221,7 @@ func (m *Model) applySettings(key string) string {
 	ns := loadBusmonSettings(m.settingsGetenv(), m.cfg.flags)
 	cur := &m.cfg.settings
 	cur.Bell, cur.Fade, cur.PopupAfter, cur.Snooze, cur.AutoAfter = ns.Bell, ns.Fade, ns.PopupAfter, ns.Snooze, ns.AutoAfter
+	cur.Sound = ns.Sound
 	switch key {
 	case "display.theme":
 		if m.cfg.retheme == nil || ns.Theme == cur.Theme {
@@ -279,6 +285,11 @@ func (m *Model) applySettings(key string) string {
 		return "applied and saved"
 	case "waiting.bell", "waiting.fade", "waiting.popup_after", "waiting.snooze", "recap.auto_after":
 		return "applied and saved"
+	}
+	if strings.HasPrefix(key, "sound.") { // busmon-sounds: the next sound plays with it
+		return "applied and saved"
+	}
+	switch key {
 	case "services.start_at_login": // self-repair step 9: the service manager applies it, not busmon
 		return "saved: applies at the next agentbus up, or now with agentbus service login"
 	}
@@ -461,6 +472,12 @@ func (m *Model) settingsKey(act Action, k Key) tea.Cmd {
 	if row.Key == projectBaseKey { // the project's delivery base: the template's, through its dialog
 		return m.projectBaseKeyPress(act, s, row)
 	}
+	if act == ActPlaySound {
+		if event, ok := strings.CutPrefix(row.Key, "sound.file."); ok {
+			s.err = m.previewSound(event, m.cfg.settings.Sound.Files[event])
+		}
+		return nil
+	}
 	switch {
 	case act == ActReset && row.Editable && row.InFile:
 		s.confirm = row.Key
@@ -473,7 +490,7 @@ func (m *Model) settingsKey(act Action, k Key) tea.Cmd {
 		case key.Choices() != nil: // a fixed list: chosen from it, never typed (language-picker)
 			s.edit, s.list = row.Key, newOptionList(key.Choices(), row.Value)
 		case rowChoices(row) != nil:
-			s.edit, s.choice = row.Key, max(0, indexOf(rowChoices(row), row.Value))
+			s.edit, s.choice = row.Key, max(0, indexOf(rowChoices(row), choiceValue(row)))
 		case captureKeys[row.Key]: // a key name: the next key press, the text entry on e
 			s.edit, s.capture, s.err = row.Key, true, ""
 		default:
@@ -565,6 +582,10 @@ func (m *Model) settingsEditKey(k Key, row settingRow) tea.Cmd {
 		case keyEnter:
 			v := choices[s.choice]
 			return m.settingsCmd(func() error { return config.SetAsPerson(path, row.Key, v) }, row.Key)
+		case keyRune: // p plays the sound under the cursor before it is chosen (busmon-sounds)
+			if event, ok := strings.CutPrefix(row.Key, "sound.file."); ok && k.Rune == 'p' {
+				s.err = m.previewSound(event, choices[s.choice])
+			}
 		}
 		return nil
 	}
@@ -1154,6 +1175,10 @@ var settingHelps = map[string]string{
 	"waiting.popup_after":          "the reminder opens once a decision has waited this long; 0 turns it off",
 	"waiting.snooze":               "how long a dismissed reminder stays away",
 	"waiting.bell":                 "rings the terminal's bell on a new decision for you",
+	"sound.mode":                   "player plays a sound through this machine's player (the bell over SSH or with none), bell rings the terminal, off is silent; AGENT_BUS_SOUND=off mutes whatever this says",
+	"sound.volume":                 "the sounds' volume, 0 to 100",
+	"sound.events":                 "the events that sound: decision, prompt, blocked, stall, fail, for-you, done, merged",
+	"sound.quiet":                  "no sound in these hours (HH:MM-HH:MM); empty: notify.quiet's",
 	"recap.auto_after":             "the recap opens by itself after you were away this long",
 	"dispatch.focus_notice":        "a wake never types into the pane you are in: after this long the desktop says so; leave the pane and it is woken; 0 is off (the dispatch service reads it at its start)",
 	"updates.check":                "asks GitHub (a newer release) and npm (a newer Codex than its agents run) once a day",
@@ -1184,6 +1209,9 @@ var settingHelps = map[string]string{
 
 // settingHelp is r's help line: its own, else what its kind takes.
 func settingHelp(r settingRow) string {
+	if strings.HasPrefix(r.Key, "sound.file.") { // busmon-sounds: one help for the eight
+		return "the sound this event plays: " + GlyphArrowL + GlyphArrowR + " picks an embedded one or none, p plays it; a .wav, .ogg or .mp3 of your own goes in config.toml"
+	}
 	if r.Note != "" {
 		return r.Note
 	}
