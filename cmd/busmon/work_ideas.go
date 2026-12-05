@@ -38,9 +38,10 @@ func localNotesOf(project string, getenv func(string) string) func() ([]memory.Q
 // a checkout here).
 func wireLocalReaders(st *shared, project string, getenv func(string) string) {
 	st.trustOf, st.notesOf, st.releasesOf = localTrustOf(project, getenv), localNotesOf(project, getenv), localReleasesOf(project, getenv)
-	st.sameProviderOf = localSameProviderOf(project, getenv) // single-approval step 3b
-	st.baseOfferOf = localBaseOfferOf(project, getenv)       // delivery-base-ui §4
-	st.forge = localForgeOf(project, getenv)                 // plan-lifecycle §A6
+	st.sameProviderOf = localSameProviderOf(project, getenv)     // single-approval step 3b
+	st.baseOfferOf = localBaseOfferOf(project, getenv)           // delivery-base-ui §4
+	st.forge = localForgeOf(project, getenv)                     // plan-lifecycle §A6
+	st.codeIntelRolesOf = localCodeIntelRolesOf(project, getenv) // code-intel-4b
 }
 
 // localForgeOf is the forge of project's checkout on this machine, as

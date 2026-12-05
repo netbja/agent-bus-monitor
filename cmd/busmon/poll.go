@@ -200,6 +200,15 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 		if hr, ok := b.(helpersReader); ok {
 			helpers, helpersErr = hr.Helpers(pollCtx)
 		}
+		if helpersErr == nil && st.codeIntelRolesOf != nil { // only the roles code-intel runs for (code-intel-4b)
+			roles, kept := st.codeIntelRolesOf(), map[string]bus.HelperRecord{} // a new map: the reader's stays its own
+			for a, h := range helpers {
+				if roles[a] {
+					kept[a] = h
+				}
+			}
+			helpers = kept
+		}
 		dispAlive, dispErr = b.DispatchAlive(pollCtx)
 		missionsState, missionsErr = missionsFact(pollCtx, b)
 		// The Services footer's running change: set only from this read; a

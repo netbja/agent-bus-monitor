@@ -64,9 +64,15 @@ func TestForgetIfClearForgetsAndKeepsTheGroup(t *testing.T) {
 	b := dialTest(t)
 	ctx := context.Background()
 	own := retiredPop(t, b, "pop-a")
+	p := b.Project()
+	b.r.HSet(ctx, HelpersKey(p), "pop-a", `{"state":"off","backends":[],"at":1}`, "pop-b", `{"state":"on","backends":[],"at":1}`)
+	t.Cleanup(func() { b.r.Del(context.Background(), HelpersKey(p)) })
 	res, err := b.ForgetIfClear(ctx, "pop-a", own, retiredAs(t, b, "pop-a"))
 	if err != nil || !res.Forgot {
 		t.Fatalf("ForgetIfClear = %+v, %v", res, err)
+	}
+	if h, _ := b.r.HKeys(ctx, HelpersKey(p)).Result(); len(h) != 1 || h[0] != "pop-b" { // code-intel-4b
+		t.Fatalf("helpers fields after the retire: %v, want only pop-b's", h)
 	}
 	if registered(t, b, "pop-a") {
 		t.Fatal("the registration was kept")

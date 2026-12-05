@@ -22,6 +22,7 @@ func TestForgetAgentRemovesItsKeysAndGroupOnly(t *testing.T) {
 		}
 	}
 	b.r.HSet(ctx, WakeKey(p, "old"), "state", "prompted")
+	b.r.HSet(ctx, HelpersKey(p), "old", `{"state":"off","backends":[],"at":1}`, "kept", `{"state":"on","backends":[],"at":1}`) // code-intel-4b: its relay's record goes with it
 	b.r.HSet(ctx, GateKey(p, "old"), "ref1", "x")
 	t.Cleanup(func() {
 		b.r.Del(ctx, WakeKey(p, "old"), GateKey(p, "old"), ArmedKey(p, "old"), ArmedKey(p, "kept"))
@@ -46,8 +47,15 @@ func TestForgetAgentRemovesItsKeysAndGroupOnly(t *testing.T) {
 			t.Fatal("cmd group kept")
 		}
 	}
+	if h, _ := b.r.HKeys(ctx, HelpersKey(p)).Result(); len(h) != 1 || h[0] != "kept" {
+		t.Fatalf("helpers fields after forget: %v, want only kept's", h)
+	}
 	if n, _ := b.r.Exists(ctx, ArmedKey(p, "kept")).Result(); n != 1 {
 		t.Fatal("the other agent lost its armed key")
+	}
+	b.r.HSet(ctx, HelpersKey(p), "gone", `{"state":"off","backends":[],"at":1}`) // a relay's record alone is found
+	if found, err := b.ForgetAgent(ctx, "gone"); err != nil || !found {
+		t.Fatalf("forget of a relay record alone = %v, %v", found, err)
 	}
 	if found, err := b.ForgetAgent(ctx, "old"); err != nil || found {
 		t.Fatalf("second forget = %v, %v; want nothing found", found, err)
