@@ -159,7 +159,7 @@ func TestLaunchCommandLines(t *testing.T) {
 	if _, e, err := f.launch(m, "coder"); err != nil {
 		t.Fatal(err, e)
 	}
-	want := []string{"claude", "--model", "test-model", "--fallback-model", "fb-model", "--permission-mode", "bypassPermissions", "--settings", hookSettings(f), "--effort", "xhigh", "--name", "demo:coder", "--append-system-prompt"}
+	want := []string{"claude", "--model", "test-model", "--fallback-model", "fb-model", "--permission-mode", "bypassPermissions", "--settings", launchSettings(f), "--effort", "xhigh", "--name", "demo:coder", "--append-system-prompt"}
 	if got := f.execed[1 : len(f.execed)-2]; f.execed[len(f.execed)-1] != BootLine || strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("claude argv = %q", got)
 	}
@@ -187,7 +187,8 @@ func TestLaunchCommandLines(t *testing.T) {
 }
 
 // Without [tool_rules] the command line is the old one plus the resume hook
-// (v0.21.1): --settings carries no permissions.
+// (v0.21.1): --settings carries only the cross-session denies of every
+// launch (timon-deny-tools).
 func TestLaunchWithoutSharedToolRulesCarriesOnlyTheHook(t *testing.T) {
 	f := newLaunchFixture(t)
 	m := f.config("claude-code", "", "", "[profiles.main.options]\npermission = \"bypassPermissions\"")
@@ -198,7 +199,7 @@ func TestLaunchWithoutSharedToolRulesCarriesOnlyTheHook(t *testing.T) {
 	if _, _, err := f.launch(m, "coder"); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"claude", "--model", "test-model", "--permission-mode", "bypassPermissions", "--settings", hookSettings(f), "--name", "demo:coder", "--append-system-prompt"}
+	want := []string{"claude", "--model", "test-model", "--permission-mode", "bypassPermissions", "--settings", launchSettings(f), "--name", "demo:coder", "--append-system-prompt"}
 	if strings.Join(f.execed[1:len(f.execed)-2], "\x00") != strings.Join(want, "\x00") || f.execed[len(f.execed)-1] != BootLine {
 		t.Fatalf("launch argv changed without [tool_rules]: got %q want %q", f.execed, want)
 	}
@@ -231,6 +232,14 @@ func TestLaunchResumeKeepsRoleSettingsAndRejectsOtherClients(t *testing.T) {
 }
 
 // hookSettings is the --settings of a Claude launch without tool rules.
+// launchSettings: the --settings of a Claude Code launch with no tool_rules:
+// the cross-session denies every launch carries, and the hooks.
+func launchSettings(f *launchFixture) string {
+	s, err := settingsJSON(ToolRules{Deny: CrossSessionDenies}, launchHooks(newEnv(f.env)))
+	must(f.t, err)
+	return s
+}
+
 func hookSettings(f *launchFixture) string {
 	s, err := settingsJSON(ToolRules{}, launchHooks(newEnv(f.env)))
 	must(f.t, err)
@@ -617,7 +626,7 @@ func TestTierValidation(t *testing.T) {
 
 const popsRoles = "pops = true\n[roles.coder.tool_rules]\ndeny = [\"WebFetch\"]\n[roles.deploy]\ntier = \"pop\"\napproval = \"person\"\n[roles.architect]\ntier = \"pop\"\n"
 
-const popsSettings = `{"permissions": {"allow": ["Bash(agentbus pop architect)", "Bash(agentbus pop architect *)", "Bash(agentbus retire deploy --forget --episode * --reason *)", "Bash(agentbus retire architect --forget --episode * --reason *)"], "ask": ["Bash(agentbus pop deploy)", "Bash(agentbus pop deploy *)"], "deny": ["WebFetch"]}}`
+const popsSettings = `{"permissions": {"allow": ["Bash(agentbus pop architect)", "Bash(agentbus pop architect *)", "Bash(agentbus retire deploy --forget --episode * --reason *)", "Bash(agentbus retire architect --forget --episode * --reason *)"], "ask": ["Bash(agentbus pop deploy)", "Bash(agentbus pop deploy *)"], "deny": ["WebFetch", "ListAgents", "SendMessage", "SendToProject", "SendToProjectContext", "RemoteTrigger", "PushNotification"]}}`
 
 func TestLaunchSettingsFlag(t *testing.T) {
 	f := newLaunchFixture(t)

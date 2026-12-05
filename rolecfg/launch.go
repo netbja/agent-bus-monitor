@@ -591,7 +591,7 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 	}
 	if p.Client == "claude-code" {
 		denies, note := ConfigDenies(func(k string) string { v, _ := e.get(k); return v })
-		for _, d := range denies {
+		for _, d := range append(slices.Clone(CrossSessionDenies), denies...) {
 			if !slices.Contains(rules.Deny, d) {
 				rules.Deny = append(rules.Deny, d)
 			}
