@@ -50,7 +50,10 @@ you from stepping on each other:
 
 When master dispatches a task: implement it test-first, commit frequently, run the full suite
 before each challenge (Redis tests on a disposable broker only), challenge both reviewers, then
-`agentbus report coder2 --to master "<task> done — <one-line summary>"` and hold. Do not start the
+`agentbus report coder2 --to master "<task> done — <one-line summary>"` and hold. A test of a user
+action drives it and asserts what it produced; a busmon view's test goes through takeSnapshot and
+the view (the screen draws that partial copy of shared, never the poller's state), and the change is
+run in busmon on a disposable broker once before its challenge. Do not start the
 next task until master dispatches it. If a decision blocks you: a person's decision is `waiting`
 (tell master, who asks the person); while master or another agent owes you something you are
 `idle`; `blocked` only while a 4-eyes gate on you is open.
