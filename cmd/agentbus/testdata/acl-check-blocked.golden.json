@@ -1,0 +1,15 @@
+{
+  "state": "drift",
+  "summary": "ACL out of sync: +0 to add, -1 to remove, ~0 rules to update",
+  "lines": [
+    {
+      "kind": "-",
+      "user": "rev:old:reviewer-codex",
+      "blocked": "no template here for old"
+    }
+  ],
+  "blocked": [
+    "the default user is on: ./setup.sh acl on turns it off"
+  ],
+  "digest": "<digest>"
+}
