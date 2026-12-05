@@ -100,6 +100,11 @@ func TestNowPlainWords(t *testing.T) {
 	if r := nowRowOf(t, m, "ask:"+in.asks[0].ID); !strings.Contains(strings.Join(r.Actions, " "), "! answer") {
 		t.Errorf("an ask row's actions %q", r.Actions)
 	}
+	// a plan task the person owns: nobody to nudge, its page
+	in.plan = boardPlan(plan.Row{Task: plan.Task{ID: "notes", Title: "notes", Owner: plan.Person}, State: plan.Waiting})
+	if r := nowRowOf(t, nowOf(grouped(in)), "plan:notes"); strings.Join(r.Actions, " ") != "v page" || r.Phrase != "your decision" {
+		t.Errorf("the person's task: phrase %q actions %q", r.Phrase, r.Actions)
+	}
 }
 
 // (4) a review says who it waits on, and moves to Needs attention when a

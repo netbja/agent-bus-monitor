@@ -10,7 +10,7 @@
 │                     │   ♙2  ◆1  ●3         what waits for you: ♙ to decide, ◆ to merge, ●      │           busmon-ch…▼
 ╰─────────────────────│                      unread; a click goes to the first                   │─────────────────────╯
 ╭─  1 Now   2 Plan   3│   ● bus ok           busmon reads the bus                                │──────────── 5 open ─╮
-│    subject          │   ● dispatch up      the service that wakes idle agents runs             │             ↑↓ age  │
+│    subject          │   ● dispatch up      the service that wakes idle agents runs             │                age  │
 │▼ Needs you  4       │   ● missions up      the conductor runs                                  │                     │
 │  ! review lot 1?    │   health ▲2          two checks only you can fix; F5 says which          │              4m     │
 │  ! need a decision o│   claude 62%/40%     your account's windows, shared by every agent       │              6m     │

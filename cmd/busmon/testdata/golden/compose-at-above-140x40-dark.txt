@@ -13,12 +13,12 @@
 │                   ╭─ Compose ────────────────────────────────────────────────────────────────────────── directive ▼ ─╮        reviewed   ▼
 ╰───────────────────│ to: @coder                                                                           · directive │───────────────────╯
 ╭─  1 Now   2 Plan  │ Please read                                                                                      │────────── 5 open ─╮
-│    subject        │╭────────────────────────────────────────────────────────────────────────────────────────────────╮│        prio  age  │
+│    subject        │╭────────────────────────────────────────────────────────────────────────────────────────────────╮│              age  │
 │▼ Needs you  4     ││ cmd/                                                                                           ││                   │
 │  ! review lot 1?  ││ cmd/busmon/compose.go                                                                          ││            4m     │
-│  ! need a decision││ cmd/busmon/                                                                                    ││            6m     │
-│  ! blocked: waitin││ cmd/busmon/tea_compose.go                                                                      ││            1m     │
-│  ! look at b1     ││ docs/                                                                                          ││                   │
+│  ! need a decision││ cmd/busmon/                                                                                    ││ly foureyes 6m     │
+│  ! blocked: waitin││ cmd/busmon/tea_compose.go                                                                      ││ly sentinel 1m     │
+│  ! look at b1     ││ docs/                                                                                          ││ly coder           │
 │› Other open  1    ││ docs/my notes.md                                                                               ││                   │
 │                   ││                                                                                                ││                   │
 │                   ││                                                                                                ││                   │

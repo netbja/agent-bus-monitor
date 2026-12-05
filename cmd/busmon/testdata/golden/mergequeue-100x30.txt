@@ -14,13 +14,13 @@
 │  ✓ architect done     40m  —   escalating       spec merged                                      ▼
 ╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────── 6 open ─╮
-│    subject                                                       owner      state        ↑↓ age  │
+│    subject                                          owner      state  what                  age  │
 │▼ Needs you  5                                                                                    │
-│  ! review lot 1?                                               master     ask             4m     │
-│  ! need a decision on the width rule                           foureyes   wait            6m     │
-│  ! blocked: waiting for an answer in its terminal              sentinel   wait            1m     │
-│  ! look at b1                                                  coder      review                 │
-│  ! request priority                                            feat       merge           1h     │
+│  ! review lot 1?                                  master     ask    asks you              4m     │
+│  ! need a decision on the width rule              foureyes   wait   waits on you          6m     │
+│  ! blocked: waiting for an answer in its terminal sentinel   wait   waits on you          1m     │
+│  ! look at b1                                     coder      review asks your review             │
+│  ! request priority                               feat       merge  ready to merge        1h     │
 │› Other open  1                                                                                   │
 │                                                                                                  │
 │                                                                                                  │

@@ -97,27 +97,28 @@ func (r *nowReview) word() string {
 
 // nowRow is one row of Now.
 type nowRow struct {
-	Key      string
-	Section  nowSection
-	Subject  string
-	Owner    string
-	State    string
-	Note     string
-	Prio     string
-	At       time.Time // the newest record's
-	Hidden   bool      // an untracked thread between agents: shown with the filter all
-	Notice   bool      // a notice thread: shown with the filter notices
-	Between  bool      // every record with two parties is between agents
-	Records  []nowRecord
-	Review   *nowReview
-	System   bool      // a health alert, no task's (master down, an escalation joined to nothing): the banner's
-	Phrase   string    // the row in plain words, no id or SHA (now-tab-readability)
-	Actions  []string  // the keys that act on it next: "i nudge coder2", "! answer"
-	Blocker  string    // Waiting's group: the task it waits on
-	since    time.Time // the oldest record's
-	planIdx  int       // its plan row's index, -1 none
-	reviewOf *request  // its tracked request in review
-	request  *request  // its tracked request: the stage column, + and -
+	Key        string
+	Section    nowSection
+	Subject    string
+	Owner      string
+	State      string
+	Note       string
+	Prio       string
+	At         time.Time // the newest record's
+	Hidden     bool      // an untracked thread between agents: shown with the filter all
+	Notice     bool      // a notice thread: shown with the filter notices
+	Between    bool      // every record with two parties is between agents
+	Records    []nowRecord
+	Review     *nowReview
+	System     bool      // a health alert, no task's (master down, an escalation joined to nothing): the banner's
+	Phrase     string    // the row in plain words, no id or SHA (now-tab-readability)
+	Actions    []string  // the keys that act on it next: "i nudge coder2", "! answer"
+	Blocker    string    // Waiting's group: the task it waits on
+	ReviewLine string    // the drawer's review line: the count, approvers and asked, in words
+	since      time.Time // the oldest record's
+	planIdx    int       // its plan row's index, -1 none
+	reviewOf   *request  // its tracked request in review
+	request    *request  // its tracked request: the stage column, + and -
 }
 
 // nowModel is the computed tab, and the counters others read (§4.1).
@@ -292,7 +293,7 @@ func (b *nowBuilder) addPlan() {
 		case person && (r.State == plan.Waiting || r.State == plan.Blocked) && r.Ask == "":
 			rec.Section, rec.Word, rec.rank = nowNeedsYou, "decide", rankMerge+1
 		case r.State == plan.Upcoming && len(r.WaitingOn) > 0:
-			rec.Section, rec.Word = nowWaiting, "waits "+r.WaitingOn[0]
+			rec.Section, rec.Word, rec.Note = nowWaiting, "waits", "after "+r.WaitingOn[0] // the blocker in the words, the group's heading
 			row.Blocker = r.WaitingOn[0]
 		case r.State == plan.InProgress:
 			rec.Section, rec.Word = nowInProgress, "accepted"
@@ -559,8 +560,16 @@ func (b *nowBuilder) finish(r *nowRow) nowRow {
 	if top != nil {
 		r.State, r.Note = top.Word, top.Note
 	}
-	if r.Review != nil && r.State == "review" {
-		r.State = r.Review.word()
+	if rv := r.Review; rv != nil {
+		if r.State == "review" {
+			r.State = rv.word()
+		}
+		if !rv.NoLedger {
+			r.ReviewLine = rv.word() + ": approved by " + cmpList(rv.Approvers) + "; asked " + cmpList(rv.Asked)
+			if len(rv.Unplaced) > 0 {
+				r.ReviewLine += "; " + strconv.Itoa(len(rv.Unplaced)) + " gate(s) name no head"
+			}
+		}
 	}
 	parties, between := 0, true
 	for _, rec := range r.Records {
@@ -605,6 +614,11 @@ func (b *nowBuilder) phrase(r *nowRow, top *nowRecord) string {
 		return "dispatch failing: " + top.Note
 	case "review":
 		return top.Note
+	case "foryou":
+		if top.Word == "wait" {
+			return "waits on you"
+		}
+		return "asks your review"
 	case "ask":
 		return "asks you"
 	case "merge":
@@ -616,8 +630,8 @@ func (b *nowBuilder) phrase(r *nowRow, top *nowRecord) string {
 		switch {
 		case top.Word == "decide":
 			return "your decision"
-		case strings.HasPrefix(top.Word, "waits "):
-			return "after " + strings.TrimPrefix(top.Word, "waits ")
+		case top.Word == "waits":
+			return top.Note
 		case top.Word == "next":
 			return "next up"
 		case top.Word == "accepted":
@@ -705,7 +719,7 @@ func (b *nowBuilder) actions(r *nowRow) []string {
 		return []string{"m merge"}
 	case r.Key == aclNowKey:
 		return []string{"v open"}
-	case !b.agent(r.Owner):
+	case !b.agent(r.Owner) || r.Owner == plan.Person: // the person's own: nobody to nudge
 		return []string{"v page"}
 	case r.Section == nowAttention:
 		return []string{"i nudge " + r.Owner}

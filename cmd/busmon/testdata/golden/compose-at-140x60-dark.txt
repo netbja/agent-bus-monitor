@@ -15,12 +15,12 @@
 │                                                      ││  ○ ui-kimi   paused    9m      —        —    for you                  charlie: y…│
 ╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────────────────────────── 5 open ─╮
-│    subject                                          owner      state        stage                   note                      prio  age  │
+│    subject                                          owner      state  what                                next                      age  │
 │▼ Needs you  4                                                                                                                            │
-│  ! review lot 1?                                  master     ask                                                                  4m     │
-│  ! need a decision on the width rule              foureyes   wait                                                                 6m     │
-│  ! blocked: waiting for an answer in its terminal sentinel   wait                                                                 1m     │
-│  ! look at b1     ╭─ Compose ────────────────────────────────────────────────────────────────────────── directive ▼ ─╮                   │
+│  ! review lot 1?                                  master     ask    asks you                            → ! answer                4m     │
+│  ! need a decision on the width rule              foureyes   wait   waits on you                        → enter, i reply foureyes 6m     │
+│  ! blocked: waiting for an answer in its terminal sentinel   wait   waits on you                        → enter, i reply sentinel 1m     │
+│  ! look at b1     ╭─ Compose ────────────────────────────────────────────────────────────────────────── directive ▼ ─╮ly coder           │
 │› Other open  1    │ to: @coder                                                                           · directive │                   │
 │                   │ Please read @c                                                                                   │                   │
 │                   │╭────────────────────────────────────────────────────────────────────────────────────────────────╮│                   │

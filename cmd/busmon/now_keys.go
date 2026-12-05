@@ -15,19 +15,27 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 	key := l.Selected()
 	r, isRow := m.nowRowByKey(key)
 	switch act {
-	case ActOpen: // enter: the drawer opens or closes; on a heading, its section folds
+	case ActOpen: // enter: the drawer opens; on its open row, the page (the whole history); on a heading, its section folds
 		if s, ok := nowHeading(key); ok {
 			m.toggleNowSection(s)
+			return nil, true
+		}
+		if g, ok := strings.CutPrefix(key, nowGroupKey); ok {
+			m.toggleNowGroup(g)
 			return nil, true
 		}
 		if !isRow {
 			return nil, true
 		}
-		if m.ui.now.drawer == key {
+		if m.ui.now.drawer == key { // now-tab-readability: "full history on Enter"; a row with no page folds
+			if m.nowHasPage(r) {
+				return m.nowPage(r), true
+			}
 			m.ui.now.drawer = ""
-		} else {
-			m.ui.now.drawer = key
+			m.refresh()
+			return nil, true
 		}
+		m.ui.now.drawer = key
 		m.refresh()
 		return nil, true
 	case ActNowPage: // v: the row's full page, as today's enter opened it
@@ -46,7 +54,7 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 		}
 		m.refresh()
 		return nil, true
-	case ActCompose: // i: with the drawer open, the cursor into its box
+	case ActCompose: // i: with the drawer open, the cursor into its box; with none, the input line
 		if m.ui.now.drawer == "" || !isRow || m.ui.now.drawer != key {
 			return nil, false
 		}
@@ -69,9 +77,11 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 		m.ui.now.done = !m.ui.now.done
 		m.refresh()
 		return nil, true
-	case ActNowFold: // space: the selected row's section, or the heading's
+	case ActNowFold: // space: the selected row's section, or the heading's, or a Waiting group
 		if s, ok := nowHeading(key); ok {
 			m.toggleNowSection(s)
+		} else if g, ok := strings.CutPrefix(key, nowGroupKey); ok {
+			m.toggleNowGroup(g)
 		} else if isRow {
 			m.toggleNowSection(r.Section)
 			l.Select(nowSecKey + r.Section.String())
@@ -135,6 +145,15 @@ func (m *Model) toggleNowSection(s nowSection) {
 	m.refresh()
 }
 
+// toggleNowGroup opens or folds Waiting's group of tasks after blocker.
+func (m *Model) toggleNowGroup(blocker string) {
+	if m.ui.now.groups == nil {
+		m.ui.now.groups = map[string]bool{}
+	}
+	m.ui.now.groups[blocker] = !m.ui.now.groups[blocker]
+	m.refresh()
+}
+
 // nowUntracked: every record of r is a thread (no task, no gate, no ask).
 func nowUntracked(r nowRow) bool {
 	for _, rec := range r.Records {
@@ -194,6 +213,33 @@ func (m *Model) nowPage(r nowRow) tea.Cmd {
 	}
 	m.ui.flash, m.ui.flashErr = "no page for this row", true
 	return nil
+}
+
+// nowHasPage says whether nowPage opens a page for r: what its enter on the
+// open row does, and the row hint's word ("history", else "fold"). The ACL
+// row's box is no page: v opens it.
+func (m *Model) nowHasPage(r nowRow) bool {
+	switch kind, id, _ := strings.Cut(r.Key, ":"); kind {
+	case "task", "plan", "ask":
+		return true
+	case "acl":
+		return false
+	case "thr":
+		for _, e := range m.snap.cmdHistory {
+			if e.ID == id {
+				return true
+			}
+		}
+	}
+	if nowAsk(r) != "" {
+		return true
+	}
+	for _, it := range m.forYou {
+		if it.Key == r.Key || nowJoins(r, it.Key) {
+			return true
+		}
+	}
+	return false
 }
 
 // nowJoins: a For you key one of r's records stands for.

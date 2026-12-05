@@ -18,7 +18,7 @@
 │▼│                                                                          │ ┃
 │ │ ↑↓ choose   enter insert   tab open folder   esc keep text       6 files │ ┃
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│  ! blocked: waiting for an answer in its … sentinel   wait            1m     ▼
+│  ! blocked: waiting for an answer… sentinel   wait   waits on you     1m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  ↑↓ choose   enter insert   tab open folder   esc keep text                     

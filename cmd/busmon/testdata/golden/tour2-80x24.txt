@@ -17,8 +17,8 @@
 │   │                                                                      │e  ▲
 │▼ N│ ○ ● ○ ○ ○   enter next · ← back · esc skip                           │   ┃
 │  !╰──────────────────────────────────────────────────────────────────────╯   ┃
-│  ! need a decision on the width rule       foureyes   wait            6m     │
-│  ! blocked: waiting for an answer in its … sentinel   wait            1m     ▼
+│  ! need a decision on the width r… foureyes   wait   waits on you     6m     │
+│  ! blocked: waiting for an answer… sentinel   wait   waits on you     1m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

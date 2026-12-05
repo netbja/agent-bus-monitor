@@ -13,12 +13,12 @@
 [1m│[m                                                      [1m│[m│  ○ ui-grok   quota     3m      —        —    swapping · update        reviewed   ▼
 [1m╰──────────────────────────────────────────────────────╯[m╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────╯
 ╭─ [1;7m 1 Now [m  2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────────────────────────── 5 open ─╮
-│    subject                                          owner      state        stage                   note                      prio  age  │
+│    subject                                          owner      state  what                                next                      age  │
 │[1m▼ Needs you[m  4                                                                                                                            │
-│  ! review lot 1?                                  master     ask                                                                  4m     │
-│  ! need a decision on the width rule              foureyes   wait                                                                 6m     │
-│  ! blocked: waiting for an answer in its terminal sentinel   wait                                                                 1m     │
-│  ! look at b1                                     coder      review                                                                      │
+│  ! review lot 1?                                  master     ask    asks you                            → ! answer                4m     │
+│  ! need a decision on the width rule              foureyes   wait   waits on you                        → enter, i reply foureyes 6m     │
+│  ! blocked: waiting for an answer in its terminal sentinel   wait   waits on you                        → enter, i reply sentinel 1m     │
+│  ! look at b1                                     coder      review asks your review                    → enter, i reply coder           │
 │[1m› Other open[m  1                                                                                                                           │
 │                                                                                                                                          │
 │                                                                                                                                          │

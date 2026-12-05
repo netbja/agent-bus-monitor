@@ -226,7 +226,7 @@ func TestNowSectionPrecedence(t *testing.T) {
 		}, "thr:" + msID(ago(5*time.Minute)), nowInProgress, "review"},
 		{"a plan task upcoming with an open dependency", func(in *nowInput) {
 			in.plan = planState{loaded: true, rows: []plan.Row{{Task: plan.Task{ID: "t4", Title: "Later", Owner: "coder", After: []string{"t3"}}, State: plan.Upcoming, WaitingOn: []string{"t3"}}}}
-		}, "plan:t4", nowWaiting, "waits t3"},
+		}, "plan:t4", nowWaiting, "waits"}, // the blocker is in its words and its group (now-tab-readability)
 		{"a tracked request requested, no alert", func(in *nowInput) {
 			in.requests = []request{tracked("q", "requested", "coder", ago(time.Minute))}
 		}, "task:q", nowWaiting, "queued"},

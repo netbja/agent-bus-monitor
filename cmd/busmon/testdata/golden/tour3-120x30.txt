@@ -10,7 +10,7 @@
 │                     │                                                                          │           busmon-ch…▼
 ╰─────────────────────│ An agent that needs your decision asks a question. It shows in For you   │─────────────────────╯
 ╭─  1 Now   2 Plan   3│ with ●, and the agent reads waiting.                                     │──────────── 5 open ─╮
-│    subject          │                                                                          │             ↑↓ age  │
+│    subject          │                                                                          │                age  │
 │▼ Needs you  4       │   ! F4  open its questions                                               │                     │
 │  ! review lot 1?    │   1-9   pick an answer                                                   │              4m     │
 │  ! need a decision o│   o     Other: write your own answer in the compose window               │              6m     │

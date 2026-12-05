@@ -13,6 +13,9 @@ type ListItem struct {
 	// line that carries its own mark (the Plan's headers and folds,
 	// views-redesign §4.2); no selection marker is drawn for it.
 	Wide bool
+	// Page: Enter on this open row opens its page, not a fold (Now's open
+	// row, now-tab-readability: "full history on Enter").
+	Page bool
 }
 
 // listGutter is the column every row reserves on its left for the selection

@@ -90,6 +90,7 @@ var enterOutcome = map[string][]overlayKind{
 	"answer": {ovAsk}, "agent": {ovAgent}, "thread": {ovMessage}, "task": {ovPlanTask, ovTask}, "PR": {ovMerge},
 	"health": {ovHealth}, "request": {ovRequest}, "notices": {ovNotices}, "full text": {ovMessage},
 	"where": {ovIdea}, "done": {ovPlan},
+	"history": {ovRequest, ovTask, ovPlanTask, ovAsk, ovMessage, ovMerge, ovAgent, ovHealth}, // Now's open row (now-tab-readability)
 }
 
 var inPlaceWords = map[string]bool{"expand": true, "fold": true, "unfold": true}
@@ -205,7 +206,7 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 		PanelAgents:   {"agent"},
 		PanelActivity: {"expand", "full text"},
 		PanelPlan:     {"task"},
-		PanelNow:      {"expand", "fold", "unfold"}, // a row's drawer, a section's heading (busmon-three-tabs §4.4)
+		PanelNow:      {"expand", "fold", "unfold", "history"}, // a row's drawer, a section's heading (busmon-three-tabs §4.4), an open row's page (now-tab-readability)
 	} {
 		for _, w := range words {
 			want = append(want, fmt.Sprintf("%d %s", p, w))
@@ -221,7 +222,7 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 	// plan: or unread: rows any more (home-inbox-drawer §3).
 	for p, ks := range map[PanelID][]string{
 		PanelForYou: {"ask", "wait", "prompt", "gate", "plan-next", "merge", mergeUnknownKey, "health"},
-		PanelNow:    {"sec", "ask", "wait", "prompt", "thr", "merge", "plan", "master"},
+		PanelNow:    {"sec", "ask", "wait", "prompt", "thr", "merge", "plan"}, // master down is the health banner, no row (now-tab-readability)
 	} {
 		for _, k := range ks {
 			if !kinds[fmt.Sprintf("%d %s", p, k)] {

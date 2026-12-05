@@ -18,7 +18,7 @@
 │[1m▼ N[m[1m│[m                                                                      [1m│[m   ┃
 │  ![1m│[m ○ ○ ○ ● ○   [1menter[m next · [1m←[m back · [1mesc[m skip                           [1m│[m   ┃
 │  ![1m╰──────────────────────────────────────────────────────────────────────╯[m   │
-│  ! blocked: waiting for an answer in its … sentinel   wait            1m     ▼
+│  ! blocked: waiting for an answer… sentinel   wait   waits on you     1m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  [1menter[m next   [1m←[m back   [1mesc[m skip                                                 

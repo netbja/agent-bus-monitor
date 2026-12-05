@@ -18,7 +18,7 @@
 │▼│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx                   ┃ ┃
 │ │ Ctrl+S send   tab recipient   esc keep dr… 3 120 lines · 59 004 / 65 536 ▼ ┃
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│  ! blocked: waiting for an answer in its … sentinel   wait            1m     ▼
+│  ! blocked: waiting for an answer… sentinel   wait   waits on you     1m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   Ctrl+N mode    

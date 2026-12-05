@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +21,7 @@ type nowUI struct {
 	toggled map[nowSection]bool // a section folded or unfolded against its default (space)
 	done    bool                // d: the Done section shown
 	filter  string              // f: the tab's filter (§4.6)
+	groups  map[string]bool     // Waiting's groups opened, by blocker (now-tab-readability: folded by default)
 }
 
 // nowFoldedByDefault: Waiting and Other open start folded (§4.2).
@@ -38,10 +40,13 @@ func (u *nowUI) setFilter(f string) {
 	u.filter, u.toggled = f, nil
 }
 
-// Now's list keys: a section heading, a drawer line.
+// Now's list keys: a section heading, a drawer line, a Waiting group's
+// heading, the health banner.
 const (
 	nowSecKey    = "sec:"
 	nowDrawerKey = "drw:"
+	nowGroupKey  = "grp:"
+	nowBannerKey = "health"
 )
 
 // nowSectionGlyph is a row's mark by its section (§4.3).
@@ -120,34 +125,54 @@ func (f nowFilter) shows(r nowRow) bool {
 	return true
 }
 
-// nowCols are the columns a width keeps (§4.3): stage goes first, then note,
-// before the subject is cut; below 130 columns prio is a glyph.
+// nowCols are the columns a width keeps (§4.3, now-tab-readability): the
+// state is never cut, the plain words take what is left; stage goes first,
+// then the action keys, before the subject is cut; no prio column when no
+// row has a priority, a glyph below 130 columns.
 type nowCols struct {
-	subject, owner, state, stage, note, prio, age int
+	subject, owner, state, phrase, act, stage, prio, age int
 }
 
 const (
-	nowOwnerW, nowStateW, nowStageW, nowNoteW, nowAgeW = 11, 13, 24, 26, 5
-	nowNarrowCols                                      = 130 // §4.3, the directive's 130
-	nowSubjectMin                                      = 16
+	nowOwnerW, nowStageW, nowAgeW = 11, 24, 5
+	nowNarrowCols                 = 130 // §4.3, the directive's 130
+	nowSubjectMin, nowPhraseMin   = 16, 24
 )
 
-// nowColsFor fits the columns to the list's width for subjects needing
-// need cells, on a terminal screen columns wide (the directive's 130 is the
-// screen's: prio is a glyph below it).
-func nowColsFor(width, screen, need int) nowCols {
-	c := nowCols{owner: nowOwnerW, state: nowStateW, stage: nowStageW, note: nowNoteW, prio: 6, age: nowAgeW}
-	if screen < nowNarrowCols {
-		c.prio = 3
+// nowWidths are what the visible rows need: the widest subject, state,
+// phrase and action keys, and whether any has a priority.
+type nowWidths struct {
+	subject, state, phrase, act int
+	prio                        bool
+}
+
+// nowColsFor fits the columns to the list's width, on a terminal screen
+// columns wide (the directive's 130 is the screen's: prio is a glyph below).
+func nowColsFor(width, screen int, need nowWidths) nowCols {
+	c := nowCols{owner: nowOwnerW, state: max(need.state, 5) + 1, stage: nowStageW, age: nowAgeW}
+	if need.act > 0 {
+		c.act = need.act + 3 // "→ " and a space
 	}
-	fixed := func() int { return listGutter + c.owner + c.state + c.stage + c.note + c.prio + c.age }
-	if width-fixed() < max(need, nowSubjectMin) {
+	if need.prio {
+		c.prio = 6
+		if screen < nowNarrowCols {
+			c.prio = 3
+		}
+	}
+	fixed := func() int { return listGutter + c.owner + c.state + c.stage + c.act + c.prio + c.age }
+	room := func() int { return width - fixed() - min(need.phrase+1, nowPhraseMin) }
+	if room() < max(need.subject, nowSubjectMin) {
 		c.stage = 0
 	}
-	if width-fixed() < max(need, nowSubjectMin) {
-		c.note = 0
+	if room() < max(need.subject, nowSubjectMin) {
+		c.act = 0
 	}
-	c.subject = max(1, width-fixed())
+	rest := width - fixed()
+	c.subject = max(1, min(need.subject, rest-min(need.phrase+1, nowPhraseMin)))
+	if c.subject < nowSubjectMin {
+		c.subject = max(1, min(nowSubjectMin, rest))
+	}
+	c.phrase = max(0, rest-c.subject)
 	return c
 }
 
@@ -161,23 +186,42 @@ func nowPrio(p string, narrow bool) string {
 	return p
 }
 
+// nowActions is a row's action keys as its column shows them: an "i …"
+// acts in the drawer, so a closed row says enter first (i on a closed row
+// is the input line).
+func nowActions(r nowRow, open bool) string {
+	if len(r.Actions) == 0 {
+		return ""
+	}
+	a := strings.Join(r.Actions, " "+GlyphNone+" ")
+	if !open && strings.HasPrefix(a, "i ") {
+		a = "enter, " + a
+	}
+	return GlyphArrowR + " " + a
+}
+
 // nowLine is one row, exactly width cells, with the gutter left to the list.
-func nowLine(r nowRow, c nowCols, mq bus.MergeQueueRecord, now time.Time, narrow bool) Line {
+func nowLine(r nowRow, c nowCols, mq bus.MergeQueueRecord, now time.Time, narrow, open bool) Line {
 	role := nowSectionRole[r.Section]
-	subject := Seg{Text: Fit(nowSectionGlyph[r.Section]+" "+Preview(r.Subject), c.subject-1) + " ", Role: RoleText}
+	subject := Seg{Text: Fit(nowSectionGlyph[r.Section]+" "+Preview(nowScrub(r.Subject)), c.subject-1) + " ", Role: RoleText}
 	l := Line{subject, col(r.Owner, c.owner, RoleMuted), col(r.State, c.state, role)}
+	if c.phrase > 0 {
+		l = append(l, col(Preview(r.Phrase), c.phrase, RoleText))
+	}
+	if c.act > 0 {
+		l = append(l, col(nowActions(r, open), c.act, RoleAccent))
+	}
 	if c.stage > 0 {
 		l = append(l, nowStage(r, mq, c.stage)...)
 	}
-	if c.note > 0 {
-		l = append(l, col(Preview(r.Note), c.note, RoleMuted))
+	if c.prio > 0 {
+		l = append(l, col(nowPrio(r.Prio, narrow), c.prio, RoleAttention))
 	}
 	age := ""
 	if !r.At.IsZero() {
 		age = humanAge(now.Sub(r.At))
 	}
-	l = append(l, col(nowPrio(r.Prio, narrow), c.prio, RoleAttention), col(age, c.age, RoleDim))
-	return l
+	return append(l, col(age, c.age, RoleDim))
 }
 
 // nowStage is the stage column: stageLine's build › review › merge, the
@@ -204,39 +248,98 @@ func nowStage(r nowRow, mq bus.MergeQueueRecord, w int) Line {
 // nowHeader is the column header for c.
 func nowHeader(c nowCols) Line {
 	l := Line{{Text: "  ", Role: RoleDim}, col("subject", c.subject, RoleDim), col("owner", c.owner, RoleDim), col("state", c.state, RoleDim)}
+	if c.phrase > 0 {
+		l = append(l, col("what", c.phrase, RoleDim))
+	}
+	if c.act > 0 {
+		l = append(l, col("next", c.act, RoleDim))
+	}
 	if c.stage > 0 {
 		l = append(l, col("stage", c.stage, RoleDim))
 	}
-	if c.note > 0 {
-		l = append(l, col("note", c.note, RoleDim))
+	if c.prio > 0 {
+		prio := "prio"
+		if c.prio < 5 {
+			prio = GlyphUp + GlyphDownArrow
+		}
+		l = append(l, col(prio, c.prio, RoleDim))
 	}
-	prio := "prio"
-	if c.prio < 5 {
-		prio = GlyphUp + GlyphDownArrow
-	}
-	return append(l, col(prio, c.prio, RoleDim), col("age", c.age, RoleDim))
+	return append(l, col("age", c.age, RoleDim))
 }
 
-// fillNow lays the Now list out: its header, sections and drawer.
+// nowBanner is the health line over the list (the person: system alerts
+// leave the task list): each system alert's words and age, "" none.
+func nowBanner(rows []nowRow, now time.Time) string {
+	var parts []string
+	for _, r := range rows {
+		if !r.System {
+			continue
+		}
+		p := nowScrub(r.Subject)
+		if r.Key != "master:down" && !r.At.IsZero() {
+			p += " (" + humanAge(now.Sub(r.At)) + ")"
+		}
+		parts = append(parts, p)
+	}
+	return strings.Join(parts, " "+GlyphNone+" ")
+}
+
+// fillNow lays the Now list out: the health banner, its header, sections
+// (Waiting's tasks grouped by blocker) and drawer.
 func (m *Model) fillNow(width int) {
 	l := &m.lists.now
 	f := parseNowFilter(m.ui.now.filter)
 	bySec := map[nowSection][]nowRow{}
-	need := 0
+	var need nowWidths
 	for _, r := range m.nowM.Rows {
-		if !f.shows(r) {
+		if r.System || !f.shows(r) {
 			continue
 		}
 		if r.Section == nowDone && !m.ui.now.done && !f.done {
 			continue
 		}
 		bySec[r.Section] = append(bySec[r.Section], r)
-		need = max(need, Width(Preview(r.Subject))+3)
+	}
+	// The columns fit the rows drawn: a folded section's or group's long
+	// titles do not cut the plain words of the rows on screen.
+	grouped := map[string]int{}
+	for _, r := range bySec[nowWaiting] {
+		if r.Blocker != "" {
+			grouped[r.Blocker]++
+		}
+	}
+	for sec, rows := range bySec {
+		if m.ui.now.folded(sec) {
+			continue
+		}
+		for _, r := range rows {
+			if sec == nowWaiting && grouped[r.Blocker] >= 2 && !m.ui.now.groups[r.Blocker] {
+				continue
+			}
+			need.subject = max(need.subject, Width(Preview(nowScrub(r.Subject)))+3)
+			need.state = max(need.state, Width(r.State))
+			need.phrase = max(need.phrase, Width(Preview(r.Phrase)))
+			need.act = max(need.act, Width(nowActions(r, false))-2)
+			need.prio = need.prio || r.Prio != ""
+		}
 	}
 	c := nowColsFor(width, m.width, need)
 	narrow := m.width < nowNarrowCols
 	var items []ListItem
+	if b := nowBanner(m.nowM.Rows, m.now); b != "" {
+		items = append(items, ListItem{Key: nowBannerKey, Line: FitLine(Line{{Text: GlyphDotFull + " " + b, Role: RoleError, Bold: true}}, width-listGutter)})
+	}
 	open, drawerRows := 0, 0
+	addRow := func(r nowRow) {
+		items = append(items, ListItem{Key: r.Key, Selectable: true, Line: nowLine(r, c, m.snap.mergeQ, m.now, narrow, m.ui.now.drawer == r.Key),
+			Expanded: m.ui.now.drawer == r.Key, Page: m.nowHasPage(r)})
+		if m.ui.now.drawer == r.Key {
+			for i, dl := range m.nowDrawer(r, width) {
+				items = append(items, ListItem{Key: fmt.Sprintf("%s%s:%d", nowDrawerKey, r.Key, i), Line: dl})
+				drawerRows++
+			}
+		}
+	}
 	for s := nowNeedsYou; s <= nowDone; s++ {
 		rows := bySec[s]
 		if len(rows) == 0 {
@@ -257,14 +360,38 @@ func (m *Model) fillNow(width int) {
 		if folded {
 			continue
 		}
+		if s != nowWaiting {
+			for _, r := range rows {
+				addRow(r)
+			}
+			continue
+		}
+		// Waiting: the tasks of a blocker with two or more under one folded
+		// line, "3 after cleaning-5", at the place of its first task.
+		count := map[string]int{}
 		for _, r := range rows {
-			items = append(items, ListItem{Key: r.Key, Selectable: true, Line: nowLine(r, c, m.snap.mergeQ, m.now, narrow),
-				Expanded: m.ui.now.drawer == r.Key})
-			if m.ui.now.drawer == r.Key {
-				for i, dl := range m.nowDrawer(r, width) {
-					items = append(items, ListItem{Key: fmt.Sprintf("%s%s:%d", nowDrawerKey, r.Key, i), Line: dl})
-					drawerRows++
+			if r.Blocker != "" {
+				count[r.Blocker]++
+			}
+		}
+		drawn := map[string]bool{}
+		for _, r := range rows {
+			if count[r.Blocker] < 2 {
+				addRow(r)
+				continue
+			}
+			if !drawn[r.Blocker] {
+				drawn[r.Blocker] = true
+				opened := m.ui.now.groups[r.Blocker]
+				gm := GlyphChoiceR
+				if opened {
+					gm = GlyphDown
 				}
+				items = append(items, ListItem{Key: nowGroupKey + r.Blocker, Selectable: true, Expanded: opened, Line: Line{
+					{Text: gm + " " + strconv.Itoa(count[r.Blocker]) + " after " + r.Blocker, Role: RoleMuted}}})
+			}
+			if m.ui.now.groups[r.Blocker] {
+				addRow(r)
 			}
 		}
 	}
@@ -294,62 +421,65 @@ func (m *Model) nowRowByKey(key string) (nowRow, bool) {
 	return nowRow{}, false
 }
 
-// nowThreadMax bounds the drawer's thread (§4.4).
-const nowThreadMax = 6
-
-// nowDrawer is the drawer's lines under r (§4.4): its records, its thread,
-// its review count and verdicts, then the reply box.
+// nowDrawer is the drawer's lines under r, at most three (the person,
+// now-tab-readability): the last directive (else the sender's own idea, or
+// the row's first record), the last reply (else the progress line, or the
+// review's count), then the reply box with the keys. Enter on the row again
+// opens its page, the whole history.
 func (m *Model) nowDrawer(r nowRow, width int) []Line {
 	in := width - listGutter - 2
 	line := func(role Role, s string) Line {
-		return Line{{Text: "  ", Role: RoleDim}, {Text: Fit(Preview(s), in), Role: role}}
+		return Line{{Text: "  ", Role: RoleDim}, {Text: Fit(Preview(nowScrub(s)), in), Role: role}}
+	}
+	say := func(e bus.Event) string {
+		first, _, _ := strings.Cut(e.Message, "\n")
+		return fmt.Sprintf("%s %s%s%s: %s", humanAge(m.now.Sub(bus.IDTime(e.ID))), e.From, GlyphArrowR, e.Target, first)
+	}
+	var dir, rep *bus.Event
+	thread := m.nowThread(r)
+	for i := len(thread) - 1; i >= 0; i-- {
+		e := thread[i]
+		switch {
+		case e.Type == "directive" || e.Type == bus.CmdChallenge:
+			if dir == nil {
+				dir = &thread[i]
+			}
+		case rep == nil && (dir == nil || e.From != dir.From):
+			rep = &thread[i]
+		}
 	}
 	var out []Line
-	for _, rec := range r.Records {
-		s := rec.Kind + " " + rec.ID + ": " + rec.Word
-		if rec.Note != "" {
-			s += " " + GlyphNone + " " + rec.Note
+	q := r.request
+	switch {
+	case r.Key == aclNowKey: // the drift's lines, escaped (acl-sync S5): two, else one and how many more
+		t := aclText(m.snap.acl.Rep)
+		if len(t) > 2 {
+			t = []string{t[0], fmt.Sprintf("%s %d more lines: v opens its box", GlyphEllipsis, len(t)-1)}
 		}
-		if rec.Kind == "request" && r.request != nil {
-			s += " " + GlyphNone + " " + strings.Join(requestFacts(*r.request, m.now), " "+GlyphNone+" ")
+		for _, l := range t {
+			out = append(out, Line{{Text: "  ", Role: RoleDim}, {Text: Fit(Preview(l), in), Role: RoleText}})
 		}
-		out = append(out, line(RoleMuted, s))
+		return append(out, m.nowBox(r, in))
+	case dir != nil:
+		out = append(out, line(RoleText, say(*dir)))
+	case q != nil && q.Own != "": // status-summary §4.3: the sender's own idea (§9)
+		out = append(out, line(RoleMuted, "own: "+q.Own))
+	case q != nil && q.Tracked && q.Availability == "missing":
+		out = append(out, line(RoleMuted, "body not retained"))
+	case len(r.Records) > 0 && r.Records[0].Note != "" && r.Records[0].Note != r.Phrase:
+		out = append(out, line(RoleMuted, r.Records[0].Note))
 	}
-	if q := r.request; q != nil && q.Tracked && q.State == "accepted" { // progress-line §3 (§9: the line under a Requests row)
+	switch {
+	case rep != nil:
+		out = append(out, line(RoleText, say(*rep)))
+	case q != nil && q.Tracked && q.State == "accepted": // progress-line §3 (§9)
 		if l, ok := progressLine(*q, m.lists.reqView.paces[reqOwner(*q)], m.now); ok {
 			out = append(out, append(Line{{Text: "  ", Role: RoleDim}}, l...))
 		}
+	case r.ReviewLine != "": // the model's words: the view never reads the count (§4.3, Q6)
+		out = append(out, line(RoleText, r.ReviewLine))
 	}
-	if r.Key == aclNowKey { // the drift's lines, escaped (acl-sync S5)
-		for _, l := range aclText(m.snap.acl.Rep) {
-			out = append(out, line(RoleText, l))
-		}
-	}
-	thread := m.nowThread(r)
-	if n := len(thread) - nowThreadMax; n > 0 {
-		out = append(out, line(RoleDim, fmt.Sprintf("%s %d earlier (v opens the page)", GlyphEllipsis, n)))
-		thread = thread[n:]
-	}
-	for _, e := range thread {
-		out = append(out, line(RoleText, fmt.Sprintf("%s %s%s%s %s: %s", humanAge(m.now.Sub(bus.IDTime(e.ID))), e.From, GlyphArrowR, e.Target, e.Type, e.Message)))
-	}
-	if r.request != nil && r.request.Tracked && r.request.Availability == "missing" {
-		out = append(out, line(RoleMuted, "body not retained"))
-	}
-	if rv := r.Review; rv != nil {
-		switch {
-		case rv.NoLedger:
-			out = append(out, line(RoleMuted, "review count needs the verdict ledger, read with a loaded plan"))
-		default:
-			out = append(out, line(RoleText, fmt.Sprintf("%s at %s: approved by %s; asked %s", rv.word(), shortHead(rv.Head),
-				cmpList(rv.Approvers), cmpList(rv.Asked))))
-			for _, ref := range rv.Unplaced {
-				out = append(out, line(RoleAttention, "gate "+ref+": head not named"))
-			}
-		}
-	}
-	out = append(out, m.nowBox(r, in))
-	return out
+	return append(out, m.nowBox(r, in))
 }
 
 // requestFacts are a tracked request's diagnostics, as its page says them
@@ -419,7 +549,10 @@ func (m *Model) nowBox(r nowRow, w int) Line {
 		s, cur := m.ui.edit, m.lineCur()
 		return Line{{Text: "  " + GlyphPrompt + " ", Role: RoleAccent}, {Text: Fit(s[:cur]+"▏"+s[cur:], w-2), Role: RoleText}}
 	}
-	hint := "i reply to " + cmp.Or(r.Owner, "master") + " " + GlyphNone + " v the page"
+	hint := "i reply to " + cmp.Or(r.Owner, "master") + " " + GlyphNone + " enter the whole history"
+	if len(r.Actions) > 0 && strings.HasPrefix(r.Actions[0], "i ") {
+		hint = r.Actions[0] + " " + GlyphNone + " enter the whole history"
+	}
 	switch {
 	case nowMerge(r):
 		hint = "a merge is not answered here: v opens it " + GlyphNone + " the typed yes merges"
@@ -428,7 +561,7 @@ func (m *Model) nowBox(r nowRow, w int) Line {
 	case r.Key == aclNowKey:
 		hint = "nothing here takes your yes: F5's Broker ACL row says what blocks it"
 	case nowAsk(r) != "":
-		hint = "i answer in your words " + GlyphNone + " ! picks an option " + GlyphNone + " v the page"
+		hint = "i answer in your words " + GlyphNone + " ! picks an option " + GlyphNone + " enter the whole history"
 	}
 	return Line{{Text: "  " + GlyphPrompt + " ", Role: RoleDim}, {Text: Fit(hint, w-2), Role: RoleDim}}
 }

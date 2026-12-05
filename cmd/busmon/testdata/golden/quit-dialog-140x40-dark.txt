@@ -13,12 +13,12 @@
 │                                                      ││  ○ ui-grok   quota     3m      —        —    swapping · update        reviewed   ▼
 ╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────────────────────────── 5 open ─╮
-│    subject                                          owner      state        stage                   note                      prio  age  │
+│    subject                                          owner      state  what                                next                      age  │
 │▼ Needs you  4                                           ╭──────────────────────╮                                                         │
-│  ! review lot 1?                                  master│                      │                                                  4m     │
-│  ! need a decision on the width rule              fourey│     Quit busmon?     │                                                  6m     │
-│  ! blocked: waiting for an answer in its terminal sentin│                      │                                                  1m     │
-│  ! look at b1                                     coder │  [ Quit ]  [ Stay ]  │                                                         │
+│  ! review lot 1?                                  master│                      │                        → ! answer                4m     │
+│  ! need a decision on the width rule              fourey│     Quit busmon?     │                        → enter, i reply foureyes 6m     │
+│  ! blocked: waiting for an answer in its terminal sentin│                      │                        → enter, i reply sentinel 1m     │
+│  ! look at b1                                     coder │  [ Quit ]  [ Stay ]  │view                    → enter, i reply coder           │
 │› Other open  1                                          │     y / n · esc      │                                                         │
 │                                                         │                      │                                                         │
 │                                                         ╰──────────────────────╯                                                         │
