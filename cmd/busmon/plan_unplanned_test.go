@@ -143,6 +143,14 @@ func TestPlanUnplannedStrip(t *testing.T) {
 	if strings.Contains(keysLine, "z undo") {
 		t.Errorf("z offered on an item not sorted: %q", keysLine)
 	}
+	// No board branch: the request's own.
+	e := m.snap.planState.in.Board["wip-limit"]
+	r := *e.Request
+	e.Branch, r.Branch, e.Request = "", "coder/wip-limit-2", &r
+	m.snap.planState.in.Board["wip-limit"] = e
+	if facts := m.planTabDetail(120)[1].text(); !strings.Contains(facts, "coder/wip-limit-2") {
+		t.Errorf("the request's branch: %q", facts)
+	}
 	m.lists.plan.Select(planTabUnplanned + "pr:835")
 	if facts := m.planTabDetail(120)[1].text(); !strings.Contains(facts, "#835") || !strings.Contains(facts, "abcdef1") || !strings.Contains(facts, "off-bus") {
 		t.Errorf("an off-bus item's facts: %q", facts)
@@ -265,6 +273,15 @@ func TestPlanUnplannedRefusals(t *testing.T) {
 	m.lists.plan.Select(planTabUnplanned + "pr:835")
 	if m = unplannedPress(t, m, 'x'); len(fw.sent) != 0 || !strings.Contains(m.ui.flash, "coder2") {
 		t.Fatalf("under an agent: %v %q", fw.sent, m.ui.flash)
+	}
+	// A stopped project reached by a switch is read-only: no sort, not even a's picker.
+	for _, k := range []rune{'n', 'a'} {
+		m, fw = unplannedShell(t, 120, 60, unplannedFixture())
+		m.cfg.from, m.snap.dispatch = "trading", "down"
+		m.lists.plan.Select(planTabUnplanned + "pr:835")
+		if m = unplannedPress(t, m, k); len(fw.sent) != 0 || m.ui.plan.attach != "" || m.ui.flash != readOnlyLine {
+			t.Fatalf("%c read-only: %v %q %q", k, fw.sent, m.ui.plan.attach, m.ui.flash)
+		}
 	}
 	m, fw = unplannedShell(t, 120, 60, unplannedFixture())
 	fw.fail = errors.New("only busmon changes it")

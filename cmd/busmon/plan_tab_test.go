@@ -116,7 +116,7 @@ func v6Plan() planState {
 	// The UNPLANNED section (6c): an off-bus PR, a request merged with no
 	// task, and master's sort of a third, folded until d.
 	in.Board["wip-limit"] = bus.BoardEntry{Owner: "coder", State: "done", Branch: "coder/wip-limit",
-		Request: &bus.RequestInfo{From: "master", Target: "coder", Branch: "coder/wip-limit"}}
+		Request: &bus.RequestInfo{From: "master", Target: "coder"}}
 	return planState{loaded: true, file: f, rows: rows, in: in, rec: bus.PlanRecord{LoadedAt: shellNow.UnixMilli(), Commit: "abcdef0123"},
 		unplanned: unplannedFixture()}
 }
