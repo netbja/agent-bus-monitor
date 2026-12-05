@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -43,7 +44,41 @@ type busmonSettings struct {
 	// from disk (projects-admin §5.5)
 	DeleteFiles, DeleteBackups bool
 	Dev                        bool // dev: development mode, shown in the header (self-repair 4.5)
+	Sound                      soundSettings
 	Note                       string
+}
+
+// soundSettings are the sound.* keys (busmon-sounds), as sound.go plays them.
+type soundSettings struct {
+	Mode      string            // player, bell or off; "" = unset (the legacy waiting.bell decides)
+	Volume    int               // 0..100
+	Events    []string          // the events that sound
+	Quiet     string            // HH:MM-HH:MM, sound.quiet else notify.quiet; "" = none
+	Files     map[string]string // sound.file.<event>, as written
+	ConfigDir string            // a relative sound.file path is read from here
+}
+
+// loadSoundSettings reads the sound.* keys through r.
+func loadSoundSettings(r config.Resolver, getenv func(string) string) soundSettings {
+	s := soundSettings{Volume: r.Int("sound.volume"), Quiet: r.String("sound.quiet"), Files: map[string]string{}}
+	if m := r.Get("sound.mode"); m.Source != "default" && !m.Invalid {
+		s.Mode = m.Value.(string)
+	}
+	for _, e := range strings.Split(r.String("sound.events"), ",") {
+		if e = strings.TrimSpace(e); e != "" {
+			s.Events = append(s.Events, e)
+		}
+	}
+	if s.Quiet == "" {
+		s.Quiet = r.String("notify.quiet")
+	}
+	for _, e := range config.SoundEvents {
+		s.Files[e] = r.String("sound.file." + e)
+	}
+	if p := config.Path(getenv); p != "" {
+		s.ConfigDir = filepath.Dir(p)
+	}
+	return s
 }
 
 // settingsFlags are busmon's flags over the settings: they win over every
@@ -81,6 +116,7 @@ func loadBusmonSettings(getenv func(string) string, flags settingsFlags) busmonS
 		Dev: r.Bool("dev"),
 	}
 	s.Rendering, s.RenderingBy = resolveRendering(r, getenv)
+	s.Sound = loadSoundSettings(r, getenv)
 	raw := func(name string) string { k, _ := config.Lookup(name); return getenv(k.Env) }
 	if t := r.Get("display.theme"); t.Invalid {
 		s.Theme = raw("display.theme")

@@ -78,3 +78,32 @@ func TestSoundFileRules(t *testing.T) {
 		}
 	}
 }
+
+// AGENT_BUS_SOUND: off, bell or player (any case) win over the file; any
+// other value is ignored.
+func TestSoundModeEnv(t *testing.T) {
+	k, _ := Lookup("sound.mode")
+	for raw, want := range map[string]any{"off": "off", "OFF": "off", " bell ": "bell", "player": "player", "mute": nil, "1": nil} {
+		v, res := k.env(raw)
+		if want == nil {
+			if res != envSkip {
+				t.Errorf("%q: %v %v, want skipped", raw, v, res)
+			}
+			continue
+		}
+		if res != envUse || v != want {
+			t.Errorf("%q: %v %v, want %v", raw, v, res, want)
+		}
+	}
+}
+
+// Every key with an environment variable has a rule to read it: Get calls
+// it, so a missing one panics at the first set variable (sound.mode had
+// none in busmon-sounds' first draft).
+func TestEveryEnvKeyHasItsRule(t *testing.T) {
+	for _, k := range Keys {
+		if k.Env != "" && k.env == nil {
+			t.Errorf("%s: env %s has no rule", k.Name, k.Env)
+		}
+	}
+}

@@ -56,10 +56,13 @@ type shellConfig struct {
 	// 3b, security F1); nil: busmon's own embedded pins.
 	codeIntelPins func() (codeintel.Pins, error)
 	settings      busmonSettings // bell, fade, reminder and recap timings (config.toml, busmon.toml)
-	cache         *busmonCache   // the local cache: snoozes, last visit
-	cachePath     string         // where it is saved ("" never saves)
-	priorVisit    time.Time      // the last visit before this one (the recap's since)
-	tour          *tourMarker    // the machine's tour marker; nil = the tour never opens by itself
+	// sound plays the events' sounds (sound.go); nil = the terminal bell
+	// alone, as before sounds (tests that inject none).
+	sound      *soundOut
+	cache      *busmonCache // the local cache: snoozes, last visit
+	cachePath  string       // where it is saved ("" never saves)
+	priorVisit time.Time    // the last visit before this one (the recap's since)
+	tour       *tourMarker  // the machine's tour marker; nil = the tour never opens by itself
 	// docker runs the F3 pages' docker reads; nil = none at all (tests).
 	docker svcRunner
 	// about is where About reads the versions it cannot know itself.

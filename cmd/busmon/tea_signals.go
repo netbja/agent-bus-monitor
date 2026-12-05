@@ -25,6 +25,7 @@ type signalState struct {
 	rung          map[string]string // agent -> the waiting declaration rung for
 	rungAsks      map[string]bool   // ask ids rung for
 	bells         int               // bells rung (what the tests count)
+	sounds        int               // sounds played (sound.go)
 	started       time.Time         // the first poll: the U page's skeleton shows for skeletonFor after it
 	tourHold      bool              // a bell rang on this update: the tour waits for the next
 	tourShown     bool              // the tour opened by itself this session
@@ -45,27 +46,37 @@ func newSignals(c *busmonCache) *signalState {
 // recapMsg is a recap built by recapCmd.
 type recapMsg struct{ model recapModel }
 
-// ring decides the bell after a poll, as busmon always has: one ring per
-// new ask id (its waiting declaration covered), per new waiting declaration
-// without an ask, per observed-prompt episode (its since).
-func (m *Model) ring() bool {
-	s, ring := m.sig, false
+// ring decides the signals after a poll, as busmon always has: one per new
+// ask id (its waiting declaration covered), per new waiting declaration
+// without an ask, per observed-prompt episode (its since). It returns the
+// events they are (busmon-sounds): prompt for a blocked pane, decision for
+// the rest.
+func (m *Model) ring() []string {
+	s := m.sig
+	var events []string
+	ring := func(e string) {
+		if !slices.Contains(events, e) {
+			events = append(events, e)
+		}
+	}
 	seen := map[string]bool{}
 	for _, n := range asksFor(m.snap.agents) {
 		seen[n] = true
 		a := m.snap.agents[n]
-		key := "status:" + a.stateAt.String()
+		key, event := "status:"+a.stateAt.String(), "decision"
 		if promptBlocked(a) { // one ring per blocked episode of its tab
-			key = "prompt:" + a.obsSince.String()
+			key, event = "prompt:"+a.obsSince.String(), "prompt"
 		}
 		switch {
 		case a.askID != "":
 			if !s.rungAsks[a.askID] {
-				s.rungAsks[a.askID], ring = true, true
+				s.rungAsks[a.askID] = true
+				ring("decision")
 			}
 			s.rung[n] = key
 		case s.rung[n] != key:
-			s.rung[n], ring = key, true
+			s.rung[n] = key
+			ring(event)
 		}
 	}
 	for n := range s.rung {
@@ -73,7 +84,7 @@ func (m *Model) ring() bool {
 			delete(s.rung, n)
 		}
 	}
-	return ring && m.cfg.settings.Bell
+	return events
 }
 
 // bell is the terminal bell, written raw (a terminal marks the tab even when it
@@ -119,9 +130,11 @@ func (m *Model) scheduleFade() tea.Cmd {
 // afterPoll are the signals of a new snapshot.
 func (m *Model) afterPoll() tea.Cmd {
 	var cmds []tea.Cmd
-	if m.ring() {
-		m.sig.tourHold = true // the tour never opens over a bell
-		cmds = append(cmds, m.bell())
+	if events := m.ring(); len(events) > 0 {
+		if cmd, signalled := m.signal(events); signalled {
+			m.sig.tourHold = true // the tour never opens over a bell or a sound
+			cmds = append(cmds, cmd)
+		}
 	}
 	cmds = append(cmds, m.scheduleFade(), m.autoRecap())
 	return tea.Batch(cmds...)

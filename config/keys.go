@@ -124,6 +124,12 @@ var Keys = append([]*Key{
 	// Sounds (busmon-sounds): busmon plays one per event on the person's
 	// machine. AGENT_BUS_SOUND=off mutes it whatever the file says.
 	{Name: "sound.mode", Env: "AGENT_BUS_SOUND", Kind: String, Default: "player", ReadBy: "busmon", MachineOnly: true,
+		env: func(raw string) (any, envResult) { // AGENT_BUS_SOUND=off mutes; bell or player choose; another value is ignored
+			if raw = strings.ToLower(strings.TrimSpace(raw)); raw == "player" || raw == "bell" || raw == "off" {
+				return raw, envUse
+			}
+			return nil, envSkip
+		},
 		file: func(v any) (any, string) {
 			if s, ok := v.(string); ok && (s == "player" || s == "bell" || s == "off") {
 				return s, ""
