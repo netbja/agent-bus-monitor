@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -52,7 +53,11 @@ type retroPlusBus interface {
 // Archived says whether the history archive holds an id, Setting reads a
 // project int setting, Now is the clock (the cap's day).
 type retroPlusDeps struct {
-	Git      func(file string) (gitFile, error)
+	Git func(file string) (gitFile, error)
+	// ApplyCheck checks that patch applies to file on the base (git apply
+	// --cached --check on an index read from origin/<base>): retro propose
+	// refuses without it.
+	ApplyCheck func(file, patch string) error
 	Archived func(id string) bool
 	Setting  func(name string) int
 	Now      func() time.Time
@@ -93,13 +98,61 @@ func retroDestination(dest, file string) bool {
 	return false
 }
 
+var patchHeadRE = regexp.MustCompile(`(?i)^(?:#+\s*)?patch\s+(\d+)\s*:?\s*$`)
+
+// retroPatches cuts the patch blocks out of a retro file (retro-peer §4.1):
+// a "Patch <n>:" line (a heading may carry it), then a fenced block whose
+// lines are row n's exact patch, up to a line that is only the closing
+// fence. It returns the patches by row and the file's other lines.
+func retroPatches(text string) (map[int]string, []string, error) {
+	patches := map[int]string{}
+	var rest []string
+	lines := strings.Split(text, "\n")
+	for i := 0; i < len(lines); i++ {
+		m := patchHeadRE.FindStringSubmatch(strings.TrimSpace(lines[i]))
+		if m == nil {
+			rest = append(rest, lines[i])
+			continue
+		}
+		n, _ := strconv.Atoi(m[1])
+		if _, dup := patches[n]; dup {
+			return nil, nil, fmt.Errorf("retro: two patches for row %d", n)
+		}
+		i++
+		for i < len(lines) && strings.TrimSpace(lines[i]) == "" {
+			i++
+		}
+		if i == len(lines) || !strings.HasPrefix(lines[i], "```") {
+			return nil, nil, fmt.Errorf("retro: patch %d is not followed by a fenced block (```diff)", n)
+		}
+		var body []string
+		closed := false
+		for i++; i < len(lines); i++ {
+			if strings.TrimRight(lines[i], " ") == "```" {
+				closed = true
+				break
+			}
+			body = append(body, lines[i])
+		}
+		if !closed {
+			return nil, nil, fmt.Errorf("retro: patch %d has no closing ``` line", n)
+		}
+		patches[n] = strings.Join(body, "\n") + "\n"
+	}
+	return patches, rest, nil
+}
+
 // parseRetro reads a retro file (§4): a "Root cause:" line, then the
 // table n | lesson | evidence | destination | file | change (a header row,
 // a separator, one row a proposal; evidence ids separated by commas or
-// spaces).
+// spaces), and each row's patch block (retroPatches).
 func parseRetro(text string) (root string, rows []bus.RetroRow, err error) {
+	patches, lines, err := retroPatches(text)
+	if err != nil {
+		return "", nil, err
+	}
 	cols := map[string]int{}
-	for _, line := range strings.Split(text, "\n") {
+	for _, line := range lines {
 		l := strings.TrimSpace(line)
 		if l == "" {
 			continue
@@ -144,6 +197,13 @@ func parseRetro(text string) (root string, rows []bus.RetroRow, err error) {
 	}
 	if root == "" {
 		return "", nil, errors.New("retro: no \"Root cause:\" line")
+	}
+	for i := range rows {
+		rows[i].Patch = patches[rows[i].N]
+		delete(patches, rows[i].N)
+	}
+	for n := range patches {
+		return "", nil, fmt.Errorf("retro: patch %d has no row", n)
 	}
 	return root, rows, nil
 }
@@ -192,7 +252,7 @@ func retroPropose(ctx context.Context, d retroDeps, p retroPlusDeps, task, file 
 	prune := p.Setting("retro.prune_lines")
 	for i := range rows {
 		row := &rows[i]
-		for name, v := range map[string]string{"lesson": row.Lesson, "destination": row.Destination, "file": row.File, "change": row.Change, "evidence": strings.Join(row.Evidence, " ")} {
+		for name, v := range map[string]string{"lesson": row.Lesson, "destination": row.Destination, "file": row.File, "change": row.Change, "evidence": strings.Join(row.Evidence, " "), "patch": row.Patch} {
 			if health.Sensitive(v) {
 				return fmt.Errorf("retro propose: row %d's %s matches a sensitive pattern (its value is not shown)", i+1, name)
 			}
@@ -226,6 +286,21 @@ func retroPropose(ctx context.Context, d retroDeps, p retroPlusDeps, task, file 
 				notes = append(notes, fmt.Sprintf("%s has %d lines, past retro.prune_lines (%d): a pruning pass may be due", row.File, f.Lines, prune))
 			}
 		}
+		// The exact text (retro-peer §4.1): one change of this file, that
+		// applies to its blob on the base; the digest binds the three.
+		if row.Patch == "" {
+			return fmt.Errorf("retro propose: row %d: no patch: add \"Patch %d:\" and a ```diff block of the change to %s on the base", i+1, row.N, row.File)
+		}
+		if _, err := bus.ParseRetroPatch(row.File, row.Patch); err != nil {
+			return fmt.Errorf("retro propose: row %d: %w", i+1, err)
+		}
+		if p.ApplyCheck == nil {
+			return errors.New("retro propose: no way to check a patch against the base: refused")
+		}
+		if err := p.ApplyCheck(row.File, row.Patch); err != nil {
+			return fmt.Errorf("retro propose: row %d: the patch does not apply to %s on the base: %w", i+1, row.File, err)
+		}
+		row.Digest = bus.RetroPatchDigest(row.File, row.Blob, row.Patch)
 	}
 	now := p.Now()
 	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
@@ -290,6 +365,7 @@ func retroShow(ctx context.Context, b retroPlusBus, p retroPlusDeps, task string
 			fmt.Fprintf(out, " · not applicable: %s", notAccepted)
 		}
 		fmt.Fprintf(out, " · %s · %s · %s\n   lesson: %s\n   change: %s\n   evidence: %s\n", row.Destination, safe(row.File), row.Blob, safe(row.Lesson), safe(row.Change), strings.Join(row.Evidence, ", "))
+		printRetroPatch(out, row, safe)
 		if p.Git == nil {
 			continue
 		}
@@ -309,6 +385,27 @@ func retroShow(ctx context.Context, b retroPlusBus, p retroPlusDeps, task string
 		fmt.Fprintf(out, "note: %s\n", safe(n))
 	}
 	return nil
+}
+
+// printRetroPatch prints a row's digest and its exact patch, one "   | "
+// line each (retro-peer §4.2: a reviewer reads the patch here). A digest
+// that is not its bytes' or a patch the parser refuses is said; a row filed
+// before exact patches says so.
+func printRetroPatch(out io.Writer, row bus.RetroRow, safe func(string) string) {
+	if row.Patch == "" {
+		fmt.Fprintln(out, "   patch: none (filed before exact patches): retro apply does not apply it")
+		return
+	}
+	fmt.Fprintf(out, "   digest: %s", row.Digest)
+	if _, err := bus.ParseRetroPatch(row.File, row.Patch); err != nil {
+		fmt.Fprintf(out, " · refused: %v", err)
+	} else if bus.RetroPatchDigest(row.File, row.Blob, row.Patch) != row.Digest {
+		fmt.Fprint(out, " · NOT the digest of this file, blob and patch: the row was rewritten")
+	}
+	fmt.Fprintln(out)
+	for _, l := range strings.Split(strings.TrimSuffix(safe(row.Patch), "\n"), "\n") {
+		fmt.Fprintf(out, "   | %s\n", l)
+	}
 }
 
 // runRetroPlus is step 2's verbs; ok false when verb is not one of them.
@@ -436,6 +533,32 @@ func gitOnBase(base string) func(file string) (gitFile, error) {
 	}
 }
 
+// gitApplyCheckOnBase checks a patch against origin/<base> in the current
+// repository: an index of its own read from the base (GIT_INDEX_FILE), then
+// git apply --cached --check. Neither the work tree nor the real index is
+// touched. ParseRetroPatch ran first: the patch changes file alone.
+func gitApplyCheckOnBase(base string) func(file, patch string) error {
+	return func(_, patch string) error {
+		dir, err := os.MkdirTemp("", "retro-index-")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(dir)
+		env := append(os.Environ(), "GIT_INDEX_FILE="+filepath.Join(dir, "index"))
+		read := exec.Command("git", "read-tree", "origin/"+base)
+		read.Env = env
+		if out, err := read.CombinedOutput(); err != nil {
+			return fmt.Errorf("git read-tree origin/%s: %v: %s", base, err, strings.TrimSpace(string(out)))
+		}
+		check := exec.Command("git", "apply", "--cached", "--check", "-")
+		check.Env, check.Stdin = env, strings.NewReader(patch)
+		if out, err := check.CombinedOutput(); err != nil {
+			return fmt.Errorf("%s", strings.TrimSpace(string(out)))
+		}
+		return nil
+	}
+}
+
 // retroPlusFor is step 2's real dependencies for project: git on the
 // project's delivery base (origin/<base>), the history archive, the
 // project's settings from config.toml, the clock, the file system.
@@ -446,7 +569,8 @@ func retroPlusFor(project string, getenv func(string) string) retroPlusDeps {
 	}
 	dir := historyDir(project, getenv)
 	return retroPlusDeps{
-		Git: gitOnBase(base),
+		Git:        gitOnBase(base),
+		ApplyCheck: gitApplyCheckOnBase(base),
 		ProveMaster: func(ctx context.Context) error { // the holder's terminals, built only when asked
 			return callerIsRole(ctx, realSwapDeps(os.Environ(), project), project, "master", os.Getpid())
 		},
