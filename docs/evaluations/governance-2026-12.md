@@ -13,7 +13,7 @@
   - merged PRs from `gh` (number, head SHA, creation and merge times, first commit's author date);
   - `git log origin/dev`.
 
-  Everything was read on 2026-12-05 at about 15:20 UTC, on `origin/dev` at `a55bfec1`.
+  Everything was read on 2026-12-05 at about 15:20 UTC, on `origin/dev` at `116b42a6`.
 - **Author:** architect, 2026-12-05, for the person's brief (thread `1796483834057-0`, confirmed
   by their typed go `1796483928031-0`), task `governance-measure-1`.
 
