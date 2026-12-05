@@ -3,11 +3,10 @@ package main
 import (
 	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
-	"github.com/netbja/agent-bus-monitor/config"
+	"github.com/netbja/agent-bus-monitor/rolecfg"
 )
 
 // code-intel's cell (code-intel §8, step 4): from the agent's {p}:helpers
@@ -35,20 +34,17 @@ const (
 
 var helperHexRE = regexp.MustCompile(`^[0-9a-f]{8,64}$`)
 
-// localCodeIntelRolesOf reads code_intel.roles for project from this
-// machine's config.toml, as the launcher does (rolecfg.CodeIntelActive): a
-// role out of it declares no relay, so busmon shows no cell for it, whatever
-// record an earlier relay left (foureyes' nit 2 on code-intel-4). Read at
-// each call: a role removed shows no cell from the next slow poll.
+// localCodeIntelRolesOf is who runs the relay in project on this machine,
+// the launcher's own reading (rolecfg.CodeIntelRoles): none while
+// code_intel.enabled is off, else code_intel.roles. A role out of it
+// declares no relay, so busmon shows no cell for it, whatever record an
+// earlier relay left (foureyes' nit 2 on code-intel-4). Read at each call:
+// a change shows from the next slow poll.
 func localCodeIntelRolesOf(project string, getenv func(string) string) func() map[string]bool {
 	return func() map[string]bool {
-		f := config.Load(config.Path(getenv), "config.toml")
-		roles, _ := config.ProjectValue(f, nil, project, "code_intel.roles").Value.(string)
 		out := map[string]bool{}
-		for _, r := range strings.Split(roles, ",") {
-			if r = strings.TrimSpace(r); r != "" {
-				out[r] = true
-			}
+		for _, r := range rolecfg.CodeIntelRoles(getenv, project) {
+			out[r] = true
 		}
 		return out
 	}

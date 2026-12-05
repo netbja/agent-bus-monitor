@@ -207,13 +207,13 @@ func TestCodeIntelRolesOf(t *testing.T) {
 		return ""
 	}
 	of := localCodeIntelRolesOf("demo", getenv)
-	if got := of(); !got["coder"] || !got["coder2"] || !got["foureyes"] || !got["reviewer-codex"] || len(got) != 4 {
-		t.Fatalf("no config: %v, want the registry's default", got)
+	if got := of(); len(got) != 0 {
+		t.Fatalf("no config: %v, want none (code_intel.enabled is off by default)", got)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "agentbus"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	conf := "[code_intel]\nroles = [\"foureyes\"]\n\n[project.demo.code_intel]\nroles = [\"coder\", \"qa\"]\n"
+	conf := "[code_intel]\nenabled = true\nroles = [\"foureyes\"]\n\n[project.demo.code_intel]\nroles = [\"coder\", \"qa\"]\n"
 	if err := os.WriteFile(filepath.Join(dir, "agentbus", "config.toml"), []byte(conf), 0o600); err != nil {
 		t.Fatal(err)
 	}

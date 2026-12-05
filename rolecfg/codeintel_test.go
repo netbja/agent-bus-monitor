@@ -163,3 +163,57 @@ func TestExtraHelpersKnowTheRelay(t *testing.T) {
 		}
 	}
 }
+
+// CodeIntelRoles is the one reading of who runs the relay, shared by the
+// launcher (CodeIntelActive) and busmon's cell (foureyes on code-intel-4b):
+// none while code_intel.enabled is off for the project (its default), else
+// code_intel.roles split on commas, the project's value first, untrimmed.
+func TestCodeIntelRoles(t *testing.T) {
+	dir := t.TempDir()
+	getenv := func(k string) string {
+		if k == "XDG_CONFIG_HOME" {
+			return dir
+		}
+		return ""
+	}
+	write := func(body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(dir, "agentbus"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "agentbus", "config.toml"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := CodeIntelRoles(getenv, "demo"); len(got) != 0 {
+		t.Fatalf("no config: %v, want none (enabled is off by default)", got)
+	}
+	write("[code_intel]\nroles = [\"coder\"]\n")
+	if got := CodeIntelRoles(getenv, "demo"); len(got) != 0 {
+		t.Fatalf("roles but not enabled: %v", got)
+	}
+	write("[code_intel]\nenabled = true\n")
+	if got := strings.Join(CodeIntelRoles(getenv, "demo"), ","); got != "coder,coder2,foureyes,reviewer-codex" {
+		t.Fatalf("enabled, the default roles: %q", got)
+	}
+	write("[code_intel]\nenabled = true\nroles = [\"foureyes\"]\n\n[project.demo.code_intel]\nroles = [\"coder\", \"qa\"]\n\n[project.off.code_intel]\nenabled = false\n")
+	if got := strings.Join(CodeIntelRoles(getenv, "demo"), ","); got != "coder,qa" {
+		t.Fatalf("the project's roles: %q", got)
+	}
+	if got := strings.Join(CodeIntelRoles(getenv, "other"), ","); got != "foureyes" {
+		t.Fatalf("another project: %q", got)
+	}
+	if got := CodeIntelRoles(getenv, "off"); len(got) != 0 {
+		t.Fatalf("a project turned off: %v", got)
+	}
+	// The launcher reads the same: listed is active, not listed is not.
+	if on, _ := CodeIntelActive(getenv, "claude-code", "demo", "qa"); !on {
+		t.Error("qa listed for demo, not active")
+	}
+	if on, why := CodeIntelActive(getenv, "claude-code", "demo", "foureyes"); on || why != "not in code_intel.roles" {
+		t.Errorf("foureyes not listed for demo: %v %q", on, why)
+	}
+	if on, why := CodeIntelActive(getenv, "claude-code", "off", "foureyes"); on || !strings.Contains(why, "code_intel.enabled is off") {
+		t.Errorf("off: %v %q", on, why)
+	}
+}

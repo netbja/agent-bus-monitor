@@ -38,15 +38,33 @@ func CodeIntelActive(getenv func(string) string, client, project, role string) (
 	if client != "claude-code" && client != "codex" {
 		return false, "client " + client + " not supported (Claude Code and Codex only)"
 	}
-	f := config.Load(config.Path(getenv), "config.toml")
-	if on, _ := config.ProjectValue(f, nil, project, "code_intel.enabled").Value.(bool); !on {
+	roles, enabled := codeIntelRoles(getenv, project)
+	if !enabled {
 		return false, "code_intel.enabled is off for " + project
 	}
-	roles, _ := config.ProjectValue(f, nil, project, "code_intel.roles").Value.(string)
-	if !slices.Contains(strings.Split(roles, ","), role) {
+	if !slices.Contains(roles, role) {
 		return false, "not in code_intel.roles"
 	}
 	return true, ""
+}
+
+// CodeIntelRoles is who runs the relay in project: none while
+// code_intel.enabled is off for it, else its code_intel.roles (the person's
+// config.toml alone, the project's value first), split on commas. The
+// launcher (CodeIntelActive) and busmon's code-intel cell read it alike, so
+// the two cannot drift (foureyes on code-intel-4b).
+func CodeIntelRoles(getenv func(string) string, project string) []string {
+	roles, _ := codeIntelRoles(getenv, project)
+	return roles
+}
+
+func codeIntelRoles(getenv func(string) string, project string) (roles []string, enabled bool) {
+	f := config.Load(config.Path(getenv), "config.toml")
+	if on, _ := config.ProjectValue(f, nil, project, "code_intel.enabled").Value.(bool); !on {
+		return nil, false
+	}
+	list, _ := config.ProjectValue(f, nil, project, "code_intel.roles").Value.(string)
+	return strings.Split(list, ","), true
 }
 
 // codeIntelServer is the relay's name in the client's MCP servers.
