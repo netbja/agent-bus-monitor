@@ -7,6 +7,7 @@
     refused.
   - Each row's class (`bus.RetroClass`) is printed at propose, by `retro show` and in the
     person's ask: a removed or changed line, a weakening or check word, a protected file or word,
-    a hidden character or mixed-script word, more than 3 sentences or 600 characters added.
+    a hidden character, a mixed-script word or any letter outside the Latin script, more than 3
+    sentences or 600 characters added.
     Routing to the peers is the next step: every row still goes to the person.
   - Retros filed before this update have no scope: `retro show` prints none for them.
