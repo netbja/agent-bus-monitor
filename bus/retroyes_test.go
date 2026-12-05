@@ -346,8 +346,16 @@ func TestRetroRoutedOutcomeBound(t *testing.T) {
 	old := rec
 	old.Outcomes = append([]RetroOutcome(nil), rec.Outcomes...)
 	old.Outcomes[0].Digest = ""
-	if err := b.RetroAccepted(ctx, old, 1); err == nil {
-		t.Fatal("an accepted outcome with no digest passed")
+	if err := b.RetroAccepted(ctx, old, 1); err == nil || !strings.Contains(err.Error(), "no digest") {
+		t.Fatalf("an accepted outcome with no digest: %v", err)
+	}
+	// A row routed rejected, with its text's digest on it: still not accepted.
+	rej := rec
+	rej.Outcomes = append([]RetroOutcome(nil), rec.Outcomes...)
+	q2, _ := retroQuestionNow(rec, 2)
+	rej.Outcomes[1].Digest = RetroQuestionDigest(q2)
+	if err := b.RetroAccepted(ctx, rej, 2); err == nil || !strings.Contains(err.Error(), "not accepted") {
+		t.Fatalf("a rejected outcome: %v", err)
 	}
 }
 
