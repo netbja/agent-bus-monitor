@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/plan"
 )
 
 // unplannedFixture is v6Plan's unplanned work (plan-lifecycle §A3, 6c): an
@@ -373,5 +374,33 @@ func TestPlanUnplannedBusyNarrowAndGone(t *testing.T) {
 	m.refresh()
 	if m.ui.plan.attach != "" {
 		t.Fatalf("no plan: the picker ends, %q", m.ui.plan.attach)
+	}
+}
+
+// foureyes on 140a0a21: a sort's answer ends the wait, a success or a
+// refusal; the next sort writes.
+func TestPlanUnplannedSortAnswerClearsBusy(t *testing.T) {
+	pinLocal(t)
+	for _, fail := range []error{nil, errors.New("only busmon changes it")} {
+		m, fw := unplannedShell(t, 120, 60, unplannedFixture())
+		fw.fail = fail
+		m.lists.plan.Select(planTabUnplanned + "pr:835")
+		m = unplannedPress(t, m, 'n', 'x')
+		if len(fw.sent) != 2 || m.ui.plan.sortBusy {
+			t.Errorf("fail %v: a second sort after the first's answer: %v busy %v", fail, fw.sent, m.ui.plan.sortBusy)
+		}
+	}
+}
+
+// A failed read of the unplanned work is no row's input: the ledger's
+// catch-up still reads as catching up (no '?' row comes from it).
+func TestPlanUnplannedFailureKeepsCatchingUp(t *testing.T) {
+	p := planState{loaded: true, in: plan.Inputs{FactsOK: true, BoardOK: true, AsksOK: true}, failed: map[string]bool{"unplanned": true}}
+	if !p.catchingUp() {
+		t.Fatal("a failed unplanned read stopped the catch-up")
+	}
+	p.failed["board"] = true
+	if p.catchingUp() {
+		t.Fatal("a failed board read still catching up")
 	}
 }
