@@ -92,7 +92,7 @@ func main() {
 	}
 	// The broker user, while broker.acl is on (step 4b): by command, identity
 	// and ancestry; nothing changes while it is off.
-	bus.SetConnectEntry(connectEntryOf(args), agentcaller.AncestorOrNone)
+	bus.SetConnectEntry(connectEntryOf(args), agentcaller.AncestorIn)
 	// A reviewer's user is rev:<project>:<role> (reviewer-acl-user §4); a
 	// delivering role is never one.
 	bus.SetConnectProject(project)
@@ -368,6 +368,11 @@ func main() {
 	}
 	ctx := context.Background()
 	cmd, rest := args[0], args[1:]
+	// A reviewer's user writes only its outbox: its verbs go through the
+	// relay (reviewer-acl-user §3, PR 3a).
+	if role, ok := b.RelayedRole(); ok && relayedCommand(cmd, rest) {
+		os.Exit(runRelayed(ctx, b, role, cmd, rest, os.Stdout, os.Stderr))
+	}
 
 	switch cmd {
 	case "missions":
