@@ -28,6 +28,11 @@ var RelayWait = 10 * time.Second
 // success.
 var ErrRelayQueued = errors.New("queued, not applied yet")
 
+// ErrRelayedUnread: the relay applied the write, but the record it stored
+// could not be read back, or another stands in its place: what was stored
+// is not known.
+var ErrRelayedUnread = errors.New("applied by the relay, but not read back")
+
 // RelayRefusedError is the relay's refusal of an entry, with its reason.
 type RelayRefusedError struct{ Verb, Reason string }
 
@@ -116,13 +121,12 @@ func relayHandoff(ctx context.Context, b *Bus, agent, report string, who AgentId
 	if err := b.viaRelay(ctx, "handoff", args); err != nil {
 		return Handoff{}, err
 	}
-	hs, err := b.Handoffs(ctx)
-	if err != nil {
-		return Handoff{}, fmt.Errorf("handoff: recorded, but it cannot be read back (%w)", err)
+	var h Handoff
+	if err := relayReadBack(ctx, b, HandoffKey(b.project), agent, &h); err != nil {
+		return Handoff{}, fmt.Errorf("handoff: %w (%v)", ErrRelayedUnread, err)
 	}
-	h, ok := hs[agent]
-	if !ok || h.Report != report {
-		return Handoff{}, errors.New("handoff: recorded, but another record stands in its place")
+	if h.Report != report {
+		return Handoff{}, fmt.Errorf("handoff: %w: report %s stands in its place", ErrRelayedUnread, h.Report)
 	}
 	return h, nil
 }
@@ -133,15 +137,25 @@ func relayCheckback(ctx context.Context, b *Bus, agent string, d time.Duration, 
 	if err := b.viaRelay(ctx, "checkback", map[string]string{"for": d.String(), "what": what}); err != nil {
 		return Checkback{}, err
 	}
-	cs, err := b.Checkbacks(ctx)
-	if err != nil {
-		return Checkback{}, fmt.Errorf("checkback: set, but it cannot be read back (%w)", err)
+	var c Checkback
+	if err := relayReadBack(ctx, b, CheckbackKey(b.project), agent, &c); err != nil {
+		return Checkback{}, fmt.Errorf("checkback: %w (%v)", ErrRelayedUnread, err)
 	}
-	c, ok := cs[agent]
-	if !ok || c.What != what {
-		return Checkback{}, errors.New("checkback: set, but another check-back stands in its place")
+	if !c.complete() || c.What != what {
+		return Checkback{}, fmt.Errorf("checkback: %w: %q stands in its place", ErrRelayedUnread, c.What)
 	}
+	c.Agent = agent
 	return c, nil
+}
+
+// relayReadBack reads the owner's field of key into v: only its own, so a
+// corrupt field of another agent never fails it.
+func relayReadBack(ctx context.Context, b *Bus, key, agent string, v any) error {
+	raw, err := b.r.HGet(ctx, key, agent).Result()
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal([]byte(raw), v)
 }
 
 // relayClearCheckback says whether one stood: read before, as HDEL's count

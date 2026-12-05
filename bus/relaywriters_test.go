@@ -272,3 +272,50 @@ func TestRelayedWriterQueued(t *testing.T) {
 		t.Fatalf("a cancelled wait = %v", err)
 	}
 }
+
+// Applied, but the record read back is not the one written (another stands
+// in its place, or none reads): ErrRelayedUnread, never a guess at it; a
+// corrupt field of another agent does not fail the read.
+func TestRelayedWriterReadBack(t *testing.T) {
+	b, _ := relayWorld(t)
+	ctx := context.Background()
+	rb := reviewerBus(t, b, relayOwner)
+	b.r.HSet(ctx, CheckbackKey(b.project), "master", "{corrupt")
+	relayRunning(t, b, relayOwner)
+	if c, err := rb.SetCheckback(ctx, relayOwner, time.Hour, "review s1"); err != nil || c.Count != 1 {
+		t.Fatalf("beside a corrupt field: %+v, %v", c, err)
+	}
+	// A relay that applies, then another record lands in its place.
+	b2, _ := relayWorld(t)
+	rb2 := reviewerBus(t, b2, relayOwner)
+	cctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for cctx.Err() == nil {
+			es, _, _ := b2.OutboxAfter(cctx, relayOwner, "0-0", 100)
+			for _, e := range es {
+				if _, ok, _ := b2.RelayResultOf(cctx, relayOwner, e.ID); ok {
+					continue
+				}
+				switch e.Verb {
+				case "checkback":
+					b2.r.HSet(cctx, CheckbackKey(b2.project), relayOwner, "{}")
+				case "handoff":
+					b2.r.HSet(cctx, HandoffKey(b2.project), relayOwner, `{"report":"9-9"}`)
+				}
+				b2.r.HSet(cctx, OutboxResultKey(b2.project, relayOwner), e.ID, `{"state":"applied","text":"ok"}`)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}()
+	defer func() { cancel(); <-done }()
+	if _, err := rb2.SetCheckback(ctx, relayOwner, time.Hour, "review s1"); !errors.Is(err, ErrRelayedUnread) {
+		t.Errorf("checkback replaced: %v", err)
+	}
+	who := AgentIdent{PID: 4242, PIDStart: 99, Session: "0199d2b4-1c2e-7a00-9a1b-0123456789ab"}
+	if _, err := rb2.DeclareHandoff(ctx, relayOwner, "1-1", who); !errors.Is(err, ErrRelayedUnread) || !strings.Contains(err.Error(), "9-9") {
+		t.Errorf("handoff replaced: %v", err)
+	}
+	b2.r.HDel(ctx, HandoffKey(b2.project), relayOwner)
+}

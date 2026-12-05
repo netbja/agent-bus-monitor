@@ -79,6 +79,29 @@ func TestRelayedWritesSayTheRelaysOutcome(t *testing.T) {
 		t.Fatalf("queued background: %d %q", code, be.String())
 	}
 
+	if _, err := b.SetCheckback(ctx, "reviewer-codex", time.Hour, "set before"); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errw := checkback(rb, "--clear"); code != exitQueued || !strings.Contains(errw, "queued") {
+		t.Fatalf("queued clear: %d %q", code, errw)
+	}
+	be.Reset()
+	if code := runBackground(ctx, backgroundDeps{Self: "reviewer-codex", Set: rb.SetBackground, Clear: rb.ClearBackground},
+		[]string{"reviewer-codex", "--clear"}, &bo, &be); code != exitQueued || !strings.Contains(be.String(), "queued") {
+		t.Fatalf("queued background clear: %d %q", code, be.String())
+	}
+	handoff := func(rb *bus.Bus) (int, string) {
+		var ho, he bytes.Buffer
+		code := runHandoff(ctx, handoffDeps{Self: "reviewer-codex", Declare: rb.DeclareHandoff, List: rb.Handoffs, Agents: rb.Agents, Now: time.Now,
+			Ident: func(context.Context) bus.AgentIdent {
+				return bus.AgentIdent{PID: 4242, PIDStart: 99, Session: "0199d2b4-1c2e-7a00-9a1b-0123456789ab"}
+			}}, []string{"reviewer-codex", "--report", "1-1"}, &ho, &he)
+		return code, he.String()
+	}
+	if code, errw := handoff(rb); code != exitQueued || !strings.Contains(errw, "queued") {
+		t.Fatalf("queued handoff: %d %q", code, errw)
+	}
+
 	// A relay running: applied as before; the count is the stored record's.
 	b, _ = relayedWorld(t, true)
 	rb = reviewerOf(t, b, clientOf(t, b), "reviewer-codex")
@@ -96,13 +119,8 @@ func TestRelayedWritesSayTheRelaysOutcome(t *testing.T) {
 		t.Fatalf("clear none: %d %q", code, out)
 	}
 	// Refused by the relay (no verified process stored): 1, the reason.
-	var ho, he bytes.Buffer
-	code = runHandoff(ctx, handoffDeps{Self: "reviewer-codex", Declare: rb.DeclareHandoff, List: rb.Handoffs, Agents: rb.Agents, Now: time.Now,
-		Ident: func(context.Context) bus.AgentIdent {
-			return bus.AgentIdent{PID: 4242, PIDStart: 99, Session: "0199d2b4-1c2e-7a00-9a1b-0123456789ab"}
-		}}, []string{"reviewer-codex", "--report", "1-1"}, &ho, &he)
-	if code != 1 || !strings.Contains(he.String(), "refused by the relay") {
-		t.Fatalf("handoff: %d %q", code, he.String())
+	if code, errw := handoff(rb); code != 1 || !strings.Contains(errw, "refused by the relay") {
+		t.Fatalf("handoff: %d %q", code, errw)
 	}
 }
 
@@ -113,7 +131,7 @@ func TestRelayedExit(t *testing.T) {
 		err     error
 		code    int
 		relayed bool
-	}{{queued, exitQueued, true}, {refused, 1, true}, {fmt.Errorf("x: %w", refused), 1, true}, {errors.New("NOPERM"), 1, false}} {
+	}{{queued, exitQueued, true}, {refused, 1, true}, {fmt.Errorf("x: %w", refused), 1, true}, {fmt.Errorf("x: %w", bus.ErrRelayedUnread), 1, true}, {errors.New("NOPERM"), 1, false}} {
 		if got := relayedExit(c.err); got != c.code {
 			t.Errorf("relayedExit(%v) = %d", c.err, got)
 		}
