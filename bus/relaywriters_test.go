@@ -269,8 +269,11 @@ func TestRelayedWriterQueued(t *testing.T) {
 	}
 	cctx, cancel := context.WithCancel(ctx)
 	cancel()
-	if err := rb.SetUsage(cctx, relayOwner, UsageSnapshot{}); err == nil || errors.Is(err, ErrRelayQueued) {
-		t.Fatalf("a cancelled wait = %v", err)
+	if err := rb.SetUsage(cctx, relayOwner, UsageSnapshot{}); !errors.Is(err, ErrRelayFailed) || errors.Is(err, ErrRelayQueued) {
+		t.Fatalf("a failed outbox write = %v", err)
+	}
+	if _, err := rb.ClearCheckback(cctx, relayOwner); !errors.Is(err, ErrRelayFailed) {
+		t.Fatalf("a failed read before the clear = %v", err)
 	}
 }
 
@@ -325,7 +328,7 @@ func TestRelayedWriterReadBack(t *testing.T) {
 		}
 	}
 	// An answer that cannot be read: not known to be applied.
-	if err := rb2.SetUsage(ctx, relayOwner, UsageSnapshot{}); err == nil || !strings.Contains(err.Error(), "not known to be applied") {
+	if err := rb2.SetUsage(ctx, relayOwner, UsageSnapshot{}); !errors.Is(err, ErrRelayFailed) || !strings.Contains(err.Error(), "not known to be applied") {
 		t.Errorf("unreadable answer: %v", err)
 	}
 	who := AgentIdent{PID: 4242, PIDStart: 99, Session: "0199d2b4-1c2e-7a00-9a1b-0123456789ab"}
