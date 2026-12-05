@@ -100,7 +100,8 @@ func teamManifest(t *testing.T) (*Manifest, string) {
 		"[roles.master]\ntier = \"boot\"\nskills = []\n" +
 		"[roles.coder]\ntier = \"boot\"\nskills = []\n" +
 		"[roles.foureyes]\ntier = \"boot\"\nskills = []\nfallback_profiles = [\"review\"]\n" +
-		"[roles.docs]\ntier = \"pop\"\nskills = []\n"
+		"[roles.docs]\ntier = \"pop\"\nskills = []\nalt_profiles = [\"review\"]\n" +
+		"[roles.deploy]\ntier = \"pop\"\nskills = []\napproval = \"person\"\n"
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -111,25 +112,31 @@ func teamManifest(t *testing.T) (*Manifest, string) {
 	return m, path
 }
 
-// A team is boot roles, each optionally on its own profile or one of its
-// fallback_profiles (agentbus-start spec, --roles r[:profile],...); anything
+// A team is roles of roles.toml, boot or pop (onboarding-hardening §3.2),
+// each optionally on a profile it may run on (MayRunOn: its own, a fallback,
+// an alternate); a role with approval = "person" is refused (its pop is gated
+// on the person's prompt, a template tab would skip that gate); anything
 // else is refused with the rule.
 func TestParseTeam(t *testing.T) {
 	m, _ := teamManifest(t)
-	team, err := m.ParseTeam("foureyes:review, master,coder:main")
+	team, err := m.ParseTeam("docs:review, foureyes:review, master,coder:main")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Manifest order; the role's own profile reads as none.
-	if len(team) != 3 || team[0] != (TeamRole{"master", ""}) || team[1] != (TeamRole{"coder", ""}) || team[2] != (TeamRole{"foureyes", "review"}) {
+	// Boot roles, then pop roles, each in manifest order; the role's own
+	// profile reads as none; an alternate is kept.
+	if len(team) != 4 || team[0] != (TeamRole{"master", ""}) || team[1] != (TeamRole{"coder", ""}) || team[2] != (TeamRole{"foureyes", "review"}) || team[3] != (TeamRole{"docs", "review"}) {
 		t.Fatalf("team = %+v", team)
 	}
+	if team, err := m.ParseTeam("master,docs"); err != nil || len(team) != 2 || team[1] != (TeamRole{"docs", ""}) {
+		t.Fatalf("a pop role on its own profile: %+v, %v", team, err)
+	}
 	for spec, want := range map[string]string{
-		"master,ghost":         "ghost is not a boot role",
-		"master,docs":          "docs is not a boot role",
+		"master,ghost":         "ghost is not a role of roles.toml",
+		"master,deploy":        "deploy needs the person's approval to pop",
 		"master,master":        "master twice",
-		"master,coder:review":  "review is not coder's own profile nor one of its fallback_profiles",
-		"master,foureyes:nope": "nope is not foureyes's own profile nor one of its fallback_profiles",
+		"master,coder:review":  "review is not a profile coder may run on (its own, fallback_profiles or alt_profiles)",
+		"master,foureyes:nope": "nope is not a profile foureyes may run on",
 		"master,a:b:c":         "a:b:c",
 		"master:":              "master:: want role or role:profile",
 		"master,,coder":        "an empty role",

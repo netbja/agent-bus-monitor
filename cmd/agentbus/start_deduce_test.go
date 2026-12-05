@@ -30,7 +30,7 @@ func TestStartProjectName(t *testing.T) {
 func deduceFixture(t *testing.T) (*rolecfg.Manifest, string, string, map[string]string) {
 	t.Helper()
 	dir := t.TempDir()
-	m, _ := rolecfg.Load(write(t, filepath.Join(dir, "roles.toml"), ownProfileManifest+"[roles.coder]\ntier = \"boot\"\nskills = [\"agent-bus\"]\n"))
+	m, _ := rolecfg.Load(write(t, filepath.Join(dir, "roles.toml"), ownProfileManifest+"[roles.coder]\ntier = \"boot\"\nskills = [\"agent-bus\"]\n[roles.deploy]\ntier = \"pop\"\nskills = []\napproval = \"person\"\n"))
 	projects, xdg := filepath.Join(dir, "projects"), filepath.Join(dir, "xdg")
 	for _, d := range []string{projects, filepath.Join(xdg, "agentbus")} {
 		if err := os.MkdirAll(d, 0o700); err != nil {

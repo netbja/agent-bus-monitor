@@ -245,13 +245,13 @@ func TestSetDeliveryBaseThroughALink(t *testing.T) {
 func TestWriteTemplateUnderTheLock(t *testing.T) {
 	env, dir := projectsEnv(t)
 	path := filepath.Join(dir, "demo.toml")
-	render := func(tab string) func(string) (string, error) {
-		return func(base string) (string, error) {
+	render := func(tab string) func(TemplateKept) (string, error) {
+		return func(k TemplateKept) (string, error) {
 			s := "name = \"demo\"\nworking_dir = \"/w\"\n"
-			if base != "" {
-				s += "\n[delivery]\nbase = \"" + base + "\"\n"
+			if k.Base != "" {
+				s += "\n[delivery]\nbase = \"" + k.Base + "\"\n"
 			}
-			return s + "\n[[tabs]]\nname = \"" + tab + "\"\ncommand = \"x\"\n", nil
+			return s + k.Start.text() + "\n[[tabs]]\nname = \"" + tab + "\"\ncommand = \"x\"\n", nil
 		}
 	}
 	if err := WriteTemplate(path, render("coder")); err != nil {
@@ -268,6 +268,21 @@ func TestWriteTemplateUnderTheLock(t *testing.T) {
 	}
 	if got := readFile(t, path); !strings.Contains(got, "base = \"dev\"") || !strings.Contains(got, "\"foureyes\"") {
 		t.Fatalf("a team change after the base:\n%s", got)
+	}
+	// [start] is kept as the base is (onboarding-hardening §3.1): a rewrite
+	// of the team never drops the person's auto answer.
+	off := false
+	if err := WriteTemplate(path, func(k TemplateKept) (string, error) {
+		k.Start = StartTable{Auto: &off}
+		return render("foureyes")(k)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteTemplate(path, render("coder")); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, path); !strings.Contains(got, "\n[start]\nauto = false\n") || !strings.Contains(got, "base = \"dev\"") {
+		t.Fatalf("a team change after [start]:\n%s", got)
 	}
 	plan, err := PlanDeliveryBase(env, "demo", "develop")
 	if err != nil {
@@ -299,7 +314,7 @@ func TestWriteTemplateUnderTheLock(t *testing.T) {
 	}
 	// A render that fails writes nothing; a base that does not decode is never dropped.
 	before := readFile(t, path)
-	if err := WriteTemplate(path, func(string) (string, error) { return "", errors.New("no") }); err == nil || readFile(t, path) != before {
+	if err := WriteTemplate(path, func(TemplateKept) (string, error) { return "", errors.New("no") }); err == nil || readFile(t, path) != before {
 		t.Fatal("a failed render wrote")
 	}
 	if err := os.WriteFile(path, []byte("[delivery]\nbase = \"a..b\"\n"), 0o644); err != nil {

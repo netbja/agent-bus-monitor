@@ -197,8 +197,23 @@ func TestRolesTemplateTeam(t *testing.T) {
 		t.Fatalf("template --roles master = %d %s\n%s", code, errOut, out)
 	}
 	code, out, errOut = roles(env, "template", "demo", "/work", "/repo/scripts", "/repo", "0", "0", "charlie", "--roles", "master,ghost")
-	if code == 0 || out != "" || !strings.Contains(errOut, "ghost is not a boot role") {
+	if code == 0 || out != "" || !strings.Contains(errOut, "ghost is not a role of roles.toml") {
 		t.Fatalf("an invalid team = %d %q %q", code, out, errOut)
+	}
+	// bootstrap's rewrite (--write) and --keep-base keep the template's
+	// [start] (onboarding-hardening §3.1), as they keep its base.
+	file := filepath.Join(t.TempDir(), "demo.toml")
+	if err := os.WriteFile(file, []byte("name = \"demo\"\n\n[start]\nauto = false\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errOut := roles(env, "template", "demo", "/work", "/repo/scripts", "/repo", "0", "0", "--write", file, "--roles", "master"); code != 0 {
+		t.Fatalf("--write: %d %s", code, errOut)
+	}
+	if got, _ := os.ReadFile(file); !strings.Contains(string(got), "\n[start]\nauto = false\n") || !strings.Contains(string(got), `name = "master"`) {
+		t.Fatalf("--write dropped [start]:\n%s", got)
+	}
+	if code, out, errOut := roles(env, "template", "demo", "/work", "/repo/scripts", "/repo", "0", "0", "--keep-base", file); code != 0 || !strings.Contains(out, "\n[start]\nauto = false\n") {
+		t.Fatalf("--keep-base dropped [start]: %d %s\n%s", code, errOut, out)
 	}
 }
 

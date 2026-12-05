@@ -338,6 +338,13 @@ func boolInt(b bool) int {
 	return 0
 }
 
+// TemplateKept is what a template rewrite keeps of the file it replaces: its
+// [delivery] base and its [start] table.
+type TemplateKept struct {
+	Base  string
+	Start StartTable
+}
+
 // WriteTemplate writes the template at path whole, as bootstrap does on a
 // new project or a team change (agentbus roles template --write), under the
 // projects directory's lock that ApplyDeliveryBase takes: render gets the
@@ -345,8 +352,10 @@ func boolInt(b bool) int {
 // base plan made before is refused at its apply, the bytes having changed
 // (reviewer-codex on delivery-base-ui-build r1). A base that does not decode
 // is never dropped: refused, nothing written. The file is 0644, written
-// through a synced temp file renamed over it (a link's target).
-func WriteTemplate(path string, render func(base string) (string, error)) error {
+// through a synced temp file renamed over it (a link's target). render gets
+// the file's [start] table too (onboarding-hardening §3.1), kept the same
+// way; one that does not decode is refused, nothing written.
+func WriteTemplate(path string, render func(kept TemplateKept) (string, error)) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
@@ -359,7 +368,11 @@ func WriteTemplate(path string, render func(base string) (string, error)) error 
 	if err != nil {
 		return err
 	}
-	text, err := render(base)
+	start, err := StartFile(path)
+	if err != nil {
+		return err
+	}
+	text, err := render(TemplateKept{Base: base, Start: start})
 	if err != nil {
 		return err
 	}

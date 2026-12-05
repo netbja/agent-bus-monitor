@@ -206,7 +206,7 @@ func canonDir(dir string) (string, bool) {
 }
 
 // defaultTeam reads start.team item by item against roles.toml: a role that
-// is no longer a boot role is dropped, a profile no longer allowed set back to
+// may no longer start with a team (ParseTeam) is dropped, a profile no longer allowed set back to
 // the role's own, master added back when missing, each said.
 func defaultTeam(m *rolecfg.Manifest, spec string, notes []string) ([]rolecfg.TeamRole, []string) {
 	allowed := func(item string) bool { _, err := m.ParseTeam(item); return err == nil }
@@ -224,7 +224,7 @@ func defaultTeam(m *rolecfg.Manifest, spec string, notes []string) ([]rolecfg.Te
 			notes = append(notes, fmt.Sprintf("start.team: %s's profile is no longer allowed: its own instead", role))
 			keep = append(keep, role)
 		default:
-			notes = append(notes, fmt.Sprintf("start.team: %s is no longer a boot role: dropped", role))
+			notes = append(notes, fmt.Sprintf("start.team: %s may no longer start with the team: dropped", role))
 			continue
 		}
 		seen[role] = true

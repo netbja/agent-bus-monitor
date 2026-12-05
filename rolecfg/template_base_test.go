@@ -1,6 +1,7 @@
 package rolecfg
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -58,5 +59,29 @@ func TestDeliveryBaseFile(t *testing.T) {
 	}
 	if _, _, err := DeliveryBaseFile(write("inv.toml", "[delivery]\nbase = \"a..b\"\n")); err == nil {
 		t.Fatal("an invalid branch name")
+	}
+}
+
+// [start] (onboarding-hardening §3.1) comes after [delivery] and before the
+// tabs, auto as written; none without an answer, the template as before.
+func TestTemplateStartTable(t *testing.T) {
+	m, manifest := teamManifest(t)
+	plain := TemplateTeam(m, manifest, "demo", "/work", "/repo/scripts", "/repo", "charlie", "dev", true, false, nil)
+	if got := TemplateStart(m, manifest, "demo", "/work", "/repo/scripts", "/repo", "charlie", "dev", true, false, nil, StartTable{}); got != plain {
+		t.Fatalf("no answer changed the template:\n%s", got)
+	}
+	for _, auto := range []bool{true, false} {
+		got := TemplateStart(m, manifest, "demo", "/work", "/repo/scripts", "/repo", "charlie", "dev", true, false, nil, StartTable{Auto: &auto})
+		want := strings.Replace(plain, "\n[[tabs]]", fmt.Sprintf("\n[start]\nauto = %t\n\n[[tabs]]", auto), 1)
+		if got != want || !containsInOrder(got, "[delivery]", "[start]", "[[tabs]]") {
+			t.Fatalf("auto %v:\n%s", auto, got)
+		}
+		path := filepath.Join(t.TempDir(), "demo.toml")
+		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if st, err := StartFile(path); err != nil || st.Auto == nil || *st.Auto != auto {
+			t.Fatalf("read back: %+v %v", st, err)
+		}
 	}
 }

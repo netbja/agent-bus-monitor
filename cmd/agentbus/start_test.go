@@ -45,12 +45,13 @@ func newStartWorld(t *testing.T) *startWorld {
 
 func (w *startWorld) deps() startDeps {
 	return startDeps{
-		Env:      func(k string) string { return w.env[k] },
-		Manifest: func() (*rolecfg.Manifest, error) { return w.m, nil },
-		Up:       func(args []string) int { w.ups = append(w.ups, args); return 0 },
-		Live:     func(string) (map[string]relaunch.Life, error) { return w.live, nil },
-		Repo:     func() (string, error) { return "/r", nil },
-		Out:      &w.out, Err: &w.err,
+		Env:          func(k string) string { return w.env[k] },
+		Manifest:     func() (*rolecfg.Manifest, error) { return w.m, nil },
+		Up:           func(args []string) int { w.ups = append(w.ups, args); return 0 },
+		Live:         func(string) (map[string]relaunch.Life, error) { return w.live, nil },
+		Repo:         func() (string, error) { return "/r", nil },
+		ManifestPath: func() (string, error) { return w.manifest, nil },
+		Out:          &w.out, Err: &w.err,
 	}
 }
 
@@ -344,9 +345,16 @@ func TestStartAssistantProjectAndTeam(t *testing.T) {
 		t.Fatalf("master added = %d %q\n%s", code, w.ups, screen)
 	}
 
+	// A pop role in the template stays in the team (onboarding-hardening
+	// §3.2); one that needs the person's approval to pop cannot be kept.
 	w = newStartWorld(t)
 	w.writeTemplate("shop", []rolecfg.TeamRole{{Role: "master"}, {Role: "docs"}})
-	if _, screen := w.ask("4\n3\n\nq\n"); !strings.Contains(screen, "docs is not a boot role") || len(w.ups) != 0 {
+	if code, screen := w.ask("4\n3\n\n\n"); code != 0 || len(w.ups) != 1 || !strings.Contains(strings.Join(w.ups[0], " "), "new --roles master,coder,docs") {
+		t.Fatalf("a pop role kept = %d %q\n%s", code, w.ups, screen)
+	}
+	w = newStartWorld(t)
+	w.writeTemplate("shop", []rolecfg.TeamRole{{Role: "master"}, {Role: "deploy"}})
+	if _, screen := w.ask("4\n3\n\nq\n"); !strings.Contains(screen, "deploy needs the person's approval to pop") || len(w.ups) != 0 {
 		t.Fatalf("a team the toggles cannot keep:\n%s", screen)
 	}
 }

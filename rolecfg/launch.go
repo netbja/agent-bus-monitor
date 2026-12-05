@@ -9,6 +9,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/clientfp"
 	"github.com/netbja/agent-bus-monitor/models"
 	"io"
+	"maps"
 	"math"
 	"os"
 	"os/exec"
@@ -564,6 +565,19 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 	}
 	e := newEnv(cfg.Env)
 	requireBind := e.or("AGENT_LAUNCH_REQUIRE_BIND", "") == "1"
+	// The person's answer for this folder (onboarding-hardening §5): auto
+	// off launches the client in its ask mode, before its flags are checked
+	// and built, so elevated() below reports what is left.
+	auto, err := StartAuto(func(k string) string { v, _ := e.get(k); return v }, project)
+	if err != nil {
+		return fmt.Errorf("the project's [start] auto: %w", err)
+	}
+	if !auto {
+		if l := lowered(p); !maps.Equal(l.Options, p.Options) {
+			p = l
+			fmt.Fprintf(cfg.Stderr, "note: auto mode is off for this folder ([start] auto = false): %s runs %s in its ask-before-acting mode\n", role, p.Client)
+		}
+	}
 	promptPath, prompt, missing, err := promptFor(p, repoRoot(e), e)
 	if err != nil {
 		return err

@@ -17,6 +17,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/dispatch"
+	"github.com/netbja/agent-bus-monitor/internal/agentcaller"
 	"github.com/netbja/agent-bus-monitor/projlist"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
 	"github.com/netbja/agent-bus-monitor/setup"
@@ -36,6 +37,13 @@ type startDeps struct {
 	Out, Err io.Writer
 
 	Trusted func(client, dir string) bool // nil: no trust line
+	// ManifestPath is the roles.toml path a new template's tabs name, as
+	// bootstrap writes it (start --save).
+	ManifestPath func() (string, error)
+	// Ancestor is the registered agent among this process's ancestors
+	// (agentcaller.Ancestor): a non-interactive start refuses one; nil
+	// checks AGENT_BUS_AGENT alone.
+	Ancestor func(context.Context) (string, error)
 	// Console gives the person's terminal to busmon on the project once the
 	// team runs (herdr exit §4.6: busmon and attach are the console); its
 	// exit status is start's.
@@ -62,9 +70,11 @@ func realStartDeps(stdout, stderr io.Writer) startDeps {
 			}
 			return nil
 		},
-		Look:    realUpDeps(stdout, stderr).LookPath,
-		Console: runConsole,
-		Trusted: trust.Reader(os.Getenv),
+		Look:         realUpDeps(stdout, stderr).LookPath,
+		ManifestPath: func() (string, error) { return manifestPath(os.Environ()) },
+		Ancestor:     agentcaller.Ancestor,
+		Console:      runConsole,
+		Trusted:      trust.Reader(os.Getenv),
 		Live: func(project string) (map[string]relaunch.Life, error) {
 			client, err := bus.Connect("")
 			if err != nil {
@@ -113,7 +123,8 @@ func runConsole(project string, tty io.ReadWriter) int {
 	return 0
 }
 
-const startUsage = "usage: agentbus start [<path>] [--yes] [--dry-run] [--name <project>] [--as <name>] [--roles <role[:profile],...>]"
+const startUsage = "usage: agentbus start [<path>] [--yes] [--dry-run] [--name <project>] [--as <name>] [--roles <role[:profile],...>]\n" +
+	"       agentbus start <project> --folder <dir> --auto on|off [--as <name>] [--roles <role[:profile],...>] --save"
 
 // runStart is agentbus start (agentbus-start spec): deduce, show, let the
 // person change, write the one or two things up cannot deduce, then run up's
@@ -124,17 +135,46 @@ func runStart(args []string, d startDeps) int {
 	args, name := extractFlag(args, "--name")
 	args, as := extractFlag(args, "--as")
 	args, roles := extractFlag(args, "--roles")
-	if len(args) > 1 || (len(args) == 1 && strings.HasPrefix(args[0], "-")) {
+	args, save := extractBool(args, "--save")
+	args, folder := extractFlag(args, "--folder")
+	args, autoFlag := extractFlag(args, "--auto")
+	if len(args) > 1 || (len(args) == 1 && strings.HasPrefix(args[0], "-")) || (save && len(args) != 1) {
 		fmt.Fprintln(d.Err, startUsage)
 		return 2
+	}
+	fail := func(format string, a ...any) int {
+		fmt.Fprintf(d.Err, "agentbus start: "+format+"\n", a...)
+		return 1
 	}
 	path := "."
 	if len(args) == 1 {
 		path = args[0]
 	}
-	fail := func(format string, a ...any) int {
-		fmt.Fprintf(d.Err, "agentbus start: "+format+"\n", a...)
-		return 1
+	// --save (onboarding-hardening §3.1): the template written, nothing
+	// started. The project is its argument, the folder --folder, and the
+	// person's auto answer --auto; busmon then runs agentbus up itself.
+	auto := false
+	switch {
+	case save && name != "":
+		return fail("--save names the project as its argument, not with --name")
+	case save && folder == "":
+		return fail("--save needs --folder <dir>, the project's folder")
+	case save && autoFlag != "on" && autoFlag != "off":
+		return fail("--save needs --auto on or off: whether each role launches in the mode roles.toml gives it in this folder")
+	case !save && (folder != "" || autoFlag != ""):
+		return fail("--folder and --auto go with --save")
+	case save:
+		if st, err := os.Stat(folder); err != nil || !st.IsDir() {
+			return fail("--folder: %s is not an existing directory", folder)
+		}
+		name, path, auto = args[0], folder, autoFlag == "on"
+	}
+	// No agent may start a project without the person's own terminal
+	// (security N1): an agent has none to answer the interactive screen.
+	if yes || save {
+		if why := agentcaller.Refuse(context.Background(), d.Env, d.Ancestor, "a non-interactive agentbus start (--yes, --save)", "agentbus start"); why != "" {
+			return fail("%s", why)
+		}
 	}
 	m, err := d.Manifest()
 	if err != nil {
@@ -177,7 +217,7 @@ func runStart(args []string, d startDeps) int {
 			c.Close()
 		}
 	}()
-	if !yes {
+	if !yes && !save {
 		if d.TTY != nil {
 			tty = d.TTY()
 		}
@@ -232,9 +272,21 @@ func runStart(args []string, d startDeps) int {
 		}
 	}
 	complete := teamKey(p.Team) == teamKey(completeTeam(m))
+	if save {
+		if err := checkClientsHere(d, m, p.Team); err != nil {
+			return fail("%v", err)
+		}
+	}
 	if dryRun {
 		p.print(d.Out, m)
 		fmt.Fprintln(d.Out, "\n--dry-run: nothing written, nothing started.")
+		return 0
+	}
+	if save {
+		if err := saveTemplate(d, m, p, auto); err != nil {
+			return fail("%v", err)
+		}
+		fmt.Fprintf(d.Out, "saved %s: nothing started; start it with agentbus up %s\n", p.Template, p.Project)
 		return 0
 	}
 
@@ -371,9 +423,74 @@ func checkTeamChange(d startDeps, m *rolecfg.Manifest, p startPlan) error {
 	return nil
 }
 
+// checkClientsHere refuses a team role whose client is confirmed missing
+// on this machine, as the screen does (an unknown lookup passes, as up
+// counts it).
+func checkClientsHere(d startDeps, m *rolecfg.Manifest, team []rolecfg.TeamRole) error {
+	if d.Look == nil {
+		return nil
+	}
+	for _, r := range team {
+		prof, err := m.ResolveWith(r.Role, r.Profile)
+		if err != nil {
+			return err
+		}
+		exe := rolecfg.ClientExecutable(prof)
+		if _, err := d.Look(exe); err != nil && !isUnknownCLI(err) {
+			return fmt.Errorf("%s's client %s is not installed here%s: choose another profile for it, or install it", r.Role, exe, installHint(exe))
+		}
+	}
+	return nil
+}
+
+// saveTemplate writes the project's template for start --save: a new one
+// as bootstrap writes it under up (no dispatch or missions tab: services
+// run them), an existing one regenerated with the new team, and both with
+// the [start] answer. An existing template must be the one bootstrap wrote,
+// checked under the projects dir's lock that every template writer takes;
+// its [delivery] base is kept.
+func saveTemplate(d startDeps, m *rolecfg.Manifest, p startPlan, auto bool) error {
+	repo, err := d.Repo()
+	if err != nil {
+		return err
+	}
+	start := rolecfg.StartTable{Auto: &auto}
+	if !p.Existing {
+		if d.ManifestPath == nil {
+			return errors.New("no roles.toml path to write the template's tabs with")
+		}
+		manifest, err := d.ManifestPath()
+		if err != nil {
+			return err
+		}
+		return rolecfg.WriteTemplate(p.Template, func(k rolecfg.TemplateKept) (string, error) {
+			return rolecfg.TemplateStart(m, manifest, p.Project, p.Folder, filepath.Join(repo, "scripts"), repo, p.Name, k.Base, false, false, p.Team, start), nil
+		})
+	}
+	return rolecfg.WriteTemplate(p.Template, func(rolecfg.TemplateKept) (string, error) {
+		data, err := os.ReadFile(p.Template)
+		if err != nil {
+			return "", err
+		}
+		var tpl upTemplate
+		if _, err := toml.Decode(string(data), &tpl); err != nil {
+			return "", fmt.Errorf("reading %s: %v", p.Template, err)
+		}
+		if string(data) != regenerate(m, p, tpl, repo) {
+			return "", fmt.Errorf("%s was edited by hand: change it there, or move it aside to let start write it", p.Template)
+		}
+		return regenerateWith(m, p, tpl, repo, p.Team, start), nil
+	})
+}
+
 // regenerate is the template bootstrap would write for the template's own
 // team and settings: equal bytes mean nobody edited it.
 func regenerate(m *rolecfg.Manifest, p startPlan, tpl upTemplate, repo string) string {
+	return regenerateWith(m, p, tpl, repo, tabsTeam(tpl), tpl.Start)
+}
+
+// regenerateWith is regenerate with another team and [start] table.
+func regenerateWith(m *rolecfg.Manifest, p startPlan, tpl upTemplate, repo string, team []rolecfg.TeamRole, start rolecfg.StartTable) string {
 	var manifest, scripts, as string
 	dispatch, missions := false, false
 	for _, t := range tpl.Tabs {
@@ -397,7 +514,7 @@ func regenerate(m *rolecfg.Manifest, p startPlan, tpl upTemplate, repo string) s
 			}
 		}
 	}
-	return rolecfg.TemplateTeam(m, manifest, p.Project, tpl.WorkingDir, scripts, repo, as, tpl.Delivery.Base, dispatch, missions, tabsTeam(tpl))
+	return rolecfg.TemplateStart(m, manifest, p.Project, tpl.WorkingDir, scripts, repo, as, tpl.Delivery.Base, dispatch, missions, team, start)
 }
 
 // rawTeam is a template's agent tabs as written: every role, known to
