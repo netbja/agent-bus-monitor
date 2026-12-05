@@ -87,7 +87,7 @@ func (m *Model) signal(events []string) (tea.Cmd, bool) {
 // play plays event's sound: silent when its file is none (or none of its
 // family is embedded), played false when no player reads it.
 func (o *soundOut) play(event string, s soundSettings) (played, silent bool) {
-	kind, file := sound.ResolveFile(event, s.Files[event], s.ConfigDir)
+	kind, file := sound.ResolveFile(event, s.Files[event])
 	switch kind {
 	case sound.None:
 		return false, true

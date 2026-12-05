@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -596,7 +597,12 @@ func (m *Model) settingsEditKey(k Key, row settingRow) tea.Cmd {
 		}
 	case k.Code == keyRune:
 		key, _ := config.Lookup(s.edit)
-		s.text, _ = settingFieldRune(key, s.text, k.Rune)
+		next, stepped := settingFieldRune(key, s.text, k.Rune)
+		s.err = ""
+		if next == s.text && !stepped {
+			s.err = settingRuneRefusal(key, s.text, k.Rune)
+		}
+		s.text = next
 	case k.Code == keyEnter:
 		key, _ := config.Lookup(s.edit)
 		v, why := parseSetting(key, s.text)
@@ -1097,6 +1103,9 @@ func settingControl(s *settingsPage, r settingRow) Line {
 		if choices := rowChoices(r); choices != nil {
 			return Line{S(RoleMuted, GlyphArrowL+" "), {Text: choices[s.choice], Role: RoleAccent, Bold: true}, S(RoleMuted, " "+GlyphArrowR)}
 		}
+		if s.err != "" { // beside the field too: the detail below may be scrolled out (sound-settings-fix)
+			return Line{S(RoleAccent, "[ "+Preview(s.text)+" ]"), S(RoleAttention, "  "+Preview(s.err))}
+		}
 		return Line{S(RoleAccent, "[ "+Preview(s.text)+" ]")}
 	}
 	text, role := Preview(r.Value), RoleText
@@ -1305,7 +1314,13 @@ func settingFieldRune(k *config.Key, text string, r rune) (string, bool) {
 	case r == '-' && text == "": // nothing to step down from
 		return text, false
 	case r == '+' || r == '-':
-		return stepSetting(k, text, r == '+'), true
+		next := stepSetting(k, text, r == '+')
+		if n, err := strconv.ParseInt(next, 10, 64); k.Kind == config.Int && next != text && (err != nil || !k.Valid(n)) {
+			return text, false // a step past the rule's bound stays at it
+		}
+		return next, true
+	case digit(r) && k.Kind == config.Int && !intMayFit(k, text+string(r)):
+		return text, false
 	case digit(r):
 		return text + string(r), false
 	case r == '.' && k.Kind != config.Int && digit(last) && !strings.Contains(number, "."):
@@ -1321,6 +1336,52 @@ func settingFieldRune(k *config.Key, text string, r rune) (string, bool) {
 // stepSetting moves text by one of its own unit (a duration's last unit, a
 // minute from 0), never below 0 where k takes no negative; text that does
 // not read is left as it is.
+// intMayFit reports whether text, a whole number being typed, is in k's
+// range or may still come into it with up to three more digits: a digit
+// that puts it out for good is not typed (sound-settings-fix: the person
+// typed 9023434324 as Sound volume, 0 to 100). A negative one always may.
+func intMayFit(k *config.Key, text string) bool {
+	n, err := strconv.ParseInt(text, 10, 64)
+	switch {
+	case err != nil || n >= math.MaxInt64/10000:
+		return false
+	case n < 0 || k.Valid(n):
+		return true
+	}
+	for p := int64(10); p <= 1000; p *= 10 { // the least and the most a longer number reaches
+		if k.Valid(n*p) || k.Valid(n*p+p-1) {
+			return true
+		}
+	}
+	return false
+}
+
+// settingRuneRefusal is the line shown when r is not typed into k's field
+// at text: the rule's own words for a whole number, else what the field
+// takes.
+func settingRuneRefusal(k *config.Key, text string, r rune) string {
+	if k.Kind == config.Int {
+		if why := k.Refusal(int64(math.MinInt64)); why != "" && !settingNegative(k) {
+			return why
+		}
+		if r >= '0' && r <= '9' {
+			n, _ := strconv.ParseInt(text+string(r), 10, 64)
+			if why := k.Refusal(n); why != "" {
+				return why
+			}
+			return "the number is too large"
+		}
+		return "want a whole number"
+	}
+	switch k.Kind {
+	case config.Float:
+		return "want a number"
+	case config.Duration:
+		return "want a duration: digits and h, m or s"
+	}
+	return ""
+}
+
 func stepSetting(k *config.Key, text string, up bool) string {
 	sign := 1
 	if !up {

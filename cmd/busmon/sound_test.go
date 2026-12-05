@@ -67,7 +67,7 @@ func newFakeSounds(t *testing.T, players bool, now *time.Time) (*soundOut, *fake
 
 // soundSettingsOn is the defaults: player, volume 70, the default events.
 func soundSettingsOn() busmonSettings {
-	return busmonSettings{Bell: true, Sound: soundSettings{Mode: "player", Volume: 70, Events: append([]string{}, sound.DefaultEvents...), Files: map[string]string{}, ConfigDir: "/cfg"}}
+	return busmonSettings{Bell: true, Sound: soundSettings{Mode: "player", Volume: 70, Events: append([]string{}, sound.DefaultEvents...), Files: map[string]string{}}}
 }
 
 // busmon plays one sound per poll on the person's machine (busmon-sounds):
@@ -95,6 +95,17 @@ func TestBusmonPlaysTheEventsSound(t *testing.T) {
 // player (the bell instead), a picked or custom file, none.
 func TestBusmonSoundSettings(t *testing.T) {
 	pinLocal(t)
+	own, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine := filepath.Join(own, "mine.ogg")
+	if err := os.WriteFile(mine, []byte("OggS"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(mine, filepath.Join(own, "link.ogg")); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct {
 		name    string
 		edit    func(*busmonSettings, *soundOut)
@@ -116,8 +127,18 @@ func TestBusmonSoundSettings(t *testing.T) {
 			s.Sound.Files["decision"], s.Sound.Files["prompt"] = "none", "none"
 		}, true, 0, ""},
 		{"a custom file", func(s *busmonSettings, _ *soundOut) {
-			s.Sound.Files["decision"], s.Sound.Files["prompt"] = "mine.ogg", "mine.ogg"
+			s.Sound.Files["decision"], s.Sound.Files["prompt"] = mine, mine
 		}, true, 0, "mine.ogg"},
+		// sound-settings-fix: a path busmon refuses plays the default.
+		{"a relative path", func(s *busmonSettings, _ *soundOut) {
+			s.Sound.Files["decision"], s.Sound.Files["prompt"] = "mine.ogg", "mine.ogg"
+		}, true, 0, "request.wav"},
+		{"a symbolic link", func(s *busmonSettings, _ *soundOut) {
+			s.Sound.Files["decision"], s.Sound.Files["prompt"] = filepath.Join(own, "link.ogg"), filepath.Join(own, "link.ogg")
+		}, true, 0, "request.wav"},
+		{"a file gone", func(s *busmonSettings, _ *soundOut) {
+			s.Sound.Files["decision"], s.Sound.Files["prompt"] = filepath.Join(own, "gone.ogg"), filepath.Join(own, "gone.ogg")
+		}, true, 0, "request.wav"},
 		{"quiet hours", func(s *busmonSettings, _ *soundOut) { s.Sound.Quiet = "00:00-23:59" }, true, 0, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -137,15 +158,6 @@ func TestBusmonSoundSettings(t *testing.T) {
 				t.Fatalf("bells %d, want %d", m.sig.bells, c.bells)
 			}
 		})
-	}
-	// A custom file relative to the config file's folder.
-	now := shellNow
-	out, f := newFakeSounds(t, true, &now)
-	s := soundSettingsOn()
-	s.Sound.Files["decision"], s.Sound.Files["prompt"] = "sounds/mine.wav", "sounds/mine.wav"
-	shellWith(t, 140, 40, shellConfig{settings: s, sound: out}, false)
-	if argv := f.wait(t); argv[len(argv)-1] != "/cfg/sounds/mine.wav" {
-		t.Fatalf("played %q", argv)
 	}
 }
 
@@ -218,12 +230,12 @@ func TestLoadSoundSettings(t *testing.T) {
 	}
 	write("")
 	s := loadBusmonSettings(getenv, settingsFlags{}).Sound
-	if s.Mode != "" || s.Volume != 70 || strings.Join(s.Events, ",") != "decision,prompt" || s.Quiet != "" || s.ConfigDir != filepath.Dir(cfg) {
+	if s.Mode != "" || s.Volume != 70 || strings.Join(s.Events, ",") != "decision,prompt" || s.Quiet != "" {
 		t.Fatalf("defaults: %+v", s)
 	}
-	write("[sound]\nmode = \"bell\"\nvolume = 30\nevents = [\"prompt\"]\n[sound.file]\nprompt = \"sounds/ding.wav\"\n[notify]\nquiet = \"22:00-07:00\"\n")
+	write("[sound]\nmode = \"bell\"\nvolume = 30\nevents = [\"prompt\"]\n[sound.file]\nprompt = \"/snd/ding.wav\"\n[notify]\nquiet = \"22:00-07:00\"\n")
 	s = loadBusmonSettings(getenv, settingsFlags{}).Sound
-	if s.Mode != "bell" || s.Volume != 30 || strings.Join(s.Events, ",") != "prompt" || s.Quiet != "22:00-07:00" || s.Files["prompt"] != "sounds/ding.wav" {
+	if s.Mode != "bell" || s.Volume != 30 || strings.Join(s.Events, ",") != "prompt" || s.Quiet != "22:00-07:00" || s.Files["prompt"] != "/snd/ding.wav" {
 		t.Fatalf("from config.toml: %+v", s)
 	}
 	write("[sound]\nmode = \"player\"\nquiet = \"12:00-13:00\"\nevents = []\n")
