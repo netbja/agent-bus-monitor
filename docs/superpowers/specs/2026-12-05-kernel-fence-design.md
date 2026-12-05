@@ -59,9 +59,9 @@ enforcement, and network filtering by host.
 ### 2.1 Our code (premises, each cited)
 
 - **How a pane starts.**
-  - The holder serves `start` with `TemplateLaunch.Command` (`holder/launch.go:37-87`). The
-    command is `env ROLES_TOML=<manifest> <launcher> <role> <project> [--profile p]`
-    (`holder/launch.go:81-85`).
+  - The holder serves `start` with `TemplateLaunch.Command` (`holder/launch.go:37-87`). A fresh
+    start's command is `env ROLES_TOML=<manifest> <launcher> <role> <project> [--profile p]`
+    (`holder/launch.go:84-88`); a resume's is `rolecfg.ResumeArgv`'s (`holder/launch.go:78-82`).
   - `start` runs that argv in a new pty (`holder/server.go:463-560`). The pane is born in its own
     cgroup when the holder is delegated (`holder/server.go:497-531`); otherwise it goes through the
     scope wrapper's argv (`holder/server.go:537-539`).
@@ -201,7 +201,8 @@ unfenced.
 
 **How.**
 
-1. `TemplateLaunch.Command` prefixes the argv with the holder's own helper:
+1. `TemplateLaunch.Command` prefixes both argv paths, fresh and resume (§2.1), with the holder's
+   own helper:
    `<holder exe> __fence <plan> -- env ROLES_TOML=… <launcher> <role> <project> …`.
    - `<holder exe>` is the running holder's own binary (`/proc/self/exe` at holder start). Its path
      is the installed one under `~/.local/share/agentbus/holder/<version>/` (the unit's
@@ -291,9 +292,9 @@ test pins each one (§10):
 | Role | Difference | Why |
 |---|---|---|
 | master, docs | + `$SSH_AUTH_SOCK` (connect) and TCP 22, **only if Q4 is A** | they deliver and push (decision 2026-11-02, forge delivery) |
-| every other role, current `roles.toml` (`master`, `coder`, `coder2`, `foureyes`, `reviewer-codex`, `security`, `architect`, `docs`, `sentinel`, `concierge`, and any added later) | none | no push, no Docker, no ssh |
+| every other role of the current `roles.toml` (`grep '^\[roles\.' roles.toml` at `9bf70c81`: `coder`, `coder2`, `foureyes`, `reviewer-codex`, `security`, `architect`, `sentinel`, `concierge`, `deploy`, `infra`, `ui-grok`, `ui-kimi`), and any added later | none | no push, no Docker, no ssh. `deploy` and `infra` may need Docker or ssh for their work: a question for the person when either is first fenced, not a grant here |
 
-`concierge` reads every project of the host (`skills/concierge`). In v1 it reads through the
+`concierge` reads every project of the host (`skills/concierge/SKILL.md`). In v1 it reads through the
 `/` grant and writes only its own project, like every role.
 
 ## 6. What it breaks, and what changes with it
@@ -322,7 +323,7 @@ test pins each one (§10):
     at each launch, before the fence (in the holder). That is the statusLine command, the turn
     hooks and the skills links.
   - The person's other entries stay theirs. A role that needs an MCP server gets it from
-    `roles.toml`'s profile, as `codeIntelRelay` does today (`rolecfg/launch.go:604-613`).
+    `roles.toml`'s profile, as `codeIntelRelay` does today (`rolecfg/launch.go:612-621`).
 - **The fenced folder is writable by fenced agents**, because the root rename needs it. Two
   consequences, each with its answer:
   - An agent can plant hooks or allow rules there for the next fenced agent of the same folder.
@@ -432,7 +433,8 @@ offers a supported interface; Codex's own Seatbelt sandbox still applies to Code
 ## 8. Settings and who may change them
 
 New keys in `config/keys.go`, all `MachineOnly` and `PersonOnly`, with a per-project value
-(`[project.<name>]`):
+(`[project.<name>]`). The `PersonOnly` + `Project` pair already exists for the code-intel keys
+(`config/codeintel_test.go:40`):
 
 - `fence.mode`: `off`, `auto` or `enforce`. Default `off` until Q3 is answered.
 - `fence.extra_write`: a list of absolute folders. Each must exist and be a folder, not a symlink.
@@ -459,7 +461,8 @@ New keys in `config/keys.go`, all `MachineOnly` and `PersonOnly`, with a per-pro
 - **busmon.** It shows the `fence.*` keys on the Settings page as `PersonOnly`: shown, never
   written there (`cmd/busmon/settings_page.go:35-37`).
   - No new busmon key is added. The page's existing bindings (`cmd/busmon/keys.go:477-497`:
-    `enter` on a `PersonOnly` row writes nothing) and their tests (`cmd/busmon/settings_page_test.go`)
+    `enter` on a `PersonOnly` row only flashes "edit config.toml yourself",
+    `cmd/busmon/settings_ui.go:499-500`) and their tests (`cmd/busmon/settings_page_test.go`)
     cover it.
   - PR 2 adds one case to that test file: a `fence.mode` row is not editable.
 
