@@ -1,0 +1,83 @@
+# agentbus-demo.rules: written by agentbus at each launch of a Codex role
+# with reviewer_rules = "on" (codex-auto-approve; onboarding-hardening §8.2).
+# Replaced whole at every launch: change roles.toml, not this file. agentbus
+# never edits your default.rules.
+#
+# One spelling: agentbus --project demo <verb> <the pinned tokens> <the rest>,
+# with no environment prefix, no redirection and no $(...). The CLI runs a
+# role's write or drain only from that role's own session, and refuses any
+# flag that picks a broker host or another project, or trailing words where
+# the verb takes none.
+
+prefix_rule(
+    pattern = ["agentbus", "--project", "demo", "verdict", "--as", "reviewer-codex"],
+    decision = "allow",
+    justification = "reviewer-codex's own verdicts (codex-auto-approve)",
+    match = [["agentbus", "--project", "demo", "verdict", "--as", "reviewer-codex", "--subject", "s", "coder", "approve", "ok"]],
+    not_match = [
+        ["agentbus", "--project", "demo", "verdict", "--subject", "s", "coder", "approve", "ok"],
+        ["agentbus", "--project", "demo", "verdict", "--as", "coder"],
+        ["agentbus", "--project", "demo", "deliver"],
+    ],
+)
+
+prefix_rule(
+    pattern = ["agentbus", "--project", "demo", ["report", "status"], "reviewer-codex"],
+    decision = "allow",
+    justification = "reviewer-codex's own reports and status (codex-auto-approve)",
+    match = [
+        ["agentbus", "--project", "demo", "report", "reviewer-codex", "hi"],
+        ["agentbus", "--project", "demo", "status", "reviewer-codex", "idle"],
+    ],
+    not_match = [
+        ["agentbus", "--project", "demo", "report", "master", "x"],
+        ["agentbus", "--project", "demo", "status", "coder", "done", "x"],
+    ],
+)
+
+prefix_rule(
+    pattern = ["agentbus", "--project", "demo", "subscribe", "--drain", "reviewer-codex"],
+    decision = "allow",
+    justification = "reviewer-codex's own wake line, run only from its own session (onboarding-hardening §8.2)",
+    match = [["agentbus", "--project", "demo", "subscribe", "--drain", "reviewer-codex"]],
+    not_match = [
+        ["agentbus", "--project", "demo", "subscribe", "reviewer-codex"],
+        ["agentbus", "--project", "demo", "subscribe", "--drain", "coder"],
+    ],
+)
+
+prefix_rule(
+    pattern = ["agentbus", "--project", "demo", "subscribe", "--drain", "--brief", "reviewer-codex"],
+    decision = "allow",
+    justification = "reviewer-codex's own wake line, brief, run only from its own session (onboarding-hardening §8.2)",
+    match = [["agentbus", "--project", "demo", "subscribe", "--drain", "--brief", "reviewer-codex"]],
+    not_match = [
+        ["agentbus", "--project", "demo", "subscribe", "--brief", "reviewer-codex"],
+        ["agentbus", "--project", "demo", "subscribe", "--drain", "--brief", "coder"],
+    ],
+)
+
+prefix_rule(
+    pattern = ["agentbus", "--project", "demo", "gate", "reviewer-codex"],
+    decision = "allow",
+    justification = "listing reviewer-codex's open gates; gate close never matches (onboarding-hardening §8.2)",
+    match = [["agentbus", "--project", "demo", "gate", "reviewer-codex"]],
+    not_match = [
+        ["agentbus", "--project", "demo", "gate", "close", "reviewer-codex", "1-0"],
+        ["agentbus", "--project", "demo", "gate", "coder"],
+    ],
+)
+
+prefix_rule(
+    pattern = ["agentbus", "--project", "demo", ["reports", "thread"]],
+    decision = "allow",
+    justification = "reading reports and threads, which name no author (onboarding-hardening §8.2)",
+    match = [
+        ["agentbus", "--project", "demo", "reports"],
+        ["agentbus", "--project", "demo", "thread", "1-0"],
+    ],
+    not_match = [
+        ["agentbus", "--project", "other", "reports"],
+        ["agentbus", "--project", "demo", "report", "master", "x"],
+    ],
+)
