@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -465,5 +466,48 @@ func TestACLConfirmNeedsEveryLineShown(t *testing.T) {
 	m = keys(t, m, tea.Key{Code: tea.KeyUp}, tea.Key{Code: tea.KeyUp})
 	if _, cmd := pressCmd(t, m, kEnterACL); cmd == nil {
 		t.Fatalf("every line seen, the yes ran nothing: note %q", m.ui.acl.note)
+	}
+}
+
+// A long ~ detail is wrapped, never cut (security on 2b): every token of
+// the line the digest binds comes on screen before the yes applies it.
+func TestACLConfirmShowsLongLinesWhole(t *testing.T) {
+	var toks []string
+	for i := 0; i < 60; i++ {
+		toks = append(toks, fmt.Sprintf("+tok%03d", i))
+	}
+	js := `{"state":"drift","summary":"one long","digest":"9999999999999999","lines":[{"kind":"~","user":"agent","detail":"` + strings.Join(toks, " ") + `"}]}`
+	f := &aclFake{answers: map[string][]aclAnswer{"all": {{out: `{"state":"in-sync","summary":"x","lines":[],"digest":"","applied":[]}`}}}}
+	m := aclShell(t, f, nil, "", nil)
+	m = step(t, m, tea.WindowSizeMsg{Width: 60, Height: 14})
+	snap := m.snap
+	snap.acl = aclViewOf(t, js)
+	m.snap = snap
+	m = keys(t, m, 'v', 'y', 'e', 's')
+	seen := map[string]bool{}
+	look := func() {
+		screen := m.grid().plain()
+		if strings.Contains(screen, "+tok") && strings.Contains(screen, GlyphEllipsis+"\n") {
+			t.Fatalf("a line is cut:\n%s", screen)
+		}
+		for _, tok := range toks {
+			if strings.Contains(screen, tok+" ") || strings.Contains(screen, tok+")") {
+				seen[tok] = true
+			}
+		}
+	}
+	look()
+	for len(seen) < len(toks) {
+		if _, cmd := pressCmd(t, m, kEnterACL); cmd != nil || len(f.verbs()) != 0 {
+			t.Fatalf("applied with %d of %d tokens shown", len(seen), len(toks))
+		}
+		m = keys(t, m, tea.Key{Code: tea.KeyDown})
+		look()
+		if m.ui.acl.top > 200 {
+			t.Fatalf("tokens never shown: %d of %d", len(seen), len(toks))
+		}
+	}
+	if _, cmd := pressCmd(t, m, kEnterACL); cmd == nil {
+		t.Fatalf("every token shown, the yes ran nothing: %q", m.ui.acl.note)
 	}
 }

@@ -223,7 +223,7 @@ func (m *Model) aclDialogKey(k Key) tea.Cmd {
 	case k.Code == keyUp:
 		d.top = max(0, d.top-1)
 	case k.Code == keyDown:
-		d.top = min(d.top+1, max(0, len(aclText(d.rep))-1))
+		d.top = min(d.top+1, max(0, len(m.aclDialogRows())-1))
 		d.seen = max(d.seen, d.top)
 	case k.Code == keyBackspace:
 		if d.typed != "" {
@@ -255,7 +255,7 @@ func (m *Model) aclYes() tea.Cmd {
 		m.ui.flash, m.ui.flashErr = "the Broker ACL box is too small to show its lines: enlarge the window, then enter again", true
 		return nil
 	}
-	if need := len(aclText(d.rep)) - room; need > 0 && d.seen < need {
+	if need := len(m.aclDialogRows()) - room; need > 0 && d.seen < need {
 		d.note = "↓ to the last line first: every line is shown before yes"
 		return nil
 	}
@@ -302,12 +302,24 @@ func (m *Model) gotACLSync(msg aclSyncMsg) {
 
 // aclDialogRect is the box's place: centred, as tall as its lines allow.
 func (m *Model) aclDialogRect() Rect {
-	n := 0
-	if m.ui.acl != nil {
-		n = len(aclText(m.ui.acl.rep))
-	}
-	w, h := min(96, m.width-2), min(n+8, m.height)
+	w := min(96, m.width-2)
+	h := min(len(m.aclDialogRows())+8, m.height)
 	return Rect{(m.width - w) / 2, max(0, (m.height-h)/2), w, h}
+}
+
+// aclDialogRows are the box's lines wrapped to its width, never cut: the
+// digest binds every token of a line, so every token is shown (security on
+// 2b: a long ~ detail was cut with an ellipsis).
+func (m *Model) aclDialogRows() []Line {
+	if m.ui.acl == nil {
+		return nil
+	}
+	w := max(1, min(96, m.width-2)-4)
+	var rows []Line
+	for _, l := range aclText(m.ui.acl.rep) {
+		rows = append(rows, wrapIndented(l, w, "  ")...)
+	}
+	return rows
 }
 
 // aclDialogMinW: the question whole, inside the frame.
@@ -329,13 +341,13 @@ func (m Model) drawACLDialog(g *grid) {
 	for y := r.Y; y < r.Y+r.H; y++ {
 		drawLine(g, r.X, y, r.W, nil, false)
 	}
-	text := aclText(d.rep)
+	text := m.aclDialogRows()
 	room := max(0, r.H-7) // the frame, the summary, the digest, the question, the field, the note
 	top := min(d.top, max(0, len(text)-room))
 	var lines []Line
 	lines = append(lines, Line{S(RoleText, Preview(d.rep.Summary))})
 	for i := top; i < len(text) && i < top+room; i++ {
-		lines = append(lines, Line{S(RoleMuted, "  "+text[i])})
+		lines = append(lines, text[i])
 	}
 	if more := len(text) - top - room; more > 0 {
 		lines[len(lines)-1] = Line{S(RoleDim, fmt.Sprintf("  %s %d more (↓)", GlyphEllipsis, more+1))}

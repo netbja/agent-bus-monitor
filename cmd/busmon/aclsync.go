@@ -262,6 +262,15 @@ func (w *aclWatch) Kick() {
 // child runs one acl verb and decodes its JSON answer; ok false with why.
 func (w *aclWatch) child(ctx context.Context, args ...string) (aclReport, int, error) {
 	c, cancel := context.WithTimeout(ctx, w.wait)
+	if len(args) > 1 && args[1] == "sync" {
+		// A sync writes: busmon never kills it (security S-2b-2). Killed
+		// between its live changes and the one ACL SAVE, it would leave them
+		// unsaved and unaudited, its own failure path never run. It outlives
+		// busmon's quit and its wait; the child bounds itself (the ACL lock's
+		// 10 s wait, the broker client's timeouts).
+		cancel()
+		c, cancel = context.WithCancel(context.WithoutCancel(ctx))
+	}
 	defer cancel()
 	out, code, err := w.run(c, args...)
 	if err != nil {

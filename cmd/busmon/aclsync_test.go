@@ -390,3 +390,47 @@ func TestACLPersonLinesUnderABlock(t *testing.T) {
 		t.Errorf("under a block: %+v", got)
 	}
 }
+
+// A sync is never killed by busmon (security S-2b-2): busmon quitting while
+// a sync child runs leaves that child's context live, with no deadline; a
+// check is bounded by busmon's wait and quit.
+func TestACLSyncChildIsNeverKilled(t *testing.T) {
+	type seen struct {
+		deadline bool
+		err      error
+	}
+	got := map[string]seen{}
+	f := &aclFake{answers: map[string][]aclAnswer{
+		"check": {{out: aclJSONAuto}, {out: aclJSONInSync}},
+		"adds":  {{out: `{"state":"drift","summary":"s","lines":[],"digest":"","applied":[{"kind":"+","user":"rev:demo:reviewer-codex","auto":true}]}`}},
+		"all":   {{out: `{"state":"in-sync","summary":"x","lines":[],"digest":"","applied":[]}`}},
+	}}
+	var quit func()
+	w := newACLWatch(func(ctx context.Context, args ...string) ([]byte, int, error) {
+		verb := "check"
+		if len(args) > 2 && args[1] == "sync" {
+			verb = strings.TrimPrefix(args[2], "--")
+			quit() // busmon quits while the sync runs
+		}
+		_, has := ctx.Deadline()
+		got[verb] = seen{has, ctx.Err()}
+		return f.run(ctx, args...)
+	}, func(context.Context) string { return "" })
+	for _, call := range []func(context.Context){
+		func(ctx context.Context) { w.Round(ctx, time.Now()) },
+		func(ctx context.Context) { w.SyncAll(ctx, "abcdef0123456789", "charlie") },
+	} {
+		ctx, stop := context.WithCancel(context.Background())
+		quit = stop
+		call(ctx)
+		stop()
+	}
+	for _, verb := range []string{"adds", "all"} {
+		if s, ok := got[verb]; !ok || s.deadline || s.err != nil {
+			t.Errorf("%s: a sync child can be killed: %+v (run %v)", verb, s, ok)
+		}
+	}
+	if s := got["check"]; !s.deadline {
+		t.Error("a check is not bounded by busmon's wait")
+	}
+}
