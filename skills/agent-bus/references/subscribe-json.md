@@ -27,8 +27,10 @@ arming with no `--since` (which means "start at now") silently drops everything 
 to you at or below that id, i.e. everything that arrived while you were not armed — and on a
 group that already exists, the server cursor has moved past them for good. Since v0.14.2 one
 kind survives a plain `subscribe`: what a person wrote to you from busmon (`"human": true`,
-an answer to your question or a directive) within the last 24h is delivered, not dropped. Do
-not rely on it for anything else.
+an answer to your question or a directive) within the last 24h is delivered, not dropped. So
+is, within the same 24h, an obligation still open on you: a challenge whose gate is still open
+(`agentbus gate <self>`) and a tracked request neither accepted nor answered. Do not rely on it
+for anything else.
 
 Persist the `id` of the last event you handled and pass it back as `--since <id>` on every
 re-arm — and keep the same cursor when a fire carries no id (a `heartbeat` or an `error`),

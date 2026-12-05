@@ -423,7 +423,14 @@ func (b *Bus) deliverOne(ctx context.Context, agent, consumer, token, floor stri
 	}
 	// The v1 floor is an explicit skip, not an acceptance signal. Other targets
 	// are acknowledged only in THIS agent's group; their groups remain intact.
-	below := !aboveFloor(floor, e.ID) && !(keepHuman && keptForPerson(e, agent, floor))
+	below := !aboveFloor(floor, e.ID)
+	if below && keepHuman {
+		kept, err := b.keptBelowFloor(ctx, e, agent, floor)
+		if err != nil {
+			return false, err
+		}
+		below = !kept
+	}
 	if (e.Target != agent && !(e.Delivery == "missing" && e.Target == "")) || below {
 		if err := b.finishDelivery(ctx, agent, token, e, false); err != nil {
 			return false, err
@@ -517,15 +524,47 @@ local body=redis.call('XRANGE',KEYS[1],ARGV[3],ARGV[3])
 if #body==0 then return {} end
 return redis.call('XCLAIM',KEYS[1],ARGV[1],ARGV[2],0,ARGV[3])`)
 
-// keptForPerson reports whether an entry below a plain subscribe's floor is
-// still delivered: a person wrote it to this agent (human=yes), it wakes
-// (not wake=no, so not a busmon close), its body is retained and not expired,
-// and it is younger than DefaultHorizon at the floor.
-func keptForPerson(e Event, agent, floor string) bool {
-	if !e.Human || e.NoWake || e.Target != agent || e.Delivery == "missing" || e.Delivery == "expired" {
-		return false
+// keptBelowFloor reports whether an entry below a plain subscribe's floor is
+// still delivered. It is addressed to this agent, wakes (not wake=no, so not a
+// busmon close), its body is retained and not expired, it is younger than
+// DefaultHorizon at the floor, and it is one of:
+//   - a person's (human=yes): an answer that arrived while the agent was busy;
+//   - an obligation still open on the agent (first-request-lost): a challenge
+//     whose gate is open, or a tracked request neither accepted nor answered.
+//     Sent before the agent first armed, it is no backlog: skipped, the drain
+//     after is empty and the gate stays open.
+func (b *Bus) keptBelowFloor(ctx context.Context, e Event, agent, floor string) (bool, error) {
+	if e.NoWake || e.Target != agent || e.Delivery == "missing" || e.Delivery == "expired" {
+		return false, nil
 	}
 	fms, _ := splitID(floor)
 	ems, _ := splitID(e.ID)
-	return fms-ems <= DefaultHorizon.Milliseconds()
+	if fms-ems > DefaultHorizon.Milliseconds() {
+		return false, nil
+	}
+	switch {
+	case e.Human:
+		return true, nil
+	case e.Type == CmdChallenge && e.Ref != "":
+		open, err := b.r.HExists(ctx, GateKey(b.project, agent), e.Ref).Result()
+		if err != nil {
+			return false, transportErr{err}
+		}
+		return open, nil
+	case e.Task != "":
+		raw, err := b.r.HGet(ctx, BoardKey(b.project), e.Task).Result()
+		if errors.Is(err, redis.Nil) {
+			return false, nil
+		}
+		if err != nil {
+			return false, transportErr{err}
+		}
+		var entry BoardEntry
+		if json.Unmarshal([]byte(raw), &entry) != nil || entry.Request == nil {
+			return false, nil
+		}
+		r := entry.Request
+		return r.ID == e.ID && r.Target == agent && r.AcceptedAt == 0 && r.RespondedAt == 0, nil
+	}
+	return false, nil
 }
