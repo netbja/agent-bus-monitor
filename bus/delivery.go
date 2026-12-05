@@ -530,7 +530,7 @@ return redis.call('XCLAIM',KEYS[1],ARGV[1],ARGV[2],0,ARGV[3])`)
 // DefaultHorizon at the floor, and it is one of:
 //   - a person's (human=yes): an answer that arrived while the agent was busy;
 //   - an obligation still open on the agent (first-request-lost): a challenge
-//     whose gate is open, or a tracked request neither accepted nor answered.
+//     whose gate is open, or a tracked request not yet accepted.
 //     Sent before the agent first armed, it is no backlog: skipped, the drain
 //     after is empty and the gate stays open.
 func (b *Bus) keptBelowFloor(ctx context.Context, e Event, agent, floor string) (bool, error) {
@@ -563,8 +563,11 @@ func (b *Bus) keptBelowFloor(ctx context.Context, e Event, agent, floor string) 
 		if json.Unmarshal([]byte(raw), &entry) != nil || entry.Request == nil {
 			return false, nil
 		}
+		// The entry must be the request itself ({p}:cmd is agent-writable: an
+		// entry may name any task). Every close (done, merged) needs an accept
+		// first, or the entry expired or lost its body (excluded above).
 		r := entry.Request
-		return r.ID == e.ID && r.Target == agent && r.AcceptedAt == 0 && r.RespondedAt == 0, nil
+		return r.ID == e.ID && r.AcceptedAt == 0, nil
 	}
 	return false, nil
 }

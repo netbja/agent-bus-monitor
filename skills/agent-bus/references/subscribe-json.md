@@ -29,7 +29,7 @@ group that already exists, the server cursor has moved past them for good. Since
 kind survives a plain `subscribe`: what a person wrote to you from busmon (`"human": true`,
 an answer to your question or a directive) within the last 24h is delivered, not dropped. So
 is, within the same 24h, an obligation still open on you: a challenge whose gate is still open
-(`agentbus gate <self>`) and a tracked request neither accepted nor answered. Do not rely on it
+(`agentbus gate <self>`) and a tracked request not yet accepted. Do not rely on it
 for anything else.
 
 Persist the `id` of the last event you handled and pass it back as `--since <id>` on every

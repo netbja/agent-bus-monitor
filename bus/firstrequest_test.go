@@ -3,8 +3,11 @@ package bus
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/redis/go-redis/v9"
 )
 
 // A plain subscribe (no --since) floors at the server's now and acknowledges
@@ -13,8 +16,9 @@ import (
 // agent. Skipping it left a freshly popped reviewer with an empty drain (exit
 // 64) and its gate open (first-request-lost, pg-slow-demo 2026-12-04). So a
 // plain subscribe keeps, below its floor, a challenge whose gate is still open
-// and a request neither accepted nor answered; a closed challenge, an accepted
-// request and an agent's plain directive are still skipped.
+// and a request not yet accepted; a closed challenge, an accepted request, an
+// entry that only names an open request's task and an agent's plain directive
+// are still skipped, and an explicit --since keeps nothing below it.
 func TestPlainSubscribeKeepsOpenObligations(t *testing.T) {
 	b := dialTest(t)
 	ctx := context.Background()
@@ -49,6 +53,12 @@ func TestPlainSubscribeKeepsOpenObligations(t *testing.T) {
 	if _, err := b.Request(ctx, "owed", "master", rev, "", "OPEN REQUEST", 0); err != nil {
 		t.Fatal(err)
 	}
+	// {p}:cmd is agent-writable: an entry naming an open request's task is
+	// not that request.
+	if err := b.r.XAdd(ctx, &redis.XAddArgs{Stream: StreamKey(b.project, "cmd"), Values: map[string]any{
+		"from": "master", "target": rev, "type": CmdDirective, "task": "owed", "command": "NAMES THE TASK", "text_complete": "yes"}}).Err(); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := b.Cmd(ctx, "master", "coder", CmdChallenge, "open1", "SOMEONE ELSE'S"); err != nil {
 		t.Fatal(err)
 	}
@@ -58,10 +68,34 @@ func TestPlainSubscribeKeepsOpenObligations(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// An explicit cursor is the agent's own record: nothing below it is kept,
+	// an open obligation included.
+	if got := watchAll(t, b, rev, floor, b.WatchCmdDelivery); len(got) != 0 {
+		t.Fatalf("subscribe --since %s delivered %q, want nothing below it", floor, got)
+	}
+	// Reset the group: the explicit cursor acknowledged everything.
+	if err := b.r.XGroupSetID(ctx, StreamKey(b.project, "cmd"), rev, "0").Err(); err != nil {
+		t.Fatal(err)
+	}
+	got := watchAll(t, b, rev, floor, b.WatchCmdDeliveryFromNow)
+	want := []string{"OPEN CHALLENGE", "OPEN REQUEST"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("plain subscribe delivered %q, want %q", got, want)
+	}
+	n, err := b.DrainCmd(ctx, rev, "host-1", DefaultHorizon, func(Event) error { return nil })
+	if err != nil || n != 0 {
+		t.Fatalf("drain after: %d entries, %v; want 0 (all handled or skipped)", n, err)
+	}
+}
+
+// watchAll runs watch from floor until it finds nothing for a second, and
+// returns the bodies it delivered.
+func watchAll(t *testing.T, b *Bus, agent, floor string, watch func(context.Context, string, string, string, func(Event) (bool, error)) error) []string {
+	t.Helper()
 	var got []string
-	for range 4 {
-		wctx, cancel := context.WithTimeout(ctx, time.Second)
-		err := b.WatchCmdDeliveryFromNow(wctx, rev, "host-1", floor, func(e Event) (bool, error) {
+	for range 8 {
+		wctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		err := watch(wctx, agent, "host-1", floor, func(e Event) (bool, error) {
 			got = append(got, e.Message)
 			return true, nil
 		})
@@ -73,11 +107,5 @@ func TestPlainSubscribeKeepsOpenObligations(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if len(got) != 2 || got[0] != "OPEN CHALLENGE" || got[1] != "OPEN REQUEST" {
-		t.Fatalf("plain subscribe delivered %q, want the open challenge then the open request", got)
-	}
-	n, err := b.DrainCmd(ctx, rev, "host-1", DefaultHorizon, func(Event) error { return nil })
-	if err != nil || n != 0 {
-		t.Fatalf("drain after: %d entries, %v; want 0 (all handled or skipped)", n, err)
-	}
+	return got
 }
