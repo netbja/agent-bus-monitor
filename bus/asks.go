@@ -340,6 +340,7 @@ if #KEYS >= 3 then
   -- this one script: no answer lands between them (reviewer-codex on
   -- f1a98e73).
   redis.call('HSET', KEYS[3], 'qid', qid, 'choice', a['choice'], 'by', ARGV[13], 'at', tostring(now))
+  if ARGV[14] ~= '' then redis.call('HSET', KEYS[3], 'digest', ARGV[14]) end -- the retro yes: the question shown (retro-peer §6.4)
   redis.call('PEXPIRE', KEYS[3], ARGV[12])
 end
 local left = remaining(KEYS[1], id)
@@ -492,6 +493,12 @@ func (b *Bus) Answer(ctx context.Context, askID, qid, by, choice, text string) (
 // answer is Answer; a proof key (DrainYesKey) is written by the same script
 // with the answer, holding its question, choice and person.
 func (b *Bus) answer(ctx context.Context, askID, qid, by, choice, text, proof string) (string, int, error) {
+	return b.answerProof(ctx, askID, qid, by, choice, text, proof, "")
+}
+
+// answerProof is answer with the proof's digest: what the person was shown,
+// recorded in the proof key ("" none).
+func (b *Bus) answerProof(ctx context.Context, askID, qid, by, choice, text, proof, digest string) (string, int, error) {
 	if !ValidName(by) {
 		return "", 0, fmt.Errorf("invalid person %q", by)
 	}
@@ -542,7 +549,7 @@ func (b *Bus) answer(ctx context.Context, askID, qid, by, choice, text, proof st
 		keys = append(keys, proof)
 	}
 	res, err := askAnswer.Run(ctx, b.r, keys,
-		streamMaxLen, askID, qid, string(raw), by, def.From, reply, askRetention.Milliseconds(), target, wake, a.Value(), askRetention.Milliseconds(), by).Slice()
+		streamMaxLen, askID, qid, string(raw), by, def.From, reply, askRetention.Milliseconds(), target, wake, a.Value(), askRetention.Milliseconds(), by, digest).Slice()
 	if err != nil {
 		return "", 0, askErr(err)
 	}

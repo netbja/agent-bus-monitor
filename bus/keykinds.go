@@ -67,6 +67,10 @@ var keyKinds = map[string]KeyClass{
 	// the proof of the person's typed yes to a code-intel install ask
 	// (code-intel §10, step 3b): busmon's alone, the ask's retention.
 	"installyes:*": KeyRuntime,
+	// the proof of the person's typed yes to a retro row, with the digest of
+	// the question shown (retro-peer-approval §6.4): busmon's alone, the
+	// ask's retention.
+	"retroyes:*": KeyRuntime,
 	// the concierge's (concierge §5.3, §5.4): the person's typed lines, the
 	// remember proposals the person rejected, the entries pinned past the
 	// stream's trim; busmon's alone (aclPersonOnly), kept by a restore.

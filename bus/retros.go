@@ -548,6 +548,11 @@ func (b *Bus) openRetroAsk(ctx context.Context, task string) (bool, error) {
 // p<n> must be the choice yes too. It returns that entry's id, or why not.
 // The cmd stream is read, then the archive when one is set
 // (SetApprovalArchive): an entry in neither approves nothing.
+// Under the enforced broker ACL the yes must also be proven
+// (retro-peer-approval §6.4): busmon's proof key for that question, the
+// person who answered and the row's text as it stands now
+// (retroYesProven). With the ACL off it is today's check alone (the
+// person's Q1); a probe that cannot tell approves nothing.
 func (b *Bus) RetroApproved(ctx context.Context, task string, n int) (string, error) {
 	rec, err := b.Retro(ctx, task)
 	if err != nil {
@@ -561,6 +566,15 @@ func (b *Bus) RetroApproved(ctx context.Context, task string, n int) (string, er
 	}
 	id, err := b.TypedApproval(ctx, rec.AskID, "p"+strconv.Itoa(n), "yes") // onboarding §8.4
 	if err != nil {
+		return "", fmt.Errorf("retro: %s #%d: %w", task, n, err)
+	}
+	switch err := b.MergeACLEnforced(ctx); {
+	case errors.Is(err, ErrMergeACLOff):
+		return id, nil // nothing is proven with the ACL off: today's check (Q1)
+	case err != nil:
+		return "", fmt.Errorf("retro: %s #%d: cannot tell whether the broker ACL is on, so the yes is not proven: %w", task, n, err)
+	}
+	if err := b.retroYesProven(ctx, rec, n); err != nil {
 		return "", fmt.Errorf("retro: %s #%d: %w", task, n, err)
 	}
 	return id, nil
