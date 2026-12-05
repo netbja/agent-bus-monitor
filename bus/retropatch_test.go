@@ -154,6 +154,7 @@ func TestValidateRetroNeedsTheExactPatch(t *testing.T) {
 			r.Blob = RetroBlobAbsent
 			r.Digest = RetroPatchDigest(r.File, r.Blob, r.Patch)
 		}, "absent"},
+		{"a file that is not its destination's", func(r *RetroRow) { moveRow(r, "skill", "scripts/check.sh") }, "not a skill destination"},
 		{"a blob with a newline", func(r *RetroRow) {
 			r.Blob = "abc\n123"
 			r.Digest = RetroPatchDigest(r.File, r.Blob, r.Patch)
