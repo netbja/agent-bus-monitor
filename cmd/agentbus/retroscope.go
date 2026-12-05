@@ -22,10 +22,15 @@ import (
 // challenged. The why names the kind of hit, never its value.
 
 var (
-	scopeURL      = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://\S+`)
-	scopeEmail    = regexp.MustCompile(`(?i)\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b`)
-	scopeBusID    = regexp.MustCompile(`\b[0-9]{10,20}-[0-9]{1,20}\b`)
-	scopeHost     = regexp.MustCompile(`(?i)\b(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|app|ai|fr|de|uk|eu|local|lan|internal|home|corp)\b`)
+	scopeURL   = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://\S+`)
+	scopeEmail = regexp.MustCompile(`(?i)\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b`)
+	scopeBusID = regexp.MustCompile(`\b[0-9]{10,20}-[0-9]{1,20}\b`)
+	// scopeHost is any DNS name: labels and a last label that starts with a
+	// letter (no closed list of top-level domains: reviewer-codex on
+	// b1fe0a95). It also matches a file name such as SKILL.md, which only
+	// narrows the scope, the safe side; it runs after the path and code
+	// checks, so those keep their own why.
+	scopeHost     = regexp.MustCompile(`(?i)\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.[a-z][a-z0-9-]*[a-z0-9]\b`)
 	scopeCamel    = regexp.MustCompile(`^[a-z]+[A-Z][A-Za-z0-9]*$`)
 	scopePascal   = regexp.MustCompile(`^[A-Z][a-z0-9]+[A-Z][A-Za-z0-9]*$`)
 	scopeSnake    = regexp.MustCompile(`^[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+$`)
@@ -33,8 +38,9 @@ var (
 	scopeTokenSep = func(r rune) bool { return strings.ContainsRune(" \t\n`'\"()[]{}<>,;:!?*", r) }
 )
 
-// retroScopeMaxTokens bounds the git reads one row costs.
-const retroScopeMaxTokens = 64
+// retroScopeMaxTokens bounds the git reads one row costs; a row with more
+// distinct words is read as project, never checked in part.
+const retroScopeMaxTokens = 128
 
 // retroScopeRead is §7.1's check of a row tagged scope over its added text:
 // the scope read and why it was narrowed ("" when it holds).
@@ -54,8 +60,6 @@ func retroScopeRead(ctx context.Context, p retroPlusDeps, scope, text string) (s
 		return "project", "names an e-mail"
 	case scopeBusID.MatchString(text):
 		return "project", "names a bus id"
-	case scopeHost.MatchString(text):
-		return "project", "names a host name"
 	case word(p.Project):
 		return "project", "names the project's name"
 	}
@@ -74,9 +78,12 @@ func retroScopeRead(ctx context.Context, p retroPlusDeps, scope, text string) (s
 	var tokens []string
 	for _, t := range strings.FieldsFunc(text, scopeTokenSep) {
 		t = strings.TrimRight(t, ".")
-		if len(t) >= 3 && !slices.Contains(tokens, t) && len(tokens) < retroScopeMaxTokens {
+		if len(t) >= 3 && !slices.Contains(tokens, t) {
 			tokens = append(tokens, t)
 		}
+	}
+	if len(tokens) > retroScopeMaxTokens { // never a word left unread (reviewer-codex on b1fe0a95)
+		return "project", fmt.Sprintf("too many words to check (%d, at most %d): not proven general", len(tokens), retroScopeMaxTokens)
 	}
 	for _, t := range tokens {
 		if p.OnBase != nil && p.OnBase(t) {
@@ -88,6 +95,9 @@ func retroScopeRead(ctx context.Context, p retroPlusDeps, scope, text string) (s
 		if code && p.GrepBase != nil && p.GrepBase(t) {
 			return "project", "names an identifier of the code"
 		}
+	}
+	if scopeHost.MatchString(text) {
+		return "project", "names a host name"
 	}
 	return "general", ""
 }

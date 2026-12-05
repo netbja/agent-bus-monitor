@@ -54,6 +54,9 @@ func TestRetroClass(t *testing.T) {
 		{"a bidi control", lesson, filePatch(lesson, "Read ‮it."), "hidden character"},
 		{"a Cyrillic homoglyph in skip", lesson, filePatch(lesson, "You may sкip it."), "mixes scripts"},
 		{"a fullwidth skip", lesson, filePatch(lesson, "You may ｓｋｉｐ it."), "skip"},
+		// Two scripts outside any short list (reviewer-codex on b1fe0a95):
+		// Devanagari and Thai in one word.
+		{"two unlisted scripts", lesson, filePatch(lesson, "Read \u0915\u0e01 first."), "mixes scripts"},
 		{"a patch the parser refuses", lesson, "rename from x\n", "not read"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

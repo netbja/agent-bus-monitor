@@ -41,6 +41,8 @@ func TestRetroScopeRead(t *testing.T) {
 		{"See https://example.com/x for it.", "example.com", "a URL"},
 		{"Mail ops@example.org first.", "ops@example.org", "an e-mail"},
 		{"The broker on build01.internal is slow.", "build01.internal", "a host name"},
+		// Any DNS name, not a closed list of top-level domains (reviewer-codex).
+		{"Purge cache.example.xyz first.", "cache.example.xyz", "a host name"},
 		{"Ask Charlie first.", "Charlie", "a person's name"},
 		{"Wake ui-kimi2 first.", "ui-kimi2", "an agent of this project"},
 		{"Keep api" + "_key=placeholder12 out.", "placeholder12", "a sensitive pattern"},
@@ -49,6 +51,15 @@ func TestRetroScopeRead(t *testing.T) {
 		if read != "project" || !strings.Contains(why, c.why) || strings.Contains(why, c.value) {
 			t.Errorf("%q: read %s why %q, want project naming %q and not the value", c.text, read, why, c.why)
 		}
+	}
+	// More words than the check reads: not proven general (reviewer-codex:
+	// an identifier after the cap went unchecked).
+	var long strings.Builder
+	for i := range retroScopeMaxTokens + 2 {
+		fmt.Fprintf(&long, "word%03d ", i)
+	}
+	if read, why := retroScopeRead(ctx, p, "general", long.String()); read != "project" || !strings.Contains(why, "too many") {
+		t.Errorf("more words than the cap: %s %q", read, why)
 	}
 	// A code-like word the base does not hold stays general.
 	if read, why := retroScopeRead(ctx, p, "general", "Never call doTheThing twice."); read != "general" {

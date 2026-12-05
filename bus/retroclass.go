@@ -170,23 +170,30 @@ func retroHidden(s string) bool {
 	return false
 }
 
-var retroScripts = []*unicode.RangeTable{unicode.Latin, unicode.Cyrillic, unicode.Greek, unicode.Armenian, unicode.Georgian,
-	unicode.Cherokee, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul, unicode.Arabic, unicode.Hebrew}
+// retroScriptOf is r's Unicode script ("" for Common and Inherited, which
+// any script may mix in), read from the complete script property
+// (unicode.Scripts), so two scripts outside any short list still differ
+// (reviewer-codex on b1fe0a95: Devanagari and Thai).
+func retroScriptOf(r rune) string {
+	for name, t := range unicode.Scripts {
+		if name != "Common" && name != "Inherited" && unicode.Is(t, r) {
+			return name
+		}
+	}
+	return ""
+}
 
 // retroMixedScripts: a word whose letters come from more than one script
 // ("sкip", a Cyrillic к): a homoglyph that reads as a protected word.
 func retroMixedScripts(s string) bool {
 	for _, word := range strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) }) {
-		seen := -1
+		seen := ""
 		for _, r := range word {
-			script := len(retroScripts) // a script outside the list
-			for i, t := range retroScripts {
-				if unicode.Is(t, r) {
-					script = i
-					break
-				}
+			script := retroScriptOf(r)
+			if script == "" {
+				continue
 			}
-			if seen >= 0 && script != seen {
+			if seen != "" && script != seen {
 				return true
 			}
 			seen = script
