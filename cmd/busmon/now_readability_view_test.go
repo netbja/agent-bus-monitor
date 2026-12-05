@@ -217,3 +217,24 @@ func TestNowReadableGoldens(t *testing.T) {
 		checkGolden(t, fmt.Sprintf("now-readable-%dx%d.txt", size[0], size[1]), m.grid().plain()+"\n")
 	}
 }
+
+// The drawer's first line is the last directive even when a challenge
+// came after it (the smoke: the review's challenge took its place).
+func TestNowDrawerDirectiveBeforeChallenge(t *testing.T) {
+	pinLocal(t)
+	snap := nowReadSnap(shellNow)
+	snap.cmdHistory = append(snap.cmdHistory, bus.Event{ID: msID(shellNow.Add(-time.Minute)), Kind: "cmd", Type: bus.CmdChallenge,
+		From: "coder2", Target: "foureyes", Ref: msID(shellNow.Add(-4 * time.Hour)), Message: "review acl-sync-3 at fe6b306d"})
+	m := keys(t, step(t, fixtureShell(t, 160, 45), pollMsg{snap: snap, at: shellNow}), '1')
+	m.lists.now.Select("task:acl-sync-3")
+	m = keys(t, m, kEnter)
+	var lines []string
+	for _, it := range m.lists.now.items {
+		if strings.HasPrefix(it.Key, nowDrawerKey+"task:acl-sync-3:") {
+			lines = append(lines, it.Line.text())
+		}
+	}
+	if len(lines) < 2 || !strings.Contains(lines[0], "master"+GlyphArrowR+"coder2: Next: PR 3") || !strings.Contains(lines[1], "coder2"+GlyphArrowR+"foureyes: review acl-sync-3") {
+		t.Fatalf("the drawer:\n%s", strings.Join(lines, "\n"))
+	}
+}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -189,6 +190,43 @@ func TestNowScrub(t *testing.T) {
 	} {
 		if got := nowScrub(in); got != want {
 			t.Errorf("nowScrub(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A gate's ref is agentbus's genRef (base 36 of the challenger's UnixNano),
+// not a stream id (the smoke on now-tab-readability: every real review read
+// 0001-01-01 and went to Needs attention). Its age is its challenge entry's
+// (Redis time) while the cmd stream holds it, else genRef's clock; an age
+// that cannot be read is no alert.
+func TestNowGateAge(t *testing.T) {
+	now := shellNow
+	head := "2222222bbbb" + strings.Repeat("0", 29)
+	genRef := func(at time.Time) string { return strconv.FormatInt(at.UnixNano(), 36) }
+	build := func(ref string, cmds ...bus.Event) nowRow {
+		in := nowIn(now)
+		in.requests = []request{{Task: "feat", Owner: "coder", State: "review", Tracked: true, From: "master", Target: "coder",
+			Created: now.Add(-48 * time.Hour), Commit: head}}
+		in.agents["foureyes"].gates = map[string]string{ref: bus.FormatGateMeta("coder", "feat", "review feat at "+head[:8])}
+		in.cmds = cmds
+		return nowRowOf(t, nowOf(grouped(in)), "task:feat")
+	}
+	for _, c := range []struct {
+		name   string
+		row    nowRow
+		sec    nowSection
+		phrase string
+	}{
+		{"genRef 2h ago", build(genRef(now.Add(-2 * time.Hour))), nowInProgress, "waits foureyes 2h"},
+		{"genRef 30h ago", build(genRef(now.Add(-30 * time.Hour))), nowAttention, "waits foureyes 1d"},
+		{"its challenge entry, 3h ago, beats a skewed clock", build(genRef(now.Add(-40*time.Hour)),
+			bus.Event{ID: msID(now.Add(-3 * time.Hour)), Kind: "cmd", Type: bus.CmdChallenge, From: "coder", Target: "foureyes", Ref: genRef(now.Add(-40 * time.Hour))}),
+			nowInProgress, "waits foureyes 3h"},
+		{"a ref with no time", build("review-of-feat"), nowInProgress, "waits foureyes"},
+		{"a ref from the future", build(genRef(now.Add(48 * time.Hour))), nowInProgress, "waits foureyes"},
+	} {
+		if c.row.Section != c.sec || c.row.Phrase != c.phrase {
+			t.Errorf("%s: section %v phrase %q, want %v %q", c.name, c.row.Section, c.row.Phrase, c.sec, c.phrase)
 		}
 	}
 }

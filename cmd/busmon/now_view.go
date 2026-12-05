@@ -435,17 +435,20 @@ func (m *Model) nowDrawer(r nowRow, width int) []Line {
 		first, _, _ := strings.Cut(e.Message, "\n")
 		return fmt.Sprintf("%s %s%s%s: %s", humanAge(m.now.Sub(bus.IDTime(e.ID))), e.From, GlyphArrowR, e.Target, first)
 	}
+	// the last directive (a challenge only when the thread has none), then
+	// the newest other entry not from its sender: the last reply
 	var dir, rep *bus.Event
 	thread := m.nowThread(r)
-	for i := len(thread) - 1; i >= 0; i-- {
-		e := thread[i]
-		switch {
-		case e.Type == "directive" || e.Type == bus.CmdChallenge:
-			if dir == nil {
+	for _, typ := range []string{"directive", bus.CmdChallenge} {
+		for i := len(thread) - 1; i >= 0 && dir == nil; i-- {
+			if thread[i].Type == typ {
 				dir = &thread[i]
 			}
-		case rep == nil && (dir == nil || e.From != dir.From):
-			rep = &thread[i]
+		}
+	}
+	for i := len(thread) - 1; i >= 0 && rep == nil; i-- {
+		if e := &thread[i]; e != dir && (dir == nil || e.From != dir.From) {
+			rep = e
 		}
 	}
 	var out []Line

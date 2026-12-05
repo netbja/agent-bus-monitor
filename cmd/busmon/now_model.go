@@ -457,7 +457,7 @@ func (b *nowBuilder) addGates() {
 				row.Owner = g.Challenger
 			}
 			row.Records = append(row.Records, nowRecord{Kind: "gate", ID: ref, Section: nowInProgress, Word: "review",
-				At: bus.IDTime(ref), From: g.Challenger, To: reviewer})
+				At: b.gateAt(reviewer, ref), From: g.Challenger, To: reviewer})
 		}
 	}
 	for _, n := range slices.Sorted(maps.Keys(b.in.agents)) {
@@ -535,7 +535,7 @@ func (b *nowBuilder) addMaster() {
 func (b *nowBuilder) finish(r *nowRow) nowRow {
 	if r.reviewOf != nil { // first: a review held too long is an alert (now-tab-readability)
 		r.Review = b.review(*r.reviewOf)
-		if rv := r.Review; len(rv.Waits) > 0 && b.in.now.Sub(rv.WaitsAt) > nowReviewLate {
+		if rv := r.Review; len(rv.Waits) > 0 && !rv.WaitsAt.IsZero() && b.in.now.Sub(rv.WaitsAt) > nowReviewLate {
 			r.Records = append(r.Records, nowRecord{Kind: "review", ID: r.reviewOf.Task, Section: nowAttention, Word: "review",
 				Note: "waits " + strings.Join(rv.Waits, ", ") + " " + humanAge(b.in.now.Sub(rv.WaitsAt)), At: rv.WaitsAt, alertAt: rv.WaitsAt})
 		}
@@ -591,6 +591,29 @@ func (b *nowBuilder) finish(r *nowRow) nowRow {
 	r.Actions = b.actions(r)
 	return *r
 }
+
+// gateAt is when reviewer's gate ref opened, zero when that cannot be read.
+// A ref is agentbus's genRef, base 36 of the challenger's UnixNano, or a
+// thread's stream id given with --ref; its challenge entry's stream id, the
+// broker's time, wins while the cmd stream still holds it (about a day).
+func (b *nowBuilder) gateAt(reviewer, ref string) time.Time {
+	for _, e := range b.in.cmds {
+		if e.Kind == "cmd" && e.Type == bus.CmdChallenge && e.Ref == ref && e.Target == reviewer {
+			return bus.IDTime(e.ID)
+		}
+	}
+	if at := bus.IDTime(ref); !at.IsZero() {
+		return at
+	}
+	n, err := strconv.ParseInt(ref, 36, 64)
+	if at := time.Unix(0, n); err == nil && at.After(nowGenRefFloor) && !at.After(b.in.now.Add(time.Hour)) {
+		return at
+	}
+	return time.Time{}
+}
+
+// nowGenRefFloor: a base-36 ref read as a time before it is no genRef.
+var nowGenRefFloor = time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
 
 // nowReviewLate is how long a reviewer may hold a gate at the head before
 // the review is an alert (the person: "a review older than 24h moves to
@@ -696,6 +719,8 @@ func (r *nowReview) phrase(now time.Time) string {
 	switch {
 	case r == nil:
 		return "in review"
+	case len(r.Waits) > 0 && r.WaitsAt.IsZero(): // a gate whose age cannot be read
+		return "waits " + strings.Join(r.Waits, ", ")
 	case len(r.Waits) > 0: // a gate is read every poll, ledger or not
 		return "waits " + strings.Join(r.Waits, ", ") + " " + humanAge(now.Sub(r.WaitsAt))
 	case r.NoLedger: // no verdict read: who approved is not known here
@@ -834,7 +859,7 @@ func (b *nowBuilder) review(r request) *nowReview {
 		case named: // a text naming the old head and the current one counts
 			counted = appendNew(counted, g.Reviewer)
 			rv.Waits = appendNew(rv.Waits, g.Reviewer)
-			if at := bus.IDTime(g.Ref); rv.WaitsAt.IsZero() || at.Before(rv.WaitsAt) {
+			if at := b.gateAt(g.Reviewer, g.Ref); !at.IsZero() && (rv.WaitsAt.IsZero() || at.Before(rv.WaitsAt)) {
 				rv.WaitsAt = at
 			}
 		case !old: // no token, or none prefixing a head the subject had
