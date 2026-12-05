@@ -47,6 +47,14 @@ type Installer struct {
 	// (reviewer-acl-template-guard). nil: unread, refused.
 	BrokerProjects func(ctx context.Context, user, pw string) ([]string, error)
 
+	// The ACL's drift (acl-sync): BuildID is the acting build's id, bound
+	// into the digest; Users dials the local broker as admin for status's
+	// drift line; Refuse is the agent refusal, run before the admin file
+	// is read (nil: status shows no drift, the person's shell only).
+	BuildID string
+	Users   UsersDialer
+	Refuse  func(context.Context) string
+
 	saidDirty bool // the dirty tree is said once per install
 }
 

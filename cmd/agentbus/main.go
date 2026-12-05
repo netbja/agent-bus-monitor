@@ -112,6 +112,10 @@ func main() {
 		color := setup.IsTerminal(os.Stdout) && os.Getenv("NO_COLOR") == ""
 		os.Exit(runSetup(args[1:], os.Getenv, execRunner{}, os.Stdout, os.Stderr, color))
 	}
+	// acl check is the broker's ACL drift (acl-sync): host-wide, no project.
+	if len(args) >= 1 && args[0] == "acl" {
+		os.Exit(runACLCmd(context.Background(), args[1:], liveACLDeps(os.Getenv), os.Stdout, os.Stderr))
+	}
 	// mem works on files in the working tree — no project, no broker — so it
 	// runs before the project check, like limits and version.
 	if len(args) >= 1 && args[0] == "mem" {

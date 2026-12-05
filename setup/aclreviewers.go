@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -269,18 +270,21 @@ func reviewersToRotate(getenv func(string) string) (have, missing []string, err 
 }
 
 // aclReconcileReviewers is acl on run again on a broker whose users are
-// live (reviewer-acl-user §5; reviewer-codex r3): as admin, every reviewer
-// user the host no longer makes (its role dropped, or no longer named, or
-// its project's template gone) is deleted with its password file, and
-// every one it makes is set from its file (an existing password kept, a
-// missing one written), then users.acl is saved. acted is false when there
-// is nothing to add or revoke: the caller's "already on" refusal stands.
-// The default user is off: the caller has just seen it refused. A failed
-// listing refuses: a stale credential is never assumed gone.
-func (in *Installer) aclReconcileReviewers(ctx context.Context, users []string, adm string, dial UsersDialer) (code int, acted bool) {
+// live (reviewer-acl-user §5; reviewer-codex r3), rebuilt on Plan
+// (acl-sync PR 1): as admin, Want canonicalized on the broker against its
+// users; each reviewer user the host no longer makes (its role dropped, or
+// no longer named, or its project's template gone, which guardTemplates
+// has already refused) is deleted with its password file, and each one to
+// add or re-rule is set from its file (an existing password kept, a
+// missing one written), then users.acl is saved. A user in sync is left
+// alone. A fixed role's drift is said, never acted on here (acl off, then
+// on, remakes them). acted is false when no reviewer user is to add,
+// re-rule or revoke: the caller's "already on" refusal stands. A failed
+// read refuses: a stale credential is never assumed gone.
+func (in *Installer) aclReconcileReviewers(ctx context.Context, adm string, dial UsersDialer) (code int, acted bool) {
 	o := in.O
 	if dial == nil {
-		if len(users) == 0 {
+		if roles, err := in.effectiveRoles(); err == nil && len(roles) == 0 {
 			return 0, false
 		}
 		o.Fatal("broker ACL: no connection to add the reviewer users with: nothing changed")
@@ -292,25 +296,69 @@ func (in *Installer) aclReconcileReviewers(ctx context.Context, users []string, 
 		return 1, true
 	}
 	defer closeLive()
-	all, err := live.Users(ctx)
+	r, err := in.checkOn(ctx, live, adm)
 	if err != nil {
-		o.Fatal("broker ACL: the broker's users cannot be listed (" + err.Error() + "): nothing changed, a stale reviewer user may remain; run this again")
+		o.Fatal("broker ACL: " + err.Error() + ": nothing changed, a stale reviewer user may remain; run this again")
 		return 1, true
 	}
-	var stale []string
-	for _, u := range all {
-		if strings.HasPrefix(u, "rev:") && !slices.Contains(users, u) {
-			stale = append(stale, u)
+	var stale, set, fixed []string
+	for _, l := range r.Lines {
+		_, _, rev := bus.ParseReviewerUser(l.User)
+		switch {
+		case !rev || l.Kind == DriftUnknown:
+			if l.Kind != DriftUnknown {
+				fixed = append(fixed, l.Kind+" "+ShownUser(l.User))
+			}
+		case l.Blocked == BlockNoPass || l.Blocked == BlockPasswords:
+			// Set from its file (security r1 F1): one password again, the
+			// file's, whatever logins it had.
+			set = append(set, l.User)
+		case l.Blocked != "":
+			o.Warn("broker ACL: " + l.Kind + " " + ShownUser(l.User) + " left as it is: " + l.Blocked)
+		case l.Kind == DriftRemove:
+			stale = append(stale, l.User)
+		default:
+			set = append(set, l.User)
 		}
 	}
-	if len(users) == 0 && len(stale) == 0 {
+	// A live reviewer user in sync whose password file is gone (foureyes
+	// r1): set again, its file written, as before Plan; the rotation's
+	// guard sends the person here for it. Its old password stops logging
+	// in; an open connection stays.
+	want, err := in.reviewerUsers()
+	if err != nil {
+		o.Fatal("broker ACL: reviewer users: " + err.Error() + ": nothing changed")
+		return 1, true
+	}
+	all, err := live.Users(ctx)
+	if err != nil {
+		o.Fatal("broker ACL: the broker's users cannot be listed (" + err.Error() + "): nothing changed; run this again")
+		return 1, true
+	}
+	for _, u := range want {
+		if !slices.Contains(all, u) || slices.Contains(set, u) {
+			continue
+		}
+		_, err := os.Lstat(reviewerFile(in.Getenv, u))
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			set = append(set, u)
+		case err != nil:
+			o.Fatal("broker ACL: " + u + "'s password file: " + err.Error() + ": nothing changed")
+			return 1, true
+		}
+	}
+	if len(fixed) > 0 {
+		o.Warn("broker ACL: the fixed users differ from this build's (" + strings.Join(fixed, ", ") + "): not changed here; ./setup.sh acl off, then acl on, remakes them")
+	}
+	if len(set) == 0 && len(stale) == 0 {
 		return 0, false
 	}
 	if in.Opt.DryRun {
-		o.Info("[dry-run] would revoke " + strconv.Itoa(len(stale)) + " reviewer users (" + strings.Join(stale, ", ") + ") and set " + strconv.Itoa(len(users)) + " on the running broker as admin, each password in its own file (an existing one kept), and save users.acl")
+		o.Info("[dry-run] would revoke " + strconv.Itoa(len(stale)) + " reviewer users (" + strings.Join(stale, ", ") + ") and set " + strconv.Itoa(len(set)) + " (" + strings.Join(set, ", ") + ") on the running broker as admin, each password in its own file (an existing one kept), and save users.acl")
 		return 0, true
 	}
-	pw, err := reviewerPasswords(in.Getenv, users)
+	pw, err := reviewerPasswords(in.Getenv, set)
 	if err != nil {
 		o.Fatal("broker ACL: " + err.Error() + ": nothing changed on the broker")
 		return 1, true
@@ -324,7 +372,7 @@ func (in *Installer) aclReconcileReviewers(ctx context.Context, users []string, 
 			o.Warn("broker ACL: " + u + " is deleted from the broker, but its password file is left (" + err.Error() + "): check it by hand")
 		}
 	}
-	for _, u := range users {
+	for _, u := range set {
 		p, role, _ := bus.ParseReviewerUser(u)
 		if err := live.SetUser(ctx, u, pw[u], bus.ReviewerACLRules(p, role)); err != nil {
 			o.Fatal("broker ACL: " + u + " refused (" + err.Error() + "; reviewer users need Redis 7 or later for their selectors): the users before it are set but not saved")
@@ -338,8 +386,8 @@ func (in *Installer) aclReconcileReviewers(ctx context.Context, users []string, 
 	if len(stale) > 0 {
 		o.OK("broker ACL: revoked " + strings.Join(stale, ", ") + " (no longer a reviewer here), their password files removed")
 	}
-	if len(users) > 0 {
-		o.OK("broker ACL: " + strconv.Itoa(len(users)) + " reviewer users on the broker and saved, each password in its own file under " + filepath.Dir(filepath.Dir(filepath.Dir(reviewerFile(in.Getenv, users[0])))) + " (0600 in 0700)")
+	if len(set) > 0 {
+		o.OK("broker ACL: " + strconv.Itoa(len(set)) + " reviewer users set on the broker and saved (" + strings.Join(set, ", ") + "), each password in its own file under " + filepath.Dir(filepath.Dir(filepath.Dir(reviewerFile(in.Getenv, set[0])))) + " (0600 in 0700)")
 	}
 	return 0, true
 }

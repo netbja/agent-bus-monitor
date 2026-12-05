@@ -156,6 +156,16 @@ func (r *revUsers) SetUser(_ context.Context, user, pw string, rules []string) e
 	return nil
 }
 
+func (r *revUsers) Rules(_ context.Context, user string) (Canon, bool, error) {
+	if r.rulesErr != nil {
+		return Canon{}, false, r.rulesErr
+	}
+	if _, ok := r.live[user]; !ok {
+		return Canon{}, false, nil
+	}
+	return Canon{Rules: r.set[user], On: !r.off[user], NoPass: r.nopass[user], Hashes: r.hashesOf(user)}, true, nil
+}
+
 // Run again on an ACL-on broker: the missing reviewer users added with
 // their rules, the existing files' passwords kept, users.acl saved; without
 // reviewers named, the old refusal stands.
@@ -195,7 +205,59 @@ func TestACLOnAgainAddsReviewerUsers(t *testing.T) {
 	if len(live.saves) != 1 || dialed[0] != bus.ACLAdmin {
 		t.Errorf("saves %v dialed %v", live.saves, dialed)
 	}
-	// A refused SETUSER (a broker older than 7): said, exit 1.
+	// The fixed users this fake lacks are said, never set here.
+	if !strings.Contains(out.String(), "the fixed users differ from this build's (+ agent,") || live.set[bus.ACLAgent] != nil {
+		t.Errorf("fixed users:\n%s", out)
+	}
+	// A reviewer user on nopass, or with two passwords, its rules in sync
+	// (security r1 F1): set again from its file, one password, the file's.
+	file := bus.ReviewerPasswordFile(in.Getenv, "demo", "reviewer-codex")
+	for _, c := range []struct {
+		nopass bool
+		n      int
+	}{{true, 0}, {false, 2}} {
+		live.nopass = map[string]bool{"rev:demo:reviewer-codex": c.nopass}
+		live.passwords = map[string]int{"rev:demo:reviewer-codex": c.n}
+		live.live["rev:demo:reviewer-codex"] = "other"
+		out.Reset()
+		if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, dial); code != 0 {
+			t.Errorf("%+v: exit %d %s", c, code, out)
+		}
+		if pw, err := bus.ReadReviewerPassword(file); err != nil || live.live["rev:demo:reviewer-codex"] != pw {
+			t.Errorf("%+v: not set from its file (%v)", c, err)
+		}
+	}
+	live.nopass, live.passwords = nil, nil
+	// Its password file lost, the rules in sync (foureyes r1): set again,
+	// the file written, the live password the file's.
+	os.Remove(file)
+	out.Reset()
+	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, dial); code != 0 || !strings.Contains(out.String(), "(rev:demo:reviewer-codex)") {
+		t.Errorf("lost file: exit %d %s", code, out)
+	}
+	if pw, err := bus.ReadReviewerPassword(file); err != nil || live.live["rev:demo:reviewer-codex"] != pw {
+		t.Errorf("lost file: not rewritten (%v)", err)
+	}
+	// In sync with its file: nothing to do, the old refusal.
+	out.Reset()
+	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, dial); code != 1 || !strings.Contains(out.String(), "already on") {
+		t.Errorf("in sync: exit %d %s", code, out)
+	}
+	// Dry run names the user it would set.
+	os.Remove(file)
+	in.Opt.DryRun = true
+	out.Reset()
+	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, dial); code != 0 || !strings.Contains(out.String(), "set 1 (rev:demo:reviewer-codex)") {
+		t.Errorf("dry run: exit %d %s", code, out)
+	}
+	if _, err := os.Lstat(file); err == nil {
+		t.Error("the dry run wrote the file")
+	}
+	in.Opt.DryRun = false
+	// A refused SETUSER (a broker older than 7): said, exit 1. The user is
+	// missing again, or the rerun has nothing to set (acl-sync: a user in
+	// sync is left alone).
+	delete(live.live, "rev:demo:-")
 	live.refuse = "rev:demo:-"
 	out.Reset()
 	if code := in.ACL(ctx, &Prompter{Yes: true}, true, noRefusal, b.login, dial); code != 1 || !strings.Contains(out.String(), "Redis 7") {

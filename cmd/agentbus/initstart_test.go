@@ -59,6 +59,7 @@ type initRun struct {
 	base     string
 	terminal bool
 	in       string
+	acl      func(context.Context) []string
 }
 
 func newInitRun(t *testing.T, b *bus.Bus, dir string) *initRun {
@@ -78,7 +79,7 @@ func (r *initRun) run(args ...string) (int, string, string) {
 		Roles:    func() ([]string, error) { return r.roles, nil },
 		Base:     func() (string, error) { return r.base, nil },
 		Terminal: func() bool { return r.terminal },
-		In:       strings.NewReader(r.in)}
+		In:       strings.NewReader(r.in), ACL: r.acl}
 	code := runInit(context.Background(), r.b, d, args, &out, &errw)
 	return code, out.String(), errw.String()
 }
@@ -170,9 +171,15 @@ func TestInitStartsWithAPlanLoaded(t *testing.T) {
 	t.Cleanup(func() { rdb.Del(ctx, bus.PlanKey(p)) })
 	dir := initRepo(t, p, "", "")
 	r := newInitRun(t, b, dir)
+	// acl-sync §2: the broker's ACL drift at init's end, once.
+	acl := 0
+	r.acl = func(context.Context) []string { acl++; return []string{"broker ACL: ACL in sync"} }
 	code, out, errw := r.run()
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errw)
+	}
+	if acl != 1 || !strings.HasSuffix(out, "(For you)\nbroker ACL: ACL in sync\n") {
+		t.Fatalf("the ACL's line (%d):\n%s", acl, out)
 	}
 	for _, w := range []string{"active plan v1@3f9c2ab: 0 done, 0 in hand, 2 remaining", "mode greenfield", "architect: started",
 		"the architect will ask you up to 3 rounds of questions in busmon (For you)"} {

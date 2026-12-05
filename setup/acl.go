@@ -37,6 +37,13 @@ func (in *Installer) ACL(ctx context.Context, p *Prompter, on bool, refuse func(
 		o.Fatal(why)
 		return 1
 	}
+	// One ACL writer at a time on this host (acl-sync §6).
+	unlock, err := lockACL(in.Getenv, aclLockWait)
+	if err != nil {
+		o.Fatal("broker ACL: " + err.Error() + ": nothing changed")
+		return 1
+	}
+	defer unlock()
 	key, _ := config.Lookup("broker.acl")
 	for _, k := range []string{"REDIS_URL", "REDIS_PASSWORD", key.Env} {
 		if in.Getenv(k) != "" {
@@ -89,8 +96,7 @@ func (in *Installer) ACL(ctx context.Context, p *Prompter, on bool, refuse func(
 		// Its ACL is live: on would replace the password files its users
 		// log in with (reviewer-codex). Remaking the users is off, then on;
 		// the reviewer users alone are added live, their passwords kept.
-		rev, rerr := in.reviewerUsers()
-		if rerr != nil {
+		if _, rerr := in.reviewerUsers(); rerr != nil {
 			o.Fatal("broker ACL: reviewer users: " + rerr.Error() + ": nothing changed")
 			return 1
 		}
@@ -102,7 +108,7 @@ func (in *Installer) ACL(ctx context.Context, p *Prompter, on bool, refuse func(
 		if in.guardTemplates(ctx, bus.ACLAdmin, adm, true, liveRev) {
 			return 1
 		}
-		if code, acted := in.aclReconcileReviewers(ctx, rev, adm, users); acted {
+		if code, acted := in.aclReconcileReviewers(ctx, adm, users); acted {
 			return code
 		}
 		o.Fatal("the broker's ACL users are already on: nothing changed. To remake them, run ./setup.sh acl off, then ./setup.sh acl on")
