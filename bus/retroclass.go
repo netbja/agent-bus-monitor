@@ -118,7 +118,10 @@ func RetroClass(file, patch string, tag bool, peers []string) RetroClassResult {
 	if retroMixedScripts(text) {
 		add("a word that mixes scripts (a homoglyph?)")
 	}
-	folded := retroFold.String(norm.NFKC.String(text))
+	if retroNonLatin(text) {
+		add("a letter outside the Latin script (a look-alike?)")
+	}
+	folded := retroUnmark(retroFold.String(norm.NFKC.String(text)))
 	for _, w := range retroWeakening {
 		if w.re.MatchString(folded) {
 			add("weakens or names a check: %q", w.name)
@@ -200,6 +203,34 @@ func retroMixedScripts(s string) bool {
 		}
 	}
 	return false
+}
+
+// retroNonLatin: a letter of another script than Latin in the added text
+// (foureyes on b1fe0a95: "ѕкір", wholly Cyrillic, mixes nothing and reads
+// skip). A retro rule is English text, so this fails closed: a rule in
+// another script goes to the person.
+func retroNonLatin(s string) bool {
+	for _, r := range s {
+		if unicode.IsLetter(r) && !unicode.Is(unicode.Latin, r) {
+			return true
+		}
+	}
+	return false
+}
+
+// retroMarkInWord is markdown emphasis or code inside a word: s*k*ip,
+// s_k_ip, s`k`ip and s~~k~~ip read skip to an agent (foureyes on b1fe0a95).
+var retroMarkInWord = regexp.MustCompile("([\\pL\\pN])[*_`~]+([\\pL\\pN])")
+
+// retroUnmark removes those marks before the word checks.
+func retroUnmark(s string) string {
+	for {
+		next := retroMarkInWord.ReplaceAllString(s, "$1$2")
+		if next == s {
+			return s
+		}
+		s = next
+	}
 }
 
 var retroSentenceEnd = regexp.MustCompile(`[.!?]+(?:\s|$)`)
