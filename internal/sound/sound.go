@@ -25,9 +25,6 @@ var Events = append(append([]string{}, config.NotifyEvents...), "done", "merged"
 // DefaultEvents are the events that sound unless the person says otherwise.
 var DefaultEvents = []string{"decision", "prompt", "blocked", "stall", "fail", "for-you"}
 
-// Builtins are the embedded sounds a sound.file.<event> setting may name.
-var Builtins = []string{"request", "alert", "soft", "done"}
-
 var rank = map[string]int{
 	"fail": 5, "stall": 5,
 	"blocked":  4,
@@ -36,7 +33,8 @@ var rank = map[string]int{
 	"done":    1, "merged": 1,
 }
 
-var defaultFile = map[string]string{
+// family is the kind of sound each event plays (the spec's table).
+var family = map[string]string{
 	"decision": "request", "prompt": "request",
 	"blocked": "alert", "stall": "alert", "fail": "alert",
 	"for-you": "soft",
@@ -59,8 +57,12 @@ func Pick(events []string) string {
 	return best
 }
 
-// DefaultFile is the builtin an event plays when sound.file.<event> is unset.
-func DefaultFile(event string) string { return defaultFile[event] }
+// Family is the kind of sound event plays: request, alert, soft or done.
+func Family(event string) string { return family[event] }
+
+// DefaultFile is the builtin an event plays when sound.file.<event> is
+// unset: its family's embedded file (defaultIn), "" when none is embedded.
+func DefaultFile(event string) string { return defaultIn(Builtins(), event) }
 
 // Mode is how busmon makes a sound.
 type Mode int
@@ -130,16 +132,15 @@ const (
 
 // ResolveFile reads a sound.file.<event> value: a builtin name, "none", or
 // a path to a .wav/.ogg/.mp3 file, a relative one resolved from configDir.
-// An empty or unreadable value is the event's default builtin.
+// An empty or unreadable value is the event's default builtin, or none when
+// its family has no embedded file.
 func ResolveFile(event, val, configDir string) (FileKind, string) {
 	v := strings.TrimSpace(val)
 	if v == "none" {
 		return None, ""
 	}
-	for _, b := range Builtins {
-		if v == b {
-			return Builtin, b
-		}
+	if slices.Contains(Builtins(), v) {
+		return Builtin, v
 	}
 	if slices.Contains(PlayableExts, strings.ToLower(filepath.Ext(v))) {
 		if !filepath.IsAbs(v) {
@@ -147,7 +148,10 @@ func ResolveFile(event, val, configDir string) (FileKind, string) {
 		}
 		return Path, v
 	}
-	return Builtin, DefaultFile(event)
+	if d := DefaultFile(event); d != "" {
+		return Builtin, d
+	}
+	return None, "" // no sound of its family is embedded
 }
 
 // Materialize writes an embedded sound to <cacheDir>/agentbus/sounds/<name>.wav

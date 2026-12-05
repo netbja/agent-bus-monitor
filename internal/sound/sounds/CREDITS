@@ -1,0 +1,23 @@
+Sound credits
+=============
+
+Every sound in this directory comes from the "Interface Sounds" pack by Kenney
+(www.kenney.nl), released under Creative Commons Zero (CC0 1.0 Universal):
+public domain, attribution not required.
+
+  Source:  https://kenney.nl/assets/interface-sounds
+  License: https://creativecommons.org/publicdomain/zero/1.0/
+
+The original OGG files were converted to WAV (mono, 44.1 kHz, 16-bit PCM).
+The audio itself was not edited; only the file names changed.
+
+  File          Event family   Original file in the pack
+  alert2.wav    alert          confirmation_002.ogg
+  request.wav   request        drop_002.ogg
+  request2.wav  request        glass_001.ogg
+  request3.wav  request        maximize_008.ogg
+  request4.wav  request        question_004.ogg
+  soft2.wav     soft           bong_001.ogg
+
+Each file was matched to its original by its decoded audio (identical PCM),
+not by its name. Only CC0 sounds are embedded (busmon sounds proposal, item 7).
