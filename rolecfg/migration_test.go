@@ -3,6 +3,7 @@ package rolecfg
 import (
 	"bytes"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -76,6 +77,7 @@ func TestShippedManifestMigrationKeepsEveryLaunch(t *testing.T) {
 		t.Fatalf("master's rules %+v, want %+v", r2, want)
 	}
 	settings := func(r ToolRules) string {
+		r.Deny = append(slices.Clone(r.Deny), CrossSessionDenies...) // every Claude Code launch (timon-deny-tools)
 		s, err := settingsJSON(r, launchHooks(newEnv(env)))
 		if err != nil {
 			t.Fatal(err)
