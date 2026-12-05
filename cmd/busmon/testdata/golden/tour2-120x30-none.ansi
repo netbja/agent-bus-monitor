@@ -10,7 +10,7 @@
 [1m│[m                     [1m│[m                                                                          [1m│[m           busmon-ch…▼
 [1m╰─────────────────────[m[1m│[m [1mi[m opens the line at the bottom. Type @name then your text: that agent is [1m│[m─────────────────────╯
 ╭─ [1;7m 1 Now [m  2 Plan   3[1m│[m woken and reads it. @all reaches every agent;[1m tab[m completes a name.      [1m│[m──────────── 5 open ─╮
-│    subject          [1m│[m                                                                          [1m│[m             ↑↓ age  │
+│    subject          [1m│[m                                                                          [1m│[m                age  │
 │[1m▼ Needs you[m  4       [1m│[m   [1mi[m     the line: @coder please rebase                                   [1m│[m                     │
 │  ! review lot 1?    [1m│[m   [1mI[m [1m^O[m  the compose window, several lines;[1m Ctrl+S[m sends                  [1m│[m              4m     │
 │  ! need a decision o[1m│[m                                                                          [1m│[m              6m     │

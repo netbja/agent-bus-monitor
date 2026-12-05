@@ -26,14 +26,14 @@
 │ for you: nothing        enter: task page   + - priority   d done                                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────── 10 open ─╮
-│    subject                                          owner      state        stage                   note                      prio  age  ▲
+│    subject                             owner      state    what                   next                      stage                   age  ▲
 │▼ Needs you  4                                                                                                                            ┃
-│  ! review lot 1?                                  master     ask                                                                  4m     ┃
-│  ! need a decision on the width rule              foureyes   wait                                                                 6m     ┃
-│  ! look at b1                                     coder      review                                                                      ┃
-│  ! h2 title h2                                    person     decide                                                                      ┃
+│  ! review lot 1?                     master     ask      asks you               → ! answer                                        4m     ┃
+│  ! need a decision on the width rule foureyes   wait     waits on you           → enter, i reply foureyes                         6m     ┃
+│  ! look at b1                        coder      review   asks your review       → enter, i reply coder                                   ┃
+│  ! h2 title h2                       person     decide   your decision          → v page                                                 ┃
 │▼ In progress  1                                                                                                                          ┃
-│  ◐ h1 title h1                                    coder      accepted                                                                    │
+│  ◐ h1 title h1                       coder      accepted in progress            → enter, i reply coder                                   │
 │› Waiting  1                                                                                                                              ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                                                             

@@ -67,8 +67,9 @@ func TestThreeTabsKeys(t *testing.T) {
 }
 
 // §4.4, §4.5: enter opens the row's drawer under it, v its full page, esc
-// closes the page, esc again the drawer; enter on a heading folds its
-// section; ! on an ask row opens that ask.
+// closes the page, esc again the drawer; enter on the open row opens its
+// page too (now-tab-readability: "full history on Enter"); enter on a
+// heading folds its section; ! on an ask row opens that ask.
 func TestNowDrawer(t *testing.T) {
 	pinLocal(t)
 	m := keys(t, nowShell(t, 160, 45), '1')
@@ -78,7 +79,7 @@ func TestNowDrawer(t *testing.T) {
 		t.Fatalf("enter: drawer %q page %v", m.ui.now.drawer, m.rd.top())
 	}
 	plain := m.grid().plain()
-	for _, want := range []string{"request spec-review: review", "gate ", GlyphPrompt + " i reply to coder"} {
+	for _, want := range []string{GlyphPrompt + " i reply coder " + GlyphNone + " enter the whole history"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("the drawer lacks %q:\n%s", want, plain)
 		}
@@ -92,9 +93,12 @@ func TestNowDrawer(t *testing.T) {
 	if m = keys(t, m, kEsc); m.ui.now.drawer != "" || m.lists.now.Selected() != "task:spec-review" {
 		t.Fatalf("esc again: drawer %q selected %q", m.ui.now.drawer, m.lists.now.Selected())
 	}
-	// enter again closes, as esc does
-	if m = keys(t, m, kEnter, kEnter); m.ui.now.drawer != "" {
-		t.Fatalf("enter twice: drawer %q", m.ui.now.drawer)
+	// enter twice: the drawer, then the page; esc back to the drawer
+	if m = keys(t, m, kEnter, kEnter); m.rd.top() == nil || m.rd.top().kind != ovRequest {
+		t.Fatalf("enter twice: page %+v", m.rd.top())
+	}
+	if m = keys(t, m, kEsc, kEsc); m.ui.now.drawer != "" || m.rd.open() {
+		t.Fatalf("esc twice: drawer %q page %v", m.ui.now.drawer, m.rd.open())
 	}
 	// a heading: enter folds its section, again unfolds it
 	m.lists.now.Select(nowSecKey + nowInProgress.String())
@@ -300,24 +304,29 @@ func TestNowStableSelection(t *testing.T) {
 }
 
 // §4.3, the directive: below 130 columns a tab hides its secondary
-// columns, stage first, then note, before it cuts a subject; prio is a
-// glyph. At 129 and at 130 a subject is cut only once both have gone.
+// columns, stage first, then the action keys (now-tab-readability: they
+// replace note; the plain words stay, cut, and the state never is), before
+// it cuts a subject; prio is a glyph. At 129 and at 130 a subject is cut
+// only once both have gone.
 func TestNowBelow130(t *testing.T) {
 	long := strings.Repeat("a subject far longer than any column ", 4)
 	for _, w := range []int{129, 130} {
 		inside := w - 2 - listGutter
 		for _, need := range []int{20, 60, len(long)} {
-			c := nowColsFor(inside, w, need)
+			c := nowColsFor(inside, w, nowWidths{subject: need, state: 12, phrase: 30, act: 14, prio: true})
 			cut := c.subject < need
-			if cut && (c.stage > 0 || c.note > 0) {
-				t.Errorf("%d cols, a subject of %d: cut to %d with stage %d note %d left", w, need, c.subject, c.stage, c.note)
+			if cut && (c.stage > 0 || c.act > 0) {
+				t.Errorf("%d cols, a subject of %d: cut to %d with stage %d act %d left", w, need, c.subject, c.stage, c.act)
 			}
-			if c.note == 0 && c.stage > 0 {
-				t.Errorf("%d cols: note dropped before stage", w)
+			if c.act == 0 && c.stage > 0 {
+				t.Errorf("%d cols: the action keys dropped before stage", w)
+			}
+			if c.state < 13 || c.phrase < nowPhraseMin-1 && !cut {
+				t.Errorf("%d cols, a subject of %d: state %d phrase %d", w, need, c.state, c.phrase)
 			}
 		}
-		if c := nowColsFor(inside, w, 20); c.stage == 0 || c.note == 0 {
-			t.Errorf("%d cols, a short subject: stage %d note %d dropped though it fits", w, c.stage, c.note)
+		if c := nowColsFor(inside, w, nowWidths{subject: 20, state: 12, phrase: 30, act: 14, prio: true}); c.stage == 0 || c.act == 0 {
+			t.Errorf("%d cols, a short subject: stage %d act %d dropped though it fits", w, c.stage, c.act)
 		}
 	}
 	// on screen: the prio header is a glyph below 130 columns, a word from it
@@ -338,7 +347,7 @@ func TestNowBelow130(t *testing.T) {
 	for _, w := range []int{129, 130} {
 		m := keys(t, step(t, fixtureShell(t, w, 40), pollMsg{snap: snap, at: shellNow}), '1')
 		head := m.lists.now.header.text()
-		if strings.Contains(head, "stage") || strings.Contains(head, "note") {
+		if strings.Contains(head, "stage") || strings.Contains(head, "next") {
 			t.Errorf("%d: a cut subject, the header still has %q", w, head)
 		}
 	}

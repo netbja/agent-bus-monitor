@@ -1,0 +1,30 @@
+ agent-bus-monitor  ● bus ok  ● dispatch up  ● missions up  ♙3  ●2     15:04:05 
+ paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
+ PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
+╭─ For you ───────────────────────────────────────────────────────── 3 decide ─╮
+│  Project paused · /resume                                                    │
+│  ● answer master    review lot 1? (2 questions)                            4m│
+│  ♙ answer foureyes  need a decision on the width rule                      6m│
+│  ◆ review coder     by charlie  look at b1                                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-4 of …─╮
+│▶ ♙ foureyes  waiting  6m   —   escalated        need a decision on the width…▲
+│  ✓ architect done     40m  —   escalating       spec merged                  ┃
+│  ○ coder     paused   2m   —   gate 1           busmon-charm-b: b1 shell     │
+│  ▲ docs      blocked  50m  —   armed            waiting for the PR           ▼
+╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────╯
+╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────── 13 open ─╮
+│    subject               owner      state    what                    ↑↓ age  ▲
+│  ! need a decision on… foureyes   wait     waits on you               6m     │
+│  ! look at b1          coder      review   asks your review                  │
+│▼ Needs attention  3                                                          ┃
+│  ● slow-review         coder      review   waits reviewer-codex 5d    5d     ┃
+│▶ ● acl-sync-3          coder2     stale    silent 3h since accept     4h     ┃
+│  ● quota-fix           qa         blocked  blocked: out of quota      40m    ┃
+│▼ In progress  2                                                              ┃
+│  ◐ busmon-charm-b      coder      accepted working, accepted 20m … ↑  1h     │
+│  ◐ spec-review         coder      review   waits foureyes 25m         25m    │
+│▼ Waiting  5                                                                  ▼
+╰──────────────────────────────────────────────────────────────────────────────╯
+›                                                                               
+ enter expand   + - priority   T triage   p P plan   F1 help   F5 health        

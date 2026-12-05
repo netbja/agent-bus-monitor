@@ -13,13 +13,13 @@
 │                                                      ││  ● release   working   7m      —        —    fallback kimi-alt        tagging    ▼
 ╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────────────────────────── 6 open ─╮
-│    subject                                          owner      state        stage                   note                      prio  age  │
+│    subject                                          owner      state  what                                next                      age  │
 │▼ Needs you  5                                                                                                                            │
-│  ! review lot 1?                                  master     ask                                                                  4m     │
-│  ! need a decision on the width rule              foureyes   wait                                                                 6m     │
-│  ! blocked: waiting for an answer in its terminal sentinel   wait                                                                 1m     │
-│  ! look at b1                                     coder      review                                                                      │
-│  ! request priority                               feat       merge                                                                1h     │
+│  ! review lot 1?                                  master     ask    asks you                            → ! answer                4m     │
+│  ! need a decision on the width rule              foureyes   wait   waits on you                        → enter, i reply foureyes 6m     │
+│  ! blocked: waiting for an answer in its terminal sentinel   wait   waits on you                        → enter, i reply sentinel 1m     │
+│  ! look at b1                                     coder      review asks your review                    → enter, i reply coder           │
+│  ! request priority                               feat       merge  ready to merge                      → m merge                 1h     │
 │› Other open  1                                                                                                                           │
 │                                                                                                                                          │
 │                                                                                                                                          │

@@ -10,7 +10,7 @@
 │                     │                                                                          │           busmon-ch…▼
 ╰─────────────────────│ i opens the line at the bottom. Type @name then your text: that agent is │─────────────────────╯
 ╭─  1 Now   2 Plan   3│ woken and reads it. @all reaches every agent; tab completes a name.      │──────────── 5 open ─╮
-│    subject          │                                                                          │             ↑↓ age  │
+│    subject          │                                                                          │                age  │
 │▼ Needs you  4       │   i     the line: @coder please rebase                                   │                     │
 │  ! review lot 1?    │   I ^O  the compose window, several lines; Ctrl+S sends                  │              4m     │
 │  ! need a decision o│                                                                          │              6m     │

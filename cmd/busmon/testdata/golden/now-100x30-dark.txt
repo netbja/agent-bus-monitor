@@ -15,16 +15,16 @@
 │  ○ coder     paused   2m   —   gate 1           busmon-charm-b: b1 shell                         ▼
 ╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────── 12 open ─╮
-│    subject                             owner      state        note                      ↑↓ age  ▲
-│  ● quota-fix                         qa         blocked      out of quota                 40m    │
-│▼ In progress  3                                                                                  │
-│  ◐ busmon-charm-b                    coder      accepted                               ↑  1h     │
-│  ◐ drawer title drawer               coder      accepted                                         ┃
-│▼ ◐ spec-review                       coder      review                                    25m    ┃
-│    request spec-review: review · state review — not a tracked request state · delivery unknown…  ┃
-│    gate 1793025545000-0: review                                                                  ┃
-│    review count needs the verdict ledger, read with a loaded plan                                │
-│    › i reply to coder · v the page                                                               ▼
+│    subject                             owner      state    what                          ↑↓ age  ▲
+│  ! look at b1                        coder      review   asks your review                        │
+│  ! notes title notes                 person     decide   your decision                           ┃
+│▼ Needs attention  1                                                                              ┃
+│  ● quota-fix                         qa         blocked  blocked: out of quota            40m    ┃
+│▼ In progress  3                                                                                  ┃
+│  ◐ busmon-charm-b                    coder      accepted working, accepted 20m ago     ↑  1h     ┃
+│  ◐ drawer title drawer               coder      accepted in progress                             │
+│▼ ◐ spec-review                       coder      review   waits foureyes 25m               25m    │
+│    › i reply coder · enter the whole history                                                     ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   
- enter fold   + - priority   T triage   p P plan   tab focus   1-3 tabs   F1 help   F5 health       
+ enter history   + - priority   T triage   p P plan   tab focus   1-3 tabs   F1 help   F5 health    

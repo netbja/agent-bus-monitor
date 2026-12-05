@@ -13,15 +13,15 @@
 │                                              ││  ● release   working   7m      —     —    fallback k…      tagging   ▼
 ╰───────────────────╭─ Waiting for you · 3 ── enter detail · m merge · p problem · i master · esc ─╮───────────────────╯
 ╭─  1 Now   2 Plan  │ ▶ PR 309  ● ready  1h                                                        │────────── 8 open ─╮
-│    subject        │     request priority                                                         │ate        ↑↓ age  │
+│    subject        │     request priority                                                         │              age  │
 │▼ Needs you  7     │                                                                              │                   │
 │  ! review lot 1?  │                                                                              │            4m     │
 │  ! need a decision│   PR 903  ▲ conflict with dev  3h                                            │            6m     │
 │  ! blocked: waitin│     busmon: the merge-ready popup row and the merge detail, one verdict for  │            1m     │
-│  ! look at b1     │     both, the title wrapped to two lines and the rest cut, so the person re… │ew                 │
-│  ! busmon: the mer│                                                                              │e           3h     │
-│  ! request priorit│   PR 904  ▲ stale approval: approved at f98091b, now e1e1e1e  30m            │e           1h     │
-│  ! older          │     older (1 approval)                                                       │e           30m    │
+│  ! look at b1     │     both, the title wrapped to two lines and the rest cut, so the person re… │view               │
+│  ! busmon: the mer│                                                                              │h dev, CI … 3h     │
+│  ! request priorit│   PR 904  ▲ stale approval: approved at f98091b, now e1e1e1e  30m            │ge          1h     │
+│  ! older          │     older (1 approval)                                                       │al: approv… 30m    │
 │› Other open  1    │                                                                              │                   │
 │                   │                                                                              │                   │
 │                   ╰──────────────────────────────────────────────────────────────────────────────╯                   │

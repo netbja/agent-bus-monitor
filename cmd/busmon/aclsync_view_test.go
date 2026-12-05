@@ -368,18 +368,19 @@ func TestAuditPageACLDetail(t *testing.T) {
 	}
 }
 
-// Enter on Now's ACL row: the drawer shows the escaped lines and says v
-// opens the box; i writes no message.
+// Enter on Now's ACL row: the drawer shows the escaped lines (now-tab-
+// readability: at most three, the first and how many more) and says v opens
+// the box; i writes no message.
 func TestNowACLDrawerAndNoReply(t *testing.T) {
 	f := &aclFake{answers: map[string][]aclAnswer{}}
 	m := aclShell(t, f, nil, "", nil)
 	snap := m.snap
-	snap.acl.Rep.Lines = append(snap.acl.Rep.Lines, aclLine{Kind: "?", User: "a\nb"})
+	snap.acl.Rep.Lines = append([]aclLine{{Kind: "?", User: "a\nb"}}, snap.acl.Rep.Lines...)
 	m = step(t, m, pollMsg{snap: snap, at: shellNow})
 	m.lists.now.Select(aclNowKey)
 	m = keys(t, m, kEnterACL)
 	screen := m.grid().plain()
-	for _, want := range []string{"- rev:old:reviewer-codex", `? "a\nb" ? (unknown)`, "v opens its box"} {
+	for _, want := range []string{`? "a\nb" ? (unknown)`, "more lines: v opens its box"} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("no %q in the drawer:\n%s", want, screen)
 		}
