@@ -56,7 +56,7 @@ func TestSyncAllAppliesTheConfirmedDrift(t *testing.T) {
 	if err != nil || before.Count(DriftAdd) != 3 || before.Count(DriftRemove) != 1 || before.Count(DriftRules) != 1 {
 		t.Fatalf("drift: %+v %v", before, err)
 	}
-	res, err := in.SyncAll(ctx, dial, before.Digest, "bernard")
+	res, err := in.SyncAll(ctx, dial, before.Digest, "charlie")
 	if err != nil {
 		t.Fatalf("sync: %v (%+v)", err, res)
 	}
@@ -91,7 +91,7 @@ func TestSyncAllAppliesTheConfirmedDrift(t *testing.T) {
 		t.Errorf("old's audit %v", got)
 	}
 	for _, e := range live.audits["demo"] {
-		if e.Action != "acl-sync" || e.Actor != "bernard" || e.Typed != "yes" || e.Ref != before.Digest {
+		if e.Action != "acl-sync" || e.Actor != "charlie" || e.Typed != "yes" || e.Ref != before.Digest {
 			t.Errorf("entry %+v", e)
 		}
 	}
@@ -104,7 +104,7 @@ func TestSyncAllRefusesAStaleDigest(t *testing.T) {
 	in, live, dial := syncAllWorld(t)
 	live.set[bus.ACLMaster] = nil
 	before, _ := in.ACLCheck(ctx, dial)
-	res, err := in.SyncAll(ctx, dial, "0123456789abcdef", "bernard")
+	res, err := in.SyncAll(ctx, dial, "0123456789abcdef", "charlie")
 	if !errors.Is(err, ErrDriftChanged) || res.Digest != before.Digest || len(res.Applied) != 0 {
 		t.Fatalf("stale: %v %+v", err, res)
 	}
@@ -118,7 +118,7 @@ func TestSyncAllRefusesAStaleDigest(t *testing.T) {
 		t.Errorf("audit %v", got)
 	}
 	// An empty digest is never a confirmation.
-	if _, err := in.SyncAll(ctx, dial, "", "bernard"); !errors.Is(err, ErrDriftChanged) || len(live.saves) != 0 {
+	if _, err := in.SyncAll(ctx, dial, "", "charlie"); !errors.Is(err, ErrDriftChanged) || len(live.saves) != 0 {
 		t.Errorf("empty digest: %v", err)
 	}
 }
@@ -134,7 +134,7 @@ func TestSyncAllLeavesBlockedLines(t *testing.T) {
 	live.live["eve"] = "e"                      // ? left alone
 	in.BrokerProjects = func(context.Context, string, string) ([]string, error) { return []string{"demo", "other"}, nil }
 	before, _ := in.ACLCheck(ctx, dial)
-	res, err := in.SyncAll(ctx, dial, before.Digest, "bernard")
+	res, err := in.SyncAll(ctx, dial, before.Digest, "charlie")
 	if err != nil {
 		t.Fatalf("%v %+v", err, res)
 	}
@@ -152,7 +152,7 @@ func TestSyncAllRefusesWhileBlocked(t *testing.T) {
 	in, live, dial := syncAllWorld(t)
 	live.live["default"], live.set["default"] = "", nil // the default user on
 	before, _ := in.ACLCheck(ctx, dial)
-	if _, err := in.SyncAll(ctx, dial, before.Digest, "bernard"); !errors.Is(err, ErrSyncBlocked) || len(live.saves) != 0 {
+	if _, err := in.SyncAll(ctx, dial, before.Digest, "charlie"); !errors.Is(err, ErrSyncBlocked) || len(live.saves) != 0 {
 		t.Fatalf("blocked: %v saves %v", err, live.saves)
 	}
 	if _, ok := live.live["rev:demo:-"]; ok {
@@ -171,7 +171,7 @@ func TestSyncAllFixedRoleNeedsItsFile(t *testing.T) {
 	}
 	before, _ := in.ACLCheck(ctx, dial)
 	set := len(live.set)
-	_, err := in.SyncAll(ctx, dial, before.Digest, "bernard")
+	_, err := in.SyncAll(ctx, dial, before.Digest, "charlie")
 	if err == nil || !strings.Contains(err.Error(), bus.ACLAgent) {
 		t.Fatalf("missing file: %v", err)
 	}
@@ -200,14 +200,14 @@ func TestSyncAllFailures(t *testing.T) {
 	}
 	old := aclLockWait
 	aclLockWait = 10 * time.Millisecond
-	if _, err := in.SyncAll(ctx, dial, before.Digest, "bernard"); !errors.Is(err, ErrACLBusy) {
+	if _, err := in.SyncAll(ctx, dial, before.Digest, "charlie"); !errors.Is(err, ErrACLBusy) {
 		t.Errorf("locked: %v", err)
 	}
 	aclLockWait = old
 	unlock()
 
 	live.reruleErr = errors.New("ERR rules")
-	if _, err := in.SyncAll(ctx, dial, before.Digest, "bernard"); err == nil || !strings.Contains(err.Error(), bus.ACLMaster) || len(live.saves) != 0 {
+	if _, err := in.SyncAll(ctx, dial, before.Digest, "charlie"); err == nil || !strings.Contains(err.Error(), bus.ACLMaster) || len(live.saves) != 0 {
 		t.Errorf("re-rule refused: %v saves %v", err, live.saves)
 	}
 	if got := auditsOf(live, "demo"); !slices.Contains(got, "failed master rules") {
@@ -218,7 +218,7 @@ func TestSyncAllFailures(t *testing.T) {
 
 	now, _ := in.ACLCheck(ctx, dial)
 	live.saveErr = errors.New("ERR disk")
-	if _, err := in.SyncAll(ctx, dial, now.Digest, "bernard"); err == nil || !strings.Contains(err.Error(), "ACL SAVE") {
+	if _, err := in.SyncAll(ctx, dial, now.Digest, "charlie"); err == nil || !strings.Contains(err.Error(), "ACL SAVE") {
 		t.Errorf("save failed: %v", err)
 	}
 	for _, e := range live.audits["demo"] {
@@ -232,7 +232,7 @@ func TestSyncAllFailures(t *testing.T) {
 	live.set[bus.ACLMaster] = nil
 	now, _ = in.ACLCheck(ctx, dial)
 	live.auditErr = errors.New("NOPERM")
-	if _, err := in.SyncAll(ctx, dial, now.Digest, "bernard"); err == nil || !strings.Contains(err.Error(), "audit") {
+	if _, err := in.SyncAll(ctx, dial, now.Digest, "charlie"); err == nil || !strings.Contains(err.Error(), "audit") {
 		t.Errorf("audit failed: %v", err)
 	}
 }

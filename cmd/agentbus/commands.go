@@ -774,7 +774,7 @@ var commands = []cli.Command{
 			{Long: "all", Help: "sync: the whole drift, with --expect"},
 			{Long: "expect", Arg: "<digest>", Help: "sync --all: the digest the person confirmed; another fresh digest refuses (exit 3)"},
 			{Long: "by", Arg: "<person>", Help: "sync --all: who confirmed, for the audit (default person)"}},
-		Examples: []string{"agentbus acl check", "agentbus acl check --json", "agentbus acl sync --adds", "agentbus acl sync --all --expect 0123456789abcdef --by bernard"},
+		Examples: []string{"agentbus acl check", "agentbus acl check --json", "agentbus acl sync --adds", "agentbus acl sync --all --expect 0123456789abcdef --by charlie"},
 	},
 	{
 		Name: "restore", NoProject: true, Usage: []string{"restore <archive> [--project <p>]... [--redis-only | --files-only] [--with-runtime] [--identity <file>] [--dry-run] [--force [--yes]]"},

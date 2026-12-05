@@ -203,7 +203,7 @@ func TestReRuleKeepsThePasswordOnADisposableRedis(t *testing.T) {
 	if d := Plan(w, live, ActiveProjects{}, "b"); slices.ContainsFunc(d.Lines, func(l DriftLine) bool { return l.User == bus.ACLAgent }) {
 		t.Errorf("agent still drifts: %v", d.Text())
 	}
-	e := bus.AuditEntry{Action: "acl-sync", Actor: "bernard", Typed: "yes", Target: bus.ACLAgent, Ref: "0123456789abcdef", Outcome: bus.AuditOK, Detail: "rules"}
+	e := bus.AuditEntry{Action: "acl-sync", Actor: "charlie", Typed: "yes", Target: bus.ACLAgent, Ref: "0123456789abcdef", Outcome: bus.AuditOK, Detail: "rules"}
 	if err := u.Audit(ctx, "demo", e); err != nil {
 		t.Fatal(err)
 	}

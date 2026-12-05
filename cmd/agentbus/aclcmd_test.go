@@ -198,13 +198,13 @@ func TestACLSyncAll(t *testing.T) {
 	}
 	out.Reset()
 	errw.Reset()
-	if code := runACLCmd(ctx, []string{"sync", "--all", "--expect", "0123456789abcdef", "--by", "bernard"}, d, &out, &errw); code != exitDriftChanged ||
+	if code := runACLCmd(ctx, []string{"sync", "--all", "--expect", "0123456789abcdef", "--by", "charlie"}, d, &out, &errw); code != exitDriftChanged ||
 		!strings.Contains(errw.String(), "the drift changed since you confirmed") || !strings.Contains(out.String(), "digest "+r.Digest) || *live.saves != 0 {
 		t.Fatalf("stale: %d %q %q saves %d", code, out.String(), errw.String(), *live.saves)
 	}
 	out.Reset()
 	errw.Reset()
-	if code := runACLCmd(ctx, []string{"sync", "--all", "--expect", r.Digest, "--by", "bernard", "--json"}, d, &out, &errw); code != 0 {
+	if code := runACLCmd(ctx, []string{"sync", "--all", "--expect", r.Digest, "--by", "charlie", "--json"}, d, &out, &errw); code != 0 {
 		t.Fatalf("sync: %d %s", code, errw.String())
 	}
 	var res struct {
@@ -225,7 +225,7 @@ func TestACLSyncAll(t *testing.T) {
 		switch {
 		case e.Outcome == bus.AuditRefused && e.Ref == "0123456789abcdef":
 			refused++
-		case e.Outcome != bus.AuditOK || e.Actor != "bernard" || e.Typed != "yes" || e.Ref != r.Digest:
+		case e.Outcome != bus.AuditOK || e.Actor != "charlie" || e.Typed != "yes" || e.Ref != r.Digest:
 			t.Errorf("audit %+v", e)
 		}
 	}
