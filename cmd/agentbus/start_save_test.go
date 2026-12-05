@@ -78,6 +78,14 @@ func TestStartSaveWritesOnlyTheTemplate(t *testing.T) {
 	if got, _ := os.ReadFile(path); string(got) != edited {
 		t.Fatal("a refused save changed the template")
 	}
+	// The same team, only the answer changed: no team change to check, and
+	// save's own check still refuses a template edited by hand.
+	if code := runStart([]string{"shop", "--folder", w.folder, "--as", "charlie", "--roles", "master,foureyes:review", "--auto", "off", "--save"}, w.deps()); code == 0 || !strings.Contains(w.err.String(), "edited by hand") {
+		t.Fatalf("an edited template, same team = %d %q", code, w.err.String())
+	}
+	if got, _ := os.ReadFile(path); string(got) != edited {
+		t.Fatal("a refused save changed the template")
+	}
 }
 
 // --save's checks, each refusing with nothing written: the arguments, the
