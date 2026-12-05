@@ -134,9 +134,6 @@ func (in *Installer) SyncAll(ctx context.Context, dial UsersDialer, expect, by s
 			return fail(l, err)
 		}
 		res.Applied = append(res.Applied, l)
-		if err := bus.RemoveReviewerPassword(reviewerFile(in.Getenv, l.User)); err != nil {
-			res.Warnings = append(res.Warnings, l.User+" is deleted from the broker, but its password file is left ("+err.Error()+"): check it by hand")
-		}
 	}
 	for _, l := range rerules {
 		if err := live.ReRule(ctx, l.User, hash[l.User], rules[l.User]); err != nil {
@@ -157,6 +154,13 @@ func (in *Installer) SyncAll(ctx context.Context, dial UsersDialer, expect, by s
 	if err := live.SaveACL(ctx); err != nil {
 		err = fmt.Errorf("the lines are applied live but ACL SAVE failed (%v): a restart would undo them", err)
 		return res, a.failed(ctx, res.Applied, err)
+	}
+	// A removal's password file goes once users.acl no longer holds the user
+	// (foureyes r1): before the save, a restart would reload it without one.
+	for _, l := range removes {
+		if err := bus.RemoveReviewerPassword(reviewerFile(in.Getenv, l.User)); err != nil {
+			res.Warnings = append(res.Warnings, l.User+" is deleted from the broker, but its password file is left ("+err.Error()+"): check it by hand")
+		}
 	}
 	if err := a.lines(ctx, res.Applied, bus.AuditOK, ""); err != nil {
 		return res, fmt.Errorf("the lines are applied and saved, but the audit cannot be written (%v)", err)

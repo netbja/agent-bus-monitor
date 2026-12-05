@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -127,7 +128,9 @@ func (f fakeUsers) Rules(_ context.Context, u string) (setup.Canon, bool, error)
 func (f fakeUsers) ReRule(context.Context, string, string, []string) error {
 	return errors.New("read only")
 }
-func (f fakeUsers) Audit(context.Context, string, bus.AuditEntry) error { return errors.New("read only") }
+func (f fakeUsers) Audit(context.Context, string, bus.AuditEntry) error {
+	return errors.New("read only")
+}
 
 // syncUsers is fakeUsers that takes writes: the users set, re-ruled,
 // deleted, saved and audited.
@@ -177,7 +180,7 @@ func syncDeps(t *testing.T) (aclDeps, syncUsers) {
 	live.rules[bus.ACLMaster] = nil
 	live.rules["rev:old:reviewer-codex"] = nil
 	d := aclDeps{Getenv: getenv, Runner: brokerRunner{dir: t.TempDir()}, Refuse: func(context.Context) string { return "" }, Build: "b1",
-		Users: func(context.Context, string, string) (setup.ACLUsers, func(), error) { return live, func() {}, nil },
+		Users:    func(context.Context, string, string) (setup.ACLUsers, func(), error) { return live, func() {}, nil },
 		Projects: func(context.Context, string, string) ([]string, error) { return []string{"demo"}, nil }}
 	return d, live
 }
@@ -322,5 +325,50 @@ func TestACLCheckJSONDrift(t *testing.T) {
 	d.Users = noDial(t)
 	if code := runACLCmd(context.Background(), []string{"check", "--repo", t.TempDir()}, d, &out, &errw); code != 0 || out.String() != "managed from "+owner+"\n" {
 		t.Errorf("elsewhere: %d %q", code, out.String())
+	}
+}
+
+// The --json and exit contract busmon (2b) reads: a stale digest is exit 3
+// with the error and applied [] in JSON; a global block is exit 1 with its
+// error; a file left is a warning line in text.
+func TestACLSyncContract(t *testing.T) {
+	ctx := context.Background()
+	d, live := syncDeps(t)
+	var out, errw bytes.Buffer
+	sync := func(args ...string) (int, syncOut) {
+		t.Helper()
+		out.Reset()
+		errw.Reset()
+		code := runACLCmd(ctx, append([]string{"sync"}, args...), d, &out, &errw)
+		var o syncOut
+		if slices.Contains(args, "--json") {
+			if err := json.Unmarshal(out.Bytes(), &o); err != nil {
+				t.Fatalf("%v: %s %v", args, out.String(), err)
+			}
+		}
+		return code, o
+	}
+	code, o := sync("--all", "--expect", "0123456789abcdef", "--json")
+	if code != exitDriftChanged || o.Error != setup.ErrDriftChanged.Error() || o.Applied == nil || len(o.Applied) != 0 || !strings.Contains(out.String(), `"applied": []`) || o.Digest == "" {
+		t.Errorf("stale: %d %s", code, out.String())
+	}
+	digest := o.Digest
+	live.rules["default"] = nil // the default user on: a global block
+	_, o = sync("--all", "--expect", "0123456789abcdef", "--json")
+	code, o = sync("--all", "--expect", o.Digest, "--json")
+	if code != 1 || !strings.Contains(o.Error, "blocked") || len(o.Applied) != 0 {
+		t.Errorf("blocked: %d %s", code, out.String())
+	}
+	delete(live.rules, "default")
+	// A removal whose password file cannot go: applied, saved, said.
+	path := bus.ReviewerPasswordFile(d.Getenv, "old", "reviewer-codex")
+	if err := bus.WriteReviewerPassword(path, "y"); err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(path)
+	os.Mkdir(path, 0o700)
+	os.WriteFile(filepath.Join(path, "x"), nil, 0o600)
+	if code, _ := sync("--all", "--expect", digest); code != 0 || !strings.Contains(out.String(), "warning: rev:old:reviewer-codex is deleted from the broker, but its password file is left") {
+		t.Errorf("warning: %d %q %q", code, out.String(), errw.String())
 	}
 }

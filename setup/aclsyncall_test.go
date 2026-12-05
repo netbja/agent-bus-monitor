@@ -3,12 +3,15 @@ package setup
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 )
@@ -26,7 +29,7 @@ func syncAllWorld(t *testing.T) (*Installer, *revUsers, UsersDialer) {
 func auditsOf(live *revUsers, project string) []string {
 	var out []string
 	for _, e := range live.audits[project] {
-		out = append(out, e.Outcome+" "+e.Target+" "+strings.Fields(e.Detail)[0])
+		out = append(out, e.Outcome+" "+e.Target+" "+strings.TrimSuffix(strings.Fields(e.Detail)[0], ":"))
 	}
 	slices.Sort(out)
 	return out
@@ -216,17 +219,30 @@ func TestSyncAllFailures(t *testing.T) {
 	live.reruleErr = nil
 	live.audits = nil
 
+	live.live["rev:old:reviewer-codex"], live.set["rev:old:reviewer-codex"] = "y", nil
+	oldFile := bus.ReviewerPasswordFile(in.Getenv, "old", "reviewer-codex")
+	if err := bus.WriteReviewerPassword(oldFile, "y"); err != nil {
+		t.Fatal(err)
+	}
 	now, _ := in.ACLCheck(ctx, dial)
 	live.saveErr = errors.New("ERR disk")
-	if _, err := in.SyncAll(ctx, dial, now.Digest, "charlie"); err == nil || !strings.Contains(err.Error(), "ACL SAVE") {
-		t.Errorf("save failed: %v", err)
+	res, err := in.SyncAll(ctx, dial, now.Digest, "charlie")
+	if err == nil || !strings.Contains(err.Error(), "ACL SAVE") || len(res.Applied) != 4 {
+		t.Errorf("save failed: %v %+v", err, res.Applied)
 	}
-	for _, e := range live.audits["demo"] {
-		if e.Outcome != bus.AuditFailed {
-			t.Errorf("an unsaved line audited %s", e.Outcome)
-		}
+	// Every line applied live is audited as failed, each in its project.
+	if got, want := auditsOf(live, "demo"), []string{"failed master rules", "failed rev:demo:- add", "failed rev:demo:reviewer-codex add"}; !slices.Equal(got, want) {
+		t.Errorf("demo's audit %v, want %v", got, want)
+	}
+	if got := auditsOf(live, "old"); !slices.Equal(got, []string{"failed rev:old:reviewer-codex remove"}) {
+		t.Errorf("old's audit %v", got)
+	}
+	// Not saved: a restart reloads the removed user, so its file stays.
+	if _, err := os.Lstat(oldFile); err != nil {
+		t.Errorf("a removal's password file gone before the save: %v", err)
 	}
 	live.saveErr = nil
+	live.audits = nil
 
 	// Saved, but the audit cannot be written: said, the change kept.
 	live.set[bus.ACLMaster] = nil
@@ -269,5 +285,133 @@ func TestSyncAllActorIsAName(t *testing.T) {
 				t.Errorf("by %q: actor %q", by, e.Actor)
 			}
 		}
+	}
+}
+
+// SyncAdds' failures are audited as failed, as auto: a refused SETUSER
+// with the users before it, a failed save with every user added.
+func TestSyncAddsFailuresAudited(t *testing.T) {
+	ctx := context.Background()
+	in, live, dial := syncAllWorld(t)
+	live.refuse = "rev:demo:reviewer-codex"
+	if _, _, err := in.SyncAdds(ctx, dial); err == nil {
+		t.Fatal("a refused SETUSER passed")
+	}
+	if got := auditsOf(live, "demo"); !slices.Equal(got, []string{"failed rev:demo:- add", "failed rev:demo:reviewer-codex add"}) {
+		t.Errorf("refused: %v", got)
+	}
+	live.refuse, live.audits = "", nil
+	delete(live.live, "rev:demo:-")
+	live.saveErr = errors.New("ERR disk")
+	if _, _, err := in.SyncAdds(ctx, dial); err == nil || !strings.Contains(err.Error(), "ACL SAVE") {
+		t.Fatalf("save: %v", err)
+	}
+	if got := auditsOf(live, "demo"); !slices.Equal(got, []string{"failed rev:demo:- add", "failed rev:demo:reviewer-codex add"}) {
+		t.Errorf("save failed: %v", got)
+	}
+	for _, e := range live.audits["demo"] {
+		if e.Actor != "auto" || !strings.Contains(e.Detail, "ACL SAVE") {
+			t.Errorf("entry %+v", e)
+		}
+	}
+}
+
+// The audit's routing with two projects on the broker: a fixed role's line
+// and a refusal in each, a reviewer user's only in its own.
+func TestSyncAllAuditRouting(t *testing.T) {
+	ctx := context.Background()
+	in, live, dial := checkWorld(t)
+	reviewerWorld(t, in, `["reviewer-codex"]`, "demo", "beta")
+	in.BrokerProjects = func(context.Context, string, string) ([]string, error) { return []string{"beta", "demo"}, nil }
+	live.set[bus.ACLMaster] = nil
+	if _, err := in.SyncAll(ctx, dial, "0123456789abcdef", "charlie"); !errors.Is(err, ErrDriftChanged) {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"beta", "demo"} {
+		if got := auditsOf(live, p); len(got) != 1 || !strings.HasPrefix(got[0], "refused") {
+			t.Errorf("%s: refusal %v", p, got)
+		}
+	}
+	live.audits = nil
+	now, _ := in.ACLCheck(ctx, dial)
+	if _, err := in.SyncAll(ctx, dial, now.Digest, "charlie"); err != nil {
+		t.Fatal(err)
+	}
+	if got := auditsOf(live, "demo"); !slices.Equal(got, []string{"ok master rules", "ok rev:demo:- add", "ok rev:demo:reviewer-codex add"}) {
+		t.Errorf("demo %v", got)
+	}
+	if got := auditsOf(live, "beta"); !slices.Equal(got, []string{"ok master rules", "ok rev:beta:- add", "ok rev:beta:reviewer-codex add"}) {
+		t.Errorf("beta %v", got)
+	}
+}
+
+// The audit's text: a live rule's control character never reaches it, a
+// long detail is cut to the audit's bound, and an --expect that is not a
+// digest is recorded as such, never as given.
+func TestSyncAllAuditText(t *testing.T) {
+	ctx := context.Background()
+	in, live, dial := syncAllWorld(t)
+	live.set[bus.ACLMaster] = append(slices.Clone(bus.ACLRules(bus.ACLMaster)), "+get\x07bell")
+	long := slices.Clone(bus.ACLRules(bus.ACLAgent))
+	for i := 0; i < 80; i++ {
+		long = append(long, fmt.Sprintf("~key-%02d:*", i))
+	}
+	live.set[bus.ACLAgent] = long
+	if _, err := in.SyncAll(ctx, dial, "not\na digest at all", "charlie"); !errors.Is(err, ErrDriftChanged) {
+		t.Fatal(err)
+	}
+	if e := live.audits["demo"][0]; e.Ref != "not a digest" {
+		t.Errorf("ref %q", e.Ref)
+	}
+	live.audits = nil
+	now, _ := in.ACLCheck(ctx, dial)
+	if _, err := in.SyncAll(ctx, dial, now.Digest, "charlie"); err != nil {
+		t.Fatal(err)
+	}
+	of := map[string]bus.AuditEntry{}
+	for _, e := range live.audits["demo"] {
+		of[e.Target] = e
+	}
+	if d := of[bus.ACLMaster].Detail; strings.ContainsRune(d, 0x07) || d != "rules (-+get bell)" {
+		t.Errorf("control character: %q", d)
+	}
+	if d := of[bus.ACLAgent].Detail; utf8.RuneCountInString(d) != bus.AuditDetailMax || !strings.HasSuffix(d, "…") {
+		t.Errorf("detail of %d runes: %q", utf8.RuneCountInString(d), d)
+	}
+}
+
+// A removal whose password file cannot be removed: the user is deleted and
+// saved, the file said as left, never claimed gone.
+func TestSyncAllWarnsOfAFileLeft(t *testing.T) {
+	ctx := context.Background()
+	in, live, dial := syncAllWorld(t)
+	live.live["rev:old:reviewer-codex"], live.set["rev:old:reviewer-codex"] = "y", nil
+	stuckFile(t, in.Getenv, "old")
+	now, _ := in.ACLCheck(ctx, dial)
+	res, err := in.SyncAll(ctx, dial, now.Digest, "charlie")
+	if err != nil || len(live.saves) != 1 {
+		t.Fatalf("%v saves %v", err, live.saves)
+	}
+	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "rev:old:reviewer-codex is deleted from the broker, but its password file is left") {
+		t.Errorf("warnings %v", res.Warnings)
+	}
+}
+
+// stuckFile makes p's reviewer-codex password file path a directory that
+// cannot be removed (it holds a file).
+func stuckFile(t *testing.T, getenv func(string) string, p string) {
+	t.Helper()
+	path := bus.ReviewerPasswordFile(getenv, p, "reviewer-codex")
+	if err := bus.WriteReviewerPassword(path, "y"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(path, "x"), nil, 0o600); err != nil {
+		t.Fatal(err)
 	}
 }
