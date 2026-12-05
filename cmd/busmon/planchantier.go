@@ -14,7 +14,7 @@ import (
 
 // planGroup is one block: its title and rows, open (in board order) and done.
 type planGroup struct {
-	title      string
+	id, title  string // id "" is Other
 	open, done []plan.Row
 	byFile     []plan.Row // the open rows in file order, for the task in hand (planInHand's order)
 }
@@ -27,7 +27,7 @@ func planGroupsOf(p planState) []planGroup {
 	byID := map[string]*planGroup{}
 	var listed []*planGroup
 	for _, g := range p.file.Groups {
-		pg := &planGroup{title: g.Title}
+		pg := &planGroup{id: g.ID, title: g.Title}
 		byID[g.ID] = pg
 		listed = append(listed, pg)
 	}

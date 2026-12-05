@@ -232,6 +232,7 @@ func (in *Installer) aclLine(ctx context.Context, running bool) {
 		in.O.Warn("broker ACL: broker.acl is " + set + "; users.acl in the broker's data volume could not be checked")
 	case set == "on" && has == "yes":
 		in.O.OK("broker ACL: on (users.acl in the broker's data volume, a password file per user beside " + bus.PasswordFile(in.Getenv) + ")")
+		in.driftLine(ctx)
 	case set == "off" && has == "no":
 		in.O.Info("broker ACL: off")
 	case set == "on":

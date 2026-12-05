@@ -33,6 +33,12 @@ type ACLUsers interface {
 	Users(ctx context.Context) ([]string, error)
 	DelUser(ctx context.Context, user string) error
 	SaveACL(ctx context.Context) error
+	// Rules is user's canonical form (ACL GETUSER); ok false when the
+	// broker has no such user (acl-sync §3).
+	Rules(ctx context.Context, user string) (c Canon, ok bool, err error)
+	// Probe is rules' canonical form: a probe user, off and without a
+	// password, set, read and deleted in one MULTI (acl-sync §3).
+	Probe(ctx context.Context, rules []string) (Canon, error)
 }
 
 // RedisUsers changes them on an admin connection.
@@ -152,6 +158,12 @@ type UsersDialer func(ctx context.Context, user, pw string) (ACLUsers, func(), e
 // it is off.
 func (in *Installer) rotateACLUsers(ctx context.Context, p *Prompter, users UsersDialer) int {
 	o := in.O
+	unlock, err := lockACL(in.Getenv, aclLockWait)
+	if err != nil {
+		o.Fatal("broker ACL users: " + err.Error() + ": nothing changed")
+		return 1
+	}
+	defer unlock()
 	adm, err := bus.ReadPassword(bus.UserPasswordFile(in.Getenv, bus.ACLAdmin))
 	if err != nil {
 		o.Fatal("broker.acl is on, but admin's password file cannot be read (" + err.Error() + "): nothing changed. ./setup.sh status shows whether the broker holds its users")

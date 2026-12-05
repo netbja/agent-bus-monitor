@@ -92,7 +92,7 @@ func main() {
 	}
 	// The broker user, while broker.acl is on (step 4b): by command, identity
 	// and ancestry; nothing changes while it is off.
-	bus.SetConnectEntry(connectEntryOf(args), agentcaller.AncestorOrNone)
+	bus.SetConnectEntry(connectEntryOf(args), agentcaller.AncestorIn)
 	// A reviewer's user is rev:<project>:<role> (reviewer-acl-user §4); a
 	// delivering role is never one.
 	bus.SetConnectProject(project)
@@ -111,6 +111,10 @@ func main() {
 	if len(args) >= 1 && args[0] == "setup" {
 		color := setup.IsTerminal(os.Stdout) && os.Getenv("NO_COLOR") == ""
 		os.Exit(runSetup(args[1:], os.Getenv, execRunner{}, os.Stdout, os.Stderr, color))
+	}
+	// acl check is the broker's ACL drift (acl-sync): host-wide, no project.
+	if len(args) >= 1 && args[0] == "acl" {
+		os.Exit(runACLCmd(context.Background(), args[1:], liveACLDeps(os.Getenv), os.Stdout, os.Stderr))
 	}
 	// mem works on files in the working tree — no project, no broker — so it
 	// runs before the project check, like limits and version.
@@ -364,6 +368,11 @@ func main() {
 	}
 	ctx := context.Background()
 	cmd, rest := args[0], args[1:]
+	// A reviewer's user writes only its outbox: its verbs go through the
+	// relay (reviewer-acl-user §3, PR 3a).
+	if role, ok := b.RelayedRole(); ok && relayedCommand(cmd, rest) {
+		os.Exit(runRelayed(ctx, b, role, cmd, rest, os.Stdout, os.Stderr))
+	}
 
 	switch cmd {
 	case "missions":
@@ -572,6 +581,9 @@ func main() {
 		head, herr := verdictHeadFor(subject, decision, headFlag, func(s string) (string, error) { return resolveVerdictHead(".", s) })
 		if herr != nil {
 			die(herr.Error())
+		}
+		if err := verdictAuthorCheck(ctx, b, self, author, ref); err != nil {
+			die(err.Error())
 		}
 		rationale := strings.Join(rest[2:], " ")
 		if decision == bus.Inconclusive { // verdict-inconclusive §4: no cmd on the ref, no gate closed

@@ -93,7 +93,7 @@ func takeSnapshot(st *shared, now time.Time) snapshot {
 	// appends to its ledger in place and may replace the rest: the maps are
 	// copied (a ledger slice is only appended to, so its first len entries
 	// never change); rows is a new slice per Derive.
-	s.planState = planState{loaded: p.loaded, rec: p.rec, file: p.file, rows: p.rows, partial: p.partial, stale: p.stale,
+	s.planState = planState{loaded: p.loaded, rec: p.rec, file: p.file, rows: p.rows, partial: p.partial, stale: p.stale, catching: p.catching,
 		in:     plan.Inputs{Board: maps.Clone(p.in.Board), Facts: maps.Clone(p.in.Facts)},
 		ledger: maps.Clone(p.ledger), draft: p.draft, forge: st.forge}
 	if a := p.draft.ask; a != nil { // the poller replaces it, never edits it: a copy of the value

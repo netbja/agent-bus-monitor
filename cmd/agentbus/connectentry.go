@@ -11,7 +11,7 @@ import "github.com/netbja/agent-bus-monitor/bus"
 func connectEntryOf(args []string) bus.ACLEntry {
 	switch {
 	case len(args) == 0:
-	case args[0] == "setup", args[0] == "backup", args[0] == "restore":
+	case args[0] == "setup", args[0] == "backup", args[0] == "restore", args[0] == "acl":
 		return bus.ACLEntryAdmin
 	case args[0] == "service" && len(args) >= 2 && args[1] == "run":
 		return bus.ACLEntryService

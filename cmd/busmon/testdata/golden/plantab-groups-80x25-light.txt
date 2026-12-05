@@ -14,12 +14,12 @@
 │  ✓ architect done     40m  —   escalating       spec merged                  ▼
 ╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   · v0.29 ─────────────────────────────╮
-│──────────────────────────────────────────────────────────────────────────────▲
-│▼ Leave herdr            ━━▍─────────    1/5  waits for you                   ┃
-│▶ ● title h1  coder   in progress                                             │
+│                                                                              ▲
+│▼ Leave herdr          ━━────────      1/5  → for you: h2                     ┃
+│▶        title h1                                           coder  in progress│
 │ ──────────────────────────────────────────────────────────────────────────── │
-│ h1 · in progress · coder                                                     │
-│ for you: nothing        enter: task page   + - priority   d done             ▼
+│ h1 · coder · in progress                                                     │
+│ enter page  f filter  c fold all  V releases                                 ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter task   + - priority   T triage   p P plan   F1 help   F5 health          

@@ -765,6 +765,14 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus backup", "agentbus backup --secrets --recipient age1...", "agentbus backup --project agent-bus-monitor --dry-run", "agentbus backup list"},
 	},
 	{
+		Name: "acl", NoProject: true, Usage: []string{"acl check [--json] [--repo <dir>]"},
+		Brief:   "the broker's ACL drift (read only)",
+		Summary: "with broker.acl on, what the broker's users lack or hold beyond this host's want, in the broker's canonical form, with its digest; as admin, from the person's shell only (busmon's and init's verb)",
+		Flags: []cli.Flag{{Long: "json", Help: "the state, summary, lines, blocks and digest as JSON"},
+			{Long: "repo", Arg: "<dir>", Help: "the checkout whose roles manifest is read (default: the one whose compose runs the broker)"}},
+		Examples: []string{"agentbus acl check", "agentbus acl check --json"},
+	},
+	{
 		Name: "restore", NoProject: true, Usage: []string{"restore <archive> [--project <p>]... [--redis-only | --files-only] [--with-runtime] [--identity <file>] [--dry-run] [--force [--yes]]"},
 		Brief:   "restore an archive",
 		Summary: "restore an archive: every member verified first; never a live project; existing keys or differing files only with --force",

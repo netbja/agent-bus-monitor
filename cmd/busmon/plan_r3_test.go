@@ -139,22 +139,29 @@ func TestPlanTabBlankUnderTabBar(t *testing.T) {
 }
 
 // Item 3: the keys are said once in the Plan frame, in the strip under its
-// rule; the frame's bottom border carries none.
+// rule; the frame's bottom border carries none. Below 120 columns the keys
+// keep enter, f, c and V (plan-lifecycle §B7).
 func TestPlanTabHintsOnce(t *testing.T) {
-	for _, w := range []int{160, 100} {
-		m := keys(t, planShellOf(t, shortPlan(), w, 40), '2')
+	for _, c := range []struct {
+		w          int
+		said, gone string
+	}{{160, "+ - priority", ""}, {100, "f filter", "priority"}} {
+		m := keys(t, planShellOf(t, shortPlan(), c.w, 40), '2')
 		r := m.layout.rect(PanelPlan)
 		lines := strings.Split(m.grid().plain(), "\n")
 		frame := strings.Join(lines[r.Y:r.Y+r.H], "\n")
-		if n := strings.Count(frame, "priority"); n != 1 {
-			t.Fatalf("%d: priority said %d times:\n%s", w, n, frame)
+		if n := strings.Count(frame, c.said); n != 1 {
+			t.Fatalf("%d: %q said %d times:\n%s", c.w, c.said, n, frame)
 		}
-		if strings.Contains(lines[r.Y+r.H-1], "priority") {
-			t.Fatalf("%d: hints on the bottom border %q", w, lines[r.Y+r.H-1])
+		if c.gone != "" && strings.Contains(frame, c.gone) {
+			t.Fatalf("%d: %q below 120 columns:\n%s", c.w, c.gone, frame)
+		}
+		if strings.Contains(lines[r.Y+r.H-1], "enter page") {
+			t.Fatalf("%d: hints on the bottom border %q", c.w, lines[r.Y+r.H-1])
 		}
 		d := detailAt(m.grid().plain(), r)
-		if !strings.Contains(d[0], glyphHorizontal) || !strings.Contains(d[2], "d done") || !strings.Contains(d[2], "enter") {
-			t.Fatalf("%d: strip %q", w, d)
+		if !strings.Contains(d[0], glyphHorizontal) || !strings.Contains(d[2], "c fold all") || !strings.Contains(d[2], "enter page") {
+			t.Fatalf("%d: strip %q", c.w, d)
 		}
 	}
 	// A fold selected: no task, the rule and the keys stay.

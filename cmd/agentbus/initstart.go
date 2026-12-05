@@ -49,6 +49,9 @@ type initDeps struct {
 	Base     func() (string, error)   // the project's delivery base
 	Terminal func() bool              // stdin is a terminal (--replace asks)
 	In       io.Reader                // the answer to --replace's question
+	// ACL is the broker's reviewer additions and drift at init's end
+	// (acl-sync §2), as lines; nil: not checked.
+	ACL func(ctx context.Context) []string
 }
 
 func liveInitDeps(project, repo string) initDeps {
@@ -69,7 +72,8 @@ func liveInitDeps(project, repo string) initDeps {
 			b, _, err := forge.ProjectDeliveryBase(os.Getenv, project)
 			return b, err
 		},
-		Terminal: stdinIsTerminal, In: os.Stdin}
+		Terminal: stdinIsTerminal, In: os.Stdin,
+		ACL: func(ctx context.Context) []string { return initACL(ctx, liveACLDeps(os.Getenv)) }}
 }
 
 // onboardArchitect is the role that runs an onboarding (§3: "archi").
@@ -423,6 +427,11 @@ func runInitStart(ctx context.Context, b *bus.Bus, d initDeps, args []string, ou
 	fmt.Fprintf(out, "sent the architect %s: %s\n", id, text)
 	// Step 8.
 	fmt.Fprintln(out, "the architect will ask you up to 3 rounds of questions in busmon (For you)")
+	if d.ACL != nil {
+		for _, l := range d.ACL(ctx) {
+			fmt.Fprintln(out, l)
+		}
+	}
 	return 0
 }
 

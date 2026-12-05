@@ -32,7 +32,7 @@ func TestACLUserOfAReviewer(t *testing.T) {
 		err                bool
 	}{
 		"its CLI":                        {ACLEntryCLI, "reviewer-codex", "reviewer-codex", "rev:demo:reviewer-codex", false},
-		"its name alone narrows":         {ACLEntryCLI, "reviewer-codex", "", "rev:demo:reviewer-codex", false},
+		"its name alone reads only":      {ACLEntryCLI, "reviewer-codex", "", "rev:demo:-", false}, // security on 3a: a claim proves nothing
 		"under it, claiming master":      {ACLEntryCLI, ACLMaster, "reviewer-codex", "rev:demo:reviewer-codex", false},
 		"under it, no identity":          {ACLEntryCLI, "", "reviewer-codex", "rev:demo:reviewer-codex", false},
 		"under it, claiming coder":       {ACLEntryCLI, "coder", "reviewer-codex", "rev:demo:reviewer-codex", false},
@@ -113,12 +113,20 @@ func TestConnectUserWithReviewers(t *testing.T) {
 		want  string
 		err   bool
 	}{
-		"unreadable ancestry, a coder":     {ACLEntryCLI, "coder", broken, "rev:demo:-", false},
-		"unreadable ancestry, no identity": {ACLEntryCLI, "", broken, "rev:demo:-", false},
-		"unreadable ancestry, master":      {ACLEntryCLI, ACLMaster, broken, "rev:demo:-", false},
-		"unreadable ancestry, admin":       {ACLEntryAdmin, "", broken, "", true},
-		"under the reviewer":               {ACLEntryCLI, "", under("reviewer-codex"), "rev:demo:reviewer-codex", false},
-		"the person":                       {ACLEntryCLI, "", under(""), ACLBusmon, false},
+		"unreadable ancestry, a coder":             {ACLEntryCLI, "coder", broken, "rev:demo:-", false},
+		"unreadable ancestry, no identity":         {ACLEntryCLI, "", broken, "rev:demo:-", false},
+		"unreadable ancestry, master":              {ACLEntryCLI, ACLMaster, broken, "rev:demo:-", false},
+		"unreadable ancestry, admin":               {ACLEntryAdmin, "", broken, "", true},
+		"under the reviewer":                       {ACLEntryCLI, "", under("reviewer-codex"), "rev:demo:reviewer-codex", false},
+		"under it, in this project":                {ACLEntryCLI, "reviewer-codex", under("demo/reviewer-codex"), "rev:demo:reviewer-codex", false},
+		"under it, in another project":             {ACLEntryCLI, "reviewer-codex", under("q/reviewer-codex"), "rev:demo:-", false},
+		"under it elsewhere, no identity":          {ACLEntryCLI, "", under("q/reviewer-codex"), "rev:demo:-", false},
+		"another project's agent claiming":         {ACLEntryCLI, "reviewer-codex", under("q/coder"), ACLAgent, false},
+		"no ancestor, claiming it":                 {ACLEntryCLI, "reviewer-codex", under(""), "rev:demo:-", false},
+		"admin under another project's reviewer":   {ACLEntryAdmin, "", under("q/reviewer-codex"), "", true}, // foureyes on 3a r2: refused first
+		"service under another project's reviewer": {ACLEntryService, "", under("q/reviewer-codex"), "rev:demo:-", false},
+		"under master, qualified":                  {ACLEntryCLI, "", under("demo/master"), ACLMaster, false},
+		"the person":                               {ACLEntryCLI, "", under(""), ACLBusmon, false},
 	} {
 		got, err := try(c.entry, c.id, c.anc)
 		if (err != nil) != c.err || got != c.want {

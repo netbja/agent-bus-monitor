@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/holder"
 	"github.com/netbja/agent-bus-monitor/setup"
 	"github.com/redis/go-redis/v9"
 )
@@ -65,7 +66,11 @@ func runSetup(args []string, getenv func(string) string, r setup.Runner, stdout,
 		ctx := context.Background()
 		return runInstall(ctx, r, o, opt, repo, getenv, func(e bus.AuditEntry) { auditHostProjects(ctx, "", e) })
 	case "status":
-		in := &setup.Installer{R: r, O: o, Opt: opt, Repo: repo, Getenv: getenv}
+		in := &setup.Installer{R: r, O: o, Opt: opt, Repo: repo, Getenv: getenv,
+			BrokerProjects: localBrokerProjects, Users: dialLocalUser, BuildID: holder.BuildID(),
+			Refuse: func(ctx context.Context) string {
+				return agentcaller.Refuse(ctx, getenv, agentcaller.Ancestor, "checking the broker's ACL drift", "./setup.sh status")
+			}}
 		return in.Status(context.Background())
 	case "rotate-redis-password":
 		in := &setup.Installer{R: r, O: o, Opt: opt, Repo: repo, Getenv: getenv}
@@ -76,7 +81,7 @@ func runSetup(args []string, getenv func(string) string, r setup.Runner, stdout,
 		}
 		return in.RotateRedisPassword(context.Background(), &setup.Prompter{Yes: opt.Yes, TTY: tty}, dialLocalBroker, dialLocalUser)
 	case "acl":
-		in := &setup.Installer{R: r, O: o, Opt: opt, Repo: repo, Getenv: getenv, BrokerProjects: localBrokerProjects}
+		in := &setup.Installer{R: r, O: o, Opt: opt, Repo: repo, Getenv: getenv, BrokerProjects: localBrokerProjects, BuildID: holder.BuildID()}
 		var tty io.ReadWriter
 		if t := setup.OpenTTY(); t != nil {
 			defer t.Close()
