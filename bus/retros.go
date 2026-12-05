@@ -363,12 +363,25 @@ func validRetroScope(row RetroRow) error {
 // retroClassLine is the ask's Class line (§5): the rules that send a row to
 // the person, or none matched. Routing to the peers is step 4: until then
 // every row is the person's, and the line says so.
-func retroClassLine(row RetroRow) string {
+func retroClassLine(row RetroRow) string { return "Class: " + RetroClassText(row) }
+
+// RetroClassText is a row's class in words, as the ask, propose's report
+// and retro show give it.
+func RetroClassText(row RetroRow) string {
 	c := RetroClass(row.File, row.Patch, row.Escalate, DefaultRetroPeers)
 	if !c.Escalate {
-		return "Class: no rule matched (routing to the peers comes later: you decide)"
+		return "no rule matched (routing to the peers comes later: you decide)"
 	}
-	return "Class: to the person (" + strings.Join(c.Reasons, "; ") + ")"
+	return "to the person (" + strings.Join(c.Reasons, "; ") + ")"
+}
+
+// RetroScopeText is a row's scope in words: as read, and the tag and why
+// when the check narrowed it; "" for a row filed before scopes.
+func RetroScopeText(row RetroRow) string {
+	if row.Scope == "" {
+		return ""
+	}
+	return strings.TrimPrefix(retroScopeLine(row), "Scope: ")
 }
 
 // retroScopeLine is the ask's Scope line: the scope as read, and the tag

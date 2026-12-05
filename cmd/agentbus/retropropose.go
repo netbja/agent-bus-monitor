@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -58,6 +59,16 @@ type retroPlusDeps struct {
 	// --cached --check on an index read from origin/<base>): retro propose
 	// refuses without it.
 	ApplyCheck func(file, patch string) error
+	// §7.1's scope check (retroscope.go): the project's name, a path that
+	// exists on the base, a whole word git grep finds on the base, the
+	// project's own agents (not roles of roles.toml), the person's names.
+	// TemplateSource: this repository is the template source (§7.2).
+	Project        string
+	OnBase         func(path string) bool
+	GrepBase       func(word string) bool
+	ProjectAgents  func(context.Context) ([]string, error)
+	People         func() []string
+	TemplateSource func() bool
 	// Repo is the checkout retro apply branches and commits in.
 	Repo     retroRepo
 	Archived func(id string) bool
@@ -151,9 +162,9 @@ func parseRetro(text string) (root string, rows []bus.RetroRow, err error) {
 			for i, c := range cells {
 				cols[strings.ToLower(c)] = i
 			}
-			for _, need := range []string{"n", "lesson", "evidence", "destination", "file", "change"} {
+			for _, need := range []string{"n", "lesson", "evidence", "destination", "file", "change", "scope"} {
 				if _, ok := cols[need]; !ok {
-					return "", nil, fmt.Errorf("retro: the table has no %q column (n | lesson | evidence | destination | file | change)", need)
+					return "", nil, fmt.Errorf("retro: the table has no %q column (n | lesson | evidence | destination | file | change | scope [| escalate])", need)
 				}
 			}
 			continue
@@ -171,8 +182,22 @@ func parseRetro(text string) (root string, rows []bus.RetroRow, err error) {
 		if err != nil {
 			return "", nil, fmt.Errorf("retro: row %d: n %q is not a number", len(rows)+1, get("n"))
 		}
+		scope := strings.ToLower(get("scope"))
+		if !slices.Contains(bus.RetroScopes, scope) {
+			return "", nil, fmt.Errorf("retro: row %d: scope %q: project or general", len(rows)+1, get("scope"))
+		}
+		escalate := false
+		if _, has := cols["escalate"]; has {
+			switch v := strings.ToLower(get("escalate")); v {
+			case "", "no":
+			case "yes":
+				escalate = true
+			default:
+				return "", nil, fmt.Errorf("retro: row %d: escalate %q: yes, no or empty", len(rows)+1, get("escalate"))
+			}
+		}
 		rows = append(rows, bus.RetroRow{N: n, Lesson: get("lesson"), Evidence: strings.FieldsFunc(get("evidence"), func(r rune) bool { return r == ',' || r == ' ' }),
-			Destination: strings.ToLower(get("destination")), File: strings.Trim(get("file"), "`"), Change: get("change")})
+			Destination: strings.ToLower(get("destination")), File: strings.Trim(get("file"), "`"), Change: get("change"), Scope: scope, Escalate: escalate})
 	}
 	if root == "" {
 		return "", nil, errors.New("retro: no \"Root cause:\" line")
@@ -280,12 +305,24 @@ func retroPropose(ctx context.Context, d retroDeps, p retroPlusDeps, task, file 
 			return fmt.Errorf("retro propose: row %d: the patch does not apply to %s on the base: %w", i+1, row.File, err)
 		}
 		row.Digest = bus.RetroPatchDigest(row.File, row.Blob, row.Patch)
+		// §7.1: the scope, read in this process; §7.2: in the template
+		// source a project row stays off skills/ and roles/.
+		parsed, _ := bus.ParseRetroPatch(row.File, row.Patch) // parsed above
+		row.ScopeRead, row.ScopeWhy = retroScopeRead(ctx, p, row.Scope, strings.Join(parsed.Added, "\n"))
+		if err := retroTemplateRule(p, *row); err != nil {
+			return fmt.Errorf("retro propose: row %d: %w", i+1, err)
+		}
 	}
 	now := p.Now()
 	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	rec, err := d.Bus.(retroPlusBus).RetroPropose(ctx, bus.RetroRecord{Task: task, Owner: d.Self, Root: root, Rows: rows, Notes: notes}, p.Setting("retro.max_per_day"), day.UnixMilli())
 	if err != nil {
 		return err
+	}
+	// The propose-time report (§5, §7.1): what the person's ask will say,
+	// told to the proposer early. Routing to the peers is step 4.
+	for _, row := range rec.Rows {
+		fmt.Fprintf(out, "#%d scope %s; class: %s\n", row.N, bus.RetroScopeText(row), bus.RetroClassText(row))
 	}
 	name, _, _ := d.Bus.FindRetro(ctx, task)
 	if rec.State == bus.RetroQueued {
@@ -348,6 +385,11 @@ func retroShow(ctx context.Context, b retroPlusBus, p retroPlusDeps, task string
 			fmt.Fprintf(out, " · not applicable: %s", notAccepted)
 		}
 		fmt.Fprintf(out, " · %s · %s · %s\n   lesson: %s\n   change: %s\n   evidence: %s\n", row.Destination, safe(row.File), row.Blob, safe(row.Lesson), safe(row.Change), strings.Join(row.Evidence, ", "))
+		if sc := bus.RetroScopeText(row); sc != "" {
+			fmt.Fprintf(out, "   scope %s; class: %s\n", safe(sc), bus.RetroClassText(row))
+		} else if row.Patch != "" {
+			fmt.Fprintf(out, "   class: %s\n", bus.RetroClassText(row))
+		}
 		printRetroPatch(out, row, safe)
 		if p.Git == nil {
 			continue
@@ -554,9 +596,15 @@ func retroPlusFor(project string, getenv func(string) string) retroPlusDeps {
 	}
 	dir := historyDir(project, getenv)
 	return retroPlusDeps{
-		Git:        gitOnBase(base),
-		ApplyCheck: gitApplyCheckOnBase(base),
-		Repo:       gitRetroRepo(base),
+		Git:            gitOnBase(base),
+		ApplyCheck:     gitApplyCheckOnBase(base),
+		Project:        project,
+		OnBase:         gitOnBaseHas(base),
+		GrepBase:       gitGrepBase(base),
+		ProjectAgents:  projectAgentsOf(project, getenv),
+		People:         peopleOf(project, getenv),
+		TemplateSource: templateSourceOnBase(base),
+		Repo:           gitRetroRepo(base),
 		ProveMaster: func(ctx context.Context) error { // the holder's terminals, built only when asked
 			return callerIsRole(ctx, realSwapDeps(os.Environ(), project), project, "master", os.Getpid())
 		},
