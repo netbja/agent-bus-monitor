@@ -306,6 +306,9 @@ func (m *Model) push(p page) tea.Cmd {
 	if p.kind == ovMessage {
 		m.markLineRead(p.ev.ID) // opening a line reads it, a report row's notices too
 	}
+	if p.kind == ovHealth {
+		m.cfg.acl.Kick() // F5 checks the broker ACL again (acl-sync §5)
+	}
 	m.rd.serial++
 	p.serial = m.rd.serial
 	m.rd.pages = append(m.rd.pages, p)
@@ -563,7 +566,12 @@ func (m *Model) buildPage() bool {
 		}
 		v := p.health
 		v.sel = p.sel
-		p.title, p.body, p.hitems, p.plain = healthPage(s.guardianHealth, s.guardianNotes, gnow, m.cfg.project, v, width)
+		var acl *aclView // the host's ACL row, when this busmon checks it
+		if m.cfg.acl != nil {
+			a := s.acl
+			acl = &a
+		}
+		p.title, p.body, p.hitems, p.plain = healthPageACL(s.guardianHealth, s.guardianNotes, gnow, m.cfg.project, v, width, acl)
 		p.sel = clamp(p.sel, 0, max(0, len(p.hitems)-1))
 		for i, it := range p.hitems {
 			if it.id == v.selID {
@@ -572,7 +580,7 @@ func (m *Model) buildPage() bool {
 		}
 		if p.sel != v.sel && v.selID == "" { // clamped: drawn again with the mark where it is
 			v.sel = p.sel
-			p.title, p.body, p.hitems, p.plain = healthPage(s.guardianHealth, s.guardianNotes, gnow, m.cfg.project, v, width)
+			p.title, p.body, p.hitems, p.plain = healthPageACL(s.guardianHealth, s.guardianNotes, gnow, m.cfg.project, v, width, acl)
 		}
 		if p.sel < len(p.hitems) {
 			p.health.selID = p.hitems[p.sel].id

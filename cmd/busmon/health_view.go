@@ -112,8 +112,14 @@ const healthWide = 100
 // Not measured, the fine ones folded unless all), Enter's facts under an open
 // row, and plain: the selected For-you row's command, what y copies.
 func healthPage(records map[string]guardian.Record, notes map[string]guardian.Note, now time.Time, project string, v healthView, width int) (title string, body []Line, items []healthItem, plain string) {
+	return healthPageACL(records, notes, now, project, v, width, nil)
+}
+
+// healthPageACL is healthPage with the broker ACL's row (acl-sync §2, PR 2b)
+// in its place; acl nil: no such row (a busmon that runs no check).
+func healthPageACL(records map[string]guardian.Record, notes map[string]guardian.Note, now time.Time, project string, v healthView, width int, acl *aclView) (title string, body []Line, items []healthItem, plain string) {
 	if v.selID != "" { // a poll may have moved other checks: the cursor stays on its own
-		_, _, listed, _ := healthPage(records, notes, now, project, healthView{open: v.open, all: v.all}, width)
+		_, _, listed, _ := healthPageACL(records, notes, now, project, healthView{open: v.open, all: v.all}, width, acl)
 		for i, it := range listed {
 			if it.id == v.selID {
 				v.sel = i
@@ -134,13 +140,24 @@ func healthPage(records map[string]guardian.Record, notes map[string]guardian.No
 		place := d.PlaceOf(rec, st)
 		byPlace[place] = append(byPlace[place], row{d, rec, has, st})
 	}
+	var ah aclHealth
+	count := func(p guardian.Place) int { return len(byPlace[p]) }
+	if acl != nil {
+		ah = aclHealthOf(*acl)
+		count = func(p guardian.Place) int {
+			if p == ah.place {
+				return len(byPlace[p]) + 1
+			}
+			return len(byPlace[p])
+		}
+	}
 	unmeasured := "not measured"
 	if width < healthWide {
 		unmeasured = "?"
 	}
 	title = "Health"
-	if sum := listSummary(listCount{len(byPlace[guardian.PlaceForYou]), "to do"}, listCount{len(byPlace[guardian.PlaceInHand]), "in hand"},
-		listCount{len(byPlace[guardian.PlaceFine]), "fine"}, listCount{len(byPlace[guardian.PlaceNotMeasured]), unmeasured}); sum != "" {
+	if sum := listSummary(listCount{count(guardian.PlaceForYou), "to do"}, listCount{count(guardian.PlaceInHand), "in hand"},
+		listCount{count(guardian.PlaceFine), "fine"}, listCount{count(guardian.PlaceNotMeasured), unmeasured}); sum != "" {
 		title += " " + GlyphNone + " " + sum
 	}
 	command := func(d guardian.Definition, rec guardian.Record) string {
@@ -151,6 +168,12 @@ func healthPage(records map[string]guardian.Record, notes map[string]guardian.No
 		nameW = 0
 		for _, d := range guardian.Definitions() {
 			nameW = min(max(nameW, Width(d.Title)), 32)
+		}
+		if acl != nil {
+			nameW = min(max(nameW, Width(aclHealthTitle)), 32)
+			if ah.place == guardian.PlaceForYou {
+				noteW = max(noteW, Width(ah.command))
+			}
 		}
 		for place, rows := range byPlace {
 			for _, r := range rows {
@@ -170,10 +193,24 @@ func healthPage(records map[string]guardian.Record, notes map[string]guardian.No
 	}{{guardian.PlaceForYou, "For you"}, {guardian.PlaceInHand, "In hand"}, {guardian.PlaceNotMeasured, "Not measured"}, {guardian.PlaceFine, "Fine"}}
 	for _, sec := range sections {
 		rows := byPlace[sec.place]
-		if len(rows) == 0 || sec.place == guardian.PlaceFine && !v.all {
+		if count(sec.place) == 0 || sec.place == guardian.PlaceFine && !v.all {
 			continue
 		}
 		body = append(body, listSection(sec.name))
+		if acl != nil && ah.place == sec.place { // the host's own row, first in its place
+			selected := len(items) == v.sel
+			if selected && sec.place == guardian.PlaceForYou {
+				plain = ah.command
+			}
+			items = append(items, healthItem{id: aclHealthID, line: len(body)})
+			body = append(body, ah.row(now, width, nameW, noteW, selected))
+			if sec.place == guardian.PlaceForYou && noteW == 0 && ah.command != "" {
+				body = append(body, FitLine(Line{S(RoleText, "    "), S(RoleAccent, ah.command)}, width))
+			}
+			if v.open[aclHealthID] {
+				body = append(body, ah.facts(width)...)
+			}
+		}
 		for _, r := range rows {
 			lr := listRow{Name: r.d.Title, State: healthState(r.rec, r.has, r.status)}
 			if r.has && r.rec.Since > 0 && r.status != guardian.Unknown {
@@ -208,7 +245,7 @@ func healthPage(records map[string]guardian.Record, notes map[string]guardian.No
 			}
 		}
 	}
-	if n := len(byPlace[guardian.PlaceFine]); n > 0 && !v.all {
+	if n := count(guardian.PlaceFine); n > 0 && !v.all {
 		body = append(body, listFold("fine", n, tourKeys(tourRef{m: ModeOverlay, act: ActShowAll})))
 	}
 	return title, body, items, plain

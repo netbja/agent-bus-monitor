@@ -54,6 +54,10 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 			m.ui.flash, m.ui.flashErr = "a merge is not answered in the box: v opens it, the typed yes merges", true
 			return nil, true
 		}
+		if key == aclNowKey {
+			m.ui.flash, m.ui.flashErr = "the broker ACL is answered in its own box: v opens it, the typed yes applies the lines", true
+			return nil, true
+		}
 		m.openLine(lineNowReply, "")
 		return nil, true
 	case ActAsk: // !: this row's ask; elsewhere the oldest
@@ -168,6 +172,8 @@ func (m *Model) nowPage(r nowRow) tea.Cmd {
 		return m.push(page{kind: ovPlanTask, key: id})
 	case "ask":
 		return m.pushAsk(id)
+	case "acl": // the confirm box with the lines (acl-sync §6)
+		return m.openACLConfirm()
 	}
 	if id := nowAsk(r); id != "" {
 		return m.pushAsk(id)
@@ -239,6 +245,10 @@ func (m *Model) nowReplyKey(act Action, k Key) tea.Cmd {
 		}
 		if nowMerge(r) {
 			m.ui.flash, m.ui.flashErr = "a merge is not answered in the box: v opens it, the typed yes merges", true
+			return nil
+		}
+		if r.Key == aclNowKey { // never a message: the broker ACL takes the typed yes in its box
+			m.ui.flash, m.ui.flashErr = "the broker ACL is answered in its own box: v opens it, the typed yes applies the lines", true
 			return nil
 		}
 		m.leaveLine(false)

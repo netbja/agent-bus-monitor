@@ -19,6 +19,7 @@ import (
 const (
 	CheckOff       = "off"       // broker.acl off: nothing to sync
 	CheckElsewhere = "elsewhere" // another checkout owns the broker
+	CheckRemote    = "remote"    // no broker on this host: checked on the broker's host only (Q4)
 	CheckInSync    = "in-sync"
 	CheckDrift     = "drift"
 )
@@ -57,8 +58,9 @@ func (in *Installer) openCheck(ctx context.Context, dial UsersDialer) (CheckResu
 	switch {
 	case err != nil:
 		return CheckResult{}, nil, "", nil, fmt.Errorf("who owns the broker cannot be read (%v)", err)
-	case !ow.Exists:
-		return CheckResult{}, nil, "", nil, errors.New("no broker container on this host")
+	case !ow.Exists: // a busmon over a tunnel: never a Want from this host's templates (Q4)
+		note := "checked on the broker's host only"
+		return CheckResult{State: CheckRemote, Note: note, Summary: note}, nil, "", nil, nil
 	case !ow.Ours:
 		dir := ow.Dir
 		if dir == "" {
@@ -221,7 +223,7 @@ func (in *Installer) SyncAddsLines(ctx context.Context, dial UsersDialer) []stri
 	switch r.State {
 	case CheckOff:
 		return out
-	case CheckElsewhere:
+	case CheckElsewhere, CheckRemote:
 		return append(out, "broker ACL: "+r.Summary)
 	}
 	if len(applied) > 0 {

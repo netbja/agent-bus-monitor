@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -125,9 +124,6 @@ type Drift struct {
 	Blocked []string    `json:"blocked,omitempty"`
 	Digest  string      `json:"digest"`
 }
-
-// probeName is a canonicalizing probe's user: never acted on when found.
-var probeName = regexp.MustCompile(`^aclsync-probe-[0-9a-f]{16}$`)
 
 // Plan is the drift between want (canonicalized) and live (spec §3, §5);
 // pure. Only a reviewer user is ever a removal; a fixed role, default or
@@ -313,12 +309,7 @@ func (d Drift) Text() []string {
 // ShownUser is a user's name as a drift line shows it: as is when it is a
 // fixed role, default, a probe or a reviewer user of valid names; escaped
 // and marked otherwise (a live name is arbitrary text, security S5).
-func ShownUser(u string) string {
-	if _, _, ok := bus.ParseReviewerUser(u); ok || u == "default" || slices.Contains(bus.ACLRoles, u) || probeName.MatchString(u) {
-		return u
-	}
-	return strconv.Quote(u) + " ? (unknown)"
-}
+func ShownUser(u string) string { return bus.ShownACLUser(u) }
 
 // Canonicalize fills each wanted user's Canon with the broker's own form
 // of its rules (spec §3: a probe user set, read and deleted in one

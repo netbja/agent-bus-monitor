@@ -95,6 +95,9 @@ type shellConfig struct {
 	// (termpreview.go); nil = no preview. agentbusBin runs attach (t).
 	terms       termReader
 	agentbusBin string
+	// acl runs the broker ACL's check and sync (aclsync.go); nil = this busmon
+	// runs none (tests, a busmon not given one).
+	acl *aclWatch
 	// admin is the Projects page's sources (M); nil = every part unknown.
 	admin *adminSource
 	// The project switch (project-switch note): the target's keys on this
@@ -162,6 +165,7 @@ type uiState struct {
 	reminder       *reminderDialog   // the reminder, when open
 	merge          *mergeDialog      // m's typed-yes confirm or p's picker (merge_keys.go), when open
 	base           *baseDialog       // the delivery base's diff and y (deliverybase.go), when open
+	acl            *aclDialog        // v's typed-yes confirm on Now's ACL row (aclsync_view.go), when open
 	summarySent    bool              // the summary request is in flight: its success closes the recap
 	tour           *tourState        // the first-launch tour, when open (tour.go)
 	pastedImages   map[string]string // an image pasted in compose: its hash -> the file saved (never saved twice)
@@ -405,6 +409,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.gotBaseWritten(msg)
 	case mergeYesMsg:
 		m.gotMergeYes(msg)
+		m.refresh()
+	case aclSyncMsg:
+		m.gotACLSync(msg)
 		m.refresh()
 	case sendResultMsg:
 		cmd := m.gotSend(msg)
