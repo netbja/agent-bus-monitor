@@ -1,5 +1,7 @@
 package config
 
+import "strings"
+
 // Group is a key's theme on busmon's settings page (spec
 // docs/superpowers/specs/2026-11-01-busmon-config-page-mockups.md, "Groups"):
 // not always the key's first segment (waiting.fade is Display, recap.* and
@@ -52,6 +54,9 @@ var groups = map[string]Group{
 func (k *Key) Group() Group {
 	if _, _, ok := ParseQuotaProviderKey(k.Name); ok { // quota.<provider>.<level>, any provider
 		return GroupQuotas
+	}
+	if strings.HasPrefix(k.Name, "sound.") { // busmon-sounds: mode, volume, events, quiet, file.<event>
+		return GroupAttention
 	}
 	return groups[k.Name]
 }

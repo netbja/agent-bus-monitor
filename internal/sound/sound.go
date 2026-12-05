@@ -17,10 +17,10 @@ import (
 	"github.com/netbja/agent-bus-monitor/config"
 )
 
-// Events are the notify events (config.NotifyEvents, one vocabulary) plus
+// Events are config.SoundEvents: the notify events (one vocabulary) plus
 // done (an agent back to idle after work) and merged (the merge queue pushed
 // a PR), both off by default.
-var Events = append(append([]string{}, config.NotifyEvents...), "done", "merged")
+var Events = config.SoundEvents
 
 // DefaultEvents are the events that sound unless the person says otherwise.
 var DefaultEvents = []string{"decision", "prompt", "blocked", "stall", "fail", "for-you"}

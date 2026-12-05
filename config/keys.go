@@ -121,6 +121,30 @@ var Keys = append([]*Key{
 	{Name: "waiting.snooze", Kind: Duration, Default: 15 * time.Minute, ReadBy: "busmon", Legacy: true, file: fileDuration(false)},
 	{Name: "waiting.bell", Kind: Bool, Default: true, ReadBy: "busmon", Legacy: true, file: fileBool},
 	{Name: "waiting.fade", Kind: Bool, Default: true, ReadBy: "busmon", Legacy: true, file: fileBool},
+	// Sounds (busmon-sounds): busmon plays one per event on the person's
+	// machine. AGENT_BUS_SOUND=off mutes it whatever the file says.
+	{Name: "sound.mode", Env: "AGENT_BUS_SOUND", Kind: String, Default: "player", ReadBy: "busmon", MachineOnly: true,
+		file: func(v any) (any, string) {
+			if s, ok := v.(string); ok && (s == "player" || s == "bell" || s == "off") {
+				return s, ""
+			}
+			return nil, "want player, bell or off"
+		}},
+	{Name: "sound.volume", Kind: Int, Default: 70, ReadBy: "busmon", MachineOnly: true,
+		file: fileInt(func(n int) bool { return n >= 0 && n <= 100 }, "want a whole number from 0 to 100")},
+	{Name: "sound.events", Kind: String, List: true, Default: "decision,prompt,blocked,stall,fail,for-you", ReadBy: "busmon", MachineOnly: true,
+		file: fileNameList("want a list of: "+strings.Join(SoundEvents, ", "), soundEvent)},
+	{Name: "sound.quiet", Kind: String, Default: "", ReadBy: "busmon", MachineOnly: true,
+		file: func(v any) (any, string) {
+			s, ok := v.(string)
+			if ok && s == "" {
+				return s, ""
+			}
+			if _, valid := ParseQuiet(s); ok && valid {
+				return s, ""
+			}
+			return nil, "want HH:MM-HH:MM (local time), or \"\" for notify.quiet's"
+		}},
 	{Name: "recap.auto_after", Kind: Duration, Default: 8 * time.Hour, ReadBy: "busmon", Legacy: true, file: fileDuration(true)},
 	{Name: "display.theme", Env: "AGENT_BUS_BUSMON_THEME", Kind: String, Default: "auto", ReadBy: "busmon", Legacy: true,
 		Flag: "busmon --theme", Invalid: "busmon refuses to start",
@@ -1028,7 +1052,7 @@ var Keys = append([]*Key{
 		file: fileSize},
 	{Name: "code_intel.soft_memory_ok", Kind: Bool, Default: false, ReadBy: "agentbus code-intel mcp (backends allowed with no hard memory bound), each backend start", MachineOnly: true, PersonOnly: true,
 		file: fileBool},
-}, quotaProviderKeys()...) // quota.<provider>.warn|drain|hold, quotaprovider.go
+}, append(quotaProviderKeys(), soundFileKeys()...)...) // quota.<provider>.warn|drain|hold, quotaprovider.go; sound.file.<event>
 
 // fileTeam is start.team's rule: "" or role[:profile] items, comma-separated,
 // each a name, no role twice.
@@ -1403,4 +1427,21 @@ func fileOneOf(values ...string) func(any) (any, string) {
 		}
 		return nil, "want " + strings.Join(values[:len(values)-1], ", ") + " or " + values[len(values)-1]
 	}
+}
+
+// soundFileKeys are sound.file.<event>, one per SoundEvents: the sound an
+// event plays, an embedded name, none, or a .wav/.ogg/.mp3 path ("" = its
+// default).
+func soundFileKeys() []*Key {
+	var out []*Key
+	for _, e := range SoundEvents {
+		out = append(out, &Key{Name: "sound.file." + e, Kind: String, Default: "", ReadBy: "busmon", MachineOnly: true,
+			file: func(v any) (any, string) {
+				if s, ok := v.(string); ok && (s == "" || soundFileRE.MatchString(s)) {
+					return s, ""
+				}
+				return nil, "want an embedded sound's name, none, or a path to a .wav, .ogg or .mp3 file"
+			}})
+	}
+	return out
 }

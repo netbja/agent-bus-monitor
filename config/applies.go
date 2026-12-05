@@ -1,5 +1,7 @@
 package config
 
+import "strings"
+
 // Applies is when a change of a key takes effect (settings-read-when): a
 // change made in config.toml or busmon's Shift+C. It is the slowest of the
 // key's readers: a key the dispatcher reads once at its start applies on
@@ -37,6 +39,9 @@ func (a Applies) String() string {
 // Applies is when a change of k takes effect.
 func (k *Key) Applies() Applies {
 	if _, _, ok := ParseQuotaProviderKey(k.Name); ok { // read with the thresholds, each pass
+		return AppliesLive
+	}
+	if strings.HasPrefix(k.Name, "sound.") { // busmon-sounds: Shift+C applies them at once
 		return AppliesLive
 	}
 	return applies[k.Name]
