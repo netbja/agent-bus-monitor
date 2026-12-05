@@ -131,12 +131,52 @@ func TestRelayedExit(t *testing.T) {
 		err     error
 		code    int
 		relayed bool
-	}{{queued, exitQueued, true}, {refused, 1, true}, {fmt.Errorf("x: %w", refused), 1, true}, {fmt.Errorf("x: %w", bus.ErrRelayedUnread), 1, true}, {errors.New("NOPERM"), 1, false}} {
+	}{{queued, exitQueued, true}, {refused, 1, true}, {fmt.Errorf("x: %w", refused), 1, true}, {fmt.Errorf("x: %w", bus.ErrRelayedUnread), 1, true}, {fmt.Errorf("x: %w", bus.ErrRelayFailed), 1, true}, {errors.New("NOPERM"), 1, false}} {
 		if got := relayedExit(c.err); got != c.code {
 			t.Errorf("relayedExit(%v) = %d", c.err, got)
 		}
 		if got := relayedFailure(c.err); got != c.relayed {
 			t.Errorf("relayedFailure(%v) = %v", c.err, got)
 		}
+	}
+}
+
+// reviewer-codex on 3b r1: a relay that cannot be written or read is a
+// runtime failure: exit 1, the error, never usage text.
+func TestRelayedWritesTransportFailure(t *testing.T) {
+	defer func(w time.Duration) { bus.RelayWait = w }(bus.RelayWait)
+	bus.RelayWait = 5 * time.Second
+	b, _ := relayedWorld(t, false)
+	c := clientOf(t, b)
+	rb := reviewerOf(t, b, c, "reviewer-codex")
+	run := func(ctx context.Context, args ...string) (int, string) {
+		var out, errw bytes.Buffer
+		code := runCheckback(ctx, rb, "reviewer-codex", args, &out, &errw)
+		return code, errw.String()
+	}
+	// The outbox write fails (and, for --clear, the read before it).
+	cctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, args := range [][]string{{"30m", "review s1"}, {"--clear"}} {
+		if code, errw := run(cctx, args...); code != 1 || strings.Contains(errw, "usage:") || !strings.Contains(errw, "relay") {
+			t.Errorf("%v with a failed write: %d %q", args, code, errw)
+		}
+	}
+	// The answer cannot be read.
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for ctx.Err() == nil {
+			es, _, _ := b.OutboxAfter(ctx, "reviewer-codex", "0-0", 100)
+			for _, e := range es {
+				c.HSet(ctx, bus.OutboxResultKey(b.Project(), "reviewer-codex"), e.ID, "{not json")
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}()
+	defer func() { stop(); <-done }()
+	if code, errw := run(context.Background(), "30m", "review s1"); code != 1 || strings.Contains(errw, "usage:") || !strings.Contains(errw, "not known to be applied") {
+		t.Errorf("unreadable answer: %d %q", code, errw)
 	}
 }

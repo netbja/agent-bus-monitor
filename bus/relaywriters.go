@@ -28,6 +28,11 @@ var RelayWait = 10 * time.Second
 // success.
 var ErrRelayQueued = errors.New("queued, not applied yet")
 
+// ErrRelayFailed: a relayed write whose outbox could not be written, or
+// whose answer could not be read (reviewer-codex on 3b r1): a runtime
+// failure, not known to be applied.
+var ErrRelayFailed = errors.New("the relay could not be reached")
+
 // ErrRelayedUnread: the relay applied the write, but the record it stored
 // could not be read back, or another stands in its place: what was stored
 // is not known.
@@ -64,12 +69,12 @@ func (b *Bus) viaRelay(ctx context.Context, verb string, args map[string]string)
 	role, _ := b.RelayedRole()
 	id, err := b.SendOutbox(ctx, role, verb, args)
 	if err != nil {
-		return fmt.Errorf("%s: writing the outbox of %s: %w", verb, role, err)
+		return fmt.Errorf("%s: %w: writing the outbox of %s: %v", verb, ErrRelayFailed, role, err)
 	}
 	r, ok, err := b.AwaitRelay(ctx, role, id, RelayWait)
 	switch {
 	case err != nil:
-		return fmt.Errorf("%s: entry %s is in the outbox of %s, but its answer cannot be read (%v): not known to be applied", verb, id, role, err)
+		return fmt.Errorf("%s: %w: entry %s is in the outbox of %s, but its answer cannot be read (%v): not known to be applied", verb, ErrRelayFailed, id, role, err)
 	case !ok:
 		return fmt.Errorf("%s: %w: entry %s waits in the outbox of %s (the relay, in the dispatch service, applies or refuses it later)", verb, ErrRelayQueued, id, role)
 	case r.State != RelayApplied:
@@ -163,7 +168,7 @@ func relayReadBack(ctx context.Context, b *Bus, key, agent string, v any) error 
 func relayClearCheckback(ctx context.Context, b *Bus, agent string) (bool, error) {
 	had, err := b.r.HExists(ctx, CheckbackKey(b.project), agent).Result()
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("checkback: %w: reading the check-back before clearing it: %v", ErrRelayFailed, err)
 	}
 	if !had {
 		return false, nil
