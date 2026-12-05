@@ -124,6 +124,160 @@ func (f fakeUsers) Rules(_ context.Context, u string) (setup.Canon, bool, error)
 	r, ok := f.rules[u]
 	return setup.Canon{Rules: r, On: true, Hashes: []string{"h"}}, ok, nil
 }
+func (f fakeUsers) ReRule(context.Context, string, string, []string) error {
+	return errors.New("read only")
+}
+func (f fakeUsers) Audit(context.Context, string, bus.AuditEntry) error { return errors.New("read only") }
+
+// syncUsers is fakeUsers that takes writes: the users set, re-ruled,
+// deleted, saved and audited.
+type syncUsers struct {
+	fakeUsers
+	saves  *int
+	audits *[]bus.AuditEntry
+}
+
+func (f syncUsers) SetUser(_ context.Context, u, _ string, rules []string) error {
+	f.rules[u] = rules
+	return nil
+}
+func (f syncUsers) ReRule(_ context.Context, u, _ string, rules []string) error {
+	f.rules[u] = rules
+	return nil
+}
+func (f syncUsers) DelUser(_ context.Context, u string) error {
+	delete(f.rules, u)
+	return nil
+}
+func (f syncUsers) SaveACL(context.Context) error {
+	*f.saves++
+	return nil
+}
+func (f syncUsers) Audit(_ context.Context, _ string, e bus.AuditEntry) error {
+	*f.audits = append(*f.audits, e)
+	return nil
+}
+
+// syncDeps is an ACL-on host owning a broker whose agent user is missing
+// and whose master's rules are stale, with rev:old:reviewer-codex live.
+func syncDeps(t *testing.T) (aclDeps, syncUsers) {
+	t.Helper()
+	getenv := aclEnv(t, "on", nil)
+	for _, r := range bus.ACLRoles {
+		if err := bus.WritePassword(bus.UserPasswordFile(getenv, r), "p-"+r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	live := syncUsers{fakeUsers{rules: map[string][]string{}}, new(int), &[]bus.AuditEntry{}}
+	for _, r := range bus.ACLRoles {
+		if r != bus.ACLAgent {
+			live.rules[r] = bus.ACLRules(r)
+		}
+	}
+	live.rules[bus.ACLMaster] = nil
+	live.rules["rev:old:reviewer-codex"] = nil
+	d := aclDeps{Getenv: getenv, Runner: brokerRunner{dir: t.TempDir()}, Refuse: func(context.Context) string { return "" }, Build: "b1",
+		Users: func(context.Context, string, string) (setup.ACLUsers, func(), error) { return live, func() {}, nil },
+		Projects: func(context.Context, string, string) ([]string, error) { return []string{"demo"}, nil }}
+	return d, live
+}
+
+// acl sync --all (acl-sync §6): a stale digest exits 3 with the fresh drift
+// and its digest, nothing written; the confirmed one applies every line,
+// saves once, audits each as the person named by --by.
+func TestACLSyncAll(t *testing.T) {
+	ctx := context.Background()
+	d, live := syncDeps(t)
+	var out, errw bytes.Buffer
+	if code := runACLCmd(ctx, []string{"check", "--json"}, d, &out, &errw); code != 0 {
+		t.Fatalf("check: %d %s", code, errw.String())
+	}
+	var r setup.CheckResult
+	if err := json.Unmarshal(out.Bytes(), &r); err != nil || len(r.Lines) != 3 {
+		t.Fatalf("%s %v", out.String(), err)
+	}
+	out.Reset()
+	errw.Reset()
+	if code := runACLCmd(ctx, []string{"sync", "--all", "--expect", "0123456789abcdef", "--by", "bernard"}, d, &out, &errw); code != exitDriftChanged ||
+		!strings.Contains(errw.String(), "the drift changed since you confirmed") || !strings.Contains(out.String(), "digest "+r.Digest) || *live.saves != 0 {
+		t.Fatalf("stale: %d %q %q saves %d", code, out.String(), errw.String(), *live.saves)
+	}
+	out.Reset()
+	errw.Reset()
+	if code := runACLCmd(ctx, []string{"sync", "--all", "--expect", r.Digest, "--by", "bernard", "--json"}, d, &out, &errw); code != 0 {
+		t.Fatalf("sync: %d %s", code, errw.String())
+	}
+	var res struct {
+		setup.SyncResult
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &res); err != nil || len(res.Applied) != 3 || res.Error != "" {
+		t.Fatalf("%s %v", out.String(), err)
+	}
+	if *live.saves != 1 || live.rules[bus.ACLAgent] == nil || live.rules[bus.ACLMaster] == nil {
+		t.Errorf("saves %d agent %v master %v", *live.saves, live.rules[bus.ACLAgent], live.rules[bus.ACLMaster])
+	}
+	if _, ok := live.rules["rev:old:reviewer-codex"]; ok {
+		t.Error("the removal not applied")
+	}
+	refused := 0
+	for _, e := range *live.audits {
+		switch {
+		case e.Outcome == bus.AuditRefused && e.Ref == "0123456789abcdef":
+			refused++
+		case e.Outcome != bus.AuditOK || e.Actor != "bernard" || e.Typed != "yes" || e.Ref != r.Digest:
+			t.Errorf("audit %+v", e)
+		}
+	}
+	if refused != 1 {
+		t.Errorf("the stale attempt audited %d times", refused)
+	}
+	// The text form: each applied line said.
+	live.rules[bus.ACLMaster] = nil
+	out.Reset()
+	runACLCmd(ctx, []string{"check", "--json"}, d, &out, &errw)
+	json.Unmarshal(out.Bytes(), &r)
+	out.Reset()
+	if code := runACLCmd(ctx, []string{"sync", "--all", "--expect", r.Digest}, d, &out, &errw); code != 0 || !strings.Contains(out.String(), "applied: ~ master") {
+		t.Errorf("text: %d %q", code, out.String())
+	}
+}
+
+// acl sync --adds: the automatic reviewer additions only; a missing fixed
+// role is left (it waits for the person).
+func TestACLSyncAdds(t *testing.T) {
+	ctx := context.Background()
+	d, live := syncDeps(t)
+	var out, errw bytes.Buffer
+	if code := runACLCmd(ctx, []string{"sync", "--adds"}, d, &out, &errw); code != 0 || !strings.Contains(out.String(), "nothing to add") {
+		t.Errorf("adds: %d %q %q", code, out.String(), errw.String())
+	}
+	if _, ok := live.rules[bus.ACLAgent]; ok || *live.saves != 0 {
+		t.Errorf("--adds added a fixed role: saves %d", *live.saves)
+	}
+}
+
+// acl sync is the person's too: under an agent, refused before any file is
+// read or the broker dialled; a bad call is the usage.
+func TestACLSyncRefusesAnAgentAndBadCalls(t *testing.T) {
+	ctx := context.Background()
+	getenv := aclEnv(t, "on", map[string]string{"AGENT_BUS_AGENT": "coder"})
+	d := liveACLDeps(getenv)
+	d.Runner, d.Users = noRunner{t}, noDial(t)
+	var out, errw bytes.Buffer
+	for _, args := range [][]string{{"sync", "--adds"}, {"sync", "--all", "--expect", "0123456789abcdef"}} {
+		errw.Reset()
+		if code := runACLCmd(ctx, args, d, &out, &errw); code != 1 || !strings.Contains(errw.String(), "the person's act, not coder's") {
+			t.Errorf("%v: %d %q", args, code, errw.String())
+		}
+	}
+	d.Refuse = func(context.Context) string { return "" }
+	for _, args := range [][]string{{"sync"}, {"sync", "--adds", "--all"}, {"sync", "--all"}, {"sync", "--all", "--expect"}, {"sync", "--adds", "--expect", "x"}, {"sync", "--adds", "--by", "x"}, {"sync", "--all", "--expect", "d", "x"}} {
+		if code := runACLCmd(ctx, args, d, &out, &errw); code != 2 {
+			t.Errorf("%v: exit %d", args, code)
+		}
+	}
+}
 
 // The drift, as busmon will read it: the owner checkout found from the
 // broker's compose label, the lines in JSON with their digest.
