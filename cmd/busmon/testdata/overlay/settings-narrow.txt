@@ -18,8 +18,8 @@
      Move agents after an update   ask
      Agent move time limit         10m
      Focused pane notice after     30s
-     Sound: a decision for you     ‹ request (default) ›
-     Sound: a pane on its prompt   ‹ request (default) ›
+     Sound: a decision for you     request (default)
+     Sound: a pane on its prompt   request (default)
 
  ────────────────────────────────────────────────────────────────────
  Reminder after · waiting.popup_after · from the default · read by
