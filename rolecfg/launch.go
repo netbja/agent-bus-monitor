@@ -628,7 +628,7 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 		return err
 	}
 	if !dry && p.Client == "codex" && p.Options["reviewer_rules"] == "on" {
-		codexRulesAtLaunch(m, role, project, e, cfg.Stderr)
+		codexRulesAtLaunch(m, role, profile, project, e, cfg.Stderr)
 	}
 	if el := elevated(p, rules); el != "" { // a swapped ROLES_TOML must not start an unsandboxed client silently
 		fmt.Fprintf(cfg.Stderr, "notice: %s runs %s with elevated %s\n", role, p.Client, el)

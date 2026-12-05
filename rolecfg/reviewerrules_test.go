@@ -45,8 +45,9 @@ alt_profiles = ["cx"]
 `
 
 // codex-auto-approve §4 A, §6: reviewer_rules is a Codex option, on or off;
-// the rules roles are the roles that may run on a profile with it on: their
-// own, a fallback or an alternate (a swap must not escape the binding).
+// the rules roles are the roles that may run on a profile with it on by
+// choice: their own or an alternate (a swap must not escape the binding). A
+// fallback gets no rules file (TestFallbackGetsNoCodexRules).
 func TestReviewerRulesOption(t *testing.T) {
 	m, err := loadManifestText(t, reviewerRulesBase)
 	if err != nil {
@@ -76,14 +77,15 @@ func TestReviewerRulesOption(t *testing.T) {
 // v0.36.0 carries the option, so the previous release's update parses
 // reviewer_rules (TestReleaseUpdateFromPrevious) and the repository's
 // manifest turns it on for codex-review (onboarding-hardening §8.2 item 1):
-// its roles, reviewer-codex and concierge's fallback, get their rules file,
-// and no other profile carries it.
+// reviewer-codex, its role, gets the rules file; concierge, which reaches it
+// only as a fallback, does not (concierge-rules-exclude); no other profile
+// carries it.
 func TestRepositoryManifestTurnsReviewerRulesOn(t *testing.T) {
 	m, err := Load(repoPath(t, "roles.toml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r := m.RulesRoles(); !slices.Equal(r, []string{"concierge", "reviewer-codex"}) {
+	if r := m.RulesRoles(); !slices.Equal(r, []string{"reviewer-codex"}) {
 		t.Fatalf("rules roles %v", r)
 	}
 	raw, _ := os.ReadFile(repoPath(t, "roles.toml"))
