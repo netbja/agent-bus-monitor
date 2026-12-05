@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -193,5 +194,51 @@ func TestRetroShowReadsTheArchive(t *testing.T) {
 	p.Replies = func(context.Context, string) ([]bus.Event, error) { return saved, nil }
 	if got := show(p); !strings.Contains(got, "1. accepted (") {
 		t.Fatalf("with the archive:\n%s", got)
+	}
+}
+
+// reviewer-codex on baca405e: once routed, show calls a row accepted only
+// while it is the text the person approved; rewritten after route, it reads
+// unverified with why, and docs applies only accepted rows.
+func TestRetroShowRoutedRowRewritten(t *testing.T) {
+	b, rc := dialMain(t)
+	ctx := context.Background()
+	roughTask(t, b, "t3")
+	board, _ := b.Board(ctx)
+	ev := board["t3"].Request.ID
+	base := fakeBase{"AGENTS.md": {Blob: "a1", Lines: 10, Exists: true}}
+	files := map[string]string{"r.md": retroTable(fmt.Sprintf("| 1 | a lesson | %s | context | AGENTS.md | edit it |", ev))}
+	p := retroPlus(base, files, nil)
+	var out bytes.Buffer
+	if err := runRetro(ctx, retroDeps{Bus: b, Self: "coder", Getenv: emptyEnv, Master: "master", Plus: p}, []string{"propose", "t3", "--file", "r.md"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	rec, _ := b.Retro(ctx, "t3")
+	if _, _, err := b.Answer(ctx, rec.AskID, "p1", "charlie", "yes", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.RetroRoute(ctx, "t3"); err != nil {
+		t.Fatal(err)
+	}
+	show := func() string {
+		t.Helper()
+		var out bytes.Buffer
+		if err := runRetro(ctx, retroDeps{Bus: b, Self: "docs", Getenv: emptyEnv, Master: "master", Plus: p}, []string{"show", "t3"}, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	if got := show(); !strings.Contains(got, "1. accepted (") {
+		t.Fatalf("routed:\n%s", got)
+	}
+	r, _ := b.Retro(ctx, "t3")
+	r.Rows[0].Change = "replacement text never shown to the person"
+	raw, _ := json.Marshal(r)
+	if err := rc.HSet(ctx, bus.RetrosKey(b.Project()), "t3", raw).Err(); err != nil {
+		t.Fatal(err)
+	}
+	got := show()
+	if strings.Contains(got, "1. accepted") || !strings.Contains(got, "1. unverified") || !strings.Contains(got, "changed after") {
+		t.Fatalf("a row rewritten after route:\n%s", got)
 	}
 }

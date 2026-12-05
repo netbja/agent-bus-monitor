@@ -44,6 +44,7 @@ type retroPlusBus interface {
 	RetroClose(ctx context.Context, task string, pr int) error
 	RetroRejected(ctx context.Context, file string) ([]bus.RejectedRow, error)
 	RetroUnreject(ctx context.Context, task string, n int) error
+	RetroAccepted(ctx context.Context, rec bus.RetroRecord, n int) error
 	EntryExists(ctx context.Context, id string) (bool, error)
 }
 
@@ -275,9 +276,18 @@ func retroShow(ctx context.Context, b retroPlusBus, p retroPlusDeps, task string
 		if i < len(outs) {
 			o = outs[i]
 		}
+		var notAccepted error // routed: accepted only while it is the text approved (retro-peer §6.4)
+		if rec.State == bus.RetroRouted && o.Outcome == bus.OutcomeAccepted {
+			if notAccepted = b.RetroAccepted(ctx, rec, row.N); notAccepted != nil {
+				o.Outcome = bus.OutcomeUnverified
+			}
+		}
 		fmt.Fprintf(out, "%d. %s", row.N, o.Outcome)
 		if o.Entry != "" {
 			fmt.Fprintf(out, " (%s)", o.Entry)
+		}
+		if notAccepted != nil {
+			fmt.Fprintf(out, " · not applicable: %s", notAccepted)
 		}
 		fmt.Fprintf(out, " · %s · %s · %s\n   lesson: %s\n   change: %s\n   evidence: %s\n", row.Destination, safe(row.File), row.Blob, safe(row.Lesson), safe(row.Change), strings.Join(row.Evidence, ", "))
 		if p.Git == nil {

@@ -109,6 +109,10 @@ type RetroOutcome struct {
 	N       int    `json:"n"`
 	Outcome string `json:"outcome"`
 	Entry   string `json:"entry,omitempty"`
+	// Digest is an accepted row's question digest at route
+	// (RetroQuestionDigest): the text approved, which RetroAccepted holds
+	// the row to (retro-peer-approval §6.4, reviewer-codex on baca405e).
+	Digest string `json:"digest,omitempty"`
 }
 
 // RetroRecord is a filed retro.
@@ -623,6 +627,9 @@ func (b *Bus) RetroOutcomes(ctx context.Context, task string) ([]RetroOutcome, e
 		o := RetroOutcome{N: row.N, Outcome: OutcomeUnanswered}
 		if id, err := b.RetroApproved(ctx, task, row.N); err == nil {
 			o.Outcome, o.Entry = OutcomeAccepted, id
+			if q, ok := retroQuestionNow(rec, row.N); ok {
+				o.Digest = RetroQuestionDigest(q)
+			}
 			out = append(out, o)
 			continue
 		} // a failed archive read fails retroReply below too: an error, never an outcome

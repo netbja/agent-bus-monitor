@@ -266,3 +266,119 @@ func TestRetroQuestionDigest(t *testing.T) {
 		t.Error("the options are the same for every row: not in the digest")
 	}
 }
+
+// reviewer-codex on baca405e: a routed row stays bound to what the person
+// approved. Route records each accepted row's question digest; RetroAccepted
+// refuses the row once it was rewritten after route, and, under the ACL, an
+// outcome written by hand with no proof behind it. The ACL off keeps only
+// the digest's binding.
+func TestRetroRoutedOutcomeBound(t *testing.T) {
+	b, ctx := retroWorld(t)
+	aclOn(b)
+	a := propose(t, b, ctx, retroRec("tr", "one", "two"))
+	q1 := retroQuestion(t, b, ctx, a.AskID, 1)
+	if _, _, err := b.TypedRetroApproval(ctx, "charlie", a.AskID, "p1", "yes", RetroQuestionDigest(q1)); err != nil {
+		t.Fatal(err)
+	}
+	answer(t, b, ctx, a.AskID, 2, "no")
+	if _, err := b.RetroRoute(ctx, "tr"); err != nil {
+		t.Fatal(err)
+	}
+	rec, _ := b.Retro(ctx, "tr")
+	if o := rec.Outcomes[0]; o.Outcome != OutcomeAccepted || o.Digest != RetroQuestionDigest(q1) {
+		t.Fatalf("route's accepted outcome %+v, want its digest", o)
+	}
+	if rec.Outcomes[1].Digest != "" {
+		t.Errorf("a rejected row recorded a digest: %+v", rec.Outcomes[1])
+	}
+	if err := b.RetroAccepted(ctx, rec, 1); err != nil {
+		t.Fatalf("the approved row: %v", err)
+	}
+	raw, _ := b.r.HGet(ctx, RetrosKey(b.project), "tr").Result()
+	rewrite := func(f func(*RetroRecord)) RetroRecord {
+		t.Helper()
+		var r RetroRecord
+		if err := json.Unmarshal([]byte(raw), &r); err != nil {
+			t.Fatal(err)
+		}
+		f(&r)
+		nb, _ := json.Marshal(r)
+		b.r.HSet(ctx, RetrosKey(b.project), "tr", nb)
+		return r
+	}
+	// The row rewritten after route: not accepted any more.
+	r := rewrite(func(r *RetroRecord) { r.Rows[0].Change = "replacement text never shown to the person" })
+	if err := b.RetroAccepted(ctx, r, 1); err == nil || !strings.Contains(err.Error(), "changed after") {
+		t.Fatalf("a row rewritten after route: %v", err)
+	}
+	// Its outcome's digest rewritten to match: the proof still holds the
+	// text shown, so nothing passes under the ACL.
+	r = rewrite(func(r *RetroRecord) {
+		r.Rows[0].Change = "replacement text never shown to the person"
+		q, _ := retroQuestionNow(*r, 1)
+		r.Outcomes[0].Digest = RetroQuestionDigest(q)
+	})
+	if err := b.RetroAccepted(ctx, r, 1); err == nil {
+		t.Fatal("a rewritten row with a rewritten digest passed under the ACL")
+	}
+	// The rejected row written accepted by hand: no proof, refused.
+	r = rewrite(func(r *RetroRecord) {
+		q, _ := retroQuestionNow(*r, 2)
+		r.Outcomes[1] = RetroOutcome{N: 2, Outcome: OutcomeAccepted, Entry: "1-0", Digest: RetroQuestionDigest(q)}
+	})
+	if err := b.RetroAccepted(ctx, r, 2); err == nil {
+		t.Fatal("an outcome written accepted by hand passed under the ACL")
+	}
+	if err := b.RetroAccepted(ctx, r, 3); err == nil {
+		t.Fatal("a row the retro does not hold")
+	}
+	// The ACL off: the digest still binds the row; the rest is trust (Q1).
+	b.SetMergeACLCheck(func(context.Context) error { return ErrMergeACLOff })
+	r = rewrite(func(r *RetroRecord) { r.Rows[0].Change = "replacement text never shown to the person" })
+	if err := b.RetroAccepted(ctx, r, 1); err == nil || !strings.Contains(err.Error(), "changed after") {
+		t.Fatalf("ACL off, a row rewritten after route: %v", err)
+	}
+	b.r.HSet(ctx, RetrosKey(b.project), "tr", raw)
+	if err := b.RetroAccepted(ctx, rec, 1); err != nil {
+		t.Fatalf("ACL off, the approved row: %v", err)
+	}
+	// An outcome from before this build (no digest) is bound to nothing.
+	old := rec
+	old.Outcomes = append([]RetroOutcome(nil), rec.Outcomes...)
+	old.Outcomes[0].Digest = ""
+	if err := b.RetroAccepted(ctx, old, 1); err == nil {
+		t.Fatal("an accepted outcome with no digest passed")
+	}
+}
+
+// security N1 on baca405e: a decoy record naming the same ask (an earlier
+// created_at, the same rows) cannot take the person's yes; busmon's yes is
+// refused while two records name one ask.
+func TestRetroYesRefusesTwoRecordsOnOneAsk(t *testing.T) {
+	b, ctx := retroWorld(t)
+	aclOn(b)
+	s := propose(t, b, ctx, retroRec("ts", "one"))
+	q := retroQuestion(t, b, ctx, s.AskID, 1)
+	decoy := s
+	decoy.Task, decoy.CreatedAt = "tdecoy", s.CreatedAt-1000
+	db, _ := json.Marshal(decoy)
+	b.r.HSet(ctx, RetrosKey(b.project), "tdecoy", db)
+	if _, _, err := b.TypedRetroApproval(ctx, "charlie", s.AskID, "p1", "yes", RetroQuestionDigest(q)); err == nil || !strings.Contains(err.Error(), "more than one retro") {
+		t.Fatalf("two records on one ask: %v", err)
+	}
+	if keys, _ := b.r.Keys(ctx, b.project+":retroyes:*").Result(); len(keys) != 0 {
+		t.Fatalf("a proof written: %v", keys)
+	}
+	for _, task := range []string{"ts", "tdecoy"} {
+		if _, err := b.RetroApproved(ctx, task, 1); err == nil {
+			t.Errorf("%s approved", task)
+		}
+	}
+	b.r.HDel(ctx, RetrosKey(b.project), "tdecoy")
+	if _, _, err := b.TypedRetroApproval(ctx, "charlie", s.AskID, "p1", "yes", RetroQuestionDigest(q)); err != nil {
+		t.Fatalf("the decoy gone: %v", err)
+	}
+	if _, err := b.RetroApproved(ctx, "ts", 1); err != nil {
+		t.Fatal(err)
+	}
+}

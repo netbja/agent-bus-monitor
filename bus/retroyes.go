@@ -99,18 +99,66 @@ func (b *Bus) TypedRetroApproval(ctx context.Context, person, askID, qid, choice
 	return b.answerProof(ctx, askID, qid, person, choice, "", RetroYesKey(b.project, task, n, askID), digest)
 }
 
-// retroOfAsk is the task whose retro was asked in askID.
+// retroOfAsk is the task whose retro was asked in askID. {p}:retros is
+// agent-writable, so two records naming one ask (a decoy copying the
+// other's rows) are refused: the yes would go to whichever is read first
+// (security N1 on baca405e).
 func (b *Bus) retroOfAsk(ctx context.Context, askID string) (string, error) {
 	all, err := b.retros(ctx)
 	if err != nil {
 		return "", err
 	}
+	var tasks []string
 	for _, r := range all {
 		if r.AskID == askID {
-			return r.Task, nil
+			tasks = append(tasks, r.Task)
 		}
 	}
-	return "", fmt.Errorf("%w: no retro was asked in %s", ErrAskRefused, askID)
+	switch len(tasks) {
+	case 0:
+		return "", fmt.Errorf("%w: no retro was asked in %s", ErrAskRefused, askID)
+	case 1:
+		return tasks[0], nil
+	}
+	return "", fmt.Errorf("%w: more than one retro names ask %s (%s): ask master to withdraw the wrong one", ErrAskRefused, askID, strings.Join(tasks, ", "))
+}
+
+// RetroAccepted is whether proposal n of a routed retro may be applied as
+// accepted: its outcome is accepted with the digest route recorded, and the
+// row's question now has that digest (a row rewritten after route is not
+// the text approved). Under the enforced ACL the person's proof must hold
+// too (retroYesProven), so an outcome written accepted by hand in the
+// agent-writable record passes nothing; the ACL off keeps the digest's
+// binding alone (Q1); a probe that cannot tell accepts nothing. The proof
+// lives as long as the ask: a row applied later must be asked again.
+func (b *Bus) RetroAccepted(ctx context.Context, rec RetroRecord, n int) error {
+	var o *RetroOutcome
+	for i := range rec.Outcomes {
+		if rec.Outcomes[i].N == n {
+			o = &rec.Outcomes[i]
+		}
+	}
+	q, ok := retroQuestionNow(rec, n)
+	switch {
+	case o == nil || !ok:
+		return fmt.Errorf("retro: %s has no routed proposal %d", rec.Task, n)
+	case o.Outcome != OutcomeAccepted:
+		return fmt.Errorf("retro: %s #%d is %s, not accepted", rec.Task, n, o.Outcome)
+	case o.Digest == "":
+		return fmt.Errorf("retro: %s #%d was routed with no digest of its text: ask the person again", rec.Task, n)
+	case RetroQuestionDigest(q) != o.Digest:
+		return fmt.Errorf("retro: %s #%d changed after the person's yes: not the text approved, do not apply it", rec.Task, n)
+	}
+	switch err := b.MergeACLEnforced(ctx); {
+	case errors.Is(err, ErrMergeACLOff):
+		return nil
+	case err != nil:
+		return fmt.Errorf("retro: %s #%d: cannot tell whether the broker ACL is on, so the yes is not proven: %w", rec.Task, n, err)
+	}
+	if err := b.retroYesProven(ctx, rec, n); err != nil {
+		return fmt.Errorf("retro: %s #%d: %w", rec.Task, n, err)
+	}
+	return nil
 }
 
 // retroYesProven checks the proof of the person's yes to proposal n of
