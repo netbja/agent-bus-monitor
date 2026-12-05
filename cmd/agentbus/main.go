@@ -343,7 +343,14 @@ func main() {
 	}
 	// A rules role's status, report and verdict run only from its own
 	// session, proven by the holder, before the bus (codex-auto-approve §4 A).
-	if bound, code, err := bindRulesCaller(context.Background(), realRulesBind(project), project, args); err != nil {
+	rules := realRulesBind(project)
+	// A call a Codex rules file allows carries no flag that picks a broker
+	// or another project, before any read (onboarding-hardening §8.2 item 4).
+	if err := auditRulesCall(rules, project, raw, args); err != nil {
+		fmt.Fprintln(os.Stderr, "agentbus: "+err.Error())
+		os.Exit(2)
+	}
+	if bound, code, err := bindRulesCaller(context.Background(), rules, project, args); err != nil {
 		fmt.Fprintln(os.Stderr, "agentbus: "+err.Error())
 		os.Exit(code)
 	} else {

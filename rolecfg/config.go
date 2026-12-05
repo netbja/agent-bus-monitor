@@ -250,6 +250,13 @@ func Load(path string) (*Manifest, error) {
 				return nil, err
 			}
 		}
+		// `gate <role>` in the role's Codex rules file must never allow a
+		// gate sub-verb (onboarding-hardening §8.2 item 2).
+		for _, role := range m.RulesRoles() {
+			if slices.Contains(gateSubVerbs, role) {
+				return nil, fmt.Errorf("role %q runs with reviewer_rules = \"on\" but is named like a gate sub-verb: rename it", role)
+			}
+		}
 	}
 	return m, nil
 }
