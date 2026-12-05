@@ -29,6 +29,9 @@
     - **reviewer-codex:** `never-ask` is removed. The folder choice never raises a mode, and an
       elevated mode in `roles.toml` is shown as such in the panel (§5.1). Saving a swap is its own
       question (Q3).
+  - **r3, reviewer-codex r2:** `subscribe --drain <role>` is bound to the role's own session. Another
+    session is refused before it consumes anything. The caveat, step 4's test and Q5 now say the
+    same thing (§8.2, §9, §10).
 - Date: 2026-12-05. Author: architect. Base: origin/dev `b5575013`.
 - Source: the person's typed directive `1796479091096-0` (onboarding feedback from the pg-slow-demo
   run, marked urgent), relayed by master as task `onboarding-hardening-spec`. "Directive" below
@@ -462,12 +465,16 @@ load `agentbus-<p>.rules` too, in any repository, including one whose instructio
 
 - **Write verbs** pin the role, and the CLI binds that role to its own session through the holder's
   proof (codex-auto-approve §4 A). Another session cannot write as reviewer-codex.
-- **Read verbs** (`reports`, `thread`, `gate <role>`) and `subscribe --drain <role>`:
-  - they run unsandboxed and without a prompt in any of the person's Codex sessions;
-  - they read what the reviewer user may read;
-  - `subscribe --drain` from another session also acknowledges reviewer-codex's waiting entries,
-    which is a loss of messages, not a write in its name. The holder's proof could bind it too:
-    step 4 binds `subscribe` like the write verbs.
+- **`subscribe --drain <role>`** acknowledges the role's waiting entries, so it is bound like the
+  write verbs. The CLI runs it only from the role's own session, proven by the holder
+  (`rulesbind.go`'s proof extended to `subscribe`).
+  - From any other session (the person's Codex, another agent), the rule still matches, but the
+    CLI refuses before any read or acknowledgement. No entry of the role is consumed.
+  - Test (step 4): a faked second session's `subscribe --drain reviewer-codex` is refused; the
+    role's pending and unread entries are unchanged; the role's own session then drains them.
+- **Read verbs** (`reports`, `thread`, `gate <role>`): they run unsandboxed and without a prompt in
+  any of the person's Codex sessions. They read what the reviewer user may read, and they
+  acknowledge nothing.
 
 **It narrows today's exposure:** the person's `default.rules` already allows all of `agentbus`. Q5
 says this plainly. A team-only `CODEX_HOME` would remove the caveat, but Codex keeps its login and
@@ -498,7 +505,7 @@ steps 4 and 5.
 | 1 | `start --save` (template only, no `up`, no `start.team`, no console); agent callers refused for `--save` and `--yes`; `ParseTeam` and `fileTeam`: a pop role in a team, except `approval = "person"` roles, and the check through `MayRunOn`; `[start] auto`; `build`'s lowering (§5.2) with a test per value | coder | — |
 | 2 | busmon start panel (§3 to §5): profiles per role, install and model state, elevated marks, the auto question, the argv shown before Enter, then `up`; palette entry. Ships the `alt_profiles` of Q2 (release gate + update from previous). Also checks Claude's first-time auto notice on a fresh `CLAUDE_CONFIG_DIR`, as a note in the PR | coder | 1, Q2 |
 | 3 | trust per Q1. With A: `--trust codex` and `trust revoke` per §7.2 with §7.3's tests, plus busmon's `a` on the trust row. Also the Claude write test against a separate `CLAUDE_CONFIG_DIR`, reported | coder, security review | 2, Q1 |
-| 4 | codex-auto-approve step 2, `reviewer_rules = "on"`, the added lines (§8.2 items 1 and 2), the flag audit and its test (item 4), `subscribe` bound to the caller | coder, security review | — |
+| 4 | codex-auto-approve step 2, `reviewer_rules = "on"`, the added lines (§8.2 items 1 and 2), the flag audit and its test (item 4), `subscribe --drain` bound to the role's own session with its test (§8.2 caveat) | coder, security review | — |
 | 5 | the one spelling: skill paragraph, launch-prompt line, health-check remedy text; reading pg-slow-demo's rollout to confirm or refute §8.1's inference | coder | 4 |
 | 6 | the second reviewer in the panel and the default team (§8.3) | coder | 2, 5, `first-request-lost` |
 | 7 | start window (§6): `{p}:startup` (kind, helper) written by `up`, busmon's window, `Enter`/`w`/`o`/`Esc` | coder | 2 |
@@ -553,7 +560,8 @@ pg-slow-demo was never delivered.
 **Q5. Codex's agentbus rules also apply to your own Codex sessions (`~/.codex/rules`). OK?**
 Context: they let any Codex session of yours, in any repository, run a few agentbus reads
 (reports, threads, the reviewer's gate) without asking and outside its sandbox. They do not let it
-write in the reviewer's name: that is proven by the holder. Your saved rules already allow all of
+write in the reviewer's name, nor read the reviewer's waiting messages: both are refused unless
+the call comes from the reviewer's own session, proven by the holder. Your saved rules already allow all of
 agentbus today, so this narrows it.
 
 - **A (recommended):** yes, keep one shared `~/.codex`.
