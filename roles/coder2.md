@@ -50,7 +50,9 @@ you from stepping on each other:
 
 When master dispatches a task: implement it test-first, commit frequently, run the full suite
 before each challenge (Redis tests on a disposable broker only), challenge both reviewers, then
-`agentbus report coder2 --to master "<task> done — <one-line summary>"` and hold. A function you
+`agentbus report coder2 --to master "<task> done — <one-line summary>"` and hold. A test of what a change
+writes asserts the exact count and each destination (two at least where it fans out), never only that
+each entry found is right: a loop over found entries passes on none. A function you
 rebuild keeps every behaviour of the old one: list the old code's branches first, and keep or move a
 test for each before the old code goes. A test of a user
 action drives it and asserts what it produced; a busmon view's test goes through takeSnapshot and
