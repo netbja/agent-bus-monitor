@@ -246,19 +246,17 @@ func TestLoadSoundSettings(t *testing.T) {
 	}
 }
 
-// Shift+C (busmon-sounds): each sound.file.<event> row picks among the
-// embedded sounds and none with ←→; p plays the one under the cursor, or
-// the one set; enter writes it, applied at once; sound.mode picks player,
-// bell or off. With no player, p says why nothing plays.
+// Shift+C (sound-settings-fix, the person: "a play key is not intuitive,
+// choose the sound from a list"): enter on a sound.file.<event> row opens a
+// list of the embedded sounds, none, and a file of your own; each sound
+// plays as the cursor reaches it, enter writes it, applied at once. p on the
+// row still plays the one set; sound.mode picks player, bell or off.
 func TestSettingsPageSounds(t *testing.T) {
 	getenv := settingsEnv(t, "", "", map[string]string{"AGENT_BUS_NO_UPDATE_CHECK": "1"})
 	now := shellNow
 	out, f := newFakeSounds(t, true, &now)
 	m := shellWith(t, 120, 40, shellConfig{getenv: getenv, sound: out}, false)
 	m = press(t, m, 'C')
-	if got := rowChoices(settingRowOf(t, m.rd.top().set.groups, "sound.file.decision")); strings.Join(got, ",") != "alert,alert2,done,done2,request,request2,request3,request4,soft,soft2,none" {
-		t.Fatalf("choices %q", got)
-	}
 	if got := rowChoices(settingRowOf(t, m.rd.top().set.groups, "sound.mode")); strings.Join(got, ",") != "player,bell,off" {
 		t.Fatalf("mode choices %q", got)
 	}
@@ -280,25 +278,82 @@ func TestSettingsPageSounds(t *testing.T) {
 		t.Fatalf("p on the row played %q, want the default request.wav", argv)
 	}
 	m = press(t, m, tea.Key{Code: tea.KeyEnter})
-	if got := soundChoices[m.rd.top().set.choice]; got != "request" {
-		t.Fatalf("the choice opens on %q, want the default request", got)
+	l := m.rd.top().set.list
+	if l == nil {
+		t.Fatal("enter opened no list")
 	}
-	m = press(t, m, tea.Key{Code: tea.KeyRight})
-	choice := soundChoices[m.rd.top().set.choice]
-	m = press(t, m, 'p')
-	if argv := f.wait(t); filepath.Base(argv[len(argv)-1]) != choice+".wav" {
-		t.Fatalf("p in the choice played %q, want %s.wav", argv, choice)
+	var values []string
+	for _, o := range l.opts {
+		values = append(values, o.Value)
+	}
+	if got := strings.Join(values, ","); got != "alert,alert2,done,done2,request,request2,request3,request4,soft,soft2,none,"+soundOwnFile {
+		t.Fatalf("the list %q", got)
+	}
+	if l.current() != "request" {
+		t.Fatalf("the list opens on %q, want the default request", l.current())
+	}
+	if view := m.View().Content; !strings.Contains(view, "request2") || !strings.Contains(view, "plays as") {
+		t.Fatalf("the list is not on screen:\n%s", view)
+	}
+	m = press(t, m, tea.Key{Code: tea.KeyDown})
+	if argv := f.wait(t); filepath.Base(argv[len(argv)-1]) != "request2.wav" {
+		t.Fatalf("the cursor on request2 played %q", argv)
 	}
 	m = press(t, m, tea.Key{Code: tea.KeyEnter})
-	if !strings.Contains(configText(t, getenv), "decision = \""+choice+"\"") || m.cfg.settings.Sound.Files["decision"] != choice || !strings.Contains(m.ui.flash, "applied") {
+	if !strings.Contains(configText(t, getenv), "decision = \"request2\"") || m.cfg.settings.Sound.Files["decision"] != "request2" || !strings.Contains(m.ui.flash, "applied") {
 		t.Fatalf("written %q applied %q flash %q", configText(t, getenv), m.cfg.settings.Sound.Files["decision"], m.ui.flash)
 	}
-	// none: p says it is silent, nothing plays.
-	m = press(t, m, tea.Key{Code: tea.KeyEnter})
-	for soundChoices[m.rd.top().set.choice] != "none" {
-		m = press(t, m, tea.Key{Code: tea.KeyRight})
+	// The last entry takes a path of the person's own, checked before it is written.
+	own, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
 	}
-	m = press(t, m, 'p')
+	mine, mp3 := filepath.Join(own, "mine.ogg"), filepath.Join(own, "mine.mp3")
+	for _, p := range []string{mine, mp3} {
+		if err := os.WriteFile(p, []byte("OggS"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m = press(t, m, tea.Key{Code: tea.KeyEnter})
+	for m.rd.top().set.list.current() != soundOwnFile {
+		m = press(t, m, tea.Key{Code: tea.KeyDown})
+		if c := m.rd.top().set.list.current(); c != "none" && c != soundOwnFile {
+			f.wait(t) // each sound passed plays
+		}
+	}
+	m = press(t, m, tea.Key{Code: tea.KeyEnter})
+	if s := m.rd.top().set; s.list != nil || s.edit != "sound.file.decision" || s.text != "" {
+		t.Fatalf("own file: list %v edit %q text %q", s.list != nil, s.edit, s.text)
+	}
+	typeText := func(text string) {
+		for range []rune(m.rd.top().set.text) {
+			m = press(t, m, tea.Key{Code: tea.KeyBackspace})
+		}
+		for _, r := range text {
+			m = press(t, m, r)
+		}
+		m = press(t, m, tea.Key{Code: tea.KeyEnter})
+	}
+	for _, c := range [][2]string{{"mine.ogg", "absolute"}, {filepath.Join(own, "gone.ogg"), "no such file"}, {mp3, "no player found here reads .mp3"}} {
+		typeText(c[0])
+		if s := m.rd.top().set; !strings.Contains(s.err, c[1]) || strings.Contains(configText(t, getenv), c[0]) {
+			t.Fatalf("%q: line %q, config %q", c[0], s.err, configText(t, getenv))
+		}
+	}
+	typeText(mine)
+	if !strings.Contains(configText(t, getenv), "decision = \""+mine+"\"") || m.cfg.settings.Sound.Files["decision"] != mine {
+		t.Fatalf("own file not written: %q", configText(t, getenv))
+	}
+	// Its path is then in the list, which opens on it.
+	m = press(t, m, tea.Key{Code: tea.KeyEnter})
+	if got := m.rd.top().set.list.current(); got != mine {
+		t.Fatalf("the list opens on %q, want %q", got, mine)
+	}
+	// none, just above the path: the line says it is silent, nothing plays.
+	m = press(t, m, tea.Key{Code: tea.KeyUp})
+	if got := m.rd.top().set.list.current(); got != "none" {
+		t.Fatalf("above the path: %q", got)
+	}
 	f.none(t, "none")
 	if !strings.Contains(m.rd.top().set.err, "none") {
 		t.Fatalf("none said %q", m.rd.top().set.err)
