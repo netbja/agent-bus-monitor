@@ -132,6 +132,7 @@ var foreignFlags = []string{
 	"--name-only",       // git log, init's mode detection (onboarding §4.1 step 5)
 	"--no-ask-password", // loginctl enable-linger, up's linger line (resource-limits §12.1 item 5)
 	"--porcelain",       // git status, plan draft --from's uncommitted check (plan-lifecycle §A4)
+	"--cached",          // git apply, retro propose's patch check on the base (retro-peer-2)
 
 	"--save", "--appendonly", "--port", "--unixsocket", "--unixsocketperm", "--bind", // redis-server, run --test-broker's broker (verdict-inconclusive §7.4)
 }

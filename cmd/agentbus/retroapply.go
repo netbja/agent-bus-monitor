@@ -61,10 +61,7 @@ func (g gitRetro) Clean() error {
 }
 
 func (g gitRetro) Branch(name string) error {
-	if _, err := g.run("", "rev-parse", "--verify", "--quiet", "refs/heads/"+name); err == nil {
-		return fmt.Errorf("branch %s exists: the retro was applied already, or remove it first", name)
-	}
-	_, err := g.run("", "switch", "-q", "-c", name, "origin/"+g.base)
+	_, err := g.run("", "switch", "-q", "-c", name, "origin/"+g.base) // refuses a branch that exists
 	return err
 }
 

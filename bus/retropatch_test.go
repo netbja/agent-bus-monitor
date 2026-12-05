@@ -82,6 +82,8 @@ func TestParseRetroPatch(t *testing.T) {
 		{"a bare line in a hunk", patchFile, head + "@@ -1,2 +1,3 @@\n one\n\n+two\n", "bare"},
 		{"a junk line", patchFile, head + hunk + "junk\n", "outside a hunk"},
 		{"a bad header", patchFile, head + "@@ -x +1 @@\n+two\n", "hunk header"},
+		{"a count past int", patchFile, head + "@@ -1,99999999999999999999 +1,2 @@\n one\n+two\n", "hunk header"},
+		{"a new file's hunk not at 0", newSkill, "--- /dev/null\n+++ b/" + newSkill + "\n@@ -1,0 +1,1 @@\n+x\n", "new file"},
 		{"only context", patchFile, head + "@@ -1,1 +1,1 @@\n one\n", "changes nothing"},
 		{"new file with old lines", newSkill, "--- /dev/null\n+++ b/" + newSkill + "\n@@ -0,0 +1,2 @@\n one\n+x\n", "new file"},
 		{"unclean ./", "./" + patchFile, head + hunk, "clean"},
