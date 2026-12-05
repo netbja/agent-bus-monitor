@@ -1,0 +1,35 @@
+{
+  "state": "drift",
+  "summary": "ACL out of sync: +1 to add, -1 to remove, ~1 rules to update",
+  "lines": [
+    {
+      "kind": "+",
+      "user": "agent"
+    },
+    {
+      "kind": "-",
+      "user": "rev:old:reviewer-codex"
+    },
+    {
+      "kind": "~",
+      "user": "master",
+      "detail": "<detail>"
+    }
+  ],
+  "digest": "<digest>",
+  "applied": [
+    {
+      "kind": "-",
+      "user": "rev:old:reviewer-codex"
+    },
+    {
+      "kind": "~",
+      "user": "master",
+      "detail": "<detail>"
+    },
+    {
+      "kind": "+",
+      "user": "agent"
+    }
+  ]
+}

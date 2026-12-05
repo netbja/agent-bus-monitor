@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 )
@@ -191,4 +194,21 @@ func WriteReviewerPassword(path, pw string) error {
 		return err
 	}
 	return WritePassword(path, pw)
+}
+
+// aclProbeName is acl sync's canonicalizing probe user: never acted on.
+var aclProbeName = regexp.MustCompile(`^aclsync-probe-[0-9a-f]{16}$`)
+
+// IsACLProbe says u is an acl sync probe user's name.
+func IsACLProbe(u string) bool { return aclProbeName.MatchString(u) }
+
+// ShownACLUser is a broker user's name as a drift line shows it, on the
+// command line and in busmon alike: as is when it is a fixed role, default,
+// a probe or a reviewer user of valid names; escaped on one line and marked
+// otherwise (a live name is arbitrary text, acl-sync security S5).
+func ShownACLUser(u string) string {
+	if _, _, ok := ParseReviewerUser(u); ok || u == "default" || slices.Contains(ACLRoles, u) || IsACLProbe(u) {
+		return u
+	}
+	return strconv.Quote(u) + " ? (unknown)"
 }

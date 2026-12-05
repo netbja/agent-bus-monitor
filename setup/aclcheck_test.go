@@ -116,6 +116,33 @@ func TestACLCheckOffAndElsewhere(t *testing.T) {
 	}
 }
 
+// No broker container on this host (a busmon over an SSH tunnel, the
+// person's Q4): checked on the broker's host only, never a Want from this
+// host's templates, no broker read, nothing applied.
+func TestACLCheckRemote(t *testing.T) {
+	ctx := context.Background()
+	in, _, _, _, f := checkWorldOut(t)
+	never := func(context.Context, string, string) (ACLUsers, func(), error) {
+		t.Error("dialled")
+		return nil, nil, errors.New("no")
+	}
+	f.cmds[inspectOwner] = fakeCmd{err: errors.New("1"), out: "Error: No such object: agent-bus-redis\n"}
+	if r, err := in.ACLCheck(ctx, never); err != nil || r.State != CheckRemote || r.Summary != "checked on the broker's host only" || len(r.Lines) != 0 {
+		t.Errorf("check: %+v %v", r, err)
+	}
+	if r, err := in.SyncAll(ctx, never, "0123456789abcdef", "charlie"); err != nil || r.State != CheckRemote || len(r.Applied) != 0 {
+		t.Errorf("sync --all: %+v %v", r, err)
+	}
+	if r, added, err := in.SyncAdds(ctx, never); err != nil || r.State != CheckRemote || len(added) != 0 {
+		t.Errorf("sync --adds: %+v %v %v", r, added, err)
+	}
+	// An owner that cannot be read stays an error, never remote.
+	f.cmds[inspectOwner] = fakeCmd{err: errors.New("1"), out: "Cannot connect to the Docker daemon\n"}
+	if r, err := in.ACLCheck(ctx, never); err == nil || r.State == CheckRemote {
+		t.Errorf("unreadable owner: %+v %v", r, err)
+	}
+}
+
 // --adds: the reviewer users created, an existing password file kept,
 // nothing else touched, one save; a global block or a missing fixed role
 // is left alone.

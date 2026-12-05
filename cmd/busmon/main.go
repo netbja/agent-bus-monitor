@@ -651,6 +651,7 @@ type shared struct {
 	threads        []openThread         // cmd exchanges with no answer in retained history
 	health         health               // the MONITOR's own link to the broker
 	guardianHealth map[string]guardian.Record
+	acl            aclView // the broker ACL drift, from the agentbus beside busmon (aclsync.go)
 	guardianNotes  map[string]guardian.Note
 	guardianNow    time.Time     // Redis TIME at the last good read
 	guardianNowAt  time.Time     // the local clock at that read: guardianNow advances from it
@@ -888,6 +889,8 @@ func main() {
 	}
 	go watchHostFacts(ctx, st, b, busmonActivity(project), project) // blocked, draft, background skip on the row (herdr exit 7b2)
 	go watchPresence(ctx, st, b)                                    // stopped, lost and why (cleaning-up-agents step 1b)
+	aclW := liveACLWatch(os.Getenv)                                 // the broker ACL drift, through the agentbus beside busmon (acl-sync PR 2b)
+	go watchACL(ctx, st, aclW, func() string { return aclFingerprint(os.Getenv) })
 
 	// The Elm shell (busmon Charm spec): Update drives everything, View draws
 	// the model; the poll runs in its commands, the tail is fed in below.
@@ -898,7 +901,7 @@ func main() {
 			return ResolveTheme(name, "", os.Getenv("COLORFGBG"), noColor, terminalColors())
 		},
 		sleepRunner: realSleepRunner(agentbusBeside()), sleepLog: realSleepLog(os.Getenv), sleepWait: realSleepWait(os.Getenv),
-		terms: busmonTerms(project), agentbusBin: agentbusBeside(),
+		terms: busmonTerms(project), agentbusBin: agentbusBeside(), acl: aclW,
 		admin: adminSourceFor(client, os.Getenv, self), files: atSourceFor(project, os.Getenv),
 		from: opts.from,
 		projectHasKeys: func(ctx context.Context, p string) (bool, error) {

@@ -338,7 +338,7 @@ func TestACLOnRefusesWhileLocked(t *testing.T) {
 // rules; its name a fresh probe name.
 func TestProbeIsNeverALogin(t *testing.T) {
 	name, err := newProbeName()
-	if err != nil || !probeName.MatchString(name) {
+	if err != nil || !bus.IsACLProbe(name) {
 		t.Fatalf("%q %v", name, err)
 	}
 	if other, _ := newProbeName(); other == name {

@@ -202,7 +202,7 @@ func runACLSync(ctx context.Context, in *setup.Installer, c aclCall, d aclDeps, 
 		fmt.Fprintln(out, "digest "+res.Digest)
 	case err != nil:
 		fmt.Fprintf(errw, "acl sync: %v\n", err)
-	case res.State == setup.CheckOff || res.State == setup.CheckElsewhere:
+	case res.State == setup.CheckOff || res.State == setup.CheckElsewhere || res.State == setup.CheckRemote:
 		fmt.Fprintln(out, res.Summary)
 	case len(res.Applied) == 0 && c.adds:
 		fmt.Fprintln(out, "nothing to add: "+res.Summary)

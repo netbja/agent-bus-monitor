@@ -7,11 +7,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/rolecfg"
 	"github.com/netbja/agent-bus-monitor/setup"
 )
 
@@ -370,5 +372,99 @@ func TestACLSyncContract(t *testing.T) {
 	os.WriteFile(filepath.Join(path, "x"), nil, 0o600)
 	if code, _ := sync("--all", "--expect", digest); code != 0 || !strings.Contains(out.String(), "warning: rev:old:reviewer-codex is deleted from the broker, but its password file is left") {
 		t.Errorf("warning: %d %q %q", code, out.String(), errw.String())
+	}
+}
+
+// aclGoldenNorm keeps the format and drops what moves with the binary's
+// rules: each digest and each re-rule's detail become placeholders.
+var (
+	aclGoldenDigest = regexp.MustCompile(`"digest": "[0-9a-f]{16}"`)
+	aclGoldenDetail = regexp.MustCompile(`"detail": "(?:[^"\\]|\\.)*"`)
+)
+
+func aclGoldenNorm(s string) string {
+	s = aclGoldenDigest.ReplaceAllString(s, `"digest": "<digest>"`)
+	return aclGoldenDetail.ReplaceAllString(s, `"detail": "<detail>"`)
+}
+
+// The --json format busmon reads, frozen (the person's note on retro
+// acl-sync-2, entry 1796463747882-0): acl check --json, acl sync --adds
+// --json, acl sync --all --json with a stale digest (exit 3) and with the
+// confirmed one. busmon's own test decodes these same files
+// (cmd/busmon/aclsync_contract_test.go): a change here is a change there.
+func TestACLJSONGolden(t *testing.T) {
+	ctx := context.Background()
+	d, live := syncDeps(t)
+	owner := t.TempDir()
+	d.Runner = brokerRunner{dir: owner}
+	roles, err := os.ReadFile("../../roles.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(owner, "roles.toml"), roles, 0o600)
+	cfg := filepath.Join(d.Getenv("HOME"), ".config", "agentbus", "config.toml")
+	os.WriteFile(cfg, []byte("[broker]\nacl = \"on\"\nreviewers = [\"reviewer-codex\"]\n"), 0o600)
+	tpl := rolecfg.ProjectsDir(d.Getenv)
+	os.MkdirAll(tpl, 0o700)
+	os.WriteFile(filepath.Join(tpl, "demo.toml"), []byte("name = \"demo\"\n"), 0o600)
+	live.rules[bus.ACLMaster] = bus.ACLRules(bus.ACLMaster)[1:] // one re-rule, its detail one token
+	var out, errw bytes.Buffer
+	step := func(name string, wantCode int, args ...string) string {
+		t.Helper()
+		out.Reset()
+		errw.Reset()
+		if code := runACLCmd(ctx, args, d, &out, &errw); code != wantCode {
+			t.Fatalf("%s: exit %d, want %d: %s %s", name, code, wantCode, out.String(), errw.String())
+		}
+		got := aclGoldenNorm(out.String())
+		path := filepath.Join("testdata", name+".golden.json")
+		if *updateGolden {
+			if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("%v (go test -run TestACLJSONGolden -update writes it)", err)
+		}
+		if got != string(want) {
+			t.Errorf("%s: the format busmon reads changed:\n--- got\n%s\n--- want\n%s", name, got, want)
+		}
+		return out.String()
+	}
+	step("acl-check", 0, "check", "--json")
+	step("acl-sync-adds", 0, "sync", "--adds", "--json")
+	fresh := step("acl-sync-changed", exitDriftChanged, "sync", "--all", "--expect", "0123456789abcdef", "--json")
+	var r setup.CheckResult
+	if err := json.Unmarshal([]byte(fresh), &r); err != nil || r.Digest == "" {
+		t.Fatalf("%s %v", fresh, err)
+	}
+	step("acl-sync-all", 0, "sync", "--all", "--expect", r.Digest, "--by", "charlie", "--json")
+	// A global block (the default user on) and a removal the template guard
+	// blocks (project old active, no template here).
+	live.rules["default"] = nil
+	live.rules["rev:old:reviewer-codex"] = nil
+	d.Projects = func(context.Context, string, string) ([]string, error) { return []string{"demo", "old"}, nil }
+	step("acl-check-blocked", 0, "check", "--json")
+}
+
+// remoteRunner: no broker container on this host (Q4).
+type remoteRunner struct{}
+
+func (remoteRunner) Run(_ context.Context, c setup.Cmd) ([]byte, error) {
+	return []byte("Error: No such object: agent-bus-redis\n"), errors.New("exit status 1")
+}
+func (remoteRunner) LookPath(name string) (string, error) { return "/usr/bin/" + name, nil }
+
+// On a host without the broker (Q4), every sync says where it is checked
+// and exits 0: never "nothing to apply", which would read as in sync.
+func TestACLRemoteText(t *testing.T) {
+	d, _ := syncDeps(t)
+	d.Runner, d.Users = remoteRunner{}, noDial(t)
+	for _, args := range [][]string{{"check"}, {"sync", "--adds"}, {"sync", "--all", "--expect", "0123456789abcdef"}} {
+		var out, errw bytes.Buffer
+		if code := runACLCmd(context.Background(), args, d, &out, &errw); code != 0 || out.String() != "checked on the broker's host only\n" {
+			t.Errorf("%q: %d %q %q", args, code, out.String(), errw.String())
+		}
 	}
 }

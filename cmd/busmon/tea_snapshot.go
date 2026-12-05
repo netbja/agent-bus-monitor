@@ -43,6 +43,7 @@ type snapshot struct {
 	planState                         planState // the plan itself, for its reader page
 	tok                               tokState  // the U page's facts
 	guardianHealth                    map[string]guardian.Record
+	acl                               aclView // the broker ACL drift (aclsync.go)
 	guardianNotes                     map[string]guardian.Note
 	guardianNow                       time.Time
 	svcInst                           *bus.ServicesInstall
@@ -76,7 +77,7 @@ func takeSnapshot(st *shared, now time.Time) snapshot {
 		agents:   make(map[string]*agentState, len(st.agents)),
 		budgets:  st.budgets, holds: st.holds, pace: maps.Clone(st.pace.last), pause: st.pause, pauseFailed: st.pauseFailed,
 		asks: st.asks, personGates: st.personGates, board: st.board, requests: st.requests, mergeQ: st.mergeQ, mergeQRead: st.mergeQRead, mergeQErr: st.mergeQErr, delivery: st.delivery, requestsReadAt: st.requestsReadAt, threads: st.threads, cmdHistory: st.cmdHistory, tok: st.tok,
-		guardianHealth: st.guardianHealth, guardianNotes: st.guardianNotes, guardianNow: guardNow,
+		guardianHealth: st.guardianHealth, guardianNotes: st.guardianNotes, guardianNow: guardNow, acl: st.acl,
 		svcInst: st.svcInst, svcRecs: st.svcRecs, ideas: st.ideas, ideasErr: st.ideasErr, notes: st.notes, notesErr: st.notesErr, releases: st.releases, baseOffer: st.baseOffer,
 	}
 	for n, a := range st.agents {

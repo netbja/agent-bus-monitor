@@ -59,7 +59,7 @@ var nowSectionRole = map[nowSection]Role{
 func (m *Model) nowInput() nowInput {
 	s := m.snap
 	return nowInput{workInput: m.workInput(), asks: s.asks, merge: s.mergeQ, personGates: s.personGates, cmds: s.cmdHistory,
-		self: m.cfg.self, noAccept: m.cfg.settings.NoAcceptAfter, noReply: m.cfg.settings.NoReplyAfter}
+		self: m.cfg.self, acl: s.acl, noAccept: m.cfg.settings.NoAcceptAfter, noReply: m.cfg.settings.NoReplyAfter}
 }
 
 // nowFilter is §4.6's filter, parsed: its words and the rest of Activity's
@@ -320,6 +320,11 @@ func (m *Model) nowDrawer(r nowRow, width int) []Line {
 			out = append(out, append(Line{{Text: "  ", Role: RoleDim}}, l...))
 		}
 	}
+	if r.Key == aclNowKey { // the drift's lines, escaped (acl-sync S5)
+		for _, l := range aclText(m.snap.acl.Rep) {
+			out = append(out, line(RoleText, l))
+		}
+	}
 	thread := m.nowThread(r)
 	if n := len(thread) - nowThreadMax; n > 0 {
 		out = append(out, line(RoleDim, fmt.Sprintf("%s %d earlier (v opens the page)", GlyphEllipsis, n)))
@@ -418,6 +423,10 @@ func (m *Model) nowBox(r nowRow, w int) Line {
 	switch {
 	case nowMerge(r):
 		hint = "a merge is not answered here: v opens it " + GlyphNone + " the typed yes merges"
+	case r.Key == aclNowKey && r.Section == nowNeedsYou:
+		hint = "the broker ACL is not answered here: v opens its box " + GlyphNone + " the typed yes applies the lines"
+	case r.Key == aclNowKey:
+		hint = "nothing here takes your yes: F5's Broker ACL row says what blocks it"
 	case nowAsk(r) != "":
 		hint = "i answer in your words " + GlyphNone + " ! picks an option " + GlyphNone + " v the page"
 	}

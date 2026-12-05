@@ -55,6 +55,7 @@ type nowInput struct {
 	personGates       map[string]string    // the gates holding the person, by ref
 	cmds              []bus.Event          // the retained cmd stream: the escalations
 	self              string               // the person running busmon
+	acl               aclView              // the broker ACL drift (aclsync.go): a host's, not the project's
 	noAccept, noReply time.Duration        // board.no_accept_after, board.no_reply_after
 }
 
@@ -153,6 +154,7 @@ func nowOf(in nowInput) nowModel {
 	b.addGates()
 	b.addEscalations()
 	b.addMaster()
+	b.addACL()
 	m := nowModel{you: youOf(in.workInput)}
 	for _, k := range b.order {
 		m.Rows = append(m.Rows, b.finish(b.rows[k]))

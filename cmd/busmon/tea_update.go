@@ -61,6 +61,8 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 		cmd = m.tourKey(k)
 	case m.ui.merge != nil: // m's confirm or p's picker, opened over the reminder or the merge page
 		cmd = m.mergeDialogKey(k)
+	case m.ui.acl != nil: // v's confirm on Now's ACL row
+		cmd = m.aclDialogKey(k)
 	case m.ui.base != nil: // the delivery base's diff and y (deliverybase.go)
 		cmd = m.baseDialogKey(k)
 	case m.ui.reminder != nil:
@@ -606,7 +608,7 @@ func (m *Model) wheel(ms tea.Mouse) {
 	if m.ui.pausePopup == nil && m.atWheel(ms.X, ms.Y, delta) {
 		return // the @ popup's list
 	}
-	if m.ui.compose != nil || m.ui.pausePopup != nil || m.ui.reminder != nil || m.ui.dialog != nil || m.ui.merge != nil {
+	if m.ui.compose != nil || m.ui.pausePopup != nil || m.ui.reminder != nil || m.ui.dialog != nil || m.ui.merge != nil || m.ui.acl != nil {
 		return // a window or a dialog is over the screen
 	}
 	if m.rd.open() && m.readerRect().contains(ms.X, ms.Y) {
@@ -645,7 +647,7 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		cmd := m.tourClick(ms.X, ms.Y)
 		m.refresh()
 		return cmd
-	case m.ui.merge != nil: // modal: a click does nothing, the keys answer it
+	case m.ui.merge != nil, m.ui.acl != nil: // modal: a click does nothing, the keys answer it
 		return nil
 	case m.ui.reminder != nil: // modal: a click on an item acts on it
 		cmd := m.reminderClick(ms.X, ms.Y)

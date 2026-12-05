@@ -100,6 +100,9 @@ func (m Model) grid() *grid {
 	if m.ui.merge != nil {
 		m.drawMergeDialog(g)
 	}
+	if m.ui.acl != nil {
+		m.drawACLDialog(g)
+	}
 	if m.ui.base != nil {
 		m.drawBaseDialog(g)
 	}
