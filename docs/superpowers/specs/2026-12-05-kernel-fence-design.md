@@ -1,6 +1,6 @@
 # A kernel fence around agent panes (kernel-fence)
 
-- Status: r2, spec only, for review (subject `kernel-fence-spec`: foureyes, reviewer-codex,
+- Status: r3, spec only, for review (subject `kernel-fence-spec`: foureyes, reviewer-codex,
   security). Not built. Questions Q1 to Q6 (§12) are for the person.
   - **r2 answers foureyes' reject at `5d0f240b`** (verdict `1796504423971-0`):
     1. The socket-connect right is no longer on `/tmp`, which holds the person's tmux server, X11,
@@ -17,6 +17,10 @@
        text under another session's message (two architect sessions wrote one file; master's
        directive `1796504470586-0` leaves r2 to this one). `760f0a4b` (citation fixes) is folded
        in here.
+  - **r3 answers foureyes' reject at `85f4051f`** (verdict `dnd3scqrmm4m`): the read-only Codex
+    role no longer gets file rights on `.git`, only on `.git/worktrees/` (P12, a new probe). It
+    has no fetch. §5.4 says what `.git/worktrees/` still allows, and `extensions.worktreeConfig`
+    drops the grant. Q6's wording is now true. The note on "newest reading first" is in §8.
 - Asked by: the person's directive `1796503659315-0` (agrees to the Timon idea 2), routed by
   master's directive to architect. The background is the Timon evaluation,
   [`docs/evaluations/timon-2026-12.md`](../../evaluations/timon-2026-12.md) §1.5, and security's
@@ -141,6 +145,7 @@ same process and in an exec'd child.
 | P8 | `ioctl(TIOCSTI)` on `/dev/tty` in a pty, before and after the fence | refused both times (EIO): `/proc/sys/dev/tty/legacy_tiocsti` is `0` here |
 | P9 | `bwrap --ro-bind / / --dev /dev true` inside the fence (`/` read, `/dev`, `/tmp` and a folder granted, `/proc` writable) | **fails**: first "setting up uid map: Permission denied" (with `/proc` read-only), then "Failed to make / slave: Operation not permitted" (with `/proc` writable). Landlock refuses mount changes inside a domain. Unfenced: exit 0 |
 | P10 | `codex sandbox -- sh -c …` (codex-cli 0.169.0) inside the fence | **fails**: with `/tmp` not granted, a panic on its lock in `/tmp/codex-bwrap-synthetic-mount-targets-1000`; with `/tmp` granted, the same bwrap error as P9. Unfenced: the command runs, and a write is refused as read-only |
+| P12 | in a scratch repository, under a fence granting `/` read, the pane's folder, and only `.git/worktrees/` (existing): `git worktree add --detach <pane>/rv <sha>`, `git status` in the main checkout, then writes to `.git/hooks/pre-commit`, `git config core.hooksPath`, and a project file | the worktree add, `git status` and `git log` in the new worktree all work; the hook, config and project writes are **refused**. `find .git -newer <stamp>` lists only `.git/worktrees/rv/` and its `commondir`, `gitdir`, `HEAD`, `index`, `logs/HEAD`, `ORIG_HEAD`, `refs` (git 2.56.1). This matches foureyes' probe in verdict `dnd3scqrmm4m` |
 | P11 | `ss -xlp`: pathname sockets listening under `/tmp` | the tmux server (`/tmp/tmux-1000/default`), Xwayland (`/tmp/.X11-unix/X0`, `X1`), KDE's session manager (`/tmp/.ICE-unix/16468`), Brave's `SingletonSocket`, the codebase-memory daemon (`/tmp/cbm-daemon-1000/…`), and agents' review brokers (`/tmp/review-*/r.sock`, `/tmp/coder2-redis/s.sock`) |
 
 Other facts about this host:
@@ -219,6 +224,8 @@ Other facts about this host:
     being connected to is not.
   - A per-agent `/tmp` needs a mount namespace, which Landlock alone cannot give (P9). It stays
     out of scope (§13).
+- **The read-only Codex role and `.git/worktrees/`.** It can disrupt another worktree's metadata,
+  but it cannot write hooks, config or project files (P12, §5.4).
 - **Agent-written records that unfenced code reads back.** Two of them exist today, and the fence
   neither widens nor closes them (§8): the context fill per session, and Claude's rate-limit
   windows. Both are written by `agentbus statusline` inside a pane (`cmd/agentbus/quotacmd.go:155-156`),
@@ -337,11 +344,20 @@ test pins each one (§10):
 |---|---|---|
 | master, docs | + `$SSH_AUTH_SOCK` (connect) and TCP 22, **only if Q4 is A** | they deliver and push (decision 2026-11-02, forge delivery) |
 | every other role of the current `roles.toml` (`grep '^\[roles\.' roles.toml` at `9bf70c81`: `coder`, `coder2`, `foureyes`, `reviewer-codex`, `security`, `architect`, `sentinel`, `concierge`, `deploy`, `infra`, `ui-grok`, `ui-kimi`), and any added later | none | no push, no Docker, no ssh. `deploy` and `infra` may need Docker or ssh for their work: a question for the person when either is first fenced, not a grant here |
-| a role whose Codex profile has `sandbox = "read-only"` (today `reviewer-codex`, profile `codex-review`, `roles.toml:126-131`) | the project checkout without file writes (read, read dir, execute only). Its writes go to the pane's folder: review worktrees are made there (`git worktree add $TMPDIR/review-<task> <sha>`), which needs `.git` writable, so `.git` gets file rights | Codex's own read-only sandbox cannot start inside the fence (P9, P10), so the fence carries the read-only rule instead (§6.1, Q6) |
+| a role whose Codex profile has `sandbox = "read-only"` (today `reviewer-codex`, profile `codex-review`, `roles.toml:126-131`) | the project checkout without file writes (read, read dir, execute only), `.git` included. One folder only gets file rights: `.git/worktrees/`, which the holder makes before the fence if it is missing. Review worktrees go in the pane's folder (`git worktree add --detach $TMPDIR/review-<task> <sha>`). No fetch: the reviewer reads commits already in the shared object store, and asks master for any other | Codex's own read-only sandbox cannot start inside the fence (P9, P10), so the fence carries the read-only rule instead (§6.1, Q6). P12 shows that `git worktree add --detach` writes nothing in `.git` outside `.git/worktrees/<name>/` |
 
 The roles.toml value used here can only **narrow** a grant below §5.1, never widen it. An agent
 that edits it can at most give a read-only role the write grant every other role already has
 (§8).
+
+What the read-only role can still do with `.git/worktrees/` (§3.2):
+
+- change or remove another worktree's metadata (its `HEAD`, `index`, `gitdir`): this disrupts a
+  coder's worktree, but it is not code the person runs;
+- plant `config.worktree` files, which git reads only when `extensions.worktreeConfig` is on. It is
+  off here (`git config --get extensions.worktreeConfig` exits 1). The holder checks it at each
+  start, and if it is on, it drops the `.git/worktrees/` grant: the role then reviews by reading
+  only.
 
 `concierge` reads every project of the host (`skills/concierge/SKILL.md`). In v1 it reads through the
 `/` grant and writes only its own project, like every role.
@@ -542,7 +558,7 @@ New keys in `config/keys.go`, all `MachineOnly` and `PersonOnly`, with a per-pro
 
 | Record | Written by | Read by, and what it decides | With the fence |
 |---|---|---|---|
-| context fill per session, `<cache>/agentbus/context/<session>.json` | `agentbus statusline` in a pane (`cmd/agentbus/quotacmd.go:156`) | the dispatcher, which publishes `{p}:context`; the urgent fill can lead to `/compact` (`internal/dispatchsvc/dispatchconfig.go:268`) | written in the fenced cache root. The dispatcher reads both roots, newest reading per session first (PR 3). Agent-written today and after: **not widened, not closed** |
+| context fill per session, `<cache>/agentbus/context/<session>.json` | `agentbus statusline` in a pane (`cmd/agentbus/quotacmd.go:156`) | the dispatcher, which publishes `{p}:context`; the urgent fill can lead to `/compact` (`internal/dispatchsvc/dispatchconfig.go:268`) | written in the fenced cache root. The dispatcher reads both roots, newest reading per session first (PR 3). That order uses `observed_at`, a time the agent writes, so an agent can still make its own reading win, as today. Agent-written today and after: **not widened, not closed** |
 | Claude's rate windows, `<cache>/agentbus/quota-claude.json` | `agentbus statusline` in a pane (`cmd/agentbus/quotacmd.go:155`) | quota reads (`quota/config.go:149`): the dispatcher's drain and hold, busmon's quota table | as above: the fenced root, read beside the person's; **not widened, not closed** |
 | `latest.json`, `models.json`, `redis-latest.json`, `client-codex.json`, `quota-openai.json`, `up-<p>.lock` in the person's `~/.cache/agentbus` | unfenced code: busmon, the dispatcher, `agentbus up` | busmon's update notice, model lists, `up`'s lock | **closed to fenced writes**: `~/.cache/agentbus` is never granted (§5.1), and a fenced pane writes only its own copies in the fenced root, which unfenced code never reads |
 | the fenced client folder's `settings.json` | the holder, before each start; fenced agents can also write it (§6.1) | the next fenced client of that folder | rewritten whole at each start, and a change is named (§6.1) |
@@ -620,8 +636,11 @@ under `agentbus run --cap`.
   - Codex rules are written by the holder, and a fenced write to them is refused.
   - A fenced Codex role launches with `danger-full-access` only when the file and socket parts
     are in force; with either part missing, its own sandbox is kept.
-  - A read-only Codex role (the `codex-review` profile) cannot write the project, but can make a
-    review worktree in its pane's folder and run `go test` there.
+  - A read-only Codex role (the `codex-review` profile) cannot write the project, `.git/hooks`,
+    `.git/config` or `.git`'s root, but can make a review worktree in its pane's folder and run
+    `go test` there (P12 as a test).
+  - With `extensions.worktreeConfig` on, the `.git/worktrees/` grant is dropped and the notice says
+    so.
   - The dispatcher reads the context fill from both roots, newest first.
   - A live check on the person's machine, put to them as a busmon ask with the steps inline:
     sign-in, then one fenced Claude and one fenced Codex pane through a full task.
@@ -632,6 +651,7 @@ under `agentbus run --cap`.
   - read `fence.mode` from the environment;
   - give the connect right on `/tmp`;
   - let `sandbox = "workspace-write"` widen a grant;
+  - grant `.git` instead of `.git/worktrees/` to the read-only role;
   - keep `XDG_CACHE_HOME` but drop the explicit `GOCACHE`.
 
   Each must fail a named test.
@@ -711,7 +731,9 @@ tested it). So with the fence on, either Codex turns its sandbox off and the fen
 or Codex agents are left outside the fence.
 
 - **A (recommended):** fence Codex agents, with Codex's own sandbox off. The read-only reviewer
-  (`reviewer-codex`) gets a project it cannot write: it reviews in its own temporary folder. If
+  (`reviewer-codex`) gets a project it cannot write: not the files, and not git's hooks or
+  settings. It reviews in a copy in its own temporary folder; the only place in git it may write
+  is git's list of those copies. If
   the computer cannot fence fully, Codex keeps its own sandbox.
 - **B:** leave Codex agents outside the fence, with their own sandbox as today.
 
@@ -733,6 +755,8 @@ The program was built in its own module, with `golang.org/x/sys v0.47.0` from th
 (`GOFLAGS=-mod=mod GOPROXY=off`):
 
 - `main.go` (P1 to P5, P8, plus the exec'd child of P2);
+- `fx2/main.go` (P12): as `fx`, with a second granted folder from `RW2` (all file rights, no
+  connect), set to the scratch repository's `.git/worktrees`;
 - `fx/main.go` (P9, P10): a minimal fence (`/` read and execute; `/dev`, `/tmp` and a work
   folder granted; `/proc` read, then writable), then exec of `bwrap` or `codex sandbox`;
 - `nots/main.go` (P7);
