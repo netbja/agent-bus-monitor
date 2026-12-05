@@ -96,7 +96,7 @@ func TestEveryViewPages(t *testing.T) {
 			m := tallShell(t)
 			d := releaseData{read: true}
 			for i := range 60 {
-				d.tags = append(d.tags, releaseTag{Name: fmt.Sprintf("v0.%d.0", 60-i), Date: "2026-11-10"})
+				d.tags = append(d.tags, releaseTag{Name: fmt.Sprintf("v0.%d.0", 60-i), Date: fmt.Sprintf("%d-%02d-10", 2026-i/12, 12-i%12)}) // one a month: the older ones a line each (§B5)
 			}
 			m.snap.releases = d
 			m = step(t, m, tea.WindowSizeMsg{Width: 160, Height: 30})

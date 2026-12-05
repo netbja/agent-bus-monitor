@@ -391,6 +391,7 @@ const (
 	GlyphTreeLast  = "└" // the chain's last row
 	GlyphSmallDot  = "◦" // the Plan timeline's "requested" (plan-lifecycle §B7)
 	GlyphSquare    = "■" // the Plan timeline's "merged"
+	GlyphEnDash    = "–" // a count that does not exist (the Releases list, plan-lifecycle §B5), never 0
 	GlyphBarFull   = finedraw.Full
 	GlyphBarEmpty  = finedraw.Empty
 	GlyphGauge     = finedraw.Gauge
@@ -526,5 +527,5 @@ var UIGlyphs = []string{
 	GlyphNotEqual, GlyphGate, GlyphReturn, GlyphTimes, GlyphSpark1, GlyphSpark2, GlyphSpark3, GlyphSpark4, GlyphSpark5, GlyphSpark6, GlyphUpperHalf,
 	GlyphEighth1, GlyphEighth2, GlyphEighth3, GlyphEighth4, GlyphEighth5, GlyphEighth6, GlyphEighth7, GlyphThinBar, GlyphThinMark, GlyphChoiceL, GlyphSet, GlyphOpenHere, GlyphIdea, GlyphWarn,
 	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphGear, GlyphTreeMid, GlyphTreeLast, GlyphCross,
-	GlyphSmallDot, GlyphSquare,
+	GlyphSmallDot, GlyphSquare, GlyphEnDash,
 }

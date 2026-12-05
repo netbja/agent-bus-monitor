@@ -487,7 +487,9 @@ groups last.
     for the width is clipped with `…`.
   - **The next fact** is the first of these that applies, in this order:
     1. `for you: <step or id> <title, clipped>`;
-    2. `<step> in progress (<agent>)`, for the first in-hand row in §B2.3's order;
+    2. `<step> in progress (<agent>)`, for the first in-hand row in §B2.3's order, never a
+       blocked row (a blocked task does not name its group's next fact; a ready one beside it
+       does, master's ruling on 6a);
     3. `<step> ready (<agent>)` for the first ready row in §B2.3's order, or `N ready` when
        the ready rows have several agents;
     4. `waits <group id>:<step>` for a group whose every open row waits on another group;

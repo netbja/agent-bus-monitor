@@ -3,9 +3,9 @@
 │v0.36  ━━━━━━━━━━━━━━━━━━━━━────────────────────────────────────────────────────────────────────────────────────  3/15││    ◇ a quiet update                  │
 │       3 ready · 2 in progress · 1 for you · Next: 1b → coder2                                                        ││    ◇ project switch                  │
 │                                                                                                                      ││  ● v0.36  3/15  now                  │
-│    #    task                                                                             agent      state        prio││  v0.28.1  2026-11-10                 │
+│    #    task                                                                             agent      state        prio││  v0.28.1  2026-11-10  –              │
 │▼ Plan lifecycle               ━━──────        1/4  → for you: 5 a person task's command                              ││  v0.28.0  2026-11-08  2 tasks        │
-│▶   3    release draft and internal load                                                  coder2     approved         ││  v0.27.0  2026-11-01                 │
+│▶   3    release draft and internal load                                                  coder2     approved         ││  v0.27.0  2026-11-01  –              │
 │    5    a person task's command                                                          you        for you          ││                                      │
 │    6    the Plan tab (rows, detail, releases, timeline)                                  coder      waits mq:3       ││                                      │
 │▼ Cleaning up agents           ────            0/2  → 5 in progress (coder)                                           ││                                      │
