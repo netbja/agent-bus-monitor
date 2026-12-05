@@ -1,0 +1,124 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+
+	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/testredis"
+)
+
+// reviewer-acl-user §3, PR 3b: the reviewer's own writes go through its
+// outbox inside the bus writers; the CLI says the relay's outcome as 3a's
+// verbs do: refused exits 1 with the reason, no answer in time exits 75
+// "queued, not applied yet", never a usage error and never success.
+
+// reviewerOf is admin's project as the broker's real user rev:<p>:<role>.
+func reviewerOf(t *testing.T, admin *bus.Bus, c *redis.Client, role string) *bus.Bus {
+	t.Helper()
+	ctx := context.Background()
+	name := bus.ReviewerUser(admin.Project(), role)
+	args := []any{"ACL", "SETUSER", name, "reset", "on", "nopass"}
+	for _, r := range strings.Fields(strings.Join(bus.ReviewerACLRules(admin.Project(), role), " ")) {
+		args = append(args, r)
+	}
+	if err := c.Do(ctx, args...).Err(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Do(context.Background(), "ACL", "DELUSER", name) })
+	opt := *c.Options()
+	opt.Username, opt.Password = name, "x"
+	rc := redis.NewClient(&opt)
+	t.Cleanup(func() { rc.Close() })
+	rb, err := bus.Open(rc, admin.Project())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rb
+}
+
+// clientOf is an admin client of the test broker, b's.
+func clientOf(t *testing.T, b *bus.Bus) *redis.Client {
+	t.Helper()
+	testredis.Configure(t)
+	c, err := bus.Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	return c
+}
+
+func TestRelayedWritesSayTheRelaysOutcome(t *testing.T) {
+	defer func(w time.Duration) { bus.RelayWait = w }(bus.RelayWait)
+	ctx := context.Background()
+	checkback := func(rb *bus.Bus, args ...string) (int, string, string) {
+		var out, errw bytes.Buffer
+		code := runCheckback(ctx, rb, "reviewer-codex", args, &out, &errw)
+		return code, out.String(), errw.String()
+	}
+
+	// No relay: queued, 75, the entry left; not a usage error.
+	b, _ := relayedWorld(t, false)
+	rb := reviewerOf(t, b, clientOf(t, b), "reviewer-codex")
+	bus.RelayWait = 150 * time.Millisecond
+	code, out, errw := checkback(rb, "30m", "review s1")
+	if code != exitQueued || !strings.Contains(errw, "queued, not applied yet") || strings.Contains(errw, "usage:") || out != "" {
+		t.Fatalf("queued checkback: %d %q %q", code, out, errw)
+	}
+	var bo, be bytes.Buffer
+	if code := runBackground(ctx, backgroundDeps{Self: "reviewer-codex", Set: rb.SetBackground, Clear: rb.ClearBackground},
+		[]string{"reviewer-codex", "go", "test"}, &bo, &be); code != exitQueued || !strings.Contains(be.String(), "queued") {
+		t.Fatalf("queued background: %d %q", code, be.String())
+	}
+
+	// A relay running: applied as before; the count is the stored record's.
+	b, _ = relayedWorld(t, true)
+	rb = reviewerOf(t, b, clientOf(t, b), "reviewer-codex")
+	bus.RelayWait = 5 * time.Second
+	if code, out, errw := checkback(rb, "30m", "review s1"); code != 0 || out != "reviewer-codex: check back in 30m: review s1\n" {
+		t.Fatalf("checkback: %d %q %q", code, out, errw)
+	}
+	if code, out, _ := checkback(rb, "1h", "review s1"); code != 0 || !strings.Contains(out, "(set 2 times since") {
+		t.Fatalf("checkback again: %d %q", code, out)
+	}
+	if code, out, _ := checkback(rb, "--clear"); code != 0 || !strings.Contains(out, "check-back cleared") {
+		t.Fatalf("clear: %d %q", code, out)
+	}
+	if code, out, _ := checkback(rb, "--clear"); code != 0 || !strings.Contains(out, "no check-back to clear") {
+		t.Fatalf("clear none: %d %q", code, out)
+	}
+	// Refused by the relay (no verified process stored): 1, the reason.
+	var ho, he bytes.Buffer
+	code = runHandoff(ctx, handoffDeps{Self: "reviewer-codex", Declare: rb.DeclareHandoff, List: rb.Handoffs, Agents: rb.Agents, Now: time.Now,
+		Ident: func(context.Context) bus.AgentIdent {
+			return bus.AgentIdent{PID: 4242, PIDStart: 99, Session: "0199d2b4-1c2e-7a00-9a1b-0123456789ab"}
+		}}, []string{"reviewer-codex", "--report", "1-1"}, &ho, &he)
+	if code != 1 || !strings.Contains(he.String(), "refused by the relay") {
+		t.Fatalf("handoff: %d %q", code, he.String())
+	}
+}
+
+func TestRelayedExit(t *testing.T) {
+	queued := fmt.Errorf("usage: %w: entry 1-1 waits", bus.ErrRelayQueued)
+	refused := bus.RelayRefusedError{Verb: "status", Reason: "no"}
+	for _, c := range []struct {
+		err     error
+		code    int
+		relayed bool
+	}{{queued, exitQueued, true}, {refused, 1, true}, {fmt.Errorf("x: %w", refused), 1, true}, {errors.New("NOPERM"), 1, false}} {
+		if got := relayedExit(c.err); got != c.code {
+			t.Errorf("relayedExit(%v) = %d", c.err, got)
+		}
+		if got := relayedFailure(c.err); got != c.relayed {
+			t.Errorf("relayedFailure(%v) = %v", c.err, got)
+		}
+	}
+}

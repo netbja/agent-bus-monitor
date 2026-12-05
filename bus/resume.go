@@ -66,6 +66,12 @@ func (b *Bus) RecordResume(ctx context.Context, agent string, chain []ProcID, pr
 	if len(chain) == 0 || len(chain) > MaxResumeAncestors {
 		return ErrNotProved
 	}
+	if relayed, err := b.relayedFor(agent); relayed || err != nil {
+		if err != nil {
+			return err
+		}
+		return relayResume(ctx, b, chain, profile, session)
+	}
 	agentsKey, resumeKey := AgentsKey(b.project), ResumeKey(b.project)
 	txf := func(tx *redis.Tx) error {
 		raw, err := tx.HGet(ctx, agentsKey, agent).Result()

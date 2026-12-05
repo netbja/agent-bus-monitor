@@ -37,7 +37,7 @@ func runBackground(ctx context.Context, d backgroundDeps, args []string, stdout,
 		}
 		if err := d.Clear(ctx, agent); err != nil {
 			fmt.Fprintln(stderr, "background:", err)
-			return 1
+			return relayedExit(err)
 		}
 		fmt.Fprintf(stdout, "background cleared: %s\n", agent)
 		return 0
@@ -56,7 +56,7 @@ func runBackground(ctx context.Context, d backgroundDeps, args []string, stdout,
 	}
 	if err := d.Set(ctx, agent, text, d.Self, dur); err != nil {
 		fmt.Fprintln(stderr, "background:", err)
-		return 1
+		return relayedExit(err)
 	}
 	fmt.Fprintf(stdout, "background set: %s %q for %s (until it is cleared or the time runs out)\n", agent, text, dur)
 	return 0

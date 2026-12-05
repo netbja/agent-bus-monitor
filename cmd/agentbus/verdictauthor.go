@@ -13,12 +13,8 @@ import (
 // coder2's acl-sync-1 were recorded as coder's and sent to coder). No ref, a
 // ref not open on the reviewer, or the conductor's gate (its author is the
 // change's owner) and master's (master challenges on another agent's behalf)
-// are not checked; a failed read refuses.
-// onBehalfChallenger is the agent whose challenge may name another author: the
-// ledger holds 50+ verdicts on master's challenges for coder's, architect's or
-// docs' work.
-const onBehalfChallenger = "master"
-
+// are not checked (bus.ChallengeAuthorOK, the relay's rule too); a failed
+// read refuses.
 func verdictAuthorCheck(ctx context.Context, b *bus.Bus, reviewer, author, ref string) error {
 	if ref == "" {
 		return nil
@@ -27,7 +23,7 @@ func verdictAuthorCheck(ctx context.Context, b *bus.Bus, reviewer, author, ref s
 	if err != nil {
 		return fmt.Errorf("verdict: the author of challenge %s cannot be checked (%v); nothing recorded", ref, err)
 	}
-	if !ok || g.Challenger == bus.ConductorAgent || g.Challenger == onBehalfChallenger || g.Challenger == author {
+	if !ok || bus.ChallengeAuthorOK(g.Challenger, author) {
 		return nil
 	}
 	return fmt.Errorf("verdict: challenge %s was opened by %s, not %s; nothing recorded: run the verdict again with %s as the author", ref, g.Challenger, author, g.Challenger)

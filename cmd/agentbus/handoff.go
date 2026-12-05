@@ -50,7 +50,7 @@ func runHandoff(ctx context.Context, d handoffDeps, args []string, stdout, stder
 		return 1
 	case err != nil:
 		fmt.Fprintln(stderr, "handoff:", err)
-		return 1
+		return relayedExit(err)
 	}
 	if asJSON {
 		out, _ := json.Marshal(h)

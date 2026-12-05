@@ -165,6 +165,12 @@ func (b *Bus) WriteBgTasks(ctx context.Context, agent, event string, pid int, ta
 	if crons == nil {
 		crons = []BgCron{}
 	}
+	if relayed, err := b.relayedFor(agent); relayed || err != nil {
+		if err != nil {
+			return err
+		}
+		return relayRecord(ctx, b, "bgtasks", "record", BgTasks{Event: event, PID: pid, Tasks: tasks, Crons: crons})
+	}
 	in, err := json.Marshal(BgTasks{Source: "hooks", Event: event, PID: pid, Tasks: tasks, Crons: crons})
 	if err != nil {
 		return err
@@ -197,6 +203,12 @@ return 1`)
 func (b *Bus) DropBgTasks(ctx context.Context, agent string) error {
 	if !ValidName(agent) {
 		return fmt.Errorf("invalid agent %q", agent)
+	}
+	if relayed, err := b.relayedFor(agent); relayed || err != nil {
+		if err != nil {
+			return err
+		}
+		return b.viaRelay(ctx, "bgtasks", map[string]string{"drop": "yes"})
 	}
 	return b.r.Del(ctx, BgTasksKey(b.project, agent)).Err()
 }

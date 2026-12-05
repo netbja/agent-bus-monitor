@@ -184,3 +184,20 @@ func relayedEntry(role, cmd string, rest []string) (string, map[string]string, b
 	}
 	return "", nil, false, fmt.Errorf("%s is not relayed", cmd)
 }
+
+// relayedFailure: err is the relay's refusal of a write, or its outbox
+// entry not answered in time (PR 3b: the bus writers relay a reviewer's own
+// writes): the relay's outcome, never a usage error.
+func relayedFailure(err error) bool {
+	var refused bus.RelayRefusedError
+	return errors.Is(err, bus.ErrRelayQueued) || errors.As(err, &refused)
+}
+
+// relayedExit is a failed write's exit: exitQueued when its outbox entry is
+// not answered yet, as 3a's verbs; 1 otherwise.
+func relayedExit(err error) int {
+	if errors.Is(err, bus.ErrRelayQueued) {
+		return exitQueued
+	}
+	return 1
+}
