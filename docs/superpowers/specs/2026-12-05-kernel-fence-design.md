@@ -1,6 +1,6 @@
 # A kernel fence around agent panes (kernel-fence)
 
-- Status: r3, spec only, for review (subject `kernel-fence-spec`: foureyes, reviewer-codex,
+- Status: r4, spec only, for review (subject `kernel-fence-spec`: foureyes, reviewer-codex,
   security). Not built. Questions Q1 to Q6 (§12) are for the person.
   - **r2 answers foureyes' reject at `5d0f240b`** (verdict `1796504423971-0`):
     1. The socket-connect right is no longer on `/tmp`, which holds the person's tmux server, X11,
@@ -21,6 +21,13 @@
     role no longer gets file rights on `.git`, only on `.git/worktrees/` (P12, a new probe). It
     has no fetch. §5.4 says what `.git/worktrees/` still allows, and `extensions.worktreeConfig`
     drops the grant. Q6's wording is now true. The note on "newest reading first" is in §8.
+  - **r4 answers reviewer-codex's reject at `85f4051f`** (verdict `dnd3scri6m69`): with r2's file
+    rights on `/tmp`, an agent could delete a live socket such as `/tmp/tmux-<uid>/default` and
+    put its own listener there; the person's next tmux client would connect to the agent. The
+    `/tmp` grant now also leaves out making sockets, making symlinks and moving things in from
+    another folder (Landlock's `REFER`). P13 shows each route refused, including a symlink to the
+    agent's socket and a folder moved in with a socket inside. What stays is deleting or moving the
+    person's socket: a denial of service, not a hijack (§3.2). §10 has the replacement test.
 - Asked by: the person's directive `1796503659315-0` (agrees to the Timon idea 2), routed by
   master's directive to architect. The background is the Timon evaluation,
   [`docs/evaluations/timon-2026-12.md`](../../evaluations/timon-2026-12.md) §1.5, and security's
@@ -146,6 +153,7 @@ same process and in an exec'd child.
 | P9 | `bwrap --ro-bind / / --dev /dev true` inside the fence (`/` read, `/dev`, `/tmp` and a folder granted, `/proc` writable) | **fails**: first "setting up uid map: Permission denied" (with `/proc` read-only), then "Failed to make / slave: Operation not permitted" (with `/proc` writable). Landlock refuses mount changes inside a domain. Unfenced: exit 0 |
 | P10 | `codex sandbox -- sh -c …` (codex-cli 0.169.0) inside the fence | **fails**: with `/tmp` not granted, a panic on its lock in `/tmp/codex-bwrap-synthetic-mount-targets-1000`; with `/tmp` granted, the same bwrap error as P9. Unfenced: the command runs, and a write is refused as read-only |
 | P12 | in a scratch repository, under a fence granting `/` read, the pane's folder, and only `.git/worktrees/` (existing): `git worktree add --detach <pane>/rv <sha>`, `git status` in the main checkout, then writes to `.git/hooks/pre-commit`, `git config core.hooksPath`, and a project file | the worktree add, `git status` and `git log` in the new worktree all work; the hook, config and project writes are **refused**. `find .git -newer <stamp>` lists only `.git/worktrees/rv/` and its `commondir`, `gitdir`, `HEAD`, `index`, `logs/HEAD`, `ORIG_HEAD`, `refs` (git 2.56.1). This matches foureyes' probe in verdict `dnd3scqrmm4m` |
+| P13 | a stand-in for `/tmp` (a `mktemp -d` folder) holding a live listening socket made outside the fence, granted as §5.1's `/tmp` row; the pane's folder granted everything | **refused:** bind a new socket there; bind at the live path after removing it; rename, hard-link or symlink a pane socket there; move in a pane folder holding a socket (EXDEV), and a pane file (EXDEV). **Allowed:** remove the live socket, rename a folder within the stand-in, FIFOs, regular files, renames in one folder. With `REFER` kept, moving in a pane folder that holds a socket was **allowed**: that is why `REFER` is left out |
 | P11 | `ss -xlp`: pathname sockets listening under `/tmp` | the tmux server (`/tmp/tmux-1000/default`), Xwayland (`/tmp/.X11-unix/X0`, `X1`), KDE's session manager (`/tmp/.ICE-unix/16468`), Brave's `SingletonSocket`, the codebase-memory daemon (`/tmp/cbm-daemon-1000/…`), and agents' review brokers (`/tmp/review-*/r.sock`, `/tmp/coder2-redis/s.sock`) |
 
 Other facts about this host:
@@ -216,14 +224,19 @@ Other facts about this host:
   - Sentinel compares it at each review and names a change to master and the person.
   - That is detection, not prevention, and the spec says so.
 - **`/tmp` stays writable, and it is shared.** The fence keeps file rights on `/tmp` (Claude's
-  `/tmp/claude-<uid>`, tools that ignore `TMPDIR`). So a fenced agent can still:
+  `/tmp/claude-<uid>`, tools that ignore `TMPDIR`), without sockets, symlinks or moves from
+  another folder (§5.1, P13). So a fenced agent can still:
   - change files that other agents or the person keep there: review copies (`/tmp/fy-*`), scratch
     folders, a stopped review broker's folder;
-  - create a socket under `/tmp` that an unfenced client later connects to, if the real server is
-    not running (a fake tmux server at `/tmp/tmux-1000/default`, say). Connecting out is refused;
-    being connected to is not.
+  - **remove or rename the person's live sockets** (`/tmp/tmux-<uid>/default`, `/tmp/.X11-unix/X0`,
+    the session manager's): the person's next tmux client or X11 program finds no server. That is a
+    denial of service. It is not a hijack: the agent cannot put a socket, a symlink, or a folder
+    holding either at that path (P13), so no unfenced client can reach the agent through it.
   - A per-agent `/tmp` needs a mount namespace, which Landlock alone cannot give (P9). It stays
-    out of scope (§13).
+    out of scope (§13). It would also close the denial of service.
+  - A tool that moves a file into `/tmp` from another folder gets EXDEV (P13). `mv` then falls back
+    to a copy [`mv` documents this; not probed]. Go's `os.Rename` returns the error, so a test
+    that does that fails, and the week at `enforce` (§10) names it.
 - **The read-only Codex role and `.git/worktrees/`.** It can disrupt another worktree's metadata,
   but it cannot write hooks, config or project files (P12, §5.4).
 - **Agent-written records that unfenced code reads back.** Two of them exist today, and the fence
@@ -297,7 +310,7 @@ written by hand per role. A role differs only where §5.4 says so.
 | `/` | read, read dir, execute | v1 reads everything (§3.2); a read wall is Q5 | fixed |
 | the project checkout (`AGENTBUS_HOLDER_DIR`, `service/env.go:38`), `.worktrees/` included | all filesystem rights | the agent's work, git included | the holder's env file |
 | the pane's folder: `/tmp/agentbus-pane-<project>-<role>-<random>` | all filesystem rights, **and** connect to sockets (bit `0x10000`) | `TMPDIR` (Go's `TempDir`, test sockets in `t.TempDir()`), the launch cache, and the disposable test broker (§6.3) | made by the holder before the fence, `mkdtemp`, 0700, owner and mode checked after; removed at the pane's end |
-| `/tmp` | file rights only: read, write, make files and folders, remove, rename. **Not** the connect right | Claude's `/tmp/claude-<uid>` and tools that ignore `TMPDIR` | fixed |
+| `/tmp` | read, write, truncate, make regular files, folders and FIFOs, remove, rename within one folder. **Not:** the connect right, making sockets (`MAKE_SOCK`), making symlinks (`MAKE_SYM`), or moving or linking from another folder (`REFER`), so nothing can put a socket or a symlink in `/tmp` (P13) | Claude's `/tmp/claude-<uid>` and tools that ignore `TMPDIR` | fixed |
 | `/dev/null`, `/dev/zero`, `/dev/urandom`, `/dev/tty`, `/dev/ptmx`, `/dev/pts` | read, write, ioctl on devices | terminals and the usual devices | fixed |
 | the fenced client folder (§6.1) | all, except what §6.1 removes | the client's sessions and state | per client |
 | the fenced cache root, set as `XDG_CACHE_HOME` (§6.4) | all | agentbus's own caches as written from inside a pane, the client's caches, Go's build cache, and `GOMODCACHE` beside them | Q2 |
@@ -542,6 +555,9 @@ New keys in `config/keys.go`, all `MachineOnly` and `PersonOnly`, with a per-pro
 - `fence.extra_connect`: a list of absolute folders where sockets may be connected to. The same
   checks apply, and none may be `/tmp`, `$XDG_RUNTIME_DIR` or a parent of either. Those hold the
   person's sockets (P11, T2).
+- Neither list may name `/tmp`, `$XDG_RUNTIME_DIR` or a parent of either for `extra_write` too:
+  a full write grant there would give back the socket, symlink and move rights that §5.1 leaves out
+  of `/tmp`, and with them the hijack of P13.
 
 **The grant of authority.** Who can turn the fence off or widen it:
 
@@ -611,6 +627,10 @@ under `agentbus run --cap`.
     - a listening socket in a non-granted temp folder stands in for Docker, D-Bus and ssh-agent;
     - a test-made listening socket **directly under `/tmp`** (not in the pane's folder) stands in
       for tmux and X11, and must be refused, while a file write beside it is allowed;
+    - **replacing that live socket (P13 as a test):** removing it is allowed. Binding a new one at
+      its path, renaming, hard-linking or symlinking a pane socket there, and moving in a pane
+      folder holding a socket are all refused. An unfenced client in the test then fails to
+      connect, and never reaches the fenced child's listener;
     - a socket in the pane's folder: allowed;
     - a `sleep` started outside the fence;
     - a sentinel file outside the grant.
@@ -650,6 +670,8 @@ under `agentbus run --cap`.
   - put the fence after the launcher;
   - read `fence.mode` from the environment;
   - give the connect right on `/tmp`;
+  - keep `MAKE_SYM` or `REFER` on `/tmp` (each one alone lets the replacement test reach the
+    child's listener);
   - let `sandbox = "workspace-write"` widen a grant;
   - grant `.git` instead of `.git/worktrees/` to the read-only role;
   - keep `XDG_CACHE_HOME` but drop the explicit `GOCACHE`.
@@ -755,6 +777,9 @@ The program was built in its own module, with `golang.org/x/sys v0.47.0` from th
 (`GOFLAGS=-mod=mod GOPROXY=off`):
 
 - `main.go` (P1 to P5, P8, plus the exec'd child of P2);
+- `fx3/main.go`, `fx4*/main.go` (P13): a `TMPGRANT` folder with the `/tmp` rights less the
+  connect right, `MAKE_SOCK`, `MAKE_SYM`, and with or without `REFER`; the checks are made by a
+  Python script run with `-I` inside the fence;
 - `fx2/main.go` (P12): as `fx`, with a second granted folder from `RW2` (all file rights, no
   connect), set to the scratch repository's `.git/worktrees`;
 - `fx/main.go` (P9, P10): a minimal fence (`/` read and execute; `/dev`, `/tmp` and a work
