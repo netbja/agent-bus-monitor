@@ -76,6 +76,13 @@ func Template(m *Manifest, manifestPath, project, cwd, scriptsDir, repo, as, bas
 // wrote it by hand, after working_dir: every writer of a template passes the
 // base it had, so a rewrite never drops it (delivery-base-ui §3).
 func TemplateTeam(m *Manifest, manifestPath, project, cwd, scriptsDir, repo, as, base string, dispatch, missions bool, team []TeamRole) string {
+	return TemplateStart(m, manifestPath, project, cwd, scriptsDir, repo, as, base, dispatch, missions, team, StartTable{})
+}
+
+// TemplateStart is TemplateTeam with the template's [start] table, rendered
+// after [delivery] and before the tabs (onboarding-hardening §3.1): every
+// writer of a template passes the table it had, as it passes the base.
+func TemplateStart(m *Manifest, manifestPath, project, cwd, scriptsDir, repo, as, base string, dispatch, missions bool, team []TeamRole, start StartTable) string {
 	if m == nil {
 		return ""
 	}
@@ -90,6 +97,7 @@ func TemplateTeam(m *Manifest, manifestPath, project, cwd, scriptsDir, repo, as,
 	if base != "" {
 		fmt.Fprintf(&b, "\n[delivery]\nbase = %s\n", templateJSONString(base))
 	}
+	b.WriteString(start.text())
 	busmon := []string{repo + "/busmon", "--project", project}
 	if as != "" {
 		busmon = append(busmon, "--as", as)

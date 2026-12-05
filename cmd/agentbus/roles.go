@@ -194,6 +194,7 @@ func roles1(args, env []string, stdout, stderr io.Writer) error {
 	case "template":
 		var team []rolecfg.TeamRole
 		base, write := "", ""
+		var start rolecfg.StartTable
 		if i := slices.Index(rest, "--write"); i >= 0 { // bootstrap's writer: the base kept and the file written under the projects dir's lock
 			if i+1 >= len(rest) || strings.HasPrefix(rest[i+1], "--") {
 				return errors.New("usage: template ... --write <template>")
@@ -211,7 +212,11 @@ func roles1(args, env []string, stdout, stderr io.Writer) error {
 			if err != nil { // a base nobody can read is never dropped: refused, nothing printed
 				return fmt.Errorf("--keep-base: %w", err)
 			}
-			base, rest = b, append(rest[:i:i], rest[i+2:]...)
+			st, err := rolecfg.StartFile(rest[i+1]) // and its [start] (onboarding-hardening §3.1)
+			if err != nil {
+				return fmt.Errorf("--keep-base: %w", err)
+			}
+			base, start, rest = b, st, append(rest[:i:i], rest[i+2:]...)
 		}
 		if n := len(rest); n >= 2 && rest[n-2] == "--roles" { // agentbus-start: a team, role[:profile],...
 			t, err := m.ParseTeam(rest[n-1])
@@ -228,11 +233,11 @@ func roles1(args, env []string, stdout, stderr io.Writer) error {
 			as = rest[6]
 		}
 		if write != "" { // delivery-base-ui-build r2 (reviewer-codex): one lock with SetDeliveryBase
-			return rolecfg.WriteTemplate(write, func(kept string) (string, error) {
-				return rolecfg.TemplateTeam(m, path, rest[0], rest[1], rest[2], rest[3], as, kept, rest[4] == "1", rest[5] == "1", team), nil
+			return rolecfg.WriteTemplate(write, func(kept rolecfg.TemplateKept) (string, error) {
+				return rolecfg.TemplateStart(m, path, rest[0], rest[1], rest[2], rest[3], as, kept.Base, rest[4] == "1", rest[5] == "1", team, kept.Start), nil
 			})
 		}
-		fmt.Fprint(stdout, rolecfg.TemplateTeam(m, path, rest[0], rest[1], rest[2], rest[3], as, base, rest[4] == "1", rest[5] == "1", team))
+		fmt.Fprint(stdout, rolecfg.TemplateStart(m, path, rest[0], rest[1], rest[2], rest[3], as, base, rest[4] == "1", rest[5] == "1", team, start))
 		return nil
 	}
 	return errors.New("unknown action")

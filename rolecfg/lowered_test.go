@@ -78,8 +78,8 @@ func TestStartAuto(t *testing.T) {
 		t.Fatalf("no template: %v %v", auto, err)
 	}
 	for body, want := range map[string]bool{
-		"name = \"demo\"\n":                       true,
-		"name = \"demo\"\n[start]\n":              true,
+		"name = \"demo\"\n":                        true,
+		"name = \"demo\"\n[start]\n":               true,
 		"name = \"demo\"\n[start]\nauto = true\n":  true,
 		"name = \"demo\"\n[start]\nauto = false\n": false,
 	} {

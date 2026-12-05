@@ -16,12 +16,28 @@ import (
 // client's ask-before-acting mode: lowered rewrites the options before the
 // command line is built. The answer never raises a mode.
 
-// StartAuto is project's [start] auto: true when there is no template, no
-// [start] table or no auto key (today's launch). A template that does not
-// decode, or an auto that is not a boolean, is an error naming the file:
-// launching with a mode nobody chose is worse than stopping.
-func StartAuto(env func(string) string, project string) (bool, error) {
-	path := TemplatePath(env, project)
+// StartTable is a project template's [start] table (onboarding-hardening
+// §3.1): the person's startup answers, written by agentbus start and kept
+// by every rewrite of the template, as its [delivery] base is. Auto nil: no
+// answer, today's launch.
+type StartTable struct {
+	Auto *bool `toml:"auto"`
+}
+
+// text is the table as a template holds it: after [delivery], before the
+// tabs; "" without an answer.
+func (s StartTable) text() string {
+	if s.Auto == nil {
+		return ""
+	}
+	return fmt.Sprintf("\n[start]\nauto = %t\n", *s.Auto)
+}
+
+// StartFile reads path's [start] table. No file, no table or no key: no
+// answer. A file that does not decode, or an auto that is not a boolean, is
+// an error naming the file: launching with a mode nobody chose is worse
+// than stopping.
+func StartFile(path string) (StartTable, error) {
 	var tpl struct {
 		Start struct {
 			Auto any `toml:"auto"`
@@ -29,17 +45,27 @@ func StartAuto(env func(string) string, project string) (bool, error) {
 	}
 	if _, err := toml.DecodeFile(path, &tpl); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return true, nil
+			return StartTable{}, nil
 		}
-		return false, fmt.Errorf("%s: %w", path, err)
+		return StartTable{}, fmt.Errorf("%s: %w", path, err)
 	}
 	switch v := tpl.Start.Auto.(type) {
 	case nil:
-		return true, nil
+		return StartTable{}, nil
 	case bool:
-		return v, nil
+		return StartTable{Auto: &v}, nil
 	}
-	return false, fmt.Errorf("%s: [start] auto must be true or false", path)
+	return StartTable{}, fmt.Errorf("%s: [start] auto must be true or false", path)
+}
+
+// StartAuto is project's [start] auto: true without an answer (today's
+// launch); an unreadable template is StartFile's error.
+func StartAuto(env func(string) string, project string) (bool, error) {
+	s, err := StartFile(TemplatePath(env, project))
+	if err != nil || s.Auto == nil {
+		return err == nil, err
+	}
+	return *s.Auto, nil
 }
 
 // lowered is p as auto = false launches it (§5.2): each builtin client's

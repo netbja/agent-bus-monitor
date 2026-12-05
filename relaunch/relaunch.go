@@ -129,7 +129,10 @@ type Template struct {
 	Delivery struct {
 		Base string `toml:"base"`
 	} `toml:"delivery"`
-	Tabs []Tab `toml:"tabs"`
+	// Start is its [start] table: regenerate keeps it (onboarding-hardening
+	// §3.1).
+	Start rolecfg.StartTable `toml:"start"`
+	Tabs  []Tab              `toml:"tabs"`
 }
 
 // PidListedNoMore: a pid's start could not be read because /proc, readable
