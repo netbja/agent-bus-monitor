@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"os/exec"
@@ -16,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/codeintel"
@@ -69,6 +71,7 @@ type fakeRelay struct {
 	out, err  bytes.Buffer
 	board     map[string]bus.BoardEntry
 	helpers   []string // each {p}:helpers write: agent state error
+	recs      []bus.HelperRecord
 	helperErr error
 }
 
@@ -84,6 +87,7 @@ func (f *fakeRelay) deps() relayDeps {
 		Board:  func(context.Context, string) (map[string]bus.BoardEntry, error) { return f.board, nil },
 		Helper: func(_ context.Context, project, agent string, rec bus.HelperRecord) error {
 			f.helpers = append(f.helpers, project+"/"+agent+" "+rec.State+" "+rec.Error)
+			f.recs = append(f.recs, rec)
 			return f.helperErr
 		},
 		Env:   os.Environ(),
@@ -346,6 +350,23 @@ func TestLSPCommandRelayStartsBackend(t *testing.T) {
 	if !slices.Equal(started, []string{"gopls gopls in " + repo}) {
 		t.Errorf("started %q", started)
 	}
+	// §8, step 4: the backend's start is recorded, with the memory bound:
+	// soft at the relay's start (no cgroup root), then the backend.
+	var withBackend *bus.HelperRecord
+	for i, rec := range f.recs {
+		if len(rec.Backends) > 0 {
+			withBackend = &f.recs[i]
+		}
+	}
+	if len(f.recs) < 3 || f.recs[0].Memory != bus.HelperMemorySoft || withBackend == nil {
+		t.Fatalf("records %+v", f.recs)
+	}
+	if be := withBackend.Backends[0]; be.Worktree != repo || be.Branch != "dev" || len(be.Head) != 40 || be.Server != "gopls" || be.PID <= 0 || be.Started <= 0 || withBackend.State != bus.HelperOn {
+		t.Errorf("backend record %+v", be)
+	}
+	if last := f.recs[len(f.recs)-1]; last.State != bus.HelperOff {
+		t.Errorf("last record %+v", last)
+	}
 	if got := lspMethods(t, calls); strings.Join(got, " ") != "initialize initialized workspace/symbol shutdown exit" {
 		t.Errorf("backend calls %q", got)
 	}
@@ -481,5 +502,82 @@ func TestRenameEditThroughTheCommand(t *testing.T) {
 	}
 	if diff, _ := exec.Command("git", "-C", repo, "diff", "--stat").Output(); !strings.Contains(string(diff), "2 files changed") {
 		t.Errorf("git diff %q", diff)
+	}
+}
+
+// §8, step 4: a refused launch says why (identity); a live relay writes its
+// record again every beat, so busmon never reads it stale; the pool's state
+// becomes the record, a backend the record cannot hold left out, a reason
+// with no error dropped.
+func TestRunCodeIntelMCPHelperState(t *testing.T) {
+	argv := []string{"--project", "demo", "--agent", "coder", "--role", "coder"}
+	f := verifiedRelay(listTools)
+	f.parentPID = 1
+	runCodeIntelMCP(context.Background(), argv, f.deps())
+	if len(f.recs) != 2 || f.recs[0].Reason != bus.HelperReasonIdentity || f.recs[0].State != bus.HelperRefused {
+		t.Fatalf("refused: %+v", f.recs)
+	}
+	f = verifiedRelay("")
+	pr, pw := io.Pipe()
+	d := f.deps()
+	d.Stdin, d.Beat = pr, 5*time.Millisecond
+	done := make(chan int)
+	go func() { done <- runCodeIntelMCP(context.Background(), argv, d) }()
+	time.Sleep(80 * time.Millisecond)
+	pw.Close()
+	<-done
+	on := 0
+	for _, rec := range f.recs {
+		if rec.State == bus.HelperOn {
+			on++
+		}
+	}
+	if on < 3 || f.recs[len(f.recs)-1].State != bus.HelperOff {
+		t.Fatalf("beats: %d on, records %+v", on, f.recs)
+	}
+	n := len(f.recs)
+	time.Sleep(30 * time.Millisecond)
+	if len(f.recs) != n {
+		t.Fatal("a beat after the relay ended")
+	}
+	head := strings.Repeat("a", 40)
+	rec := helperOf(codeintel.PoolState{Memory: "hard", Reason: "cap", Error: "memory cap  reached\n(1G)", Backends: []codeintel.BackendState{
+		{Worktree: "/w/a", Branch: "dev", Head: head, Server: "gopls", PID: 7, Started: time.UnixMilli(5)},
+		{Worktree: "/w/b", Head: "HEAD", Server: "gopls", PID: 8, Started: time.UnixMilli(6)},
+	}})
+	if rec.State != bus.HelperOn || rec.Memory != "hard" || rec.Reason != "cap" || rec.Error != "memory cap reached (1G)" || len(rec.Backends) != 1 || rec.Backends[0].Worktree != "/w/a" || rec.Backends[0].Started != 5 {
+		t.Errorf("helperOf %+v", rec)
+	}
+	if rec := helperOf(codeintel.PoolState{Reason: "cap"}); rec.Reason != "" {
+		t.Errorf("a reason with no error kept: %+v", rec)
+	}
+}
+
+// reviewer-codex r1, foureyes' nit 1: the beat writes the record current
+// when it writes, and the relay stops the beat before it writes off. The
+// barrier: the beat's hook (inside its write) ends the relay and gives it
+// time to write off; off must still come last, after the beat, and no
+// write may follow it.
+func TestRunCodeIntelMCPBeatBeforeOff(t *testing.T) {
+	argv := []string{"--project", "demo", "--agent", "coder", "--role", "coder"}
+	f := verifiedRelay("")
+	pr, pw := io.Pipe()
+	d := f.deps()
+	ticks := make(chan time.Time)
+	d.Stdin, d.Ticks = pr, ticks
+	hooked := make(chan struct{})
+	d.BeatHook = func() {
+		pw.Close()                        // the client ends while the beat is writing
+		time.Sleep(50 * time.Millisecond) // room for an unjoined relay to write off first
+		close(hooked)
+	}
+	done := make(chan int)
+	go func() { done <- runCodeIntelMCP(context.Background(), argv, d) }()
+	ticks <- time.Now()
+	<-hooked
+	<-done
+	got := strings.Join(f.helpers, "|")
+	if got != "demo/coder on |demo/coder on |demo/coder off " {
+		t.Fatalf("writes %q: off must come last, after the beat", got)
 	}
 }

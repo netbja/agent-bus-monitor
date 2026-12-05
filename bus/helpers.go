@@ -30,6 +30,22 @@ const (
 	HelperOff     = "off"     // exited with its client
 )
 
+// The relay's memory bound (code-intel §6): hard in a delegated cgroup
+// mode, soft otherwise; "" when it has no backend pool.
+const (
+	HelperMemoryHard = "hard"
+	HelperMemorySoft = "soft"
+)
+
+// Why the relay serves no tool, or its last backend did not start
+// (code-intel §8's reasons); Error says it in full.
+const (
+	HelperReasonCap      = "cap"      // memory cap reached
+	HelperReasonSoft     = "soft"     // soft bound not allowed (code_intel.soft_memory_ok)
+	HelperReasonStart    = "start"    // the last start failed
+	HelperReasonIdentity = "identity" // launch identity not verified
+)
+
 // HelperErrorMax bounds a record's error, in runes.
 const HelperErrorMax = 300
 
@@ -38,7 +54,9 @@ type HelperRecord struct {
 	State    string          `json:"state"`
 	Backends []HelperBackend `json:"backends"`
 	Error    string          `json:"error,omitempty"`
-	At       int64           `json:"at"` // Redis TIME, Unix ms, at the write
+	Memory   string          `json:"memory,omitempty"` // HelperMemoryHard or HelperMemorySoft
+	Reason   string          `json:"reason,omitempty"` // a HelperReason*, with Error
+	At       int64           `json:"at"`               // Redis TIME, Unix ms, at the write: last, the stamp rewrites it
 }
 
 // HelperBackend is one running backend.
@@ -60,27 +78,53 @@ func helperText(s string, max int) bool {
 	return utf8.ValidString(s) && utf8.RuneCountInString(s) <= max && !strings.ContainsFunc(s, unicode.IsControl)
 }
 
+// Valid refuses what the relay must not write, and what a reader must not
+// take as a healthy relay (busmon shows such a record as unreadable).
+func (r HelperRecord) Valid() error { return r.valid() }
+
 // valid refuses what the relay must not write.
 func (r HelperRecord) valid() error {
 	if r.State != HelperOn && r.State != HelperRefused && r.State != HelperOff {
 		return fmt.Errorf("helpers: state %q, want on, refused or off", r.State)
 	}
+	switch r.Memory {
+	case "", HelperMemoryHard, HelperMemorySoft:
+	default:
+		return fmt.Errorf("helpers: memory %q, want hard or soft", r.Memory)
+	}
+	switch r.Reason {
+	case "":
+	case HelperReasonCap, HelperReasonSoft, HelperReasonStart, HelperReasonIdentity:
+		if r.Error == "" {
+			return fmt.Errorf("helpers: reason %q with no error", r.Reason)
+		}
+	default:
+		return fmt.Errorf("helpers: reason %q, want cap, soft, start or identity", r.Reason)
+	}
 	if !helperText(r.Error, HelperErrorMax) {
 		return fmt.Errorf("helpers: an error of at most %d runes, one line", HelperErrorMax)
 	}
 	for _, be := range r.Backends {
-		switch {
-		case !filepath.IsAbs(be.Worktree) || !helperText(be.Worktree, 4096):
-			return fmt.Errorf("helpers: worktree %q is not an absolute path", be.Worktree)
-		case !helperText(be.Branch, 255):
-			return errors.New("helpers: a branch of one line")
-		case !helperHeadRE.MatchString(be.Head):
-			return fmt.Errorf("helpers: head %q is not a commit id", be.Head)
-		case !helperServerRE.MatchString(be.Server):
-			return fmt.Errorf("helpers: server %q is not a name", be.Server)
-		case be.PID <= 0 || be.Started <= 0:
-			return errors.New("helpers: a backend's pid and start")
+		if err := be.Valid(); err != nil {
+			return err
 		}
+	}
+	return nil
+}
+
+// Valid refuses a backend the record must not hold.
+func (be HelperBackend) Valid() error {
+	switch {
+	case !filepath.IsAbs(be.Worktree) || !helperText(be.Worktree, 4096):
+		return fmt.Errorf("helpers: worktree %q is not an absolute path", be.Worktree)
+	case !helperText(be.Branch, 255):
+		return errors.New("helpers: a branch of one line")
+	case !helperHeadRE.MatchString(be.Head):
+		return fmt.Errorf("helpers: head %q is not a commit id", be.Head)
+	case !helperServerRE.MatchString(be.Server):
+		return fmt.Errorf("helpers: server %q is not a name", be.Server)
+	case be.PID <= 0 || be.Started <= 0:
+		return errors.New("helpers: a backend's pid and start")
 	}
 	return nil
 }

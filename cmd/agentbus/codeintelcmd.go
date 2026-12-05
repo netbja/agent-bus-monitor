@@ -8,6 +8,8 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/cgroot"
@@ -94,7 +96,13 @@ type relayDeps struct {
 	Board func(ctx context.Context, project string) (map[string]bus.BoardEntry, error)
 	// Helper writes the relay's state, {p}:helpers (§8).
 	Helper func(ctx context.Context, project, agent string, rec bus.HelperRecord) error
-	Env    []string // git's environment (relayGitEnv)
+	// Beat is how often the record is written again; 0 is helperBeat.
+	Beat time.Duration
+	// Ticks, when set, drive the beat instead of Beat's ticker, and BeatHook
+	// runs inside each beat's write, the lock held (tests).
+	Ticks    <-chan time.Time
+	BeatHook func()
+	Env      []string // git's environment (relayGitEnv)
 	// Getenv finds the person's config.toml (code_intel.read_only_roles).
 	Getenv func(string) string
 	// Pool is the relay's backends (§3, §5, §6), built once the launch is
@@ -150,22 +158,93 @@ func runCodeIntelMCP(ctx context.Context, args []string, d relayDeps) int {
 		}
 	}
 	start := bus.HelperRecord{State: bus.HelperOn}
+	if r.Pool != nil {
+		start.Memory = r.Pool.MemoryMode()
+	}
 	if r.Identity != nil {
 		fmt.Fprintln(d.Stderr, r.Identity)
-		start = bus.HelperRecord{State: bus.HelperRefused, Error: helperError(r.Identity.Error())}
+		start = bus.HelperRecord{State: bus.HelperRefused, Reason: bus.HelperReasonIdentity, Error: helperError(r.Identity.Error())}
 	}
-	record := func(rec bus.HelperRecord) { // the record never stops the relay (§8)
+	// One lock holds the record and its write: a write always sends the
+	// newest record, and two writes never cross (reviewer-codex r1).
+	var (
+		mu   sync.Mutex
+		last bus.HelperRecord
+	)
+	write := func(rec bus.HelperRecord) { // mu held; the record never stops the relay (§8)
+		last = rec
 		if err := d.Helper(ctx, l.Project, l.Agent, rec); err != nil {
 			fmt.Fprintln(d.Stderr, "agentbus code-intel mcp: {p}:helpers not written:", err)
 		}
 	}
+	record := func(rec bus.HelperRecord) {
+		mu.Lock()
+		defer mu.Unlock()
+		write(rec)
+	}
 	record(start)
-	defer record(bus.HelperRecord{State: bus.HelperOff})
-	if err := r.Serve(ctx, d.Stdin, d.Stdout); err != nil {
-		fmt.Fprintln(d.Stderr, "agentbus code-intel mcp:", err)
+	if r.Pool != nil { // each backend start, stop and refused start (§8, step 4)
+		r.Pool.OnChange = func(st codeintel.PoolState) { record(helperOf(st)) }
+	}
+	ticks := d.Ticks
+	if ticks == nil {
+		beat := d.Beat
+		if beat <= 0 {
+			beat = helperBeat
+		}
+		t := time.NewTicker(beat)
+		defer t.Stop()
+		ticks = t.C
+	}
+	served, beaten := make(chan struct{}), make(chan struct{})
+	go func() { // the newest record again, so a live relay is never read as stale (busmon: 10 minutes)
+		defer close(beaten)
+		for {
+			select {
+			case <-served:
+				return
+			case <-ticks:
+				mu.Lock()
+				if d.BeatHook != nil {
+					d.BeatHook()
+				}
+				if last.State != bus.HelperOff {
+					write(last)
+				}
+				mu.Unlock()
+			}
+		}
+	}()
+	serveErr := r.Serve(ctx, d.Stdin, d.Stdout)
+	close(served)
+	<-beaten // the beat is over before off: nothing is written after it
+	record(bus.HelperRecord{State: bus.HelperOff})
+	if serveErr != nil {
+		fmt.Fprintln(d.Stderr, "agentbus code-intel mcp:", serveErr)
 		return 1
 	}
 	return 0
+}
+
+// helperBeat is how often a live relay writes its record again: well under
+// busmon's 10 minutes, after which a record reads stale (§8).
+const helperBeat = 4 * time.Minute
+
+// helperOf is the pool's state as {p}:helpers keeps it: the backends whose
+// fields the record takes (a head that is no commit id, or a detached
+// worktree's, is left out rather than refuse the whole record).
+func helperOf(st codeintel.PoolState) bus.HelperRecord {
+	rec := bus.HelperRecord{State: bus.HelperOn, Memory: st.Memory, Reason: st.Reason, Error: helperError(st.Error)}
+	if rec.Error == "" {
+		rec.Reason = ""
+	}
+	for _, b := range st.Backends {
+		be := bus.HelperBackend{Worktree: b.Worktree, Branch: b.Branch, Head: b.Head, Server: b.Server, PID: b.PID, Started: b.Started.UnixMilli()}
+		if be.Valid() == nil {
+			rec.Backends = append(rec.Backends, be)
+		}
+	}
+	return rec
 }
 
 // helperError is a refusal as {p}:helpers keeps it: one line, cut to its bound.

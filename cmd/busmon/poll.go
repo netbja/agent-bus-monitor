@@ -46,6 +46,12 @@ type busReader interface {
 	Asks(ctx context.Context) ([]bus.Ask, error)
 }
 
+// helpersReader reads each agent's code-intel relay, {p}:helpers (code-intel
+// §8; optional: *bus.Bus has it, a reader without it shows no code-intel).
+type helpersReader interface {
+	Helpers(ctx context.Context) (map[string]bus.HelperRecord, error)
+}
+
 // swapLedgerReader reads the swap ledger forward from a cursor (optional:
 // *bus.Bus has it; a reader without it shows no reload or swap notice).
 type swapLedgerReader interface {
@@ -175,6 +181,8 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 	fallbacksErr := errNotPolled
 	var verdicts map[string]bus.ModelVerdict
 	verdictsErr := errNotPolled
+	var helpers map[string]bus.HelperRecord
+	helpersErr := errNotPolled
 	if wakePollDue(tick) {
 		marks, marksErr = b.QuotaMarks(pollCtx)
 		observed, observedErr = b.Observed(pollCtx)
@@ -189,6 +197,9 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 		handoffs, handoffsErr = b.Handoffs(pollCtx)
 		fallbacks, fallbacksErr = b.Fallbacks(pollCtx)
 		verdicts, verdictsErr = b.ModelVerdicts(pollCtx)
+		if hr, ok := b.(helpersReader); ok {
+			helpers, helpersErr = hr.Helpers(pollCtx)
+		}
 		dispAlive, dispErr = b.DispatchAlive(pollCtx)
 		missionsState, missionsErr = missionsFact(pollCtx, b)
 		// The Services footer's running change: set only from this read; a
@@ -472,6 +483,12 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 			if has {
 				void, _ := h.VoidFor(s, ok)
 				a.handoff = !void
+			}
+		}
+		if helpersErr == nil { // a failed read keeps the last record: its age says when it was written
+			a.helper = nil
+			if h, ok := helpers[n]; ok {
+				a.helper = &h
 			}
 		}
 		if fallbacksErr == nil {

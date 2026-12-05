@@ -9,7 +9,7 @@
 │  ◆ review coder     by charlie  look at b1           ││  ✓ architect done      ○○○○○○○○○○ 40m      —        —           —     —     escalating · busy        spec merged                   │
 │                                                      ││  ○ coder     paused    ●●●●●●●●○○ 2m       —        █████▏ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 shell      │
 │                                                      ││  ▲ docs      blocked   ○○○○○○○○○○ 50m      —        —           —     —     armed · stale 2          waiting for the PR            │
-│                                                      ││  ▲ qa        blocked   ○○○○○○○○○○ 11m      —        —           —     —     held                     out of quota                  │
+│                                                      ││  ▲ qa        blocked   ○○○○○○○○○○ 11m      —        —           —     —     held · code-intel ✗      out of quota                  │
 │                                                      ││  ○ ui-grok   quota     ●●●●●●●○○○ 3m       —        —           —     —     swapping · update        reviewed                      │
 │                                                      ││  ● release   working   ●●●○○○○○○○ 7m       —        —           —     —     fallback kimi-alt        tagging                       │
 │                                                      ││  ○ ui-kimi   paused    ●○○○○○○○○○ 9m       —        —           —     —     for you                  charlie: your call on the tabs│

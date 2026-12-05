@@ -244,6 +244,8 @@ type fakeReader struct {
 	intents    map[string]bus.SwapIntent // SwapIntents, beside swaps (plain swaps)
 	handoffs   map[string]bus.Handoff
 	fallbacks  map[string]bus.FallbackRecord
+	helpers    map[string]bus.HelperRecord // {p}:helpers (code-intel §8)
+	helpersErr error
 	board      map[string]bus.BoardEntry // Board, when set
 	boardErr   error                     // Board fails with it, when set
 	verdicts   map[string]bus.ModelVerdict
@@ -439,6 +441,11 @@ func (f *fakeReader) Backgrounds(_ context.Context, agents []string) (map[string
 		}
 	}
 	return out, f.backgroundErr
+}
+
+func (f *fakeReader) Helpers(context.Context) (map[string]bus.HelperRecord, error) {
+	f.n("Helpers")
+	return f.helpers, f.helpersErr
 }
 
 func (f *fakeReader) BgTasksOf(_ context.Context, agents []string) (map[string]bus.BgTasks, error) {

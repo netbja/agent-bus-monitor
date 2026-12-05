@@ -88,3 +88,38 @@ func TestHelpersKeyKind(t *testing.T) {
 		t.Fatalf("agents cannot write {p}:helpers: %v", ACLRules(ACLAgent))
 	}
 }
+
+// code-intel §8, step 4: the record says the memory bound (hard or soft)
+// and why a backend did not start (cap, soft, start, identity); any other
+// value is refused, through WriteHelper and the relay alike. Both survive
+// the TIME stamp, which rewrites only the trailing at.
+func TestHelpersMemoryAndReason(t *testing.T) {
+	for _, c := range []struct {
+		rec HelperRecord
+		ok  bool
+	}{
+		{HelperRecord{State: HelperOn, Memory: HelperMemorySoft}, true},
+		{HelperRecord{State: HelperOn, Memory: HelperMemoryHard, Reason: HelperReasonCap, Error: "memory cap reached"}, true},
+		{HelperRecord{State: HelperOn, Reason: HelperReasonSoft, Error: "no hard bound"}, true},
+		{HelperRecord{State: HelperOn, Reason: HelperReasonStart, Error: "did not start"}, true},
+		{HelperRecord{State: HelperRefused, Reason: HelperReasonIdentity, Error: "not verified"}, true},
+		{HelperRecord{State: HelperOn, Memory: "medium"}, false},
+		{HelperRecord{State: HelperOn, Reason: "tired"}, false},
+		{HelperRecord{State: HelperOn, Reason: HelperReasonCap}, false}, // a reason says itself in the error
+	} {
+		if err := c.rec.valid(); (err == nil) != c.ok {
+			t.Errorf("%+v: %v, want ok %v", c.rec, err, c.ok)
+		}
+	}
+	b := dialTest(t)
+	ctx := context.Background()
+	t.Cleanup(func() { b.r.Del(context.Background(), HelpersKey(b.Project())) })
+	in := HelperRecord{State: HelperOn, Memory: HelperMemorySoft, Reason: HelperReasonCap, Error: "memory cap reached (1G + 2G > 2G)"}
+	if err := b.WriteHelper(ctx, "coder", in); err != nil {
+		t.Fatal(err)
+	}
+	got, err := b.Helpers(ctx)
+	if c := got["coder"]; err != nil || c.Memory != in.Memory || c.Reason != in.Reason || c.Error != in.Error || c.At == 0 {
+		t.Fatalf("read back %+v %v", c, err)
+	}
+}

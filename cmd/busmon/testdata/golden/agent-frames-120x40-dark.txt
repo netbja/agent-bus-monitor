@@ -30,7 +30,7 @@
 ╭─ Info ──────────────────────────────────────────────────────────────────────────────────── y copy status · esc back ─╮
 │ Status message                                                                                                       ▲
 │ need a decision on the width rule                                                                                    ┃
-│                                                                                                                      ┃
+│                                                                                                                      │
 │ Its last report is older than the Activity window: agentbus reports                                                  │
 │                                                                                                                      │
 │ Declared:        waiting · 6m ago (14:58:05)                                                                         │
