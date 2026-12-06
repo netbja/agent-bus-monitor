@@ -1,9 +1,11 @@
 package rolecfg
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -243,4 +245,47 @@ func TestRulesRoleNamedCloseRefused(t *testing.T) {
 	if _, err := loadManifestText(t, text); err != nil {
 		t.Fatalf("not a rules role: %v", err)
 	}
+}
+
+// A role that reaches a reviewer_rules profile only as a fallback (concierge
+// on codex-review) is no rules role: the project's file never names it, its
+// launch there writes no file and keeps its client's own approval, and the
+// launch says so (concierge-rules-exclude).
+func TestFallbackGetsNoCodexRules(t *testing.T) {
+	f := newLaunchFixture(t)
+	path := filepath.Join(f.root, ".codex", "rules", "agentbus-demo.rules")
+	m := f.config("claude-code", "[profiles.cx]\nclient = \"codex\"\nprovider = \"openai\"\nmodel = \"test-model\"\n[profiles.cx.options]\nsandbox = \"read-only\"\nreviewer_rules = \"on\"", "[roles.rev]\nprofile = \"cx\"\ntier = \"pop\"\n[roles.fb]\ntier = \"pop\"\nfallback_profiles = [\"cx\"]\n", "")
+	for _, r := range []string{"rev", "fb"} {
+		must(t, os.WriteFile(filepath.Join(f.root, r+".md"), []byte("ROLE\n"), 0o644))
+	}
+	if got := m.RulesRoles(); !slices.Equal(got, []string{"rev"}) || m.IsRulesRole("fb") {
+		t.Fatalf("rules roles %v", got)
+	}
+	_, errOut, err := f.launchProfile(m, "fb", "cx", "AGENTBUS_BIN="+demoBins[0])
+	if err != nil || f.execed == nil {
+		t.Fatalf("%v %s", err, errOut)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("a fallback launch wrote the rules file: %v", err)
+	}
+	if !strings.Contains(errOut, "notice: fb runs on cx as a fallback: no Codex rules file, its bus calls ask") {
+		t.Errorf("no notice: %s", errOut)
+	}
+	if _, errOut, err := f.launch(m, "rev", "AGENTBUS_BIN="+demoBins[0]); err != nil {
+		t.Fatalf("%v %s", err, errOut)
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != CodexRulesText("demo", demoBins, []string{"rev"}) {
+		t.Fatalf("file: %q %v", b, err)
+	}
+}
+
+func (f *launchFixture) launchProfile(m *Manifest, role, profile string, extraEnv ...string) (string, string, error) {
+	var out, errw bytes.Buffer
+	f.execed = nil
+	err := LaunchProfile(m, role, "demo", profile, append(append([]string{}, f.env...), extraEnv...), &out, &errw,
+		func(argv0 string, argv, env []string) error {
+			f.execed = append([]string{argv0}, argv...)
+			return nil
+		})
+	return out.String(), errw.String(), err
 }

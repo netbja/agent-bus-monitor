@@ -211,13 +211,14 @@ func WriteCodexRules(getenv func(string) string, project string, bins, roles []s
 }
 
 // codexRulesAtLaunch writes the project's rules file for its rules roles
-// (role among them) at a launch on a profile with reviewer_rules = "on", and
-// names it. A file it cannot write is a warning: the role starts, and its bus
+// at a launch of one of them on a profile with reviewer_rules = "on", and
+// names it. Another role there runs on it as a fallback: no file, a notice. A file it cannot write is a warning: the role starts, and its bus
 // calls ask as they did before (codex-auto-approve §4 A).
-func codexRulesAtLaunch(m *Manifest, role, project string, e *envMap, stderr io.Writer) {
+func codexRulesAtLaunch(m *Manifest, role, profile, project string, e *envMap, stderr io.Writer) {
 	roles := m.RulesRoles()
 	if !slices.Contains(roles, role) {
-		roles = append(roles, role)
+		fmt.Fprintf(stderr, "notice: %s runs on %s as a fallback: no Codex rules file, its bus calls ask\n", role, profile)
+		return
 	}
 	getenv := func(k string) string { v, _ := e.get(k); return v }
 	path, err := WriteCodexRules(getenv, project, agentbusPaths(e), roles)
