@@ -394,9 +394,15 @@ func TestMaterialize(t *testing.T) {
 	}
 }
 
-// A file setting is a builtin, none, or a path; relative paths resolve from
-// the config file's directory.
+// A file setting is a builtin, none, or the absolute path of a file
+// CheckFile accepts (sound-settings-fix: the path comes from config.toml,
+// untrusted); anything else plays the event's default.
 func TestResolveFile(t *testing.T) {
+	dir := t.TempDir()
+	mine := filepath.Join(dir, "mine.ogg")
+	if err := os.WriteFile(mine, []byte("OggS"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct {
 		event, val string
 		kind       FileKind
@@ -407,9 +413,10 @@ func TestResolveFile(t *testing.T) {
 		{"decision", "soft2", Builtin, "soft2"},
 		{"done", "", Builtin, "done"},
 		{"done", " none ", None, ""},
-		{"done", "mine.wav", Path, "/home/u/.config/agentbus/mine.wav"},
-		{"done", "sounds/x.ogg", Path, "/home/u/.config/agentbus/sounds/x.ogg"},
-		{"done", "/abs/x.mp3", Path, "/abs/x.mp3"},
+		{"done", mine, Path, mine},
+		{"done", "mine.wav", Builtin, "done"},     // relative: refused, the default
+		{"done", "sounds/x.ogg", Builtin, "done"}, // relative
+		{"done", "/abs/x.mp3", Builtin, "done"},   // no such file
 		{"decision", "nonsense", Builtin, "request"},
 		{"decision", "alert", Builtin, "alert"},
 		{"decision", "beep", Builtin, "request"}, // not embedded: the default
@@ -420,12 +427,81 @@ func TestResolveFile(t *testing.T) {
 		{"decision", "alert.", Builtin, "request"},
 	}
 	for _, c := range cases {
-		k, got := ResolveFile(c.event, c.val, "/home/u/.config/agentbus")
+		k, got := ResolveFile(c.event, c.val)
 		if k != c.kind || got != c.want {
 			t.Errorf("%s=%q: (%v, %q), want (%v, %q)", c.event, c.val, k, got, c.kind, c.want)
 		}
 	}
 	if !reflect.DeepEqual(PlayableExts, []string{".wav", ".ogg", ".mp3"}) {
 		t.Errorf("PlayableExts %q", PlayableExts)
+	}
+}
+
+// A sound file of the person's own (sound-settings-fix): an absolute, plain
+// path to a regular, readable, non-empty file of at most MaxFileSize, with a
+// playable extension, and no symbolic link anywhere on the way; each refusal
+// says why in words.
+func TestCheckFile(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(name string, size int) string {
+		t.Helper()
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, make([]byte, size), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	ok := write("ok.wav", 100)
+	write("Loud.OGG", 10)
+	write("max.wav", MaxFileSize)
+	write("big.wav", MaxFileSize+1)
+	write("empty.wav", 0)
+	write("x.flac", 10)
+	if err := os.Mkdir(filepath.Join(dir, "d.wav"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(ok, filepath.Join(dir, "link.wav")); err != nil {
+		t.Fatal(err)
+	}
+	write("real/in.wav", 10)
+	if err := os.Symlink(filepath.Join(dir, "real"), filepath.Join(dir, "via")); err != nil {
+		t.Fatal(err)
+	}
+	unreadable := write("locked.wav", 10)
+	os.Chmod(unreadable, 0)
+	for _, c := range []struct{ path, why string }{
+		{ok, ""},
+		{filepath.Join(dir, "Loud.OGG"), ""},
+		{filepath.Join(dir, "max.wav"), ""},
+		{"ok.wav", "absolute"},
+		{"./ok.wav", "absolute"},
+		{"-x.wav", "absolute"},
+		{"", "absolute"},
+		{dir + "/../" + filepath.Base(dir) + "/ok.wav", "plain path"},
+		{dir + "//ok.wav", "plain path"},
+		{filepath.Join(dir, "x.flac"), ".wav, .ogg or .mp3"},
+		{filepath.Join(dir, "none.wav"), "no such file"},
+		{filepath.Join(dir, "d.wav"), "not a regular file"},
+		{filepath.Join(dir, "link.wav"), "symbolic link"},
+		{filepath.Join(dir, "via", "in.wav"), "symbolic link"},
+		{filepath.Join(dir, "big.wav"), "larger than"},
+		{filepath.Join(dir, "empty.wav"), "empty"},
+		{dir + "/a\nb.wav", "control character"},
+	} {
+		got := CheckFile(c.path)
+		if (c.why == "") != (got == "") || !strings.Contains(got, c.why) {
+			t.Errorf("CheckFile(%q) = %q, want %q", c.path, got, c.why)
+		}
+	}
+	if os.Getuid() != 0 { // root reads a file whatever its mode
+		if got := CheckFile(unreadable); !strings.Contains(got, "cannot be read") {
+			t.Errorf("an unreadable file: %q", got)
+		}
 	}
 }

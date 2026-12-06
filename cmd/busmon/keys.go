@@ -489,7 +489,7 @@ var (
 		{Keys: "d", Hint: "reset", Help: "remove the selected key from config.toml (y confirms): what applies next is named", Act: ActReset, match: runeIs('d')},
 		{Keys: "D", Hint: "reset group", Help: "remove every key of the group set in config.toml (y confirms); your own backup.after_* stay", Act: ActResetGroup, match: runeIs('D')},
 		{Keys: "H", Help: "history, as everywhere (not while a value is being edited)", Act: ActHistory, match: runeIs('H')},
-		{Keys: "p", Hint: "play", Help: "on a sound of the Attention group: play it now, the choice open (" + GlyphArrowL + GlyphArrowR + ") or else the one set", Act: ActPlaySound, match: runeIs('p')},
+		{Keys: "p", Hint: "play", Help: "on a sound of the Attention group: play the one set now (enter opens the list, which plays each sound as the cursor reaches it)", Act: ActPlaySound, match: runeIs('p')},
 		{Keys: "esc q", Hint: "back", Act: ActClose, match: either(keyIs(keyEscape), runeIs('q'))},
 	}
 	// notifySetupBindings: the guided setup (notify-guided-setup §5.2). A field
