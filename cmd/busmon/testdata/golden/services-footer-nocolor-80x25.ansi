@@ -14,12 +14,12 @@
 │  ▲ sentinel  blocked  30m  —   model≠           health ok                    ▼
 ╰─ ⚙ dispatch ok · ⚙ missions running · ci-loop · tests 2/5 ───────────────────╯
 ╭─ [1;7m 1 Now [m  2 Plan   3 Activity · 7 new   ──────────────────────────── 5 open ─╮
-│    subject                                   owner      state        ↑↓ age  ▲
+│    subject                           owner      state  what             age  ▲
 │[1m▼ Needs you[m  4                                                                ┃
-│  ! review lot 1?                           master     ask             4m     ┃
-│  ! need a decision on the width rule       foureyes   wait            6m     ┃
-│  ! blocked: waiting for an answer in its … sentinel   wait            1m     │
-│  ! look at b1                              coder      review                 ▼
+│  ! review lot 1?                   master     ask    asks you         4m     ┃
+│  ! need a decision on the width r… foureyes   wait   waits on you     6m     ┃
+│  ! blocked: waiting for an answer… sentinel   wait   waits on you     1m     │
+│  ! look at b1                      coder      review asks your review        ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  [1mT[m triage   [1mp P[m plan   [1mtab[m focus   [1m/ ^P[m commands   [1mF1[m help   [1mF5[m health          

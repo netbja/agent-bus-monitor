@@ -13,19 +13,19 @@
 │                                              ││  ○ ui-grok   quota     3m      —     —    swapping         reviewed  ▼
 ╰──────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────── 12 open ─╮
-│    subject                                                 owner      state        note                      ↑↓ age  │
+│    subject                                          owner      state    what                                    age  │
 │▼ Needs you  4                                                                                                        │
-│  ! review lot 1?                                         master     ask                                       4m     │
-│  ! need a decision on the width rule                     foureyes   wait                                      6m     │
-│  ! blocked: waiting for an answer in its terminal        sentinel   wait                                      1m     │
-│  ! look at b1                                            coder      review                                           │
+│  ! review lot 1?                                  master     ask      asks you                                4m     │
+│  ! need a decision on the width rule              foureyes   wait     waits on you                            6m     │
+│  ! blocked: waiting for an answer in its terminal sentinel   wait     waits on you                            1m     │
+│  ! look at b1                                     coder      review   asks your review                               │
 │▼ Needs attention  1                                                                                                  │
-│  ● held                                                  coder      blocked                                   4h     │
+│  ● held                                           coder      blocked  blocked                                 4h     │
 │▼ In progress  4                                                                                                      │
-│  ◐ docs-fix                                              coder2     accepted                                  4h     │
-│  ◐ lexer                                                 coder      accepted                                  4h     │
-│  ◐ parser                                                coder      accepted                                  4h     │
-│  ◐ pr-42                                                 coder      review                                    4h     │
+│  ◐ docs-fix                                       coder2     accepted working, accepted 1h ago                4h     │
+│  ◐ lexer                                          coder      accepted working, accepted 20m ago               4h     │
+│  ◐ parser                                         coder      accepted working, accepted 3h ago                4h     │
+│  ◐ pr-42                                          coder      review   in review                               4h     │
 │› Waiting  2                                                                                                          │
 │› Other open  1                                                                                                       │
 │                                                                                                                      │

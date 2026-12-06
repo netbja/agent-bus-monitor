@@ -13,19 +13,19 @@
 │                                                      ││  ○ ui-grok   quota     3m      —        —    swapping · update        reviewed                       ▼
 ╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────────────────────────── 12 open ─╮
-│    subject                                                              owner      state        stage                   note                      prio  age  │
+│    subject                                          owner      state    what                          next                      stage                   age  │
 │▼ Needs you  4                                                                                                                                                │
-│  ! review lot 1?                                                      master     ask                                                                  4m     │
-│  ! need a decision on the width rule                                  foureyes   wait                                                                 6m     │
-│  ! blocked: waiting for an answer in its terminal                     sentinel   wait                                                                 1m     │
-│  ! look at b1                                                         coder      review                                                                      │
+│  ! review lot 1?                                  master     ask      asks you                      → ! answer                                        4m     │
+│  ! need a decision on the width rule              foureyes   wait     waits on you                  → enter, i reply foureyes                         6m     │
+│  ! blocked: waiting for an answer in its terminal sentinel   wait     waits on you                  → enter, i reply sentinel                         1m     │
+│  ! look at b1                                     coder      review   asks your review              → enter, i reply coder                                   │
 │▼ Needs attention  1                                                                                                                                          │
-│  ● held                                                               coder      blocked                                                              4h     │
+│  ● held                                           coder      blocked  blocked                       → enter, i nudge coder                            4h     │
 │▼ In progress  4                                                                                                                                              │
-│  ◐ docs-fix                                                           coder2     accepted     build › review › merge                                  4h     │
-│  ◐ lexer                                                              coder      accepted     build › review › merge                                  4h     │
-│  ◐ parser                                                             coder      accepted     build › review › merge                                  4h     │
-│  ◐ pr-42                                                              coder      review       build › review › merge                                  4h     │
+│  ◐ docs-fix                                       coder2     accepted working, accepted 1h ago      → enter, i reply coder2   build › review › merge  4h     │
+│  ◐ lexer                                          coder      accepted working, accepted 20m ago     → enter, i reply coder    build › review › merge  4h     │
+│  ◐ parser                                         coder      accepted working, accepted 3h ago      → enter, i reply coder    build › review › merge  4h     │
+│  ◐ pr-42                                          coder      review   in review                     → enter, i reply coder    build › review › merge  4h     │
 │› Waiting  2                                                                                                                                                  │
 │› Other open  1                                                                                                                                               │
 │                                                                                                                                                              │

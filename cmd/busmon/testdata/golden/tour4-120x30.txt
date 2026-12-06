@@ -10,7 +10,7 @@
 │                     │   enter  open a line (once: in place; twice: the full text)              │           busmon-ch…▼
 ╰─────────────────────│   u      the next unread line for you                                    │─────────────────────╯
 ╭─  1 Now   2 Plan   3│   R      where was I? the recap since your last visit                    │──────────── 5 open ─╮
-│    subject          │   p P    the plan, in a drawer (d shows what is done)                    │             ↑↓ age  │
+│    subject          │   p P    the plan, in a drawer (d shows what is done)                    │                age  │
 │▼ Needs you  4       │   f      filter Activity                                                 │                     │
 │  ! review lot 1?    │   + -    Now and Plan: a tracked request's priority; agents take high    │              4m     │
 │  ! need a decision o│          first                                                           │              6m     │

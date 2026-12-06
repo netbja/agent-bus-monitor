@@ -10,7 +10,7 @@
 [1m│[m                     [1m│[m   [1menter[m  open a line (once: in place; twice: the full text)              [1m│[m           busmon-ch…▼
 [1m╰─────────────────────[m[1m│[m   [1mu[m      the next unread line for you                                    [1m│[m─────────────────────╯
 ╭─ [1;7m 1 Now [m  2 Plan   3[1m│[m   [1mR[m      where was I? the recap since your last visit                    [1m│[m──────────── 5 open ─╮
-│    subject          [1m│[m   [1mp P[m    the plan, in a drawer (d shows what is done)                    [1m│[m             ↑↓ age  │
+│    subject          [1m│[m   [1mp P[m    the plan, in a drawer (d shows what is done)                    [1m│[m                age  │
 │[1m▼ Needs you[m  4       [1m│[m   [1mf[m      filter Activity                                                 [1m│[m                     │
 │  ! review lot 1?    [1m│[m   [1m+ -[m    Now and Plan: a tracked request's priority; agents take high    [1m│[m              4m     │
 │  ! need a decision o[1m│[m          first                                                           [1m│[m              6m     │

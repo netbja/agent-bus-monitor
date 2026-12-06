@@ -60,8 +60,11 @@ func rowHint(p PanelID, it ListItem) (word string, known bool) {
 			return "agent", true
 		}
 	case PanelNow: // a row's drawer, a section's fold (busmon-three-tabs §4.4, §4.5)
-		if has(nowSecKey) {
+		if has(nowSecKey) || has(nowGroupKey) {
 			return inPlace("fold", "unfold")
+		}
+		if it.Expanded && it.Page { // its drawer open: enter, the whole history (now-tab-readability)
+			return "history", true
 		}
 		if !has(nowDrawerKey) {
 			return inPlace("fold", "expand")

@@ -10,7 +10,7 @@
 [1m│[m                     [1m│[m                                                                          [1m│[m           busmon-ch…▼
 [1m╰─────────────────────[m[1m│[m   For you     what needs you: questions, waits, merges                   [1m│[m─────────────────────╯
 ╭─ [1;7m 1 Now [m  2 Plan   3[1m│[m   Agents      each agent, its state and how fresh it is                  [1m│[m──────────── 5 open ─╮
-│    subject          [1m│[m   1 Now       what is open, one row per task: what needs you, what is in [1m│[m             ↑↓ age  │
+│    subject          [1m│[m   1 Now       what is open, one row per task: what needs you, what is in [1m│[m                age  │
 │[1m▼ Needs you[m  4       [1m│[m               progress, what waits                                       [1m│[m                     │
 │  ! review lot 1?    [1m│[m   2 Plan      the plan's roadmap: now, next, later                       [1m│[m              4m     │
 │  ! need a decision o[1m│[m   3 Activity  everything said on the bus, live                           [1m│[m              6m     │

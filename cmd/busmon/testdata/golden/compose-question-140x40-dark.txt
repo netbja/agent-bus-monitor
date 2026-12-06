@@ -13,12 +13,12 @@
 │                   ╭─ Compose ─────────────────────────────────────────────────────────────────────────── question ▼ ─╮        reviewed   ▼
 ╰───────────────────│ to: @master                                                                           · question │───────────────────╯
 ╭─  1 Now   2 Plan  │ is anything left before I merge it?                                                              │────────── 5 open ─╮
-│    subject        │                                                                                                  │        prio  age  │
+│    subject        │                                                                                                  │              age  │
 │▼ Needs you  4     │                                                                                                  │                   │
 │  ! review lot 1?  │                                                                                                  │            4m     │
-│  ! need a decision│                                                                                                  │            6m     │
-│  ! blocked: waitin│                                                                                                  │            1m     │
-│  ! look at b1     │                                                                                                  │                   │
+│  ! need a decision│                                                                                                  │ly foureyes 6m     │
+│  ! blocked: waitin│                                                                                                  │ly sentinel 1m     │
+│  ! look at b1     │                                                                                                  │ly coder           │
 │› Other open  1    │                                                                                                  │                   │
 │                   │                                                                                                  │                   │
 │                   │                                                                                                  │                   │

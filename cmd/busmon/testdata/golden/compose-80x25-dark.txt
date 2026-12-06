@@ -18,8 +18,8 @@
 │▼│                                                                          │ ┃
 │ │ Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context  … 2 lines │ ┃
 │ ╰──────────────────────────────────────────────────────────────────────────╯ ┃
-│  ! blocked: waiting for an answer in its … sentinel   wait            1m     │
-│  ! look at b1                              coder      review                 ▼
+│  ! blocked: waiting for an answer… sentinel   wait   waits on you     1m     │
+│  ! look at b1                      coder      review asks your review        ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   Ctrl+N mode    

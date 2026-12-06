@@ -17,8 +17,8 @@
 ││                                                                            │┃
 ││                                                                            │┃
 │╰────────────────────────────────────────────────────────────────────────────╯│
-│  ! blocked: waiting for an answer in its … sentinel   wait            1m     │
-│  ! look at b1                              coder      review                 ▼
+│  ! blocked: waiting for an… sentinel   wait   waits on you            1m     │
+│  ! look at b1               coder      review asks your review               ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  T triage   p P plan   tab focus   / ^P commands   F1 help   F5 health          
