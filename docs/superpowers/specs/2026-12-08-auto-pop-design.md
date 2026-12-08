@@ -1,7 +1,15 @@
 # Auto-pop: a pop role that is not running is relaunched when work is addressed to it (auto-pop)
 
-- Status: design note r2, not built. Subject `auto-pop-spec`. Gate: foureyes, reviewer-codex,
+- Status: design note r3, not built. Subject `auto-pop-spec`. Gate: foureyes, reviewer-codex,
   security.
+  - r3, foureyes r1/r2 (reject, F1-F3 and two nits) and security r2 (approve, A4-A5): the budget,
+    the failure streak and the last end kept in the dispatcher-only `{p}:autopop`, the live count
+    from the holder's terminal list, not from agent-writable `{p}:selfrepair`, `{p}:swaps` or
+    `{p}:agents` (§3, §4, §5.3, §7); `h` on Now's `pop:<role>` row and the Agents panel listing
+    the team's pop roles that are not running (§5.2); an approve verdict starts a role only where
+    `auto_pop_on_approve` says so (§3); one profile for the quota and the start; what resets the
+    failure stop; an unknown `auto_pop` value refused at load; the installed `roles.toml` named for
+    kernel-fence's digest (§5.1).
   - r2, security r1 (reject, A1-A3): the started role drains the triggering entry first, unseen by
     master and from an unproven sender, so each role says whether it may be auto-popped
     (`auto_pop` in `roles.toml`, §5.1), off for deploy, infra and concierge; Q3 names the
@@ -78,7 +86,9 @@ the role's consumer group. By type:
 | `directive`, tracked (a request: `task` set, board `requested`) | yes | the main case (the 5-hour wait) |
 | `directive`, untracked | yes | a message to the role, (A)'s "or a message" |
 | `challenge` | yes | a review addressed to security, reviewer-codex, docs |
-| `reply`, `verdict` | yes | an answer to what the pop asked or authored (a verdict on architect's spec) |
+| `reply` | yes | an answer to what the pop asked |
+| `verdict` `reject` | yes | its work needs a change |
+| `verdict` `approve` | **only for a role with `auto_pop_on_approve = true`** in `roles.toml` (shipped: docs, whose approve means "deliver") | a verdict targets its author and wakes by default (`cmd/agentbus/main.go:618`; `relay.go:309`); for architect an approve means nothing to do, so each would start it only to find nothing and end (foureyes r1 F3: 4 verdicts to architect on one spec within 30 minutes). An approve that does not start a pop stays pending; the next start drains it |
 | a report notice (`ReportNotice`, a directive with ref) | yes | `report --to <role>` |
 | `escalation`, `blocked`, `complete` | no | addressed to master; never to a pop in practice |
 | anything with `wake=no` | no | by definition, nothing is owed |
@@ -86,13 +96,17 @@ the role's consumer group. By type:
 **Loops it must not make:**
 1. **Ended, then popped for a stale entry.** The pop was ended because `PopDone` held: nothing
    waited (`popdone.go:51-121`). So an obligation after its end is new. The rule also ignores an
-   entry whose id predates the role's last end (the `{p}:swaps` retire entry's time): such an
-   entry was the previous episode's. A test sends an entry, ends the pop, and checks no pop.
+   entry whose id predates the role's last end: such an entry was the previous episode's. The
+   last end is written by the dispatcher's own `popEnd` into `{p}:autopop` (dispatcher-only, §7),
+   **not read from `{p}:swaps`**, which agents can write (foureyes r1 F1); a forged later end could
+   only suppress a pop, never cause one, but the dispatcher's own record avoids even that. A test sends an entry, ends the pop, and checks no pop.
 2. **Ended by the quota.** A quota hold stops the pop (§4); when it lifts, the obligation still
    stands and the pop starts once. No pop is started during the hold, so none is ended by it.
 3. **A pop that dies at start** (bad profile, launcher error, login): the proof fails (§7); the
-   budget (§4) stops a retry storm; after two failed starts in a row the role is not started again
-   until master or the person pops it by hand, and Needs you says so.
+   budget (§4) stops a retry storm; after two failed starts in a row the role is not started again,
+   and Needs you says so. **What resets the stop**: a verified registration of the role (its own
+   `agentbus status`, verified, with a live terminal in the holder's list), which the begin reads;
+   in practice, master's or the person's pop by hand that works.
 4. **A pop that finishes without draining** (its turn ends with the entry still pending): it is not
    `PopDone` (something waits), so it is not ended; it is woken as a live agent today. No pop.
 5. **Two dispatchers.** The begin is fenced by the lease (§7); one wins.
@@ -103,17 +117,21 @@ Nothing is started, and the obligation waits, when:
 - the project is paused or suspended (`loop.paused`, `bus/pause.go:82`, `bus/suspend.go:38`);
 - **the quota hold**: the provider of the role's profile is held (`hold:<provider>`,
   `bus.HeldReason`, `bus/held.go:39`). The role has no snapshot when retired, so the provider is
-  read from its profile in the manifest (`roles.toml`), not from a snapshot (today's
-  `heldReason` needs one, `quota.go:572-580`);
+  read from **the profile the start would use** (§2: the role's recorded profile, else the
+  manifest default), not from a snapshot (today's `heldReason` needs one, `quota.go:572-580`);
 - a login hold for that role (`hold-login:<role>`);
 - **the work-in-progress limit** (Q1, §9): recommended reading, the number of **pop-tier agents
-  live at once** in the project reaches `dispatch.auto_pop_live_max` (new setting in
+  live at once** in the project, **counted from the holder's terminal list**
+  (`holder.Host.List`, `holder/host.go:169`), not from `{p}:agents` (agent-written), reaches
+  `dispatch.auto_pop_live_max` (new setting in
   `config/keys.go`, default 3, `PersonEdit`); a pop then starts when another ends. Today's
   `board.wip_limit` is per agent and refuses only an accept (`bus/requests.go:319-343`): a pop that
   is not running holds no slot of it, so it forbids nothing;
 - **the budget**: per role, at most one auto-pop per 10 minutes and 8 per 24 h; two failed proofs
-  in a row stop it (§3.3). Counted in the fenced begin (§7), like self-repair's attempts
-  (`bus/selfrepair.go:54-74`).
+  in a row stop it (§3.3). The counters live in **`{p}:autopop`, dispatcher-only** (§7), and the
+  begin counts them there. Not in `{p}:selfrepair` or `{p}:swaps`: neither is on a protected list
+  (`aclDispatcherOnly`, `bus/acl.go:55-62`, lacks both) and `ACLAgent` writes every unprotected
+  kind (`bus/acl.go:89`), so an agent could reset a budget kept there (foureyes r1 F1).
 
 Each hold is one Needs you line (§6), with the hold's own words and when it lifts if known
 (the quota's reset time from the quota record).
@@ -139,7 +157,12 @@ So each pop role carries **`auto_pop`** in `roles.toml` (parsed by `rolecfg`, ne
 
 Shipped defaults: **`any`** for security, reviewer-codex, docs, architect, coder2, ui-grok, ui-kimi;
 **`off`** for deploy, infra (they act on systems) and concierge (the person's own channel). A role
-with no value is `off`: a new pop role is never auto-popped until someone writes `any`.
+with no value is `off`: a new pop role is never auto-popped until someone writes `any`. An unknown
+value (`"Any"`, `"on"`) is **refused when `roles.toml` loads**, like an unknown tier, not read as
+`off`: a silent off would hide the intent (security r2, A4). `auto_pop_on_approve` (bool, default
+false, §3) sits beside it. The installed `roles.toml` is a launch input that an unfenced same-uid
+agent can write today, as every launch input is; kernel-fence's write grants and its digest
+cover it, and step 0 names the installed `roles.toml` in that digest's list (security r2, A5).
 `roles.toml` is the team's file, changed by a PR or by the person; the dispatcher reads the
 installed one (`ROLES_TOML`), never a value from an entry.
 
@@ -151,8 +174,13 @@ role may be started: **only the person's hold does**, and the budget bounds what
 
 - **The person's pop hold** is new: `{p}:pophold`, a hash `role → {at, note}`, added to
   `aclPersonOnly` (`bus/acl.go:51`): written by busmon's ACL user and admin only, so no agent,
-  master or service can clear it. busmon's Agents panel gets the act: on a pop role's row,
-  `h` holds or releases it (`H` is History everywhere, `keys.go:324`; `h` has no binding in `keys.go`), after `y`, refused when an agent runs busmon (`agentcaller.Refuse`,
+  master or service can clear it. The act, in busmon:
+  - a retired pop has no registration (`ForgetIfClear` deletes it, `forgetclear.go:70-76`), so the
+    **Agents panel lists the team's pop roles that are not running**, folded under `not running
+    (n)`, one row each with its `auto_pop` value and its hold, so a role can be held before work
+    arrives (foureyes r1 F2);
+  - `h` on such a row, on a running pop's row, or on Now's `pop:<role>` row (§6),  holds or releases it (`H` is History everywhere, `keys.go:324`; `h` has no binding in
+    `keys.go`), after `y`, refused when an agent runs busmon (`agentcaller.Refuse`,
   `cmd/busmon/merge_keys.go:61-69`). The dispatcher reads it before every start, inside the fenced
   begin (§7), so a hold written a moment before wins.
 - **A self-parked agent** (`{p}:park`, `by=self`) is cleaning-up §5's case, still waiting for the
@@ -172,6 +200,8 @@ Authority table (the grant: "the dispatcher may start a pop role"):
 | any agent, against an `auto_pop = "off"` role (deploy, infra, concierge) | the same entry | the same | **no start**: alert and Needs you only (§5.1); `roles.toml` is not on the bus | yes |
 | any agent naming a profile or a command | an entry's text | every agent user | **never used**: the start reads the role's profile from the manifest or its record | yes |
 | the dispatcher | its lease token | the dispatcher service's user (`aclDispatcherOnly`) | yes | n/a |
+| any agent, resetting the budget, the failure streak or the last end | `{p}:autopop` | the dispatcher's user only (`aclDispatcherOnly`) | **refused** | yes |
+| any agent, faking the live count | the holder's terminal list (`holder.Host.List`) | the holder, over its socket; not on the bus | **not reachable from the bus**; an unfenced same-uid agent reaching the socket is kernel-fence's | partly |
 
 What an agent can cause, at worst: starting pop roles the person has not held, each at most 8
 times a day, at most `auto_pop_live_max` at once, none during a quota hold. That is what master can
@@ -205,8 +235,8 @@ for boot roles.
 
 1. **Begin**, one Lua script (`bus.BeginAutoPop`), like `beginSelfRepair` (`bus/selfrepair.go:54-74`):
    `GET lease == token`; the role is not in `{p}:pophold`; no `swap:<role>` intent (`SET NX PX`);
-   the budget counters (10 min, 24 h, consecutive failures) allow it; the live-pop count is under
-   the limit; then `XADD {p}:swaps` `kind=auto-pop`, role, profile, the triggering entry's id and
+   the budget counters and the failure streak in `{p}:autopop` allow it; the live-pop count,
+   passed in from the holder's list read just before, is under the limit; then `XADD {p}:swaps` `kind=auto-pop`, role, profile, the triggering entry's id and
    type (not its text), and the counters. Any refusal writes `{p}:autopop` instead.
 2. **Start**: `holder.Host.Start` for the role on the current build (`holder/host.go:153`),
    `--resume <session>` only when the role is registered with a verified session.
@@ -275,7 +305,8 @@ arrêt après 2 échecs de suite (puis seulement à la main).
 
 Every Redis test uses `AGENTBUS_TEST_REDIS_URL` (an isolated broker, never the production one).
 
-0. **rolecfg**: `auto_pop` (`any` | `off`), refused on a boot role, the shipped defaults in
+0. **rolecfg**: `auto_pop` (`any` | `off`; an unknown value refused at load) and
+   `auto_pop_on_approve`, refused on a boot role, the shipped defaults in
    `roles.toml` (§5.1), with a `rolecfg` test that loads the shipped `roles.toml` and checks each
    pop role's value, and the suite run once with `AGENTBUS_RELEASE_GATE=1` (an update from the
    previous release must still read this `roles.toml`).
@@ -290,8 +321,8 @@ Every Redis test uses `AGENTBUS_TEST_REDIS_URL` (an isolated broker, never the p
    line after proof; an entry older than the last end starts nothing; a quota hold starts nothing
    and the lift starts it once; two failed proofs stop it; a boot role is never started by this
    rule; an entry naming a profile is ignored.
-3. **health and busmon**: `pop-waiting`, the Needs you `pop:<role>` row, `h` on the Agents panel
-   (key tests: `TestFooterMatchesBindings`, `TestHelpListsEveryBinding`, `keys_test.go:8`, `:95`),
+3. **health and busmon**: `pop-waiting`, the Needs you `pop:<role>` row, `h` on the Agents panel's rows and on Now's `pop:<role>` row, the
+   Agents panel's `not running (n)` group of the team's pop roles (key tests: `TestFooterMatchesBindings`, `TestHelpListsEveryBinding`, `keys_test.go:8`, `:95`),
    refused in an agent's busmon.
 4. **docs**: the decision note (auto-pop, amending the three named), `roles.toml`'s header text,
    the master skill's "pop" section, an operator-notes fragment.
