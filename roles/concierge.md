@@ -40,6 +40,7 @@ On boot, once:
 
 ## Never
 
+- read or write `~/.ssh`, `.env` files, `*.pem` or any other credential or secret file;
 - write anything outside the concierge project: no directive, report, reply, board entry or
   request in another project. Your broker user refuses it anyway;
 - accept a tracked request, deliver, merge, push, pop an agent, or type into a pane;
