@@ -192,20 +192,30 @@ func projectAgentsOf(project string, getenv func(string) string) func(context.Co
 // person.name, machine keys read as every other reader of them does
 // (config.Machine: the env, config.toml, busmon.toml), never through
 // config.ProjectValue, which panics on a key that is not a Project key
-// (retro-propose-panic). A key the registry lacks is an error, never a
-// panic: the row is then read as project.
+// (retro-propose-panic). A name that could not be read is an error, never
+// "no name": a file that cannot be read or does not parse, a value the
+// registry refuses in a file or the env, a key the registry lacks. The row
+// is then read as project. The error names the file and key, never a value.
 func peopleOf(getenv func(string) string) func() ([]string, error) {
+	keys := []string{"identity.as", "person.name"}
 	return func() ([]string, error) {
 		r := config.Machine(getenv)
+		for _, w := range r.Warnings() {
+			if w.Key == "" || slices.Contains(keys, w.Key) {
+				return nil, errors.New(w.String())
+			}
+		}
 		var out []string
-		for _, k := range []string{"identity.as", "person.name"} {
+		for _, k := range keys {
 			if _, ok := config.Lookup(k); !ok {
 				return nil, fmt.Errorf("no setting %s", k)
 			}
-			if g := r.Get(k); !g.Invalid {
-				if v, _ := g.Value.(string); strings.TrimSpace(v) != "" {
-					out = append(out, strings.TrimSpace(v))
-				}
+			g := r.Get(k)
+			if g.Invalid {
+				return nil, fmt.Errorf("%s: %s refused", g.Source, k)
+			}
+			if v, _ := g.Value.(string); strings.TrimSpace(v) != "" {
+				out = append(out, strings.TrimSpace(v))
 			}
 		}
 		return out, nil

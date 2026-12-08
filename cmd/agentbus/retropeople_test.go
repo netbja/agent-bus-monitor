@@ -51,6 +51,59 @@ func TestPeopleOfReadsMachineKeys(t *testing.T) {
 	}
 }
 
+// A name that could not be read is an error, never "no name" (reviewer-codex,
+// foureyes): a config.toml that does not parse, a refused value in the
+// file, a refused value in the env, a busmon.toml that does not parse. Each
+// then reads a general row naming the person as project. The error names
+// the file and the key, never the value.
+func TestPeopleOfUnreadIsAnError(t *testing.T) {
+	legacy := func(t *testing.T, text string) func(string) string {
+		getenv := peopleEnv(t, "[person]\nname = \"charlie\"\n")
+		if err := os.WriteFile(filepath.Join(getenv("XDG_CONFIG_HOME"), "agentbus", "busmon.toml"), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return getenv
+	}
+	withEnv := func(getenv func(string) string, k, v string) func(string) string {
+		return func(n string) string {
+			if n == k {
+				return v
+			}
+			return getenv(n)
+		}
+	}
+	for _, c := range []struct {
+		name   string
+		getenv func(string) string
+		want   string
+	}{
+		{"config.toml does not parse", peopleEnv(t, "[person]\nname = \"charlie\"\nbroken = [\n"), "does not parse"},
+		{"identity.as refused in the file", peopleEnv(t, "[identity]\nas = \"Charlie Smith\"\n"), "identity.as"},
+		{"person.name refused in the file", peopleEnv(t, "[person]\nname = \"Charlie Smith\"\n"), "person.name"},
+		{"identity.as refused in the env", withEnv(peopleEnv(t, ""), config.EnvName("identity.as"), "Charlie Smith"), "identity.as"},
+		{"busmon.toml does not parse", legacy(t, "as = [\n"), "busmon.toml"},
+	} {
+		got, err := peopleOf(c.getenv)()
+		if err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), "Smith") {
+			t.Errorf("%s: %q, %v; want an error naming %q and not the value", c.name, got, err, c.want)
+			continue
+		}
+		p := retroPlus(nil, nil, nil)
+		p.People = peopleOf(c.getenv)
+		read, why := retroScopeRead(context.Background(), p, "general", "Ask Charlie before you merge.")
+		if read != "project" || !strings.Contains(why, "could not read the person's names") || strings.Contains(why, "Smith") {
+			t.Errorf("%s: read %s why %q", c.name, read, why)
+		}
+		if n := len([]rune(why)); n > 200 { // bus refuses a scope_why over 200: the retro would not file
+			t.Errorf("%s: why is %d runes, over scope_why's 200: %q", c.name, n, why)
+		}
+	}
+	// A warning on another key leaves the names readable.
+	if got, err := peopleOf(peopleEnv(t, "[person]\nname = \"charlie\"\n\n[display]\nlimit = \"many\"\n"))(); err != nil || !slices.Equal(got, []string{"charlie"}) {
+		t.Fatalf("a warning on another key: %q, %v", got, err)
+	}
+}
+
 // A people read that fails is no proof of generality: the row is read as
 // project and the why says so.
 func TestRetroScopeReadPeopleUnread(t *testing.T) {
