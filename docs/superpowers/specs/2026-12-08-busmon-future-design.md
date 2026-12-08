@@ -1,7 +1,10 @@
 # busmon, the next Now: one alert, a Flow line, master's line, files, the chat, a typed promotion, the drain (busmon-future)
 
-- Status: design note r4, not built. Subject `busmon-future-spec`. Gate: foureyes, reviewer-codex,
+- Status: design note r5, not built. Subject `busmon-future-spec`. Gate: foureyes, reviewer-codex,
   security.
+  - r5, reviewer-codex r4 (reject at dd220822): `team-stall` and `clear-stall` join the alert
+    line's candidates (§3), since §4.3 sends them there; `x` refuses a worktree a live process
+    works in or written in the last 30 minutes, and asks for its name typed (§7.5).
   - r4, security r2 (approve, N1-N3 to carry) and foureyes r2 (reject at 9ef6c014, F3-F5 already
     answered by r3): attributes from `info/attributes`, `core.attributesFile` and the system file
     closed, the driver race closed by a re-read, and `--attr-source` no longer said to suffice
@@ -129,7 +132,12 @@ Now's health line); this note keeps **one row**, the shell banner row, and gives
       which the dispatcher writes, not an agent. So the line shows `Detail` through `Preview`
       (`cells.go:40`), cut to the width, and the age from `Since`; nothing is parsed from the
       prose. The count is terminals, as the check says, not agents;
-   4. an escalation joined to no row (today's other System row).
+   4. `team-stall` and `clear-stall` at warn, the two health items For you shows today
+      (`attention/attention.go:254-268`, `stallItems`: `Reason` `waiting-person` and
+      `pane-focused`, status warn): `⚠ stall · <Detail through Preview> · <age>` and
+      `⚠ clear · …`, the words `stallItems` already gives them (reviewer-codex r4). §4.3 moves
+      them here, so they must be candidates: without this they would show nowhere but Health;
+   5. an escalation joined to no row (today's other System row).
 
    When more than one holds: `… · +2 alerts (F5)`. F5 is Health, which lists all.
 2. **The holder drain is only here.** It is not a Needs attention row (the person's correction,
@@ -432,6 +440,18 @@ Worktrees  9.4G in 14 · 3 orphan (no live task) → enter lists them
   - its branch has commits on no remote (`bus.Losable`'s rule, `bus/losable.go:28-33`): removing
     it would lose work that nothing else holds (lesson: worktrees in /tmp);
   - the path is the main worktree, or not in git's list;
+  - **a live process works in it** (reviewer-codex r4: a coder's unsaved work is in its client's
+    memory, and its worktree is clean and pushed): any process of the person's user whose current
+    directory is the worktree or under it (Linux: `/proc/<pid>/cwd`, read with `os.Readlink`;
+    macOS: `lsof -a -d cwd -u <uid> -Fn`), the agents' own terminals (`holder.Host.List`'s `PID`,
+    `termhost/host.go:31-41`) and their shells included. The kernel says this, not the board:
+    clearing a board `Branch` changes nothing. busmon names the process (`pid`, its command's
+    first word through `Preview`) on the refusal line;
+  - any file under it was written in the last 30 minutes (the newest `mtime` of the §7.4 `lstat`
+    walk): an agent working from another directory (`git -C`, absolute paths) still shows here;
+  - and the confirm is not a `y`: the person types the worktree's directory name (the last path
+    element), the line saying `<n> running agent(s) on this project` when any is live. A
+    wrong name cancels.
   - `agentcaller.Refuse` refuses (an agent runs this busmon), or the project is read-only.
 - The branch itself is never deleted. The audit gets one line per removal.
 
@@ -441,7 +461,8 @@ Authority table (the grant: "busmon may remove a worktree"):
 |---|---|---|---|
 | the person at busmon | the `x`, then `y` | whoever types in busmon's terminal: the person; the dispatcher types only into agent panes (CLAUDE.md, the one pane writer) | yes |
 | an agent running busmon | refused by `agentcaller.Refuse` | — | yes |
-| an agent making a live worktree look orphan (clearing its board `Branch`) | the orphan test is only a filter; the dirty and unpushed refusals do not read the board | — | yes: a clean, pushed worktree loses nothing |
+| an agent making a live worktree look orphan (clearing its board `Branch`) | the orphan test is only a filter; the dirty, unpushed, live-process and recent-write refusals do not read the board | — | yes for work on disk and in a process working in it; **residual**: an agent working in that tree only through another directory and idle for 30 minutes, whose unsaved work is in its memory; the typed name is the person's last check |
+| an agent hiding its process from the cwd test | the kernel's `/proc/<pid>/cwd` (or `lsof`) | the kernel; a process can change its own cwd | as for the row above: the recent-write refusal and the typed name remain |
 | a path an agent wrote | never used: the path is git's | — | yes |
 
 The disk check's `<repo>/.worktrees` measure (`diskcheck.go:98`) stays; this line covers what it
@@ -820,7 +841,8 @@ first" is done. Order:
 
 1. **Now: the alert line, master's line, the Flow line, `m` on Now, one row per task** (§3, §4.1,
    §4.2 without the promotion row, §4.4, §5). Tests: the row-key uniqueness and section fixtures
-   (§4.4); the alert precedence table, one row each, and `+N alerts`; master's line from a reply, a
+   (§4.4); the alert precedence table, one row each (`team-stall` and `clear-stall` included, from the
+   `stallItems` fixtures), and `+N alerts`; master's line from a reply, a
    report `--to`, an ask, the dot cleared by the chat's open; the Flow counts on a fixture with each
    stage and a reviewer at 4 gates and at 61 min; `m` on a Now merge row opens `mergeDialog` and on
    other rows flashes; `TestFooterMatchesBindings`, `TestHelpListsEveryBinding` (`keys_test.go:8`,
@@ -843,7 +865,9 @@ first" is done. Order:
    `$GIT_DIR/info/attributes` and one defined after the driver snapshot (security r2 N1): `F`, the
    Health line and `x`'s dirty check leave no marker, and the last two cases are refused or
    discarded; a file name with `\n` and `\x1b[` is one sanitised name; a symbolic link to `/` is
-   not walked; `x` refuses dirty, unpushed, main, unknown paths, and an agent's busmon. Security on
+   not walked; `x` refuses dirty, unpushed, main, unknown paths, and an agent's busmon; `x` refuses
+   a clean, pushed worktree that a child process (`sleep` started with that directory as its cwd)
+   works in, and one with a file written a minute ago, and cancels on a wrong typed name. Security on
    this step.
 5b. **The Code view** (§7.6) and its diff (§7.7, without syntax colour), the person's "show it
    quickly": golden files for unified, side by side (160 columns) and `NO_COLOR`; the intra-line
