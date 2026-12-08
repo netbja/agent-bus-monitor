@@ -447,10 +447,13 @@ func (m *Model) reminderKey(k Key) tea.Cmd {
 		d.sel = (d.sel + 1) % len(d.items)
 	case k.Code == keyEnter:
 		return m.reminderAct()
-	case k.Code == keyRune && (k.Rune == 'm' || k.Rune == 'p'): // a merge row: merge, or a problem (merge-ready §6)
+	case k.Code == keyRune && (k.Rune == 'm' || k.Rune == 'p' || k.Rune == 'x'): // a merge row: merge, a problem (merge-ready §6), or already merged
 		if it := d.items[d.sel]; it.Rank == rankMerge && it.Key != mergeUnknownKey {
-			if k.Rune == 'm' {
+			switch k.Rune {
+			case 'm':
 				return m.openMergeYes(it.Head)
+			case 'x':
+				return m.openMergeSaid(it.Head)
 			}
 			return m.openMergeProblem(it.Head)
 		}
@@ -496,10 +499,12 @@ func reminderHint(d *reminderDialog, room int) string {
 	if it := d.items[d.sel]; it.Rank == rankMerge && it.Key != mergeUnknownKey {
 		var hint string
 		for _, words := range [][]string{
-			{"enter detail", "m merge", "p problem", "i message master", "esc later"},
-			{"enter detail", "m merge", "p problem", "i message master", "esc"},
-			{"enter detail", "m merge", "p problem", "i master", "esc"},
-			{"enter", "m merge", "p problem", "i master", "esc"},
+			{"enter detail", "m merge", "p problem", "x merged", "i message master", "esc later"},
+			{"enter detail", "m merge", "p problem", "x merged", "i message master", "esc"},
+			{"enter detail", "m merge", "p problem", "x merged", "i master", "esc"},
+			{"enter", "m merge", "p problem", "x merged", "i master", "esc"},
+			{"m merge", "p problem", "x merged", "i master", "esc"},
+			{"m merge", "p problem", "x merged", "esc"},
 		} {
 			if hint = strings.Join(words, " "+GlyphNone+" "); (Line{{Text: hint}}).Width() <= room {
 				break
@@ -554,7 +559,13 @@ func (m Model) drawReminder(g *grid) {
 		drawLine(g, r.X, y, r.W, nil, false)
 	}
 	title := Line{{Text: fmt.Sprintf("Waiting for you %s %d", GlyphNone, len(d.items)), Role: RoleText}}
-	drawFrame(g, r.X, r.Y, r.W, r.H, Frame{Title: title,
+	var footer Line
+	if m.mergeLooking() { // merge rows: how old the pass they come from is (merge-popup-stale)
+		if c := mergeChecked(m.snap.mergeQ, m.now); c != "" {
+			footer = Line{S(RoleMuted, "merge queue "+c)}
+		}
+	}
+	drawFrame(g, r.X, r.Y, r.W, r.H, Frame{Title: title, Footer: footer,
 		Label: Line{{Text: reminderHint(d, r.W-title.Width()-9), Role: RoleMuted}}, Focused: true, Hue: RoleAttention})
 	var lines []Line
 	for i, it := range d.items {

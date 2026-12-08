@@ -155,7 +155,7 @@ func TestMergeKeysInTheReminder(t *testing.T) {
 		}
 	}
 	m.refresh()
-	if g := m.grid().plain(); !strings.Contains(g, "m merge · p problem · i") {
+	if g := m.grid().plain(); !strings.Contains(g, "m merge · p problem · x merged · i") {
 		t.Fatalf("the reminder's footer:\n%s", g)
 	}
 	saved := *m.ui.reminder

@@ -3,7 +3,7 @@
 ╭─ For you ─────────────────────────────────────────────── 4 decide · 3 merge ─╮
 │  ● answer master    review lot 1? (2 questions)                            4m▲
 │  ♙ answer foureyes  need a decision on the width rule                      6m┃
-│╭─ Waiting for you · 3 ─────── enter · m merge · p problem · i master · esc ─╮┃
+│╭─ Waiting for you · 3 ──── m merge · p problem · x merged · i master · esc ─╮┃
 ││ ▶ PR 309  ● ready  1h                                                      ││
 ││     request priority                                                       │▼
 ╰│                                                                            │╯
@@ -16,7 +16,7 @@
 ││     older (1 approval)                                                     │▲
 ││                                                                            │┃
 ││                                                                            │┃
-│╰────────────────────────────────────────────────────────────────────────────╯│
+│╰─ merge queue checked 0s ago ───────────────────────────────────────────────╯│
 │  ! blocked: waiting for an… sentinel   wait   waits on you            1m     │
 │  ! look at b1               coder      review asks your review               ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯

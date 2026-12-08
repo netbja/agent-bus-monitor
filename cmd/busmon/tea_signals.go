@@ -35,8 +35,9 @@ type signalState struct {
 	recapPending  bool // built, opens once the person is not busy
 	recapAutoDone bool // the first poll's automatic check is done
 	cache         *busmonCache
-	readDirty     bool     // a read mark waits for the cache's save
-	seenPending   []string // report notices the person opened, for {p}:seen
+	readDirty     bool      // a read mark waits for the cache's save
+	seenPending   []string  // report notices the person opened, for {p}:seen
+	mergeDueAt    time.Time // busmon's last due mark of the merge queue (merge_said.go)
 }
 
 func newSignals(c *busmonCache) *signalState {
@@ -160,7 +161,8 @@ func (m *Model) afterUpdate() tea.Cmd {
 		save = m.saveCache("local busmon cache not saved")
 	}
 	m.pruneReminder()
-	return tea.Batch(lost, save, m.writeSeen(), m.maybeReminder(), frames)
+	reminder := m.maybeReminder()
+	return tea.Batch(lost, save, m.writeSeen(), reminder, m.mergeDue(), frames)
 }
 
 // seenWriter is the writer's read receipt (report-one-row §5 B), optional so

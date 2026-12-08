@@ -11,7 +11,7 @@
 │                                              ││  ▲ qa        blocked   11m     —     —    held             out of qu…┃
 │                                              ││  ○ ui-grok   quota     3m      —     —    swapping         reviewed  │
 │                                              ││  ● release   working   7m      —     —    fallback k…      tagging   ▼
-╰───────────────────╭─ Waiting for you · 3 ── enter detail · m merge · p problem · i master · esc ─╮ ──────────────────╯
+╰───────────────────╭─ Waiting for you · 3 ────── m merge · p problem · x merged · i master · esc ─╮ ──────────────────╯
 ╭─  1 Now   2 Plan  │ ▶ PR 309  ● ready  1h                                                        │────────── 8 open ─╮
 │    subject        │     request priority                                                         │              age  │
 │▼ Needs you  7     │                                                                              │                   │
@@ -24,7 +24,7 @@
 │  ! older          │     older (1 approval)                                                       │al: approv… 30m    │
 │› Other open  1    │                                                                              │                   │
 │                   │                                                                              │                   │
-│                   ╰──────────────────────────────────────────────────────────────────────────────╯                   │
+│                   ╰─ merge queue checked 0s ago ─────────────────────────────────────────────────╯                   │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
