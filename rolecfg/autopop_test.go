@@ -47,6 +47,12 @@ tier = "pop"
 			t.Errorf("%s: auto_pop %q, want %q", role, got, want)
 		}
 	}
+	// A project whose docs is a boot role: never auto-popped, whatever the
+	// default for the name.
+	b, err := Load(writeConfig(t, v2+"[roles.docs]\nprofile = \"p\"\ntier = \"boot\"\n"))
+	if err != nil || b.RoleAutoPop("docs") != "off" {
+		t.Fatalf("docs as a boot role: %q %v", b.RoleAutoPop("docs"), err)
+	}
 	// A written value overrides the default: security written off is off.
 	if o, err := Load(writeConfig(t, strings.Replace(v2, `auto_pop = "any"`, `auto_pop = "off"`, 1))); err != nil || o.RoleAutoPop("security") != "off" {
 		t.Fatalf("override: %v", err)
