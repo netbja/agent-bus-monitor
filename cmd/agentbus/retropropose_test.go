@@ -29,7 +29,7 @@ func retroPlus(base fakeBase, files map[string]string, sets map[string]int) retr
 		OnBase:        func(string) bool { return false },
 		GrepBase:      func(string) bool { return false },
 		ProjectAgents: func(context.Context) ([]string, error) { return nil, nil },
-		People:        func() []string { return nil },
+		People:        func() ([]string, error) { return nil, nil },
 		ApplyCheck: func(file, patch string) error {
 			if _, err := bus.ParseRetroPatch(file, patch); err != nil { // git sees only a parsed patch
 				return errors.New("ApplyCheck ran on a patch the parser refuses")
