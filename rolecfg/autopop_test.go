@@ -32,15 +32,24 @@ auto_pop = "off"
 [roles.architect]
 profile = "p"
 tier = "pop"
+[roles.newpop]
+profile = "p"
+tier = "pop"
 `
 	m, err := Load(writeConfig(t, v2))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for role, want := range map[string]string{"security": "any", "deploy": "off", "architect": "off", "master": "off", "ghost": "off"} {
+	// security's any and deploy's off are written; architect has none and
+	// takes its compiled-in default (any); a pop role without a default is off.
+	for role, want := range map[string]string{"security": "any", "deploy": "off", "architect": "any", "newpop": "off", "master": "off", "ghost": "off"} {
 		if got := m.RoleAutoPop(role); got != want {
 			t.Errorf("%s: auto_pop %q, want %q", role, got, want)
 		}
+	}
+	// A written value overrides the default: security written off is off.
+	if o, err := Load(writeConfig(t, strings.Replace(v2, `auto_pop = "any"`, `auto_pop = "off"`, 1))); err != nil || o.RoleAutoPop("security") != "off" {
+		t.Fatalf("override: %v", err)
 	}
 	for role, want := range map[string]bool{"security": true, "deploy": false, "architect": false, "ghost": false} {
 		if got := m.RoleAutoPopOnApprove(role); got != want {
@@ -66,8 +75,9 @@ tier = "pop"
 // The shipped roles.toml takes auto_pop only once a release that reads it is
 // installed: every launch, pop and self-repair parses the main checkout's
 // roles.toml with the installed agentbus, whose loader refuses a key it does
-// not know (required followed the same order). Step 0b writes the defaults
-// and turns this test into the check of each pop role's value.
+// not know (required followed the same order). The defaults are compiled in
+// (AutoPopDefaults); a value in roles.toml is a later override (step 0b,
+// optional).
 func TestShippedRolesHoldNoAutoPopYet(t *testing.T) {
 	for _, name := range []string{"roles.toml", "examples/roles.mixed.toml"} {
 		m, err := Load(repoPath(t, name))
@@ -81,6 +91,39 @@ func TestShippedRolesHoldNoAutoPopYet(t *testing.T) {
 					t.Errorf("%s: %s has %s before a release that reads it is installed", name, role, k)
 				}
 			}
+		}
+	}
+}
+
+// Every pop role of the shipped manifest has a compiled-in default, and the
+// defaults are the spec's (§5.1, master 2026-12-08): a new pop role without
+// an entry fails here, so nobody adds one and leaves it silently off. No
+// default names a boot role.
+func TestAutoPopDefaultsCoverTheShippedRoles(t *testing.T) {
+	m, err := Load(repoPath(t, "roles.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, role := range m.RolesByTier("pop") {
+		if _, ok := AutoPopDefaults[role]; !ok {
+			t.Errorf("pop role %s has no auto_pop default in AutoPopDefaults", role)
+		}
+	}
+	for role := range AutoPopDefaults {
+		if m.RoleTier(role) == "boot" {
+			t.Errorf("a default names the boot role %s", role)
+		}
+	}
+	want := map[string]string{"security": "any", "reviewer-codex": "any", "docs": "any", "architect": "any", "coder2": "any",
+		"ui-grok": "any", "ui-kimi": "any", "deploy": "off", "infra": "off", "concierge": "off"}
+	for role, v := range want {
+		if got := m.RoleAutoPop(role); got != v {
+			t.Errorf("%s: auto_pop %q, want %q", role, got, v)
+		}
+	}
+	for _, role := range m.RolesByTier("boot") {
+		if got := m.RoleAutoPop(role); got != "off" {
+			t.Errorf("boot role %s: auto_pop %q", role, got)
 		}
 	}
 }

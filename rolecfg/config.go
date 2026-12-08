@@ -853,12 +853,33 @@ func (m *Manifest) RoleRequired(role string) bool {
 	return req
 }
 
+// AutoPopDefaults is each pop role's auto_pop when roles.toml names none
+// (auto-pop §5.1 as amended, master 2026-12-08): compiled in, so the rule
+// works once this binary is installed, whatever roles.toml the installed
+// release reads; roles.toml's auto_pop only overrides it. any for the
+// reviewers, docs, architect and coder2; off for the roles that act on
+// systems (deploy, infra) and the person's own channel (concierge). A role
+// not named here, and every boot role, is off.
+var AutoPopDefaults = map[string]string{
+	"security": "any", "reviewer-codex": "any", "docs": "any", "architect": "any", "coder2": "any",
+	"ui-grok": "any", "ui-kimi": "any",
+	"deploy": "off", "infra": "off", "concierge": "off",
+}
+
 // RoleAutoPop is the role's auto_pop (auto-pop §5.1): "any" when an
-// obligation may start it, "off" otherwise, absent included (Load refused
-// any other value).
+// obligation may start it, else "off". roles.toml's value first (Load
+// refused any but any and off), then AutoPopDefaults; a boot role, an
+// unknown role or one without a default is off.
 func (m *Manifest) RoleAutoPop(role string) string {
-	info, _ := asTable(m.Roles[role])
-	if v, _ := info["auto_pop"].(string); v == "any" {
+	info, ok := asTable(m.Roles[role])
+	if !ok || info["tier"] != "pop" {
+		return "off"
+	}
+	v, _ := info["auto_pop"].(string)
+	if v == "" {
+		v = AutoPopDefaults[role]
+	}
+	if v == "any" {
 		return v
 	}
 	return "off"
