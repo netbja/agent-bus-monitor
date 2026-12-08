@@ -114,6 +114,8 @@ func TestStatusAllowIsOwnStatusOnly(t *testing.T) {
 			{"agentbus --project " + p + " status " + role + ` idle "x"`, "allow"},
 			// not its own, not status, not this project
 			{"agentbus status " + other + ` idle "x"`, "prompt"}, {"agentbus status coder done x", "prompt"},
+			{"agentbus --project " + p + " status " + other + ` idle "x"`, "prompt"},
+			{"agentbus --project " + p + " status coder done x", "prompt"},
 			{"agentbus status " + role + "x idle y", "prompt"},
 			{"agentbus --project other status " + role + ` idle "x"`, "prompt"},
 			{"agentbus -p " + p + " status " + role + ` idle "x"`, "prompt"},
