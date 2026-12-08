@@ -48,6 +48,9 @@ var keyKinds = map[string]KeyClass{
 	// self-repair's crash loops and resets (step 7): a crash loop holds until a
 	// person or master resets it, so it outlives a restore as the ledger does.
 	"selfrepair": KeyRecord,
+	// auto-pop (§4, §5.2): the person's hold must outlive a restore, and the
+	// budget with it, or a restore would reset what an agent may cause.
+	"pophold": KeyRecord, "autopop": KeyRecord,
 	// the audit trail (audit spec §3): who did what, kept 90 days, survives a reset.
 	"audit": KeyRecord,
 	// a head master withdrew (master-idle §3.1): a decision, kept by a
