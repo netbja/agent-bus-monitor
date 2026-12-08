@@ -288,7 +288,7 @@ func (r *HostRuntime) background(t termhost.Term, client string, bg agentstate.B
 			}
 			k := procKey{p.PID, p.Start}
 			grown := p.CPU - base.cpu[k] // a process new since the base: all its CPU
-			pf.Procs = append(pf.Procs, agentstate.Proc{Name: p.Command, Seen: seen[k], CPUGrowth: grown, Branch: branch[p.PID],
+			pf.Procs = append(pf.Procs, agentstate.Proc{Name: p.Command, Listen: p.Listen, Seen: seen[k], CPUGrowth: grown, Branch: branch[p.PID],
 				BranchArgsHelper: client != "" && slices.Contains(helperOf[p.PID], client)})
 		}
 		f.Process = pf

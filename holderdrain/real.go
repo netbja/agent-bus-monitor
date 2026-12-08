@@ -25,6 +25,7 @@ func NewDeps(project string, host termhost.Host, b *bus.Bus, current string, soc
 		Declared: dispatch.DeclaredFrom(b)} // the agent's declared text holds the drain too (background-work-visible §4b)
 	return Deps{
 		Project: project,
+		Build:   current,
 		Host:    host,
 		Bus:     b,
 		Old:     func(t termhost.Term) bool { return t.Build != current },

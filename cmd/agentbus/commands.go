@@ -702,17 +702,18 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus -p demo attach coder", "agentbus -p demo attach coder --observe"},
 	},
 	{
-		Name: "holder", Usage: []string{"holder [--env <file>] [--record-groups]", "holder drain <project> [--ignore-background]", "holder drain <project> --approved <ask id>", "holder drain <project> --ask"},
+		Name: "holder", Usage: []string{"holder [--env <file>] [--record-groups]", "holder drain <project> [--ignore-background] [--json]", "holder drain <project> --approved <ask id> [--json]", "holder drain <project> --ask"},
 		Brief:   "serve the agent terminals",
-		Summary: "serve the project's agent terminals (what a holder unit runs; agentbus up installs it); drain: relaunch each agent still on an older build onto the current one, one at a time (exit 3: some skipped, run it again; --ignore-background relaunches an agent whose background work is running or unknown, the person only); --ask and --approved are the updater's: after an update it opens the drain ask in busmon, and runs the drain only on the person's typed yes to it (exit 2 otherwise)",
+		Summary: "serve the project's agent terminals (what a holder unit runs; agentbus up installs it); drain: relaunch each agent still on an older build onto the current one, one at a time, then print the build it moved them to, how many, and a row per agent (moved or skipped, why, what to do next) grouped by reason (exit 3: some skipped, run it again; --ignore-background relaunches an agent whose background work is running or unknown, the person only); --ask and --approved are the updater's: after an update it opens the drain ask in busmon, and runs the drain only on the person's typed yes to it (exit 2 otherwise)",
 		Flags: []cli.Flag{
 			{Long: "env", Arg: "<file>", Help: "the project's service environment file"},
 			{Long: "record-groups", Help: "record the terminals' process groups for a supervisor (no service manager)"},
 			{Long: "ignore-background", Help: "holder drain: relaunch an agent whose background work is running or unknown (the person only; Codex, Grok, Kimi and agy always read unknown)"},
 			{Long: "approved", Arg: "<ask id>", Help: "holder drain: the updater's, on the person's typed yes to its drain ask for this project, this build and this release; the second yes also moves an agent whose background state is unknown, never one whose work runs; refused with --ignore-background"},
 			{Long: "ask", Help: "holder drain: the updater's, run as the binary an update installed: opens the drain ask in busmon for the agents on an older build and prints its record (none: nothing opened)"},
+			{Long: "json", Help: "holder drain: print the report as one JSON object (build, agents, a result per agent with its kind, reason and next action, exit, summary) instead of the table"},
 		},
-		Examples: []string{"agentbus -p demo holder --env ~/.config/agentbus/services/demo.env", "agentbus holder drain demo"},
+		Examples: []string{"agentbus -p demo holder --env ~/.config/agentbus/services/demo.env", "agentbus holder drain demo", "agentbus holder drain demo --json"},
 	},
 	{
 		Name: "down", NoProject: true, Usage: []string{"down <project>"},

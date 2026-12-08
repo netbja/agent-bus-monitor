@@ -96,8 +96,11 @@ type ProcInfo struct {
 	// argv (agentstate.HelperOf), matched here: argv itself never leaves the
 	// holder, any same-uid peer may ask for a tree (background-mcp-helper r2).
 	HelperOf []string `json:"helper_of,omitempty"`
-	CPUms   int64  `json:"cpu_ms"`
-	RSSkb   int64  `json:"rss_kb,omitempty"` // resident memory (agent-resource-limits §5)
+	CPUms    int64    `json:"cpu_ms"`
+	RSSkb    int64    `json:"rss_kb,omitempty"` // resident memory (agent-resource-limits §5)
+	// Listen: a redis-server or valkey-server's address from its process
+	// title (brokerListen), never its argv; "" for any other process.
+	Listen string `json:"listen,omitempty"`
 }
 
 // Info describes the holder (Describe).
