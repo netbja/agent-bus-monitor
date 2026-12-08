@@ -429,7 +429,13 @@ func Drain(ctx context.Context, d Deps) Report {
 	}
 	moved := len(names) - skipped
 	if skipped > 0 || extras > 0 {
-		return end(Skipped, fmt.Sprintf("holder drain: %d moved, %d left on an older build; run it again later", moved, len(names)-moved))
+		summary := fmt.Sprintf("holder drain: %d moved, %d left on an older build; run it again later", moved, skipped)
+		for _, n := range names { // the strays, named: closed by hand, never by the drain
+			if e := len(terms[n]) - 1; e > 0 {
+				summary += fmt.Sprintf("; %d old terminal under %s's name holds no agent: close it by hand", e, n)
+			}
+		}
+		return end(Skipped, summary)
 	}
 	// Drained only if every holder still answers and none holds an old
 	// terminal now: a holder that went silent meanwhile may hold one.

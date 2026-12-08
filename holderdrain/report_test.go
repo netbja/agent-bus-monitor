@@ -119,3 +119,28 @@ func TestDrainReportFailed(t *testing.T) {
 		t.Fatalf("summary %q", rep.Summary)
 	}
 }
+
+// Every agent moved, an extra old terminal under one's name left: exit 3
+// (run it again), never the "still on an old build" failure, nothing
+// gc'd, no drained event; the last line names the terminal left
+// (foureyes' surviving M2).
+func TestDrainReportOnlyExtrasLeft(t *testing.T) {
+	w := newDrainWorld(t, "docs")
+	stray, err := w.h.Start(context.Background(), termhost.Spec{Project: "p", Name: "docs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.old[stray.ID] = true
+	rep := Drain(context.Background(), w.deps())
+	if rep.Exit != Skipped || w.gcs != 0 || len(rep.Results) != 1 || rep.Results[0].Outcome != "moved" {
+		t.Fatalf("report %+v gc %d", rep, w.gcs)
+	}
+	if !strings.Contains(rep.Summary, "1 old terminal under docs's name holds no agent") {
+		t.Fatalf("summary %q", rep.Summary)
+	}
+	for _, e := range w.l.events {
+		if e.Kind == bus.EventHolderDrained {
+			t.Fatal("a drained event with a terminal left")
+		}
+	}
+}
