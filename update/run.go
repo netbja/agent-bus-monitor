@@ -189,7 +189,25 @@ func Run(ctx context.Context, d Deps, o Options) int {
 	tree := d.treeFor(rel.Tag)
 	id := NewID(d.Now(), d.Version, rel.Tag)
 	changed := skillsChanged(ctx, rel)
+	spec := installSpec{rel: rel, tree: tree, id: id, mine: mine, others: others, changed: changed, kind: "update", acted: acted, out: &installOut{}}
+	var aclCheck *setup.CheckResult
+	if d.brokerACL() && !o.Check { // the new build's lines, before the yes (acl-sync §7)
+		u, r, err := d.aclPrepare(ctx, spec)
+		if err != nil {
+			if u != nil {
+				os.RemoveAll(u.tmp)
+			}
+			fmt.Fprintln(d.Err, "agentbus update: "+err.Error()+": nothing installed")
+			acted("refused", "broker ACL")
+			return 1
+		}
+		defer os.RemoveAll(u.tmp)
+		spec.staged, aclCheck = u, &r
+	}
 	d.plan(ctx, rel, tree, filepath.Join(updates, id), mine, others, changed, o.Project)
+	if d.brokerACL() {
+		d.planACL(rel.Tag, aclCheck)
+	}
 	if o.Check {
 		return 0
 	}
@@ -206,8 +224,8 @@ func Run(ctx context.Context, d Deps, o Options) int {
 			return 1
 		}
 	}
-	out := &installOut{}
-	result, code := d.install(ctx, installSpec{rel: rel, tree: tree, id: id, mine: mine, others: others, changed: changed, kind: "update", acted: acted, out: out})
+	out := spec.out
+	result, code := d.install(ctx, spec)
 	if result == "installed" {
 		d.codeIntelPinsNotice(ctx)
 		d.openDrainsAfter(ctx, out.restarted)
@@ -251,6 +269,9 @@ type installSpec struct {
 	// tree changes: a why ends the install as skipped (exit 0), an error as
 	// deferred (exit 1); nothing is recorded in the history.
 	gate func(ctx context.Context, u *updater) (why string, err error)
+	// staged, when set, is the updater Run staged before the plan (the
+	// broker ACL's lines need the new build): install does not stage again.
+	staged *updater
 	// out, when set, is told what master's notices need (quiet-update-auto
 	// §4.6): why it failed, the manual commands of a failed rollback, the
 	// services restarted and those left on the old build.
@@ -272,15 +293,18 @@ type installOut struct {
 func (d Deps) install(ctx context.Context, s installSpec) (result string, code int) {
 	updates := d.updates()
 	rel, tree, id, acted := s.rel, s.tree, s.id, s.acted
-	u := &updater{d: d, rel: rel, tree: tree, id: id, dir: filepath.Join(updates, id), mine: s.mine, recheck: s.recheck}
 	out := s.out
 	if out == nil {
 		out = &installOut{}
 	}
-	if err := u.stage(ctx); err != nil {
-		fmt.Fprintln(d.Err, "agentbus update: "+err.Error()+" (nothing outside "+tree+" changed)")
-		acted("failed", "not staged")
-		return "failed", 1
+	u := s.staged
+	if u == nil {
+		u = d.newUpdater(s)
+		if err := u.stage(ctx); err != nil {
+			fmt.Fprintln(d.Err, "agentbus update: "+err.Error()+" (nothing outside "+tree+" changed)")
+			acted("failed", "not staged")
+			return "failed", 1
+		}
 	}
 	defer os.RemoveAll(u.tmp)
 	if s.gate != nil {
@@ -304,6 +328,7 @@ func (d Deps) install(ctx context.Context, s installSpec) (result string, code i
 	if err := u.apply(ctx); err != nil {
 		out.why = err.Error()
 		fmt.Fprintln(d.Err, "agentbus update: "+err.Error()+": rolling back")
+		u.m.ACLSync = u.aclTried // a sync refused on its digest changed nothing
 		rerr := Rollback(ctx, d, u.dir, u.m, u.restarted)
 		if herr := AppendHistory(updates, HistoryLine{Kind: s.kind, From: d.Version, To: rel.Tag, At: d.Now().Format(time.RFC3339), OK: false, Snapshot: id}); herr != nil {
 			fmt.Fprintln(d.Err, "agentbus update: the history line cannot be written ("+herr.Error()+"): the next agentbus update names snapshot "+id+" as unfinished")
@@ -325,6 +350,7 @@ func (d Deps) install(ctx context.Context, s installSpec) (result string, code i
 		// unrecorded, the snapshot would read as an interrupted update: no success
 		out.why = "the history line cannot be written: " + err.Error()
 		fmt.Fprintln(d.Err, "agentbus update: the history line cannot be written ("+err.Error()+"): rolling back")
+		u.m.ACLSync = u.aclTried
 		if rerr := Rollback(ctx, d, u.dir, u.m, u.restarted); rerr != nil {
 			fmt.Fprintln(d.Err, "agentbus update: the rollback failed too: "+rerr.Error())
 			out.manual = manualCommands(u.dir, u.m)
@@ -421,6 +447,11 @@ type updater struct {
 	restarted []Service
 	recheck   func(ctx context.Context, project string) string
 	skipped   []skippedService // mine left on the old build: their project in work
+	// aclDigest is the new build's drift digest shown in the plan, "" when
+	// no sync runs (acl-sync §7); aclTried, that its sync ran and may have
+	// changed the broker's ACL.
+	aclDigest string
+	aclTried  bool
 }
 
 // skippedService is a service an automatic install did not restart.
@@ -543,6 +574,7 @@ func (u *updater) snapshot(ctx context.Context) error {
 	}
 	m.SkillDirs = plan.Dirs
 	m.SkillLinks = linksIn(m.SkillDirs)
+	m.ACLSync = u.aclDigest != ""
 	u.m = m
 	return WriteSnapshot(u.dir, m)
 }
@@ -598,6 +630,11 @@ func (u *updater) apply(ctx context.Context) error {
 	}
 	if err := u.checkSkills(ctx); err != nil {
 		return fmt.Errorf("skills: %w", err)
+	}
+	if u.aclDigest != "" { // after the swap, before any restart (acl-sync §7)
+		if err := u.aclSync(ctx); err != nil {
+			return err
+		}
 	}
 	inWork := map[string]string{} // per project, read once, right before its first restart
 	for _, s := range u.mine {
@@ -732,6 +769,11 @@ func Rollback(ctx context.Context, d Deps, dir string, m Manifest, restarted []S
 	if err := restoreSkills(ctx, m); err != nil {
 		return err
 	}
+	if m.ACLSync { // the restored build's rules, before its services restart
+		if err := aclResync(ctx, d, filepath.Join(m.BinDir, "agentbus")); err != nil {
+			return fmt.Errorf("the broker ACL: %w", err)
+		}
+	}
 	for _, s := range restarted {
 		if err := restartGreen(ctx, d, s); err != nil {
 			return err
@@ -806,6 +848,9 @@ func manualCommands(dir string, m Manifest) []string {
 	}
 	if m.Skills.Ours && m.Skills.Head != "" {
 		out = append(out, "git -C "+m.Skills.Home+" checkout "+m.Skills.Head)
+	}
+	if m.ACLSync {
+		out = append(out, "agentbus acl check, then agentbus acl sync --all --expect <its digest>")
 	}
 	for _, s := range m.Services {
 		out = append(out, "agentbus --project "+s.Project+" service restart "+s.Kind)

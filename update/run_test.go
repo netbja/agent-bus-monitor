@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -129,6 +130,17 @@ type fakeRun struct {
 	// §7), aclWantFail whether it exits 1.
 	aclWant     string
 	aclWantFail bool
+	// The manual update's ACL step (acl-sync §7): aclCheck is what the
+	// new agentbus's acl check --json prints (aclCheckFail: it exits 1),
+	// oldACLCheck what the old one prints, once restored, at a rollback;
+	// aclSyncExit is the new build's acl sync exit (3: the digest changed),
+	// oldSyncFail whether the old one's fails. synced records each sync: the
+	// bin dir's agentbus content at that moment, then its arguments.
+	aclCheck, oldACLCheck string
+	aclCheckFail          bool
+	aclSyncExit           int
+	oldSyncFail           bool
+	synced                []string
 }
 
 // running is what the real Running reads: the active units only, each with
@@ -191,6 +203,25 @@ func (r *fakeRun) Run(_ context.Context, c setup.Cmd) ([]byte, error) {
 			return []byte("acl want: refused\n"), errors.New("exit 1")
 		}
 		return []byte(r.aclWant), nil
+	case key == "agentbus acl check --json" && c.Name != filepath.Join(r.f.bin, "agentbus"):
+		if r.aclCheckFail {
+			return []byte("acl check: no admin password\n"), errors.New("exit 1")
+		}
+		return []byte(r.aclCheck), nil
+	case key == "agentbus acl check --json": // the bin dir's: the old build, restored
+		return []byte(r.oldACLCheck), nil
+	case c.Name == filepath.Join(r.f.bin, "agentbus") && len(c.Args) == 5 && c.Args[0] == "acl" && c.Args[1] == "sync":
+		b, _ := os.ReadFile(filepath.Join(r.f.bin, "agentbus"))
+		r.synced = append(r.synced, string(b)+": "+strings.Join(c.Args, " "))
+		switch {
+		case string(b) == "old agentbus" && r.oldSyncFail:
+			return []byte("acl sync: refused\n"), errors.New("exit 1")
+		case string(b) != "old agentbus" && r.aclSyncExit == 3:
+			return []byte("acl sync: the drift changed\n"), &exitErr{3}
+		case string(b) != "old agentbus" && r.aclSyncExit != 0:
+			return []byte("acl sync: failed\n"), errors.New("exit 1")
+		}
+		return nil, nil
 	case key == "agentbus version" && r.version != "":
 		return []byte("agentbus protocol v1\nagentbus version " + r.version + "\n"), nil
 	case key == "agentbus version" || key == "busmon --version":
@@ -978,3 +1009,9 @@ func TestUpdateCodeIntelPinsNotice(t *testing.T) {
 		}
 	}
 }
+
+// exitErr is a command's exit code, as setup.ExitCode reads it.
+type exitErr struct{ code int }
+
+func (e *exitErr) Error() string { return fmt.Sprintf("exit status %d", e.code) }
+func (e *exitErr) ExitCode() int { return e.code }
