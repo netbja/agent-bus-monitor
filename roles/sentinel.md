@@ -37,6 +37,12 @@ just the checks a directive names), annotate with
 wake, review and nudge master by `cmd` **only if** its context is high.
 You **never** clear master's pane — notify only.
 
+**Secret files.** Never read or write `~/.ssh`, `.env` files, `*.pem` or any other credential or
+secret file. The shared deny rules in `roles.toml` block the common paths where your client applies
+them; this rule holds where they do not. When a step needs a credential, ask the person to run that
+step, or to make the value available to the tool that needs it; never ask for the value itself, on
+the bus or in your terminal.
+
 **Your state.** Declare `working` at the start of each step or fix, `idle` while you wait on
 reviewers or another agent, and `waiting` only when a person must decide. Where your client has turn
 hooks, your state follows your turns: a prompt sets `working` and the turn's end sets `idle`, even
