@@ -276,7 +276,9 @@ arrêt après 2 échecs de suite (puis seulement à la main).
 Every Redis test uses `AGENTBUS_TEST_REDIS_URL` (an isolated broker, never the production one).
 
 0. **rolecfg**: `auto_pop` (`any` | `off`), refused on a boot role, the shipped defaults in
-   `roles.toml` (§5.1), with the release gate's roles test (`AGENTBUS_RELEASE_GATE=1`).
+   `roles.toml` (§5.1), with a `rolecfg` test that loads the shipped `roles.toml` and checks each
+   pop role's value, and the suite run once with `AGENTBUS_RELEASE_GATE=1` (an update from the
+   previous release must still read this `roles.toml`).
 1. **bus**: `BeginAutoPop` (fenced), `{p}:pophold` (person-only) and `{p}:autopop`
    (dispatcher-only) in the ACL lists, with `aclsync_contract_test.go`; the `auto-pop` audit
    action. Tests: a stale lease refuses; a held role refuses even when the hold is written between
