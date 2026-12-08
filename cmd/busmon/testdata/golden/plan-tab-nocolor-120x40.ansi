@@ -1,10 +1,10 @@
  [1mdemo[m   ▲ bus down   health ?42   ? dispatch   ♙ 1 decide                                                      15:04:05 
  ♙ Charlie [human]   autonomous   plan v0.36 3/15 ♙ 1                                                                   
 [1m ⚠ master is down: no request can be cancelled or reassigned                                                            [m
-╭─ For you ───────────────────────── 1 decide ─╮╭─ Agents ────────────────────────── 0 agents · 0 working · 0 blocked ─╮
-│  1 decision in the plan (1 Now)              ││    agent     state     updated queue ctx  flags            message   │
-│  Next for you: Plan lifecycle step 5: a pers…││  no agent has published yet                                          │
-╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
+╭─ Agents ────────────────────────────────────────────────────────────────────────── 0 agents · 0 working · 0 blocked ─╮
+│    agent     state     updated             queue    ctx         mem   cpu   flags                    message         │
+│  no agent has published yet                                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 [1m╭─[m[1m [m 1 Now [1m [m[1;7m 2 Plan [m[1m [m 3 Activity [1m [m · v0.36[1m [m[1m─────────────────────────────────────────────────────────────────────────────╮[m
 [1m│[m  [1mmaster down                                                                                                         [m[1m▲[m
 [1m│[m                                                                                                                      [1m┃[m

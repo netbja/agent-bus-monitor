@@ -1,23 +1,23 @@
  agent-bus-monitor  ● bus ok  ● dispatch up  ● missions up  ♙4  ●2                         15:04:05 
  paused · resumes in 1h52 (lunch)  pilot master  claude 5h 62% │ 7d 41%  grok 5h 100% held 15:44    
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                
-╭─ For you ───────────────────────────────────────────────────────────────────────────── 4 decide ─╮
-│  Project paused · /resume                                                                        │
-│  ● answer master    review lot 1? (2 questions)                                                4m│
-│  ♙ answer foureyes  need a decision on the width rule                                          6m│
-│  ◆ review coder     by charlie  look at b1                                                       │
-│  Next for you: title notes                                                                       │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─ Agents ─────────────────── 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-4 of 10 ─╮
+╭─ Agents ─────────────────── 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-6 of 10 ─╮
 │▶ ♙ foureyes  waiting  6m   —   escalated        need a decision on the width rule                ▲
 │  ♙ master    waiting  12m  —   pilot            see my ask                                       ┃
-│  ✓ architect done     40m  —   escalating       spec merged                                      │
-│  ○ coder     paused   2m   —   gate 1           busmon-charm-b: b1 shell                         ▼
+│  ✓ architect done     40m  —   escalating       spec merged                                      ┃
+│  ○ coder     paused   2m   —   gate 1           busmon-charm-b: b1 shell                         │
+│  ▲ docs      blocked  50m  —   armed            waiting for the PR                               │
+│  ▲ qa        blocked  11m  —   held             out of quota                                     ▼
 ╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────── 12 open ─╮
 │  master ● "review lot 1?"   1 question   → c chat                                                ▲
-│  Flow   build 1 › review 1 › merge-ready 0 › blocked 1                                           │
-│    subject                             owner      state    what                          ↑↓ age  │
+│  Flow   build 1 › review 1 › merge-ready 0 › blocked 1                                           ┃
+│    subject                             owner      state    what                          ↑↓ age  ┃
+│▼ Needs you  4                                                                                    ┃
+│  ! review lot 1?                     master     ask      asks you: "Merge lot 1 now?"     4m     ┃
+│  ! need a decision on the width rule foureyes   wait     waits on you                     6m     ┃
+│  ! look at b1                        coder      review   asks your review                        ┃
+│  ! notes title notes                 person     decide   your decision                           ┃
 │▼ Needs attention  1                                                                              ┃
 │  ● quota-fix                         qa         blocked  blocked: out of quota            40m    ┃
 │▼ In progress  3                                                                                  ┃

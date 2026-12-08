@@ -1,18 +1,18 @@
  agent-bus-monitor   ● bus ok   ● dispatch up   ● missions up   ♙ 5 decide   ● 2 unread                                                                15:04:05 
  ♙ Charlie [human]   pilot master   4 between agents   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44                                  
  ⚠ master is down: no request can be cancelled or reassigned · +4 alerts (F5)                                                                                   
-╭─ For you ───────────────────────────────── 5 decide ─╮╭─ Agents ──────────────────────────────────── 9 agents · 1 working · 2 blocked · 1 dormant (a shows) ─╮
-│  ● answer master    review lot 1? (2 questions)    4m││    agent     state     updated queue    ctx  flags                    message                        │
-│  ▲ check  stall     the team waits on your task   20m││▶ ♙ foureyes  waiting   6m      —        —    escalated                need a decision on the width r…│
-│  ▲ check  clear     coder's pane is focused       10m││  ✓ architect done      40m     —        —    escalating               spec merged                    │
-│  ♙ answer foureyes  need a decision on the width … 6m││  ○ coder     paused    2m      —        85%  gate 1 · deferred        busmon-charm-b: b1 shell       │
-│  ◆ review coder     by charlie  look at b1           ││  ▲ docs      blocked   50m     —        —    armed · stale 2          waiting for the PR             │
-│                                                      ││  ▲ qa        blocked   11m     —        —    held · code-intel ✗      out of quota                   │
-│                                                      ││  ○ ui-grok   quota     3m      —        —    swapping                 reviewed                       │
-│                                                      ││  ● release   working   7m      —        —    fallback kimi-alt        tagging                        │
-│                                                      ││  ○ sentinel  paused    30m     —        —    model≠                   health ok                      │
-│                                                      ││  ○ ui-kimi   paused    9m      —        —    for you                  charlie: your call on the tabs │
-╰──────────────────────────────────────────────────────╯╰─ ● dispatch held (xai quota) · ○ missions disarmed ──────────────────────────────────────────────────╯
+╭─ Agents ──────────────────────────────────────────────────────────────────────────────────────────── 9 agents · 1 working · 2 blocked · 1 dormant (a shows) ─╮
+│    agent     state     updated             queue    ctx         mem   cpu   flags                    message                                                 │
+│▶ ♙ foureyes  waiting   ●●●●○○○○○○ 6m       —        —           —     —     escalated                need a decision on the width rule                       │
+│  ✓ architect done      ○○○○○○○○○○ 40m      —        —           —     —     escalating               spec merged                                             │
+│  ○ coder     paused    ●●●●●●●●○○ 2m       —        █████▏ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 shell                                │
+│  ▲ docs      blocked   ○○○○○○○○○○ 50m      —        —           —     —     armed · stale 2          waiting for the PR                                      │
+│  ▲ qa        blocked   ○○○○○○○○○○ 11m      —        —           —     —     held · code-intel ✗      out of quota                                            │
+│  ○ ui-grok   quota     ●●●●●●●○○○ 3m       —        —           —     —     swapping                 reviewed                                                │
+│  ● release   working   ●●●○○○○○○○ 7m       —        —           —     —     fallback kimi-alt        tagging                                                 │
+│  ○ sentinel  paused    ○○○○○○○○○○ 30m      —        —           —     —     model≠                   health ok                                               │
+│  ○ ui-kimi   paused    ●○○○○○○○○○ 9m       —        —           —     —     for you                  charlie: your call on the tabs                          │
+╰─ ● dispatch held (xai quota) · ○ missions disarmed ──────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────────────────────────────────────────────── 8 open ─╮
 │  master down   1 question   → c chat                                                                                                                         │
 │  Flow   build 1 › review 1 › merge-ready 1 › blocked 1    reviews: foureyes 1                                                                                │

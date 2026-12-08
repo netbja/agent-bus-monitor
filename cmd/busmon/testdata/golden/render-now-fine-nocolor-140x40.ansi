@@ -1,17 +1,17 @@
  [1magent-bus-monitor[m   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ● 2 unread                                            15:04:05 
  paused · resumes in 1h52 (lunch)   ♙ Charlie [human]   claude 5h ━━━│─ 62% │ 7d ━━━━──│─── 41%   grok 5h ━━━━╋ 100% held 15:44             
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                        [m
-╭─ For you ───────────────────────────────── 4 decide ─╮╭─ Agents ─── 11 agents · 2 working · 3 blocked · 1 dormant (a shows) · 1-8 of 11 ─╮
-│  [1mProject paused[m · /resume                            ││    agent     state     updated queue    ctx  flags                    message    ▲
-│  ● answer master    review lot 1? (2 questions)    4m││[7m▶ [m[7m♙ [m[7mfoureyes  [m[7mwaiting   [m[7m6m     [m[7m [m[7m—       [m[7m [m[7m—   [m[7m [m[7mescalated          [m[7m      need a dec…[m┃
-│  ♙ answer foureyes  need a decision on the width … 6m││  ♙ master    waiting   12m     —        21%  pilot · armed            see my ask ┃
-│  ♙ answer sentinel  blocked: waiting for an answe… 1m││  ▲ sentinel  blocked   30m     —        —    model≠                   health ok  ┃
-│  ◆ review coder     by charlie  look at b1           ││  ✓ architect done      40m     —        —    escalating · busy        spec merged┃
-│                                                      ││  ○ coder     paused    2m      —        85%  gate 1 · deferred        busmon-cha…┃
-│                                                      ││  ▲ docs      blocked   50m     —        —    armed · stale 2          waiting fo…│
-│                                                      ││  ▲ qa        blocked   11m     —        —    held · code-intel ✗      out of quo…│
-│                                                      ││  ○ ui-grok   quota     3m      —        —    swapping · update        reviewed   ▼
-╰──────────────────────────────────────────────────────╯╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────╯
+╭─ Agents ─────────────────────────────────────────────────────────── 11 agents · 2 working · 3 blocked · 1 dormant (a shows) · 1-8 of 11 ─╮
+│    agent     state     updated             queue    ctx         mem   cpu   flags                    message                             ▲
+│[7m▶ [m[7m♙ [m[7mfoureyes  [m[7mwaiting   [m[7m●●●●[m[7m○○○○○○[m[7m 6m      [m[7m [m[7m—       [m[7m [m[7m—          [m[7m [m[7m—    [m[7m [m[7m—    [m[7m [m[7mescalated          [m[7m      need a decision on the width rule   [m┃
+│  ♙ master    waiting   ○○○○○○○○○○ 12m      —        ▇░░░░░ 21%  —     —     pilot · armed            see my ask                          ┃
+│  ▲ sentinel  blocked   ○○○○○○○○○○ 30m      —        —           —     —     model≠                   health ok                           ┃
+│  ✓ architect done      ○○○○○○○○○○ 40m      —        —           —     —     escalating · busy        spec merged                         ┃
+│  ○ coder     paused    ●●●●●●●●○○ 2m       —        ▇▇▇▇▇░ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 shell            ┃
+│  ▲ docs      blocked   ○○○○○○○○○○ 50m      —        —           —     —     armed · stale 2          waiting for the PR                  │
+│  ▲ qa        blocked   ○○○○○○○○○○ 11m      —        —           —     —     held · code-intel ✗      out of quota                        │
+│  ○ ui-grok   quota     ●●●●●●●○○○ 3m       —        —           —     —     swapping · update        reviewed                            ▼
+╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────────────────────────────────────────────────────────────╯
 [1m╭─[m[1m [m[1;7m 1 Now [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m  [m[1m────────────────────────────────────────────────────────────────────────────────────────[m 7 open [1m─╮[m
 [1m│[m  [1mmaster[m ● "review lot 1?"   1 question   → [1mc[m chat                                                                                        [1m│[m
 [1m│[m  [1mFlow   [mbuild 1 › review 0 › merge-ready 0 › blocked 0                                                                                   [1m│[m

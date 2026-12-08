@@ -69,6 +69,11 @@ func (m Model) alerts() []Line {
 			out = append(out, warn(Preview(nowScrub(r.Subject))+age(r.At), RoleError))
 		}
 	}
+	for _, it := range m.forYou { // the merge queue unread: For you's row before (busmon-future §4.3), no task's
+		if it.Key == mergeUnknownKey {
+			out = append(out, warn(Preview(nowFirstLine(it.Text)), RoleAttention))
+		}
+	}
 	return out
 }
 

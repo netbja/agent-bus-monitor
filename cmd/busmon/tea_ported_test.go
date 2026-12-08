@@ -256,7 +256,7 @@ func TestLookupMatrix(t *testing.T) {
 		{"medium 2 is Plan (busmon-three-tabs §3)", ModeShell, PanelAgents, TierMedium, rk('2'), ActTab2},
 		{"medium 4 unbound", ModeShell, PanelAgents, TierMedium, rk('4'), ActNone},
 		{"narrow 4", ModeShell, PanelAgents, TierNarrow, rk('4'), ActTab4},
-		{"narrow 5", ModeShell, PanelAgents, TierNarrow, rk('5'), ActTab5},
+		{"narrow 5 unbound (For you is gone)", ModeShell, PanelAgents, TierNarrow, rk('5'), ActNone},
 		{"Tab next", ModeShell, PanelAgents, TierWide, kc(keyTab), ActNextPanel},
 		{"Backtab prev", ModeShell, PanelAgents, TierWide, kc(keyBacktab), ActPrevPanel},
 		{"Enter opens", ModeShell, PanelNow, TierWide, kc(keyEnter), ActOpen},
@@ -792,7 +792,7 @@ func TestShellDraftsSeparate(t *testing.T) {
 	if m = keys(t, m, kEsc); m.mode() != ModeShell || m.ui.msgDraft != "hello q1" {
 		t.Fatalf("Esc: mode %v draft %q", m.mode(), m.ui.msgDraft)
 	}
-	m = keys(t, typeText(t, keys(t, m, 'f'), "xyz"), kEsc) // cancel the filter edit
+	m = keys(t, typeText(t, keys(t, m, '3', 'f'), "xyz"), kEsc) // cancel Activity's filter edit (focus starts on Now)
 	if !m.ui.filter.empty() || m.ui.focus != PanelActivity {
 		t.Fatalf("filter cancel: %q focus %v", m.ui.filter.raw, m.ui.focus)
 	}

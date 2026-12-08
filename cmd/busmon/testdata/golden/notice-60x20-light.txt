@@ -1,17 +1,17 @@
  agent-bus-monitor  ● bus  ● disp  ● miss  ♙4  ●2  15:04:05 
  paused · resumes in 1h52 (lunch)  claude 5h 62%            
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
- 1 Now   2 Plan   3 Activity   4 For you   5 Agents         
-╭─ For you ───────────────────────────────────── 4 decide ─╮
-│  Project paused · /resume                                │
-│  ● answer master    review lot 1? (2 questions)        4m│
-│  ♙ answer foureyes  need a decision on the width rule  6m│
-│  ♙ answer sentinel  blocked: waiting for an answer in… 1m│
-│  ◆ review coder     by charlie  look at b1               │
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
+ 1 Now   2 Plan   3 Activity · 7 new   4 Agents             
+╭─ Now ─────────────────────────────────────────── 5 open ─╮
+│  master ● "review lot 1?"   1 question   → c chat        │
+│  Flow   build 0 › review 0 › merge-ready 0 › blocked 0   │
+│    subject         owner      state  what           age  │
+│▼ Needs you  4                                            │
+│  ! review lot 1? master     ask    asks you: "Me… 4m     │
+│  ! need a decis… foureyes   wait   waits on you   6m     │
+│  ! blocked: wai… sentinel   wait   waits on you   1m     │
+│  ! look at b1    coder      review asks your rev…        │
+│› Other open  1                                           │
 │                                                          │
 │                                                          │
 │                                                          │

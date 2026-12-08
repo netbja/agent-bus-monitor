@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/netbja/agent-bus-monitor/plan"
 )
 
@@ -74,30 +73,12 @@ func TestForYouPanelRowsAndLabel(t *testing.T) {
 	if unreadItems(m.forYou) == 0 {
 		t.Fatal("fixture has no unread line")
 	}
-	items := m.lists.forYou.items
-	for _, it := range items {
-		if strings.HasPrefix(it.Key, "unread:") {
-			t.Errorf("an unread row in the panel: %q", it.Key)
-		}
-	}
-	last := items[len(items)-1]
-	if last.Key != planNextPrefix+"p1" || !last.Selectable {
-		t.Errorf("last row %q, want the pointer", last.Key)
-	}
-	for _, sg := range last.Line {
-		if sg.Role != RoleMuted {
-			t.Errorf("the pointer is not muted: %+v", last.Line)
-		}
-	}
 	// One counter (requests-plan-redesign, correction 3): the label is the
 	// Work model's, which also counts the person's unblocked plan task the
 	// pointer names.
 	q := m.work.strip(0)
 	if q.decide == 0 || q.merge == 0 || q.decide+q.merge != m.work.youCount() || q.decide != stripOf(m.forYou).decide+1 {
 		t.Fatalf("fixture strip %+v, YOU %d, For you %+v", q, m.work.youCount(), stripOf(m.forYou))
-	}
-	if got, want := m.lists.forYou.label.text(), itoa(q.decide)+" decide "+GlyphNone+" "+itoa(q.merge)+" merge"; got != want {
-		t.Errorf("label %q, want %q", got, want)
 	}
 	if lbl := forYouLabel(queueStrip{merge: 2, unread: 3}); lbl != "2 merge" {
 		t.Errorf("a part at 0 is left out: %q", lbl)
@@ -123,55 +104,17 @@ func TestPlanPointerIsNotADecision(t *testing.T) {
 		}
 		m = keys(t, m, 'n')
 	}
-	m = rowsFixture(t, false, false)
-	m.focusPanel(PanelForYou)
-	m.lists.forYou.Select(planNextPrefix + "p1")
-	m.refresh()
-	if w, _ := rowHint(PanelForYou, m.selectedItem(PanelForYou)); w != "task" {
-		t.Errorf("rowHint %q", w)
-	}
-	m = keys(t, m, kEnter)
-	if topKind(t, m) != ovPlanTask || m.rd.top().key != "p1" {
-		t.Fatalf("enter on the pointer: %v %q", m.rd.top().kind, m.rd.top().key)
-	}
 }
 
-// §3.3 Empty For you: what is owed or "Nothing expected", then the pointer
-// (the same producer); no plan task, no pointer line.
+// §3.3 The empty state (the recap's since For you went, busmon-future §4.3):
+// what is owed or "Nothing expected", then the pointer; no plan task, no
+// pointer line.
 func TestForYouEmptyThenPointer(t *testing.T) {
-	m := rowsFixture(t, false, true)
-	var keys []string
-	for _, it := range m.lists.forYou.items {
-		keys = append(keys, it.Key)
-	}
-	if len(keys) != 2 || keys[0] != "" || keys[1] != planNextPrefix+"p1" {
-		t.Errorf("empty panel keys %q", keys)
-	}
 	if got := plainOf(forYouEmpty(planSnap(personTask("w", "pick the order", plan.Waiting)), 0, 0)); got != "Nothing expected from you.\nNext for you: pick the order" {
 		t.Errorf("a Waiting task is the pointer, not a reason to say something is owed:\n%s", got)
 	}
 	if got := plainOf(forYouEmpty(snapshot{}, 0, 0)); got != "Nothing expected from you." {
 		t.Errorf("no plan, no pointer:\n%s", got)
-	}
-}
-
-// At the medium tier, unfocused, the pointer stays under "+N more" and the
-// panel's height holds it.
-func TestForYouMediumKeepsThePointer(t *testing.T) {
-	m := rowsFixture(t, false, false)
-	m = step(t, m, tea.WindowSizeMsg{Width: 100, Height: 40})
-	m.focusPanel(PanelAgents)
-	m.refresh()
-	items := m.lists.forYou.items
-	if len(items) < 2 || items[len(items)-2].Key != "more" || items[len(items)-1].Key != planNextPrefix+"p1" {
-		var ks []string
-		for _, it := range items {
-			ks = append(ks, it.Key)
-		}
-		t.Fatalf("medium rows %q", ks)
-	}
-	if m.layout.ForYouRows != len(items) {
-		t.Errorf("layout rows %d, panel rows %d", m.layout.ForYouRows, len(items))
 	}
 }
 
@@ -190,22 +133,6 @@ func TestRecapKeepsUnreadRowsBesideThePanel(t *testing.T) {
 	}
 	if got := strings.Join(titles, "|"); got != recapForYou+"|unread: dispatch paused" {
 		t.Errorf("recap with the panel on screen: %q", got)
-	}
-}
-
-// At the wide tier For you is as wide as its widest row: a pointer longer
-// than every decision row widens it too, so its title is not cut.
-func TestForYouWidthHoldsThePointer(t *testing.T) {
-	m := rowsFixture(t, false, false)
-	s := m.snap
-	s.planState.rows[0].Task.Title = strings.Repeat("a long plan task title ", 2)
-	m = step(t, m, pollMsg{snap: s, at: shellNow})
-	p, ok := planPointer(m.snap)
-	if !ok {
-		t.Fatal("no pointer")
-	}
-	if got, want := m.counts().ForYouWidth, p.line.Width()+listGutter+2; got < want {
-		t.Errorf("For you's natural width %d, the pointer needs %d", got, want)
 	}
 }
 

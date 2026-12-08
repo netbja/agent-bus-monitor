@@ -1,30 +1,30 @@
  agent-bus-monitor  ● bus ok  ● dispatch up  ● missions up  ♙5  ●2     15:04:05 
  ♙ Charlie [human]  claude 5h 62% │ 7d 41%  grok 5h 100% held 15:44             
  ⚠ master is down: no request can be cancelled or reassigned · +4 alerts (F5)   
-╭─ For you ───────────────────────────────────────────────────────── 5 decide ─╮
-│  ● answer master    review lot 1? (2 questions)                            4m│
-│  ▲ check  stall     the team waits on your task                           20m│
-│  ▲ check  clear     coder's pane is focused                               10m│
-│  ♙ answer foureyes  need a decision on the width rule                      6m│
-│  +1 more                                                                     │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Agents ─ 9 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-4 of 9 ─╮
+╭─ Agents ─ 9 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-6 of 9 ─╮
 │▶ ♙ foureyes  waiting  6m   —   escalated        need a decision on the width…▲
 │  ✓ architect done     40m  —   escalating       spec merged                  ┃
-│  ○ coder     paused   2m   —   gate 1           busmon-charm-b: b1 shell     │
-│  ▲ docs      blocked  50m  —   armed            waiting for the PR           ▼
+│  ○ coder     paused   2m   —   gate 1           busmon-charm-b: b1 shell     ┃
+│  ▲ docs      blocked  50m  —   armed            waiting for the PR           │
+│  ▲ qa        blocked  11m  —   held             out of quota                 │
+│  ○ ui-grok   quota    3m   —   swapping         reviewed                     ▼
 ╰─ ● dispatch held (xai quota) · ○ missions disarmed ──────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ──────────────────────────── 8 open ─╮
-│  master down   1 question   → c chat                                         ▲
-│  Flow   build 1 › review 1 › merge-ready 1 › blocked 1                       ┃
-│    subject               owner      state    what                    ↑↓ age  ┃
-│▼ Needs you  4                                                                ┃
-│  ! review lot 1?       master     ask      asks you: "Merge lot 1…    4m     ┃
-│  ! need a decision on… foureyes   wait     waits on you               6m     ┃
+│  master down   1 question   → c chat                                         │
+│  Flow   build 1 › review 1 › merge-ready 1 › blocked 1                       │
+│    subject               owner      state    what                    ↑↓ age  │
+│▼ Needs you  4                                                                │
+│  ! review lot 1?       master     ask      asks you: "Merge lot 1…    4m     │
+│  ! need a decision on… foureyes   wait     waits on you               6m     │
 │  ! look at b1          coder      review   asks your review                  │
 │  ! x                   coder      merge    x: ready to merge                 │
 │▼ Needs attention  1                                                          │
-│  ● quota-fix           qa         blocked  blocked: out of quota      40m    ▼
+│  ● quota-fix           qa         blocked  blocked: out of quota      40m    │
+│▼ In progress  2                                                              │
+│  ◐ busmon-charm-b      coder      accepted working, accepted 20m … ↑  1h     │
+│  ◐ spec-review         coder      review   waits foureyes 25m         25m    │
+│› Waiting  1                                                                  │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  T triage   p P plan   tab focus   / ^P commands   F1 help   F5 health          

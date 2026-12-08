@@ -518,6 +518,12 @@ func (m *Model) stepTab(next bool) {
 // askOrWrite is w: the open question as ! opens it, or, with none open, the
 // compose window to master (an unsent draft is kept as it is).
 func (m *Model) askOrWrite() tea.Cmd {
+	if m.ui.focus == PanelNow { // a Needs attention row: the chat to its owner, the nudge prefilled, sent only by Ctrl+S (busmon-future Q3)
+		if r, ok := m.nowRowByKey(m.lists.now.Selected()); ok && r.Section == nowAttention && !r.System && bus.ValidName(r.Owner) && r.Owner != m.cfg.self {
+			m.openMessageCompose("@"+r.Owner+" nudge: "+Preview(r.Phrase), "")
+			return nil
+		}
+	}
 	if len(openAsks(m.snap.asks)) > 0 {
 		agent := ""
 		if sel := m.lists.agents.Selected(); m.ui.focus == PanelAgents && m.snap.agents[sel] != nil && m.snap.agents[sel].openAsk > 0 {

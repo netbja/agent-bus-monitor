@@ -1,30 +1,30 @@
  [1magent-bus-monitor[m   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ● 2 unread                        15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│─ 62% │ 7d ━━━━──│─── 41%   grok 5h ━━━━╋ 100% held 15:44             
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    [m
-[1m╭─[m[1;7m For you [m[1m─────────────────────────[m 4 decide [1m─╮[m╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ·…─╮
-[1m│[m  [1mProject paused[m · /resume                    [1m│[m│    agent     state     updated queue ctx  flags            message   ▲
-[1m│[m  ● answer master    review lot 1? (2 ques… 4m[1m│[m│[7m▶ [m[7m♙ [m[7mfoureyes  [m[7mwaiting   [m[7m6m     [m[7m [m[7m—    [m[7m [m[7m—   [m[7m [m[7mescalated  [m[7m      need a de…[m┃
-[1m│[m  ♙ answer foureyes  [1m╭─[m[1;7m Useful keys [m[1m──────────────────────────────────────────────────────[m 4/5 [1m─╮[m           see my ask┃
-[1m│[m  ♙ answer sentinel  [1m│[m                                                                          [1m│[m           health ok │
-[1m│[m  ◆ review coder     [1m│[m   [1mT[m      walk what waits for you, one by one                             [1m│[mting       spec merg…│
-[1m│[m                     [1m│[m   [1menter[m  open a line (once: in place; twice: the full text)              [1m│[m           busmon-ch…▼
-[1m╰─────────────────────[m[1m│[m   [1mu[m      the next unread line for you                                    [1m│[m─────────────────────╯
-╭─ [1;7m 1 Now [m  2 Plan   3[1m│[m   [1mR[m      where was I? the recap since your last visit                    [1m│[m──────────── 5 open ─╮
-│  [1mmaster[m ● "review lo[1m│[m   [1mp P[m    the plan, in a drawer (d shows what is done)                    [1m│[m                     │
-│  [1mFlow   [mbuild 0 › re[1m│[m   [1mf[m      filter Activity                                                 [1m│[m                     │
-│    subject          [1m│[m   [1m+ -[m    Now and Plan: a tracked request's priority; agents take high    [1m│[m                age  │
-│[1m▼ Needs you[m  4       [1m│[m          first                                                           [1m│[m                     │
-│  ! review lot 1?    [1m│[m   [1mF1 ?[m   help, every key                                                 [1m│[m              4m     │
-│  ! need a decision o[1m│[m   [1mF2[m [1mF3[m  every open thread on Now, services                              [1m│[m              6m     │
-│  ! blocked: waiting [1m│[m   [1mF5[m     project health                                                  [1m│[m              1m     │
-│  ! look at b1       [1m│[m   [1mq[m      quit                                                            [1m│[m                     │
-│[1m› Other open[m  1      [1m│[m                                                                          [1m│[m                     │
-│                     [1m│[m ○ ○ ○ ● ○   [1menter[m next · [1m←[m back · [1mesc[m skip                               [1m│[m                     │
-│                     [1m╰──────────────────────────────────────────────────────────────────────────╯[m                     │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
+│    agent     state     updated             queue    ctx         mem   cpu   flags                    message         ▲
+│[7m▶ [m[7m♙ [m[7mfoureyes  [m[7mwaiting   [m[7m●●●●[m[7m○○○○○○[m[7m 6m      [m[7m [m[7m—       [m[7m [m[7m—          [m[7m [m[7m—    [m[7m [m[7m—    [m[7m [m[7mescalated          [m[7m      need a decision…[m┃
+│  ♙ master    waiting[1m╭─[m[1;7m Useful keys [m[1m──────────────────────────────────────────────────────[m 4/5 [1m─╮[m     see my ask      ┃
+│  ▲ sentinel  blocked[1m│[m                                                                          [1m│[m     health ok       │
+│  ✓ architect done   [1m│[m   [1mT[m      walk what waits for you, one by one                             [1m│[m     spec merged     │
+│  ○ coder     paused [1m│[m   [1menter[m  open a line (once: in place; twice: the full text)              [1m│[m     busmon-charm-b:…▼
+╰─ ● dispatch paused ·[1m│[m   [1mu[m      the next unread line for you                                    [1m│[m─────────────────────╯
+[1m╭─[m[1m [m[1;7m 1 Now [m[1m [m 2 Plan [1m [m 3[1m│[m   [1mR[m      where was I? the recap since your last visit                    [1m│[m[1m────────────[m 5 open [1m─╮[m
+[1m│[m  [1mmaster[m ● "review lo[1m│[m   [1mp P[m    the plan, in a drawer (d shows what is done)                    [1m│[m                     [1m│[m
+[1m│[m  [1mFlow   [mbuild 0 › re[1m│[m   [1mf[m      filter Activity                                                 [1m│[m                     [1m│[m
+[1m│[m    subject          [1m│[m   [1m+ -[m    Now and Plan: a tracked request's priority; agents take high    [1m│[m                age  [1m│[m
+[1m│[m[1m▼ Needs you[m  4       [1m│[m          first                                                           [1m│[m                     [1m│[m
+[1m│[m  ! review lot 1?    [1m│[m   [1mF1 ?[m   help, every key                                                 [1m│[m              4m     [1m│[m
+[1m│[m  ! need a decision o[1m│[m   [1mF2[m [1mF3[m  every open thread on Now, services                              [1m│[m              6m     [1m│[m
+[1m│[m  ! blocked: waiting [1m│[m   [1mF5[m     project health                                                  [1m│[m              1m     [1m│[m
+[1m│[m  ! look at b1       [1m│[m   [1mq[m      quit                                                            [1m│[m                     [1m│[m
+[1m│[m[1m› Other open[m  1      [1m│[m                                                                          [1m│[m                     [1m│[m
+[1m│[m                     [1m│[m ○ ○ ○ ● ○   [1menter[m next · [1m←[m back · [1mesc[m skip                               [1m│[m                     [1m│[m
+[1m│[m                     [1m╰──────────────────────────────────────────────────────────────────────────╯[m                     [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                       
  [1menter[m next   [1m←[m back   [1mesc[m skip                                                                                         

@@ -132,8 +132,8 @@ func TestBaseOfferDialogSeveral(t *testing.T) {
 	m, f := baseShell(t, getenv, "")
 	m.snap.baseOffer = &baseoffer.Offer{Project: "demo", Base: "main", Source: "default", Ahead: []baseoffer.Ahead{{Branch: "dev", Count: 38}, {Branch: "develop", Count: 4}}}
 	m.refresh()
-	if r, ok := m.forYouBaseRow(); !ok || !strings.Contains(plainLines([]Line{r.Line}), "origin/dev is 38 commits ahead of main, origin/develop 4: deliver to which?") {
-		t.Fatalf("row %q", plainLines([]Line{r.Line}))
+	if r, ok := m.nowRowByKey(nowBaseKey); !ok || r.Section != nowNeedsYou || !strings.Contains(r.Phrase, "origin/dev is 38 commits ahead of main, origin/develop 4: deliver to which?") { // Now's row (For you's before busmon-future §4.3)
+		t.Fatalf("row %q", r.Phrase)
 	}
 	m = run(t, m, m.openBaseOffer())
 	d := m.ui.base

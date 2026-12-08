@@ -60,25 +60,6 @@ func (m Model) pauseBannerSegs() Line {
 	return Line{{Text: word, Role: RoleAttention, Bold: true, Pill: true}, {Text: sep + Preview(text), Role: RoleAttention, Pill: true}}
 }
 
-// forYouPauseRow is For you's first line while the project is paused: what
-// the band says, its way back named (/resume; S on a paused project reached
-// stopped, as the band says).
-func (m Model) forYouPauseRow() (ListItem, bool) {
-	p := m.snap.pause
-	if p == nil {
-		return ListItem{}, false
-	}
-	word, key, way := "Project paused", forYouResumeKey, "/resume"
-	switch {
-	case p.Suspended():
-		word = "Project suspended"
-	case m.stoppedBanner():
-		key, way = forYouStartKey, "S start services"
-	}
-	return ListItem{Key: key, Selectable: true,
-		Line: Line{{Text: word, Role: RoleAttention, Bold: true}, {Text: " " + GlyphNone + " ", Role: RoleMuted}, {Text: way, Role: RoleAccent}}}, true
-}
-
 // resumeQuestion is /resume's confirmation, as Z words it: what comes back.
 func (m Model) resumeQuestion() (title, body string) {
 	body = "The pause lifted: the agents are woken again."

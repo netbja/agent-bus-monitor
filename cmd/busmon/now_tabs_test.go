@@ -56,7 +56,7 @@ func TestThreeTabsKeys(t *testing.T) {
 		}
 	}
 	m := nowShell(t, 60, 20)
-	for i, want := range []PanelID{PanelNow, PanelPlan, PanelActivity, PanelForYou, PanelAgents} {
+	for i, want := range []PanelID{PanelNow, PanelPlan, PanelActivity, PanelAgents} { // 4 is Agents, no 5 (busmon-future §4.3)
 		if m = keys(t, m, rune('1'+i)); m.layout.Active != want {
 			t.Fatalf("narrow %d shows %v, want %v", i+1, m.layout.Active, want)
 		}

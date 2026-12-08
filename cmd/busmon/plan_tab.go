@@ -668,7 +668,7 @@ func (m *Model) openPlanRow(key string) tea.Cmd {
 	return nil
 }
 
-// planFoldAll is c (§B3): every group folded, or every group unfolded
+// planFoldAll is space on a group title (§B3; c until busmon-future Q2): every group folded, or every group unfolded
 // when all are folded already.
 func (m *Model) planFoldAll() {
 	groups := planTabGroupsOf(m.snap.planState, planTabIndexOf(m.snap.planState))
@@ -692,7 +692,11 @@ func (m *Model) planKey(act Action) (tea.Cmd, bool) {
 		return cmd, true
 	}
 	switch act {
-	case ActPlanFoldAll:
+	case ActPlanFoldAll: // space on a group title (the person's Q2: c is the chat)
+		if !strings.HasPrefix(m.lists.plan.Selected(), planTabGroupKey) {
+			m.ui.flash, m.ui.flashErr = "space on a group title folds every group", false
+			return nil, true
+		}
 		m.planFoldAll()
 		return nil, true
 	case ActFilter:

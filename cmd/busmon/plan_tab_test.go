@@ -445,11 +445,12 @@ func TestPlanGroupFolding(t *testing.T) {
 	if m = keys(t, m, kEnter); !shown(m, "rl-1") {
 		t.Fatalf("enter did not open the finished group")
 	}
-	if m = keys(t, m, 'c'); len(planTaskOrder(m)) != 0 {
-		t.Fatalf("c left rows: %v", planTaskOrder(m))
+	// space on a group title folds them all (the person's Q2: c is the chat)
+	if m = keys(t, m, ' '); len(planTaskOrder(m)) != 0 {
+		t.Fatalf("space left rows: %v", planTaskOrder(m))
 	}
-	if m = keys(t, m, 'c'); !shown(m, "mr-2") || !shown(m, "rl-1") {
-		t.Fatalf("c again did not unfold all: %v", planTaskOrder(m))
+	if m = keys(t, m, ' '); !shown(m, "mr-2") || !shown(m, "rl-1") {
+		t.Fatalf("space again did not unfold all: %v", planTaskOrder(m))
 	}
 	if n := v6Shell(t, 120, 40); shown(n, "rl-1") || !shown(n, "mr-2") {
 		t.Fatalf("a new model kept the folds: %v", planTaskOrder(n))
@@ -650,7 +651,7 @@ func TestPlanTabPalette(t *testing.T) {
 func TestPlanTabKeyTable(t *testing.T) {
 	r := func(c rune) Key { return Key{Code: keyRune, Rune: c} }
 	for _, tier := range []Tier{TierWide, TierMedium, TierNarrow} {
-		for k, want := range map[Key]Action{r('c'): ActPlanFoldAll, r('f'): ActFilter, r('+'): ActPriorityUp, r('-'): ActPriorityDown,
+		for k, want := range map[Key]Action{r(' '): ActPlanFoldAll, r('c'): ActChat, r('f'): ActFilter, r('+'): ActPriorityUp, r('-'): ActPriorityDown,
 			r('d'): ActShowDone, r('D'): ActPlanDraft, r('V'): ActReleases, {Code: keyEnter}: ActOpen} {
 			if a := lookup(ModeShell, PanelPlan, tier, k); a != want {
 				t.Errorf("%v %+v on Plan: %v, want %v", tier, k, a, want)

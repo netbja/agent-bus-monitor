@@ -1,24 +1,24 @@
  agent-bus-monitor  ● bus ok  ● dispatch up  ● missions up  ♙4  ●2     15:04:05 
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
-╭─ For you ───────────────────────────────────────────────────────── 4 decide ─╮
-│  Project paused · /resume                                                    │
-│  ●╭─ Answering a question ───────────────────────────────────────── 3/5 ─╮ 4m│
-│  ♙│                                                                      │ 6m│
-│  ♙│ An agent that needs your decision asks a question. It shows in For   │ 1m│
-│  ◆│ you with ●, and the agent reads waiting.                             │   │
-╰───│                                                                      │───╯
-╭─ A│   ! F4  open its questions                                           │ …─╮
-│▶ ♙│   1-9   pick an answer                                               │th…▲
-│  ♙│   o     Other: write your own answer in the compose window           │   ┃
-│  ▲│                                                                      │   ▼
-╰─ ●│ Your answer wakes the agent; nothing else is needed.                 │───╯
+╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
+│▶ ♙ foureyes  waiting  6m   —   escalated        need a decision on the width…▲
+│  ♙╭─ Answering a question ───────────────────────────────────────── 3/5 ─╮   ┃
+│  ▲│                                                                      │   │
+│  ✓│ An agent that needs your decision asks a question. It shows in For   │   ▼
+╰─ ●│ you with ●, and the agent reads waiting.                             │───╯
 ╭─  │                                                                      │n ─╮
-│  m│ ○ ○ ● ○ ○   enter next · ← back · esc skip                           │   ▲
-│  F╰──────────────────────────────────────────────────────────────────────╯   ┃
-│    subject                    owner      state  what                    age  │
-│▼ Needs you  4                                                                │
-│  ! review lot 1?            master     ask    asks you: "Merge lot 1… 4m     ▼
+│  m│   ! F4  open its questions                                           │   │
+│  F│   1-9   pick an answer                                               │   │
+│   │   o     Other: write your own answer in the compose window           │e  │
+│▼ N│                                                                      │   │
+│  !│ Your answer wakes the agent; nothing else is needed.                 │   │
+│  !│                                                                      │   │
+│  !│ ○ ○ ● ○ ○   enter next · ← back · esc skip                           │   │
+│  !╰──────────────────────────────────────────────────────────────────────╯   │
+│› Other open  1                                                               │
+│                                                                              │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

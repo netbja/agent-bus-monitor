@@ -1,30 +1,30 @@
  [1magent-bus-monitor[m   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ● 2 unread                        15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│─ 62% │ 7d ━━━━──│─── 41%   grok 5h ━━━━╋ 100% held 15:44             
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    [m
-[1m╭─[m[1;7m For you [m[1m─────────────────────────[m 4 decide [1m─╮[m╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ·…─╮
-[1m│[m  [1mProject paused[m · /resume                    [1m│[m│    agent     state     updated queue ctx  flags            message   ▲
-[1m│[m  ● answer master    [1m╭─[m[1;7m Welcome to busmon [m[1m────────────────────────────────────────────────[m 1/5 [1m─╮[m[7mted  [m[7m      need a de…[m┃
-[1m│[m  ♙ answer foureyes  [1m│[m                                                                          [1m│[m           see my ask┃
-[1m│[m  ♙ answer sentinel  [1m│[m busmon shows what your agents are doing and what waits for you. A few    [1m│[m           health ok │
-[1m│[m  ◆ review coder     [1m│[m short pages;[1m esc[m skips, and[1m F1[m then[1m t[m brings them back.                  [1m│[mting       spec merg…│
-[1m│[m                     [1m│[m                                                                          [1m│[m           busmon-ch…▼
-[1m╰─────────────────────[m[1m│[m   For you     what needs you: questions, waits, merges                   [1m│[m─────────────────────╯
-╭─ [1;7m 1 Now [m  2 Plan   3[1m│[m   Agents      each agent, its state and how fresh it is                  [1m│[m──────────── 5 open ─╮
-│  [1mmaster[m ● "review lo[1m│[m   1 Now       what is open, one row per task: what needs you, what is in [1m│[m                     │
-│  [1mFlow   [mbuild 0 › re[1m│[m               progress, what waits                                       [1m│[m                     │
-│    subject          [1m│[m   2 Plan      the plan's roadmap: now, next, later                       [1m│[m                age  │
-│[1m▼ Needs you[m  4       [1m│[m   3 Activity  everything said on the bus, live                           [1m│[m                     │
-│  ! review lot 1?    [1m│[m                                                                          [1m│[m              4m     │
-│  ! need a decision o[1m│[m [1mtab[m moves the focus between panels;[1m 1-3[m pick one of the tabs.            [1m│[m              6m     │
-│  ! blocked: waiting [1m│[m                                                                          [1m│[m              1m     │
-│  ! look at b1       [1m│[m New project? Run agentbus init in your shell: it interviews you and      [1m│[m                     │
-│[1m› Other open[m  1      [1m│[m drafts a plan.                                                           [1m│[m                     │
-│                     [1m│[m                                                                          [1m│[m                     │
-│                     [1m│[m ● ○ ○ ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                               [1m│[m                     │
-│                     [1m╰──────────────────────────────────────────────────────────────────────────╯[m                     │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
+│    agent     state     updated             queue    ctx         mem   cpu   flags                    message         ▲
+│[7m▶ [m[7m♙ [m[7mfoureyes  [m[7mwaiting[m[1m╭─[m[1;7m Welcome to busmon [m[1m────────────────────────────────────────────────[m 1/5 [1m─╮[m[7m     need a decision…[m┃
+│  ♙ master    waiting[1m│[m                                                                          [1m│[m     see my ask      ┃
+│  ▲ sentinel  blocked[1m│[m busmon shows what your agents are doing and what waits for you. A few    [1m│[m     health ok       │
+│  ✓ architect done   [1m│[m short pages;[1m esc[m skips, and[1m F1[m then[1m t[m brings them back.                  [1m│[m     spec merged     │
+│  ○ coder     paused [1m│[m                                                                          [1m│[m     busmon-charm-b:…▼
+╰─ ● dispatch paused ·[1m│[m   Agents      each agent, its state and how fresh it is                  [1m│[m─────────────────────╯
+[1m╭─[m[1m [m[1;7m 1 Now [m[1m [m 2 Plan [1m [m 3[1m│[m   1 Now       what is open, one row per task: what needs you first       [1m│[m[1m────────────[m 5 open [1m─╮[m
+[1m│[m  [1mmaster[m ● "review lo[1m│[m               (questions, waits, merges), what is in progress, what      [1m│[m                     [1m│[m
+[1m│[m  [1mFlow   [mbuild 0 › re[1m│[m               waits                                                      [1m│[m                     [1m│[m
+[1m│[m    subject          [1m│[m   2 Plan      the plan's roadmap: now, next, later                       [1m│[m                age  [1m│[m
+[1m│[m[1m▼ Needs you[m  4       [1m│[m   3 Activity  everything said on the bus, live                           [1m│[m                     [1m│[m
+[1m│[m  ! review lot 1?    [1m│[m                                                                          [1m│[m              4m     [1m│[m
+[1m│[m  ! need a decision o[1m│[m [1mtab[m moves the focus between panels;[1m 1-3[m pick one of the tabs.            [1m│[m              6m     [1m│[m
+[1m│[m  ! blocked: waiting [1m│[m                                                                          [1m│[m              1m     [1m│[m
+[1m│[m  ! look at b1       [1m│[m New project? Run agentbus init in your shell: it interviews you and      [1m│[m                     [1m│[m
+[1m│[m[1m› Other open[m  1      [1m│[m drafts a plan.                                                           [1m│[m                     [1m│[m
+[1m│[m                     [1m│[m                                                                          [1m│[m                     [1m│[m
+[1m│[m                     [1m│[m ● ○ ○ ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                               [1m│[m                     [1m│[m
+[1m│[m                     [1m╰──────────────────────────────────────────────────────────────────────────╯[m                     [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                       
  [1menter[m next   [1m←[m back   [1mesc[m skip                                                                                         

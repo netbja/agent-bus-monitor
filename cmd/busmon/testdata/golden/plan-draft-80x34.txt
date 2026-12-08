@@ -17,6 +17,9 @@
 │                                                                              │
 │                                                                              │
 │                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
 │ ──────────────────────────────────────────────────────────────────────────── │
 │ question  Adopt plan v0 (docs/plans/v0.json, 4 tasks) as the active plan? i… │
 │ BUILD.md  Goal: A private notes app for one person, reachable from a phone.… │

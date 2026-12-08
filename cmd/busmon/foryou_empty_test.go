@@ -1,14 +1,11 @@
 package main
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/plan"
 )
 
@@ -42,28 +39,6 @@ func TestForYouEmptyState(t *testing.T) {
 	}
 }
 
-// Through the shell: an empty For you shows its line whole (the
-// Requests fixture's shell has nothing for the person), no In progress.
-func TestForYouPanelShowsTheEmptyState(t *testing.T) {
-	m := reqShell(t, 120, 40, nil)
-	if len(m.forYou) != 0 {
-		t.Fatalf("fixture has %d for-you items", len(m.forYou))
-	}
-	screen := m.grid().plain()
-	if !strings.Contains(screen, "Nothing expected from you.") {
-		t.Errorf("For you lacks its line:\n%s", screen)
-	}
-	if strings.Contains(screen, "Next for you:") { // no plan, no pointer (home-inbox-drawer §3.3)
-		t.Errorf("a pointer without a plan:\n%s", screen)
-	}
-	var fy strings.Builder // For you's own rows: Now below has its In progress (busmon-three-tabs §4)
-	for _, it := range m.lists.forYou.items {
-		fy.WriteString(it.Line.text() + "\n")
-	}
-	if strings.Contains(fy.String(), "In progress") {
-		t.Errorf("For you repeats the Agents panel:\n%s", fy.String())
-	}
-}
 
 // The recap's For you section shows only when the For you panel is not on
 // screen (the person's answer); shown and empty, it carries the empty state.
@@ -153,9 +128,8 @@ func TestForYouEmptyOneRequestOwed(t *testing.T) {
 	}
 }
 
-// The recap page re-filters its For you section at every build for the
-// current tier: opened wide then narrowed, the section comes back; opened
-// narrow then widened beside the panel, it goes (reviewer-codex).
+// For you is gone (busmon-future §4.3): the recap lists the person's items
+// at every tier, and a resize never drops them.
 func TestRecapRefiltersOnResize(t *testing.T) {
 	rec := recapModel{Rows: []recapRow{
 		{Section: recapForYou, Title: recapForYou},
@@ -163,15 +137,6 @@ func TestRecapRefiltersOnResize(t *testing.T) {
 		{Section: "Agents", Title: "Agents"},
 		{Key: "agent:coder", Section: "Agents", Title: "coder · working", Selectable: true},
 	}}
-	open := func(w int) Model {
-		m := reqShell(t, w, 40, nil)
-		m.gotRecap(recapMsg{model: rec})
-		m.maybeOpenRecap()
-		if p := m.rd.top(); p == nil || p.kind != ovRecap {
-			t.Fatalf("recap page not open at %d columns", w)
-		}
-		return m
-	}
 	has := func(m Model) bool {
 		for _, row := range m.rd.top().recap.Rows {
 			if row.Key == "ask:1:q" {
@@ -180,65 +145,22 @@ func TestRecapRefiltersOnResize(t *testing.T) {
 		}
 		return false
 	}
-	m := open(140)
-	if has(m) {
-		t.Fatalf("wide: the recap repeats an ask the panel lists")
-	}
-	if m = step(t, m, tea.WindowSizeMsg{Width: 70, Height: 40}); m.layout.Tier != TierNarrow || !has(m) {
-		t.Errorf("wide then narrow (tier %v): the ask is missing from the recap", m.layout.Tier)
-	}
-	m = open(70)
-	if !has(m) {
-		t.Fatalf("narrow: the recap lost the ask")
-	}
-	m.rd.top().sel = 1 // the cursor on the ask
-	if m = step(t, m, tea.WindowSizeMsg{Width: 140, Height: 40}); has(m) {
-		t.Errorf("narrow then wide: the ask shows twice")
-	}
-	if p := m.rd.top(); p.sel < 0 || p.sel >= len(p.recap.Rows) || !p.recap.Rows[p.sel].Selectable {
-		t.Errorf("the cursor left the selectable rows: %d", p.sel)
-	}
-	if m = step(t, m, tea.WindowSizeMsg{Width: 70, Height: 40}); !has(m) {
-		t.Errorf("wide again then narrow: the ask is missing")
+	for _, w := range []int{140, 100, 70} {
+		m := reqShell(t, w, 40, nil)
+		m.gotRecap(recapMsg{model: rec})
+		m.maybeOpenRecap()
+		if p := m.rd.top(); p == nil || p.kind != ovRecap || !has(m) {
+			t.Fatalf("%d columns: the recap lacks the ask", w)
+		}
+		for _, w2 := range []int{70, 140} {
+			if m = step(t, m, tea.WindowSizeMsg{Width: w2, Height: 40}); !has(m) {
+				t.Errorf("%d then %d columns: the ask is missing", w, w2)
+			}
+		}
 	}
 }
 
-// The For you frame is sized from the Requests view of this fill, never the
-// previous one: when the owed count changes, the empty state's rows and the
-// frame agree at once (reviewer-codex).
-func TestForYouSizedFromTheCurrentOwedCount(t *testing.T) {
-	m := reqShell(t, 100, 40, nil)
-	snap := m.snap
-	snap.planState.loaded = true
-	snap.planState.rows = []plan.Row{{Task: plan.Task{ID: "pick", Title: "Pick the order", Owner: plan.Person}, State: plan.Upcoming}} // a waiting one is a For you item now
-	plain := snap.cmdHistory
-	owed := append(append([]bus.Event(nil), plain...), bus.Event{Kind: "cmd", ID: fmt.Sprintf("%d-0", shellNow.Add(-time.Minute).UnixMilli()),
-		Type: bus.CmdDirective, From: "master", Target: "charlie", Message: "pick one"})
-	check := func(label string) {
-		t.Helper()
-		if m.layout.Tier != TierMedium {
-			t.Fatalf("%s: tier %v", label, m.layout.Tier)
-		}
-		if want := strings.Contains(label, "owed"); (m.lists.reqView.count(secOwed) > 0) != want {
-			t.Fatalf("%s: owed count %d", label, m.lists.reqView.count(secOwed))
-		}
-		if n := len(m.lists.forYou.items); m.layout.ForYouRows != n {
-			t.Errorf("%s: frame sized for %d rows, the empty state has %d", label, m.layout.ForYouRows, n)
-		}
-		if screen := m.grid().plain(); !strings.Contains(screen, "Next for you:") { // owed and waiting: four lines, all drawn at the medium tier (foureyes)
-			t.Errorf("%s: the medium tier cuts the empty state:\n%s", label, screen)
-		}
-	}
-	snap.cmdHistory = owed
-	m = step(t, m, pollMsg{snap: snap, at: shellNow})
-	check("owed")
-	snap.cmdHistory = plain
-	m = step(t, m, pollMsg{snap: snap, at: shellNow})
-	check("nothing")
-	snap.cmdHistory = owed
-	m = step(t, m, pollMsg{snap: snap, at: shellNow})
-	check("owed again")
-}
+
 
 // A resize keeps the cursor on its own row when a row before it is dropped
 // (foureyes: the key branch of recapKeepCursor was unpinned).
@@ -261,32 +183,6 @@ func TestRecapCursorKeepsItsRowOnResize(t *testing.T) {
 	}
 }
 
-// The pointer opens the plan task's page, Upcoming or Waiting alike; a
-// Waiting task is never a decision, so never in the reminder
-// (home-inbox-drawer §3.3).
-func TestForYouEmptyRowsOpen(t *testing.T) {
-	m := reqShell(t, 120, 40, nil)
-	snap := m.snap
-	snap.agents["coder"].state = "working"
-	snap.planState.loaded = true
-	snap.planState.rows = []plan.Row{{Task: plan.Task{ID: "tag", Title: "Reinstall and tag", Owner: plan.Person}, State: plan.Upcoming}}
-	for _, st := range []plan.State{plan.Upcoming, plan.Waiting} {
-		snap.planState.rows[0].State = st
-		n := step(t, m, pollMsg{snap: snap, at: shellNow})
-		if d := decisions(n.forYou); len(d) != 0 {
-			t.Errorf("%v: decisions %+v", st, d)
-		}
-		n.focusPanel(PanelForYou)
-		n.lists.forYou.Select(planNextPrefix + "tag")
-		if n.lists.forYou.Selected() != planNextPrefix+"tag" {
-			t.Fatalf("%v: the pointer is not a selectable row", st)
-		}
-		n.open(PanelForYou)
-		if top := n.rd.top(); top == nil || top.kind != ovPlanTask || top.key != "tag" {
-			t.Errorf("%v: the pointer opened %+v", st, top)
-		}
-	}
-}
 
 // views-redesign §6: For you never says "Nothing expected from you." while
 // the strip counts decisions. With the plan's decisions counted and no row
@@ -308,15 +204,6 @@ func TestForYouEmptyCountsThePlanDecisions(t *testing.T) {
 	if got := plainOf(forYouEmpty(s, 2, 3)); got != "Owed by you: 2 requests (1 Now)\n3 decisions in the plan (1 Now)\nNext for you: pick the order" {
 		t.Fatalf("owed and decisions:\n%s", got)
 	}
-	// In the shell: the label's decide count and the line agree.
-	m := rowsFixture(t, false, true)
-	snap := m.snap
-	snap.planState.rows = slices.Clone(snap.planState.rows)
-	snap.planState.rows[0].State = plan.Waiting // the person's task, nothing blocks it: decide
-	m = step(t, m, pollMsg{snap: snap, at: shellNow})
-	if lbl, first := forYouLabel(m.work.strip(0)), tabText(m.lists.forYou.items[0].Line); lbl != "1 decide" || first != "1 decision in the plan (1 Now)" {
-		t.Fatalf("label %q, first line %q", lbl, first)
-	}
 }
 
 // foureyes: an owed request is counted once, as owed, never again as a plan
@@ -327,13 +214,11 @@ func TestForYouEmptyOwedIsNoPlanDecision(t *testing.T) {
 	if lbl := forYouLabel(m.work.strip(0)); lbl != "2 decide" {
 		t.Fatalf("label %q", lbl)
 	}
-	var got []string
-	for _, it := range m.lists.forYou.items {
-		got = append(got, tabText(it.Line))
-	}
+	// The empty state the recap shows (For you's panel is gone, busmon-future §4.3).
+	got := strings.Split(plainOf(forYouEmpty(m.snap, m.lists.reqView.count(secOwed), m.nowM.decideCount())), "\n")
 	want := []string{"Owed by you: 1 request (1 Now)", "1 decision in the plan (1 Now)", "Next for you: Decide: notifications order"}
 	if !slices.Equal(got, want) {
-		t.Fatalf("panel %q, want %q", got, want)
+		t.Fatalf("empty state %q, want %q", got, want)
 	}
 }
 
