@@ -1,0 +1,45 @@
+ agent-bus-monitor   ● bus ok   ● dispatch up   ● missions up   ♙ 5 decide   ● 2 unread                                                                15:04:05 
+ ♙ Charlie [human]   pilot master   4 between agents   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44                                  
+ ⚠ master is down: no request can be cancelled or reassigned · +4 alerts (F5)                                                                                   
+╭─ For you ───────────────────────────────── 5 decide ─╮╭─ Agents ──────────────────────────────────── 9 agents · 1 working · 2 blocked · 1 dormant (a shows) ─╮
+│  ● answer master    review lot 1? (2 questions)    4m││    agent     state     updated queue    ctx  flags                    message                        │
+│  ▲ check  stall     the team waits on your task   20m││▶ ♙ foureyes  waiting   6m      —        —    escalated                need a decision on the width r…│
+│  ▲ check  clear     coder's pane is focused       10m││  ✓ architect done      40m     —        —    escalating               spec merged                    │
+│  ♙ answer foureyes  need a decision on the width … 6m││  ○ coder     paused    2m      —        85%  gate 1 · deferred        busmon-charm-b: b1 shell       │
+│  ◆ review coder     by charlie  look at b1           ││  ▲ docs      blocked   50m     —        —    armed · stale 2          waiting for the PR             │
+│                                                      ││  ▲ qa        blocked   11m     —        —    held · code-intel ✗      out of quota                   │
+│                                                      ││  ○ ui-grok   quota     3m      —        —    swapping                 reviewed                       │
+│                                                      ││  ● release   working   7m      —        —    fallback kimi-alt        tagging                        │
+│                                                      ││  ○ sentinel  paused    30m     —        —    model≠                   health ok                      │
+│                                                      ││  ○ ui-kimi   paused    9m      —        —    for you                  charlie: your call on the tabs │
+╰──────────────────────────────────────────────────────╯╰─ ● dispatch held (xai quota) · ○ missions disarmed ──────────────────────────────────────────────────╯
+╭─  1 Now   2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────────────────────────────────────────────── 8 open ─╮
+│  master down   1 question   → c chat                                                                                                                         │
+│  Flow   build 1 › review 1 › merge-ready 1 › blocked 1    reviews: foureyes 1                                                                                │
+│    subject                             owner      state    what                                 next                      stage                   prio  age  │
+│▼ Needs you  4                                                                                                                                                │
+│  ! review lot 1?                     master     ask      asks you: "Merge lot 1 now?"         → ! answer                                              4m     │
+│  ! need a decision on the width rule foureyes   wait     waits on you                         → enter, i reply foureyes                               6m     │
+│  ! look at b1                        coder      review   asks your review                     → enter, i reply coder                                         │
+│  ! x                                 coder      merge    x: ready to merge                    → m merge                                                      │
+│▼ Needs attention  1                                                                                                                                          │
+│  ● quota-fix                         qa         blocked  blocked: out of quota                → enter, i nudge qa                                     40m    │
+│▼ In progress  2                                                                                                                                              │
+│  ◐ busmon-charm-b                    coder      accepted working, accepted 20m ago            → enter, i reply coder    build › review › merge  high  1h     │
+│  ◐ spec-review                       coder      review   waits foureyes 25m                   → enter, i reply coder    build › review › merge        25m    │
+│› Waiting  1                                                                                                                                                  │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+›                                                                                                                                                               
+ T triage   p P plan   tab focus   / ^P commands   1-3 tabs   ←→ tab   ↑↓ j k select   y copy   f filter   ! answer   i write   d done   F1 help   F5 health    

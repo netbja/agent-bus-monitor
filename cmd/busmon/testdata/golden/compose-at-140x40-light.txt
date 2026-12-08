@@ -13,15 +13,15 @@
 │                   ╭─ Compose ────────────────────────────────────────────────────────────────────────── directive ▼ ─╮        reviewed   ▼
 ╰───────────────────│ to: @coder                                                                           · directive │───────────────────╯
 ╭─  1 Now   2 Plan  │ Please read @c                                                                                   │────────── 5 open ─╮
-│    subject        │╭────────────────────────────────────────────────────────────────────────────────────────────────╮│              age  │
-│▼ Needs you  4     ││ cmd/                                                                                           ││                   │
-│  ! review lot 1?  ││ cmd/busmon/compose.go                                                                          ││            4m     │
-│  ! need a decision││ cmd/busmon/                                                                                    ││ly foureyes 6m     │
-│  ! blocked: waitin││ cmd/busmon/tea_compose.go                                                                      ││ly sentinel 1m     │
-│  ! look at b1     ││ docs/                                                                                          ││ly coder           │
-│› Other open  1    ││ docs/my notes.md                                                                               ││                   │
-│                   ││                                                                                                ││                   │
-│                   ││                                                                                                ││                   │
+│  master ● "review │╭────────────────────────────────────────────────────────────────────────────────────────────────╮│                   │
+│  Flow   build 0 › ││ cmd/                                                                                           ││                   │
+│    subject        ││ cmd/busmon/compose.go                                                                          ││              age  │
+│▼ Needs you  4     ││ cmd/busmon/                                                                                    ││                   │
+│  ! review lot 1?  ││ cmd/busmon/tea_compose.go                                                                      ││            4m     │
+│  ! need a decision││ docs/                                                                                          ││ly foureyes 6m     │
+│  ! blocked: waitin││ docs/my notes.md                                                                               ││ly sentinel 1m     │
+│  ! look at b1     ││                                                                                                ││ly coder           │
+│› Other open  1    ││                                                                                                ││                   │
 │                   │╰────────────────────────────────────────────────────────────────────────────────────────────────╯│                   │
 │                   │                                                                                                  │                   │
 │                   │ ↑↓ choose   enter insert   tab open folder   esc keep text                               6 files │                   │

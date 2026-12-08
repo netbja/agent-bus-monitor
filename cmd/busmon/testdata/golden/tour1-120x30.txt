@@ -10,15 +10,15 @@
 │                     │                                                                          │           busmon-ch…▼
 ╰─────────────────────│   For you     what needs you: questions, waits, merges                   │─────────────────────╯
 ╭─  1 Now   2 Plan   3│   Agents      each agent, its state and how fresh it is                  │──────────── 5 open ─╮
-│    subject          │   1 Now       what is open, one row per task: what needs you, what is in │                age  │
-│▼ Needs you  4       │               progress, what waits                                       │                     │
-│  ! review lot 1?    │   2 Plan      the plan's roadmap: now, next, later                       │              4m     │
-│  ! need a decision o│   3 Activity  everything said on the bus, live                           │              6m     │
+│  master ● "review lo│   1 Now       what is open, one row per task: what needs you, what is in │                     │
+│  Flow   build 0 › re│               progress, what waits                                       │                     │
+│    subject          │   2 Plan      the plan's roadmap: now, next, later                       │                age  │
+│▼ Needs you  4       │   3 Activity  everything said on the bus, live                           │                     │
+│  ! review lot 1?    │                                                                          │              4m     │
+│  ! need a decision o│ tab moves the focus between panels; 1-3 pick one of the tabs.            │              6m     │
 │  ! blocked: waiting │                                                                          │              1m     │
-│  ! look at b1       │ tab moves the focus between panels; 1-3 pick one of the tabs.            │                     │
-│› Other open  1      │                                                                          │                     │
-│                     │ New project? Run agentbus init in your shell: it interviews you and      │                     │
-│                     │ drafts a plan.                                                           │                     │
+│  ! look at b1       │ New project? Run agentbus init in your shell: it interviews you and      │                     │
+│› Other open  1      │ drafts a plan.                                                           │                     │
 │                     │                                                                          │                     │
 │                     │ ● ○ ○ ○ ○   enter next · ← back · esc skip                               │                     │
 │                     ╰──────────────────────────────────────────────────────────────────────────╯                     │

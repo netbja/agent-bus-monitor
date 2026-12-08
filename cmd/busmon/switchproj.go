@@ -120,13 +120,16 @@ func (m Model) stoppedBanner() bool { return m.cfg.from != "" && stoppedStates[m
 
 // bannerLine is the stopped project's row under the header: what it is,
 // then the keys out, the way back last.
-func (m Model) bannerLine(width int) Line {
+func (m Model) bannerLine(width int) Line { return FitLine(m.stoppedBannerSegs(), width) }
+
+// stoppedBannerSegs is bannerLine's words, unfitted (the alert line's).
+func (m Model) stoppedBannerSegs() Line {
 	sep := Seg{Text: " · ", Role: RoleMuted}
 	l := Line{{Text: " stopped project", Role: RoleAttention, Bold: true}, sep, {Text: "read-only", Role: RoleAttention},
 		sep, {Text: "S", Role: RoleAccent, Bold: true}, {Text: " start services", Role: RoleMuted},
 		sep, {Text: "M", Role: RoleAccent, Bold: true}, {Text: " projects", Role: RoleMuted},
 		sep, {Text: "B", Role: RoleAccent, Bold: true}, {Text: " back to " + m.cfg.from, Role: RoleMuted}}
-	return FitLine(l, width)
+	return l
 }
 
 // palProject is /project <name>.

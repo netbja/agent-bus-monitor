@@ -13,15 +13,15 @@
 │                                                      ││  ○ ui-grok   quota     3m      —        —    swapping · update        reviewed   ▼
 ╰──────────────────────────────────────────────────────╯╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────────────────────────── 5 open ─╮
+│  master ● "review lot 1?"   1 question   → c chat                                                                                        │
+│  Flow   build 0 › review 0 › merge-ready 0 › blocked 0                                                                                   │
 │    subject                                          owner      state  what                                next                      age  │
 │▼ Needs you  4                                                                                                                            │
-│  ! review lot 1?                                  master     ask    asks you                            → ! answer                4m     │
+│  ! review lot 1?                                  master     ask    asks you: "Merge lot 1 now?"        → ! answer                4m     │
 │  ! need a decision on the width rule              foureyes   wait   waits on you                        → enter, i reply foureyes 6m     │
 │  ! blocked: waiting for an answer in its terminal sentinel   wait   waits on you                        → enter, i reply sentinel 1m     │
 │  ! look at b1                                     coder      review asks your review                    → enter, i reply coder           │
 │› Other open  1                                                                                                                           │
-│                                                                                                                                          │
-│                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │

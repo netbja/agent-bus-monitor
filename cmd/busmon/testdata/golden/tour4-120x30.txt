@@ -10,15 +10,15 @@
 │                     │   enter  open a line (once: in place; twice: the full text)              │           busmon-ch…▼
 ╰─────────────────────│   u      the next unread line for you                                    │─────────────────────╯
 ╭─  1 Now   2 Plan   3│   R      where was I? the recap since your last visit                    │──────────── 5 open ─╮
-│    subject          │   p P    the plan, in a drawer (d shows what is done)                    │                age  │
-│▼ Needs you  4       │   f      filter Activity                                                 │                     │
-│  ! review lot 1?    │   + -    Now and Plan: a tracked request's priority; agents take high    │              4m     │
-│  ! need a decision o│          first                                                           │              6m     │
-│  ! blocked: waiting │   F1 ?   help, every key                                                 │              1m     │
-│  ! look at b1       │   F2 F3  every open thread on Now, services                              │                     │
-│› Other open  1      │   F5     project health                                                  │                     │
-│                     │   q      quit                                                            │                     │
-│                     │                                                                          │                     │
+│  master ● "review lo│   p P    the plan, in a drawer (d shows what is done)                    │                     │
+│  Flow   build 0 › re│   f      filter Activity                                                 │                     │
+│    subject          │   + -    Now and Plan: a tracked request's priority; agents take high    │                age  │
+│▼ Needs you  4       │          first                                                           │                     │
+│  ! review lot 1?    │   F1 ?   help, every key                                                 │              4m     │
+│  ! need a decision o│   F2 F3  every open thread on Now, services                              │              6m     │
+│  ! blocked: waiting │   F5     project health                                                  │              1m     │
+│  ! look at b1       │   q      quit                                                            │                     │
+│› Other open  1      │                                                                          │                     │
 │                     │ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │
 │                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
 │                                                                                                                      │

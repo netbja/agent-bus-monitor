@@ -15,13 +15,13 @@
 │  ○ coder     paused   2m   —   gate 1           busmon-charm-b: b1 shell                         ▼
 ╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   · v0.29 ─────────────────────────────────────────────────╮
-│                                                                                                  ▲
+│  master ● "review lot 1?"   1 question                                                           ▲
+│                                                                                                  ┃
 │v0.29  ━━━━━━━━━━━━━━▍───────────────────────────────────────────────────────────────────────  1/6┃
 │       1 ready · 2 in progress · 1 for you · Next: requests → coder                               ┃
-│                                                                                                  ┃
-│▼ NOW  2                                                                                          ┃
+│                                                                                                  │
+│▼ NOW  2                                                                                          │
 │▶        title drawer                                                        coder  in progress   │
-│         title notes                                                         you    for you       │
 │ ──────────────────────────────────────────────────────────────────────────────────────────────── │
 │ drawer · coder · in progress                                                                     │
 │ enter page  f filter  c fold all  V releases                                                     ▼

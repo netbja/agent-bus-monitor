@@ -16,6 +16,7 @@ KEYS
   end G                live
   end G                last row
   space                Now: fold or unfold the selected row's section (on a heading, that section)
+  m                    Now: on a row whose PR is ready to merge, merge it after you type yes (master checks your yes and merges); on another row it says why not
   x                    Now: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)
   enter v              detail
   y                    copy
@@ -41,6 +42,7 @@ KEYS
   p P                  the batch's plan in a drawer: NOW, NEXT, LATER, DONE, the progress; enter opens a task, d shows done, esc closes
   d                    Now and Plan: show or fold their done tasks
   c                    Plan: fold every group, or unfold them all when all are folded (enter on a group's header folds that one)
+  c                    chat with master: the compose window on @master, master's line marked read (Plan keeps c for its groups)
   a                    Plan: attach the selected UNPLANNED item to a task: pick the task in the list, enter attaches, esc cancels (agentbus plan attach)
   n                    Plan: add the selected UNPLANNED item to the next plan; the release draft reads it, the active plan never changes (agentbus plan next add)
   x                    Plan: mark the selected UNPLANNED item not plan work (agentbus plan ignore)

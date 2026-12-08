@@ -38,11 +38,7 @@ func (m Model) grid() *grid {
 		drawLine(g, 0, l.Header.Y+i, m.width, header[i], false)
 	}
 	if b := l.Banner; b.H > 0 {
-		line := m.bannerLine(b.W)
-		if m.snap.pause != nil {
-			line = m.pauseBannerLine(b.W)
-		}
-		drawLine(g, b.X, b.Y, b.W, line, false)
+		drawLine(g, b.X, b.Y, b.W, m.alertLine(b.W), false) // the one alert line (busmon-future §3)
 	}
 	if l.Tabs.H > 0 {
 		drawLine(g, 0, l.Tabs.Y, m.width, tabBarNotes(narrowPanels, l.Active, m.width, true, m.tabNotes()), false)
@@ -300,8 +296,17 @@ func (m *Model) fillLists() {
 	ag.SetFooter(servicesLine(serviceFacts{dispatch: s.dispatch, missions: s.missions, armed: s.conductorArmed, run: s.missionRun,
 		paused: s.pause != nil, held: heldProviders(s.holds, m.now)})) // the conductor and dispatch, out of the table (agents-services-footer, agents-footer-dots)
 
-	// The tabbed panel's three lists.
+	// The tabbed panel's three lists, master's line over each, the Flow
+	// line over Now's (busmon-future §4.1, §5).
 	lower := rowW(l.Lower)
+	master := m.masterLine(lower)
+	for _, p := range lowerTabs {
+		top := []Line{master}
+		if p == PanelNow {
+			top = append(top, flowLine(m.nowM.Flow, lower))
+		}
+		m.lists.of(p).SetTop(top)
+	}
 	act := &m.lists.activity
 	var feedItems []ListItem
 	admitted, events := admittedEvents(m.feed.feed, m.ui.filter)

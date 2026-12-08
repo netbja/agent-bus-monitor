@@ -63,8 +63,14 @@ var nowSectionRole = map[nowSection]Role{
 // nowInput is the snapshot's facts for nowOf: no read of its own (§8.4).
 func (m *Model) nowInput() nowInput {
 	s := m.snap
-	return nowInput{workInput: m.workInput(), asks: s.asks, merge: s.mergeQ, personGates: s.personGates, cmds: s.cmdHistory,
+	in := nowInput{workInput: m.workInput(), asks: s.asks, merge: s.mergeQ, personGates: s.personGates, cmds: s.cmdHistory,
 		self: m.cfg.self, acl: s.acl, noAccept: m.cfg.settings.NoAcceptAfter, noReply: m.cfg.settings.NoReplyAfter}
+	if d := s.planState.draft; d.has {
+		if _, waiting := draftBanner(d); waiting { // the draft waits the person's typed yes (busmon-future §4.2)
+			in.draft = &d.rec
+		}
+	}
+	return in
 }
 
 // nowFilter is §4.6's filter, parsed: its words and the rest of Activity's
@@ -267,23 +273,6 @@ func nowHeader(c nowCols) Line {
 	return append(l, col("age", c.age, RoleDim))
 }
 
-// nowBanner is the health line over the list (the person: system alerts
-// leave the task list): each system alert's words and age, "" none.
-func nowBanner(rows []nowRow, now time.Time) string {
-	var parts []string
-	for _, r := range rows {
-		if !r.System {
-			continue
-		}
-		p := nowScrub(r.Subject)
-		if r.Key != "master:down" && !r.At.IsZero() {
-			p += " (" + humanAge(now.Sub(r.At)) + ")"
-		}
-		parts = append(parts, p)
-	}
-	return strings.Join(parts, " "+GlyphNone+" ")
-}
-
 // fillNow lays the Now list out: the health banner, its header, sections
 // (Waiting's tasks grouped by blocker) and drawer.
 func (m *Model) fillNow(width int) {
@@ -326,9 +315,6 @@ func (m *Model) fillNow(width int) {
 	c := nowColsFor(width, m.width, need)
 	narrow := m.width < nowNarrowCols
 	var items []ListItem
-	if b := nowBanner(m.nowM.Rows, m.now); b != "" {
-		items = append(items, ListItem{Key: nowBannerKey, Line: FitLine(Line{{Text: GlyphDotFull + " " + b, Role: RoleError, Bold: true}}, width-listGutter)})
-	}
 	open, drawerRows := 0, 0
 	addRow := func(r nowRow) {
 		items = append(items, ListItem{Key: r.Key, Selectable: true, Line: nowLine(r, c, m.snap.mergeQ, m.now, narrow, m.ui.now.drawer == r.Key),

@@ -1,0 +1,40 @@
+ agent-bus-monitor   ● bus ok   ● dispatch up   ● missions up   ♙ 5 decide   ● 2 unread                        15:04:05 
+ ♙ Charlie [human]   pilot master   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44             
+ ⚠ master is down: no request can be cancelled or reassigned · +4 alerts (F5)                                           
+╭─ For you ───────────────────────── 5 decide ─╮╭─ Agents ─ 9 agents · 1 working · 2 blocked · 1 dormant (a shows) · …─╮
+│  ● answer master    review lot 1? (2 ques… 4m││    agent     state     updated queue ctx  flags            message   ▲
+│  ▲ check  stall     the team waits on yo… 20m││▶ ♙ foureyes  waiting   6m      —     —    escalated        need a de…┃
+│  ▲ check  clear     coder's pane is focu… 10m││  ✓ architect done      40m     —     —    escalating       spec merg…┃
+│  ♙ answer foureyes  need a decision on th… 6m││  ○ coder     paused    2m      —     85%  gate 1           busmon-ch…┃
+│  ◆ review coder     by charlie  look at b1   ││  ▲ docs      blocked   50m     —     —    armed            waiting f…┃
+│                                              ││  ▲ qa        blocked   11m     —     —    held             out of qu…┃
+│                                              ││  ○ ui-grok   quota     3m      —     —    swapping         reviewed  ┃
+│                                              ││  ● release   working   7m      —     —    fallback k…      tagging   │
+│                                              ││  ○ sentinel  paused    30m     —     —    model≠           health ok ▼
+╰──────────────────────────────────────────────╯╰─ ● dispatch held (xai quota) · ○ missions disarmed ──────────────────╯
+╭─  1 Now   2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────── 8 open ─╮
+│  master down   1 question   → c chat                                                                                 │
+│  Flow   build 1 › review 1 › merge-ready 1 › blocked 1    reviews: foureyes 1                                        │
+│    subject                             owner      state    what                    next                      ↑↓ age  │
+│▼ Needs you  4                                                                                                        │
+│  ! review lot 1?                     master     ask      asks you: "Merge lot 1… → ! answer                   4m     │
+│  ! need a decision on the width rule foureyes   wait     waits on you            → enter, i reply foureyes    6m     │
+│  ! look at b1                        coder      review   asks your review        → enter, i reply coder              │
+│  ! x                                 coder      merge    x: ready to merge       → m merge                           │
+│▼ Needs attention  1                                                                                                  │
+│  ● quota-fix                         qa         blocked  blocked: out of quota   → enter, i nudge qa          40m    │
+│▼ In progress  2                                                                                                      │
+│  ◐ busmon-charm-b                    coder      accepted working, accepted 20m … → enter, i reply coder    ↑  1h     │
+│  ◐ spec-review                       coder      review   waits foureyes 25m      → enter, i reply coder       25m    │
+│› Waiting  1                                                                                                          │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+›                                                                                                                       
+ T triage   p P plan   tab focus   / ^P commands   1-3 tabs   ←→ tab   ↑↓ j k select   y copy   F1 help   F5 health     

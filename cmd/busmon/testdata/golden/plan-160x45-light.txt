@@ -15,9 +15,10 @@
 │                                                      ││  ○ ui-kimi   paused    9m      —        —    for you                  charlie: your call on the tabs │
 ╰──────────────────────────────────────────────────────╯╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   · v0.29 ─────────────────────────────────────────────────────────────────────╮╭─ Releases ───────────────────────────╮
-│                                                                                                                      ││▶ next  0 decided ideas               │
-│v0.29  ━━━━━━━━━━━━━━━━━▋────────────────────────────────────────────────────────────────────────────────────────  1/6││  ● v0.29  1/6  now                   │
-│       1 ready · 2 in progress · 1 for you · Next: requests → coder                                                   ││  no checkout here                    │
+│  master ● "review lot 1?"   1 question                                                                               ││▶ next  0 decided ideas               │
+│                                                                                                                      ││  ● v0.29  1/6  now                   │
+│v0.29  ━━━━━━━━━━━━━━━━━▋────────────────────────────────────────────────────────────────────────────────────────  1/6││  no checkout here                    │
+│       1 ready · 2 in progress · 1 for you · Next: requests → coder                                                   ││                                      │
 │                                                                                                                      ││                                      │
 │    #    task                                                                                    agent  state         ││                                      │
 │▼ NOW  2                                                                                                              ││                                      │
@@ -30,7 +31,6 @@
 │▼ LATER  1                                                                                                            ││                                      │
 │         title tag                                                                               you    waits requests││                                      │
 │▶ DONE 1  d shows                                                                                                     ││                                      │
-│                                                                                                                      ││                                      │
 │                                                                                                                      ││                                      │
 │                                                                                                                      ││                                      │
 │                                                                                                                      ││                                      │
