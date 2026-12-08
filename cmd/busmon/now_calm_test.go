@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -366,5 +367,48 @@ func TestCalmDrawerTwoLines(t *testing.T) {
 	}
 	if text != 2 {
 		t.Fatalf("the long entry shows %d lines, want 2", text)
+	}
+}
+
+// c on a Now row (step 1b, spec §8.5, the drawer's "c reply"): an agent's
+// row opens the chat to that agent and leaves master's line unread; a row
+// with no agent to write to opens it to master, master's line read.
+func TestCalmCOnARow(t *testing.T) {
+	pinLocal(t)
+	fresh := func() Model {
+		m := calmShell(t, 160, 45, nil)
+		return step(t, m, tailMsg{events: []bus.Event{{Kind: "cmd", ID: fmt.Sprintf("%d-0", shellNow.Add(-time.Minute).UnixMilli()), Type: bus.CmdReply,
+			From: "master", Target: nowSelf, Message: "one PR left"}}})
+	}
+	m := fresh()
+	if r, _ := m.nowRowByKey("task:busmon-charm-b"); r.Owner != "coder" || !nowWithAgent(r) {
+		t.Fatalf("the fixture's row: owner %q actions %q", r.Owner, r.Actions)
+	}
+	m.lists.now.Select("task:busmon-charm-b")
+	m = press(t, m, 'c')
+	if c := m.ui.compose; c == nil || c.to.value() != "@coder" {
+		t.Fatalf("c on coder's row: %+v", c)
+	}
+	if !strings.Contains(m.masterLine(160).text(), GlyphDotFull) {
+		t.Error("c to coder read master's line")
+	}
+	m = fresh()
+	other := ""
+	for _, r := range m.nowM.Rows {
+		if !r.System && !nowWithAgent(r) && slices.ContainsFunc(m.lists.now.items, func(it ListItem) bool { return it.Key == r.Key }) {
+			other = r.Key
+			break
+		}
+	}
+	if other == "" {
+		t.Fatal("the fixture has no row without an agent to write to")
+	}
+	m.lists.now.Select(other)
+	m = press(t, m, 'c')
+	if c := m.ui.compose; c == nil || c.to.value() != "@master" {
+		t.Fatalf("c on %s (no agent): %+v", other, c)
+	}
+	if strings.Contains(m.masterLine(160).text(), GlyphDotFull) {
+		t.Error("c to master left master's line unread")
 	}
 }
