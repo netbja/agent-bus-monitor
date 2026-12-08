@@ -885,12 +885,23 @@ func (m *Manifest) RoleAutoPop(role string) string {
 	return "off"
 }
 
-// RoleAutoPopOnApprove is the role's auto_pop_on_approve (auto-pop §3),
-// false when absent.
+// AutoPopOnApproveDefaults is each pop role's auto_pop_on_approve when
+// roles.toml names none (auto-pop §3, §5.1 as amended): docs, whose
+// approve means "deliver". Every other role, and every boot role, is false.
+var AutoPopOnApproveDefaults = map[string]bool{"docs": true}
+
+// RoleAutoPopOnApprove is the role's auto_pop_on_approve (auto-pop §3):
+// roles.toml's bool, else AutoPopOnApproveDefaults; false for a boot or
+// unknown role.
 func (m *Manifest) RoleAutoPopOnApprove(role string) bool {
-	info, _ := asTable(m.Roles[role])
-	v, _ := info["auto_pop_on_approve"].(bool)
-	return v
+	info, ok := asTable(m.Roles[role])
+	if !ok || info["tier"] != "pop" {
+		return false
+	}
+	if v, ok := info["auto_pop_on_approve"].(bool); ok {
+		return v
+	}
+	return AutoPopOnApproveDefaults[role]
 }
 
 // checkAutoPop refuses an auto_pop that is not "any" or "off" (never read

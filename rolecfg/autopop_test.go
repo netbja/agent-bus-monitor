@@ -50,8 +50,18 @@ tier = "pop"
 	// A project whose docs is a boot role: never auto-popped, whatever the
 	// default for the name.
 	b, err := Load(writeConfig(t, v2+"[roles.docs]\nprofile = \"p\"\ntier = \"boot\"\n"))
-	if err != nil || b.RoleAutoPop("docs") != "off" {
-		t.Fatalf("docs as a boot role: %q %v", b.RoleAutoPop("docs"), err)
+	if err != nil || b.RoleAutoPop("docs") != "off" || b.RoleAutoPopOnApprove("docs") {
+		t.Fatalf("docs as a boot role: %q %v %v", b.RoleAutoPop("docs"), b.RoleAutoPopOnApprove("docs"), err)
+	}
+	// docs as a pop role without the key takes its default (true); written
+	// false overrides it.
+	d, err := Load(writeConfig(t, v2+"[roles.docs]\nprofile = \"p\"\ntier = \"pop\"\n"))
+	if err != nil || !d.RoleAutoPopOnApprove("docs") {
+		t.Fatalf("docs' default approve: %v", err)
+	}
+	d, err = Load(writeConfig(t, v2+"[roles.docs]\nprofile = \"p\"\ntier = \"pop\"\nauto_pop_on_approve = false\n"))
+	if err != nil || d.RoleAutoPopOnApprove("docs") {
+		t.Fatalf("docs' written false: %v", err)
 	}
 	// A written value overrides the default: security written off is off.
 	if o, err := Load(writeConfig(t, strings.Replace(v2, `auto_pop = "any"`, `auto_pop = "off"`, 1))); err != nil || o.RoleAutoPop("security") != "off" {
@@ -118,6 +128,17 @@ func TestAutoPopDefaultsCoverTheShippedRoles(t *testing.T) {
 	for role := range AutoPopDefaults {
 		if m.RoleTier(role) == "boot" {
 			t.Errorf("a default names the boot role %s", role)
+		}
+	}
+	for role := range AutoPopOnApproveDefaults {
+		if m.RoleTier(role) != "pop" {
+			t.Errorf("an approve default names %s, not a pop role of the shipped manifest", role)
+		}
+	}
+	// auto_pop_on_approve: docs alone (its approve means deliver), boot roles never.
+	for _, role := range append(m.RolesByTier("pop"), m.RolesByTier("boot")...) {
+		if got, want := m.RoleAutoPopOnApprove(role), role == "docs"; got != want {
+			t.Errorf("%s: auto_pop_on_approve %v, want %v", role, got, want)
 		}
 	}
 	want := map[string]string{"security": "any", "reviewer-codex": "any", "docs": "any", "architect": "any", "coder2": "any",
