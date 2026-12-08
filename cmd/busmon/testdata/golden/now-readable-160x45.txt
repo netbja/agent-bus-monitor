@@ -1,6 +1,6 @@
  agent-bus-monitor   ● bus ok   ● dispatch up   ● missions up   ♙ 3 decide   ● 2 unread                                                                15:04:05 
  paused · resumes in 1h52 (lunch)   ♙ Charlie [human]   pilot master   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44                  
- PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                                            
+ PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie · +2 alerts (F5)                                                                           
 ╭─ For you ───────────────────────────────── 3 decide ─╮╭─ Agents ─────────────────────────────────── 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─╮
 │  Project paused · /resume                            ││    agent     state     updated queue    ctx  flags                    message                        │
 │  ● answer master    review lot 1? (2 questions)    4m││▶ ♙ foureyes  waiting   6m      —        —    escalated                need a decision on the width r…│
@@ -15,10 +15,11 @@
 │                                                      ││  ○ ui-kimi   paused    9m      —        —    for you                  charlie: your call on the tabs │
 ╰──────────────────────────────────────────────────────╯╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────────────────────────── 13 open ─╮
+│  master down   1 question   → c chat                                                                                                                         │
+│  Flow   build 2 › review 2 › merge-ready 0 › blocked 3    reviews: reviewer-codex 1 ⚠ 5d · foureyes 1                                                        │
 │    subject                             owner      state    what                                 next                      stage                   prio  age  │
-│  ● agentbus: no snapshot, escalating; 20 waiting (34m) · master is down: no request can be cancelled or reassigned                                           │
 │▼ Needs you  3                                                                                                                                                │
-│  ! review lot 1?                     master     ask      asks you                             → ! answer                                              4m     │
+│  ! review lot 1?                     master     ask      asks you: "Merge lot 1 now?"         → ! answer                                              4m     │
 │  ! need a decision on the width rule foureyes   wait     waits on you                         → enter, i reply foureyes                               6m     │
 │  ! look at b1                        coder      review   asks your review                     → enter, i reply coder                                         │
 │▼ Needs attention  3                                                                                                                                          │
@@ -32,7 +33,6 @@
 │  › 3 after cleaning-5                                                                                                                                        │
 │  ○ code-intel-3 install and doctor   coder      waits    after code-intel-2                   → enter, i reply coder                                         │
 │  ○ notes-tidy                        docs       queued   queued for docs                      → enter, i reply docs                                   2m     │
-│                                                                                                                                                              │
 │                                                                                                                                                              │
 │                                                                                                                                                              │
 │                                                                                                                                                              │

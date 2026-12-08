@@ -3,7 +3,8 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
  1 Now   2 Plan   3 Activity   4 For you   5 Agents         
 ╭─ Plan · v0.29 ───────────────────────────────────────────╮
-│                                                          ▲
+│  master ● "review lot 1?"   1 question                   ▲
+│                                                          ┃
 │v0.29  ━━━━━━━━━━━━━━━▍──────────────────────────────  3/9┃
 │       2 ready · 2 in progress · 1 for you · Next: s1 → c…┃
 │                                                          ┃
@@ -11,10 +12,9 @@
 │▶        title h1                       coder  in progress┃
 │         title h5                       coder  approved   ┃
 │         title h2                       you    for you    ┃
-│         └─ title h3                    coder  waits h1   ┃
-│▼ Self-repair watch…  ━━──            1/2  → s1 ready     ┃
+│         └─ title h3                    coder  waits h1   │
+│▼ Self-repair watch…  ━━──            1/2  → s1 ready     │
 │         title s1                       coder  ready      │
-│▼ Other               ──              0/1  → o1 ready     │
-│         title o1                       coder  ready      ▼
+│▼ Other               ──              0/1  → o1 ready     ▼
 ╰─ enter page  f filter  c fold all  V releases         ───╯
  enter task   + - priority   ←→ tab   F1 help   F5 health   

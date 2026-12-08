@@ -234,6 +234,10 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 		cmd = m.pushAskOf(agent)
 	case ActAskOrWrite:
 		cmd = m.askOrWrite()
+	case ActChat:
+		m.openChat()
+	case ActNowMerge:
+		m.nowMerge()
 	case ActSleep:
 		cmd = m.sleepKey()
 	case ActNextUnread:

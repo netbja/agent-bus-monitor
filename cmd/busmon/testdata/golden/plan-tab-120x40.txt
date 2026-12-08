@@ -1,32 +1,31 @@
 ╭─  1 Now   2 Plan   3 Activity   · v0.36 ─────────────────────────────────────────────────────────────────────────────╮
-│                                                                                                                      │
-│v0.36  ━━━━━━━━━━━━━━━━━━━━━────────────────────────────────────────────────────────────────────────────────────  3/15│
-│       3 ready · 2 in progress · 1 for you · Next: 1b → coder2                                                        │
-│                                                                                                                      │
-│    #    task                                                                             agent      state        prio│
-│▼ Plan lifecycle               ━━──────        1/4  → for you: 5 a person task's command                              │
-│▶   3    release draft and internal load                                                  coder2     approved         │
-│    5    a person task's command                                                          you        for you          │
-│    6    the Plan tab (rows, detail, releases, timeline)                                  coder      waits mq:3       │
-│▼ Cleaning up agents           ────            0/2  → 5 in progress (coder)                                           │
-│    5    the park record                                                                  coder      in progress      │
-│    6    └─ the retire page                                                               coder      waits 5      high│
-│▼ Merge queue and merge-ready  ──────────      0/5  → 2 ready                                                         │
-│    1b   stale and rewritten approvals, branch and subject                                coder2     ready            │
-│         output: sections, dropped summary, conflict (i30)                                architect  ready            │
-│    2    ├─ popup row and busmon detail, goldens 80/120                                   coder2     waits 1b         │
-│    3    ├─ m and p, TypedMergeApproval, merge approved                                   coder2     waits 2          │
-│    4    └─ the queue's notice line                                                       coder2     waits 1b         │
-│▼ Concierge                    ────            0/2  → 1 ready (coder)                                                 │
-│    1    role, skill, host project, ACL user, person kinds                                coder      ready        low │
-│    2    └─ busmon window (Ctrl+Space, conversation)                                      coder      waits 1      low │
-│▶ Resource limits              ━━━━            2/2  → done 2026-10-24                                                 │
-│▶ DONE 1  d shows                                                                                                     │
-│                                                                                                                      │
-│UNPLANNED  2 merged, not in the plan · 1 sorted, d shows                                                              │
-│    #840 wip-limit (coder)                                                                                            │
-│    #835 busmon: the Kanban's column rules  off-bus                                                                   │
+│  master down                                                                                                         ▲
+│                                                                                                                      ┃
+│v0.36  ━━━━━━━━━━━━━━━━━━━━━────────────────────────────────────────────────────────────────────────────────────  3/15┃
+│       3 ready · 2 in progress · 1 for you · Next: 1b → coder2                                                        ┃
+│                                                                                                                      ┃
+│    #    task                                                                             agent      state        prio┃
+│▼ Plan lifecycle               ━━──────        1/4  → for you: 5 a person task's command                              ┃
+│▶   3    release draft and internal load                                                  coder2     approved         ┃
+│    5    a person task's command                                                          you        for you          ┃
+│    6    the Plan tab (rows, detail, releases, timeline)                                  coder      waits mq:3       ┃
+│▼ Cleaning up agents           ────            0/2  → 5 in progress (coder)                                           ┃
+│    5    the park record                                                                  coder      in progress      ┃
+│    6    └─ the retire page                                                               coder      waits 5      high┃
+│▼ Merge queue and merge-ready  ──────────      0/5  → 2 ready                                                         ┃
+│    1b   stale and rewritten approvals, branch and subject                                coder2     ready            ┃
+│         output: sections, dropped summary, conflict (i30)                                architect  ready            ┃
+│    2    ├─ popup row and busmon detail, goldens 80/120                                   coder2     waits 1b         ┃
+│    3    ├─ m and p, TypedMergeApproval, merge approved                                   coder2     waits 2          ┃
+│    4    └─ the queue's notice line                                                       coder2     waits 1b         ┃
+│▼ Concierge                    ────            0/2  → 1 ready (coder)                                                 ┃
+│    1    role, skill, host project, ACL user, person kinds                                coder      ready        low ┃
+│    2    └─ busmon window (Ctrl+Space, conversation)                                      coder      waits 1      low ┃
+│▶ Resource limits              ━━━━            2/2  → done 2026-10-24                                                 ┃
+│▶ DONE 1  d shows                                                                                                     ┃
+│                                                                                                                      ┃
+│UNPLANNED  2 merged, not in the plan · 1 sorted, d shows                                                              ┃
 │ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
 │ 3 · coder2 · approved                                                                                                │
-│ enter page  + - priority  d done  f filter (@agent, ready)  c fold all  V releases                                   │
+│ enter page  + - priority  d done  f filter (@agent, ready)  c fold all  V releases                                   ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

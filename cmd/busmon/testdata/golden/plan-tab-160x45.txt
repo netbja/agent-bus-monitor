@@ -1,11 +1,12 @@
 ╭─  1 Now   2 Plan   3 Activity   · v0.36 ─────────────────────────────────────────────────────────────────────────────╮╭─ Releases ───────────────────────────╮
-│                                                                                                                      ││▶ next  2 decided ideas               │
-│v0.36  ━━━━━━━━━━━━━━━━━━━━━────────────────────────────────────────────────────────────────────────────────────  3/15││    ◇ a quiet update                  │
-│       3 ready · 2 in progress · 1 for you · Next: 1b → coder2                                                        ││    ◇ project switch                  │
-│                                                                                                                      ││  ● v0.36  3/15  now                  │
-│    #    task                                                                             agent      state        prio││  v0.28.1  2026-11-10  –              │
-│▼ Plan lifecycle               ━━──────        1/4  → for you: 5 a person task's command                              ││  v0.28.0  2026-11-08  2 tasks        │
-│▶   3    release draft and internal load                                                  coder2     approved         ││  v0.27.0  2026-11-01  –              │
+│  master down                                                                                                         ││▶ next  2 decided ideas               │
+│                                                                                                                      ││    ◇ a quiet update                  │
+│v0.36  ━━━━━━━━━━━━━━━━━━━━━────────────────────────────────────────────────────────────────────────────────────  3/15││    ◇ project switch                  │
+│       3 ready · 2 in progress · 1 for you · Next: 1b → coder2                                                        ││  ● v0.36  3/15  now                  │
+│                                                                                                                      ││  v0.28.1  2026-11-10  –              │
+│    #    task                                                                             agent      state        prio││  v0.28.0  2026-11-08  2 tasks        │
+│▼ Plan lifecycle               ━━──────        1/4  → for you: 5 a person task's command                              ││  v0.27.0  2026-11-01  –              │
+│▶   3    release draft and internal load                                                  coder2     approved         ││                                      │
 │    5    a person task's command                                                          you        for you          ││                                      │
 │    6    the Plan tab (rows, detail, releases, timeline)                                  coder      waits mq:3       ││                                      │
 │▼ Cleaning up agents           ────            0/2  → 5 in progress (coder)                                           ││                                      │
@@ -26,8 +27,6 @@
 │UNPLANNED  2 merged, not in the plan · 1 sorted, d shows                                                              ││                                      │
 │    #840 wip-limit (coder)                                                                                            ││                                      │
 │    #835 busmon: the Kanban's column rules  off-bus                                                                   ││                                      │
-│                                                                                                                      ││                                      │
-│                                                                                                                      ││                                      │
 │ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ││                                      │
 │ 3 · coder2 · approved                                                                                                ││                                      │
 │ … 4 earlier                                                                                                          ││                                      │

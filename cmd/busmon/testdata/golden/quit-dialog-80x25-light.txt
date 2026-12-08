@@ -14,12 +14,12 @@
 │  ▲ sentinel  blocked  30m │     y / n · esc      │alth ok                    ▼
 ╰─ ● dispatch paused · ○ mis│                      │───────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activ╰──────────────────────╯────────────────── 5 open ─╮
-│    subject                           owner      state  what             age  ▲
-│▼ Needs you  4                                                                ┃
-│  ! review lot 1?                   master     ask    asks you         4m     ┃
-│  ! need a decision on the width r… foureyes   wait   waits on you     6m     ┃
-│  ! blocked: waiting for an answer… sentinel   wait   waits on you     1m     │
-│  ! look at b1                      coder      review asks your review        ▼
+│  master ● "review lot 1?"   1 question   → c chat                            ▲
+│  Flow   build 0 › review 0 › merge-ready 0 › blocked 0                       ┃
+│    subject                    owner      state  what                    age  ┃
+│▼ Needs you  4                                                                │
+│  ! review lot 1?            master     ask    asks you: "Merge lot 1… 4m     │
+│  ! need a decision on the … foureyes   wait   waits on you            6m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  T triage   p P plan   tab focus   / ^P commands   F1 help   F5 health          

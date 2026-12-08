@@ -130,15 +130,16 @@ func TestTabBarActivityNewWhileCovered(t *testing.T) {
 	}
 }
 
-// Item 2: one blank row between the tab bar and the version line.
+// Item 2: one blank row between the tab bar and the version line; master's
+// line comes first, right under the tab bar (busmon-future §4.1).
 func TestPlanTabBlankUnderTabBar(t *testing.T) {
 	for _, w := range []int{160, 100} {
 		m := keys(t, planShellOf(t, shortPlan(), w, 40), '2')
 		r := m.layout.rect(PanelPlan)
 		lines := strings.Split(m.grid().plain(), "\n")
 		inner := func(y int) string { return strings.TrimSpace(string([]rune(lines[y])[r.X+1 : r.X+r.W-1])) }
-		if inner(r.Y+1) != "" || !strings.HasPrefix(inner(r.Y+2), "v0.29") {
-			t.Fatalf("%d: rows %q, %q", w, inner(r.Y+1), inner(r.Y+2))
+		if !strings.HasPrefix(inner(r.Y+1), "master") || inner(r.Y+2) != "" || !strings.HasPrefix(inner(r.Y+3), "v0.29") {
+			t.Fatalf("%d: rows %q, %q, %q", w, inner(r.Y+1), inner(r.Y+2), inner(r.Y+3))
 		}
 	}
 }

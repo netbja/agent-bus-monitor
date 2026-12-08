@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/textfmt"
 	"github.com/netbja/agent-bus-monitor/plan"
 )
 
@@ -57,6 +58,7 @@ type nowInput struct {
 	self              string               // the person running busmon
 	acl               aclView              // the broker ACL drift (aclsync.go): a host's, not the project's
 	noAccept, noReply time.Duration        // board.no_accept_after, board.no_reply_after
+	draft             *bus.PlanDraft       // the plan draft that waits the person's typed yes, nil none (busmon-future §4.2)
 }
 
 // nowRecord is one record a row joined, and what it qualifies the row for.
@@ -70,6 +72,7 @@ type nowRecord struct {
 	From, To string // a record between two parties; "" when it has none
 	rank     int    // Needs you: For you's rank
 	alertAt  time.Time
+	say      string // the row's plain words when this record leads it (busmon-future §4.2), "" the kind's
 }
 
 // nowReview is a review's count at its head (§4.3, the person's Q6).
@@ -114,6 +117,7 @@ type nowRow struct {
 	Phrase     string    // the row in plain words, no id or SHA (now-tab-readability)
 	Actions    []string  // the keys that act on it next: "i nudge coder2", "! answer"
 	Blocker    string    // Waiting's group: the task it waits on
+	Mergeable  bool      // a merge item of the row is ready to merge (the Flow line's merge-ready, busmon-future §5)
 	ReviewLine string    // the drawer's review line: the count, approvers and asked, in words
 	since      time.Time // the oldest record's
 	planIdx    int       // its plan row's index, -1 none
@@ -124,6 +128,7 @@ type nowRow struct {
 // nowModel is the computed tab, and the counters others read (§4.1).
 type nowModel struct {
 	Rows []nowRow // sorted: by section, then each section's order
+	Flow nowFlow  // the Flow line's counts (busmon-future §5)
 	you  []workItem
 }
 
@@ -168,6 +173,7 @@ func nowOf(in nowInput) nowModel {
 		m.Rows = append(m.Rows, b.finish(b.rows[k]))
 	}
 	sortNow(m.Rows)
+	m.Flow = b.flow(m.Rows)
 	return m
 }
 
@@ -309,6 +315,13 @@ func (b *nowBuilder) addAsks() {
 		if a.Open() == 0 {
 			continue
 		}
+		if d := b.in.draft; d != nil && d.Ask == a.ID && d.Plan != "" { // the draft's yes is typed on the Plan tab (busmon-future §4.2)
+			row := b.row("plan-draft:" + d.Plan)
+			row.Subject, row.Owner = "plan "+d.Plan+" draft", a.From
+			row.Records = append(row.Records, nowRecord{Kind: "draft", ID: a.ID, Section: nowNeedsYou, Word: "decide",
+				At: msTime(a.CreatedAt), From: a.From, To: b.in.self, rank: rankAsk, say: "plan " + d.Plan + " draft waits your typed yes"})
+			continue
+		}
 		key := b.asks[a.ID]
 		if key == "" {
 			key = b.taskKey(a.Task)
@@ -323,8 +336,15 @@ func (b *nowBuilder) addAsks() {
 		if row.Subject == "" {
 			row.Subject = a.Title
 		}
+		say := "asks you"
+		for _, q := range a.Questions {
+			if q.Answer == nil && strings.TrimSpace(q.Question) != "" {
+				say = `asks you: "` + nowFirstLine(q.Question) + `"`
+				break
+			}
+		}
 		row.Records = append(row.Records, nowRecord{Kind: "ask", ID: a.ID, Section: nowNeedsYou, Word: "ask",
-			At: msTime(a.CreatedAt), From: a.From, To: b.in.self, rank: rankAsk})
+			At: msTime(a.CreatedAt), From: a.From, To: b.in.self, rank: rankAsk, say: say})
 	}
 }
 
@@ -350,8 +370,16 @@ func (b *nowBuilder) addMerges() {
 			if row.Subject == "" {
 				row.Subject = cmp.Or(it.Title, it.Branch)
 			}
+			say := ""
+			if it.Mergeable { // a PR in words, never a number (busmon-future §4.2)
+				row.Mergeable = true
+				say = cmp.Or(it.Title, it.Branch) + ": ready to merge"
+				if n := len(it.Approvers); n > 0 {
+					say += ", " + textfmt.Count(n, "approval")
+				}
+			}
 			row.Records = append(row.Records, nowRecord{Kind: "merge", ID: it.Head, Section: nowNeedsYou, Word: "merge",
-				Note: strings.Join(it.Reasons, ", "), At: msTime(it.ApprovedAt), rank: rankMerge})
+				Note: strings.Join(it.Reasons, ", "), At: msTime(it.ApprovedAt), rank: rankMerge, say: say})
 		}
 	}
 }
@@ -393,6 +421,11 @@ func (b *nowBuilder) addForYou() {
 			}
 			row.Records = append(row.Records, nowRecord{Kind: "foryou", ID: it.Key, Section: nowNeedsYou, Word: "review",
 				At: it.At, From: it.By, To: it.Agent, rank: rankGate})
+		case rankReport: // a report sent --needs: its own row, opened as For you opens it (busmon-future §4.2)
+			row := b.row(it.Key)
+			row.Subject, row.Owner = nowFirstLine(it.Text), it.Agent
+			row.Records = append(row.Records, nowRecord{Kind: "report", ID: it.Key, Section: nowNeedsYou, Word: "needs",
+				At: it.At, From: it.Agent, To: b.in.self, rank: rankReport, say: it.Agent + " needs you: " + nowFirstLine(it.Text)})
 		case rankWait:
 			row := b.row(it.Key)
 			row.Subject, row.Owner = cmp.Or(it.Text, it.Agent+" waits"), it.Agent
@@ -625,6 +658,9 @@ const nowReviewLate = 24 * time.Hour
 func (b *nowBuilder) phrase(r *nowRow, top *nowRecord) string {
 	if top == nil {
 		return ""
+	}
+	if top.say != "" {
+		return top.say
 	}
 	q := r.request
 	switch top.Kind {

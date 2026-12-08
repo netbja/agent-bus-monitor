@@ -13,9 +13,11 @@
 │                                                      ││  ○ ui-grok   quota     3m      —        —    swapping · update        reviewed   ▼
 ╰──────────────────────────────────────────────────────╯╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────╯
 [1m╭─[m[1m [m[1;7m 1 Now [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m  [m[1m────────────────────────────────────────────────────────────────────────────────────────[m 7 open [1m─╮[m
+[1m│[m  [1mmaster[m ● "review lot 1?"   1 question   → [1mc[m chat                                                                                        [1m│[m
+[1m│[m  [1mFlow   [mbuild 1 › review 1 › merge-ready 0 › blocked 0                                                                                   [1m│[m
 [1m│[m    subject                                          owner      state    what                              next                      age  [1m│[m
 [1m│[m[1m▼ Needs you[m  4                                                                                                                            [1m│[m
-[1m│[m  ! review lot 1?                                  master     ask      asks you                          → ! answer                4m     [1m│[m
+[1m│[m  ! review lot 1?                                  master     ask      asks you: "Merge lot 1 now?"      → ! answer                4m     [1m│[m
 [1m│[m  ! need a decision on the width rule              foureyes   wait     waits on you                      → enter, i reply foureyes 6m     [1m│[m
 [1m│[m  ! blocked: waiting for an answer in its terminal sentinel   wait     waits on you                      → enter, i reply sentinel 1m     [1m│[m
 [1m│[m  ! look at b1                                     coder      review   asks your review                  → enter, i reply coder           [1m│[m
@@ -23,8 +25,6 @@
 [1m│[m  ◐ park-cmd                                       coder2     review   in review                         → enter, i reply coder2   2h     [1m│[m
 [1m│[m  ◐ tag-release                                    release    accepted working, accepted 30m ago         → enter, i reply release  30m    [1m│[m
 [1m│[m[1m› Other open[m  1                                                                                                                           [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
 [1m│[m                                                                                                                                          [1m│[m
 [1m│[m                                                                                                                                          [1m│[m
 [1m│[m                                                                                                                                          [1m│[m

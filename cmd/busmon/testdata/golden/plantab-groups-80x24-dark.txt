@@ -14,7 +14,7 @@
 │  ✓ architect done     40m  —   escalating       spec merged                  ▼
 ╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   · v0.29 ─────────────────────────────╮
-│▼ Leave herdr          ━━────────      1/5  → for you: h2                     ▲
+│  master ● "review lot 1?"   1 question                                       ▲
 │▶        title h1                                           coder  in progress┃
 │ ──────────────────────────────────────────────────────────────────────────── │
 │ h1 · coder · in progress                                                     │

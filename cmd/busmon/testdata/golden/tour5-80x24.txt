@@ -14,11 +14,11 @@
 │  ▲│   ♙ Charlie [human]  you, as the agents see you                      │   ▼
 ╰─ ●│                                                                      │───╯
 ╭─  │ That is all. F1 then t shows these pages again.                      │n ─╮
-│   │                                                                      │e  ▲
-│▼ N│ ○ ○ ○ ○ ●   enter next · ← back · esc skip                           │   ┃
-│  !╰──────────────────────────────────────────────────────────────────────╯   ┃
-│  ! need a decision on the width r… foureyes   wait   waits on you     6m     │
-│  ! blocked: waiting for an answer… sentinel   wait   waits on you     1m     ▼
+│  m│                                                                      │   ▲
+│  F│ ○ ○ ○ ○ ●   enter next · ← back · esc skip                           │   ┃
+│   ╰──────────────────────────────────────────────────────────────────────╯e  │
+│▼ Needs you  4                                                                │
+│  ! review lot 1?            master     ask    asks you: "Merge lot 1… 4m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

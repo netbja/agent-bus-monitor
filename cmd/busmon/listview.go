@@ -30,6 +30,7 @@ type listState struct {
 	rect         Rect
 	focused      bool
 	header       Line
+	fixed        []Line // fixed lines over the header, inside the frame (master's line, the Flow line: busmon-future §4.1, §5)
 	title, label Line
 	footer       Line // words on the frame's bottom border (the Board's actions, views-redesign §3)
 	hue          Role // the frame's colour (panelHue)
@@ -52,6 +53,23 @@ type listState struct {
 }
 
 func (l *listState) SetHeader(h Line) { l.header = h }
+
+// SetTop sets the fixed lines drawn inside the frame over the header; they
+// never scroll, and give way when the frame keeps fewer than two item rows.
+func (l *listState) SetTop(lines []Line) { l.fixed = lines }
+
+// shownTop is how many of the top lines the frame draws: all, or none when
+// they would leave fewer than two item rows.
+func (l *listState) shownTop() int {
+	inner := l.rect.H - 2
+	if l.showHeader() {
+		inner--
+	}
+	if inner-len(l.fixed) < 2 {
+		return 0
+	}
+	return len(l.fixed)
+}
 
 // SetBottom keeps n rows under the items, inside the frame, for the caller
 // to draw (BottomRect); the items scroll above them.
@@ -380,6 +398,9 @@ func (l *listState) showHeader() bool {
 func (l *listState) inner() (x, y, w, h int) {
 	x, y, w, h = l.rect.X, l.rect.Y, l.rect.W, l.rect.H
 	x, y, w, h = x+1, y+1, w-2, h-2
+	if t := l.shownTop(); t > 0 {
+		y, h = y+t, h-t
+	}
 	if l.showHeader() {
 		y, h = y+1, h-1
 	}
@@ -457,6 +478,15 @@ func (l *listState) draw(screen cellSink) {
 		return
 	}
 	gutter := min(listGutter, iw)
+	fixed := l.shownTop()
+	for i := range fixed {
+		hy := iy - fixed + i
+		if l.showHeader() {
+			hy--
+		}
+		drawLine(screen, ix, hy, gutter, nil, false)
+		drawLine(screen, ix+gutter, hy, iw-gutter, l.fixed[i], false)
+	}
 	if l.showHeader() {
 		drawLine(screen, ix, iy-1, gutter, nil, false)
 		drawLine(screen, ix+gutter, iy-1, iw-gutter, l.header, false)

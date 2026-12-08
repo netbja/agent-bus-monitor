@@ -13,15 +13,15 @@
 │                   ╭─ Compose ────────────────────────────────────────────────────────────────────────── directive ▼ ─╮        reviewed   ▼
 ╰───────────────────│ to: @coder                                                                           · directive │───────────────────╯
 ╭─  1 Now   2 Plan  │ Review lot 1 please: the reader, the ask mode and the cache.                                     │────────── 5 open ─╮
-│    subject        │ Thanks                                                                                           │              age  │
+│  master ● "review │ Thanks                                                                                           │                   │
+│  Flow   build 0 › │                                                                                                  │                   │
+│    subject        │                                                                                                  │              age  │
 │▼ Needs you  4     │                                                                                                  │                   │
 │  ! review lot 1?  │                                                                                                  │            4m     │
 │  ! need a decision│                                                                                                  │ly foureyes 6m     │
 │  ! blocked: waitin│                                                                                                  │ly sentinel 1m     │
 │  ! look at b1     │                                                                                                  │ly coder           │
 │› Other open  1    │                                                                                                  │                   │
-│                   │                                                                                                  │                   │
-│                   │                                                                                                  │                   │
 │                   │                                                                                                  │                   │
 │                   │                                                                                                  │                   │
 │                   │ Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   Ctrl+N mode              2 lines │                   │
