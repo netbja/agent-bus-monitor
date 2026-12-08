@@ -17,7 +17,11 @@
   (`2026-11-29-merge-ready-design.md`), quiet-update-drain (`2026-11-30-quiet-update-drain-design.md`),
   dev branch flow §5 (`2026-11-16-dev-branch-flow-design.md`), concierge
   (`2026-11-27-concierge-design.md`).
-- Questions for the person: §11, four, French-ready. Nothing here is built before they are answered
+- r1 also carries the person's priority change (typed `1796751268632-0`, relayed as cmd
+  `1796751280388-0`): this spec goes first; **the validated mock-up (version 6) is the target for
+  Now**, which the person dislikes as built; Plan and Activity get a short section each with open
+  questions (§11), to be settled with the screenshots and remarks master is collecting.
+- Questions for the person: §12, four, French-ready, and §11's open points. Nothing here is built before they are answered
   (memory: spec questions before code).
 
 ## 1. Goal
@@ -107,7 +111,7 @@ Now's health line); this note keeps **one row**, the shell banner row, and gives
    (`keys.go:310`). The banner says where the act is (`/ drain`, §9) instead of binding a key a
    row already uses.
 4. Now's own red health line (`now_view.go:329-331`) goes; its rows move to the banner. The test
-   of §12 step 1 checks that each System row still shows (in the banner, or counted in it).
+   of §13 step 1 checks that each System row still shows (in the banner, or counted in it).
 
 ## 4. Master's line, and For you's removal
 
@@ -136,7 +140,7 @@ additions, each a record on its task's row (so one row per task, §4.4):
 
 | Row | Phrase (plain words, as `phrase` writes them) | Act on the row |
 |---|---|---|
-| a merge-ready PR | `<title>: ready to merge, <n> approvals` | `m` opens merge-ready's typed-yes dialog (**new binding on Now**, §11.4) |
+| a merge-ready PR | `<title>: ready to merge, <n> approvals` | `m` opens merge-ready's typed-yes dialog (**new binding on Now**, §12.4) |
 | an ask | `asks you: "<question>"` | `!`/`enter` answers (today) |
 | a plan draft that waits for the person's typed yes | `plan <version> draft waits your typed yes` | `enter` opens the Plan tab on the draft (`D`'s view, `keys.go:316`) |
 | a promotion | `release: dev <sha8> checked, promotion to main` | `enter` opens the typed confirmation (§6) |
@@ -179,7 +183,7 @@ two exceptions:
 - A **plan draft** and a **promotion** have no task id: rows `plan-draft:<version>` and
   `promote:<sha>`, in Needs you.
 
-Test (§12 step 1): a fixture with a task that has a blocked request, an open gate and a merge-ready
+Test (§13 step 1): a fixture with a task that has a blocked request, an open gate and a merge-ready
 item shows it once, in Needs you; the same fixture without the merge item shows it once, in Needs
 attention. No row key appears twice in `nowModel.Rows`.
 
@@ -268,7 +272,7 @@ ACL user can forge (memory: typed yes is not a proof).
 The person asked for `f`. `f` is the filter on every panel and on four pages (`keys.go:287`, `:442`),
 and the person chose `f` for Activity's search (three-tabs Q2). So this note proposes **`F`** on a
 Now task row, on the task detail page (`ovTask`, `ovPlanTask`, `ovRequest`) and in the drawer.
-`F` is unbound in every scope today (`keys.go`). Question 1 (§11) confirms it.
+`F` is unbound in every scope today (`keys.go`). Question 1 (§12) confirms it.
 
 ### 7.2 What it shows
 
@@ -370,7 +374,7 @@ Chat · @master   Tab next: coder · coder2 · foureyes · architect          es
 
 | Today | The chat |
 |---|---|
-| opens on `I`, `^O`, `w` (no ask), a page's `r`/`i` | the same, **plus `c` everywhere** (§11 Q2 for Plan's `c`) |
+| opens on `I`, `^O`, `w` (no ask), a page's `r`/`i` | the same, **plus `c` everywhere** (§12 Q2 for Plan's `c`) |
 | a `to:` field with completions | the header names the recipient; **`Tab` moves to the next agent** of the team (master first, then the roles in `roles.toml` order) and reloads its history. Today `Tab` moves between the `to:` field and the text (`keys.go:378`); in the chat an agent outside the list is reached by typing `@name` alone and `Tab`, today's `prefixToRecipient` (`tea_compose.go:1007`). `Ctrl+T` keeps its meaning (`keys.go:379`) |
 | closes after `Ctrl+S` | **stays open**; the input clears; the sent message appears in the history at once |
 | no history | the thread with that recipient, newest at the bottom, `PgUp`/`PgDn` scroll it |
@@ -415,18 +419,18 @@ The person: "Enter sur une question en attente l'affiche dans le fil avec ses op
   `enter`… is the free answer (`answerMaxRunes`, `compose.go:27`).
 - **Typed-proof asks are never answered here**: drain, install, retro, merge and promotion asks.
   `enter` on one opens its own dialog (§6.1 for a promotion; the existing typed dialogs for the
-  others). Test (§12 step 4) for each kind.
+  others). Test (§13 step 4) for each kind.
 
 ### 8.5 The key `c`, and `w`
 
 - `c` opens the chat: on a row, to the row's owner (master when the owner is the person or none);
   elsewhere to master. Conflicts: Plan's fold-all (`keys.go:311`) and the ntfy setup page's code
-  (`keys.go:506`, a page, kept). Question 2 (§11).
+  (`keys.go:506`, a page, kept). Question 2 (§12).
 - **The directive says "w stays wake"; `w` is not a wake key today.** `w` answers the open question
   or writes to master (`keys.go:294`, `tea_update.go:516-526`); no busmon key wakes an agent, and
   busmon writes only what the person sends (three-tabs Q4). The mock-up's `w wake` on a Needs
   attention row is what the row's `Actions` call `i nudge <owner>` today (`now_model.go:749-750`).
-  Question 3 (§11) proposes: `w` on a Needs attention task row opens the chat to its owner with
+  Question 3 (§12) proposes: `w` on a Needs attention task row opens the chat to its owner with
   `nudge: <the alert's text>` prefilled (sent only on `Ctrl+S`); elsewhere `w` as today.
 - The mock-up's `r reassign` and `p pop security` are not adopted: `r` is Requests (`keys.go:306`)
   and `p` the plan drawer; a reassign is a chat to master, as three-tabs §7.1 decided.
@@ -449,7 +453,7 @@ The person: "Enter sur une question en attente l'affiche dans le fil avec ses op
   bypass. `IgnoreUnknownBackground` and `IgnoreBackground` stay distinct (`drain.go:199-207`).
 - **Done**: the summary line and `service gc`'s outcome, as the CLI prints them.
 
-**The question the person asked for** (Question 4, §11): after an update, today the drain waits for
+**The question the person asked for** (Question 4, §12): after an update, today the drain waits for
 the person's typed yes to updater's ask (quiet-update-drain §3-§5). Proposed: the updater drains
 without asking **only** when, at the pass, no agent is skipped for any reason, i.e. every agent on
 the old build is idle with known background state and no review gate is open on it; otherwise it
@@ -477,7 +481,44 @@ reached through the chat (`c`).
 - The chat is per project: busmon's `c` talks to this project's master. A cross-project question is
   asked to any project's master; the answer cites the other project.
 
-## 11. Questions for the person
+## 11. Plan and Activity: the state, and what is open
+
+The person asked for these two tabs to be reviewed too; master is collecting their screenshots and
+remarks. This section records what is built, what three-tabs promised and is not, and the points
+to settle. It decides nothing; r2 will, from the person's remarks.
+
+**Now's target is the mock-up (version 6)**, §3-§8 above: where this note and the mock-up differ,
+the difference is named (the banner's `d`, §3; `f`, §7.1; `w`, §8.5; `r` and `p`, §8.5) and is a
+question, not a silent change.
+
+### 11.1 Plan
+
+- Built: the Plan tab redrawn (plan-lifecycle 6a, #1015: step, task, agent, state, prio rows,
+  chains, ready-first order, folding group headers, the filter) and its UNPLANNED section (6c,
+  #1028).
+- Promised by three-tabs §5 and **not found** on dev `c0497398`: the side pane (Next · Ideas ·
+  Releases); `p` setting an idea to decided. Search: `grep -n 'sidePane\|planSide\|"Next"'
+  cmd/busmon/*.go` (no non-test hit).
+- Open, for the person's remarks:
+  - P1. Does Plan keep its own copy of what Now already says (a task waiting, a task in review)?
+    Now is the operating view; Plan could show only order and dependencies.
+  - P2. The side pane: still wanted, or does Now's Waiting group ("3 after cleaning-5") answer
+    "what comes next"?
+  - P3. `c` (fold all, §12 Q2) moves if `c` becomes the chat.
+
+### 11.2 Activity
+
+- Built: today's feed with `f`, `u`, `m`, `N`, `z`, live with `G` (`keys.go:285-292`).
+- Promised by three-tabs §6 and **not found** on dev `c0497398`: the quick-filter chips (All,
+  Reports, Verdicts, Requests, Errors) and `t` jump-to-task. Search: `grep -rln -i chip
+  cmd/busmon/*.go` finds no Activity file; no jump-to-task action in `keys.go`.
+- Open, for the person's remarks:
+  - A1. With the chat (§8) holding each conversation in full, is Activity still read, or only
+    searched? If only searched, it can start filtered (Errors and Verdicts) instead of All.
+  - A2. The chips and `t`: build them as specified, or drop them?
+  - A3. The report previews: one line each today; the chat shows them in full. Keep one line?
+
+## 12. Questions for the person
 
 Each one is an ask from master, recommended option first. French-ready text below.
 
@@ -510,7 +551,7 @@ automatique retire une décision que tu prends ; voici ce que je propose :
 2. Garder le « yes » tapé à chaque fois
 3. Autre
 
-## 12. Build steps (small PRs, each into `dev`)
+## 13. Build steps (small PRs, each into `dev`)
 
 The holder drain CLI (directive part 1 and 2) is **already merged** (#1054); master's "drain CLI
 first" is done. Order:
