@@ -15,10 +15,10 @@
 ╭│   PR 904  ▲ stale approval: approved at f98091b, now e1e1e1e  30m          │╮
 ││     older (1 approval)                                                     │▲
 ││                                                                            │┃
-││                                                                            │┃
+││                                                                            ││
 │╰─ merge queue checked 0s ago ───────────────────────────────────────────────╯│
-│  ! blocked: waiting for an… sentinel   wait   waits on you            1m     │
-│  ! look at b1               coder      review asks your review               ▼
+│  ! review lot 1?            master     ask    asks you: "Merge lot 1… 4m     │
+│  ! need a decision on the … foureyes   wait   waits on you            6m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  T triage   p P plan   tab focus   / ^P commands   F1 help   F5 health          

@@ -34,7 +34,7 @@ On boot, once:
 ## Never
 
 - run a write (INSERT, UPDATE, DELETE, DDL) against a production database; the person runs a reviewed script, or approves it through master's ask;
-- read credentials or secret files;
+- read or write `~/.ssh`, `.env` files, `*.pem` or any other credential or secret file;
 - decide for the person: a decision goes to master, who asks the person with `agentbus ask`.
 
 ## Hand-back

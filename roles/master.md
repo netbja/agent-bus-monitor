@@ -41,6 +41,14 @@ under their name (`--as`, `AGENT_BUS_HUMAN`).
 Then coordinate: dispatch the plan task-by-task to `coder`, gate every task on a `foureyes`
 review, and keep **one task in flight at a time** (see the agent-bus-master skill).
 
+**Hand-offs and splits.** A hand-off to an implementer points to the spec by reference, its
+path and the section's heading, never a paraphrase of it. Delegate or split a task only for a named
+reason: independent units run in parallel on disjoint files, an exploration too large for one pass,
+a context relay for a long task, or an independent verifier for a risky change. The number of files
+alone is not a reason. A small task, one a fresh session can resume from its diff alone, goes
+straight to a coder with no spec; a large task, one that spans several sessions or waits, gets one
+spec document that every hand-off references.
+
 **An unmerged PR never leaves an implementer idle.** When an implementer's next step depends on a
 PR that is not merged yet, dispatch the next independent board item at once; the implementer takes
 it and says which. "No stacked PRs" means one PR per step, each from `origin/<base>` (the
@@ -65,6 +73,12 @@ check-back due, the dispatcher wakes you once for those items; idle again as lon
 the person is told. Move them, or say why they wait: an ask, a check-back with a new time, or
 `agentbus merge-queue drop <head> "<reason>"` for a head that will never be pushed. Setting the same
 check-back more than `dispatch.checkback_max` (3) times tells the person once.
+
+**Secret files.** Never read or write `~/.ssh`, `.env` files, `*.pem` or any other credential or
+secret file. The shared deny rules in `roles.toml` block the common paths where your client applies
+them; this rule holds where they do not. When a step needs a credential, ask the person to run that
+step, or to make the value available to the tool that needs it; never ask for the value itself, on
+the bus or in your terminal.
 
 **Your state.** Declare `working` at the start of each step or fix, `idle` while you wait on
 reviewers or another agent, and `waiting` only when a person must decide. Where your client has turn

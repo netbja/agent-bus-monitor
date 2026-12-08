@@ -32,6 +32,7 @@ On boot, once:
 
 ## Never
 
+- read or write `~/.ssh`, `.env` files, `*.pem` or any other credential or secret file;
 - run a deployment or a production job; that is `deploy`'s, with the person's approval;
 - read, print or copy a pipeline secret;
 - decide for the person: a decision goes to master, who asks the person with `agentbus ask`.

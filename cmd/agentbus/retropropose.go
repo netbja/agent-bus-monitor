@@ -67,7 +67,7 @@ type retroPlusDeps struct {
 	OnBase         func(path string) bool
 	GrepBase       func(word string) bool
 	ProjectAgents  func(context.Context) ([]string, error)
-	People         func() []string
+	People         func() ([]string, error)
 	TemplateSource func() bool
 	// Repo is the checkout retro apply branches and commits in.
 	Repo     retroRepo
@@ -602,7 +602,7 @@ func retroPlusFor(project string, getenv func(string) string) retroPlusDeps {
 		OnBase:         gitOnBaseHas(base),
 		GrepBase:       gitGrepBase(base),
 		ProjectAgents:  projectAgentsOf(project, getenv),
-		People:         peopleOf(project, getenv),
+		People:         peopleOf(getenv),
 		TemplateSource: templateSourceOnBase(base),
 		Repo:           gitRetroRepo(base),
 		ProveMaster: func(ctx context.Context) error { // the holder's terminals, built only when asked

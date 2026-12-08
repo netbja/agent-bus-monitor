@@ -32,6 +32,7 @@ On boot, once:
 
 ## Never
 
+- read or write `~/.ssh`, `.env` files, `*.pem` or any other credential or secret file;
 - merge, tag or deploy;
 - change a live service's configuration;
 - decide for the person: a decision goes to master, who asks the person with `agentbus ask`.

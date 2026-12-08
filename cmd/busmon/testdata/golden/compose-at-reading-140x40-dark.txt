@@ -13,15 +13,15 @@
 │                   ╭─ Compose ────────────────────────────────────────────────────────────────────────── directive ▼ ─╮        reviewed   ▼
 ╰───────────────────│ to: @coder                                                                           · directive │───────────────────╯
 ╭─  1 Now   2 Plan  │ Please read @                                                                                    │────────── 5 open ─╮
-│    subject        │╭────────────────────────────────────────────────────────────────────────────────────────────────╮│              age  │
-│▼ Needs you  4     ││ reading the file list…                                                                         ││                   │
+│  master ● "review │╭────────────────────────────────────────────────────────────────────────────────────────────────╮│                   │
+│  Flow   build 0 › ││ reading the file list…                                                                         ││                   │
+│    subject        ││                                                                                                ││              age  │
+│▼ Needs you  4     ││                                                                                                ││                   │
 │  ! review lot 1?  ││                                                                                                ││            4m     │
 │  ! need a decision││                                                                                                ││ly foureyes 6m     │
 │  ! blocked: waitin││                                                                                                ││ly sentinel 1m     │
 │  ! look at b1     ││                                                                                                ││ly coder           │
 │› Other open  1    ││                                                                                                ││                   │
-│                   ││                                                                                                ││                   │
-│                   ││                                                                                                ││                   │
 │                   │╰────────────────────────────────────────────────────────────────────────────────────────────────╯│                   │
 │                   │                                                                                                  │                   │
 │                   │ ↑↓ choose   enter insert   tab open folder   esc keep text                reading the file list… │                   │

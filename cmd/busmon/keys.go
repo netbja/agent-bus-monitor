@@ -116,6 +116,8 @@ const (
 	ActComplete       // the line: complete the @agent (the field does it)
 	ActServiceLog     // Services (F3): the selected service's log
 	ActServiceRestart // Services (F3): restart the selected service, as the person (X)
+	ActChat           // c: the chat on master (busmon-future §8.5; Plan keeps its c)
+	ActNowMerge       // m on a Now row: its PR's typed yes (busmon-future §4.2)
 	ActMergeYes       // a merge page: the person's typed yes to merge (m, merge-ready §6)
 	ActMergeProblem   // a merge page: a problem's kind, then the compose window (p)
 	ActPlanStart      // a plan task waiting for the person: write to master that they start it
@@ -281,6 +283,7 @@ var (
 		// Now (busmon-three-tabs §4.5): space folds its section, x closes an
 		// untracked thread; v (enter's alias) opens the row's page (modeKey).
 		{Keys: "space", Help: "Now: fold or unfold the selected row's section (on a heading, that section)", Act: ActNowFold, Panels: []PanelID{PanelNow}, match: runeIs(' ')},
+		{Keys: "m", Help: "Now: on a row whose PR is ready to merge, merge it after you type yes (master checks your yes and merges); on another row it says why not", Act: ActNowMerge, Panels: []PanelID{PanelNow}, match: runeIs('m')},
 		{Keys: "x", Help: "Now: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)", Act: ActNowClose, Panels: []PanelID{PanelNow}, match: runeIs('x')},
 		{Keys: "enter", Hint: "detail", Alt: "v", Act: ActOpen, match: either(keyIs(keyEnter), runeIs('v'))},
 		{Keys: "y", Hint: "copy", Act: ActCopy, match: runeIs('y')},
@@ -309,6 +312,7 @@ var (
 		{Keys: "p P", Hint: "plan", Help: "the batch's plan in a drawer: NOW, NEXT, LATER, DONE, the progress; enter opens a task, d shows done, esc closes", Act: ActPlan, match: runeIs('p', 'P')},
 		{Keys: "d", Hint: "done", Help: "Now and Plan: show or fold their done tasks", Act: ActShowDone, Panels: []PanelID{PanelPlan, PanelNow}, match: runeIs('d')},
 		{Keys: "c", Help: "Plan: fold every group, or unfold them all when all are folded (enter on a group's header folds that one)", Act: ActPlanFoldAll, Panels: []PanelID{PanelPlan}, match: runeIs('c')},
+		{Keys: "c", Help: "chat with master: the compose window on @master, master's line marked read (Plan keeps c for its groups)", Act: ActChat, Panels: []PanelID{PanelNow, PanelActivity, PanelForYou, PanelAgents}, match: runeIs('c')},
 		{Keys: "a", Hint: "attach", Help: "Plan: attach the selected UNPLANNED item to a task: pick the task in the list, enter attaches, esc cancels (agentbus plan attach)", Act: ActPlanAttach, Panels: []PanelID{PanelPlan}, match: runeIs('a')},
 		{Keys: "n", Hint: "next plan", Help: "Plan: add the selected UNPLANNED item to the next plan; the release draft reads it, the active plan never changes (agentbus plan next add)", Act: ActPlanNext, Panels: []PanelID{PanelPlan}, match: runeIs('n')},
 		{Keys: "x", Hint: "not plan work", Help: "Plan: mark the selected UNPLANNED item not plan work (agentbus plan ignore)", Act: ActPlanIgnore, Panels: []PanelID{PanelPlan}, match: runeIs('x')},

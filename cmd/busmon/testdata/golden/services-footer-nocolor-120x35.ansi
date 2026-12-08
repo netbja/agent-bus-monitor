@@ -12,15 +12,15 @@
 [1m│[m                                              [1m│[m│  ▲ qa        blocked   11m     —     —    held             out of qu…▼
 [1m╰──────────────────────────────────────────────╯[m╰─ ● dispatch paused · ● missions armed · [1m3 running[m · ci-loop · test… ─╯
 ╭─ [1;7m 1 Now [m  2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────── 5 open ─╮
+│  [1mmaster[m ● "review lot 1?"   1 question   → [1mc[m chat                                                                    │
+│  [1mFlow   [mbuild 0 › review 0 › merge-ready 0 › blocked 0                                                               │
 │    subject                                          owner      state  what                                      age  │
 │[1m▼ Needs you[m  4                                                                                                        │
-│  ! review lot 1?                                  master     ask    asks you                                  4m     │
+│  ! review lot 1?                                  master     ask    asks you: "Merge lot 1 now?"              4m     │
 │  ! need a decision on the width rule              foureyes   wait   waits on you                              6m     │
 │  ! blocked: waiting for an answer in its terminal sentinel   wait   waits on you                              1m     │
 │  ! look at b1                                     coder      review asks your review                                 │
 │[1m› Other open[m  1                                                                                                       │
-│                                                                                                                      │
-│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

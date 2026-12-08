@@ -15,9 +15,11 @@
 │                                                      ││  ○ ui-kimi   paused    9m      —        —    for you                  charlie: your call on the tabs │
 ╰──────────────────────────────────────────────────────╯╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────────────────────────── 12 open ─╮
+│  master ● "review lot 1?"   1 question   → c chat                                                                                                            │
+│  Flow   build 1 › review 1 › merge-ready 0 › blocked 1    reviews: foureyes 1                                                                                │
 │    subject                             owner      state    what                                 next                      stage                   prio  age  │
 │▼ Needs you  4                                                                                                                                                │
-│  ! review lot 1?                     master     ask      asks you                             → ! answer                                              4m     │
+│  ! review lot 1?                     master     ask      asks you: "Merge lot 1 now?"         → ! answer                                              4m     │
 │  ! need a decision on the width rule foureyes   wait     waits on you                         → enter, i reply foureyes                               6m     │
 │  ! look at b1                        coder      review   asks your review                     → enter, i reply coder                                         │
 │  ! notes title notes                 person     decide   your decision                        → v page                                                       │
@@ -30,8 +32,6 @@
 │    › i reply coder · enter the whole history                                                                                                                 │
 │› Waiting  2                                                                                                                                                  │
 │› Other open  2                                                                                                                                               │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
 │                                                                                                                                                              │
 │                                                                                                                                                              │
 │                                                                                                                                                              │

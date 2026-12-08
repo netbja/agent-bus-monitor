@@ -13,6 +13,8 @@
 │                   ╭─ Compose ─────────────────────────────────────────────────────────────────────────── question ▼ ─╮        reviewed   ▼
 ╰───────────────────│ to: @master                                                                           · question │───────────────────╯
 ╭─  1 Now   2 Plan  │ is anything left before I merge it?                                                              │────────── 5 open ─╮
+│  master ● "review │                                                                                                  │                   │
+│  Flow   build 0 › │                                                                                                  │                   │
 │    subject        │                                                                                                  │              age  │
 │▼ Needs you  4     │                                                                                                  │                   │
 │  ! review lot 1?  │                                                                                                  │            4m     │
@@ -20,8 +22,6 @@
 │  ! blocked: waitin│                                                                                                  │ly sentinel 1m     │
 │  ! look at b1     │                                                                                                  │ly coder           │
 │› Other open  1    │                                                                                                  │                   │
-│                   │                                                                                                  │                   │
-│                   │                                                                                                  │                   │
 │                   │                                                                                                  │                   │
 │                   │                                                                                                  │                   │
 │                   │ Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   Ctrl+N mode               1 line │                   │

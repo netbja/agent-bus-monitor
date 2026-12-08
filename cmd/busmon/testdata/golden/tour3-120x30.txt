@@ -10,15 +10,15 @@
 │                     │                                                                          │           busmon-ch…▼
 ╰─────────────────────│ An agent that needs your decision asks a question. It shows in For you   │─────────────────────╯
 ╭─  1 Now   2 Plan   3│ with ●, and the agent reads waiting.                                     │──────────── 5 open ─╮
-│    subject          │                                                                          │                age  │
-│▼ Needs you  4       │   ! F4  open its questions                                               │                     │
-│  ! review lot 1?    │   1-9   pick an answer                                                   │              4m     │
-│  ! need a decision o│   o     Other: write your own answer in the compose window               │              6m     │
+│  master ● "review lo│                                                                          │                     │
+│  Flow   build 0 › re│   ! F4  open its questions                                               │                     │
+│    subject          │   1-9   pick an answer                                                   │                age  │
+│▼ Needs you  4       │   o     Other: write your own answer in the compose window               │                     │
+│  ! review lot 1?    │                                                                          │              4m     │
+│  ! need a decision o│ Your answer wakes the agent; nothing else is needed.                     │              6m     │
 │  ! blocked: waiting │                                                                          │              1m     │
-│  ! look at b1       │ Your answer wakes the agent; nothing else is needed.                     │                     │
-│› Other open  1      │                                                                          │                     │
-│                     │ ○ ○ ● ○ ○   enter next · ← back · esc skip                               │                     │
-│                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
+│  ! look at b1       │ ○ ○ ● ○ ○   enter next · ← back · esc skip                               │                     │
+│› Other open  1      ╰──────────────────────────────────────────────────────────────────────────╯                     │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

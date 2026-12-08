@@ -15,10 +15,10 @@
 ╰─│╰────────────────────────────────────────────────────────────────────────╯│─╯
 ╭─│                                                                          │─╮
 │ │                                                                          │ ▲
-│▼│                                                                          │ ┃
-│ │ ↑↓ choose   enter insert   tab open f… list incomplete (the 2s deadline) │ ┃
-│ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│  ! blocked: waiting for an answer… sentinel   wait   waits on you     1m     ▼
+│ │                                                                          │ ┃
+│ │ ↑↓ choose   enter insert   tab open f… list incomplete (the 2s deadline) │ │
+│▼╰──────────────────────────────────────────────────────────────────────────╯ │
+│  ! review lot 1?            master     ask    asks you: "Merge lot 1… 4m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  ↑↓ choose   enter insert   tab open folder   esc keep text                     

@@ -15,10 +15,10 @@
 ╰─│                                                                          │─╯
 ╭─│                                                                          │─╮
 │ │                                                                          │ ▲
-│▼│                                                                          │ ┃
-│ │ Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context  … 2 lines │ ┃
-│ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│  ! blocked: waiting for an answer… sentinel   wait   waits on you     1m     ▼
+│ │                                                                          │ ┃
+│ │ Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context  … 2 lines │ │
+│▼╰──────────────────────────────────────────────────────────────────────────╯ │
+│  ! review lot 1?            master     ask    asks you: "Merge lot 1… 4m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   Ctrl+N mode    

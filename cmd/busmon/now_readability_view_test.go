@@ -53,15 +53,22 @@ func nowReadShell(t *testing.T, w, h int) Model {
 	return keys(t, step(t, m, pollMsg{snap: nowReadSnap(shellNow), at: shellNow}), '1')
 }
 
-// (1) master down and agentbus's escalation are one red line above the
-// list, not task rows; the sections count tasks only.
+// (1) master down and agentbus's escalation are not task rows: since
+// busmon-future §3.4 they are the one alert line's, master first, the
+// escalation counted; the sections count tasks only.
 func TestNowHealthBanner(t *testing.T) {
 	pinLocal(t)
 	m := nowReadShell(t, 160, 45)
 	items := m.lists.now.items
-	if len(items) == 0 || items[0].Selectable || !strings.Contains(items[0].Line.text(), "master is down") ||
-		!strings.Contains(items[0].Line.text(), "agentbus: no snapshot, escalating") || items[0].Line[0].Role != RoleError {
-		t.Fatalf("the first line is no health banner: %+v", items[0])
+	if len(items) == 0 || !strings.HasPrefix(items[0].Key, nowSecKey) {
+		t.Fatalf("the first line is no section heading: %+v", items[0])
+	}
+	var alerts []string // after the fixture's pause: master first, then the escalation
+	for _, a := range m.alerts() {
+		alerts = append(alerts, a.text())
+	}
+	if len(alerts) != 3 || !strings.Contains(alerts[1], "master is down") || !strings.Contains(alerts[2], "agentbus: no snapshot, escalating") {
+		t.Fatalf("the alerts: %+v", alerts)
 	}
 	for _, it := range items {
 		if it.Key == "master:down" || strings.HasPrefix(it.Key, "esc:") {

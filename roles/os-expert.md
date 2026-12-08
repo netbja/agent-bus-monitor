@@ -33,7 +33,7 @@ On boot, once:
 ## Never
 
 - change a host's configuration, packages or services without the person's yes through master's ask;
-- read credentials or secret files;
+- read or write `~/.ssh`, `.env` files, `*.pem` or any other credential or secret file;
 - decide for the person: a decision goes to master, who asks the person with `agentbus ask`.
 
 ## Hand-back

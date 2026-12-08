@@ -14,11 +14,11 @@
 │  ▲│   F1 ?   help, every key                                             │   ▼
 ╰─ ●│   F2 F3  every open thread on Now, services                          │───╯
 ╭─  │   F5     project health                                              │n ─╮
-│   │   q      quit                                                        │e  ▲
-│▼ N│                                                                      │   ┃
-│  !│ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   ┃
-│  !╰──────────────────────────────────────────────────────────────────────╯   │
-│  ! blocked: waiting for an answer… sentinel   wait   waits on you     1m     ▼
+│  m│   q      quit                                                        │   ▲
+│  F│                                                                      │   ┃
+│   │ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │e  │
+│▼ N╰──────────────────────────────────────────────────────────────────────╯   │
+│  ! review lot 1?            master     ask    asks you: "Merge lot 1… 4m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

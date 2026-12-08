@@ -13,9 +13,10 @@
 │                                                      ││  ● release   working   7m      —        —    fallback kimi-alt        tagging    ▼
 ╰──────────────────────────────────────────────────────╯╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   · v0.29 ──────────────────────────────────────────────────────╮╭─ Releases ──────────────────────╮
-│                                                                                                       ││▶ next  0 decided ideas          │
-│v0.29  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━▍────────────────────────────────────────────────────────────  3/9││  ● v0.29  3/9  now              │
-│       2 ready · 2 in progress · 1 for you · Next: s1 → coder                                          ││  no checkout here               │
+│  master ● "review lot 1?"   1 question                                                                ││▶ next  0 decided ideas          │
+│                                                                                                       ││  ● v0.29  3/9  now              │
+│v0.29  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━▍────────────────────────────────────────────────────────────  3/9││  no checkout here               │
+│       2 ready · 2 in progress · 1 for you · Next: s1 → coder                                          ││                                 │
 │                                                                                                       ││                                 │
 │    #    task                                                                        agent  state      ││                                 │
 │▼ Leave herdr          ━━────────      1/5  → for you: h2 title h2                                     ││                                 │
@@ -29,7 +30,6 @@
 │         title o1                                                                    coder  ready      ││                                 │
 │▶ Work tab             ━━              1/1  → done                                                     ││                                 │
 │▶ DONE 2  d shows                                                                                      ││                                 │
-│                                                                                                       ││                                 │
 │                                                                                                       ││                                 │
 │                                                                                                       ││                                 │
 │ ───────────────────────────────────────────────────────────────────────────────────────────────────── ││                                 │
