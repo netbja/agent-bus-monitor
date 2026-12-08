@@ -11,7 +11,7 @@
 │▶ ♙ foureyes  waiting  6m   —   escalated        need a decision on the width…▲
 │  ♙ master    waiting  12m  —   pilot            see my ask                   ┃
 │  ▲ sentinel  blocked  30m  —   model≠           health ok                    ▼
-╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────╯
+╰─ ● dispatch held (xai quota) · ○ missions disarmed ──────────────────────────╯
 ╭─ Merge · feat/request-priority ───── Y copy checks · y copy link · esc back ─╮
 │ ● Ready to merge                                                             ▲
 │                                                                              ┃

@@ -11,7 +11,7 @@
 [1m│[m                                                      [1m│[m│  ▲ docs      blocked   50m     —        —    armed · stale 2          waiting fo…│
 [1m│[m                                                      [1m│[m│  ▲ qa        blocked   11m     —        —    held · code-intel ✗      out of quo…│
 [1m│[m                                                      [1m│[m│  ○ ui-grok   quota     3m      —        —    swapping · update        reviewed   ▼
-[1m╰──────────────────────────────────────────────────────╯[m╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────╯
+[1m╰──────────────────────────────────────────────────────╯[m╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────╯
 ╭─ [1;7m 1 Now [m  2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────────────────────────── 5 open ─╮
 │    subject                                          owner      state  what                                next                      age  │
 │[1m▼ Needs you[m  4                                                                                                                            │

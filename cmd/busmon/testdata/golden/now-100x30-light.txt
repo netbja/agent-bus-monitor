@@ -13,7 +13,7 @@
 │  ♙ master    waiting  12m  —   pilot            see my ask                                       ┃
 │  ✓ architect done     40m  —   escalating       spec merged                                      │
 │  ○ coder     paused   2m   —   gate 1           busmon-charm-b: b1 shell                         ▼
-╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────────────────────╯
+╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────── 12 open ─╮
 │    subject                             owner      state    what                          ↑↓ age  ▲
 │  ! look at b1                        coder      review   asks your review                        │

@@ -427,7 +427,6 @@ const (
 	GlyphDotEmpty = GlyphIdle
 	GlyphHalfDot  = "◐" // Now's In progress section (busmon-three-tabs §4.3)
 	GlyphPrompt   = "›"
-	GlyphGear     = "⚙" // a service in the Agents panel's Services footer (agents-services-footer)
 	GlyphStage    = "›" // between a request's stages, build › review › merge (work-view-polish §1)
 	GlyphHuman    = "♙" // a person on the bus (busmon), never an agent
 	GlyphNotEqual = "≠" // model≠: the running model is not the configured one
@@ -526,6 +525,6 @@ var UIGlyphs = []string{
 	glyphHorizontal, glyphTopLeft, glyphTopRight, glyphBottomLeft, glyphBottomRight, GlyphPrompt, GlyphHuman,
 	GlyphNotEqual, GlyphGate, GlyphReturn, GlyphTimes, GlyphSpark1, GlyphSpark2, GlyphSpark3, GlyphSpark4, GlyphSpark5, GlyphSpark6, GlyphUpperHalf,
 	GlyphEighth1, GlyphEighth2, GlyphEighth3, GlyphEighth4, GlyphEighth5, GlyphEighth6, GlyphEighth7, GlyphThinBar, GlyphThinMark, GlyphChoiceL, GlyphSet, GlyphOpenHere, GlyphIdea, GlyphWarn,
-	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphGear, GlyphTreeMid, GlyphTreeLast, GlyphCross,
+	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphTreeMid, GlyphTreeLast, GlyphCross,
 	GlyphSmallDot, GlyphSquare, GlyphEnDash,
 }

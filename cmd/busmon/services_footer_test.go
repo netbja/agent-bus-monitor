@@ -7,47 +7,63 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/internal/finedraw"
 )
 
-// agents-services-footer (the person): the conductor leaves the Agents table
-// for a one-line Services footer, dim, no columns: '⚙ dispatch ok · ⚙
-// missions armed (0 running)'; while a mission runs 'missions running ·
-// <change> · tests n/m'; a service in trouble says its state in bold, never
-// a colour (the three-colour rule, plan-lifecycle §B2.1).
+// agents-footer-dots (the person): each service is a coloured dot and its
+// label, no gear. dispatch: green ok, amber paused (the project paused, or
+// a quota held), red down; missions: the accent dot armed, a gray hollow
+// dot disarmed, the "N running" count bold, amber when N > 0. Labels in the
+// text colour, the separators dim; the palette's own roles only, and the
+// words say it all without colour (NO_COLOR).
 func TestServicesLine(t *testing.T) {
+	D, O, S := GlyphDotFull, GlyphDotEmpty, " "+GlyphNone+" "
 	for name, c := range map[string]struct {
-		dispatch, missions string
-		armed              bool
-		run                *missionRun
-		want               string
-		bold               string
+		f     serviceFacts
+		want  string
+		dots  []Role // each dot's role, in order
+		count Role   // the count's role, RoleLine for none
 	}{
-		"armed, idle":       {"up", "up", true, nil, GlyphGear + " dispatch ok " + GlyphNone + " " + GlyphGear + " missions armed (0 running)", ""},
-		"running":           {"idle", "up", true, &missionRun{change: "ci-loop", passed: 2, total: 5}, GlyphGear + " dispatch ok " + GlyphNone + " " + GlyphGear + " missions running " + GlyphNone + " ci-loop " + GlyphNone + " tests 2/5", ""},
-		"not armed":         {"busy", "up", false, nil, GlyphGear + " dispatch ok " + GlyphNone + " " + GlyphGear + " missions ok", ""},
-		"no missions":       {"ready", "", false, nil, GlyphGear + " dispatch ok", ""},
-		"dispatch down":     {"down", "up", true, nil, GlyphGear + " dispatch down " + GlyphNone + " " + GlyphGear + " missions armed (0 running)", "down"},
-		"missions failed":   {"up", "failed", false, nil, GlyphGear + " dispatch ok " + GlyphNone + " " + GlyphGear + " missions failed", "failed"},
-		"dispatch gave up":  {"gave-up", "", false, nil, GlyphGear + " dispatch gave up", "gave up"},
-		"nothing known yet": {"", "", false, nil, "", ""},
+		"armed, idle":       {serviceFacts{dispatch: "up", missions: "up", armed: true}, D + " dispatch ok" + S + D + " missions armed" + S + "0 running", []Role{RoleOK, RoleAccent}, RoleText},
+		"running":           {serviceFacts{dispatch: "idle", missions: "up", armed: true, run: &missionRun{change: "ci-loop", passed: 2, total: 5}}, D + " dispatch ok" + S + D + " missions armed" + S + "3 running" + S + "ci-loop" + S + "tests 2/5", []Role{RoleOK, RoleAccent}, RoleAttention},
+		"disarmed":          {serviceFacts{dispatch: "busy", missions: "up"}, D + " dispatch ok" + S + O + " missions disarmed", []Role{RoleOK, RoleMuted}, RoleLine},
+		"no missions":       {serviceFacts{dispatch: "ready"}, D + " dispatch ok", []Role{RoleOK}, RoleLine},
+		"paused":            {serviceFacts{dispatch: "up", paused: true}, D + " dispatch paused", []Role{RoleAttention}, RoleLine},
+		"quota held":        {serviceFacts{dispatch: "up", held: []string{"anthropic", "xai"}}, D + " dispatch held (anthropic, xai quota)", []Role{RoleAttention}, RoleLine},
+		"waiting":           {serviceFacts{dispatch: "waiting-holder"}, D + " dispatch waiting for the holder", []Role{RoleAttention}, RoleLine},
+		"dispatch down":     {serviceFacts{dispatch: "down", missions: "up", armed: true}, D + " dispatch down" + S + D + " missions armed" + S + "0 running", []Role{RoleError, RoleAccent}, RoleText},
+		"down, paused":      {serviceFacts{dispatch: "down", paused: true}, D + " dispatch down", []Role{RoleError}, RoleLine}, // down says more than paused
+		"missions failed":   {serviceFacts{dispatch: "up", missions: "failed"}, D + " dispatch ok" + S + D + " missions failed", []Role{RoleOK, RoleError}, RoleLine},
+		"dispatch gave up":  {serviceFacts{dispatch: "gave-up"}, D + " dispatch gave up", []Role{RoleError}, RoleLine},
+		"nothing known yet": {serviceFacts{}, "", nil, RoleLine},
 	} {
-		l := servicesLine(c.dispatch, c.missions, c.armed, c.run)
+		l := servicesLine(c.f)
 		if got := l.text(); got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
 			continue
 		}
-		for _, s := range l {
+		var dots []Role
+		count := RoleLine
+		for _, sg := range l {
 			switch {
-			case s.Bold:
-				if s.Role != RoleText || s.Text != c.bold {
-					t.Errorf("%s: bold %q in %v, want only %q plain", name, s.Text, s.Role, c.bold)
+			case sg.Text == D || sg.Text == O:
+				dots = append(dots, sg.Role)
+			case strings.HasSuffix(sg.Text, " running"):
+				if !sg.Bold {
+					t.Errorf("%s: the count %q is not bold", name, sg.Text)
 				}
-			case s.Role != RoleDim:
-				t.Errorf("%s: %q in %v, want dim", name, s.Text, s.Role)
+				count = sg.Role
+			case strings.HasPrefix(sg.Text, " dispatch") || strings.HasPrefix(sg.Text, " missions"):
+				if sg.Role != RoleText {
+					t.Errorf("%s: the label %q in %v, want the text colour", name, sg.Text, sg.Role)
+				}
 			}
+		}
+		if fmt.Sprint(dots) != fmt.Sprint(c.dots) || count != c.count {
+			t.Errorf("%s: dots %v count %v, want %v %v", name, dots, count, c.dots, c.count)
 		}
 	}
 }
@@ -101,10 +117,10 @@ func TestAgentsPanelLeavesTheConductorToTheFooter(t *testing.T) {
 			t.Fatal("the conductor is counted as an agent")
 		}
 	}
-	if got := ag.footer.text(); !strings.Contains(got, "missions armed (0 running)") {
+	if got := ag.footer.text(); !strings.Contains(got, "missions armed "+GlyphNone+" 0 running") {
 		t.Fatalf("footer %q", got)
 	}
-	if strings.Contains(m.grid().plain(), "│ conductor") || !strings.Contains(m.grid().plain(), "dispatch ok") {
+	if strings.Contains(m.grid().plain(), "│ conductor") || !strings.Contains(m.grid().plain(), "dispatch paused") { // the fixture's project is paused
 		t.Fatalf("screen:\n%s", m.grid().plain())
 	}
 }
@@ -117,7 +133,7 @@ func TestServicesFooterGoldens(t *testing.T) {
 		name    string
 		noColor bool
 	}{{"dark", false}, {"nocolor", true}} {
-		for _, size := range [][2]int{{80, 25}, {120, 35}} {
+		for _, size := range [][2]int{{80, 25}, {120, 35}, {160, 40}} { // agents-footer-dots: 80, 120, 160
 			name := fmt.Sprintf("services-footer-%s-%dx%d.ansi", pal.name, size[0], size[1])
 			t.Run(name, func(t *testing.T) {
 				withRendering(t, finedraw.ModeFine)
@@ -170,5 +186,17 @@ func TestPollReadsTheServices(t *testing.T) {
 	pollOnce(context.Background(), f, st, 1) // a wake-poll tick: the services are read
 	if st.conductorArmed || st.missionRun != nil {
 		t.Fatalf("conductor gone: armed %v run %+v", st.conductorArmed, st.missionRun)
+	}
+}
+
+// The providers held now, sorted; a hold already over is none.
+func TestHeldProviders(t *testing.T) {
+	now := shellNow
+	holds := map[string]int64{"xai": now.Add(time.Hour).Unix(), "anthropic": now.Add(time.Minute).Unix(), "google": now.Add(-time.Minute).Unix()}
+	if got := heldProviders(holds, now); strings.Join(got, ",") != "anthropic,xai" {
+		t.Fatalf("held %v", got)
+	}
+	if got := heldProviders(nil, now); len(got) != 0 {
+		t.Fatalf("none: %v", got)
 	}
 }

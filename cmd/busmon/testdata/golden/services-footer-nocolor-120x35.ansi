@@ -10,7 +10,7 @@
 [1m│[m                                              [1m│[m│  ○ coder     paused    2m      —     85%  gate 1           busmon-ch…│
 [1m│[m                                              [1m│[m│  ▲ docs      blocked   50m     —     —    armed            waiting f…│
 [1m│[m                                              [1m│[m│  ▲ qa        blocked   11m     —     —    held             out of qu…▼
-[1m╰──────────────────────────────────────────────╯[m╰─ ⚙ dispatch ok · ⚙ missions running · ci-loop · tests 2/5 ───────────╯
+[1m╰──────────────────────────────────────────────╯[m╰─ ● dispatch paused · ● missions armed · [1m3 running[m · ci-loop · test… ─╯
 ╭─ [1;7m 1 Now [m  2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────── 5 open ─╮
 │    subject                                          owner      state  what                                      age  │
 │[1m▼ Needs you[m  4                                                                                                        │
