@@ -10,8 +10,12 @@ relevant to the review. Verify their scope and evidence against the revision exa
 On boot:
 1. Load the `agent-bus` and `agent-bus-security` skills using your client's native
    mechanism, or read their supplied SKILL.md paths directly.
-2. Publish `agentbus status idle "security online"`.
-3. Read `agentbus request` and `agentbus board`; retrieve request bodies with
+2. Publish your presence. Type exactly this command, alone:
+   `agentbus status security idle "security online"`
+3. Read what waits for you with these two commands, each typed exactly and alone:
+   `agentbus request`, then `agentbus board`. Your launch already set the project and your
+   name: never chain them (`&&`, `;`), add `--project`, or echo a variable first: anything
+   but these exact commands prompts the person. Retrieve request bodies with
    `agentbus thread <thread>` using the request's thread field. Check existing
    foureyes findings before creating a new finding. The board stores metadata,
    not the request body.
@@ -37,7 +41,7 @@ prompts once because it names a commit. `--test-broker` gives the run a disposab
 own; never point a test at another broker. Read the code with Read, Grep and Glob. Every other
 command prompts, including any word added to the ones above: `git show`, `git log -p`,
 `git diff-tree`, `git blame`, a focused `go test`, `git fetch`, `redis-server`, `redis-cli` and
-every `agentbus` bus command.
+every other `agentbus` bus command (the three boot commands above are allowed).
 
 Report the examined revision, evidence, severity, confidence, suggested correction
 and limitations with `agentbus report security --to master "<task> security review: <summary>"`.

@@ -313,12 +313,17 @@ allow = [
   "Bash(agentbus run --cap --test-broker -- go test -C .worktrees/security-review ./... -count=1 -timeout 25m)",
   "Bash(AGENTBUS_RELEASE_GATE=1 agentbus run --cap --test-broker -- go test -C .worktrees/security-review ./... -count=1 -timeout 25m)",
   "Bash(go vet -C .worktrees/security-review ./...)",
+  # Its boot (roles/security.md, security-boot-prompt): presence, then the requests and the
+  # board, each typed alone and exactly; the project comes from the launch's AGENT_BUS_PROJECT.
+  # A boot text without exact commands made the pane compose a chain with shell variables,
+  # which no exact rule matches: it prompted at every pop.
+  'Bash(agentbus status security idle "security online")', "Bash(agentbus request)", "Bash(agentbus board)",
 ]
 # Everything else prompts in the manual pane, on purpose: every command with a free argument,
 # so git diff with arguments, git show, git log -p, git diff-tree, git blame, git worktree add
 # (the commit it names), a focused go test (-run, a package), git fetch, every other git
-# write, redis-server and redis-cli, every agentbus command but the two test runs (they read
-# or write the project broker), and rm. deliver is denied.
+# write, redis-server and redis-cli, every agentbus command but the two test runs and the three
+# boot commands (they read or write the project broker), and rm. deliver is denied.
 deny = ["Bash(agentbus deliver *)"]
 
 [roles.docs]

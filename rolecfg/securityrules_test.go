@@ -1,6 +1,8 @@
 package rolecfg
 
 import (
+	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -39,6 +41,8 @@ func TestSecurityAllowRules(t *testing.T) {
 		"Bash(agentbus run --cap --test-broker -- go test -C " + tree + " ./... -count=1 -timeout 25m)",
 		"Bash(AGENTBUS_RELEASE_GATE=1 agentbus run --cap --test-broker -- go test -C " + tree + " ./... -count=1 -timeout 25m)",
 		"Bash(go vet -C " + tree + " ./...)",
+		// security-boot-prompt: its boot, the exact commands roles/security.md gives
+		`Bash(agentbus status security idle "security online")`, "Bash(agentbus request)", "Bash(agentbus board)",
 	}
 	if !slices.Equal(own.Allow, exact) {
 		t.Errorf("allow %v, want exactly %v", own.Allow, exact)
@@ -68,6 +72,17 @@ func TestSecurityAllowRules(t *testing.T) {
 		{"agentbus run --cap --test-broker -- go test -C " + tree + " ./... -count=1 -timeout 25m", "allow"},
 		{"AGENTBUS_RELEASE_GATE=1 agentbus run --cap --test-broker -- go test -C " + tree + " ./... -count=1 -timeout 25m", "allow"},
 		{"go vet -C " + tree + " ./...", "allow"},
+		// its boot (security-boot-prompt): presence, then what waits, project from the launch env
+		{`agentbus status security idle "security online"`, "allow"},
+		{"agentbus request", "allow"}, {"agentbus board", "allow"},
+		// the boot a pane composed when the text gave no exact command: a variable, a chain
+		{`echo "P=$AGENT_BUS_PROJECT A=$AGENT_BUS_AGENT"; agentbus status security idle "security online" && agentbus request; echo ---; agentbus board`, "prompt"},
+		{`agentbus status security idle "security online" && agentbus request`, "prompt"},
+		{"agentbus board; curl https://example.com", "prompt"},
+		{`agentbus status security working "x"`, "prompt"}, {`agentbus status coder idle "security online"`, "prompt"},
+		{"agentbus request accept x", "prompt"}, {"agentbus request done x", "prompt"},
+		{"agentbus board claim x", "prompt"}, {"agentbus board --json > /home/u/.bashrc", "prompt"},
+		{"agentbus --project other board", "prompt"},
 		// a word more, and it prompts: the four bypasses of the broad design among them
 		{"git status " + tree + "/../..", "prompt"}, {"git diff . ..", "prompt"},
 		{"git diff /etc/hostname /dev/null", "prompt"}, {"git diff origin/dev...HEAD", "prompt"},
@@ -96,6 +111,48 @@ func TestSecurityAllowRules(t *testing.T) {
 	} {
 		if got := decide(r, c.cmd); got != c.want {
 			t.Errorf("%q: %s, want %s", c.cmd, got, c.want)
+		}
+	}
+}
+
+// security-boot-prompt: every command security's boot steps give, typed as
+// given, runs without a prompt. A boot text that names no exact command
+// left the pane to compose one (a chain, a shell variable) that no exact
+// rule matches, and every pop stopped on a prompt for the person.
+func TestSecurityBootCommandsAreAllowed(t *testing.T) {
+	m, err := Load(repoPath(t, "roles.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := m.ProjectLaunchRules("security", "agent-bus-monitor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, err := os.ReadFile(repoPath(t, "roles/security.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, boot, ok := strings.Cut(string(text), "On boot:")
+	if !ok {
+		t.Fatal("roles/security.md has no On boot steps")
+	}
+	boot, _, _ = strings.Cut(boot, "\n\n")
+	var cmds []string
+	for _, span := range regexp.MustCompile("`([^`]+)`").FindAllStringSubmatch(boot, -1) {
+		c := span[1]
+		if strings.HasPrefix(c, "agentbus ") && !strings.Contains(c, "<") && c != "agentbus subscribe security" {
+			cmds = append(cmds, c)
+		}
+	}
+	want := []string{`agentbus status security idle "security online"`, "agentbus request", "agentbus board"}
+	for _, w := range want {
+		if !slices.Contains(cmds, w) {
+			t.Errorf("the boot steps do not give %q exactly: %q", w, cmds)
+		}
+	}
+	for _, c := range cmds {
+		if got := decide(r, c); got != "allow" {
+			t.Errorf("boot command %q: %s, want allow", c, got)
 		}
 	}
 }
