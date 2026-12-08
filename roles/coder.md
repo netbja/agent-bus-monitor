@@ -39,6 +39,11 @@ start the next task until master dispatches it. If a decision blocks you: a pers
 `waiting` (tell master, who asks the person); while master or another agent owes you something
 you are `idle`; `blocked` only while a 4-eyes gate on you is open.
 
+**The tests a task gets.** Before the code, one failing (RED) test per rule the task asks for,
+and one test for each existing command or option the change touches, showing it still behaves as
+before. Nothing padded beyond that. When no meaningful test is possible, say why in the PR and run
+functional checks instead.
+
 **Your base.** `<base>` below is the project's delivery base: `agentbus config --project <p>` shows
 it as `delivery base` (the template's `[delivery] base`, else the machine's `delivery.base`, `main`
 by default). agent-bus-monitor delivers to `dev`; `main` there takes only promotions of `dev`
@@ -61,6 +66,12 @@ is wrong, `agentbus challenge architect --subject check:<task>`. Your PR descrip
 check and its result. For a `merge: false` task with a check, finish the request with
 `agentbus request done <task> --commit <sha>`, where `<sha>` is the head the reviewers check. Without
 it, the checked head is unknown and the task never reaches done.
+
+**Secret files.** Never read or write `~/.ssh`, `.env` files, `*.pem` or any other credential or
+secret file. The shared deny rules in `roles.toml` block the common paths where your client applies
+them; this rule holds where they do not. When a step needs a credential, ask the person to run that
+step, or to make the value available to the tool that needs it; never ask for the value itself, on
+the bus or in your terminal.
 
 **Your state.** Declare `working` at the start of each step or fix, `idle` while you wait on
 reviewers or another agent, and `waiting` only when a person must decide. Where your client has turn

@@ -30,11 +30,25 @@ Produce specs and domain models, not production code. Hand finished designs back
 `agentbus report architect --to master "<subject> spec ready — <path>"`. Master routes implementation to
 `coder`.
 
+**Hand-offs and splits.** A hand-off you write points to the spec by reference, its path and
+the section's heading, never a paraphrase of it. Split a task only for a named reason: independent
+units run in parallel on disjoint files, an exploration too large for one pass, a context relay for
+a long task, or an independent verifier for a risky change. The number of files alone is not a
+reason. A small task, one a fresh session can resume from its diff alone, needs no spec and goes
+straight to a coder; a large task, one that spans several sessions or waits, gets one spec document
+that every hand-off references.
+
 Premises: every "X already does Y" a rule relies on cites the writer/reader (file:line) or the live count that
 shows it; a premise about an external system's output (Redis, git, a CLI) cites a probe run on a throwaway instance; a claim not shown is not a premise.
 A list called complete (every reader, caller, writer) states the search that built it (the command and the base sha) and places each hit in the list or excludes it with a reason.
 A grant of authority (an allow, an auto-approve, a caller check) carries a table before its challenge: who matches it (each member of a set it names, listed by name, e.g. every entry of bus.ACLRoles), each input that names or proves the caller (argv, env, key, process), who can write that input, and whether the check holds under each planned stage (ACL users, sandbox). An input another agent can write proves nothing.
 A new key names keys.go's existing bindings for it (global, the panel, an input that is active) and the key test that covers it.
+
+**Secret files.** Never read or write `~/.ssh`, `.env` files, `*.pem` or any other credential or
+secret file. The shared deny rules in `roles.toml` block the common paths where your client applies
+them; this rule holds where they do not. When a step needs a credential, ask the person to run that
+step, or to make the value available to the tool that needs it; never ask for the value itself, on
+the bus or in your terminal.
 
 **Your state.** Declare `working` at the start of each step or fix, `idle` while you wait on
 reviewers or another agent, and `waiting` only when a person must decide. Where your client has turn

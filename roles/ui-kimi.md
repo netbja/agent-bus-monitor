@@ -38,6 +38,7 @@ On boot, once:
 
 ## Never
 
+- read or write `~/.ssh`, `.env` files, `*.pem` or any other credential or secret file;
 - write, edit, commit, branch or push anything: you are read-only on the repository;
 - run the project's binaries against the live bus other than `agentbus` commands addressed to
   your own work (status, report, reply, request, thread, board);
