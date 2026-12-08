@@ -207,6 +207,9 @@ func TestEndAutoPop(t *testing.T) {
 	if err := b.EndAutoPop(ctx, tok, "architect", "n2", true, ""); err != nil {
 		t.Fatal(err)
 	}
+	if err := b.EndAutoPop(ctx, tok, "architect", "n2", true, ""); !errors.Is(err, ErrNotOwnIntent) {
+		t.Fatalf("a second end: %v", err)
+	}
 	if st, _ := b.AutoPop(ctx, "architect"); st.Fails != 0 || st.Record.State != AutoPopStarted {
 		t.Fatalf("relaunched: %+v", st)
 	}
@@ -270,5 +273,80 @@ func TestAutoPopKeysACL(t *testing.T) {
 		if c, _ := ClassOf(p, key); c != KeyRecord {
 			t.Errorf("%s: class %v", key, c)
 		}
+	}
+}
+
+// foureyes r1 F1: the sender is the entry's from, agent-written; anything
+// but a valid name reaches neither the audit line nor the ledger.
+func TestAutoPopForgedSender(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	tok := apLease(t, b)
+	for i, sender := range []string{"x\ny", strings.Repeat("a", 33), "coder\u001b[2J"} {
+		role := []string{"architect", "docs", "security"}[i]
+		a := apBegin(role)
+		a.Sender = sender
+		if err := b.BeginAutoPop(ctx, tok, "n", a); err != nil {
+			t.Fatal(err)
+		}
+		es, err := b.AuditLast(ctx, 1)
+		if err != nil || len(es) != 1 || !strings.Contains(es[0].Detail, "from unknown (unverified)") || strings.Contains(es[0].Detail, sender) {
+			t.Fatalf("%q: audit %+v %v", sender, es, err)
+		}
+		evs, _ := b.SwapLog(ctx, role, 1)
+		if len(evs) != 1 || !strings.Contains(evs[0].Reason, "from unknown, unverified") || strings.Contains(evs[0].Reason, sender) {
+			t.Fatalf("%q: ledger %+v", sender, evs)
+		}
+	}
+}
+
+// foureyes r1 F2: a corrupt failure count is an error to the reader and a
+// refusal to the begin, never read as no failure.
+func TestAutoPopCorruptCount(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	tok := apLease(t, b)
+	b.r.HSet(ctx, AutoPopKey(b.project), "fails:architect", "x")
+	if _, err := b.AutoPop(ctx, "architect"); err == nil || !strings.Contains(err.Error(), "corrupt failure count") {
+		t.Fatalf("read: %v", err)
+	}
+	if err := b.BeginAutoPop(ctx, tok, "n", apBegin("architect")); !errors.Is(err, ErrAutoPopDeclined) || !strings.Contains(err.Error(), "corrupt failure count") {
+		t.Fatalf("begin: %v", err)
+	}
+	b.r.HSet(ctx, AutoPopKey(b.project), "rec:docs", "{not json")
+	if _, err := b.AutoPop(ctx, "docs"); err == nil || !strings.Contains(err.Error(), "corrupt record") {
+		t.Fatalf("record: %v", err)
+	}
+}
+
+// foureyes r1 note: the intent is agent-writable (swap:*). An agent that
+// deletes it, or puts another in its place, during the pop does not dodge
+// the failure count: the end's ownership is the dispatcher's run record.
+func TestEndAutoPopCountsWithoutTheIntent(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	tok := apLease(t, b)
+	for i, tamper := range []func(){
+		func() { b.r.Del(ctx, SwapKey(b.project, "architect")) },
+		func() {
+			b.r.Set(ctx, SwapKey(b.project, "architect"), `{"kind":"self-repair","nonce":"zz"}`, time.Minute)
+		},
+	} {
+		b.r.HDel(ctx, AutoPopKey(b.project), "starts:architect")
+		if err := b.BeginAutoPop(ctx, tok, "n1", apBegin("architect")); err != nil {
+			t.Fatal(err)
+		}
+		tamper()
+		if err := b.EndAutoPop(ctx, tok, "architect", "n1", false, "no proof"); err != nil {
+			t.Fatalf("tamper %d: %v", i, err)
+		}
+		if st, _ := b.AutoPop(ctx, "architect"); st.Fails != i+1 {
+			t.Fatalf("tamper %d: fails %d", i, st.Fails)
+		}
+		// Another's intent is left alone.
+		if i == 1 && b.r.Exists(ctx, SwapKey(b.project, "architect")).Val() != 1 {
+			t.Fatal("the end deleted an intent not its own")
+		}
+		b.r.Del(ctx, SwapKey(b.project, "architect"))
 	}
 }

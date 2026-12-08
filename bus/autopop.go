@@ -104,7 +104,9 @@ end
 // appended in the same step. KEYS: lease, pophold, intent, swaps, autopop,
 // audit. ARGV: token, role, intent, ttl ms, maxlen, auto_pop, live, live
 // max, spacing ms, day ms, day max, fail max, trigger, waiting, registered
-// ("1"), audit retention ms, audit detail, ledger fields...
+// ("1"), audit retention ms, audit detail, nonce, ledger fields... The
+// nonce is kept in run:<role>: the end's ownership is read there, since
+// the intent is agent-writable (swap:*).
 var beginAutoPop = redis.NewScript(auditLua + apRecord + `
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then return {-1} end
 local role = ARGV[2]
@@ -116,7 +118,8 @@ if ARGV[15] == '1' then redis.call('HDEL', KEYS[5], 'fails:' .. role) end
 if ARGV[6] ~= 'any' then return no('auto_pop is off: master starts it') end
 if redis.call('HEXISTS', KEYS[2], role) == 1 then return no('held by the person') end
 if tonumber(ARGV[7]) >= tonumber(ARGV[8]) then return no(ARGV[7] .. ' pops live, the limit is ' .. ARGV[8]) end
-local fails = tonumber(redis.call('HGET', KEYS[5], 'fails:' .. role) or '0') or 0
+local fails = tonumber(redis.call('HGET', KEYS[5], 'fails:' .. role) or '0')
+if not fails then return no('a corrupt failure count: master resets it') end
 if fails >= tonumber(ARGV[12]) then return no('did not start twice in a row: a start by hand resets it') end
 local t = redis.call('TIME')
 local nowms = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
@@ -134,9 +137,9 @@ end
 if #keep >= tonumber(ARGV[11]) then return no(#keep .. ' starts in 24 h, the most a day allows') end
 if last > 0 and nowms - last < tonumber(ARGV[9]) then return no('started within 10 minutes') end
 if redis.call('SET', KEYS[3], ARGV[3], 'NX', 'PX', ARGV[4]) == false then return no('an intent holds the role (a swap, reload or repair)') end
-redis.call('XADD', KEYS[4], 'MAXLEN', '~', ARGV[5], '*', unpack(ARGV, 18))
+redis.call('XADD', KEYS[4], 'MAXLEN', '~', ARGV[5], '*', unpack(ARGV, 19))
 table.insert(keep, string.format('%d', nowms))
-redis.call('HSET', KEYS[5], 'starts:' .. role, table.concat(keep, ','))
+redis.call('HSET', KEYS[5], 'starts:' .. role, table.concat(keep, ','), 'run:' .. role, ARGV[18])
 rec(KEYS[5], role, 'started', '', ARGV[13], ARGV[14])
 audit_try(KEYS[6], ARGV[16], {'auto-pop', 'dispatch', '', '', role, ARGV[13], 'started', ARGV[17]})
 return {1}`)
@@ -177,7 +180,7 @@ func (b *Bus) BeginAutoPop(ctx context.Context, token, nonce string, a AutoPopBe
 	detail := "profile " + a.Profile + ", " + a.TriggerType + " from " + sender + " (unverified)"
 	args := append([]interface{}{token, a.Role, string(v), SwapTTL.Milliseconds(), streamMaxLen, a.AutoPop, a.Live, a.LiveMax,
 		AutoPopSpacing.Milliseconds(), autoPopDay.Milliseconds(), AutoPopDayMax, AutoPopFailMax, a.TriggerID, a.Waiting, reg,
-		AuditRetention(os.Getenv).Milliseconds(), clip(detail, SwapReasonMax)}, ev.fields()...)
+		AuditRetention(os.Getenv).Milliseconds(), clip(detail, SwapReasonMax), nonce}, ev.fields()...)
 	out, err := beginAutoPop.Run(ctx, b.r, []string{DispatchKey(b.project), PopHoldKey(b.project), SwapKey(b.project, a.Role),
 		SwapsKey(b.project), AutoPopKey(b.project), AuditKey(b.project)}, args...).Slice()
 	if err != nil {
@@ -193,18 +196,23 @@ func (b *Bus) BeginAutoPop(ctx context.Context, token, nonce string, a AutoPopBe
 	return nil
 }
 
-// endAutoPop: -1 the lease is not ARGV[1]'s; 0 no intent; 2 another's; 1
-// ended: the intent deleted, the ledger's outcome added, the streak reset
+// endAutoPop: -1 the lease is not ARGV[1]'s; 2 the run is not ARGV[3]'s
+// (run:<role> in {p}:autopop, the dispatcher's: an agent that deletes or
+// replaces the agent-writable intent changes nothing here, foureyes r1);
+// 1 ended: run:<role> cleared, the intent deleted when it is still this
+// auto-pop's, the ledger's outcome added, the streak reset
 // (ARGV[4] "ok") or counted, the record written, the audit line appended.
 // KEYS: lease, intent, swaps, autopop, audit. ARGV: token, role, nonce,
 // outcome, reason, maxlen, audit retention ms, ledger fields...
 var endAutoPop = redis.NewScript(auditLua + apRecord + `
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
+if redis.call('HGET', KEYS[4], 'run:' .. ARGV[2]) ~= ARGV[3] then return 2 end
+redis.call('HDEL', KEYS[4], 'run:' .. ARGV[2])
 local v = redis.call('GET', KEYS[2])
-if not v then return 0 end
-local ok, d = pcall(cjson.decode, v)
-if not ok or type(d) ~= 'table' or d['kind'] ~= 'auto-pop' or d['nonce'] ~= ARGV[3] then return 2 end
-redis.call('DEL', KEYS[2])
+if v then
+  local ok, d = pcall(cjson.decode, v)
+  if ok and type(d) == 'table' and d['kind'] == 'auto-pop' and d['nonce'] == ARGV[3] then redis.call('DEL', KEYS[2]) end
+end
 redis.call('XADD', KEYS[3], 'MAXLEN', '~', ARGV[6], '*', unpack(ARGV, 8))
 if ARGV[4] == 'ok' then
   redis.call('HDEL', KEYS[4], 'fails:' .. ARGV[2])
@@ -219,7 +227,9 @@ return 1`)
 
 // EndAutoPop ends role's auto-pop of nonce: started (its proof held) or
 // failed with reason. ErrNotHolder without the lease, ErrNotOwnIntent when
-// the intent is not this auto-pop's; nothing is written then.
+// the run is not this auto-pop's (another nonce, or already ended); nothing
+// is written then. An intent an agent deleted or replaced does not stop the
+// outcome from counting: a failure always counts toward the stop.
 func (b *Bus) EndAutoPop(ctx context.Context, token, role, nonce string, started bool, reason string) error {
 	if !ValidName(role) {
 		return fmt.Errorf("invalid role %q", role)
@@ -238,7 +248,7 @@ func (b *Bus) EndAutoPop(ctx context.Context, token, role, nonce string, started
 	switch n {
 	case -1:
 		return ErrNotHolder
-	case 0, 2:
+	case 2:
 		return ErrNotOwnIntent
 	}
 	return nil
