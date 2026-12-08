@@ -12,7 +12,7 @@
 │▶ ♙│   + -    Now and Plan: a tracked request's priority; agents take     │th…▲
 │  ♙│          high first                                                  │   ┃
 │  ▲│   F1 ?   help, every key                                             │   ▼
-╰─ ⚙│   F2 F3  every open thread on Now, services                          │───╯
+╰─ ●│   F2 F3  every open thread on Now, services                          │───╯
 ╭─  │   F5     project health                                              │n ─╮
 │   │   q      quit                                                        │e  ▲
 │▼ N│                                                                      │   ┃

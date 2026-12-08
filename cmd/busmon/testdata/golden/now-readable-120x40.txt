@@ -11,7 +11,7 @@
 │                                              ││  ○ ui-grok   quota     3m      —     —    swapping         reviewed  │
 │                                              ││  ● release   working   7m      —     —    fallback k…      tagging   │
 │                                              ││  ○ reviewer… idle      —       —     —                               ▼
-╰──────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────╯
+╰──────────────────────────────────────────────╯╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────── 13 open ─╮
 │    subject                             owner      state    what                    next                      ↑↓ age  │
 │  ● agentbus: no snapshot, escalating; 20 waiting (34m) · master is down: no request can be cancelled or reassigned   │

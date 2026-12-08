@@ -11,7 +11,7 @@
 │                                                      ││  ▲ qa        blocked   11m     —        —    held · code-intel ✗      out of quo…┃
 │                                                      ││  ○ ui-grok   quota     3m      —        —    swapping · update        reviewed   │
 │                                                      ││  ● release   working   7m      —        —    fallback kimi-alt        tagging    ▼
-╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────╯
+╰──────────────────────────────────────────────────────╯╰─ ● dispatch held (xai quota) · ○ missions disarmed ──────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────────────────────────── 6 open ─╮
 │    subject                                          owner      state  what                                next                      age  │
 │▼ Needs you  5                                                                                                                            │

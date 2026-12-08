@@ -11,7 +11,7 @@
 │                                                      ││  ▲ docs      blocked   50m     —        —    armed · stale 2          waiting fo…│
 │                                                      ││  ▲ qa        blocked   11m     —        —    held · code-intel ✗      out of quo…│
 │                                                      ││  ○ ui-grok   quota     3m      —        —    swapping · update        reviewed   ▼
-╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────╯
+╰──────────────────────────────────────────────────────╯╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────╯
 ╭─ Message · report · note ──────────────────────────────────────────────────────────────────────────── Y copy thread · y copy · esc back ─╮
 │ coder  2026-10-26 14:51:05 (13m ago)                                                                                                     │
 │                                                                                                                                          │

@@ -12,7 +12,7 @@
 │  ✓ architect done     40m  —   escalating       spec merged                  ┃
 │  ○ coder     paused   2m   —   gate 1           busmon-charm-b: b1 shell     │
 │  ▲ docs      blocked  50m  —   armed            waiting for the PR           ▼
-╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────╯
+╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────── 13 open ─╮
 │    subject               owner      state    what                    ↑↓ age  ▲
 │  ! need a decision on… foureyes   wait     waits on you               6m     │

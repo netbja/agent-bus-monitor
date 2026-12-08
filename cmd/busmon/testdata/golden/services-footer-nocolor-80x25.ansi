@@ -12,7 +12,7 @@
 │[7m▶ [m[7m♙ [m[7mfoureyes  [m[7mwaiting  [m[7m6m  [m[7m [m[7m—  [m[7m [m[7mescalated  [m[7m      need a decision on the width…[m▲
 │  ♙ master    waiting  12m  —   pilot            see my ask                   ┃
 │  ▲ sentinel  blocked  30m  —   model≠           health ok                    ▼
-╰─ ⚙ dispatch ok · ⚙ missions running · ci-loop · tests 2/5 ───────────────────╯
+╰─ ● dispatch paused · ● missions armed · [1m3 running[m · ci-loop · tests 2/5 ─────╯
 ╭─ [1;7m 1 Now [m  2 Plan   3 Activity · 7 new   ──────────────────────────── 5 open ─╮
 │    subject                           owner      state  what             age  ▲
 │[1m▼ Needs you[m  4                                                                ┃

@@ -12,7 +12,7 @@
 │[7m▶ [m[7m♙ [m[7mfoureyes  [m[7mwaiting  [m[7m6m  [m[7m [m[7m—  [m[7m [m[7mescalated  [m[7m      need a decision on the width…[m▲
 │  ♙ master    waiting  12m  —   pilot            see my ask                   ┃
 │  ▲ sentinel  blocked  30m  —   model≠           health ok                    ▼
-╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────╯
+╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────╯
 [1m╭─[m[1m [m[1;7m 1 Now [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m  [m[1m────────────────────────────[m 7 open [1m─╮[m
 [1m│[m    subject                  owner      state    what                    age  [1m▲[m
 [1m│[m[1m▼ Needs you[m  4                                                                [1m┃[m

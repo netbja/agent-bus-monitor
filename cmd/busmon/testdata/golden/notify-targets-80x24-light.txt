@@ -12,7 +12,7 @@
 │▶ ♙ foureyes  waiting  6m   —   escalated        need a decision on the width…▲
 │  ♙ master    waiting  12m  —   pilot            see my ask                   ┃
 │  ▲ sentinel  blocked  30m  —   model≠           health ok                    ▼
-╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────╯
+╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────╯
 ╭─ Settings · 2 set here · 1 elsewhere · 82 default ──────────────── esc back ─╮
 │  focus: keys · ← or tab: the tabs                                            ▲
 │ …  Attention   Identity   Notifications   Services   Quotas   Backup  …      ┃

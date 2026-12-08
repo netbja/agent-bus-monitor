@@ -13,7 +13,7 @@
 │                                                      ││  ○ ui-grok   quota     3m      —        —    swapping · update        reviewed   │
 │                                                      ││  ● release   working   7m      —        —    fallback kimi-alt        tagging    │
 │                                                      ││  ○ ui-kimi   paused    9m      —        —    for you                  charlie: y…│
-╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────╯
+╰──────────────────────────────────────────────────────╯╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────╯
 ╭─ Set up the desktop · step 1/4 ─────────────────────────────────────────────────────────────────────────────────────────────── esc back ─╮
 │                                                                                                                                          │
 │  install libnotify (notify-send) first                                                                                                   │

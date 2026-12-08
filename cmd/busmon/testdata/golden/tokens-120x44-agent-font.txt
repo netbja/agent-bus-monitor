@@ -13,7 +13,7 @@
 │                                              ││  ○  ui-grok   quota     3m      —     —    swapping         reviewed│
 │                                              ││  ●  release   working   7m      —     —    fallback k…      tagging │
 │                                              ││  ○  ui-kimi   paused    9m      —     —    for you          charlie…│
-╰──────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────╯
+╰──────────────────────────────────────────────╯╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────╯
 ╭─ Tokens · today · anthropic 62% 5h · xai held 40m ──────────────────────────────────────────────────────── esc back ─╮
 │ Accounts                                                                                                             ▲
 │    CLAUDE                                                            5h · 62%                                       ┃

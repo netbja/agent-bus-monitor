@@ -11,7 +11,7 @@
 │                                              ││  ▲ qa        blocked   11m     —     —    held             out of qu…┃
 │                                              ││  ○ ui-grok   quota     3m      —     —    swapping         reviewed  │
 │                                              ││  ● release   working   7m      —     —    fallback k…      tagging   ▼
-╰──────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────╯
+╰──────────────────────────────────────────────╯╰─ ● dispatch held (xai quota) · ○ missions disarmed ──────────────────╯
 ╭─ Merge · feat/request-priority ───────────────────────────────────────────── Y copy checks · y copy link · esc back ─╮
 │ ● Ready to merge                                                                                                     │
 │                                                                                                                      │

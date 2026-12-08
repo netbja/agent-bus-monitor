@@ -50,6 +50,19 @@ func held(holds map[string]int64, provider string, now time.Time) (time.Time, bo
 	return time.Unix(r, 0), true
 }
 
+// heldProviders are the providers the dispatcher holds right now (a quota
+// hold), sorted: the Services footer's "dispatch held (anthropic quota)".
+func heldProviders(holds map[string]int64, now time.Time) []string {
+	var out []string
+	for p := range holds {
+		if _, ok := held(holds, p, now); ok {
+			out = append(out, p)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // tightestWindow is the window closest to its limit among those whose reset
 // is ahead; ok is false when none.
 func tightestWindow(ws []bus.BudgetWindow, now time.Time) (bus.BudgetWindow, bool) {

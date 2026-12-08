@@ -12,7 +12,7 @@
 │  ♙ master    waiting  12m  —   pilot            see my ask                                       ┃
 │  ▲ sentinel  blocked  30m  —   model≠           health ok                                        │
 │  ✓ architect done     40m  —   escalating       spec merged                                      ▼
-╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────────────────────╯
+╰─ ● dispatch held (xai quota) · ○ missions disarmed ──────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────── 6 open ─╮
 │    subject                                          owner      state  what                  age  │
 │▼ Needs you  5                                                                                    │

@@ -8,7 +8,7 @@
 │  ♙ answer sentinel  blocked: waiting for … 1m││  ▲  sentinel  blocked   30m     —     —    model≠           health …│
 │  ◆ review coder     by charlie  look at b1   ││  ✓  architect done      40m     —     —    escalating       spec me…│
 │                                              ││  ○  coder     paused    2m      —     85%  gate 1           busmon-…▼
-╰──────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────╯
+╰──────────────────────────────────────────────╯╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────── 5 open ─╮
 │    subject                                          owner      state  what                                      age  │
 │▼ Needs you  4                                                                                                        │

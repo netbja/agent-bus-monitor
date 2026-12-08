@@ -13,7 +13,7 @@
 │                                                      ││  ○ reviewer… idle      —       —        —                                                            │
 │                                                      ││  ○ sentinel  paused    30m     —        —    model≠                   health ok                      │
 │                                                      ││  ○ ui-kimi   paused    9m      —        —    for you                  charlie: your call on the tabs │
-╰──────────────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────────────────────────────╯
+╰──────────────────────────────────────────────────────╯╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────────────────────────── 13 open ─╮
 │    subject                             owner      state    what                                 next                      stage                   prio  age  │
 │  ● agentbus: no snapshot, escalating; 20 waiting (34m) · master is down: no request can be cancelled or reassigned                                           │
