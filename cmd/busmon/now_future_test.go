@@ -290,7 +290,9 @@ func TestNowFutureMergeKey(t *testing.T) {
 	snap.board["merge-me"] = bus.BoardEntry{Owner: "coder", State: "review", Updated: shellNow.Unix(),
 		Request: &bus.RequestInfo{ID: msID(shellNow.Add(-time.Hour)), From: "master", Target: "coder", CreatedAt: shellNow.Add(-time.Hour).UnixMilli()}}
 	snap.requests = boardRequests(snap.board)
-	snap.mergeQ = bus.MergeQueueRecord{Items: []bus.MergeItem{{Number: 4, Head: head, Branch: "coder/merge-me", Title: "Merge me", Subjects: []string{"merge-me"}, Mergeable: true}}}
+	snap.mergeQ = bus.MergeQueueRecord{Items: []bus.MergeItem{ // an older PR of the task, not ready, listed first: m takes the ready one
+		{Number: 3, Head: strings.Repeat("e", 40), Branch: "coder/merge-me-old", Title: "Merge me (old)", Subjects: []string{"merge-me"}, Reasons: []string{"CI red"}},
+		{Number: 4, Head: head, Branch: "coder/merge-me", Title: "Merge me", Subjects: []string{"merge-me"}, Mergeable: true}}}
 	snap.mergeQRead = true
 	m := step(t, nowShell(t, 160, 45), pollMsg{snap: snap, at: shellNow})
 	m.cfg.getenv = func(string) string { return "" } // the person's own shell: no agent runs this busmon
