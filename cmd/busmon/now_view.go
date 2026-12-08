@@ -192,16 +192,15 @@ func nowPrio(p string, narrow bool) string {
 func nowActions(r nowRow) string { return strings.Join(r.Actions, " "+GlyphNone+" ") }
 
 // nowStateRole is a state word's colour (the person's rule, step 1b §7):
-// orange only for what waits on him (Needs you), dim for what waits on
-// someone else, ink otherwise; never blue.
+// orange only for what waits on him (Needs you), dim for a state that waits
+// on someone else, ink otherwise, in every section; never blue, never the
+// frame's violet (reviewer-codex).
 func nowStateRole(r nowRow) Role {
+	word, _, _ := strings.Cut(r.State, " ")
 	switch {
 	case r.Section == nowNeedsYou:
 		return RoleAttention
-	case r.Section == nowDone:
-		return nowSectionRole[nowDone]
-	case r.Section == nowWaiting, r.Section == nowOther,
-		strings.HasPrefix(r.State, "review"), strings.HasPrefix(r.State, "wait"), r.State == "queued":
+	case word == "review", strings.HasPrefix(word, "wait"), word == "queued":
 		return RoleDim
 	}
 	return RoleText

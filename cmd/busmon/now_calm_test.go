@@ -412,3 +412,25 @@ func TestCalmCOnARow(t *testing.T) {
 		t.Error("c to master left master's line unread")
 	}
 }
+
+// §7 (reviewer-codex): a state word is orange in Needs you, dim when it
+// waits on someone else, ink otherwise, in every section: a Done row's word
+// and Other open's "next" are ink, never the frame's violet nor blue.
+func TestCalmStateRole(t *testing.T) {
+	for _, c := range []struct {
+		sec   nowSection
+		state string
+		want  Role
+	}{
+		{nowNeedsYou, "merge", RoleAttention}, {nowNeedsYou, "review", RoleAttention},
+		{nowAttention, "blocked", RoleText}, {nowAttention, "failed", RoleText},
+		{nowInProgress, "accepted", RoleText}, {nowInProgress, "review 1/2", RoleDim},
+		{nowWaiting, "queued", RoleDim}, {nowWaiting, "waits", RoleDim},
+		{nowOther, "next", RoleText}, {nowOther, "waiting", RoleDim},
+		{nowDone, "done", RoleText},
+	} {
+		if got := nowStateRole(nowRow{Section: c.sec, State: c.state}); got != c.want {
+			t.Errorf("%v %q: %v, want %v", c.sec, c.state, got, c.want)
+		}
+	}
+}
