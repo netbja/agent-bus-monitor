@@ -63,8 +63,14 @@ func retroScopeRead(ctx context.Context, p retroPlusDeps, scope, text string) (s
 	case word(p.Project):
 		return "project", "names the project's name"
 	}
-	if p.People != nil && slices.ContainsFunc(p.People(), word) {
-		return "project", "names a person's name"
+	if p.People != nil {
+		people, err := p.People()
+		if err != nil {
+			return "project", fmt.Sprintf("could not read the person's names (%v): not proven general", err)
+		}
+		if slices.ContainsFunc(people, word) {
+			return "project", "names a person's name"
+		}
 	}
 	if p.ProjectAgents != nil {
 		agents, err := p.ProjectAgents(ctx)
@@ -183,16 +189,25 @@ func projectAgentsOf(project string, getenv func(string) string) func(context.Co
 }
 
 // peopleOf are the person's names this machine records: identity.as and
-// person.name.
-func peopleOf(project string, getenv func(string) string) func() []string {
-	return func() []string {
-		f := config.Load(config.Path(getenv), "config.toml")
+// person.name, machine keys read as every other reader of them does
+// (config.Machine: the env, config.toml, busmon.toml), never through
+// config.ProjectValue, which panics on a key that is not a Project key
+// (retro-propose-panic). A key the registry lacks is an error, never a
+// panic: the row is then read as project.
+func peopleOf(getenv func(string) string) func() ([]string, error) {
+	return func() ([]string, error) {
+		r := config.Machine(getenv)
 		var out []string
 		for _, k := range []string{"identity.as", "person.name"} {
-			if v, _ := config.ProjectValue(f, nil, project, k).Value.(string); strings.TrimSpace(v) != "" {
-				out = append(out, strings.TrimSpace(v))
+			if _, ok := config.Lookup(k); !ok {
+				return nil, fmt.Errorf("no setting %s", k)
+			}
+			if g := r.Get(k); !g.Invalid {
+				if v, _ := g.Value.(string); strings.TrimSpace(v) != "" {
+					out = append(out, strings.TrimSpace(v))
+				}
 			}
 		}
-		return out
+		return out, nil
 	}
 }
