@@ -37,6 +37,9 @@ func TestDrainInspectReadsTheDeclaration(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := NewDeps(b.Project(), h, b, "cur", func() ([]string, error) { return nil, nil }, func() error { return nil })
+	if d.Build != "cur" { // the report's target build (holder-drain-ux)
+		t.Fatalf("Build %q", d.Build)
+	}
 	in := d.Inspect(ctx, term)
 	if in.Background == nil || in.Background.Source() != agentstate.SourceDeclared {
 		t.Fatalf("the drain did not read the declaration: %+v", in.Background)

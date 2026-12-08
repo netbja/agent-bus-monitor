@@ -37,9 +37,21 @@ func TestUpdaterDrainChild(t *testing.T) {
 	var log bytes.Buffer
 	env := []string{"AGENT_BUS_AGENT=coder", "AGENTBUS_TERM_ID=t1", "KEEP=yes"}
 	code, out := runDrainChild(context.Background(), bin, "demo", "1-1", time.Minute, env, &log)
-	if code != 3 || !strings.Contains(out, "args: --project demo holder drain demo --approved 1-1") ||
+	if code != 3 || !strings.Contains(out, "args: --project demo holder drain demo --approved 1-1 --json") ||
 		!strings.Contains(out, "agent=[] term=[] keep=[yes]") || !strings.Contains(log.String(), "args:") {
 		t.Fatalf("exit %d out %q log %q", code, out, log.String())
+	}
+	// holder-drain-ux: the child's JSON report is the output the updater
+	// reads; its log shows the table, the person's form
+	log.Reset()
+	report := fakeBin(t, `echo 'holder drain: a warning' >&2; echo '{"project":"demo","build":"v2+b","agents":1,"results":[{"agent":"coder","from_build":"v1+a","outcome":"moved","kind":"moved","reason":"moved to the current build"}],"exit":0,"summary":"holder drain: 1 moved, nothing left on an older build"}'`+"\n")
+	code, out = runDrainChild(context.Background(), report, "demo", "1-1", time.Minute, nil, &log)
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if code != 0 || !strings.HasPrefix(lines[len(lines)-1], `{"project":"demo"`) || !strings.Contains(out, "a warning") {
+		t.Fatalf("report: exit %d out %q", code, out)
+	}
+	if l := log.String(); !strings.Contains(l, "holder drain demo: to build v2+b, 1 agent(s) on an older build") || !strings.Contains(l, "moved (1)") || strings.Contains(l, `{"project"`) {
+		t.Fatalf("the log: %q", l)
 	}
 	slow := fakeBin(t, "sleep 5\n")
 	start := time.Now()

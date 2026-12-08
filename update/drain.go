@@ -2,15 +2,16 @@ package update
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/holderdrain"
 )
 
 // The drain after an update (quiet-update-drain spec
@@ -104,36 +105,43 @@ func (d Deps) openDrainsAfter(ctx context.Context, restarted []Service) {
 	}
 }
 
-var (
-	drainMovedRE   = regexp.MustCompile(`^(\S+): moved to the current build`)
-	drainSkippedRE = regexp.MustCompile(`^(\S+) skipped: (.*) \(build [^)]*\); run holder drain again later$`)
-)
-
-// drainLabel is a skip reason as master reads it (§6): an unknown
-// background state is never called busy.
-func drainLabel(why string) string {
-	switch {
-	case strings.Contains(why, "background work is unknown"), strings.Contains(why, "background work: unknown"):
+// drainLabel is a skipped agent's reason as master reads it (§6): an
+// unknown background state is never called busy.
+func drainLabel(r holderdrain.Result) string {
+	switch r.Kind {
+	case holderdrain.KindBackgroundUnknown:
 		return "background state unknown"
-	case strings.HasPrefix(why, "background work: "):
-		return "background running (" + strings.TrimSuffix(strings.TrimPrefix(why, "background work: "), " (--ignore-background to move it anyway)") + ")"
+	case holderdrain.KindBackground:
+		return "background running (" + strings.TrimPrefix(r.Reason, "background work: ") + ")"
 	}
-	return why
+	return r.Reason
 }
 
-// parseDrain reads holder drain's lines: the agents moved, those skipped
-// with why, and the last line.
+// parseDrain reads holder drain --json's output (holder-drain-ux): the
+// agents moved, those skipped with why, and the last line: the report's
+// summary (a failure's with its row's reason), else the last line that is
+// no report (a refusal, a timeout).
 func parseDrain(out string) (moved, left []string, last string) {
 	for _, l := range strings.Split(out, "\n") {
 		l = strings.TrimSpace(l)
 		if l == "" {
 			continue
 		}
-		last = l
-		if m := drainMovedRE.FindStringSubmatch(l); m != nil {
-			moved = append(moved, m[1])
-		} else if m := drainSkippedRE.FindStringSubmatch(l); m != nil {
-			left = append(left, m[1]+": "+drainLabel(m[2]))
+		var rep holderdrain.Report
+		if !strings.HasPrefix(l, "{") || json.Unmarshal([]byte(l), &rep) != nil {
+			last = l
+			continue
+		}
+		last = rep.Summary
+		for _, r := range rep.Results {
+			switch r.Outcome {
+			case "moved":
+				moved = append(moved, r.Agent)
+			case "skipped":
+				left = append(left, r.Agent+": "+drainLabel(r))
+			case "failed":
+				last = rep.Summary + ": " + r.Reason
+			}
 		}
 	}
 	return moved, left, last

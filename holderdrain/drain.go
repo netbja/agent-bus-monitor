@@ -2,12 +2,15 @@
 package holderdrain
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/agentstate"
@@ -43,8 +46,11 @@ type Ledger interface {
 // Deps is what the drain reads and does; NewDeps wires production's.
 type Deps struct {
 	Project string
-	Host    termhost.Host
-	Bus     Ledger
+	// Build is the current build, where the drain moves each agent: the
+	// report's header (holder-drain-ux).
+	Build string
+	Host  termhost.Host
+	Bus   Ledger
 	// Old: the terminal is on a build other than the current one.
 	Old func(termhost.Term) bool
 	// Sockets is every holder socket of the project on disk: the drain acts
@@ -85,8 +91,9 @@ const drainBy = "holder-drain"
 // Exit codes: 0 drained, 1 failed, 3 agents skipped (run it again later).
 const Skipped = 3
 
-// errSkip is an agent left for a later run, with why.
-type errSkip struct{ why string }
+// errSkip is an agent left for a later run: why in plain words, its kind
+// (the report's group) and what the person does next.
+type errSkip struct{ kind, why, next string }
 
 func (e errSkip) Error() string { return e.why }
 
@@ -151,39 +158,64 @@ func inTerm(ctx context.Context, h termhost.Host, s bus.AgentSnapshot, t termhos
 	return false, nil
 }
 
-// skipWhy is why the agent's terminal is not moved now, or "".
-func skipWhy(ctx context.Context, d Deps, t termhost.Term, s bus.AgentSnapshot) string {
+// The kinds of a result: the report's groups, in the order it shows them.
+const (
+	KindFailed            = "failed"
+	KindWorking           = "working"
+	KindPerson            = "a person active"
+	KindDraft             = "a typed line"
+	KindBackground        = "background work"
+	KindBackgroundUnknown = "background unknown"
+	KindUnreadable        = "terminal unreadable"
+	KindNotProved         = "not its terminal"
+	KindBusy              = "busy for a moment"
+	KindMoved             = "moved"
+)
+
+var kindOrder = []string{KindFailed, KindWorking, KindPerson, KindDraft, KindBackground, KindBackgroundUnknown,
+	KindUnreadable, KindNotProved, KindBusy, KindMoved}
+
+// Next actions, as the person runs them.
+const (
+	nextIdle        = "run holder drain again once it is idle"
+	nextAgain       = "run holder drain again"
+	nextIgnore      = "stop that work, or run holder drain --ignore-background"
+	nextIgnoreCheck = "look at its terminal, then run holder drain --ignore-background"
+)
+
+// skipWhy is why the agent's terminal is not moved now, zero when it moves.
+func skipWhy(ctx context.Context, d Deps, t termhost.Term, s bus.AgentSnapshot) errSkip {
 	if s.State == "working" {
-		return "it declares working"
+		return errSkip{KindWorking, "it declares working", nextIdle}
 	}
 	in := d.Inspect(ctx, t)
 	switch {
 	case in.Err != nil || in.Gone:
-		return "its terminal could not be read"
+		return errSkip{KindUnreadable, "its terminal could not be read", nextAgain}
 	case in.State == "working" || in.State == "blocked":
-		return "its terminal shows it " + in.State
+		return errSkip{KindWorking, "its terminal shows it " + in.State, nextIdle}
 	case in.Focused:
-		return "a person is active in its terminal"
+		return errSkip{KindPerson, "a person is active in its terminal", "leave its terminal, then run holder drain again"}
 	case d.IgnoreBackground:
 	case backgroundUnknown(in):
 		switch {
 		case d.IgnoreUnknownBackground:
 		case in.Background == nil:
-			return "its background work is unknown (--ignore-background to move it anyway)"
+			return errSkip{KindBackgroundUnknown, "background work: cannot inspect: its terminal's look judged none", nextIgnoreCheck}
 		default:
-			return in.BackgroundSkip() + " (--ignore-background to move it anyway)"
+			return errSkip{KindBackgroundUnknown, in.BackgroundSkip(), nextIgnoreCheck}
 		}
 	case in.BackgroundSkip() != "":
-		return in.BackgroundSkip() + " (--ignore-background to move it anyway)"
+		return errSkip{KindBackground, in.BackgroundSkip(), nextIgnore}
 	}
 	a, err := d.Host.Activity(ctx, t.ID)
 	if err != nil {
-		return "its terminal could not be read"
+		return errSkip{KindUnreadable, "its terminal could not be read", nextAgain}
 	}
 	if a.Draft {
-		return "a line is typed in its input, not sent"
+		return errSkip{KindDraft, "a line is typed in its input, not sent", "send or clear that line, then run holder drain again"}
 	}
-	return ""
+	return errSkip{}
 }
 
 // move runs the reload protocol for old's agent; an errSkip leaves it.
@@ -195,10 +227,10 @@ func move(ctx context.Context, d Deps, old termhost.Term) error {
 	}
 	snap, ok := snaps[agent]
 	if in, err := inTerm(ctx, d.Host, snap, old); !ok || err != nil || !in {
-		return errSkip{"its proved process is not this terminal's (agentbus up relaunches an agent the bus does not know)"}
+		return errSkip{KindNotProved, "the bus does not know its process in this terminal", "agentbus up " + d.Project + " relaunches it"}
 	}
-	if why := skipWhy(ctx, d, old, snap); why != "" {
-		return errSkip{why}
+	if skip := skipWhy(ctx, d, old, snap); skip.why != "" {
+		return skip
 	}
 	rec, err := d.Bus.ResumeOf(ctx, agent)
 	if err != nil {
@@ -213,7 +245,7 @@ func move(ctx context.Context, d Deps, old termhost.Term) error {
 	err = d.Bus.BeginSwap(ctx, agent, bus.SwapIntent{Kind: bus.SwapKindReload, ToProfile: spec.Profile, By: drainBy,
 		OldPID: snap.PID, OldStart: snap.PIDStart}, ev)
 	if errors.Is(err, bus.ErrSwapInProgress) {
-		return errSkip{"a swap or reload of it is in progress"}
+		return errSkip{KindBusy, "a swap or reload of it is in progress", nextAgain}
 	}
 	if err != nil {
 		return fmt.Errorf("its reload intent: %w", err)
@@ -236,7 +268,7 @@ func move(ctx context.Context, d Deps, old termhost.Term) error {
 		}
 		if !d.Now().Before(deadline) {
 			_ = failed("wake in progress", errors.New("a wake is still being typed"))
-			return errSkip{"a wake is being typed into its terminal"}
+			return errSkip{KindBusy, "a wake is being typed into its terminal", nextAgain}
 		}
 	}
 	// The same idle process as checked, or nothing is closed.
@@ -244,10 +276,10 @@ func move(ctx context.Context, d Deps, old termhost.Term) error {
 		return failed("stop", fmt.Errorf("%v; nothing was closed", err))
 	} else if s := now[agent]; s.PID != snap.PID || s.PIDStart != snap.PIDStart {
 		_ = failed("stop", errors.New("its process changed since the check"))
-		return errSkip{"its process changed since the check"}
-	} else if why := skipWhy(ctx, d, old, s); why != "" {
-		_ = failed("stop", errors.New(why))
-		return errSkip{why}
+		return errSkip{KindBusy, "its process changed since the check", nextAgain}
+	} else if skip := skipWhy(ctx, d, old, s); skip.why != "" {
+		_ = failed("stop", errors.New(skip.why))
+		return skip
 	}
 	if err := d.Host.Close(ctx, old.ID); err != nil {
 		return failed("close", fmt.Errorf("its old terminal %s did not close (%v); nothing was started", old.ID, err))
@@ -297,59 +329,185 @@ func Survey(ctx context.Context, d Deps) ([]bus.DrainAgent, error) {
 	return out, nil
 }
 
-// Run runs the drain and returns its exit code.
-func Run(ctx context.Context, d Deps, out io.Writer) int {
+// Report is one drain's outcome (holder-drain-ux): the target build, the
+// agents on an older one, a result per agent, the exit and its last line.
+// holder drain prints it as a table, or as JSON with --json (busmon, the
+// updater).
+type Report struct {
+	Project string   `json:"project"`
+	Build   string   `json:"build"`  // the current build, where agents move
+	Agents  int      `json:"agents"` // agents with a terminal on an older build
+	Results []Result `json:"results"`
+	Exit    int      `json:"exit"`    // 0 drained, 1 failed, 3 skipped
+	Summary string   `json:"summary"` // the last line
+}
+
+// Result is one agent's row.
+type Result struct {
+	Agent   string `json:"agent"`
+	From    string `json:"from_build"`
+	Outcome string `json:"outcome"` // moved, skipped, failed
+	Kind    string `json:"kind"`    // the group: KindWorking...
+	Reason  string `json:"reason"`
+	Next    string `json:"next,omitempty"`
+	// Extra: other old terminals under its name, holding no agent (a
+	// leftover pop's): one row says them, they are never moved.
+	Extra int `json:"extra_terminals,omitempty"`
+}
+
+// byAgent is the old terminals by name, in their order; each name's first
+// terminal is the one its proved process is in, when one is.
+func byAgent(ctx context.Context, d Deps, olds []termhost.Term) (names []string, terms map[string][]termhost.Term) {
+	terms = map[string][]termhost.Term{}
+	for _, t := range olds {
+		if _, ok := terms[t.Name]; !ok {
+			names = append(names, t.Name)
+		}
+		terms[t.Name] = append(terms[t.Name], t)
+	}
+	snaps, err := d.Bus.Agents(ctx)
+	if err != nil {
+		return names, terms
+	}
+	for _, n := range names {
+		ts := terms[n]
+		for i, t := range ts {
+			if in, err := inTerm(ctx, d.Host, snaps[n], t); err == nil && in && i > 0 {
+				ts[0], ts[i] = ts[i], ts[0]
+				break
+			}
+		}
+	}
+	return names, terms
+}
+
+// Drain runs the drain and reports it.
+func Drain(ctx context.Context, d Deps) Report {
+	rep := Report{Project: d.Project, Build: d.Build, Results: []Result{}}
+	end := func(code int, summary string) Report {
+		rep.Exit, rep.Summary = code, summary
+		return rep
+	}
 	if err := inventory(ctx, d); err != nil {
-		fmt.Fprintf(out, "holder drain: %v\n", err)
-		return 1
+		return end(1, "holder drain: "+err.Error())
 	}
 	olds, err := oldTerms(ctx, d)
 	if err != nil {
-		fmt.Fprintf(out, "holder drain: the holders: %v\n", err)
-		return 1
+		return end(1, "holder drain: the holders: "+err.Error())
 	}
+	names, terms := byAgent(ctx, d, olds)
+	rep.Agents = len(names)
 	if len(olds) > 0 {
 		for _, t := range olds { // the first look: the CPU samples the second one compares
 			d.Inspect(ctx, t)
 		}
 		d.Sleep(d.Window)
 	}
-	skipped := 0
-	for _, t := range olds {
+	skipped, extras := 0, 0
+	for _, n := range names {
+		t := terms[n][0]
+		r := Result{Agent: n, From: t.Build, Extra: len(terms[n]) - 1}
 		err := move(ctx, d, t)
 		var skip errSkip
 		switch {
 		case errors.As(err, &skip):
-			fmt.Fprintf(out, "%s skipped: %s (build %s); run holder drain again later\n", t.Name, skip.why, t.Build)
+			r.Outcome, r.Kind, r.Reason, r.Next = "skipped", skip.kind, skip.why, skip.next
 			skipped++
 		case err != nil:
-			fmt.Fprintf(out, "%s: %v\nholder drain stopped\n", t.Name, err)
-			return 1
+			r.Outcome, r.Kind, r.Reason, r.Next = "failed", KindFailed, err.Error(), "holder drain stopped here: read the reason"
+			rep.Results = append(rep.Results, r)
+			return end(1, "holder drain stopped at "+n)
 		default:
-			fmt.Fprintf(out, "%s: moved to the current build, its old terminal closed\n", t.Name)
+			r.Outcome, r.Kind, r.Reason = "moved", KindMoved, "moved to the current build, its old terminal closed"
 		}
+		if r.Extra > 0 {
+			extras += r.Extra
+			r.Reason += fmt.Sprintf("; %d more old terminal under its name holds no agent", r.Extra)
+			r.Next = strings.TrimPrefix(r.Next+"; close that terminal by hand: it is never moved", "; ")
+		}
+		rep.Results = append(rep.Results, r)
 	}
-	if skipped > 0 {
-		fmt.Fprintf(out, "holder drain: %d agent(s) left on an old build\n", skipped)
-		return Skipped
+	moved := len(names) - skipped
+	if skipped > 0 || extras > 0 {
+		return end(Skipped, fmt.Sprintf("holder drain: %d moved, %d left on an older build; run it again later", moved, len(names)-moved))
 	}
 	// Drained only if every holder still answers and none holds an old
 	// terminal now: a holder that went silent meanwhile may hold one.
 	if err := inventory(ctx, d); err != nil {
-		fmt.Fprintf(out, "holder drain: %v\n", err)
-		return 1
+		return end(1, "holder drain: "+err.Error())
 	}
 	if left, err := oldTerms(ctx, d); err != nil || len(left) > 0 {
-		fmt.Fprintf(out, "holder drain: %d terminal(s) still on an old build (%v); run it again\n", len(left), err)
-		return 1
+		return end(1, fmt.Sprintf("holder drain: %d terminal(s) still on an old build (%v); run it again", len(left), err))
 	}
 	if err := d.GC(); err != nil {
-		fmt.Fprintf(out, "holder drain: drained, but the gc failed: %v\n", err)
-		return 1
+		return end(1, "holder drain: drained, but the gc failed: "+err.Error())
 	}
 	if len(olds) > 0 {
 		_, _ = d.Bus.AppendEvent(ctx, bus.TermEvent{Kind: bus.EventHolderDrained, By: drainBy, Detail: fmt.Sprintf("%d agent(s) moved", len(olds))})
 	}
-	fmt.Fprintln(out, "holder drain: nothing left on an old build")
-	return 0
+	return end(0, fmt.Sprintf("holder drain: %d moved, nothing left on an older build", moved))
+}
+
+// Run runs the drain, prints its table and returns its exit code.
+func Run(ctx context.Context, d Deps, out io.Writer) int {
+	rep := Drain(ctx, d)
+	WriteTable(out, rep)
+	return rep.Exit
+}
+
+// RunJSON is Run with the report as one JSON object (holder drain --json).
+func RunJSON(ctx context.Context, d Deps, out io.Writer) int {
+	rep := Drain(ctx, d)
+	b, err := json.Marshal(rep)
+	if err != nil {
+		fmt.Fprintf(out, "{\"exit\":1,\"summary\":%q}\n", "holder drain: "+err.Error())
+		return 1
+	}
+	fmt.Fprintln(out, string(b))
+	return rep.Exit
+}
+
+// WriteTable prints rep: the header (the build once, how many agents), then
+// a row per agent (agent, result, why, next) under a line per reason, the
+// groups in kindOrder, then the last line.
+func WriteTable(out io.Writer, rep Report) {
+	if rep.Agents > 0 || rep.Build != "" {
+		fmt.Fprintf(out, "holder drain %s: to build %s, %d agent(s) on an older build\n", rep.Project, cmp.Or(rep.Build, "(unknown)"), rep.Agents)
+	}
+	if len(rep.Results) > 0 {
+		wa, wr, ww := len("AGENT"), len("RESULT"), len("WHY")
+		for _, r := range rep.Results {
+			wa, wr, ww = max(wa, len(r.Agent)), max(wr, len(r.Outcome)), max(ww, len(r.Reason))
+		}
+		ww = min(ww, 60)
+		row := func(a, r, why, next string) {
+			if len(why) <= ww {
+				fmt.Fprintf(out, "  %-*s  %-*s  %-*s  %s\n", wa, a, wr, r, ww, why, next)
+				return
+			}
+			// a long why takes its line; next goes under the NEXT column
+			fmt.Fprintf(out, "  %-*s  %-*s  %s\n  %*s  %s\n", wa, a, wr, r, why, wa+wr+ww+4, "", next)
+		}
+		row("AGENT", "RESULT", "WHY", "NEXT")
+		for _, k := range kindOrder {
+			var rows []Result
+			for _, r := range rep.Results {
+				if r.Kind == k {
+					rows = append(rows, r)
+				}
+			}
+			if len(rows) == 0 {
+				continue
+			}
+			head := k
+			if k != KindMoved && k != KindFailed {
+				head = "skipped: " + k
+			}
+			fmt.Fprintf(out, "%s (%d)\n", head, len(rows))
+			for _, r := range rows {
+				row(r.Agent, r.Outcome, r.Reason, cmp.Or(r.Next, "-"))
+			}
+		}
+	}
+	fmt.Fprintln(out, rep.Summary)
 }
