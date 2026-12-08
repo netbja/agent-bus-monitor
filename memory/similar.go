@@ -59,10 +59,7 @@ func alike(a, b []string) bool {
 // the notes that could not be read: their likeness is unknown, never "not
 // alike".
 func SimilarNotes(root, title string) (similar []Similar, unread []string) {
-	want := titleWords(title)
-	if len(want) == 0 {
-		return nil, nil
-	}
+	want := titleWords(title) // none: nothing is alike, but an unreadable note is still named
 	memDir := filepath.Join(root, "docs", "memory")
 	err := filepath.WalkDir(memDir, func(p string, d fs.DirEntry, err error) error {
 		rel := "docs/memory/" + filepath.ToSlash(strings.TrimPrefix(p, memDir+string(filepath.Separator)))

@@ -72,4 +72,9 @@ func TestSimilarNotes(t *testing.T) {
 	if _, unread := SimilarNotes(root, "Redis stream trimming"); !slices.Equal(unread, []string{"docs/memory/lessons/2026-09-21-unreadable.md"}) {
 		t.Fatalf("unread %v", unread)
 	}
+	// A title with no significant word is alike nothing, and still names it
+	// (reviewer-codex).
+	if got, unread := SimilarNotes(root, "and 42"); len(got) != 0 || !slices.Equal(unread, []string{"docs/memory/lessons/2026-09-21-unreadable.md"}) {
+		t.Fatalf("no significant word: %v %v", got, unread)
+	}
 }
