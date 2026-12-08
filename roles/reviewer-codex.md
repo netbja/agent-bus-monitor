@@ -79,6 +79,7 @@ and the subject. Then:
 
 ## Never
 
+- read or write `~/.ssh`, `.env` files, `*.pem` or any other credential or secret file;
 - write, edit, commit, branch (other than your review worktree), push or merge anything: you are
   read-only on the repository;
 - review your own work, or give a verdict for anyone but yourself;
