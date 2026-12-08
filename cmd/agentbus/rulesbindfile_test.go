@@ -28,6 +28,7 @@ func TestRulesBindingCoversTheFilesNames(t *testing.T) {
 		unbound []string
 	}{
 		{"an old file naming concierge", manifest, []string{"concierge", "reviewer-codex"}, nil, []string{"concierge", "reviewer-codex"}, []string{"coder", "master"}},
+		{"a file naming only concierge", manifest, []string{"concierge"}, nil, []string{"concierge", "reviewer-codex"}, []string{"coder"}},
 		{"no file", manifest, nil, nil, []string{"reviewer-codex"}, []string{"concierge", "coder"}},
 		{"no manifest, an old file", nil, []string{"concierge"}, nil, []string{"concierge"}, []string{"reviewer-codex", "coder"}},
 		{"a file that cannot be read", manifest, nil, os.ErrPermission, []string{"concierge", "coder", "master", "reviewer-codex"}, nil},
