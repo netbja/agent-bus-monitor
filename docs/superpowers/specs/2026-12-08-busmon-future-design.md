@@ -1,7 +1,12 @@
 # busmon, the next Now: one alert, a Flow line, master's line, files, the chat, a typed promotion, the drain (busmon-future)
 
-- Status: design note r3, not built. Subject `busmon-future-spec`. Gate: foureyes, reviewer-codex,
+- Status: design note r4, not built. Subject `busmon-future-spec`. Gate: foureyes, reviewer-codex,
   security.
+  - r4, security r2 (approve, N1-N3 to carry) and foureyes r2 (reject at 9ef6c014, F3-F5 already
+    answered by r3): attributes from `info/attributes`, `core.attributesFile` and the system file
+    closed, the driver race closed by a re-read, and `--attr-source` no longer said to suffice
+    alone (§7.3); the editor gets an absolute path, re-checked just before it starts, the target
+    named (§7.6); the Code page's own key table, `tab` included (§7.7).
   - r3, foureyes r1 (reject, F1-F4 and five smaller points, read at 1f2edfe3): the promotion's row,
     dialog, sha and check lines all from master-only `{p}:promote:open`, `approved` requires the
     argument, the open record's and the proof's sha to be one (§6.2, §6.3); the holder line from
@@ -373,10 +378,23 @@ one that writes the person-only keys (§6.3): an agent's way around them (securi
   before every ref and path;
 - passes, before the subcommand: `--no-optional-locks` (no index write in an agent's tree),
   `-c core.fsmonitor=false`, `-c core.hooksPath=/dev/null`, `-c diff.external=`,
-  `-c core.pager=cat`, `--attr-source=<the empty tree's id>` (git ≥ 2.40: attributes then come
-  from an empty tree, so no file names a driver);
-- and, for each driver name in `git config --get-regexp '^filter\.'` (read under the same flags),
+  `-c core.pager=cat`, `-c core.attributesFile=/dev/null`, `--attr-source=<the empty tree's id>`
+  (git ≥ 2.40), with `GIT_ATTR_NOSYSTEM=1` in its environment. `--attr-source` replaces only the
+  tree's `.gitattributes`: `$GIT_DIR/info/attributes` (the common dir, agent-writable) still
+  applies (foureyes r2's probe: a filter named only there RAN with `--attr-source` alone). So
+  **the per-driver overrides below are what stop a driver; `--attr-source` is not enough alone,
+  and neither may be dropped as redundant**. busmon also refuses the read, with
+  `info/attributes names a filter: not read`, when the common dir's `info/attributes` has a
+  `filter=` attribute;
+- and, for each driver name in `git config --get-regexp '^filter\.'` (read under the same flags;
+  it lists drivers from `include.path` files too, foureyes r2's probe),
   `-c filter.<x>.clean= -c filter.<x>.smudge= -c filter.<x>.process= -c filter.<x>.required=false`;
+- **the race**: an agent can add a driver between that read and the call. After every call
+  `safeGit` reads the driver list again; if it changed, the call's output is discarded and the
+  view says `the repository's config changed while reading: not shown` (one retry). A driver added
+  and run within the call's window is the residual: its program would run as busmon. The
+  `info/attributes` refusal above and the re-read leave it only to a driver named by an attribute
+  git reads that the snapshot missed, which the step-5 test pins down;
 - passes `--no-ext-diff --no-textconv` to `diff` and `--ignore-submodules=all` to `status` (a
   submodule has its own config).
 
@@ -461,6 +479,15 @@ browser, read-only, with one way out to the person's own editor. Nothing is edit
 **`e`: the person's editor.** `e` on a file opens it in `$VISUAL`, else `$EDITOR`, with busmon
 suspended, then resumed: `editorArgv` and `tea.ExecProcess`, as F7's memory topic does today
 (`memory_actions.go:73-76`, `:283`; key `keys.go:450`). busmon writes nothing; the editor does.
+- **The path is absolute**: the worktree root from git's porcelain list joined with the cleaned
+  relative path, so it never starts with `+` or `-`. `editorArgv` appends the path as the last
+  word with no `--` (`memory_actions.go:75-81`), and a file named `+!touch x` would be a vim
+  command (security r2 N2).
+- **Re-checked just before exec**: busmon `lstat`s the path and each parent up to the worktree
+  root right before `ExecProcess`; a link anywhere refuses. The confirm line names the resolved
+  target. An agent swapping a parent for a link between that check and the editor's open is the
+  residual, the editor's trust model like its modelines (security r2 N3).
+- **Without a checkout on this machine** (§7.2) `e` is not offered.
 Before it opens, one confirm line, `y` to go on:
 - **An agent is on this worktree**: when the task's owner is `working`, or its terminal is busy
   (busmon's existing agent state), the line says `<agent> is working in this worktree: your edit
@@ -495,8 +522,12 @@ git never does).
 **Side by side**: `s` toggles unified / side by side, **only at 160 columns and up**; below, `s`
 flashes `side by side needs 160 columns`.
 
-**Keys on the Code page** (a new overlay kind, so `TestEveryViewPages`' table gains its row,
-three-tabs §8.2):
+**Keys on the Code page.** It is a page opened from a list (Now's row), so the page bindings
+apply unless the page claims a key. The Code page has **its own binding table**, looked up before
+the page table (as the merge page keeps `m` and `p` over `n`, `keys.go:436`'s comment), so each key
+below wins there and only there; `TestFooterMatchesBindings`, `TestHelpListsEveryBinding`
+(`keys_test.go:8`, `:95`) and `TestEveryViewPages`' table (a new overlay kind, three-tabs §8.2)
+cover it:
 
 | Key | Act | Shadows |
 |---|---|---|
@@ -506,6 +537,7 @@ three-tabs §8.2):
 | `d` | file / its diff | the plan page's `d` (`keys.go:461`) |
 | `e` | `$EDITOR` (§7.6) | the memory page's `e` (`keys.go:450`) |
 | `f` | search (§7.6) | the pages' `f` filter, same meaning |
+| `tab` | focus between the tree and the file | a report page's next link and Ideas' filter (`keys.go:453-454`), neither this page |
 | PgUp PgDn Home End | page, first, last | the same meaning everywhere |
 
 **No act on a hunk.** No accept, reject or stage in busmon: it would stale the reviews and bypass
@@ -807,8 +839,10 @@ first" is done. Order:
 5. **The files overlay and the worktree Health line** (§7.1-§7.5), with `safeGit`. Tests on a
    temporary repository with a worktree whose `.gitattributes` names a filter whose `clean` and
    `process` write a marker, and whose config sets `core.fsmonitor`, `core.hooksPath` and
-   `diff.external` to scripts that write markers: `F`, the Health line and `x`'s dirty check leave
-   no marker; a file name with `\n` and `\x1b[` is one sanitised name; a symbolic link to `/` is
+   `diff.external` to scripts that write markers, plus a filter named only in
+   `$GIT_DIR/info/attributes` and one defined after the driver snapshot (security r2 N1): `F`, the
+   Health line and `x`'s dirty check leave no marker, and the last two cases are refused or
+   discarded; a file name with `\n` and `\x1b[` is one sanitised name; a symbolic link to `/` is
    not walked; `x` refuses dirty, unpushed, main, unknown paths, and an agent's busmon. Security on
    this step.
 5b. **The Code view** (§7.6) and its diff (§7.7, without syntax colour), the person's "show it
@@ -816,7 +850,8 @@ first" is done. Order:
    highlight on a renamed identifier; `n`/`N`/`]`/`[`/`s` in the key tests;
    `e` with its two warnings. Tests: a link out of the worktree and a `../` path read nothing; a
    2 MiB+ file and a binary file are cut and refused; `e` under `AGENT_BUS_AGENT` is refused; `e`
-   runs `editorArgv`'s argv on the file (a fake editor records its argv); the approvals warning
+   runs `editorArgv`'s argv on the file's absolute path (a fake editor records its argv), and files
+   named `+!touch marker` and `-u NONE` reach it as paths, not options; the approvals warning
    names the approvers at the head. Security on this step.
 5c. **Syntax colour**, per Q6's answer. With chroma: `go.mod` pins v2.27.0 with its go.sum hash;
    a test feeds a lexer a pathological input (a long run that backtracks) and checks the 300 ms
