@@ -2,9 +2,13 @@ package bus
 
 import (
 	"context"
+	"errors"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/redis/go-redis/v9"
 )
 
 // merge-popup-stale (the person, typed): a PR the popup still lists after he
@@ -91,5 +95,44 @@ func TestDropSaidMerged(t *testing.T) {
 func TestOnlyBusmonSaysMerged(t *testing.T) {
 	if got := busmonOnlyCallers(t, "..", "SayMerged"); len(got) != 0 {
 		t.Fatalf("only busmon writes the person's already-merged; called from %v", got)
+	}
+}
+
+// Recorded, then the due mark refused (reviewer-codex r1): the statement
+// holds, and the error says only the mark failed (ErrMergeDueNotMarked), so
+// busmon drops the row instead of saying "not recorded".
+func TestSayMergedDueNotMarked(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	const head = "0123456789abcdef0123456789abcdef01234567"
+	const name = "said-noset"
+	if err := b.r.Do(ctx, "ACL", "SETUSER", name, "reset", "on", "nopass", "+@all", "-set", "~*").Err(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { b.r.Do(context.Background(), "ACL", "DELUSER", name) })
+	opt, err := redis.ParseURL(os.Getenv("AGENTBUS_TEST_REDIS_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opt.Username, opt.Password = name, "x"
+	c := redis.NewClient(opt)
+	t.Cleanup(func() { c.Close() })
+	x, err := Open(c, b.Project())
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = x.SayMerged(ctx, "charlie", 31, head)
+	if !errors.Is(err, ErrMergeDueNotMarked) || !strings.Contains(err.Error(), "NOPERM") {
+		t.Fatalf("due refused: %v", err)
+	}
+	if said, err := b.MergeSaid(ctx); err != nil || !said[MergeSaidField(31, head)] {
+		t.Fatalf("the statement did not hold: %v %v", said, err)
+	}
+	// A refused record is not ErrMergeDueNotMarked.
+	if err := b.r.Do(ctx, "ACL", "SETUSER", name, "-evalsha", "-eval").Err(); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.SayMerged(ctx, "charlie", 32, head); err == nil || errors.Is(err, ErrMergeDueNotMarked) {
+		t.Fatalf("record refused: %v", err)
 	}
 }
