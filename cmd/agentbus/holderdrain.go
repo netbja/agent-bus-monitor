@@ -22,12 +22,12 @@ type holderDrainDeps struct {
 	Version, Build string
 	Bus            func(project string) (*bus.Bus, func(), error)
 	// Drain is the project's drain on this host's holders.
-	Drain  func(ctx context.Context, b *bus.Bus, project string) (holderdrain.Deps, error)
-	Run    func(ctx context.Context, d holderdrain.Deps, out io.Writer) int
+	Drain func(ctx context.Context, b *bus.Bus, project string) (holderdrain.Deps, error)
+	Run   func(ctx context.Context, d holderdrain.Deps, out io.Writer) int
 	// RunJSON is Run with --json: the report as one JSON object (busmon,
 	// the updater; holder-drain-ux).
 	RunJSON func(ctx context.Context, d holderdrain.Deps, out io.Writer) int
-	Survey func(ctx context.Context, d holderdrain.Deps) ([]bus.DrainAgent, error)
+	Survey  func(ctx context.Context, d holderdrain.Deps) ([]bus.DrainAgent, error)
 }
 
 // runHolderDrain is `agentbus --project <p> holder drain [<project>]

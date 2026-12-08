@@ -178,7 +178,7 @@ func (j Judgement) UnknownWhy() string {
 		return ""
 	}
 	if j.noSource {
-		return "cannot inspect: its client gives no source of background work to read"
+		return "cannot inspect: its client reports none"
 	}
 	words := func(srcs []string) string {
 		var w []string

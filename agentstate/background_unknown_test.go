@@ -16,7 +16,7 @@ func TestUnknownSaysWhatWasChecked(t *testing.T) {
 		f    Facts
 		want string
 	}{
-		{"no authoritative source", Background{}, Facts{Process: &ProcessFacts{}}, "cannot inspect: its client gives no source of background work to read"},
+		{"no authoritative source", Background{}, Facts{Process: &ProcessFacts{}}, "cannot inspect: its client reports none"},
 		{"the process list not read", Background{Authoritative: []string{SourceProcess}}, Facts{}, "unknown: its process list could not be read"},
 		{"hooks read, screen not", Background{Authoritative: []string{SourceHooks, SourceScreen}}, Facts{Hooks: &HookFacts{}}, "unknown: its screen could not be read (its hooks were read: none)"},
 		{"two not read", Background{Authoritative: []string{SourceHooks, SourceProcess}}, Facts{}, "unknown: its hooks and its process list could not be read"},
