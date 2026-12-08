@@ -69,6 +69,9 @@ func (in Inspection) BackgroundSkip() string {
 	if w := j.What(); w != "" {
 		return "background work: " + w
 	}
+	if why := j.UnknownWhy(); why != "" { // what was checked, or "cannot inspect" (holder-drain-ux)
+		return "background work: " + why
+	}
 	return "background work: unknown"
 }
 

@@ -1,6 +1,7 @@
 package agentstate
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"slices"
@@ -160,6 +161,37 @@ type Judgement struct {
 	oldest  time.Duration // the oldest of them's age (0: none, or no start known)
 	source  string        // the first source that said running
 	base    *Judgement    // the judgement without the declaration (set only when it counted)
+	// What an unknown judgement checked (holder-drain-ux): no authoritative
+	// source at all, or the authoritative sources read and not read.
+	noSource     bool
+	read, unread []string
+}
+
+// sourceWords are a source as the person reads it.
+var sourceWords = map[string]string{SourceHooks: "its hooks", SourceProcess: "its process list", SourceScreen: "its screen"}
+
+// UnknownWhy says what an unknown judgement checked: "cannot inspect" when
+// its client gives no authoritative source, else which source could not be
+// read (and which were, with nothing in them); "" when it is not unknown.
+func (j Judgement) UnknownWhy() string {
+	if j.State != BackgroundUnknown {
+		return ""
+	}
+	if j.noSource {
+		return "cannot inspect: its client gives no source of background work to read"
+	}
+	words := func(srcs []string) string {
+		var w []string
+		for _, s := range srcs {
+			w = append(w, cmp.Or(sourceWords[s], s))
+		}
+		return strings.Join(w, " and ")
+	}
+	why := "unknown: " + words(j.unread) + " could not be read"
+	if len(j.read) > 0 {
+		why += " (" + words(j.read) + " were read: none)"
+	}
+	return why
 }
 
 // Source is the source that made the judgement block: hooks, process,
@@ -255,12 +287,15 @@ func (b Background) Judge(f Facts, now time.Time) Judgement {
 	case len(j.running) > 0:
 		j.State = BackgroundRunning
 	case len(b.Authoritative) == 0:
-		j.State = BackgroundUnknown
+		j.State, j.noSource = BackgroundUnknown, true
 	default:
 		j.State = BackgroundNone
 		for _, a := range b.Authoritative {
 			if !read[a] {
 				j.State = BackgroundUnknown
+				j.unread = append(j.unread, a)
+			} else {
+				j.read = append(j.read, a)
 			}
 		}
 	}
