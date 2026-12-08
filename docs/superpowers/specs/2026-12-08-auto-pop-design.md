@@ -123,7 +123,7 @@ role may be started: **only the person's hold does**, and the budget bounds what
 - **The person's pop hold** is new: `{p}:pophold`, a hash `role → {at, note}`, added to
   `aclPersonOnly` (`bus/acl.go:51`): written by busmon's ACL user and admin only, so no agent,
   master or service can clear it. busmon's Agents panel gets the act: on a pop role's row,
-  `H` holds or releases it, after `y`, refused when an agent runs busmon (`agentcaller.Refuse`,
+  `h` holds or releases it (`H` is History everywhere, `keys.go:324`; `h` has no binding in `keys.go`), after `y`, refused when an agent runs busmon (`agentcaller.Refuse`,
   `cmd/busmon/merge_keys.go:61-69`). The dispatcher reads it before every start, inside the fenced
   begin (§7), so a hold written a moment before wins.
 - **A self-parked agent** (`{p}:park`, `by=self`) is cleaning-up §5's case, still waiting for the
@@ -154,7 +154,7 @@ budget, `cmd/agentbus/hostrun.go:42-58`; out of this spec's scope, named in §8)
 
 ```
 ◆ architect not started: 3 requests wait · quota hold until 14:00        → enter chat master
-◆ docs held by you: 1 request waits                                       → H release
+◆ docs held by you: 1 request waits                                       → h release
 ◆ security did not start twice (login expired) · 2 waits                  → enter chat master
 ```
 
@@ -220,7 +220,7 @@ Que veux-tu dire par « la limite » ?
 **Q3, qui peut déclencher un lancement.** N'importe quel agent peut écrire à n'importe quel rôle, et
 rien ne prouve l'expéditeur. Une revue demandée par coder à security ou reviewer-codex est le cas
 le plus courant.
-1. Tout message ou demande lance le pop, sauf si tu l'as bloqué (touche `H`), dans le budget
+1. Tout message ou demande lance le pop, sauf si tu l'as bloqué (touche `h`), dans le budget
    (8 par jour et par rôle, un toutes les 10 min) et hors blocage de quota (recommandé)
 2. Seuls master et toi lancent un pop ; un message d'agent donne seulement l'alerte des 10 minutes
    (il faudrait une clé réservée à master, à construire)
@@ -247,8 +247,8 @@ Every Redis test uses `AGENTBUS_TEST_REDIS_URL` (an isolated broker, never the p
    line after proof; an entry older than the last end starts nothing; a quota hold starts nothing
    and the lift starts it once; two failed proofs stop it; a boot role is never started by this
    rule; an entry naming a profile is ignored.
-3. **health and busmon**: `pop-waiting`, the Needs you `pop:<role>` row, `H` on the Agents panel
-   (key tests: `H` is unbound in panel scope today, to be checked against `keys.go` in the step),
+3. **health and busmon**: `pop-waiting`, the Needs you `pop:<role>` row, `h` on the Agents panel
+   (key tests: `TestFooterMatchesBindings`, `TestHelpListsEveryBinding`, `keys_test.go:8`, `:95`),
    refused in an agent's busmon.
 4. **docs**: the decision note (auto-pop, amending the three named), `roles.toml`'s header text,
    the master skill's "pop" section, an operator-notes fragment.
