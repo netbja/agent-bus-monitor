@@ -1,7 +1,11 @@
 # Auto-pop: a pop role that is not running is relaunched when work is addressed to it (auto-pop)
 
-- Status: design note r1, not built. Subject `auto-pop-spec`. Gate: foureyes, reviewer-codex,
+- Status: design note r2, not built. Subject `auto-pop-spec`. Gate: foureyes, reviewer-codex,
   security.
+  - r2, security r1 (reject, A1-A3): the started role drains the triggering entry first, unseen by
+    master and from an unproven sender, so each role says whether it may be auto-popped
+    (`auto_pop` in `roles.toml`, §5.1), off for deploy, infra and concierge; Q3 names the
+    consequence; the triggering entry's id goes to master and Needs you; Q1 states the cost bound.
 - Date: 2026-12-08. Author: architect. Base: origin/dev `c0497398`.
 - Source: the person's typed validation of A and C, entry `1796751510152-0`, relayed by master as
   task `auto-pop-spec` (cmd `1796751566801-0`):
@@ -114,7 +118,32 @@ Nothing is started, and the obligation waits, when:
 Each hold is one Needs you line (§6), with the hold's own words and when it lifts if known
 (the quota's reset time from the quota record).
 
-## 5. A role the person parked: never popped
+## 5. Which roles, and a role the person parked: never popped
+
+### 5.1 Each role says whether it may be auto-popped
+
+**The started role acts on the entry that started it.** Its boot drains every waiting entry
+(`roles/*.md` On boot), so a forged entry (`from: master`, self-written) becomes its first
+directive, and master is not in the loop; today the same entry waits until master pops the role
+and reads it first (security r1, A1). For a reviewer the trigger is the normal case and harmless;
+for a role that acts on systems it is not.
+
+So each pop role carries **`auto_pop`** in `roles.toml` (parsed by `rolecfg`, next to `tier`,
+`rolecfg/config.go:160-170`; refused on a boot role):
+
+| Value | Meaning |
+|---|---|
+| `"any"` | any obligation starts it (§3), within the holds and the budget |
+| `"off"` | never started by this rule; (C)'s alert and a Needs you line `waits for master's pop` only |
+| `"master"` (later) | only a master-only trigger starts it; needs a key only master writes, Q3's option 2, not built here |
+
+Shipped defaults: **`any`** for security, reviewer-codex, docs, architect, coder2, ui-grok, ui-kimi;
+**`off`** for deploy, infra (they act on systems) and concierge (the person's own channel). A role
+with no value is `off`: a new pop role is never auto-popped until someone writes `any`.
+`roles.toml` is the team's file, changed by a PR or by the person; the dispatcher reads the
+installed one (`ROLES_TOML`), never a value from an entry.
+
+### 5.2 The person's hold
 
 **Untrusted senders** (master's requirement): any agent can address any role (`bus/stream.go:604-620`,
 `bus/acl.go:88-89`), and `from` is written by the sender. So nothing in an entry decides whether a
@@ -140,6 +169,7 @@ Authority table (the grant: "the dispatcher may start a pop role"):
 | master | a request or message to the role | master's user | yes | n/a |
 | any agent (coder, a reviewer, a pop) | a `{p}:cmd` entry with `target=<role>`, `from` self-written | every agent user (`bus/acl.go:88-89`) | **yes, by design**: it starts a role the person has not held, within the budget and holds | yes |
 | any agent, against a held role | the same entry | the same | **no start**: `{p}:pophold` is person-only, read in the fenced begin | yes |
+| any agent, against an `auto_pop = "off"` role (deploy, infra, concierge) | the same entry | the same | **no start**: alert and Needs you only (§5.1); `roles.toml` is not on the bus | yes |
 | any agent naming a profile or a command | an entry's text | every agent user | **never used**: the start reads the role's profile from the manifest or its record | yes |
 | the dispatcher | its lease token | the dispatcher service's user (`aclDispatcherOnly`) | yes | n/a |
 
@@ -185,7 +215,10 @@ for boot roles.
 4. **End**: `SwapRelaunched` or `SwapFailed` in `{p}:swaps`; the intent released.
 5. **Audit**: a new `bus.AuditActions` entry `auto-pop` (`bus/audit.go:38-47`): role, profile,
    trigger id and type, the sender as written (marked unverified), outcome. And a `wake=no` notice
-   to master: `auto-pop: architect started for request <task> (from coder)`.
+   to master naming the **triggering entry's id**, so master can read what the role is acting on:
+   `auto-pop: architect started for <entry id> (request <task>, from coder, unverified)`. busmon's
+   Needs you row for a started pop is not shown (it runs), but the notice is in master's line and
+   Activity (security r1, A2).
 
 ## 8. Decisions this amends, and what it leaves
 
@@ -207,7 +240,9 @@ qu'un agent accepte ; un agent arrêté n'en tient aucune, donc elle n'empêche 
 Que veux-tu dire par « la limite » ?
 1. Un nombre de pops actifs en même temps par projet, réglable (`dispatch.auto_pop_live_max`,
    3 par défaut) ; au-delà, la ligne Needs you attend qu'un pop se termine (recommandé)
-2. Pas de limite en plus : seuls le quota, la pause et ton blocage arrêtent un lancement
+2. Pas de limite en plus : seuls le quota, la pause et ton blocage arrêtent un lancement ;
+   alors rien ne borne le nombre de pops actifs en même temps (jusqu'à 8 lancements par rôle et
+   par jour, sur 7 rôles « any »), sauf le blocage de quota
 3. Autre
 
 **Q2, les agents parqués par eux-mêmes.** La spec « cleaning-up-agents » attend ta réponse Q7
@@ -218,13 +253,17 @@ Que veux-tu dire par « la limite » ?
 3. Autre
 
 **Q3, qui peut déclencher un lancement.** N'importe quel agent peut écrire à n'importe quel rôle, et
-rien ne prouve l'expéditeur. Une revue demandée par coder à security ou reviewer-codex est le cas
-le plus courant.
-1. Tout message ou demande lance le pop, sauf si tu l'as bloqué (touche `h`), dans le budget
-   (8 par jour et par rôle, un toutes les 10 min) et hors blocage de quota (recommandé)
-2. Seuls master et toi lancent un pop ; un message d'agent donne seulement l'alerte des 10 minutes
-   (il faudrait une clé réservée à master, à construire)
-3. Autre
+rien ne prouve l'expéditeur. Le rôle lancé lit d'abord le message qui l'a lancé, sans que master
+l'ait vu. Une revue demandée par coder à security ou reviewer-codex est le cas le plus courant, et
+sans risque ; deploy et infra agissent sur des systèmes.
+1. Par rôle : les relecteurs, docs, architect, coder2 et ui-* se lancent sur tout message ;
+   deploy, infra et concierge jamais (alerte et ligne Needs you seulement, master les lance) ;
+   toujours dans le budget, hors blocage de quota et sauf si tu l'as bloqué (touche `h`)
+   (recommandé)
+2. Tout message lance tout rôle pop, deploy et infra compris
+3. Seuls master et toi lancent un pop ; un message d'agent donne seulement l'alerte (il faudrait une
+   clé réservée à master, à construire)
+4. Autre
 
 **Q4, le budget.** Par rôle : au plus un lancement automatique toutes les 10 minutes, 8 par 24 h,
 arrêt après 2 échecs de suite (puis seulement à la main).
@@ -236,10 +275,12 @@ arrêt après 2 échecs de suite (puis seulement à la main).
 
 Every Redis test uses `AGENTBUS_TEST_REDIS_URL` (an isolated broker, never the production one).
 
+0. **rolecfg**: `auto_pop` (`any` | `off`), refused on a boot role, the shipped defaults in
+   `roles.toml` (§5.1), with the release gate's roles test (`AGENTBUS_RELEASE_GATE=1`).
 1. **bus**: `BeginAutoPop` (fenced), `{p}:pophold` (person-only) and `{p}:autopop`
    (dispatcher-only) in the ACL lists, with `aclsync_contract_test.go`; the `auto-pop` audit
    action. Tests: a stale lease refuses; a held role refuses even when the hold is written between
-   the decision and the begin; the budget refuses the ninth start in 24 h and the second within 10
+   the decision and the begin; an `off` role is refused in the begin; the budget refuses the ninth start in 24 h and the second within 10
    minutes; the agent ACL user cannot write `pophold` or `autopop`.
 2. **dispatch**: the rule in `Decide` before `decide.go:235`, the provider from the manifest for a
    retired role, the start and proof through self-repair's act, the `{p}:autopop` record on a
