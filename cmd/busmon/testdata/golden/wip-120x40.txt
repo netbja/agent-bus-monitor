@@ -14,7 +14,7 @@
 ╰──────────────────────────────────────────────╯╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────── 12 open ─╮
 │  master ● "review lot 1?"   1 question   → c chat                                                                    │
-│  Flow   build 3 › review 1 › merge-ready 0 › blocked 1                                                               │
+│  Flow   build 3 › review 0 › merge-ready 0 › blocked 1                                                               │
 │    subject                                          owner      state    what                                    age  │
 │▼ Needs you  4                                                                                                        │
 │  ! review lot 1?                                  master     ask      asks you: "Merge lot 1 now?"            4m     │

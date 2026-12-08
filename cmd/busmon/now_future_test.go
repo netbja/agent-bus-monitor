@@ -108,8 +108,11 @@ func TestNowFutureFlowCounts(t *testing.T) {
 	in.agents["security"] = &agentState{state: "idle", lastSeen: now, gates: map[string]string{
 		msID(now.Add(-5 * time.Minute)): bus.FormatGateMeta("coder", "in-review", "review")}}
 	f := nowOf(grouped(in)).Flow
-	if f.Build != 1 || f.Review != 2 || f.MergeReady != 1 || f.Blocked != 1 {
-		t.Fatalf("flow %+v, want build 1 review 2 merge-ready 1 blocked 1", f)
+	// review counts an open gate between agents, never the board's word
+	// alone: "ready" is review on the board with no gate (the live board
+	// held 7 such, merged or dead for days, and no gate open).
+	if f.Build != 1 || f.Review != 1 || f.MergeReady != 1 || f.Blocked != 1 {
+		t.Fatalf("flow %+v, want build 1 review 1 merge-ready 1 blocked 1", f)
 	}
 	var got []string
 	for _, r := range f.Reviewers {
@@ -119,7 +122,7 @@ func TestNowFutureFlowCounts(t *testing.T) {
 		t.Fatalf("reviewers %q, want %q", got, want)
 	}
 	line := flowLine(f, 160).text()
-	for _, w := range []string{"build 1", "review 2", "merge-ready 1", "blocked 1", "foureyes 4 " + GlyphWarn + " 13m", "reviewer-codex 1 " + GlyphWarn + " 1h", "security 1"} {
+	for _, w := range []string{"build 1", "review 1", "merge-ready 1", "blocked 1", "foureyes 4 " + GlyphWarn + " 13m", "reviewer-codex 1 " + GlyphWarn + " 1h", "security 1"} {
 		if !strings.Contains(line, w) {
 			t.Errorf("the Flow line lacks %q: %q", w, line)
 		}

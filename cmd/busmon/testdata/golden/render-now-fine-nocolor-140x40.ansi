@@ -14,7 +14,7 @@
 ╰──────────────────────────────────────────────────────╯╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────╯
 [1m╭─[m[1m [m[1;7m 1 Now [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m  [m[1m────────────────────────────────────────────────────────────────────────────────────────[m 7 open [1m─╮[m
 [1m│[m  [1mmaster[m ● "review lot 1?"   1 question   → [1mc[m chat                                                                                        [1m│[m
-[1m│[m  [1mFlow   [mbuild 1 › review 1 › merge-ready 0 › blocked 0                                                                                   [1m│[m
+[1m│[m  [1mFlow   [mbuild 1 › review 0 › merge-ready 0 › blocked 0                                                                                   [1m│[m
 [1m│[m    subject                                          owner      state    what                              next                      age  [1m│[m
 [1m│[m[1m▼ Needs you[m  4                                                                                                                            [1m│[m
 [1m│[m  ! review lot 1?                                  master     ask      asks you: "Merge lot 1 now?"      → ! answer                4m     [1m│[m

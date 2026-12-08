@@ -55,10 +55,11 @@ func (b *nowBuilder) flow(rows []nowRow) nowFlow {
 				state = cmp.Or(state, "working")
 			}
 		}
-		switch state {
-		case "accepted", "working":
+		gated := slices.ContainsFunc(r.Records, func(rec nowRecord) bool { return rec.Kind == "gate" })
+		switch {
+		case state == "accepted" || state == "working":
 			f.Build++
-		case "review":
+		case state == "review" && gated: // an open gate between agents: the board's word alone is no review (it outlives a merge)
 			f.Review++
 		}
 		if r.Mergeable {
