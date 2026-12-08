@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -138,7 +139,11 @@ func (m *Model) sayMerged(it bus.MergeItem) tea.Cmd {
 // gotMergeSaid drops the row at once, from the shared record too, so the
 // next poll does not show it again before the next read filters it.
 func (m *Model) gotMergeSaid(msg mergeSaidMsg) {
-	if msg.err != nil {
+	// Only the due mark failed: the statement is recorded and the next read
+	// filters the row, so it is dropped now too, and the flash says both
+	// (reviewer-codex r1, foureyes).
+	notDue := errors.Is(msg.err, bus.ErrMergeDueNotMarked)
+	if msg.err != nil && !notDue {
 		m.ui.flash, m.ui.flashErr = "not recorded: "+Preview(msg.err.Error()), true
 		return
 	}
@@ -150,4 +155,7 @@ func (m *Model) gotMergeSaid(msg mergeSaidMsg) {
 	}
 	m.snap.mergeQ = bus.DropSaidMerged(m.snap.mergeQ, said)
 	m.ui.flash, m.ui.flashErr = fmt.Sprintf("PR %d dropped from the merge queue: you said it is merged", msg.n), false
+	if notDue {
+		m.ui.flash, m.ui.flashErr = fmt.Sprintf("PR %d dropped: you said it is merged; %s", msg.n, Preview(msg.err.Error())), true
+	}
 }

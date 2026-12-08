@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -185,6 +186,17 @@ func TestMergeSaidKey(t *testing.T) {
 	h = yes(t, h)
 	if _, ok := h.mergeItemOf(mrGreen); !ok || !h.ui.flashErr || !strings.Contains(h.ui.flash, "not recorded: connection refused") {
 		t.Fatalf("failed write: %q", h.ui.flash)
+	}
+	// Recorded, but the due mark failed: the row is dropped (the next read
+	// filters it anyway) and the flash says the queue was not marked due.
+	d, df := saidShell(t)
+	df.fails = fmt.Errorf("%w: %v", bus.ErrMergeDueNotMarked, errors.New("TIME failed"))
+	d = withReminder(d, mrGreen)
+	d = keys(t, d, 'x')
+	d = yes(t, d)
+	if _, ok := d.mergeItemOf(mrGreen); ok || !d.ui.flashErr || strings.Contains(d.ui.flash, "not recorded") ||
+		!strings.Contains(d.ui.flash, "PR 309 dropped") || !strings.Contains(d.ui.flash, "not marked due") {
+		t.Fatalf("due not marked: listed %v, flash %q", ok, d.ui.flash)
 	}
 	// An agent's busmon may not say it.
 	a, af := saidShell(t)

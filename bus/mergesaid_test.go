@@ -2,6 +2,7 @@ package bus
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -33,6 +34,26 @@ func TestSayMerged(t *testing.T) {
 	}
 	if ttl := b.r.PTTL(ctx, MergeSaidKey(b.project)).Val(); ttl <= 0 || ttl > MergeSaidKeep {
 		t.Fatalf("ttl %v", ttl)
+	}
+	// Each statement holds a day from its own time (reviewer-codex r1): an
+	// old one is no longer held, nor kept, when a new one is said, and a
+	// value without a readable time hides nothing.
+	now := b.r.Time(ctx).Val().UnixMilli()
+	old := now - MergeSaidKeep.Milliseconds() + 60_000 // a minute left
+	b.r.HSet(ctx, MergeSaidKey(b.project), MergeSaidField(20, head), "charlie|"+strconv.FormatInt(now-MergeSaidKeep.Milliseconds()-1, 10),
+		MergeSaidField(21, head), "charlie|"+strconv.FormatInt(old, 10), MergeSaidField(22, head), "charlie")
+	said, _ = b.MergeSaid(ctx)
+	if said[MergeSaidField(20, head)] || !said[MergeSaidField(21, head)] || said[MergeSaidField(22, head)] {
+		t.Fatalf("by age: %v", said)
+	}
+	if err := b.SayMerged(ctx, "charlie", 13, head); err != nil {
+		t.Fatal(err)
+	}
+	if b.r.HExists(ctx, MergeSaidKey(b.project), MergeSaidField(20, head)).Val() || b.r.HExists(ctx, MergeSaidKey(b.project), MergeSaidField(22, head)).Val() {
+		t.Fatal("an expired or unreadable statement was kept")
+	}
+	if v := b.r.HGet(ctx, MergeSaidKey(b.project), MergeSaidField(21, head)).Val(); v != "charlie|"+strconv.FormatInt(old, 10) {
+		t.Fatalf("a new statement changed an older one's time: %q", v)
 	}
 	if c, _ := ClassOf(b.project, MergeSaidKey(b.project)); c != KeyRuntime {
 		t.Fatalf("class %v", c)
