@@ -83,6 +83,9 @@ type Proc struct {
 	HelperOf []string
 	CPU      time.Duration
 	RSS      int64 // resident bytes, 0 unknown (agent-resource-limits §5)
+	// Listen: a redis-server or valkey-server's address from its process
+	// title, read by the host (holder-drain-ux); "" for any other process.
+	Listen string
 }
 
 // HostInfo describes the host for reports (health, About).

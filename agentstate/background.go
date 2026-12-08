@@ -77,7 +77,10 @@ func IsShell(name string) bool { return shells[name] }
 // Proc is one descendant of the agent's process. CPUGrowth: CPU time it used
 // over the facts' window.
 type Proc struct {
-	Name      string
+	Name string
+	// Listen: a redis-server or valkey-server's address, from its process
+	// title as its host read it (holder-drain-ux); "" for any other.
+	Listen    string
 	Start     time.Time
 	CPUGrowth time.Duration
 	// Branch: the name of the agent's direct child whose subtree holds it,
@@ -267,12 +270,18 @@ func (b Background) Judge(f Facts, now time.Time) Judgement {
 				continue
 			}
 			what := "process '" + clean(pr.Name, 40) + "'"
+			if pr.Listen != "" { // a broker it started: still its work, named (holder-drain-ux)
+				what = clean(pr.Name, 40) + " on " + clean(pr.Listen, 120)
+			}
 			j.procs++
 			if !pr.Start.IsZero() {
 				what += " " + age(now.Sub(pr.Start))
 				j.oldest = max(j.oldest, now.Sub(pr.Start))
 			} else if !pr.Seen.IsZero() {
 				j.oldest = max(j.oldest, now.Sub(pr.Seen))
+			}
+			if pr.Listen != "" {
+				what += ", a test broker you can stop"
 			}
 			say(SourceProcess, what)
 		}

@@ -265,7 +265,7 @@ func (h *Host) Processes(ctx context.Context, id termhost.TermID) ([]termhost.Pr
 func procsOf(procs []ProcInfo) []termhost.Proc {
 	out := make([]termhost.Proc, 0, len(procs))
 	for _, p := range procs {
-		out = append(out, termhost.Proc{PID: p.PID, PPID: p.PPID, Start: p.Start, Command: p.Command, HelperOf: p.HelperOf, CPU: time.Duration(p.CPUms) * time.Millisecond, RSS: p.RSSkb * 1024})
+		out = append(out, termhost.Proc{PID: p.PID, PPID: p.PPID, Start: p.Start, Command: p.Command, HelperOf: p.HelperOf, CPU: time.Duration(p.CPUms) * time.Millisecond, RSS: p.RSSkb * 1024, Listen: p.Listen})
 	}
 	return out
 }

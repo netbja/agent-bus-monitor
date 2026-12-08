@@ -106,3 +106,20 @@ func TestBackgroundIgnore(t *testing.T) {
 		t.Fatalf("config.toml %q", got)
 	}
 }
+
+// holder-drain-ux: a redis-server in the agent's tree, with the address its
+// host read from its title, is the skip's words: still background work,
+// named as a test broker it can stop.
+func TestHostRuntimeNamesATestBroker(t *testing.T) {
+	f := newHostFixture(t)
+	f.rt.Hooks = func(string, int) (agentstate.HookFacts, bool) { return agentstate.HookFacts{}, true }
+	p := f.term.PID
+	f.h.SetProcesses(f.term.ID, termhost.Proc{PID: p, Start: f.term.PIDStart, Command: "claude"}, // started from its shell
+		termhost.Proc{PID: p + 1, PPID: p, Start: 9, Command: "bash"},
+		termhost.Proc{PID: p + 2, PPID: p + 1, Start: 9, Command: "redis-server", Listen: "/tmp/review-x/r.sock", CPU: time.Second})
+	f.inspect()
+	f.now = f.now.Add(10 * time.Second)
+	if why := f.inspect().BackgroundSkip(); !strings.Contains(why, "redis-server on /tmp/review-x/r.sock") || !strings.Contains(why, "a test broker you can stop") {
+		t.Fatalf("the broker: %q", why)
+	}
+}
