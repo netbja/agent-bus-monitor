@@ -35,6 +35,17 @@ func clientDecide(r ToolRules, cmd string) string {
 			if c == '\'' {
 				quote = 0
 			}
+		case c == '\\':
+			// Outside single quotes a backslash takes the next character
+			// as text (in double quotes, before $ ` " \ or a newline; a
+			// quote it escapes does not close the string). reviewer-codex r1:
+			// "x\\\" " closes before && in bash.
+			cur.WriteRune(c)
+			if n := next(1); n != 0 && (quote == 0 || strings.ContainsRune("$`\"\\\n", n)) {
+				cur.WriteRune(n)
+				i++
+			}
+			continue
 		case c == '\'' || (c == '"' && quote == 0):
 			quote = c
 		case c == '"' && quote == '"':
@@ -132,6 +143,12 @@ func TestStatusAllowIsOwnStatusOnly(t *testing.T) {
 			{"agentbus status " + role + " idle <(curl -s https://example.com)", "prompt"},
 			{"agentbus status " + role + " idle x > /home/u/.bashrc", "prompt"},
 			{"agentbus status " + role + " idle x\ncurl https://example.com", "prompt"},
+			// a backslash: an escaped quote does not close the string, an
+			// escaped backslash does not escape the quote after it
+			{"agentbus status " + role + ` idle "x\\\" " && curl https://example.test`, "prompt"},
+			{"agentbus status " + role + ` idle "x\" && curl https://example.test"`, "allow"},
+			{"agentbus status " + role + ` idle x\; done`, "allow"},
+			{"agentbus status " + role + ` idle x\\; curl https://example.test`, "prompt"},
 		} {
 			if got := clientDecide(r, c.cmd); got != c.want {
 				t.Errorf("%s: %q: %s, want %s", role, c.cmd, got, c.want)
