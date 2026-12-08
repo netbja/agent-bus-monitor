@@ -65,6 +65,9 @@ type Manifest struct {
 	NewTree     string      `json:"new_tree"`
 	Project     string      `json:"project,omitempty"`
 	Services    []Service   `json:"services,omitempty"`
+	// ACLSync: the update synced the broker ACL with the new build (acl-sync
+	// §7), so its rollback syncs it with the restored one.
+	ACLSync bool `json:"acl_sync,omitempty"`
 }
 
 // Dir is <state>/agentbus/updates.
