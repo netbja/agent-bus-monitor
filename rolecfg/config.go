@@ -169,6 +169,9 @@ func Load(path string) (*Manifest, error) {
 				return nil, fmt.Errorf("role %s: required on a pop role: a pop comes back through master only", role)
 			}
 		}
+		if err := checkAutoPop(role, info); err != nil {
+			return nil, err
+		}
 		if skills, exists := info["skills"]; exists && !validNames(skills) {
 			return nil, fmt.Errorf("role %s: invalid skills", role)
 		}
@@ -489,7 +492,7 @@ func (m *Manifest) resolve(role, override string) (Profile, error) {
 		}
 		profile["options"] = options
 	} else {
-		if err := checkKeys(info, set("profile", "tier", "skills", "fallback_profiles", "alt_profiles", "pops", "approval", "delivers", "tool_rules", "required"), "role "+role+" (move execution fields into a profile)"); err != nil {
+		if err := checkKeys(info, set("profile", "tier", "skills", "fallback_profiles", "alt_profiles", "pops", "approval", "delivers", "tool_rules", "required", "auto_pop", "auto_pop_on_approve"), "role "+role+" (move execution fields into a profile)"); err != nil {
 			return Profile{}, err
 		}
 		profileNameValue, ok := info["profile"]
@@ -848,6 +851,49 @@ func (m *Manifest) RoleRequired(role string) bool {
 	info, _ := asTable(m.Roles[role])
 	req, _ := info["required"].(bool)
 	return req
+}
+
+// RoleAutoPop is the role's auto_pop (auto-pop §5.1): "any" when an
+// obligation may start it, "off" otherwise, absent included (Load refused
+// any other value).
+func (m *Manifest) RoleAutoPop(role string) string {
+	info, _ := asTable(m.Roles[role])
+	if v, _ := info["auto_pop"].(string); v == "any" {
+		return v
+	}
+	return "off"
+}
+
+// RoleAutoPopOnApprove is the role's auto_pop_on_approve (auto-pop §3),
+// false when absent.
+func (m *Manifest) RoleAutoPopOnApprove(role string) bool {
+	info, _ := asTable(m.Roles[role])
+	v, _ := info["auto_pop_on_approve"].(bool)
+	return v
+}
+
+// checkAutoPop refuses an auto_pop that is not "any" or "off" (never read
+// as off: a silent off would hide the intent, security r2) and an
+// auto_pop_on_approve that is not a bool; both are a pop role's alone.
+func checkAutoPop(role string, info map[string]any) error {
+	v, exists := info["auto_pop"]
+	if exists {
+		if s, ok := v.(string); !ok || (s != "any" && s != "off") {
+			return fmt.Errorf(`role %s: auto_pop must be "any" or "off"`, role)
+		}
+		if info["tier"] == "boot" {
+			return fmt.Errorf("role %s: auto_pop on a boot role: a boot role is never popped", role)
+		}
+	}
+	if v, exists := info["auto_pop_on_approve"]; exists {
+		if _, ok := v.(bool); !ok {
+			return fmt.Errorf("role %s: auto_pop_on_approve must be true or false", role)
+		}
+		if info["tier"] == "boot" {
+			return fmt.Errorf("role %s: auto_pop_on_approve on a boot role: a boot role is never popped", role)
+		}
+	}
+	return nil
 }
 
 // RolesByTier returns roles in their original manifest order.
