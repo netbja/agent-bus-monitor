@@ -324,7 +324,7 @@ func TestCalmColours(t *testing.T) {
 // c chat" right-aligned.
 func TestCalmMasterLine(t *testing.T) {
 	pinLocal(t)
-	long := strings.Repeat("alpha beta gamma ", 10)
+	long := strings.Repeat("alphabets ", 20) // 10 cells a word: 80 cells end inside one
 	m := calmShell(t, 160, 45, func(s *snapshot) {
 		s.asks = []bus.Ask{{ID: "q1", State: "open", Questions: []bus.AskQuestionState{{}}}, {ID: "q2", State: "open", Questions: []bus.AskQuestionState{{}}}}
 	})
@@ -333,10 +333,38 @@ func TestCalmMasterLine(t *testing.T) {
 	text := l.text()
 	open, close := strings.Index(text, `"`), strings.LastIndex(text, `"`)
 	quoted := text[open+1 : close]
-	if Width(quoted) > 80 || !strings.HasSuffix(quoted, GlyphEllipsis) || strings.HasSuffix(strings.TrimSuffix(quoted, GlyphEllipsis), "alph") {
+	if Width(quoted) > 80 || !strings.HasSuffix(quoted, GlyphEllipsis) {
 		t.Fatalf("quote %q (%d cells)", quoted, Width(quoted))
+	}
+	for _, w := range strings.Fields(strings.TrimSuffix(quoted, GlyphEllipsis)) {
+		if w != "alphabets" {
+			t.Fatalf("cut mid-word: %q in %q", w, quoted)
+		}
 	}
 	if !strings.HasSuffix(strings.TrimRight(text, " "), "2 questions "+GlyphNone+" c chat") || Width(text) != 150 || strings.HasSuffix(text, " ") {
 		t.Fatalf("right part %q", text)
+	}
+}
+
+// §4: an entry's text is at most two lines, the rest behind v.
+func TestCalmDrawerTwoLines(t *testing.T) {
+	pinLocal(t)
+	snap := nowReadSnap(shellNow)
+	for i, e := range snap.cmdHistory {
+		if e.Type == "directive" && e.Target == "coder2" {
+			snap.cmdHistory[i].Message = strings.Repeat("a long directive line that wraps ", 30)
+		}
+	}
+	m := keys(t, step(t, fixtureShell(t, 160, 45), pollMsg{snap: snap, at: shellNow}), '1')
+	m.lists.now.Select("task:acl-sync-3")
+	m = keys(t, m, kEnter)
+	text := 0
+	for _, it := range m.lists.now.items {
+		if strings.HasPrefix(it.Key, nowDrawerKey+"task:acl-sync-3:") && strings.Contains(it.Line.text(), "a long directive") {
+			text++
+		}
+	}
+	if text != 2 {
+		t.Fatalf("the long entry shows %d lines, want 2", text)
 	}
 }
