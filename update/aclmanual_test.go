@@ -223,4 +223,16 @@ func TestRestoreResyncsTheACL(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(f.bin, "agentbus")); err != nil {
 		t.Fatal(err)
 	}
+	// The restored build's rules first, then its services (foureyes): a rule
+	// the new build added must not lock out a service restarted on the old.
+	lastSync := slices.IndexFunc(f.r.ran, func(r string) bool { return strings.Contains(r, "--expect D0") })
+	var restarts []int
+	for i, r := range f.r.ran {
+		if strings.Contains(r, "service restart") {
+			restarts = append(restarts, i)
+		}
+	}
+	if lastSync < 0 || len(restarts) < 2 || lastSync > restarts[len(restarts)/2] {
+		t.Fatalf("the rollback's sync at %d, restarts at %v: %v", lastSync, restarts, f.r.ran)
+	}
 }
