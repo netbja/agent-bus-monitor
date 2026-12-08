@@ -1,7 +1,17 @@
 # busmon, the next Now: one alert, a Flow line, master's line, files, the chat, a typed promotion, the drain (busmon-future)
 
-- Status: design note r2, not built. Subject `busmon-future-spec`. Gate: foureyes, reviewer-codex,
+- Status: design note r3, not built. Subject `busmon-future-spec`. Gate: foureyes, reviewer-codex,
   security.
+  - r3, foureyes r1 (reject, F1-F4 and five smaller points, read at 1f2edfe3): the promotion's row,
+    dialog, sha and check lines all from master-only `{p}:promote:open`, `approved` requires the
+    argument, the open record's and the proof's sha to be one (§6.2, §6.3); the holder line from
+    the health record's `Detail` and `Since`, no invented fields (§3); busmon on another machine:
+    the checkout on this machine or nothing, the drain only beside the holder (§7.1, §9); the
+    chat's reply type, `answerCmd`'s signature, the ask page for typed-proof asks, the build
+    stage's states, detached review copies never orphans, Health's `a` help (§4.3, §5, §7.5,
+    §8.3, §8.4). F2 was already answered by r2's `safeGit`.
+  - r3, master's addition (the person, typed `1796752078727-0`): diffs drawn like Claude Code,
+    syntax colour by chroma, its checks, and `accept chroma` as question Q6 (§7.7, §12).
   - r2, security r1 (reject, S1-S5): every git call of §7 is one hardened invocation that runs no
     filter driver, hook, fsmonitor or external diff, committed changes are read tree to tree, and a
     test proves no driver runs (§7.3, probe on git 2.56.1); the promotion dialog is drawn only from
@@ -31,7 +41,7 @@
   `1796751280388-0`): this spec goes first; **the validated mock-up (version 6) is the target for
   Now**, which the person dislikes as built; Plan and Activity get a short section each with open
   questions (§11), to be settled with the screenshots and remarks master is collecting.
-- Questions for the person: §12, five, French-ready, and §11's open points. Nothing here is built before they are answered
+- Questions for the person: §12, six, French-ready, and §11's open points. Nothing here is built before they are answered
   (memory: spec questions before code).
 
 ## 1. Goal
@@ -107,10 +117,13 @@ Now's health line); this note keeps **one row**, the shell banner row, and gives
 1. **One line, the most urgent alert, plus a count.** Candidates, in this order:
    1. the pause or stopped-project banner (today's, unchanged text);
    2. master down (today's `master:down` System row);
-   3. `holder-draining` at warn or fail: `⚠ holder <old build>: <n> agents on the old build,
-      <age> · / drain to new build`. The build, the count and the age come from the health
-      record's fields, never parsed from its prose; a field that is missing is left out of the
-      line, not guessed;
+   3. `holder-draining` at warn or fail: `⚠ <the record's Detail, first line> · <age> · / drain
+      to new build`. `health.Record` has no build or count field (`health/health.go:188-195`: ID,
+      Status, Detail, ObservedAt, Since, Fingerprint, Reason); the check writes them only in
+      `Detail` (`health/holder.go:270-293`: `build <b>: <n> terminal(s), draining for <age>`),
+      which the dispatcher writes, not an agent. So the line shows `Detail` through `Preview`
+      (`cells.go:40`), cut to the width, and the age from `Since`; nothing is parsed from the
+      prose. The count is terminals, as the check says, not agents;
    4. an escalation joined to no row (today's other System row).
 
    When more than one holds: `… · +2 alerts (F5)`. F5 is Health, which lists all.
@@ -175,6 +188,8 @@ The panel is removed at every tier. Nothing it showed is lost:
 | merge (`RankMerge`) | Needs you (today: `addMerges`) |
 | unread (`RankUnread`) | the panel already dropped it (`tea_foryou.go:439`); master's dot and Activity's `u` |
 
+- Health's `a` help (`keys.go:445`) says `y` copies "a For-you check's command": it is rewritten
+  to name the alert line.
 - `forYou(...)` the function stays: `projects_counts.go:42`, triage (`T`) and `strip()` read it.
   Only the panel and its layout slot go (`tea_layout.go:181`, `:222`, `:252`; `tea_view.go:235-277`).
 - **Layout.** Wide and medium: Agents keeps its height and takes the full width; the lower tab gets
@@ -207,7 +222,7 @@ All counts come from the rows `nowOf` already built (no read):
 
 | Stage | Counts the open rows whose … |
 |---|---|
-| build | tracked request is `accepted` or `working` and is not in review |
+| build | tracked request is `accepted` (request states: `requested`, `accepted`, `review`, `blocked`, `done`, `bus/requests.go:364-367`, `:461`, `:495`), or the board entry's state is `working` |
 | review | state is `review` (an open gate between agents, three-tabs §4.3) |
 | merge-ready | merge record is `Mergeable` (`bus/mergequeue.go:56-58`) |
 | blocked | Needs attention rows |
@@ -251,16 +266,28 @@ key approves: the row has no `m`, the ask panel refuses its digits (§6.3).
 Today master proposes with a plain `agentbus ask` (master skill, `SKILL.md:1019-1022`). This note
 gives the ask a recognisable form so busmon can draw §6.1, and gives the yes a proof:
 
-1. **The proposal**: master opens it with `agentbus promote propose <sha>` (new verb, master's: its
-   write to `{p}:promote:open` is refused to every other ACL user). It opens an ask whose qid
-   is `promote:<40-hex sha>` and whose context carries the check's lines; it records the ask id and
-   sha in `{p}:promote:open` (master-only, added to `aclMasterOnly`, `bus/acl.go:38`).
-2. **The yes**: busmon's dialog calls `bus.TypedPromotionApproval(person, askID, sha)`, built like
-   `TypedMergeApproval` (`bus/mergeapproval.go:110-145`): `MergeACLEnforced`-style check, proof key
-   `{p}:promoteyes:<askID>:<nonce>` (added to `aclPersonOnly`, `bus/acl.go:51`), then a reply to
-   master `typed=yes`, `human=yes`, `qid promote:<sha>`, `said yes`, and an audit line.
-3. **The act**: master runs `agentbus promote approved <sha> <ref>`: exit 0 only if the proof exists
-   for that sha **and** that ask id is the one `{p}:promote:open` holds. Then master pushes `<sha>`
+1. **The proposal**: master runs `agentbus promote propose <sha> --check <file>` (new verb,
+   master's). It writes **`{p}:promote:open`**, a hash: the ask id, the full sha, the commit count
+   `origin/main..<sha>`, and the check's lines (from the file, at most 12 lines of 200 runes). The
+   key is added to `aclMasterOnly` (`bus/acl.go:38`), so every other ACL user's write is refused.
+   It then opens an ask with qid `promote:<sha>`, to keep the person's other surfaces (the ask's
+   page, `!`) pointing at it.
+   **`{p}:asks` is agent-writable** (`ACLAgent`, `bus/acl.go:89`, withholds only the master-,
+   dispatcher-, person- and reviewer-only kinds; foureyes r1 F1): an agent can rewrite master's
+   ask in place, id kept, sha and context changed. So **nothing the person sees or binds comes
+   from the ask**: the Needs you row, the dialog's sha, its count and its check lines are read
+   from `{p}:promote:open`; the ask is used only to know it is still open, and only when its id
+   equals the open record's.
+2. **The yes**: busmon's dialog calls `bus.TypedPromotionApproval(person, askID, sha)` with the
+   open record's ask id and sha, built like `TypedMergeApproval` (`bus/mergeapproval.go:110-145`):
+   the `MergeACLEnforced` check, then one script that re-reads `{p}:promote:open`, refuses unless
+   its ask id and sha equal the arguments, and writes the proof key
+   `{p}:promoteyes:<askID>:<nonce>` holding that sha (added to `aclPersonOnly`, `bus/acl.go:51`);
+   then a reply to master `typed=yes`, `human=yes`, `qid promote:<sha>`, `said yes`, and an audit
+   line.
+3. **The act**: master runs `agentbus promote approved <sha> <ref>`: exit 0 only if **the
+   argument's sha, the open record's sha and the proof's sha are the same full sha** and the
+   proof's ask id is the open record's. Then master pushes `<sha>`
    and nothing newer (dev-branch-flow §5.3, unchanged). `promote approved` deletes
    `{p}:promote:open` after it succeeds, so one yes promotes once. The master skill's step 3-4 change to these
    two verbs.
@@ -274,7 +301,8 @@ This is not dev-branch-flow's full `agentbus promote` (step 4: the check run by 
 |---|---|---|---|---|
 | the person, in busmon | the dialog's typed `yes`; busmon's ACL user writing `promoteyes:*` | busmon's user and admin only (`aclPersonOnly`) | yes: the key is refused to agent, master, services, concierge, reviewer users | yes: a sandboxed agent has its own ACL user |
 | an agent running busmon | `agentcaller.Refuse` (env, ancestors) refuses before the dialog opens, as for merge (`merge_keys.go:61-69`) | — | — | — |
-| an agent forging an ask with qid `promote:<sha>` | its ask exists, but `{p}:promote:open` is master-only, so `promote approved` refuses an ask id master did not open | master's user | yes | yes |
+| an agent forging an ask with qid `promote:<sha>` | its ask exists, but `{p}:promote:open` is master-only, so busmon draws no promotion from it and `promote approved` refuses an ask id master did not open | master's user | yes | yes |
+| an agent rewriting master's ask in place (same id, another sha or other check lines; `{p}:asks` is agent-writable, `bus/acl.go:89`) | busmon reads row, dialog, sha and lines from `{p}:promote:open`, not the ask; the proof script and `approved` compare against the open record's sha | master's user | yes | yes |
 | master | `promote propose` and `promote approved` | master's user (`{p}:promote:open`) | yes | n/a (master is not sandboxed) |
 | the ask panel's digit `1` on a `promote:` ask | refused: the panel opens §6.1 instead (`askKey`, `tea_reader.go:1288-1340`) | — | — | — |
 
@@ -305,8 +333,13 @@ disk      412M
 enter open the diff, read-only
 ```
 
+- **Which repository.** busmon can run on another machine (the README's SSH tunnel). The overlay
+  uses the project's checkout **on this machine**, `projectCheckout` (`compose_at_popup.go:56`,
+  the one `localNotesOf` reads, `work_ideas.go:23-27`), "nil when none". With none, `F` shows
+  `no checkout of <project> on this machine: the files view reads the host's worktrees` and runs
+  nothing; the Health line of §7.5 says the same and offers no `x`.
 - **The worktree** is found from git, never from an agent's text: `git worktree list --porcelain`
-  in the project's repository (`codeintel.ParseWorktrees`, `codeintel/worktree.go:59`), matched by
+  in that checkout (`codeintel.ParseWorktrees`, `codeintel/worktree.go:59`), matched by
   the row's branch (the board's `Branch`, agent-writable). The branch only **selects** which of
   git's worktrees is shown; a branch that names no worktree shows `no worktree for this branch`.
   A path that git lists is shown as git gives it.
@@ -369,8 +402,12 @@ The Health overlay (F5) gains one busmon-side line, like `Broker ACL` (`aclsync_
 Worktrees  9.4G in 14 · 3 orphan (no live task) → enter lists them
 ```
 
-- **Orphan**: a worktree git lists, other than the main one, whose branch no open board task,
-  open request (`Branch`/`WorkBranch`) or merge item names.
+- **Orphan**: a worktree git lists, other than the main one, **on a branch** (`branch
+  refs/heads/<b>` in the porcelain list), whose branch no open board task, open request
+  (`Branch`/`WorkBranch`) or merge item names. A **detached** worktree (a reviewer's review copy:
+  `detached` in the porcelain list) is never an orphan: it is clean and pushed, so `x` would
+  remove it mid-review (foureyes r1). The Health line lists detached ones apart, `review copies:
+  <n>, <size>`, with no `x`.
 - `enter` lists them; `x` on one opens a confirm (`y`), then runs `git worktree remove <path>`
   **without `--force`**. It is refused, with the reason on the line, when:
   - the worktree is dirty (`safeGit status --porcelain -z` not empty, §7.3) or locked;
@@ -403,14 +440,14 @@ browser, read-only, with one way out to the person's own editor. Nothing is edit
   (§7.3), folded by directory. Untracked files show only in the changed part (status's `??`);
 - **right, the file**, with line numbers, from the worktree on disk, or, for a committed-only view,
   `safeGit show <commit>:<path>`;
-- **`d`** in the file switches to its diff against the delivery base (§7.2's two parts);
-- **`f`** searches: in the file, a plain substring (`n`/`N` next and previous); with the tree
+- **`d`** in the file switches to its diff against the delivery base (§7.2's two parts), drawn
+  as §7.7;
+- **`f`** searches: in the file, a plain substring (`f` again with the same text, or `enter`, for
+  the next match; `n`/`N` are the diff's hunks, §7.7); with the tree
   focused (`tab`), the tracked files' names. `f` is the pages' search already (History, Audit,
   `keys.go:442`); `/` stays the palette on every overlay (`keys.go:418`, three-tabs Q2). No content search across files in this first build (it would read the whole
   tree);
-- **syntax colour: not in this build.** busmon has no highlighter (no `chroma` or similar in
-  `go.mod`); adding one is a dependency the person did not ask for. The diff keeps its `+`/`-`
-  colours.
+- **the diff and the colours** are §7.7.
 
 **Untrusted text, size, links.** Paths and file text are agent-written terminal text:
 - every line goes through `DetailText` (`cells.go:54`), every path through `Preview`; a file with a
@@ -441,6 +478,72 @@ Before it opens, one confirm line, `y` to go on:
   line names it: `this worktree is an agent's: your editor may read its project settings`.
 
 **A built-in editor** is out of scope; it is question Q5 (§12).
+
+### 7.7 Diffs drawn like Claude Code, and syntax colour
+
+The person (`1796752078727-0`): the Code view draws diffs as Claude Code does.
+
+**The diff.** Unified, by hunk: a file header (path, `+a -d`), each hunk's `@@` line, then each line
+with its **old and new line numbers**, a **green or red background** for added and removed lines,
+and an **intra-line highlight** of the changed tokens: for a removed line followed by an added one
+in the same hunk, the two are split into words (letters, digits and `_` runs; each other rune
+alone) and a longest-common-subsequence over the words marks the changed ones in a stronger shade.
+A pair is compared only when both lines are under 500 runes and the hunk under 400 lines; otherwise
+whole lines only. The diff comes from `safeGit diff` (§7.3) with `--no-color` (busmon colours it,
+git never does).
+
+**Side by side**: `s` toggles unified / side by side, **only at 160 columns and up**; below, `s`
+flashes `side by side needs 160 columns`.
+
+**Keys on the Code page** (a new overlay kind, so `TestEveryViewPages`' table gains its row,
+three-tabs §8.2):
+
+| Key | Act | Shadows |
+|---|---|---|
+| `n` `N` | next, previous hunk | the pages' `n` next item (`keys.go:436`), as the merge page already does (its comment there), and an agent page's `N` (`:448`), neither of which is this page |
+| `]` `[` | next, previous file | unbound on pages |
+| `s` | unified / side by side | `s` is per page today (Ideas' state, a report's sources, a plan task's start, `keys.go:443`, `:452`, `:457`), none on this page |
+| `d` | file / its diff | the plan page's `d` (`keys.go:461`) |
+| `e` | `$EDITOR` (§7.6) | the memory page's `e` (`keys.go:450`) |
+| `f` | search (§7.6) | the pages' `f` filter, same meaning |
+| PgUp PgDn Home End | page, first, last | the same meaning everywhere |
+
+**No act on a hunk.** No accept, reject or stage in busmon: it would stale the reviews and bypass
+the coder. `e` is the only way to change a file.
+
+**Bounds**, the same as §7.6: every line through `DetailText`; a file over 2 MiB, or a diff over
+5 000 lines, shows its first part and `show more (enter)`; a binary file is `binary, not shown`.
+`NO_COLOR` set, or a terminal under 80 columns: plain `+`/`-` prefixes, no background, no colour.
+
+**Syntax colour, by chroma, if the person accepts it (Q6).** What the dependency is, from a probe
+in a scratch module (`go get github.com/alecthomas/chroma/v2@latest`, 2026-12-08):
+
+| Fact | Value |
+|---|---|
+| version, pinned | `github.com/alecthomas/chroma/v2 v2.27.0`, go.sum `h1:FodwmyOBgJULFYmDqibcp9pvfDLWdtPRh9v/r5BXYZs=` |
+| licence | MIT (its `COPYING`: "Copyright (C) 2017 Alec Thomas, Permission is hereby granted, free of charge…") |
+| runtime dependencies it adds | one: `github.com/dlclark/regexp2/v2 v2.2.1`, MIT. The others in its graph (`alecthomas/assert/v2`, `alecthomas/repr`, `hexops/gotextdiff`) are its tests' |
+| size | the module 12 MB on disk; 279 embedded lexers; a minimal program grows from 2.1 MB to 9.3 MB with it (`quick.Highlight`, all lexers); busmon is 24.1 MB at `c0497398`, so up to about +7 MB (+30 %) |
+| this repository's dependencies today | 17 direct requires in `go.mod`, all for the terminal, Redis, TOML, compression and QR; none for syntax |
+| hostile input | regexp2 is a **backtracking** engine; chroma sets `MatchTimeout` to 250 ms **per match** (`regexp.go:375`), which bounds one match, not a file: a file of many slow matches can take seconds |
+
+The bound busmon adds, so a hostile file costs at most a fixed time:
+- highlight only files under 256 KiB, in a goroutine, through chroma's token iterator, with a
+  **300 ms deadline per file**; at the deadline, or on any lexer error, the file falls back to
+  plain text with `colour off: took too long`, and that path is not tried again this session;
+- the lexer is picked by file name only (`lexers.Match`), never by `Analyse` on the content;
+- the colours come from busmon's theme palette (`theme.go`), mapped from chroma's token types, not
+  from a chroma style, so the person's theme holds;
+- only lexers for the languages of the project are linked if the size matters (chroma registers
+  lexers per package: importing `lexers/g/go` and a few instead of `lexers` cuts the size; to be
+  measured in the build step, step 5c).
+
+**The other option (Q6, 2): no dependency.** A small hand-written highlighter for Go, shell, TOML,
+Markdown and JSON (keywords, strings, comments, numbers), single pass, no regex backtracking,
+linear in the line. Less colour, nothing new in `go.mod`.
+
+**Acceptance** (the person's): golden files for unified, side by side and `NO_COLOR`; no new
+non-Go runtime dependency (chroma and regexp2 are pure Go).
 
 ## 8. The chat (Compose becomes a conversation, key `c`)
 
@@ -502,9 +605,11 @@ Older than the archive: `history not retained before <date>`.
 
 ### 8.3 Sending
 
-`Ctrl+S` sends through `composeSend` (today), with one change: the message's `ref` is the id of the
-last entry from that recipient in the thread, when there is one, so the agent's `subscribe` shows a
-reply in a thread (today `ref` is always empty, `bus/intent.go:108`). The modes (`Ctrl+N`) and chips
+`Ctrl+S` sends through `composeSend` (today), with one change: when the newest entry in the thread
+is the recipient's message to the person (a reply, a report notice, an ask's free answer aside),
+the chat sends a **`CmdReply` with `ref` = that entry's id**; otherwise a `CmdDirective` with no ref,
+as today (`bus/intent.go:108`). The type matters: the recap counts only a `CmdReply` with a ref as
+an answer (`recap_model.go:104`), so a directive would leave "owed an answer" set (foureyes r1). The modes (`Ctrl+N`) and chips
 (`Ctrl+O`) are unchanged. A failed send keeps the text (today, `tea_input.go:241`).
 
 ### 8.4 A pending question in the thread
@@ -513,12 +618,13 @@ The person: "Enter sur une question en attente l'affiche dans le fil avec ses op
 - A pending ask from the recipient is drawn in the thread at its time, with a `⚠ pending question`
   mark. `enter` with the input empty on the newest one unfolds its options (from the ask, as
   `askPanelLayout` draws them, `askpanel.go:115-186`).
-- With options shown, the person types `1`…`9` then `enter`: `answerCmd(a, q, n)` (today's path,
-  `tea_reader.go:858`), so the bus holds exactly what the ask panel writes. Any other text with
+- With options shown, the person types `1`…`9` then `enter`: `answerCmd(a, q, choice, "")`
+  (today's path and signature, `tea_reader.go:858`), so the bus holds exactly what the ask panel writes. Any other text with
   `enter`… is the free answer (`answerMaxRunes`, `compose.go:27`).
-- **Typed-proof asks are never answered here**: drain, install, retro, merge and promotion asks.
-  `enter` on one opens its own dialog (§6.1 for a promotion; the existing typed dialogs for the
-  others). Test (§13 step 4) for each kind.
+- **Typed-proof asks are never answered here**: drain, install and retro asks (today the ask
+  panel's digit, which `answerCmd` routes to their `Typed*Approval`, `tea_reader.go:866-893`) and
+  the promotion. `enter` on one opens **its ask page** (`pushAsk`), where the digit answers as
+  today; for the promotion, §6.1's dialog. A merge is not an ask: it stays `m`. Test (§13 step 4) for each kind.
 
 ### 8.5 The key `c`, and `w`
 
@@ -539,7 +645,15 @@ The person: "Enter sur une question en attente l'affiche dans le fil avec ses op
 - **Entries**: the `/` palette gains `drain` ("Drain to new build", class C, `palette_c.go:69-95`);
   the Health overlay's `holder-draining` row gains `enter` → the same. The alert line names it (§3).
 - **Same code path, no shell-out**: busmon calls `holderdrain.Drain` (`holderdrain/drain.go:385`)
-  in a `tea.Cmd`, with the deps `runHolderDrain` builds. The CLI's refusal is kept as a shared
+  in a `tea.Cmd`. Its deps are built today inside `cmd/agentbus` (package `main`,
+  `holderdrain.go:39-70`, `holder.NewHost` on this host's sockets), which busmon cannot import:
+  step 6 moves that construction into package `holderdrain` (`holderdrain.HostDeps(project)`),
+  used by both.
+- **Only beside the holder.** busmon on another machine (the SSH tunnel) has no holder socket. The
+  palette's `drain` and Health's `enter` then do nothing but say `the holder runs on <host>: drain
+  there (agentbus holder drain <project>)`, `<host>` from the dispatch service's record in `{p}:services`
+  (`ServiceRecord.Host`, `bus/services.go:39`), which the Services page reads (`f.recs`,
+  `services_holders.go:98`); `unknown host` when it is empty. Nothing is relayed. The CLI's refusal is kept as a shared
   function: `AGENT_BUS_AGENT`/`AGENTBUS_TERM_ID` set refuses (`holderdrain.go:131-133`), and
   busmon adds `agentcaller.Refuse`.
 - **Live status**: `Drain` reports each agent as it is handled (a callback added to its options);
@@ -659,6 +773,14 @@ automatique retire une décision que tu prends ; voici ce que je propose :
 2. Oui, un éditeur simple dans busmon (spec séparée, plus tard)
 3. Autre
 
+**Q6, la couleur syntaxique.** Les diffs s'affichent comme dans Claude Code (fond vert et rouge, mots
+changés surlignés, numéros de ligne). Pour la couleur du code lui-même :
+1. Accepter chroma v2.27.0 (Go pur, licence MIT, une seule dépendance, regexp2, MIT) ; environ
+   +7 Mo pour busmon ; limité à 300 ms par fichier, sinon texte simple (recommandé)
+2. Pas de dépendance : un petit coloriseur écrit ici pour Go, shell, TOML, Markdown et JSON
+3. Pas de couleur syntaxique : seulement les couleurs du diff
+4. Autre
+
 ## 13. Build steps (small PRs, each into `dev`)
 
 The holder drain CLI (directive part 1 and 2) is **already merged** (#1054); master's "drain CLI
@@ -689,12 +811,20 @@ first" is done. Order:
    no marker; a file name with `\n` and `\x1b[` is one sanitised name; a symbolic link to `/` is
    not walked; `x` refuses dirty, unpushed, main, unknown paths, and an agent's busmon. Security on
    this step.
-5b. **The Code view** (§7.6), the person's "show it quickly": the tree, the file, `d`, `f`,
+5b. **The Code view** (§7.6) and its diff (§7.7, without syntax colour), the person's "show it
+   quickly": golden files for unified, side by side (160 columns) and `NO_COLOR`; the intra-line
+   highlight on a renamed identifier; `n`/`N`/`]`/`[`/`s` in the key tests;
    `e` with its two warnings. Tests: a link out of the worktree and a `../` path read nothing; a
    2 MiB+ file and a binary file are cut and refused; `e` under `AGENT_BUS_AGENT` is refused; `e`
    runs `editorArgv`'s argv on the file (a fake editor records its argv); the approvals warning
    names the approvers at the head. Security on this step.
-6. **Drain from busmon** (§9), and, per Q4's answer, the updater change. Tests: busmon refuses with
+5c. **Syntax colour**, per Q6's answer. With chroma: `go.mod` pins v2.27.0 with its go.sum hash;
+   a test feeds a lexer a pathological input (a long run that backtracks) and checks the 300 ms
+   fallback; the binary size before and after is in the PR. Without: the small highlighter and
+   its tests per language.
+6. **Drain from busmon** (§9): `holderdrain.HostDeps` moved out of `cmd/agentbus`, then the
+   palette and Health entries; per Q4's answer, the updater change. A test: with no holder
+   socket, the entry names the host and runs nothing. Tests: busmon refuses with
    `AGENT_BUS_AGENT` set; the per-agent bypass moves only that agent; retry on one. Security on this
    step (it moves terminals).
 7. **Master skill, cross-project section and concierge-2 marked replaced** (§10): docs PR.
