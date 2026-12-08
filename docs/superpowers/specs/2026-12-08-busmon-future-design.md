@@ -1,7 +1,17 @@
 # busmon, the next Now: one alert, a Flow line, master's line, files, the chat, a typed promotion, the drain (busmon-future)
 
-- Status: design note r1, not built. Subject `busmon-future-spec`. Gate: foureyes, reviewer-codex,
+- Status: design note r2, not built. Subject `busmon-future-spec`. Gate: foureyes, reviewer-codex,
   security.
+  - r2, security r1 (reject, S1-S5): every git call of §7 is one hardened invocation that runs no
+    filter driver, hook, fsmonitor or external diff, committed changes are read tree to tree, and a
+    test proves no driver runs (§7.3, probe on git 2.56.1); the promotion dialog is drawn only from
+    `{p}:promote:open`, its sha from there, the check lines labelled as master's (§6.1-§6.2); refs
+    from git's own list, `--end-of-options`, the disk walk follows no link (§7.2, §7.4); a chat line
+    busmon did not send itself is marked unverified (§8.2); Q4's automatic drain only on
+    authoritative skip sources (§9).
+  - r2, master's addition (the person, typed `1796751677702-0`, relayed as cmd
+    `1796751703752-0`): the Code view (§7.6), read-only, `$EDITOR` for edits, a built-in editor as
+    a question (§12 Q5).
 - Date: 2026-12-08. Author: architect. Base: origin/dev `c0497398`.
 - Sources, every one the person's own typed words, relayed by master as task `busmon-future-spec`
   (cmd `1796738456767-0`, ref `1796556782160-0`):
@@ -21,7 +31,7 @@
   `1796751280388-0`): this spec goes first; **the validated mock-up (version 6) is the target for
   Now**, which the person dislikes as built; Plan and Activity get a short section each with open
   questions (§11), to be settled with the screenshots and remarks master is collecting.
-- Questions for the person: §12, four, French-ready, and §11's open points. Nothing here is built before they are answered
+- Questions for the person: §12, five, French-ready, and §11's open points. Nothing here is built before they are answered
   (memory: spec questions before code).
 
 ## 1. Goal
@@ -227,7 +237,12 @@ fast-forward of 122 commits; the tag and the release stay yours
 Type yes to confirm:  yes_
 ```
 
-The question reads **"Promote dev <sha8> to main ?"** (round 3). Only the exact word `yes`, typed,
+The question reads **"Promote dev <sha8> to main ?"** (round 3). busmon draws this dialog
+**only** for the ask whose id `{p}:promote:open` holds (master-only, §6.2); the sha shown and bound
+is the one `{p}:promote:open` holds, never parsed from the ask's qid or text. The check's lines come
+from master's ask context and are drawn under a `master says:` label: a claim, not busmon's
+measure. An ask with qid `promote:…` that `{p}:promote:open` does not name is an ordinary ask whose
+digits are refused, with the line `not master's open promotion`. Only the exact word `yes`, typed,
 then `enter`, approves; anything else, or `esc`, closes with nothing written. No digit, no single
 key approves: the row has no `m`, the ask panel refuses its digits (§6.3).
 
@@ -246,7 +261,8 @@ gives the ask a recognisable form so busmon can draw §6.1, and gives the yes a 
    master `typed=yes`, `human=yes`, `qid promote:<sha>`, `said yes`, and an audit line.
 3. **The act**: master runs `agentbus promote approved <sha> <ref>`: exit 0 only if the proof exists
    for that sha **and** that ask id is the one `{p}:promote:open` holds. Then master pushes `<sha>`
-   and nothing newer (dev-branch-flow §5.3, unchanged). The master skill's step 3-4 change to these
+   and nothing newer (dev-branch-flow §5.3, unchanged). `promote approved` deletes
+   `{p}:promote:open` after it succeeds, so one yes promotes once. The master skill's step 3-4 change to these
    two verbs.
 
 This is not dev-branch-flow's full `agentbus promote` (step 4: the check run by the command and the
@@ -295,10 +311,16 @@ enter open the diff, read-only
   git's worktrees is shown; a branch that names no worktree shows `no worktree for this branch`.
   A path that git lists is shown as git gives it.
 - **Ahead/behind** against the project's delivery base (`dev` here):
-  `git rev-list --left-right --count <base>...<branch>`, from the local remote-tracking ref (no fetch).
-- **Changed files**: `git -C <wt> status --porcelain=v1 -z` and `git -C <wt> diff --numstat -z <base>...HEAD`
-  plus the working tree's uncommitted numstat.
-- **Disk**: `du`-style walk of that worktree, bounded (§7.4).
+  `git rev-list --left-right --count --end-of-options <base>...<ref>`, from the local
+  remote-tracking base (no fetch). `<ref>` is the `branch refs/heads/<b>` line of git's own
+  porcelain list for that worktree, never the board's `Branch` text (which only selects the row).
+- **Changed files**, in two parts (§7.3 for how git is called):
+  - committed: tree to tree, `git diff --numstat -z <merge-base> <commit>` where `<commit>` is the
+    worktree's `HEAD` sha from git's porcelain list: no working-tree read;
+  - uncommitted: `git status --porcelain=v1 -z` and `git diff --numstat -z` in the worktree, under
+    the hardening of §7.3.
+- **Disk**: a walk of that worktree with `lstat`, following no symbolic link (an agent's link to
+  `/` would walk the host), bounded (§7.4).
 - **`enter`** on a file opens its diff in a read-only page (`git diff <base>...` for that path,
   then the uncommitted part), scrolled with PgUp/PgDn. busmon never runs `$PAGER`, never an editor,
   never writes a file.
@@ -308,10 +330,29 @@ enter open the diff, read-only
 Branch names, file names and diff lines are agent-written. Every one is drawn through `Preview` (a
 name, a path: one line) or `DetailText` (a diff: newlines kept), which strip C0, C1, DEL and the
 bidi controls (`cells.go:32-54`). `-z` output is split on NUL, so a file name with a newline is one
-name. A diff line is cut at the page width, never interpreted. Every git call is `exec` with an
-argument vector (no shell), `--` before paths, `-c core.fsmonitor=false -c core.hooksPath=/dev/null
--c diff.external= --no-ext-diff --no-textconv`, so a worktree's config cannot run a program
-(security: a worktree is agent-controlled; its `.git/config` and attributes are too).
+name. A diff line is cut at the page width, never interpreted. **git runs no program of the worktree's choosing.** A worktree is agent-controlled, and so are its
+`.gitattributes`, its `config.worktree` and the main repository's `.git/config` (an unsandboxed agent
+writes them). A filter driver named by an attribute runs inside busmon, with busmon's ACL user, the
+one that writes the person-only keys (§6.3): an agent's way around them (security r1, S1). So
+**every** git call of §7 (the overlay, the Health line, the dirty check of §7.5, the Code view of
+§7.6, the main repository's included) goes through one function, `safeGit`, which:
+- runs `exec` with an argument vector (no shell), a 5 s deadline, `--end-of-options` or `--`
+  before every ref and path;
+- passes, before the subcommand: `--no-optional-locks` (no index write in an agent's tree),
+  `-c core.fsmonitor=false`, `-c core.hooksPath=/dev/null`, `-c diff.external=`,
+  `-c core.pager=cat`, `--attr-source=<the empty tree's id>` (git ≥ 2.40: attributes then come
+  from an empty tree, so no file names a driver);
+- and, for each driver name in `git config --get-regexp '^filter\.'` (read under the same flags),
+  `-c filter.<x>.clean= -c filter.<x>.smudge= -c filter.<x>.process= -c filter.<x>.required=false`;
+- passes `--no-ext-diff --no-textconv` to `diff` and `--ignore-submodules=all` to `status` (a
+  submodule has its own config).
+
+busmon refuses the overlay, with `git too old for a safe read (needs 2.40)`, when `--attr-source`
+is not supported. The probe behind this, on a throwaway repository with git 2.56.1: a
+`.gitattributes` naming `filter=evil` whose `clean` touches a marker; a plain `git diff --numstat`
+created the marker; the same call with the `-c filter.evil.*=` overrides, and separately with
+`--attr-source=<empty tree>`, did not. `--no-optional-locks` is a global option (before the
+subcommand); `git status --no-optional-locks` is refused by git.
 
 ### 7.4 Cost: no new polling
 
@@ -332,7 +373,7 @@ Worktrees  9.4G in 14 · 3 orphan (no live task) → enter lists them
   open request (`Branch`/`WorkBranch`) or merge item names.
 - `enter` lists them; `x` on one opens a confirm (`y`), then runs `git worktree remove <path>`
   **without `--force`**. It is refused, with the reason on the line, when:
-  - the worktree is dirty (`git status --porcelain` not empty) or locked;
+  - the worktree is dirty (`safeGit status --porcelain -z` not empty, §7.3) or locked;
   - its branch has commits on no remote (`bus.Losable`'s rule, `bus/losable.go:28-33`): removing
     it would lose work that nothing else holds (lesson: worktrees in /tmp);
   - the path is the main worktree, or not in git's list;
@@ -350,6 +391,55 @@ Authority table (the grant: "busmon may remove a worktree"):
 
 The disk check's `<repo>/.worktrees` measure (`diskcheck.go:98`) stays; this line covers what it
 misses.
+
+### 7.6 The Code view (read-only, "a bit like an IDE")
+
+The person (`1796751677702-0`): a code view in busmon. It is the files overlay (§7.2) grown into a
+browser, read-only, with one way out to the person's own editor. Nothing is edited inside busmon.
+
+**What it shows**, from a task row's `F` (§7.1), on the selected task's worktree:
+- **left, the tree**: the changed files first (§7.2's list, committed and uncommitted), then a
+  `── all files ──` heading and the worktree's tracked files, from `safeGit ls-files -z`
+  (§7.3), folded by directory. Untracked files show only in the changed part (status's `??`);
+- **right, the file**, with line numbers, from the worktree on disk, or, for a committed-only view,
+  `safeGit show <commit>:<path>`;
+- **`d`** in the file switches to its diff against the delivery base (§7.2's two parts);
+- **`/`** searches the open file (a plain substring, `n`/`N` next and previous); `?` searches every
+  tracked file's name. No content search across files in this first build (it would read the whole
+  tree);
+- **syntax colour: not in this build.** busmon has no highlighter (no `chroma` or similar in
+  `go.mod`); adding one is a dependency the person did not ask for. The diff keeps its `+`/`-`
+  colours.
+
+**Untrusted text, size, links.** Paths and file text are agent-written terminal text:
+- every line goes through `DetailText` (`cells.go:54`), every path through `Preview`; a file with a
+  NUL in its first 8 KiB is `binary, not shown`;
+- a file over 2 MiB, or a line over 4 096 runes, is cut with `cut at <size>`; the tree stops at
+  20 000 entries with `… more not listed`;
+- **no symbolic link is followed out of the worktree**: busmon opens a file with `lstat` and refuses
+  a link, `os.Root` (`openat` beneath the worktree root) for every read, so a path with `..` or a
+  link to `/etc/` reads nothing outside; a link is shown as `→ <target>` text, never opened.
+
+**`e`: the person's editor.** `e` on a file opens it in `$VISUAL`, else `$EDITOR`, with busmon
+suspended, then resumed: `editorArgv` and `tea.ExecProcess`, as F7's memory topic does today
+(`memory_actions.go:73-76`, `:283`; key `keys.go:450`). busmon writes nothing; the editor does.
+Before it opens, one confirm line, `y` to go on:
+- **An agent is on this worktree**: when the task's owner is `working`, or its terminal is busy
+  (busmon's existing agent state), the line says `<agent> is working in this worktree: your edit
+  and theirs can overwrite each other; busmon will not write for you`. It is a warning; the
+  person decides.
+- **Approvals at this head**: when the head has approvals (`CurrentApprovers`,
+  `bus/approvers.go:9`), the line says `approved at <sha8> by foureyes, reviewer-codex: a commit
+  of your edit makes these stale`. After the editor returns, the view re-reads `safeGit status`;
+  a changed file shows `edited by you, not committed`, and the task's row shows `approvals stale
+  once committed` until the head moves (then the review count of three-tabs §4.3 says it).
+- `agentcaller.Refuse` refuses `e` in an agent's busmon (an agent's busmon must not open an
+  editor as the person), and a read-only project refuses it.
+- The editor itself reads the worktree's own project files (a vim modeline or `.exrc`, an
+  `.editorconfig`, a `.vscode/`): that is the editor's trust model, not busmon's. The confirm
+  line names it: `this worktree is an agent's: your editor may read its project settings`.
+
+**A built-in editor** is out of scope; it is question Q5 (§12).
 
 ## 8. The chat (Compose becomes a conversation, key `c`)
 
@@ -390,6 +480,14 @@ The thread with agent `A` is, in time order:
 - `A`'s messages to the person: `{p}:cmd` replies from `A` to the person, `A`'s reports with the
   person in `to` (`{p}:report`, read **in full**, not the notice's preview), `A`'s asks to the
   person (the snapshot's asks, already read), and their answers.
+
+**Who wrote a line.** `human=yes` and `from` are fields the writer sets, and an agent's ACL user
+can write a `{p}:cmd` entry claiming either (memory: typed yes is not a proof). So a line shown as
+**you** is one whose entry id busmon got back from its own send (busmon keeps its sent ids in its
+local state file); any other entry that says it is the person's is drawn `you? (unverified)`. An
+agent's line is drawn under its `from`; when its writer cannot be known to be that agent, the name
+is followed by `(unverified)`. The chat never treats a line as an answer or an approval: those
+stay the typed dialogs.
 
 Each line is drawn with `DetailText` (agent text is untrusted, §7.3) and the report's Markdown
 through `renderMarkdown` (which runs `DetailText` first, `markdown.go:89`).
@@ -457,7 +555,10 @@ The person: "Enter sur une question en attente l'affiche dans le fil avec ses op
 the person's typed yes to updater's ask (quiet-update-drain §3-§5). Proposed: the updater drains
 without asking **only** when, at the pass, no agent is skipped for any reason, i.e. every agent on
 the old build is idle with known background state and no review gate is open on it; otherwise it
-asks as today. This removes a person gate, so it is a question, not a default.
+asks as today. This removes a person gate, so it is a question, not a default. If the person takes it, every
+skip reason the automatic pass relies on must come from an authoritative source (the holder's view
+of the terminal, the client's hooks, the process tree), never from an agent's declared status
+alone; and the "a person is active in its terminal" skip stays (security r1, S5).
 
 ## 10. Master as the hybrid (concierge-2 replaced)
 
@@ -551,6 +652,12 @@ automatique retire une décision que tu prends ; voici ce que je propose :
 2. Garder le « yes » tapé à chaque fois
 3. Autre
 
+**Q5, un éditeur intégré.** La vue du code est en lecture seule ; `e` ouvre le fichier dans ton
+éditeur (`$EDITOR`), busmon se met en pause puis revient. Faut-il aussi un éditeur dans busmon ?
+1. Non : lecture seule plus `$EDITOR` suffit ; on en reparle après usage (recommandé)
+2. Oui, un éditeur simple dans busmon (spec séparée, plus tard)
+3. Autre
+
 ## 13. Build steps (small PRs, each into `dev`)
 
 The holder drain CLI (directive part 1 and 2) is **already merged** (#1054); master's "drain CLI
@@ -574,10 +681,18 @@ first" is done. Order:
    as the ask panel's (`human`, `typed`, `said`, `qid`, audit); a report's full text in the thread;
    a control sequence in an agent's reply is stripped; `Shift+R` unchanged. Security on this step
    (agent text rendered at length).
-5. **The files overlay and the worktree Health line** (§7). Tests on a temporary repository with a
-   worktree whose config sets `core.fsmonitor` and `diff.external` to a script that writes a file:
-   the file never appears; a file name with `\n` and `\x1b[` is one sanitised name; `x` refuses dirty,
-   unpushed, main, unknown paths, and an agent's busmon. Security on this step.
+5. **The files overlay and the worktree Health line** (§7.1-§7.5), with `safeGit`. Tests on a
+   temporary repository with a worktree whose `.gitattributes` names a filter whose `clean` and
+   `process` write a marker, and whose config sets `core.fsmonitor`, `core.hooksPath` and
+   `diff.external` to scripts that write markers: `F`, the Health line and `x`'s dirty check leave
+   no marker; a file name with `\n` and `\x1b[` is one sanitised name; a symbolic link to `/` is
+   not walked; `x` refuses dirty, unpushed, main, unknown paths, and an agent's busmon. Security on
+   this step.
+5b. **The Code view** (§7.6), the person's "show it quickly": the tree, the file, `d`, `/`, `?`,
+   `e` with its two warnings. Tests: a link out of the worktree and a `../` path read nothing; a
+   2 MiB+ file and a binary file are cut and refused; `e` under `AGENT_BUS_AGENT` is refused; `e`
+   runs `editorArgv`'s argv on the file (a fake editor records its argv); the approvals warning
+   names the approvers at the head. Security on this step.
 6. **Drain from busmon** (§9), and, per Q4's answer, the updater change. Tests: busmon refuses with
    `AGENT_BUS_AGENT` set; the per-agent bypass moves only that agent; retry on one. Security on this
    step (it moves terminals).
