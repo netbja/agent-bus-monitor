@@ -380,5 +380,21 @@ func (m *Manifest) ProjectLaunchRules(role, project string) (ToolRules, error) {
 			r.Deny = append(r.Deny, d)
 		}
 	}
+	if own := StatusAllow(role); slices.Contains(r.Allow, own) && namePattern.MatchString(project) {
+		if a := StatusProjectAllow(role, project); !slices.Contains(r.Allow, a) {
+			r.Allow = append(slices.Clone(r.Allow), a)
+		}
+	}
 	return r, nil
+}
+
+// StatusAllow is a role's allow for its own state (status-allow-wildcard,
+// master): only status, only its own name, the state and text free.
+func StatusAllow(role string) string { return "Bash(agentbus status " + role + " *)" }
+
+// StatusProjectAllow is StatusAllow after the project's global flag, the
+// spelling agents also type: the launch adds it with the launch's project
+// to a role whose rules hold StatusAllow, so it names no other project.
+func StatusProjectAllow(role, project string) string {
+	return "Bash(agentbus --project " + project + " status " + role + " *)"
 }

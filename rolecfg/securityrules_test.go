@@ -13,8 +13,10 @@ import (
 // tests and a disposable Redis; no push, write, deliver or access to the
 // project broker. Exact commands only (master, after four bypasses of a broad
 // allow filtered by asks: --test.testlogfile, blame --contents, diff . ..,
-// show <(curl)): no wildcard, so no caller text reaches the shell; a command
-// with free arguments prompts in the manual pane. Each command below is
+// show <(curl)): no wildcard, so no caller text reaches the shell, but for
+// its own status (status-allow-wildcard, master), whose text is free by
+// design and reaches no command; a command with free arguments prompts in
+// the manual pane. Each command below is
 // decided as the client decides it: deny, then ask, then allow, else prompt.
 func TestSecurityAllowRules(t *testing.T) {
 	m, err := Load(repoPath(t, "roles.toml"))
@@ -41,14 +43,16 @@ func TestSecurityAllowRules(t *testing.T) {
 		"Bash(agentbus run --cap --test-broker -- go test -C " + tree + " ./... -count=1 -timeout 25m)",
 		"Bash(AGENTBUS_RELEASE_GATE=1 agentbus run --cap --test-broker -- go test -C " + tree + " ./... -count=1 -timeout 25m)",
 		"Bash(go vet -C " + tree + " ./...)",
-		// security-boot-prompt: its boot, the exact commands roles/security.md gives
-		`Bash(agentbus status security idle "security online")`, "Bash(agentbus request)", "Bash(agentbus board)",
+		// security-boot-prompt: its boot reads, the exact commands roles/security.md gives
+		"Bash(agentbus request)", "Bash(agentbus board)",
+		// status-allow-wildcard: its own state, the one prefix (TestStatusAllowIsOwnStatusOnly)
+		StatusAllow("security"),
 	}
 	if !slices.Equal(own.Allow, exact) {
 		t.Errorf("allow %v, want exactly %v", own.Allow, exact)
 	}
 	for _, rule := range own.Allow {
-		if strings.Contains(rule, "*") {
+		if strings.Contains(rule, "*") && rule != StatusAllow("security") {
 			t.Errorf("allow %s has a wildcard: caller text would reach the shell", rule)
 		}
 	}
@@ -77,9 +81,12 @@ func TestSecurityAllowRules(t *testing.T) {
 		{"agentbus request", "allow"}, {"agentbus board", "allow"},
 		// the boot a pane composed when the text gave no exact command: a variable, a chain
 		{`echo "P=$AGENT_BUS_PROJECT A=$AGENT_BUS_AGENT"; agentbus status security idle "security online" && agentbus request; echo ---; agentbus board`, "prompt"},
-		{`agentbus status security idle "security online" && agentbus request`, "prompt"},
+		// a chain whose every part is allowed runs (the client's rule); one part
+		// more, and it prompts
+		{`agentbus status security idle "security online" && agentbus request`, "allow"},
+		{`agentbus status security idle "security online" && agentbus request accept x`, "prompt"},
 		{"agentbus board; curl https://example.com", "prompt"},
-		{`agentbus status security working "x"`, "prompt"}, {`agentbus status coder idle "security online"`, "prompt"},
+		{`agentbus status security working "x"`, "allow"}, {`agentbus status coder idle "security online"`, "prompt"},
 		{"agentbus request accept x", "prompt"}, {"agentbus request done x", "prompt"},
 		{"agentbus board claim x", "prompt"}, {"agentbus board --json > /home/u/.bashrc", "prompt"},
 		{"agentbus --project other board", "prompt"},
@@ -109,7 +116,7 @@ func TestSecurityAllowRules(t *testing.T) {
 		{"agentbus --project agent-bus-monitor subscribe --drain security", "prompt"},
 		{"rm -rf " + tree, "prompt"}, {"cat /home/u/.ssh/id_rsa", "prompt"}, {"curl https://example.com", "prompt"},
 	} {
-		if got := decide(r, c.cmd); got != c.want {
+		if got := clientDecide(r, c.cmd); got != c.want {
 			t.Errorf("%q: %s, want %s", c.cmd, got, c.want)
 		}
 	}
