@@ -1,6 +1,6 @@
 # Review diversity: a reviewer of another model family, a second review on declared risk, re-review by delta (review-diversity)
 
-- Status: design note r1, not built. Subject `review-diversity-spec`. Gate: foureyes,
+- Status: design note r2, not built. Subject `review-diversity-spec`. Gate: foureyes,
   reviewer-codex, security.
 - Date: 2026-12-08. Author: architect. Base: origin/dev `c0497398`.
 - Source: the person's typed message `1796738779700-0`, relayed by master as task
@@ -14,6 +14,12 @@
   `skills/agent-bus-master/SKILL.md:957-962`): this note does not
   lower it. Going from two approvals to one on a task without risk is put to the person as Q1
   (§8), with the evidence, recommended option first.
+- r2, foureyes r1 (F1-F3 and the delta nit) and security r1 (R1-R5): `reviews` names a kind, so
+  ui-* never review code and a Claude author gets reviewer-codex (§2); only master writes a risk
+  mark, the architect proposes one (§3.1); risk turns the small exception and the emergency off
+  (§3.2); the family is declared, and Q1's option 2 needs it from the holder first (§2, §6, Q1);
+  `RequiredApprovals` fails closed; the delta leaves out the base's changes (§4.1); a weakness
+  the candidate makes reachable is the candidate's (§4.2); three web requirements (§5).
 - Questions for the person: §8, three, French-ready.
 
 ## 1. Today (base `c0497398`)
@@ -61,14 +67,15 @@ verdicts already record it (§1). A model served by another provider (agy) uses 
   challenge and why. It decides from facts, and master still sends the challenge (it writes
   nothing). Order:
   1. the author's family: the author's **current** snapshot `Provider` (after any `swap`);
-  2. candidates: the team's reviewer roles (roles whose `roles.toml` entry has `reviews = true`, a
-     new manifest field: shipped on foureyes, reviewer-codex, security, ui-kimi, ui-grok), each
+  2. candidates: the team's **code** reviewer roles: a new manifest field `reviews` names what a
+     role reviews, `"code"` (shipped on foureyes and reviewer-codex), `"security"` (security) or
+     `"design"` (ui-kimi, ui-grok: read-only design reviewers, never picked for a code PR); each
      with the provider of its **current** profile (a running agent's snapshot; a stopped one's
      recorded or default profile, as `roles doctor` resolves it, `doctor.go:184-199`);
   3. available: running, or startable by auto-pop (`auto_pop = "any"`, auto-pop spec §5.1), and
      its provider not quota-held (`bus.HeldReason`, `bus/held.go:39`);
-  4. the first available candidate of **another family**, in the manifest's reviewer order
-     (foureyes first, as today); else the first available of the same family, printed with
+  4. the first available candidate of **another family**, in the manifest's order of the
+     `reviews = "code"` roles (foureyes, `roles.toml:244`, then reviewer-codex, `:388`); else the first available of the same family, printed with
      `same-model review: no reviewer of another family is available (<why each is not>)`.
 - The master skill's review step (`SKILL.md:891-894`) says: run `review pick`, challenge who it
   names. The existing rule that master asks the person before switching a role's profile
@@ -81,17 +88,29 @@ carries `same-model review`, in `agentbus merge-queue` and busmon's Needs you me
 computed from the verdicts' `AuthorProvider`/`ReviewerProvider` at the head (no new record), as the
 7-day warning already does (`cmd/busmon/delivery.go:27-41`).
 
-**The shipped default changes**: with coder and foureyes both on opus, every coder PR gets
-reviewer-codex first under this rule; foureyes stays the second reviewer while two approvals are
-required (Q1). No profile is switched by this note.
+**The shipped default changes**: with coder and foureyes both on opus, a coder PR skips foureyes
+(same family) and gets reviewer-codex first; foureyes stays the second reviewer while two approvals
+are required (Q1). A Codex author gets foureyes. No profile is switched by this note.
+
+**The family is declared, not proven** (security r1): the snapshot's `Provider` comes from
+`AGENT_BUS_PROVIDER` in the agent's own environment, and the verdict's providers are written into
+the agent-writable ledger (`cmd/agentbus/main.go:609-613`). That is enough for advice (`pick`) and
+display (`same-model review`), and it is what the existing `single_approval` exception already
+rests on (`deliversingle.go:52-96`). It is **not** enough to let one approval merge: before Q1's
+option 2 can be built, the family used by the gate comes from what the holder launched: the
+role's `roles.toml` profile in the holder's terminal record (today the record keeps only the
+client, `termhost/host.go:39-41`; the start request carries the profile, `holder/host.go:25`), not
+from the agent's environment.
 
 ## 3. A second review only on declared risk
 
 ### 3.1 The risk mark
 
 A subject carries **risk** when any of these is recorded, with its reason:
-- master or the architect marks the task: `agentbus request send … --risk <reason>`, or
-  `agentbus risk mark <subject> <reason>` (master only);
+- master marks it: `agentbus request send … --risk <reason>` or `agentbus risk mark <subject>
+  <reason>`; both write `{p}:risk` directly, and Redis refuses that write to any user but master's
+  and the dispatcher's. The architect does not write a mark: its spec or its report proposes one
+  (`Risk: <reason>`), and master marks it (foureyes F2, security R2);
 - the first reviewer raises it: `agentbus verdict … --risk <reason>` (a new verdict field; allowed
   on an approve or a reject).
 
@@ -114,10 +133,18 @@ is never removed by an agent; master removes one with `agentbus risk clear <subj
 | approvals at the head | the base count, **2 today** (Q1 asks whether it may become 1) | base + 1 |
 | the extra reviewer | — | a **third family** when one is available (another than the author's and the first reviewer's), else another than the author's; `review pick --second` names it |
 | security | advisory, as today | a `security` reason makes security the extra reviewer when its family allows, else it stays advisory beside it |
+| `delivery.single_approval = small` | as today | **off**: a risky subject never delivers on one approval, however small (foureyes F3) |
+| `deliver --single-approval <reason>` (emergency) | as today, traced | **refused**; master clears the mark first (`risk clear`, audited, with a reason), so the emergency leaves two traces |
+
+With the shipped manifest there is no third family: the code reviewers are anthropic and openai,
+so a Claude author's risky PR gets reviewer-codex, then foureyes (or security), the latter shown
+`same-model review`. A third family is a profile the person adds (`agy-review`, google, exists,
+`roles.toml`), not something `pick` switches.
 
 **Enforced in two places, with one function**: `mergequeue/readiness.go:96-97` and
 `cmd/agentbus/deliver.go:385-398` both call `bus.RequiredApprovals(subject) (n int, why string)`,
-which reads `{p}:risk` and the base. Approvals stay bound to the exact head (`CurrentApprovers`,
+which reads `{p}:risk` and the base. It **fails closed**: a read error of `{p}:risk` or of the
+base gives base + 1 and the reason `risk unknown: <error>`, never the base (security R3). Approvals stay bound to the exact head (`CurrentApprovers`,
 `v.Head == h`); a second review on an older head counts for nothing, as today
 (`mergequeue/older.go`).
 
@@ -132,8 +159,13 @@ the author's unless `same_provider_ok` (§1) says otherwise: the existing except
 
 When the merge queue judges an approval **stale** (`judgeOlder`: the approved head is an ancestor of
 the PR's head, `mergequeuechore.go:667-676`), the re-review is of the delta:
-- `agentbus review delta <subject>` prints `git diff <approvedHead>..<head>` (the range, then the
-  stat), from the queue's blocked row (`OlderApprovalRow`, `older.go:95-101`);
+- `agentbus review delta <subject>` prints what changed in the PR between the two heads, from the
+  queue's blocked row (`OlderApprovalRow`, `older.go:95-101`): when no commit of the base came in
+  between, `git diff <approvedHead>..<head>`; when the author merged or rebased onto a newer base,
+  the interdiff of the two PR diffs (`git diff <mb1> <approvedHead>` against `git diff <mb2>
+  <head>`, `mb` the merge base with the base branch), so the base's own changes are not shown as
+  the author's; files changed only by the base are listed apart, `from <base>, not re-reviewed`
+  (foureyes nit);
 - master's re-challenge (`SKILL.md:1000-1001`) carries the range: `review <s> at <head>: delta
   <approved8>..<head8>; full PR on demand`;
 - the verdict binds the **new head**, full SHA, as every verdict does; a delta review is not a
@@ -145,7 +177,9 @@ the PR's head, `mergequeuechore.go:667-676`), the re-review is of the delta:
 The reviewers' skills (foureyes, reviewer-codex, security) gain one rule: a finding that exists on
 the base branch already (the reviewer checks it at `merge-base`) is **not a reject**: it is filed
 with `agentbus idea add` (or a plan entry through master) and named in the verdict as
-`pre-existing: <idea id>`. The reviewer reads intent from the spec by reference and treats the PR
+`pre-existing: <idea id>`. **Except** when the candidate makes it reachable, or wider (a new
+caller of a weak function, a new input reaching an old sink, a check removed upstream): that
+finding is the candidate's and blocks (security R5). The reviewer reads intent from the spec by reference and treats the PR
 text and the author's "verified" claims as claims to check (the brief §5). Text only; no code.
 
 ### 4.3 At most two request-changes rounds
@@ -171,7 +205,12 @@ recorded here as requirements for that spec, when it is written:
   notifications rule (`notify.detail = summary`, `2026-11-03-notifications-design.md:137-148`);
 - **ntfy action buttons** (Approve, Deny) only for approvals that are not typed-yes ones: a tap is
   not `typed=yes`; a merge, a drain, an install, a retro or a promotion yes is never a button. No
-  button exists today (`notify/` has none).
+  button exists today (`notify/` has none). A button's URL carries a single-use token, short-lived
+  and bound to the ask id: a topic is readable by whoever knows its name, so the URL is no secret;
+- **a `Host` header allowlist** (the server's own names), against DNS rebinding of a localhost
+  server;
+- **authentication on every request** (the tailnet identity, or a session), not only on the
+  state-changing ones (security R4).
 
 ## 6. Authority table (the grant: "this PR may merge with the approvals it has")
 
@@ -181,21 +220,28 @@ recorded here as requirements for that spec, when it is written:
 | the author, lowering the requirement by clearing a risk mark | `{p}:risk` | master and the dispatcher only | yes: refused to the agent user | yes |
 | the author, deleting a reviewer's `--risk` verdict before the pass copies it | the ledger entry (XDEL) | every agent user | **residual**, the same as forging an approval in the ledger today; the window is one merge-queue pass | — |
 | the author, choosing a same-family reviewer | the challenge master sends | master | yes: `review pick` advises master, the row shows `same-model review` | — |
+| the author or a reviewer, claiming another family | the snapshot's `Provider` (the agent's env), the verdict's providers (the ledger) | the agent itself | **only as advice and display**; a gate that lowers the count on it (Q1 option 2) waits for the holder's launch record (§2) | — |
+| the architect, marking risk | its spec or report | the architect | not a mark: master writes `{p}:risk` | yes |
+| the author, under a risk mark, using the small exception or the emergency | `delivery.single_approval`, `--single-approval` | the person (setting), master (flag) | refused while `{p}:risk` names the subject (§3.2) | yes |
+| any reader, when `{p}:risk` cannot be read | the read's error | — | fails closed: base + 1 | yes |
 | the person, lowering the base to 1 | `review.base_approvals` in `config.toml` | the person (PersonOnly) | yes | yes |
 | anyone, via a stale approval | a verdict on an older head | — | refused: `v.Head == h` | yes |
 
 ## 7. Build steps (small PRs into `dev`)
 
-1. **`agentbus review pick`** and the manifest's `reviews = true`; the `same-model review` mark in
-   the merge queue row and busmon. Tests: a Claude author gets reviewer-codex; a Codex author gets
-   foureyes; reviewer-codex quota-held gives foureyes with the same-model line; after a `swap` of
+1. **`agentbus review pick`** and the manifest's `reviews` kind; the `same-model review` mark in
+   the merge queue row and busmon. Tests, on the shipped `roles.toml`: a Claude author gets
+   reviewer-codex, never ui-grok or ui-kimi; a Codex author gets foureyes; reviewer-codex quota-held gives foureyes with the same-model line; after a `swap` of
    foureyes to `codex-review`, a Claude author can get foureyes.
 2. **Risk**: `--risk` on `request send` and `verdict`, `agentbus risk mark|clear`, `{p}:risk` in the
    ACL lists (with `aclsync_contract_test.go`), the pass that copies a verdict's risk, and
    `bus.RequiredApprovals` used by readiness and deliver, `review.base_approvals` (default 2).
    Tests (disposable broker): a risky subject with two approvals is not ready, with three is; the
-   agent user cannot `HDEL {p}:risk`; base 2 without risk behaves exactly as today (the existing
-   readiness and deliver tests unchanged).
+   agent user cannot `HSET` or `HDEL {p}:risk` (so an architect's or coder's `request send --risk`
+   fails with the ACL's refusal); a risky small subject is refused under
+   `single_approval = small`, and `--single-approval` is refused on it; a `{p}:risk` read error
+   gives base + 1; base 2 without risk behaves exactly as today (the existing readiness and deliver
+   tests unchanged).
 3. **Delta re-review**: `agentbus review delta`, the master skill's re-challenge text. Test: a
    stale row prints the ancestor range; a rewritten row prints `full review`.
 4. **The round cap**: the count, the block, the hand-off to master, `review.max_change_rounds`.
@@ -213,13 +259,17 @@ bruit, car ces 253 rejets ne sont pas notés (tâche prévue après la release) 
 malgré deux approbations.
 1. Garder deux approbations partout pour l'instant ; noter d'abord les rejets (échantillon de 60),
    puis décider avec ces chiffres. Le risque ajoute un troisième relecteur (recommandé)
-2. Une approbation sans risque, d'une autre famille de modèle, dès maintenant ; deux avec risque
+2. Une approbation sans risque, d'une autre famille de modèle ; deux avec risque. Attention : la
+   famille est aujourd'hui déclarée par l'agent, pas prouvée ; il faudrait d'abord la lire dans ce
+   que le holder a lancé (une étape de plus)
 3. Une approbation sans risque seulement pour les petites PR (le réglage existant
    `delivery.single_approval = small`), deux sinon
 4. Autre
 
-**Q2, qui marque le risque ?** La note : master ou l'architecte sur la tâche, et le premier
-relecteur peut le relever ; une fois noté, seul master l'enlève, avec une raison.
+**Q2, qui marque le risque ?** La note : master le marque sur la tâche (l'architecte le propose
+dans sa spec), et le premier relecteur peut le relever ; une fois noté, seul master l'enlève, avec
+une raison. Sur une tâche à risque, l'exception « petite PR » et l'approbation unique d'urgence
+sont refusées.
 1. Comme proposé (recommandé)
 2. Aussi l'auteur (le codeur) peut le marquer
 3. Autre
