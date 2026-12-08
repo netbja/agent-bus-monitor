@@ -18,6 +18,7 @@ func TestBrokerListen(t *testing.T) {
 		{"redis-server", "redis-server 127.0.0.1:6380 [cluster]", "127.0.0.1:6380"},
 		{"redis-server", "redis-server\x00--requirepass\x00secret", ""}, // a raw argv: NUL between words
 		{"redis-server", "redis-server --requirepass secret", ""},
+		{"redis-server", "redis-server unixsocket:/tmp/a\x00--requirepass\x00secret", ""}, // a NUL inside: no title, nothing read
 		{"redis-server", "redis-server unixsocket:/tmp/a b.sock", ""},
 		{"redis-server", "redis-server unixsocket:relative.sock", ""},
 		{"redis-server", "redis-server host:99999999", ""},
