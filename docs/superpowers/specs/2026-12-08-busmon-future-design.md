@@ -404,8 +404,9 @@ browser, read-only, with one way out to the person's own editor. Nothing is edit
 - **right, the file**, with line numbers, from the worktree on disk, or, for a committed-only view,
   `safeGit show <commit>:<path>`;
 - **`d`** in the file switches to its diff against the delivery base (§7.2's two parts);
-- **`/`** searches the open file (a plain substring, `n`/`N` next and previous); `?` searches every
-  tracked file's name. No content search across files in this first build (it would read the whole
+- **`f`** searches: in the file, a plain substring (`n`/`N` next and previous); with the tree
+  focused (`tab`), the tracked files' names. `f` is the pages' search already (History, Audit,
+  `keys.go:442`); `/` stays the palette on every overlay (`keys.go:418`, three-tabs Q2). No content search across files in this first build (it would read the whole
   tree);
 - **syntax colour: not in this build.** busmon has no highlighter (no `chroma` or similar in
   `go.mod`); adding one is a dependency the person did not ask for. The diff keeps its `+`/`-`
@@ -688,7 +689,7 @@ first" is done. Order:
    no marker; a file name with `\n` and `\x1b[` is one sanitised name; a symbolic link to `/` is
    not walked; `x` refuses dirty, unpushed, main, unknown paths, and an agent's busmon. Security on
    this step.
-5b. **The Code view** (§7.6), the person's "show it quickly": the tree, the file, `d`, `/`, `?`,
+5b. **The Code view** (§7.6), the person's "show it quickly": the tree, the file, `d`, `f`,
    `e` with its two warnings. Tests: a link out of the worktree and a `../` path read nothing; a
    2 MiB+ file and a binary file are cut and refused; `e` under `AGENT_BUS_AGENT` is refused; `e`
    runs `editorArgv`'s argv on the file (a fake editor records its argv); the approvals warning
