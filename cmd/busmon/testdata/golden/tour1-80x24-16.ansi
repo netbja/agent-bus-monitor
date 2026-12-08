@@ -7,17 +7,17 @@
 [38;5;3m│[m  [38;5;3m♙[m[38;5;6m│[m                                                                      [38;5;6m│[m[38;5;7m 6m[m[38;5;3m│[m
 [38;5;3m│[m  [38;5;3m♙[m[38;5;6m│[m   [38;5;3mFor you[m     what needs you: questions, waits, merges               [38;5;6m│[m[38;5;7m 1m[m[38;5;3m│[m
 [38;5;3m│[m  [38;5;5m◆[m[38;5;6m│[m   [38;5;6mAgents[m      each agent, its state and how fresh it is              [38;5;6m│[m   [38;5;3m│[m
-[38;5;3m╰───[m[38;5;6m│[m   [38;5;3m1 Now[m       what is open, one row per task: what needs you, what   [38;5;6m│[m[38;5;3m───╯[m
+[38;5;3m╰───[m[38;5;6m│[m   [38;5;12m1 Now[m       what is open, one row per task: what needs you, what   [38;5;6m│[m[38;5;3m───╯[m
 [38;5;8m╭─[m [38;5;6mA[m[38;5;6m│[m [38;5;7m              [mis in progress, what waits                             [38;5;6m│[m[38;5;7m …[m[38;5;8m─╮[m
 [38;5;8m│[m[7;38;5;6m▶ [m[7;38;5;3m♙[m[38;5;6m│[m   [38;5;6m2 Plan[m      the plan's roadmap: now, next, later                   [38;5;6m│[m[7mth…[m[38;5;8m▲[m
 [38;5;8m│[m  [38;5;3m♙[m[38;5;6m│[m   [38;5;2m3 Activity[m  everything said on the bus, live                       [38;5;6m│[m   [38;5;8m┃[m
 [38;5;8m│[m  [38;5;3m▲[m[38;5;6m│[m                                                                      [38;5;6m│[m   [38;5;8m▼[m
 [38;5;8m╰─[m [38;5;3m●[m[38;5;6m│[m [1;38;5;6mtab[m moves the focus between panels;[1;38;5;6m 1-3[m pick one of the tabs.        [38;5;6m│[m[38;5;8m───╯[m
-[38;5;8m╭─[m [1;7;38;5;3m [m[38;5;6m│[m                                                                      [38;5;6m│[m[38;5;7mn[m [38;5;8m─╮[m
-[38;5;8m│[m  [1;38;5;6mm[m[38;5;6m│[m New project? Run agentbus init in your shell: it interviews you and  [38;5;6m│[m[38;5;7m   [m[38;5;8m▲[m
+[38;5;8m╭─[m [1;7;38;5;12m [m[38;5;6m│[m                                                                      [38;5;6m│[m[38;5;7mn[m [38;5;8m─╮[m
+[38;5;8m│[m  [1mm[m[38;5;6m│[m New project? Run agentbus init in your shell: it interviews you and  [38;5;6m│[m[38;5;8mhat[m[38;5;8m▲[m
 [38;5;8m│[m  [1mF[m[38;5;6m│[m drafts a plan.                                                       [38;5;6m│[m[38;5;7m   [m[38;5;8m┃[m
 [38;5;8m│[m  [38;5;8m [m[38;5;6m│[m                                                                      [38;5;6m│[m[38;5;8me  [m[38;5;8m│[m
-[38;5;8m│[m[1;38;5;3m▼ N[m[38;5;6m│[m [38;5;6m● [m[38;5;7m○ ○ ○ ○ [m  [1;38;5;6menter[m[38;5;7m next · [m[1;38;5;6m←[m[38;5;7m back · [m[1;38;5;6mesc[m[38;5;7m skip                          [m [38;5;6m│[m[38;5;7m   [m[38;5;8m│[m
+[38;5;8m│[m[1;38;5;3m▼ N[m[38;5;6m│[m [38;5;6m● [m[38;5;7m○ ○ ○ ○ [m  [1;38;5;6menter[m[38;5;7m next · [m[1;38;5;6m←[m[38;5;7m back · [m[1;38;5;6mesc[m[38;5;7m skip                          [m [38;5;6m│[m[38;5;8m   [m[38;5;8m│[m
 [38;5;8m│[m  ![38;5;6m╰──────────────────────────────────────────────────────────────────────╯[m[38;5;8m   [m[38;5;8m▼[m
 [38;5;8m╰──────────────────────────────────────────────────────────────────────────────╯[m
 [38;5;6m›                                                                               [m

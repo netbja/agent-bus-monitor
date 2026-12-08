@@ -14,12 +14,12 @@
 │  ▲ sentinel  blocked  30m  —   model≠           health ok                    ▼
 ╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────╯
 ╭─ [1;7m 1 Now [m  2 Plan   3 Activity · 7 new   ──────────────────────────── 5 open ─╮
-│  [1mmaster[m ● "review lot 1?"   1 question   → [1mc[m chat                            ▲
+│  [1mmaster[m ● "review lot 1?"                                 1 question · [1mc[m chat▲
 │  [1mFlow   [mbuild 0 › review 0 › merge-ready 0 › blocked 0                       ┃
-│    subject                    owner      state  what                    age  ┃
-│[1m▼ Needs you[m  4                                                                │
-│  ! review lot 1?            master     ask    asks you: "Merge lot 1… 4m     │
-│  ! need a decision on the … foureyes   wait   waits on you            6m     ▼
+│    task                            state  detail             owner      age  ┃
+│[1m▼ Needs you[m                                                              4    │
+│  ! review lot 1?                 ask    "Merge lot 1 now?" master     4m     │
+│  ! need a decision on the width… wait                      foureyes   6m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  [1mT[m triage   [1mp P[m plan   [1mtab[m focus   [1m/ ^P[m commands   [1mF1[m help   [1mF5[m health          

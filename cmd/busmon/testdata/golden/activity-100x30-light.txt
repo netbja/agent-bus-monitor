@@ -15,7 +15,7 @@
 │  ○ coder     paused   2m   —   gate 1           busmon-charm-b: b1 shell                         ▼
 ╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity    auto-scroll on ─────────────────────── 7 events · filter: none ─╮
-│  master ● "review lot 1?"   1 question   → c chat                                                │
+│  master ● "review lot 1?"                                                     1 question · c chat│
 │    time  from     to       type      message                                                     │
 │  ── Mon 2026-10-26 - (today) ────────────────────────────────────────────────────────────────────│
 │    14:24 archite…          status    done · spec merged                                          │

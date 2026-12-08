@@ -13,24 +13,24 @@
 │                                              ││  ○ sentinel  paused    30m     —     —    model≠           health ok ▼
 ╰──────────────────────────────────────────────╯╰─ ● dispatch held (xai quota) · ○ missions disarmed ──────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────── 8 open ─╮
-│  master down   1 question   → c chat                                                                                 │
+│  master down                                                                                      1 question · c chat│
 │  Flow   build 1 › review 1 › merge-ready 1 › blocked 1    reviews: foureyes 1                                        │
-│    subject                             owner      state    what                    next                      ↑↓ age  │
-│▼ Needs you  4                                                                                                        │
-│  ! review lot 1?                     master     ask      asks you: "Merge lot 1… → ! answer                   4m     │
-│  ! need a decision on the width rule foureyes   wait     waits on you            → enter, i reply foureyes    6m     │
-│  ! look at b1                        coder      review   asks your review        → enter, i reply coder              │
-│  ! x                                 coder      merge    x: ready to merge       → m merge                           │
-│▼ Needs attention  1                                                                                                  │
-│  ● quota-fix                         qa         blocked  blocked: out of quota   → enter, i nudge qa          40m    │
-│▼ In progress  2                                                                                                      │
-│  ◐ busmon-charm-b                    coder      accepted working, accepted 20m … → enter, i reply coder    ↑  1h     │
-│  ◐ spec-review                       coder      review   waits foureyes 25m      → enter, i reply coder       25m    │
-│› Waiting  1                                                                                                          │
+│    task                                state    detail                    owner      stage                   ↑↓ age  │
 │                                                                                                                      │
+│▼ Needs you                                                                                                      4    │
+│  ! review lot 1?                     ask      "Merge lot 1 now?"        master                                4m     │
+│  ! need a decision on the width rule wait                               foureyes                              6m     │
+│  ! look at b1                        review   asks your review          coder                                        │
+│  ! x                                 merge    x: ready to merge         coder                                        │
 │                                                                                                                      │
+│▼ Needs attention                                                                                                1    │
+│  ● quota-fix                         blocked  out of quota              qa                                    40m    │
 │                                                                                                                      │
+│▼ In progress                                                                                                    2    │
+│  ◐ busmon-charm-b                    accepted accepted 20m ago          coder      build › review › merge  ↑  1h     │
+│  ◐ spec-review                       review   waits foureyes 25m        coder      build › review › merge     25m    │
 │                                                                                                                      │
+│› Waiting                                                                                                        1    │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

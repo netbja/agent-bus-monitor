@@ -14,11 +14,11 @@
 │  ▲  sentinel  blocked  30m  —   model≠           health ok                  ▼
 ╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ──────────────────────────── 5 open ─╮
-│  master ● "review lot 1?"   1 question   → c chat                            ▲
+│  master ● "review lot 1?"                                 1 question · c chat▲
 │  Flow   build 0 › review 0 › merge-ready 0 › blocked 0                       ┃
-│    subject                    owner      state  what                    age  │
-│▼ Needs you  4                                                                │
-│  ! review lot 1?            master     ask    asks you: "Merge lot 1… 4m     ▼
+│    task                            state  detail             owner      age  │
+│▼ Needs you                                                              4    │
+│  ! review lot 1?                 ask    "Merge lot 1 now?" master     4m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  T triage   p P plan   tab focus   / ^P commands   F1 help   F5 health          

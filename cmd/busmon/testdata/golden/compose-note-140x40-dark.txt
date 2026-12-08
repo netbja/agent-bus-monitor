@@ -13,17 +13,17 @@
 │                   ╭─ Compose ─────────────────────────────────────────────────────────────────────────────── note ▼ ─╮        reviewed   ▼
 ╰───────────────────│ to: @master                                                                               · note │───────────────────╯
 ╭─  1 Now   2 Plan  │ back at three                                                                                    │────────── 5 open ─╮
-│  master ● "review │                                                                                                  │                   │
+│  master ● "review │                                                                                                  │1 question · c chat│
 │  Flow   build 0 › │                                                                                                  │                   │
-│    subject        │                                                                                                  │              age  │
-│▼ Needs you  4     │                                                                                                  │                   │
+│    task           │                                                                                                  │              age  │
+│                   │                                                                                                  │                   │
+│▼ Needs you        │                                                                                                  │              4    │
 │  ! review lot 1?  │                                                                                                  │            4m     │
-│  ! need a decision│                                                                                                  │ly foureyes 6m     │
-│  ! blocked: waitin│                                                                                                  │ly sentinel 1m     │
-│  ! look at b1     │                                                                                                  │ly coder           │
-│› Other open  1    │                                                                                                  │                   │
+│  ! need a decision│                                                                                                  │            6m     │
+│  ! blocked: waitin│                                                                                                  │            1m     │
+│  ! look at b1     │                                                                                                  │                   │
 │                   │                                                                                                  │                   │
-│                   │                                                                                                  │                   │
+│› Other open       │                                                                                                  │              1    │
 │                   │ Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   Ctrl+N mode               1 line │                   │
 │                   ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯                   │
 │                                                                                                                                          │

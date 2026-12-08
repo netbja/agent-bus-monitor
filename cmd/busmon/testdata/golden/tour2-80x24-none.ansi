@@ -14,11 +14,11 @@
 │  ▲[1m│[m                                                                      [1m│[m   ▼
 ╰─ ●[1m│[m Text without @name is a broadcast nobody reads: busmon asks for a    [1m│[m───╯
 ╭─ [1;7m [m[1m│[m second[1m enter[m before it sends one.                                    [1m│[mn ─╮
-│  [1mm[m[1m│[m                                                                      [1m│[m   ▲
+│  [1mm[m[1m│[m                                                                      [1m│[mhat▲
 │  [1mF[m[1m│[m ○ ● ○ ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                           [1m│[m   ┃
 │   [1m╰──────────────────────────────────────────────────────────────────────╯[me  │
-│[1m▼ Needs you[m  4                                                                │
-│  ! review lot 1?            master     ask    asks you: "Merge lot 1… 4m     ▼
+│[1m▼ Needs you[m                                                              4    │
+│  ! review lot 1?                 ask    "Merge lot 1 now?" master     4m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  [1menter[m next   [1m←[m back   [1mesc[m skip                                                 
