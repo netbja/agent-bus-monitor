@@ -214,6 +214,7 @@ func TestRestoreResyncsTheACL(t *testing.T) {
 		t.Fatalf("install: %d\n%s", code, f.errw.String())
 	}
 	id := Snapshots(Dir(f.env["XDG_STATE_HOME"]))[0]
+	install := len(f.r.ran) // what Restore runs starts here
 	if code := Restore(context.Background(), f.aclOn(), id); code != 0 {
 		t.Fatalf("restore: %d\n%s", code, f.errw.String())
 	}
@@ -225,14 +226,15 @@ func TestRestoreResyncsTheACL(t *testing.T) {
 	}
 	// The restored build's rules first, then its services (foureyes): a rule
 	// the new build added must not lock out a service restarted on the old.
-	lastSync := slices.IndexFunc(f.r.ran, func(r string) bool { return strings.Contains(r, "--expect D0") })
+	ran := f.r.ran[install:]
+	sync := slices.IndexFunc(ran, func(r string) bool { return strings.Contains(r, "--expect D0") })
 	var restarts []int
-	for i, r := range f.r.ran {
+	for i, r := range ran {
 		if strings.Contains(r, "service restart") {
 			restarts = append(restarts, i)
 		}
 	}
-	if lastSync < 0 || len(restarts) < 2 || lastSync > restarts[len(restarts)/2] {
-		t.Fatalf("the rollback's sync at %d, restarts at %v: %v", lastSync, restarts, f.r.ran)
+	if sync < 0 || len(restarts) < 2 || sync > restarts[0] {
+		t.Fatalf("the rollback's sync at %d, its restarts at %v: %v", sync, restarts, ran)
 	}
 }
