@@ -1,6 +1,6 @@
 # Review diversity: a reviewer of another model family, a second review on declared risk, re-review by delta (review-diversity)
 
-- Status: design note r2, not built. Subject `review-diversity-spec`. Gate: foureyes,
+- Status: design note r3, not built. Subject `review-diversity-spec`. Gate: foureyes,
   reviewer-codex, security.
 - Date: 2026-12-08. Author: architect. Base: origin/dev `c0497398`.
 - Source: the person's typed message `1796738779700-0`, relayed by master as task
@@ -20,6 +20,9 @@
   (§3.2); the family is declared, and Q1's option 2 needs it from the holder first (§2, §6, Q1);
   `RequiredApprovals` fails closed; the delta leaves out the base's changes (§4.1); a weakness
   the candidate makes reachable is the candidate's (§4.2); three web requirements (§5).
+- r3, reviewer-codex r2: the third approval on a risky subject has a named reviewer: any
+  `reviews = "code"` or `"security"` role not yet approving, so security on the shipped manifest;
+  when none is available the row says so and goes to master (§3.2).
 - Questions for the person: §8, three, French-ready.
 
 ## 1. Today (base `c0497398`)
@@ -131,15 +134,19 @@ is never removed by an agent; master removes one with `agentbus risk clear <subj
 | | Without risk | With risk |
 |---|---|---|
 | approvals at the head | the base count, **2 today** (Q1 asks whether it may become 1) | base + 1 |
-| the extra reviewer | — | a **third family** when one is available (another than the author's and the first reviewer's), else another than the author's; `review pick --second` names it |
-| security | advisory, as today | a `security` reason makes security the extra reviewer when its family allows, else it stays advisory beside it |
+| the extra reviewer | — | a **distinct reviewer identity** (`CurrentApprovers` counts each reviewer once, `bus/approvers.go:9-25`) from the roles with `reviews = "code"` or `"security"`, not the author and not already approving; a third family first when one exists, then another family than the author's, then any; `review pick --second` names it |
+| security | advisory, as today | **eligible as the extra approval**: its approve counts like any reviewer's (it already does, `CurrentApprovers` reads every identity); with a `security` reason it is picked first for that slot |
 | `delivery.single_approval = small` | as today | **off**: a risky subject never delivers on one approval, however small (foureyes F3) |
 | `deliver --single-approval <reason>` (emergency) | as today, traced | **refused**; master clears the mark first (`risk clear`, audited, with a reason), so the emergency leaves two traces |
 
-With the shipped manifest there is no third family: the code reviewers are anthropic and openai,
-so a Claude author's risky PR gets reviewer-codex, then foureyes (or security), the latter shown
-`same-model review`. A third family is a profile the person adds (`agy-review`, google, exists,
-`roles.toml`), not something `pick` switches.
+With the shipped manifest there is no third family: the code reviewers are anthropic and openai.
+A Claude author's risky PR needs **three** approvals at the head: reviewer-codex, foureyes, then
+security (shown `same-model review`); a Codex author's: foureyes, reviewer-codex, then security.
+When no eligible identity is available (all approving already, quota-held, or not startable),
+`pick --second` prints `no third reviewer: <why each is not>`, and the merge queue row is blocked
+`risk: needs a third reviewer, none available` with one directive to master (who asks the person,
+or clears the mark with a reason). A third family is a role the person adds (the `agy-review`
+profile, google, exists in `roles.toml` with no role on it), not something `pick` creates.
 
 **Enforced in two places, with one function**: `mergequeue/readiness.go:96-97` and
 `cmd/agentbus/deliver.go:385-398` both call `bus.RequiredApprovals(subject) (n int, why string)`,
@@ -231,7 +238,9 @@ recorded here as requirements for that spec, when it is written:
 
 1. **`agentbus review pick`** and the manifest's `reviews` kind; the `same-model review` mark in
    the merge queue row and busmon. Tests, on the shipped `roles.toml`: a Claude author gets
-   reviewer-codex, never ui-grok or ui-kimi; a Codex author gets foureyes; reviewer-codex quota-held gives foureyes with the same-model line; after a `swap` of
+   reviewer-codex, never ui-grok or ui-kimi; a Codex author gets foureyes; `--second` on a risky
+   subject with reviewer-codex and foureyes approving names security, and with security
+   quota-held prints `no third reviewer` (the row blocked, master told); reviewer-codex quota-held gives foureyes with the same-model line; after a `swap` of
    foureyes to `codex-review`, a Claude author can get foureyes.
 2. **Risk**: `--risk` on `request send` and `verdict`, `agentbus risk mark|clear`, `{p}:risk` in the
    ACL lists (with `aclsync_contract_test.go`), the pass that copies a verdict's risk, and
