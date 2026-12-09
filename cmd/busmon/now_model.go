@@ -459,6 +459,9 @@ func (b *nowBuilder) addThreads() {
 				row := b.row(key)
 				if row.Subject == "" {
 					row.Subject = th.Subject
+					if th.Kind == kindDirective { // busmon-agy-p1 item 4: the drawer keeps the prose
+						row.Subject = nowHeadline(th.Subject)
+					}
 				}
 				if row.Owner == "" {
 					row.Owner = th.Target
@@ -653,6 +656,46 @@ func (b *nowBuilder) gateAt(reviewer, ref string) time.Time {
 		return at
 	}
 	return time.Time{}
+}
+
+// nowHeadlineW is an untracked directive's headline at most, in cells.
+const nowHeadlineW = 45
+
+// nowClauseEnds end a directive's first clause (a comma does not: "From
+// origin/dev, after …" is one clause).
+var nowClauseEnds = []string{". ", "; ", ": ", "? ", "! ", " — ", " - "}
+
+// nowHeadline is an untracked directive's row subject (busmon-agy-p1 item 4,
+// the person's option A): its first clause, cut at a word to nowHeadlineW
+// cells with an ellipsis when the clause is longer. The whole text stays in
+// the drawer and on the thread's page.
+func nowHeadline(s string) string {
+	s = strings.TrimSpace(s)
+	cut := len(s)
+	for _, end := range nowClauseEnds {
+		if i := strings.Index(s, end); i > 0 && i < cut {
+			cut = i
+		}
+	}
+	h := strings.TrimRight(s[:cut], ".:;!? ")
+	if h == "" {
+		h = s
+	}
+	if Width(h) <= nowHeadlineW {
+		return h
+	}
+	fit := []rune{}
+	for _, r := range h {
+		if Width(string(append(fit, r))) > nowHeadlineW-2 {
+			break
+		}
+		fit = append(fit, r)
+	}
+	t := string(fit)
+	if i := strings.LastIndex(t, " "); i > 0 {
+		t = t[:i]
+	}
+	return strings.TrimRight(t, " ,") + " " + GlyphEllipsis
 }
 
 // nowGenRefFloor: a base-36 ref read as a time before it is no genRef.

@@ -550,3 +550,30 @@ func TestNowSectionOrder(t *testing.T) {
 		t.Fatalf("order\n got %v\nwant %v", got, want)
 	}
 }
+
+// busmon-agy-p1 item 4 (the person, option A): an untracked directive's row
+// reads a short headline, its first clause in at most nowHeadlineW cells; the
+// whole prose stays in the drawer and on the page.
+func TestNowDirectiveHeadline(t *testing.T) {
+	now := time.Now()
+	ago := func(d time.Duration) time.Time { return now.Add(-d) }
+	long := "From origin/dev, after your current reviews: security, foureyes and reviewer-codex declare their state with agentbus status all day"
+	for _, c := range []struct{ text, want string }{
+		{"tidy the notes", "tidy the notes"},
+		{long, "From origin/dev, after your current reviews"},
+		{"Memory 90% of your share: run go test only under agentbus run --cap", "Memory 90% of your share"},
+		{"ui-agy-role: #1069 merged; please run agentbus request done", "ui-agy-role"},
+		{"/tmp quota is full. remove your stale copies now", "/tmp quota is full"},
+		{"The person's typed request: pop an agy agent", "The person's typed request"},
+		// no clause break in the first 45 cells: cut at a word, an ellipsis
+		{"please make the refusal name the working prefix example and propose verifying a default prefix", "please make the refusal name the working " + GlyphEllipsis},
+	} {
+		in := nowIn(now)
+		id := msID(ago(time.Hour))
+		in.cmds = []bus.Event{cmdAt(id, bus.CmdDirective, "master", "coder", "", c.text)}
+		r := nowRowOf(t, nowOf(grouped(in)), "thr:"+id)
+		if r.Subject != c.want || Width(r.Subject) > nowHeadlineW {
+			t.Errorf("%q: subject %q, want %q (at most %d cells)", c.text, r.Subject, c.want, nowHeadlineW)
+		}
+	}
+}
