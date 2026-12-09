@@ -637,6 +637,8 @@ func main() {
 		os.Exit(runMergeQueue(ctx, b, self, rest, os.Stdout))
 	case "merge":
 		os.Exit(runMerge(ctx, b, os.Getenv, rest, os.Stdout, os.Stderr))
+	case "promote":
+		os.Exit(runPromote(ctx, b, os.Getenv, promoteCount, rest, os.Stdout, os.Stderr))
 	case "verdicts":
 		rest, asJSON := extractBool(rest, "--json")
 		if asJSON {
