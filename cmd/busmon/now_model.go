@@ -61,7 +61,11 @@ type nowInput struct {
 	noAccept, noReply time.Duration        // board.no_accept_after, board.no_reply_after
 	draft             *bus.PlanDraft       // the plan draft that waits the person's typed yes, nil none (busmon-future §4.2)
 	promote           *bus.PromoteRecord   // master's open promotion ({p}:promote:open), nil none (busmon-future §6)
+	baseOffer         string               // the delivery base offer's words, "" none: For you's row before (busmon-future §4.3)
 }
+
+// nowBaseKey is the delivery base offer's row.
+const nowBaseKey = "base:offer"
 
 // nowRecord is one record a row joined, and what it qualifies the row for.
 type nowRecord struct {
@@ -176,6 +180,12 @@ func nowOf(in nowInput) nowModel {
 	b.addEscalations()
 	b.addMaster()
 	b.addACL()
+	if in.baseOffer != "" { // For you's row before: a Needs you row, enter opens its dialog (busmon-future §4.3)
+		row := b.row(nowBaseKey)
+		row.Subject = "delivery base"
+		row.Records = append(row.Records, nowRecord{Kind: "base", ID: nowBaseKey, Section: nowNeedsYou, Word: "decide",
+			At: in.now, rank: rankAsk, say: "delivery base: " + nowFirstLine(in.baseOffer)})
+	}
 	m := nowModel{you: youOf(in.workInput)}
 	for _, k := range b.order {
 		m.Rows = append(m.Rows, b.finish(b.rows[k]))

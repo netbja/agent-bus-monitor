@@ -104,13 +104,10 @@ func (m *Model) headerClick(x, row int) tea.Cmd {
 			continue
 		}
 		switch s.hit {
-		case hitDecide: // For you's row, else Now's first Needs you row: the chip counts both (busmon-three-tabs §9)
-			if !m.forYouHas(isDecide) && m.selectNowNeedsYou() {
-				return nil
-			}
-			m.selectForYou(isDecide)
+		case hitDecide: // Now's first Needs you row (For you is gone, busmon-future §4.3)
+			m.selectNowNeedsYou()
 		case hitMerge:
-			m.selectForYou(isMergePR)
+			m.selectNowRow(nowMerge)
 		case hitUnread:
 			m.goNextUnread()
 		case hitHealth:
@@ -124,17 +121,4 @@ func (m *Model) headerClick(x, row int) tea.Cmd {
 // forYouHas says For you lists a row ok accepts.
 func (m *Model) forYouHas(ok func(attentionItem) bool) bool {
 	return slices.ContainsFunc(m.forYou, ok)
-}
-
-// selectForYou focuses For you and selects its first row that ok accepts.
-func (m *Model) selectForYou(ok func(attentionItem) bool) {
-	m.focusPanel(PanelForYou)
-	m.refresh() // the focused list holds every row (medium tier)
-	for _, it := range m.forYou {
-		if ok(it) {
-			m.lists.forYou.Select(it.Key)
-			break
-		}
-	}
-	m.refresh()
 }

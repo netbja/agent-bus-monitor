@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -131,7 +132,8 @@ func TestMergePage(t *testing.T) {
 	}
 }
 
-// The screen with a merge waiting: its For you row at the wide and medium tiers.
+// The screen with a merge waiting: its Now row at the wide and medium tiers
+// (For you's row before busmon-future §4.3).
 func TestMergeQueueGoldens(t *testing.T) {
 	pinLocal(t)
 	for _, sz := range [][2]int{{140, 40}, {100, 30}} {
@@ -140,12 +142,14 @@ func TestMergeQueueGoldens(t *testing.T) {
 			m := fixtureShell(t, sz[0], sz[1])
 			snap := m.snap
 			snap.mergeQ, snap.mergeQRead = mqRecord(shellNow), true
-			snap.pause = nil // the pause row would take the medium tier's fourth row (pausebanner_test.go)
+			snap.pause = nil
 			m.snap = snap
 			m.refresh()
 			m.paint = newPainter(th)
 			plain := m.grid().plain()
-			if !strings.Contains(plain, "merge PR 309") {
+			if !slices.ContainsFunc(strings.Split(plain, "\n"), func(l string) bool {
+				return strings.Contains(l, "! request priority") && strings.Contains(l, " merge ")
+			}) {
 				t.Fatalf("no merge row:\n%s", plain)
 			}
 			checkGolden(t, fmt.Sprintf("mergequeue-%dx%d.txt", sz[0], sz[1]), plain+"\n")

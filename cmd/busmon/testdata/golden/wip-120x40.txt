@@ -1,17 +1,17 @@
  agent-bus-monitor   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ● 2 unread                        15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44             
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
-╭─ For you ───────────────────────── 4 decide ─╮╭─ Agents ─ 11 agents · 1 working · 3 blocked · 1 dormant (a shows) ·…─╮
-│  Project paused · /resume                    ││    agent     state     updated queue ctx  flags            message   ▲
-│  ● answer master    review lot 1? (2 ques… 4m││▶ ♙ foureyes  waiting   6m      —     —    escalated        need a de…┃
-│  ♙ answer foureyes  need a decision on th… 6m││  ♙ master    waiting   12m     —     21%  pilot            see my ask┃
-│  ♙ answer sentinel  blocked: waiting for … 1m││  ▲ sentinel  blocked   30m     —     —    model≠           health ok ┃
-│  ◆ review coder     by charlie  look at b1   ││  ✓ architect done      40m     —     —    escalating       spec merg…┃
-│                                              ││  ○ coder     paused    2m      —     85%  wip 2/2          busmon-ch…┃
-│                                              ││  ▲ docs      blocked   50m     —     —    armed            waiting f…│
-│                                              ││  ▲ qa        blocked   11m     —     —    held             out of qu…│
-│                                              ││  ○ ui-grok   quota     3m      —     —    swapping         reviewed  ▼
-╰──────────────────────────────────────────────╯╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────╯
+╭─ Agents ─────────────────────────────────────── 11 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-8 of 11 ─╮
+│    agent     state     updated             queue    ctx         mem   cpu   flags                    message         ▲
+│▶ ♙ foureyes  waiting   ●●●●○○○○○○ 6m       —        —           —     —     escalated                need a decision…┃
+│  ♙ master    waiting   ○○○○○○○○○○ 12m      —        █▎     21%  —     —     pilot · armed            see my ask      ┃
+│  ▲ sentinel  blocked   ○○○○○○○○○○ 30m      —        —           —     —     model≠                   health ok       ┃
+│  ✓ architect done      ○○○○○○○○○○ 40m      —        —           —     —     escalating · busy        spec merged     ┃
+│  ○ coder     paused    ●●●●●●●●○○ 2m       —        █████▏ 85%  —     —     wip 2/2 · gate 1         busmon-charm-b:…┃
+│  ▲ docs      blocked   ○○○○○○○○○○ 50m      —        —           —     —     armed · stale 2          waiting for the…│
+│  ▲ qa        blocked   ○○○○○○○○○○ 11m      —        —           —     —     held · code-intel ✗      out of quota    │
+│  ○ ui-grok   quota     ●●●●●●●○○○ 3m       —        —           —     —     swapping · update        reviewed        ▼
+╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────── 12 open ─╮
 │  master ● "review lot 1?"                                                                         1 question · c chat│
 │  Flow   build 3 › review 0 › merge-ready 0 › blocked 1                                                               │
@@ -37,4 +37,4 @@
 │› Other open                                                                                                     1    │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- T triage   p P plan   tab focus   / ^P commands   1-3 tabs   ↑↓ j k select   y copy   f filter   F1 help   F5 health   
+ T triage   p P plan   tab focus   / ^P commands   1-3 tabs   ←→ tab   ↑↓ j k select   y copy   F1 help   F5 health     

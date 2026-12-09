@@ -189,11 +189,10 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 	}
 	// No row selected: Enter does nothing, so the footer offers no enter.
 	m := rowsFixture(t, false, false)
-	m.focusPanel(PanelForYou)
-	m.lists.of(PanelForYou).Select("")
-	m.refresh()
-	if m.lists.of(PanelForYou).Selected() == "" {
-		checkEnter(t, m, PanelForYou, "", "no row selected")
+	m.focusPanel(PanelNow)
+	m.lists.of(PanelNow).ClearSelection()
+	if m.lists.of(PanelNow).Selected() == "" {
+		checkEnter(t, m, PanelNow, "", "no row selected")
 		seen["no selection"] = true
 	}
 	var got []string
@@ -203,7 +202,6 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 	sort.Strings(got)
 	want := []string{"no selection"}
 	for p, words := range map[PanelID][]string{
-		PanelForYou:   {"answer", "agent", "thread", "task", "PR", rowNoPair, "health"},
 		PanelAgents:   {"agent"},
 		PanelActivity: {"expand", "full text"},
 		PanelPlan:     {"task"},
@@ -219,11 +217,10 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 		}
 	}
 	// Each row-key kind of each producer, so a word shared by two kinds
-	// (task: and plan-next:) cannot hide a kind never met. For you has no
-	// plan: or unread: rows any more (home-inbox-drawer §3).
+	// (task: and plan-next:) cannot hide a kind never met. For you's panel is
+	// gone (busmon-future §4.3): its rows are Now's.
 	for p, ks := range map[PanelID][]string{
-		PanelForYou: {"ask", "wait", "prompt", "gate", "plan-next", "merge", mergeUnknownKey, "health"},
-		PanelNow:    {"sec", "ask", "wait", "prompt", "thr", "merge", "plan"}, // master down is the health banner, no row (now-tab-readability)
+		PanelNow: {"sec", "ask", "wait", "prompt", "thr", "merge", "plan"}, // master down is the alert line's, no row (busmon-future §3)
 	} {
 		for _, k := range ks {
 			if !kinds[fmt.Sprintf("%d %s", p, k)] {

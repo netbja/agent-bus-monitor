@@ -1,24 +1,24 @@
  agent-bus-monitor  ● bus ok  ● dispatch up  ● missions up  ♙4  ●2     15:04:05 
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAU╭─ Welcome to busmon ──────────────────────────────────────────── 1/5 ─╮    
-╭─ F│                                                                      │e ─╮
-│  P│ busmon shows what your agents are doing and what waits for you. A    │   │
-│  ●│ few short pages; esc skips, and F1 then t brings them back.          │ 4m│
-│  ♙│                                                                      │ 6m│
-│  ♙│   For you     what needs you: questions, waits, merges               │ 1m│
-│  ◆│   Agents      each agent, its state and how fresh it is              │   │
-╰───│   1 Now       what is open, one row per task: what needs you, what   │───╯
-╭─ A│               is in progress, what waits                             │ …─╮
-│▶ ♙│   2 Plan      the plan's roadmap: now, next, later                   │th…▲
-│  ♙│   3 Activity  everything said on the bus, live                       │   ┃
-│  ▲│                                                                      │   ▼
-╰─ ●│ tab moves the focus between panels; 1-3 pick one of the tabs.        │───╯
-╭─  │                                                                      │n ─╮
-│  m│ New project? Run agentbus init in your shell: it interviews you and  │hat▲
-│  F│ drafts a plan.                                                       │   ┃
-│   │                                                                      │e  │
-│▼ N│ ● ○ ○ ○ ○   enter next · ← back · esc skip                           │   │
-│  !╰──────────────────────────────────────────────────────────────────────╯   ▼
+╭─ A│                                                                      │ …─╮
+│▶ ♙│ busmon shows what your agents are doing and what waits for you. A    │th…▲
+│  ♙│ few short pages; esc skips, and F1 then t brings them back.          │   ┃
+│  ▲│                                                                      │   │
+│  ✓│   Agents      each agent, its state and how fresh it is              │   ▼
+╰─ ●│   1 Now       what is open, one row per task: what needs you first   │───╯
+╭─  │               (questions, waits, merges), what is in progress, what  │n ─╮
+│  m│               waits                                                  │hat│
+│  F│   2 Plan      the plan's roadmap: now, next, later                   │   │
+│   │   3 Activity  everything said on the bus, live                       │e  │
+│   │                                                                      │   │
+│▼ N│ tab moves the focus between panels; 1-3 pick one of the tabs.        │   │
+│  !│                                                                      │   │
+│  !│ New project? Run agentbus init in your shell: it interviews you and  │   │
+│  !│ drafts a plan.                                                       │   │
+│  !│                                                                      │   │
+│   │ ● ○ ○ ○ ○   enter next · ← back · esc skip                           │   │
+│› O╰──────────────────────────────────────────────────────────────────────╯   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

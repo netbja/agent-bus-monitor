@@ -269,7 +269,7 @@ func (m *Model) readerRect() Rect {
 		if l.Drawer.H > 0 { // sized to its content (fitDrawer, views-redesign §4.2)
 			return l.Drawer
 		}
-		y := l.ForYou.Y + l.ForYou.H
+		y := l.belowHeader()
 		return Rect{0, y, m.width, l.Footer.Y - y}
 	}
 	switch l.Tier {
@@ -703,7 +703,7 @@ func (m *Model) buildPage() bool {
 			p.title, p.body = svcLogPage(*p.slog, width)
 		}
 	case ovRecap: // the panel is on screen beside the page in the wide and medium tiers; a resize can change that (reviewer-codex)
-		rec := recapFold(recapForScreen(p.recapAll, m.layout.Tier != TierNarrow, forYouEmpty(s, m.lists.reqView.count(secOwed), m.nowM.decideCount())), p.recapOlder)
+		rec := recapFold(recapForScreen(p.recapAll, false, forYouEmpty(s, m.lists.reqView.count(secOwed), m.nowM.decideCount())), p.recapOlder)
 		p.sel = recapKeepCursor(p.recap.Rows, p.sel, rec.Rows)
 		p.recap = rec
 		p.body, p.recapLine = recapBody(p.recap.Rows, p.sel, width)

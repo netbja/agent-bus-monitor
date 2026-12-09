@@ -11,8 +11,9 @@ import "slices"
 var lowerTabs = []PanelID{PanelNow, PanelPlan, PanelActivity}
 
 // narrowPanels are the narrow tier's views, in Tab and digit order: the
-// three tabs keep their numbers, For you and Agents follow (the person, Q5).
-var narrowPanels = []PanelID{PanelNow, PanelPlan, PanelActivity, PanelForYou, PanelAgents}
+// three tabs keep their numbers, Agents follows as 4 (the person, Q5; For
+// you is gone, busmon-future §4.3).
+var narrowPanels = []PanelID{PanelNow, PanelPlan, PanelActivity, PanelAgents}
 
 // tabbedPanels are the lower panel's lists: its tabs.
 var tabbedPanels = slices.Clone(lowerTabs)
@@ -23,10 +24,8 @@ var shellPanels = append(slices.Clone(narrowPanels), PanelReleases)
 
 // shellCounts is what the shell's layout needs to know about the content.
 type shellCounts struct {
-	ForYou, Agents int
-	ForYouExtra    int  // rows under the items, never cut by the medium cap: the plan pointer (home-inbox-drawer §3.3)
-	ForYouWidth    int  // the For you frame's natural width: its widest row, gutter and borders
-	Composing      bool // narrow shows the input row only while composing
+	Agents    int
+	Composing bool // narrow shows the input row only while composing
 }
 
 // shellLayout is every zone of one screen size. Lower is the tabbed panel's
@@ -75,7 +74,7 @@ func withBanner(l shellLayout) shellLayout {
 // footer, as before, and Lower is zero. need 0 (a page opened from the
 // drawer): the whole zone.
 func fitDrawer(l shellLayout, need int) shellLayout {
-	top := l.ForYou.Y + l.ForYou.H
+	top := l.belowHeader()
 	l.Drawer = Rect{0, top, l.Header.W, l.Footer.Y - top}
 	if need > 0 && l.Active != PanelPlan && l.Input.Y-(top+need) >= minShellLower {
 		l.Drawer.H = need
@@ -84,6 +83,15 @@ func fitDrawer(l shellLayout, need int) shellLayout {
 	}
 	l.Lower = Rect{}
 	return l
+}
+
+// belowHeader is the first row under the header and the alert line: where
+// the plan drawer starts now that For you is gone (busmon-future §4.3).
+func (l shellLayout) belowHeader() int {
+	if l.Banner.H > 0 {
+		return l.Banner.Y + l.Banner.H
+	}
+	return l.Header.Y + l.Header.H
 }
 
 // releasesMinWidth is busmon's width from which the Plan tab shows its
@@ -114,21 +122,9 @@ const minPlanWidth = 60
 
 const (
 	minShellLower     = 8 // the tabbed panel at the wide tier
-	forYouMediumRows  = 4 // items shown at the medium tier, then "+N more" (the person's decision 1)
 	minShellLowerMed  = 6
 	shellHeaderHeight = 2
-	forYouMinWidth    = 36 // its title and label, "N decide · M merge"
-	forYouMaxWidth    = 56 // wide: For you takes its content, capped, Agents the rest (b1 review)
 )
-
-// forYouRowsFor is the number of For you rows: its items, at least one (the
-// "nothing waits for you" line), at most cap items plus the "+N more" line.
-func forYouRowsFor(items, cap int) int {
-	if items > cap {
-		return cap + 1
-	}
-	return max(items, 1)
-}
 
 // shellLayoutFor decides the shell's geometry. view is the narrow tier's
 // panel; tab is the tabbed panel's active tab.
@@ -164,63 +160,40 @@ func shellWide(w, h int, c shellCounts, tab PanelID) (shellLayout, bool) {
 	if avail-topH < minShellLower {
 		return shellLayout{}, false
 	}
-	fw := clamp(c.ForYouWidth, forYouMinWidth, min(forYouMaxWidth, w*2/5)) // at most 2:3
 	y := shellHeaderHeight
-	return shellLayout{
-		Tier:       TierWide,
-		Header:     Rect{0, 0, w, shellHeaderHeight},
-		ForYou:     Rect{0, y, fw, topH},
-		Agents:     Rect{fw, y, w - fw, topH},
-		Lower:      Rect{0, y + topH, w, avail - topH},
-		Input:      Rect{0, h - 2, w, 1},
-		Footer:     Rect{0, h - 1, w, 1},
-		ForYouRows: topH - 2,
-		AgentRows:  rows,
-		Active:     tab,
-		Visible:    []PanelID{PanelForYou, PanelAgents, tab},
+	return shellLayout{ // Agents the whole width: For you is gone (busmon-future §4.3)
+		Tier:      TierWide,
+		Header:    Rect{0, 0, w, shellHeaderHeight},
+		Agents:    Rect{0, y, w, topH},
+		Lower:     Rect{0, y + topH, w, avail - topH},
+		Input:     Rect{0, h - 2, w, 1},
+		Footer:    Rect{0, h - 1, w, 1},
+		AgentRows: rows,
+		Active:    tab,
+		Visible:   []PanelID{PanelAgents, tab},
 	}, true
-}
-
-// shellDrawer is the wide layout while the plan drawer is open
-// (views-redesign §4.1 point 1): For you takes the whole width and its own
-// rows only (its items, at least the "nothing" line, and the plan pointer),
-// never more than the top row it had; the drawer takes the rest, under it
-// (readerRect). Agents and the lower panel stay where they were, under the
-// drawer. The other tiers are returned as they are.
-func shellDrawer(l shellLayout, c shellCounts) shellLayout {
-	if l.Tier != TierWide {
-		return l
-	}
-	fh := min(max(c.ForYou, 1)+c.ForYouExtra+2, l.ForYou.H)
-	l.ForYou = Rect{0, l.ForYou.Y, l.Header.W, fh}
-	l.ForYouRows = fh - 2
-	return l
 }
 
 func shellMedium(w, h int, c shellCounts, tab PanelID) (shellLayout, bool) {
 	const fixed, borders = shellHeaderHeight + 2, 2 // header + input + footer; frame only
 	avail := h - fixed
-	fr := forYouRowsFor(c.ForYou, forYouMediumRows) + c.ForYouExtra
-	fh := fr + 2
-	rows := agentRowsFor(c.Agents, avail-fh, borders)
+	rows := agentRowsFor(c.Agents, avail, borders)
 	agentsH := rows + borders
-	lowerH := avail - fh - agentsH
+	lowerH := avail - agentsH
 	if lowerH < minShellLowerMed {
 		return shellLayout{}, false
 	}
 	y := shellHeaderHeight
-	return shellLayout{
-		Tier:       TierMedium,
-		Header:     Rect{0, 0, w, shellHeaderHeight},
-		ForYou:     Rect{0, y, w, fh},
-		Agents:     Rect{0, y + fh, w, agentsH},
-		Lower:      Rect{0, y + fh + agentsH, w, lowerH},
-		Input:      Rect{0, h - 2, w, 1},
-		Footer:     Rect{0, h - 1, w, 1},
-		ForYouRows: fr,
-		AgentRows:  rows,
-		Active:     tab,
-		Visible:    []PanelID{PanelForYou, PanelAgents, tab},
+	return shellLayout{ // For you's rows go to the lower tab (busmon-future §4.3)
+		Tier:      TierMedium,
+		Header:    Rect{0, 0, w, shellHeaderHeight},
+		Agents:    Rect{0, y, w, agentsH},
+		Lower:     Rect{0, y + agentsH, w, lowerH},
+		Input:     Rect{0, h - 2, w, 1},
+		Footer:    Rect{0, h - 1, w, 1},
+		AgentRows: rows,
+		Active:    tab,
+		Visible:   []PanelID{PanelAgents, tab},
 	}, true
 }
 
@@ -235,8 +208,8 @@ func shellNarrow(w, h int, c shellCounts, view PanelID) shellLayout {
 	for _, p := range shellPanels { // Requests too: Work's sub-view
 		known = known || p == view
 	}
-	if !known {
-		view = PanelForYou
+	if !known || view == PanelForYou {
+		view = PanelNow
 	}
 	l := shellLayout{Tier: TierNarrow, Header: Rect{0, 0, w, headerH}, Footer: Rect{0, h - 1, w, 1}, Active: view}
 	bottom := h - 1
@@ -252,8 +225,6 @@ func shellNarrow(w, h int, c shellCounts, view PanelID) shellLayout {
 	}
 	r := Rect{0, top, w, bottom - top}
 	switch view {
-	case PanelForYou:
-		l.ForYou, l.ForYouRows = r, r.H-2
 	case PanelAgents:
 		l.Agents, l.AgentRows = r, r.H-2
 	default:

@@ -66,6 +66,9 @@ func (m *Model) nowInput() nowInput {
 	in := nowInput{workInput: m.workInput(), asks: s.asks, merge: s.mergeQ, personGates: s.personGates, cmds: s.cmdHistory,
 		self: m.cfg.self, acl: s.acl, noAccept: m.cfg.settings.NoAcceptAfter, noReply: m.cfg.settings.NoReplyAfter}
 	in.promote = s.promote
+	if o := s.baseOffer; o != nil && m.cfg.project != "" {
+		in.baseOffer = o.Text()
+	}
 	if d := s.planState.draft; d.has {
 		if _, waiting := draftBanner(d); waiting { // the draft waits the person's typed yes (busmon-future §4.2)
 			in.draft = &d.rec
