@@ -74,6 +74,7 @@ func TestAuditRefusesAndWritesNothing(t *testing.T) {
 		"relay",              // reviewer-acl-user §3: a reviewer's outbox entry refused
 		"acl-sync",           // acl-sync §6: a broker user added, removed or re-ruled
 		"merge-said",         // merge-popup-stale: the person's "already merged"
+		"auto-pop",           // auto-pop §7
 		"promotion-approval"} // busmon-future §6.2: the typed promotion yes
 	if !slices.Equal(AuditActions, want) {
 		t.Fatalf("actions %v, want §2's %v", AuditActions, want)

@@ -52,6 +52,8 @@ var aclMasterOnly = map[string]bool{
 // person stream, the rejected proposals and the pinned entries (concierge
 // §5.3, the spec's aclBusmonOnly), so no agent appends to the person's words.
 var aclPersonOnly = map[string]bool{"mergeyes:*": true, "mergequeue:said": true, "drainyes:*": true, "installyes:*": true, "retroyes:*": true, "person": true, "rejected": true, "person:pinned": true,
+	// auto-pop §5.2: the person's hold on a pop role, read in the fenced begin
+	"pophold":      true,
 	"promoteyes:*": true, // busmon-future §6.2: the proof of the person's typed promotion yes
 }
 
@@ -61,6 +63,7 @@ var aclDispatcherOnly = map[string]bool{
 	"dispatch": true, "conductor": true, "ci": true, "conflicts": true, "mergequeue": true, "mergequeue:due": true,
 	"missionops": true, "missionops:results": true, "run": true, "reboot": true,
 	"plan:unplanned": true, // plan-lifecycle §A3: the merge-queue pass writes it
+	"autopop":        true, // auto-pop §4, §7: the budget, failure streak, last end and decisions
 	// reviewer-acl-user §2: the relay answers in a reviewer's result hash and
 	// fills its inbox, so no agent forges either
 	"outbox:*:result": true, "inbox:*": true,
