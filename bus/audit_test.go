@@ -67,13 +67,14 @@ func TestAuditRefusesAndWritesNothing(t *testing.T) {
 		"quota-pause", "pause", "resume", "suspend", "retire", "retro-apply",
 		"step-merged", "step-abandoned", "parallel", // sibling-enforce §3
 		"open", "reply", // status-summary §5.4: a report's suggested action pressed
-		"reopen",         // cleaning-up-agents §8.5
-		"merge-approval", // merge-ready §6
-		"inconclusive",   // verdict-inconclusive §3
-		"delivery-base",  // delivery-base-ui §3
-		"relay",          // reviewer-acl-user §3: a reviewer's outbox entry refused
-		"acl-sync",       // acl-sync §6: a broker user added, removed or re-ruled
-		"merge-said"}     // merge-popup-stale: the person's "already merged"
+		"reopen",             // cleaning-up-agents §8.5
+		"merge-approval",     // merge-ready §6
+		"inconclusive",       // verdict-inconclusive §3
+		"delivery-base",      // delivery-base-ui §3
+		"relay",              // reviewer-acl-user §3: a reviewer's outbox entry refused
+		"acl-sync",           // acl-sync §6: a broker user added, removed or re-ruled
+		"merge-said",         // merge-popup-stale: the person's "already merged"
+		"promotion-approval"} // busmon-future §6.2: the typed promotion yes
 	if !slices.Equal(AuditActions, want) {
 		t.Fatalf("actions %v, want §2's %v", AuditActions, want)
 	}

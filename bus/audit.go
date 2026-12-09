@@ -39,13 +39,14 @@ var AuditActions = []string{"approve", "reject", "answer", "merge", "push", "del
 	"quota-pause", "pause", "resume", "suspend", "retire", "retro-apply",
 	"step-merged", "step-abandoned", "parallel", // sibling-enforce §3
 	"open", "reply", // status-summary §5.4: the person pressed a report's suggested action
-	"reopen",         // cleaning-up-agents §8.5: a close on merge undone
-	"merge-approval", // merge-ready §6: the person's typed yes to merge, written, used or expired
-	"inconclusive",   // verdict-inconclusive §3: a review that could not finish
-	"delivery-base",  // delivery-base-ui §3: the person set a project's delivery base
-	"relay",          // reviewer-acl-user §3: the relay refused a reviewer's outbox entry
-	"acl-sync",       // acl-sync §6: a broker user added, removed or re-ruled, or the sync refused
-	"merge-said"}     // merge-popup-stale: the person said a PR the popup listed is already merged
+	"reopen",             // cleaning-up-agents §8.5: a close on merge undone
+	"merge-approval",     // merge-ready §6: the person's typed yes to merge, written, used or expired
+	"inconclusive",       // verdict-inconclusive §3: a review that could not finish
+	"delivery-base",      // delivery-base-ui §3: the person set a project's delivery base
+	"relay",              // reviewer-acl-user §3: the relay refused a reviewer's outbox entry
+	"acl-sync",           // acl-sync §6: a broker user added, removed or re-ruled, or the sync refused
+	"merge-said",         // merge-popup-stale: the person said a PR the popup listed is already merged
+	"promotion-approval"} // busmon-future §6.2: the person's typed yes to promote dev to main, written or used
 
 // DeliveryBaseAudit is the line of a project's base the person changed from
 // old to base ("" none) on a typed yes; actor is the person's name, "person"
