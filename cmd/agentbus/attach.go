@@ -30,8 +30,12 @@ import (
 // terminal's client → attach; bound → refused, naming the keys free for it;
 // unknown (not probed, or no client) → refused unless the person chose the
 // key with --prefix, then one warning line. An observer is never gated: it
-// sends no input, so the prefix takes nothing from the program.
-func attachGate(prefix string, explicit, observe bool, p agentstate.Profile) (warn string, err error) {
+// sends no input, so the prefix takes nothing from the program. A refusal
+// ends on the command that works (attach-agy-prefix: "f12 is not verified
+// for agy" left the person without a key to try): the first key free for the
+// client, else ctrl+] (rarely bound by a terminal program; the explicit
+// prefix's warning says to press it twice to send it).
+func attachGate(project, agent, prefix string, explicit, observe bool, p agentstate.Profile) (warn string, err error) {
 	if observe {
 		return "", nil
 	}
@@ -47,17 +51,20 @@ func attachGate(prefix string, explicit, observe bool, p agentstate.Profile) (wa
 	}
 	sort.Strings(free)
 	choices := "no key is verified free for it yet"
+	example := "ctrl+]"
 	if len(free) > 0 {
 		choices = "free for it: " + strings.Join(free, ", ")
+		example = free[0]
 	}
+	try := fmt.Sprintf("agentbus --project %s attach %s --prefix %s", project, agent, example)
 	switch p.KeyStatus(prefix) {
 	case "free":
 		return "", nil
 	case "bound":
-		return "", fmt.Errorf("%s is bound by %s (%s); attach with --prefix <key>", prefix, client, choices)
+		return "", fmt.Errorf("%s is bound by %s (%s); attach with --prefix <key>, e.g. %s", prefix, client, choices, try)
 	}
 	if !explicit {
-		return "", fmt.Errorf("%s is not verified for %s (%s); choose the key yourself with --prefix <key>", prefix, client, choices)
+		return "", fmt.Errorf("%s is not verified for %s (%s); choose the key yourself with --prefix <key>, e.g. %s", prefix, client, choices, try)
 	}
 	return fmt.Sprintf("%s is not verified for %s: press it twice to send it to the program", prefix, client), nil
 }
@@ -396,7 +403,7 @@ func runAttachCmd(project string, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "agentbus attach: %v\n", err)
 		return 1
 	}
-	warn, err := attachGate(prefix, explicit, observe, agentstate.Profiles()[t.Profile])
+	warn, err := attachGate(project, agent, prefix, explicit, observe, agentstate.Profiles()[t.Profile])
 	if err != nil {
 		fmt.Fprintf(stderr, "agentbus attach: refused: %v\n", err)
 		return 1

@@ -26,14 +26,16 @@ func TestAttachGate(t *testing.T) {
 		ok       bool
 		say      string
 	}{
-		"free":                 {"f12", false, false, claude, true, ""},
-		"bound":                {"ctrl+g", true, false, claude, false, "f11, f12"},
-		"unknown, default":     {"f12", false, false, codex, false, "--prefix"},
+		"free":             {"f12", false, false, claude, true, ""},
+		"bound":            {"ctrl+g", true, false, claude, false, "f11, f12"},
+		"unknown, default": {"f12", false, false, codex, false, "agentbus --project demo attach ui-agy --prefix ctrl+]"},
+		// a client with a free key: the example is that key (attach-agy-prefix)
+		"bound, example free":  {"ctrl+g", false, false, claude, false, "agentbus --project demo attach ui-agy --prefix f11"},
 		"unknown, explicit":    {"f12", true, false, codex, true, "not verified for codex: press it twice"},
 		"observer never gated": {"ctrl+g", false, true, claude, true, ""},
-		"no client, default":   {"f12", false, false, agentstate.Profile{}, false, "--prefix"},
+		"no client, default":   {"f12", false, false, agentstate.Profile{}, false, "agentbus --project demo attach ui-agy --prefix ctrl+]"},
 	} {
-		warn, err := attachGate(c.prefix, c.explicit, c.observe, c.p)
+		warn, err := attachGate("demo", "ui-agy", c.prefix, c.explicit, c.observe, c.p)
 		if (err == nil) != c.ok {
 			t.Errorf("%s: %v", name, err)
 			continue
@@ -145,7 +147,7 @@ func TestAttachSession(t *testing.T) {
 // the gate and the parser read F12 as f12.
 func TestAttachPrefixCaseInsensitive(t *testing.T) {
 	claude := agentstate.Profile{Client: "claude", Keys: map[string]string{"f12": "free"}}
-	if _, err := attachGate("F12", false, false, claude); err != nil {
+	if _, err := attachGate("demo", "coder", "F12", false, false, claude); err != nil {
 		t.Fatalf("gate F12: %v", err)
 	}
 	for in, want := range map[string]string{"F12": "f12", "Ctrl+G": "ctrl+g", "CTRL+]": "ctrl+]"} {
