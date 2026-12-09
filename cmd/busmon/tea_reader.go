@@ -838,6 +838,9 @@ func (m *Model) answer(n int) tea.Cmd {
 	if q.Answer != nil || m.rd.sending[key] || n < 0 || n > len(q.Options) {
 		return nil
 	}
+	if bus.PromoteQuestion(q.ID) { // a promotion is never answered from the panel: its typed dialog, or refused (busmon-future §6.3)
+		return m.promoteFromAsk(a, q.ID)
+	}
 	p.ask.opt, p.dirty = n, true
 	if n == len(q.Options) {
 		m.openAnswerCompose(a, q, "")

@@ -167,6 +167,7 @@ type uiState struct {
 	sleepSeq       int               // the last run's id
 	reminder       *reminderDialog   // the reminder, when open
 	merge          *mergeDialog      // m's typed-yes confirm or p's picker (merge_keys.go), when open
+	promote        *promoteDialog    // the typed promotion's confirm (promote_keys.go), when open
 	base           *baseDialog       // the delivery base's diff and y (deliverybase.go), when open
 	acl            *aclDialog        // v's typed-yes confirm on Now's ACL row (aclsync_view.go), when open
 	summarySent    bool              // the summary request is in flight: its success closes the recap
@@ -412,6 +413,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.gotBaseWritten(msg)
 	case mergeYesMsg:
 		m.gotMergeYes(msg)
+		m.refresh()
+	case promoteYesMsg:
+		m.gotPromoteYes(msg)
 		m.refresh()
 	case mergeSaidMsg:
 		m.gotMergeSaid(msg)

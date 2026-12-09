@@ -65,6 +65,7 @@ func (m *Model) nowInput() nowInput {
 	s := m.snap
 	in := nowInput{workInput: m.workInput(), asks: s.asks, merge: s.mergeQ, personGates: s.personGates, cmds: s.cmdHistory,
 		self: m.cfg.self, acl: s.acl, noAccept: m.cfg.settings.NoAcceptAfter, noReply: m.cfg.settings.NoReplyAfter}
+	in.promote = s.promote
 	if d := s.planState.draft; d.has {
 		if _, waiting := draftBanner(d); waiting { // the draft waits the person's typed yes (busmon-future §4.2)
 			in.draft = &d.rec
@@ -626,6 +627,8 @@ func (m *Model) nowKeysLine(r nowRow, indent string) Line {
 		ks = append(ks, [2]string{"m", "merge"})
 	case r.Key == aclNowKey:
 		ks = append(ks, [2]string{"v", "open its box"})
+	case nowPromote(r):
+		ks = append(ks, [2]string{"v", "type yes to promote"})
 	}
 	if nowWithAgent(r) {
 		if r.Section == nowAttention {
@@ -633,7 +636,7 @@ func (m *Model) nowKeysLine(r nowRow, indent string) Line {
 		}
 		ks = append(ks, [2]string{"c", "reply"}, [2]string{"i", "reply here"})
 	}
-	if r.Key != aclNowKey && m.nowHasPage(r) {
+	if r.Key != aclNowKey && !nowPromote(r) && m.nowHasPage(r) {
 		ks = append(ks, [2]string{"v", "page"})
 	}
 	ks = append(ks, [2]string{"enter", "close"})
