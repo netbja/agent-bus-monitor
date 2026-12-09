@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -146,5 +147,40 @@ func TestPromoteApprovedMaster(t *testing.T) {
 	if code := runPromote(context.Background(), f, mcEnv("master"), pcCount(nil), []string{"approved", pcSha, "1796800000000-0"}, &out, &errw); code != 1 ||
 		!strings.Contains(errw.String(), "push nothing") {
 		t.Fatalf("exit %d: %s", code, errw.String())
+	}
+}
+
+// promoteCount on a real repository: dev two commits ahead of origin/main
+// counts 2; a sha that diverged from main is refused as no fast-forward.
+func TestPromoteCountGit(t *testing.T) {
+	dir := t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		c := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"}, args...)...)
+		c.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+		out, err := c.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("init", "-q", "-b", "dev")
+	git("commit", "-q", "--allow-empty", "-m", "base")
+	git("update-ref", "refs/remotes/origin/main", "HEAD")
+	git("commit", "-q", "--allow-empty", "-m", "one")
+	git("commit", "-q", "--allow-empty", "-m", "two")
+	ahead := git("rev-parse", "HEAD")
+	git("checkout", "-q", "-b", "side", "origin/main")
+	git("commit", "-q", "--allow-empty", "-m", "side")
+	git("update-ref", "refs/remotes/origin/main", "HEAD")
+	side := ahead // now diverged: main moved to side's commit
+	t.Chdir(dir)
+	if _, err := promoteCount(context.Background(), side); err == nil || !strings.Contains(err.Error(), "not a fast-forward") {
+		t.Fatalf("diverged: %v", err)
+	}
+	git("update-ref", "refs/remotes/origin/main", git("rev-parse", "dev~2"))
+	n, err := promoteCount(context.Background(), ahead)
+	if err != nil || n != 2 {
+		t.Fatalf("ahead: %d %v", n, err)
 	}
 }
