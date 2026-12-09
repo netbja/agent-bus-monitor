@@ -18,6 +18,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/agentstate"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/holder"
+	"github.com/netbja/agent-bus-monitor/rolecfg"
 	"github.com/netbja/agent-bus-monitor/service"
 )
 
@@ -33,7 +34,7 @@ import (
 // sends no input, so the prefix takes nothing from the program. A refusal
 // ends on the command that works (attach-agy-prefix: "f12 is not verified
 // for agy" left the person without a key to try): the first key free for the
-// client, else ctrl+] (rarely bound by a terminal program; the explicit
+// client, else ctrl+], shell-quoted (rarely bound by a terminal program; the explicit
 // prefix's warning says to press it twice to send it).
 func attachGate(project, agent, prefix string, explicit, observe bool, p agentstate.Profile) (warn string, err error) {
 	if observe {
@@ -56,7 +57,9 @@ func attachGate(project, agent, prefix string, explicit, observe bool, p agentst
 		choices = "free for it: " + strings.Join(free, ", ")
 		example = free[0]
 	}
-	try := fmt.Sprintf("agentbus --project %s attach %s --prefix %s", project, agent, example)
+	// quoted as a shell reads it (reviewer-codex r1: a bare ctrl+\ ends the
+	// pasted line on a continuation)
+	try := rolecfg.ShellJoin([]string{"agentbus", "--project", project, "attach", agent, "--prefix", example})
 	switch p.KeyStatus(prefix) {
 	case "free":
 		return "", nil

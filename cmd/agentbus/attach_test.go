@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"os/exec"
 	"strings"
 	"sync"
 	"testing"
@@ -28,12 +29,12 @@ func TestAttachGate(t *testing.T) {
 	}{
 		"free":             {"f12", false, false, claude, true, ""},
 		"bound":            {"ctrl+g", true, false, claude, false, "f11, f12"},
-		"unknown, default": {"f12", false, false, codex, false, "agentbus --project demo attach ui-agy --prefix ctrl+]"},
+		"unknown, default": {"f12", false, false, codex, false, "agentbus --project demo attach ui-agy --prefix 'ctrl+]'"},
 		// a client with a free key: the example is that key (attach-agy-prefix)
 		"bound, example free":  {"ctrl+g", false, false, claude, false, "agentbus --project demo attach ui-agy --prefix f11"},
 		"unknown, explicit":    {"f12", true, false, codex, true, "not verified for codex: press it twice"},
 		"observer never gated": {"ctrl+g", false, true, claude, true, ""},
-		"no client, default":   {"f12", false, false, agentstate.Profile{}, false, "agentbus --project demo attach ui-agy --prefix ctrl+]"},
+		"no client, default":   {"f12", false, false, agentstate.Profile{}, false, "agentbus --project demo attach ui-agy --prefix 'ctrl+]'"},
 	} {
 		warn, err := attachGate("demo", "ui-agy", c.prefix, c.explicit, c.observe, c.p)
 		if (err == nil) != c.ok {
@@ -46,6 +47,32 @@ func TestAttachGate(t *testing.T) {
 		}
 		if !strings.Contains(got, c.say) {
 			t.Errorf("%s: %q lacks %q", name, got, c.say)
+		}
+	}
+}
+
+// reviewer-codex on attach-agy-prefix r1: the suggested command is pasted
+// into a shell, so a key like ctrl+\ (a free key a profile may record) is
+// quoted; bash reads back exactly the words of the command, never a line
+// continuation.
+func TestAttachGateExampleIsCopyPasteable(t *testing.T) {
+	for _, key := range []string{"ctrl+\\", "ctrl+]", "f11"} {
+		p := agentstate.Profile{Client: "x", Keys: map[string]string{key: "free", "f12": "bound"}}
+		_, err := attachGate("demo", "ui-agy", "f12", false, false, p)
+		if err == nil {
+			t.Fatalf("%s: f12 bound attached", key)
+		}
+		_, try, ok := strings.Cut(err.Error(), "e.g. ")
+		if !ok {
+			t.Fatalf("%s: no example: %v", key, err)
+		}
+		out, xerr := exec.Command("bash", "-c", "set -- "+try+"\nprintf '%s\\n' \"$@\"").Output()
+		if xerr != nil {
+			t.Fatalf("%s: bash on %q: %v", key, try, xerr)
+		}
+		want := "agentbus\n--project\ndemo\nattach\nui-agy\n--prefix\n" + key + "\n"
+		if string(out) != want {
+			t.Errorf("%s: %q reads back as %q, want %q", key, try, out, want)
 		}
 	}
 }
