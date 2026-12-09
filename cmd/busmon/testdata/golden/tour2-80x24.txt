@@ -8,17 +8,17 @@
 │  ✓│ i opens the line at the bottom. Type @name then your text: that      │   ▼
 ╰─ ●│ agent is woken and reads it. @all reaches every agent; tab completes │───╯
 ╭─  │ a name.                                                              │n ─╮
-│  m│                                                                      │   │
+│  m│                                                                      │hat│
 │  F│   i     the line: @coder please rebase                               │   │
 │   │   I ^O  the compose window, several lines; Ctrl+S sends              │e  │
-│▼ N│                                                                      │   │
-│  !│ Text without @name is a broadcast nobody reads: busmon asks for a    │   │
+│   │                                                                      │   │
+│▼ N│ Text without @name is a broadcast nobody reads: busmon asks for a    │   │
 │  !│ second enter before it sends one.                                    │   │
 │  !│                                                                      │   │
 │  !│ ○ ● ○ ○ ○   enter next · ← back · esc skip                           │   │
-│› O╰──────────────────────────────────────────────────────────────────────╯   │
+│  !╰──────────────────────────────────────────────────────────────────────╯   │
 │                                                                              │
-│                                                                              │
+│› Other open                                                             1    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

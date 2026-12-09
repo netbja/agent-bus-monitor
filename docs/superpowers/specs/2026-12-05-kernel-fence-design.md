@@ -219,8 +219,9 @@ Other facts about this host:
   - the launcher `scripts/agent-launch` and the `agentbus` build (§2.1).
 
   Landlock cannot remove a subfolder from a granted folder. PR 7 detects these changes instead:
-  - A digest of `.git/hooks`, `.git/config`, `.claude/` and the launcher is taken by the holder,
-    outside the fence, at each start.
+  - A digest of `.git/hooks`, `.git/config`, `.claude/`, the launcher and the installed
+    `roles.toml` (`ROLES_TOML`: it says which roles the dispatcher may start, auto-pop §5.1) is
+    taken by the holder, outside the fence, at each start.
   - Sentinel compares it at each review and names a change to master and the person.
   - That is detection, not prevention, and the spec says so.
 - **`/tmp` stays writable, and it is shared.** The fence keeps file rights on `/tmp` (Claude's
@@ -705,8 +706,8 @@ under `agentbus run --cap`.
    dispatcher reading both roots' context fill and rate windows.
 6. **seccomp:** `TIOCSTI` and `TIOCLINUX` refused where `legacy_tiocsti` is not `0`. A hand-built
    filter that checks the architecture.
-7. **Detection:** the digest of `.git/hooks`, `.git/config`, `.claude/` and the launcher, taken by
-   the holder at each start and compared by sentinel (§3.2).
+7. **Detection:** the digest of `.git/hooks`, `.git/config`, `.claude/`, the launcher and the
+   installed `roles.toml`, taken by the holder at each start and compared by sentinel (§3.2).
 8. **Later, if Q5 is A:** the read wall.
 
 PR 1 can start now. The person put the fence after the onboarding work (evaluation Q2 B). Master

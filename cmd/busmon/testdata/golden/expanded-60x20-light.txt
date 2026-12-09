@@ -3,7 +3,7 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
  1 Now   2 Plan   3 Activity   4 Agents                     
 ╭─ Activity  auto-scroll on ───── 7 events · filter: none ─╮
-│  master ● "review lot 1?"   1 question   → c chat        ▲
+│  master ● "review lot 1?"             1 question · c chat▲
 │▼   14:51 coder    report    Lot 1 delivered (+197)       │
 │                             │ Lot 1 delivered            │
 │                             │                            │

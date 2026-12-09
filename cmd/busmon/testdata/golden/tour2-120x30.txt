@@ -10,17 +10,17 @@
 │  ○ coder     paused │                                                                          │     busmon-charm-b:…▼
 ╰─ ● dispatch paused ·│ i opens the line at the bottom. Type @name then your text: that agent is │─────────────────────╯
 ╭─  1 Now   2 Plan   3│ woken and reads it. @all reaches every agent; tab completes a name.      │──────────── 5 open ─╮
-│  master ● "review lo│                                                                          │                     │
+│  master ● "review lo│                                                                          │  1 question · c chat│
 │  Flow   build 0 › re│   i     the line: @coder please rebase                                   │                     │
-│    subject          │   I ^O  the compose window, several lines; Ctrl+S sends                  │                age  │
-│▼ Needs you  4       │                                                                          │                     │
-│  ! review lot 1?    │ Text without @name is a broadcast nobody reads: busmon asks for a second │              4m     │
-│  ! need a decision o│ enter before it sends one.                                               │              6m     │
-│  ! blocked: waiting │                                                                          │              1m     │
-│  ! look at b1       │ ○ ● ○ ○ ○   enter next · ← back · esc skip                               │                     │
-│› Other open  1      ╰──────────────────────────────────────────────────────────────────────────╯                     │
+│    task             │   I ^O  the compose window, several lines; Ctrl+S sends                  │     owner      age  │
+│                     │                                                                          │                     │
+│▼ Needs you          │ Text without @name is a broadcast nobody reads: busmon asks for a second │                4    │
+│  ! review lot 1?    │ enter before it sends one.                                               │   master     4m     │
+│  ! need a decision o│                                                                          │   foureyes   6m     │
+│  ! blocked: waiting │ ○ ● ○ ○ ○   enter next · ← back · esc skip                               │   sentinel   1m     │
+│  ! look at b1       ╰──────────────────────────────────────────────────────────────────────────╯   coder             │
 │                                                                                                                      │
-│                                                                                                                      │
+│› Other open                                                                                                     1    │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

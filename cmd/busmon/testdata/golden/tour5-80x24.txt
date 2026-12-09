@@ -8,17 +8,17 @@
 │  ✓│                      unread; a click goes to the first               │   ▼
 ╰─ ●│   ● bus ok           busmon reads the bus                            │───╯
 ╭─  │   ● dispatch up      the service that wakes idle agents runs         │n ─╮
-│  m│   ● missions up      the conductor runs                              │   │
+│  m│   ● missions up      the conductor runs                              │hat│
 │  F│   health ▲2          two checks only you can fix; F5 says which      │   │
 │   │   claude 62%/40%     your account's windows, shared by every agent   │e  │
-│▼ N│   ♙ Charlie [human]  you, as the agents see you                      │   │
-│  !│                                                                      │   │
+│   │   ♙ Charlie [human]  you, as the agents see you                      │   │
+│▼ N│                                                                      │   │
 │  !│ That is all. F1 then t shows these pages again.                      │   │
 │  !│                                                                      │   │
 │  !│ ○ ○ ○ ○ ●   enter next · ← back · esc skip                           │   │
-│› O╰──────────────────────────────────────────────────────────────────────╯   │
+│  !╰──────────────────────────────────────────────────────────────────────╯   │
 │                                                                              │
-│                                                                              │
+│› Other open                                                             1    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

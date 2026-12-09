@@ -1,5 +1,5 @@
 ╭─  1 Now   2 Plan   3 Activity   · v0.29 ────────────────────────────────────────────────────────── v1 draft waiting ─╮
-│  master down   1 question                                                                                            │
+│  master down                                                                                               1 question│
 │                                                                                                                      │
 │v0.29  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━▍──────────────────────────────────────────────────────────────────────  2/6│
 │       2 ready · 2 in progress · 0 for you · Next: web-ci → coder                                                     │

@@ -129,7 +129,7 @@ func TestForYouMigration(t *testing.T) {
 	}
 	m = keys(t, m, '1')
 	m.lists.now.Select(nowBaseKey)
-	if m = keys(t, m, kEnter, kEnter); m.ui.base == nil { // the drawer, then its page
+	if m = keys(t, m, kEnter, 'v'); m.ui.base == nil { // the drawer, then v its page (enter on an open drawer closes it, busmon-future-1b)
 		t.Errorf("enter on the base offer row opened no dialog")
 	}
 }

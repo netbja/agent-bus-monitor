@@ -8,17 +8,17 @@
 │ │╭────────────────────────────────────────────────────────────────────────╮│ ▼
 ╰─││ cmd/                                                                   ││─╯
 ╭─││ cmd/busmon/compose.go                                                  ││─╮
-│ ││ cmd/busmon/                                                            ││ │
+│ ││ cmd/busmon/                                                            ││t│
 │ ││ cmd/busmon/tea_compose.go                                              ││ │
 │ ││ docs/                                                                  ││ │
-│▼││ docs/my notes.md                                                       ││ │
-│ │╰────────────────────────────────────────────────────────────────────────╯│ │
+│ ││ docs/my notes.md                                                       ││ │
+│▼│╰────────────────────────────────────────────────────────────────────────╯│ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-│›│ ↑↓ choose   enter insert   tab open folder   esc keep text       6 files │ │
+│ │ ↑↓ choose   enter insert   tab open folder   esc keep text       6 files │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│                                                                              │
+│› Other open                                                             1    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  ↑↓ choose   enter insert   tab open folder   esc keep text                     

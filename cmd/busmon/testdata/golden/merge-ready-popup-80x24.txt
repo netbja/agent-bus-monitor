@@ -3,7 +3,7 @@
 ╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
 │▶ ♙ foureyes  waiting  6m   —   escalated        need a decision on the width…▲
 │  ♙ master    waiting  12m  —   pilot            see my ask                   ┃
-│╭─ Waiting for you · 3 ─────── enter · m merge · p problem · i master · esc ─╮│
+│╭─ Waiting for you · 3 ──── m merge · p problem · x merged · i master · esc ─╮│
 ││ ▶ PR 309  ● ready  1h                                                      │▼
 ╰│     request priority                                                       │╯
 ╭│                                                                            │╮
@@ -16,9 +16,9 @@
 ││     older (1 approval)                                                     ││
 ││                                                                            ││
 ││                                                                            ││
-│╰────────────────────────────────────────────────────────────────────────────╯│
-│  ! older                    coder      merge  stale approval: approv… 30m    │
-│› Other open  1                                                               │
+│╰─ merge queue checked 0s ago ───────────────────────────────────────────────╯│
+│  ! older                    merge  stale approval: approv… coder      30m    │
+│› Other open                                                             1    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  T triage   p P plan   tab focus   / ^P commands   F1 help   F5 health          

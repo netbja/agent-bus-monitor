@@ -3,17 +3,17 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
  1 Now   2 Plan   3 Activity · 7 new   4 Agents             
 ╭─ Now ─────────────────────────────────────────── 5 open ─╮
-│  master ● "review lot 1?"   1 question   → c chat        │
+│  master ● "review lot 1?"             1 question · c chat│
 │  Flow   build 0 ╭──────────────────────╮ 0 › blocked 0   │
-│    subject      │                      │t           age  │
-│▼ Needs you  4   │     Quit busmon?     │                 │
-│  ! review lot 1?│                      │you: "Me… 4m     │
-│  ! need a decis…│  [ Quit ]  [ Stay ]  │ on you   6m     │
-│  ! blocked: wai…│     y / n · esc      │ on you   1m     │
-│  ! look at b1   │                      │your rev…        │
-│› Other open  1  ╰──────────────────────╯                 │
+│    task         │                      │ owner      age  │
+│                 │     Quit busmon?     │                 │
+│▼ Needs you      │                      │            4    │
+│  ! review lot 1?│  [ Quit ]  [ Stay ]  │aster     4m     │
+│  ! need a decis…│     y / n · esc      │oureyes   6m     │
+│  ! blocked: wai…│                      │entinel   1m     │
+│  ! look at b1   ╰──────────────────────╯oder             │
 │                                                          │
-│                                                          │
+│› Other open                                         1    │
 │                                                          │
 │                                                          │
 ╰──────────────────────────────────────────────────────────╯

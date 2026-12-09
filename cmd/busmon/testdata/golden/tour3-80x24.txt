@@ -8,17 +8,17 @@
 │  ✓│ An agent that needs your decision asks a question. It shows in For   │   ▼
 ╰─ ●│ you with ●, and the agent reads waiting.                             │───╯
 ╭─  │                                                                      │n ─╮
-│  m│   ! F4  open its questions                                           │   │
+│  m│   ! F4  open its questions                                           │hat│
 │  F│   1-9   pick an answer                                               │   │
 │   │   o     Other: write your own answer in the compose window           │e  │
-│▼ N│                                                                      │   │
-│  !│ Your answer wakes the agent; nothing else is needed.                 │   │
+│   │                                                                      │   │
+│▼ N│ Your answer wakes the agent; nothing else is needed.                 │   │
 │  !│                                                                      │   │
 │  !│ ○ ○ ● ○ ○   enter next · ← back · esc skip                           │   │
 │  !╰──────────────────────────────────────────────────────────────────────╯   │
-│› Other open  1                                                               │
+│  ! look at b1                    review asks your review   coder             │
 │                                                                              │
-│                                                                              │
+│› Other open                                                             1    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

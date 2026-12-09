@@ -13,17 +13,17 @@
 │  ○ ui-grok   quota╭─ Compose ────────────────────────────────────────────────────────────────────────── directive ▼ ─╮                   ▼
 ╰─ ● dispatch paused│ to: @coder                                                                           · directive │───────────────────╯
 ╭─  1 Now   2 Plan  │ Please read @                                                                                    │────────── 5 open ─╮
-│  master ● "review │╭────────────────────────────────────────────────────────────────────────────────────────────────╮│                   │
+│  master ● "review │╭────────────────────────────────────────────────────────────────────────────────────────────────╮│1 question · c chat│
 │  Flow   build 0 › ││ reading the file list…                                                                         ││                   │
-│    subject        ││                                                                                                ││              age  │
-│▼ Needs you  4     ││                                                                                                ││                   │
+│    task           ││                                                                                                ││              age  │
+│                   ││                                                                                                ││                   │
+│▼ Needs you        ││                                                                                                ││              4    │
 │  ! review lot 1?  ││                                                                                                ││            4m     │
-│  ! need a decision││                                                                                                ││ly foureyes 6m     │
-│  ! blocked: waitin││                                                                                                ││ly sentinel 1m     │
-│  ! look at b1     ││                                                                                                ││ly coder           │
-│› Other open  1    ││                                                                                                ││                   │
+│  ! need a decision││                                                                                                ││            6m     │
+│  ! blocked: waitin││                                                                                                ││            1m     │
+│  ! look at b1     ││                                                                                                ││                   │
 │                   │╰────────────────────────────────────────────────────────────────────────────────────────────────╯│                   │
-│                   │                                                                                                  │                   │
+│› Other open       │                                                                                                  │              1    │
 │                   │ ↑↓ choose   enter insert   tab open folder   esc keep text                reading the file list… │                   │
 │                   ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯                   │
 │                                                                                                                                          │

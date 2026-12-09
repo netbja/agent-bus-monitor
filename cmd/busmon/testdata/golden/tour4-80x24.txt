@@ -8,17 +8,17 @@
 │  ✓│   u      the next unread line for you                                │   ▼
 ╰─ ●│   R      where was I? the recap since your last visit                │───╯
 ╭─  │   p P    the plan, in a drawer (d shows what is done)                │n ─╮
-│  m│   f      filter Activity                                             │   │
+│  m│   f      filter Activity                                             │hat│
 │  F│   + -    Now and Plan: a tracked request's priority; agents take     │   │
 │   │          high first                                                  │e  │
-│▼ N│   F1 ?   help, every key                                             │   │
-│  !│   F2 F3  every open thread on Now, services                          │   │
+│   │   F1 ?   help, every key                                             │   │
+│▼ N│   F2 F3  every open thread on Now, services                          │   │
 │  !│   F5     project health                                              │   │
 │  !│   q      quit                                                        │   │
 │  !│                                                                      │   │
-│› O│ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   │
+│  !│ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   │
 │   ╰──────────────────────────────────────────────────────────────────────╯   │
-│                                                                              │
+│› Other open                                                             1    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

@@ -15,7 +15,7 @@
 │  ○ ui-kimi   paused    ●○○○○○○○○○ 9m       —        —           —     —     for you                  charlie: your call on the tabs      │
 ╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   · v0.29 ──────────────────────────────────────────────────────╮╭─ Releases ──────────────────────╮
-│  master ● "review lot 1?"   1 question                                                                ││▶ next  0 decided ideas          │
+│  master ● "review lot 1?"                                                                   1 question││▶ next  0 decided ideas          │
 │                                                                                                       ││  ● v0.29  3/9  now              │
 │v0.29  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━▍────────────────────────────────────────────────────────────  3/9││  no checkout here               │
 │       2 ready · 2 in progress · 1 for you · Next: s1 → coder                                          ││                                 │

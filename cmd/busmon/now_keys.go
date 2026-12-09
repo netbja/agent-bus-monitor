@@ -27,10 +27,7 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 		if !isRow {
 			return nil, true
 		}
-		if m.ui.now.drawer == key { // now-tab-readability: "full history on Enter"; a row with no page folds
-			if m.nowHasPage(r) {
-				return m.nowPage(r), true
-			}
+		if m.ui.now.drawer == key { // enter closes the drawer; v opens the page (busmon-future step 1b §4)
 			m.ui.now.drawer = ""
 			m.refresh()
 			return nil, true

@@ -31,6 +31,13 @@ func readMergeQueue(ctx context.Context, b busReader, st *shared) {
 		return
 	}
 	rec, err := mr.MergeQueue(ctx)
+	if sr, ok := b.(mergeSaidReader); ok && err == nil {
+		// The person's "already merged" (merge_said.go); a failed read hides
+		// nothing: the rows stay, as before the statement.
+		if said, serr := sr.MergeSaid(ctx); serr == nil {
+			rec = bus.DropSaidMerged(rec, said)
+		}
+	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.mergeQRead = true

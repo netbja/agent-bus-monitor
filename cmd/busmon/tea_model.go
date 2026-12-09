@@ -413,6 +413,10 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case mergeYesMsg:
 		m.gotMergeYes(msg)
 		m.refresh()
+	case mergeSaidMsg:
+		m.gotMergeSaid(msg)
+		m.refresh()
+	case mergeDueMsg:
 	case aclSyncMsg:
 		m.gotACLSync(msg)
 		m.refresh()

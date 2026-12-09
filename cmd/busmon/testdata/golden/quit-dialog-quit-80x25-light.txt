@@ -8,17 +8,17 @@
 │  ✓ architect done     40m  —   escalating       spec merged                  ▼
 ╰─ ● dispatch paused · ○ mis╭──────────────────────╮───────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activ│                      │────────────────── 5 open ─╮
-│  master ● "review lot 1?" │     Quit busmon?     │                           │
+│  master ● "review lot 1?" │     Quit busmon?     │        1 question · c chat│
 │  Flow   build 0 › review 0│                      │ed 0                       │
-│    subject                │  [ Quit ]  [ Stay ]  │at                    age  │
-│▼ Needs you  4             │     y / n · esc      │                           │
-│  ! review lot 1?          │                      │ you: "Merge lot 1… 4m     │
-│  ! need a decision on the ╰──────────────────────╯s on you            6m     │
-│  ! blocked: waiting for an… sentinel   wait   waits on you            1m     │
-│  ! look at b1               coder      review asks your review               │
-│› Other open  1                                                               │
+│    task                   │  [ Quit ]  [ Stay ]  │           owner      age  │
+│                           │     y / n · esc      │                           │
+│▼ Needs you                │                      │                      4    │
+│  ! review lot 1?          ╰──────────────────────╯ 1 now?" master     4m     │
+│  ! need a decision on the width… wait                      foureyes   6m     │
+│  ! blocked: waiting for an answ… wait                      sentinel   1m     │
+│  ! look at b1                    review asks your review   coder             │
 │                                                                              │
-│                                                                              │
+│› Other open                                                             1    │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               

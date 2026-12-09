@@ -8,6 +8,7 @@
 │ │                                                                          │ ▼
 ╰─│                                                                          │─╯
 ╭─│                                                                          │─╮
+│ │                                                                          │t│
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
@@ -15,10 +16,9 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-│ │                                                                          │ │
-│›│ Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   … 1 line │ │
+│ │ Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   … 1 line │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│                                                                              │
+│› Other open                                                             1    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   Ctrl+N mode    

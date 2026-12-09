@@ -10,21 +10,21 @@
 │  ○ ui-grok   quota    3m   —   swapping         reviewed                     ▼
 ╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────── 13 open ─╮
-│  master down   1 question   → c chat                                         ▲
+│  master down                                              1 question · c chat▲
 │  Flow   build 2 › review 2 › merge-ready 0 › blocked 3                       ┃
-│    subject               owner      state    what                    ↑↓ age  ┃
-│▼ Needs you  3                                                                ┃
-│  ! review lot 1?       master     ask      asks you: "Merge lot 1…    4m     ┃
-│  ! need a decision on… foureyes   wait     waits on you               6m     ┃
-│  ! look at b1          coder      review   asks your review                  ┃
-│▼ Needs attention  3                                                          ┃
-│  ● slow-review         coder      review   waits reviewer-codex 5d    5d     ┃
-│▶ ● acl-sync-3          coder2     stale    silent 3h since accept     4h     ┃
-│  ● quota-fix           qa         blocked  blocked: out of quota      40m    ┃
-│▼ In progress  2                                                              │
-│  ◐ busmon-charm-b      coder      accepted working, accepted 20m … ↑  1h     │
-│  ◐ spec-review         coder      review   waits foureyes 25m         25m    │
-│▼ Waiting  5                                                                  ▼
+│    task                  state    detail                  owner      ↑↓ age  ┃
+│▼ Needs you                                                              3    ┃
+│  ! review lot 1?       ask      "Merge lot 1 now?"      master        4m     ┃
+│  ! need a decision on… wait                             foureyes      6m     ┃
+│  ! look at b1          review   asks your review        coder                ┃
+│▼ Needs attention                                                        3    ┃
+│  ● slow-review         review   waits reviewer-codex 5d coder         5d     ┃
+│▶ ● acl-sync-3          stale    silent 3h since accept  coder2        4h     ┃
+│  ● quota-fix           blocked  out of quota            qa            40m    ┃
+│▼ In progress                                                            2    │
+│  ◐ busmon-charm-b      accepted accepted 20m ago        coder      ↑  1h     │
+│  ◐ spec-review         review   waits foureyes 25m      coder         25m    │
+│▼ Waiting                                                                5    ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter expand   + - priority   T triage   p P plan   F1 help   F5 health        

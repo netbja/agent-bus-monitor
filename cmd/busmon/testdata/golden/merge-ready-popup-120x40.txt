@@ -11,22 +11,22 @@
 │  ▲ qa        blocked   ○○○○○○○○○○ 11m      —        —           —     —     held · code-intel ✗      out of quota    ┃
 │  ○ ui-grok   quota     ●●●●●●●○○○ 3m       —        —           —     —     swapping · update        reviewed        │
 │  ● release   working   ●●●○○○○○○○ 7m       —        —           —     —     fallback kimi-alt        tagging         ▼
-╰─ ● dispatch held (╭─ Waiting for you · 3 ── enter detail · m merge · p problem · i master · esc ─╮───────────────────╯
+╰─ ● dispatch held (╭─ Waiting for you · 3 ────── m merge · p problem · x merged · i master · esc ─╮───────────────────╯
 ╭─  1 Now   2 Plan  │ ▶ PR 309  ● ready  1h                                                        │────────── 8 open ─╮
-│  master ● "review │     request priority                                                         │                   │
+│  master ● "review │     request priority                                                         │1 question · c chat│
 │  Flow   build 0 › │                                                                              │                   │
-│    subject        │                                                                              │              age  │
-│▼ Needs you  7     │   PR 903  ▲ conflict with dev  3h                                            │                   │
-│  ! review lot 1?  │     busmon: the merge-ready popup row and the merge detail, one verdict for  │erge lot 1… 4m     │
-│  ! need a decision│     both, the title wrapped to two lines and the rest cut, so the person re… │            6m     │
-│  ! blocked: waitin│                                                                              │            1m     │
-│  ! look at b1     │   PR 904  ▲ stale approval: approved at f98091b, now e1e1e1e  30m            │view               │
-│  ! busmon: the mer│     older (1 approval)                                                       │h dev, CI … 3h     │
-│  ! request priorit│                                                                              │rity: read… 1h     │
-│  ! older          │                                                                              │al: approv… 30m    │
-│› Other open  1    ╰──────────────────────────────────────────────────────────────────────────────╯                   │
+│    task           │                                                                              │   owner      age  │
+│                   │   PR 903  ▲ conflict with dev  3h                                            │                   │
+│▼ Needs you        │     busmon: the merge-ready popup row and the merge detail, one verdict for  │              7    │
+│  ! review lot 1?  │     both, the title wrapped to two lines and the rest cut, so the person re… │ master     4m     │
+│  ! need a decision│                                                                              │ foureyes   6m     │
+│  ! blocked: waitin│   PR 904  ▲ stale approval: approved at f98091b, now e1e1e1e  30m            │ sentinel   1m     │
+│  ! look at b1     │     older (1 approval)                                                       │ coder             │
+│  ! busmon: the mer│                                                                              │ coder2     3h     │
+│  ! request priorit│                                                                              │ feat       1h     │
+│  ! older          ╰─ merge queue checked 0s ago ─────────────────────────────────────────────────╯ coder      30m    │
 │                                                                                                                      │
-│                                                                                                                      │
+│› Other open                                                                                                     1    │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

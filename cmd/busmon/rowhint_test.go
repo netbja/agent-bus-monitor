@@ -90,10 +90,11 @@ var enterOutcome = map[string][]overlayKind{
 	"answer": {ovAsk}, "agent": {ovAgent}, "thread": {ovMessage}, "task": {ovPlanTask, ovTask}, "PR": {ovMerge},
 	"health": {ovHealth}, "request": {ovRequest}, "notices": {ovNotices}, "full text": {ovMessage},
 	"where": {ovIdea}, "done": {ovPlan},
-	"history": {ovRequest, ovTask, ovPlanTask, ovAsk, ovMessage, ovMerge, ovAgent, ovHealth}, // Now's open row (now-tab-readability)
 }
 
-var inPlaceWords = map[string]bool{"expand": true, "fold": true, "unfold": true}
+// close is Now's open row: enter closes its drawer, v opens its page
+// (busmon-future step 1b §4).
+var inPlaceWords = map[string]bool{"expand": true, "fold": true, "unfold": true, "close": true}
 
 // checkEnter holds the footer and Enter to word on the selected row of p in
 // m: the footer opens with "enter <word>" (no enter at all for rowNoPair),
@@ -134,8 +135,8 @@ func checkEnter(t *testing.T, m Model, p PanelID, key, what string) (Model, stri
 				t.Errorf("%s: nothing changed in place", what)
 			}
 			// The word says which way: expand and unfold open the row, fold
-			// closes it.
-			if open := m.selectedItem(p).Expanded; open != (word != "fold") {
+			// and close close it.
+			if open := m.selectedItem(p).Expanded; open != (word != "fold" && word != "close") {
 				t.Errorf("%s: after %s the row is open=%v", what, word, open)
 			}
 		}
@@ -204,7 +205,7 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 		PanelAgents:   {"agent"},
 		PanelActivity: {"expand", "full text"},
 		PanelPlan:     {"task"},
-		PanelNow:      {"expand", "fold", "unfold", "history"}, // a row's drawer, a section's heading (busmon-three-tabs §4.4), an open row's page (now-tab-readability)
+		PanelNow:      {"expand", "fold", "unfold", "close"}, // a row's drawer, a section's heading (busmon-three-tabs §4.4), an open row's close (step 1b)
 	} {
 		for _, w := range words {
 			want = append(want, fmt.Sprintf("%d %s", p, w))

@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -264,11 +265,14 @@ func EvaluateHolderDrainingApproved(e HolderEvidence, staleAfter time.Duration, 
 		return Outcome{Status: Unknown, Detail: "holder sockets unavailable"}
 	}
 	cur, curOK := e.current()
-	var old, stale []string
+	var old, stale, tags []string
+	terms := 0
 	for _, b := range e.Builds {
 		if b.Current || !b.Answers || b.Terms == 0 {
 			continue
 		}
+		terms += b.Terms
+		tags = append(tags, buildTag(b.Raw))
 		age := b.Since
 		if curOK && cur.Answers {
 			age = cur.Since
@@ -294,7 +298,13 @@ func EvaluateHolderDrainingApproved(e HolderEvidence, staleAfter time.Duration, 
 	if len(old) == 0 {
 		return Outcome{Status: OK, Detail: "no older holder build holds a terminal"}
 	}
-	detail := "an older holder still holds agents: " + strings.Join(old, "; ")
+	// The first line is short, for busmon's alert line (busmon-future step
+	// 1b: busmon never parses the prose); the full text follows for Health.
+	first := textfmt.Count(terms, "terminal") + " still on old build " + tags[0]
+	if len(tags) > 1 {
+		first = textfmt.Count(terms, "terminal") + " still on " + strconv.Itoa(len(tags)) + " old builds"
+	}
+	detail := first + "\nan older holder still holds agents: " + strings.Join(old, "; ")
 	if len(stale) == 0 {
 		return Outcome{Status: Warn, Detail: detail}
 	}
@@ -334,3 +344,10 @@ func EvaluateHolderLeftovers(e HolderEvidence) Outcome {
 	}
 	return Outcome{Status: Warn, Detail: "older holder builds left after the gc: " + strings.Join(left, "; ")}
 }
+
+// gitSuffix is git describe's suffix on a build: -<n>-g<sha>, and a +<meta>.
+var gitSuffix = regexp.MustCompile(`(-[0-9]+-g[0-9a-f]+)?(\+.*)?$`)
+
+// buildTag is a build's tag: raw cut before git describe's suffix
+// ("v0.35.0-2-gaf348865+af3488658bd8" is v0.35.0).
+func buildTag(raw string) string { return gitSuffix.ReplaceAllString(raw, "") }

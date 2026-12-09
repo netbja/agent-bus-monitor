@@ -15,17 +15,17 @@
 │  ○ ui-kimi   paused    ●○○○○○○○○○ 9m       —        —           —     —     for you                  charlie: your call on the tabs      │
 ╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────────────────────────── 5 open ─╮
-│  master ● "review lot 1?"   1 question   → c chat                                                                                        │
+│  master ● "review lot 1?"                                                                                             1 question · c chat│
 │  Flow   build 0 › review 0 › merge-ready 0 › blocked 0                                                                                   │
-│    subject                                          owner      state  what                                next                      age  │
-│▼ Needs you  4                                                                                                                            │
-│  ! review lot 1?                                  master     ask    asks you: "Merge lot 1 now?"        → ! answer                4m     │
-│  ! need a decision╭─ Compose ────────────────────────────────────────────────────────────────────────── directive ▼ ─╮ly foureyes 6m     │
-│  ! blocked: waitin│ to: @coder                                                                           · directive │ly sentinel 1m     │
-│  ! look at b1     │ Review lot 1 please: the reader, the ask mode and the cache.                                     │ly coder           │
-│› Other open  1    │ Thanks                                                                                           │                   │
+│    task                                             state  detail                                owner      stage                   age  │
+│                                                                                                                                          │
+│▼ Needs you                                                                                                                          4    │
+│  ! review lot 1?  ╭─ Compose ────────────────────────────────────────────────────────────────────────── directive ▼ ─╮            4m     │
+│  ! need a decision│ to: @coder                                                                           · directive │            6m     │
+│  ! blocked: waitin│ Review lot 1 please: the reader, the ask mode and the cache.                                     │            1m     │
+│  ! look at b1     │ Thanks                                                                                           │                   │
 │                   │                                                                                                  │                   │
-│                   │                                                                                                  │                   │
+│› Other open       │                                                                                                  │              1    │
 │                   │                                                                                                  │                   │
 │                   │                                                                                                  │                   │
 │                   │                                                                                                  │                   │

@@ -193,7 +193,7 @@ func TestNowFutureAlertPrecedence(t *testing.T) {
 		if i == len(steps)-1 && strings.Contains(text, "alerts (F5)") {
 			t.Errorf("one alert says a count: %q", text)
 		}
-		if st.want == "build v0.35: 4 terminal(s), draining for 6h" && !strings.Contains(text, "/ drain to new build") {
+		if st.want == "build v0.35: 4 terminal(s), draining for 6h" && !strings.Contains(text, "/ drain "+GlyphNone+" F5") {
 			t.Errorf("the holder alert does not say where the drain is: %q", text)
 		}
 		if i == 2 && !strings.Contains(m.grid().plain(), "draining for 6h") {
