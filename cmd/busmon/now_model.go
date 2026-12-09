@@ -582,6 +582,13 @@ func (b *nowBuilder) finish(r *nowRow) nowRow {
 			r.Records = append(r.Records, nowRecord{Kind: "review", ID: r.reviewOf.Task, Section: nowAttention, Word: "review",
 				Note: "waits " + strings.Join(rv.Waits, ", ") + " " + humanAge(b.in.now.Sub(rv.WaitsAt)), At: rv.WaitsAt, alertAt: rv.WaitsAt})
 		}
+		if nowUnclosedReview(r) { // no one is known to review it: Needs attention, no alert (busmon-agy-fixes-1)
+			for i := range r.Records {
+				if rec := &r.Records[i]; rec.Kind == "request" && rec.Word == "review" {
+					rec.Section, rec.Word = nowAttention, nowUnclosed
+				}
+			}
+		}
 	}
 	r.Section = nowDone
 	for _, rec := range r.Records {
@@ -658,10 +665,32 @@ func (b *nowBuilder) gateAt(reviewer, ref string) time.Time {
 // nowGenRefFloor: a base-36 ref read as a time before it is no genRef.
 var nowGenRefFloor = time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
 
+// nowUnclosed is the state of an unclosed review (busmon-agy-fixes-1, item
+// 2): the board holds the request in review, but no gate is open on it, no
+// verdict counts it and no merge is ready.
+const nowUnclosed = "unclosed"
+
+// nowUnclosedPhrase is an unclosed review's words; the detail column keeps
+// what follows "unclosed review: " (nowRestate).
+const nowUnclosedPhrase = "unclosed review: no gate open; close the request if it merged, else challenge a reviewer"
+
+// nowUnclosedReview: r's request is on the board in review, yet no gate is
+// open on it (between agents or the person's), the ledger counts no verdict
+// at its head and no merge of it is ready: the board's word outlived the
+// review (merged under another subject, or never challenged).
+func nowUnclosedReview(r *nowRow) bool {
+	rv := r.Review
+	if rv == nil || r.request == nil || r.request.State != "review" || r.Mergeable || rv.word() != "review" || len(rv.Waits) > 0 {
+		return false
+	}
+	return !slices.ContainsFunc(r.Records, func(rec nowRecord) bool { return rec.Kind == "gate" || rec.Kind == "merge" })
+}
+
 // nowReviewLate is how long a reviewer may hold a gate at the head before
 // the review is an alert (the person: "a review older than 24h moves to
 // Needs attention"). Only an open gate counts: the board's old "review"
-// entries with none (approved, merged under another subject) are no alert.
+// entries with none are no alert; they are unclosed reviews in Needs
+// attention (nowUnclosedReview, Bernard's directive on the ui-agy audit).
 const nowReviewLate = 24 * time.Hour
 
 // phrase is the row in plain words, from its most urgent record.
@@ -734,6 +763,8 @@ func (b *nowBuilder) phrase(r *nowRow, top *nowRecord) string {
 			return p
 		case "review":
 			return r.Review.phrase(b.in.now)
+		case nowUnclosed:
+			return nowUnclosedPhrase
 		}
 	}
 	if top.Note != "" {

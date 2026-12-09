@@ -110,9 +110,10 @@ func TestNowPlainWords(t *testing.T) {
 
 // (4) a review says who it waits on, and moves to Needs attention when a
 // reviewer has held its gate at the current head over 24 h. A review with
-// no open gate stays In progress whatever its age (the live board's old
-// "review" entries, approved or merged under another subject, are not
-// attention: the lesson view-model-choice-against-live-data).
+// no open gate and no verdict count is an unclosed review, in Needs
+// attention whatever its age (Bernard's directive on the ui-agy audit,
+// busmon-agy-fixes-1, over the earlier rule that kept it In progress); one
+// the ledger counts (approved, waits merge) stays In progress.
 func TestNowReviewWaitsOn(t *testing.T) {
 	now := shellNow
 	head := "2222222bbbb" + strings.Repeat("0", 29)
@@ -134,7 +135,7 @@ func TestNowReviewWaitsOn(t *testing.T) {
 		t.Errorf("a gate held 30h: section %v phrase %q", r.Section, r.Phrase)
 	}
 	r = build(0, 129*time.Hour)
-	if r.Section != nowInProgress || r.Phrase != "in review" { // no ledger: nothing known of its verdicts
+	if r.Section != nowAttention || r.State != nowUnclosed || !strings.HasPrefix(r.Phrase, "unclosed review") { // no ledger, no gate: nothing known of its verdicts
 		t.Errorf("an old review with no gate: section %v phrase %q", r.Section, r.Phrase)
 	}
 	// approved at the head, no gate left: it waits on the merge
@@ -157,7 +158,7 @@ func TestNowReviewWaitsOn(t *testing.T) {
 	}
 	// the ledger read, no verdict at the head, no gate: nobody was asked
 	in.plan.ledger["feat"] = nil
-	if r := nowRowOf(t, nowOf(grouped(in)), "task:feat"); r.Section != nowInProgress || r.Phrase != "no reviewer asked" {
+	if r := nowRowOf(t, nowOf(grouped(in)), "task:feat"); r.Section != nowAttention || r.State != nowUnclosed || !strings.HasPrefix(r.Phrase, "unclosed review") {
 		t.Errorf("nobody asked: section %v phrase %q", r.Section, r.Phrase)
 	}
 }
