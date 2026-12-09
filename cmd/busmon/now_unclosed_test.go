@@ -50,8 +50,14 @@ func TestNowUnclosedReview(t *testing.T) {
 	if r := nowRowOf(t, m, "task:counted"); r.State != "review 1/2" || r.Section != nowInProgress {
 		t.Errorf("counted: state %q section %v, want review 1/2 In progress", r.State, r.Section)
 	}
-	if r := nowRowOf(t, m, "task:ready"); r.State == nowUnclosed || r.Section == nowAttention {
+	r := nowRowOf(t, m, "task:ready")
+	if r.State == nowUnclosed || r.Section == nowAttention {
 		t.Errorf("ready: state %q section %v, a merge-ready review is no unclosed one", r.State, r.Section)
+	}
+	for _, rec := range r.Records {
+		if rec.Word == nowUnclosed {
+			t.Errorf("ready: a record reads unclosed: %+v", rec)
+		}
 	}
 
 	review, attention := 0, 0

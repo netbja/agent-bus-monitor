@@ -681,7 +681,7 @@ const nowUnclosedPhrase = "unclosed review: no gate open; close the request if i
 // subject, or never challenged).
 func (b *nowBuilder) unclosedReview(r *nowRow) bool {
 	rv := r.Review
-	if rv == nil || r.request == nil || r.request.State != "review" || rv.word() != "review" || len(b.gates[r.request.Task]) > 0 {
+	if rv == nil || r.request == nil || rv.word() != "review" || len(b.gates[r.request.Task]) > 0 {
 		return false
 	}
 	return !slices.ContainsFunc(r.Records, func(rec nowRecord) bool { return rec.Kind == "merge" })
