@@ -230,3 +230,48 @@ func TestAskPanelRefusesPromotionDigits(t *testing.T) {
 		}
 	}
 }
+
+// Every answer path, not only the panel's digits (foureyes F1): the input
+// line's "@master yes" (answerPrefilled) never opens the answer window on a
+// promote- question; master's open one opens the dialog, the typed text is
+// kept as a message draft to master, and nothing is answered.
+func TestPromotionNeverAnsweredByText(t *testing.T) {
+	m, f := pkShell(t, nil, "", nil)
+	m = run(t, m, m.answerPrefilled("master", "yes"))
+	if m.ui.compose != nil && m.ui.compose.kind == composeAnswer {
+		t.Fatalf("the answer window opened on %s", m.ui.compose.qid)
+	}
+	m = pressRun(t, m, kCtrlS)
+	if len(f.sent) != 0 || len(f.calls) != 0 {
+		t.Fatalf("answered: sent %v, calls %v", f.sent, f.calls)
+	}
+	if m.ui.promote == nil {
+		t.Fatal("master's open promotion: no dialog")
+	}
+	if d := m.ui.msgCompose; d.to != "master" || d.body != "yes" {
+		t.Fatalf("the typed text is not kept as a message draft: %+v", d)
+	}
+	// The look-alike: refused, nothing answered.
+	m, f = pkShell(t, nil, "", nil)
+	m = run(t, m, m.answerPrefilled("coder", "yes"))
+	m = pressRun(t, m, kCtrlS)
+	if len(f.sent) != 0 || m.ui.promote != nil || !m.ui.flashErr || !strings.Contains(m.ui.flash, "not master's open promotion") {
+		t.Fatalf("look-alike: sent %v, dialog %v, flash %q", f.sent, m.ui.promote != nil, m.ui.flash)
+	}
+}
+
+// The last funnel: an answer window already open on a promote- question
+// (opened before the guard, or by any path) sends nothing on ctrl+S.
+func TestPromotionComposeSendRefused(t *testing.T) {
+	m, f := pkShell(t, nil, "", nil)
+	a := m.snap.asks[0]
+	m.ui.compose = &composeState{kind: composeAnswer, area: newField("yes", answerMaxRunes), agent: a.From, askID: a.ID, qid: a.Questions[0].ID, header: a.Questions[0].Header}
+	m.layoutCompose()
+	m = pressRun(t, m, kCtrlS)
+	if len(f.sent) != 0 || len(f.calls) != 0 {
+		t.Fatalf("answered: sent %v, calls %v", f.sent, f.calls)
+	}
+	if m.ui.promote == nil {
+		t.Fatal("no dialog")
+	}
+}

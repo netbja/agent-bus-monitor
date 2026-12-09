@@ -100,7 +100,7 @@ func validPromoteCheck(check []string) error {
 func promoteAskDef(sha string) AskDef {
 	return AskDef{From: "master", Title: "Promote dev " + sha[:8] + " to main", Questions: []AskQuestion{{
 		ID: PromoteQID(sha), Header: "Promotion", Question: "Promote dev " + sha[:8] + " to main ?",
-		Context: "Answered only in busmon's promotion dialog (enter on the Needs you row), where yes is typed; no digit approves.",
+		Context: "Answered only in busmon's promotion dialog (v on the Needs you row), where yes is typed; no digit or text answer approves.",
 		Options: []AskOption{{Label: PromoteYes, Recommended: true, Description: "typed in busmon's dialog"}},
 	}}}
 }

@@ -519,6 +519,9 @@ func (b *Bus) answerGuarded(ctx context.Context, askID, qid, by, choice, text, p
 	if !ValidName(by) {
 		return "", 0, fmt.Errorf("invalid person %q", by)
 	}
+	if PromoteQuestion(qid) && guard == "" { // a promotion is answered only with its proof (busmon-future §6.3, foureyes F1)
+		return "", 0, fmt.Errorf("%w: a promotion is answered only by the person's typed yes in busmon's promotion dialog", ErrAskRefused)
+	}
 	def, err := b.askDef(ctx, askID)
 	if err != nil {
 		return "", 0, err

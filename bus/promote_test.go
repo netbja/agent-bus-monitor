@@ -335,3 +335,49 @@ func TestPromoteACL(t *testing.T) {
 		t.Error("master cannot write promote:open")
 	}
 }
+
+// The record's sha is compared in the answer script itself (foureyes F2): a
+// sha whose first 16 hex are the record's (the same question id) but whose
+// tail differs is refused, no proof written, the ask still open.
+func TestTypedPromotionApprovalComparesTheWholeSha(t *testing.T) {
+	b := dialMerge(t)
+	ctx := context.Background()
+	id := prOpen(t, b, prSha)
+	twin := prSha[:16] + "ffffffffffffffffffffffff"
+	if PromoteQID(twin) != PromoteQID(prSha) {
+		t.Fatal("not the same question id")
+	}
+	before := cmdLen(t, b)
+	if _, err := b.TypedPromotionApproval(ctx, "charlie", id, twin); !errors.Is(err, ErrAskRefused) || !strings.Contains(err.Error(), "not master's open promotion") {
+		t.Fatalf("err %v", err)
+	}
+	if n, _ := b.r.Exists(ctx, PromoteYesKey(b.project, id)).Result(); n != 0 || cmdLen(t, b) != before {
+		t.Fatal("written")
+	}
+	if s := prAsk(t, b, id).State; s != "open" {
+		t.Fatalf("the ask is %s", s)
+	}
+}
+
+// A promotion's question is never answered without the proof (foureyes F1,
+// the bus's own refusal): Answer, whoever calls it, refuses a promote-
+// question, master's or a look-alike, and writes nothing.
+func TestPromotionNotAnsweredPlainly(t *testing.T) {
+	b := dialMerge(t)
+	ctx := context.Background()
+	id := prOpen(t, b, prSha)
+	before := cmdLen(t, b)
+	if _, _, err := b.Answer(ctx, id, PromoteQID(prSha), "charlie", "yes", ""); !errors.Is(err, ErrAskRefused) {
+		t.Fatalf("choice: %v", err)
+	}
+	if _, _, err := b.Answer(ctx, id, PromoteQID(prSha), "charlie", "", "yes"); !errors.Is(err, ErrAskRefused) {
+		t.Fatalf("text: %v", err)
+	}
+	if cmdLen(t, b) != before || prAsk(t, b, id).State != "open" {
+		t.Fatal("answered")
+	}
+	// The typed yes still passes afterwards.
+	if _, err := b.TypedPromotionApproval(ctx, "charlie", id, prSha); err != nil {
+		t.Fatal(err)
+	}
+}

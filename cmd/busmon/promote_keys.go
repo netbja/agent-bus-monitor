@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"strings"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
@@ -116,6 +117,17 @@ func (m *Model) promoteFromAsk(a bus.Ask, qid string) tea.Cmd {
 	}
 	m.ui.flash, m.ui.flashErr = "not master's open promotion: no digit answers it", true
 	return nil
+}
+
+// refusePromoteAnswer is any answer path on a promotion's question (the
+// input line, the answer window, its send): nothing is answered; master's
+// open promotion opens the dialog, any other is refused; text the person
+// typed is kept as a message draft to the ask's author.
+func (m *Model) refusePromoteAnswer(a bus.Ask, qid, text string) tea.Cmd {
+	if strings.TrimSpace(text) != "" && bus.ValidName(a.From) {
+		m.keepMessageDraft(composeDraft{to: a.From, body: text})
+	}
+	return m.promoteFromAsk(a, qid)
 }
 
 // promoteDialogKey: the field takes the typed word, enter sends yes, esc
