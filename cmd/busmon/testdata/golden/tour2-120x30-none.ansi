@@ -4,7 +4,7 @@
 ╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
 │    agent     state     updated             queue    ctx         mem   cpu   flags                    message         ▲
 │[7m▶ [m[7m♙ [m[7mfoureyes  [m[7mwaiting   [m[7m●●●●[m[7m○○○○○○[m[7m 6m      [m[7m [m[7m—       [m[7m [m[7m—          [m[7m [m[7m—    [m[7m [m[7m—    [m[7m [m[7mescalated          [m[7m      need a decision…[m┃
-│  ♙ master    waiting   ○○○○○○○○○○ 12m      —        ▇░░░░░ 21%  —     —     pilot · armed            see my ask      ┃
+│  ♙ master    waiting   ○○○○○○○○○○ 12m      —        ━───── 21%  —     —     pilot · armed            see my ask      ┃
 │  ▲ sentinel  blocked   ○○○○○○○○○○ 30m      —        —           —     —     model≠                   health ok       │
 │  ✓ architect done   [1m╭─[m[1;7m Writing to an agent [m[1m──────────────────────────────────────────────[m 2/5 [1m─╮[m     spec merged     │
 │  ○ coder     paused [1m│[m                                                                          [1m│[m     busmon-charm-b:…▼
