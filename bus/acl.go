@@ -48,7 +48,7 @@ var aclMasterOnly = map[string]bool{
 // updater's drain ask (quiet-update-drain, security F1); the
 // person stream, the rejected proposals and the pinned entries (concierge
 // §5.3, the spec's aclBusmonOnly), so no agent appends to the person's words.
-var aclPersonOnly = map[string]bool{"mergeyes:*": true, "drainyes:*": true, "installyes:*": true, "retroyes:*": true, "person": true, "rejected": true, "person:pinned": true}
+var aclPersonOnly = map[string]bool{"mergeyes:*": true, "mergequeue:said": true, "drainyes:*": true, "installyes:*": true, "retroyes:*": true, "person": true, "rejected": true, "person:pinned": true}
 
 // aclDispatcherOnly are the leases and records the services' fenced scripts
 // own; master writes missionops too (ACLRules).

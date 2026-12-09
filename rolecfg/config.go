@@ -169,6 +169,9 @@ func Load(path string) (*Manifest, error) {
 				return nil, fmt.Errorf("role %s: required on a pop role: a pop comes back through master only", role)
 			}
 		}
+		if err := checkAutoPop(role, info); err != nil {
+			return nil, err
+		}
 		if skills, exists := info["skills"]; exists && !validNames(skills) {
 			return nil, fmt.Errorf("role %s: invalid skills", role)
 		}
@@ -489,7 +492,7 @@ func (m *Manifest) resolve(role, override string) (Profile, error) {
 		}
 		profile["options"] = options
 	} else {
-		if err := checkKeys(info, set("profile", "tier", "skills", "fallback_profiles", "alt_profiles", "pops", "approval", "delivers", "tool_rules", "required"), "role "+role+" (move execution fields into a profile)"); err != nil {
+		if err := checkKeys(info, set("profile", "tier", "skills", "fallback_profiles", "alt_profiles", "pops", "approval", "delivers", "tool_rules", "required", "auto_pop", "auto_pop_on_approve"), "role "+role+" (move execution fields into a profile)"); err != nil {
 			return Profile{}, err
 		}
 		profileNameValue, ok := info["profile"]
@@ -848,6 +851,81 @@ func (m *Manifest) RoleRequired(role string) bool {
 	info, _ := asTable(m.Roles[role])
 	req, _ := info["required"].(bool)
 	return req
+}
+
+// AutoPopDefaults is each pop role's auto_pop when roles.toml names none
+// (auto-pop §5.1 as amended, master 2026-12-08): compiled in, so the rule
+// works once this binary is installed, whatever roles.toml the installed
+// release reads; roles.toml's auto_pop only overrides it. any for the
+// reviewers, docs, architect and coder2; off for the roles that act on
+// systems (deploy, infra) and the person's own channel (concierge). A role
+// not named here, and every boot role, is off.
+var AutoPopDefaults = map[string]string{
+	"security": "any", "reviewer-codex": "any", "docs": "any", "architect": "any", "coder2": "any",
+	"ui-grok": "any", "ui-kimi": "any",
+	"deploy": "off", "infra": "off", "concierge": "off",
+}
+
+// RoleAutoPop is the role's auto_pop (auto-pop §5.1): "any" when an
+// obligation may start it, else "off". roles.toml's value first (Load
+// refused any but any and off), then AutoPopDefaults; a boot role, an
+// unknown role or one without a default is off.
+func (m *Manifest) RoleAutoPop(role string) string {
+	info, ok := asTable(m.Roles[role])
+	if !ok || info["tier"] != "pop" {
+		return "off"
+	}
+	v, _ := info["auto_pop"].(string)
+	if v == "" {
+		v = AutoPopDefaults[role]
+	}
+	if v == "any" {
+		return v
+	}
+	return "off"
+}
+
+// AutoPopOnApproveDefaults is each pop role's auto_pop_on_approve when
+// roles.toml names none (auto-pop §3, §5.1 as amended): docs, whose
+// approve means "deliver". Every other role, and every boot role, is false.
+var AutoPopOnApproveDefaults = map[string]bool{"docs": true}
+
+// RoleAutoPopOnApprove is the role's auto_pop_on_approve (auto-pop §3):
+// roles.toml's bool, else AutoPopOnApproveDefaults; false for a boot or
+// unknown role.
+func (m *Manifest) RoleAutoPopOnApprove(role string) bool {
+	info, ok := asTable(m.Roles[role])
+	if !ok || info["tier"] != "pop" {
+		return false
+	}
+	if v, ok := info["auto_pop_on_approve"].(bool); ok {
+		return v
+	}
+	return AutoPopOnApproveDefaults[role]
+}
+
+// checkAutoPop refuses an auto_pop that is not "any" or "off" (never read
+// as off: a silent off would hide the intent, security r2) and an
+// auto_pop_on_approve that is not a bool; both are a pop role's alone.
+func checkAutoPop(role string, info map[string]any) error {
+	v, exists := info["auto_pop"]
+	if exists {
+		if s, ok := v.(string); !ok || (s != "any" && s != "off") {
+			return fmt.Errorf(`role %s: auto_pop must be "any" or "off"`, role)
+		}
+		if info["tier"] == "boot" {
+			return fmt.Errorf("role %s: auto_pop on a boot role: a boot role is never popped", role)
+		}
+	}
+	if v, exists := info["auto_pop_on_approve"]; exists {
+		if _, ok := v.(bool); !ok {
+			return fmt.Errorf("role %s: auto_pop_on_approve must be true or false", role)
+		}
+		if info["tier"] == "boot" {
+			return fmt.Errorf("role %s: auto_pop_on_approve on a boot role: a boot role is never popped", role)
+		}
+	}
+	return nil
 }
 
 // RolesByTier returns roles in their original manifest order.
