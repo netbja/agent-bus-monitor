@@ -14,11 +14,11 @@
 │  ▲│                                                                      │   ▼
 ╰─ ●│ Text without @name is a broadcast nobody reads: busmon asks for a    │───╯
 ╭─  │ second enter before it sends one.                                    │n ─╮
-│  m│                                                                      │   ▲
+│  m│                                                                      │hat▲
 │  F│ ○ ● ○ ○ ○   enter next · ← back · esc skip                           │   ┃
 │   ╰──────────────────────────────────────────────────────────────────────╯e  │
-│▼ Needs you  4                                                                │
-│  ! review lot 1?            master     ask    asks you: "Merge lot 1… 4m     ▼
+│▼ Needs you                                                              4    │
+│  ! review lot 1?                 ask    "Merge lot 1 now?" master     4m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

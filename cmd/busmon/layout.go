@@ -57,5 +57,5 @@ var panelHue = map[PanelID]Role{
 	PanelActivity: RoleOK,
 	PanelForYou:   RoleAttention,
 	PanelPlan:     RoleAccent,
-	PanelNow:      RoleAttention,
+	PanelNow:      RoleDone, // violet, as Work's was (the person, step 1b)
 }

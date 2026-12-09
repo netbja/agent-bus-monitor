@@ -14,11 +14,11 @@
 │  ▲│   F1 ?   help, every key                                             │   ▼
 ╰─ ●│   F2 F3  every open thread on Now, services                          │───╯
 ╭─  │   F5     project health                                              │n ─╮
-│  m│   q      quit                                                        │   ▲
+│  m│   q      quit                                                        │hat▲
 │  F│                                                                      │   ┃
 │   │ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │e  │
 │▼ N╰──────────────────────────────────────────────────────────────────────╯   │
-│  ! review lot 1?            master     ask    asks you: "Merge lot 1… 4m     ▼
+│  ! review lot 1?                 ask    "Merge lot 1 now?" master     4m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

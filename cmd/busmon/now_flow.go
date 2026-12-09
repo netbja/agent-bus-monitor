@@ -119,7 +119,7 @@ func flowLine(f nowFlow, width int) Line {
 			word string
 			n    int
 			role Role
-		}{{"build", f.Build, RoleAccent}, {"review", f.Review, RoleAttention}, {"merge-ready", f.MergeReady, RoleOK}, {"blocked", f.Blocked, RoleError}} {
+		}{{"build", f.Build, RoleText}, {"review", f.Review, RoleDim}, {"merge-ready", f.MergeReady, RoleOK}, {"blocked", f.Blocked, RoleText}} { // step 1b §7: green only for ready, no blue
 			if i > 0 {
 				l = append(l, Seg{Text: " " + GlyphStage + " ", Role: RoleMuted})
 			}
@@ -149,9 +149,8 @@ func flowLine(f nowFlow, width int) Line {
 				if rv.Oldest > 0 {
 					text += " " + humanAge(rv.Oldest)
 				}
-				role = RoleAttention
 			}
-			r = append(r, Seg{Text: text, Role: role})
+			r = append(r, Seg{Text: text, Role: role}) // orange is the person's alone (step 1b §7)
 		}
 		if l.Width()+r.Width() <= width {
 			l = append(l, r...)

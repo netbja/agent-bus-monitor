@@ -14,12 +14,12 @@
 │ │                                                                          │ ▼
 ╰─│                                                                          │─╯
 ╭─│                                                                          │─╮
-│ │                                                                          │ ▲
+│ │                                                                          │t▲
 │ │                                                                          │ ┃
 │ │ Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context  … 2 lines │ ┃
 │▼╰──────────────────────────────────────────────────────────────────────────╯ │
-│  ! review lot 1?            master     ask    asks you: "Merge lot 1… 4m     │
-│  ! need a decision on the … foureyes   wait   waits on you            6m     ▼
+│  ! review lot 1?                 ask    "Merge lot 1 now?" master     4m     │
+│  ! need a decision on the width… wait                      foureyes   6m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   Ctrl+N mode    

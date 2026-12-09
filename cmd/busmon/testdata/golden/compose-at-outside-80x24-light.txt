@@ -14,11 +14,11 @@
 │ ││                                                                        ││ ▼
 ╰─│╰────────────────────────────────────────────────────────────────────────╯│─╯
 ╭─│                                                                          │─╮
-│ │                                                                          │ ▲
+│ │                                                                          │t▲
 │ │                                                                          │ ┃
 │ │ ↑↓ choose   enter insert   tab ope… outside the project: type the path … │ │
 │▼╰──────────────────────────────────────────────────────────────────────────╯ │
-│  ! review lot 1?            master     ask    asks you: "Merge lot 1… 4m     ▼
+│  ! review lot 1?                 ask    "Merge lot 1 now?" master     4m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  ↑↓ choose   enter insert   tab open folder   esc keep text                     

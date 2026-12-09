@@ -17,8 +17,8 @@
 ││                                                                            │┃
 ││                                                                            ││
 │╰─ merge queue checked 0s ago ───────────────────────────────────────────────╯│
-│  ! review lot 1?            master     ask    asks you: "Merge lot 1… 4m     │
-│  ! need a decision on the … foureyes   wait   waits on you            6m     ▼
+│  ! review lot 1?            ask    "Merge lot 1 now?"      master     4m     │
+│  ! need a decision on the … wait                           foureyes   6m     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  T triage   p P plan   tab focus   / ^P commands   F1 help   F5 health          
