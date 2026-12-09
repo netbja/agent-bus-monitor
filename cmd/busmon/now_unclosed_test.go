@@ -74,6 +74,24 @@ func TestNowUnclosedReview(t *testing.T) {
 	}
 }
 
+// A review whose open gate is the person's (no gate record between agents,
+// a reviewer in Waits) is no unclosed review: it waits on the person.
+func TestNowUnclosedNotThePersonsGate(t *testing.T) {
+	now := shellNow
+	in := nowIn(now)
+	in.requests = []request{{Task: "yours", Owner: "coder", State: "review", Tracked: true, From: "master", Target: "coder", Created: now.Add(-48 * time.Hour), Updated: now.Add(-48 * time.Hour)}}
+	in.personGates = map[string]string{msID(now.Add(-time.Hour)): bus.FormatGateMeta("coder", "yours", "review yours")}
+	r := nowRowOf(t, nowOf(grouped(in)), "task:yours")
+	if r.State == nowUnclosed || r.Section == nowAttention {
+		t.Fatalf("state %q section %v: the person holds its gate, it is no unclosed review", r.State, r.Section)
+	}
+	for _, rec := range r.Records {
+		if rec.Word == nowUnclosed {
+			t.Fatalf("a record reads unclosed: %+v", rec)
+		}
+	}
+}
+
 // The detail column does not repeat the state: "unclosed" then "no gate
 // open; …", never "unclosed unclosed review".
 func TestNowUnclosedDetail(t *testing.T) {
