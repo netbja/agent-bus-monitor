@@ -142,7 +142,7 @@ func TestAutoPopDefaultsCoverTheShippedRoles(t *testing.T) {
 		}
 	}
 	want := map[string]string{"security": "any", "reviewer-codex": "any", "docs": "any", "architect": "any", "coder2": "any",
-		"ui-grok": "any", "ui-kimi": "any", "deploy": "off", "infra": "off", "concierge": "off"}
+		"ui-grok": "any", "ui-kimi": "any", "ui-agy": "any", "deploy": "off", "infra": "off", "concierge": "off"}
 	for role, v := range want {
 		if got := m.RoleAutoPop(role); got != v {
 			t.Errorf("%s: auto_pop %q, want %q", role, got, v)
