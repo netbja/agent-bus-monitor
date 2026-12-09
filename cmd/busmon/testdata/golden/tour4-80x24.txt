@@ -1,24 +1,24 @@
  agent-bus-monitor  ● bus ok  ● dispatch up  ● missions up  ♙4  ●2     15:04:05 
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
-╭─ F╭─ Useful keys ────────────────────────────────────────────────── 4/5 ─╮e ─╮
-│  P│                                                                      │   │
-│  ●│   T      walk what waits for you, one by one                         │ 4m│
-│  ♙│   enter  open a line (once: in place; twice: the full text)          │ 6m│
-│  ♙│   u      the next unread line for you                                │ 1m│
-│  ◆│   R      where was I? the recap since your last visit                │   │
-╰───│   p P    the plan, in a drawer (d shows what is done)                │───╯
-╭─ A│   f      filter Activity                                             │ …─╮
-│▶ ♙│   + -    Now and Plan: a tracked request's priority; agents take     │th…▲
-│  ♙│          high first                                                  │   ┃
-│  ▲│   F1 ?   help, every key                                             │   ▼
-╰─ ●│   F2 F3  every open thread on Now, services                          │───╯
-╭─  │   F5     project health                                              │n ─╮
-│   │   q      quit                                                        │e  ▲
-│▼ N│                                                                      │   ┃
-│  !│ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   ┃
-│  !╰──────────────────────────────────────────────────────────────────────╯   │
-│  ! blocked: waiting for an answer… sentinel   wait   waits on you     1m     ▼
+╭─ A╭─ Useful keys ────────────────────────────────────────────────── 4/5 ─╮ …─╮
+│▶ ♙│                                                                      │th…▲
+│  ♙│   T      walk what waits for you, one by one                         │   ┃
+│  ▲│   enter  open a line (once: in place; twice: the full text)          │   │
+│  ✓│   u      the next unread line for you                                │   ▼
+╰─ ●│   R      where was I? the recap since your last visit                │───╯
+╭─  │   p P    the plan, in a drawer (d shows what is done)                │n ─╮
+│  m│   f      filter Activity                                             │hat│
+│  F│   + -    Now and Plan: a tracked request's priority; agents take     │   │
+│   │          high first                                                  │e  │
+│   │   F1 ?   help, every key                                             │   │
+│▼ N│   F2 F3  every open thread on Now, services                          │   │
+│  !│   F5     project health                                              │   │
+│  !│   q      quit                                                        │   │
+│  !│                                                                      │   │
+│  !│ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   │
+│   ╰──────────────────────────────────────────────────────────────────────╯   │
+│› Other open                                                             1    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

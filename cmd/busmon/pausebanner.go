@@ -22,14 +22,21 @@ const (
 	forYouStartKey  = "project:start"
 )
 
-// bannerShown: a row under the header, the pause's or the stopped project's.
-func (m Model) bannerShown() bool { return m.snap.pause != nil || m.stoppedBanner() }
+// bannerShown: the row under the header holds an alert (busmon-future §3):
+// the pause's, the stopped project's, or a health alert.
+func (m Model) bannerShown() bool { return len(m.alerts()) > 0 }
 
 // pauseBannerLine is the band: the word and /resume first (a narrow screen
 // keeps them), then since when, by whom and why, filled to width on the
 // attention colour. A paused project reached stopped by a switch names S
 // instead: resume lifts a pause, it starts no service.
 func (m Model) pauseBannerLine(width int) Line {
+	return FitLine(m.pauseBannerSegs(), width) // its padding keeps the band's colour
+}
+
+// pauseBannerSegs is the band's words, unfitted: the alert line's first
+// candidate (busmon-future §3).
+func (m Model) pauseBannerSegs() Line {
 	p := m.snap.pause
 	word, what := " PAUSED", "/resume ends it now"
 	switch {
@@ -50,27 +57,7 @@ func (m Model) pauseBannerLine(width int) Line {
 	if m.cfg.from != "" {
 		text += sep + "B back to " + m.cfg.from
 	}
-	l := Line{{Text: word, Role: RoleAttention, Bold: true, Pill: true}, {Text: sep + Preview(text), Role: RoleAttention, Pill: true}}
-	return FitLine(l, width) // its padding keeps the band's colour
-}
-
-// forYouPauseRow is For you's first line while the project is paused: what
-// the band says, its way back named (/resume; S on a paused project reached
-// stopped, as the band says).
-func (m Model) forYouPauseRow() (ListItem, bool) {
-	p := m.snap.pause
-	if p == nil {
-		return ListItem{}, false
-	}
-	word, key, way := "Project paused", forYouResumeKey, "/resume"
-	switch {
-	case p.Suspended():
-		word = "Project suspended"
-	case m.stoppedBanner():
-		key, way = forYouStartKey, "S start services"
-	}
-	return ListItem{Key: key, Selectable: true,
-		Line: Line{{Text: word, Role: RoleAttention, Bold: true}, {Text: " " + GlyphNone + " ", Role: RoleMuted}, {Text: way, Role: RoleAccent}}}, true
+	return Line{{Text: word, Role: RoleAttention, Bold: true, Pill: true}, {Text: sep + Preview(text), Role: RoleAttention, Pill: true}}
 }
 
 // resumeQuestion is /resume's confirmation, as Z words it: what comes back.

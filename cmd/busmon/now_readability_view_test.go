@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -53,15 +54,23 @@ func nowReadShell(t *testing.T, w, h int) Model {
 	return keys(t, step(t, m, pollMsg{snap: nowReadSnap(shellNow), at: shellNow}), '1')
 }
 
-// (1) master down and agentbus's escalation are one red line above the
-// list, not task rows; the sections count tasks only.
+// (1) master down and agentbus's escalation are not task rows: since
+// busmon-future §3.4 they are the one alert line's, master first, the
+// escalation counted; the sections count tasks only.
 func TestNowHealthBanner(t *testing.T) {
 	pinLocal(t)
 	m := nowReadShell(t, 160, 45)
 	items := m.lists.now.items
-	if len(items) == 0 || items[0].Selectable || !strings.Contains(items[0].Line.text(), "master is down") ||
-		!strings.Contains(items[0].Line.text(), "agentbus: no snapshot, escalating") || items[0].Line[0].Role != RoleError {
-		t.Fatalf("the first line is no health banner: %+v", items[0])
+	first := slices.IndexFunc(items, func(it ListItem) bool { return it.Selectable }) // a blank line first (step 1b §2)
+	if first < 0 || !strings.HasPrefix(items[first].Key, nowSecKey) {
+		t.Fatalf("the first row is no section heading: %+v", items)
+	}
+	var alerts []string // after the fixture's pause: master first, then the escalation
+	for _, a := range m.alerts() {
+		alerts = append(alerts, a.text())
+	}
+	if len(alerts) != 3 || !strings.Contains(alerts[1], "master is down") || !strings.Contains(alerts[2], "agentbus: no snapshot, escalating") {
+		t.Fatalf("the alerts: %+v", alerts)
 	}
 	for _, it := range items {
 		if it.Key == "master:down" || strings.HasPrefix(it.Key, "esc:") {
@@ -87,7 +96,7 @@ func TestNowRowsInPlainWords(t *testing.T) {
 			t.Errorf("row %s shows an id or a SHA: %q", it.Key, it.Line.text())
 		}
 	}
-	for _, want := range []string{"acl-sync-3", "coder2", "stale", "silent 3h since accept", GlyphArrowR + " enter, i nudge coder2"} {
+	for _, want := range []string{"acl-sync-3", "coder2", "stale", "silent 3h since accept"} { // the keys are the drawer's (step 1b §4)
 		if !strings.Contains(acl, want) {
 			t.Errorf("acl-sync-3's row %q lacks %q", acl, want)
 		}
@@ -165,10 +174,9 @@ func TestNowWaitingGroups(t *testing.T) {
 	}
 }
 
-// (3) the drawer is at most three lines: the last directive, the last reply,
-// the actions; enter on the open row shows the whole history (its page); in
-// the drawer i puts the cursor in the box, on a closed row i stays the input
-// line (the command palette's /, palette_retro_test).
+// The drawer (busmon-future step 1b §4 replaces the three lines): the last
+// directive, then the reply, each under its header; the keys with w nudge
+// for a Needs attention row; no id; enter closes it, i types a reply.
 func TestNowDrawerThreeLines(t *testing.T) {
 	pinLocal(t)
 	m := nowReadShell(t, 160, 45)
@@ -180,24 +188,17 @@ func TestNowDrawerThreeLines(t *testing.T) {
 			lines = append(lines, it.Line.text())
 		}
 	}
-	if len(lines) == 0 || len(lines) > 3 {
-		t.Fatalf("the drawer has %d lines: %q", len(lines), lines)
-	}
 	all := strings.Join(lines, "\n")
-	for _, want := range []string{"master" + GlyphArrowR + "coder2: Next: PR 3 of the acl-sync spec", "coder2" + GlyphArrowR + "master: approved by foureyes", "i nudge coder2"} {
+	for _, want := range []string{"master " + GlyphArrowR + " coder2", "Next: PR 3 of the acl-sync spec", "coder2 " + GlyphArrowR + " master", "approved by foureyes", "w nudge", "enter close"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("the drawer lacks %q:\n%s", want, all)
 		}
 	}
-	if strings.Contains(all, "second line") || hasIDOrSHA(all) || strings.Count(all, "accepted") > 1 {
-		t.Errorf("the drawer repeats or shows ids:\n%s", all)
+	if hasIDOrSHA(all) {
+		t.Errorf("the drawer shows ids:\n%s", all)
 	}
-	if m = keys(t, m, kEnter); m.rd.top() == nil || m.rd.top().kind != ovRequest {
-		t.Fatalf("enter on the open row: page %+v", m.rd.top())
-	}
-	m = keys(t, m, kEsc, kEsc)
-	if m.ui.now.drawer != "" {
-		t.Fatalf("esc did not close the drawer: %q", m.ui.now.drawer)
+	if m = keys(t, m, kEnter); m.ui.now.drawer != "" || m.rd.open() {
+		t.Fatalf("enter on the open row: drawer %q page %v", m.ui.now.drawer, m.rd.open())
 	}
 	m.lists.now.Select("task:acl-sync-3")
 	if m = keys(t, m, kEnter, 'i'); m.ui.now.drawer != "task:acl-sync-3" || m.ui.line != lineNowReply {
@@ -234,7 +235,9 @@ func TestNowDrawerDirectiveBeforeChallenge(t *testing.T) {
 			lines = append(lines, it.Line.text())
 		}
 	}
-	if len(lines) < 2 || !strings.Contains(lines[0], "master"+GlyphArrowR+"coder2: Next: PR 3") || !strings.Contains(lines[1], "coder2"+GlyphArrowR+"foureyes: review acl-sync-3") {
+	all := strings.Join(lines, "\n") // the directive's entry first, the challenge after it (step 1b §4's headers)
+	d, c := strings.Index(all, "Next: PR 3"), strings.Index(all, "review acl-sync-3")
+	if !strings.Contains(lines[0], "master "+GlyphArrowR+" coder2") || d < 0 || c < 0 || d > c || !strings.Contains(all, "coder2 "+GlyphArrowR+" foureyes") {
 		t.Fatalf("the drawer:\n%s", strings.Join(lines, "\n"))
 	}
 }

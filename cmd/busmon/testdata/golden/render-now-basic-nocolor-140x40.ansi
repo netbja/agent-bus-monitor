@@ -1,33 +1,33 @@
  [1magent-bus-monitor[m   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ● 2 unread                                            15:04:05 
  paused · resumes in 1h52 (lunch)   ♙ Charlie [human]   claude 5h ━━━│─ 62% │ 7d ━━━━──│─── 41%   grok 5h ━━━━╋ 100% held 15:44             
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                        [m
-╭─ For you ───────────────────────────────── 4 decide ─╮╭─ Agents ─── 11 agents · 2 working · 3 blocked · 1 dormant (a shows) · 1-8 of 11 ─╮
-│  [1mProject paused[m · /resume                            ││    agent     state     updated queue    ctx  flags                    message    ▲
-│  ● answer master    review lot 1? (2 questions)    4m││[7m▶ [m[7m♙ [m[7mfoureyes  [m[7mwaiting   [m[7m6m     [m[7m [m[7m—       [m[7m [m[7m—   [m[7m [m[7mescalated          [m[7m      need a dec…[m┃
-│  ♙ answer foureyes  need a decision on the width … 6m││  ♙ master    waiting   12m     —        21%  pilot · armed            see my ask ┃
-│  ♙ answer sentinel  blocked: waiting for an answe… 1m││  ▲ sentinel  blocked   30m     —        —    model≠                   health ok  ┃
-│  ◆ review coder     by charlie  look at b1           ││  ✓ architect done      40m     —        —    escalating · busy        spec merged┃
-│                                                      ││  ○ coder     paused    2m      —        85%  gate 1 · deferred        busmon-cha…┃
-│                                                      ││  ▲ docs      blocked   50m     —        —    armed · stale 2          waiting fo…│
-│                                                      ││  ▲ qa        blocked   11m     —        —    held · code-intel ✗      out of quo…│
-│                                                      ││  ○ ui-grok   quota     3m      —        —    swapping · update        reviewed   ▼
-╰──────────────────────────────────────────────────────╯╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────╯
+╭─ Agents ─────────────────────────────────────────────────────────── 11 agents · 2 working · 3 blocked · 1 dormant (a shows) · 1-8 of 11 ─╮
+│    agent     state     updated             queue    ctx         mem   cpu   flags                    message                             ▲
+│[7m▶ [m[7m♙ [m[7mfoureyes  [m[7mwaiting   [m[7m●●●●[m[7m○○○○○○[m[7m 6m      [m[7m [m[7m—       [m[7m [m[7m—          [m[7m [m[7m—    [m[7m [m[7m—    [m[7m [m[7mescalated          [m[7m      need a decision on the width rule   [m┃
+│  ♙ master    waiting   ○○○○○○○○○○ 12m      —        ▇░░░░░ 21%  —     —     pilot · armed            see my ask                          ┃
+│  ▲ sentinel  blocked   ○○○○○○○○○○ 30m      —        —           —     —     model≠                   health ok                           ┃
+│  ✓ architect done      ○○○○○○○○○○ 40m      —        —           —     —     escalating · busy        spec merged                         ┃
+│  ○ coder     paused    ●●●●●●●●○○ 2m       —        ▇▇▇▇▇░ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 shell            ┃
+│  ▲ docs      blocked   ○○○○○○○○○○ 50m      —        —           —     —     armed · stale 2          waiting for the PR                  │
+│  ▲ qa        blocked   ○○○○○○○○○○ 11m      —        —           —     —     held · code-intel ✗      out of quota                        │
+│  ○ ui-grok   quota     ●●●●●●●○○○ 3m       —        —           —     —     swapping · update        reviewed                            ▼
+╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────────────────────────────────────────────────────────────╯
 [1m╭─[m[1m [m[1;7m 1 Now [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m  [m[1m────────────────────────────────────────────────────────────────────────────────────────[m 7 open [1m─╮[m
-[1m│[m    subject                                          owner      state    what                              next                      age  [1m│[m
-[1m│[m[1m▼ Needs you[m  4                                                                                                                            [1m│[m
-[1m│[m  ! review lot 1?                                  master     ask      asks you                          → ! answer                4m     [1m│[m
-[1m│[m  ! need a decision on the width rule              foureyes   wait     waits on you                      → enter, i reply foureyes 6m     [1m│[m
-[1m│[m  ! blocked: waiting for an answer in its terminal sentinel   wait     waits on you                      → enter, i reply sentinel 1m     [1m│[m
-[1m│[m  ! look at b1                                     coder      review   asks your review                  → enter, i reply coder           [1m│[m
-[1m│[m[1m▼ In progress[m  2                                                                                                                          [1m│[m
-[1m│[m  ◐ park-cmd                                       coder2     review   in review                         → enter, i reply coder2   2h     [1m│[m
-[1m│[m  ◐ tag-release                                    release    accepted working, accepted 30m ago         → enter, i reply release  30m    [1m│[m
-[1m│[m[1m› Other open[m  1                                                                                                                           [1m│[m
+[1m│[m  [1mmaster[m ● "review lot 1?"                                                                                             1 question · [1mc[m chat[1m│[m
+[1m│[m  [1mFlow   [mbuild 1 › review 0 › merge-ready 0 › blocked 0                                                                                   [1m│[m
+[1m│[m    task                                             state    detail                              owner      stage                   age  [1m│[m
 [1m│[m                                                                                                                                          [1m│[m
+[1m│[m[1m▼ Needs you[m                                                                                                                          4    [1m│[m
+[1m│[m  ! review lot 1?                                  ask      "Merge lot 1 now?"                  master                             4m     [1m│[m
+[1m│[m  ! need a decision on the width rule              wait                                         foureyes                           6m     [1m│[m
+[1m│[m  ! blocked: waiting for an answer in its terminal wait                                         sentinel                           1m     [1m│[m
+[1m│[m  ! look at b1                                     review   asks your review                    coder                                     [1m│[m
 [1m│[m                                                                                                                                          [1m│[m
+[1m│[m[1m▼ In progress[m                                                                                                                        2    [1m│[m
+[1m│[m  ◐ park-cmd                                       review                                       coder2     build › [1mreview[m › merge  2h     [1m│[m
+[1m│[m  ◐ tag-release                                    accepted accepted 30m ago                    release    [1mbuild[m › review › merge  30m    [1m│[m
 [1m│[m                                                                                                                                          [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
+[1m│[m[1m› Other open[m                                                                                                                         1    [1m│[m
 [1m│[m                                                                                                                                          [1m│[m
 [1m│[m                                                                                                                                          [1m│[m
 [1m│[m                                                                                                                                          [1m│[m

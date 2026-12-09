@@ -38,11 +38,7 @@ func (m Model) grid() *grid {
 		drawLine(g, 0, l.Header.Y+i, m.width, header[i], false)
 	}
 	if b := l.Banner; b.H > 0 {
-		line := m.bannerLine(b.W)
-		if m.snap.pause != nil {
-			line = m.pauseBannerLine(b.W)
-		}
-		drawLine(g, b.X, b.Y, b.W, line, false)
+		drawLine(g, b.X, b.Y, b.W, m.alertLine(b.W), false) // the one alert line (busmon-future §3)
 	}
 	if l.Tabs.H > 0 {
 		drawLine(g, 0, l.Tabs.Y, m.width, tabBarNotes(narrowPanels, l.Active, m.width, true, m.tabNotes()), false)
@@ -232,46 +228,6 @@ func (m *Model) fillLists() {
 		lst.rect, lst.focused = l.rect(p), m.ui.focus == p
 	}
 
-	// For you: every item but the unread lines (home-inbox-drawer §3.2); at
-	// the medium tier, unfocused, four and "+N more"; then the plan pointer.
-	fy := &m.lists.forYou
-	items := forYouPanelItems(m.forYou)
-	pauseRow, paused := m.forYouPauseRow()
-	baseRow, offered := m.forYouBaseRow()
-	shown := forYouMediumRows
-	if paused { // the pause row is one of the four
-		shown--
-	}
-	if offered { // so is the delivery base offer
-		shown--
-	}
-	more := 0
-	if l.Tier == TierMedium && m.ui.focus != PanelForYou && len(items) > shown {
-		more, items = len(items)-shown, items[:shown]
-	}
-	rows := make([]ListItem, 0, len(items)+1)
-	for _, it := range items {
-		rows = append(rows, ListItem{Key: it.Key, Line: forYouRow(it, rowW(l.ForYou), now), Selectable: true})
-	}
-	if more > 0 {
-		rows = append(rows, ListItem{Key: "more", Line: Line{{Text: fmt.Sprintf("+%d more", more), Role: RoleMuted}}, Selectable: true})
-	}
-	if len(rows) == 0 { // say what is expected, if anything, then the plan pointer
-		for _, r := range forYouEmptyRows(s, m.lists.reqView.count(secOwed), m.nowM.decideCount()) {
-			rows = append(rows, ListItem{Key: r.key, Line: r.line, Selectable: r.key != ""})
-		}
-	} else if p, ok := planPointer(s); ok { // below the decisions, muted, never counted (§3.3)
-		rows = append(rows, ListItem{Key: p.key, Line: p.line, Selectable: true})
-	}
-	if offered { // the delivery base offer, above the decisions (deliverybase.go)
-		rows = append([]ListItem{baseRow}, rows...)
-	}
-	if paused { // the project paused: For you's first line (pausebanner.go)
-		rows = append([]ListItem{pauseRow}, rows...)
-	}
-	fy.SetItems(rows)
-	fy.SetFrame(Line{{Text: "For you", Role: RoleText}}, Line{{Text: forYouLabel(m.nowM.strip(0)), Role: RoleMuted}})
-
 	// Agents: today's rows and sort.
 	ag := &m.lists.agents
 	names, hidden := visibleAgents(s.agents, s.pilot, m.ui.showAll, now)
@@ -300,8 +256,17 @@ func (m *Model) fillLists() {
 	ag.SetFooter(servicesLine(serviceFacts{dispatch: s.dispatch, missions: s.missions, armed: s.conductorArmed, run: s.missionRun,
 		paused: s.pause != nil, held: heldProviders(s.holds, m.now)})) // the conductor and dispatch, out of the table (agents-services-footer, agents-footer-dots)
 
-	// The tabbed panel's three lists.
+	// The tabbed panel's three lists, master's line over each, the Flow
+	// line over Now's (busmon-future §4.1, §5).
 	lower := rowW(l.Lower)
+	master := m.masterLine(lower)
+	for _, p := range lowerTabs {
+		top := []Line{master}
+		if p == PanelNow {
+			top = append(top, flowLine(m.nowM.Flow, lower))
+		}
+		m.lists.of(p).SetTop(top)
+	}
 	act := &m.lists.activity
 	var feedItems []ListItem
 	admitted, events := admittedEvents(m.feed.feed, m.ui.filter)

@@ -1,24 +1,24 @@
  [1magent-bus-monitor[m  ● bus ok  ● dispatch up  ● missions up  ♙4  ●2     15:04:05 
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie            [m
-[1m╭─[m[1;7m For you [m[1m─────────────────────────────────────────────────────────[m 4 decide [1m─╮[m
-[1m│[m  [1mProject paused[m · /resume                                                    [1m│[m
-[1m│[m  ●[1m╭─[m[1;7m Answering a question [m[1m─────────────────────────────────────────[m 3/5 [1m─╮[m 4m[1m│[m
-[1m│[m  ♙[1m│[m                                                                      [1m│[m 6m[1m│[m
-[1m│[m  ♙[1m│[m An agent that needs your decision asks a question. It shows in For   [1m│[m 1m[1m│[m
-[1m│[m  ◆[1m│[m you with ●, and the agent reads waiting.                             [1m│[m   [1m│[m
-[1m╰───[m[1m│[m                                                                      [1m│[m[1m───╯[m
-╭─ A[1m│[m   [1m! F4[m  open its questions                                           [1m│[m …─╮
-│[7m▶ [m[7m♙[m[1m│[m   [1m1-9[m   pick an answer                                               [1m│[m[7mth…[m▲
-│  ♙[1m│[m   [1mo[m     Other: write your own answer in the compose window           [1m│[m   ┃
-│  ▲[1m│[m                                                                      [1m│[m   ▼
-╰─ ●[1m│[m Your answer wakes the agent; nothing else is needed.                 [1m│[m───╯
-╭─ [1;7m [m[1m│[m                                                                      [1m│[mn ─╮
-│   [1m│[m ○ ○ ● ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                           [1m│[me  ▲
-│[1m▼ N[m[1m╰──────────────────────────────────────────────────────────────────────╯[m   ┃
-│  ! review lot 1?                   master     ask    asks you         4m     ┃
-│  ! need a decision on the width r… foureyes   wait   waits on you     6m     │
-│  ! blocked: waiting for an answer… sentinel   wait   waits on you     1m     ▼
-╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
+│[7m▶ [m[7m♙ [m[7mfoureyes  [m[7mwaiting  [m[7m6m  [m[7m [m[7m—  [m[7m [m[7mescalated  [m[7m      need a decision on the width…[m▲
+│  ♙[1m╭─[m[1;7m Answering a question [m[1m─────────────────────────────────────────[m 3/5 [1m─╮[m   ┃
+│  ▲[1m│[m                                                                      [1m│[m   │
+│  ✓[1m│[m An agent that needs your decision asks a question. It shows in For   [1m│[m   ▼
+╰─ ●[1m│[m you with ●, and the agent reads waiting.                             [1m│[m───╯
+[1m╭─[m[1m [m[1;7m [m[1m│[m                                                                      [1m│[mn [1m─╮[m
+[1m│[m  [1mm[m[1m│[m   [1m! F4[m  open its questions                                           [1m│[mhat[1m│[m
+[1m│[m  [1mF[m[1m│[m   [1m1-9[m   pick an answer                                               [1m│[m   [1m│[m
+[1m│[m   [1m│[m   [1mo[m     Other: write your own answer in the compose window           [1m│[me  [1m│[m
+[1m│[m   [1m│[m                                                                      [1m│[m   [1m│[m
+[1m│[m[1m▼ N[m[1m│[m Your answer wakes the agent; nothing else is needed.                 [1m│[m   [1m│[m
+[1m│[m  ![1m│[m                                                                      [1m│[m   [1m│[m
+[1m│[m  ![1m│[m ○ ○ ● ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                           [1m│[m   [1m│[m
+[1m│[m  ![1m╰──────────────────────────────────────────────────────────────────────╯[m   [1m│[m
+[1m│[m  ! look at b1                    review asks your review   coder             [1m│[m
+[1m│[m                                                                              [1m│[m
+[1m│[m[1m› Other open[m                                                             1    [1m│[m
+[1m╰──────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                               
  [1menter[m next   [1m←[m back   [1mesc[m skip                                                 

@@ -1,26 +1,26 @@
  agent-bus-monitor   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ● 2 unread                        15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44             
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
-╭─ For you ───────────────────────── 4 decide ─╮╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ·…─╮
-│  Project paused · /resume                    ││    agent     state     updated queue ctx  flags            message   ▲
-│  ● answer master    review lot 1? (2 ques… 4m││▶ ♙ foureyes  waiting   6m      —     —    escalated        need a de…┃
-│  ♙ answer foureyes  need a decision on th… 6m││  ♙ master    waiting   12m     —     21%  pilot            see my ask┃
-│  ♙ answer sentinel  blocked: waiting for … 1m││  ▲ sentinel  blocked   30m     —     —    model≠           health ok │
-│  ◆ review coder     ╭─ Answering a question ───────────────────────────────────────────── 3/5 ─╮ting       spec merg…│
-│                     │                                                                          │           busmon-ch…▼
-╰─────────────────────│ An agent that needs your decision asks a question. It shows in For you   │─────────────────────╯
+╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
+│    agent     state     updated             queue    ctx         mem   cpu   flags                    message         ▲
+│▶ ♙ foureyes  waiting   ●●●●○○○○○○ 6m       —        —           —     —     escalated                need a decision…┃
+│  ♙ master    waiting   ○○○○○○○○○○ 12m      —        █▎     21%  —     —     pilot · armed            see my ask      ┃
+│  ▲ sentinel  blocked   ○○○○○○○○○○ 30m      —        —           —     —     model≠                   health ok       │
+│  ✓ architect done   ╭─ Answering a question ───────────────────────────────────────────── 3/5 ─╮     spec merged     │
+│  ○ coder     paused │                                                                          │     busmon-charm-b:…▼
+╰─ ● dispatch paused ·│ An agent that needs your decision asks a question. It shows in For you   │─────────────────────╯
 ╭─  1 Now   2 Plan   3│ with ●, and the agent reads waiting.                                     │──────────── 5 open ─╮
-│    subject          │                                                                          │                age  │
-│▼ Needs you  4       │   ! F4  open its questions                                               │                     │
-│  ! review lot 1?    │   1-9   pick an answer                                                   │              4m     │
-│  ! need a decision o│   o     Other: write your own answer in the compose window               │              6m     │
-│  ! blocked: waiting │                                                                          │              1m     │
-│  ! look at b1       │ Your answer wakes the agent; nothing else is needed.                     │                     │
-│› Other open  1      │                                                                          │                     │
-│                     │ ○ ○ ● ○ ○   enter next · ← back · esc skip                               │                     │
-│                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
+│  master ● "review lo│                                                                          │  1 question · c chat│
+│  Flow   build 0 › re│   ! F4  open its questions                                               │                     │
+│    task             │   1-9   pick an answer                                                   │     owner      age  │
+│                     │   o     Other: write your own answer in the compose window               │                     │
+│▼ Needs you          │                                                                          │                4    │
+│  ! review lot 1?    │ Your answer wakes the agent; nothing else is needed.                     │   master     4m     │
+│  ! need a decision o│                                                                          │   foureyes   6m     │
+│  ! blocked: waiting │ ○ ○ ● ○ ○   enter next · ← back · esc skip                               │   sentinel   1m     │
+│  ! look at b1       ╰──────────────────────────────────────────────────────────────────────────╯   coder             │
 │                                                                                                                      │
-│                                                                                                                      │
+│› Other open                                                                                                     1    │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

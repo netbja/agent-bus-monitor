@@ -1,15 +1,15 @@
 package main
 
 import (
+	"slices"
 	"testing"
-	"time"
 )
 
 // Every zone of the shell's layout lies on the screen, no two overlap, and
 // every row of the screen belongs to a zone.
 func TestShellLayoutTiles(t *testing.T) {
 	for _, size := range [][2]int{{60, 20}, {80, 24}, {120, 30}, {140, 40}, {30, 6}, {79, 24}, {119, 30}, {120, 14}, {200, 60}} {
-		for _, c := range []shellCounts{{ForYou: 0, Agents: 0}, {ForYou: 3, Agents: 6, ForYouWidth: 40}, {ForYou: 9, Agents: 30, ForYouWidth: 90}, {ForYou: 2, Agents: 4, Composing: true}} {
+		for _, c := range []shellCounts{{Agents: 0}, {Agents: 6}, {Agents: 30}, {Agents: 4, Composing: true}} {
 			for _, view := range narrowPanels {
 				l := shellLayoutFor(size[0], size[1], c, view, PanelNow)
 				if l.Tier == TierTooSmall {
@@ -45,7 +45,7 @@ func TestShellLayoutTiles(t *testing.T) {
 }
 
 func TestShellLayoutTiers(t *testing.T) {
-	c := shellCounts{ForYou: 3, Agents: 6}
+	c := shellCounts{Agents: 6}
 	for _, tc := range []struct {
 		w, h int
 		tier Tier
@@ -58,39 +58,19 @@ func TestShellLayoutTiers(t *testing.T) {
 			t.Errorf("%dx%d: header %d lines, want 2", tc.w, tc.h, l.Header.H)
 		}
 	}
-	// Wide: For you takes its content width, capped, Agents the rest; the
-	// tabbed panel keeps 8 rows.
-	for _, tc := range []struct{ content, want int }{{20, forYouMinWidth}, {44, 44}, {90, forYouMaxWidth}} {
-		c.ForYouWidth = tc.content
-		l := shellLayoutFor(140, 30, c, PanelForYou, PanelNow)
-		if l.ForYou.Y != l.Agents.Y || l.ForYou.H != l.Agents.H || l.ForYou.W != tc.want || l.Agents.W != 140-tc.want ||
-			l.Lower.H < minShellLower || l.Active != PanelNow {
-			t.Errorf("wide 140x30, content %d: %+v", tc.content, l)
+	// Wide and medium: no For you (busmon-future §4.3); Agents the whole
+	// width, the tabbed panel keeps its rows.
+	for _, size := range [][2]int{{140, 30}, {80, 24}} {
+		l := shellLayoutFor(size[0], size[1], c, PanelNow, PanelNow)
+		if l.ForYou != (Rect{}) || l.Agents.X != 0 || l.Agents.W != size[0] || l.Active != PanelNow || slices.Contains(l.Visible, PanelForYou) {
+			t.Errorf("%v: %+v", size, l)
 		}
 	}
-	// Medium: For you shows 4 items, then "+N more".
-	if l := shellLayoutFor(80, 24, shellCounts{ForYou: 9, Agents: 2}, PanelForYou, PanelActivity); l.ForYouRows != 5 {
-		t.Errorf("medium For you rows = %d, want 5 (4 + more)", l.ForYouRows)
-	}
-	if l := shellLayoutFor(80, 24, shellCounts{ForYou: 0, Agents: 2}, PanelForYou, PanelActivity); l.ForYouRows != 1 {
-		t.Errorf("medium empty For you rows = %d, want 1", l.ForYouRows)
-	}
-	// Narrow: one view at a time, For you first; an unknown view falls back to it.
-	if l := shellLayoutFor(60, 20, c, PanelID(99), PanelActivity); l.Active != PanelForYou || l.ForYou.H == 0 {
-		t.Errorf("narrow default view: %+v", l)
-	}
-}
-
-// For you is sized by its rows without their ages: an age that grows ("9m"
-// to "10m") never moves the split with Agents.
-func TestShellForYouWidthIgnoresAges(t *testing.T) {
-	pinLocal(t)
-	m := fixtureShell(t, 140, 40)
-	m.forYou = []attentionItem{{Rank: rankWait, Key: "wait:x:1", Agent: "x", Text: "short", At: shellNow.Add(-9 * time.Minute)}}
-	at9 := m.counts().ForYouWidth
-	m.now = shellNow.Add(time.Minute) // the same item, now 10m old
-	m.forYou[0].At = shellNow.Add(-9 * time.Minute)
-	if at10 := m.counts().ForYouWidth; at10 != at9 {
-		t.Fatalf("width %d at 9m, %d at 10m", at9, at10)
+	// Narrow: one view at a time, Now first; an unknown view, or For you,
+	// falls back to it.
+	for _, v := range []PanelID{PanelID(99), PanelForYou} {
+		if l := shellLayoutFor(60, 20, c, v, PanelActivity); l.Active != PanelNow || l.Lower.H == 0 {
+			t.Errorf("narrow default view from %d: %+v", v, l)
+		}
 	}
 }

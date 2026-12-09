@@ -1,4 +1,5 @@
 ╭─  1 Now   2 Plan   3 Activity    DRAFT v0 ───────────────────────────── 4 tasks · checks required · awaits your yes ─╮
+│  master down                                                                                      1 question · c chat│
 │                                                                                                                      │
 │▶ DRAFT · inactive · awaiting typed=yes   ♙ ask 1795901234567-0   enter answers                                       │
 │                                                                                                                      │
@@ -8,8 +9,6 @@
 │Your steps         0/2                                                                                                │
 │  ◇ host-account  Create the hosting account and give its token           ♙ you                                       │
 │  ◇ demo          Try the app on your phone                               ♙ you                                       │
-│                                                                                                                      │
-│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

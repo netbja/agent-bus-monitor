@@ -113,12 +113,13 @@ func TestAgentFramesGoldens(t *testing.T) {
 }
 
 // A page too short for both frames is one body, its Screen section first,
-// as before (80x24 with Info opened by z: the reader has 8 rows).
+// as before (80x17 with Info opened by z: the reader has 8 rows; 80x24
+// held 8 until For you went, busmon-future §4.3).
 func TestAgentPageTooShortIsOneBody(t *testing.T) {
-	m := agentFramesShell(t, 80, 24)
+	m := agentFramesShell(t, 80, 17)
 	m, _ = pressCmd(t, m, 'z') // Info opened: the two frames do not fit in 8 rows
 	if m.framesFit(m.rd.top()) {
-		t.Fatalf("80x24 fits both frames (reader %+v)", m.readerRect())
+		t.Fatalf("80x17 fits both frames (reader %+v)", m.readerRect())
 	}
 	plain := m.grid().plain()
 	if !strings.Contains(plain, "Screen") || !strings.Contains(plain, "row 51") || strings.Contains(plain, "row 50") || strings.Contains(plain, " Info ") {
@@ -274,7 +275,7 @@ func TestAgentFramesRedactABlockedScreen(t *testing.T) {
 // The one-body page (too short for both frames) shows the read's last 30
 // lines before the facts, as before (foureyes).
 func TestAgentPageTooShortShowsThirtyLines(t *testing.T) {
-	m := agentFramesShell(t, 80, 24)
+	m := agentFramesShell(t, 80, 17)
 	m, _ = pressCmd(t, m, 'z')
 	n := 0
 	for _, l := range m.rd.top().body {
@@ -293,10 +294,10 @@ func TestAgentPageTooShortShowsThirtyLines(t *testing.T) {
 // two frames), z folds it again. From 30 rows nothing folds and z does
 // nothing.
 func TestAgentFramesFoldBelowThirtyRows(t *testing.T) {
-	m := agentFramesShell(t, 80, 24)
+	m := agentFramesShell(t, 80, 17)
 	p := m.rd.top()
 	if !m.infoFolded(p) {
-		t.Fatal("Info not folded at 24 rows")
+		t.Fatal("Info not folded at 17 rows")
 	}
 	r := m.readerRect()
 	rows := strings.Split(m.grid().plain(), "\n")

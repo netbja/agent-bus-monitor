@@ -27,10 +27,7 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 		if !isRow {
 			return nil, true
 		}
-		if m.ui.now.drawer == key { // now-tab-readability: "full history on Enter"; a row with no page folds
-			if m.nowHasPage(r) {
-				return m.nowPage(r), true
-			}
+		if m.ui.now.drawer == key { // enter closes the drawer; v opens the page (busmon-future step 1b §4)
 			m.ui.now.drawer = ""
 			m.refresh()
 			return nil, true
@@ -109,10 +106,16 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 // selectNowNeedsYou selects Now's first Needs you row that is no merge (the
 // decide chip's click, §9), its section unfolded; false when it has none.
 func (m *Model) selectNowNeedsYou() bool {
+	return m.selectNowRow(func(r nowRow) bool { return r.Section == nowNeedsYou && !nowMerge(r) })
+}
+
+// selectNowRow selects Now's first row ok accepts that the filter shows,
+// its section unfolded; false when none.
+func (m *Model) selectNowRow(ok func(nowRow) bool) bool {
 	for _, r := range m.nowM.Rows {
-		if r.Section == nowNeedsYou && !nowMerge(r) && parseNowFilter(m.ui.now.filter).shows(r) {
-			if m.ui.now.folded(nowNeedsYou) {
-				m.toggleNowSection(nowNeedsYou)
+		if ok(r) && parseNowFilter(m.ui.now.filter).shows(r) {
+			if m.ui.now.folded(r.Section) {
+				m.toggleNowSection(r.Section)
 			}
 			m.focusTab(PanelNow)
 			m.refresh()
@@ -193,15 +196,22 @@ func (m *Model) nowPage(r nowRow) tea.Cmd {
 		return m.pushAsk(id)
 	case "acl": // the confirm box with the lines (acl-sync §6)
 		return m.openACLConfirm()
+	case "base": // the delivery base offer's dialog (deliverybase.go), For you's row before
+		return m.openBaseOffer()
+	case "plan-draft": // the Plan tab on the draft, where the yes is typed (busmon-future §4.2)
+		m.focusTab(PanelPlan)
+		if m.snap.planState.loaded {
+			m.ui.planDraft = true
+		}
+		m.refresh()
+		return nil
 	}
 	if id := nowAsk(r); id != "" {
 		return m.pushAsk(id)
 	}
-	for _, it := range m.forYou { // a merge, a wait, a gate: For you's own page
+	for _, it := range m.forYou { // a merge, a wait, a gate, a report: the item's own page (For you is gone, busmon-future §4.3)
 		if it.Key == r.Key || nowJoins(r, it.Key) {
-			m.focusPanel(PanelForYou)
-			m.lists.forYou.Select(it.Key)
-			return m.openTracked(PanelForYou, false)
+			return m.openForYouItem(it)
 		}
 	}
 	if id, ok := strings.CutPrefix(r.Key, "thr:"); ok { // the thread's root entry
@@ -220,7 +230,7 @@ func (m *Model) nowPage(r nowRow) tea.Cmd {
 // row's box is no page: v opens it.
 func (m *Model) nowHasPage(r nowRow) bool {
 	switch kind, id, _ := strings.Cut(r.Key, ":"); kind {
-	case "task", "plan", "ask":
+	case "task", "plan", "ask", "plan-draft", "base":
 		return true
 	case "acl":
 		return false

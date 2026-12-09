@@ -63,11 +63,8 @@ func rowHint(p PanelID, it ListItem) (word string, known bool) {
 		if has(nowSecKey) || has(nowGroupKey) {
 			return inPlace("fold", "unfold")
 		}
-		if it.Expanded && it.Page { // its drawer open: enter, the whole history (now-tab-readability)
-			return "history", true
-		}
-		if !has(nowDrawerKey) {
-			return inPlace("fold", "expand")
+		if !has(nowDrawerKey) { // its drawer open: enter closes it, v opens its page (busmon-future step 1b §4)
+			return inPlace("close", "expand")
 		}
 	case PanelPlan: // a task's page, or a folded section opened in place (below the wide tier)
 		switch {

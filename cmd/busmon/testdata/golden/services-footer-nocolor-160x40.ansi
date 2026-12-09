@@ -1,40 +1,40 @@
  [1magent-bus-monitor[m   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ● 2 unread                                                                15:04:05 
  paused · resumes in 1h52 (lunch)   ♙ Charlie [human]   pilot master   claude 5h ━━━│─ 62% │ 7d ━━━━──│─── 41%   grok 5h ━━━━╋ 100% held 15:44                  
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                                            [m
-[1m╭─[m[1;7m For you [m[1m─────────────────────────────────[m 4 decide [1m─╮[m╭─ Agents ─────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-8 of 10 ─╮
-[1m│[m  [1mProject paused[m · /resume                            [1m│[m│    agent     state     updated queue    ctx  flags                    message                        ▲
-[1m│[m  ● answer master    review lot 1? (2 questions)    4m[1m│[m│[7m▶ [m[7m♙ [m[7mfoureyes  [m[7mwaiting   [m[7m6m     [m[7m [m[7m—       [m[7m [m[7m—   [m[7m [m[7mescalated          [m[7m      need a decision on the width r…[m┃
-[1m│[m  ♙ answer foureyes  need a decision on the width … 6m[1m│[m│  ♙ master    waiting   12m     —        21%  pilot · armed            see my ask                     ┃
-[1m│[m  ♙ answer sentinel  blocked: waiting for an answe… 1m[1m│[m│  ▲ sentinel  blocked   30m     —        —    model≠                   health ok                      ┃
-[1m│[m  ◆ review coder     by charlie  look at b1           [1m│[m│  ✓ architect done      40m     —        —    escalating · busy        spec merged                    ┃
-[1m│[m                                                      [1m│[m│  ○ coder     paused    2m      —        85%  gate 1 · deferred        busmon-charm-b: b1 shell       ┃
-[1m│[m                                                      [1m│[m│  ▲ docs      blocked   50m     —        —    armed · stale 2          waiting for the PR             │
-[1m│[m                                                      [1m│[m│  ▲ qa        blocked   11m     —        —    held · code-intel ✗      out of quota                   │
-[1m│[m                                                      [1m│[m│  ○ ui-grok   quota     3m      —        —    swapping · update        reviewed                       ▼
-[1m╰──────────────────────────────────────────────────────╯[m╰─ ● dispatch paused · ● missions armed · [1m3 running[m · ci-loop · tests 2/5 ─────────────────────────────╯
-╭─ [1;7m 1 Now [m  2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────────────────────────────────────────────── 5 open ─╮
-│    subject                                          owner      state  what                            next                      stage                   age  │
-│[1m▼ Needs you[m  4                                                                                                                                                │
-│  ! review lot 1?                                  master     ask    asks you                        → ! answer                                        4m     │
-│  ! need a decision on the width rule              foureyes   wait   waits on you                    → enter, i reply foureyes                         6m     │
-│  ! blocked: waiting for an answer in its terminal sentinel   wait   waits on you                    → enter, i reply sentinel                         1m     │
-│  ! look at b1                                     coder      review asks your review                → enter, i reply coder                                   │
-│[1m› Other open[m  1                                                                                                                                               │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Agents ─────────────────────────────────────────────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-8 of 10 ─╮
+│    agent     state     updated             queue    ctx         mem   cpu   flags                    message                                                 ▲
+│[7m▶ [m[7m♙ [m[7mfoureyes  [m[7mwaiting   [m[7m●●●●[m[7m○○○○○○[m[7m 6m      [m[7m [m[7m—       [m[7m [m[7m—          [m[7m [m[7m—    [m[7m [m[7m—    [m[7m [m[7mescalated          [m[7m      need a decision on the width rule                       [m┃
+│  ♙ master    waiting   ○○○○○○○○○○ 12m      —        ▇░░░░░ 21%  —     —     pilot · armed            see my ask                                              ┃
+│  ▲ sentinel  blocked   ○○○○○○○○○○ 30m      —        —           —     —     model≠                   health ok                                               ┃
+│  ✓ architect done      ○○○○○○○○○○ 40m      —        —           —     —     escalating · busy        spec merged                                             ┃
+│  ○ coder     paused    ●●●●●●●●○○ 2m       —        ▇▇▇▇▇░ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 shell                                ┃
+│  ▲ docs      blocked   ○○○○○○○○○○ 50m      —        —           —     —     armed · stale 2          waiting for the PR                                      │
+│  ▲ qa        blocked   ○○○○○○○○○○ 11m      —        —           —     —     held · code-intel ✗      out of quota                                            │
+│  ○ ui-grok   quota     ●●●●●●●○○○ 3m       —        —           —     —     swapping · update        reviewed                                                ▼
+╰─ ● dispatch paused · ● missions armed · [1m3 running[m · ci-loop · tests 2/5 ─────────────────────────────────────────────────────────────────────────────────────╯
+[1m╭─[m[1m [m[1;7m 1 Now [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m  [m[1m────────────────────────────────────────────────────────────────────────────────────────────────────────────[m 5 open [1m─╮[m
+[1m│[m  [1mmaster[m ● "review lot 1?"                                                                                                                 1 question · [1mc[m chat[1m│[m
+[1m│[m  [1mFlow   [mbuild 0 › review 0 › merge-ready 0 › blocked 0                                                                                                       [1m│[m
+[1m│[m    task                                             state  detail                                                    owner      stage                   age  [1m│[m
+[1m│[m                                                                                                                                                              [1m│[m
+[1m│[m[1m▼ Needs you[m                                                                                                                                              4    [1m│[m
+[1m│[m  ! review lot 1?                                  ask    "Merge lot 1 now?"                                        master                             4m     [1m│[m
+[1m│[m  ! need a decision on the width rule              wait                                                             foureyes                           6m     [1m│[m
+[1m│[m  ! blocked: waiting for an answer in its terminal wait                                                             sentinel                           1m     [1m│[m
+[1m│[m  ! look at b1                                     review asks your review                                          coder                                     [1m│[m
+[1m│[m                                                                                                                                                              [1m│[m
+[1m│[m[1m› Other open[m                                                                                                                                             1    [1m│[m
+[1m│[m                                                                                                                                                              [1m│[m
+[1m│[m                                                                                                                                                              [1m│[m
+[1m│[m                                                                                                                                                              [1m│[m
+[1m│[m                                                                                                                                                              [1m│[m
+[1m│[m                                                                                                                                                              [1m│[m
+[1m│[m                                                                                                                                                              [1m│[m
+[1m│[m                                                                                                                                                              [1m│[m
+[1m│[m                                                                                                                                                              [1m│[m
+[1m│[m                                                                                                                                                              [1m│[m
+[1m│[m                                                                                                                                                              [1m│[m
+[1m│[m                                                                                                                                                              [1m│[m
+[1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                                                               
- [1mT[m triage   [1mp P[m plan   [1mtab[m focus   [1m/ ^P[m commands   [1m1-3[m tabs   [1m↑↓ j k[m select   [1my[m copy   [1mf[m filter   [1m![m answer   [1mi[m write   [1mesc[m back   [1mF1[m help   [1mF5[m health           
+ [1mT[m triage   [1mp P[m plan   [1mtab[m focus   [1m/ ^P[m commands   [1m1-3[m tabs   [1m←→[m tab   [1m↑↓ j k[m select   [1my[m copy   [1mf[m filter   [1m![m answer   [1mi[m write   [1md[m done   [1mF1[m help   [1mF5[m health    

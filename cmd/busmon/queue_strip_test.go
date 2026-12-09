@@ -101,40 +101,25 @@ func stripFixture(t *testing.T) Model {
 }
 
 func TestHeaderChipClicks(t *testing.T) {
-	rank := func(m Model, key string) int {
-		for _, it := range m.forYou {
-			if it.Key == key {
-				return it.Rank
-			}
-		}
-		return -1
-	}
-	firstOf := func(m Model, ok func(attentionItem) bool) string {
-		for _, it := range m.forYou {
-			if ok(it) {
-				return it.Key
-			}
-		}
-		return ""
-	}
 	t.Run("decide", func(t *testing.T) {
 		m := stripFixture(t)
 		m.focusPanel(PanelAgents)
 		m.refresh()
 		x, y := chipX(t, m, hitDecide)
 		m = clickAt(t, m, x, y)
-		want := firstOf(m, func(it attentionItem) bool { return it.Rank <= rankGate })
-		if m.ui.focus != PanelForYou || m.lists.forYou.Selected() != want || rank(m, want) > rankGate {
-			t.Fatalf("decide: focus %v sel %q, want For you and %q", m.ui.focus, m.lists.forYou.Selected(), want)
+		// Now's first Needs you row that is no merge (For you is gone, busmon-future §4.3)
+		r, ok := m.nowRowByKey(m.lists.now.Selected())
+		if m.ui.focus != PanelNow || !ok || r.Section != nowNeedsYou || nowMerge(r) {
+			t.Fatalf("decide: focus %v sel %q", m.ui.focus, m.lists.now.Selected())
 		}
 	})
 	t.Run("merge", func(t *testing.T) {
 		m := stripFixture(t)
 		x, y := chipX(t, m, hitMerge)
 		m = clickAt(t, m, x, y)
-		sel := m.lists.forYou.Selected()
-		if m.ui.focus != PanelForYou || !strings.HasPrefix(sel, "merge:") || sel == mergeUnknownKey {
-			t.Fatalf("merge: focus %v sel %q", m.ui.focus, sel)
+		r, ok := m.nowRowByKey(m.lists.now.Selected())
+		if m.ui.focus != PanelNow || !ok || !nowMerge(r) {
+			t.Fatalf("merge: focus %v sel %q", m.ui.focus, m.lists.now.Selected())
 		}
 	})
 	t.Run("unread", func(t *testing.T) {
@@ -168,8 +153,8 @@ func TestHeaderChipClicks(t *testing.T) {
 		}
 		x, y := chipX(t, m, hitMerge)
 		m = clickAt(t, m, x, y)
-		if m.rd.open() || !strings.HasPrefix(m.lists.forYou.Selected(), "merge:") {
-			t.Fatalf("reader open=%v sel %q", m.rd.open(), m.lists.forYou.Selected())
+		if r, ok := m.nowRowByKey(m.lists.now.Selected()); m.rd.open() || !ok || !nowMerge(r) {
+			t.Fatalf("reader open=%v sel %q", m.rd.open(), m.lists.now.Selected())
 		}
 	})
 	t.Run("not a chip", func(t *testing.T) {
@@ -229,8 +214,8 @@ func TestMergeChipAtMediumTier(t *testing.T) {
 	}
 	x, y := chipX(t, m, hitMerge)
 	m = clickAt(t, m, x, y)
-	if sel := m.lists.forYou.Selected(); !strings.HasPrefix(sel, "merge:") || sel == mergeUnknownKey {
-		t.Fatalf("merge chip at medium: sel %q", sel)
+	if r, ok := m.nowRowByKey(m.lists.now.Selected()); !ok || !nowMerge(r) {
+		t.Fatalf("merge chip at medium: sel %q", m.lists.now.Selected())
 	}
 }
 

@@ -90,10 +90,11 @@ var enterOutcome = map[string][]overlayKind{
 	"answer": {ovAsk}, "agent": {ovAgent}, "thread": {ovMessage}, "task": {ovPlanTask, ovTask}, "PR": {ovMerge},
 	"health": {ovHealth}, "request": {ovRequest}, "notices": {ovNotices}, "full text": {ovMessage},
 	"where": {ovIdea}, "done": {ovPlan},
-	"history": {ovRequest, ovTask, ovPlanTask, ovAsk, ovMessage, ovMerge, ovAgent, ovHealth}, // Now's open row (now-tab-readability)
 }
 
-var inPlaceWords = map[string]bool{"expand": true, "fold": true, "unfold": true}
+// close is Now's open row: enter closes its drawer, v opens its page
+// (busmon-future step 1b §4).
+var inPlaceWords = map[string]bool{"expand": true, "fold": true, "unfold": true, "close": true}
 
 // checkEnter holds the footer and Enter to word on the selected row of p in
 // m: the footer opens with "enter <word>" (no enter at all for rowNoPair),
@@ -134,8 +135,8 @@ func checkEnter(t *testing.T, m Model, p PanelID, key, what string) (Model, stri
 				t.Errorf("%s: nothing changed in place", what)
 			}
 			// The word says which way: expand and unfold open the row, fold
-			// closes it.
-			if open := m.selectedItem(p).Expanded; open != (word != "fold") {
+			// and close close it.
+			if open := m.selectedItem(p).Expanded; open != (word != "fold" && word != "close") {
 				t.Errorf("%s: after %s the row is open=%v", what, word, open)
 			}
 		}
@@ -188,11 +189,10 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 	}
 	// No row selected: Enter does nothing, so the footer offers no enter.
 	m := rowsFixture(t, false, false)
-	m.focusPanel(PanelForYou)
-	m.lists.of(PanelForYou).Select("")
-	m.refresh()
-	if m.lists.of(PanelForYou).Selected() == "" {
-		checkEnter(t, m, PanelForYou, "", "no row selected")
+	m.focusPanel(PanelNow)
+	m.lists.of(PanelNow).ClearSelection()
+	if m.lists.of(PanelNow).Selected() == "" {
+		checkEnter(t, m, PanelNow, "", "no row selected")
 		seen["no selection"] = true
 	}
 	var got []string
@@ -202,11 +202,10 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 	sort.Strings(got)
 	want := []string{"no selection"}
 	for p, words := range map[PanelID][]string{
-		PanelForYou:   {"answer", "agent", "thread", "task", "PR", rowNoPair, "health"},
 		PanelAgents:   {"agent"},
 		PanelActivity: {"expand", "full text"},
 		PanelPlan:     {"task"},
-		PanelNow:      {"expand", "fold", "unfold", "history"}, // a row's drawer, a section's heading (busmon-three-tabs §4.4), an open row's page (now-tab-readability)
+		PanelNow:      {"expand", "fold", "unfold", "close"}, // a row's drawer, a section's heading (busmon-three-tabs §4.4), an open row's close (step 1b)
 	} {
 		for _, w := range words {
 			want = append(want, fmt.Sprintf("%d %s", p, w))
@@ -218,11 +217,10 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 		}
 	}
 	// Each row-key kind of each producer, so a word shared by two kinds
-	// (task: and plan-next:) cannot hide a kind never met. For you has no
-	// plan: or unread: rows any more (home-inbox-drawer §3).
+	// (task: and plan-next:) cannot hide a kind never met. For you's panel is
+	// gone (busmon-future §4.3): its rows are Now's.
 	for p, ks := range map[PanelID][]string{
-		PanelForYou: {"ask", "wait", "prompt", "gate", "plan-next", "merge", mergeUnknownKey, "health"},
-		PanelNow:    {"sec", "ask", "wait", "prompt", "thr", "merge", "plan"}, // master down is the health banner, no row (now-tab-readability)
+		PanelNow: {"sec", "ask", "wait", "prompt", "thr", "merge", "plan"}, // master down is the alert line's, no row (busmon-future §3)
 	} {
 		for _, k := range ks {
 			if !kinds[fmt.Sprintf("%d %s", p, k)] {

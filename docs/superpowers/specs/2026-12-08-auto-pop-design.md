@@ -166,6 +166,15 @@ cover it, and step 0 names the installed `roles.toml` in that digest's list (sec
 `roles.toml` is the team's file, changed by a PR or by the person; the dispatcher reads the
 installed one (`ROLES_TOML`), never a value from an entry.
 
+**Amended at build (step 0, master 2026-12-08):** the shipped defaults of both keys are compiled
+in, by role name: `auto_pop` in `rolecfg.AutoPopDefaults` (every boot role and a pop role without
+an entry are `off`), `auto_pop_on_approve` in `rolecfg.AutoPopOnApproveDefaults` (docs `true`,
+every other role and every boot role `false`); `roles.toml`'s keys only override them. Every launch parses the main
+checkout's `roles.toml` with the installed agentbus, whose loader refuses a key it does not
+know, so `roles.toml` takes the key only after a release that reads it is installed (step 0b,
+optional). A test fails when a pop role of the shipped `roles.toml` has no `auto_pop` entry, and checks
+both keys' values for every role.
+
 ### 5.2 The person's hold
 
 **Untrusted senders** (master's requirement): any agent can address any role (`bus/stream.go:604-620`,

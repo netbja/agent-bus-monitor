@@ -156,15 +156,15 @@ func TestPlanDrawer(t *testing.T) {
 			t.Fatalf("%c did not open the drawer", key)
 		}
 		r, l := m.readerRect(), m.layout
-		if l.ForYou.X != 0 || l.ForYou.W != m.width || l.ForYou.Y != closed.ForYou.Y || l.ForYou.H != l.ForYouRows+2 || l.ForYou.H > closed.ForYou.H {
-			t.Fatalf("%c: For you %+v (%d rows), closed %+v", key, l.ForYou, l.ForYouRows, closed.ForYou)
-		}
-		if r.X != 0 || r.W != m.width || r.Y != l.ForYou.Y+l.ForYou.H || (r.Y+r.H != l.Footer.Y && l.Lower.Y != r.Y+r.H) { // down to the footer, or to its content with the active tab under it (§4.2)
-			t.Fatalf("%c: drawer %+v, For you %+v, lower %+v", key, r, l.ForYou, l.Lower)
+		_ = closed
+		// Under the header (For you is gone, busmon-future §4.3), down to the
+		// footer, or to its content with the active tab under it (§4.2).
+		if r.X != 0 || r.W != m.width || r.Y != l.belowHeader() || (r.Y+r.H != l.Footer.Y && l.Lower.Y != r.Y+r.H) {
+			t.Fatalf("%c: drawer %+v, under %d, lower %+v", key, r, l.belowHeader(), l.Lower)
 		}
 		screen := m.grid().plain()
-		if !strings.Contains(screen, "For you") || strings.Contains(screen, "Agents") {
-			t.Fatalf("%c: For you hidden or Agents drawn under the drawer:\n%s", key, screen)
+		if strings.Contains(screen, "For you") || strings.Contains(screen, "Agents") {
+			t.Fatalf("%c: For you drawn, or Agents drawn under the drawer:\n%s", key, screen)
 		}
 		m = keys(t, m, kEnter)
 		if p := m.rd.top(); p.kind != ovPlanTask || m.readerRect().Y != r.Y || m.readerRect().Y+m.readerRect().H != m.layout.Footer.Y { // in the drawer's place, down to the footer
@@ -290,17 +290,6 @@ func TestTourUsefulKeysNamesThePlanDrawer(t *testing.T) {
 		}
 	}
 	t.Fatal("Useful keys (with p) is not shown again after version 4")
-}
-
-// §4.4 At the wide tier a click on For you closes the drawer first, then
-// lands on For you, as a click outside any page does.
-func TestPlanDrawerClickOnForYouCloses(t *testing.T) {
-	m := keys(t, planShell(t, 140, 40), 'p')
-	fy := m.layout.ForYou
-	m = clickAt(t, m, fy.X+3, fy.Y+1)
-	if m.rd.open() || m.ui.focus != PanelForYou {
-		t.Fatalf("after a click on For you: reader open %v, focus %v", m.rd.open(), m.ui.focus)
-	}
 }
 
 // foureyes on step 2 (plan-board): a section with no row draws no heading.

@@ -1,32 +1,32 @@
  agent-bus-monitor   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ◆ 3 merge   ● 2 unread            15:04:05 
  ♙ Charlie [human]   pilot master   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44             
-╭─ For you ─────────────── 4 decide · 3 merge ─╮╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ·…─╮
-│  ● answer master    review lot 1? (2 ques… 4m││    agent     state     updated queue ctx  flags            message   ▲
-│  ♙ answer foureyes  need a decision on th… 6m││▶ ♙ foureyes  waiting   6m      —     —    escalated        need a de…┃
-│  ♙ answer sentinel  blocked: waiting for … 1m││  ♙ master    waiting   12m     —     21%  pilot            see my ask┃
-│  ◆ review coder     by charlie  look at b1   ││  ▲ sentinel  blocked   30m     —     —    model≠           health ok ┃
-│           you       merge PR 903: busmon:… 3h││  ✓ architect done      40m     —     —    escalating       spec merg…┃
-│           you       merge PR 309: request… 1h││  ○ coder     paused    2m      —     85%  gate 1           busmon-ch…┃
-│           you       merge PR 904: older … 30m││  ▲ docs      blocked   50m     —     —    armed            waiting f…┃
-│                                              ││  ▲ qa        blocked   11m     —     —    held             out of qu…┃
-│                                              ││  ○ ui-grok   quota     3m      —     —    swapping         reviewed  │
-│                                              ││  ● release   working   7m      —     —    fallback k…      tagging   ▼
-╰───────────────────╭─ Waiting for you · 3 ── enter detail · m merge · p problem · i master · esc ─╮ ──────────────────╯
+╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-9 of 10 ─╮
+│    agent     state     updated             queue    ctx         mem   cpu   flags                    message         ▲
+│▶ ♙ foureyes  waiting   ●●●●○○○○○○ 6m       —        —           —     —     escalated                need a decision…┃
+│  ♙ master    waiting   ○○○○○○○○○○ 12m      —        █▎     21%  —     —     pilot · armed            see my ask      ┃
+│  ▲ sentinel  blocked   ○○○○○○○○○○ 30m      —        —           —     —     model≠                   health ok       ┃
+│  ✓ architect done      ○○○○○○○○○○ 40m      —        —           —     —     escalating · busy        spec merged     ┃
+│  ○ coder     paused    ●●●●●●●●○○ 2m       —        █████▏ 85%  —     —     gate 1 · deferred        busmon-charm-b:…┃
+│  ▲ docs      blocked   ○○○○○○○○○○ 50m      —        —           —     —     armed · stale 2          waiting for the…┃
+│  ▲ qa        blocked   ○○○○○○○○○○ 11m      —        —           —     —     held · code-intel ✗      out of quota    ┃
+│  ○ ui-grok   quota     ●●●●●●●○○○ 3m       —        —           —     —     swapping · update        reviewed        │
+│  ● release   working   ●●●○○○○○○○ 7m       —        —           —     —     fallback kimi-alt        tagging         ▼
+╰─ ● dispatch held (╭─ Waiting for you · 3 ────── m merge · p problem · x merged · i master · esc ─╮───────────────────╯
 ╭─  1 Now   2 Plan  │ ▶ PR 309  ● ready  1h                                                        │────────── 8 open ─╮
-│    subject        │     request priority                                                         │              age  │
-│▼ Needs you  7     │                                                                              │                   │
-│  ! review lot 1?  │                                                                              │            4m     │
-│  ! need a decision│   PR 903  ▲ conflict with dev  3h                                            │            6m     │
-│  ! blocked: waitin│     busmon: the merge-ready popup row and the merge detail, one verdict for  │            1m     │
-│  ! look at b1     │     both, the title wrapped to two lines and the rest cut, so the person re… │view               │
-│  ! busmon: the mer│                                                                              │h dev, CI … 3h     │
-│  ! request priorit│   PR 904  ▲ stale approval: approved at f98091b, now e1e1e1e  30m            │ge          1h     │
-│  ! older          │     older (1 approval)                                                       │al: approv… 30m    │
-│› Other open  1    │                                                                              │                   │
-│                   │                                                                              │                   │
-│                   ╰──────────────────────────────────────────────────────────────────────────────╯                   │
+│  master ● "review │     request priority                                                         │1 question · c chat│
+│  Flow   build 0 › │                                                                              │                   │
+│    task           │                                                                              │   owner      age  │
+│                   │   PR 903  ▲ conflict with dev  3h                                            │                   │
+│▼ Needs you        │     busmon: the merge-ready popup row and the merge detail, one verdict for  │              7    │
+│  ! review lot 1?  │     both, the title wrapped to two lines and the rest cut, so the person re… │ master     4m     │
+│  ! need a decision│                                                                              │ foureyes   6m     │
+│  ! blocked: waitin│   PR 904  ▲ stale approval: approved at f98091b, now e1e1e1e  30m            │ sentinel   1m     │
+│  ! look at b1     │     older (1 approval)                                                       │ coder             │
+│  ! busmon: the mer│                                                                              │ coder2     3h     │
+│  ! request priorit│                                                                              │ feat       1h     │
+│  ! older          ╰─ merge queue checked 0s ago ─────────────────────────────────────────────────╯ coder      30m    │
 │                                                                                                                      │
-│                                                                                                                      │
+│› Other open                                                                                                     1    │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
@@ -37,4 +37,4 @@
 │                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- T triage   p P plan   tab focus   / ^P commands   1-3 tabs   ↑↓ j k select   y copy   f filter   F1 help   F5 health   
+ T triage   p P plan   tab focus   / ^P commands   1-3 tabs   ←→ tab   ↑↓ j k select   y copy   F1 help   F5 health     

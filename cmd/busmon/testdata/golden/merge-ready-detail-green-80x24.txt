@@ -1,24 +1,24 @@
  agent-bus-monitor  ● bus ok  ● dispatch up  ● missions up  ♙4  ◆3  ●2 15:04:05 
  ♙ Charlie [human]  claude 5h 62% │ 7d 41%  grok 5h 100% held 15:44             
-╭─ For you ─────────────────────────────────────────────── 4 decide · 3 merge ─╮
-│  ● answer master    review lot 1? (2 questions)                            4m▲
-│  ♙ answer foureyes  need a decision on the width rule                      6m┃
-│  ♙ answer sentinel  blocked: waiting for an answer in its terminal         1m┃
-│  ◆ review coder     by charlie  look at b1                                   │
-│           you       merge PR 903: busmon: the merge-ready popup row and t… 3h▼
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-3 of …─╮
+╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
 │▶ ♙ foureyes  waiting  6m   —   escalated        need a decision on the width…▲
 │  ♙ master    waiting  12m  —   pilot            see my ask                   ┃
-│  ▲ sentinel  blocked  30m  —   model≠           health ok                    ▼
+│  ▲ sentinel  blocked  30m  —   model≠           health ok                    │
+│  ✓ architect done     40m  —   escalating       spec merged                  ▼
 ╰─ ● dispatch held (xai quota) · ○ missions disarmed ──────────────────────────╯
 ╭─ Merge · feat/request-priority ───── Y copy checks · y copy link · esc back ─╮
 │ ● Ready to merge                                                             ▲
 │                                                                              ┃
 │ PR:           309 · request priority                                         ┃
-│ Link:         https://github.com/o/r/pull/309                                │
-│ Branch:       feat/request-priority at                                       │
-│               f98091be429b220f63dc8b4b2dde3ef7d6d832a5                       │
-│ Approved by:  foureyes 10-26 14:04, reviewer-codex 10-26 13:04               ▼
+│ Link:         https://github.com/o/r/pull/309                                ┃
+│ Branch:       feat/request-priority at                                       ┃
+│               f98091be429b220f63dc8b4b2dde3ef7d6d832a5                       ┃
+│ Approved by:  foureyes 10-26 14:04, reviewer-codex 10-26 13:04               ┃
+│ Subject:      request-priority                                               ┃
+│ Source:       gh, read 15:04                                                 ┃
+│                                                                              ┃
+│ What the reviewers checked                                                   ┃
+│ foureyes: full suite and Redis suite pass                                    │
+│ reviewer-codex: no findings                                                  ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ↑↓ j k scroll   y copy link   m merge   p problem   esc q close   F5 health    

@@ -662,3 +662,29 @@ func TestMergeQueueChorePRBases(t *testing.T) {
 		t.Fatalf("no open PR: %#v", rec.PRBases)
 	}
 }
+
+// merge-popup-stale: a PR squash-merged into dev leaves gh's open list while
+// its head never becomes an ancestor of dev (inBase stays false). The next
+// pass drops it: the gh path judges by the PR, not by ancestry. A merge marks
+// nothing due, so "next" is the 5-minute pass, or busmon's mark while the
+// person looks.
+func TestMergeQueueDropsASquashMergedPR(t *testing.T) {
+	c, b := mqChore(t, "git@github.com:netbja/agent-bus-monitor.git")
+	ctx := context.Background()
+	if err := c.pass(ctx, "mq"); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ := b.MergeQueue(ctx); len(rec.Items) != 1 {
+		t.Fatalf("open: %+v", rec.Items)
+	}
+	c.github = func(context.Context, string, []string, bool) ([]mergequeue.PR, error) { return nil, nil } // squash-merged: no longer open
+	c.inBase = func(context.Context, string, []string, string, []string) (map[string]bool, error) {
+		return map[string]bool{mqHead: false}, nil // and its head is not in dev
+	}
+	if err := c.pass(ctx, "mq"); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ := b.MergeQueue(ctx); rec.Reason != "" || len(rec.Items) != 0 || len(rec.Blocked) != 0 {
+		t.Fatalf("squash-merged, still listed: %+v", rec)
+	}
+}

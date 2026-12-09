@@ -288,29 +288,19 @@ func TestPlanDrawerDetailBelowTheList(t *testing.T) {
 	}
 }
 
-// §4.1 point 1: in the drawer, For you's rows are its own: its items (at
-// least the "nothing" line) and the plan pointer, never more than the top
-// row it had; closed, the layout is the shell's own.
-func TestShellDrawerForYouRows(t *testing.T) {
-	c := shellCounts{ForYou: 3, ForYouExtra: 1, Agents: 12, ForYouWidth: 50}
-	l := shellLayoutFor(160, 44, c, PanelForYou, PanelActivity)
-	d := shellDrawer(l, c)
-	if d.ForYou != (Rect{0, l.ForYou.Y, 160, 3 + 1 + 2}) || d.ForYouRows != 4 {
-		t.Fatalf("For you %+v rows %d", d.ForYou, d.ForYouRows)
+// §4.1 point 1, since For you is gone (busmon-future §4.3): the drawer
+// starts right under the header, or under the alert line when it shows,
+// over Agents; the rest of the layout does not move.
+func TestShellDrawerUnderHeader(t *testing.T) {
+	c := shellCounts{Agents: 12}
+	for _, l := range []shellLayout{shellLayoutFor(160, 44, c, PanelNow, PanelActivity), withBanner(shellLayoutFor(160, 43, c, PanelNow, PanelActivity))} {
+		d := fitDrawer(l, 10)
+		if d.Drawer.Y != l.belowHeader() || d.Drawer.W != 160 || d.Agents != l.Agents || d.Footer != l.Footer {
+			t.Fatalf("drawer %+v under %d, agents %+v", d.Drawer, l.belowHeader(), d.Agents)
+		}
 	}
-	if d.Lower != l.Lower || d.Agents != l.Agents || d.Footer != l.Footer {
-		t.Fatalf("the rest moved: %+v", d)
-	}
-	c.ForYou = 0
-	if d := shellDrawer(l, c); d.ForYouRows != 2 { // the "nothing waits" line and the pointer
-		t.Fatalf("empty: %d rows", d.ForYouRows)
-	}
-	c.ForYou = 60
-	if d := shellDrawer(l, c); d.ForYou.H != l.ForYou.H || d.ForYouRows != l.ForYouRows {
-		t.Fatalf("capped: %+v, the top row %+v", d.ForYou, l.ForYou)
-	}
-	if m := shellDrawer(shellLayoutFor(100, 40, c, PanelForYou, PanelActivity), c); m.Tier != TierMedium || m.ForYou.W != 100 {
-		t.Fatalf("medium changed: %+v", m)
+	if b := withBanner(shellLayoutFor(160, 43, c, PanelNow, PanelActivity)); b.belowHeader() != b.Banner.Y+1 {
+		t.Fatalf("with the alert line: %d, banner %+v", b.belowHeader(), b.Banner)
 	}
 }
 
@@ -477,9 +467,9 @@ func TestPlanHeaderLongName(t *testing.T) {
 // foureyes' nit: the drawer shrinks when exactly minShellLower rows stay
 // under it for the active tab, not with one fewer.
 func TestFitDrawerBoundary(t *testing.T) {
-	c := shellCounts{ForYou: 2, Agents: 3, ForYouWidth: 50}
-	l := shellDrawer(shellLayoutFor(160, 50, c, PanelForYou, PanelActivity), c)
-	top := l.ForYou.Y + l.ForYou.H
+	c := shellCounts{Agents: 3}
+	l := shellLayoutFor(160, 50, c, PanelNow, PanelActivity)
+	top := l.belowHeader()
 	room := l.Input.Y - top // the rows a drawer of need leaves: room - need
 	if d := fitDrawer(l, room-minShellLower); d.Drawer.H != room-minShellLower || d.Lower.H != minShellLower {
 		t.Fatalf("at the boundary: drawer %+v lower %+v", d.Drawer, d.Lower)

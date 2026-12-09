@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -147,52 +146,6 @@ func TestPauseBannerOverTheProjectsPage(t *testing.T) {
 	}
 }
 
-// For you's first line: "Project suspended · /resume" (paused: "Project
-// paused · /resume"), never counted; Enter on it asks the /resume question.
-func TestForYouPauseRow(t *testing.T) {
-	for _, c := range []struct {
-		pause *bus.PauseRecord
-		want  string
-	}{{suspendedPause(), "Project suspended · /resume"}, {pausedRecord(), "Project paused · /resume"}, {nil, ""}} {
-		w := newSleepWorld(t, c.pause)
-		w.m.refresh()
-		items := w.m.lists.forYou.items
-		first := ""
-		if len(items) > 0 {
-			first = items[0].Line.text()
-		}
-		if c.want == "" {
-			if strings.Contains(first, "/resume") {
-				t.Errorf("not paused: For you begins %q", first)
-			}
-			continue
-		}
-		if first != c.want || items[0].Key != forYouResumeKey {
-			t.Errorf("For you begins %q (key %q), want %q", first, items[0].Key, c.want)
-			continue
-		}
-		if n := len(decisions(w.m.forYou)); n != len(decisions(forYou(w.m.snap, w.m.feed.feed))) {
-			t.Errorf("the pause row is counted: %d", n)
-		}
-		w.m.focusPanel(PanelForYou)
-		w.m.lists.forYou.Select(forYouResumeKey)
-		next, cmd := w.m.Update(tea.KeyPressMsg(kEnter))
-		w.m = next.(Model)
-		w.feed(t, cmd)
-		if f := dialogText(w.m); !strings.Contains(f, "Resume agent-bus-monitor?") {
-			t.Errorf("Enter on the pause row: dialog %q", f)
-			continue
-		}
-		w.press(t, 'y')
-		if want := "--project agent-bus-monitor resume --yes"; len(w.runs) != 1 || strings.Join(w.runs[0], " ") != want {
-			t.Errorf("runs %q", w.runs)
-		}
-		if word, ok := rowHint(PanelForYou, ListItem{Key: forYouResumeKey}); !ok || word != "resume" {
-			t.Errorf("footer word %q", word)
-		}
-	}
-}
-
 // /resume asks as Z does (the confirm dialog): what comes back named, the
 // argv shown; a pause only lifts the pause.
 func TestPaletteResumeAsksAsZ(t *testing.T) {
@@ -215,43 +168,3 @@ func TestPaletteResumeAsksAsZ(t *testing.T) {
 	}
 }
 
-// At the medium tier, unfocused, the pause row is one of For you's four rows:
-// three items, then "+N more".
-func TestForYouPauseRowMedium(t *testing.T) {
-	m := fixtureShell(t, 80, 24)
-	m.ui.focus = PanelAgents
-	m.refresh()
-	items := m.lists.forYou.items
-	n := len(forYouPanelItems(m.forYou))
-	if len(items) != 5 || items[0].Key != forYouResumeKey || items[4].Line.text() != fmt.Sprintf("+%d more", n-3) {
-		t.Fatalf("rows %d: first %q, last %q", len(items), items[0].Key, items[len(items)-1].Line.text())
-	}
-}
-
-// reviewer-codex: on a paused (not suspended) project reached stopped by a
-// switch, For you's pause row names S, as the band does, and Enter on it
-// asks S's question; it never offers a resume the read-only guard refuses.
-func TestForYouPauseRowOnASwitchedPausedProject(t *testing.T) {
-	w := startWorld(t, nil, "down") // the fixture's pause: lunch, not a suspend
-	items := w.m.lists.forYou.items
-	if len(items) == 0 || items[0].Key != forYouStartKey || items[0].Line.text() != "Project paused · S start services" {
-		t.Fatalf("For you begins %+v", items[0])
-	}
-	if word, ok := rowHint(PanelForYou, ListItem{Key: forYouStartKey}); !ok || word != "start" {
-		t.Errorf("footer word %q", word)
-	}
-	w.m.focusPanel(PanelForYou)
-	w.m.lists.forYou.Select(forYouStartKey)
-	next, cmd := w.m.Update(tea.KeyPressMsg(kEnter))
-	w.m = next.(Model)
-	if cmd != nil {
-		cmd()
-	}
-	if !strings.HasPrefix(dialogText(w.m), "Start the services of demo?") {
-		t.Fatalf("Enter on the row: dialog %q", dialogText(w.m))
-	}
-	w.press(t, 'y')
-	if len(w.runs) != 1 || strings.Join(w.runs[0], " ") != "--project demo service start" {
-		t.Fatalf("runs %v", w.runs)
-	}
-}

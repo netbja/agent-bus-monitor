@@ -1,24 +1,24 @@
  agent-bus-monitor  ● bus ok  ● dispatch up  ● missions up  ♙4  ◆3  ●2 15:04:05 
  ♙ Charlie [human]  claude 5h 62% │ 7d 41%  grok 5h 100% held 15:44             
-╭─ For you ─────────────────────────────────────────────── 4 decide · 3 merge ─╮
-│  ● answer master    review lot 1? (2 questions)                            4m▲
-│  ♙ answer foureyes  need a decision on the width rule                      6m┃
-│╭─ Waiting for you · 3 ─────── enter · m merge · p problem · i master · esc ─╮┃
-││ ▶ PR 309  ● ready  1h                                                      ││
-││     request priority                                                       │▼
-╰│                                                                            │╯
+╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
+│▶ ♙ foureyes  waiting  6m   —   escalated        need a decision on the width…▲
+│  ♙ master    waiting  12m  —   pilot            see my ask                   ┃
+│╭─ Waiting for you · 3 ──── m merge · p problem · x merged · i master · esc ─╮│
+││ ▶ PR 309  ● ready  1h                                                      │▼
+╰│     request priority                                                       │╯
 ╭│                                                                            │╮
-││   PR 903  ▲ conflict with dev  3h                                          │▲
-││     busmon: the merge-ready popup row and the merge detail, one verdict    │┃
-││     for both, the title wrapped to two lines and the rest cut, so the per… │▼
-╰│                                                                            │╯
-╭│   PR 904  ▲ stale approval: approved at f98091b, now e1e1e1e  30m          │╮
-││     older (1 approval)                                                     │▲
-││                                                                            │┃
-││                                                                            │┃
-│╰────────────────────────────────────────────────────────────────────────────╯│
-│  ! blocked: waiting for an… sentinel   wait   waits on you            1m     │
-│  ! look at b1               coder      review asks your review               ▼
+││                                                                            ││
+││   PR 903  ▲ conflict with dev  3h                                          ││
+││     busmon: the merge-ready popup row and the merge detail, one verdict    ││
+││     for both, the title wrapped to two lines and the rest cut, so the per… ││
+││                                                                            ││
+││   PR 904  ▲ stale approval: approved at f98091b, now e1e1e1e  30m          ││
+││     older (1 approval)                                                     ││
+││                                                                            ││
+││                                                                            ││
+│╰─ merge queue checked 0s ago ───────────────────────────────────────────────╯│
+│  ! older                    merge  stale approval: approv… coder      30m    │
+│› Other open                                                             1    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  T triage   p P plan   tab focus   / ^P commands   F1 help   F5 health          

@@ -16,6 +16,8 @@ KEYS
   end G                live
   end G                last row
   space                Now: fold or unfold the selected row's section (on a heading, that section)
+  space                Plan: on a group title, fold every group, or unfold them all when all are folded (enter on a group's title folds that one)
+  m                    Now: on a row whose PR is ready to merge, merge it after you type yes (master checks your yes and merges); on another row it says why not
   x                    Now: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)
   enter v              detail
   y                    copy
@@ -40,7 +42,7 @@ KEYS
   R                    where was I? open the project recap
   p P                  the batch's plan in a drawer: NOW, NEXT, LATER, DONE, the progress; enter opens a task, d shows done, esc closes
   d                    Now and Plan: show or fold their done tasks
-  c                    Plan: fold every group, or unfold them all when all are folded (enter on a group's header folds that one)
+  c                    chat with master: the compose window on @master, master's line marked read
   a                    Plan: attach the selected UNPLANNED item to a task: pick the task in the list, enter attaches, esc cancels (agentbus plan attach)
   n                    Plan: add the selected UNPLANNED item to the next plan; the release draft reads it, the active plan never changes (agentbus plan next add)
   x                    Plan: mark the selected UNPLANNED item not plan work (agentbus plan ignore)
@@ -92,8 +94,8 @@ KEYS
   t                    in the help: the first-launch tour again; in History (H): the selected entry's thread; on an agent's page: attach to its terminal
   f                    History (H): filter by @agent, a thread id or words; the Audit list (H, a): show one action, then the next, then all; a service log (F3, enter): its lines holding a word (esc clears it); an agent's page with its terminal: the focus to the other frame (its terminal or Info), whose j k and ←→ then move it
   enter s              on a plan task waiting for you: start the discussion with master (the compose window, prefilled)
-  o                    History (H): load the three days before; the recap (R): show For you's items older than a day
-  a                    Health (F5): show or hide the fine checks (enter opens a check in place, y copies a For-you check's command); a service log: show or fold the routine none decisions
+  o                    History (H): load the three days before; the recap (R): show the items waiting for you older than a day
+  a                    Health (F5): show or hide the fine checks (enter opens a check in place, y copies the command of a check the alert line names); a service log: show or fold the routine none decisions
   a                    History (H): the Audit list, the project's last 200 audit entries (who approved, merged, pushed or forced what), read only; f shows one action, then the next, then all; enter opens an entry in place, its ref first
   a                    Ideas (F6): add an idea in the compose window, its first line the title (it starts at to discuss)
   N                    an agent's page: mark that agent's unread lines read, none a triage item holds (asks first; z in Activity undoes it)

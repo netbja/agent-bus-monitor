@@ -282,7 +282,7 @@ func newShell(cfg shellConfig) Model {
 		cfg.settings.WipLimit = projectWipLimit(cfg.getenv, cfg.project)
 	}
 	m := Model{cfg: cfg, feed: &activityFeed{unread: newUnreadState()}, lists: &shellLists{}, paint: newPainter(th),
-		ui: uiState{focus: PanelForYou, tab: PanelNow, view: PanelForYou, askDrafts: map[string]string{}},
+		ui: uiState{focus: PanelNow, tab: PanelNow, view: PanelNow, askDrafts: map[string]string{}},
 		rd: newReader(), cache: newViewCache(), sig: newSignals(cfg.cache), notice: &noticeState{}, ro: ro}
 	if c := cfg.cache; c != nil { // the person's read marks; nothing older than the last visit is marked
 		for _, id := range c.Read {
@@ -413,6 +413,10 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case mergeYesMsg:
 		m.gotMergeYes(msg)
 		m.refresh()
+	case mergeSaidMsg:
+		m.gotMergeSaid(msg)
+		m.refresh()
+	case mergeDueMsg:
 	case aclSyncMsg:
 		m.gotACLSync(msg)
 		m.refresh()
@@ -547,34 +551,11 @@ func (m *Model) applySnapshot(s snapshot, at time.Time) {
 // barView is the gauges' slides at the Model's now.
 func (m Model) barView() barView { return barView{slides: m.bars, now: m.now} }
 
-// counts is what the layout needs from the content.
+// counts is what the layout needs: the agents shown, and whether a message
+// is being written (For you's sizes went with it, busmon-future §4.3).
 func (m *Model) counts() shellCounts {
 	names, _ := visibleAgents(m.snap.agents, m.snap.pilot, m.ui.showAll, m.now)
-	w := 0
-	items := forYouPanelItems(m.forYou)
-	for _, it := range items {
-		w = max(w, forYouNatural(it))
-	}
-	fy, extra := len(items), 0
-	if fy == 0 { // the empty state's lines (the pointer among them), shown whole, as wide as they need (capped by the layout)
-		empty := forYouEmpty(m.snap, m.lists.reqView.count(secOwed), m.nowM.decideCount())
-		fy = len(empty)
-		for _, l := range empty {
-			w = max(w, l.Width())
-		}
-	} else if p, ok := planPointer(m.snap); ok { // the pointer under the decisions, past any "+N more"
-		extra = 1
-		w = max(w, p.line.Width())
-	}
-	if r, ok := m.forYouPauseRow(); ok { // the pause row: one of the items' rows, the medium cap's included (pausebanner.go)
-		fy++
-		w = max(w, r.Line.Width())
-	}
-	if r, ok := m.forYouBaseRow(); ok { // the delivery base offer (deliverybase.go)
-		fy++
-		w = max(w, r.Line.Width())
-	}
-	return shellCounts{ForYou: fy, ForYouExtra: extra, Agents: len(names), ForYouWidth: w + listGutter + 2, Composing: m.ui.line != lineNone}
+	return shellCounts{Agents: len(names), Composing: m.ui.line != lineNone}
 }
 
 // refresh recomputes the marks, the For you list, the layout and every list's
@@ -601,9 +582,6 @@ func (m *Model) refresh() {
 		m.layout = withBanner(shellLayoutFor(m.width, m.height-1, c, m.ui.view, m.ui.tab))
 	} else {
 		m.layout = shellLayoutFor(m.width, m.height, c, m.ui.view, m.ui.tab)
-	}
-	if m.rd.open() && m.rd.pages[0].drawer { // the plan drawer under a For you of its own rows (views-redesign §4.1)
-		m.layout = shellDrawer(m.layout, c)
 	}
 	if m.releasesShown() { // the Plan tab's Releases column (plan-tab-r3 item 5)
 		m.layout = withReleases(m.layout)

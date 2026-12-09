@@ -234,6 +234,10 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 		cmd = m.pushAskOf(agent)
 	case ActAskOrWrite:
 		cmd = m.askOrWrite()
+	case ActChat:
+		m.openChat()
+	case ActNowMerge:
+		m.nowMerge()
 	case ActSleep:
 		cmd = m.sleepKey()
 	case ActNextUnread:
@@ -514,6 +518,9 @@ func (m *Model) stepTab(next bool) {
 // askOrWrite is w: the open question as ! opens it, or, with none open, the
 // compose window to master (an unsent draft is kept as it is).
 func (m *Model) askOrWrite() tea.Cmd {
+	if m.nowNudge() {
+		return nil
+	}
 	if len(openAsks(m.snap.asks)) > 0 {
 		agent := ""
 		if sel := m.lists.agents.Selected(); m.ui.focus == PanelAgents && m.snap.agents[sel] != nil && m.snap.agents[sel].openAsk > 0 {

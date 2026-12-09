@@ -1,4 +1,5 @@
 ╭─  1 Now   2 Plan   3 Activity   · v0.29 ────────────────────────────────────────────────────────── v1 draft waiting ─╮
+│  master down                                                                                      1 question · c chat│
 │                                                                                                                      │
 │v0.29  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━▍──────────────────────────────────────────────────────────────────────  2/6│
 │       2 ready · 2 in progress · 0 for you · Next: web-ci → coder                                                     │
@@ -13,8 +14,6 @@
 │         title web-ci                                                    coder  ready                                 │
 │         title old                                                       coder  ready                                 │
 │▶ DONE 2  d shows                                                                                                     │
-│                                                                                                                      │
-│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
