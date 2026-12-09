@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/agentstate"
+	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/holder"
 	"github.com/netbja/agent-bus-monitor/service"
 )
@@ -111,6 +112,18 @@ func TestAttachSession(t *testing.T) {
 	sock, term, err := findAgentTerm(getenv, "demo", "coder")
 	if err != nil || term.Role != "coder" || !term.Alive || term.Profile != "claude" {
 		t.Fatalf("find: %+v %v", term, err)
+	}
+	// foureyes on attach-agy-prefix r1: the command itself, as the person runs
+	// it, prints the way that works for this project and agent. ctrl+g from
+	// the setting is not recorded for claude, so the gate refuses and names
+	// claude's free f12.
+	t.Setenv("XDG_RUNTIME_DIR", w.run)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(config.EnvName("attach.prefix"), "ctrl+g")
+	var aout, aerr strings.Builder
+	if code := runAttachCmd("demo", []string{"coder"}, &aout, &aerr); code != 1 ||
+		!strings.Contains(aerr.String(), "e.g. agentbus --project demo attach coder --prefix f12\n") {
+		t.Errorf("attach coder with ctrl+g: exit %d, stderr %q", code, aerr.String())
 	}
 	in, typed := io.Pipe()
 	out := &attachBuf{}
