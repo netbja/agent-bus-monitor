@@ -16,6 +16,10 @@ func TestNowMasterDownAutonomous(t *testing.T) {
 	if n := rowCount(nowOf(grouped(in)), "master:down"); n != 0 {
 		t.Fatalf("autonomous mode, master running: %d master:down rows, want 0", n)
 	}
+	in.agents["master"].state = "idle" // the screenshot's: autonomous, master idle 55s
+	if n := rowCount(nowOf(grouped(in)), "master:down"); n != 0 {
+		t.Fatalf("autonomous mode, master idle: %d master:down rows, want 0", n)
+	}
 	delete(in.agents, "master")
 	r := nowRowOf(t, nowOf(grouped(in)), "master:down")
 	if r.Owner != "master" || r.Section != nowAttention {
