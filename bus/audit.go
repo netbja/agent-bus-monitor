@@ -45,7 +45,8 @@ var AuditActions = []string{"approve", "reject", "answer", "merge", "push", "del
 	"delivery-base",  // delivery-base-ui §3: the person set a project's delivery base
 	"relay",          // reviewer-acl-user §3: the relay refused a reviewer's outbox entry
 	"acl-sync",       // acl-sync §6: a broker user added, removed or re-ruled, or the sync refused
-	"merge-said"}     // merge-popup-stale: the person said a PR the popup listed is already merged
+	"merge-said",     // merge-popup-stale: the person said a PR the popup listed is already merged
+	"auto-pop"}       // auto-pop §7: the dispatcher started a retired pop role, and how it ended
 
 // DeliveryBaseAudit is the line of a project's base the person changed from
 // old to base ("" none) on a typed yes; actor is the person's name, "person"
