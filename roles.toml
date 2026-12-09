@@ -136,12 +136,14 @@ reviewer_rules = "on"
 # agy (Antigravity CLI, Google): a reviewer or panelist from another maker. permission stays
 # default: the session pins toolPermission=request-review and empties the person's agy allows
 # (agy-client spec §4.4, proven by the probe). The model is Gemini, never a claude-* row agy
-# also serves: that would review Anthropic's work with Anthropic's model. No role uses it yet:
-# the person picks one (agy-client §10).
+# also serves: that would review Anthropic's work with Anthropic's model. ui-agy uses it
+# (ui-agy-role); a reviewer role may too, the person picks (agy-client §10).
 [profiles.agy-review]
 client = "agy"
 provider = "google"
-model = "gemini-3.8-flash-high"   # the person's default (2026-11-07); agy takes the id
+# gemini-3.8-flash-high (the person's default, 2026-11-07) is gone from `agy models`; the
+# high row of its successor, as `agy models` prints it (ui-agy-role, 2026-12-09).
+model = "gemini-4-hydrogen-high"
 [profiles.agy-review.options]
 sandbox = true
 
@@ -394,6 +396,15 @@ profile = "kimi"
 tier = "pop"
 skills = ["agent-bus"]
 [roles.ui-kimi.tool_rules]
+deny = ["Bash(agentbus deliver *)"]
+
+# A busmon interface advisor on Gemini (agy), as ui-grok and ui-kimi: popped to audit the main
+# view, from the person's screenshots, with a third maker's eyes (the person, 2026-12-09).
+[roles.ui-agy]
+profile = "agy-review"
+tier = "pop"
+skills = ["agent-bus"]
+[roles.ui-agy.tool_rules]
 deny = ["Bash(agentbus deliver *)"]
 
 # A second independent reviewer from another maker, popped when another 4-eyes is needed.

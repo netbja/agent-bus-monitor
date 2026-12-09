@@ -857,12 +857,12 @@ func (m *Manifest) RoleRequired(role string) bool {
 // (auto-pop §5.1 as amended, master 2026-12-08): compiled in, so the rule
 // works once this binary is installed, whatever roles.toml the installed
 // release reads; roles.toml's auto_pop only overrides it. any for the
-// reviewers, docs, architect and coder2; off for the roles that act on
+// reviewers, docs, architect, coder2 and the ui advisors; off for the roles that act on
 // systems (deploy, infra) and the person's own channel (concierge). A role
 // not named here, and every boot role, is off.
 var AutoPopDefaults = map[string]string{
 	"security": "any", "reviewer-codex": "any", "docs": "any", "architect": "any", "coder2": "any",
-	"ui-grok": "any", "ui-kimi": "any",
+	"ui-grok": "any", "ui-kimi": "any", "ui-agy": "any",
 	"deploy": "off", "infra": "off", "concierge": "off",
 }
 
