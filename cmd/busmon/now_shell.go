@@ -125,8 +125,8 @@ func (m Model) masterLast() (feedLine, bool) {
 const masterQuote = 80
 
 // masterLine is §4.1's line: master's last words to the person, its dot
-// while unread, then, right-aligned, the open questions and c where c opens
-// the chat (not on the Plan tab, where c folds the groups). Orange only for
+// while unread, then, right-aligned, the open questions and c, the chat on
+// every tab (Plan folds on space, busmon-future-2). Orange only for
 // the dot and the count, the accent only for c (step 1b §7).
 func (m Model) masterLine(width int) Line {
 	name := m.masterName()
@@ -134,12 +134,10 @@ func (m Model) masterLine(width int) Line {
 	if n := len(openAsks(m.snap.asks)); n > 0 {
 		tail = append(tail, Seg{Text: textfmt.Count(n, "question"), Role: RoleAttention})
 	}
-	if m.layout.Active != PanelPlan {
-		if len(tail) > 0 {
-			tail = append(tail, Seg{Text: " " + GlyphNone + " ", Role: RoleDim})
-		}
-		tail = append(tail, Seg{Text: "c", Role: RoleAccent, Bold: true}, Seg{Text: " chat", Role: RoleDim})
+	if len(tail) > 0 {
+		tail = append(tail, Seg{Text: " " + GlyphNone + " ", Role: RoleDim})
 	}
+	tail = append(tail, Seg{Text: "c", Role: RoleAccent, Bold: true}, Seg{Text: " chat", Role: RoleDim})
 	head := Line{{Text: name, Role: RoleText, Bold: true}}
 	var body Line
 	fl, ok := m.masterLast()

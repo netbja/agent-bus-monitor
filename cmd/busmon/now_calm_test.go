@@ -345,6 +345,18 @@ func TestCalmMasterLine(t *testing.T) {
 	if !strings.HasSuffix(strings.TrimRight(text, " "), "2 questions "+GlyphNone+" c chat") || Width(text) != 150 || strings.HasSuffix(text, " ") {
 		t.Fatalf("right part %q", text)
 	}
+	// c is the chat on every tab (busmon-future-2, Q2: Plan folds on space):
+	// the line says so on Plan too, and on the screen (reviewer-codex).
+	m = keys(t, m, '2')
+	if m.layout.Active != PanelPlan {
+		t.Fatalf("on %v, not Plan", m.layout.Active)
+	}
+	if text := m.masterLine(150).text(); !strings.HasSuffix(strings.TrimRight(text, " "), "2 questions "+GlyphNone+" c chat") {
+		t.Fatalf("Plan's master line %q", text)
+	}
+	if !strings.Contains(m.grid().plain(), "2 questions "+GlyphNone+" c chat") {
+		t.Fatalf("Plan's screen lacks c chat:\n%s", m.grid().plain())
+	}
 }
 
 // §4: an entry's text is at most two lines, the rest behind v.

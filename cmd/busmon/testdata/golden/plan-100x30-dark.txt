@@ -10,7 +10,7 @@
 │  ▲ qa        blocked  11m  —   held             out of quota                                     ▼
 ╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   · v0.29 ─────────────────────────────────────────────────╮
-│  master ● "review lot 1?"                                                              1 question▲
+│  master ● "review lot 1?"                                                     1 question · c chat▲
 │                                                                                                  ┃
 │v0.29  ━━━━━━━━━━━━━━▍───────────────────────────────────────────────────────────────────────  1/6┃
 │       1 ready · 2 in progress · 1 for you · Next: requests → coder                               ┃
