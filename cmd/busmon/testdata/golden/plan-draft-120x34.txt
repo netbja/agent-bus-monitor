@@ -1,5 +1,5 @@
 ╭─  1 Now   2 Plan   3 Activity    DRAFT v0 ───────────────────────────── 4 tasks · checks required · awaits your yes ─╮
-│  master down                                                                                               1 question│
+│  master down                                                                                      1 question · c chat│
 │                                                                                                                      │
 │▶ DRAFT · inactive · awaiting typed=yes   ♙ ask 1795901234567-0   enter answers                                       │
 │                                                                                                                      │

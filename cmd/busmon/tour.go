@@ -186,9 +186,8 @@ var tourBook = []tourPage{
 	{title: "Welcome to busmon", since: 7, blocks: []tourBlock{ // 4: For you is an inbox (home-inbox-drawer); 6: agentbus init (onboarding §12.7); 7: the tabs Now, Plan, Activity (busmon-three-tabs §9)
 		para(tx("busmon shows what your agents are doing and what waits for you. A few short pages;"),
 			ky(ModeTour, ActClose), tx("skips, and"), ky(ModeShell, ActHelp), tx("then"), ky(ModeOverlay, ActTour), tx("brings them back.")),
-		rows(panelRow(PanelForYou, "what needs you: questions, waits, merges"),
-			panelRow(PanelAgents, "each agent, its state and how fresh it is"),
-			panelRow(PanelNow, "what is open, one row per task: what needs you, what is in progress, what waits"),
+		rows(panelRow(PanelAgents, "each agent, its state and how fresh it is"),
+			panelRow(PanelNow, "what is open, one row per task: what needs you first (questions, waits, merges), what is in progress, what waits"),
 			panelRow(PanelPlan, "the plan's roadmap: now, next, later"),
 			panelRow(PanelActivity, "everything said on the bus, live")),
 		para(ky(ModeShell, ActNextPanel), tx("moves the focus between panels;"), ky(ModeShell, ActTab1), tx("pick one of the tabs.")),

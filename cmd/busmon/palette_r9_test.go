@@ -97,10 +97,11 @@ func TestSlashOpensThePalette(t *testing.T) {
 	}
 }
 
-// §8.2: f opens the filter line on the panels.
+// §8.2: f opens the filter line on the panels: the focused tab's, Now at
+// the start since For you is gone (busmon-future §4.3).
 func TestFOpensTheFilterLine(t *testing.T) {
 	m, _ := palShell(t)
-	if m = keys(t, m, 'f'); m.mode() != ModeFilter || m.ui.focus != PanelActivity {
+	if m = keys(t, m, 'f'); m.mode() != ModeFilter || m.ui.focus != PanelNow {
 		t.Fatalf("f: mode %v focus %v", m.mode(), m.ui.focus)
 	}
 }

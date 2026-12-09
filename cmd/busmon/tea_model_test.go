@@ -101,31 +101,6 @@ func TestShellTailFoldsEvents(t *testing.T) {
 	}
 }
 
-// At the medium tier For you shows four items, then "+N more"; focused, it
-// lists them all and scrolls (Charlie's decision 1).
-func TestShellForYouMediumShowsFourThenMore(t *testing.T) {
-	pinLocal(t)
-	m := fixtureShell(t, 80, 24)
-	s := m.snap   // a fifth panel row: the fixture's unread lines are no rows (home-inbox-drawer §3.2)
-	s.pause = nil // no pause row (pausebanner_test.go has it)
-	s.agents["qa2"] = &agentState{state: "waiting", message: "a fifth", stateAt: shellNow.Add(-time.Minute), lastSeen: shellNow, registered: true}
-	m = step(t, m, pollMsg{snap: s, at: shellNow})
-	if n := len(forYouPanelItems(m.forYou)); n != 5 {
-		t.Fatalf("fixture has %d panel items, want 5", n)
-	}
-	m.ui.focus = PanelAgents
-	m.refresh()
-	items := m.lists.forYou.items
-	if len(items) != 5 || items[4].Line.text() != "+1 more" {
-		t.Fatalf("unfocused rows: %d, last %q", len(items), items[len(items)-1].Line.text())
-	}
-	m.ui.focus = PanelForYou
-	m.refresh()
-	if n := len(m.lists.forYou.items); n != 5 {
-		t.Fatalf("focused rows: %d, want 5", n)
-	}
-}
-
 // Both header badges stay on the first row at every tier, paused or not
 // (busmon Charm spec: "which is why the unread badge stays in the header").
 func TestShellHeaderKeepsBothBadges(t *testing.T) {

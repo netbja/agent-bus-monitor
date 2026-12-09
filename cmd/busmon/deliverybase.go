@@ -147,16 +147,6 @@ func dismissOffer(path, key string) error {
 	return os.Rename(tmp.Name(), path)
 }
 
-// forYouBaseRow is For you's offer line, when there is one.
-func (m Model) forYouBaseRow() (ListItem, bool) {
-	o := m.snap.baseOffer
-	if o == nil || m.cfg.project == "" {
-		return ListItem{}, false
-	}
-	return ListItem{Key: forYouBaseKey, Selectable: true,
-		Line: Line{{Text: "Delivery base", Role: RoleAttention, Bold: true}, {Text: " " + GlyphNone + " ", Role: RoleMuted}, {Text: Preview(o.Text()), Role: RoleText}}}, true
-}
-
 // baseDialog is the delivery base's dialog: the branches to choose among
 // (none chosen when several), the template's diff for the chosen one, y to
 // write it; n dismisses an offer.

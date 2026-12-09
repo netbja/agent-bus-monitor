@@ -1,19 +1,19 @@
  agent-bus-monitor  ● bus  ● disp  ● miss  ♙4  ●2  15:04:05 
  paused · resumes in 1h52 (lunch)  claude 5h 62%            
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
- 1 Now   2 Plan   3 Activity   4 For you   5 Agents         
-╭─ For you ───────────────────────────────────── 4 decide ─╮
-│  Project paused · /resume                                │
-│  ● answer master╭──────────────────────╮stions)        4m│
-│  ♙ answer fourey│                      │he width rule  6m│
-│  ♙ answer sentin│     Quit busmon?     │ an answer in… 1m│
-│  ◆ review coder │                      │b1               │
-│                 │  [ Quit ]  [ Stay ]  │                 │
-│                 │     y / n · esc      │                 │
-│                 │                      │                 │
-│                 ╰──────────────────────╯                 │
+ 1 Now   2 Plan   3 Activity · 7 new   4 Agents             
+╭─ Now ─────────────────────────────────────────── 5 open ─╮
+│  master ● "review lot 1?"             1 question · c chat│
+│  Flow   build 0 ╭──────────────────────╮ 0 › blocked 0   │
+│    task         │                      │ owner      age  │
+│                 │     Quit busmon?     │                 │
+│▼ Needs you      │                      │            4    │
+│  ! review lot 1?│  [ Quit ]  [ Stay ]  │aster     4m     │
+│  ! need a decis…│     y / n · esc      │oureyes   6m     │
+│  ! blocked: wai…│                      │entinel   1m     │
+│  ! look at b1   ╰──────────────────────╯oder             │
 │                                                          │
-│                                                          │
+│› Other open                                         1    │
 │                                                          │
 │                                                          │
 ╰──────────────────────────────────────────────────────────╯

@@ -1,17 +1,17 @@
  agent-bus-monitor   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ● 2 unread                        15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44             
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
-╭─ For you ───────────────────────── 4 decide ─╮╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ·…─╮
-│  Project paused · /resume                    ││    agent     state     updated queue ctx  flags            message   ▲
-│  ● answer master    ╭─ Welcome to busmon ──────────────────────────────────────────────── 1/5 ─╮ted        need a de…┃
-│  ♙ answer foureyes  │                                                                          │           see my ask┃
-│  ♙ answer sentinel  │ busmon shows what your agents are doing and what waits for you. A few    │           health ok │
-│  ◆ review coder     │ short pages; esc skips, and F1 then t brings them back.                  │ting       spec merg…│
-│                     │                                                                          │           busmon-ch…▼
-╰─────────────────────│   For you     what needs you: questions, waits, merges                   │─────────────────────╯
-╭─  1 Now   2 Plan   3│   Agents      each agent, its state and how fresh it is                  │──────────── 5 open ─╮
-│  master ● "review lo│   1 Now       what is open, one row per task: what needs you, what is in │  1 question · c chat│
-│  Flow   build 0 › re│               progress, what waits                                       │                     │
+╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
+│    agent     state     updated             queue    ctx         mem   cpu   flags                    message         ▲
+│▶ ♙ foureyes  waiting╭─ Welcome to busmon ──────────────────────────────────────────────── 1/5 ─╮     need a decision…┃
+│  ♙ master    waiting│                                                                          │     see my ask      ┃
+│  ▲ sentinel  blocked│ busmon shows what your agents are doing and what waits for you. A few    │     health ok       │
+│  ✓ architect done   │ short pages; esc skips, and F1 then t brings them back.                  │     spec merged     │
+│  ○ coder     paused │                                                                          │     busmon-charm-b:…▼
+╰─ ● dispatch paused ·│   Agents      each agent, its state and how fresh it is                  │─────────────────────╯
+╭─  1 Now   2 Plan   3│   1 Now       what is open, one row per task: what needs you first       │──────────── 5 open ─╮
+│  master ● "review lo│               (questions, waits, merges), what is in progress, what      │  1 question · c chat│
+│  Flow   build 0 › re│               waits                                                      │                     │
 │    task             │   2 Plan      the plan's roadmap: now, next, later                       │     owner      age  │
 │                     │   3 Activity  everything said on the bus, live                           │                     │
 │▼ Needs you          │                                                                          │                4    │

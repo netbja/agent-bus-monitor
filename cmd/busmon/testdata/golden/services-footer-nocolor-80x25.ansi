@@ -1,25 +1,25 @@
  [1magent-bus-monitor[m  ● bus ok  ● dispatch up  ● missions up  ♙4  ●2     15:04:05 
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie            [m
-[1m╭─[m[1;7m For you [m[1m─────────────────────────────────────────────────────────[m 4 decide [1m─╮[m
-[1m│[m  [1mProject paused[m · /resume                                                    [1m│[m
-[1m│[m  ● answer master    review lot 1? (2 questions)                            4m[1m│[m
-[1m│[m  ♙ answer foureyes  need a decision on the width rule                      6m[1m│[m
-[1m│[m  ♙ answer sentinel  blocked: waiting for an answer in its terminal         1m[1m│[m
-[1m│[m  ◆ review coder     by charlie  look at b1                                   [1m│[m
-[1m╰──────────────────────────────────────────────────────────────────────────────╯[m
-╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-3 of …─╮
+╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
 │[7m▶ [m[7m♙ [m[7mfoureyes  [m[7mwaiting  [m[7m6m  [m[7m [m[7m—  [m[7m [m[7mescalated  [m[7m      need a decision on the width…[m▲
 │  ♙ master    waiting  12m  —   pilot            see my ask                   ┃
-│  ▲ sentinel  blocked  30m  —   model≠           health ok                    ▼
+│  ▲ sentinel  blocked  30m  —   model≠           health ok                    │
+│  ✓ architect done     40m  —   escalating       spec merged                  ▼
 ╰─ ● dispatch paused · ● missions armed · [1m3 running[m · ci-loop · tests 2/5 ─────╯
-╭─ [1;7m 1 Now [m  2 Plan   3 Activity · 7 new   ──────────────────────────── 5 open ─╮
-│  [1mmaster[m ● "review lot 1?"                                 1 question · [1mc[m chat▲
-│  [1mFlow   [mbuild 0 › review 0 › merge-ready 0 › blocked 0                       ┃
-│    task                            state  detail             owner      age  ┃
-│[1m▼ Needs you[m                                                              4    │
-│  ! review lot 1?                 ask    "Merge lot 1 now?" master     4m     │
-│  ! need a decision on the width… wait                      foureyes   6m     ▼
-╰──────────────────────────────────────────────────────────────────────────────╯
+[1m╭─[m[1m [m[1;7m 1 Now [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m  [m[1m────────────────────────────[m 5 open [1m─╮[m
+[1m│[m  [1mmaster[m ● "review lot 1?"                                 1 question · [1mc[m chat[1m│[m
+[1m│[m  [1mFlow   [mbuild 0 › review 0 › merge-ready 0 › blocked 0                       [1m│[m
+[1m│[m    task                            state  detail             owner      age  [1m│[m
+[1m│[m                                                                              [1m│[m
+[1m│[m[1m▼ Needs you[m                                                              4    [1m│[m
+[1m│[m  ! review lot 1?                 ask    "Merge lot 1 now?" master     4m     [1m│[m
+[1m│[m  ! need a decision on the width… wait                      foureyes   6m     [1m│[m
+[1m│[m  ! blocked: waiting for an answ… wait                      sentinel   1m     [1m│[m
+[1m│[m  ! look at b1                    review asks your review   coder             [1m│[m
+[1m│[m                                                                              [1m│[m
+[1m│[m[1m› Other open[m                                                             1    [1m│[m
+[1m│[m                                                                              [1m│[m
+[1m╰──────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                               
  [1mT[m triage   [1mp P[m plan   [1mtab[m focus   [1m/ ^P[m commands   [1mF1[m help   [1mF5[m health          

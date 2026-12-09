@@ -68,22 +68,22 @@ func TestShellFocusCycle(t *testing.T) {
 		got = append(got, m.ui.focus)
 		m = keys(t, m, kTab)
 	}
-	if want := []PanelID{PanelForYou, PanelAgents, PanelNow, PanelForYou}; !slices.Equal(got, want) { // the lower panel's first tab, Now (busmon-three-tabs §3)
+	// Now first, the focus at start, then Agents (For you is gone, busmon-future §4.3)
+	if want := []PanelID{PanelNow, PanelAgents, PanelNow, PanelAgents}; !slices.Equal(got, want) {
 		t.Fatalf("wide tab order %v, want %v", got, want)
 	}
-	if m = keys(t, m, kBacktab); m.ui.focus != PanelForYou {
+	if m = keys(t, m, kBacktab); m.ui.focus != PanelAgents {
 		t.Fatalf("shift-tab: focus %d", m.ui.focus)
 	}
-	// Narrow: Tab walks the five views from For you, the focus at start;
-	// the view follows the focus.
+	// Narrow: Tab walks the four views from Now, the focus at start; the
+	// view follows the focus.
 	n := fixtureShell(t, 60, 20)
 	got = nil
 	for i := 0; i <= len(narrowPanels); i++ {
 		got = append(got, n.layout.Active)
 		n = keys(t, n, kTab)
 	}
-	at := slices.Index(narrowPanels, PanelForYou)
-	if want := append(append(slices.Clone(narrowPanels[at:]), narrowPanels[:at]...), PanelForYou); !slices.Equal(got, want) {
+	if want := append(slices.Clone(narrowPanels), PanelNow); !slices.Equal(got, want) {
 		t.Fatalf("narrow views %v, want %v", got, want)
 	}
 }
@@ -106,7 +106,7 @@ func TestShellTabs(t *testing.T) {
 			}
 		}
 		m = keys(t, m, kTab)
-		if m.ui.focus != PanelForYou || m.layout.Active != lowerTabs[len(lowerTabs)-1] {
+		if m.ui.focus != PanelAgents || m.layout.Active != lowerTabs[len(lowerTabs)-1] {
 			t.Fatalf("%v: after tab: focus %d, active %d", size, m.ui.focus, m.layout.Active)
 		}
 	}
@@ -260,7 +260,7 @@ func TestShellShowAllDormant(t *testing.T) {
 func TestShellFilter(t *testing.T) {
 	pinLocal(t)
 	m := fixtureShell(t, 140, 40)
-	m = keys(t, m, 'f')
+	m = keys(t, m, '3', 'f') // Activity's filter (the focus starts on Now since For you went, busmon-future §4.3)
 	if m.mode() != ModeFilter || m.ui.focus != PanelActivity || m.layout.Input.H == 0 {
 		t.Fatalf("f : mode %d focus %d", m.mode(), m.ui.focus)
 	}
@@ -322,7 +322,7 @@ func TestShellNextUnread(t *testing.T) {
 func TestShellWheelScrollsEveryZone(t *testing.T) {
 	pinLocal(t)
 	for _, tab := range lowerTabs {
-		for _, p := range []PanelID{PanelForYou, PanelAgents, tab} {
+		for _, p := range []PanelID{PanelAgents, tab} { // For you is gone (busmon-future §4.3)
 			m := hostileShell(t, 120, 30, false)
 			m = keys(t, m, rune('1'+slices.Index(lowerTabs, tab)))
 			m.ui.focus = PanelAgents
@@ -409,7 +409,7 @@ func TestShellClickTabsAndTitles(t *testing.T) {
 		}
 		x += Width(s)
 	}
-	for _, p := range []PanelID{PanelAgents, PanelForYou} {
+	for _, p := range []PanelID{PanelAgents} {
 		r := m.layout.rect(p)
 		if m = clickAt(t, m, r.X+r.W-6, r.Y); m.ui.focus != p {
 			t.Fatalf("click on %d's title row: focus %d", p, m.ui.focus)
