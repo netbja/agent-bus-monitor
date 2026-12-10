@@ -353,13 +353,14 @@ func TestHeaderHidesZeroSecondaryWindowsWhenTight(t *testing.T) {
 	if roomy := text(quotaRoomyWidth + 40); !strings.Contains(roomy, "7d-fable") {
 		t.Errorf("roomy: the 0%% secondary window is hidden:\n%s", roomy)
 	}
-	// zeroSecondaryOff keeps an unread window and every non-zero one
-	b := bus.BudgetSnapshot{Windows: []bus.BudgetWindow{win("5h", 0, time.Hour, 300), win("7d", 0, 2*time.Hour, 10080), {Name: "7d-x", ResetsAt: now.Add(3 * time.Hour).Unix(), Minutes: 10080}, win("7d-y", 4, 4*time.Hour, 10080)}}
+	// withoutZeroSecondary keeps an unread window and every one that prints at least 1%
+	b := bus.BudgetSnapshot{Windows: []bus.BudgetWindow{win("5h", 0, time.Hour, 300), win("7d", 0, 2*time.Hour, 10080), {Name: "7d-x", ResetsAt: now.Add(3 * time.Hour).Unix(), Minutes: 10080}, win("7d-y", 4, 4*time.Hour, 10080),
+		win("7d-u", 0.3, 5*time.Hour, 10080), win("7d-v", 0.5, 5*time.Hour, 10080), win("7d-w", 0.51, 6*time.Hour, 10080)}} // foureyes r1: 0.3 and 0.5 print 0% (%.0f rounds half to even), hidden; 0.51 prints 1%, kept
 	var names []string
 	for _, w := range withoutZeroSecondary(b, now).Windows {
 		names = append(names, w.Name)
 	}
-	if strings.Join(names, ",") != "5h,7d-x,7d-y" {
-		t.Errorf("windows kept: %v, want 5h,7d-x,7d-y", names)
+	if strings.Join(names, ",") != "5h,7d-x,7d-y,7d-w" {
+		t.Errorf("windows kept: %v, want 5h,7d-x,7d-y,7d-w", names)
 	}
 }
