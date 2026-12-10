@@ -217,7 +217,7 @@ func phraseRestates(state, phrase string) bool { return nowDetail(state, phrase)
 // empty, one starting with one keeps the rest.
 var nowRestate = []struct{ state, words string }{
 	{"review", "in review"}, {"accepted", "working"}, {"blocked", "blocked"}, {"ask", "asks you"},
-	{"wait", "waits on you"}, {"merge", "ready to merge"}, {"queued", "queued"},
+	{"wait", "waits on you"}, {"merge", "ready to merge"}, {"queued", "queued"}, {nowUnclosed, "unclosed review"},
 }
 
 // nowDetail is the detail column: the phrase, less what the state says.

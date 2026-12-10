@@ -215,7 +215,11 @@ func TestNowSectionPrecedence(t *testing.T) {
 		}, "task:acc", nowInProgress, "accepted"},
 		{"a tracked request in review", func(in *nowInput) {
 			in.requests = []request{tracked("rev", "review", "coder", ago(time.Hour))}
+			in.agents["foureyes"].gates = map[string]string{msID(ago(time.Minute)): bus.FormatGateMeta("coder", "rev", "review")}
 		}, "task:rev", nowInProgress, "review"},
+		{"a tracked request in review, no gate open: an unclosed review", func(in *nowInput) {
+			in.requests = []request{tracked("unc", "review", "coder", ago(time.Hour))}
+		}, "task:unc", nowAttention, nowUnclosed}, // busmon-agy-fixes-1, the person's directive
 		{"a tracked request working", func(in *nowInput) {
 			in.requests = []request{tracked("wk", "working", "coder", ago(time.Hour))}
 		}, "task:wk", nowInProgress, "accepted"},
@@ -380,8 +384,12 @@ func TestNowReviewCount(t *testing.T) {
 	// Needs you (merge), its count kept on Review for the drawer
 	count := func(in nowInput) (string, nowRow) {
 		r := nowRowOf(t, nowOf(grouped(in)), "task:feat")
-		if len(in.merge.Items)+len(in.merge.Blocked) == 0 && r.State != r.Review.word() {
-			t.Errorf("state %q, review %q", r.State, r.Review.word())
+		want := r.Review.word()
+		if want == "review" && len(r.Review.Waits) == 0 { // no gate, no count: an unclosed review (busmon-agy-fixes-1)
+			want = nowUnclosed
+		}
+		if len(in.merge.Items)+len(in.merge.Blocked) == 0 && r.State != want {
+			t.Errorf("state %q, want %q (review %q)", r.State, want, r.Review.word())
 		}
 		return r.Review.word(), r
 	}

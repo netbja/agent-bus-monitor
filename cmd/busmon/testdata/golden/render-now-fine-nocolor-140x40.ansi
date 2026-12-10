@@ -14,7 +14,7 @@
 ╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────────────────────────────────────────────────────────────╯
 [1m╭─[m[1m [m[1;7m 1 Now [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m  [m[1m────────────────────────────────────────────────────────────────────────────────────────[m 7 open [1m─╮[m
 [1m│[m  [1mmaster[m ● "review lot 1?"                                                                                             1 question · [1mc[m chat[1m│[m
-[1m│[m  [1mFlow   [mbuild 1 › review 0 › merge-ready 0 › blocked 0                                                                                   [1m│[m
+[1m│[m  [1mFlow   [mbuild 1 › review 0 › merge-ready 0 › blocked 1                                                                                   [1m│[m
 [1m│[m    task                                             state    detail                              owner      stage                   age  [1m│[m
 [1m│[m                                                                                                                                          [1m│[m
 [1m│[m[1m▼ Needs you[m                                                                                                                          4    [1m│[m
@@ -23,13 +23,13 @@
 [1m│[m  ! blocked: waiting for an answer in its terminal wait                                         sentinel                           1m     [1m│[m
 [1m│[m  ! look at b1                                     review   asks your review                    coder                                     [1m│[m
 [1m│[m                                                                                                                                          [1m│[m
-[1m│[m[1m▼ In progress[m                                                                                                                        2    [1m│[m
-[1m│[m  ◐ park-cmd                                       review                                       coder2     build › [1mreview[m › merge  2h     [1m│[m
+[1m│[m[1m▼ Needs attention[m                                                                                                                    1    [1m│[m
+[1m│[m  ● park-cmd                                       unclosed no gate open; close the request if… coder2     build › [1mreview[m › merge  2h     [1m│[m
+[1m│[m                                                                                                                                          [1m│[m
+[1m│[m[1m▼ In progress[m                                                                                                                        1    [1m│[m
 [1m│[m  ◐ tag-release                                    accepted accepted 30m ago                    release    [1mbuild[m › review › merge  30m    [1m│[m
 [1m│[m                                                                                                                                          [1m│[m
 [1m│[m[1m› Other open[m                                                                                                                         1    [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
 [1m│[m                                                                                                                                          [1m│[m
 [1m│[m                                                                                                                                          [1m│[m
 [1m│[m                                                                                                                                          [1m│[m

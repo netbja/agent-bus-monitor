@@ -14,7 +14,7 @@
 ╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────── 12 open ─╮
 │  master ● "review lot 1?"                                                                         1 question · c chat│
-│  Flow   build 3 › review 0 › merge-ready 0 › blocked 1                                                               │
+│  Flow   build 3 › review 0 › merge-ready 0 › blocked 2                                                               │
 │    task                                             state    detail                                  owner      age  │
 │                                                                                                                      │
 │▼ Needs you                                                                                                      4    │
@@ -23,14 +23,14 @@
 │  ! blocked: waiting for an answer in its terminal wait                                             sentinel   1m     │
 │  ! look at b1                                     review   asks your review                        coder             │
 │                                                                                                                      │
-│▼ Needs attention                                                                                                1    │
+│▼ Needs attention                                                                                                2    │
 │  ● held                                           blocked                                          coder      4h     │
+│  ● pr-42                                          unclosed no gate open; close the request if it … coder      4h     │
 │                                                                                                                      │
-│▼ In progress                                                                                                    4    │
+│▼ In progress                                                                                                    3    │
 │  ◐ docs-fix                                       accepted accepted 1h ago                         coder2     4h     │
 │  ◐ lexer                                          accepted accepted 20m ago                        coder      4h     │
 │  ◐ parser                                         accepted accepted 3h ago                         coder      4h     │
-│  ◐ pr-42                                          review                                           coder      4h     │
 │                                                                                                                      │
 │› Waiting                                                                                                        2    │
 │                                                                                                                      │
