@@ -16,7 +16,7 @@ On boot, once:
    is TTL'd (default 90s) and **nothing renews it for you** — a bare `claim` silently expires and
    busmon shows "autonomous (no master)". Re-claim (same command) whenever you broadcast the
    budget or resume after a long idle, so busmon keeps showing you as master.
-3. Publish presence: `agentbus status working "master online"`.
+3. Publish presence: `agentbus status master working "master online"`.
 4. Read what the team owes and is owed: `agentbus request` and `agentbus board`. Read the
    person's language too: the `person.language` row of `agentbus config` ("The person's language"
    in the master skill: you write to the person in it, and to every agent in English).
