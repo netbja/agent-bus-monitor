@@ -326,9 +326,19 @@ sends (§9). A paste sends nothing by itself, by two means (security r3 K1):
   not as an `Enter`, so pasted text with newlines stays in the input [code];
 - where it does not (some SSH or mosh clients, a web or serial console, a multiplexer set without
   it), a paste comes as key presses, each newline as `Enter` and each tab as `Tab`. busmon's own
-  **deferred keys** (§9) hold there: `Enter` and `Tab` act only once the input has gone quiet, so
-  a key already queued behind them turns them into text, and a pasted directive cannot leave as
-  one message per line nor switch agent mid-paste [ours]. What remains is in §9.
+  **deferred keys** (§9) reduce the risk there, best effort, not a guarantee (reviewer-codex r4):
+  `Enter` and `Tab` act only once the input has gone quiet, so a key already queued behind them
+  turns them into text [ours].
+  - **Guaranteed** without bracketed paste, when the paste reaches busmon with no gap over 50 ms:
+    a pasted `Enter` or `Tab` followed by more pasted bytes never sends and never switches agent,
+    whatever the line's length (`ab\rcd\r` stays one draft); a key-paste's last `Enter` never
+    sends once the paste held an earlier `Enter` or `Tab` (the run, §9).
+  - **Not guaranteed**: a one-line paste ending in `Enter` (`yes\r`) sends that line, exactly as
+    if the person had typed it, since nothing tells the two apart; a paste the terminal or the
+    network delivers with a gap over 50 ms sends the part before the gap as one message, the
+    rest stays as a draft (addressed to the next agent if the gap fell after a pasted `Tab`).
+  - Only bracketed paste makes a paste never send. Q4 (§12) asks the person whether to accept
+    this limit or to have `Enter` insert a newline on such terminals.
 
 The board's `c` and `w` prefill (§5) is drawn from agent-derived text (a task name, a `⚠` text).
 Since one `Enter` now sends it, the prefill is built from the card's **displayed** strings: each
@@ -357,8 +367,8 @@ next agent, `c` everywhere, no new polling. Changed [dir]:
     chat's text field (not the `@` list, not `to:`), `Enter` and `Tab` do nothing at once: each
     sets a **pending key** `{kind, seq, inRun}` and returns `tea.Tick(50ms)` carrying `seq`.
     - **Any input message** (a key, a paste) that `Update` handles while a key is pending first
-      turns it into text at the cursor, a newline for `Enter` and a tab for `Tab` (the character
-      `pasteCompose` keeps), sets the **run** (below), then is handled itself; an `Enter` or a
+      turns it into text at the cursor, a newline for `Enter` and four spaces for `Tab` (as a bracketed paste's tab becomes, `insertPaste`,
+      `tea_compose.go:209`, foureyes r5 nit), sets the **run** (below), then is handled itself; an `Enter` or a
       `Tab` there becomes the next pending key. So `para1\r\rpara2` gives two newlines, and a
       line of 1-3 characters is no different from a long one (F2).
     - **The tick** with the pending `seq`: a key pending since outside a run (`inRun` false, read
@@ -382,8 +392,15 @@ next agent, `c` everywhere, no new polling. Changed [dir]:
       between packets acts at the gap (the part before it sends as one message); a one-line
       key-paste ending in `Enter` sends that line, as if typed; a person's own key within 50 ms
       after `Enter` turns it into a newline (fails safe: nothing leaves, the hint shows).
+      The input always shows its `to:` agent, so a draft moved by a `Tab` after a gap is seen
+      before it is sent (security r5 note).
       `Ctrl+S` is not deferred: it turns a pending key into text, then sends. The values are
       constants in the compose, not settings.
+    - **On Q4 option 2** only: one setting `compose.enter_sends` (Bool, default true, ReadBy
+      busmon) beside `compose.at_path` and `compose.context_key` (`config/keys.go:213`, `:223`; no
+      `compose.enter_sends` exists there today, `grep -n enter_sends config cmd` at `2e76e512`).
+      False: `Enter` inserts a newline at once (no deferral), `Ctrl+S` sends; the input's
+      placeholder says `ctrl+s sends`. Test: with it false, `yes\r` as keys sends nothing.
   - `Alt+Enter` is a `keyEnter` with `Alt` set (`tea_key.go:42-43`): the compose switch at
     `tea_compose.go:936` gains the case. `Ctrl+J` needs `'j'` in `teaCtrl` (`tea_key.go:18`) and a
     `keyCtrlJ` code: a raw LF decodes as `ctrl+j`, since the decoder maps SOH..SUB to the letter
@@ -497,7 +514,17 @@ montre 2 colonnes (la sélectionnée et sa voisine). Proposition :
 3. Autre
 
 **Q4, Entrée dans la fenêtre d'écriture.** Dans le chat, Entrée envoie et Alt+Entrée va à la ligne.
-La fenêtre d'écriture (`I`, les longues consignes) est la même fenêtre :
-1. Entrée envoie partout, Alt+Entrée (ou Ctrl+J) va à la ligne, Ctrl+S envoie toujours (recommandé)
-2. Entrée envoie seulement dans le chat ; dans `I`, Entrée va à la ligne et Ctrl+S envoie, comme aujourd'hui
-3. Autre
+La fenêtre d'écriture (`I`, les longues consignes) est la même fenêtre. Une limite à connaître :
+un terminal sans « collage entre crochets » (certains clients SSH ou mosh, une console web) livre
+un collage comme des frappes, chaque retour à la ligne comme une Entrée. busmon retient alors
+Entrée et Tab un court instant, ce qui garde un collage de plusieurs lignes en brouillon, mais un
+collage d'une seule ligne qui finit par un retour (`yes` + Entrée) part comme si vous l'aviez
+tapé, et un collage coupé par le réseau peut envoyer sa première partie. Seul le collage entre
+crochets l'empêche à coup sûr. Proposition :
+1. Entrée envoie partout, Alt+Entrée (ou Ctrl+J) va à la ligne, Ctrl+S envoie toujours ; la limite
+   ci-dessus est acceptée (recommandé)
+2. Comme 1, plus un réglage « Entrée envoie » (oui par défaut) à mettre à non sur un terminal sans
+   collage entre crochets : Entrée y va à la ligne et Ctrl+S envoie
+3. Entrée envoie seulement dans le chat ; dans `I`, Entrée va à la ligne et Ctrl+S envoie, comme
+   aujourd'hui (la limite reste dans le chat)
+4. Autre
