@@ -17,4 +17,4 @@
 │                                                          │
 │                                                          │
 ╰──────────────────────────────────────────────────────────╯
- T triage   F1 help   F5 health            ✓ coder reloaded 
+ d done   ←→ tab   F1 help   F5 health     ✓ coder reloaded 

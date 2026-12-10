@@ -16,5 +16,5 @@
 │▼ Self-repair watch…  ━━──            1/2  → s1 ready     │
 │         title s1                       coder  ready      │
 │▼ Other               ──              0/1  → o1 ready     ▼
-╰─ enter page  f filter  c fold all  V releases         ───╯
- enter task   + - priority   ←→ tab   F1 help   F5 health   
+╰──────────────────────────────────────────────────────────╯
+ enter task   + - priority   d done   F1 help   F5 health   

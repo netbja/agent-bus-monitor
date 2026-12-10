@@ -210,24 +210,6 @@ func shortSHA(h string) string {
 	return h
 }
 
-// planUnplannedKeys is the strip's keys for a selected item: a n x, and z
-// when its sort stands; trimmed from the right to width.
-func planUnplannedKeys(it bus.UnplannedItem, width int) Line {
-	keys := [][2]string{{"a", "attach"}, {"n", "next plan"}, {"x", "not plan work"}}
-	if planSortDone(it.Sort) {
-		keys = append(keys, [2]string{"z", "undo"})
-	}
-	keys = append(keys, [2]string{"d", "sorted"})
-	var l Line
-	for i, k := range keys {
-		if i > 0 {
-			l = append(l, Seg{Text: "  ", Role: RoleDim})
-		}
-		l = append(l, Seg{Text: k[0], Role: RoleText, Bold: true}, Seg{Text: " " + k[1], Role: RoleDim})
-	}
-	return FitLine(l, width)
-}
-
 // planAttachLine is the strip's line while a picks a task: what enter
 // attaches to what, or that a task is to be picked.
 func (m *Model) planAttachLine(width int) Line {

@@ -96,12 +96,12 @@ func TestPlanTabTimeline(t *testing.T) {
 	pinLocal(t)
 	m := v6Shell(t, 160, 45)
 	r := m.layout.rect(PanelPlan)
-	if b := m.lists.plan.BottomRect(); b.H != 6 {
+	if b := m.lists.plan.BottomRect(); b.H != 5 { // rule, facts, timeline; the keys in the footer (busmon-agy-p2-8)
 		t.Fatalf("the strip at 160: %d lines", b.H)
 	}
 	m.lists.plan.Select(planTabTask + "plan-3")
-	d := stripAt(m.grid().plain(), r, 6)
-	if !strings.HasPrefix(d[1], "3 "+GlyphNone+" coder2") || !strings.Contains(strings.Join(d[2:5], "\n"), "approved by foureyes") || !strings.HasPrefix(d[5], "enter page") {
+	d := stripAt(m.grid().plain(), r, 5)
+	if !strings.HasPrefix(d[1], "3 "+GlyphNone+" coder2") || !strings.Contains(strings.Join(d[2:5], "\n"), "approved by foureyes") {
 		t.Fatalf("plan-3's strip: %q", d)
 	}
 	m.lists.plan.Select(planTabTask + "plan-5")
@@ -120,10 +120,10 @@ func TestPlanTabTimeline(t *testing.T) {
 	p.in.Merge = map[string]bus.MergeItem{"plan-3-impl": {CI: "red", CIRed: []string{"test"}, ApprovedAt: shellNow.Add(-time.Hour).UnixMilli()}}
 	m = keys(t, planShellWith(t, p, 160, 45, releasesFixture), '2')
 	m.lists.plan.Select(planTabTask + "plan-3")
-	if d := stripAt(m.grid().plain(), m.layout.rect(PanelPlan), 6); !strings.Contains(d[4], "CI red: test") {
+	if d := stripAt(m.grid().plain(), m.layout.rect(PanelPlan), 5); !strings.Contains(d[4], "CI red: test") {
 		t.Fatalf("CI on the snapshot's timeline: %q", d)
 	}
-	if b := v6Shell(t, 159, 45).lists.plan.BottomRect(); b.H != planDetailRows {
+	if b := v6Shell(t, 159, 45).lists.plan.BottomRect(); b.H != planDetailRows-1 {
 		t.Fatalf("at 159: %d lines", b.H)
 	}
 }

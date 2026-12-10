@@ -25,7 +25,7 @@
 │▶ DONE 1  d shows                                                                                                     ┃
 │                                                                                                                      ┃
 │UNPLANNED  2 merged, not in the plan · 1 sorted, d shows                                                              ┃
+│    #840 wip-limit (coder)                                                                                            ┃
 │ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
-│ 3 · coder2 · approved                                                                                                │
-│ enter page  + - priority  d done  f filter (@agent, ready)  c fold all  V releases                                   ▼
+│ 3 · coder2 · approved                                                                                                ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

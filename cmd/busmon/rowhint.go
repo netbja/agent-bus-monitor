@@ -95,9 +95,44 @@ func (m Model) selectedItem(p PanelID) ListItem {
 // the picker's or a text mode's): Enter's on the selected row (rowHint),
 // else the binding's own.
 func (m Model) shellHint(act Action) string {
-	if act != ActOpen || m.mode() != ModeShell {
+	if m.mode() != ModeShell {
 		return ""
+	}
+	if act != ActOpen {
+		return m.planKeyHint(act)
 	}
 	w, _ := rowHint(m.ui.focus, m.selectedItem(m.ui.focus))
 	return w
+}
+
+// planKeyHint is the footer's word for a Plan key on the selected row
+// (busmon-agy-p2-8, the strip's keys moved to the footer): a n x on an
+// UNPLANNED item only, z on a sorted one, d its sorted items there, D the
+// draft's name while one waits; "" (the key's own word) otherwise.
+func (m Model) planKeyHint(act Action) string {
+	if m.ui.focus != PanelPlan {
+		return ""
+	}
+	it, unplanned := m.planSelectedUnplanned()
+	switch act {
+	case ActPlanAttach, ActPlanNext, ActPlanIgnore:
+		if !unplanned {
+			return rowNoPair
+		}
+	case ActPlanUndo:
+		if !unplanned || !planSortDone(it.Sort) {
+			return rowNoPair
+		}
+	case ActShowDone:
+		if unplanned {
+			return "sorted"
+		}
+	case ActPlanDraft:
+		k := planDraftKey(m.snap.planState)
+		if k == "" {
+			return rowNoPair
+		}
+		return strings.TrimPrefix(k, "D ")
+	}
+	return ""
 }

@@ -21,4 +21,4 @@
 │› Other open                                                             1    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- enter agent   T triage   p P plan   tab focus   y copy   F1 help   F5 health   
+ enter agent   d del remove   T triage   p P plan   F1 help   F5 health         

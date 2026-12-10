@@ -200,9 +200,9 @@ func TestPlanStrip(t *testing.T) {
 func detailAt(screen string, r Rect) []string {
 	lines := strings.Split(screen, "\n")
 	row := func(y int) string { return strings.TrimSpace(string([]rune(lines[y])[r.X+1 : r.X+r.W-1])) }
-	// The strip is 3 lines, or 6 from 160 columns with the timeline (6b):
-	// its rule, its facts, and its keys on the frame's last inner row.
-	top := r.Y + r.H - 1 - planDetailRows
+	// The strip is 2 lines, or 5 from 160 columns with the timeline (6b):
+	// its rule and its facts (busmon-agy-p2-8: its keys are in the footer).
+	top := r.Y + r.H - 1 - (planDetailRows - 1)
 	for y := r.Y + r.H - 2; y >= r.Y+r.H-1-planDetailRows-planTimelineRows && y > r.Y; y-- {
 		if t := row(y); t != "" && strings.Trim(t, glyphHorizontal) == "" {
 			top = y
@@ -219,7 +219,7 @@ func TestPlanTabDetailBelowTheList(t *testing.T) {
 		m := keys(t, planShellOf(t, chantierPlan(), w, 44), '2')
 		r := m.layout.rect(PanelPlan)
 		d := detailAt(m.grid().plain(), r)
-		if !strings.HasPrefix(d[1], "h1 "+GlyphNone+" coder "+GlyphNone+" in progress") || !strings.HasPrefix(d[2], "enter page") {
+		if !strings.HasPrefix(d[1], "h1 "+GlyphNone+" coder "+GlyphNone+" in progress") || strings.Contains(strings.Join(d, "\n"), "enter page") {
 			t.Fatalf("%d: strip %q\n%s", w, d, m.grid().plain())
 		}
 		m = keys(t, m, 'j')

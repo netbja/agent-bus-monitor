@@ -241,36 +241,6 @@ func planUnblocks(ix planTabIndex, rows []plan.Row, id string) string {
 	return strings.Join(chain, " "+GlyphArrowR+" ")
 }
 
-// planStripKeysV6 is the strip's keys (§B9), width cells: below 120
-// columns of busmon (full false) enter, f, c and V; still too wide, V,
-// then c, then f go, in that order. D's word stays while a draft waits.
-func planStripKeysV6(p planState, width int, full bool) Line {
-	type key struct{ k, what string }
-	keys := []key{{"enter", "page"}, {"+ -", "priority"}, {"d", "done"}, {"f", "filter (@agent, ready)"}, {"c", "fold all"}, {"V", "releases"}}
-	if !full {
-		keys = []key{{"enter", "page"}, {"f", "filter"}, {"c", "fold all"}, {"V", "releases"}}
-	}
-	var draft []key
-	if k := planDraftKey(p); k != "" {
-		draft = []key{{"D", strings.TrimPrefix(k, "D ")}}
-	}
-	build := func(ks []key) Line {
-		var l Line
-		for i, k := range ks {
-			if i > 0 {
-				l = append(l, Seg{Text: "  ", Role: RoleDim})
-			}
-			l = append(l, Seg{Text: k.k, Role: RoleText, Bold: true}, Seg{Text: " " + k.what, Role: RoleDim})
-		}
-		return l
-	}
-	n := len(keys)
-	for n > 1 && build(append(slices.Clone(keys[:n]), draft...)).Width() > width {
-		n--
-	}
-	return FitLine(build(append(slices.Clone(keys[:n]), draft...)), width)
-}
-
 // planStripFacts is the strip's first line (§B7): a task's step, agent,
 // state and what it unblocks, then the command when it waits for the
 // person (§A6); a group header's next fact.
@@ -363,7 +333,7 @@ func (m *Model) fillPlanTab(lower int) {
 		l.SetFooter(m.planAttachLine(max(0, lower-4)))
 		return
 	}
-	l.SetFooter(planStripKeysV6(p, max(0, lower-4), false)) // the narrow tier: the keys on the frame's border
+	l.SetFooter(nil) // the narrow tier: the keys are in the global footer (busmon-agy-p2-8)
 }
 
 // planFull: busmon is 120 columns wide or more, where the tab draws its
@@ -534,7 +504,6 @@ func (m *Model) planTabDetail(width int) []Line {
 		return nil
 	}
 	facts := m.planStripFacts(planTabIndexOf(m.snap.planState), width)
-	keys := planStripKeysV6(m.snap.planState, width, m.planFull())
 	it, unplanned := m.planSelectedUnplanned()
 	switch {
 	case m.ui.plan.attach != "": // a picks the task (§A3)
@@ -542,13 +511,13 @@ func (m *Model) planTabDetail(width int) []Line {
 	case m.lists.plan.Selected() == planTabDraftAsk: // the draft's banner: the question it asks
 		facts = FitLine(draftQuestion(m.snap.planState.draft), width)
 	case unplanned: // an UNPLANNED item: its facts and its keys (§B7)
-		facts, keys = planUnplannedFacts(m.snap.planState, it, m.now, width), planUnplannedKeys(it, width)
+		facts = planUnplannedFacts(m.snap.planState, it, m.now, width)
 	}
 	out := []Line{planRule(width), facts}
 	if m.planTimelineShown() { // from 160 columns: the selected task's timeline (§B7, three-tabs §10)
 		out = append(out, m.planStripTimeline(width)...)
 	}
-	return append(out, keys)
+	return out // the keys are in the global footer (busmon-agy-p2-8)
 }
 
 // planTimelineRows is the timeline's height in the strip from 160 columns:
@@ -559,12 +528,18 @@ const planTimelineRows = 3
 // holds the selected task's timeline (three-tabs §10, the person's Q1).
 func (m *Model) planTimelineShown() bool { return m.width >= 160 }
 
-// planStripRows is the strip's height: 6 lines from 160 columns, else 3.
+// planStripRows is the strip's height: its rule and facts, the timeline
+// under them from 160 columns; the draft's strip keeps its three lines
+// (busmon-agy-p2-8: no keys line, the footer has them).
 func (m *Model) planStripRows() int {
-	if m.planTimelineShown() {
-		return planDetailRows + planTimelineRows
+	n := planDetailRows - 1
+	if m.planDraftShown() {
+		n = planDetailRows
 	}
-	return planDetailRows
+	if m.planTimelineShown() {
+		n += planTimelineRows
+	}
+	return n
 }
 
 // planStripTimeline is the selected task's timeline, planTimelineRows

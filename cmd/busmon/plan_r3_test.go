@@ -144,36 +144,26 @@ func TestPlanTabBlankUnderTabBar(t *testing.T) {
 	}
 }
 
-// Item 3: the keys are said once in the Plan frame, in the strip under its
-// rule; the frame's bottom border carries none. Below 120 columns the keys
-// keep enter, f, c and V (plan-lifecycle §B7).
+// Item 3, then busmon-agy-p2-8: the Plan tab's keys are said once, in the
+// global footer as Now's and Activity's; the frame (its strip, its bottom
+// border) carries none, below 120 columns too.
 func TestPlanTabHintsOnce(t *testing.T) {
-	for _, c := range []struct {
-		w          int
-		said, gone string
-	}{{160, "+ - priority", ""}, {100, "f filter", "priority"}} {
-		m := keys(t, planShellOf(t, shortPlan(), c.w, 40), '2')
+	for _, w := range []int{160, 100} {
+		m := keys(t, planShellOf(t, shortPlan(), w, 40), '2')
 		r := m.layout.rect(PanelPlan)
 		lines := strings.Split(m.grid().plain(), "\n")
 		frame := strings.Join(lines[r.Y:r.Y+r.H], "\n")
-		if n := strings.Count(frame, c.said); n != 1 {
-			t.Fatalf("%d: %q said %d times:\n%s", c.w, c.said, n, frame)
+		for _, k := range []string{"enter page", "priority", "fold all", "f filter", "V releases"} {
+			if strings.Contains(frame, k) {
+				t.Errorf("%d: %q in the Plan frame:\n%s", w, k, frame)
+			}
 		}
-		if c.gone != "" && strings.Contains(frame, c.gone) {
-			t.Fatalf("%d: %q below 120 columns:\n%s", c.w, c.gone, frame)
+		if footer := lines[len(lines)-1]; strings.Count(footer, "fold all") != 1 || strings.Count(footer, "enter") != 1 {
+			t.Errorf("%d: the footer %q", w, footer)
 		}
-		if strings.Contains(lines[r.Y+r.H-1], "enter page") {
-			t.Fatalf("%d: hints on the bottom border %q", c.w, lines[r.Y+r.H-1])
+		if d := detailAt(m.grid().plain(), r); !strings.Contains(d[0], glyphHorizontal) {
+			t.Errorf("%d: strip %q", w, d)
 		}
-		d := detailAt(m.grid().plain(), r)
-		if !strings.Contains(d[0], glyphHorizontal) || !strings.Contains(d[2], "c fold all") || !strings.Contains(d[2], "enter page") {
-			t.Fatalf("%d: strip %q", c.w, d)
-		}
-	}
-	// A fold selected: no task, the rule and the keys stay.
-	m := keys(t, planShellOf(t, shortPlan(), 160, 40), '2', 'G')
-	if d := detailAt(m.grid().plain(), m.layout.rect(PanelPlan)); !strings.Contains(d[2], "priority") {
-		t.Fatalf("a fold selected: strip %q", d)
 	}
 }
 
