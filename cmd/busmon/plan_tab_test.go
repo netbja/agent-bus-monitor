@@ -714,3 +714,31 @@ func TestPlanTabGoldens(t *testing.T) {
 	m.paint = newPainter(th)
 	checkGolden(t, "plan-tab-nocolor-120x40.ansi", m.View().Content+"\n")
 }
+
+// busmon-agy-p2-8: a task's priority is an arrow right after its state
+// word (as Now's narrow prio), not a column of its own that sits empty
+// against the scrollbar when no row in view has one.
+func TestPlanPrioInlineArrow(t *testing.T) {
+	m := v6Shell(t, 160, 45)
+	for _, l := range planListText(m) {
+		if strings.HasSuffix(l, " prio") || strings.HasSuffix(l, " high") || strings.HasSuffix(l, " low") {
+			t.Errorf("a prio column: %q", l)
+		}
+	}
+	state := func(key string) string {
+		l := planItemLine(t, m, planTabTask+key)
+		f := strings.Fields(l)
+		return strings.Join(f[len(f)-2:], " ")
+	}
+	if got := state("ca-6"); !strings.HasSuffix(got, " "+GlyphUp) {
+		t.Errorf("ca-6 (high): %q, want its state then %s", got, GlyphUp)
+	}
+	if got := state("cc-1"); !strings.HasSuffix(got, " "+GlyphDownArrow) {
+		t.Errorf("cc-1 (low): %q, want its state then %s", got, GlyphDownArrow)
+	}
+	for _, k := range []string{"plan-3", "ca-6", "cc-1"} {
+		if l := planItemLine(t, m, planTabTask+k); strings.Count(l, GlyphUp)+strings.Count(l, GlyphDownArrow) > 1 || (k == "plan-3" && strings.ContainsAny(l, GlyphUp+GlyphDownArrow)) {
+			t.Errorf("%s: %q", k, l)
+		}
+	}
+}

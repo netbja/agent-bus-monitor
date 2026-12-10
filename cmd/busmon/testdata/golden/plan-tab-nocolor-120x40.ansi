@@ -11,23 +11,23 @@
 [1m│[m[1mv0.36[m  ━━━━━━━━━━━━━━━━━━━━━────────────────────────────────────────────────────────────────────────────────────  3/15[1m┃[m
 [1m│[m       3 ready · 2 in progress · 1 for you · Next: 1b → coder2                                                        [1m┃[m
 [1m│[m                                                                                                                      [1m┃[m
-[1m│[m    #    task                                                                             agent      state        prio[1m┃[m
+[1m│[m    #    task                                                                                   agent      state      [1m┃[m
 [1m│[m▼ [1mPlan lifecycle             [m  ━━──────        1/4  → for you: 5 a person task's command                              [1m┃[m
-[1m│[m[7m▶ [m[7m  3    release draft and internal load                                                  coder2     approved   [m[7m      [m[1m┃[m
-[1m│[m    5    a person task's command                                                          you        for you          [1m┃[m
-[1m│[m    6    the Plan tab (rows, detail, releases, timeline)                                  coder      waits mq:3       [1m┃[m
+[1m│[m[7m▶ [m[7m  3    release draft and internal load                                                        coder2     approved[m[7m   [m[1m┃[m
+[1m│[m    5    a person task's command                                                                you        for you    [1m┃[m
+[1m│[m    6    the Plan tab (rows, detail, releases, timeline)                                        coder      waits mq:3 [1m┃[m
 [1m│[m▼ [1mCleaning up agents         [m  ────            0/2  → 5 in progress (coder)                                           [1m┃[m
-[1m│[m    5    the park record                                                                  coder      in progress      [1m┃[m
-[1m│[m    6    └─ the retire page                                                               coder      waits 5      high[1m┃[m
+[1m│[m    5    the park record                                                                        coder      in progress[1m┃[m
+[1m│[m    6    └─ the retire page                                                                     coder      waits 5 ↑  [1m┃[m
 [1m│[m▼ [1mMerge queue and merge-ready[m  ──────────      0/5  → 2 ready                                                         [1m┃[m
-[1m│[m    1b   stale and rewritten approvals, branch and subject                                coder2     ready            [1m┃[m
-[1m│[m         output: sections, dropped summary, conflict (i30)                                architect  ready            [1m┃[m
-[1m│[m    2    ├─ popup row and busmon detail, goldens 80/120                                   coder2     waits 1b         [1m┃[m
-[1m│[m    3    ├─ m and p, TypedMergeApproval, merge approved                                   coder2     waits 2          [1m┃[m
-[1m│[m    4    └─ the queue's notice line                                                       coder2     waits 1b         [1m┃[m
+[1m│[m    1b   stale and rewritten approvals, branch and subject                                      coder2     ready      [1m┃[m
+[1m│[m         output: sections, dropped summary, conflict (i30)                                      architect  ready      [1m┃[m
+[1m│[m    2    ├─ popup row and busmon detail, goldens 80/120                                         coder2     waits 1b   [1m┃[m
+[1m│[m    3    ├─ m and p, TypedMergeApproval, merge approved                                         coder2     waits 2    [1m┃[m
+[1m│[m    4    └─ the queue's notice line                                                             coder2     waits 1b   [1m┃[m
 [1m│[m▼ [1mConcierge                  [m  ────            0/2  → 1 ready (coder)                                                 [1m┃[m
-[1m│[m    1    role, skill, host project, ACL user, person kinds                                coder      ready        low [1m┃[m
-[1m│[m    2    └─ busmon window (Ctrl+Space, conversation)                                      coder      waits 1      low [1m┃[m
+[1m│[m    1    role, skill, host project, ACL user, person kinds                                      coder      ready ↓    [1m┃[m
+[1m│[m    2    └─ busmon window (Ctrl+Space, conversation)                                            coder      waits 1 ↓  [1m┃[m
 [1m│[m▶ [1mResource limits            [m  ━━━━            2/2  → done 2026-10-24                                                 [1m┃[m
 [1m│[m▶ DONE 1  d shows                                                                                                     [1m┃[m
 [1m│[m                                                                                                                      [1m┃[m
