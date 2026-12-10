@@ -88,8 +88,17 @@ func TestServicesFooterGone(t *testing.T) {
 	s := m.snap
 	s.missionRun = &missionRun{change: "c1", passed: 12, total: 40}
 	m = step(t, m, pollMsg{snap: s, at: shellNow})
-	if got := strings.Count(m.grid().plain(), "tests 12/40"); got != 1 {
-		t.Fatalf("tests 12/40 drawn %d times, want once (the header):\n%s", got, m.grid().plain())
+	if got := m.lists.agents.footer.text(); got != "" {
+		t.Fatalf("Agents footer %q", got)
+	}
+	lines := strings.Split(m.grid().plain(), "\n")
+	if !strings.Contains(strings.Join(lines[:m.layout.Header.H], "\n"), "missions running") {
+		t.Fatalf("the header does not say the run:\n%s", m.grid().plain())
+	}
+	for _, l := range lines[m.layout.Header.H:] {
+		if strings.Contains(l, "running") || strings.Contains(l, "tests 12/40") {
+			t.Fatalf("the run is said under the header: %q", l)
+		}
 	}
 }
 
