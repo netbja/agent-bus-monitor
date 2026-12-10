@@ -265,6 +265,7 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 
 	pause, pauseErr := b.Pause(pollCtx)
 	asks, asksErr := b.Asks(pollCtx)
+	promote, promoteOK := readPromote(pollCtx, b)
 	// The plan's own keys, ledger and missions follow the requests' cadence;
 	// its rows are derived every tick from the board and asks just read.
 	// Until the verdict ledger is caught up, every review reads '?': the
@@ -346,6 +347,9 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 	}
 	if personGatesOK {
 		st.personGates = personGates
+	}
+	if promoteOK {
+		st.promote = promote
 	}
 	if asksErr == nil {
 		st.asks = asks

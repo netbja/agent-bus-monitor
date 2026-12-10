@@ -40,6 +40,9 @@ var aclMasterOnly = map[string]bool{
 	"merge:used": true, // merge-ready §6: written only by agentbus merge approved, master's verb
 	// the retros' rejected list: master's route and unreject write it (security on retro-yes-parser)
 	"retros:rejected": true,
+	// busmon-future §6.2: master's open promotion, the only source of what
+	// the person's promotion dialog shows and binds ({p}:asks is agent-writable)
+	"promote:open": true,
 }
 
 // aclPersonOnly are the kinds only busmon (the person) and admin write: no
@@ -50,7 +53,9 @@ var aclMasterOnly = map[string]bool{
 // §5.3, the spec's aclBusmonOnly), so no agent appends to the person's words.
 var aclPersonOnly = map[string]bool{"mergeyes:*": true, "mergequeue:said": true, "drainyes:*": true, "installyes:*": true, "retroyes:*": true, "person": true, "rejected": true, "person:pinned": true,
 	// auto-pop §5.2: the person's hold on a pop role, read in the fenced begin
-	"pophold": true}
+	"pophold":      true,
+	"promoteyes:*": true, // busmon-future §6.2: the proof of the person's typed promotion yes
+}
 
 // aclDispatcherOnly are the leases and records the services' fenced scripts
 // own; master writes missionops too (ACLRules).
@@ -153,6 +158,7 @@ var aclVerbs = map[string][]string{
 	"cmd/agentbus.runCI":        {ACLBusmon}, // ci reset, its one write, refuses an agent
 	"cmd/agentbus.runMergeDrop": {ACLMaster}, // deliverRoleCheck: the deliverers (master; docs is question e)
 	"cmd/agentbus.runMerge":     {ACLMaster}, // merge approved: refused to any caller but master (mergecmd.go)
+	"cmd/agentbus.runPromote":   {ACLMaster}, // promote propose|approved: refused to any caller but master (promotecmd.go)
 }
 
 // aclExcept is set without kinds.

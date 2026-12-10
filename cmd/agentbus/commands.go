@@ -160,6 +160,12 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus -p demo merge approved 42 9f1c2e7a5b3d4c6e8f0a1b2c3d4e5f6a7b8c9d0e merge:42:5f0c1d2e3a4b6c7d"},
 	},
 	{
+		Name: "promote", Usage: []string{"promote propose <sha> --check <file>", "promote approved <sha> <ref>"},
+		Brief:   "promote dev to main, typed",
+		Summary: "master's typed promotion (busmon-future §6): propose records the dev sha (a fast-forward of origin/main, counted in this checkout) and the check's lines (the file, at most 12 lines of 200 runes) in {p}:promote:open and asks the person, who types yes in busmon's dialog (no digit approves); approved checks that the argument's sha, the open record's and the yes's proof are one, then uses the yes, once: push that sha to main and nothing newer. Exit 0 done, 1 refused (push nothing, tell the person why), 2 a usage error. Refused to any caller but master",
+		Examples: []string{"agentbus -p demo promote propose 4aa07cdd0123456789abcdef0123456789abcdef --check /tmp/check.txt", "agentbus -p demo promote approved 4aa07cdd0123456789abcdef0123456789abcdef 1796800000000-0"},
+	},
+	{
 		Name: "merge-queue", Usage: []string{"merge-queue [--json] [--live] [--urls] [--strict]", "merge-queue --dropped [--since <duration>] [--json]", "merge-queue drop <head> \"<reason>\"", "merge-queue undrop <head>"},
 		Brief:   "what waits for merge",
 		Summary: "what waits for the person's merge, in sections with aligned columns: Ready to push (each PR's CI and its one conflict state, clean, conflict: <files> or unknown: <why>, against the base named), Approved not pushed, Superseded awaiting a new head (the last 24 h), then the dropped heads on one line; exit 0 when a section lists a row, 64 when none does (the dropped line alone is not one; --dropped: 64 when it lists none); an unknown queue is a warning first, exit 2 only with --strict. drop withdraws a head nobody will deliver (master, docs, the person)",

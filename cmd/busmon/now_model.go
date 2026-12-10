@@ -28,6 +28,7 @@ import (
 //	            a gate's challenge (its ref) when its subject is no task
 //	esc:<id>    a dispatcher escalation joined to nothing else
 //	plan:<id>   a plan task with no board entry yet
+//	promote:<sha> master's open promotion, its ask joined (busmon-future §6)
 //
 // and, for a record that names nothing the model finds, its own key: a
 // For you wait item's, master:down. nowOf is pure: no read (§8.4).
@@ -59,6 +60,7 @@ type nowInput struct {
 	acl               aclView              // the broker ACL drift (aclsync.go): a host's, not the project's
 	noAccept, noReply time.Duration        // board.no_accept_after, board.no_reply_after
 	draft             *bus.PlanDraft       // the plan draft that waits the person's typed yes, nil none (busmon-future §4.2)
+	promote           *bus.PromoteRecord   // master's open promotion ({p}:promote:open), nil none (busmon-future §6)
 	baseOffer         string               // the delivery base offer's words, "" none: For you's row before (busmon-future §4.3)
 }
 
@@ -152,6 +154,12 @@ type nowBuilder struct {
 	merge map[string][]bus.MergeItem // board task -> its merge items, blocked rows after
 	gates map[string][]nowGate       // gate subject -> its gates, for the review count
 }
+
+// nowPromoteKey starts the promotion's row key: promote:<sha>.
+const nowPromoteKey = "promote:"
+
+// nowPromote: r is master's open promotion's row.
+func nowPromote(r nowRow) bool { return strings.HasPrefix(r.Key, nowPromoteKey) }
 
 // nowGate is an open gate: its reviewer and its challenge's text.
 type nowGate struct{ Reviewer, Ref, Text string }
@@ -330,6 +338,13 @@ func (b *nowBuilder) addAsks() {
 			row.Subject, row.Owner = "plan "+d.Plan+" draft", a.From
 			row.Records = append(row.Records, nowRecord{Kind: "draft", ID: a.ID, Section: nowNeedsYou, Word: "decide",
 				At: msTime(a.CreatedAt), From: a.From, To: b.in.self, rank: rankAsk, say: "plan " + d.Plan + " draft waits your typed yes"})
+			continue
+		}
+		if p := b.in.promote; p != nil && p.Ask == a.ID && a.From == "master" { // the promotion: its row, words and sha from master's record, never the ask (§6.2)
+			row := b.row(nowPromoteKey + p.Sha)
+			row.Subject, row.Owner = "promotion to main", a.From
+			row.Records = append(row.Records, nowRecord{Kind: "promote", ID: a.ID, Section: nowNeedsYou, Word: "decide",
+				At: msTime(a.CreatedAt), From: a.From, To: b.in.self, rank: rankAsk, say: "release: dev " + p.Sha[:8] + " checked, promotion to main"})
 			continue
 		}
 		key := b.asks[a.ID]
@@ -642,6 +657,9 @@ func (b *nowBuilder) finish(r *nowRow) nowRow {
 		r.Blocker = ""
 	}
 	r.Phrase = nowScrub(b.phrase(r, top))
+	if top != nil && top.Kind == "promote" { // the one exception to nowScrub: the person reads the sha to type the yes (§4.2)
+		r.Phrase = b.phrase(r, top)
+	}
 	r.Actions = b.actions(r)
 	return *r
 }
@@ -820,6 +838,8 @@ func (b *nowBuilder) actions(r *nowRow) []string {
 	switch {
 	case r.System, r.Section == nowDone:
 		return nil
+	case nowPromote(*r):
+		return []string{"v promote"}
 	case slices.ContainsFunc(r.Records, func(rec nowRecord) bool { return rec.Kind == "ask" }):
 		return []string{"! answer"}
 	case slices.ContainsFunc(r.Records, func(rec nowRecord) bool { return rec.Kind == "merge" }):

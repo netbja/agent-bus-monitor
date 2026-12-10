@@ -39,6 +39,7 @@ WORK COMMANDS
   idea:           the project's ideas
   merge-queue:    what waits for merge
   merge:          check the person's merge yes
+  promote:        promote dev to main, typed
   deliver:        push and open a PR
   ci:             the CI loop
   run:            run budget; capped commands

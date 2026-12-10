@@ -315,6 +315,7 @@ func (m *Model) busyForModal() bool {
 		m.ui.del != nil || // the Projects page's delete confirmation
 		m.ui.dialog != nil || // a yes/no question (busmon-confirm-dialog)
 		m.ui.merge != nil || // m's confirm or p's picker
+		m.ui.promote != nil || // the typed promotion's confirm
 		m.ui.acl != nil || // the broker ACL's confirm
 		m.ui.base != nil // the delivery base's dialog
 }
