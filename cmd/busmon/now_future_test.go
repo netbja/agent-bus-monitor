@@ -357,3 +357,15 @@ func TestMasterLineNotOnActivity(t *testing.T) {
 		}
 	}
 }
+
+// headingStripped drops one to six #, then a space; nothing else.
+func TestHeadingStripped(t *testing.T) {
+	for in, want := range map[string]string{
+		"## Fait": "Fait", "# a": "a", "###### six": "six", "####### seven": "####### seven",
+		"#1076 delivered": "#1076 delivered", "##": "##", "plain": "plain", "## ": "",
+	} {
+		if got := headingStripped(in); got != want {
+			t.Errorf("headingStripped(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
