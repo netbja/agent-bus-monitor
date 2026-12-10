@@ -157,6 +157,7 @@ func (m Model) masterLine(width int) Line {
 		} else {
 			msg, _ = reportText(nowFirstLine(msg))
 		}
+		msg = headingStripped(msg) // a "## Fait" reads "Fait" (busmon-agy-p2-6)
 		body = Line{dot, {Text: `"` + cutOnWord(Preview(nowFirstLine(msg)), masterQuote) + `"`, Role: RoleText}}
 	default:
 		body = Line{{Text: "   nothing from master yet", Role: RoleDim}}
@@ -168,6 +169,16 @@ func (m Model) masterLine(width int) Line {
 	left := append(head, body...)
 	pad := max(1, width-left.Width()-tail.Width())
 	return FitLine(append(append(left, Seg{Text: strings.Repeat(" ", pad)}), tail...), width)
+}
+
+// headingStripped is s without a leading markdown heading mark: one to six
+// #, then a space ("#1076" stays).
+func headingStripped(s string) string {
+	h := strings.TrimLeft(s, "#")
+	if n := len(s) - len(h); n == 0 || n > 6 || !strings.HasPrefix(h, " ") {
+		return s
+	}
+	return strings.TrimSpace(h)
 }
 
 // cutOnWord is s in at most n cells, cut after its last whole word with
