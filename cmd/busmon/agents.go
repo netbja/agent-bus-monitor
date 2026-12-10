@@ -502,6 +502,15 @@ func ctxRamp(alert float64) rampSpec {
 	return thresholdRamp(alert, ctxUrgent)
 }
 
+// ctxGauge is the context bar at pct (busmon-agy-p1 item 3): the header's
+// thin gauge (thinGauge, no pace mark), its fill on the context ramp of alert,
+// cell by cell where RGB is drawn; no solid track behind it.
+func ctxGauge(pct, alert float64) Line {
+	r := ctxRamp(alert)
+	role := r.role(pct)
+	return inked(thinGauge(pct, -1, ctxBarW, role, false), ctxBarW, role, r)
+}
+
 // ctxPctRole is the fill's percent: plain text below the alert, then the
 // ramp's band (attention, error at the urgent threshold).
 func ctxPctRole(pct, alert float64) Role {
@@ -520,7 +529,7 @@ func ctxCell(a *agentState, bar bool) []Seg {
 		if !bar {
 			return []Seg{p}
 		}
-		return append(rampGauge(pct, ctxBarW, ctxRamp(alert), false), Seg{Text: " "}, p)
+		return append(ctxGauge(pct, alert), Seg{Text: " "}, p)
 	}
 	if n, ok := parseCtx(a.ctxRaw); ok {
 		return []Seg{{Text: formatTokens(n), Role: RoleText}}

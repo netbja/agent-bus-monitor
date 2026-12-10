@@ -4,7 +4,7 @@
 ╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
 │    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
 │▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the…┃
-│  ♙ master         waiting   12m     —        █▎     21%  —     —     pilot · armed            see my ask             ┃
+│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot · armed            see my ask             ┃
 │  ▲ sentinel       blocked   30m     —        —           —     —     model≠                   health ok              │
 │  ✓ architect      do╭─ Answering a question ───────────────────────────────────────────── 3/5 ─╮ec merged            │
 │  ○ coder          pa│                                                                          │smon-charm-b: b1 she…▼

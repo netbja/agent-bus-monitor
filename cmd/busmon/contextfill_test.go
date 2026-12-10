@@ -98,9 +98,15 @@ func TestAgentRowShowsTheContextFill(t *testing.T) {
 		cell := Line(ctxCell(a, true))
 		got := cell.text()
 		if c.fill != nil && c.fill.Known() {
-			bar := Line(rampGauge(c.fill.Pct, ctxBarW, ctxRamp(c.fill.AlertAt(ctxAlert)), false)).text()
+			bar := Line(ctxGauge(c.fill.Pct, c.fill.AlertAt(ctxAlert))).text()
 			if got != bar+" "+c.want || Width(bar) != ctxBarW || strings.Contains(got, "180k") {
 				t.Errorf("%+v: %q, want a %d-cell bar and %q", c.fill, got, ctxBarW, c.want)
+			}
+			// busmon-agy-p1 item 3: the header's thin gauge, no solid track behind it
+			for _, sg := range cell {
+				if sg.Track {
+					t.Errorf("%+v: a cell on a solid track: %+v", c.fill, cell)
+				}
 			}
 		} else if got != c.want {
 			t.Errorf("%+v %q: %q, want %q", c.fill, c.raw, got, c.want)
@@ -141,34 +147,36 @@ func TestContextBarRamp(t *testing.T) {
 	}
 	pinUrgent(t, 90)
 	withPalette(t, "dark", false, 1<<24)
-	l := rampGauge(95, ctxBarW, ctxRamp(80), false)
-	if n, _ := inks(l); n != ctxBarW { // 95 of 6 cells: 5 whole and an eighth, each its own colour
+	l := ctxGauge(95, 80)
+	// The thin gauge fills whole cells (thinGauge): 95 of 6 is 5 filled, each
+	// its own colour, and the track's one cell, faded, not inked.
+	if n, _ := inks(l); n != ctxBarW-1 {
 		t.Fatalf("true colour: %d inked cells: %+v", n, l)
 	}
-	if l[0].Ink != newRGBColor(int32(th.Hue(RoleGauge, 100).R), int32(th.Hue(RoleGauge, 100).G), int32(th.Hue(RoleGauge, 100).B)) && l[0].Ink == l[len(l)-2].Ink {
-		t.Errorf("the ramp does not move along the bar: %+v", l)
+	if Width(Line(l).text()) != ctxBarW {
+		t.Fatalf("a %d-cell bar: %q", ctxBarW, Line(l).text())
 	}
-	if first, last := l[0].Ink, l[ctxBarW-1].Ink; first == last {
-		t.Errorf("first and last cell alike: %v", first)
+	if first, last := l[0].Ink, l[ctxBarW-2].Ink; first == last {
+		t.Errorf("first and last filled cell alike: %v", first)
 	}
 	withPalette(t, "dark", false, 256)
-	if n, _ := inks(rampGauge(95, ctxBarW, ctxRamp(80), false)); n == 0 {
+	if n, _ := inks(ctxGauge(95, 80)); n == 0 {
 		t.Error("256 colours: no ramp (colorprofile downsamples it)")
 	}
 	withPalette(t, "dark", false, 16)
 	for pct, want := range map[float64]Role{50: RoleGauge, 85: RoleAttention, 95: RoleError} {
-		n, roles := inks(rampGauge(pct, ctxBarW, ctxRamp(80), false))
+		n, roles := inks(ctxGauge(pct, 80))
 		if n != 0 || len(roles) != 1 || !roles[want] {
 			t.Errorf("16 colours at %v: %d inked, roles %v, want %v", pct, n, roles, want)
 		}
 	}
 	withPalette(t, "dark", true, 1<<24)
-	if n, _ := inks(rampGauge(95, ctxBarW, ctxRamp(80), false)); n != 0 {
+	if n, _ := inks(ctxGauge(95, 80)); n != 0 {
 		t.Error("NO_COLOR: inked")
 	}
 	withPalette(t, "dark", false, 1<<24)
 	withRendering(t, finedraw.ModeBasic)
-	if n, _ := inks(rampGauge(95, ctxBarW, ctxRamp(80), false)); n != 0 {
+	if n, _ := inks(ctxGauge(95, 80)); n != 0 {
 		t.Error("basic: inked")
 	}
 	// The ink reaches the terminal: a cell's style takes it, but not under NO_COLOR.
@@ -203,6 +211,28 @@ func TestAgentDetailShowsTheContextFill(t *testing.T) {
 	}
 	if got := body(&agentState{state: "idle", stateAt: now}); !strings.Contains(got, "Fill") || !strings.Contains(got, "unknown") || strings.Contains(got, "0%") {
 		t.Errorf("unknown fill:\n%s", got)
+	}
+	// busmon-agy-p1 item 3: the drawer's Fill is the row's thin gauge, no solid track
+	withRendering(t, finedraw.ModeFine)
+	withPalette(t, "dark", false, 1<<24)
+	_, lines := agentDetail("coder", &agentState{state: "idle", stateAt: now, ctxFill: freshFill(42.6)}, false, nil, nil, now)
+	found := false
+	for _, l := range lines {
+		if !strings.Contains(l.text(), "43%") {
+			continue
+		}
+		found = true
+		if !strings.Contains(l.text(), Line(ctxGauge(42.6, 80)).text()) {
+			t.Errorf("the Fill row is not ctxGauge: %q", l.text())
+		}
+		for _, sg := range l {
+			if sg.Track {
+				t.Errorf("the Fill row has a cell on a solid track: %+v", l)
+			}
+		}
+	}
+	if !found {
+		t.Error("no Fill row at 43%")
 	}
 }
 

@@ -3,10 +3,10 @@
 ╭─ Agents ─────────────────────────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-9 of 10 ─╮
 │    agent          state     updated queue    ctx         mem   cpu   flags                    message                                    ▲
 │▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the width rule          ┃
-│  ♙ master         waiting   12m     —        █▎     21%  —     —     pilot · armed            see my ask                                 ┃
+│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot · armed            see my ask                                 ┃
 │  ▲ sentinel       blocked   30m     —        —           —     —     model≠                   health ok                                  ┃
 │  ✓ architect      done      40m     —        —           —     —     escalating · busy        spec merged                                ┃
-│  ○ coder          paused    2m      —        █████▏ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 shell                   ┃
+│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 shell                   ┃
 │  ▲ docs           blocked   50m     —        —           —     —     armed · stale 2          waiting for the PR                         ┃
 │  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota                               ┃
 │  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed                                   │
