@@ -241,3 +241,28 @@ func TestNowDrawerDirectiveBeforeChallenge(t *testing.T) {
 		t.Fatalf("the drawer:\n%s", strings.Join(lines, "\n"))
 	}
 }
+
+// busmon-agy-p1 item 4 (the person, option A): an untracked directive's row
+// reads its headline, the whole text in the drawer; a row whose state says
+// failed no longer repeats "dispatch failing" in its detail.
+func TestNowHeadlineGoldens(t *testing.T) {
+	pinLocal(t)
+	snap := nowReadSnap(shellNow)
+	snap.cmdHistory = append(snap.cmdHistory,
+		bus.Event{ID: msID(shellNow.Add(-5 * time.Minute)), Kind: "cmd", Type: bus.CmdEscalation, From: "dispatch", Agent: "qa",
+			Message: "qa: wake not acknowledged in 5m, escalating"},
+		bus.Event{ID: msID(shellNow.Add(-10 * time.Minute)), Kind: "cmd", Type: "directive", From: "charlie", Target: "qa",
+			Message: "From origin/dev, after your current reviews: re-verify each item on dev HEAD, drop or note what is already fixed, one small PR per item"})
+	m := keys(t, step(t, fixtureShell(t, 160, 45), pollMsg{snap: snap, at: shellNow}), '1')
+	m.cfg.settings.NoReplyAfter, m.cfg.settings.NoAcceptAfter = 2*time.Hour, 30*time.Minute
+	m.refresh()
+	plain := m.grid().plain()
+	if !strings.Contains(plain, "From origin/dev, after your current reviews") || strings.Contains(plain, "re-verify each item on dev HEAD") {
+		t.Errorf("the directive's row is not its headline:\n%s", plain)
+	}
+	if strings.Contains(plain, "dispatch failing") {
+		t.Errorf("a failed row repeats dispatch failing:\n%s", plain)
+	}
+	checkGolden(t, "now-headline-160x45.txt", plain+"\n")
+	checkGolden(t, "now-headline-160x45.ansi", m.View().Content+"\n")
+}

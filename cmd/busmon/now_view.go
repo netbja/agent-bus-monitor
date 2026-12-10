@@ -219,6 +219,7 @@ func phraseRestates(state, phrase string) bool { return nowDetail(state, phrase)
 var nowRestate = []struct{ state, words string }{
 	{"review", "in review"}, {"accepted", "working"}, {"blocked", "blocked"}, {"ask", "asks you"},
 	{"wait", "waits on you"}, {"merge", "ready to merge"}, {"queued", "queued"}, {nowUnclosed, "unclosed review"},
+	{"failed", "dispatch failing"}, // busmon-agy-p1 item 4: the state says failed
 }
 
 // nowDetail is the detail column: the phrase, less what the state says.
@@ -712,4 +713,3 @@ func nowAsk(r nowRow) string {
 func nowMerge(r nowRow) bool {
 	return slices.ContainsFunc(r.Records, func(rec nowRecord) bool { return rec.Kind == "merge" })
 }
-
