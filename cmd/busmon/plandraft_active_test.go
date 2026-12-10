@@ -321,6 +321,18 @@ func TestPlanDraftOverNarrow(t *testing.T) {
 	if screen := m.grid().plain(); !strings.Contains(screen, "D draft v1") || !strings.Contains(screen, "STOPS 1") {
 		t.Fatalf("narrow:\n%s", screen)
 	}
+	checkDraftPair(t, m)
+}
+
+// checkDraftPair: the footer says D's pair once, as "D draft <plan>" (the
+// key, then the word: never the key twice), on the shell's footer line.
+func checkDraftPair(t *testing.T, m Model) {
+	t.Helper()
+	lines := strings.Split(m.grid().plain(), "\n")
+	footer := lines[len(lines)-1] + " "
+	if !strings.Contains(footer, "   D draft v1   ") || strings.Contains(footer, "D D draft") || strings.Count(footer, "draft v1") != 1 {
+		t.Errorf("%d: the footer %q, want the pair \"D draft v1\" once", m.width, footer)
+	}
 }
 
 // The draft's strip keeps its three lines (the rule, the task, the build
@@ -333,5 +345,8 @@ func TestPlanDraftStripKeepsThreeLines(t *testing.T) {
 	}
 	if d, b := m.planTabDetail(m.layout.rect(PanelPlan).W-2), m.lists.plan.BottomRect(); len(d) != planDetailRows || b.H != planDetailRows {
 		t.Fatalf("draft strip %d lines in %d rows", len(d), b.H)
+	}
+	for _, w := range []int{120, 160} { // the active plan shown, the draft waiting: D's pair
+		checkDraftPair(t, overShell(t, draftAsk("", ""), w, 40))
 	}
 }
