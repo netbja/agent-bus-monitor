@@ -152,7 +152,7 @@ The fixes belong on agentbus's side (role prompts, `roles.toml`, a repo doc), no
 - **Boosters and caps:** `diagnosing-bugs` "Be aggressive… Refuse to give up"; `to-spec` "A LONG…
   extremely extensive"; `code-review` "Under 400 words"; `wayfinder` "one 100K token session".
 
-### 2.6 The person's user-level files (`~/.claude`, every project; his to decide: Q3)
+### 2.6 The person's user-level files (`~/.claude`, every project; the person's to decide: Q3)
 
 - `CLAUDE.md`: the CodeGraph block says "This project has a CodeGraph MCP server" in every project.
   Here it does not exist, and the block's "don't grep, trust codegraph" contradicts `AGENTS.md` and
@@ -171,7 +171,7 @@ before code.
 |---|---|---|---|---|---|
 | P1 | `roles/coder.md` | 2-4 | text | status fix; who refactors (after foureyes's smell findings); next-task wording; seams from the spec count as confirmed | Q5 |
 | P2 | `roles/coder2.md` | 2-4 | text | same as P1, plus the rules found in only one coder template | P1 |
-| P3 | `roles/foureyes.md` | 2-4 | text | reviews both implementers; verdict on the head for every task | Q2 |
+| P3 | `roles/foureyes.md` | 2-4 | text | reviews both implementers; verdict on the head for every task, two approvals unless `delivery.single_approval=small` lets one current approval deliver a qualifying small change (`deliver.go:388-398`, `config/keys.go:829`; off by default) | Q2 |
 | P4 | `roles/security.md` | 2-4 | text | one exact command per line | none |
 | P5 | `roles/architect.md` | 2-4 | text | status fix; `agent-bus-onboard` listed; "ADR" means a memory decision note; to-spec's two rules on interviewing | none |
 | P6 | `roles/docs.md` + `agent-bus-docs` skill | 2-4 | text | order of PR and review; two reviewers; `request done` at delivery; no arm-to-wait | Q1 |
@@ -193,8 +193,11 @@ document, `docs/superpowers/specs/2026-12-09-harness-signals-design.md`, written
 merges.
 
 **What is not proposed:** removing the hard rules that guard a boundary (secrets, typed yes, merge
-queue, fenced writes, the dispatcher as only pane writer, the review cap of 2 rounds, the CI loop of 3).
-The audit found none of them over-stated.
+queue, fenced writes, the dispatcher as only pane writer). The audit found none of them over-stated.
+Two limits sometimes named as rules are not rules today: a cap of 2 review rounds exists only in
+the review-diversity spec (`docs/superpowers/specs/2026-12-08-review-diversity-design.md`, r1, not
+built), and no "CI loop of 3" exists; missions cap their attempts per mission file
+(`MaxAttempts`, `mission/conductor.go:258`).
 
 ## 4. Before and after on 5 recent tasks
 
@@ -209,21 +212,22 @@ The audit found none of them over-stated.
 
 **Before** (tasks done 2026-12-07 to 2026-12-09, author only):
 
-| Task | Author | Hours | Output | Cache write | Cache read | Verdicts | Rejects | Result |
-|---|---|---|---|---|---|---|---|---|
-| `busmon-future-1` | coder | 1.3 | 84.5 k | 219 k | 34.6 M | 2 | 0 | done |
-| `auto-pop-0` | coder2 | 1.7 | 91.1 k | 270 k | 32.0 M | 5 | 1 | done |
-| `busmon-future-1b` | coder | 8.8 | 75.3 k | 182 k | 45.8 M | 7 | 2 | done |
-| `merge-popup-stale` | coder2 | 26.4 | 195.8 k | 744 k | 79.0 M | 6 | 1 | done |
-| `status-allow-wildcard` | coder2 | 23.5 | 57.4 k | 275 k | 28.7 M | 5 | 1 | done |
+| Task | Author | Hours | Output | Cache write | Cache read | Verdicts | Rejects | Rounds | Result |
+|---|---|---|---|---|---|---|---|---|---|
+| `busmon-future-1` | coder | 1.3 | 84.5 k | 219 k | 34.6 M | 2 | 0 | 1 | done |
+| `auto-pop-0` | coder2 | 1.7 | 91.1 k | 270 k | 32.0 M | 5 | 1 | 2 | done |
+| `busmon-future-1b` | coder | 8.8 | 75.3 k | 182 k | 45.8 M | 7 | 2 | 4 | done |
+| `merge-popup-stale` | coder2 | 26.4 | 195.8 k | 744 k | 79.0 M | 6 | 1 | 3 | done |
+| `status-allow-wildcard` | coder2 | 23.5 | 57.4 k | 275 k | 28.7 M | 5 | 1 | 2 | done |
+
+**Rounds** are the distinct heads named by the verdicts of `<task>` and `pr-<task>`
+(`agentbus verdicts --subject <s> --json`, field `head`, `bus/helpers.go:66`).
 
 **Limits:**
 - An author with two tasks open at once counts the overlap in both: `merge-popup-stale` and
   `status-allow-wildcard` share hours of coder2's session.
 - Reviewers' tokens are not attributed to a task. Their sessions would need the same window,
   challenge to verdict.
-- The verdict export carries no head, so review rounds are not counted; a reject is the closest
-  measure.
 
 **After:** the same measures on the first 5 code tasks done after P1 to P3 and P7 merge, each tagged
 in the report with its kind (UI, CLI, protocol) so a comparison pairs like with like. The fixes in
@@ -238,7 +242,9 @@ see [harness-audit/hashes.txt](harness-audit/hashes.txt).
 ## 6. Questions for the person (French-ready)
 
 **Q1. Les skills sont partagés par tous les projets.** Les fichiers `skills/agent-bus*/SKILL.md` de
-ce dépôt sont liés dans `~/.claude/skills` et livrés à chaque projet à la prochaine version. Une PR
+ce dépôt sont des liens symboliques dans `~/.claude/skills` vers le checkout principal
+(`/data/projects/agent-bus-monitor/skills/`) : une correction atteint tous les projets dès que ce
+checkout avance, sans attendre une version. Une PR
 qui corrige un skill (P6, P8, P9, P10) compte-t-elle comme « appliquée aux autres projets », donc
 avec votre oui tapé avant la fusion ?
 - (a) Oui, chaque PR de skill attend votre oui tapé (recommandé : c'est ce qui change le comportement
@@ -247,17 +253,19 @@ avec votre oui tapé avant la fusion ?
 
 **Q2. Revue : verdict à chaque tâche.** `roles/foureyes.md`, `roles/master.md` et le skill master
 disent de garder `challenge`/`verdict` pour les gros risques et de faire la revue courante par simple
-message. Or `agentbus deliver` refuse toute tête sans deux verdicts approuvés. Aligne-t-on le texte
-sur le code ?
-- (a) Oui : tout ce qui sera livré reçoit un verdict des deux relecteurs sur sa tête ; le simple
-  message reste pour un avis qui ne bloque rien (recommandé).
+message. Or `agentbus deliver` refuse toute tête sans deux verdicts approuvés, sauf une exception
+réglable : avec `delivery.single_approval=small` (désactivé par défaut), un seul verdict approuvé
+suffit pour un petit changement qui remplit ses conditions. Aligne-t-on le texte sur le code ?
+- (a) Oui : tout ce qui sera livré reçoit un verdict sur sa tête, de deux relecteurs, ou d'un seul
+  quand l'exception `single_approval=small` est activée et s'applique ; le simple message reste pour
+  un avis qui ne bloque rien (recommandé).
 - (b) Non, on change le code de `deliver` (une spec à part).
 
 **Q3. Vos fichiers personnels `~/.claude`** (chargés dans tous vos projets) : le bloc CodeGraph, qui
 annonce un outil absent ici et contredit `AGENTS.md` ; `claude-memory`, qui enseigne les majuscules
 CRITICAL/ALWAYS ; « ULTRA THINK » dans dix commandes ; le renvoi mort de `RTK.md` ; la commande de
 test `melvynx-plugin`.
-- (a) Je vous prépare un correctif à appliquer vous-même, hors de ce dépôt.
+- (a) Je vous prépare un correctif à appliquer vous-même, hors de ce dépôt (recommandé).
 - (b) Vous vous en occupez.
 - (c) On les laisse.
 
@@ -268,7 +276,7 @@ Proposition :
 - `low` : docs.
 
 Aujourd'hui aucun profil Claude ne le fixe, donc chaque rôle tourne au réglage par défaut du client.
-- (a) D'accord.
+- (a) D'accord (recommandé).
 - (b) Autres niveaux (dites lesquels).
 
 **Q5. Skills de mattpocock (vendorisés).** Ils réclament un fichier de suivi absent
