@@ -12,33 +12,34 @@ import (
 
 // headerData is everything the header reports (spec §3.2).
 type headerData struct {
-	project    string
-	badge      bool // the project's name as the launch's badge
-	health     health
-	guardian   guardianSummary
-	dispatch   string            // "", "up", "down", or a service state (serviceFact)
-	others     string            // "other: N for you · M merge" (others.go), "" when nothing waits
-	missions   string            // the same; shown only when not ""
-	pilot      string            // pilot-lease driver, "" = autonomous
-	self       string            // the person busmon writes as (humanLabel); "" = not shown
-	update     string            // a newer release tag ("" = none): the last, lowest-priority item
-	codex      string            // a newer Codex published, its whole line ("" = none): after update
-	note       string            // non-fatal local settings note
-	waiting    string            // owedText: what the Requests view says is owed to the person, "" when nothing
-	background string            // backgroundChip: agents' background work, "" when none (progress-line §4.3)
-	asks       int               // agents in state waiting: decisions a person owes
-	strip      queueStrip        // the shell's queue strip (busmon-queue-triage §3), shown instead of asks
-	shell      bool              // the shell's header: badges first (compact under 120 columns), the pause on row 2
-	unread     int               // Activity entries for the person not opened yet (unread.go)
-	pause      *bus.PauseRecord  // the project pause, nil when not paused
-	holds      map[string]int64  // provider → quota hold reset
-	pace       map[string]string // provider → "~25m"
-	budgets    map[string]bus.BudgetSnapshot
-	bars       barView      // the gauges as they slide
-	plan       *planSummary // the batch's plan (P); nil when none is loaded
-	icons      string       // display.icons: a gauge's provider icon, the first thing to go for room (busmon-icons)
-	dev        bool         // development mode is on (self-repair 4.5): "dev" by the project
-	now        time.Time
+	project       string
+	badge         bool // the project's name as the launch's badge
+	health        health
+	guardian      guardianSummary
+	dispatch      string            // "", "up", "down", or a service state (serviceFact)
+	others        string            // "other: N for you · M merge" (others.go), "" when nothing waits
+	missions      string            // the same; shown only when not ""
+	missionsArmed bool              // the conductor armed, or a change's missions running
+	pilot         string            // pilot-lease driver, "" = autonomous
+	self          string            // the person busmon writes as (humanLabel); "" = not shown
+	update        string            // a newer release tag ("" = none): the last, lowest-priority item
+	codex         string            // a newer Codex published, its whole line ("" = none): after update
+	note          string            // non-fatal local settings note
+	waiting       string            // owedText: what the Requests view says is owed to the person, "" when nothing
+	background    string            // backgroundChip: agents' background work, "" when none (progress-line §4.3)
+	asks          int               // agents in state waiting: decisions a person owes
+	strip         queueStrip        // the shell's queue strip (busmon-queue-triage §3), shown instead of asks
+	shell         bool              // the shell's header: badges first (compact under 120 columns), the pause on row 2
+	unread        int               // Activity entries for the person not opened yet (unread.go)
+	pause         *bus.PauseRecord  // the project pause, nil when not paused
+	holds         map[string]int64  // provider → quota hold reset
+	pace          map[string]string // provider → "~25m"
+	budgets       map[string]bus.BudgetSnapshot
+	bars          barView      // the gauges as they slide
+	plan          *planSummary // the batch's plan (P); nil when none is loaded
+	icons         string       // display.icons: a gauge's provider icon, the first thing to go for room (busmon-icons)
+	dev           bool         // development mode is on (self-repair 4.5): "dev" by the project
+	now           time.Time
 }
 
 // hItem is one header element. Elements are admitted by prio (1 first) while
@@ -106,7 +107,7 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 	}
 	add(dispatchSeg(d.dispatch, compact), 2, 0)
 	if d.missions != "" {
-		add(missionsSeg(d.missions, compact), 2, 0)
+		add(missionsSeg(d.missions, d.missionsArmed, compact), 2, 0)
 	}
 	if !d.health.ok && d.health.err != "" {
 		add(Line{{Text: "(" + Preview(d.health.err) + ")", Role: RoleMuted}}, 9, second)
@@ -378,10 +379,22 @@ func budgetSeg(name string, b bus.BudgetSnapshot, tier Tier, bars barView) Line 
 	return l
 }
 
-// missionsSeg is the conductor's state, next to the dispatcher's.
-func missionsSeg(state string, compact bool) Line {
+// missionsSeg is the conductor's state, next to the dispatcher's. While it
+// runs, armed or disarmed is the word (busmon-agy-p1 item 9: the Agents
+// footer said it before, under the header's "missions idle").
+func missionsSeg(state string, armed, compact bool) Line {
 	if state == "" {
 		state = "down"
+	}
+	if _, ok := serviceWord(state); ok {
+		glyph, role, word := GlyphServiceUp, RoleOK, "armed"
+		if !armed {
+			glyph, role, word = GlyphServiceOff, RoleMuted, "disarmed"
+		}
+		if compact {
+			return Line{{Text: glyph + " miss", Role: role}}
+		}
+		return Line{{Text: glyph + " missions " + word, Role: role}}
 	}
 	return serviceSeg("missions", "miss", state, compact)
 }

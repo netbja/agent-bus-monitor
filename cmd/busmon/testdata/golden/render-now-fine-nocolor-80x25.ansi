@@ -1,4 +1,4 @@
- [1magent-bus-monitor[m  ● bus ok  ● dispatch up  ● missions up  ♙4  ●2     15:04:05 
+ [1magent-bus-monitor[m  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie            [m
 ╭─ Agents ─ 11 agents · 2 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
@@ -6,7 +6,7 @@
 │  ♙ master         waiting  12m  —   pilot            see my ask              ┃
 │  ▲ sentinel       blocked  30m  —   model≠           health ok               │
 │  ✓ architect      done     40m  —   escalating       spec merged             ▼
-╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────╯
+╰──────────────────────────────────────────────────────────────────────────────╯
 [1m╭─[m[1m [m[1;7m 1 Now [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m  [m[1m────────────────────────────[m 7 open [1m─╮[m
 [1m│[m  [1mmaster[m ● "review lot 1?"                                 1 question · [1mc[m chat[1m▲[m
 [1m│[m  [1mFlow   [mbuild 1 › review 0 › merge-ready 0 › blocked 1                       [1m┃[m
@@ -22,4 +22,4 @@
 [1m│[m  ◐ tag-release            accepted accepted 30m ago        release    30m    [1m▼[m
 [1m╰──────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                               
- [1mT[m triage   [1mp P[m plan   [1mtab[m focus   [1m/ ^P[m commands   [1mF1[m help   [1mF5[m health          
+ [1md[m done   [1mT[m triage   [1mp P[m plan   [1mtab[m focus   [1m1-3[m tabs   [1mF1[m help   [1mF5[m health      

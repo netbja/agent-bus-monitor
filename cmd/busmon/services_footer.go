@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
-	"strings"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 )
@@ -98,84 +97,29 @@ func serviceWord(state string) (string, bool) {
 	return state, false
 }
 
-// serviceFacts are what the Services footer shows: the dispatcher's and
-// the conductor's service states (serviceFact's words), the conductor
-// armed, the change whose missions run, and the project paused or a quota
-// held (the dispatcher runs, but holds its wakes).
+// serviceFacts are what the Agents footer reads: the conductor's service
+// state (serviceFact's words) and the change whose missions run.
 type serviceFacts struct {
-	dispatch, missions string
-	armed              bool
-	run                *missionRun
-	paused             bool
-	held               []string // the providers whose quota the dispatcher holds now, sorted
+	missions string
+	run      *missionRun
 }
 
-// serviceDot is a service state's dot role: green ok, amber starting or
-// waiting, red down, failed or gave up (agents-footer-dots).
-func serviceDot(state string) Role {
-	switch state {
-	case "up", "ready", "busy", "idle":
-		return RoleOK
-	case "failed", "gave-up", "down", "stopped":
-		return RoleError
-	}
-	return RoleAttention
-}
-
-// servicesLine is the footer (agents-footer-dots, the person): each
-// service a coloured dot and its label, '● dispatch ok · ● missions armed ·
-// 0 running', or '· 3 running · <change> · tests n/m' while missions run.
-// dispatch: green ok, amber paused (the project paused, a quota held) or
-// waiting, red down; missions: the accent dot armed, a gray hollow dot
-// disarmed, the count bold, amber when above 0. Labels in the text colour,
-// separators dim; the words carry the state without colour (NO_COLOR).
-// nil when no service state is known.
+// servicesLine is the Agents footer (busmon-agy-p1 item 9, the person: the
+// footer repeated the header's dispatch and missions): what the header
+// lacks only, while a change's missions run, "N running · <change> · tests
+// n/m", the count bold and amber above 0, separators dim. nil otherwise, and
+// while the conductor is not running (the header says how it is).
 func servicesLine(f serviceFacts) Line {
-	var l Line
-	sep := func() {
-		if len(l) > 0 {
-			l = append(l, Seg{Text: " " + GlyphNone + " ", Role: RoleDim})
-		}
+	if _, ok := serviceWord(f.missions); !ok || f.missions == "" || f.run == nil {
+		return nil
 	}
-	part := func(dot string, role Role, label string) {
-		sep()
-		l = append(l, Seg{Text: dot, Role: role}, Seg{Text: " " + label, Role: RoleText})
+	sep := Seg{Text: " " + GlyphNone + " ", Role: RoleDim}
+	n := f.run.total - f.run.passed
+	count := RoleText
+	if n > 0 {
+		count = RoleAttention
 	}
-	if w, ok := serviceWord(f.dispatch); w != "" {
-		role := serviceDot(f.dispatch)
-		switch {
-		case ok && f.paused:
-			role, w = RoleAttention, "paused"
-		case ok && len(f.held) > 0:
-			role, w = RoleAttention, "held ("+strings.Join(f.held, ", ")+" quota)"
-		}
-		part(GlyphDotFull, role, "dispatch "+w)
-	}
-	w, ok := serviceWord(f.missions)
-	switch {
-	case w == "":
-	case !ok:
-		part(GlyphDotFull, serviceDot(f.missions), "missions "+w)
-	case f.armed || f.run != nil:
-		part(GlyphDotFull, RoleAccent, "missions armed")
-		n := 0
-		if f.run != nil {
-			n = f.run.total - f.run.passed
-		}
-		count := RoleText
-		if n > 0 {
-			count = RoleAttention
-		}
-		sep()
-		l = append(l, Seg{Text: fmt.Sprintf("%d running", n), Role: count, Bold: true})
-		if f.run != nil {
-			sep()
-			l = append(l, Seg{Text: f.run.change, Role: RoleText})
-			sep()
-			l = append(l, Seg{Text: fmt.Sprintf("tests %d/%d", f.run.passed, f.run.total), Role: RoleText})
-		}
-	default:
-		part(GlyphDotEmpty, RoleMuted, "missions disarmed")
-	}
-	return l
+	return Line{{Text: fmt.Sprintf("%d running", n), Role: count, Bold: true}, sep,
+		{Text: f.run.change, Role: RoleText}, sep,
+		{Text: fmt.Sprintf("tests %d/%d", f.run.passed, f.run.total), Role: RoleText}}
 }

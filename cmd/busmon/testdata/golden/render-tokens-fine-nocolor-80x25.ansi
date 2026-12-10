@@ -1,4 +1,4 @@
- [1magent-bus-monitor[m  ● bus ok  ● dispatch up  ● missions up  ♙4  ●2     15:04:05 
+ [1magent-bus-monitor[m  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie            [m
 ╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
@@ -6,7 +6,7 @@
 │  ♙ master         waiting  12m  —   pilot            see my ask              ┃
 │  ▲ sentinel       blocked  30m  —   model≠           health ok               │
 │  ✓ architect      done     40m  —   escalating       spec merged             ▼
-╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────╯
+╰──────────────────────────────────────────────────────────────────────────────╯
 [1m╭─[m[1;7m Tokens · today · anthropic 62% 5h · xai held 40m [m[1m────────────────[m esc back [1m─╮[m
 [1m│[m [1mAccounts                                                                    [m [1m▲[m
 [1m│[m   [1mCLAUDE[m                                                          5h · 62%   [1m┃[m

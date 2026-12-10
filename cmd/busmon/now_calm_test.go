@@ -259,7 +259,9 @@ func TestPhraseRestates(t *testing.T) {
 		{"merge", "ready to merge", "ready"},
 		{"merge", "x: ready to merge, 3 approvals", "x: ready to merge, 3 approvals"},
 		{"queued", "queued for coder", "for coder"},
-		{"failed", "dispatch failing: no snapshot", "dispatch failing: no snapshot"},
+		// busmon-agy-p1 item 4: the state already says failed
+		{"failed", "dispatch failing: no snapshot", "no snapshot"},
+		{"failed", "dispatch failing", ""},
 	} {
 		if got := nowDetail(c.state, c.phrase); got != c.want {
 			t.Errorf("nowDetail(%q, %q) = %q, want %q", c.state, c.phrase, got, c.want)

@@ -431,17 +431,21 @@ const (
 	// The updated column's freshness gauge: the same two dots as working/idle.
 	GlyphDotFull  = GlyphWorking
 	GlyphDotEmpty = GlyphIdle
-	GlyphHalfDot  = "◐" // Now's In progress section (busmon-three-tabs §4.3)
-	GlyphPrompt   = "›"
-	GlyphStage    = "›" // between a request's stages, build › review › merge (work-view-polish §1)
-	GlyphHuman    = "♙" // a person on the bus (busmon), never an agent
-	GlyphNotEqual = "≠" // model≠: the running model is not the configured one
-	GlyphGate     = "◆" // a 4-eyes gate waiting on a verdict (For you); ▲ means blocked
-	GlyphSources  = "↳" // a report's sources line, folded (status-summary §5.3, concierge §4.2)
-	GlyphIdea     = "◇" // an idea not decided yet (the Work page's IDEAS), and the Plan timeline's "PR opened" (plan-lifecycle §B7)
-	GlyphReturn   = "↵" // an expansion's last line: Enter again opens the full text
-	GlyphTimes    = "×" // a repeat count: a subject reviewed three times reads `a ×3`
-	GlyphCross    = "✗" // code-intel's cell when it serves nothing (code-intel §8), as GlyphDone when it serves
+	// A project service in the header (dispatch, missions; busmon-agy-p1 item
+	// 9): a square, never an agent's round state dot.
+	GlyphServiceUp  = "■"
+	GlyphServiceOff = "□"
+	GlyphHalfDot    = "◐" // Now's In progress section (busmon-three-tabs §4.3)
+	GlyphPrompt     = "›"
+	GlyphStage      = "›" // between a request's stages, build › review › merge (work-view-polish §1)
+	GlyphHuman      = "♙" // a person on the bus (busmon), never an agent
+	GlyphNotEqual   = "≠" // model≠: the running model is not the configured one
+	GlyphGate       = "◆" // a 4-eyes gate waiting on a verdict (For you); ▲ means blocked
+	GlyphSources    = "↳" // a report's sources line, folded (status-summary §5.3, concierge §4.2)
+	GlyphIdea       = "◇" // an idea not decided yet (the Work page's IDEAS), and the Plan timeline's "PR opened" (plan-lifecycle §B7)
+	GlyphReturn     = "↵" // an expansion's last line: Enter again opens the full text
+	GlyphTimes      = "×" // a repeat count: a subject reviewed three times reads `a ×3`
+	GlyphCross      = "✗" // code-intel's cell when it serves nothing (code-intel §8), as GlyphDone when it serves
 	// An agent's scheduled wakeups (background-work-visible Q2, the person's
 	// ⏰): the clock face, one cell, as ⏰ is an emoji two cells wide.
 	GlyphClock = "◷"

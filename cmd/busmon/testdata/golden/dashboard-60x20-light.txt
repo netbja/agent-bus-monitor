@@ -1,4 +1,4 @@
- agent-bus-monitor  ● bus  ● disp  ● miss  ♙4  ●2  15:04:05 
+ agent-bus-monitor  ● bus  ■ disp  □ miss  ♙4  ●2  15:04:05 
  paused · resumes in 1h52 (lunch)  claude 5h 62%            
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
  1 Now   2 Plan   3 Activity · 7 new   4 Agents             
@@ -17,4 +17,4 @@
 │                                                          │
 │                                                          │
 ╰──────────────────────────────────────────────────────────╯
- T triage   p P plan   tab focus   F1 help   F5 health      
+ d done   T triage   p P plan   F1 help   F5 health         

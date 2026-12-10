@@ -62,7 +62,7 @@ func TestHeaderAllocationOrder(t *testing.T) {
 			d := fullHeader()
 			d.project = strings.Repeat("p", 32)
 			first := headerLines(d, w, tier)[0].text()
-			if !strings.Contains(first, GlyphWorking+" bus") || !strings.Contains(first, GlyphWorking+" disp") {
+			if !strings.Contains(first, GlyphWorking+" bus") || !strings.Contains(first, GlyphServiceUp+" disp") {
 				t.Fatalf("w %d tier %d: health/dispatch missing from %q", w, tier, first)
 			}
 			if p := strings.Count(first, "p"); p > 0 && p < 5 { // ≥ 6 cells: 5 p + "…"
@@ -71,7 +71,7 @@ func TestHeaderAllocationOrder(t *testing.T) {
 		}
 	}
 	wide := joined(headerLines(fullHeader(), 230, TierWide))
-	for _, s := range []string{"uidemo", GlyphWorking + " bus ok", GlyphWorking + " dispatch up", "pilot master",
+	for _, s := range []string{"uidemo", GlyphWorking + " bus ok", GlyphServiceUp + " dispatch up", "pilot master",
 		"1 waiting", "anthropic used", "openai used", "18:26:20"} {
 		if !strings.Contains(wide, s) {
 			t.Fatalf("wide 230 header lacks %q: %q", s, wide)
@@ -109,7 +109,7 @@ func TestHeaderBusDown(t *testing.T) {
 }
 
 func TestHeaderDispatchStates(t *testing.T) {
-	for state, want := range map[string]string{"up": GlyphWorking + " dispatch up", "down": GlyphIdle + " dispatch down", "": "? dispatch"} {
+	for state, want := range map[string]string{"up": GlyphServiceUp + " dispatch up", "down": GlyphServiceOff + " dispatch down", "": "? dispatch"} {
 		d := fullHeader()
 		d.dispatch = state
 		if got := headerLines(d, 160, TierWide)[0].text(); !strings.Contains(got, want) {
@@ -163,9 +163,9 @@ func TestHeaderHostileProject(t *testing.T) {
 }
 
 func TestHeaderMissionsStates(t *testing.T) {
-	for state, want := range map[string]string{"up": GlyphWorking + " missions up", "down": GlyphIdle + " missions down"} {
+	for state, want := range map[string]string{"up": GlyphServiceUp + " missions armed", "down": GlyphServiceOff + " missions down"} {
 		d := fullHeader()
-		d.missions = state
+		d.missions, d.missionsArmed = state, true
 		if got := headerLines(d, 200, TierWide)[0].text(); !strings.Contains(got, want) {
 			t.Errorf("missions %q: %q lacks %q", state, got, want)
 		}

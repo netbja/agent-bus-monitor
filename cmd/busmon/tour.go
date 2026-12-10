@@ -225,7 +225,7 @@ var tourBook = []tourPage{
 			tx("what waits for you: "+GlyphHuman+" to decide, "+GlyphGate+" to merge, "+GlyphDotFull+" unread; a click goes to the first")),
 			pillRow(func(string) Line { return healthSeg(health{ok: true}, time.Time{}, false) }, tx("busmon reads the bus")),
 			pillRow(func(string) Line { return dispatchSeg("up", false) }, tx("the service that wakes idle agents runs")),
-			pillRow(func(string) Line { return missionsSeg("up", false) }, tx("the conductor runs")),
+			pillRow(func(string) Line { return missionsSeg("up", true, false) }, tx("the conductor runs, armed: it starts the missions it is given")),
 			pillRow(func(string) Line { return guardianSeg(tourGuardian(), 100) }, tx("two checks only you can fix;"), ky(ModeShell, ActHealth), tx("says which")),
 			pillRow(func(string) Line { return budgetSeg("claude", tourBudget, TierNarrow, barView{}) }, tx("your account's windows, shared by every agent")),
 			pillRow(func(self string) Line { return Line{{Text: Preview(humanLabel(self, "")), Role: RoleText}} }, tx("you, as the agents see you"))),

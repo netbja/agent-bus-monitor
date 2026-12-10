@@ -1,4 +1,4 @@
- agent-bus-monitor  ● bus ok  ● dispatch up  ● missions up  ♙4  ●2     15:04:05 
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
@@ -6,20 +6,20 @@
 │  ♙ master         waiting  12m  —   pilot            see my ask              ┃
 │  ▲ sentinel       blocked  30m  —   model≠           health ok               │
 │  ✓ architect      done     40m  —   escalating       spec merged             ▼
-╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────╯
+╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity    auto-scroll on ─── 7 events · filter: none ─╮
-│  master ● "review lot 1?"                                 1 question · c chat▲
-│    time  from     to       type      message                                 │
+│    time  from     to       type      message                                 ▲
 │▼   14:51 coder             report    Lot 1 delivered (+197)                  │
-│                                      │ Lot 1 delivered                       ┃
+│                                      │ Lot 1 delivered                       │
 │                                      │                                       ┃
 │                                      │ Done                                  ┃
 │                                      │ · adapter in d0a72be ; tests green    ┃
 │                                      │   func veryLongFunctionNameForTheGolde┃
 │                                      │ → n(argumentOne string, argumentTwo in┃
-│                                      ↵ full text · 2 more lines              │
-│  ○ 14:52 master   → charl… directive please look at the plan                 │
-│  ● 14:56 dispatch          notify    project paused until 16:56              ▼
+│                                      ↵ full text · 2 more lines              ┃
+│  ○ 14:52 master   → charl… directive please look at the plan                 ┃
+│  ● 14:56 dispatch          notify    project paused until 16:56              │
+│  ● 15:00 master            ask       asks · review lot 1? (2 question(s), 2 …▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- enter full text   T triage   p P plan   tab focus   F1 help   F5 health        
+ enter full text   end G live   T triage   p P plan   F1 help   F5 health       

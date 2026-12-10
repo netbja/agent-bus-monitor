@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ● 2 unread                                                                                              15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decide   ● 2 unread                                                                                        15:04:05 
  paused · resumes in 1h52 (lunch)   ♙ Charlie [human]   pilot master   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44                                                
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                                                                          
 ╭─ Agents ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─╮
@@ -13,7 +13,7 @@
 │  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed                                                                                     │
 │  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                                                                                      │
 │  ○ ui-kimi        paused    9m      —        —           —     —     for you                  charlie: your call on the tabs                                                               │
-╰─ ● dispatch paused · ○ missions disarmed ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Tokens · today · anthropic 62% 5h · xai held 40m ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── esc back ─╮
 │ Accounts                                                                                                                                                                                   │
 │   CLAUDE                                                              5h · 62%                                                                                                             │

@@ -1,4 +1,4 @@
- agent-bus-monitor  ● bus ok  ● dispatch up  ● missions up  ♙4  ●2     15:04:05 
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
@@ -6,7 +6,7 @@
 │  ♙╭─ Answering a question ───────────────────────────────────────── 3/5 ─╮   ┃
 │  ▲│                                                                      │   │
 │  ✓│ An agent that needs your decision asks a question. It shows in For   │   ▼
-╰─ ●│ you with ●, and the agent reads waiting.                             │───╯
+╰───│ you with ●, and the agent reads waiting.                             │───╯
 ╭─  │                                                                      │n ─╮
 │  m│   ! F4  open its questions                                           │hat│
 │  F│   1-9   pick an answer                                               │   │

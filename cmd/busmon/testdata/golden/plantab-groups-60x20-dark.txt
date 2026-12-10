@@ -1,4 +1,4 @@
- agent-bus-monitor  ● bus  ● disp  ● miss  ♙4  ●2  15:04:05 
+ agent-bus-monitor  ● bus  ■ disp  □ miss  ♙4  ●2  15:04:05 
  paused · resumes in 1h52 (lunch)  claude 5h 62%            
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
  1 Now   2 Plan   3 Activity · 7 new   4 Agents             
@@ -16,5 +16,5 @@
 │▼ Self-repair watch…  ━━──            1/2  → s1 ready     │
 │         title s1                       coder  ready      │
 │▼ Other               ──              0/1  → o1 ready     ▼
-╰─ enter page  f filter  c fold all  V releases         ───╯
- enter task   + - priority   ←→ tab   F1 help   F5 health   
+╰──────────────────────────────────────────────────────────╯
+ enter task   + - priority   d done   F1 help   F5 health   

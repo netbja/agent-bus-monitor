@@ -474,6 +474,9 @@ func (b *nowBuilder) addThreads() {
 				row := b.row(key)
 				if row.Subject == "" {
 					row.Subject = th.Subject
+					if th.Kind == kindDirective { // busmon-agy-p1 item 4: the drawer keeps the prose
+						row.Subject = nowHeadline(th.Subject)
+					}
 				}
 				if row.Owner == "" {
 					row.Owner = th.Target
@@ -682,6 +685,64 @@ func (b *nowBuilder) gateAt(reviewer, ref string) time.Time {
 		return at
 	}
 	return time.Time{}
+}
+
+// nowHeadlineW is an untracked directive's headline at most, in cells.
+const nowHeadlineW = 45
+
+// nowClauseEnds end a directive's first clause (a comma does not: "From
+// origin/dev, after …" is one clause).
+var nowClauseEnds = []string{". ", "; ", ": ", "? ", "! ", " — ", " - "}
+
+// nowHeadline is an untracked directive's row subject (busmon-agy-p1 item 4,
+// the person's option A): its first clause, cut at a word to nowHeadlineW
+// cells with an ellipsis when the clause is longer. The whole text stays in
+// the drawer and on the thread's page.
+func nowHeadline(s string) string {
+	s = strings.TrimSpace(s)
+	cut := len(s)
+	for _, end := range nowClauseEnds {
+		if i := clauseEnd(s, end); i > 0 && i < cut {
+			cut = i
+		}
+	}
+	h := strings.TrimRight(s[:cut], ".:;!? ")
+	if h == "" {
+		h = s
+	}
+	return cutOnWord(h, nowHeadlineW) // the Now shell's own word cut (foureyes r1 nit)
+}
+
+// nowAbbrevs are words whose period ends no clause (reviewer-codex r2: "e.g.
+// update the quota defaults" read "e.g").
+var nowAbbrevs = []string{"e.g", "i.e", "etc", "vs", "cf", "approx"}
+
+// clauseEnd is the first index of end in s that ends a clause: a ". " right
+// after an abbreviation (nowAbbrevs, any case) is skipped; -1 when none.
+func clauseEnd(s, end string) int {
+	from := 0
+	for {
+		i := strings.Index(s[from:], end)
+		if i < 0 {
+			return -1
+		}
+		i += from
+		if end != ". " || !endsWithAbbrev(s[:i]) {
+			return i
+		}
+		from = i + len(end)
+	}
+}
+
+// endsWithAbbrev: s's last word is one of nowAbbrevs.
+func endsWithAbbrev(s string) bool {
+	w := strings.ToLower(s[strings.LastIndexAny(s, " (")+1:])
+	for _, a := range nowAbbrevs {
+		if w == a {
+			return true
+		}
+	}
+	return false
 }
 
 // nowGenRefFloor: a base-36 ref read as a time before it is no genRef.

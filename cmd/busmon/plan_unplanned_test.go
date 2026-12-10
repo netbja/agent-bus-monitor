@@ -121,22 +121,23 @@ func TestPlanUnplannedTitleIsEscaped(t *testing.T) {
 }
 
 // §B7: a selected item's strip line: its PR, the request's branch or the
-// head, when it merged, and its sort record; the keys line offers a n x z.
+// head, when it merged, and its sort record; the footer offers a n x z
+// (busmon-agy-p2-8: the strip has no keys line).
 func TestPlanUnplannedStrip(t *testing.T) {
 	pinLocal(t)
 	m, _ := unplannedShell(t, 120, 60, unplannedFixture())
 	m.lists.plan.Select(planTabUnplanned + "req:wip-limit")
 	strip := m.planTabDetail(120)
-	if len(strip) < 3 {
+	if len(strip) < 2 { // its rule and facts; the keys are in the footer
 		t.Fatalf("strip %v", strip)
 	}
-	facts, keysLine := strip[1].text(), strip[len(strip)-1].text()
+	facts, keysLine := strip[1].text(), footerText(m)
 	for _, want := range []string{"#840", "coder/wip-limit", "merged 1h ago"} {
 		if !strings.Contains(facts, want) {
 			t.Errorf("facts %q lack %q", facts, want)
 		}
 	}
-	for _, want := range []string{"a attach", "n next plan", "x not plan work"} {
+	for _, want := range []string{"a attach", "n next plan", "x not plan work", "d sorted"} {
 		if !strings.Contains(keysLine, want) {
 			t.Errorf("keys %q lack %q", keysLine, want)
 		}
@@ -162,7 +163,7 @@ func TestPlanUnplannedStrip(t *testing.T) {
 	if facts := strip[1].text(); !strings.Contains(facts, "in the next plan by master 3h ago: a release note") {
 		t.Errorf("a sorted item's record: %q", facts)
 	}
-	if k := strip[len(strip)-1].text(); !strings.Contains(k, "z undo") {
+	if k := footerText(m); !strings.Contains(k, "z undo") {
 		t.Errorf("z offered on a sorted item: %q", k)
 	}
 }
