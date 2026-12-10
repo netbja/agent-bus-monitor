@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/netbja/agent-bus-monitor/internal/finedraw"
 )
@@ -377,5 +378,44 @@ func TestHeaderRunTestsGoBeforeTheProject(t *testing.T) {
 	}
 	if row := headerRows(d, 200, TierWide, 2)[0].text(); !strings.Contains(row, "tests 12/40") {
 		t.Fatalf("room enough, no tests:\n%s", row)
+	}
+}
+
+// A modal owns the mouse: no label under it.
+func TestHoverNotUnderAModal(t *testing.T) {
+	m := stripFixture(t)
+	x, y := spanOf(t, m, hitDispatch)
+	m.ui.dialog = &confirmDialog{Title: "x", Yes: "y", No: "n"}
+	m = moveTo(t, m, x, y)
+	if m.ui.hover.hit != hitNone {
+		t.Fatalf("a label under the dialog: %d", m.ui.hover.hit)
+	}
+}
+
+// A frame is reused only when it was drawn at the current rev: a target
+// change with no View in between, then a same-target motion, renders anew.
+func TestHoverNoStaleFrame(t *testing.T) {
+	m := stripFixture(t)
+	x, y := spanOf(t, m, hitDispatch)
+	m.View() // a frame without the label
+	m = moveTo(t, m, x, y)
+	m = moveTo(t, m, x+1, y) // same target: reuse, but nothing was drawn at this rev
+	if !strings.Contains(ansi.Strip(m.View().Content), "delivers messages to agents") {
+		t.Fatal("the frame from before the label was reused")
+	}
+}
+
+// A label wider than the room right of its icon moves left, whole.
+func TestHoverLabelStaysOnScreen(t *testing.T) {
+	m := stripFixture(t)
+	m = step(t, m, tea.WindowSizeMsg{Width: 80, Height: 30})
+	x, y := spanOf(t, m, hitMissions)
+	m = moveTo(t, m, x, y)
+	label := hoverLabel(hitMissions, m.headerData())
+	if x+Width(label)+2 <= m.width {
+		t.Fatalf("fixture: the label fits at x %d (%d cells)", x, Width(label))
+	}
+	if !strings.Contains(m.grid().plain(), label) {
+		t.Fatalf("label %q cut:\n%s", label, m.grid().plain())
 	}
 }

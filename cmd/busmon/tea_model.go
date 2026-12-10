@@ -348,7 +348,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	if m.ui.idle && m.idleFocus(msg) {
 		return nil
 	}
-	if isInput(msg) && (m.ui.idle || !isMotion(msg)) {
+	if isInput(msg) { // a motion reaches here only in the idle view: Update takes the others
 		if m.ui.idle { // the waking input does nothing else (idle view §3)
 			m.leaveIdle()
 			return nil
