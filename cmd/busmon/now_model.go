@@ -566,11 +566,15 @@ func (b *nowBuilder) ownsOpen(row *nowRow, agent string) bool {
 	return false
 }
 
+// addMaster raises master's down alert. With no pilot lease held
+// (autonomous mode, pilot "") master is still the agent checked, as the
+// master line's masterName does.
 func (b *nowBuilder) addMaster() {
-	if masterDown(b.in.agents, b.in.pilot) {
+	name := cmp.Or(b.in.pilot, "master")
+	if masterDown(b.in.agents, name) {
 		row := b.row("master:down")
-		row.Subject, row.Owner = "master is down: no request can be cancelled or reassigned", b.in.pilot
-		row.Records = append(row.Records, nowRecord{Kind: "master", ID: b.in.pilot, Section: nowAttention, Word: "down", At: b.in.now, alertAt: b.in.now})
+		row.Subject, row.Owner = "master is down: no request can be cancelled or reassigned", name
+		row.Records = append(row.Records, nowRecord{Kind: "master", ID: name, Section: nowAttention, Word: "down", At: b.in.now, alertAt: b.in.now})
 	}
 }
 
