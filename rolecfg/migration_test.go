@@ -118,6 +118,11 @@ func TestShippedManifestMigrationKeepsEveryLaunch(t *testing.T) {
 			if role == "foureyes" { // its own status (status-allow-wildcard), pinned in TestStatusAllowIsOwnStatusOnly
 				wantO.Allow = append(append([]string{}, o1.Allow...), StatusAllow(role))
 			}
+			if role == "security" { // its boot reads' --project spelling, added at launch (security-boot-allow)
+				for _, read := range BootReads(role) {
+					wantO.Allow = append(wantO.Allow, "Bash(agentbus --project demo "+read+")")
+				}
+			}
 			if role == "foureyes" || role == "security" { // and its spelling after --project, added at launch
 				wantO.Allow = append(wantO.Allow, StatusProjectAllow(role, "demo"))
 			}
