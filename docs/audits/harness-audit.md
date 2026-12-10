@@ -193,11 +193,13 @@ document, `docs/superpowers/specs/2026-12-09-harness-signals-design.md`, written
 merges.
 
 **What is not proposed:** removing the hard rules that guard a boundary (secrets, typed yes, merge
-queue, fenced writes, the dispatcher as only pane writer). The audit found none of them over-stated.
-Two limits sometimes named as rules are not rules today: a cap of 2 review rounds exists only in
-the review-diversity spec (`docs/superpowers/specs/2026-12-08-review-diversity-design.md`, r1, not
-built), and no "CI loop of 3" exists; missions cap their attempts per mission file
-(`MaxAttempts`, `mission/conductor.go:258`).
+queue, fenced writes, the dispatcher as only pane writer, the loop caps: a red CI goes back to its
+head's author at most `ci.max_handoffs` times, 3 by default, then to the person
+(`config/keys.go:569`, carried in the fenced hand-off, `bus/ci.go:145-149`), a conflict likewise
+(`conflict.max_handoffs`, 3, `config/keys.go:575`), a mission at most its file's `MaxAttempts`
+(`mission/conductor.go:258`)). The audit found none of them over-stated. One limit sometimes named
+as a rule is not one today: a cap of 2 review rounds exists only in the review-diversity spec
+(`docs/superpowers/specs/2026-12-08-review-diversity-design.md` §4.3, r1, not built).
 
 ## 4. Before and after on 5 recent tasks
 
@@ -253,9 +255,10 @@ avec votre oui tapé avant la fusion ?
 
 **Q2. Revue : verdict à chaque tâche.** `roles/foureyes.md`, `roles/master.md` et le skill master
 disent de garder `challenge`/`verdict` pour les gros risques et de faire la revue courante par simple
-message. Or `agentbus deliver` refuse toute tête sans deux verdicts approuvés, sauf une exception
-réglable : avec `delivery.single_approval=small` (désactivé par défaut), un seul verdict approuvé
-suffit pour un petit changement qui remplit ses conditions. Aligne-t-on le texte sur le code ?
+message. Or `agentbus deliver` refuse toute tête sans deux verdicts approuvés, sauf deux exceptions :
+avec `delivery.single_approval=small` (désactivé par défaut), un seul verdict approuvé suffit pour
+un petit changement qui remplit ses conditions ; et l'urgence `--single-approval <raison>`, écrite
+dans la demande et tracée sur le bus. Aligne-t-on le texte sur le code ?
 - (a) Oui : tout ce qui sera livré reçoit un verdict sur sa tête, de deux relecteurs, ou d'un seul
   quand l'exception `single_approval=small` est activée et s'applique ; le simple message reste pour
   un avis qui ne bloque rien (recommandé).
