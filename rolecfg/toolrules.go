@@ -380,12 +380,29 @@ func (m *Manifest) ProjectLaunchRules(role, project string) (ToolRules, error) {
 			r.Deny = append(r.Deny, d)
 		}
 	}
+	if namePattern.MatchString(project) { // the boot reads' --project spelling (security-boot-allow)
+		for _, read := range BootReads(role) {
+			bare, spelled := "Bash(agentbus "+read+")", "Bash(agentbus --project "+project+" "+read+")"
+			if slices.Contains(r.Allow, bare) && !slices.Contains(r.Allow, spelled) {
+				r.Allow = append(slices.Clone(r.Allow), spelled)
+			}
+		}
+	}
 	if own := StatusAllow(role); slices.Contains(r.Allow, own) && namePattern.MatchString(project) {
 		if a := StatusProjectAllow(role, project); !slices.Contains(r.Allow, a) {
 			r.Allow = append(slices.Clone(r.Allow), a)
 		}
 	}
 	return r, nil
+}
+
+// BootReads are the reads a role's boot and wake type, after "agentbus ":
+// what waits, the board, the drain of its own commands and its own open
+// challenges (security-boot-allow). A role whose rules allow one exactly also
+// gets, at launch, its "--project <p>" spelling (ProjectLaunchRules), the one
+// the dispatcher's wake line gives.
+func BootReads(role string) []string {
+	return []string{"request", "board", "subscribe --drain " + role, "gate " + role}
 }
 
 // StatusAllow is a role's allow for its own state (status-allow-wildcard,

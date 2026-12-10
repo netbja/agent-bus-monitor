@@ -45,11 +45,27 @@ func TestSecurityAllowRules(t *testing.T) {
 		"Bash(go vet -C " + tree + " ./...)",
 		// security-boot-prompt: its boot reads, the exact commands roles/security.md gives
 		"Bash(agentbus request)", "Bash(agentbus board)",
+		// security-boot-allow (master): a wake's drain and its open challenges, exact
+		"Bash(agentbus subscribe --drain security)", "Bash(agentbus gate security)",
 		// status-allow-wildcard: its own state, the one prefix (TestStatusAllowIsOwnStatusOnly)
 		StatusAllow("security"),
 	}
 	if !slices.Equal(own.Allow, exact) {
 		t.Errorf("allow %v, want exactly %v", own.Allow, exact)
+	}
+	// the launch adds the --project spelling of the boot reads and of its own
+	// status, with the launch's project only (security-boot-allow)
+	launched, err := m.ProjectLaunchRules("security", "agent-bus-monitor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	added := []string{
+		"Bash(agentbus --project agent-bus-monitor request)", "Bash(agentbus --project agent-bus-monitor board)",
+		"Bash(agentbus --project agent-bus-monitor subscribe --drain security)", "Bash(agentbus --project agent-bus-monitor gate security)",
+		StatusProjectAllow("security", "agent-bus-monitor"),
+	}
+	if want := append(slices.Clone(exact), added...); !slices.Equal(launched.Allow, want) {
+		t.Errorf("launch allow %v, want exactly %v", launched.Allow, want)
 	}
 	for _, rule := range own.Allow {
 		if strings.Contains(rule, "*") && rule != StatusAllow("security") {
@@ -79,6 +95,18 @@ func TestSecurityAllowRules(t *testing.T) {
 		// its boot (security-boot-prompt): presence, then what waits, project from the launch env
 		{`agentbus status security idle "security online"`, "allow"},
 		{"agentbus request", "allow"}, {"agentbus board", "allow"},
+		// security-boot-allow: the wake line's drain and the open challenges, bare and
+		// with the launch's project (the spelling the wake line gives), never another's
+		{"agentbus subscribe --drain security", "allow"}, {"agentbus gate security", "allow"},
+		{"agentbus --project agent-bus-monitor subscribe --drain security", "allow"},
+		{"agentbus --project agent-bus-monitor gate security", "allow"},
+		{"agentbus --project agent-bus-monitor request", "allow"}, {"agentbus --project agent-bus-monitor board", "allow"},
+		{"agentbus --project other subscribe --drain security", "prompt"}, {"agentbus --project other request", "prompt"},
+		{"agentbus subscribe security", "prompt"}, {"agentbus subscribe --drain coder", "prompt"},
+		{"agentbus subscribe --drain security --since 0", "prompt"},
+		{"agentbus gate coder", "prompt"}, {"agentbus gate close security x --note y", "prompt"},
+		{"agentbus gate close --mine --note y", "prompt"},
+		{"agentbus verdicts --subject x", "prompt"}, // a free argument: no exact rule names it
 		// the boot a pane composed when the text gave no exact command: a variable, a chain
 		{`echo "P=$AGENT_BUS_PROJECT A=$AGENT_BUS_AGENT"; agentbus status security idle "security online" && agentbus request; echo ---; agentbus board`, "prompt"},
 		// a chain whose every part is allowed runs (the client's rule); one part
@@ -113,7 +141,6 @@ func TestSecurityAllowRules(t *testing.T) {
 		{"agentbus deliver security-allow-rules", "deny"},
 		{"agentbus --project agent-bus-monitor deliver x", "deny"},
 		{"agentbus report security --to master x", "prompt"},
-		{"agentbus --project agent-bus-monitor subscribe --drain security", "prompt"},
 		{"rm -rf " + tree, "prompt"}, {"cat /home/u/.ssh/id_rsa", "prompt"}, {"curl https://example.com", "prompt"},
 	} {
 		if got := clientDecide(r, c.cmd); got != c.want {
