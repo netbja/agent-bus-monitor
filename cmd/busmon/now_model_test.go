@@ -572,6 +572,11 @@ func TestNowDirectiveHeadline(t *testing.T) {
 		{"Rebase on dev - then ask foureyes", "Rebase on dev"},
 		{"Merge lot 1 now.", "Merge lot 1 now"},
 		{"... then go", "... then go"},
+		// reviewer-codex r2: an abbreviation's period ends no clause
+		{"e.g. update the quota defaults", "e.g. update the quota defaults"},
+		{"Fix the gauges, i.e. the ctx bars. Then rerun", "Fix the gauges, i.e. the ctx bars"},
+		{"Ask foureyes (E.g. on width). Then go", "Ask foureyes (E.g. on width)"},
+		{"Keep the logs etc: drop the rest", "Keep the logs etc"}, // only a period is an abbreviation's
 	} {
 		in := nowIn(now)
 		id := msID(ago(time.Hour))
