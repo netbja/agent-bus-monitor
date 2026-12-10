@@ -5,7 +5,7 @@
 │    agent     state     updated             queue    ctx         mem   cpu   flags                    message         ▲
 │▶ ♙ foureyes  waiting   ●●●●○○○○○○ 6m       —        —           —     —     escalated                need a decision…┃
 │  ✓ architect done      ○○○○○○○○○○ 40m      —        —           —     —     escalating               spec merged     ┃
-│  ○ coder     paused    ●●●●●●●●○○ 2m       —        █████▏ 85%  —     —     gate 1 · deferred        busmon-charm-b:…┃
+│  ○ coder     paused    ●●●●●●●●○○ 2m       —        ━━━━━━ 85%  —     —     gate 1 · deferred        busmon-charm-b:…┃
 │  ▲ docs      blocked   ○○○○○○○○○○ 50m      —        —           —     —     armed · stale 2          waiting for the…┃
 │  ▲ qa        blocked   ○○○○○○○○○○ 11m      —        —           —     —     held · code-intel ✗      out of quota    ┃
 │  ○ ui-grok   quota     ●●●●●●●○○○ 3m       —        —           —     —     swapping                 reviewed        ┃

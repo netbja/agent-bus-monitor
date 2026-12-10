@@ -4,7 +4,7 @@
 ╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
 │    agent     state     updated             queue    ctx         mem   cpu   flags                    message         ▲
 │▶ ♙ foureyes  waiting   ●●●●○○○○○○ 6m       —        —           —     —     escalated                need a decision…┃
-│  ♙ master    waiting   ○○○○○○○○○○ 12m      —        █▎     21%  —     —     pilot · armed            see my ask      ┃
+│  ♙ master    waiting   ○○○○○○○○○○ 12m      —        ━━━━━━ 21%  —     —     pilot · armed            see my ask      ┃
 │  ▲ sentinel  blocked╭─ The header ─────────────────────────────────────────────────────── 5/5 ─╮     health ok       │
 │  ✓ architect done   │                                                                          │     spec merged     │
 │  ○ coder     paused │   ♙2  ◆1  ●3         what waits for you: ♙ to decide, ◆ to merge, ●      │     busmon-charm-b:…▼

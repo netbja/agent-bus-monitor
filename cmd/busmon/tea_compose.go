@@ -678,6 +678,10 @@ func (m *Model) openMessageCompose(lineText, to string) {
 // openAnswerCompose opens the window for a free answer to q, on its draft
 // (or text when given).
 func (m *Model) openAnswerCompose(a bus.Ask, q bus.AskQuestionState, text string) {
+	if bus.PromoteQuestion(q.ID) { // never a text answer: the typed dialog, or refused (busmon-future §6.3)
+		m.refusePromoteAnswer(a, q.ID, text)
+		return
+	}
 	if c := m.ui.compose; c != nil && c.kind == composeMessage {
 		m.saveMessageCompose()
 	}

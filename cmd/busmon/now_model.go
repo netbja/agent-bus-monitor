@@ -28,6 +28,7 @@ import (
 //	            a gate's challenge (its ref) when its subject is no task
 //	esc:<id>    a dispatcher escalation joined to nothing else
 //	plan:<id>   a plan task with no board entry yet
+//	promote:<sha> master's open promotion, its ask joined (busmon-future §6)
 //
 // and, for a record that names nothing the model finds, its own key: a
 // For you wait item's, master:down. nowOf is pure: no read (§8.4).
@@ -59,6 +60,7 @@ type nowInput struct {
 	acl               aclView              // the broker ACL drift (aclsync.go): a host's, not the project's
 	noAccept, noReply time.Duration        // board.no_accept_after, board.no_reply_after
 	draft             *bus.PlanDraft       // the plan draft that waits the person's typed yes, nil none (busmon-future §4.2)
+	promote           *bus.PromoteRecord   // master's open promotion ({p}:promote:open), nil none (busmon-future §6)
 	baseOffer         string               // the delivery base offer's words, "" none: For you's row before (busmon-future §4.3)
 }
 
@@ -152,6 +154,12 @@ type nowBuilder struct {
 	merge map[string][]bus.MergeItem // board task -> its merge items, blocked rows after
 	gates map[string][]nowGate       // gate subject -> its gates, for the review count
 }
+
+// nowPromoteKey starts the promotion's row key: promote:<sha>.
+const nowPromoteKey = "promote:"
+
+// nowPromote: r is master's open promotion's row.
+func nowPromote(r nowRow) bool { return strings.HasPrefix(r.Key, nowPromoteKey) }
 
 // nowGate is an open gate: its reviewer and its challenge's text.
 type nowGate struct{ Reviewer, Ref, Text string }
@@ -330,6 +338,13 @@ func (b *nowBuilder) addAsks() {
 			row.Subject, row.Owner = "plan "+d.Plan+" draft", a.From
 			row.Records = append(row.Records, nowRecord{Kind: "draft", ID: a.ID, Section: nowNeedsYou, Word: "decide",
 				At: msTime(a.CreatedAt), From: a.From, To: b.in.self, rank: rankAsk, say: "plan " + d.Plan + " draft waits your typed yes"})
+			continue
+		}
+		if p := b.in.promote; p != nil && p.Ask == a.ID && a.From == "master" { // the promotion: its row, words and sha from master's record, never the ask (§6.2)
+			row := b.row(nowPromoteKey + p.Sha)
+			row.Subject, row.Owner = "promotion to main", a.From
+			row.Records = append(row.Records, nowRecord{Kind: "promote", ID: a.ID, Section: nowNeedsYou, Word: "decide",
+				At: msTime(a.CreatedAt), From: a.From, To: b.in.self, rank: rankAsk, say: "release: dev " + p.Sha[:8] + " checked, promotion to main"})
 			continue
 		}
 		key := b.asks[a.ID]
@@ -566,11 +581,15 @@ func (b *nowBuilder) ownsOpen(row *nowRow, agent string) bool {
 	return false
 }
 
+// addMaster raises master's down alert. With no pilot lease held
+// (autonomous mode, pilot "") master is still the agent checked, as the
+// master line's masterName does.
 func (b *nowBuilder) addMaster() {
-	if masterDown(b.in.agents, b.in.pilot) {
+	name := cmp.Or(b.in.pilot, "master")
+	if masterDown(b.in.agents, name) {
 		row := b.row("master:down")
-		row.Subject, row.Owner = "master is down: no request can be cancelled or reassigned", b.in.pilot
-		row.Records = append(row.Records, nowRecord{Kind: "master", ID: b.in.pilot, Section: nowAttention, Word: "down", At: b.in.now, alertAt: b.in.now})
+		row.Subject, row.Owner = "master is down: no request can be cancelled or reassigned", name
+		row.Records = append(row.Records, nowRecord{Kind: "master", ID: name, Section: nowAttention, Word: "down", At: b.in.now, alertAt: b.in.now})
 	}
 }
 
@@ -581,6 +600,13 @@ func (b *nowBuilder) finish(r *nowRow) nowRow {
 		if rv := r.Review; len(rv.Waits) > 0 && !rv.WaitsAt.IsZero() && b.in.now.Sub(rv.WaitsAt) > nowReviewLate {
 			r.Records = append(r.Records, nowRecord{Kind: "review", ID: r.reviewOf.Task, Section: nowAttention, Word: "review",
 				Note: "waits " + strings.Join(rv.Waits, ", ") + " " + humanAge(b.in.now.Sub(rv.WaitsAt)), At: rv.WaitsAt, alertAt: rv.WaitsAt})
+		}
+		if b.unclosedReview(r) { // no one is known to review it: Needs attention, no alert (busmon-agy-fixes-1)
+			for i := range r.Records {
+				if rec := &r.Records[i]; rec.Kind == "request" && rec.Word == "review" {
+					rec.Section, rec.Word = nowAttention, nowUnclosed
+				}
+			}
 		}
 	}
 	r.Section = nowDone
@@ -631,6 +657,9 @@ func (b *nowBuilder) finish(r *nowRow) nowRow {
 		r.Blocker = ""
 	}
 	r.Phrase = nowScrub(b.phrase(r, top))
+	if top != nil && top.Kind == "promote" { // the one exception to nowScrub: the person reads the sha to type the yes (§4.2)
+		r.Phrase = b.phrase(r, top)
+	}
 	r.Actions = b.actions(r)
 	return *r
 }
@@ -658,10 +687,33 @@ func (b *nowBuilder) gateAt(reviewer, ref string) time.Time {
 // nowGenRefFloor: a base-36 ref read as a time before it is no genRef.
 var nowGenRefFloor = time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
 
+// nowUnclosed is the state of an unclosed review (busmon-agy-fixes-1, item
+// 2): the board holds the request in review, but no gate is open on it, no
+// verdict counts it and no merge is ready.
+const nowUnclosed = "unclosed"
+
+// nowUnclosedPhrase is an unclosed review's words; the detail column keeps
+// what follows "unclosed review: " (nowRestate).
+const nowUnclosedPhrase = "unclosed review: no gate open; close the request if it merged, else challenge a reviewer"
+
+// unclosedReview: r's request is on the board in review, yet no gate is
+// open on its subject (any reviewer's, the person's too, whatever head it
+// names), the ledger counts no verdict at its head and no merge of it is
+// listed: the board's word outlived the review (merged under another
+// subject, or never challenged).
+func (b *nowBuilder) unclosedReview(r *nowRow) bool {
+	rv := r.Review
+	if rv == nil || r.request == nil || rv.word() != "review" || len(b.gates[r.request.Task]) > 0 {
+		return false
+	}
+	return !slices.ContainsFunc(r.Records, func(rec nowRecord) bool { return rec.Kind == "merge" })
+}
+
 // nowReviewLate is how long a reviewer may hold a gate at the head before
 // the review is an alert (the person: "a review older than 24h moves to
 // Needs attention"). Only an open gate counts: the board's old "review"
-// entries with none (approved, merged under another subject) are no alert.
+// entries with none are no alert; they are unclosed reviews in Needs
+// attention (unclosedReview, the person's directive on the ui-agy audit).
 const nowReviewLate = 24 * time.Hour
 
 // phrase is the row in plain words, from its most urgent record.
@@ -734,6 +786,8 @@ func (b *nowBuilder) phrase(r *nowRow, top *nowRecord) string {
 			return p
 		case "review":
 			return r.Review.phrase(b.in.now)
+		case nowUnclosed:
+			return nowUnclosedPhrase
 		}
 	}
 	if top.Note != "" {
@@ -784,6 +838,8 @@ func (b *nowBuilder) actions(r *nowRow) []string {
 	switch {
 	case r.System, r.Section == nowDone:
 		return nil
+	case nowPromote(*r):
+		return []string{"v promote"}
 	case slices.ContainsFunc(r.Records, func(rec nowRecord) bool { return rec.Kind == "ask" }):
 		return []string{"! answer"}
 	case slices.ContainsFunc(r.Records, func(rec nowRecord) bool { return rec.Kind == "merge" }):

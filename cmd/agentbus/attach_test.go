@@ -2,12 +2,14 @@ package main
 
 import (
 	"io"
+	"os/exec"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/agentstate"
+	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/holder"
 	"github.com/netbja/agent-bus-monitor/service"
 )
@@ -26,14 +28,16 @@ func TestAttachGate(t *testing.T) {
 		ok       bool
 		say      string
 	}{
-		"free":                 {"f12", false, false, claude, true, ""},
-		"bound":                {"ctrl+g", true, false, claude, false, "f11, f12"},
-		"unknown, default":     {"f12", false, false, codex, false, "--prefix"},
+		"free":             {"f12", false, false, claude, true, ""},
+		"bound":            {"ctrl+g", true, false, claude, false, "f11, f12"},
+		"unknown, default": {"f12", false, false, codex, false, "agentbus --project demo attach ui-agy --prefix 'ctrl+]'"},
+		// a client with a free key: the example is that key (attach-agy-prefix)
+		"bound, example free":  {"ctrl+g", false, false, claude, false, "agentbus --project demo attach ui-agy --prefix f11"},
 		"unknown, explicit":    {"f12", true, false, codex, true, "not verified for codex: press it twice"},
 		"observer never gated": {"ctrl+g", false, true, claude, true, ""},
-		"no client, default":   {"f12", false, false, agentstate.Profile{}, false, "--prefix"},
+		"no client, default":   {"f12", false, false, agentstate.Profile{}, false, "agentbus --project demo attach ui-agy --prefix 'ctrl+]'"},
 	} {
-		warn, err := attachGate(c.prefix, c.explicit, c.observe, c.p)
+		warn, err := attachGate("demo", "ui-agy", c.prefix, c.explicit, c.observe, c.p)
 		if (err == nil) != c.ok {
 			t.Errorf("%s: %v", name, err)
 			continue
@@ -44,6 +48,32 @@ func TestAttachGate(t *testing.T) {
 		}
 		if !strings.Contains(got, c.say) {
 			t.Errorf("%s: %q lacks %q", name, got, c.say)
+		}
+	}
+}
+
+// reviewer-codex on attach-agy-prefix r1: the suggested command is pasted
+// into a shell, so a key like ctrl+\ (a free key a profile may record) is
+// quoted; bash reads back exactly the words of the command, never a line
+// continuation.
+func TestAttachGateExampleIsCopyPasteable(t *testing.T) {
+	for _, key := range []string{"ctrl+\\", "ctrl+]", "f11"} {
+		p := agentstate.Profile{Client: "x", Keys: map[string]string{key: "free", "f12": "bound"}}
+		_, err := attachGate("demo", "ui-agy", "f12", false, false, p)
+		if err == nil {
+			t.Fatalf("%s: f12 bound attached", key)
+		}
+		_, try, ok := strings.Cut(err.Error(), "e.g. ")
+		if !ok {
+			t.Fatalf("%s: no example: %v", key, err)
+		}
+		out, xerr := exec.Command("bash", "-c", "set -- "+try+"\nprintf '%s\\n' \"$@\"").Output()
+		if xerr != nil {
+			t.Fatalf("%s: bash on %q: %v", key, try, xerr)
+		}
+		want := "agentbus\n--project\ndemo\nattach\nui-agy\n--prefix\n" + key + "\n"
+		if string(out) != want {
+			t.Errorf("%s: %q reads back as %q, want %q", key, try, out, want)
 		}
 	}
 }
@@ -82,6 +112,18 @@ func TestAttachSession(t *testing.T) {
 	sock, term, err := findAgentTerm(getenv, "demo", "coder")
 	if err != nil || term.Role != "coder" || !term.Alive || term.Profile != "claude" {
 		t.Fatalf("find: %+v %v", term, err)
+	}
+	// foureyes on attach-agy-prefix r1: the command itself, as the person runs
+	// it, prints the way that works for this project and agent. ctrl+g from
+	// the setting is not recorded for claude, so the gate refuses and names
+	// claude's free f12.
+	t.Setenv("XDG_RUNTIME_DIR", w.run)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(config.EnvName("attach.prefix"), "ctrl+g")
+	var aout, aerr strings.Builder
+	if code := runAttachCmd("demo", []string{"coder"}, &aout, &aerr); code != 1 ||
+		!strings.Contains(aerr.String(), "e.g. agentbus --project demo attach coder --prefix f12\n") {
+		t.Errorf("attach coder with ctrl+g: exit %d, stderr %q", code, aerr.String())
 	}
 	in, typed := io.Pipe()
 	out := &attachBuf{}
@@ -145,7 +187,7 @@ func TestAttachSession(t *testing.T) {
 // the gate and the parser read F12 as f12.
 func TestAttachPrefixCaseInsensitive(t *testing.T) {
 	claude := agentstate.Profile{Client: "claude", Keys: map[string]string{"f12": "free"}}
-	if _, err := attachGate("F12", false, false, claude); err != nil {
+	if _, err := attachGate("demo", "coder", "F12", false, false, claude); err != nil {
 		t.Fatalf("gate F12: %v", err)
 	}
 	for in, want := range map[string]string{"F12": "f12", "Ctrl+G": "ctrl+g", "CTRL+]": "ctrl+]"} {

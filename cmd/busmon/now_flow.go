@@ -55,11 +55,13 @@ func (b *nowBuilder) flow(rows []nowRow) nowFlow {
 				state = cmp.Or(state, "working")
 			}
 		}
-		gated := slices.ContainsFunc(r.Records, func(rec nowRecord) bool { return rec.Kind == "gate" })
 		switch {
 		case state == "accepted" || state == "working":
 			f.Build++
-		case state == "review" && gated: // an open gate between agents: the board's word alone is no review (it outlives a merge)
+		case state == "review" && (r.State == "review" || strings.HasPrefix(r.State, "review ")):
+			// as the row reads (an open gate, or a verdict count): the board's
+			// word alone is no review, it outlives a merge; that row is an
+			// unclosed review, counted blocked (busmon-agy-fixes-1)
 			f.Review++
 		}
 		if r.Mergeable {
