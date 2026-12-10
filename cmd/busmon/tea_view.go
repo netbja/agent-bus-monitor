@@ -125,7 +125,7 @@ func (m Model) grid() *grid {
 func (m Model) headerData() headerData {
 	s := m.snap
 	return headerData{icons: m.cfg.settings.Icons, dev: m.cfg.settings.Dev, project: m.cfg.project, badge: m.now.Before(m.ui.badgeUntil), health: s.health, guardian: s.guardian, dispatch: s.dispatch,
-		missions: s.missions, pilot: s.pilot, self: m.cfg.self, update: s.update, codex: s.codexUpdate, note: s.configNote,
+		missions: s.missions, missionsArmed: s.conductorArmed || s.missionRun != nil, pilot: s.pilot, self: m.cfg.self, update: s.update, codex: s.codexUpdate, note: s.configNote,
 		background: backgroundChip(s.agents, s.pilot, m.now), strip: m.nowM.strip(activityUnread(m.feed.feed)),
 		unread: activityUnread(m.feed.feed), pause: s.pause, holds: s.holds, pace: s.pace, budgets: s.budgets, bars: m.barView(),
 		plan: s.plan, now: m.now, shell: true, others: othersSummary(m.others, m.cfg.project, time.Now())}
@@ -255,8 +255,7 @@ func (m *Model) fillLists() {
 	}
 	ag.viewport()
 	ag.SetFrame(Line{{Text: "Agents", Role: RoleText}}, Line{{Text: agentsLabel(len(names), working, blocked, hidden, m.ui.showAll, ag.Scroll()), Role: RoleMuted}})
-	ag.SetFooter(servicesLine(serviceFacts{dispatch: s.dispatch, missions: s.missions, armed: s.conductorArmed, run: s.missionRun,
-		paused: s.pause != nil, held: heldProviders(s.holds, m.now)})) // the conductor and dispatch, out of the table (agents-services-footer, agents-footer-dots)
+	ag.SetFooter(servicesLine(serviceFacts{missions: s.missions, run: s.missionRun})) // a run's progress only: the header says the services (busmon-agy-p1 item 9)
 
 	// The tabbed panel's three lists, master's line over each, the Flow
 	// line over Now's (busmon-future §4.1, §5).

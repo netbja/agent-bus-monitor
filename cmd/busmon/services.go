@@ -24,14 +24,14 @@ func unknownWhy(dispatch string) string { return attention.DispatchWhy(dispatch)
 
 // serviceSeg is the header element of a service: glyph, word, state.
 func serviceSeg(word, short, state string, compact bool) Line {
-	glyph, role, text := GlyphIdle, RoleMuted, state
+	glyph, role, text := GlyphServiceOff, RoleMuted, state
 	switch state {
 	case "up", "ready", "busy":
-		glyph, role = GlyphWorking, RoleOK
+		glyph, role = GlyphServiceUp, RoleOK
 	case "idle":
-		glyph, role = GlyphWorking, RoleOK
+		glyph, role = GlyphServiceUp, RoleOK
 	case "starting":
-		glyph, role = GlyphIdle, RoleAttention
+		glyph, role = GlyphServiceOff, RoleAttention
 	case "waiting-holder":
 		glyph, role, text = GlyphBlocked, RoleAttention, "waiting for the holder"
 	case "holder-behind":

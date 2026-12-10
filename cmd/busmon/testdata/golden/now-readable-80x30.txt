@@ -1,4 +1,4 @@
- agent-bus-monitor  ● bus ok  ● dispatch up  ● missions up  ♙3  ●2     15:04:05 
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙3  ●2        
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie · +2 alert…
 ╭─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-6 of …─╮
@@ -8,7 +8,7 @@
 │  ▲ docs           blocked  50m  —   armed            waiting for the PR      │
 │  ▲ qa             blocked  11m  —   held             out of quota            │
 │  ○ ui-grok        quota    3m   —   swapping         reviewed                ▼
-╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────╯
+╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────── 13 open ─╮
 │  master down                                              1 question · c chat▲
 │  Flow   build 2 › review 2 › merge-ready 0 › blocked 3                       ┃

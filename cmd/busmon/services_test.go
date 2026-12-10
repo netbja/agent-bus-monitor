@@ -202,7 +202,7 @@ func TestPollShowsServiceStatesAndTheOverlayOpens(t *testing.T) {
 	}
 	m := shellOf(t, st, 160, 45, nil)
 	top := strings.SplitN(m.grid().plain(), "\n", 2)[0]
-	if !strings.Contains(top, "dispatch waiting for the holder") || !strings.Contains(top, "missions idle") {
+	if !strings.Contains(top, "dispatch waiting for the holder") || !strings.Contains(top, "missions disarmed") {
 		t.Fatalf("header = %q", top)
 	}
 	m, cmd := pressCmd(t, m, 's') // the logs are read in a command, then the page opens
