@@ -269,7 +269,7 @@ force):
   warning only.
 - at the **hold** it stops waking that provider's agents (busmon shows them `held`) until the reset;
   their directives wait in their queues. For your own provider the hold is also a **project
-  pause** until the reset.
+  pause**, which ends 2 minutes after the reset (`resumeMargin`, `dispatch/quota.go:209`).
 - A quota pause means **finish what is in flight, start nothing new**. Delivering an
   already-approved head *is* finishing in-flight work: it is cheap, and a quota pause never holds
   it. Under a quota pause you still deliver approved heads, answer the person, and record any wait
