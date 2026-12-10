@@ -321,7 +321,7 @@ footer and palette lose the triage page; `T`'s help says "jump to the first For 
 No new grant. busmon writes only what the person sends, as today: the board's `c` and `w`
 prefill a draft the person sends; `m` keeps merge-ready's typed-yes dialog; `!` keeps the ask
 panel. Hover labels read only the poll's snapshot. The one change in sending is the key: `Enter`
-sends (§9). A paste sends nothing by itself, by two means (security r3 K1):
+sends (§9). Whether a paste can send depends on the terminal (security r3 K1, reviewer-codex r6):
 - where the terminal does bracketed paste, it arrives as `tea.PasteMsg` (`tea_model.go:505-510`),
   not as an `Enter`, so pasted text with newlines stays in the input [code];
 - where it does not (some SSH or mosh clients, a web or serial console, a multiplexer set without
@@ -468,7 +468,11 @@ text, so an escape sequence cannot be split across the fold [inferred, the test 
    tick sends; `Tab` alone then its tick moves to the next agent; a stale `seq` is dropped;
    `Ctrl+S` with a pending `Enter` sends the draft with its newline. One end-to-end test through a
    real `tea.Program` (`tea.WithInput` on a pipe, `options.go:47`), whose `View` sleeps 40 ms:
-   `line1\rline2\r` written in one write sends nothing within 500 ms (foureyes r4 F1); `Enter` in the `@` list inserts; stick-to-bottom versus `↓ N new`; a 200-line report folded
+   `line1\rline2\r` written in one write sends nothing within 500 ms (foureyes r4 F1). The
+   residuals of §8 are pinned too, so a change to them is seen (reviewer-codex r5): `yes\r` as
+   keys then its tick sends `yes` (the one-line case, default setting); `ab\r`, its tick, then `cd\r`,
+   its tick: two messages, `ab` and `cd` (the delayed-packet case: one message per part, the gap
+   falling where the tick does); `Enter` in the `@` list inserts; stick-to-bottom versus `↓ N new`; a 200-line report folded
    to 6 lines; a reply holding `\x1b[2J` and a bidi control drawn inert, across the fold; goldens at
    80×30, 120×40, 160×45. **Security on this step.**
 
@@ -480,8 +484,9 @@ fragment. The person reviews the board live after step 4, before steps 5-7 go in
 - Plan (tab 2) is unchanged; busmon-future §11.1's open points stay open.
 - busmon-future §11.2's Activity chips and `t` are not built here; the since-left filter is the
   only new Activity filter.
-- No new setting: thresholds are today's (`board.no_accept_after`, `no_reply_after`, the 24 h
-  review), the 36-cell column and 4 s label are constants.
+- No new setting, except `compose.enter_sends`, and only if the person picks Q4 option 2 (§9):
+  thresholds are today's (`board.no_accept_after`, `no_reply_after`, the 24 h review), the 36-cell
+  column, the 4 s label and the 50 ms of the deferred keys are constants.
 
 ## 12. Questions for the person
 
