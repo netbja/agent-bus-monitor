@@ -695,6 +695,9 @@ type shared struct {
 	// read, nil when none.
 	baseOfferOf baseOfferReader
 	baseOffer   *baseoffer.Offer
+	// promote is master's open promotion ({p}:promote:open, busmon-future
+	// §6.2), read with the asks; nil none. A failed read keeps the last.
+	promote *bus.PromoteRecord
 
 	// delivery is single-approval's facts (step 3b): the 7-day provider
 	// warning and deliver's one-approval traces, read by readDelivery;

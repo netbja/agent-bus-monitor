@@ -65,6 +65,7 @@ func (m *Model) nowInput() nowInput {
 	s := m.snap
 	in := nowInput{workInput: m.workInput(), asks: s.asks, merge: s.mergeQ, personGates: s.personGates, cmds: s.cmdHistory,
 		self: m.cfg.self, acl: s.acl, noAccept: m.cfg.settings.NoAcceptAfter, noReply: m.cfg.settings.NoReplyAfter}
+	in.promote = s.promote
 	if o := s.baseOffer; o != nil && m.cfg.project != "" {
 		in.baseOffer = o.Text()
 	}
@@ -217,7 +218,7 @@ func phraseRestates(state, phrase string) bool { return nowDetail(state, phrase)
 // empty, one starting with one keeps the rest.
 var nowRestate = []struct{ state, words string }{
 	{"review", "in review"}, {"accepted", "working"}, {"blocked", "blocked"}, {"ask", "asks you"},
-	{"wait", "waits on you"}, {"merge", "ready to merge"}, {"queued", "queued"},
+	{"wait", "waits on you"}, {"merge", "ready to merge"}, {"queued", "queued"}, {nowUnclosed, "unclosed review"},
 	{"failed", "dispatch failing"}, // busmon-agy-p1 item 4: the state says failed
 }
 
@@ -630,6 +631,8 @@ func (m *Model) nowKeysLine(r nowRow, indent string) Line {
 		ks = append(ks, [2]string{"m", "merge"})
 	case r.Key == aclNowKey:
 		ks = append(ks, [2]string{"v", "open its box"})
+	case nowPromote(r):
+		ks = append(ks, [2]string{"v", "type yes to promote"})
 	}
 	if nowWithAgent(r) {
 		if r.Section == nowAttention {
@@ -637,7 +640,7 @@ func (m *Model) nowKeysLine(r nowRow, indent string) Line {
 		}
 		ks = append(ks, [2]string{"c", "reply"}, [2]string{"i", "reply here"})
 	}
-	if r.Key != aclNowKey && m.nowHasPage(r) {
+	if r.Key != aclNowKey && !nowPromote(r) && m.nowHasPage(r) {
 		ks = append(ks, [2]string{"v", "page"})
 	}
 	ks = append(ks, [2]string{"enter", "close"})

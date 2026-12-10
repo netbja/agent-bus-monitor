@@ -4,17 +4,17 @@
 ╭─ Agents ─────────────────────────────────────────────────────────────────────────────── 11 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-8 of 11 ─╮
 │    agent     state     updated             queue    ctx         mem   cpu   flags                    message                                                 ▲
 │▶ ♙ foureyes  waiting   ●●●●○○○○○○ 6m       —        —           —     —     escalated                need a decision on the width rule                       ┃
-│  ♙ master    waiting   ○○○○○○○○○○ 12m      —        █▎     21%  —     —     pilot · armed            see my ask                                              ┃
+│  ♙ master    waiting   ○○○○○○○○○○ 12m      —        ━━━━━━ 21%  —     —     pilot · armed            see my ask                                              ┃
 │  ▲ sentinel  blocked   ○○○○○○○○○○ 30m      —        —           —     —     model≠                   health ok                                               ┃
 │  ✓ architect done      ○○○○○○○○○○ 40m      —        —           —     —     escalating · busy        spec merged                                             ┃
-│  ○ coder     paused    ●●●●●●●●○○ 2m       —        █████▏ 85%  —     —     wip 2/2 · gate 1         busmon-charm-b: b1 shell                                ┃
+│  ○ coder     paused    ●●●●●●●●○○ 2m       —        ━━━━━━ 85%  —     —     wip 2/2 · gate 1         busmon-charm-b: b1 shell                                ┃
 │  ▲ docs      blocked   ○○○○○○○○○○ 50m      —        —           —     —     armed · stale 2          waiting for the PR                                      │
 │  ▲ qa        blocked   ○○○○○○○○○○ 11m      —        —           —     —     held · code-intel ✗      out of quota                                            │
 │  ○ ui-grok   quota     ●●●●●●●○○○ 3m       —        —           —     —     swapping · update        reviewed                                                ▼
 ╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────────────────────────── 12 open ─╮
 │  master ● "review lot 1?"                                                                                                                 1 question · c chat│
-│  Flow   build 3 › review 0 › merge-ready 0 › blocked 1                                                                                                       │
+│  Flow   build 3 › review 0 › merge-ready 0 › blocked 2                                                                                                       │
 │    task                                             state    detail                                                  owner      stage                   age  │
 │                                                                                                                                                              │
 │▼ Needs you                                                                                                                                              4    │
@@ -23,14 +23,14 @@
 │  ! blocked: waiting for an answer in its terminal wait                                                             sentinel                           1m     │
 │  ! look at b1                                     review   asks your review                                        coder                                     │
 │                                                                                                                                                              │
-│▼ Needs attention                                                                                                                                        1    │
+│▼ Needs attention                                                                                                                                        2    │
 │  ● held                                           blocked                                                          coder                              4h     │
+│  ● pr-42                                          unclosed no gate open; close the request if it merged, else cha… coder      build › review › merge  4h     │
 │                                                                                                                                                              │
-│▼ In progress                                                                                                                                            4    │
+│▼ In progress                                                                                                                                            3    │
 │  ◐ docs-fix                                       accepted accepted 1h ago                                         coder2     build › review › merge  4h     │
 │  ◐ lexer                                          accepted accepted 20m ago                                        coder      build › review › merge  4h     │
 │  ◐ parser                                         accepted accepted 3h ago                                         coder      build › review › merge  4h     │
-│  ◐ pr-42                                          review                                                           coder      build › review › merge  4h     │
 │                                                                                                                                                              │
 │› Waiting                                                                                                                                                2    │
 │                                                                                                                                                              │

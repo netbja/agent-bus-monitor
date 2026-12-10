@@ -838,6 +838,9 @@ func (m *Model) answer(n int) tea.Cmd {
 	if q.Answer != nil || m.rd.sending[key] || n < 0 || n > len(q.Options) {
 		return nil
 	}
+	if bus.PromoteQuestion(q.ID) { // a promotion is never answered from the panel: its typed dialog, or refused (busmon-future §6.3)
+		return m.promoteFromAsk(a, q.ID)
+	}
 	p.ask.opt, p.dirty = n, true
 	if n == len(q.Options) {
 		m.openAnswerCompose(a, q, "")
@@ -856,6 +859,13 @@ func (m *Model) answer(n int) tea.Cmd {
 }
 
 func (m *Model) answerCmd(a bus.Ask, q bus.AskQuestionState, choice, text string) tea.Cmd {
+	if bus.PromoteQuestion(q.ID) { // every answer's funnel: a promotion is never answered here (busmon-future §6.3, foureyes F1)
+		delete(m.rd.sending, a.ID+"|"+q.ID)
+		if c := m.ui.compose; c != nil && c.kind == composeAnswer && c.askID == a.ID && c.qid == q.ID {
+			m.ui.compose = nil
+		}
+		return m.refusePromoteAnswer(a, q.ID, text)
+	}
 	w, ctx, self, project, pins := m.cfg.w, m.cfg.ctx, m.cfg.self, m.cfg.project, m.cfg.codeIntelPins
 	if ctx == nil {
 		ctx = context.Background()

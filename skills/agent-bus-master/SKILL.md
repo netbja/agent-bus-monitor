@@ -1008,7 +1008,8 @@ Where a project delivers to `dev` (decision
 [dev branch flow](../../docs/memory/decisions/2026-11-16-dev-branch-flow.md), spec
 `docs/superpowers/specs/2026-11-16-dev-branch-flow-design.md` §5), `main` takes nothing but
 promotions: fast-forwards of `main` to a `dev` head that passed the check. You run them; the
-person decides each one. Until `agentbus promote` exists (the spec's step 4), by hand:
+person decides each one, by a yes typed in busmon (busmon-future §6; `agentbus promote` of the
+spec's step 4, the check run by the command, is not built yet):
 
 1. **The check, on a clean worktree at the `dev` head `S`** (`git worktree add <tmp> S`, never the
    team's checkout), with a disposable Redis started for it:
@@ -1019,14 +1020,25 @@ person decides each one. Until `agentbus promote` exists (the spec's step 4), by
    (a SKIP or a missing line fails it; the second proves an update from the previous release still reads
    this tree's `roles.toml`);
    `go run ./cmd/agentbus mem check`.
-2. **A failure is yours, never the person's:** nothing is pushed and no ask is opened. Fix `dev`
+2. **A failure is yours, never the person's:** nothing is pushed and nothing is proposed. Fix `dev`
    (a task to an implementer, a PR into `dev`), then check the new head.
-3. **Passed: propose it in For you** with `agentbus ask`: the sha `S`, the PRs it carries
-   (`git log --first-parent --oneline origin/main..S`), the check's lines, and the tag you propose
-   (a tag is on the person's word only).
-4. **On their yes, push `S` and nothing newer:** `git push origin S:refs/heads/main` (git refuses
-   it unless it is a fast-forward), then the tag if they named one, and report the sha, the PRs and
-   the PASS line to them (`agentbus report master --to <person>`).
+3. **Passed: propose it** with `agentbus promote propose S --check <file>` (after `git fetch`, in
+   the project's checkout): the file holds the check's lines (at most 12 of 200 runes: the PASS
+   lines, the packages, the update from the previous release). It refuses a sha `origin/main` is
+   not an ancestor of, records `S`, its commit count and the lines in `{p}:promote:open` (yours
+   alone under the broker ACL) and opens your ask, whose question busmon draws from that record:
+   **Promote dev `<S8>` to main ?** The person types `yes` in busmon's dialog; no digit and no
+   single key approves. Your one ask slot must be free (answer or withdraw your other ask
+   first); a new proposal replaces the open one. Say the PRs it carries
+   (`git log --first-parent --oneline origin/main..S`) and the tag you propose in a report (a tag
+   is on the person's word only).
+4. **On their yes** (a reply whose ref is the ask id, `typed=yes`): run
+   `agentbus promote approved S <ask id>`. Exit 0 only when your argument's sha, the open record's
+   and the person's proof are one; it uses the yes once. Then push `S` and nothing newer:
+   `git push origin S:refs/heads/main` (git refuses it unless it is a fast-forward), the tag if they
+   named one, and report the sha, the PRs and the PASS line to them
+   (`agentbus report master --to <person>`). Exit 1: push nothing and tell the person why (with
+   the broker ACL off no yes can be proven: they push from their own shell).
 
 Hotfixes go the same way by default: a fix into `dev`, then a promotion. `main` is protected and
 stays the repository's default branch, so a pull request from outside the team targets `main`:

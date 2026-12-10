@@ -74,6 +74,10 @@ var keyKinds = map[string]KeyClass{
 	// the question shown (retro-peer-approval §6.4): busmon's alone, the
 	// ask's retention.
 	"retroyes:*": KeyRuntime,
+	// master's open promotion and the proof of the person's typed yes to it
+	// (busmon-future §6.2): master's and busmon's alone; a promotion is
+	// proposed again after a restore, never carried.
+	"promote:open": KeyRuntime, "promoteyes:*": KeyRuntime,
 	// the concierge's (concierge §5.3, §5.4): the person's typed lines, the
 	// remember proposals the person rejected, the entries pinned past the
 	// stream's trim; busmon's alone (aclPersonOnly), kept by a restore.
