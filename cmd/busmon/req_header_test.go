@@ -12,7 +12,7 @@ import (
 // busmon-req-header (Charlie: "Orange = ce qui t'est dû"): the header's
 // orange item counts only what is owed to the person, the Requests view's
 // own section, so it agrees with the tab's title; what agents owe each other
-// is a muted "N between agents", no age, absent at 0.
+// was a muted "N between agents", removed by busmon-agy-p1 item 5.
 func TestHeaderRequestsMatchTheTab(t *testing.T) {
 	pinLocal(t)
 	header := func(m Model) Line {
@@ -45,9 +45,9 @@ func TestHeaderRequestsMatchTheTab(t *testing.T) {
 	if q := m.headerData().strip; q.decide+q.merge != m.work.youCount() || q.decide < you {
 		t.Errorf("strip %+v, YOU %d, owed %d", q, m.work.youCount(), you)
 	}
-	between, ok := find(l, "between agents")
-	if !ok || between.Text != fmt.Sprintf("%d between agents", agents) || between.Role != RoleMuted {
-		t.Errorf("between item %+v, want %q muted (header %q)", between, fmt.Sprintf("%d between agents", agents), l.text())
+	// busmon-agy-p1 item 5: no "N between agents" item (the Now tab's filter all shows them)
+	if _, ok := find(l, "between agents"); ok {
+		t.Errorf("a between-agents item in the header %q", l.text())
 	}
 	// Nothing owed to the person: no orange item, the agents' total stays muted.
 	m.snap.cmdHistory = reqFixture(shellNow).cmds
@@ -59,8 +59,8 @@ func TestHeaderRequestsMatchTheTab(t *testing.T) {
 	if _, ok := find(l, "waiting"); ok || you != 0 {
 		t.Errorf("%d owed: header %q still has a waiting item", you, l.text())
 	}
-	if _, ok := find(l, fmt.Sprintf("%d between agents", agents)); !ok {
-		t.Errorf("header %q lacks %d between agents", l.text(), agents)
+	if _, ok := find(l, "between agents"); ok || agents == 0 {
+		t.Errorf("header %q: a between-agents item (%d between agents)", l.text(), agents)
 	}
 	// Nothing at all: neither item.
 	m.snap.cmdHistory = nil

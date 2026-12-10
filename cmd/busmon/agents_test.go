@@ -202,35 +202,37 @@ func TestAgentRowWidth(t *testing.T) {
 	}
 }
 
-func TestUpdatedBar(t *testing.T) {
+// busmon-agy-p1 item 5 (the person, option A): the updated column is the
+// age alone at every tier, no dot bar; amber once the declaration is stale
+// (staleAfter); the name column is 15 cells wide (medium and wide).
+func TestUpdatedAge(t *testing.T) {
 	now := time.Now()
-	cases := []struct {
-		at   time.Time
-		full int
-		age  string
-	}{
-		{now, 10, "0s"},
-		{now.Add(-5 * time.Minute), 5, "5m"},
-		{now.Add(-10 * time.Minute), 0, "10m"},
-		{now.Add(-3 * time.Hour), 0, "3h"},
-		{now.Add(time.Minute), 10, "0s"}, // clock skew: a declaration in the future
-	}
-	for _, c := range cases {
-		segs := updatedCell(&agentState{state: "idle", stateAt: c.at}, TierWide, now)
-		text := Line(segs).text()
-		if n := strings.Count(text, GlyphDotFull); n != c.full {
-			t.Errorf("at %v: %d full cells in %q, want %d", now.Sub(c.at), n, text, c.full)
+	for _, tier := range []Tier{TierWide, TierMedium, TierNarrow} {
+		for _, c := range []struct {
+			at   time.Time
+			age  string
+			role Role
+		}{
+			{now, "0s", RoleMuted},
+			{now.Add(-5 * time.Minute), "5m", RoleMuted},
+			{now.Add(-staleAfter + time.Second), "9m", RoleMuted},
+			{now.Add(-staleAfter), "10m", RoleAttention},
+			{now.Add(-3 * time.Hour), "3h", RoleAttention},
+			{now.Add(time.Minute), "0s", RoleMuted}, // clock skew: a declaration in the future
+		} {
+			segs := updatedCell(&agentState{state: "idle", stateAt: c.at}, tier, now)
+			if text := Line(segs).text(); text != c.age || len(segs) != 1 || segs[0].Role != c.role {
+				t.Errorf("tier %v at %v: %+v, want %q in %v", tier, now.Sub(c.at), segs, c.age, c.role)
+			}
 		}
-		if !strings.Contains(text, c.age) {
-			t.Errorf("at %v: %q lacks age %q", now.Sub(c.at), text, c.age)
+		if none := Line(updatedCell(&agentState{}, tier, now)).text(); none != GlyphDash {
+			t.Errorf("tier %v, no declaration: %q", tier, none)
 		}
 	}
-	none := Line(updatedCell(&agentState{}, TierWide, now)).text()
-	if !strings.Contains(none, strings.Repeat(GlyphNone, 10)) || !strings.Contains(none, GlyphDash) {
-		t.Errorf("no declaration: %q", none)
-	}
-	if strings.Contains(Line(updatedCell(&agentState{stateAt: now}, TierMedium, now)).text(), GlyphDotFull) {
-		t.Error("medium must not draw the bar")
+	for _, tier := range []Tier{TierWide, TierMedium} {
+		if c := agentColsFor(tier); c.name != 15 || c.updated != 8 && tier == TierWide {
+			t.Errorf("tier %v: name %d, updated %d", tier, c.name, c.updated)
+		}
 	}
 }
 

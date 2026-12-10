@@ -278,6 +278,30 @@ func (p *paceTracker) observe(budgets map[string]bus.BudgetSnapshot, now time.Ti
 // windowUnobserved: the window was never read (no observation, 0 %), so it
 // is unknown, never 0 %: the header and the U page show `?`, and it has no
 // bar to slide (barTargets).
+// quotaRoomyWidth is the header width from which a provider's 0% secondary
+// windows show (busmon-agy-p1 item 5, the person: "hide 0% secondary quota
+// windows when tight"; his header at about 190 cells was tight).
+const quotaRoomyWidth = 200
+
+// withoutZeroSecondary is b without the windows at 0% that are not its first
+// (orderedQuotaWindows'): the first stays, and so does a window with no
+// reading yet (its "?" is not a 0%).
+func withoutZeroSecondary(b bus.BudgetSnapshot, now time.Time) bus.BudgetSnapshot {
+	ordered := orderedQuotaWindows(b.Windows, now)
+	if len(ordered) == 0 {
+		return b
+	}
+	first := ordered[0].Name
+	out := make([]bus.BudgetWindow, 0, len(b.Windows))
+	for _, w := range b.Windows {
+		if w.Name == first || windowUnobserved(w) || w.UsedPct >= 0.5 { // 0.5 and up prints 1%
+			out = append(out, w)
+		}
+	}
+	b.Windows = out
+	return b
+}
+
 func windowUnobserved(w bus.BudgetWindow) bool { return w.ObservedAt == 0 && w.UsedPct == 0 }
 
 // quotaAllUnknown: the provider shows no reading at all, only "?" (the

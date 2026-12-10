@@ -370,8 +370,6 @@ func queueCell(a *agentState, tier Tier) Seg {
 	return Seg{Text: strconv.FormatInt(a.waiting, 10), Role: RoleAttention}
 }
 
-const updatedBarCells = 10
-
 // dormantAfter: an agent silent this long, not listening, not the pilot and
 // owed nothing is left out of the Agents panel and of @all (a shows it). Its
 // declared state is never rewritten: it is hidden, not called offline.
@@ -404,29 +402,23 @@ func visibleAgents(m map[string]*agentState, pilot string, all bool, now time.Ti
 	return out, len(names) - len(out)
 }
 
-// updatedCell is the declaration's freshness: in wide a bar that empties over
-// staleAfter, then the age; elsewhere the age alone.
+// updatedCell is the declaration's age, at every tier (busmon-agy-p1 item 5,
+// the person: no dot bar): muted while fresh, amber once staleAfter is
+// reached; a dash when the agent declared nothing.
 func updatedCell(a *agentState, tier Tier, now time.Time) []Seg {
 	if a.stateAt.IsZero() {
-		if tier != TierWide {
-			return []Seg{{Text: GlyphDash, Role: RoleMuted}}
-		}
-		return []Seg{{Text: strings.Repeat(GlyphNone, updatedBarCells), Role: RoleDim}, {Text: " " + GlyphDash, Role: RoleMuted}}
+		return []Seg{{Text: GlyphDash, Role: RoleMuted}}
 	}
 	at := a.stateAt
 	if answered(a) {
 		at = a.answeredAt
 	}
 	age := max(0, now.Sub(at))
-	ageSeg := Seg{Text: humanAge(age), Role: RoleMuted}
-	if tier != TierWide {
-		return []Seg{ageSeg}
+	role := RoleMuted
+	if age >= staleAfter {
+		role = RoleAttention
 	}
-	full := updatedBarCells - int(int64(age)*updatedBarCells/int64(staleAfter))
-	full = clamp(full, 0, updatedBarCells)
-	ageSeg.Text = " " + ageSeg.Text
-	return []Seg{{Text: strings.Repeat(GlyphDotFull, full), Role: RoleAccent},
-		{Text: strings.Repeat(GlyphDotEmpty, updatedBarCells-full), Role: RoleDim}, ageSeg}
+	return []Seg{{Text: humanAge(age), Role: role}}
 }
 
 // agentCols are the column widths per tier (trailing gap included); the
@@ -436,16 +428,16 @@ type agentCols struct{ glyph, icon, name, state, updated, queue, ctx, mem, cpu, 
 func agentColsFor(tier Tier) agentCols {
 	switch tier {
 	case TierWide:
-		return agentCols{glyph: 2, name: 10, state: 10, updated: 20, queue: 9, ctx: 12, mem: 6, cpu: 6, flags: 20 + bgSlot}
+		return agentCols{glyph: 2, name: 15, state: 10, updated: 8, queue: 9, ctx: 12, mem: 6, cpu: 6, flags: 20 + bgSlot}
 	case TierMedium:
-		return agentCols{glyph: 2, name: 10, state: 9, updated: 5, queue: 4, flags: 12 + bgSlot}
+		return agentCols{glyph: 2, name: 15, state: 9, updated: 5, queue: 4, flags: 12 + bgSlot}
 	}
 	return agentCols{glyph: 2, name: 10, state: 9, updated: 5, queue: 4} // narrow: the flag joins the message
 }
 
-// wideBarRow is the narrowest wide row that keeps the freshness bar: below
-// it (the shell's Agents beside For you) the updated column is the age alone,
-// so the message keeps room.
+// wideBarRow is the narrowest row that keeps the wide columns (mem, cpu, the
+// ctx bar): below it (the shell's Agents beside another panel) they go, so
+// the message keeps room.
 const wideBarRow = 110
 
 // agentColsFit is agentColsFor for a row of width cells, and the tier the
