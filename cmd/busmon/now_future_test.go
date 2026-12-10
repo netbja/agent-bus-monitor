@@ -242,6 +242,10 @@ func TestNowFutureMasterLine(t *testing.T) {
 		{"reply", bus.Event{Kind: "cmd", ID: at(5000), Type: bus.CmdReply, From: "master", Target: nowSelf, Message: "One PR left to merge.\nsecond line"}, "One PR left to merge."},
 		{"report", bus.Event{Kind: "report", ID: at(4000), Agent: "master", RKind: "note", To: nowSelf, Message: "Quota back Tuesday."}, "Quota back Tuesday."},
 		{"ask", bus.Event{Kind: "cmd", ID: at(3000), Type: bus.CmdAsk, From: "master", Target: nowSelf, Message: "Sample 60 or all 253?"}, "Sample 60 or all 253?"},
+		// busmon-agy-p2-6: a markdown heading reads as its text, flattened or not
+		{"heading", bus.Event{Kind: "cmd", ID: at(3000), Type: bus.CmdReply, From: "master", Target: nowSelf, Message: "## Fait - Eta 3 merged"}, `"Fait - Eta 3 merged"`},
+		{"heading lines", bus.Event{Kind: "cmd", ID: at(3000), Type: bus.CmdReply, From: "master", Target: nowSelf, Message: "### Fait\n- second line"}, `"Fait"`},
+		{"not a heading", bus.Event{Kind: "cmd", ID: at(3000), Type: bus.CmdReply, From: "master", Target: nowSelf, Message: "#1076 delivered"}, `"#1076 delivered"`},
 	}
 	for _, c := range cases {
 		m := shellWith(t, 160, 45, shellConfig{w: &fakeWriter{}}, false)
@@ -327,5 +331,41 @@ func TestNowFutureGoldens(t *testing.T) {
 		m := step(t, fixtureShell(t, size[0], size[1]), pollMsg{snap: snap, at: shellNow})
 		m = keys(t, m, '1')
 		checkGolden(t, fmt.Sprintf("now-future-%dx%d.txt", size[0], size[1]), m.grid().plain()+"\n")
+	}
+}
+
+// busmon-agy-p2-6: Activity already lists master's words, so its tab draws no
+// pinned master line; Now and Plan keep it.
+func TestMasterLineNotOnActivity(t *testing.T) {
+	pinLocal(t)
+	id := fmt.Sprintf("%d-0", shellNow.Add(-5*time.Second).UnixMilli())
+	m := shellWith(t, 160, 45, shellConfig{w: &fakeWriter{}}, false)
+	m = step(t, m, pollMsg{snap: nowSnap(shellNow), at: shellNow})
+	m = step(t, m, tailMsg{events: []bus.Event{{Kind: "cmd", ID: id, Type: bus.CmdReply, From: "master", Target: nowSelf, Message: "Seven PRs wait on you."}}})
+	for i, tab := range lowerTabs {
+		m = keys(t, m, rune('1'+i))
+		screen := m.grid().plain()
+		pinned := false
+		for _, l := range m.lists.of(tab).fixed {
+			pinned = pinned || strings.Contains(l.text(), "c chat")
+		}
+		if want := tab != PanelActivity; pinned != want {
+			t.Errorf("%s: pinned master line %v, want %v", panelNames[tab], pinned, want)
+		}
+		if tab == PanelActivity && strings.Count(screen, "Seven PRs wait on you.") != 1 {
+			t.Errorf("Activity shows master's words %d times, want once (its row):\n%s", strings.Count(screen, "Seven PRs wait on you."), screen)
+		}
+	}
+}
+
+// headingStripped drops one to six #, then a space; nothing else.
+func TestHeadingStripped(t *testing.T) {
+	for in, want := range map[string]string{
+		"## Fait": "Fait", "# a": "a", "###### six": "six", "####### seven": "####### seven",
+		"#1076 delivered": "#1076 delivered", "##": "##", "plain": "plain", "## ": "",
+	} {
+		if got := headingStripped(in); got != want {
+			t.Errorf("headingStripped(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

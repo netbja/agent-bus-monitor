@@ -257,12 +257,16 @@ func (m *Model) fillLists() {
 	ag.SetFrame(Line{{Text: "Agents", Role: RoleText}}, Line{{Text: agentsLabel(len(names), working, blocked, hidden, m.ui.showAll, ag.Scroll()), Role: RoleMuted}})
 	ag.SetFooter(servicesLine(serviceFacts{missions: s.missions, run: s.missionRun})) // a run's progress only: the header says the services (busmon-agy-p1 item 9)
 
-	// The tabbed panel's three lists, master's line over each, the Flow
+	// The tabbed panel's three lists, master's line over Now's and Plan's
+	// (Activity lists master's words already, busmon-agy-p2-6), the Flow
 	// line over Now's (busmon-future §4.1, §5).
 	lower := rowW(l.Lower)
 	master := m.masterLine(lower)
 	for _, p := range lowerTabs {
-		top := []Line{master}
+		var top []Line
+		if p != PanelActivity {
+			top = append(top, master)
+		}
 		if p == PanelNow {
 			top = append(top, flowLine(m.nowM.Flow, lower))
 		}

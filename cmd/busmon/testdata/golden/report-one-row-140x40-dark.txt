@@ -13,7 +13,6 @@
 │  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed                                   ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity    auto-scroll on ─────────────────────────────────────────────────────────────── 8 events · filter: none ─╮
-│  master ● "Done - Vérif: merge-queue 958b636 approved. Next the docs."                                                1 question · c chat│
 │    time   from      to         type       message                                                                                        │
 │  ── Mon 2026-10-26 - (today) ────────────────────────────────────────────────────────────────────────────────────────────────────────────│
 │    14:24  architect            status     done · spec merged                                                                             │
@@ -24,6 +23,7 @@
 │  ○ 15:00  master               ask        asks · review lot 1? (2 question(s), 2 open)                                                   │
 │    15:02  coder                status     working · busmon-charm-b: b1 shell                                                             │
 │  ● 15:02  master    → charlie  report     Vérif: merge-queue 958b636 approved. (+74)                                                     │
+│                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │
