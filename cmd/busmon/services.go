@@ -52,7 +52,7 @@ func serviceSegIcon(icon, word, short, state string, compact bool) Line {
 	case "down", "stopped":
 	case "":
 		if icon != "" {
-			return Line{{Text: iconWord(icon, "?", false), Role: RoleMuted}}
+			return Line{{Text: iconWord(icon, "?", compact), Role: RoleMuted}}
 		}
 		return Line{{Text: "? " + word, Role: RoleMuted}}
 	}

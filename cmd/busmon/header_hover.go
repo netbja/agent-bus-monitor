@@ -36,12 +36,12 @@ func labelled(hit headerHit) bool {
 }
 
 // headerTarget is the labelled header item under (x, y): its hit, x and
-// header row; hitNone off the header, or while a modal owns the mouse.
+// header row; hitNone off the header, or while a window over the screen
+// owns the mouse (overScreen; the reader and the input line leave the
+// header free).
 func (m *Model) headerTarget(x, y int) (headerHit, int, int) {
 	l := m.layout
-	if m.width == 0 || l.Tier == TierTooSmall || l.Header.H == 0 || y < l.Header.Y || y >= l.Header.Y+l.Header.H ||
-		m.ui.dialog != nil || m.ui.pausePopup != nil || m.ui.tour != nil || m.ui.merge != nil || m.ui.promote != nil ||
-		m.ui.acl != nil || m.ui.reminder != nil {
+	if m.width == 0 || l.Tier == TierTooSmall || l.Header.H == 0 || y < l.Header.Y || y >= l.Header.Y+l.Header.H || m.overScreen() {
 		return hitNone, 0, 0
 	}
 	_, spans := headerLayout(m.headerData(), m.width, l.Tier, l.Header.H)
@@ -167,7 +167,7 @@ func serviceText(state string) string {
 // drawHover draws the label on the line under its item, kept on screen.
 func (m Model) drawHover(g *grid, d headerData) {
 	h := m.ui.hover
-	if h.hit == hitNone {
+	if h.hit == hitNone || m.overScreen() { // a window opened since: it stays on top
 		return
 	}
 	text := " " + hoverLabel(h.hit, d) + " "

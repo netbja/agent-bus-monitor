@@ -57,6 +57,13 @@ func TestHeaderServiceIcons(t *testing.T) {
 			}
 		}
 	}
+	// An unknown state, compact: the icon alone too (reviewer-codex).
+	if got := serviceSegIcon(nfSend, "dispatch", "disp", "", true).text(); got != nfSend {
+		t.Errorf("unknown, compact: %q", got)
+	}
+	if got := serviceSegIcon(nfSend, "dispatch", "disp", "", false).text(); got != nfSend+" ?" {
+		t.Errorf("unknown: %q", got)
+	}
 	// Narrow: the icon stays, the word goes first.
 	h := iconsHeader(iconsNerd, 70, nil)
 	for _, icon := range []string{nfBus, nfSend, nfRocketLaunch} {
@@ -381,14 +388,40 @@ func TestHeaderRunTestsGoBeforeTheProject(t *testing.T) {
 	}
 }
 
-// A modal owns the mouse: no label under it.
+// A window over the screen owns the mouse: no label under it, and a label
+// shown before it opened is not drawn over it (reviewer-codex: compose).
 func TestHoverNotUnderAModal(t *testing.T) {
-	m := stripFixture(t)
-	x, y := spanOf(t, m, hitDispatch)
-	m.ui.dialog = &confirmDialog{Title: "x", Yes: "y", No: "n"}
-	m = moveTo(t, m, x, y)
-	if m.ui.hover.hit != hitNone {
-		t.Fatalf("a label under the dialog: %d", m.ui.hover.hit)
+	label := "delivers messages to agents"
+	for name, set := range map[string]func(*Model){
+		"compose":  func(m *Model) { m.ui.compose = &composeState{} },
+		"chooser":  func(m *Model) { m.ui.askChoose = &askChoice{} },
+		"pause":    func(m *Model) { m.ui.pausePopup = &pauseDialog{} },
+		"reminder": func(m *Model) { m.ui.reminder = &reminderDialog{} },
+		"tour":     func(m *Model) { m.ui.tour = &tourState{} },
+		"walk":     func(m *Model) { m.ui.walk = &walk{} },
+		"delete":   func(m *Model) { m.ui.del = &deletePanel{} },
+		"dialog":   func(m *Model) { m.ui.dialog = &confirmDialog{Title: "x", Yes: "y", No: "n"} },
+		"merge":    func(m *Model) { m.ui.merge = &mergeDialog{} },
+		"promote":  func(m *Model) { m.ui.promote = &promoteDialog{} },
+		"acl":      func(m *Model) { m.ui.acl = &aclDialog{} },
+		"base":     func(m *Model) { m.ui.base = &baseDialog{} },
+	} {
+		m := stripFixture(t)
+		x, y := spanOf(t, m, hitDispatch)
+		set(&m)
+		if !m.overScreen() {
+			t.Fatalf("%s: not over the screen", name)
+		}
+		if n := moveTo(t, m, x, y); n.ui.hover.hit != hitNone {
+			t.Errorf("%s: a label under it: %d", name, n.ui.hover.hit)
+		}
+		shown := moveTo(t, stripFixture(t), x, y) // shown first, then the window opens
+		set(&shown)
+		g := newGrid(shown.width, shown.height)
+		shown.drawHover(g, shown.headerData())
+		if strings.Contains(g.plain(), label) {
+			t.Errorf("%s: the label drawn over it", name)
+		}
 	}
 }
 
