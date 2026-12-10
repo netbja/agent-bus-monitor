@@ -34,9 +34,9 @@ automatic merge gate.
 Each peer registers its terminal (`AGENTBUS_TERM_ID`, set by the holder) via its `agentbus status`
 heartbeat, and its launcher binds it with its pid:
 ```bash
-agentbus agents --json          # {"claude1":{"state":...,"pane":"t3"},...}
+agentbus agents --json          # {"coder":{"state":...,"pane":"t3"},...}
 agentbus agents coder foureyes  # only those agents, same columns (--json too); unknown name: exit 1
-agentbus pane claude1           # just the terminal id; non-zero exit if none
+agentbus pane coder             # just the terminal id; non-zero exit if none
 ```
 You never write to a terminal. The person sees one with `agentbus attach <agent>` (or busmon's
 preview), and only the person types into it.
@@ -176,8 +176,9 @@ A project can add specialist roles from `examples/roles.specialists.toml` (spec
   (`agentbus request send <task> <role> --ref <the person's directive> --ttl 2h <body>`) so it is on
   the board.
 - **One specialist at a time**, unless the person asks for more.
-- **Cost:** check `agentbus quota` first. Pop nothing at 75 % or more of the window the role's
-  provider uses, unless the person asks.
+- **Cost:** check `agentbus quota` first. Pop nothing at or above the warning threshold
+  (`dispatch.quota_warn`, 80 % by default) of the window the role's provider uses, unless the
+  person asks.
 - **Retire** it once its request is `done` and its review is approved: the dispatcher sends you
   the command when it judges the pop done ("A pop has finished" below); by hand it is
   `agentbus retire <role>`. Retire refuses while it is busy or under review, so a busy specialist
@@ -256,13 +257,19 @@ the dispatcher; if it is stuck on its client's screen, see Unblock.
 
 ## Quota running out: the dispatcher handles it
 
-Since v0.13 the dispatch service reads every provider's usage windows (`agentbus quota` shows
-them) and acts on them, with no help from you:
-- at **85%** of a window it sends you one directive, `Quota <provider> NN% (<window>, resets
+The dispatch service reads every provider's usage windows (`agentbus quota` shows them) and acts
+on them, with no help from you, at three thresholds (`dispatch.quota_warn`, `quota_drain`,
+`quota_hold`: 80, 90 and 95 % by default, per project too; `agentbus config` shows the values in
+force):
+- at the **warning** it sends you one directive, `Quota <provider> NN% (<window>, resets
   HH:MM): finish what is in flight, start nothing new.` Do exactly that: land or park the task
   in flight, dispatch nothing new to agents of that provider.
-- at **95%** it stops waking that provider's agents (busmon shows them `held`) until the reset;
-  their directives wait in their queues.
+- at the **drain**, for **your own provider only**, it drains the project's run (nothing new
+  starts, whoever's provider it is) and tells you and the person once; another provider gets the
+  warning only.
+- at the **hold** it stops waking that provider's agents (busmon shows them `held`) until the reset;
+  their directives wait in their queues. For your own provider the hold is also a **project
+  pause**, which ends 2 minutes after the reset (`resumeMargin`, `dispatch/quota.go:209`).
 - A quota pause means **finish what is in flight, start nothing new**. Delivering an
   already-approved head *is* finishing in-flight work: it is cheap, and a quota pause never holds
   it. Under a quota pause you still deliver approved heads, answer the person, and record any wait
@@ -637,7 +644,7 @@ agentbus budget                                 # ACCOUNT: session/weekly window
 agentbus usage                                  # PER AGENT: model + context fill
 agentbus refresh                                # if the numbers look stale, republish them yourself
 agentbus pilot claim --ttl 12h                  # renew your TTL'd lease while you're here (keeps busmon showing you as master)
-agentbus notify "budget — session 25% (resets 25m) · claude1 141k ctx · claude2 88k ctx"
+agentbus notify "budget — session 25% (resets 25m) · coder 141k ctx · coder2 88k ctx"
 ```
 **Read the two apart.** `budget` is the shared subscription window: when *it* is near the limit,
 the agents using that provider must hold, no matter how empty an individual agent's context is. `usage` is
@@ -677,11 +684,10 @@ sender names on retained `human=yes` cmd entries as people, not missing agents t
   The dispatcher never types into a focused pane, so if the human is (or may be) focused on
   your pane, stay armed while you await replies, blocked notices and escalations. Check
   `dispatch --status` before you sleep, every time.
-- **While `dispatch down`:** the v0.7 rules below stand unchanged — you stay armed and you
-  wake peers through their panes yourself.
-- **Manual pane wake is the sanctioned fallback**, not a breach of the "only the dispatcher
-  types into panes" rule: use it while no dispatcher runs, or for a peer the dispatcher
-  escalated to you.
+- **While `dispatch down`:** you stay armed, and nothing wakes a peer that is not armed: you
+  cannot type into its terminal (the holder refuses it from yours). Start the dispatcher
+  (`agentbus service start dispatch`) or ask the person; for a peer the dispatcher escalated to
+  you, follow the escalation (below).
 - To send without waking anyone, `agentbus cmd --no-wake <target> <command>`: delivered at
   the target's next drain or subscribe. `agentbus shutdown` is already `wake=no`, and expires 10 minutes after it is sent.
 
@@ -750,9 +756,8 @@ This changes how you dispatch:
   shared stream; what fails is delivery. On an existing group a default re-arm filters and
   acknowledges everything at or below "now", unseen; on a group that does not exist yet those
   entries are skipped instead. Either way the peer never sees it unless you or it choose a
-  floor on purpose. One live project has 210 such commands unread right now — among them two
-  merge authorisations whose branches are still unmerged. Unread is not proof they went
-  unexecuted; it does mean nobody can say they were seen.
+  floor on purpose. Unread is not proof a command went unexecuted; it does mean nobody can say
+  it was seen.
 - **Assign with `request send`.** A tracked request is recorded on the **board**, which is
   read on demand. It survives the peer's absence with no listener, and the peer picks it up
   at boot by reading `agentbus request` — no session had to idle for that to work.
@@ -835,10 +840,10 @@ silence — and read it as "no acceptance recorded", never as "the agent is igno
 
 ## Pipeline dispatch — task-by-task with review gate
 
-Driving a multi-task plan through an implementer (e.g. `claude-worker`) + a reviewer (e.g.
-`claude-4eyes`):
+Driving a multi-task plan through an implementer (e.g. `coder`) + a reviewer (e.g.
+`foureyes`):
 
-1. **Point at the plan, don't paste it** — if peers share your repo/cwd, `agentbus cmd claude-worker
+1. **Point at the plan, don't paste it** — if peers share your repo/cwd, `agentbus cmd coder
    "Start Task N of <plan-file-path>. TDD, one task, report + hold when green."` beats pasting the
    task's full text; peers already have the file, pasting wastes tokens and drifts from the source
    of truth if the plan changes.
@@ -1078,14 +1083,14 @@ heartbeat window. When the plan is done (final sign-off passed, board all
 ## Gotchas
 
 - **Shared session budget**: the whole team often draws one account's session pool — plan
-  against the reset time `agentbus budget` prints, not just the percentage. **≥ 75%**: wrap-up
-  mode — finish the in-flight task, get it reviewed and committed, dispatch nothing new.
-  **≥ 90%**: full hold until the reset. Resume normally once it drops back down.
+  against the reset time `agentbus budget` prints, not just the percentage. From the warning
+  threshold (`dispatch.quota_warn`, 80 % by default): wrap-up mode — finish the in-flight task,
+  get it reviewed and committed, dispatch nothing new. From the hold (`dispatch.quota_hold`, 95 %):
+  full hold until the reset. Resume normally once it drops back down.
 - **Not every peer stays subscribe-armed** — an agent may be deliberately unsubscribed to cut cost
   (expensive model, long idle stretches). With `dispatch down`, `agentbus cmd` alone won't wake it:
-  check `agentbus agents` staleness; if it's stale by design, reach it via Resync (pane injection)
-  instead — and keep the injection terse, unsubscribed doesn't exempt it from a shared session
-  budget either. With `dispatch up`, the cmd wakes it, unless escalated.
+  start the dispatcher (`agentbus service start dispatch`) or ask the person: you cannot type into
+  its terminal. With `dispatch up`, the cmd wakes it, unless escalated.
 - **Context-window creep**: watch `agentbus usage` (context fill per agent, read from each agent's
   transcript — it keeps working even for an agent that publishes nothing). Near a high-context
   threshold, have the agent write a hand-off (current step, what's committed, what's pending)
