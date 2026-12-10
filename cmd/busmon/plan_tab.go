@@ -529,13 +529,10 @@ const planTimelineRows = 3
 func (m *Model) planTimelineShown() bool { return m.width >= 160 }
 
 // planStripRows is the strip's height: its rule and facts, the timeline
-// under them from 160 columns; the draft's strip keeps its three lines
-// (busmon-agy-p2-8: no keys line, the footer has them).
+// under them from 160 columns (busmon-agy-p2-8: no keys line, the footer
+// has them). The draft's view sets its own (fillDraft, planDetailRows).
 func (m *Model) planStripRows() int {
 	n := planDetailRows - 1
-	if m.planDraftShown() {
-		n = planDetailRows
-	}
 	if m.planTimelineShown() {
 		n += planTimelineRows
 	}
