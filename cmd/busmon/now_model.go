@@ -681,21 +681,7 @@ func nowHeadline(s string) string {
 	if h == "" {
 		h = s
 	}
-	if Width(h) <= nowHeadlineW {
-		return h
-	}
-	fit := []rune{}
-	for _, r := range h {
-		if Width(string(append(fit, r))) > nowHeadlineW-2 {
-			break
-		}
-		fit = append(fit, r)
-	}
-	t := string(fit)
-	if i := strings.LastIndex(t, " "); i > 0 {
-		t = t[:i]
-	}
-	return strings.TrimRight(t, " ,") + " " + GlyphEllipsis
+	return cutOnWord(h, nowHeadlineW) // the Now shell's own word cut (foureyes r1 nit)
 }
 
 // nowGenRefFloor: a base-36 ref read as a time before it is no genRef.

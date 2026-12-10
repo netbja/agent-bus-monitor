@@ -566,7 +566,12 @@ func TestNowDirectiveHeadline(t *testing.T) {
 		{"/tmp quota is full. remove your stale copies now", "/tmp quota is full"},
 		{"The person's typed request: pop an agy agent", "The person's typed request"},
 		// no clause break in the first 45 cells: cut at a word, an ellipsis
-		{"please make the refusal name the working prefix example and propose verifying a default prefix", "please make the refusal name the working " + GlyphEllipsis},
+		{"please make the refusal name the working prefix example and propose verifying a default prefix", "please make the refusal name the working" + GlyphEllipsis},
+		// foureyes r1: the dash ends, the trailing punctuation, the empty fallback
+		{"Rebase on dev — then ask foureyes", "Rebase on dev"},
+		{"Rebase on dev - then ask foureyes", "Rebase on dev"},
+		{"Merge lot 1 now.", "Merge lot 1 now"},
+		{"... then go", "... then go"},
 	} {
 		in := nowIn(now)
 		id := msID(ago(time.Hour))
