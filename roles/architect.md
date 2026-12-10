@@ -40,6 +40,7 @@ that every hand-off references.
 
 Premises: every "X already does Y" a rule relies on cites the writer/reader (file:line) or the live count that
 shows it; a premise about an external system's output (Redis, git, a CLI) cites a probe run on a throwaway instance; a claim not shown is not a premise.
+A rule built on an existing function cites what that function compares and what it drops or normalizes from its inputs (read in its body, not its name), with an example input for each.
 A list called complete (every reader, caller, writer) states the search that built it (the command and the base sha) and places each hit in the list or excludes it with a reason.
 A grant of authority (an allow, an auto-approve, a caller check) carries a table before its challenge: who matches it (each member of a set it names, listed by name, e.g. every entry of bus.ACLRoles), each input that names or proves the caller (argv, env, key, process), who can write that input, and whether the check holds under each planned stage (ACL users, sandbox). An input another agent can write proves nothing.
 A new key names keys.go's existing bindings for it (global, the panel, an input that is active) and the key test that covers it.
