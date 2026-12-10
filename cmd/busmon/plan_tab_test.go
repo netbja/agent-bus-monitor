@@ -714,3 +714,92 @@ func TestPlanTabGoldens(t *testing.T) {
 	m.paint = newPainter(th)
 	checkGolden(t, "plan-tab-nocolor-120x40.ansi", m.View().Content+"\n")
 }
+
+// busmon-agy-p2-8: a task's priority is an arrow right after its state
+// word (as Now's narrow prio), not a column of its own that sits empty
+// against the scrollbar when no row in view has one.
+func TestPlanPrioInlineArrow(t *testing.T) {
+	m := v6Shell(t, 160, 45)
+	for _, l := range planListText(m) {
+		if strings.HasSuffix(l, " prio") || strings.HasSuffix(l, " high") || strings.HasSuffix(l, " low") {
+			t.Errorf("a prio column: %q", l)
+		}
+	}
+	state := func(key string) string {
+		l := planItemLine(t, m, planTabTask+key)
+		f := strings.Fields(l)
+		return strings.Join(f[len(f)-2:], " ")
+	}
+	if got := state("ca-6"); !strings.HasSuffix(got, " "+GlyphUp) {
+		t.Errorf("ca-6 (high): %q, want its state then %s", got, GlyphUp)
+	}
+	if got := state("cc-1"); !strings.HasSuffix(got, " "+GlyphDownArrow) {
+		t.Errorf("cc-1 (low): %q, want its state then %s", got, GlyphDownArrow)
+	}
+	for _, k := range []string{"plan-3", "ca-6", "cc-1"} {
+		if l := planItemLine(t, m, planTabTask+k); strings.Count(l, GlyphUp)+strings.Count(l, GlyphDownArrow) > 1 || (k == "plan-3" && strings.ContainsAny(l, GlyphUp+GlyphDownArrow)) {
+			t.Errorf("%s: %q", k, l)
+		}
+	}
+}
+
+// busmon-agy-p2-8: the Plan tab's keys are in the global footer, as Now's
+// and Activity's: its strip under the list holds the rule and the facts
+// (the timeline from 160 columns), no keys line, and the footer offers
+// Plan's own keys first, in its room. a n x z only on an UNPLANNED item.
+func TestPlanKeysInFooter(t *testing.T) {
+	pinLocal(t)
+	m := v6Shell(t, 160, 45)
+	m.lists.plan.Select(planTabTask + "plan-3")
+	screen := strings.Split(m.grid().plain(), "\n")
+	footer := screen[len(screen)-1]
+	for _, d := range m.planTabDetail(m.layout.rect(PanelPlan).W - 2) {
+		for _, k := range []string{"enter page", "fold all", "releases", "d done"} {
+			if strings.Contains(d.text(), k) {
+				t.Errorf("the strip still has keys: %q", d.text())
+			}
+		}
+	}
+	for _, want := range []string{"enter task", "+ - priority", "d done", "space fold all", "V releases", "F1 help"} {
+		if !strings.Contains(footer, want) {
+			t.Errorf("the footer at 160 lacks %q: %q", want, footer)
+		}
+	}
+	for _, not := range []string{"a attach", "n next plan", "x not plan work", "z undo", "D draft", "c fold"} {
+		if strings.Contains(footerText(m), not) {
+			t.Errorf("a task row's footer offers %q: %q", not, footerText(m))
+		}
+	}
+	if got := len(m.planTabDetail(160)); got != m.planStripRows() || got != planDetailRows-1+planTimelineRows {
+		t.Errorf("the strip: %d lines, %d rows", got, m.planStripRows())
+	}
+}
+
+// The state column holds its widest word with that word's arrow: a high
+// task in progress keeps the columns aligned (busmon-agy-p2-8).
+func TestPlanPrioArrowInStateWidth(t *testing.T) {
+	hi := boardRow("hi", plan.InProgress, "coder")
+	hi.Task.Priority = bus.PriorityHigh
+	p := boardPlan(hi, boardRow("lo", plan.Upcoming, "coder"))
+	ix := planTabIndexOf(p)
+	c := planTabColsOf(p, ix, true)
+	word, _, _, _ := planTabWord(ix, hi)
+	if want := Width(word + " " + GlyphUp); c.state < want {
+		t.Fatalf("state column %d, %q with its arrow is %d", c.state, word, want)
+	}
+}
+
+// The footer's Plan words follow the Plan tab's focus: an UNPLANNED item
+// selected there leaves Now's d its own word (busmon-agy-p2-8).
+func TestPlanKeyWordsOnlyOnPlan(t *testing.T) {
+	pinLocal(t)
+	m, _ := unplannedShell(t, 160, 45, unplannedFixture())
+	m.lists.plan.Select(planTabUnplanned + "pr:835")
+	if !footerHas(m, "d sorted") {
+		t.Fatalf("Plan: %q", footerText(m))
+	}
+	m = keys(t, m, '1')
+	if f := footerText(m); strings.Contains(f, "d sorted") || !strings.Contains(f, "d done") {
+		t.Fatalf("Now: %q", f)
+	}
+}

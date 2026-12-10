@@ -21,4 +21,4 @@
 │› Other open                                                             1    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- T triage   p P plan   tab focus   F1 help   F5 health         ✓ coder reloaded 
+ d done   T triage   p P plan   F1 help   F5 health            ✓ coder reloaded 

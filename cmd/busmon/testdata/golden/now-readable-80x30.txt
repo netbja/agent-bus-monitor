@@ -27,4 +27,4 @@
 │▼ Waiting                                                                5    ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- enter expand   + - priority   T triage   p P plan   F1 help   F5 health        
+ enter expand   + - priority   d done   T triage   F1 help   F5 health          

@@ -283,7 +283,7 @@ var (
 		// Now (busmon-three-tabs §4.5): space folds its section, x closes an
 		// untracked thread; v (enter's alias) opens the row's page (modeKey).
 		{Keys: "space", Help: "Now: fold or unfold the selected row's section (on a heading, that section)", Act: ActNowFold, Panels: []PanelID{PanelNow}, match: runeIs(' ')},
-		{Keys: "space", Help: "Plan: on a group title, fold every group, or unfold them all when all are folded (enter on a group's title folds that one)", Act: ActPlanFoldAll, Panels: []PanelID{PanelPlan}, match: runeIs(' ')},
+		{Keys: "space", Hint: "fold all", Help: "Plan: on a group title, fold every group, or unfold them all when all are folded (enter on a group's title folds that one)", Act: ActPlanFoldAll, Panels: []PanelID{PanelPlan}, match: runeIs(' ')},
 		{Keys: "m", Help: "Now: on a row whose PR is ready to merge, merge it after you type yes (master checks your yes and merges); on another row it says why not", Act: ActNowMerge, Panels: []PanelID{PanelNow}, match: runeIs('m')},
 		{Keys: "x", Help: "Now: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)", Act: ActNowClose, Panels: []PanelID{PanelNow}, match: runeIs('x')},
 		{Keys: "enter", Hint: "detail", Alt: "v", Act: ActOpen, match: either(keyIs(keyEnter), runeIs('v'))},
@@ -317,8 +317,8 @@ var (
 		{Keys: "n", Hint: "next plan", Help: "Plan: add the selected UNPLANNED item to the next plan; the release draft reads it, the active plan never changes (agentbus plan next add)", Act: ActPlanNext, Panels: []PanelID{PanelPlan}, match: runeIs('n')},
 		{Keys: "x", Hint: "not plan work", Help: "Plan: mark the selected UNPLANNED item not plan work (agentbus plan ignore)", Act: ActPlanIgnore, Panels: []PanelID{PanelPlan}, match: runeIs('x')},
 		{Keys: "z", Hint: "undo", Help: "Plan: undo the selected UNPLANNED item's sort (d shows the sorted items); master never changes what you sorted", Act: ActPlanUndo, Panels: []PanelID{PanelPlan}, match: runeIs('z')},
-		{Keys: "D", Help: "Plan: switch between the active plan and the draft that awaits your yes, when both exist (the draft alone is shown directly)", Act: ActPlanDraft, Panels: []PanelID{PanelPlan}, match: runeIs('D')},
-		{Keys: "V", Help: "Plan: show or hide the Releases column (past releases, the current one, the next one's decided ideas); shown by itself from 130 columns", Act: ActReleases, Panels: []PanelID{PanelPlan, PanelReleases}, match: runeIs('V')},
+		{Keys: "D", Hint: "draft", Help: "Plan: switch between the active plan and the draft that awaits your yes, when both exist (the draft alone is shown directly)", Act: ActPlanDraft, Panels: []PanelID{PanelPlan}, match: runeIs('D')},
+		{Keys: "V", Hint: "releases", Help: "Plan: show or hide the Releases column (past releases, the current one, the next one's decided ideas); shown by itself from 130 columns", Act: ActReleases, Panels: []PanelID{PanelPlan, PanelReleases}, match: runeIs('V')},
 		{Keys: "U", Help: "tokens: the account windows, every project side by side, this project by agent", Act: ActTokens, match: runeIs('U')},
 		{Keys: "C", Help: "settings: display, attention and your name, changed in config.toml", Act: ActSettings, match: runeIs('C')},
 		{Keys: "M", Help: "projects: every project of this host, its state, agents, keys, services and holder; sleep, stop or back one up", Act: ActProjects, match: runeIs('M')},
@@ -664,16 +664,18 @@ func footerHints(m Mode, p PanelID, t Tier, width int) Line {
 // footerHintsOn is footerHints on a page: a binding marked OnPage is
 // advertised only when offers says the page offers its action (nil: none is),
 // under the word hint gives for it on that page ("" or nil: its own). On the
-// main screen (ModeShell) the enter pair comes first, and a rowNoPair word
-// leaves it out.
+// main screen (ModeShell) the enter pair comes first, then the priority
+// keys, then the focused panel's own keys (busmon-agy-p2-8: the Plan tab's
+// keys live here, not in its strip); a rowNoPair word leaves a pair out
+// (a key the selected row does not take).
 func footerHintsOn(m Mode, p PanelID, t Tier, width int, offers func(Action) bool, hint func(Action) string) Line {
 	var shown, fkeys []binding
 	for _, b := range bindings(m) {
 		if b.Hint == "" || !b.applies(p, t) || b.OnPage && (offers == nil || !offers(b.Act)) {
 			continue
 		}
-		if b.Act == ActOpen && hint != nil && hint(b.Act) == rowNoPair {
-			continue // Enter does nothing on this row: no pair (busmon-row-actions)
+		if hint != nil && hint(b.Act) == rowNoPair {
+			continue // the row does not take this key: no pair (busmon-row-actions)
 		}
 		switch {
 		case fkey(b.Keys):
@@ -703,6 +705,26 @@ func footerHintsOn(m Mode, p PanelID, t Tier, width int, offers func(Action) boo
 			}
 			shown = slices.Insert(slices.Delete(shown, i, i+1), at, b)
 		}
+		// The focused panel's own keys (bound on one or two panels) next, in
+		// table order, so a narrow footer drops the general ones first; one
+		// whose word names the selection (D's draft, d's sorted items) ahead
+		// of the priority keys.
+		var head, named, prio, own, rest []binding
+		for _, b := range shown {
+			switch {
+			case b.Act == ActOpen:
+				head = append(head, b)
+			case b.Act == ActPriorityUp:
+				prio = append(prio, b)
+			case len(b.Panels) > 0 && len(b.Panels) <= 2 && hint != nil && hint(b.Act) != "":
+				named = append(named, b)
+			case len(b.Panels) > 0 && len(b.Panels) <= 2:
+				own = append(own, b)
+			default:
+				rest = append(rest, b)
+			}
+		}
+		shown = slices.Concat(head, named, prio, own, rest)
 	}
 	sort.SliceStable(fkeys, func(i, j int) bool { return fkeyNumber(fkeys[i].Keys) < fkeyNumber(fkeys[j].Keys) })
 	pair := func(b binding) Line {

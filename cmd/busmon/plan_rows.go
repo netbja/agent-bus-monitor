@@ -263,12 +263,11 @@ func planTabRows(p planState, ix planTabIndex, rows []plan.Row) []planTabRow {
 type planTabCols struct {
 	agent, state, agentClip int
 	mark                    int // the draft's marks (onboarding §12.2), the widest
-	prio                    bool
 }
 
 // planTabColsOf: the widest agent (clipped to 7 cells below 120 columns
-// of busmon, §B7; 14 otherwise) and state word, and the prio column when
-// a task has a non-normal priority.
+// of busmon, §B7; 14 otherwise) and state word, its priority arrow
+// included (planPrioArrow).
 func planTabColsOf(p planState, ix planTabIndex, full bool) planTabCols {
 	c := planTabCols{agent: Width("agent"), state: Width("state"), agentClip: 14}
 	if !full {
@@ -280,12 +279,9 @@ func planTabColsOf(p planState, ix planTabIndex, full bool) planTabCols {
 		if p.kept(r) {
 			w += " ?"
 		}
-		c.state = max(c.state, Width(w))
+		c.state = max(c.state, Width(w+planPrioArrow(r.Task.Priority)))
 		if mark, ok := draftMark(p, r.Task.ID); ok {
 			c.mark = max(c.mark, Width(mark.Text))
-		}
-		if r.Task.Priority == bus.PriorityHigh || r.Task.Priority == bus.PriorityLow {
-			c.prio = true
 		}
 	}
 	return c
@@ -301,7 +297,7 @@ func planAgent(r plan.Row) string {
 
 // planTabLine is one row, width cells (the list's gutter not counted): the
 // step, the connector and the subject (clipped last), the agent, the state
-// word, the prio. A waiting or unknown row is muted throughout.
+// word and its priority arrow. A waiting or unknown row is muted throughout.
 func planTabLine(p planState, tr planTabRow, c planTabCols, width int) Line {
 	text := RoleText
 	if tr.muted {
@@ -315,18 +311,9 @@ func planTabLine(p planState, tr planTabRow, c planTabCols, width int) Line {
 	if tr.conn != "" {
 		head = append(head, Seg{Text: tr.conn, Role: text})
 	}
+	arrow := planPrioArrow(tr.r.Task.Priority)
 	tail := Line{{Text: "  " + padRight(clip(tr.agent, c.agentClip), c.agent) + "  ", Role: text},
-		{Text: padRight(word, c.state), Role: tr.role, Bold: tr.bold}}
-	if c.prio {
-		prio := ""
-		switch tr.r.Task.Priority {
-		case bus.PriorityHigh:
-			prio = "high"
-		case bus.PriorityLow:
-			prio = "low"
-		}
-		tail = append(tail, Seg{Text: "  " + padRight(prio, 4), Role: RoleDim})
-	}
+		{Text: word, Role: tr.role, Bold: tr.bold}, {Text: padRight(arrow, c.state-Width(word)), Role: RoleDim}}
 	if c.mark > 0 { // the draft over the plan stops or carries it (onboarding §12.2), in its own column
 		mark, ok := draftMark(p, tr.r.Task.ID)
 		if !ok {
@@ -340,13 +327,22 @@ func planTabLine(p planState, tr planTabRow, c planTabCols, width int) Line {
 	return FitLine(append(append(head, title), tail...), width)
 }
 
+// planPrioArrow is a task's priority after its state word: " ↑" high,
+// " ↓" low, "" normal (Now's narrow prio, nowPrio; busmon-agy-p2-8).
+func planPrioArrow(p string) string {
+	switch p {
+	case bus.PriorityHigh:
+		return " " + GlyphUp
+	case bus.PriorityLow:
+		return " " + GlyphDownArrow
+	}
+	return ""
+}
+
 // planTabColumnsLine is the columns' names over the rows, dim (from 120
 // columns).
 func planTabColumnsLine(c planTabCols, width int) Line {
 	tail := "  " + padRight("agent", c.agent) + "  " + padRight("state", c.state)
-	if c.prio {
-		tail += "  prio"
-	}
 	head := "  " + padRight("#", planStepW) + " "
 	titleW := max(8, width-Width(head)-Width(tail))
 	return FitLine(Line{{Text: head + padRight("task", titleW) + tail, Role: RoleDim}}, width)

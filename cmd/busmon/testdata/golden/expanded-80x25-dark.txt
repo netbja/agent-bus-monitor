@@ -22,4 +22,4 @@
 │  ● 15:00 master            ask       asks · review lot 1? (2 question(s), 2 …▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- enter full text   T triage   p P plan   tab focus   F1 help   F5 health        
+ enter full text   end G live   T triage   p P plan   F1 help   F5 health       
