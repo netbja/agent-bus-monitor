@@ -387,14 +387,20 @@ const (
 	GlyphOpenHere  = "◂" // projects (M): the project busmon has open
 	GlyphDash      = "—"
 	GlyphWarn      = "⚠" // the Board's alert column (views-redesign §3); text presentation, one cell
-	GlyphTreeMid   = "├" // the Plan tab's chain inside a run (plan-lifecycle §B2.2), box drawing, one cell
-	GlyphTreeLast  = "└" // the chain's last row
-	GlyphSmallDot  = "◦" // the Plan timeline's "requested" (plan-lifecycle §B7)
-	GlyphSquare    = "■" // the Plan timeline's "merged"
-	GlyphEnDash    = "–" // a count that does not exist (the Releases list, plan-lifecycle §B5), never 0
-	GlyphBarFull   = finedraw.Full
-	GlyphBarEmpty  = finedraw.Empty
-	GlyphGauge     = finedraw.Gauge
+
+	// The header's services when display.icons is not nerd (busmon-kanban §7.1).
+	GlyphSvcBus      = "⇄"
+	GlyphSvcHealth   = "♥"
+	GlyphSvcDispatch = "➤"
+	GlyphSvcMissions = "⚑"
+	GlyphTreeMid     = "├" // the Plan tab's chain inside a run (plan-lifecycle §B2.2), box drawing, one cell
+	GlyphTreeLast    = "└" // the chain's last row
+	GlyphSmallDot    = "◦" // the Plan timeline's "requested" (plan-lifecycle §B7)
+	GlyphSquare      = "■" // the Plan timeline's "merged"
+	GlyphEnDash      = "–" // a count that does not exist (the Releases list, plan-lifecycle §B5), never 0
+	GlyphBarFull     = finedraw.Full
+	GlyphBarEmpty    = finedraw.Empty
+	GlyphGauge       = finedraw.Gauge
 	// The lower blocks of a sparkline or a bar chart (the U page), with
 	// GlyphGauge and GlyphBarFull its two highest steps.
 	GlyphSpark1 = finedraw.Spark1
@@ -489,11 +495,18 @@ const (
 	nfAlphaM = "\U000f0b14"
 	nfAlphaO = "\U000f0b16"
 	nfAlphaX = "\U000f0b1f"
+
+	// The header's services in nerd mode (busmon-kanban §7.1, Material Design).
+	nfBus          = "\U000f00e7" // nf-md-bus
+	nfHeartPulse   = "\U000f05f6" // nf-md-heart_pulse
+	nfSend         = "\U000f048a" // nf-md-send
+	nfRocketLaunch = "\U000f14de" // nf-md-rocket_launch
 )
 
 // IconGlyphs is every icon, beside UIGlyphs in the closed set.
 var IconGlyphs = []string{fontClaude, fontCodex, fontKimi, fontDeepSeek, fontGemini, fontGrok, fontAgy,
-	nfAlphaA, nfAlphaD, nfAlphaG, nfAlphaK, nfAlphaL, nfAlphaM, nfAlphaO, nfAlphaX}
+	nfAlphaA, nfAlphaD, nfAlphaG, nfAlphaK, nfAlphaL, nfAlphaM, nfAlphaO, nfAlphaX,
+	nfBus, nfHeartPulse, nfSend, nfRocketLaunch}
 
 var (
 	fontByClient   = map[string]string{"claude-code": fontClaude, "codex": fontCodex, "kimi-cli": fontKimi, "grok": fontGrok, "agy": fontAgy}
@@ -522,6 +535,31 @@ func agentIcon(mode, client, provider string) string {
 // belongs to the subscription, not a client).
 func providerIcon(mode, provider string) string { return agentIcon(mode, "", provider) }
 
+// The header's services (busmon-kanban §7.1).
+const (
+	svcBus      = "bus"
+	svcHealth   = "health"
+	svcDispatch = "dispatch"
+	svcMissions = "missions"
+)
+
+var (
+	nerdByService = map[string]string{svcBus: nfBus, svcHealth: nfHeartPulse, svcDispatch: nfSend, svcMissions: nfRocketLaunch}
+	fontByService = map[string]string{svcBus: GlyphSvcBus, svcHealth: GlyphSvcHealth, svcDispatch: GlyphSvcDispatch, svcMissions: GlyphSvcMissions}
+)
+
+// serviceIcon is a header service's icon: nerd its Material Design glyph,
+// agent-font (which has none) a plain fallback, "" off: the dot and the name.
+func serviceIcon(mode, svc string) string {
+	switch mode {
+	case iconsNerd:
+		return nerdByService[svc]
+	case iconsFont:
+		return fontByService[svc]
+	}
+	return ""
+}
+
 var UIGlyphs = []string{
 	GlyphWorking, GlyphIdle, GlyphBlocked, GlyphDown, GlyphDone, GlyphNone,
 	GlyphSelect, GlyphArrowR, GlyphArrowL, GlyphUp, GlyphDownArrow, GlyphEllipsis,
@@ -530,5 +568,5 @@ var UIGlyphs = []string{
 	GlyphNotEqual, GlyphGate, GlyphReturn, GlyphTimes, GlyphSpark1, GlyphSpark2, GlyphSpark3, GlyphSpark4, GlyphSpark5, GlyphSpark6, GlyphUpperHalf,
 	GlyphEighth1, GlyphEighth2, GlyphEighth3, GlyphEighth4, GlyphEighth5, GlyphEighth6, GlyphEighth7, GlyphThinBar, GlyphThinMark, GlyphChoiceL, GlyphSet, GlyphOpenHere, GlyphIdea, GlyphWarn,
 	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphTreeMid, GlyphTreeLast, GlyphCross,
-	GlyphSmallDot, GlyphSquare, GlyphEnDash,
+	GlyphSmallDot, GlyphSquare, GlyphEnDash, GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions,
 }

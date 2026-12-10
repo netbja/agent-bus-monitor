@@ -15,6 +15,12 @@ type mdKey struct {
 type viewCache struct {
 	md     map[mdKey][]Line
 	builds int // reader page bodies built
+	// The last frame View drew and the model's rev then (busmon-kanban
+	// §7.2): reused only after a motion that kept the hovered target.
+	frame    string
+	frameRev int
+	framed   bool
+	renders  int // frames rendered
 }
 
 func newViewCache() *viewCache { return &viewCache{md: map[mdKey][]Line{}} }
@@ -29,4 +35,20 @@ func (c *viewCache) markdown(id, src string, width int) []Line {
 	ls := renderMarkdown(src, width)
 	c.md[k] = ls
 	return ls
+}
+
+// frame is the screen: the cached one when the last message was a motion
+// that kept the hovered target and nothing ran since it was drawn, else a
+// fresh render, kept for the next such motion.
+func (m Model) frame() string {
+	c := m.cache
+	if c != nil && m.reuse && c.framed && c.frameRev == m.rev {
+		return c.frame
+	}
+	f := m.grid().render(m.paint)
+	if c != nil {
+		c.frame, c.frameRev, c.framed = f, m.rev, true
+		c.renders++
+	}
+	return f
 }

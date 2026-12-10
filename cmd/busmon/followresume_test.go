@@ -52,6 +52,15 @@ func TestFollowResumeAfterIdle(t *testing.T) {
 	if m = pollAt(t, m, time.Minute+50*time.Second); !m.lists.activity.Live() {
 		t.Fatal("not resumed 30s after the last input")
 	}
+	// A resting pointer's motions are no input (busmon-kanban §7.2): follow
+	// still resumes under them.
+	m = scrolled(t, 30*time.Second, true)
+	for i := 0; i < 50; i++ {
+		m = step(t, m, tea.MouseMotionMsg(tea.Mouse{X: 70 + i%3, Y: 30}))
+	}
+	if m = pollAt(t, m, time.Minute+30*time.Second); !m.lists.activity.Live() {
+		t.Fatal("motions held off the follow resume")
+	}
 	// An expanded line in Activity is closed with it.
 	m = scrolled(t, 30*time.Second, true)
 	m = keys(t, m, kEnter)

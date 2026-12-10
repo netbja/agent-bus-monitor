@@ -12,44 +12,26 @@ import (
 	"github.com/netbja/agent-bus-monitor/internal/finedraw"
 )
 
-// busmon-agy-p1 item 9 (the person): the footer said again what the header
-// says (dispatch, missions), so it keeps only what the header lacks: while
-// missions run, "N running · <change> · tests n/m", the count bold, amber
-// above 0. Nothing else, and nothing when no mission runs (armed or
-// disarmed is the header's missions item now).
-func TestServicesLine(t *testing.T) {
+// busmon-kanban §7.1: the Agents footer is gone; what it said while
+// missions run is the header's missions word, "running · tests n/m", only
+// while the conductor runs (a failed or down conductor says that instead).
+func TestHeaderMissionsRunWord(t *testing.T) {
 	S := " " + GlyphNone + " "
+	run := &missionRun{change: "ci-loop", passed: 2, total: 5}
 	for name, c := range map[string]struct {
-		f     serviceFacts
+		state string
+		run   *missionRun
 		want  string
-		count Role // the count's role, RoleLine for none
 	}{
-		"running":           {serviceFacts{missions: "up", run: &missionRun{change: "ci-loop", passed: 2, total: 5}}, "3 running" + S + "ci-loop" + S + "tests 2/5", RoleAttention},
-		"all passed":        {serviceFacts{missions: "up", run: &missionRun{change: "ci-loop", passed: 5, total: 5}}, "0 running" + S + "ci-loop" + S + "tests 5/5", RoleText},
-		"no run":            {serviceFacts{missions: "up"}, "", RoleLine},
-		"no run again":      {serviceFacts{missions: "up"}, "", RoleLine},
-		"nothing":           {serviceFacts{}, "", RoleLine},
-		"conductor down":    {serviceFacts{missions: "down", run: &missionRun{change: "x", total: 2}}, "", RoleLine},
-		"state unknown":     {serviceFacts{missions: "", run: &missionRun{change: "x", total: 1}}, "", RoleLine},
-		"missions failed":   {serviceFacts{missions: "failed", run: &missionRun{change: "x", total: 1}}, "", RoleLine}, // the header says failed
-		"nothing known yet": {serviceFacts{}, "", RoleLine},
+		"running":         {"up", run, GlyphServiceUp + " missions running" + S + "tests 2/5"},
+		"all passed":      {"up", &missionRun{change: "ci-loop", passed: 5, total: 5}, GlyphServiceUp + " missions running" + S + "tests 5/5"},
+		"no run":          {"up", nil, GlyphServiceUp + " missions armed"},
+		"conductor down":  {"down", run, GlyphServiceOff + " missions down"},
+		"state unknown":   {"", run, GlyphServiceOff + " missions down"},
+		"missions failed": {"failed", run, GlyphBlocked + " missions failed"},
 	} {
-		l := servicesLine(c.f)
-		if got := l.text(); got != c.want {
+		if got := missionsSegOf(c.state, true, c.run, false, "").text(); got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
-			continue
-		}
-		count := RoleLine
-		for _, sg := range l {
-			if strings.HasSuffix(sg.Text, " running") {
-				if !sg.Bold {
-					t.Errorf("%s: the count %q is not bold", name, sg.Text)
-				}
-				count = sg.Role
-			}
-		}
-		if count != c.count {
-			t.Errorf("%s: count %v, want %v", name, count, c.count)
 		}
 	}
 }
@@ -137,21 +119,25 @@ func TestAgentsPanelLeavesTheConductorToTheFooter(t *testing.T) {
 	if plain := m.grid().plain(); strings.Contains(plain, "│ conductor") || !strings.Contains(plain, GlyphServiceUp+" missions armed") {
 		t.Fatalf("screen:\n%s", plain)
 	}
-	// a run: its progress under the table
+	// a run: its progress in the header, never under the table (busmon-kanban §7.1)
 	m.snap.missionRun = &missionRun{change: "ci-loop", passed: 1, total: 3}
 	m.refresh()
-	if got := m.lists.agents.footer.text(); got != "2 running "+GlyphNone+" ci-loop "+GlyphNone+" tests 1/3" {
+	if got := m.lists.agents.footer.text(); got != "" {
 		t.Fatalf("footer %q with a run", got)
+	}
+	if plain := m.grid().plain(); !strings.Contains(plain, GlyphServiceUp+" missions running "+GlyphNone+" tests 1/3") {
+		t.Fatalf("a run, header:\n%s", plain)
 	}	// a run reads armed even without the armed flag (the old footer's rule)
 	m.snap.conductorArmed = false
 	m.refresh()
-	if plain := m.grid().plain(); !strings.Contains(plain, GlyphServiceUp+" missions armed") {
+	if plain := m.grid().plain(); !strings.Contains(plain, GlyphServiceUp+" missions running") {
 		t.Fatalf("a run without the flag:\n%s", plain)
 	}
 }
 
-// The person's goldens: the Agents panel with its Services footer, a mission
-// running, at 80 and 120 columns, dark and NO_COLOR.
+// The person's goldens: a mission running, its tests in the header's
+// missions word, no footer under Agents (busmon-kanban §7.1), at 80, 120 and
+// 160 columns, dark and NO_COLOR.
 func TestServicesFooterGoldens(t *testing.T) {
 	pinLocal(t)
 	for _, pal := range []struct {
