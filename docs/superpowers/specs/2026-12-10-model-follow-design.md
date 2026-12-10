@@ -106,7 +106,23 @@ follow = "generation"              # move up inside this model's line and genera
   `google`→gemini, `xai`→grok, `moonshot`→kimi): a `ProviderFamily` map beside `ProviderOfClient`
   (`models.go:110-112`).
 
-**Two comparisons**, both on a fresh read (`Fresh`, `models.go:145`):
+**A well-formed id** (security r3 S1). `VersionNewer` compares `BaseID`s (`models.go:462-463`),
+and `BaseID` drops everything from the first `[` and a trailing date (`models.go:442-451`), so on
+its own it would let `gemini-4.1-hydrogen-high[<any bytes>]` or `gemini-4.1-hydrogen-high-20261210`
+"follow". Every id this note takes from the table or from a record (a candidate `c`, a proposal
+`n`, a `modelyes` or `modelfollow` id) is first checked, in `models`, pure:
+- `id == BaseID(id) + bracket(a)`, where `bracket(a)` is the accepted id's own `[…]` tail (empty
+  for every non-Claude id): no dated tail, no bracket the profile did not already carry;
+- `BaseID(id)` matches `^[a-z0-9][a-z0-9./-]{0,63}$` and `bracket(a)` matches
+  `^(\[[a-z0-9]{1,8}\])?$`. The live table holds 51 ids [probe, `~/.cache/agentbus/models.json`,
+  2026-12-10]: all pass but `claude-fable-5-2[1m]` (a bracket tail, allowed when `a` carries the
+  same `[1m]`); the `/` is for `kimi-code/k3` and its siblings.
+
+An ill-formed row is never a candidate nor a proposal, and an ill-formed record is invalid (§4).
+So the argv `--model`, `AGENT_BUS_MODEL`, the audit detail, the card and the Audit list only ever
+carry checked ids, besides busmon's own `DetailText` on display.
+
+**Two comparisons**, both on a fresh read (`Fresh`, `models.go:145`), over well-formed ids only:
 - **follows** (`a` → `c`, automatic): `VersionNewer(a, c)` (`models.go:462-480`: the same prefix
   and the **whole** suffix, codename included, and a higher version) **and** the same generation.
   `gemini-4-hydrogen-high` → `gemini-4.1-hydrogen-high` follows; `gpt-6-luna` → `gpt-6.2-luna`
@@ -125,10 +141,10 @@ follow = "generation"              # move up inside this model's line and genera
 Three inputs, each **bound to the floor** it was made over (r2, foureyes F2, F3):
 1. the **floor**: `model` in `roles.toml` (the person's, merged through a reviewed PR);
 2. **`{p}:modelyes:<profile>`** = `{"id","floor","by","at","said"}`, written only by busmon's typed
-   dialog (§7); **valid** when its `floor` is today's floor;
+   dialog (§7); **valid** when its `floor` is today's floor and its `id` is well-formed (§3);
 3. **`{p}:modelfollow:<profile>`** = `{"id","floor","base"}`, written by the launch on `followed`;
-   **valid** when its `floor` is today's floor, its `base` is today's base (below), and `base` →
-   `id` **follows** (§3): same prefix, whole suffix, variant, generation, higher version.
+   **valid** when its `floor` is today's floor, its `base` is today's base (below), its `id` is
+   well-formed, and `base` → `id` **follows** (§3): same prefix, whole suffix, variant, generation, higher version.
 
 Then, with no comparison between incomparable ids:
 - **base** = the valid `modelyes`'s id, else the floor. A typed yes *replaces* the floor; it is not
@@ -204,13 +220,28 @@ allows a generation jump.
 
 Because the table and `modelfollow` are agent-writable, **G1 is bounded by the rule, not by the
 input**: a planted row or a planted `modelfollow` can only move a profile to an id that
-**follows** the base (same prefix, whole suffix, generation, a higher version), which the client
-must still accept; a downgrade, another variant or codename, another family or a new generation
+**follows** the base (same prefix, whole suffix, generation, a higher version) and is
+well-formed (§3: no bracket or dated tail of its own, a strict charset), which the client must
+still accept; a downgrade, another variant or codename, another family or a new generation
 is never taken from those inputs alone, and a record bound to another floor or base is ignored
 (§4). `modelfollow:*` needs no new ACL rule: agents write every key outside the excluded sets
 (`bus/acl.go:97`). G2 rests on `modelyes`, which is a proof only where ACL
 users are on, exactly as merge-ready's yes (memory `typed-yes-not-a-proof`); without them it is
-a trail. Who matches G1: every profile with `follow` set; today none, step 4 proposes
+a trail.
+
+**What the table still decides** (security r3 S2): the bound above covers *which id runs*. The
+same agent-writable table also decides whether `a` is **gone** (§5): a rewritten `models.json`
+that drops `a` and lists a proposal puts the role on its fallback profile on every launch, or
+refuses it when it has none (reviewer-codex off its reviewer model, say). That is an availability
+effect, not a model choice: the fallback profile is itself the person's, in reviewed
+`roles.toml`, and nothing runs an id the rule did not allow. It is made visible, not prevented:
+each such launch writes the `fallback` or `refused` audit outcome, and the For you card (urgent
+when refused) names the profile and the missing id, so the person sees it at the next poll and
+can check with `agentbus models --refresh`. Requiring a live client read before acting on "gone"
+was weighed and not taken: the table *is* that read, cached, and a second read at every launch
+would cost each launch a client round trip for an effect the person already sees.
+
+Who matches G1: every profile with `follow` set; today none, step 4 proposes
 `agy-review` and, on Q4, `codex-review`.
 
 ## 8. Adaptation "by need"
@@ -237,15 +268,20 @@ a swap (`agentbus swap`), already audited by the swap ledger.
   `gemini-4.1-hydrogen-high` follows; → `gemini-4.1-helium-high` line-newer, not follows; →
   `gemini-5-helium-high` line-newer, not follows; → `gemini-4.1-hydrogen-low` neither;
   `gpt-6-luna` → `gpt-6.2-luna` follows; → `gpt-6.2-astra` neither; the gemini tier rule; a google
-  tier with a family never returns a `claude-*` row.
+  tier with a family never returns a `claude-*` row. Well-formed ids (security r3 S1): a planted
+  row `gemini-4.1-hydrogen-high[x]`, `gemini-4.1-hydrogen-high-20261210`, one holding ESC or a
+  bidi control, and `gemini-4.1-hydrogen-high --flag` is never a candidate nor a proposal;
+  `claude-fable-5-3[1m]` follows `claude-fable-5-2[1m]`, and `claude-fable-5-3[2m]` does not.
 - `rolecfg`: `follow` parsed; `follow` on a Claude alias, with `tier`, or without `model` refused;
   each row of §4's and §5's tables with a fake table and a fake record reader (no broker): the
   argv's `--model` and the outcome. The record fixtures: a `modelyes` to a new codename becomes
   the base; a `modelyes` or `modelfollow` made over another floor is ignored (the floor lowered by
   a PR runs the new floor); a `modelfollow` of another variant, of a lower version, or whose base
-  is not today's is ignored; a profile without `follow` and a stale table: a pinned `model`
+  is not today's is ignored; a `modelfollow` or `modelyes` whose id has a bracket or dated tail of
+  its own, or an ESC byte, is ignored; a profile without `follow` and a stale table: a pinned `model`
   launches, a `tier` fails as today. §5's rows: a gone followed id runs the base; a gone `a` with only a proposal
-  runs the fallback profile on two launches in a row (not one-shot) and refuses without one.
+  runs the fallback profile on two launches in a row (not one-shot) and refuses without one; a
+  table rewritten to drop `a` writes the `fallback` outcome and raises the card (§7, S2).
 - With `AGENTBUS_TEST_REDIS_URL`: the audit entry's fields and its hash chain; `modelfollow`
   written on `followed` only; `modelyes:*` refused to an agent ACL user and accepted from busmon's
   (`aclsync_contract_test.go`); the launch still runs when the audit write fails.
@@ -255,7 +291,7 @@ a swap (`agentbus swap`), already audited by the swap ledger.
 
 ## 10. Steps (small PRs into dev)
 
-1. `models`: `ProviderFamily`, generation, variant, codename, `follows`, `line-newer`, the proposal,
+1. `models`: the well-formed id check, `ProviderFamily`, generation, variant, codename, `follows`, `line-newer`, the proposal,
    the gemini tier rule (pure).
 2. `rolecfg`: `follow` and `family` keys and the accepted/candidate decision with fakes; the
    stale-table fallback for follow profiles (§5 row 1).
