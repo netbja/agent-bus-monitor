@@ -1,7 +1,9 @@
 # busmon tab 1 becomes one Kanban board; Triage and Where was I go; header icons with hover labels; a real chat window (busmon-kanban)
 
-- Status: design note r2, not built. Subject `busmon-kanban-spec`. Gate: foureyes, reviewer-codex,
+- Status: design note r3, not built. Subject `busmon-kanban-spec`. Gate: foureyes, reviewer-codex,
   security (§9, the chat).
+  - r3, reviewer-codex r2 (reject at aef01a23): an untracked entry's state is a `status` word,
+    never `review`; its mapping and fixtures name only those five words (§3.2).
   - r2, foureyes r1 (reject at c7e229fa, F1-F5 and four nits): an unclosed review placed by its
     rewritten record (§3.2); one rule per plan state (§3.2); pointer motion is not input outside
     the idle view (§7.2); the project counts from a snapshot-only `nowInputOf` (§3.4); `space`,
@@ -130,9 +132,13 @@ added later must be placed in this table by its PR; step 3's test fails on a rec
   drawn as a card in In progress, so a mark is never hidden in a fold. The mock-up draws
   `model-follow-spec ⚠ queued, not accepted after 8h` that way [mock].
 - **An untracked board entry** (an agent's `status` with a task, no tracked request) today joins
-  Other open by any state (`now_model.go:227-233`). On the board it follows its state word as a
-  tracked one does (`working` → In progress, `review` → Review, `blocked` → Blocked); other words
-  are off the board. Without this, an agent working untracked would vanish from tab 1 [inferred].
+  Other open by any state (`now_model.go:227-233`). Its state is a `status` word, and `status`
+  accepts only `working`, `idle`, `blocked`, `waiting`, `done` (`bus/bus.go:65-67`, refused
+  otherwise at `bus/stream.go:430-431`): never `review`, so Review is sourced only from request,
+  gate and thread records (reviewer-codex r2). On the board: `working`, `idle` and `waiting` →
+  In progress (an agent waiting on the person also has its For you wait card, `addForYou`,
+  `now_model.go:455-458`, a row of its own); `blocked` → Blocked; `done` → Done. Without this, an agent working
+  untracked would vanish from tab 1 [inferred].
 - **Filter all** (`F2`, `/requests`): threads between agents (`row.Hidden`, `now_model.go:654`)
   appear in the column their records give (a thread in review → Review); a thread with no stage
   (Other open) folds under a second line at the bottom of In progress, `› N other open`.
@@ -377,7 +383,7 @@ text, so an escape sequence cannot be split across the fold [inferred, the test 
    leaves the column; an unclosed review in Review with its `⚠`; one fixture per plan state of the
    plan table (a mission-blocked plan task with no board record in Blocked); `nowInputOf` from a
    snapshot gives the Model's count (`workCountsOf` equals the column on the same snapshot); the
-   unfolded queued card with a `⚠`; untracked `working` in In progress;
+   unfolded queued card with a `⚠`; untracked `working`, `idle`, `waiting` in In progress, `blocked` in Blocked, `done` in Done;
    groups (two cards fold, one does not); §3.4's count test (For you column = header strip =
    project counts = Activity's line). No row key appears in two columns.
 4. **Board renderer and keys** (§4, §5 without Triage): five columns, the strip below 184 cells,
