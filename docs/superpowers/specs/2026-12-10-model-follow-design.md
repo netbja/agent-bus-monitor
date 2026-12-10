@@ -1,7 +1,12 @@
 # Profiles follow their model family: resolved at launch, a generation jump confirmed by the person, an audit line, a fallback (model-follow)
 
-- Status: design note r2, not built. Subject `model-follow-spec`. Gate: foureyes, reviewer-codex,
+- Status: design note r3, not built. Subject `model-follow-spec`. Gate: foureyes, reviewer-codex,
   security.
+  - r3, reviewer-codex r2 (reject at 0a5a200a): §1 says which change needs a typed yes (a table
+    proposal) and which a floor PR (another family, a variant, a downgrade); §5's fallback runs on
+    every launch until the person acts, and the card says so; with no fallback profile the card is
+    the urgent one. foureyes r2 nits 1 and 3 taken (a gone followed id runs the base; step 1's
+    words).
   - r2, foureyes r1 (reject at 3f4f4949, F1-F4): the variant and generation defined on
     `versionSplit`, with two comparisons, `follows` (automatic, `VersionNewer`, whole suffix) and
     `line-newer` (a card, codename free) (§3); `modelyes` replaces the floor and every record is
@@ -26,9 +31,15 @@ The other families go stale silently until a launch fails: `agy-review`'s
 `gemini-3.8-flash-high` disappeared and the profile was fixed by hand (`roles.toml:141-147`). The
 person wants the latest models taken **automatically, by need**. This note makes a profile say
 **"this family, this tier and variant, follow it"**; the launch resolves it from the table; moves
-inside a generation happen by themselves and are written to the audit; a **new generation**, a
-**family never confirmed** or a **downgrade** waits for the person's typed yes; when the table
-cannot answer, the launch uses the last confirmed model.
+inside a generation happen by themselves and are written to the audit; the table alone never
+changes more than that. Two acts of the person change more (r3, reviewer-codex):
+- **a typed yes** in busmon, for what the table proposes: a new generation or a new codename of
+  the same family and variant (§4);
+- **a reviewed PR to the floor** (`model` in `roles.toml`), for everything else: another family,
+  another variant, or a downgrade. A PR is the person's decision through review, as every
+  `roles.toml` change is today (model-detection §3.6); it needs no typed yes on top.
+
+When the table cannot answer, the launch uses the accepted model (§5).
 
 ## 2. What exists
 
@@ -155,12 +166,17 @@ Profiles without `follow` keep today's behaviour exactly: a pinned `model` launc
 read; a `tier` fails on a stale table (`launch.go:1121`). For a follow profile, `a` always exists
 (§3: `model` is required):
 
+The **fallback profile** is the role's `fallback_profiles` (the swap's list, `roles.toml:365-367`
+for concierge); a client's own `options.fallback` (Claude's `--fallback-model`) is not one here.
+
 | Situation | Launch | Audit / signal |
 |---|---|---|
 | the table cannot say (read failed, older than `MaxAge`, missing file) | `a`, without a table check | `stale: ran a` |
 | `a` is **gone** (absent from a fresh, non-partial read) and `c` follows it | `c` | `followed a → c (a gone)` |
-| gone, and only a proposal is listed | the profile's existing fallback chain (`options.fallback`, `fallback_profiles`, the swap) | `fallback`; an **urgent** For you card: "its next launch fails without your yes" |
-| gone, nothing listed, no fallback | refused, with the table's state (today's message) | `refused` |
+| `a` was a followed id (`modelfollow`), is gone, nothing follows it, and the base is listed | the base (the floor, or the valid `modelyes`) | `held: a gone, ran base` (foureyes r2 nit) |
+| gone, only a proposal `n` listed, the role has a fallback profile | the fallback profile, **every launch until the person acts** (not one-shot) | `fallback`; a For you card: "`<profile>` runs on `<fallback>` until you confirm `n` (y) or change the floor" |
+| gone, only a proposal listed, no fallback profile | refused, with the table's state | `refused`; an **urgent** For you card: "its next launch fails until you confirm `n` (y) or change the floor" |
+| gone, nothing listed | the fallback profile if any, else refused (today's message) | `fallback` or `refused` |
 
 The client is the last judge: an id the client refuses fails as today, after the audit line.
 
@@ -228,7 +244,8 @@ a swap (`agentbus swap`), already audited by the swap ledger.
   the base; a `modelyes` or `modelfollow` made over another floor is ignored (the floor lowered by
   a PR runs the new floor); a `modelfollow` of another variant, of a lower version, or whose base
   is not today's is ignored; a profile without `follow` and a stale table: a pinned `model`
-  launches, a `tier` fails as today.
+  launches, a `tier` fails as today. §5's rows: a gone followed id runs the base; a gone `a` with only a proposal
+  runs the fallback profile on two launches in a row (not one-shot) and refuses without one.
 - With `AGENTBUS_TEST_REDIS_URL`: the audit entry's fields and its hash chain; `modelfollow`
   written on `followed` only; `modelyes:*` refused to an agent ACL user and accepted from busmon's
   (`aclsync_contract_test.go`); the launch still runs when the audit write fails.
@@ -238,7 +255,8 @@ a swap (`agentbus swap`), already audited by the swap ledger.
 
 ## 10. Steps (small PRs into dev)
 
-1. `models`: `ProviderFamily`, generation, variant, candidate, the gemini tier rule (pure).
+1. `models`: `ProviderFamily`, generation, variant, codename, `follows`, `line-newer`, the proposal,
+   the gemini tier rule (pure).
 2. `rolecfg`: `follow` and `family` keys and the accepted/candidate decision with fakes; the
    stale-table fallback for follow profiles (§5 row 1).
 3. Bus: `modelyes:*` person-only, `modelfollow:*`, `model-follow` audit action, written by
