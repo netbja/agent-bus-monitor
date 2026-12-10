@@ -325,9 +325,10 @@ sends (§9). A paste sends nothing by itself, by two means (security r3 K1):
 - where the terminal does bracketed paste, it arrives as `tea.PasteMsg` (`tea_model.go:505-510`),
   not as an `Enter`, so pasted text with newlines stays in the input [code];
 - where it does not (some SSH or mosh clients, a web or serial console, a multiplexer set without
-  it), a paste comes as key presses and each newline as `Enter`. busmon's own **burst guard**
-  (§9) holds there: an `Enter` that ends a burst of printable keys inserts a newline instead of
-  sending, so a pasted directive cannot leave as one message per line [ours].
+  it), a paste comes as key presses, each newline as `Enter` and each tab as `Tab`. busmon's own
+  **deferred keys** (§9) hold there: `Enter` and `Tab` act only once the input has gone quiet, so
+  a key already queued behind them turns them into text, and a pasted directive cannot leave as
+  one message per line nor switch agent mid-paste [ours]. What remains is in §9.
 
 The board's `c` and `w` prefill (§5) is drawn from agent-derived text (a task name, a `⚠` text).
 Since one `Enter` now sends it, the prefill is built from the card's **displayed** strings: each
@@ -349,15 +350,40 @@ next agent, `c` everywhere, no new polling. Changed [dir]:
   first, `markdown.go:89`). A long report folds to 6 lines with `↵ enter to read all`. A blank line
   between messages; day separators.
 - **Input**: 3 lines, grows to 6. **`Enter` sends**; `Alt+Enter` and `Ctrl+J` insert a newline;
-  `Ctrl+S` still sends.
-  - **Burst guard** (§8, security r3 K1): the compose keeps the time of each printable key press
-    (the Model's clock, a test seam) and the length of the current burst, a run of printable keys
-    each under 30 ms after the one before. An `Enter` under 30 ms after the last key of a burst of
-    4 or more inserts a newline and does not send; the input then shows a dim `pasted as keys ·
-    enter sends` until the next key. A person's own `Enter` after typing (a gap well over 30 ms)
-    sends as usual. `Ctrl+S` is not guarded: it is never a pasted byte. The values are constants
-    in the compose, not settings. Placeholder `Write to master…`. A failed send keeps the text
+  `Ctrl+S` still sends. Placeholder `Write to master…`. A failed send keeps the text
   (`tea_input.go:228`).
+  - **Deferred keys** (§8; security r3 K1, foureyes r4 F1-F3 replaced r4's timed burst guard,
+    which measured gaps at `Update` and so counted each `View`, 6-20 ms a key on fixtures). In the
+    chat's text field (not the `@` list, not `to:`), `Enter` and `Tab` do nothing at once: each
+    sets a **pending key** `{kind, seq, inRun}` and returns `tea.Tick(50ms)` carrying `seq`.
+    - **Any input message** (a key, a paste) that `Update` handles while a key is pending first
+      turns it into text at the cursor, a newline for `Enter` and a tab for `Tab` (the character
+      `pasteCompose` keeps), sets the **run** (below), then is handled itself; an `Enter` or a
+      `Tab` there becomes the next pending key. So `para1\r\rpara2` gives two newlines, and a
+      line of 1-3 characters is no different from a long one (F2).
+    - **The tick** with the pending `seq`: a key pending since outside a run (`inRun` false, read
+      when the key was set, so the order of two ticks due at once does not matter) acts: `Enter`
+      sends and `Tab` goes to the next agent, as today. One set inside a run becomes text too: the paste's own last `Enter` (`ab\rcd\r`)
+      never sends (F2), its `Tab`s never switch agent (F3). A tick whose `seq` is not pending is
+      dropped.
+    - **The run** is "keys are arriving as a paste": set when a pending key is turned into text,
+      cleared by a quiet tick, a `tea.Tick(50ms)` re-armed (new `seq`) by each input message while
+      the run is set, ending it when it fires with no input after it. While set, the input shows
+      a dim `pasted as keys · enter sends`. The person's next `Enter`, after the run ended, sends.
+    - **Why the order holds, whatever `View` costs** [code]: the input reader decodes one read's
+      bytes and sends each event in turn on the program's unbuffered channel
+      (`ultraviolet` `terminal_reader.go:231-234`, `StreamEvents(p.ctx, p.msgs)` from `tty.go:88`);
+      a tick's message reaches the same channel through `p.Send` (`tea.go:755-756`, `:1211-1215`).
+      When `Update` handles the `Enter`, the reader is already blocked sending the next key, and a
+      channel's blocked senders are served first-come (Go's `sendq`), so the key goes in before a
+      tick started after it, even with a 100 ms `View`. Across reads, the next read is taken as
+      soon as the last event of the previous one is handed over.
+    - **Residual** (stated, not closed): a key-paste the network splits with a gap over 50 ms
+      between packets acts at the gap (the part before it sends as one message); a one-line
+      key-paste ending in `Enter` sends that line, as if typed; a person's own key within 50 ms
+      after `Enter` turns it into a newline (fails safe: nothing leaves, the hint shows).
+      `Ctrl+S` is not deferred: it turns a pending key into text, then sends. The values are
+      constants in the compose, not settings.
   - `Alt+Enter` is a `keyEnter` with `Alt` set (`tea_key.go:42-43`): the compose switch at
     `tea_compose.go:936` gains the case. `Ctrl+J` needs `'j'` in `teaCtrl` (`tea_key.go:18`) and a
     `keyCtrlJ` code: a raw LF decodes as `ctrl+j`, since the decoder maps SOH..SUB to the letter
@@ -418,9 +444,14 @@ text, so an escape sequence cannot be split across the fold [inferred, the test 
    column.
 7. **The chat window** (§9 = busmon-future step 4, amended). busmon-future §13 step 4's tests,
    plus: `Enter` sends, `Alt+Enter` and `Ctrl+J` insert a newline, a paste with newlines does not
-   send; the burst guard: `line1\rline2` fed as key messages with no gap gives a two-line draft
-   and sends nothing, then an `Enter` 200 ms later sends one message holding both lines; typed
-   keys 80 ms apart then `Enter` send; a burst of 3 keys then `Enter` sends (the threshold); `Enter` in the `@` list inserts; stick-to-bottom versus `↓ N new`; a 200-line report folded
+   send; the deferred keys, with ticks delivered by the test after the keys (the order §9
+   proves): `line1\rline2`, `para1\r\rpara2`, `ab\rcd\r` and `x\ty` as key messages give one
+   draft holding exactly their text and send nothing, the agent unchanged; then the run's quiet
+   tick, `Enter`, its tick: one message holding the whole draft; a typed `Enter` alone then its
+   tick sends; `Tab` alone then its tick moves to the next agent; a stale `seq` is dropped;
+   `Ctrl+S` with a pending `Enter` sends the draft with its newline. One end-to-end test through a
+   real `tea.Program` (`tea.WithInput` on a pipe, `options.go:47`), whose `View` sleeps 40 ms:
+   `line1\rline2\r` written in one write sends nothing within 500 ms (foureyes r4 F1); `Enter` in the `@` list inserts; stick-to-bottom versus `↓ N new`; a 200-line report folded
    to 6 lines; a reply holding `\x1b[2J` and a bidi control drawn inert, across the fold; goldens at
    80×30, 120×40, 160×45. **Security on this step.**
 
