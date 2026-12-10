@@ -219,7 +219,7 @@ func TestNowSectionPrecedence(t *testing.T) {
 		}, "task:rev", nowInProgress, "review"},
 		{"a tracked request in review, no gate open: an unclosed review", func(in *nowInput) {
 			in.requests = []request{tracked("unc", "review", "coder", ago(time.Hour))}
-		}, "task:unc", nowAttention, nowUnclosed}, // busmon-agy-fixes-1, Bernard's directive
+		}, "task:unc", nowAttention, nowUnclosed}, // busmon-agy-fixes-1, the person's directive
 		{"a tracked request working", func(in *nowInput) {
 			in.requests = []request{tracked("wk", "working", "coder", ago(time.Hour))}
 		}, "task:wk", nowInProgress, "accepted"},

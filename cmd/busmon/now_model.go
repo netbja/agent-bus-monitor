@@ -691,7 +691,7 @@ func (b *nowBuilder) unclosedReview(r *nowRow) bool {
 // the review is an alert (the person: "a review older than 24h moves to
 // Needs attention"). Only an open gate counts: the board's old "review"
 // entries with none are no alert; they are unclosed reviews in Needs
-// attention (unclosedReview, Bernard's directive on the ui-agy audit).
+// attention (unclosedReview, the person's directive on the ui-agy audit).
 const nowReviewLate = 24 * time.Hour
 
 // phrase is the row in plain words, from its most urgent record.

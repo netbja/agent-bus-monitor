@@ -111,7 +111,7 @@ func TestNowPlainWords(t *testing.T) {
 // (4) a review says who it waits on, and moves to Needs attention when a
 // reviewer has held its gate at the current head over 24 h. A review with
 // no open gate and no verdict count is an unclosed review, in Needs
-// attention whatever its age (Bernard's directive on the ui-agy audit,
+// attention whatever its age (the person's directive on the ui-agy audit,
 // busmon-agy-fixes-1, over the earlier rule that kept it In progress); one
 // the ledger counts (approved, waits merge) stays In progress.
 func TestNowReviewWaitsOn(t *testing.T) {

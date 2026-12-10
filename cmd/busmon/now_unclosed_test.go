@@ -8,7 +8,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
-// Item 2 of ui-agy's audit (Bernard's P0, busmon-agy-fixes-1): the Flow line
+// Item 2 of ui-agy's audit (the person's P0, busmon-agy-fixes-1): the Flow line
 // said "review 0" above rows saying "in review". On one fixture the Flow line
 // and the table now tell one truth:
 //   - a review with an open gate reads review, In progress, counted review;
