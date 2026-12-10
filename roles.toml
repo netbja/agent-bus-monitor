@@ -326,6 +326,12 @@ allow = [
   # A boot text without exact commands made the pane compose a chain with shell variables,
   # which no exact rule matches: it prompted at every pop.
   "Bash(agentbus request)", "Bash(agentbus board)",
+  # A wake (security-boot-allow, master: its fresh pane prompted on the wake line's command):
+  # the drain of its own commands, never the plain subscribe that acknowledges unseen, and the
+  # list of its own open challenges (gate close names a ref and a note: it prompts). The launch
+  # adds the --project <p> spelling of these four reads, the one the wake line gives, with the
+  # launch's project only. verdicts --subject <s> takes a free argument: it prompts.
+  "Bash(agentbus subscribe --drain security)", "Bash(agentbus gate security)",
   # Its own state, all day (status-allow-wildcard, master): the one prefix here. Only status,
   # only its own name: presence about itself, no secret, merge or deliver. The CLI joins every
   # word after the state into the text (no flag follows the verb), and the client refuses
@@ -336,7 +342,7 @@ allow = [
 # Everything else prompts in the manual pane, on purpose: every command with a free argument,
 # so git diff with arguments, git show, git log -p, git diff-tree, git blame, git worktree add
 # (the commit it names), a focused go test (-run, a package), git fetch, every other git
-# write, redis-server and redis-cli, every agentbus command but the two test runs, the two
+# write, redis-server and redis-cli, every agentbus command but the two test runs, the four
 # boot reads and its own status (they read or write the project broker), and rm. deliver is
 # denied.
 deny = ["Bash(agentbus deliver *)"]

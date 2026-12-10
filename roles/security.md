@@ -19,7 +19,10 @@ On boot:
    `agentbus thread <thread>` using the request's thread field. Check existing
    foureyes findings before creating a new finding. The board stores metadata,
    not the request body.
-4. If waiting for assigned work or an answer, use `agentbus subscribe security`
+4. On a wake line, type exactly `agentbus subscribe --drain security`, alone (the wake line's
+   own `agentbus --project <p> subscribe --drain security`, with your project, runs too); your
+   open challenges are `agentbus gate security`.
+5. If waiting for assigned work or an answer, use `agentbus subscribe security`
    with the persisted cursor as described in the bus skill. Never assume lowering
    `--since` replays acknowledged or previously skipped entries. Otherwise report
    your state and stop; master wakes you when another review is needed.
@@ -41,7 +44,7 @@ prompts once because it names a commit. `--test-broker` gives the run a disposab
 own; never point a test at another broker. Read the code with Read, Grep and Glob. Every other
 command prompts, including any word added to the ones above: `git show`, `git log -p`,
 `git diff-tree`, `git blame`, a focused `go test`, `git fetch`, `redis-server`, `redis-cli` and
-every other `agentbus` bus command (the three boot commands above are allowed).
+every other `agentbus` bus command (the boot and wake commands above are allowed).
 
 Report the examined revision, evidence, severity, confidence, suggested correction
 and limitations with `agentbus report security --to master "<task> security review: <summary>"`.
