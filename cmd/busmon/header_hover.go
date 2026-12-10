@@ -65,15 +65,22 @@ func (m *Model) hoverMove(ms tea.Mouse) (bool, tea.Cmd) {
 	return true, m.setHover(hit, x, row)
 }
 
-// setHover shows hit's label (hitNone clears it) and arms its timer.
+// hoverTick arms a label's timer (tea.Tick; a test reads its duration).
+var hoverTick = tea.Tick
+
+// setHover shows hit's label (hitNone clears it) and arms its timer; never
+// while a window is over the screen (a click's label too).
 func (m *Model) setHover(hit headerHit, x, row int) tea.Cmd {
+	if hit != hitNone && m.overScreen() {
+		return nil
+	}
 	seq := m.ui.hover.seq + 1
 	if hit == hitNone {
 		m.ui.hover = hoverState{seq: seq}
 		return nil
 	}
 	m.ui.hover = hoverState{hit: hit, x: x, row: row, at: m.now, seq: seq}
-	return tea.Tick(hoverFor, func(time.Time) tea.Msg { return hoverExpireMsg{seq: seq} })
+	return hoverTick(hoverFor, func(time.Time) tea.Msg { return hoverExpireMsg{seq: seq} })
 }
 
 // clearHover takes the label away (a key, its timer, 4 s of the poll's clock).

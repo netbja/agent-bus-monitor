@@ -415,6 +415,10 @@ func TestHoverNotUnderAModal(t *testing.T) {
 		if n := moveTo(t, m, x, y); n.ui.hover.hit != hitNone {
 			t.Errorf("%s: a label under it: %d", name, n.ui.hover.hit)
 		}
+		c := m // a click's label: the same rule
+		if cmd := c.setHover(hitDispatch, x, y-c.layout.Header.Y); cmd != nil || c.ui.hover.hit != hitNone {
+			t.Errorf("%s: a click's label under it", name)
+		}
 		shown := moveTo(t, stripFixture(t), x, y) // shown first, then the window opens
 		set(&shown)
 		g := newGrid(shown.width, shown.height)
@@ -450,5 +454,28 @@ func TestHoverLabelStaysOnScreen(t *testing.T) {
 	}
 	if !strings.Contains(m.grid().plain(), label) {
 		t.Fatalf("label %q cut:\n%s", label, m.grid().plain())
+	}
+}
+
+// The label's timer: 4 s, then hoverExpireMsg for that label's seq.
+func TestHoverTimer(t *testing.T) {
+	var got time.Duration
+	saved := hoverTick
+	hoverTick = func(d time.Duration, fn func(time.Time) tea.Msg) tea.Cmd {
+		got = d
+		return func() tea.Msg { return fn(time.Time{}) }
+	}
+	t.Cleanup(func() { hoverTick = saved })
+	m := stripFixture(t)
+	x, y := spanOf(t, m, hitBus)
+	cmd := m.setHover(hitBus, x, y-m.layout.Header.Y) // the motion's and a click's label
+	if got != hoverFor || hoverFor != 4*time.Second {
+		t.Fatalf("timer %v, want 4s", got)
+	}
+	if cmd == nil {
+		t.Fatal("no timer")
+	}
+	if msg, ok := cmd().(hoverExpireMsg); !ok || msg.seq != m.ui.hover.seq || m.ui.hover.hit != hitBus {
+		t.Fatalf("timer message %#v, label seq %d", cmd(), m.ui.hover.seq)
 	}
 }

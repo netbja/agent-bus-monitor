@@ -88,6 +88,9 @@ func (m Model) grid() *grid {
 		footer = m.footerWithNotice(n)
 	}
 	drawLine(g, 0, l.Footer.Y, m.width, footer, false)
+	// The header label over the panels and under every window and dialog
+	// drawn next, whatever overScreen lists (busmon-kanban §7.2, foureyes).
+	m.drawHover(g, hd)
 	// The window and the dialogs over everything, footer included; the
 	// pause popup on top.
 	if m.ui.compose != nil {
@@ -115,7 +118,6 @@ func (m Model) grid() *grid {
 	if m.ui.del != nil {
 		m.drawDeletePanel(g)
 	}
-	m.drawHover(g, hd) // over the panels, under the popups and dialogs (busmon-kanban §7.2)
 	if d := m.ui.pausePopup; d != nil {
 		drawPausePopup(g, m.pauseDialogRect(), d.rec, d.sel, m.now)
 	}
