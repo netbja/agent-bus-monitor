@@ -774,3 +774,32 @@ func TestPlanKeysInFooter(t *testing.T) {
 		t.Errorf("the strip: %d lines, %d rows", got, m.planStripRows())
 	}
 }
+
+// The state column holds its widest word with that word's arrow: a high
+// task in progress keeps the columns aligned (busmon-agy-p2-8).
+func TestPlanPrioArrowInStateWidth(t *testing.T) {
+	hi := boardRow("hi", plan.InProgress, "coder")
+	hi.Task.Priority = bus.PriorityHigh
+	p := boardPlan(hi, boardRow("lo", plan.Upcoming, "coder"))
+	ix := planTabIndexOf(p)
+	c := planTabColsOf(p, ix, true)
+	word, _, _, _ := planTabWord(ix, hi)
+	if want := Width(word + " " + GlyphUp); c.state < want {
+		t.Fatalf("state column %d, %q with its arrow is %d", c.state, word, want)
+	}
+}
+
+// The footer's Plan words follow the Plan tab's focus: an UNPLANNED item
+// selected there leaves Now's d its own word (busmon-agy-p2-8).
+func TestPlanKeyWordsOnlyOnPlan(t *testing.T) {
+	pinLocal(t)
+	m, _ := unplannedShell(t, 160, 45, unplannedFixture())
+	m.lists.plan.Select(planTabUnplanned + "pr:835")
+	if !footerHas(m, "d sorted") {
+		t.Fatalf("Plan: %q", footerText(m))
+	}
+	m = keys(t, m, '1')
+	if f := footerText(m); strings.Contains(f, "d sorted") || !strings.Contains(f, "d done") {
+		t.Fatalf("Now: %q", f)
+	}
+}

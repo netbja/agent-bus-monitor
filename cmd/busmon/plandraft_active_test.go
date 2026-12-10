@@ -322,3 +322,16 @@ func TestPlanDraftOverNarrow(t *testing.T) {
 		t.Fatalf("narrow:\n%s", screen)
 	}
 }
+
+// The draft's strip keeps its three lines (the rule, the task, the build
+// sheet) when the plan's strip drops its keys line (busmon-agy-p2-8).
+func TestPlanDraftStripKeepsThreeLines(t *testing.T) {
+	pinLocal(t)
+	m := keys(t, overShell(t, draftAsk("", ""), 140, 40), 'D') // over the active plan: D shows the draft
+	if !m.planDraftShown() {
+		t.Fatal("no draft shown")
+	}
+	if d, b := m.planTabDetail(m.layout.rect(PanelPlan).W-2), m.lists.plan.BottomRect(); len(d) != planDetailRows || b.H != planDetailRows {
+		t.Fatalf("draft strip %d lines in %d rows", len(d), b.H)
+	}
+}
