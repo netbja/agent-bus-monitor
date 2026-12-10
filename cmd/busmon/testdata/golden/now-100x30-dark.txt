@@ -2,12 +2,12 @@
  paused · resumes in 1h52 (lunch)  pilot master  claude 5h 62% │ 7d 41%  grok 5h 100% held 15:44    
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                
 ╭─ Agents ─────────────────── 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-6 of 10 ─╮
-│▶ ♙ foureyes  waiting  6m   —   escalated        need a decision on the width rule                ▲
-│  ♙ master    waiting  12m  —   pilot            see my ask                                       ┃
-│  ✓ architect done     40m  —   escalating       spec merged                                      ┃
-│  ○ coder     paused   2m   —   gate 1           busmon-charm-b: b1 shell                         │
-│  ▲ docs      blocked  50m  —   armed            waiting for the PR                               │
-│  ▲ qa        blocked  11m  —   held             out of quota                                     ▼
+│▶ ♙ foureyes       waiting  6m   —   escalated        need a decision on the width rule           ▲
+│  ♙ master         waiting  12m  —   pilot            see my ask                                  ┃
+│  ✓ architect      done     40m  —   escalating       spec merged                                 ┃
+│  ○ coder          paused   2m   —   gate 1           busmon-charm-b: b1 shell                    │
+│  ▲ docs           blocked  50m  —   armed            waiting for the PR                          │
+│  ▲ qa             blocked  11m  —   held             out of quota                                ▼
 ╰─ ● dispatch paused · ○ missions disarmed ────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────── 12 open ─╮
 │  master ● "review lot 1?"                                                     1 question · c chat▲

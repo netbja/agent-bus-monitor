@@ -319,3 +319,48 @@ func TestHeaderKeepsTheBusiestWindowWhenBothDoNotFit(t *testing.T) {
 		t.Errorf("both %v, busiest only %v: the range should show each", sawBoth, sawOne)
 	}
 }
+
+// busmon-agy-p1 item 5 (the person, option A; his screenshot at about 190
+// cells: "claude 5h 7% │ 7d 19% │ 7d-fable 0%"): a header narrower than
+// quotaRoomyWidth leaves out a provider's 0% window that is not its first;
+// wider, the header shows it; the first window stays even at 0%, and a
+// window with no reading ("?") is not a 0% one. The U page keeps them all.
+func TestHeaderHidesZeroSecondaryWindowsWhenTight(t *testing.T) {
+	now := shellNow
+	win := func(n string, pct float64, h time.Duration, minutes int) bus.BudgetWindow {
+		return bus.BudgetWindow{Name: n, UsedPct: pct, ResetsAt: now.Add(h).Unix(), Minutes: minutes, ObservedAt: now.UnixMilli()}
+	}
+	text := func(width int) string {
+		d := fullHeader()
+		d.now = now
+		d.budgets = map[string]bus.BudgetSnapshot{
+			"anthropic": {ObservedAt: now.UnixMilli(), Windows: []bus.BudgetWindow{win("5h", 7, 2*time.Hour, 300), win("7d", 19, 12*time.Hour, 10080), win("7d-fable", 0, 12*time.Hour, 10080)}},
+			"openai":    {ObservedAt: now.UnixMilli(), Windows: []bus.BudgetWindow{win("5h", 0, 4*time.Hour, 300), win("7d", 32, 60*time.Hour, 10080)}},
+		}
+		var s string
+		for _, l := range headerLines(d, width, TierWide) {
+			s += l.text() + "\n"
+		}
+		return s
+	}
+	tight := text(quotaRoomyWidth - 1)
+	if strings.Contains(tight, "7d-fable") || !strings.Contains(tight, "claude 5h") || !strings.Contains(tight, "19%") {
+		t.Errorf("tight: the 0%% secondary window shows, or a real one went:\n%s", tight)
+	}
+	if !strings.Contains(tight, "codex 5h") || !strings.Contains(tight, "32%") { // codex's first window stays at 0%
+		t.Errorf("tight: codex lost its first window or its 7d:\n%s", tight)
+	}
+	if roomy := text(quotaRoomyWidth + 40); !strings.Contains(roomy, "7d-fable") {
+		t.Errorf("roomy: the 0%% secondary window is hidden:\n%s", roomy)
+	}
+	// withoutZeroSecondary keeps an unread window and every one that prints at least 1%
+	b := bus.BudgetSnapshot{Windows: []bus.BudgetWindow{win("5h", 0, time.Hour, 300), win("7d", 0, 2*time.Hour, 10080), {Name: "7d-x", ResetsAt: now.Add(3 * time.Hour).Unix(), Minutes: 10080}, win("7d-y", 4, 4*time.Hour, 10080),
+		win("7d-u", 0.3, 5*time.Hour, 10080), win("7d-v", 0.5, 5*time.Hour, 10080), win("7d-w", 0.51, 6*time.Hour, 10080)}} // foureyes r1: 0.3 and 0.5 print 0% (%.0f rounds half to even), hidden; 0.51 prints 1%, kept
+	var names []string
+	for _, w := range withoutZeroSecondary(b, now).Windows {
+		names = append(names, w.Name)
+	}
+	if strings.Join(names, ",") != "5h,7d-x,7d-y,7d-w" {
+		t.Errorf("windows kept: %v, want 5h,7d-x,7d-y,7d-w", names)
+	}
+}
