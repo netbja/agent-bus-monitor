@@ -1,7 +1,13 @@
 # busmon tab 1 becomes one Kanban board; Triage and Where was I go; header icons with hover labels; a real chat window (busmon-kanban)
 
-- Status: design note r1, not built. Subject `busmon-kanban-spec`. Gate: foureyes, reviewer-codex,
+- Status: design note r2, not built. Subject `busmon-kanban-spec`. Gate: foureyes, reviewer-codex,
   security (§9, the chat).
+  - r2, foureyes r1 (reject at c7e229fa, F1-F5 and four nits): an unclosed review placed by its
+    rewritten record (§3.2); one rule per plan state (§3.2); pointer motion is not input outside
+    the idle view (§7.2); the project counts from a snapshot-only `nowInputOf` (§3.4); `space`,
+    `x`, `+ -` on the Board (§5); `Enter` sends in every compose, now question Q4; `Y` on Activity
+    a new binding (§6); the 184 cells are the board's inner width (§4.2); every message but a
+    same-target motion bumps the frame revision (§7.2).
 - Date: 2026-12-10. Author: architect. Base: origin/dev `4ba18f0d`.
 - Source: the person's typed directive, relayed by master as task `busmon-kanban-spec` (cmd
   `1796888092612-0`), file `/data/projects/agent-bus-monitor-doc/directive-master-kanban.md`, and
@@ -14,8 +20,8 @@
 - Hard rule kept: **at most 3 tabs** (1 Board, 2 Plan, 3 Activity). Plan is unchanged.
 - Claims are marked: **[code]** read at the base, file:line; **[mock]** the approved mock-up;
   **[dir]** the directive; **[inferred]** reasoning, no probe.
-- Questions for the person: §12, three, French-ready. Steps 2 and 3 do not depend on them;
-  step 4 waits for Q1 and Q2; Q3 is part of step 4 as well.
+- Questions for the person: §12, four, French-ready. Steps 2 and 3 do not depend on them;
+  step 4 waits for Q1-Q3; step 7 for Q4.
 
 ## 1. Why
 
@@ -89,10 +95,27 @@ reads the row's **records**, not its section or its phrase:
 | **For you** | `Section == nowNeedsYou`, **except** a `merge` record whose item is not `Mergeable` (that one is Merge's). So: an ask to the person, a request to the person still `requested`, a gate or wait holding the person, a report `--needs`, a thread owed, a plan decision, the plan draft, the promotion, the delivery-base offer, a merge the person's `m` may do |
 | **Blocked** | a `request` record with word `blocked` or `failed` (delivery `missing`/`expired`), an `escalation` record, the `acl` record |
 | **Merge** | a `merge` record whose item is not `Mergeable`, or a tracked request for which `approvedHead` holds (queue item, blocked row, `Undelivered`) |
-| **Review** | a `request`, `gate` or `thread` record with word `review` |
+| **Review** | a `request`, `gate` or `thread` record with word `review`; a `request` record with word `unclosed` (`finish` rewrites an unclosed review's record to `Section nowAttention, Word nowUnclosed`, `now_model.go:604-609`; by definition no gate is left to place it), with its `⚠` |
 | **In progress** | a `request` or `plan` record with word `accepted` (accepted, working) |
 | folded `› N queued` at the bottom of In progress | a Waiting record (`queued`, a plan task waiting on another) |
-| off the board | Done (shown as a 6th column with `d`); Other open (a plan task not started: Plan's); System rows (the alert line, busmon-future §3) |
+| off the board | Done (shown as a 6th column with `d`); plan rows the table below keeps off; System rows (the alert line, busmon-future §3) |
+
+**Plan records**, one rule per state (`addPlan`, `now_model.go:312-326`; states `plan/derive.go:16-23`).
+A plan row usually joins its task's board row (`taskKey`), and a request record places it; these
+rules decide when the plan record is alone:
+
+| Plan state | Column |
+|---|---|
+| `done` | Done |
+| the person's task, `waiting` or `blocked`, no ask (`decide`) | For you |
+| `waiting` with an ask, or not the person's | the ask record places it in For you; with no ask, In progress with `⚠ waits for you, no question asked` |
+| `blocked` not the person's, including a mission's block (`plan/derive.go:274-275`, no board record) | Blocked |
+| `progress` | In progress |
+| `review` | Review |
+| `answered` (master to record the person's answer) | In progress, owner master |
+| `upcoming` with a blocker | the `› N queued` fold |
+| `upcoming` with none (`next`) | off the board: Plan's |
+| `?` (a read never succeeded) | off the board; Plan shows it, and Health names the failed read |
 
 The record kinds and words above are every writer's: `grep -ln 'nowRecord{' cmd/busmon/*.go`
 (non-test) at `4ba18f0d` finds `now_model.go` and `aclsync_view.go` only, and their `Section:`
@@ -136,7 +159,17 @@ one value:
 - Activity's since-left line `N now wait for you` (§6).
 
 `youOf` keeps feeding what reads its items (the walk is gone, §5), but no reader shows its
-**length** to the person. Test: a fixture with an ask, a ready merge, an amber merge, a blocked
+**length** to the person.
+
+**The project counts read a snapshot, not a Model** (foureyes r1 F4): `workCountsOf(s, self, now)`
+(`projects_counts.go:48-56`) has no `Model`, while `nowInput` is a `Model` method reading `m.cfg`
+(`now_view.go:64-78`). Step 3 splits it: `nowInputOf(s snapshot, self string, now time.Time,
+set nowSettings)` builds the input from the snapshot, `Model.nowInput` calls it with `m.cfg`'s
+values, and `workCountsOf` calls it for another project. `readProjectCounts` already runs the full
+poll, two ticks (`projects_counts.go:58-62`), so its snapshot holds what For you's records read
+(asks, the merge queue with `Mergeable`, the person's gates, the promotion, the base offer, the
+draft). The settings `nowSettings` carries (`board.no_accept_after`, `no_reply_after`) only make
+`⚠` marks, never a For you card, so the count does not depend on which project's values are used. Test: a fixture with an ask, a ready merge, an amber merge, a blocked
 request and a stale task: the three readers say 2 (ask + ready merge), and the amber merge is in
 Merge, not counted.
 
@@ -165,6 +198,8 @@ A column needs **36 cells**, a gap 1: `k` columns need `37k − 1` cells. All fi
   between `‹` and `›`. Q3 (§12) asks whether to show as many columns as fit (3 at 110, 4 at 147)
   instead of two; the recommendation is "as many as fit".
 - **One column** below 73 cells (80-column terminals keep two).
+- These widths are the board's **inner** width; the panel's border and gutter come on top, so a
+  terminal needs a few more columns (step 4 states the exact figure from `layout.go`).
 - **The Agents panel folds** to its one-line summary (today's `types.go:373` words) when the board
   is below five columns [dir]. `enter` or a click on that line unfolds it until the next resize;
   `a` keeps its meaning (dormant agents, `keys.go:301`).
@@ -194,6 +229,9 @@ Every binding below is a row in `keys.go`'s `nowBindings` (or the panel list), s
 | `F2`, `/requests` | the Board with filter all (§3.2) | `keys.go:310` |
 | `d` | the Done column | `keys.go:314` |
 | `f` | filter: agent, task, `⚠ only` | `keys.go:291` |
+| `space` | fold or unfold the selected group or `› N queued` line | today it folds a Now section (`keys.go:285`); sections go |
+| `x` | close the selected untracked thread, after `y` (filter all shows them, §3.2) | kept (`keys.go:288`) |
+| `+` `-` | raise or lower the selected card's request or plan priority | kept (`keys.go:303-304`) |
 
 **Triage removed** (step 5): `ovTriageSummary`, the `walk` type and its page stack
 (`triage.go:19-160`) go. What survives is the **order** (For you's rank, then the oldest) and the
@@ -212,7 +250,8 @@ footer and palette lose the triage page; `T`'s help says "jump to the first For 
 - Its header line: `since you left 07:16 → 07:50 · 13 events · 2 now wait for you → For you on tab
   1` [mock]. "Since you left" is `cfg.priorVisit` (`main.go:885-887`), as today. `2` is §3.4's value.
 - The "history is limited to…" warnings (`recap_model.go:280-281`) move to F1's help, once.
-- `Y` copies the filtered list as text, as it copies a recap item today (`keys.go:435`).
+- `Y` copies the filtered list as text. `Y` is a page binding today (`keys.go:435`, `OnPage`), so
+  step 6 adds an Activity panel binding (`Y`, `Panels: activityOnly`) and its help line.
 - The recap window's code (`recap.go`, the `ActRecap` overlay) goes; `buildRecap`'s readers stay
   as the filter's source. The Projects page keeps its own `R` "read again" (`keys.go:532`).
 
@@ -247,6 +286,14 @@ footer and palette lose the triage page; `T`'s help says "jump to the first For 
   runner: lease live, 0 running`. It goes on a move off the target, any key, or after 4 s.
 - **Labels are fixed busmon strings plus the state word**: never agent text, so no `Preview` path
   is needed [dir].
+- **Motion is not input outside the idle view** (foureyes r1 F3). `isInput` counts
+  `tea.MouseMotionMsg` (`idleview.go:14-16`), and `update` then sets `ui.lastInput`
+  (`tea_model.go:333-338`), which gates the idle view (`idleview.go:26`) and Activity's follow
+  resume (`idleview.go:56`). Under all-motion a pointer resting over the window would reset both
+  forever. So `isInput` takes a motion only while the idle view is up (it wakes it, today's rule);
+  in the normal view a motion, even one that changes the hover target, sets no `lastInput`.
+  Test: 500 motions over 10 minutes of a fake clock leave the idle view to come and follow to
+  resume; one motion in the idle view still wakes it.
 - **Motion events.** The normal view switches to `MouseModeAllMotion` (`tea_view.go:17`). A
   `MouseMotionMsg` is hit-tested against the header spans (`headerLayout`'s `[]headerSpan`, with
   new hit kinds per service and per provider icon) and the Agents panel's flag cells; the model
@@ -255,7 +302,9 @@ footer and palette lose the triage page; `T`'s help says "jump to the first For 
   not free: a burst of motion events would render the whole grid each time. busmon keeps the last
   rendered frame and a revision number in the view cache (`tea_cache.go:15`, a pointer, so the
   value receiver of `View` can use it); a motion event that does not change the target does not
-  bump the revision, and `View` returns the cached frame. Test: 500 `MouseMotionMsg` over one
+  bump the revision, and `View` returns the cached frame. **Every other message bumps it**
+  (keys, ticks, tail batches, fades, resizes), so a cached frame is never shown after anything
+  but a same-target motion. Test: 500 `MouseMotionMsg` over one
   icon render the grid once; a move to a second icon renders once more.
 - **A click** on an icon shows the same label (terminals and tmux without motion reporting).
   `hitHealth`'s click keeps opening F5 (`queue_strip.go:113`): the label shows and F5 opens.
@@ -288,13 +337,15 @@ next agent, `c` everywhere, no new polling. Changed [dir]:
   (`tea_input.go:228`).
   - `Alt+Enter` is a `keyEnter` with `Alt` set (`tea_key.go:42-43`): the compose switch at
     `tea_compose.go:936` gains the case. `Ctrl+J` needs `'j'` in `teaCtrl` (`tea_key.go:18`) and a
-    `keyCtrlJ` code. Whether a given terminal delivers `Ctrl+J` as `ctrl+j` or as Enter is a
-    terminal fact not probed here [inferred]: the test feeds the decoded message; `Alt+Enter` is the
-    documented key.
+    `keyCtrlJ` code: a raw LF decodes as `ctrl+j`, since the decoder maps SOH..SUB to the letter
+    plus Ctrl (`github.com/charmbracelet/ultraviolet` `decoder.go:1162-1165`, foureyes r1). The test
+    feeds the decoded message.
   - In the `@` completion list `Enter` keeps inserting the path (`keys.go:404`); with the `to:`
     field focused it keeps moving to the text (`tea_compose.go:933`).
-  - The compose window **is** the chat (busmon-future §8.1): `Enter` sends in every compose
-    (a directive with `I`, a reply), not in the chat alone.
+  - The compose window **is** the chat (busmon-future §8.1), so `Enter` would send in every
+    compose, `I`'s long directives included, whose help says "several lines, Ctrl+S sends"
+    (`keys.go:308`). The directive asked it for the chat; Q4 (§12) asks the person to choose.
+    Recommended: everywhere, one rule, `I`'s help rewritten.
 - **Live**: the sent message shows at once, dim `sending…` until the bus id returns; master's
   replies arrive through the existing poll; `master is working…` while master's state is working.
 - **No `bubbles` dependency (decided).** busmon draws on its own grid and already has the hard
@@ -316,25 +367,30 @@ text, so an escape sequence cannot be split across the fold [inferred, the test 
 2. **Header icons, hover and click labels, `servicesLine` removed** (§7). Tests: three icon modes
    × wide, medium, narrow headers (goldens); the paused and held words in the header; a mission run
    shows `missions running · tests n/m`; hover target change renders once (500 events, §7.2); the
-   label clears on a key, on moving off and after 4 s (a fake clock); a click shows it, F5's click
+   label clears on a key, on moving off and after 4 s (a fake clock); motion in the normal view sets
+   no `lastInput` (idle and follow resume still come), and one motion still wakes the idle view; a click shows it, F5's click
    still opens Health; the F1 legend; the new glyphs in `UIGlyphs`/`IconGlyphs`.
 3. **Board model** (§3): `boardOf` on top of `nowOf`, no renderer change. Tests: one fixture per
    row of §3.2's table, each placing its card in one column; the precedence (a task with an ask and
    a blocked request is For you; blocked and an amber merge is Blocked; an amber merge and review is
    Merge); a `Mergeable` merge is For you, an amber one Merge; each health record makes a `⚠` and
-   leaves the column; the unfolded queued card with a `⚠`; untracked `working` in In progress;
+   leaves the column; an unclosed review in Review with its `⚠`; one fixture per plan state of the
+   plan table (a mission-blocked plan task with no board record in Blocked); `nowInputOf` from a
+   snapshot gives the Model's count (`workCountsOf` equals the column on the same snapshot); the
+   unfolded queued card with a `⚠`; untracked `working` in In progress;
    groups (two cards fold, one does not); §3.4's count test (For you column = header strip =
    project counts = Activity's line). No row key appears in two columns.
 4. **Board renderer and keys** (§4, §5 without Triage): five columns, the strip below 184 cells,
    the drawer, the Agents fold, tab 1 named "Board", Now's section code removed (`fillNow`'s
    sections, Flow and master lines). Tests: the key table of §5 in `TestFooterMatchesBindings`
    and `TestHelpListsEveryBinding`; `←`/`→` move columns on the Board and switch tabs on Plan and
-   Activity; `c` and `w` prefill and do not send; goldens at the three sizes plus 236×60 (five
+   Activity; `c` and `w` prefill and do not send; `space` folds a group, `x` and `+ -` act on a
+   card; goldens at the three sizes plus 236×60 (five
    columns).
 5. **Triage removed** (§5): `T` and `/triage` jump; the auto-advance after an answer, a send and a
    merge yes; F2 is the Board with filter all.
 6. **`R` → Activity since-left** (§6): the filter, its header line, F1's history notes, `Y` copies
-   the list; the recap window removed. Test: the header's "now wait for you" equals the For you
+   the list; the recap window removed; `Y` bound on the Activity panel. Test: the header's "now wait for you" equals the For you
    column.
 7. **The chat window** (§9 = busmon-future step 4, amended). busmon-future §13 step 4's tests,
    plus: `Enter` sends, `Alt+Enter` and `Ctrl+J` insert a newline, a paste with newlines does not
@@ -375,9 +431,16 @@ relancer une revue, c'est un agent qui le fait. Proposition :
    carte
 3. Autre
 
-**Q3, terminal moyen.** Cinq colonnes demandent 184 colonnes de terminal. En dessous, la directive
+**Q3, terminal moyen.** Cinq colonnes demandent 184 colonnes pour le tableau lui-même (un peu plus
+de terminal, avec le cadre). En dessous, la directive
 montre 2 colonnes (la sélectionnée et sa voisine). Proposition :
 1. Autant de colonnes qu'il en tient (3 à 110 colonnes, 4 à 147), la barre ‹ › montre les autres
    (recommandé)
 2. Exactement 2 colonnes sous 184, comme la maquette étroite
+3. Autre
+
+**Q4, Entrée dans la fenêtre d'écriture.** Dans le chat, Entrée envoie et Alt+Entrée va à la ligne.
+La fenêtre d'écriture (`I`, les longues consignes) est la même fenêtre :
+1. Entrée envoie partout, Alt+Entrée (ou Ctrl+J) va à la ligne, Ctrl+S envoie toujours (recommandé)
+2. Entrée envoie seulement dans le chat ; dans `I`, Entrée va à la ligne et Ctrl+S envoie, comme aujourd'hui
 3. Autre
