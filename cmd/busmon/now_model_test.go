@@ -576,4 +576,13 @@ func TestNowDirectiveHeadline(t *testing.T) {
 			t.Errorf("%q: subject %q, want %q (at most %d cells)", c.text, r.Subject, c.want, nowHeadlineW)
 		}
 	}
+	// a notice (no wake) is not a directive: its subject stays whole
+	in := nowIn(now)
+	id := msID(ago(time.Hour))
+	e := cmdAt(id, bus.CmdDirective, "master", "coder", "", long)
+	e.NoWake = true
+	in.cmds = []bus.Event{e}
+	if r := nowRowOf(t, nowOf(grouped(in)), "thr:"+id); r.Subject != long {
+		t.Errorf("a notice: subject %q, want it whole", r.Subject)
+	}
 }
