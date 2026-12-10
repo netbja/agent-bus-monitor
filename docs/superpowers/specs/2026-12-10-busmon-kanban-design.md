@@ -68,7 +68,7 @@ a mark.
 | Keys today: `←`/`→` previous/next tab on the tabbed panels; `j`; `m` merge on Now; `enter`/`v`; `f`; `T`; `!`/F4; `w` answer-or-write-master; `F2`/`r` requests (Now, filter all); `R` recap; `d` done; `c` chat with master; `a` dormant agents on Agents | `keys.go:274-277`, `:287-301`, `:310-315` |
 | No `h` binding on panels; `l` only on the Services page | `keys.go:466` (`OnPage`); no `runeIs('h')` in `keys.go` |
 | Compose: `Enter` inserts a newline, `Ctrl+S` sends; the window closes after a send | `tea_compose.go:936-937`; `keys.go:380`; busmon-future §2 |
-| Paste reaches compose as `tea.PasteMsg`, never as key presses | `tea_model.go:505-510` |
+| Paste reaches compose as `tea.PasteMsg`, never as key presses, **where the terminal does bracketed paste**: busmon has no paste detection of its own beyond bubbletea's (security r3 K1) | `tea_model.go:505-510` |
 | `Alt` is kept on any key (`Key.Alt`); `Ctrl+J` has no mapping (`teaCtrl` lacks `j`) | `tea_key.go:18`, `:21-58` |
 | No `bubbles` module in `go.mod` (bubbletea v2.1.0, lipgloss v2.0.6) | `go.mod:6-12` |
 | `lineedit.go` (one-line editor) and the compose editor (multi-line, undo, selection, `@` completion, chips, paste) exist | `cmd/busmon/lineedit.go`; `tea_compose.go` |
@@ -321,8 +321,18 @@ footer and palette lose the triage page; `T`'s help says "jump to the first For 
 No new grant. busmon writes only what the person sends, as today: the board's `c` and `w`
 prefill a draft the person sends; `m` keeps merge-ready's typed-yes dialog; `!` keeps the ask
 panel. Hover labels read only the poll's snapshot. The one change in sending is the key: `Enter`
-sends (§9). A paste never sends: it arrives as `tea.PasteMsg` (`tea_model.go:505-510`), not as an
-`Enter`, so pasted text with newlines stays in the input [code].
+sends (§9). A paste sends nothing by itself, by two means (security r3 K1):
+- where the terminal does bracketed paste, it arrives as `tea.PasteMsg` (`tea_model.go:505-510`),
+  not as an `Enter`, so pasted text with newlines stays in the input [code];
+- where it does not (some SSH or mosh clients, a web or serial console, a multiplexer set without
+  it), a paste comes as key presses and each newline as `Enter`. busmon's own **burst guard**
+  (§9) holds there: an `Enter` that ends a burst of printable keys inserts a newline instead of
+  sending, so a pasted directive cannot leave as one message per line [ours].
+
+The board's `c` and `w` prefill (§5) is drawn from agent-derived text (a task name, a `⚠` text).
+Since one `Enter` now sends it, the prefill is built from the card's **displayed** strings: each
+agent-derived part through `DetailText`, on one line (newlines and controls become a space), so
+the draft the person sees is exactly the text that `Enter` sends.
 
 ## 9. The chat window (step 7; amends busmon-future §8)
 
@@ -339,7 +349,14 @@ next agent, `c` everywhere, no new polling. Changed [dir]:
   first, `markdown.go:89`). A long report folds to 6 lines with `↵ enter to read all`. A blank line
   between messages; day separators.
 - **Input**: 3 lines, grows to 6. **`Enter` sends**; `Alt+Enter` and `Ctrl+J` insert a newline;
-  `Ctrl+S` still sends. Placeholder `Write to master…`. A failed send keeps the text
+  `Ctrl+S` still sends.
+  - **Burst guard** (§8, security r3 K1): the compose keeps the time of each printable key press
+    (the Model's clock, a test seam) and the length of the current burst, a run of printable keys
+    each under 30 ms after the one before. An `Enter` under 30 ms after the last key of a burst of
+    4 or more inserts a newline and does not send; the input then shows a dim `pasted as keys ·
+    enter sends` until the next key. A person's own `Enter` after typing (a gap well over 30 ms)
+    sends as usual. `Ctrl+S` is not guarded: it is never a pasted byte. The values are constants
+    in the compose, not settings. Placeholder `Write to master…`. A failed send keeps the text
   (`tea_input.go:228`).
   - `Alt+Enter` is a `keyEnter` with `Alt` set (`tea_key.go:42-43`): the compose switch at
     `tea_compose.go:936` gains the case. `Ctrl+J` needs `'j'` in `teaCtrl` (`tea_key.go:18`) and a
@@ -390,7 +407,8 @@ text, so an escape sequence cannot be split across the fold [inferred, the test 
    the drawer, the Agents fold, tab 1 named "Board", Now's section code removed (`fillNow`'s
    sections, Flow and master lines). Tests: the key table of §5 in `TestFooterMatchesBindings`
    and `TestHelpListsEveryBinding`; `←`/`→` move columns on the Board and switch tabs on Plan and
-   Activity; `c` and `w` prefill and do not send; `space` folds a group, `x` and `+ -` act on a
+   Activity; `c` and `w` prefill and do not send; `c` then the send key (`Ctrl+S` until step 7) sends exactly the visible
+   draft, on a card whose task and `⚠` text hold a newline, `\x1b[2J` and a bidi control; `space` folds a group, `x` and `+ -` act on a
    card; goldens at the three sizes plus 236×60 (five
    columns).
 5. **Triage removed** (§5): `T` and `/triage` jump; the auto-advance after an answer, a send and a
@@ -400,7 +418,9 @@ text, so an escape sequence cannot be split across the fold [inferred, the test 
    column.
 7. **The chat window** (§9 = busmon-future step 4, amended). busmon-future §13 step 4's tests,
    plus: `Enter` sends, `Alt+Enter` and `Ctrl+J` insert a newline, a paste with newlines does not
-   send; `Enter` in the `@` list inserts; stick-to-bottom versus `↓ N new`; a 200-line report folded
+   send; the burst guard: `line1\rline2` fed as key messages with no gap gives a two-line draft
+   and sends nothing, then an `Enter` 200 ms later sends one message holding both lines; typed
+   keys 80 ms apart then `Enter` send; a burst of 3 keys then `Enter` sends (the threshold); `Enter` in the `@` list inserts; stick-to-bottom versus `↓ N new`; a 200-line report folded
    to 6 lines; a reply holding `\x1b[2J` and a bidi control drawn inert, across the fold; goldens at
    80×30, 120×40, 160×45. **Security on this step.**
 
