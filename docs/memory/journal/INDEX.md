@@ -1,5 +1,6 @@
 # Historical checkpoints
 
+- [2026-12-10: retro role-rules-text, a question to the person never asks for a secret's value](../retros/2026-12-10-role-rules-text.md)
 - [2026-12-05: retro acl-sync-2, a test of what is written asserts the count and each destination](../retros/2026-12-05-acl-sync-2.md)
 - [2026-12-05: retro acl-sync-1, a rebuilt function keeps the old behaviours](../retros/2026-12-05-acl-sync-1.md)
 - [2026-12-05: retro busmon-states-unknown, a busmon view test goes through what the screen draws](../retros/2026-12-05-busmon-states-unknown.md)
