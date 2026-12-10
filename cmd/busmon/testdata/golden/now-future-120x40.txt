@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ● dispatch up   ● missions up   ♙ 5 decide   ● 2 unread                        15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 5 decide   ● 2 unread                  15:04:05 
  ♙ Charlie [human]   pilot master   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44             
  ⚠ master is down: no request can be cancelled or reassigned · +4 alerts (F5)                                           
 ╭─ Agents ───────────────────────────────────────── 9 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-8 of 9 ─╮
@@ -11,7 +11,7 @@
 │  ○ ui-grok   quota     ●●●●●●●○○○ 3m       —        —           —     —     swapping                 reviewed        ┃
 │  ● release   working   ●●●○○○○○○○ 7m       —        —           —     —     fallback kimi-alt        tagging         │
 │  ○ sentinel  paused    ○○○○○○○○○○ 30m      —        —           —     —     model≠                   health ok       ▼
-╰─ ● dispatch held (xai quota) · ○ missions disarmed ──────────────────────────────────────────────────────────────────╯
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────── 8 open ─╮
 │  master down                                                                                      1 question · c chat│
 │  Flow   build 1 › review 1 › merge-ready 1 › blocked 1    reviews: foureyes 1                                        │

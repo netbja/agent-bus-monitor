@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ◆ 3 merge   ● 2 unread            15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decide   ◆ 3 merge   ● 2 unread      15:04:05 
  ♙ Charlie [human]   pilot master   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44             
 ╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-9 of 10 ─╮
 │    agent     state     updated             queue    ctx         mem   cpu   flags                    message         ▲
@@ -11,7 +11,7 @@
 │  ▲ qa        blocked   ○○○○○○○○○○ 11m      —        —           —     —     held · code-intel ✗      out of quota    ┃
 │  ○ ui-grok   quota     ●●●●●●●○○○ 3m       —        —           —     —     swapping · update        reviewed        │
 │  ● release   working   ●●●○○○○○○○ 7m       —        —           —     —     fallback kimi-alt        tagging         ▼
-╰─ ● dispatch held (xai quota) · ○ missions disarmed ──────────────────────────────────────────────────────────────────╯
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Merge · coder2/merge-ready-2 ────────────────────────────────────────────── Y copy checks · y copy link · esc back ─╮
 │ ▲ Not ready: conflict with dev; CI red: build                                                                        │
 │                                                                                                                      │

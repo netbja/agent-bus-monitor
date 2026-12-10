@@ -1,4 +1,4 @@
- [1magent-bus-monitor[m   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ● 2 unread                        15:04:05 
+ [1magent-bus-monitor[m   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decide   ● 2 unread                  15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│─ 62% │ 7d ━━━━──│─── 41%   grok 5h ━━━━╋ 100% held 15:44             
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    [m
 ╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
@@ -8,7 +8,7 @@
 │  ▲ sentinel  blocked[1m│[m                                                                          [1m│[m     health ok       │
 │  ✓ architect done   [1m│[m   [1mT[m      walk what waits for you, one by one                             [1m│[m     spec merged     │
 │  ○ coder     paused [1m│[m   [1menter[m  open a line (once: in place; twice: the full text)              [1m│[m     busmon-charm-b:…▼
-╰─ ● dispatch paused ·[1m│[m   [1mu[m      the next unread line for you                                    [1m│[m─────────────────────╯
+╰─────────────────────[1m│[m   [1mu[m      the next unread line for you                                    [1m│[m─────────────────────╯
 [1m╭─[m[1m [m[1;7m 1 Now [m[1m [m 2 Plan [1m [m 3[1m│[m   [1mR[m      where was I? the recap since your last visit                    [1m│[m[1m────────────[m 5 open [1m─╮[m
 [1m│[m  [1mmaster[m ● "review lo[1m│[m   [1mp P[m    the plan, in a drawer (d shows what is done)                    [1m│[m  1 question · [1mc[m chat[1m│[m
 [1m│[m  [1mFlow   [mbuild 0 › re[1m│[m   [1mf[m      filter Activity                                                 [1m│[m                     [1m│[m

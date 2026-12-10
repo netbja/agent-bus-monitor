@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ● 2 unread                        15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decide   ● 2 unread                  15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44             
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
 ╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
@@ -8,19 +8,19 @@
 │  ▲ sentinel  blocked╭─ The header ─────────────────────────────────────────────────────── 5/5 ─╮     health ok       │
 │  ✓ architect done   │                                                                          │     spec merged     │
 │  ○ coder     paused │   ♙2  ◆1  ●3         what waits for you: ♙ to decide, ◆ to merge, ●      │     busmon-charm-b:…▼
-╰─ ● dispatch paused ·│                      unread; a click goes to the first                   │─────────────────────╯
+╰─────────────────────│                      unread; a click goes to the first                   │─────────────────────╯
 ╭─  1 Now   2 Plan   3│   ● bus ok           busmon reads the bus                                │──────────── 5 open ─╮
-│  master ● "review lo│   ● dispatch up      the service that wakes idle agents runs             │  1 question · c chat│
-│  Flow   build 0 › re│   ● missions up      the conductor runs                                  │                     │
-│    task             │   health ▲2          two checks only you can fix; F5 says which          │     owner      age  │
-│                     │   claude 62%/40%     your account's windows, shared by every agent       │                     │
-│▼ Needs you          │   ♙ Charlie [human]  you, as the agents see you                          │                4    │
-│  ! review lot 1?    │                                                                          │   master     4m     │
-│  ! need a decision o│ That is all. F1 then t shows these pages again.                          │   foureyes   6m     │
-│  ! blocked: waiting │                                                                          │   sentinel   1m     │
-│  ! look at b1       │ ○ ○ ○ ○ ●   enter next · ← back · esc skip                               │   coder             │
-│                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
-│› Other open                                                                                                     1    │
+│  master ● "review lo│   ■ dispatch up      the service that wakes idle agents runs             │  1 question · c chat│
+│  Flow   build 0 › re│   ■ missions armed   the conductor runs, armed: it starts the missions   │                     │
+│    task             │                      it is given                                         │     owner      age  │
+│                     │   health ▲2          two checks only you can fix; F5 says which          │                     │
+│▼ Needs you          │   claude 62%/40%     your account's windows, shared by every agent       │                4    │
+│  ! review lot 1?    │   ♙ Charlie [human]  you, as the agents see you                          │   master     4m     │
+│  ! need a decision o│                                                                          │   foureyes   6m     │
+│  ! blocked: waiting │ That is all. F1 then t shows these pages again.                          │   sentinel   1m     │
+│  ! look at b1       │                                                                          │   coder             │
+│                     │ ○ ○ ○ ○ ●   enter next · ← back · esc skip                               │                     │
+│› Other open         ╰──────────────────────────────────────────────────────────────────────────╯                1    │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

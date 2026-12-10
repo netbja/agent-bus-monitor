@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ● 2 unread                        15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decide   ● 2 unread                  15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44             
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
 ╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
@@ -8,7 +8,7 @@
 │  ▲ sentinel  blocked   ○○○○○○○○○○ 30m      —        —           —     —     model≠                   health ok       │
 │  ✓ architect done   ╭─ Writing to an agent ────────────────────────────────────────────── 2/5 ─╮     spec merged     │
 │  ○ coder     paused │                                                                          │     busmon-charm-b:…▼
-╰─ ● dispatch paused ·│ i opens the line at the bottom. Type @name then your text: that agent is │─────────────────────╯
+╰─────────────────────│ i opens the line at the bottom. Type @name then your text: that agent is │─────────────────────╯
 ╭─  1 Now   2 Plan   3│ woken and reads it. @all reaches every agent; tab completes a name.      │──────────── 5 open ─╮
 │  master ● "review lo│                                                                          │  1 question · c chat│
 │  Flow   build 0 › re│   i     the line: @coder please rebase                                   │                     │

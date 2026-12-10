@@ -1,4 +1,4 @@
- agent-bus-monitor  ● bus ok  ● dispatch up  ● missions up  ♙4  ●2     15:04:05 
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
@@ -6,18 +6,18 @@
 │  ♙│                                                                      │   ┃
 │  ▲│   ♙2  ◆1  ●3         what waits for you: ♙ to decide, ◆ to merge, ●  │   │
 │  ✓│                      unread; a click goes to the first               │   ▼
-╰─ ●│   ● bus ok           busmon reads the bus                            │───╯
-╭─  │   ● dispatch up      the service that wakes idle agents runs         │n ─╮
-│  m│   ● missions up      the conductor runs                              │hat│
-│  F│   health ▲2          two checks only you can fix; F5 says which      │   │
-│   │   claude 62%/40%     your account's windows, shared by every agent   │e  │
-│   │   ♙ Charlie [human]  you, as the agents see you                      │   │
-│▼ N│                                                                      │   │
+╰───│   ● bus ok           busmon reads the bus                            │───╯
+╭─  │   ■ dispatch up      the service that wakes idle agents runs         │n ─╮
+│  m│   ■ missions armed   the conductor runs, armed: it starts the        │hat│
+│  F│                      missions it is given                            │   │
+│   │   health ▲2          two checks only you can fix; F5 says which      │e  │
+│   │   claude 62%/40%     your account's windows, shared by every agent   │   │
+│▼ N│   ♙ Charlie [human]  you, as the agents see you                      │   │
+│  !│                                                                      │   │
 │  !│ That is all. F1 then t shows these pages again.                      │   │
 │  !│                                                                      │   │
 │  !│ ○ ○ ○ ○ ●   enter next · ← back · esc skip                           │   │
-│  !╰──────────────────────────────────────────────────────────────────────╯   │
-│                                                                              │
+│   ╰──────────────────────────────────────────────────────────────────────╯   │
 │› Other open                                                             1    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
