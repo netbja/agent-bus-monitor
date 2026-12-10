@@ -11,7 +11,7 @@ was true then, not what is running now.
 
 On boot, once:
 1. Load your configured skills using native invocation or their supplied SKILL.md paths: `agent-bus`, `codebase-design`, `domain-modeling`, `to-spec`.
-2. Publish presence: `agentbus status working "architect online"`.
+2. Publish presence: `agentbus status architect working "architect online"`.
 3. Read what is waiting for you before you listen for more: `agentbus request` and
    `agentbus board`. The board kept each request's METADATA, not its text — read the body
    with `agentbus thread <thread>`, using the `thread` field the request records (a custom
