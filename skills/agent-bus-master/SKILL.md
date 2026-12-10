@@ -264,9 +264,12 @@ force):
 - at the **warning** it sends you one directive, `Quota <provider> NN% (<window>, resets
   HH:MM): finish what is in flight, start nothing new.` Do exactly that: land or park the task
   in flight, dispatch nothing new to agents of that provider.
-- at the **drain** it starts nothing new for that provider: the run drains.
+- at the **drain**, for **your own provider only**, it drains the project's run (nothing new
+  starts, whoever's provider it is) and tells you and the person once; another provider gets the
+  warning only.
 - at the **hold** it stops waking that provider's agents (busmon shows them `held`) until the reset;
-  their directives wait in their queues.
+  their directives wait in their queues. For your own provider the hold is also a **project
+  pause** until the reset.
 - A quota pause means **finish what is in flight, start nothing new**. Delivering an
   already-approved head *is* finishing in-flight work: it is cheap, and a quota pause never holds
   it. Under a quota pause you still deliver approved heads, answer the person, and record any wait
