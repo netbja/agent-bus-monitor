@@ -2,7 +2,7 @@
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ╭─ A╭─ Useful keys ────────────────────────────────────────────────── 4/5 ─╮ …─╮
-│▶ ♙│                                                                      │th…▲
+│▶ ♙│                                                                      │e …▲
 │  ♙│   T      walk what waits for you, one by one                         │   ┃
 │  ▲│   enter  open a line (once: in place; twice: the full text)          │   │
 │  ✓│   u      the next unread line for you                                │   ▼

@@ -27,7 +27,6 @@ type headerData struct {
 	note          string            // non-fatal local settings note
 	waiting       string            // owedText: what the Requests view says is owed to the person, "" when nothing
 	background    string            // backgroundChip: agents' background work, "" when none (progress-line §4.3)
-	between       int               // the Requests view's threads between agents: muted, no age
 	asks          int               // agents in state waiting: decisions a person owes
 	strip         queueStrip        // the shell's queue strip (busmon-queue-triage §3), shown instead of asks
 	shell         bool              // the shell's header: badges first (compact under 120 columns), the pause on row 2
@@ -144,9 +143,6 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 	if d.waiting != "" {
 		add(Line{{Text: Preview(d.waiting), Role: RoleAttention}}, 5, second)
 	}
-	if d.between > 0 { // discreet: nobody owes the person these
-		add(Line{{Text: fmt.Sprintf("%d between agents", d.between), Role: RoleMuted}}, 7, second)
-	}
 	if d.plan != nil {
 		add(planSeg(*d.plan, d.now), 5, second)
 	}
@@ -164,6 +160,9 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 	busiest := map[int]Line{} // a gauge's one-window form, by item
 	for i, n := range names {
 		b := d.budgets[n]
+		if width < quotaRoomyWidth { // busmon-agy-p1 item 5: a 0% secondary window says nothing at a glance; U keeps it
+			b = withoutZeroSecondary(b, d.now)
+		}
 		var l, one Line
 		if len(b.Windows) == 0 && !b.Unknown && !b.Unlimited {
 			l = budgetSeg(n, b, tier, d.bars) // a legacy snapshot (no dispatcher): the old gauge

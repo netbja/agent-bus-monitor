@@ -2,10 +2,10 @@
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
-│▶ ♙ 󰬖 foureyes  waiting  6m   —   escalated        need a decision on the wid…▲
-│  ♙ 󰬈 master    waiting  12m  —   pilot            see my ask                 ┃
-│  ▲ 󰬈 sentinel  blocked  30m  —   model≠           health ok                  │
-│  ✓ 󰬖 architect done     40m  —   escalating       spec merged                ▼
+│▶ ♙ 󰬖 foureyes       waiting  6m   —   escalated        need a decision on th…▲
+│  ♙ 󰬈 master         waiting  12m  —   pilot            see my ask            ┃
+│  ▲ 󰬈 sentinel       blocked  30m  —   model≠           health ok             │
+│  ✓ 󰬖 architect      done     40m  —   escalating       spec merged           ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Now   2 Plan   3 Activity · 7 new   ──────────────────────────── 5 open ─╮
 │  master ● "review lot 1?"                                 1 question · c chat│

@@ -2,7 +2,7 @@
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
-│▶ ♙ foureyes  waiting  6m   —   escalated        need a decision on the width…▲
+│▶ ♙ foureyes       waiting  6m   —   escalated        need a decision on the …▲
 │  ♙╭─ Writing to an agent ────────────────────────────────────────── 2/5 ─╮   ┃
 │  ▲│                                                                      │   │
 │  ✓│ i opens the line at the bottom. Type @name then your text: that      │   ▼

@@ -2,7 +2,7 @@
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
-│▶ ♙╭─ The header ─────────────────────────────────────────────────── 5/5 ─╮th…▲
+│▶ ♙╭─ The header ─────────────────────────────────────────────────── 5/5 ─╮e …▲
 │  ♙│                                                                      │   ┃
 │  ▲│   ♙2  ◆1  ●3         what waits for you: ♙ to decide, ◆ to merge, ●  │   │
 │  ✓│                      unread; a click goes to the first               │   ▼
