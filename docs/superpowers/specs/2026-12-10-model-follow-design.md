@@ -1,7 +1,12 @@
 # Profiles follow their model family: resolved at launch, a generation jump confirmed by the person, an audit line, a fallback (model-follow)
 
-- Status: design note r1, not built. Subject `model-follow-spec`. Gate: foureyes, reviewer-codex,
+- Status: design note r2, not built. Subject `model-follow-spec`. Gate: foureyes, reviewer-codex,
   security.
+  - r2, foureyes r1 (reject at 3f4f4949, F1-F4): the variant and generation defined on
+    `versionSplit`, with two comparisons, `follows` (automatic, `VersionNewer`, whole suffix) and
+    `line-newer` (a card, codename free) (§3); `modelyes` replaces the floor and every record is
+    bound to its floor, so a downgrade PR takes effect (§4); `follow` requires `model`, and the
+    stale-table fallback applies to follow profiles only (§3, §5).
 - Date: 2026-12-10. Author: architect. Base: origin/dev `4ba18f0d`.
 - Source: the person's typed reminder `1796853641665-0` ("prendre en compte les derniers modèles de
   llm automatiquement et de façon adaptative suivant les besoins"), relayed by master as task
@@ -57,79 +62,104 @@ cannot answer, the launch uses the last confirmed model.
 
 ## 3. The profile: what it names
 
-A profile gains one key, **`follow`**, and two selectors:
+A profile gains one key, **`follow`**, and needs a **`model`** with it:
 
 ```toml
 [profiles.agy-review]
 client = "agy"
 provider = "google"
 model = "gemini-4-hydrogen-high"   # the floor: the model the person last put here, by a reviewed PR
-follow = "generation"              # move up inside this model's generation by itself
+follow = "generation"              # move up inside this model's line and generation by itself
 ```
 
-- **`follow = "generation"`** with `model`: the launch may run a listed model that is the same
-  **family**, the same **variant**, the same **generation** and a **higher version** than the
-  accepted model (§4). `model` stays the floor and the first accepted model.
-- **`follow = "generation"`** with `tier` (and optional **`family`**, **`variant`**): the existing
-  tier profile, now with a family filter, so a google tier never resolves to a Claude row agy also
-  serves (the `agy-review` comment's rule, `roles.toml:138-139`, enforced instead of written).
-- **No `follow`**: today's behaviour, unchanged: `model` is pinned, `tier` resolves at each launch
-  (`launch.go:556`).
+- **`follow = "generation"` requires `model`** (r2, foureyes F4): the floor is the person's own
+  statement of family, line and variant, so every launch has an accepted model (§4). `follow`
+  with `tier`, or with neither, is refused at load (`rolecfg/config.go:526-557`'s checks). "The
+  latest high of google" is written as that floor plus `follow`: the id says the family and the
+  variant, the table says its tier.
+- **No `follow`**: today's behaviour, unchanged: `model` pinned, `tier` resolved at each launch and
+  failing on a stale table (`launch.go:556`, `:1121`). The one addition for plain tier profiles is
+  an optional **`family`** filter, so a google tier never resolves to a Claude row agy also serves
+  (the rule `roles.toml:138-139` writes in a comment).
 - **Claude aliases** (`opus`…) are left to Claude Code; `follow` on an alias is refused (it
   already follows). Q1 asks whether a Claude **generation** jump, seen after the fact as an
   `alias` event, should become a confirmation too.
 
-**Definitions** (pure functions in `models`, with tests):
+**The split** is `versionSplit` (`models/models.go:457`) on `BaseID`: `prefix`, `version`,
+`suffix`. For `gemini-4-hydrogen-high`: `gemini-`, `4`, `-hydrogen-high`; for `gpt-6.2-astra`:
+`gpt-`, `6.2`, `-astra`; for `grok-4.6`: `grok-`, `4.6`, ``. From it, in `models`, pure:
+- **generation**: the version's first component (`4`, `6`, `4`).
+- **variant**: the suffix's last `-` word (`high`, `astra`, ``); **codename**: the suffix before it
+  (`-hydrogen`, ``, ``). The variant is what the profile keeps: `-high` never becomes `-low`.
 - **family**: `Row.Family` when set, else the provider's own (`anthropic`→claude, `openai`→gpt,
-  `google`→gemini, `xai`→grok, `moonshot`→kimi): a new `ProviderFamily` map beside
-  `ProviderOfClient` (`models.go:110-112`).
-- **version, stem, suffix**: `versionParts` and model-detection §3.3's split; **generation** = the
-  first version component (`gemini-4-hydrogen-high` → 4; `gpt-6.2-astra` → 6; `grok-4.6` → 4).
-- **variant**: the suffix after the stem's name word, as the split gives it (`-high`, `-astra`,
-  `-sol`); two ids of different variants never replace each other (`gemini-4-hydrogen-high` never
-  becomes `-low`).
-- **candidate**: among the rows of a **fresh** read (`Fresh`, `models.go:145`) with the profile's
-  family, tier (when named) and variant, the highest `VersionNewer` one; ties by the source's
-  default, then source order (today's `Resolve` rule, kept as the tiebreak).
+  `google`→gemini, `xai`→grok, `moonshot`→kimi): a `ProviderFamily` map beside `ProviderOfClient`
+  (`models.go:110-112`).
+
+**Two comparisons**, both on a fresh read (`Fresh`, `models.go:145`):
+- **follows** (`a` → `c`, automatic): `VersionNewer(a, c)` (`models.go:462-480`: the same prefix
+  and the **whole** suffix, codename included, and a higher version) **and** the same generation.
+  `gemini-4-hydrogen-high` → `gemini-4.1-hydrogen-high` follows; `gpt-6-luna` → `gpt-6.2-luna`
+  follows.
+- **line-newer** (`a` → `c`, a card, never automatic): the same family and prefix, the same
+  variant, a higher version tuple, the codename free. It catches what `follows` cannot:
+  `gemini-5-helium-high` (new generation and codename), `gemini-4.1-helium-high` (same generation,
+  new codename). The highest line-newer id that does not follow is the **proposal**.
+- Ties (two ids of one version) go to the source's default, then source order, today's `Resolve`
+  tiebreak (`models.go:389-430`).
 - **Gemini tiers**: `DefaultTiers` gains `^gemini-\d+(\.\d+)?-[a-z]+-(x?high|medium|low)$` as
-  frontier, the effort word as the variant (Q2). Without it a gemini tier profile has no row.
+  frontier (Q2), so a gemini row has a tier for `models check`; `follow` itself does not need one.
 
 ## 4. Accepted model, and what the person confirms
 
-**The accepted model** of a profile is the newer, by `VersionNewer`, of:
-1. its `model` in `roles.toml` (the person's, merged through a reviewed PR);
-2. its confirmation record **`{p}:modelyes:<profile>`** (§7), written only by busmon's typed
-   dialog: `{"id","family","generation","by","at","said"}`;
-3. its last **followed** id, `{p}:modelfollow:<profile>` (written by the launch, §6), only when it
-   is the same family and generation as 1 or 2.
+Three inputs, each **bound to the floor** it was made over (r2, foureyes F2, F3):
+1. the **floor**: `model` in `roles.toml` (the person's, merged through a reviewed PR);
+2. **`{p}:modelyes:<profile>`** = `{"id","floor","by","at","said"}`, written only by busmon's typed
+   dialog (§7); **valid** when its `floor` is today's floor;
+3. **`{p}:modelfollow:<profile>`** = `{"id","floor","base"}`, written by the launch on `followed`;
+   **valid** when its `floor` is today's floor, its `base` is today's base (below), and `base` →
+   `id` **follows** (§3): same prefix, whole suffix, variant, generation, higher version.
 
-At launch, with the candidate `c` and the accepted `a`:
+Then, with no comparison between incomparable ids:
+- **base** = the valid `modelyes`'s id, else the floor. A typed yes *replaces* the floor; it is not
+  "newer than" it, so a yes to `gemini-5-helium-high` takes effect (F2a).
+- **accepted** `a` = the valid `modelfollow`'s id, else the base. An invalid record (another
+  floor, another base, another variant, a downgrade, an id that does not follow) is ignored, so a
+  planted `modelfollow` can only name what the rule would have followed anyway (F2b).
+- **A PR that changes the floor** (a deliberate downgrade from a costly generation, say) makes both
+  records invalid: the next launch runs the new floor (F3). Nothing deletes them; they are
+  overwritten at the next yes or follow.
+
+At launch, with `c` the highest listed id that **follows** `a`, and `n` the proposal (§3):
 
 | Case | Launch runs | Audit outcome | The person |
 |---|---|---|---|
-| `c == a` | `a` | none (nothing moved) | — |
-| same family, variant and generation, `c` newer | `c` | `followed a → c` | a busmon notice (model-detection §3.6's news path) |
-| a **new generation** (`c`'s first component higher) | `a` while listed | `held a (c: new generation)` | a For you card: typed `yes` |
-| a **family never accepted** in this project (no record, no floor of that family) | `a` | `held` | typed `yes` |
-| `c` **older** than `a` (a row went away, or a planted one) | `a` while listed | `held a (c older)` | nothing unless `a` is gone (§5) |
+| nothing follows `a`, no proposal | `a` | none (nothing moved) | — |
+| `c` follows `a` | `c`; `modelfollow` = `{c, floor, base}` | `followed a → c` | a busmon notice (model-detection §3.6's news path) |
+| a proposal `n` (new generation or codename) | `a` (or `c` if one follows) | `held a (n: new generation)` | a For you card: typed `yes` |
+| a family never run on the bus | — | — | reached only by a floor PR (the person's reviewed change); neither comparison ever crosses a family |
+| `a` older than a listed id of another variant or family | `a` | none | — (never a candidate) |
 | **price or quota effect** | — | — | not detectable: the table has no price, and a quota bucket (`7d-fable`, `quota/claudeprobe_test.go:60`) is known only after use. A generation jump is the proxy; Q3 asks whether that is enough |
 
-- The For you card (busmon-kanban §3.2, a person record): `agy-review: gemini-4 → gemini-5-…,
-  new generation (listed since <date>) · y confirm`. `y` opens a typed dialog (type the profile
-  name), as merge-ready's yes (`merge_keys.go:74-95`); the dialog writes `modelyes:<profile>`.
-  Confirming a generation does **not** write `roles.toml`; the floor PR stays a normal step if
-  the person wants the file to say it (model-detection §3.6 unchanged).
+- The For you card (busmon-kanban §3.2, a person record): `agy-review: gemini-4-hydrogen-high →
+  gemini-5-helium-high, new generation (listed since <date>) · y confirm`. `y` opens a typed dialog
+  (type the profile name), as merge-ready's yes (`merge_keys.go:74-95`); the dialog writes
+  `modelyes:<profile>` with today's floor. It does **not** write `roles.toml`; a floor PR stays a
+  normal step if the person wants the file to say it (model-detection §3.6 unchanged).
 - The `model-catalogue` check (hourly) judges every follow profile the same way
   (`health/modelcatalogue.go:58`), so the card appears before a launch needs it; sentinel's
   proposal path stays for pinned profiles only.
 
-## 5. Fallback
+## 5. Fallback (follow profiles only)
+
+Profiles without `follow` keep today's behaviour exactly: a pinned `model` launches with no table
+read; a `tier` fails on a stale table (`launch.go:1121`). For a follow profile, `a` always exists
+(§3: `model` is required):
 
 | Situation | Launch | Audit / signal |
 |---|---|---|
-| the table cannot say (read failed, older than `MaxAge`, missing file) | the accepted model, **without** a table check | `stale: ran a` (today it fails, `launch.go:1121`) |
-| the accepted model is **gone** (absent from a fresh, non-partial read) and a same-generation candidate exists | the candidate | `followed a → c (a gone)` |
-| gone, and only a new generation is listed | the profile's existing fallback chain (`options.fallback`, `fallback_profiles`, the swap) | `fallback`; an **urgent** For you card: "its next launch fails without your yes" |
+| the table cannot say (read failed, older than `MaxAge`, missing file) | `a`, without a table check | `stale: ran a` |
+| `a` is **gone** (absent from a fresh, non-partial read) and `c` follows it | `c` | `followed a → c (a gone)` |
+| gone, and only a proposal is listed | the profile's existing fallback chain (`options.fallback`, `fallback_profiles`, the swap) | `fallback`; an **urgent** For you card: "its next launch fails without your yes" |
 | gone, nothing listed, no fallback | refused, with the table's state (today's message) | `refused` |
 
 The client is the last judge: an id the client refuses fails as today, after the audit line.
@@ -140,8 +170,8 @@ The client is the last judge: an id the client refuses fails as today, after the
 - `agentbus roles launch` writes it after resolution and before `exec`, with `AuditAfter` (best
   effort: a failed audit never stops a launch, `audit.go:163`): actor the role, target the
   profile, outcome `followed|held|stale|fallback|refused`, detail `<a> → <c> (<reason>)`.
-- On `followed`, it also writes `{p}:modelfollow:<profile>` = `c` (§4.3), so the next launch
-  starts from it.
+- On `followed`, it also writes `{p}:modelfollow:<profile>` = `{c, floor, base}` (§4), so the next
+  launch starts from it while the floor and base hold.
 - busmon's Audit list (History, `a`) shows it; `AGENT_BUS_MODEL` keeps recording the id run.
 
 ## 7. Authority
@@ -151,16 +181,18 @@ allows a generation jump.
 
 | Input | Names or proves | Who can write it | Holds under ACL users | Holds without (today's default user) |
 |---|---|---|---|---|
-| `roles.toml` `model`, `follow`, `family`, `variant` | the floor and the will to follow | the person through a reviewed PR; any local process of the person's uid on disk | yes (git review) | yes (git review) |
+| `roles.toml` `model`, `follow`, `family` | the floor and the will to follow | the person through a reviewed PR; any local process of the person's uid on disk | yes (git review) | yes (git review) |
 | `~/.cache/agentbus/models.json` | which ids exist | **any process of the person's uid**: every agent can run `agentbus models --refresh`, or write the file | **no** | **no** |
-| `{p}:modelyes:<profile>` | the person's yes to a generation | busmon and admin (`aclPersonOnly` gains `modelyes:*`, `bus/acl.go:51`) | yes | **no**: any client writes it, as `mergeyes:*` today |
+| `{p}:modelyes:<profile>` | the person's yes to a proposal, bound to a floor | busmon and admin (`aclPersonOnly` gains `modelyes:*`, `bus/acl.go:51`) | yes | **no**: any client writes it, as `mergeyes:*` today |
 | `{p}:modelfollow:<profile>` | the last followed id | the launching agent's user | no | no |
 
 Because the table and `modelfollow` are agent-writable, **G1 is bounded by the rule, not by the
-input**: a planted row can only move a profile up inside its own family, variant and generation,
-to an id the client must still accept; a downgrade, another family or a new generation is never
-taken from those inputs alone. `modelfollow` is ignored unless it is the floor's or the
-record's family and generation (§4.3). G2 rests on `modelyes`, which is a proof only where ACL
+input**: a planted row or a planted `modelfollow` can only move a profile to an id that
+**follows** the base (same prefix, whole suffix, generation, a higher version), which the client
+must still accept; a downgrade, another variant or codename, another family or a new generation
+is never taken from those inputs alone, and a record bound to another floor or base is ignored
+(§4). `modelfollow:*` needs no new ACL rule: agents write every key outside the excluded sets
+(`bus/acl.go:97`). G2 rests on `modelyes`, which is a proof only where ACL
 users are on, exactly as merge-ready's yes (memory `typed-yes-not-a-proof`); without them it is
 a trail. Who matches G1: every profile with `follow` set; today none, step 4 proposes
 `agy-review` and, on Q4, `codex-review`.
@@ -184,13 +216,19 @@ a swap (`agentbus swap`), already audited by the swap ledger.
 
 ## 9. Tests (the disposable broker for every Redis case)
 
-- `models`: `ProviderFamily`; generation, variant and candidate on table-driven ids (every example
-  of model-detection §3.3, plus `gemini-4-hydrogen-high` → `gemini-4.1-hydrogen-high` follows,
-  → `gemini-5-…-high` holds, → `-low` never, `gpt-6-luna` → `gpt-6.2-luna` follows); the gemini
-  tier rule; a google tier with a family never returns a `claude-*` row.
-- `rolecfg`: `follow` parsed; `follow` on a Claude alias refused; `follow` with neither `model`
-  nor `tier` refused; each row of §4's table and §5's table with a fake `ResolveTier`/table and a
-  fake record reader (no broker): the argv's `--model` and the outcome.
+- `models`: `ProviderFamily`; generation, variant, codename on table-driven ids; `follows` and
+  `line-newer` on every example of model-detection §3.3 plus: `gemini-4-hydrogen-high` →
+  `gemini-4.1-hydrogen-high` follows; → `gemini-4.1-helium-high` line-newer, not follows; →
+  `gemini-5-helium-high` line-newer, not follows; → `gemini-4.1-hydrogen-low` neither;
+  `gpt-6-luna` → `gpt-6.2-luna` follows; → `gpt-6.2-astra` neither; the gemini tier rule; a google
+  tier with a family never returns a `claude-*` row.
+- `rolecfg`: `follow` parsed; `follow` on a Claude alias, with `tier`, or without `model` refused;
+  each row of §4's and §5's tables with a fake table and a fake record reader (no broker): the
+  argv's `--model` and the outcome. The record fixtures: a `modelyes` to a new codename becomes
+  the base; a `modelyes` or `modelfollow` made over another floor is ignored (the floor lowered by
+  a PR runs the new floor); a `modelfollow` of another variant, of a lower version, or whose base
+  is not today's is ignored; a profile without `follow` and a stale table: a pinned `model`
+  launches, a `tier` fails as today.
 - With `AGENTBUS_TEST_REDIS_URL`: the audit entry's fields and its hash chain; `modelfollow`
   written on `followed` only; `modelyes:*` refused to an agent ACL user and accepted from busmon's
   (`aclsync_contract_test.go`); the launch still runs when the audit write fails.
@@ -201,8 +239,8 @@ a swap (`agentbus swap`), already audited by the swap ledger.
 ## 10. Steps (small PRs into dev)
 
 1. `models`: `ProviderFamily`, generation, variant, candidate, the gemini tier rule (pure).
-2. `rolecfg`: `follow`, `family`, `variant` keys and the accepted/candidate decision with fakes;
-   the stale-table fallback (§5 row 1).
+2. `rolecfg`: `follow` and `family` keys and the accepted/candidate decision with fakes; the
+   stale-table fallback for follow profiles (§5 row 1).
 3. Bus: `modelyes:*` person-only, `modelfollow:*`, `model-follow` audit action, written by
    `roles launch`. **Security on this step.**
 4. The `model-catalogue` check judges follow profiles; busmon's card and typed dialog (after
