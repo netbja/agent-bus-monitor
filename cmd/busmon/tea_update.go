@@ -737,6 +737,9 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 	} else {
 		lst.click(ms.X, ms.Y)
 	}
+	if t := m.flagTarget(ms.X, ms.Y); t.hit != hitNone { // its label too, for terminals without motion reports (busmon-kanban §7.2)
+		cmd = tea.Batch(cmd, m.showHover(t))
+	}
 	m.syncPause()
 	m.refresh()
 	return cmd

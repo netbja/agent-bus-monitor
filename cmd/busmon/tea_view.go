@@ -238,7 +238,7 @@ func tabLabels(tabs []PanelID, active PanelID, width int, notes map[PanelID]stri
 // fillLists gives every list its place, focus, rows and frame.
 func (m *Model) fillLists() {
 	l, s, now := m.layout, m.snap, m.now
-	rowW := func(r Rect) int { return max(0, r.W-2-listGutter) }
+	rowW := listRowW
 	for _, p := range shellPanels {
 		lst := m.lists.of(p)
 		lst.rect, lst.focused = l.rect(p), m.ui.focus == p

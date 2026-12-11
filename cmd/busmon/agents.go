@@ -58,6 +58,7 @@ type agentFlag struct {
 	Role  Role
 	Prio  int
 	Group int
+	Help  string // its hover label (busmon-kanban §7.2): fixed words, never the bus's text the word may carry
 }
 
 // agentFlags lists the agent's flags by priority. None of them changes the
@@ -141,118 +142,128 @@ func popDoneAt(marks map[string]string, agent string, s bus.AgentSnapshot) time.
 // not fit whole in room cells (-1: no limit) is left to the agent's page,
 // never cut, and none after it is drawn.
 func fitFlags(fs []agentFlag, keep, room int) []Seg {
+	flags, _ := fitFlagsOf(fs, keep, room)
+	return flags
+}
+
+// fitFlagsOf is fitFlags and the flags it drew (their label's).
+func fitFlagsOf(fs []agentFlag, keep, room int) ([]Seg, []agentFlag) {
 	var flags []Seg
 	for i, f := range fs {
 		if i == keep {
-			break
+			return flags, fs[:i]
 		}
 		if i > 0 {
 			sep := " " + GlyphNone + " "
 			if room >= 0 && Width(Line(flags).text()+sep+f.Word) > room {
-				break
+				return flags, fs[:i]
 			}
 			flags = append(flags, Seg{Text: sep, Role: RoleMuted})
 		}
 		flags = append(flags, Seg{Text: f.Word, Role: f.Role})
 	}
-	return flags
+	return flags, fs
 }
 
 func agentFlags(a *agentState, pilot bool) []agentFlag {
 	var fs []agentFlag
-	add := func(w string, r Role, prio, group int) { fs = append(fs, agentFlag{w, r, prio, group}) }
+	add := func(w, help string, r Role, prio, group int) { fs = append(fs, agentFlag{w, r, prio, group, help}) }
 	if p, why := presenceOf(a); p == bus.PresenceLost && why != "" { // its reason first (§10)
-		add(why, RoleError, 0, 0)
+		add(why, "lost: its terminal is gone from the holder", RoleError, 0, 0)
 	}
 	if a.wake != nil {
 		switch a.wake.Escalated {
 		case "true":
-			add("escalated", RoleError, 1, 1)
+			add("escalated", "escalated: a wake went unanswered, master was told", RoleError, 1, 1)
 		case "pending":
-			add("escalating", RoleError, 2, 1)
+			add("escalating", "escalating: a wake goes unanswered, master is about to be told", RoleError, 2, 1)
 		}
 	}
 	if _, word, _, _ := stateLook(a); a.held && word != "quota" { // the state column already says quota
-		add("held", RoleAttention, 2, 2)
+		add("held", "held: its provider's quota is held, no wake", RoleAttention, 2, 2)
 	}
 	if a.host.draft { // a line typed in its input, not sent (spec 4.5)
-		add("draft", RoleAttention, 2, 0)
+		add("draft", "draft: a line typed in its input, not sent", RoleAttention, 2, 0)
 	}
 	if a.host.skip != "" { // background work made the dispatcher skip an action (spec 4.3b)
-		add("bg work", RoleMuted, 6, 0)
+		add("bg work", "bg work: background work made the dispatcher skip an action", RoleMuted, 6, 0)
 	}
 	if a.forYou {
-		add("for you", RoleAttention, 2, 0)
+		add("for you", "for you: its last message names you", RoleAttention, 2, 0)
 	}
 	if a.swapping {
-		add("swapping", RoleDispatch, 1, 1)
+		add("swapping", "swapping: agentbus swap is replacing it", RoleDispatch, 1, 1)
 	}
 	if a.reloading {
-		add("reloading", RoleDispatch, 1, 1)
+		add("reloading", "reloading: agentbus reload is restarting it", RoleDispatch, 1, 1)
 	}
 	if a.retiring {
-		add("retiring", RoleDispatch, 1, 1)
+		add("retiring", "retiring: it is being retired", RoleDispatch, 1, 1)
 	}
 	if a.repairing {
-		add("self-repair", RoleDispatch, 1, 1)
+		add("self-repair", "self-repair: the dispatcher relaunches it", RoleDispatch, 1, 1)
 	}
 	if !a.popDoneAt.IsZero() && !a.retiring {
-		add("done "+humanAge(a.clock().Sub(a.popDoneAt)), RoleMuted, 4, 2)
+		add("done "+humanAge(a.clock().Sub(a.popDoneAt)), "done: a pop that declared its work done, for master to retire", RoleMuted, 4, 2)
 	}
 	if a.handoff {
-		add("handoff", RoleDispatch, 3, 1)
+		add("handoff", "handoff: it declared a hand-off, not taken yet", RoleDispatch, 3, 1)
 	}
 	if a.fallback != nil {
-		add("fallback "+Preview(a.fallback.Profile), RoleDispatch, 3, 0)
+		add("fallback "+Preview(a.fallback.Profile), "fallback: it runs on a fallback profile", RoleDispatch, 3, 0)
 	}
 	if modelDrift(a) {
-		add("model"+GlyphNotEqual, RoleAttention, 4, 0)
+		add("model"+GlyphNotEqual, "model"+GlyphNotEqual+": it does not run the model roles.toml sets", RoleAttention, 4, 0)
 	}
 	if busyUndeclared(a, a.clock()) {
-		add("busy", RoleOK, 3, 2)
+		add("busy", "busy: seen at work, not declared working", RoleOK, 3, 2)
 	}
 	if idleHint(a, a.clock()) {
-		add("idle?", RoleMuted, 4, 2)
+		add("idle?", "idle?: declared working, its pane has looked idle a while", RoleMuted, 4, 2)
 	}
 	if clientOutdated(a, a.clock()) {
-		add("update", RoleAttention, 5, 0)
+		add("update", "update: a newer client is installed than the one it runs", RoleAttention, 5, 0)
 	}
 	if a.gated > 0 {
-		add(fmt.Sprintf("gate %d", a.gated), RoleError, 3, 1)
+		add(fmt.Sprintf("gate %d", a.gated), "gate: 4-eyes challenges open on it", RoleError, 3, 1)
 	}
 	if a.wake != nil {
 		switch st := a.wake.State; st {
 		case "deferred":
-			add("deferred", RoleAttention, 4, 2)
+			add("deferred", "deferred: its wake waits for a better moment", RoleAttention, 4, 2)
 		case "unobserved":
-			add("unobserved", RoleAttention, 5, 2)
+			add("unobserved", "unobserved: the dispatcher cannot see its pane", RoleAttention, 5, 2)
 		case "prompting":
-			add("waking", RoleDispatch, 6, 2)
+			add("waking", "waking: the dispatcher is waking it", RoleDispatch, 6, 2)
 		case "prompted":
-			add("woken", RoleDispatch, 7, 2)
+			add("woken", "woken: the dispatcher woke it", RoleDispatch, 7, 2)
 		case "", "clear":
 		default:
-			add("wake:"+Preview(st), RoleMuted, 11, 0)
+			add("wake:"+Preview(st), "wake: a wake state this busmon does not know", RoleMuted, 11, 0)
 		}
 	}
 	if f, ok := wipFlag(a); ok { // wip-limit §3.5: beside the state, at the limit in attention
 		fs = append(fs, f)
 	}
 	if pilot {
-		add("pilot", RoleAccent, 8, 0)
+		add("pilot", "pilot: it holds the pilot lease", RoleAccent, 8, 0)
 	}
 	if a.armed {
-		add("armed", RoleMuted, 9, 0)
+		add("armed", "armed: it listens for messages", RoleMuted, 9, 0)
 	}
 	if a.stale > 0 {
-		add(fmt.Sprintf("stale %d", a.stale), RoleMuted, 10, 0)
+		add(fmt.Sprintf("stale %d", a.stale), "stale: messages to it older than the dispatch horizon", RoleMuted, 10, 0)
 	}
 	if word, _, role := codeIntelLook(a.helper, a.clock()); word != "" { // code-intel §8: ✗ beside the attention flags, ✓ last
 		prio := 12
 		if role == RoleAttention {
 			prio = 5
 		}
-		add(word, role, prio, 0)
+		help := "code-intel " + GlyphDone + ": its code index serves"
+		if role == RoleAttention {
+			help = "code-intel " + GlyphCross + ": its code index is not working"
+		}
+		add(word, help, role, prio, 0)
 	}
 	sort.SliceStable(fs, func(i, j int) bool { return fs[i].Prio < fs[j].Prio })
 	return fs
@@ -558,6 +569,20 @@ func agentHeader(icons string, tier Tier, width int) Line {
 
 // agentRow is one agent in exactly width cells (the list adds its gutter).
 func agentRow(icons, name string, a *agentState, pilot bool, tier Tier, width int, now time.Time) Line {
+	l, _ := agentRowCell(icons, name, a, pilot, tier, width, now)
+	return l
+}
+
+// flagsCell is where a row draws its flags (and its bg badge), in the row's
+// cells, and what it drew there: the hover label's target (busmon-kanban §7.2).
+type flagsCell struct {
+	x, w  int
+	flags []agentFlag
+	badge bool
+}
+
+// agentRowCell is agentRow and its flags cell; w is 0 when it shows nothing.
+func agentRowCell(icons, name string, a *agentState, pilot bool, tier Tier, width int, now time.Time) (Line, flagsCell) {
 	c, barTier := agentColsFit(icons, tier, width)
 	glyph, word, role, _ := stateLook(a)
 	w := col(word, c.state, role)
@@ -590,8 +615,9 @@ func agentRow(icons, name string, a *agentState, pilot bool, tier Tier, width in
 	if c.flags > 0 {
 		room = c.flags - bgSlot - 1 // the flags' cells before the badge's slot, their gap out
 	}
-	flags := fitFlags(agentFlags(a, pilot), keep, room)
+	flags, shown := fitFlagsOf(agentFlags(a, pilot), keep, room)
 	badge := bgBadge(a, now) // its own slot at the flags' end, in every tier (agents-bg-flags)
+	fc := flagsCell{x: l.Width(), flags: shown, badge: len(badge) > 0}
 	if c.flags > 0 {
 		l = append(l, cell(flags, c.flags-bgSlot)...)
 		l = append(l, cell(badge, bgSlot)...)
@@ -603,12 +629,15 @@ func agentRow(icons, name string, a *agentState, pilot bool, tier Tier, width in
 			l = append(l, append(badge, Seg{Text: " "})...)
 		}
 	}
+	if len(shown) > 0 || fc.badge {
+		fc.w = max(0, min(l.Width(), width)-fc.x)
+	}
 	if a.auto { // a turn flip keeps the agent's last message: not its word now (auto-state)
 		l = append(l, Seg{Text: Preview(a.message) + " (turn)", Role: RoleMuted})
 	} else {
 		l = append(l, Seg{Text: Preview(a.message), Role: RoleText}) // the message alone: the work is the badge's
 	}
-	return FitLine(l, width)
+	return FitLine(l, width), fc
 }
 
 // fadePeriod is one slow breath of the waiting word: faint, full, faint.
