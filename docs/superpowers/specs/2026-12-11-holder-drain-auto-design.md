@@ -140,12 +140,37 @@ SessionStart by source) with that one rule; none of them is built.
     resolves to `~/.local/share/claude/versions/2.1.346`, while three running `claude` processes
     execute `versions/2.1.341` and `versions/2.1.332`: `claude --version` would have named the
     newest install, not theirs.
-    - A path with no version the drain can parse (`versions/<major>.<minor>.<patch>`): no proof.
-    - The drain never executes argv[0] or any `claude`: no PATH lookup, no self-update started
-      from the updater's env.
+    - The path must be exactly `<home>/.local/share/claude/versions/<major>.<minor>.<patch>`,
+      `<home>` from the account (as for every path here), so the proof means "the installed
+      client". Any other path: no proof. A path ending in ` (deleted)` (the file replaced or
+      removed by an update while the process runs) is no proof either, on purpose: the drain
+      cannot read or run that file (security and foureyes r15).
+    - The drain never executes argv[0] or a `claude` found on PATH. Its only run of the client is
+      the `doctor` below, of the `/proc/<pid>/exe` file itself, with a clean env and the
+      auto-updater off.
     - Below the minimum step 1 pins (the higher of v2.1.339 for `disableRemoteControl`'s
       any-scope rule and the first version that knows `crossSessionInbound`, from the changelog;
       [unknown] until then): no proof.
+  - **The effective policy, not only argv** (reviewer-codex r14). Managed settings outrank
+    `--settings` (settings-reference, precedence) [doc], from a file on the machine or from the
+    admin console (server-managed). So fact 4 also requires that no managed policy applies:
+    - **On the machine:** no managed settings file at the documented paths (Linux
+      `/etc/claude-code/managed-settings.json` and `managed-settings.d/`, macOS
+      `/Library/Application Support/ClaudeCode/`), or one that sets neither key. The drain reads
+      them as JSON; a file it cannot read or parse is no proof. Probe, 2026-12-11 [probe]:
+      `/etc/claude-code` does not exist here.
+    - **From the server:** the drain runs the proved process's own executable (the
+      `/proc/<pid>/exe` path above, never a PATH lookup) as `<exe> doctor`, stdin closed, a clean
+      env holding only `HOME`, `CLAUDE_CONFIG_DIR` taken from that process's own environment
+      (`/proc/<pid>/environ`, macOS `KERN_PROCARGS2`; agents may each have one, `bus/stream.go:117`)
+      and `DISABLE_AUTOUPDATER=1`, with a 20 s timeout, once per (executable, config dir) per
+      drain. Proof only when its `Managed settings (remote)` line says the fetch does not apply
+      ("not fetched — requires an Enterprise or Team subscription") or that the organization has
+      none configured (server-managed-settings, "Verify settings delivery", v2.1.248+) [doc].
+      Any other outcome (loaded, failed with a cached policy, a missing line, a timeout, an exit
+      not 0): no proof. Probe, 2026-12-11 [probe]: `versions/2.1.346 doctor` with stdin closed
+      printed "Managed settings (remote): not fetched — requires an Enterprise or Team
+      subscription" and exited 0.
   - A source added by a later Claude Code is not in this list. That is why fact 1 also requires
     the declaration to come before the record (§7): a turn that starts with no input and in which
     the agent declares anything breaks the proof by itself, whatever started it.
@@ -261,6 +286,8 @@ The proof's inputs, and who can write them:
 | the snapshot `{p}:agents` `State`, `Auto`, `DeclState` | the agent (`agentbus status`); any agent ACL user (`agents` is `KeyRuntime`, `keykinds.go:87`, in no exclusion set, `acl.go:38-76`) | no, for the same reason |
 | the holder's `InputAt` | the holder alone; a process can only move it later (by typing), which fails closed | yes: holder-local |
 | the proved process's argv (D's settings and flags) | the launcher; a same-user process can start a client with any argv, or rewrite a running one's memory where ptrace is allowed | no, against a shell |
+| the managed settings files (D) | root (`/etc/claude-code`, `/Library/Application Support/ClaudeCode`) | yes: an agent cannot write them |
+| `<exe> doctor`'s output (D) | the versioned install file is the user's own: a same-user shell can replace it | no, against a shell |
 
 **What it grants beyond today:** `auto` moves a subset of what plain `agentbus holder drain <p>`
 already moves for any env-stripped caller (`holderdrain.go:131`). `auto-all` grants the ask's
@@ -292,7 +319,8 @@ Nothing is inferred from the absence of evidence.
    An interrupted turn, a StopFailure, a hook that never ran or could not write, a `/compact` or
    `/resume` typed: each leaves input after the last Stop record, so no proof until the next Stop.
 4. **No other way in.** The proved process's argv carries both settings of D and none of its
-   forbidden flags, on a client version at or above step 1's minimum. Claude Code is the only
+   forbidden flags, on a client version at or above step 1's minimum, and no managed policy
+   applies (D: no machine file setting either key, and `doctor` reports no server policy). Claude Code is the only
    client with hooks the drain trusts; every other client (`authoritative = []`) has no proof and
    stays the person's (§4).
 5. **Today's checks** (`skipWhy`, `drain.go:186-219`): the terminal not working or blocked, no
@@ -302,9 +330,8 @@ Every fact is read twice: at the check, and again in the reload protocol's re-ch
 the close (`drain.go:274-283`), after the reload intent has stopped the dispatcher's wakes
 (`BeginSwap`, `:245`) and any wake being typed has landed (`:259-272`). **Residual:** a prompt
 arriving between that re-check and the close, a few milliseconds, by the person's own keys (the
-person-active check of the re-check covers any key before it). And for fact 4: a managed
-settings file that sets either key the other way (managed settings outrank `--settings`); no
-managed settings exist on this host [inferred; step 1 checks the managed file]. And a turn with
+person-active check of the re-check covers any key before it). And a managed policy delivered
+between the drain's `doctor` run and the close. And a turn with
 no terminal input, from a source D does not list, in which the agent declares nothing, whose
 start flip to working failed or was never fired, and which ends on StopFailure leaving a sub-agent: each of the
 four is needed.
@@ -357,6 +384,13 @@ As in quiet-update-drain §8, with no wake for a success, plus:
        the argv check finds both; a process missing either, or carrying `--channels`,
        `--input-format` or `--sdk-url`, is not proved; a client below the pinned minimum is not
        proved;
+     - the managed policy: a machine file setting `crossSessionInbound: "accept"` (or
+       `disableRemoteControl: false`) => not proved; an unreadable file => not proved; a `doctor`
+       stub printing "loaded", a fetch failure, no line, a timeout or exit 1 => not proved; the
+       "requires an Enterprise or Team subscription" line => proved; `doctor` runs the
+       `/proc/<pid>/exe` path with the clean env and that process's `CLAUDE_CONFIG_DIR`;
+     - a `/proc/<pid>/exe` ending in ` (deleted)`, or outside `<home>/.local/share/claude/versions/`
+       => not proved;
      - the version check reads `/proc/<pid>/exe`: a process started from `versions/OLD`, then the
        launcher repointed to `versions/NEW`, reads OLD, and below the minimum is not proved; a
        path with no parsable version is not proved; nothing is executed;
