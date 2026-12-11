@@ -263,3 +263,42 @@ func TestHelpListsGaugeAndFlagLabels(t *testing.T) {
 		t.Fatal("F1 does not say the gauges and the flags carry a label")
 	}
 }
+
+// Narrow, the reader covers the Agents tab: no flags label under it.
+func TestFlagHoverNotUnderTheReader(t *testing.T) {
+	m := iconShell(t, 70, 30, iconsNerd)
+	m = keys(t, m, tea.Key{Code: '4'}) // the Agents tab
+	x, y, _ := flagCell(t, m, "docs")
+	m = clickAt(t, m, x, y) // selects docs
+	m = clickAt(t, m, x, y) // opens it
+	if !m.rd.open() || !m.readerRect().contains(x, y) {
+		t.Fatalf("fixture: the reader does not cover the cell (open %v)", m.rd.open())
+	}
+	if n := moveTo(t, m, x, y); n.ui.hover.hit != hitNone {
+		t.Fatalf("a label under the reader: %+v", n.ui.hover)
+	}
+}
+
+// A scrolled Agents list: the cell is on its agent's row.
+func TestFlagCellScrolled(t *testing.T) {
+	m := iconShell(t, 160, 24, iconsNerd)
+	lst := &m.lists.agents
+	last := lst.items[len(lst.items)-1].Key
+	x, y, _ := flagCell(t, m, lst.items[1].Key) // not the selected row: a click there opens it
+	m = clickAt(t, m, x, y)
+	for range lst.items {
+		m = keys(t, m, tea.Key{Code: 'j'})
+	}
+	m.grid() // the list's viewport follows the selection when drawn
+	if m.lists.agents.top == 0 {
+		t.Fatalf("fixture: the list did not scroll (%d rows)", m.lists.agents.rows())
+	}
+	x, y, _ = flagCell(t, m, last)
+	if row := plainRow(m, y); !strings.Contains(row, last) {
+		t.Fatalf("the cell of %s is on row %d: %q", last, y, row)
+	}
+	m = moveTo(t, m, x, y)
+	if m.ui.hover.hit != hitFlags || m.ui.hover.key != last {
+		t.Fatalf("hover %+v, want %s's cell", m.ui.hover, last)
+	}
+}
