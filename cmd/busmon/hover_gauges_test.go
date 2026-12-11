@@ -364,3 +364,18 @@ func TestFlagLabelOnlyDrawnFlags(t *testing.T) {
 		t.Fatalf("a flag not drawn in the label: %q", got)
 	}
 }
+
+// A click on a gauge's icon shows its label (terminals and tmux without
+// motion reports, §7.2).
+func TestGaugeIconClick(t *testing.T) {
+	m := iconShell(t, 160, 45, iconsNerd)
+	s := providerSpan(t, m, "anthropic")
+	y := m.layout.Header.Y + s.row
+	m = clickAt(t, m, s.x, y)
+	if m.ui.hover.hit != hitProvider || m.ui.hover.key != "anthropic" {
+		t.Fatalf("click: hover %+v", m.ui.hover)
+	}
+	if !strings.Contains(plainRow(m, y+1), "claude "+GlyphDash+" usage quota of its accounts") {
+		t.Fatalf("click: no label under the icon\n%s", m.grid().plain())
+	}
+}
