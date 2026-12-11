@@ -109,71 +109,38 @@ SessionStart by source) with that one rule; none of them is built.
     from anyone, not set.
   - `InputAt` lives only in the holder's memory: never persisted, never restored. No program
     outlives its holder, and a reboot ends every process (a new pid-start, a new key).
-- **D. Every turn source other than the terminal, off and proved on argv.** Claude Code can start
-  a turn with no terminal input. Each source the docs name, and how the launch closes it
-  (code.claude.com/docs/en) [doc]:
-  - **Remote Control** (claude.ai): `"disableRemoteControl": true` in the launch's `--settings`.
-    Claude Code then refuses `claude remote-control`, the flag, auto-start and the in-session
-    toggle; a `true` from any scope wins over a higher scope's `false` from v2.1.339
-    (settings-reference, `disableRemoteControl`).
-  - **Cross-session messages** from other local Claude sessions (`SendMessage`), and their
-    idle notices: "when the receiving session is idle, Claude Code starts a new turn with the
-    message", on by default from v2.1.224 on Linux and macOS (cross-session-messaging; foureyes
-    r13). `"crossSessionInbound": "refuse"` in `--settings`: "Claude Code drops each message
-    without delivering it". Only managed settings outrank the `--settings` flag for this key
-    (same page, "Stop receiving").
-  - **Channels** (MCP channels): "no channel runs until a user opts it in for the session with
-    `--channels`" (channels). The launch never passes it.
-  - **Programmatic input**: `--input-format stream-json` and `--sdk-url`; the launch never passes
-    them.
-  - Both settings go into `settingsJSON` (`rolecfg/launch.go:740`, passed at `:315-319`).
-  - **The check is on the proved process's argv** (Linux `/proc/<pid>/cmdline`, macOS
-    `KERN_PROCARGS2`; read for the check, never published): `--settings` whose JSON holds both
-    values, and none of `--channels`, `--input-format`, `--sdk-url`. A process launched before
-    this build lacks them: no proof, so the first drain after the install asks the person about
-    those agents once (§6); their relaunch carries the settings.
-  - **The client's version is the one the process runs, read without running anything**
-    (security r14, S3). The drain reads the proved process's executable (Linux
-    `readlink /proc/<pid>/exe`, macOS `proc_pidpath`) and parses the version from that path. On
-    this host it is the versioned install file, which a running process keeps after Claude Code
-    repoints its launcher symlink to a newer one. Probe, 2026-12-11 [probe]: `claude` on PATH
-    resolves to `~/.local/share/claude/versions/2.1.346`, while three running `claude` processes
-    execute `versions/2.1.341` and `versions/2.1.332`: `claude --version` would have named the
-    newest install, not theirs.
-    - The path must be exactly `<home>/.local/share/claude/versions/<major>.<minor>.<patch>`,
-      `<home>` from the account (as for every path here), so the proof means "the installed
-      client". Any other path: no proof. A path ending in ` (deleted)` (the file replaced or
-      removed by an update while the process runs) is no proof either, on purpose: the drain
-      cannot read or run that file (security and foureyes r15).
-    - The drain never executes argv[0] or a `claude` found on PATH. Its only run of the client is
-      the `doctor` below, of the `/proc/<pid>/exe` file itself, with a clean env and the
-      auto-updater off.
-    - Below the minimum step 1 pins (the higher of v2.1.339 for `disableRemoteControl`'s
-      any-scope rule and the first version that knows `crossSessionInbound`, from the changelog;
-      [unknown] until then): no proof.
-  - **The effective policy, not only argv** (reviewer-codex r14). Managed settings outrank
-    `--settings` (settings-reference, precedence) [doc], from a file on the machine or from the
-    admin console (server-managed). So fact 4 also requires that no managed policy applies:
-    - **On the machine:** no managed settings file at the documented paths (Linux
-      `/etc/claude-code/managed-settings.json` and `managed-settings.d/`, macOS
-      `/Library/Application Support/ClaudeCode/`), or one that sets neither key. The drain reads
-      them as JSON; a file it cannot read or parse is no proof. Probe, 2026-12-11 [probe]:
-      `/etc/claude-code` does not exist here.
-    - **From the server:** the drain runs the proved process's own executable (the
-      `/proc/<pid>/exe` path above, never a PATH lookup) as `<exe> doctor`, stdin closed, a clean
-      env holding only `HOME`, `CLAUDE_CONFIG_DIR` taken from that process's own environment
-      (`/proc/<pid>/environ`, macOS `KERN_PROCARGS2`; agents may each have one, `bus/stream.go:117`)
-      and `DISABLE_AUTOUPDATER=1`, with a 20 s timeout, once per (executable, config dir) per
-      drain. Proof only when its `Managed settings (remote)` line says the fetch does not apply
-      ("not fetched — requires an Enterprise or Team subscription") or that the organization has
-      none configured (server-managed-settings, "Verify settings delivery", v2.1.248+) [doc].
-      Any other outcome (loaded, failed with a cached policy, a missing line, a timeout, an exit
-      not 0): no proof. Probe, 2026-12-11 [probe]: `versions/2.1.346 doctor` with stdin closed
-      printed "Managed settings (remote): not fetched — requires an Enterprise or Team
-      subscription" and exited 0.
-  - A source added by a later Claude Code is not in this list. That is why fact 1 also requires
-    the declaration to come before the record (§7): a turn that starts with no input and in which
-    the agent declares anything breaks the proof by itself, whatever started it.
+- **D. Turn sources other than the terminal: closed at launch, as defence in depth only.** Claude
+  Code can start a turn with no terminal input: Remote Control, cross-session messages (on by
+  default from v2.1.224), channels (`--channels`), programmatic input (`--input-format
+  stream-json`, `--sdk-url`), and session crons (code.claude.com/docs/en) [doc]. The launch's
+  `--settings` (`settingsJSON`, `rolecfg/launch.go:740`, passed at `:315-319`) gains
+  `"disableRemoteControl": true` and `"crossSessionInbound": "refuse"`, and the launch never
+  passes the three flags. **No proof rests on this list** (r17, master's directive
+  1797026050194-0): managed settings outrank `--settings`, and a later client may add a source.
+  The proof uses one observable that every turn changes, whatever started it (E).
+- **E. The session's transcript, quiet across two loops.** Every turn Claude Code runs is written
+  to its session transcript, and a sub-agent writes its own beside it. Probe, 2026-12-11
+  [probe]: `~/.claude/projects/<cwd-encoded>/<session>.jsonl`, and the session's sub-agents in
+  `<session>/subagents/agent-*.jsonl`. So the drain reads that set of files:
+  - **Where.** The config folder is the proved process's own `CLAUDE_CONFIG_DIR` (from
+    `/proc/<pid>/environ`, macOS `KERN_PROCARGS2`; agents may each have one,
+    `bus/stream.go:117`), else `<home>/.claude`. The session is the snapshot's `Session`
+    (`CLAUDE_CODE_SESSION_ID`, "locates the agent's transcript", `bus/stream.go:76`). The drain
+    globs `<config>/projects/*/<session>.jsonl`: exactly one match, else no proof.
+  - **The reading:** for the transcript and every `subagents/*.jsonl`, name, size and mtime;
+    plus the snapshot's `State`, `TS`, `DeclTS` and the record's `At`. Taken at each drain loop and
+    kept per (agent, pid, start) in `<home>/.local/state/agentbus/drain-quiet.json` (mode 0600,
+    written atomically), with the time taken (monotonic, the same clock as C).
+  - **Quiet** means: a reading from an earlier loop at least 4 minutes old (the loop is 5,
+    `update/loop.go:18`) equal to the current one in every field, and equal again at the re-check
+    before the close. A first sighting writes the reading and is not yet a proof: the agent waits
+    one loop ("quiet window started"), and is not put in the ask for that.
+  - Any turn, from the terminal or any source of D or one no list names, appends at least its
+    prompt, and any running sub-agent appends its steps [inferred; step 1 probes a typed prompt,
+    a cross-session message with `accept`, a cron, and a background sub-agent].
+  - Not the context fill: it is published from the status line, which moves only when the client
+    redraws (decision 2026-10-27) [inferred], so it is not a turn observable.
+  - Busmon on another host reads none of this and never shows the proof.
 
 Effect: an idle Claude agent whose last turn ended with nothing running, and that nobody has typed
 to since, is proved idle and moves.
@@ -238,8 +205,9 @@ The drain closes a stale terminal when all of the following hold:
 1. the agent of that name is proved in another terminal, on the current build (the agent itself
    was moved or never left);
 2. no person is active in it and no line is typed (the same `Activity` reads as `skipWhy`);
-3. its own client process passes facts 2-5 of §7's proof (its own record, nothing typed since,
-   every other turn source off, no descendant). A terminal whose client cannot have that proof (codex,
+3. its own client process passes facts 2, 3 and 5 of §7's proof (its own record, nothing typed
+   since, no descendant); it has no proved snapshot, so no transcript to read, and item 4's 30
+   minutes of silence stand in for fact 4. A terminal whose client cannot have that proof (codex,
    grok, kimi, agy: `authoritative = []`) is never closed by the drain; it is named for the
    person;
 4. its program has written nothing for 30 minutes (`Activity.OutputAt`, `termhost/host.go:61`).
@@ -285,9 +253,8 @@ The proof's inputs, and who can write them:
 | the record `{p}:bgtasks:<agent>:<pid>-<start>` | any agent ACL user: `bgtasks:*` is `KeyRuntime` (`bus/keykinds.go:98`), outside `ACLAgent`'s exclusions (`bus/acl.go:95-96`) | no: a forged record moves a peer that `--ignore-background` already moves |
 | the snapshot `{p}:agents` `State`, `Auto`, `DeclState` | the agent (`agentbus status`); any agent ACL user (`agents` is `KeyRuntime`, `keykinds.go:87`, in no exclusion set, `acl.go:38-76`) | no, for the same reason |
 | the holder's `InputAt` | the holder alone; a process can only move it later (by typing), which fails closed | yes: holder-local |
-| the proved process's argv (D's settings and flags) | the launcher; a same-user process can start a client with any argv, or rewrite a running one's memory where ptrace is allowed | no, against a shell |
-| the managed settings files (D) | root (`/etc/claude-code`, `/Library/Application Support/ClaudeCode`) | yes: an agent cannot write them |
-| `<exe> doctor`'s output (D) | the versioned install file is the user's own: a same-user shell can replace it | no, against a shell |
+| the proved process's environ (`CLAUDE_CONFIG_DIR`, E) | the launcher; a same-user process can start a client with any env | no, against a shell |
+| the transcript files and `drain-quiet.json` (E) | the user's own files: any same-user process can write them | no, against a shell |
 
 **What it grants beyond today:** `auto` moves a subset of what plain `agentbus holder drain <p>`
 already moves for any env-stripped caller (`holderdrain.go:131`). `auto-all` grants the ask's
@@ -318,11 +285,12 @@ Nothing is inferred from the absence of evidence.
 3. **Nothing typed since.** The holder's `InputAt` (C) is zero or before the record's `mono`.
    An interrupted turn, a StopFailure, a hook that never ran or could not write, a `/compact` or
    `/resume` typed: each leaves input after the last Stop record, so no proof until the next Stop.
-4. **No other way in.** The proved process's argv carries both settings of D and none of its
-   forbidden flags, on a client version at or above step 1's minimum, and no managed policy
-   applies (D: no machine file setting either key, and `doctor` reports no server policy). Claude Code is the only
-   client with hooks the drain trusts; every other client (`authoritative = []`) has no proof and
-   stays the person's (§4).
+4. **Quiet across two loops** (E). The session's transcript and its sub-agents' files, the
+   snapshot's state and times, and the record are unchanged since a reading at least 4 minutes
+   old, and again at the re-check. This one observable covers every source of a turn, the
+   terminal or not, listed or not. Claude Code is the only client with hooks and a transcript the
+   drain trusts; every other client (`authoritative = []`) has no proof and stays the person's
+   (§4).
 5. **Today's checks** (`skipWhy`, `drain.go:186-219`): the terminal not working or blocked, no
    person active, no draft, and the process source sees no non-helper descendant.
 
@@ -330,11 +298,10 @@ Every fact is read twice: at the check, and again in the reload protocol's re-ch
 the close (`drain.go:274-283`), after the reload intent has stopped the dispatcher's wakes
 (`BeginSwap`, `:245`) and any wake being typed has landed (`:259-272`). **Residual:** a prompt
 arriving between that re-check and the close, a few milliseconds, by the person's own keys (the
-person-active check of the re-check covers any key before it). And a managed policy delivered
-between the drain's `doctor` run and the close. And a turn with
-no terminal input, from a source D does not list, in which the agent declares nothing, whose
-start flip to working failed or was never fired, and which ends on StopFailure leaving a sub-agent: each of the
-four is needed.
+person-active check of the re-check covers any key before it). And a background sub-agent that
+writes nothing to its transcript for the whole window and runs no descendant (a single model call
+longer than about 5 minutes) after a turn whose start flip failed or never fired and which ended
+on StopFailure.
 
 Under `auto-all`, facts 2-4 are waived for an agent whose background is unknown (the person's
 standing yes); fact 1, fact 5 and known running work still hold.
@@ -361,11 +328,11 @@ As in quiet-update-drain §8, with no wake for a success, plus:
 
 ## 10. Build steps (each one PR, `go test ./...` capped)
 
-1. **The proof's facts (§3.1 A-D).**
+1. **The proof's facts (§3.1 A-E).**
    - `dispatch.HooksFrom`; `holderdrain.NewDeps` sets it.
    - The per-process key, no TTL for a local agent, the dispatcher's fenced deletion pass, the
      hour rule for a running record, `mono` in every hook write, busmon's read by (pid, start).
-   - The holder's `InputAt`; `disableRemoteControl` in `settingsJSON`; the argv check.
+   - The holder's `InputAt`; D's two settings in `settingsJSON`; the quiet reading (E).
    - Tests:
      - an empty `Stop` record with `mono`, no input since: the facts read proved (2, 3);
      - the same with input after it (a viewer byte, a held release, either submit write): not
@@ -380,24 +347,16 @@ As in quiet-update-drain §8, with no wake for a success, plus:
      - SessionStart deletes this process's key, not a duplicate's;
      - the deletion pass: an ended process's key deleted, fenced; a live one's kept; an unparsable
        key (the old per-agent key included) deleted; a relayed agent's key kept;
-     - `settingsJSON` holds `"disableRemoteControl": true` and `"crossSessionInbound": "refuse"`;
-       the argv check finds both; a process missing either, or carrying `--channels`,
-       `--input-format` or `--sdk-url`, is not proved; a client below the pinned minimum is not
-       proved;
-     - the managed policy: a machine file setting `crossSessionInbound: "accept"` (or
-       `disableRemoteControl: false`) => not proved; an unreadable file => not proved; a `doctor`
-       stub printing "loaded", a fetch failure, no line, a timeout or exit 1 => not proved; the
-       "requires an Enterprise or Team subscription" line => proved; `doctor` runs the
-       `/proc/<pid>/exe` path with the clean env and that process's `CLAUDE_CONFIG_DIR`;
-     - a `/proc/<pid>/exe` ending in ` (deleted)`, or outside `<home>/.local/share/claude/versions/`
-       => not proved;
-     - the version check reads `/proc/<pid>/exe`: a process started from `versions/OLD`, then the
-       launcher repointed to `versions/NEW`, reads OLD, and below the minimum is not proved; a
-       path with no parsable version is not proved; nothing is executed;
-     - step 1 probes, with a disposable session on this host (and records which sources fire
-       `UserPromptSubmit`): a cross-session message to a
-       launched agent is dropped; a prompt typed while a turn runs is queued and, if it runs after
-       the Stop, its turn shows working on the screen (pinned in the test notes);
+     - `settingsJSON` holds `"disableRemoteControl": true` and `"crossSessionInbound": "refuse"`,
+       and the launch passes none of `--channels`, `--input-format`, `--sdk-url`;
+     - the quiet fact (E): a first sighting is not proved and writes the reading; an equal reading
+       4 minutes later is proved; a transcript grown, a sub-agent file added or grown, a changed
+       `State`/`TS`/`DeclTS` or record `At`, or an earlier reading under 4 minutes: not proved; a
+       change between the check and the re-check: nothing is closed; no transcript match, or two:
+       not proved; the config folder taken from the process's `CLAUDE_CONFIG_DIR`;
+     - step 1 probes, with a disposable session on this host: a typed prompt, a cross-session
+       message under `accept`, a session cron and a running background sub-agent each grow the
+       session's files within the window (pinned in the test notes);
      - the dispatcher's auto `/clear` with a cron-only record behaves as today;
      - `TestNoHostRuntimeWithoutHooks`: every non-test `HostRuntime{` sets `Hooks`.
 2. **`updates.drain = auto | auto-all` and the rule of §7.**
@@ -440,3 +399,7 @@ Steps 1 and 2 are independent; 3 and 4 after 2.
 2. `auto-all` : tous les agents au repos partent seuls, y compris ceux dont le fond est inconnu ;
    un shell de fond lancé par Codex ou agy est alors arrêté.
 3. Garder `ask` par défaut ; vous mettez `auto` vous-même dans config.toml.
+
+Risque résiduel de `auto`, à connaître : un sous-agent de fond qui n'écrit rien pendant 5 minutes
+et ne lance aucun processus, après un tour dont aucun signal n'a été enregistré, pourrait être
+arrêté.
