@@ -156,12 +156,23 @@ a reading, "none in flight" (`bus/bgtasks.go:153-154`) [code].
         (`attach.go:245`, held or not), at a held release, and at both writes of `submit`. A
         viewer's focus reports (`ESC [ I`, `ESC [ O`) start no prompt and do not count; any other
         byte, a mouse report included, counts.
+      - **One clock, the host's monotonic one** (r12; security r10/r11 nit on clock steps). The
+        hook runs inside the terminal the holder hosts, so the two always share a host, a relayed
+        agent's included (its hook and its holder are both on its own host). So both sides read
+        `CLOCK_MONOTONIC` (`unix.ClockGettime`, `golang.org/x/sys`, already in `go.mod`), which
+        is system-wide and never steps, and no broker clock enters the comparison:
+        - the holder keeps `InputAt` as a monotonic reading (ms), beside a wall time for display;
+        - every record write by the hook carries a new field `mono`, the hook's monotonic reading
+          (ms) when it writes. `At` stays Redis TIME, as today (`bgtasks.go:38`), for the 1 h rule
+          and the display.
+        - `InputAt` lives only in the holder's memory: never persisted, never restored. No program
+          outlives its holder, so it cannot describe another program, and a reboot resets both
+          clocks along with every process (a new pid-start, a new key).
+        - Step 1 checks `CLOCK_MONOTONIC` is system-wide on Linux and macOS (one process's reading
+          compared with another's) [inferred until then].
       - **The reader**: an empty, not-open record with no pending mark reads none only if the
-        terminal's `InputAt` is before the record's write time (`At`, Redis TIME, `bgtasks.go:38`).
-        The two clocks differ (the holder's, the broker's), so the drain brackets one Redis `TIME`
-        call between two local readings `t0` and `t1` and takes the bound that fails closed:
-        `InputAt + (T − t0) < At`, else unknown. A zero `InputAt` (nothing typed since the launch)
-        passes.
+        terminal's monotonic `InputAt` is before the record's `mono`. A record without `mono` (an
+        older writer) reads unknown. A zero `InputAt` (nothing typed since the launch) passes.
       - It needs neither the hook nor the broker write of the turn start, so it holds when the
         hook never ran, timed out, or failed both writes, and when a Stop never came.
       - Cost: anything typed into an idle agent without a turn following (a draft deleted, a key
@@ -180,9 +191,19 @@ a reading, "none in flight" (`bus/bgtasks.go:153-154`) [code].
           cron would read none during that turn. So `dispatch.HooksFrom` reports a record whose
           `Crons` is non-empty as unknown, never none, whatever its tasks. Busmon's display keeps
           showing a cron as a wakeup, not as running work.
+        - **This holds in both runtimes, on purpose** (foureyes r11). `HooksFrom` is the one
+          reader of the drain's and the dispatcher's (§3.1 A), and the dispatcher counts unknown as
+          running (`Inspection.BackgroundSkip`, `dispatch/decide.go:62-76`) [code]. So an agent
+          holding a scheduled wakeup is also not auto-cleared after a hand-off
+          (`dispatch/clear.go:120`, `:291`), its done pop's terminal is not closed
+          (`popdone.go:110`), nor retired (`popretire.go:167`), and holder health counts it as
+          busy (`internal/dispatchsvc/holderhealth.go:420`). Intended: a closed pane ends the
+          session and its wakeups, and a `/clear` starts a new session whose wakeups step 1's
+          probe checks [inferred]. Either way a wakeup is work the agent scheduled, and the bus
+          does not drop it. The skip names it ("background work: scheduled wakeup pending").
         - Cost: an agent with a pending scheduled wakeup or a recurring cron is never moved under
-          `auto` until a Stop records none left; it is listed with "scheduled wakeup pending" and
-          stays the person's (`auto-all` moves it, as any unknown).
+          `auto`, cleared or closed until a Stop records none left; it is listed with "scheduled
+          wakeup pending" and stays the person's (`auto-all` moves it, as any unknown).
       - Residual: a prompt that reaches the client by another channel than its terminal (Claude
         Code's remote control from claude.ai) while the hook fails both writes. Roles are not
         driven that way here.
@@ -453,13 +474,16 @@ As in quiet-update-drain §8, with no wake for a success, plus:
        - the mark and the broker write both failing, input after the record: unknown, and the
          hook exits 0;
        - no input since the record, or only focus reports: none;
-       - a broker clock 5 s ahead of the holder's: the bracketed `TIME` bound keeps an input 1 s
-         after the record unknown;
+       - the comparison uses `mono`: a wall clock stepped back 1 h between the input and the Stop
+         changes nothing; a record without `mono` reads unknown;
+       - `InputAt` is not in any persisted holder state (a restart test: zero after restart);
        - SessionStart `clear` writing empty after the `/clear` submit (if the probe allows): none;
        - `InputAt` set by a viewer byte, a held release and both submit writes, and not by an
          emulator answer;
      - a record with no task and one cron, no input since it, reads unknown for the drain; after a
        Stop that lists no cron it reads none;
+     - the same cron record in the dispatcher: a declared hand-off is not auto-cleared, and the skip
+       reads "background work: scheduled wakeup pending"; without the cron it is cleared;
      - the account lookup fails: the hook counts the mark as not written, and the reader reads
        unknown;
      - busmon with no mark folder (another host) shows "mark not read here", never "none";
