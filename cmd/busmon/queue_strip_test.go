@@ -97,6 +97,7 @@ func stripFixture(t *testing.T) Model {
 	m := rowsFixture(t, false, false)
 	s := m.snap
 	s.guardian = tourGuardian()
+	s.mergeQ.Items[0].Mergeable = true // the person's m may merge it: For you's, the merge chip's (busmon-kanban §3.4)
 	return step(t, m, pollMsg{snap: s, at: shellNow})
 }
 
@@ -217,7 +218,7 @@ func TestHeaderSpansCoverTheirChips(t *testing.T) {
 // At the medium tier an unfocused For you shows four rows: the merge chip
 // still reaches a merge row past them.
 func TestMergeChipAtMediumTier(t *testing.T) {
-	m := rowsFixture(t, false, false)
+	m := stripFixture(t)
 	m = step(t, m, tea.WindowSizeMsg{Width: 100, Height: 40})
 	m.focusPanel(PanelAgents)
 	m.refresh()

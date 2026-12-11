@@ -66,7 +66,7 @@ type stripParts struct {
 }
 
 func (m Model) idleData() idleData {
-	q := m.nowM.strip(0)
+	q := m.board.strip(0)
 	d := idleData{need: q.decide + q.merge}
 	if q.decide > 0 {
 		d.parts = append(d.parts, Seg{Text: GlyphHuman + " " + strconv.Itoa(q.decide) + " decide", Role: RoleMuted})

@@ -244,8 +244,9 @@ type Model struct {
 	snap    snapshot
 	feed    *activityFeed
 	forYou  []attentionItem
-	work    workModel // who owes what: the one counter (work_model.go)
-	nowM    nowModel  // the Now tab's rows (now_model.go)
+	work    workModel  // who owes what: the one counter (work_model.go)
+	nowM    nowModel   // the Now tab's rows (now_model.go)
+	board   boardModel // the Board's columns over nowM (board_model.go): For you's count
 	ui      uiState
 	lists   *shellLists
 	layout  shellLayout
@@ -603,7 +604,9 @@ func (m *Model) refresh() {
 	// is sized and filled from the same owed count (reviewer-codex).
 	m.lists.reqView = requestGroups(m.requestInput())
 	m.work = workOf(m.workInput())
-	m.nowM = nowOf(m.nowInput())
+	in := m.nowInput()
+	m.nowM = nowOf(in)
+	m.board = boardOf(m.nowM, in, parseNowFilter(m.ui.now.filter).all) // the one For you count (busmon-kanban §3.4)
 	c := m.counts()
 	m.ro.set(m.readOnly())
 	if m.bannerShown() { // the pause banner, else the stopped project's (pausebanner.go)

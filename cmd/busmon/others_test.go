@@ -21,8 +21,8 @@ import (
 // dispatch runs (master: a stopped project is read on M and R only).
 
 func TestWorkCountsMerge(t *testing.T) {
-	s := snapshot{mergeQRead: true, mergeQ: bus.MergeQueueRecord{ItemsAt: 1, Items: []bus.MergeItem{{Branch: "a", Head: "h1"}, {Branch: "b", Head: "h2"}}}}
-	if c := workCountsOf(s, "charlie", time.Now()); c.merge != 2 || c.you < 2 {
+	s := snapshot{mergeQRead: true, mergeQ: bus.MergeQueueRecord{ItemsAt: 1, Items: []bus.MergeItem{{Branch: "a", Head: "h1", Mergeable: true}, {Branch: "b", Head: "h2"}}}}
+	if c := workCountsOf(s, "charlie", time.Now()); c.merge != 2 || c.you != 1 { // the ready one is the person's; the amber one the Merge column's (busmon-kanban §3.4)
 		t.Fatalf("%+v", c)
 	}
 	s = snapshot{mergeQRead: true} // never computed: an unknown row, not a merge

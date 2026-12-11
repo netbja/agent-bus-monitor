@@ -1,4 +1,4 @@
- agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙5  ●2        
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙3  ◆1  ●2    
  ♙ Charlie [human]  claude 5h 62% │ 7d 41%  grok 5h 100% held 15:44             
  ⚠ master is down: no request can be cancelled or reassigned · +4 alerts (F5)   
 ╭─ Agents ─ 9 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-6 of 9 ─╮
