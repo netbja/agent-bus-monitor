@@ -1,0 +1,272 @@
+# Holder drain, automatic: what the bus resolves itself, and the person's one setting
+
+Status: draft for review (architect, 2026-12-11). Task `holder-drain-auto` (master's directive
+1797016341612-0, from the person's typed message). Base: `origin/dev` 578d6d7e. Builds on
+quiet-update-drain (`2026-11-30-quiet-update-drain-design.md`) and holder-drain-ux.
+
+Claims are marked: [code] read at the cited line, [probe] measured live, [doc] from a spec,
+[inferred] reasoned and not shown.
+
+## 1. The problem, by skip reason
+
+The person reports a drain that skips almost everyone. These are the reasons, with what produces
+each one today:
+
+| Skip (report kind) | Who produces it | Agents in the person's report |
+|---|---|---|
+| `person` "a person is active in its terminal" | `skipWhy` on `in.Focused` (`holderdrain/drain.go:197`), i.e. `Activity.PersonActive`: a draft, a viewer's key within `dispatch.person_quiet`, or a non-observer viewer attached and not proven unfocused (`termhost/host.go:69-70`) | some |
+| `background` (running) | the process source: a non-helper descendant (`agentstate/background.go:260-286`), e.g. a reviewer's test `redis-server`, a `sleep` | reviewers, others |
+| `background-unknown` "its hooks could not be read" | see §2: the drain never reads hook records | master, coder, foureyes, architect, sentinel (all Claude Code) |
+| stale terminals | `Result.Extra`: more old terminals under one agent's name, holding no agent; "close that terminal by hand: it is never moved" (`holderdrain/drain.go:422-426`, `:432-436`) | under architect, docs |
+
+## 2. "Background unknown" for every Claude Code agent: two causes in our code
+
+Claude's profile makes two sources authoritative: `authoritative = ['hooks', 'process']`
+(`agentstate/clients/claude.toml:28`) [code]. `Judge` returns none only when every authoritative
+source was read and says none; a source not read gives unknown (`agentstate/background.go:295-307`)
+[code].
+
+**Cause A: the drain never reads the hooks source.** The hook facts reach a `HostRuntime` only
+through its `Hooks` field (`dispatch/hostruntime.go:296-300`) [code]. There are two
+`HostRuntime`s in production, found with `grep -rn "HostRuntime{" --include=*.go . | grep -v
+_test.go` at 578d6d7e:
+- `internal/dispatchsvc/dispatchhost.go:25`: the dispatcher's. Its `Hooks` is set by `wireRuntime`
+  (`internal/dispatchsvc/bghooks.go:15-16`, called at `dispatchconfig.go:70`).
+- `holderdrain/real.go:24`: the drain's. It sets `Client` and `Declared`, never `Hooks`.
+
+So in a drain, `f.Hooks` is always nil, and every Claude agent reads unknown, however idle it is.
+
+**Cause B: an idle agent's hook record expires after an hour.** The record `{p}:bgtasks:<agent>` is
+written by the agent's own Stop and SubagentStop hooks with `PX` = `BgTasksTTL` = 1 h
+(`bus/bgtasks.go:31-32`, `:178`, `:198`) [code]. It is dropped at SessionStart (`:201-214`)
+[code]. An agent that has not ended a turn for an hour therefore has no record. Live,
+2026-12-11 (`agentbus agents`) [probe]: coder2 idle 19 h, foureyes 11 h, sentinel 12 h,
+reviewer-codex 11 h. The last write follows their last turn [inferred], so none of the Claude ones
+still has a record. Fixing A alone would still read them unknown.
+
+The record is bound to a pid: a reader ignores a record whose pid is not the agent's proved
+process (`bghooks.go:31`, `cmd/busmon/background.go:30`) [code]. An empty task list is written as
+a reading, "none in flight" (`bus/bgtasks.go:153-154`) [code].
+
+## 3. Answer (1): what the bus resolves itself
+
+### 3.1 Hooks readable for Claude Code clients (causes A and B)
+
+- **A.** Move `bgHooks` from `internal/dispatchsvc/bghooks.go` to the dispatch package as
+  `dispatch.HooksFrom(b *bus.Bus)`, beside `dispatch.DeclaredFrom` (already used by the drain,
+  `holderdrain/real.go:25`). `wireRuntime` and `holderdrain.NewDeps` both set `Hooks:
+  dispatch.HooksFrom(b)`. One reader, two runtimes.
+- **B.** A record's life becomes its process's, with a bound:
+  - `BgTasksTTL` goes from 1 h to 7 days. That is only the bound for an agent that never ends;
+    the pid check already voids a record of another process.
+  - Readers keep today's rule for a record that says **running**: one written more than an hour
+    ago with a non-empty task list is "not read", so a lost stop never holds an agent forever.
+    That is today's effect, moved from the TTL into the reader.
+  - A record that says **none** (an empty list) is read at any age while its pid is the agent's.
+    The agent cannot start work without a turn, and every turn ends with a Stop that rewrites the
+    record [inferred, from `bus/bgtasks.go:20`: written by Stop and SubagentStop].
+  - The readers to change are `dispatch.HooksFrom` (ex-`bgHooks`) and
+    `cmd/busmon/background.go:30` (its own `> bus.BgTasksTTL` age check). The writers keep
+    `BgTasksTTL`: `bus/bgtasks.go:178` and the relay at `bus/relayown.go:227`. List built at
+    578d6d7e with `grep -rn "\.BgTasks(\|BgTasksTTL\|BgTasksKey(\|BgTasksOf(" --include=*.go . |
+    grep -v _test.go`. Every hit is placed:
+    - `bgtasks.go:29` defines the key;
+    - `:213` is the drop and `:219` the read;
+    - `:240` is `BgTasksOf`, a pipeline read for busmon; its age judgement is `background.go:30`.
+- **After a `/clear`** (SessionStart drops the record), the agent has no record until its next
+  Stop, so it reads unknown. Step 1 writes an empty record at SessionStart for the new pid
+  instead of deleting it. Two things make that safe:
+  - A new session has no sub-agent or task of its own.
+  - A shell that outlived the old session is still the agent's descendant, so the process source
+    (also authoritative) reads it live and the judgement is running [code: process source at
+    `background.go:260`].
+  - The step's test pins this. A probe on Claude Code that a background shell survives `/clear`
+    as a descendant is part of step 1. If it does not survive, nothing changes.
+
+Effect: an idle Claude agent with no sub-agent, no task and no non-helper descendant reads
+**none**, and moves.
+
+### 3.2 Wait, then try again: already there, kept
+
+The updater tries the drain at every loop, `update.LoopEvery` = 5 min (`update/loop.go:18`), while
+a drain record is pending. Exit 3 keeps the record and tries again; each agent is judged on its
+own (quiet-update-drain §5, [doc]; `holderdrain.Drain` loops per agent, `drain.go:407-428`
+[code]). An agent at a hand-off or idle is moved at the next try after it got there.
+
+A separate per-agent trigger "on declared idle" would save at most 5 minutes. Not built.
+
+### 3.3 Background work that really runs: ask its owner once
+
+A reviewer's forgotten test broker or a `sleep` is real work as far as the bus can tell. The drain
+never kills it (§7). Today it waits for it with no end. New:
+
+- Once per (agent, drain record), when an agent has been skipped only for `background` (running)
+  for longer than an hour, the updater sends that agent one message, waking it. It quotes the
+  judgement (`Judgement.What()`, which already says "a test broker you can stop",
+  `background.go:283-285`). It asks the agent to stop that work if it is finished, or else to
+  declare it (`agentbus background`), and says the drain will try again.
+- The agent stops its own work by its own choice. The bus never does.
+- Sender: the updater's existing report path (quiet-update-auto §4.6), addressed to the agent
+  [inferred: step 3 checks that the updater's ACL user may send to an agent, not only to master].
+
+### 3.4 A drain at a quiet moment, by the dispatcher: not proposed
+
+The updater already runs the drain as the person's child, with no agent identity (quiet-update-drain
+§5). A dispatcher-run drain would add a second owner of the holders' Close and Start, outside the
+"one automated pane writer" rule (CLAUDE.md; decision 2026-11-09 allows only a new pane of its own).
+Rejected.
+
+## 4. Answer (2): what stays the person's
+
+- **A person active.** A viewer attached and not proven unfocused, a draft, or a key within
+  `dispatch.person_quiet` (`termhost/host.go:69-70`). The drain never moves a terminal someone is
+  at. It tries again every 5 minutes, and the agent moves once the person leaves or detaches.
+  `agentbus attach --observer` does not count as a person active (FocusedViewers counts
+  non-observers only, `termhost/host.go:62-64`).
+  - The report already names the terminal, with "leave its terminal, then run holder drain again"
+    (`drain.go:198`). Under `auto` the last words become "it moves at the next try (5 min)".
+- **A typed line not sent** (`KindDraft`): the person's text. Never cleared by the bus.
+- **An agent whose client gives no authoritative source** (Codex, Grok, Kimi, agy:
+  `authoritative = []` in their profiles, `agentstate/clients/*.toml`) [code]. Their background is
+  always unknown. Moving them kills any shell they started, so this stays the person's choice (§6,
+  `auto-all`), as decided on 2026-11-30 (quiet-update-drain §12.1, Q1).
+
+## 5. Answer (3): stale terminals
+
+A stale terminal is an alive terminal, on an old build, under an agent's name, that does not hold
+that agent's proved process (`Result.Extra`, `drain.go:409`). Today it is named and left for the
+person (`:422-436`).
+
+New, in the drain, under `auto` and `auto-all` only (the manual command keeps today's report).
+The drain closes a stale terminal when all of the following hold:
+1. the agent of that name is proved in another terminal, on the current build (the agent itself
+   was moved or never left);
+2. no person is active in it and no line is typed (the same `Activity` reads as `skipWhy`);
+3. its own process tree has no non-helper descendant (the process source, judged with the
+   terminal's profile). The hook source is not used: its record belongs to the proved process;
+4. its program has written nothing for 30 minutes (`Activity.OutputAt`, `termhost/host.go:61`).
+
+Otherwise it stays, named in the report as today. A closed one is a ledger event (`TermEvent`, by
+`holder-drain`, detail "stale terminal closed"). A stale terminal whose agent is proved nowhere is
+never closed: `agentbus up` is the remedy, as today (`drain.go:230`).
+
+## 6. Answer (4): the person's one decision
+
+`updates.drain` (`config/keys.go:352`, today `ask` | `off`, `PersonOnly`) gains two values:
+
+| Value | After an install that leaves terminals on an old build |
+|---|---|
+| `ask` (default, today) | the drain ask; the drain runs on its typed yes (quiet-update-drain) |
+| `auto` | **no ask**. The updater runs the drain at every loop, moving only agents that pass §7, plus the stale terminals of §5. If agents whose background is **unknown** remain, it opens the ask for those only: the person answers only for them. |
+| `auto-all` | as `auto`, and agents whose background is unknown move too when otherwise idle (the ask's second yes, given once in config) |
+| `off` | nothing |
+
+The updater's child is `holder drain <p> --auto`. The child reads `updates.drain` itself from
+config.toml, as `--approved` recomputes its gate (`cmd/agentbus/holderdrain.go:151-160`). It
+refuses unless the value is `auto` or `auto-all`, and refuses `--ignore-background` next to it.
+
+Under `auto`, the trigger is not only "after an install". At each loop, a project with any
+terminal on a build other than the current holder build (`holderdrain.Deps.Old`) is drained. That
+covers old holders left by earlier releases.
+
+### 6.1 Authority table: `holder drain --auto`
+
+| Who matches | Input that names or proves the caller | Who can write that input | Holds under ACL users / sandbox? |
+|---|---|---|---|
+| the updater service (`agentbus service run updater`) | no `AGENT_BUS_AGENT`, no `AGENTBUS_TERM_ID` in its env (`holderdrain.go:131`; the child's env is cleaned by `drainChildEnv`, `cmd/agentbus/updatedrain.go:28-31`) | any process of the user: an agent's shell can run `env -u AGENT_BUS_AGENT -u AGENTBUS_TERM_ID agentbus holder drain …` | no: env proves nothing |
+| the person's own shell | the same env | the same | no |
+| (the value) `updates.drain = auto / auto-all` | `~/.config/agentbus/config.toml` | the person; agents are denied `Edit(~/.config/agentbus/config.toml)` (`roles.toml:173`). Defence in depth only: a shell can write it (the comment at `roles.toml:168-172`) | no, against a shell |
+
+**What it grants beyond today:**
+- `auto`: nothing. Plain `agentbus holder drain <p>`, with no gate at all, already moves the same
+  agents (known-idle) for any caller without the two env names (`holderdrain.go:131`). `auto`
+  also requires the declared idle or hand-off of §7, so it moves a subset of those agents.
+- `auto-all`: equal to the manual `--ignore-background`, which is open to the same callers
+  (`parseHolderDrainArgs`, `holderdrain.go:93-94`).
+- The stale-terminal close (§5) is new. It runs only when the terminal holds no proved agent, no
+  person, no descendant and no output for 30 minutes.
+
+So the setting adds no power an env-stripped shell lacks. It is the person's standing yes, at the
+same trust level as `backup.after_command`, which already runs from config.toml with the person's
+rights (`roles.toml:168-172`).
+
+## 7. What auto never does (security)
+
+Under `auto` and `auto-all`, an agent moves only when every rule below holds. The first rule is
+new: the person's "drain only a role that has declared idle or handed off".
+- its declared state is `idle` or `done`, or it has declared a hand-off (`agentbus handoff`). A
+  declared `working`, `waiting` or `blocked` agent stays. Today only `working` stays
+  (`drain.go:188`), so master's `waiting` would move;
+- everything `skipWhy` already checks (`drain.go:187-219`): terminal not working or blocked, no
+  person active, background none (or unknown, under `auto-all` only), no draft;
+- the reload protocol's re-check of the same idle process before the close (`drain.go:274-283`).
+
+Never, under any value:
+- move an agent whose background work is known to be running;
+- type into a terminal;
+- restart or start a holder;
+- touch services, except the existing `service gc` after a complete drain (`drain.go:448`);
+- drain a project whose dispatcher runs the old build (quiet-update-drain §7).
+
+## 8. What master hears
+
+As in quiet-update-drain §8, with no wake for a success, plus:
+- the daily line names each agent left and why (person active, background running with
+  `What()`, unknown);
+- it names the stale terminals closed or left.
+
+## 9. Settings
+
+- `updates.drain` gains `auto` and `auto-all`: `fileOneOf("ask", "auto", "auto-all", "off")`,
+  still `PersonOnly`.
+  - Busmon's settings page label is "Move agents after an update" (`cmd/busmon/settings_page.go:72`).
+  - Its help names the four values.
+- No other new key. The constants (1 h before asking the owner, 30 min of silence for a stale
+  terminal, 7 d bound) are code constants, each with a test.
+
+## 10. Build steps (each one PR, `go test ./...` capped)
+
+1. **Hooks in the drain (A, B, `/clear`).**
+   - `dispatch.HooksFrom`; `holderdrain.NewDeps` sets it.
+   - The reader rule for a record older than 1 h; `BgTasksTTL` 7 d; busmon's check.
+   - The SessionStart empty record, after the probe of §3.1.
+   - Tests:
+     - a Claude-profile terminal in a drain with an empty record 5 h old moves;
+     - with a 2 h old record listing a task, it reads unknown, not running;
+     - a record of another pid is not read;
+     - after SessionStart, the empty record reads none and a surviving descendant reads running;
+     - `TestNoHostRuntimeWithoutHooks`: every non-test `HostRuntime{` sets `Hooks`.
+2. **`updates.drain = auto | auto-all`.**
+   - The child `--auto`, its config read and refusals, and the §7 declared-state rule.
+   - The updater's loop runs it on any old terminal; the ask only for the unknown ones under `auto`.
+   - Tests:
+     - `waiting` stays;
+     - `idle` moves;
+     - `--auto` with `ask` in config is refused;
+     - `--auto --ignore-background` is refused;
+     - under `auto` an unknown-background agent stays and is listed in an ask holding only it.
+3. **The owner asked once (§3.3).**
+   - Check the updater's ACL user may send to the agent.
+   - Tests: one message per (agent, record); none before an hour; none for `unknown`.
+4. **Stale terminals (§5).** Tests:
+   - each of the four conditions false, one at a time, leaves the terminal;
+   - all true closes it and writes the event;
+   - the agent proved nowhere leaves it;
+   - the manual command never closes it.
+
+Steps 1 and 2 are independent; 3 and 4 after 2.
+
+## 11. Out of scope
+
+- Terminals on the current build (only old builds are drained).
+- A dispatcher-run drain (§3.4).
+- Codex, Grok, Kimi and agy background sources (their profiles' own steps).
+
+## 12. Question for the person (through master, in French)
+
+**Q1.** Quelle valeur pour `updates.drain` voulez-vous proposer par défaut une fois construit ?
+1. **`auto` (recommandé)** : les agents au repos dont le travail de fond est connu partent seuls ;
+   pour Codex, agy et les autres dont le fond est inconnu, une question ne porte que sur eux.
+2. `auto-all` : tous les agents au repos partent seuls, y compris ceux dont le fond est inconnu ;
+   un shell de fond lancé par Codex ou agy est alors arrêté.
+3. Garder `ask` par défaut ; vous mettez `auto` vous-même dans config.toml.
