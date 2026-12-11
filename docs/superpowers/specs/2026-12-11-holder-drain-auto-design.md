@@ -169,10 +169,20 @@ a reading, "none in flight" (`bus/bgtasks.go:153-154`) [code].
       - A `/clear` after a hand-off: if the step-1 probe lets SessionStart `clear` write an empty
         record, it is written after the `/clear` input, so the guard passes. Otherwise `clear`
         marks open, as before.
-      - A turn that starts with no input (a scheduled wakeup, a background task's completion)
-        follows a record that lists that task or cron (`bgReportOf` takes `Crons`,
-        `turnhook.go:63`), so the record already reads running or unknown [inferred; step 1
-        test].
+      - A turn that starts with no input:
+        - a background task's completion follows a record that lists the task (`r.Tasks`), which
+          reads running [code: `bghooks.go`];
+        - **a scheduled wakeup (a cron) makes the record read unknown for the drain** (foureyes
+          r10, F1). The reader today ignores crons: "a scheduled wakeup is no running work"
+          (`internal/dispatchsvc/bghooks.go:22-23`), and `BgCron` is "never counted as running
+          work" (`bus/bgtasks.go:54`) [code]. A cron fires a turn with no terminal input, so
+          `InputAt` does not move; with the turn-start writes failed, an empty task list beside a
+          cron would read none during that turn. So `dispatch.HooksFrom` reports a record whose
+          `Crons` is non-empty as unknown, never none, whatever its tasks. Busmon's display keeps
+          showing a cron as a wakeup, not as running work.
+        - Cost: an agent with a pending scheduled wakeup or a recurring cron is never moved under
+          `auto` until a Stop records none left; it is listed with "scheduled wakeup pending" and
+          stays the person's (`auto-all` moves it, as any unknown).
       - Residual: a prompt that reaches the client by another channel than its terminal (Claude
         Code's remote control from claude.ai) while the hook fails both writes. Roles are not
         driven that way here.
@@ -448,6 +458,8 @@ As in quiet-update-drain §8, with no wake for a success, plus:
        - SessionStart `clear` writing empty after the `/clear` submit (if the probe allows): none;
        - `InputAt` set by a viewer byte, a held release and both submit writes, and not by an
          emulator answer;
+     - a record with no task and one cron, no input since it, reads unknown for the drain; after a
+       Stop that lists no cron it reads none;
      - the account lookup fails: the hook counts the mark as not written, and the reader reads
        unknown;
      - busmon with no mark folder (another host) shows "mark not read here", never "none";
