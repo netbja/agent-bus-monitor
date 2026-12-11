@@ -211,21 +211,18 @@ func TestLastRename(t *testing.T) {
 	}
 }
 
-// notify-last-parse: a record that does not parse (an empty file after a
-// crash between the rename and the data reaching the disk, or garbage) is
-// set aside, warned about once, and replaced by a fresh record: a pass
-// keeps sending instead of failing on every read.
-func TestUpdateLastRecoversACorruptRecord(t *testing.T) {
-	for name, body := range map[string]string{"empty": "", "garbage": "{not json"} {
+// notify-last-parse (spec config-closed-sets §2.1): a record that does not
+// parse (empty after a crash between the rename and the data reaching the
+// disk, or garbage) is set aside as .bad under the lock and replaced by a
+// fresh record that carries the reset: a pass keeps sending.
+func TestUpdateLastHealsACorruptRecord(t *testing.T) {
+	for name, body := range map[string]string{"empty": "", "brace": "{"} {
 		t.Run(name, func(t *testing.T) {
 			path := LastPath(t.TempDir())
+			os.WriteFile(path+".bad", []byte("older"), 0o600)
 			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			var warned []string
-			old := Warn
-			Warn = func(m string) { warned = append(warned, m) }
-			defer func() { Warn = old }()
 			var seen Last
 			if err := UpdateLast(path, func(l *Last) error {
 				seen = *l
@@ -234,33 +231,75 @@ func TestUpdateLastRecoversACorruptRecord(t *testing.T) {
 			}); err != nil {
 				t.Fatalf("a corrupt record failed the update: %v", err)
 			}
-			if len(seen.Targets) != 0 {
-				t.Fatalf("fn saw %+v, want a fresh record", seen)
+			if len(seen.Targets) != 0 || seen.Reset == nil {
+				t.Fatalf("fn saw %+v, want a fresh record with its reset", seen)
 			}
 			l, err := ReadLast(path)
 			if o, ok := l.Latest("phone"); err != nil || !ok || !o.OK {
 				t.Fatalf("not rewritten: %+v %v", l, err)
 			}
-			aside, err := os.ReadFile(path + ".corrupt")
-			if err != nil || string(aside) != body {
-				t.Fatalf("the corrupt record was not set aside: %q %v", aside, err)
+			if l.Reset == nil || l.Reset.At.IsZero() || l.Reset.Why == "" {
+				t.Fatalf("the written record lacks its reset: %+v", l.Reset)
 			}
-			if len(warned) != 1 || !strings.Contains(warned[0], path+".corrupt") {
-				t.Fatalf("warnings %q, want one naming the copy", warned)
-			}
-			if err := UpdateLast(path, func(*Last) error { return nil }); err != nil || len(warned) != 1 {
-				t.Fatalf("second update: %v, warnings %q", err, warned)
+			bad, err := os.ReadFile(path + ".bad")
+			if err != nil || string(bad) != body {
+				t.Fatalf(".bad holds %q (%v), want the corrupt record", bad, err)
 			}
 		})
 	}
 }
 
-// A reader that only reads still says it cannot read: unknown, never empty.
+// Two writers at once heal once: the second reads the healed record.
+func TestUpdateLastTwoWritersHealOnce(t *testing.T) {
+	path := LastPath(t.TempDir())
+	os.WriteFile(path, nil, 0o600)
+	var wg sync.WaitGroup
+	for _, name := range []string{"phone", "watch"} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := UpdateLast(path, func(l *Last) error { l.Add(name, Outcome{At: t0, OK: true}, false); return nil }); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	l, err := ReadLast(path)
+	if err != nil || len(l.Targets) != 2 {
+		t.Fatalf("a writer was lost to a second heal: %+v %v", l, err)
+	}
+	if bad, _ := os.ReadFile(path + ".bad"); len(bad) != 0 {
+		t.Fatalf(".bad holds %q: a good record was set aside", bad)
+	}
+}
+
+// The reset shows for a target until its next outcome is recorded.
+func TestLastResetFor(t *testing.T) {
+	l := Last{Reset: &Reset{At: t0, Why: "x"}}
+	if _, ok := l.ResetFor("phone"); !ok {
+		t.Fatal("no reset for a target with no outcome since")
+	}
+	l.Add("phone", Outcome{At: t0.Add(-time.Minute), OK: true}, false) // a time read before the heal
+	if _, ok := l.ResetFor("phone"); ok {
+		t.Fatal("the reset still shows after the target's next outcome")
+	}
+	if _, ok := (Last{}).ResetFor("phone"); ok {
+		t.Fatal("a reset without one")
+	}
+}
+
+// A reader that only reads still says it cannot read, and writes nothing.
 func TestReadLastCorruptIsAnError(t *testing.T) {
 	path := LastPath(t.TempDir())
 	os.WriteFile(path, nil, 0o600)
 	if _, err := ReadLast(path); !errors.Is(err, ErrCorrupt) {
 		t.Fatalf("err %v, want ErrCorrupt", err)
+	}
+	if b, err := os.ReadFile(path); err != nil || len(b) != 0 {
+		t.Fatalf("a reader wrote: %q %v", b, err)
+	}
+	if _, err := os.Stat(path + ".bad"); !os.IsNotExist(err) {
+		t.Fatalf("a reader set the record aside: %v", err)
 	}
 }
 
@@ -271,9 +310,6 @@ func TestUpdateLastUnreadableIsNotRecovered(t *testing.T) {
 	if err := os.Mkdir(path, 0o700); err != nil { // a folder: read fails, not a parse
 		t.Fatal(err)
 	}
-	old := Warn
-	Warn = func(string) { t.Error("warned for an unreadable record") }
-	defer func() { Warn = old }()
 	called := false
 	if err := UpdateLast(path, func(*Last) error { called = true; return nil }); err == nil || called {
 		t.Fatalf("err %v, fn called %v", err, called)

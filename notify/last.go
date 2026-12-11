@@ -41,6 +41,46 @@ type TargetRecord struct {
 type Last struct {
 	Targets map[string]*TargetRecord        `json:"targets,omitempty"`
 	Sources map[string]map[string]time.Time `json:"sources,omitempty"` // project -> source -> failing since
+	Reset   *Reset                          `json:"reset,omitempty"`   // the record was started afresh
+}
+
+// Reset says when and why the record was started afresh (spec
+// config-closed-sets §2.1): the targets' outcomes and hour counts before it
+// are lost.
+type Reset struct {
+	At  time.Time `json:"at"`
+	Why string    `json:"why"`
+}
+
+// ResetFor is the reset while target has no outcome recorded since it. The
+// reset record started empty, so any outcome in it came after (a pass's
+// outcome may carry a time read before the heal).
+func (l Last) ResetFor(target string) (Reset, bool) {
+	if l.Reset == nil {
+		return Reset{}, false
+	}
+	if _, ok := l.Latest(target); ok {
+		return Reset{}, false
+	}
+	return *l.Reset, true
+}
+
+// BadPath is where UpdateLast keeps the last record that did not parse.
+func BadPath(path string) string { return path + ".bad" }
+
+// DamagedText is a reader's line for a record that does not parse: the
+// next writer replaces it. on: notify.on, so a pass runs.
+func DamagedText(on bool) string {
+	when := "the next notification pass replaces it"
+	if !on {
+		when = "replaced at the next send or test"
+	}
+	return "notify-last.json is damaged; " + when + " (kept as notify-last.json.bad)"
+}
+
+// Text is the reset's line, shown for a target until its next outcome.
+func (r Reset) Text() string {
+	return "record reset " + r.At.Local().Format("2006-01-02 15:04") + ": " + r.Why + " (kept as notify-last.json.bad)"
 }
 
 // LastPath is notify-last.json in stateDir (<state> = $XDG_STATE_HOME/agentbus).
@@ -182,10 +222,6 @@ func ReadLast(path string) (Last, error) {
 // crash, or garbage). A reader says unknown; UpdateLast starts afresh.
 var ErrCorrupt = errors.New("notify-last.json does not parse")
 
-// Warn says, once per corrupt record, that it was set aside (the service's
-// log, the CLI's stderr); a test replaces it.
-var Warn = func(msg string) { fmt.Fprintln(os.Stderr, "agentbus notify:", msg) }
-
 // The file calls writeLast makes, replaced by a test.
 var (
 	syncFile   = func(f *os.File) error { return f.Sync() }
@@ -208,16 +244,14 @@ func UpdateLast(path string, fn func(*Last) error) error {
 	defer unlock()
 	l, err := ReadLast(path)
 	if errors.Is(err, ErrCorrupt) {
-		// notify-last-parse: a record that does not parse would stop every
-		// pass for good; it is kept beside as .corrupt and replaced by a
-		// fresh one (the hour's count is lost once: at most one extra hour
-		// of sends).
-		aside := path + ".corrupt"
-		if rerr := renameFile(path, aside); rerr != nil {
+		// notify-last-parse (spec config-closed-sets §2.1): a record that
+		// does not parse would stop every pass for good. Under the lock it
+		// is kept as .bad (replacing an older one) and a fresh record starts,
+		// carrying the reset: the hour's counts are lost once.
+		if rerr := renameFile(path, BadPath(path)); rerr != nil {
 			return fmt.Errorf("%w; setting it aside failed: %v", err, rerr)
 		}
-		Warn(err.Error() + ": set aside as " + aside + ", starting a fresh record")
-		l, err = Last{}, nil
+		l, err = Last{Reset: &Reset{At: time.Now(), Why: "the old one did not parse"}}, nil
 	}
 	if err != nil {
 		return err

@@ -342,10 +342,6 @@ func TestNotifierSendsWithACorruptRecord(t *testing.T) {
 	h := newNotifyHome(t, twoTargets)
 	f := &fakeSender{}
 	ctx := context.Background()
-	old := notify.Warn
-	warned := 0
-	notify.Warn = func(string) { warned++ }
-	defer func() { notify.Warn = old }()
 	wait(t, b, "coder", "standing")
 	n := newNotifier(b, h, f)
 	if err := n.pass(ctx, "tok"); err != nil { // the baseline
@@ -361,11 +357,11 @@ func TestNotifierSendsWithACorruptRecord(t *testing.T) {
 	if f.count("phone") != 1 || f.count("watch") != 1 {
 		t.Fatalf("sent %d/%d, want once each", f.count("phone"), f.count("watch"))
 	}
-	if warned != 1 {
-		t.Fatalf("warned %d times, want once", warned)
-	}
 	l, err := notify.ReadLast(notify.LastPath(h.state))
-	if o, ok := l.Latest("phone"); err != nil || !ok || !o.OK {
-		t.Fatalf("outcome not recorded: %+v %v %v", o, ok, err)
+	if o, ok := l.Latest("phone"); err != nil || !ok || !o.OK || l.Reset == nil {
+		t.Fatalf("outcome or reset not recorded: %+v %v %v %+v", o, ok, err, l.Reset)
+	}
+	if _, err := os.Stat(notify.BadPath(notify.LastPath(h.state))); err != nil {
+		t.Fatalf("the corrupt record was not kept: %v", err)
 	}
 }

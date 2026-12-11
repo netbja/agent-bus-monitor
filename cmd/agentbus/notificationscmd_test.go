@@ -355,7 +355,7 @@ func TestNotificationsTestRecordsOverACorruptRecord(t *testing.T) {
 	if o, ok := l.Latest("phone"); err != nil || !ok || !o.OK || !o.Test {
 		t.Fatalf("recorded %+v %v %v", o, ok, err)
 	}
-	if _, err := os.Stat(path + ".corrupt"); err != nil {
+	if _, err := os.Stat(notify.BadPath(path)); err != nil {
 		t.Fatalf("not set aside: %v", err)
 	}
 }
@@ -369,7 +369,16 @@ func TestNotificationsStatusUnreadableRecordIsUnknown(t *testing.T) {
 	os.MkdirAll(filepath.Dir(path), 0o700)
 	os.WriteFile(path, nil, 0o600)
 	out, errw, code := w.run(t, "status")
-	if code != 0 || strings.Contains(out, "never sent") || !strings.Contains(out, "last send unknown") {
+	if code != 0 || strings.Contains(out, "never sent") || !strings.Contains(out, "last send unknown") || !strings.Contains(errw, notify.DamagedText(true)) {
 		t.Fatalf("exit %d\n%s%s", code, out, errw)
+	}
+	// notify-last-parse: once healed, the target shows the reset until its
+	// next outcome.
+	if err := notify.UpdateLast(path, func(*notify.Last) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	out, errw, _ = w.run(t, "status")
+	if !strings.Contains(out, "record reset") || strings.Contains(out, "never sent") || errw != "" {
+		t.Fatalf("after the heal:\n%s%s", out, errw)
 	}
 }

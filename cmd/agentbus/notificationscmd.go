@@ -183,7 +183,10 @@ func notificationsStatus(d notificationsDeps, out, errw io.Writer) int {
 	unknown := false // the record cannot be read: no target's last send is claimed
 	if state := notify.StateDir(d.Getenv); state != "" {
 		var err error
-		if last, err = notify.ReadLast(notify.LastPath(state)); err != nil {
+		if last, err = notify.ReadLast(notify.LastPath(state)); errors.Is(err, notify.ErrCorrupt) {
+			fmt.Fprintln(errw, "agentbus notifications:", notify.DamagedText(r.Bool("notify.on")))
+			unknown = true
+		} else if err != nil {
 			fmt.Fprintln(errw, "agentbus notifications:", err)
 			unknown = true
 		}
@@ -231,6 +234,9 @@ func lastText(l notify.Last, target string, unknown bool) string {
 		return "last send unknown (notify-last.json cannot be read)"
 	}
 	o, ok := l.Latest(target)
+	if rs, reset := l.ResetFor(target); reset {
+		return rs.Text()
+	}
 	if !ok {
 		return "never sent"
 	}

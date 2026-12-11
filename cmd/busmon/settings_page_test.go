@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/netbja/agent-bus-monitor/config"
+	"github.com/netbja/agent-bus-monitor/notify"
 	"github.com/netbja/agent-bus-monitor/internal/finedraw"
 )
 
@@ -432,6 +433,32 @@ func TestSettingsNotifyTargetsUnreadableRecord(t *testing.T) {
 	lines := strings.Join(notifyTargetLines(getenv), "\n")
 	if strings.Contains(lines, "never sent") || !strings.Contains(lines, "last send unknown") {
 		t.Fatalf("%s", lines)
+	}
+}
+
+// notify-last-parse (spec config-closed-sets §2.1): a record that does not
+// parse is said damaged, replaced by the next pass and kept as .bad; after
+// the reset a target with no outcome since shows the reset line.
+func TestSettingsNotifyTargetsDamagedThenReset(t *testing.T) {
+	state := t.TempDir()
+	getenv := settingsEnv(t, "[notify]\non = true\ntargets = [\"phone\"]\n", "", map[string]string{"XDG_STATE_HOME": state})
+	os.WriteFile(filepath.Join(filepath.Dir(config.Path(getenv)), "notify.toml"), []byte("[ntfy.phone]\ntopic = \"agentbus-0123456789\"\n"), 0o600)
+	path := filepath.Join(state, "agentbus", "notify-last.json")
+	os.MkdirAll(filepath.Dir(path), 0o700)
+	os.WriteFile(path, nil, 0o600)
+	lines := strings.Join(notifyTargetLines(getenv), "\n")
+	if !strings.Contains(lines, notify.DamagedText(true)) {
+		t.Fatalf("damaged:\n%s", lines)
+	}
+	if b, _ := os.ReadFile(path); len(b) != 0 {
+		t.Fatal("the page wrote the record")
+	}
+	if err := notify.UpdateLast(path, func(*notify.Last) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	lines = strings.Join(notifyTargetLines(getenv), "\n")
+	if !strings.Contains(lines, "record reset") || !strings.Contains(lines, "kept as notify-last.json.bad") || strings.Contains(lines, "never sent") {
+		t.Fatalf("reset:\n%s", lines)
 	}
 }
 

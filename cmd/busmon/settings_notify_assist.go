@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os/exec"
 	"path/filepath"
@@ -31,6 +32,7 @@ type notifyAssistFacts struct {
 	File       *notify.File
 	Last       notify.Last
 	LastErr    bool // notify-last.json cannot be read: no test outcome is claimed
+	LastBad    bool // it does not parse: the next send or test replaces it
 	NotifySend bool
 	Topic      string // ntfy: drawn now, never saved by busmon
 }
@@ -50,7 +52,7 @@ func readNotifyAssist(getenv func(string) string, kind string) notifyAssistFacts
 	if d := notify.StateDir(getenv); d == "" {
 		f.LastErr = true
 	} else if l, err := notify.ReadLast(notify.LastPath(d)); err != nil {
-		f.LastErr = true
+		f.LastErr, f.LastBad = true, errors.Is(err, notify.ErrCorrupt)
 	} else {
 		f.Last = l
 	}
@@ -200,6 +202,9 @@ func notifyAssistSteps(kind, name string, f notifyAssistFacts) []string {
 
 // notifyLastTest is a target's latest test, in the page's words.
 func notifyLastTest(f notifyAssistFacts, name string) string {
+	if f.LastBad {
+		return "last test unknown: " + notify.DamagedText(false)
+	}
 	if f.LastErr {
 		return "last test unknown (notify-last.json cannot be read)"
 	}
@@ -213,6 +218,9 @@ func notifyLastTest(f notifyAssistFacts, name string) string {
 				return "last test " + when + " failed (" + o.Err + ")"
 			}
 		}
+	}
+	if rs, ok := f.Last.ResetFor(name); ok {
+		return rs.Text()
 	}
 	return "never tested"
 }

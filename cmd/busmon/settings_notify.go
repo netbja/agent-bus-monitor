@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/netbja/agent-bus-monitor/config"
@@ -37,10 +38,11 @@ func notifyTargets(getenv func(string) string) ([]string, []notifyTargetRef) {
 	}
 	var last notify.Last
 	unread := false // the record cannot be read: no outcome is claimed (reviewer-codex)
+	damaged := false
 	if d := notify.StateDir(getenv); d == "" {
 		unread = true
 	} else if l, err := notify.ReadLast(notify.LastPath(d)); err != nil {
-		unread = true
+		unread, damaged = true, errors.Is(err, notify.ErrCorrupt)
 	} else {
 		last = l
 	}
@@ -49,10 +51,15 @@ func notifyTargets(getenv func(string) string) ([]string, []notifyTargetRef) {
 	for _, t := range f.Targets {
 		refs = append(refs, notifyTargetRef{t.Name, t.Kind})
 		state := "not listed in Targets"
-		if listed[t.Name] && unread {
+		if listed[t.Name] && damaged { // notify-last-parse: the next writer replaces it
+			state = "last send unknown: " + notify.DamagedText(r.Bool("notify.on"))
+		} else if listed[t.Name] && unread {
 			state = "last send unknown (notify-last.json cannot be read)"
 		} else if listed[t.Name] {
 			state = "never sent"
+			if rs, ok := last.ResetFor(t.Name); ok {
+				state = rs.Text()
+			}
 			if o, ok := last.Latest(t.Name); ok {
 				state = "last sent " + o.At.Local().Format("15:04") + " ok"
 				if !o.OK {
