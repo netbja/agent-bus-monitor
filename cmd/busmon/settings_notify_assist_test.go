@@ -178,8 +178,13 @@ func TestNotifyLastTestDamagedThenReset(t *testing.T) {
 	path := notify.LastPath(filepath.Join(state, "agentbus"))
 	os.MkdirAll(filepath.Dir(path), 0o700)
 	os.WriteFile(path, []byte("{"), 0o600)
-	if got := notifyLastTest(readNotifyAssist(getenv, "discord"), "phone"); !strings.Contains(got, "damaged") || !strings.Contains(got, ".bad") {
-		t.Fatalf("damaged: %q", got)
+	if got := notifyLastTest(readNotifyAssist(getenv, "discord"), "phone"); got != "last test unknown: "+notify.DamagedText(false) {
+		t.Fatalf("damaged, notify.on off: %q", got)
+	}
+	// foureyes nit: with notify.on the pass replaces it.
+	on := settingsEnv(t, "[notify]\non = true\n", "", map[string]string{"XDG_STATE_HOME": state, "AGENT_BUS_NO_UPDATE_CHECK": "1"})
+	if got := notifyLastTest(readNotifyAssist(on, "discord"), "phone"); got != "last test unknown: "+notify.DamagedText(true) {
+		t.Fatalf("damaged, notify.on: %q", got)
 	}
 	if err := notify.UpdateLast(path, func(*notify.Last) error { return nil }); err != nil {
 		t.Fatal(err)

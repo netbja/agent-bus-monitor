@@ -65,6 +65,18 @@ func (l Last) ResetFor(target string) (Reset, bool) {
 	return *l.Reset, true
 }
 
+// CanHeal says whether a writer may set path aside: the rename needs its
+// folder writable (a read-only mount or a folder the service may not write
+// refuses it). Health reads it: a damaged record no pass can heal stops
+// every send (spec config-closed-sets §2.1 item 6).
+func CanHeal(path string) error {
+	dir := filepath.Dir(path)
+	if err := syscall.Access(dir, 0x2 /* W_OK */); err != nil {
+		return &os.PathError{Op: "write", Path: dir, Err: err}
+	}
+	return nil
+}
+
 // BadPath is where UpdateLast keeps the last record that did not parse.
 func BadPath(path string) string { return path + ".bad" }
 

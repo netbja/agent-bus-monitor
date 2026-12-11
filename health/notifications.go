@@ -38,7 +38,7 @@ type NotificationsInput struct {
 	On            bool
 	FileErr       string // notify.toml cannot be read: unknown
 	Refused       string // notify.toml refused whole: warn
-	RecordErr     string // notify-last.json cannot be read (not a parse): fail, nothing is sent
+	RecordErr     string // notify-last.json cannot be read, or is damaged and cannot be replaced: fail, nothing is sent
 	RecordDamaged string // notify-last.json does not parse: its line (notify.DamagedText); unknown, the next pass replaces it
 	Targets       []NotifyTarget
 	Sources       map[string]time.Time // this project's sources failing, since
@@ -54,7 +54,7 @@ func EvaluateNotifications(in NotificationsInput) Outcome {
 	case in.Refused != "":
 		return Outcome{Status: Warn, Detail: "notify.toml refused: " + in.Refused + "; nothing is sent"}
 	case in.RecordErr != "":
-		return Outcome{Status: Fail, Detail: "notify-last.json cannot be read, nothing is sent: " + in.RecordErr}
+		return Outcome{Status: Fail, Detail: "nothing is sent: " + in.RecordErr}
 	case in.RecordDamaged != "":
 		return Outcome{Status: Unknown, Detail: in.RecordDamaged}
 	case len(in.Targets) == 0:

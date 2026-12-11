@@ -39,9 +39,13 @@ func notificationsCheck(project string, getenv func(string) string, now func() t
 		if state == "" {
 			in.RecordErr = "no state folder"
 		} else if l, err := notify.ReadLast(notify.LastPath(state)); errors.Is(err, notify.ErrCorrupt) {
-			in.RecordDamaged = notify.DamagedText(true) // the next pass replaces it
+			if herr := notify.CanHeal(notify.LastPath(state)); herr != nil { // no pass can replace it (foureyes F1)
+				in.RecordErr = "notify-last.json is damaged and the pass cannot replace it (" + herr.Error() + ")"
+			} else {
+				in.RecordDamaged = notify.DamagedText(true) // the next pass replaces it
+			}
 		} else if err != nil {
-			in.RecordErr = err.Error()
+			in.RecordErr = "notify-last.json cannot be read (" + err.Error() + ")"
 		} else {
 			last = l
 		}

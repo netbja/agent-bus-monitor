@@ -20,7 +20,7 @@ func TestEvaluateNotifications(t *testing.T) {
 		// is replaced by the next pass (Unknown, said); one that cannot be
 		// read at all stops every send (Fail).
 		"record damaged": {NotificationsInput{On: true, RecordDamaged: "notify-last.json is damaged; the next notification pass replaces it (kept as notify-last.json.bad)", Targets: ok}, Unknown, []string{"notify-last.json is damaged", "next notification pass", ".bad"}},
-		"record unreadable": {NotificationsInput{On: true, RecordErr: "open notify-last.json: permission denied", Targets: ok}, Fail,
+		"record unreadable": {NotificationsInput{On: true, RecordErr: "notify-last.json cannot be read (open notify-last.json: permission denied)", Targets: ok}, Fail,
 			[]string{"nothing is sent", "permission denied"}},
 		"record reset": {NotificationsInput{On: true, Now: now, Targets: []NotifyTarget{{Name: "phone", Reset: "record reset 2026-11-03 14:00: the old one did not parse (kept as notify-last.json.bad)"}}},
 			OK, []string{"phone", "record reset", ".bad"}},

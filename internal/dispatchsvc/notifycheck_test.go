@@ -98,3 +98,24 @@ func TestNotificationsCheckShowsTheReset(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// foureyes F1 (spec §2.1 item 6): a damaged record the pass cannot set
+// aside (a folder it may not write) stops every send: Fail with notify.on,
+// never Unknown forever; Unknown with it off.
+func TestNotificationsCheckDamagedUnhealableFails(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		h := newNotifyHome(t, "[notify]\non = "+map[bool]string{true: "true", false: "false"}[on]+"\ntargets = [\"phone\"]\n")
+		os.MkdirAll(h.state, 0o700)
+		os.WriteFile(notify.LastPath(h.state), nil, 0o600)
+		os.Chmod(h.state, 0o500)
+		got, _ := notificationsCheck("demo", h.getenv, time.Now)(context.Background())
+		os.Chmod(h.state, 0o700)
+		want := health.Unknown
+		if on {
+			want = health.Fail
+		}
+		if got.Status != want || (on && (!strings.Contains(got.Detail, "nothing is sent") || !strings.Contains(got.Detail, "damaged"))) {
+			t.Fatalf("on=%v: %+v, want %s", on, got, want)
+		}
+	}
+}

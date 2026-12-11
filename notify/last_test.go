@@ -351,3 +351,37 @@ func TestWriteLastSyncFailureKeepsTheOldRecord(t *testing.T) {
 		t.Fatalf("the record changed after a failed sync")
 	}
 }
+
+// A refused set-aside (foureyes N3): the update fails, the damaged record
+// stays where it is, nothing overwrites it unkept.
+func TestUpdateLastRefusedSetAsideKeepsTheRecord(t *testing.T) {
+	path := LastPath(t.TempDir())
+	os.WriteFile(path, []byte("{"), 0o600)
+	old := renameFile
+	renameFile = func(string, string) error { return errors.New("read-only file system") }
+	defer func() { renameFile = old }()
+	called := false
+	err := UpdateLast(path, func(*Last) error { called = true; return nil })
+	if !errors.Is(err, ErrCorrupt) || !strings.Contains(err.Error(), "read-only") || called {
+		t.Fatalf("err %v, fn called %v", err, called)
+	}
+	if b, _ := os.ReadFile(path); string(b) != "{" {
+		t.Fatalf("the damaged record was overwritten: %q", b)
+	}
+	if _, err := os.Stat(BadPath(path)); !os.IsNotExist(err) {
+		t.Fatalf(".bad: %v", err)
+	}
+}
+
+// CanHeal: a writer can set the record aside only in a folder it may write.
+func TestCanHeal(t *testing.T) {
+	dir := t.TempDir()
+	if err := CanHeal(LastPath(dir)); err != nil {
+		t.Fatalf("a writable folder: %v", err)
+	}
+	os.Chmod(dir, 0o500)
+	defer os.Chmod(dir, 0o700)
+	if err := CanHeal(LastPath(dir)); err == nil {
+		t.Fatal("a read-only folder can heal")
+	}
+}
