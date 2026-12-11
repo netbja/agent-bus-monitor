@@ -127,27 +127,55 @@ a reading, "none in flight" (`bus/bgtasks.go:153-154`) [code].
         nothing since it". It depends on what a client draws while idle (a status line, the
         wake line, a person's echo), which nothing here measured; a redraw would hold idle agents
         unknown, and a quiet one is the case it must catch. The mark depends on no such guess.
-      - **When neither write persisted, the hook blocks the prompt** (reviewer-codex r8). If the
-        mark's write fails (a full or read-only home, a failed account lookup) and the broker
-        write of `open_at` fails too, nothing durable says a turn started, and the old empty
-        record would read none. The hook then exits 2: Claude Code blocks a prompt on a
-        `UserPromptSubmit` exit 2 and shows the hook's stderr to the person
-        (code.claude.com/docs/en/hooks, "Exit code 2 behavior per event") [doc]. So the turn
-        never starts, and no sub-agent can run under the stale record. Its stderr says, in one
-        line: "agentbus: could not record this turn's start (state folder: <error>; broker:
-        <error>); prompt not sent. Free the disk or start the broker, then send it again." The
-        dispatcher's wake line is a prompt too; it is blocked the same way and the dispatcher's
-        next wake retries.
-        - Today the hook "always exits 0" (`turnhook.go:22-24`). That stays true for every other
-          case and every other event: a mark written, or the broker write done, exits 0 as now.
-          Only this turn start with both writes failed exits 2, and only for a Claude Code launch
-          (the profile whose background reader trusts hooks); other clients keep exit 0.
-        - Not `onFailure: "block"` on the hook entry: it would also block every prompt when the
-          hook cannot run at all (a binary mid-update), with no way for the agent to recover.
-        - Residual: the hook killed before its first act, the local mark write, by the client's
-          own hook timeout. Our launch sets none (`rolecfg/launch.go:768`), so the client's
-          default applies, and the mark is written within milliseconds of the hook starting,
-          before any dial.
+      - **The hook itself never blocks a prompt; the holder's input guard (below) covers a hook
+        that wrote nothing.** r9 had the hook exit 2 when both the mark and the broker write
+        failed. r10 drops that (reviewer-codex r9): a hook that does not start, or is killed by
+        its timeout, writes neither and never reaches its exit code, so Claude Code lets the
+        prompt through (a failed or timed-out `UserPromptSubmit` hook is non-blocking unless
+        `onFailure: "block"`, code.claude.com/docs/en/hooks) [doc]. The guard below catches the
+        double write failure and the hook that never ran alike, with no blocked prompt and nothing
+        for the person to recover. The hook keeps "always exits 0" (`turnhook.go:22-24`).
+        - Not `onFailure: "block"`: it would block every prompt, the person's and `/clear`
+          included, whenever the hook cannot run (a binary mid-update), and the agent could not
+          recover by itself.
+    - **The holder's input guard: an empty record counts only if no input reached the program
+      after it** (reviewer-codex r9). Every prompt a local Claude agent receives after its launch
+      arrives through its terminal, and the holder is the only writer of that terminal's input
+      [code, every `t.pty.Write` in `holder/`, search `grep -n "pty.Write" holder/*.go | grep -v
+      _test` at 42d8d333]:
+      - a viewer's bytes, delivered at once or held (`hold.go:37`, released at `:73`);
+      - the dispatcher's closed-set line through `submit` (`submit.go:136`, the CR at `:141`);
+      - the emulator's answers to the program's own queries (`term.go:147`, `emu.go:452`): not
+        input from anyone, excluded.
+      The launch's first turn is not typed: every Claude launch passes `BootLine` as an argument,
+      fresh or resumed (`rolecfg/launch.go:334-338`) [code]. So no SessionStart writes an empty
+      record any more (below): the first empty record of a process is its first Stop's, written
+      after the boot turn.
+      - **New holder fact `InputAt`** (`termhost.Activity`, `holder/reply.go` beside `OutputAt`):
+        the last time the holder wrote input to the program, set at the viewer bytes' arrival
+        (`attach.go:245`, held or not), at a held release, and at both writes of `submit`. A
+        viewer's focus reports (`ESC [ I`, `ESC [ O`) start no prompt and do not count; any other
+        byte, a mouse report included, counts.
+      - **The reader**: an empty, not-open record with no pending mark reads none only if the
+        terminal's `InputAt` is before the record's write time (`At`, Redis TIME, `bgtasks.go:38`).
+        The two clocks differ (the holder's, the broker's), so the drain brackets one Redis `TIME`
+        call between two local readings `t0` and `t1` and takes the bound that fails closed:
+        `InputAt + (T − t0) < At`, else unknown. A zero `InputAt` (nothing typed since the launch)
+        passes.
+      - It needs neither the hook nor the broker write of the turn start, so it holds when the
+        hook never ran, timed out, or failed both writes, and when a Stop never came.
+      - Cost: anything typed into an idle agent without a turn following (a draft deleted, a key
+        pressed by a viewer) holds it unknown until its next turn end. Fail-closed.
+      - A `/clear` after a hand-off: if the step-1 probe lets SessionStart `clear` write an empty
+        record, it is written after the `/clear` input, so the guard passes. Otherwise `clear`
+        marks open, as before.
+      - A turn that starts with no input (a scheduled wakeup, a background task's completion)
+        follows a record that lists that task or cron (`bgReportOf` takes `Crons`,
+        `turnhook.go:63`), so the record already reads running or unknown [inferred; step 1
+        test].
+      - Residual: a prompt that reaches the client by another channel than its terminal (Claude
+        Code's remote control from claude.ai) while the hook fails both writes. Roles are not
+        driven that way here.
       - **The first auto drain after the install skips every Claude agent** (security r8 nit):
         until its first turn start writes into the new folder, a missing mark folder reads
         unknown. That is expected, and fail-closed; the report names the cause.
@@ -169,26 +197,26 @@ a reading, "none in flight" (`bus/bgtasks.go:153-154`) [code].
   for an interactive `/resume` in the running process, and on `compact` and `fork` [doc, same
   page]. In all three the same process keeps its sub-agents and shells, and the dispatcher itself
   types `/compact` (`dispatch.auto_compact`). New:
-  - **An empty record only when the source is `startup`**, this process's own key is absent, and
-    the agent is local (not relayed). `startup` is the first event of a new process, so it has had
-    no turn and has no in-process work of its own [doc: SessionStart `startup`, same page].
-    - `resume` never empties. An absent key there does not prove "no turn": the turn-start mark is
-      written as the hook's other reports are, with its error ignored (`reportBg`, `turnhook.go:92`; the flip, `:83`), so a failed write leaves
-      no key while a sub-agent runs. A process launched with `claude --resume` is new, but it
-      reads unknown until its first Stop; that delay is the price of failing closed. Any shell left by another process is not this
-    one's in-process work, and it is read live by the process source [code: process source at
-    `background.go:260`].
-  - **Any other case marks the record open** (creating it if needed), and it reads unknown until
-    the next Stop. That covers:
-    - `resume`, with or without a key; the key present on `clear`, `compact` or `fork`;
+  - **No SessionStart writes an empty record any more** (r10). r7 let `startup` write one when
+    this process's key was absent. But every Claude launch passes `BootLine` as an argument
+    (`rolecfg/launch.go:334-338`), so the boot turn starts with no terminal input, and the input
+    guard could not see it. The empty record of a new process is now its first Stop's.
+    - So `startup` with the key absent creates the record open, like `resume` (which never
+      emptied: an absent key there does not prove "no turn", the turn-start write's error being
+      ignored, `reportBg`, `turnhook.go:88-92`). A new process reads unknown until its boot turn's
+      Stop, a few seconds to minutes; that is the price of failing closed. Any shell left by
+      another process is read live by the process source [code: `background.go:260`].
+  - **Every SessionStart marks the record open** (creating it if needed), and it reads unknown
+    until the next Stop, `clear` excepted as below. That covers:
+    - `startup` and `resume`, with or without a key; the key present on `clear`, `compact` or `fork`;
     - a relayed agent;
     - any other source.
   - `clear` gets an empty record only if step 1's probe shows that `/clear` ends the session's
     background sub-agents and tasks in Claude Code. Otherwise `clear` marks the record open.
   - The hook reads `source` from its input (a new field of the decoded struct, `turnhook.go:44-52`).
 
-Effect: an idle Claude agent with no sub-agent, no task and no non-helper descendant reads
-**none**, and moves.
+Effect: an idle Claude agent whose last Stop listed nothing, with no input since it, no sub-agent,
+no task and no non-helper descendant reads **none**, and moves.
 
 ### 3.2 Wait, then try again: already there, kept
 
@@ -301,6 +329,7 @@ covers old holders left by earlier releases.
 | (the record) `{p}:bgtasks:<agent>:<pid>-<start>`, read as "none" | the key's name and its empty, not-open content | any agent ACL user writes any agent's key: `bgtasks:*` is `KeyRuntime` (`bus/keykinds.go:98`), not in `aclWrites`' exclusions for `ACLAgent` (`bus/acl.go:95-96`). A peer can forge an empty record for another agent's (pid, start), which `{p}:agents` shows | no: a forged record moves a peer that `--ignore-background` would already move |
 | (the mark) `<home>/.local/state/agentbus/bgmark/…` | its presence | any process of the user can delete it | no, against a shell |
 | (the snapshot) `{p}:agents` `State`, `Auto`, `DeclState` (§7) | the agent's declared state | the agent itself (`agentbus status`); `agents` is `KeyRuntime` (`bus/keykinds.go:87`) and in none of the exclusion sets (`bus/acl.go:38-76`), so any agent ACL user can write the hash directly | no: a forged idle moves a peer that `--ignore-background` would already move |
+| (the holder fact) `InputAt` (§3.1) | the time of the last input the holder wrote to the program | the holder alone, from its own writes; a process can only move it later (by typing), which fails closed | yes: holder-local, no broker, no env |
 | (the value) `updates.drain = auto / auto-all` | `~/.config/agentbus/config.toml` | the person; agents are denied `Edit(~/.config/agentbus/config.toml)` (`roles.toml:173`). Defence in depth only: a shell can write it (the comment at `roles.toml:168-172`) | no, against a shell |
 
 **What it grants beyond today:**
@@ -370,7 +399,8 @@ As in quiet-update-drain §8, with no wake for a success, plus:
    - The per-process key (`{p}:bgtasks:<agent>:<pid>-<pidstart>`), no TTL for a local agent and
      the dispatcher's fenced deletion of ended processes' keys; the reader rule for a running record
      older than 1 h; busmon's read by (pid, start).
-   - The turn-start open mark and its local pending mark (§3.1); SessionStart by source, after the probe of §3.1 (`/clear` and
+   - The turn-start open mark and its local pending mark, the holder's `InputAt` and the input
+     guard (§3.1); SessionStart by source, after the probe of §3.1 (`/clear` and
      `/compact` with a background sub-agent and a background shell).
    - Tests:
      - a Claude-profile terminal in a drain with an empty record 5 h old moves;
@@ -379,8 +409,9 @@ As in quiet-update-drain §8, with no wake for a success, plus:
      - an empty record, then a turn start and no Stop, reads unknown;
      - a Stop without `background_tasks` after a turn start reads unknown;
      - a turn start, then a SubagentStop with an empty list, and no Stop, reads unknown;
-     - SessionStart `startup` with this process's key absent: an empty record reads none, and a
-       live descendant reads running;
+     - SessionStart `startup` with this process's key absent: the record is created open and reads
+       unknown; the boot turn's Stop with an empty list then reads none, and a live descendant
+       reads running;
      - SessionStart `resume` with the key present (an interactive `/resume`): the record is kept
        and marked open (unknown), its tasks unchanged;
      - a turn start whose write fails (broker down), then SessionStart `resume` in the same
@@ -406,12 +437,19 @@ As in quiet-update-drain §8, with no wake for a success, plus:
        gone;
      - the mark folder unreadable (mode 000): unknown;
      - hook and reader with differing `HOME` and `XDG_STATE_HOME` agree on the folder;
-     - the mark write fails (read-only folder) and the broker write fails: the hook exits 2 with
-       the one-line stderr, and the record is unchanged; with only one of the two failing it exits
-       0;
+     - the input guard, with an empty, not-open record and no mark:
+       - the hook binary missing (the hook never runs), a prompt typed after the record: unknown;
+       - the hook timing out before its first write, a submit after the record: unknown;
+       - the mark and the broker write both failing, input after the record: unknown, and the
+         hook exits 0;
+       - no input since the record, or only focus reports: none;
+       - a broker clock 5 s ahead of the holder's: the bracketed `TIME` bound keeps an input 1 s
+         after the record unknown;
+       - SessionStart `clear` writing empty after the `/clear` submit (if the probe allows): none;
+       - `InputAt` set by a viewer byte, a held release and both submit writes, and not by an
+         emulator answer;
      - the account lookup fails: the hook counts the mark as not written, and the reader reads
        unknown;
-     - every other event and every non-Claude launch still exits 0 when both writes fail;
      - busmon with no mark folder (another host) shows "mark not read here", never "none";
      - a turn start with no key creates it open;
      - SessionStart `compact`: the record is kept and marked open (unknown); `fork` the same;
