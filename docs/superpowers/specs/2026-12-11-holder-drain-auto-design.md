@@ -184,18 +184,21 @@ SessionStart by source) with that one rule; none of them is built.
     - The other signals master named:
       - a child process is fact 6 (the process source, any non-helper descendant);
       - **no established network connection: a hard hold** (master's directive
-        1797027149080-0, reviewer-codex r21-r24; matched as foureyes and security r25 asked). At
-        both reads and at the final re-check, the drain lists the established TCP connections
-        owned by the proved process and its non-helper descendants (the process source's tree)
-        and holds the agent if **any** has a non-loopback peer. No name resolution and no address
-        match: a peer-address match against the endpoint fails open behind a proxy
-        (`HTTPS_PROXY`, `ALL_PROXY`), with another provider (Bedrock, Vertex, a gateway), and after
-        DNS rotation (a pooled connection to an address a fresh lookup no longer returns). No
-        environment variable is read for this fact.
-        - Linux: the socket inodes of `/proc/<pid>/fd`, matched in that pid's own
+        1797027149080-0, reviewer-codex r21-r26, foureyes and security r25-r26). At both reads and
+        at the final re-check, the drain lists the established TCP connections owned by the
+        proved process and **every** descendant, helpers included (an MCP server or any helper
+        may carry work; master's directive names the whole pid tree), and holds the agent if
+        **any** exists, loopback included: a model gateway or proxy may listen on 127.0.0.1 (a
+        local LiteLLM, a `localhost` base URL). The only exception is a connection whose peer is
+        the bus broker's own TCP address, from this host's broker setting (`REDIS_URL`'s host
+        and port as the drain itself resolves it; a unix socket is not TCP and is not listed).
+        No name resolution of any model endpoint, and no environment variable of the agent is
+        read for this fact: an endpoint match fails open behind a proxy, with another provider,
+        and after DNS rotation.
+        - Linux: the socket inodes of each pid's own `/proc/<pid>/fd`, matched in that pid's own
           `/proc/<pid>/net/tcp` and `tcp6` (its network namespace's tables), state 01
-          (established), remote address not in 127.0.0.0/8 or ::1. macOS: `proc_pidfdinfo` with
-          `PROC_PIDFDSOCKETINFO`, the same rule.
+          (established). An IPv4-mapped IPv6 peer (`::ffff:a.b.c.d`) is compared as its IPv4
+          address. macOS: `proc_pidfdinfo` with `PROC_PIDFDSOCKETINFO`, the same rule.
         - A list it cannot read (a pid in a namespace whose table it cannot open, a permission
           error, a tree it cannot walk): hold.
         - A hard hold under `auto` and `auto-all` alike.
@@ -380,8 +383,9 @@ Nothing is inferred from the absence of evidence.
    terminal or not, listed or not. Claude Code is the only client with hooks and a transcript the
    drain trusts; every other client (`authoritative = []`) has no proof and stays the person's
    (§4).
-5. **No network connection** (E): no established non-loopback TCP connection from the process
-   tree, at both reads and the re-check; unreadable is a hold, under `auto-all` too.
+5. **No network connection** (E): no established TCP connection from the process or any
+   descendant, helpers and loopback included, except to the bus broker, at both reads and the
+   re-check; unreadable is a hold, under `auto-all` too.
 6. **Today's checks, and a ready screen** (`skipWhy`, `drain.go:186-219`): the terminal not
    working or blocked, **and `Ready`** (its prompt matched on a screen settled for 800 ms,
    `dispatch/hostruntime.go:171-187`; a turn in flight keeps drawing), no person active, no
@@ -465,11 +469,12 @@ As in quiet-update-drain §8, with no wake for a success, plus:
        meta, or unparsable JSON => not proved; all metas `"finished": true` and quiet => proved;
        a sub-agent finishing between the check and the re-check changes its files, so nothing is
        closed that loop;
-     - the network connection: an established connection from the process, or from a non-helper
-       descendant, to any non-loopback peer on any port (a proxy on :8080, an endpoint on :443)
-       => held, under `auto` and `auto-all`; only loopback connections => not held by this
-       fact; `/proc/<pid>/net/tcp` or the fd list unreadable => held; the inodes matched are that
-       pid's own;
+     - the network connection: an established connection from the process, from a non-helper
+       descendant, or from a helper (an MCP server), to any peer, loopback included (a local
+       proxy on 127.0.0.1:4000, `::ffff:127.0.0.1`), => held, under `auto` and `auto-all`; a
+       connection only to the bus broker's own TCP address => not held by this fact;
+       `/proc/<pid>/net/tcp` or the fd list unreadable => held; the inodes matched are each pid's
+       own;
      - fact 6: a terminal not `Ready` (screen not settled, or no prompt matched) => not proved,
        at the check or the re-check; step 1 probes a parent turn in a long model wait (the screen
        keeps redrawing) and pins it;
