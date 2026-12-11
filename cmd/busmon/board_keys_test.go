@@ -429,15 +429,23 @@ func TestBoardDrawerAtMostHalf(t *testing.T) {
 	if n := len(m.boardV.drawer); n > h/2 || m.boardV.boardH < h-h/2 {
 		t.Fatalf("drawer %d lines, board %d rows, inside %d: the board lost its top rows", n, m.boardV.boardH, h)
 	}
+	found := false
 	for _, cv := range m.boardV.cols {
 		if cv.col != m.ui.now.col {
 			continue
 		}
 		for i, row := range cv.rows {
-			if row.key == "task:acl-sync-3" && row.bar && (i < cv.top || i >= cv.top+m.boardV.boardH-2) {
+			if row.key != "task:acl-sync-3" || !row.bar {
+				continue
+			}
+			found = true
+			if i < cv.top || i >= cv.top+m.boardV.boardH-2 {
 				t.Fatalf("the selected card's row %d is out of view (top %d, %d rows)", i, cv.top, m.boardV.boardH-2)
 			}
 		}
+	}
+	if !found { // reviewer-codex r3: the check must not pass on a card the column lost
+		t.Fatalf("the selected column (%v) draws no row of acl-sync-3", m.ui.now.col)
 	}
 }
 
