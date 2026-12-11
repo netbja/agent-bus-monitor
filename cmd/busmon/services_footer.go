@@ -9,10 +9,11 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
-// The Agents panel's Services footer (agents-services-footer, the person:
-// "do not hide the conductor, restyle it"): the conductor is no agent row,
-// the panel's count leaves it out, and one dim line under the table says how
-// the project's services are.
+// The project's services beside the agents (agents-services-footer, the
+// person: "do not hide the conductor, restyle it"): the conductor is no agent
+// row and the panel's count leaves it out. The footer line under the table
+// is gone (busmon-kanban §7.1): the header's missions word says a run's
+// tests.
 
 // isService: name is a project service writing on the bus, never an agent
 // row: the missions conductor (its reports and its receiver lease made it
@@ -95,31 +96,4 @@ func serviceWord(state string) (string, bool) {
 		return "gave up", false
 	}
 	return state, false
-}
-
-// serviceFacts are what the Agents footer reads: the conductor's service
-// state (serviceFact's words) and the change whose missions run.
-type serviceFacts struct {
-	missions string
-	run      *missionRun
-}
-
-// servicesLine is the Agents footer (busmon-agy-p1 item 9, the person: the
-// footer repeated the header's dispatch and missions): what the header
-// lacks only, while a change's missions run, "N running · <change> · tests
-// n/m", the count bold and amber above 0, separators dim. nil otherwise, and
-// while the conductor is not running (the header says how it is).
-func servicesLine(f serviceFacts) Line {
-	if _, ok := serviceWord(f.missions); !ok || f.missions == "" || f.run == nil {
-		return nil
-	}
-	sep := Seg{Text: " " + GlyphNone + " ", Role: RoleDim}
-	n := f.run.total - f.run.passed
-	count := RoleText
-	if n > 0 {
-		count = RoleAttention
-	}
-	return Line{{Text: fmt.Sprintf("%d running", n), Role: count, Bold: true}, sep,
-		{Text: f.run.change, Role: RoleText}, sep,
-		{Text: fmt.Sprintf("tests %d/%d", f.run.passed, f.run.total), Role: RoleText}}
 }

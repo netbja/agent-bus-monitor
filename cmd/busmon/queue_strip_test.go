@@ -190,9 +190,21 @@ func TestHeaderSpansCoverTheirChips(t *testing.T) {
 			chips[c.hit] = c.line.text()
 		}
 		chips[hitHealth] = guardianSeg(d.guardian, w).text()
+		n := len(chips)
+		// The services' items carry their hover labels (busmon-kanban §7.2).
+		compact := w < 80
+		chips[hitBus] = healthSeg(d.health, d.now, compact).text()
+		chips[hitDispatch] = dispatchSeg(d.dispatch, compact).text()
+		chips[hitMissions] = missionsSegOf(d.missions, d.missionsArmed, d.run, compact, "").text()
 		_, spans := headerLayout(d, m.width, m.layout.Tier, m.layout.Header.H)
-		if len(spans) != len(chips) {
-			t.Fatalf("width %d: %d spans for %d chips: %+v", w, len(spans), len(chips), spans)
+		strip := 0
+		for _, sp := range spans {
+			if !labelled(sp.hit) || sp.hit == hitHealth {
+				strip++
+			}
+		}
+		if strip != n {
+			t.Fatalf("width %d: %d spans for %d chips: %+v", w, strip, n, spans)
 		}
 		for _, sp := range spans {
 			row := []rune(m.grid().rowText(m.layout.Header.Y + sp.row))

@@ -153,6 +153,9 @@ question, 2 to 4 options with a one-line consequence, exactly one recommended; f
 report it to master with `--needs answer`: one question per report, the options in the text, one
 marked recommended; never inside a status report. It asks master, never the person: busmon's For
 you lists only a `--needs` report addressed to the person, and only master writes those.
+**Never ask for a secret's value** (a password, a key, a token): the answer is kept in the project
+broker, where every agent can read it. Ask the person to run the step that needs it, or to give the
+value to the tool that needs it.
 
 ```bash
 agentbus report <self> --to master --needs answer "<the question>. A (recommended): … B: …"

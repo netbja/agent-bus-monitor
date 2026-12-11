@@ -12,11 +12,14 @@ import (
 // View is pure (busmon Charm spec, "Architecture"): it reads only the model
 // and paints it; refresh, on the update path, has already built every row.
 func (m Model) View() tea.View {
-	v := tea.NewView(m.grid().render(m.paint))
+	v := tea.NewView(m.frame())
 	v.AltScreen = true
-	v.MouseMode = tea.MouseModeCellMotion
-	if m.ui.idle { // any motion, or coming back to the window, wakes it (idle view §3)
-		v.MouseMode, v.ReportFocus = tea.MouseModeAllMotion, true
+	// Every motion is reported: a resting pointer shows a header label
+	// (busmon-kanban §7.2); in the idle view any motion, or coming back to the
+	// window, wakes it (idle view §3).
+	v.MouseMode = tea.MouseModeAllMotion
+	if m.ui.idle {
+		v.ReportFocus = true
 	}
 	return v
 }
@@ -33,7 +36,8 @@ func (m Model) grid() *grid {
 	if m.ui.idle { // the idle view instead of the dashboard (idleview_draw.go)
 		return m.idleGrid()
 	}
-	header := headerRows(m.headerData(), m.width, l.Tier, l.Header.H)
+	hd := m.headerData()
+	header := headerRows(hd, m.width, l.Tier, l.Header.H)
 	for i := 0; i < l.Header.H && i < len(header); i++ {
 		drawLine(g, 0, l.Header.Y+i, m.width, header[i], false)
 	}
@@ -84,6 +88,9 @@ func (m Model) grid() *grid {
 		footer = m.footerWithNotice(n)
 	}
 	drawLine(g, 0, l.Footer.Y, m.width, footer, false)
+	// The header label over the panels and under every window and dialog
+	// drawn next, whatever overScreen lists (busmon-kanban §7.2, foureyes).
+	m.drawHover(g, hd)
 	// The window and the dialogs over everything, footer included; the
 	// pause popup on top.
 	if m.ui.compose != nil {
@@ -125,7 +132,7 @@ func (m Model) grid() *grid {
 func (m Model) headerData() headerData {
 	s := m.snap
 	return headerData{icons: m.cfg.settings.Icons, dev: m.cfg.settings.Dev, project: m.cfg.project, badge: m.now.Before(m.ui.badgeUntil), health: s.health, guardian: s.guardian, dispatch: s.dispatch,
-		missions: s.missions, missionsArmed: s.conductorArmed || s.missionRun != nil, pilot: s.pilot, self: m.cfg.self, update: s.update, codex: s.codexUpdate, note: s.configNote,
+		missions: s.missions, missionsArmed: s.conductorArmed || s.missionRun != nil, run: s.missionRun, pilot: s.pilot, self: m.cfg.self, update: s.update, codex: s.codexUpdate, note: s.configNote,
 		background: backgroundChip(s.agents, s.pilot, m.now), strip: m.board.strip(activityUnread(m.feed.feed)),
 		unread: activityUnread(m.feed.feed), pause: s.pause, holds: s.holds, pace: s.pace, budgets: s.budgets, bars: m.barView(),
 		plan: s.plan, now: m.now, shell: true, others: othersSummary(m.others, m.cfg.project, time.Now())}
@@ -255,7 +262,6 @@ func (m *Model) fillLists() {
 	}
 	ag.viewport()
 	ag.SetFrame(Line{{Text: "Agents", Role: RoleText}}, Line{{Text: agentsLabel(len(names), working, blocked, hidden, m.ui.showAll, ag.Scroll()), Role: RoleMuted}})
-	ag.SetFooter(servicesLine(serviceFacts{missions: s.missions, run: s.missionRun})) // a run's progress only: the header says the services (busmon-agy-p1 item 9)
 
 	// The tabbed panel's three lists, master's line over Now's and Plan's
 	// (Activity lists master's words already, busmon-agy-p2-6), the Flow

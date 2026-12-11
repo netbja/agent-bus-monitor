@@ -10,7 +10,10 @@ import (
 
 // isInput is the person: a key, a paste, a click, the wheel, a motion, or
 // coming back to the window. A tick, a tail batch, a resize, a fade frame, a
-// blur or a release is not.
+// blur or a release is not. A motion counts only while the idle view is up
+// (it wakes it; Update takes every other one to the header labels): a
+// pointer resting over the window would otherwise hold off the idle view
+// and Activity's follow resume forever (busmon-kanban §7.2).
 func isInput(msg tea.Msg) bool {
 	switch msg.(type) {
 	case tea.KeyPressMsg, tea.PasteMsg, tea.MouseClickMsg, tea.MouseWheelMsg, tea.MouseMotionMsg, tea.FocusMsg:
