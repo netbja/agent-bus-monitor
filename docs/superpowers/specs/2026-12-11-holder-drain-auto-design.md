@@ -181,10 +181,25 @@ SessionStart by source) with that one rule; none of them is built.
       the drain accepts, and a client whose meta lacks the field fails closed (no proof), never
       open. A sub-agent ended by a crash without its `finished` keeps its session unproved until a
       `/clear` starts a new one; that is the fail-closed cost.
-    - The other signals master named: a child process is fact 5 (the process source, any
-      non-helper descendant). An open socket to the model endpoint is not used: a Claude process
-      at its prompt may keep a pooled connection open [inferred], so it would hold every agent
-      unknown without telling a running sub-agent from an idle one; the `finished` field does.
+    - The other signals master named:
+      - a child process is fact 5 (the process source, any non-helper descendant);
+      - **an open socket to the model endpoint cannot be read as activity, measured** (reviewer-codex
+        r21-r23). Probe, 2026-12-11 [probe], `ss -tnpi state established` per `claude` process:
+        coder, idle 26 minutes, held 2 connections on :443, with data received 126 s and 99 s
+        before; sentinel, idle 34 minutes, held 1, data 181 s before; foureyes and docs held 0.
+        Idle clients keep connections open and exchange data every one to three minutes, so
+        "a socket is open" or "data within the window" would hold idle agents forever, and "no
+        socket" says nothing a busy one could not also show between requests. Per master's
+        directive 1797026525618-0 ("if you judge it impossible, say so ... keep auto-drain opt-in
+        off by default"): judged impossible as a signal, `auto` stays opt-in (§6).
+      - **What covers a parent turn in flight instead: the screen** (fact 5). While Claude Code
+        runs a turn, a model call included, it draws its working line and redraws it as its timer
+        counts, so the terminal is never settled: `Ready = settled && ready`, settled meaning
+        nothing written for 800 ms (`DefaultSettle`, `dispatch/hostruntime.go:71`, `:171-187`)
+        [code]. Fact 5 therefore requires `Ready` (the prompt matched on a settled screen) at the
+        check and at the re-check, not only "not working". A parent turn whose start hook was
+        missed still draws, so it is not ready [inferred; step 1 probes a parent turn held in a
+        long model wait and pins that the screen never settles].
   - **The reading:** for the transcript and every `subagents/*.jsonl`, name, size and mtime;
     plus the snapshot's `State`, `TS`, `DeclTS` and the record's `At` and `session`. Taken at each
     drain loop and kept per (agent, pid, start) in `<home>/.local/state/agentbus/drain-quiet.json`
@@ -350,8 +365,10 @@ Nothing is inferred from the absence of evidence.
    terminal or not, listed or not. Claude Code is the only client with hooks and a transcript the
    drain trusts; every other client (`authoritative = []`) has no proof and stays the person's
    (§4).
-5. **Today's checks** (`skipWhy`, `drain.go:186-219`): the terminal not working or blocked, no
-   person active, no draft, and the process source sees no non-helper descendant.
+5. **Today's checks, and a ready screen** (`skipWhy`, `drain.go:186-219`): the terminal not
+   working or blocked, **and `Ready`** (its prompt matched on a screen settled for 800 ms,
+   `dispatch/hostruntime.go:171-187`; a turn in flight keeps drawing), no person active, no
+   draft, and the process source sees no non-helper descendant.
 
 Every fact is read twice: at the check, and again in the reload protocol's re-check right before
 the close (`drain.go:274-283`), after the reload intent has stopped the dispatcher's wakes
@@ -431,6 +448,9 @@ As in quiet-update-drain §8, with no wake for a success, plus:
        meta, or unparsable JSON => not proved; all metas `"finished": true` and quiet => proved;
        a sub-agent finishing between the check and the re-check changes its files, so nothing is
        closed that loop;
+     - fact 5: a terminal not `Ready` (screen not settled, or no prompt matched) => not proved,
+       at the check or the re-check; step 1 probes a parent turn in a long model wait (the screen
+       keeps redrawing) and pins it;
      - step 1 probes, with a disposable session on this host: a typed prompt, a cross-session
        message under `accept`, a session cron and a running background sub-agent each grow the
        session's files within the window (pinned in the test notes);
