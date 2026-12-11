@@ -336,7 +336,7 @@ func TestNotificationsTestSaysTheBrokerIsNeeded(t *testing.T) {
 	}
 }
 
-// notify-last-parse: Bernard's test reached his phone, then printed "the
+// notify-last-parse: the person's test reached their phone, then printed "the
 // outcome was not recorded: notify-last.json does not parse" (the file was
 // empty). The test now sets the bad record aside and records its outcome.
 func TestNotificationsTestRecordsOverACorruptRecord(t *testing.T) {
