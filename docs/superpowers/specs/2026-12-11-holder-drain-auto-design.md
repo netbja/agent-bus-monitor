@@ -153,23 +153,29 @@ SessionStart by source) with that one rule; none of them is built.
       transcript beside it yet (a sub-agent may write its meta first; security r19), that the meta
       holds `"finished": true`. A meta missing, unreadable, unparsable, or without that value: a
       sub-agent may be running, so no proof. Only that one field is kept from the file.
-    - **Read with no check-then-use gap** (security r19): open with `O_NOFOLLOW` (Linux and macOS),
-      `fstat` the open descriptor and require a regular file, then read through
-      `io.LimitReader(f, 64 KiB + 1)`; more than 64 KiB is no proof. No size from an earlier
-      `Lstat` is trusted, and a FIFO swapped in is refused by the `fstat`, so the drain never blocks.
+    - **Read with no check-then-use gap** (security r19): open with
+      `O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC` (Linux and macOS), `fstat` the open descriptor and
+      require a regular file, then read through `io.LimitReader(f, 64 KiB + 1)`; more than 64 KiB
+      is no proof. No size from an earlier `Lstat` is trusted. `O_NONBLOCK` is what keeps a FIFO
+      swapped in from hanging the drain: without it `open(2)` of a FIFO blocks until a writer
+      appears, before `fstat` runs (security and foureyes r21); on a regular file it is harmless.
     - **A hard hold under every value** (reviewer-codex r19, r20; master 1797026525618-0: fail
       closed when the signal cannot be read). The agent moves only if every meta is read and says
       `"finished": true`. Otherwise it is skipped, under `auto` **and** `auto-all`, never waived:
-      - a meta read without `"finished": true`: "a sub-agent is still running: <agentType>" (the
-        type from the same meta);
+      - a meta read without `"finished": true`: "a sub-agent not marked finished: <agentType>",
+        one text whether it still runs or ended without the mark (the drain cannot tell them
+        apart; foureyes r21). `<agentType>` comes from the same agent-writable meta: it is kept
+        only if it matches the record's rule `[A-Za-z0-9_-]{1,32}` (`bus/bgtasks.go`,
+        `BgTask.AgentType`), else the word "sub-agent"; never echoed raw into the skip, master's
+        daily line or the ask (security r21);
       - a meta that cannot be read or parsed, or a transcript with no meta: "a sub-agent's state
         cannot be read".
       `auto-all` waives only the background sources that are unknown for the client as a whole
       (no hooks, no transcript: codex, agy…), never a sub-agent signal that exists and does not
       say finished.
     - A sub-agent that never ends cleanly (stopped, its session interrupted, the client killed) may
-      never get `finished`; the skip names it ("a sub-agent never marked finished: <agentType>")
-      so the person can `/clear` or relaunch (foureyes r19). Step 1 probes a stopped sub-agent's
+      never get `finished`; the skip names it ("a sub-agent not marked finished: <agentType>")
+      so the person can `/clear` or relaunch (foureyes r19); it is the same text as above. Step 1 probes a stopped sub-agent's
       meta.
     - The format is the client's, not documented. Step 1 pins it on the minimum client version
       the drain accepts, and a client whose meta lacks the field fails closed (no proof), never
@@ -419,7 +425,8 @@ As in quiet-update-drain §8, with no wake for a success, plus:
        transcript at all is still waived (unknown for the client);
      - a lone `agent-*.meta.json` without `finished` and no transcript => not proved;
      - the meta swapped for a symlink or a FIFO between listing and read => not proved, and the
-       drain does not block; a meta over 64 KiB read through the limit => not proved;
+       drain does not block (the test runs under a timeout, so a hang fails it);
+     - a meta whose `agentType` holds an ESC or a newline => the skip says "sub-agent"; a meta over 64 KiB read through the limit => not proved;
      - sub-agents: a meta without `finished` (running), a meta missing, a symlinked or oversized
        meta, or unparsable JSON => not proved; all metas `"finished": true` and quiet => proved;
        a sub-agent finishing between the check and the re-check changes its files, so nothing is
