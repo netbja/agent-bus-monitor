@@ -90,7 +90,7 @@ SessionStart by source) with that one rule; none of them is built.
   - **The code to change**, from the search `grep -rn "\.BgTasks(\|BgTasksTTL\|BgTasksKey(\|BgTasksOf("
     --include=*.go . | grep -v _test.go` at 578d6d7e. Every hit is placed:
     - the key, `bgtasks.go:29`;
-    - the write, `:178` (and its script, `:180-199`), which gains `mono`;
+    - the write, `:178` (and its script, `:180-199`), which gains `mono` and `session`;
     - the drop, `:213`;
     - the read, `:219`;
     - `BgTasksOf`, `:240`: busmon's read, which now takes each agent's (pid, start), as
@@ -122,15 +122,30 @@ SessionStart by source) with that one rule; none of them is built.
   to its session transcript, and a sub-agent writes its own beside it. Probe, 2026-12-11
   [probe]: `~/.claude/projects/<cwd-encoded>/<session>.jsonl`, and the session's sub-agents in
   `<session>/subagents/agent-*.jsonl`. So the drain reads that set of files:
-  - **Where.** The config folder is the proved process's own `CLAUDE_CONFIG_DIR` (from
-    `/proc/<pid>/environ`, macOS `KERN_PROCARGS2`; agents may each have one,
-    `bus/stream.go:117`), else `<home>/.claude`. The session is the snapshot's `Session`
-    (`CLAUDE_CODE_SESSION_ID`, "locates the agent's transcript", `bus/stream.go:76`). The drain
-    globs `<config>/projects/*/<session>.jsonl`: exactly one match, else no proof.
+  - **Which session: the one the closing Stop names** (foureyes r17). Not the snapshot's
+    `Session`: every `agentbus status` overwrites it with its shell's `CLAUDE_CODE_SESSION_ID`
+    (`cmd/agentbus/main.go:1106`, `bus/ident.go:86-88`), so after a `/clear` it can still name the
+    older session, quiet by construction (the reason `IdentSession` exists, `bus/ident.go:53-63`).
+    The Stop hook's input carries its own `session_id` (decoded at `turnhook.go:46`) [code]: the
+    record gains a field `session`, written by the Stop that closed the last turn of this
+    pid-start. That is exactly the session of the turn fact 2 relies on. After a `/clear`,
+    SessionStart deletes the key (B), so there is no record and no proof until the next Stop,
+    which names the new session. No clock comparison is needed.
+    - The drain checks `session` with `bus.ValidSessionID` (`bus/ident.go:177`) before building
+      any path: the record is agent-writable (§6.1). Invalid or empty: no proof.
+  - **Where.** The config folder is the proved process's own `CLAUDE_CONFIG_DIR`, read from
+    `/proc/<pid>/environ` (macOS `KERN_PROCARGS2`) for that one variable only: the environment
+    holds the agent's secrets, so nothing else is read, and nothing of it is logged or published.
+    It must be absolute and equal to its `filepath.Clean` form, else `<home>/.claude`.
+    - No glob: the drain lists `<config>/projects` with `ReadDir` and looks in each entry for
+      `<session>.jsonl` by exact name, so a `*`, `?` or `[` in a real folder name is never a
+      pattern. Exactly one match, else no proof. The same for `<session>/subagents`.
+    - `Lstat` only, never a content read; a symlink where a transcript or sub-agent file should
+      be is no proof (security r17).
   - **The reading:** for the transcript and every `subagents/*.jsonl`, name, size and mtime;
-    plus the snapshot's `State`, `TS`, `DeclTS` and the record's `At`. Taken at each drain loop and
-    kept per (agent, pid, start) in `<home>/.local/state/agentbus/drain-quiet.json` (mode 0600,
-    written atomically), with the time taken (monotonic, the same clock as C).
+    plus the snapshot's `State`, `TS`, `DeclTS` and the record's `At` and `session`. Taken at each
+    drain loop and kept per (agent, pid, start) in `<home>/.local/state/agentbus/drain-quiet.json`
+    (mode 0600, written atomically), with the time taken (monotonic, the same clock as C).
   - **Quiet** means: a reading from an earlier loop at least 4 minutes old (the loop is 5,
     `update/loop.go:18`) equal to the current one in every field, and equal again at the re-check
     before the close. A first sighting writes the reading and is not yet a proof: the agent waits
@@ -354,6 +369,12 @@ As in quiet-update-drain §8, with no wake for a success, plus:
        `State`/`TS`/`DeclTS` or record `At`, or an earlier reading under 4 minutes: not proved; a
        change between the check and the re-check: nothing is closed; no transcript match, or two:
        not proved; the config folder taken from the process's `CLAUDE_CONFIG_DIR`;
+     - the session comes from the record: a snapshot `Session` naming an older session while the
+       record names the live one reads the live one; a `/clear` (key deleted) => not proved until
+       the next Stop; a record `session` of `../x` or `*` => not proved, and no file outside
+       `<config>/projects` is touched; a config folder with `[` in its name is listed, not globbed;
+       a relative or unclean `CLAUDE_CONFIG_DIR` falls back to `<home>/.claude`; a symlinked
+       transcript => not proved; no file content is read;
      - step 1 probes, with a disposable session on this host: a typed prompt, a cross-session
        message under `accept`, a session cron and a running background sub-agent each grow the
        session's files within the window (pinned in the test notes);
