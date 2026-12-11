@@ -1,5 +1,6 @@
 # Historical checkpoints
 
+- [2026-12-11: retro model-follow-spec, a rule built on a function cites what it compares and what it drops](../retros/2026-12-11-model-follow-spec.md)
 - [2026-12-10: retro harness-audit, a claim that something does not exist states the search that found nothing](../retros/2026-12-10-harness-audit.md)
 - [2026-12-10: retro role-rules-text, a question to the person never asks for a secret's value](../retros/2026-12-10-role-rules-text.md)
 - [2026-12-05: retro acl-sync-2, a test of what is written asserts the count and each destination](../retros/2026-12-05-acl-sync-2.md)
