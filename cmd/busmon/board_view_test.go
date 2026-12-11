@@ -199,3 +199,43 @@ func boardEntryItems(m Model) []ListItem {
 	}
 	return out
 }
+
+// reviewer-codex r1: the ⚠ filter judges each card, never a group by its
+// first: a group of a marked and an unmarked card keeps the marked one
+// alone, whichever stands first; two marked cards stay a group.
+func TestMarkedOnlyFiltersMembers(t *testing.T) {
+	card := func(key string, marked bool) boardCard {
+		c := boardCard{Row: nowRow{Key: key, Phrase: "blocked: x"}, Owner: "coder", Col: boardBlocked}
+		if marked {
+			c.Marks = []boardMark{{Word: "stale", Note: "owner lost"}}
+		}
+		return c
+	}
+	for _, c := range []struct {
+		name  string
+		cards []boardCard
+		want  []string // the kept items' keys, a group as its members joined by +
+	}{
+		{"marked first", []boardCard{card("task:a", true), card("task:b", false)}, []string{"task:a"}},
+		{"unmarked first", []boardCard{card("task:a", false), card("task:b", true)}, []string{"task:b"}},
+		{"both marked", []boardCard{card("task:a", true), card("task:b", true)}, []string{"task:a+task:b"}},
+		{"none marked", []boardCard{card("task:a", false), card("task:b", false)}, nil},
+	} {
+		var b boardModel
+		b.Cols[boardBlocked] = groupCards(c.cards)
+		if len(b.Cols[boardBlocked]) != 1 || !b.Cols[boardBlocked][0].group() {
+			t.Fatalf("%s: the fixture is no group: %+v", c.name, b.Cols[boardBlocked])
+		}
+		var got []string
+		for _, it := range markedOnly(b).Cols[boardBlocked] {
+			var ks []string
+			for _, cd := range it.Cards {
+				ks = append(ks, cd.Row.Key)
+			}
+			got = append(got, strings.Join(ks, "+"))
+		}
+		if strings.Join(got, ",") != strings.Join(c.want, ",") {
+			t.Errorf("%s: kept %q, want %q", c.name, got, c.want)
+		}
+	}
+}

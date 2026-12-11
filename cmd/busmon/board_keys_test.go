@@ -266,10 +266,12 @@ func TestBoardMarkedFilter(t *testing.T) {
 	n := 0
 	for _, items := range b.Cols {
 		for _, it := range items {
-			if len(it.Cards[0].Marks) == 0 {
-				t.Errorf("an unmarked card under ⚠: %s", it.Key)
+			for _, c := range it.Cards { // every member, a group's included (reviewer-codex r1)
+				if len(c.Marks) == 0 {
+					t.Errorf("an unmarked card under ⚠: %s", c.Row.Key)
+				}
+				n++
 			}
-			n++
 		}
 	}
 	if n == 0 {

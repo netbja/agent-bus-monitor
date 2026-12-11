@@ -416,16 +416,26 @@ func (m *Model) boardShown(f boardFilter) boardModel {
 	if !f.marked {
 		return b
 	}
+	return markedOnly(b)
+}
+
+// markedOnly is b with its marked cards only: each card judged alone, a
+// group's members kept or dropped one by one, then grouped again (a group
+// needs two). The folds go: a marked queued card is drawn in In progress
+// already (§3.2).
+func markedOnly(b boardModel) boardModel {
 	for c := range b.Cols {
-		var kept []boardItem
+		var kept []boardCard
 		for _, it := range b.Cols[c] {
-			if len(it.Cards[0].Marks) > 0 {
-				kept = append(kept, it)
+			for _, card := range it.Cards {
+				if len(card.Marks) > 0 {
+					kept = append(kept, card)
+				}
 			}
 		}
-		b.Cols[c] = kept
+		b.Cols[c] = groupCards(kept)
 	}
-	b.Queued, b.Other = nil, nil // a marked queued card is drawn in In progress (§3.2)
+	b.Queued, b.Other = nil, nil
 	return b
 }
 
