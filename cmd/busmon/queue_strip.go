@@ -47,12 +47,16 @@ const (
 	hitBus
 	hitDispatch
 	hitMissions
+	// A gauge's provider icon and an agent's flags cell: a label only.
+	hitProvider
+	hitFlags
 )
 
 // headerSpan is an admitted header item's place, for the click hit-test.
 type headerSpan struct {
 	row, x, w int
 	hit       headerHit
+	key       string // hitProvider's provider
 }
 
 type stripChip struct {
@@ -118,6 +122,8 @@ func (m *Model) headerClick(x, row int) tea.Cmd {
 			return tea.Batch(m.setHover(s.hit, s.x, s.row), m.push(page{kind: ovHealth}))
 		case hitBus, hitDispatch, hitMissions: // the label, for terminals without motion reports
 			return m.setHover(s.hit, s.x, s.row)
+		case hitProvider:
+			return m.showHover(hoverTarget{hit: s.hit, x: s.x, y: l.Header.Y + s.row, key: s.key})
 		}
 		return nil
 	}

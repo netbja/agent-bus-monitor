@@ -2,25 +2,34 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 )
 
-// Header hover labels (busmon-kanban §7.2): a pointer resting on a service's
-// icon, or a click on it, draws a one-line label just below it. The label is
-// fixed busmon words plus the state word: never agent text.
+// Hover labels (busmon-kanban §7.2): a pointer resting on a service's icon,
+// a gauge's provider icon or an agent's flags cell, or a click on it, draws
+// a one-line label just below it. The label is fixed busmon words plus the
+// state word: never agent text.
 
 // hoverFor is how long a label stays without a move.
 const hoverFor = 4 * time.Second
 
-// hoverState is the label shown: the hovered item's hit and place (header
-// row and x), when it showed, and a serial its timer names.
+// hoverTarget is what a label is about: its hit, its place on the screen
+// (x, y) and, for a gauge or a flags cell, its provider or agent.
+type hoverTarget struct {
+	hit  headerHit
+	x, y int
+	key  string
+}
+
+// hoverState is the label shown: its target, when it showed, and a serial
+// its timer names.
 type hoverState struct {
-	hit    headerHit
-	x, row int
-	at     time.Time
-	seq    int
+	hoverTarget
+	at  time.Time
+	seq int
 }
 
 // hoverExpireMsg ends the label of hover seq, if it is still the one shown.
@@ -29,57 +38,114 @@ type hoverExpireMsg struct{ seq int }
 // labelled says hit is an item with a hover label.
 func labelled(hit headerHit) bool {
 	switch hit {
-	case hitBus, hitHealth, hitDispatch, hitMissions:
+	case hitBus, hitHealth, hitDispatch, hitMissions, hitProvider:
 		return true
 	}
 	return false
 }
 
-// headerTarget is the labelled header item under (x, y): its hit, x and
-// header row; hitNone off the header, or while a window over the screen
-// owns the mouse (overScreen; the reader and the input line leave the
-// header free).
-func (m *Model) headerTarget(x, y int) (headerHit, int, int) {
+// hoverTargetAt is the labelled item under (x, y): a header item, else an
+// agent's flags cell; none while a window over the screen owns the mouse
+// (overScreen; the reader and the input line leave the header free, the
+// reader covers its own rect).
+func (m *Model) hoverTargetAt(x, y int) hoverTarget {
 	l := m.layout
-	if m.width == 0 || l.Tier == TierTooSmall || l.Header.H == 0 || y < l.Header.Y || y >= l.Header.Y+l.Header.H || m.overScreen() {
-		return hitNone, 0, 0
+	if m.width == 0 || l.Tier == TierTooSmall || m.overScreen() {
+		return hoverTarget{}
 	}
-	_, spans := headerLayout(m.headerData(), m.width, l.Tier, l.Header.H)
-	for _, s := range spans {
-		if labelled(s.hit) && s.row == y-l.Header.Y && x >= s.x && x < s.x+s.w {
-			return s.hit, s.x, s.row
+	if l.Header.H > 0 && y >= l.Header.Y && y < l.Header.Y+l.Header.H {
+		_, spans := headerLayout(m.headerData(), m.width, l.Tier, l.Header.H)
+		for _, s := range spans {
+			if labelled(s.hit) && s.row == y-l.Header.Y && x >= s.x && x < s.x+s.w {
+				return hoverTarget{hit: s.hit, x: s.x, y: y, key: s.key}
+			}
 		}
+		return hoverTarget{}
 	}
-	return hitNone, 0, 0
+	return m.flagTarget(x, y)
+}
+
+// flagTarget is the agent's flags cell under (x, y), if it shows a flag.
+func (m *Model) flagTarget(x, y int) hoverTarget {
+	if m.rd.open() && m.readerRect().contains(x, y) {
+		return hoverTarget{}
+	}
+	if p, ok := m.panelAt(x, y); !ok || p != PanelAgents {
+		return hoverTarget{}
+	}
+	lst := &m.lists.agents
+	i, ok := lst.itemAt(x, y)
+	if !ok {
+		return hoverTarget{}
+	}
+	name := lst.items[i].Key
+	cx, cy, w, ok := m.flagCellOf(name) // cy is y: itemAt and flagCellOf read the same rows
+	if !ok || x < cx || x >= cx+w {
+		return hoverTarget{}
+	}
+	return hoverTarget{hit: hitFlags, x: cx, y: cy, key: name}
+}
+
+// agentCell is name's row's flags cell, as fillLists draws the row.
+func (m Model) agentCell(name string) (flagsCell, bool) {
+	a := m.snap.agents[name]
+	if a == nil {
+		return flagsCell{}, false
+	}
+	_, fc := agentRowCell(m.cfg.settings.Icons, name, a, name == m.snap.pilot, m.layout.Tier, listRowW(m.layout.Agents), m.now)
+	return fc, fc.w > 0
+}
+
+// flagCellOf is name's flags cell on the screen: x, y and width; false when
+// its row is not in view or shows no flag.
+func (m Model) flagCellOf(name string) (x, y, w int, ok bool) {
+	lst := &m.lists.agents
+	ix, iy, iw, ih := lst.inner()
+	for i, it := range lst.items {
+		if it.Key != name || i < lst.top || i-lst.top >= ih {
+			continue
+		}
+		fc, ok := m.agentCell(name)
+		if !ok {
+			return 0, 0, 0, false
+		}
+		x0 := ix + min(listGutter, iw) + fc.x
+		return x0, iy + i - lst.top, max(0, min(fc.w, ix+iw-1-x0)), fc.w > 0 && x0 < ix+iw-1
+	}
+	return 0, 0, 0, false
 }
 
 // hoverMove takes a motion in the normal view: it changes the model only
 // when the hovered target changes, and says so (the frame is reused
 // otherwise, §7.2 "the cost").
 func (m *Model) hoverMove(ms tea.Mouse) (bool, tea.Cmd) {
-	hit, x, row := m.headerTarget(ms.X, ms.Y)
-	h := m.ui.hover
-	if hit == h.hit && (hit == hitNone || (x == h.x && row == h.row)) {
+	t := m.hoverTargetAt(ms.X, ms.Y)
+	if t == m.ui.hover.hoverTarget {
 		return false, nil
 	}
-	return true, m.setHover(hit, x, row)
+	return true, m.showHover(t)
 }
 
 // hoverTick arms a label's timer (tea.Tick; a test reads its duration).
 var hoverTick = tea.Tick
 
-// setHover shows hit's label (hitNone clears it) and arms its timer; never
-// while a window is over the screen (a click's label too).
+// setHover shows the label of a header item at x on header row row.
 func (m *Model) setHover(hit headerHit, x, row int) tea.Cmd {
-	if hit != hitNone && m.overScreen() {
+	return m.showHover(hoverTarget{hit: hit, x: x, y: m.layout.Header.Y + row})
+}
+
+// showHover shows t's label (hitNone clears it) and arms its timer; never
+// while a window is over the screen (a click's label too).
+func (m *Model) showHover(t hoverTarget) tea.Cmd {
+	if t.hit != hitNone && m.overScreen() {
 		return nil
 	}
 	seq := m.ui.hover.seq + 1
-	if hit == hitNone {
+	if t.hit == hitNone {
 		m.ui.hover = hoverState{seq: seq}
 		return nil
 	}
-	m.ui.hover = hoverState{hit: hit, x: x, row: row, at: m.now, seq: seq}
+	m.ui.hover = hoverState{hoverTarget: t, at: m.now, seq: seq}
 	return hoverTick(hoverFor, func(time.Time) tea.Msg { return hoverExpireMsg{seq: seq} })
 }
 
@@ -171,14 +237,74 @@ func serviceText(state string) string {
 	return state
 }
 
-// drawHover draws the label on the line under its item, kept on screen.
+// hoverText is t's label: a header item's, a gauge's or a flags cell's.
+func (m Model) hoverText(t hoverTarget, d headerData) string {
+	switch t.hit {
+	case hitProvider:
+		return providerLabelText(t.key, d)
+	case hitFlags:
+		if fc, ok := m.agentCell(t.key); ok {
+			return flagsLabel(fc.flags, fc.badge)
+		}
+		return ""
+	}
+	return hoverLabel(t.hit, d)
+}
+
+// providerLabelText is a gauge icon's label: the provider as people call it
+// (an icon names a known provider only) and its state word, never a
+// window's name.
+func providerLabelText(provider string, d headerData) string {
+	b := d.budgets[provider]
+	state := "not measured yet"
+	if until, ok := held(d.holds, provider, d.now); ok {
+		state = "held until " + until.Local().Format("15:04")
+	} else if b.Unlimited {
+		state = "unlimited"
+	} else if !b.Unknown {
+		w, ok := tightestWindow(freshWindows(b, d.now), d.now)
+		if !ok {
+			w, ok = tightestWindow(b.Windows, d.now)
+		}
+		if ok {
+			state = fmt.Sprintf("busiest window %.0f%% used", w.UsedPct)
+		}
+	}
+	return providerLabel(provider) + " " + GlyphDash + " usage quota of its accounts (" + state + ")"
+}
+
+// flagsLabel is a flags cell's label: each flag drawn, by its fixed words.
+func flagsLabel(fs []agentFlag, badge bool) string {
+	var parts []string
+	for _, f := range fs {
+		parts = append(parts, f.Help)
+	}
+	if badge {
+		parts = append(parts, "bg: background work it runs, bg? when not read")
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "flags " + GlyphDash + " " + strings.Join(parts, " "+GlyphNone+" ")
+}
+
+// drawHover draws the label on the line under its item (above it on the
+// last line), kept on screen.
 func (m Model) drawHover(g *grid, d headerData) {
 	h := m.ui.hover
 	if h.hit == hitNone || m.overScreen() { // a window opened since: it stays on top
 		return
 	}
-	text := " " + hoverLabel(h.hit, d) + " "
+	label := m.hoverText(h.hoverTarget, d)
+	if label == "" {
+		return
+	}
+	text := " " + label + " "
 	w := Width(text)
 	x := max(0, min(h.x, m.width-w))
-	drawLine(g, x, m.layout.Header.Y+h.row+1, min(w, m.width-x), Line{{Text: text, Role: RoleText, Reverse: true}}, false)
+	y := h.y + 1
+	if y >= m.height {
+		y = h.y - 1
+	}
+	drawLine(g, x, y, min(w, m.width-x), Line{{Text: text, Role: RoleText, Reverse: true}}, false)
 }
