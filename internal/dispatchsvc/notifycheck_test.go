@@ -119,3 +119,19 @@ func TestNotificationsCheckDamagedUnhealableFails(t *testing.T) {
 		}
 	}
 }
+
+// reviewer-codex r2: notify-last.json.bad a folder blocks the set-aside in
+// a writable folder: Fail with notify.on, as UpdateLast fails every pass.
+func TestNotificationsCheckBadFolderFails(t *testing.T) {
+	h := newNotifyHome(t, "[notify]\non = true\ntargets = [\"phone\"]\n")
+	path := notify.LastPath(h.state)
+	os.MkdirAll(notify.BadPath(path), 0o700)
+	os.WriteFile(path, nil, 0o600)
+	got, _ := notificationsCheck("demo", h.getenv, time.Now)(context.Background())
+	if got.Status != health.Fail || !strings.Contains(got.Detail, "nothing is sent") || !strings.Contains(got.Detail, ".bad") {
+		t.Fatalf("%+v", got)
+	}
+	if err := notify.UpdateLast(path, func(*notify.Last) error { return nil }); err == nil {
+		t.Fatal("the pass healed it: the check's Fail would be wrong")
+	}
+}

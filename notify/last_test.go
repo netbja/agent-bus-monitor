@@ -385,3 +385,22 @@ func TestCanHeal(t *testing.T) {
 		t.Fatal("a read-only folder can heal")
 	}
 }
+
+// reviewer-codex r2: a .bad that is a folder refuses the rename though the
+// folder is writable; CanHeal says so, and the update keeps the record.
+func TestCanHealBadIsAFolder(t *testing.T) {
+	path := LastPath(t.TempDir())
+	os.WriteFile(path, []byte("{"), 0o600)
+	if err := os.Mkdir(BadPath(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := CanHeal(path); err == nil {
+		t.Fatal("CanHeal with .bad a folder")
+	}
+	if err := UpdateLast(path, func(*Last) error { return nil }); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("err %v", err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != "{" {
+		t.Fatalf("the damaged record was overwritten: %q", b)
+	}
+}
