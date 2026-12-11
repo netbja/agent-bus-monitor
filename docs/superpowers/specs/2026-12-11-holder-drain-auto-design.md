@@ -132,11 +132,20 @@ SessionStart by source) with that one rule; none of them is built.
     values, and none of `--channels`, `--input-format`, `--sdk-url`. A process launched before
     this build lacks them: no proof, so the first drain after the install asks the person about
     those agents once (§6); their relaunch carries the settings.
-  - **The client's version** comes from `claude --version` of the binary the argv names, read at
-    the check. Below the version that knows `crossSessionInbound` (step 1 finds it in the
-    changelog; until then [unknown]) or below v2.1.224 for messaging, the key is either ignored or
-    not needed: the drain takes "ignored" as no proof. Simplest rule: below the minimum step 1
-    pins, no proof.
+  - **The client's version is the one the process runs, read without running anything**
+    (security r14, S3). The drain reads the proved process's executable (Linux
+    `readlink /proc/<pid>/exe`, macOS `proc_pidpath`) and parses the version from that path. On
+    this host it is the versioned install file, which a running process keeps after Claude Code
+    repoints its launcher symlink to a newer one. Probe, 2026-12-11 [probe]: `claude` on PATH
+    resolves to `~/.local/share/claude/versions/2.1.346`, while three running `claude` processes
+    execute `versions/2.1.341` and `versions/2.1.332`: `claude --version` would have named the
+    newest install, not theirs.
+    - A path with no version the drain can parse (`versions/<major>.<minor>.<patch>`): no proof.
+    - The drain never executes argv[0] or any `claude`: no PATH lookup, no self-update started
+      from the updater's env.
+    - Below the minimum step 1 pins (the higher of v2.1.339 for `disableRemoteControl`'s
+      any-scope rule and the first version that knows `crossSessionInbound`, from the changelog;
+      [unknown] until then): no proof.
   - A source added by a later Claude Code is not in this list. That is why fact 1 also requires
     the declaration to come before the record (§7): a turn that starts with no input and in which
     the agent declares anything breaks the proof by itself, whatever started it.
@@ -297,8 +306,8 @@ person-active check of the re-check covers any key before it). And for fact 4: a
 settings file that sets either key the other way (managed settings outrank `--settings`); no
 managed settings exist on this host [inferred; step 1 checks the managed file]. And a turn with
 no terminal input, from a source D does not list, in which the agent declares nothing, whose
-start flip to working failed, and which ends on StopFailure leaving a sub-agent: each of the
-four is needed, and the turn flip is the one write of them all.
+start flip to working failed or was never fired, and which ends on StopFailure leaving a sub-agent: each of the
+four is needed.
 
 Under `auto-all`, facts 2-4 are waived for an agent whose background is unknown (the person's
 standing yes); fact 1, fact 5 and known running work still hold.
@@ -348,7 +357,11 @@ As in quiet-update-drain §8, with no wake for a success, plus:
        the argv check finds both; a process missing either, or carrying `--channels`,
        `--input-format` or `--sdk-url`, is not proved; a client below the pinned minimum is not
        proved;
-     - step 1 probes, with a disposable session on this host: a cross-session message to a
+     - the version check reads `/proc/<pid>/exe`: a process started from `versions/OLD`, then the
+       launcher repointed to `versions/NEW`, reads OLD, and below the minimum is not proved; a
+       path with no parsable version is not proved; nothing is executed;
+     - step 1 probes, with a disposable session on this host (and records which sources fire
+       `UserPromptSubmit`): a cross-session message to a
        launched agent is dropped; a prompt typed while a turn runs is queued and, if it runs after
        the Stop, its turn shows working on the screen (pinned in the test notes);
      - the dispatcher's auto `/clear` with a cron-only record behaves as today;
