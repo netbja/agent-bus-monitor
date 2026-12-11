@@ -42,7 +42,11 @@ const (
 	hitDecide
 	hitMerge
 	hitUnread
-	hitHealth // the health pill: F5
+	hitHealth // the health pill: F5, and its label (busmon-kanban §7.2)
+	// The services' icons: a click or a resting pointer shows their label.
+	hitBus
+	hitDispatch
+	hitMissions
 )
 
 // headerSpan is an admitted header item's place, for the click hit-test.
@@ -110,8 +114,10 @@ func (m *Model) headerClick(x, row int) tea.Cmd {
 			m.selectNowRow(nowMerge)
 		case hitUnread:
 			m.goNextUnread()
-		case hitHealth:
-			return m.push(page{kind: ovHealth})
+		case hitHealth: // its label shows and F5 opens (busmon-kanban §7.2)
+			return tea.Batch(m.setHover(s.hit, s.x, s.row), m.push(page{kind: ovHealth}))
+		case hitBus, hitDispatch, hitMissions: // the label, for terminals without motion reports
+			return m.setHover(s.hit, s.x, s.row)
 		}
 		return nil
 	}

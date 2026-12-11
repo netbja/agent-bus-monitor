@@ -56,9 +56,18 @@ func guardianSeg(s guardianSummary, width int) Line { return guardianSegWhy(s, w
 // guardianSegWhy is guardianSeg; an unmeasured summary says why, where the
 // header has the long form (project-switch-ux item 2).
 func guardianSegWhy(s guardianSummary, width int, why string) Line {
+	return guardianSegIcon(s, width, why, "")
+}
+
+// guardianSegIcon is guardianSegWhy with icon (display.icons) in place of
+// the name, at every width (busmon-kanban §7.1).
+func guardianSegIcon(s guardianSummary, width int, why, icon string) Line {
 	name := "health " // a bare "!4" read as noise (A6); the compact header keeps the short form
 	if width < 80 {
 		name = ""
+	}
+	if icon != "" {
+		name = icon + " "
 	}
 	switch {
 	case s.Total == 0:

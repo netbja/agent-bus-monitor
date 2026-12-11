@@ -20,6 +20,7 @@ type headerData struct {
 	others        string            // "other: N for you · M merge" (others.go), "" when nothing waits
 	missions      string            // the same; shown only when not ""
 	missionsArmed bool              // the conductor armed, or a change's missions running
+	run           *missionRun       // a change whose missions run: the missions word says its tests (busmon-kanban §7.1)
 	pilot         string            // pilot-lease driver, "" = autonomous
 	self          string            // the person busmon writes as (humanLabel); "" = not shown
 	update        string            // a newer release tag ("" = none): the last, lowest-priority item
@@ -101,13 +102,22 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 	if d.dev { // development mode unlocks values such as shadow: never out of sight
 		add(Line{{Text: "dev", Role: RoleAttention, Bold: true}}, 1, 0)
 	}
-	add(healthSeg(d.health, d.now, compact), 1, 0)
+	// busmon-kanban §7.1: with display.icons on, an icon stands for each
+	// service's glyph and name; every one carries its hover label (§7.2).
+	add(healthSegIcon(d.health, d.now, compact, serviceIcon(d.icons, svcBus)), 1, 0).hit = hitBus
 	if d.guardian.Total > 0 {
-		add(guardianSegWhy(d.guardian, width, unknownWhy(d.dispatch)), 1, 0).hit = hitHealth
+		add(guardianSegIcon(d.guardian, width, unknownWhy(d.dispatch), serviceIcon(d.icons, svcHealth)), 1, 0).hit = hitHealth
 	}
-	add(dispatchSeg(d.dispatch, compact), 2, 0)
+	add(serviceSegIcon(serviceIcon(d.icons, svcDispatch), "dispatch", "disp", d.dispatch, compact), 2, 0).hit = hitDispatch
+	missionsItem := -1 // its short form, "running" without the tests, when the long one costs the project its name
+	var missionsShort Line
 	if d.missions != "" {
-		add(missionsSeg(d.missions, d.missionsArmed, compact), 2, 0)
+		icon := serviceIcon(d.icons, svcMissions)
+		add(missionsSegOf(d.missions, d.missionsArmed, d.run, compact, icon), 2, 0).hit = hitMissions
+		if d.run != nil {
+			missionsItem = len(items) - 1
+			missionsShort = missionsSegTests(d.missions, d.missionsArmed, d.run, false, compact, icon)
+		}
 	}
 	if !d.health.ok && d.health.err != "" {
 		add(Line{{Text: "(" + Preview(d.health.err) + ")", Role: RoleMuted}}, 9, second)
@@ -203,6 +213,15 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 	clock.right = true
 
 	admitted, cut := admitHeader(items, rows, width, gap)
+	// busmon-kanban §7.1: a run's tests are the first words to go when the
+	// project would lose its name for them.
+	if missionsItem >= 0 && (!admitted[0] || cut[0] > 0) {
+		short := slices.Clone(items)
+		short[missionsItem].line = missionsShort
+		if a, c := admitHeader(short, rows, width, gap); a[0] && (!admitted[0] || c[0] == 0 || c[0] > cut[0]) {
+			items, admitted, cut = short, a, c
+		}
+	}
 	// usage-cards: when a gauge's two windows do not fit (cut or left out),
 	// every provider keeps only its busiest window, if that shows more gauges
 	// whole.
@@ -318,7 +337,17 @@ func admitHeader(items []hItem, rows, width, gap int) (admitted []bool, cut []in
 	return admitted, cut
 }
 
-func healthSeg(h health, now time.Time, compact bool) Line {
+func healthSeg(h health, now time.Time, compact bool) Line { return healthSegIcon(h, now, compact, "") }
+
+// healthSegIcon is healthSeg with icon (display.icons) for its glyph and
+// name: the icon alone when compact, else the icon and its word.
+func healthSegIcon(h health, now time.Time, compact bool, icon string) Line {
+	if icon != "" {
+		if h.ok {
+			return Line{{Text: iconWord(icon, "ok", compact), Role: RoleOK}}
+		}
+		return Line{{Text: iconWord(icon, strings.TrimSpace("down "+busDownAge(h, now)), compact), Role: RoleError}}
+	}
 	if h.ok {
 		if compact {
 			return Line{{Text: GlyphWorking + " bus", Role: RoleOK}}
@@ -326,13 +355,30 @@ func healthSeg(h health, now time.Time, compact bool) Line {
 		return Line{{Text: GlyphWorking + " bus ok", Role: RoleOK}}
 	}
 	age := ""
-	if !h.since.IsZero() {
-		age = " " + humanAge(now.Sub(h.since))
+	if a := busDownAge(h, now); a != "" {
+		age = " " + a
 	}
 	if compact {
 		return Line{{Text: GlyphBlocked + " bus" + age, Role: RoleError}}
 	}
 	return Line{{Text: GlyphBlocked + " bus down" + age, Role: RoleError}}
+}
+
+// busDownAge is how long busmon has not read the bus, "" unknown.
+func busDownAge(h health, now time.Time) string {
+	if h.since.IsZero() {
+		return ""
+	}
+	return humanAge(now.Sub(h.since))
+}
+
+// iconWord is an icon and its state word; compact, the icon alone (the word
+// goes first, busmon-kanban §7.1).
+func iconWord(icon, word string, compact bool) string {
+	if compact || word == "" {
+		return icon
+	}
+	return icon + " " + word
 }
 
 // dispatchSeg is the dispatcher's state: up/down from its lease, or the
@@ -383,20 +429,46 @@ func budgetSeg(name string, b bus.BudgetSnapshot, tier Tier, bars barView) Line 
 // runs, armed or disarmed is the word (busmon-agy-p1 item 9: the Agents
 // footer said it before, under the header's "missions idle").
 func missionsSeg(state string, armed, compact bool) Line {
+	return missionsSegOf(state, armed, nil, compact, "")
+}
+
+// missionsSegOf is missionsSeg with the run (busmon-kanban §7.1: the Agents
+// footer's "tests n/m" is the header's word now, "missions running · tests
+// 12/40") and an icon for its glyph and name.
+func missionsSegOf(state string, armed bool, run *missionRun, compact bool, icon string) Line {
+	return missionsSegTests(state, armed, run, true, compact, icon)
+}
+
+// missionsSegTests is missionsSegOf; without tests a run reads "running"
+// alone (the header's short form when room is short).
+func missionsSegTests(state string, armed bool, run *missionRun, tests, compact bool, icon string) Line {
 	if state == "" {
 		state = "down"
 	}
 	if _, ok := serviceWord(state); ok {
 		glyph, role, word := GlyphServiceUp, RoleOK, "armed"
-		if !armed {
+		switch {
+		case run != nil && tests:
+			word = missionsRunning(*run)
+		case run != nil:
+			word = "running"
+		case !armed:
 			glyph, role, word = GlyphServiceOff, RoleMuted, "disarmed"
+		}
+		if icon != "" {
+			return Line{{Text: iconWord(icon, word, compact), Role: role}}
 		}
 		if compact {
 			return Line{{Text: glyph + " miss", Role: role}}
 		}
 		return Line{{Text: glyph + " missions " + word, Role: role}}
 	}
-	return serviceSeg("missions", "miss", state, compact)
+	return serviceSegIcon(icon, "missions", "miss", state, compact)
+}
+
+// missionsRunning is the missions word while a change's missions run.
+func missionsRunning(r missionRun) string {
+	return fmt.Sprintf("running %s tests %d/%d", GlyphNone, r.passed, r.total)
 }
 
 // pauseSeg: "paused · resumes in 1h52 (quota)"; past the deadline, before the

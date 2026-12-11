@@ -179,7 +179,8 @@ type uiState struct {
 	// no input; lastInput is the last input's poll time (the first poll's
 	// until then), idleSince when the view was entered.
 	idle                 bool
-	idleBlurred          bool // the window was left while the view is shown: the next focus wakes it
+	idleBlurred          bool       // the window was left while the view is shown: the next focus wakes it
+	hover                hoverState // the header label shown (busmon-kanban §7.2), hitNone for none
 	lastInput, idleSince time.Time
 	// activitySeen is the feed's seq when Activity was last shown: what came
 	// after is "N new" on its tab (plan-tab-r3 item 1).
@@ -253,12 +254,17 @@ type Model struct {
 	now     time.Time
 	tick    int
 	gen     int // data generation: bumped by pollMsg and tailMsg only
-	paint   *painter
-	rd      *reader             // the reader's pages
-	cache   *viewCache          // rendered markdown
-	sig     *signalState        // bells, fade, recap, reminder (tea_signals.go)
-	bars    map[string]barSlide // the account gauges' slides (bars.go)
-	notice  *noticeState        // the quiet line for automatic actions (notice.go)
+	// rev is bumped by every message but a motion that keeps the hovered
+	// target; reuse says the last message was such a motion, so View may
+	// return the frame it drew at rev (busmon-kanban §7.2, "the cost").
+	rev    int
+	reuse  bool
+	paint  *painter
+	rd     *reader             // the reader's pages
+	cache  *viewCache          // rendered markdown
+	sig    *signalState        // bells, fade, recap, reminder (tea_signals.go)
+	bars   map[string]barSlide // the account gauges' slides (bars.go)
+	notice *noticeState        // the quiet line for automatic actions (notice.go)
 	// exitNote is printed once busmon has left the screen (the open
 	// project deleted, projects-admin §5.2.3).
 	exitNote string
@@ -322,6 +328,18 @@ func (m Model) pollCmd(tick int) tea.Cmd {
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if mm, ok := msg.(tea.MouseMotionMsg); ok && !m.ui.idle {
+		// A motion in the normal view is no input (§7.2): it only moves the
+		// header label, and changes nothing when the target is the same.
+		changed, cmd := m.hoverMove(mm.Mouse())
+		if !changed {
+			m.reuse = true
+			return m, nil
+		}
+		m.reuse, m.rev = false, m.rev+1
+		return m, tea.Batch(cmd, m.afterUpdate())
+	}
+	m.reuse, m.rev = false, m.rev+1
 	cmd := m.update(msg)
 	return m, tea.Batch(cmd, m.afterUpdate())
 }
@@ -330,7 +348,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	if m.ui.idle && m.idleFocus(msg) {
 		return nil
 	}
-	if isInput(msg) {
+	if isInput(msg) { // a motion reaches here only in the idle view: Update takes the others
 		if m.ui.idle { // the waking input does nothing else (idle view §3)
 			m.leaveIdle()
 			return nil
@@ -349,6 +367,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.gotOthers(msg)
 	case pollMsg:
 		m.applySnapshot(msg.snap, msg.at)
+		m.expireHover()                              // the timer's backstop, by the poll's clock
 		if m.cfg.badge && m.ui.badgeUntil.IsZero() { // the launch's badge, from the first poll (busmon-project-badge)
 			m.ui.badgeUntil = msg.at.Add(projectBadgeFor)
 			if m.cfg.lastProject {
@@ -489,7 +508,12 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			m.cfg.st.mu.Unlock()
 		}
 	case tea.KeyPressMsg:
+		m.clearHover() // any key takes the header label away (§7.2)
 		return m.key(msg)
+	case hoverExpireMsg:
+		if msg.seq == m.ui.hover.seq {
+			m.clearHover()
+		}
 	case notifySetupMsg:
 		if m.settingsPageOpen() != nil { // the page it was asked from is still open
 			return m.openNotifySetup(msg)

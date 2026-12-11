@@ -232,11 +232,18 @@ func TestHeaderGaugeIcons(t *testing.T) {
 	if !strings.Contains(wide, nfAlphaA+" claude") || !strings.Contains(wide, nfAlphaX+" grok") || !strings.Contains(wide, nfAlphaO+" openai used") {
 		t.Fatalf("wide header without its icons:\n%s", wide)
 	}
+	// The services carry their own icons in every tier (busmon-kanban §7.1):
+	// "without" is the same header with no provider icon known.
+	noPairs := func(f func()) {
+		saved := nerdByProvider
+		nerdByProvider = map[string]string{}
+		defer func() { nerdByProvider = saved }()
+		f()
+	}
 	for _, w := range []int{80, 100} {
 		lines := headerLines(d, w, TierMedium)
-		off := d
-		off.icons = iconsOff
-		want := headerLines(off, w, TierMedium)
+		var want []Line
+		noPairs(func() { want = headerLines(d, w, TierMedium) })
 		for i := range lines {
 			if lines[i].text() != want[i].text() {
 				t.Errorf("medium %d: icons in the header:\n%q\n%q", w, lines[i].text(), want[i].text())
@@ -245,7 +252,9 @@ func TestHeaderGaugeIcons(t *testing.T) {
 	}
 	// Short of room in the wide tier: the pairs go, the text stays.
 	for w := 60; w <= 160; w++ {
-		with, without := headerLines(d, w, TierWide), headerLines(headerData{project: d.project, health: d.health, budgets: b, now: now}, w, TierWide)
+		with := headerLines(d, w, TierWide)
+		var without []Line
+		noPairs(func() { without = headerLines(d, w, TierWide) })
 		for i := range with {
 			strip := strings.NewReplacer(nfAlphaA+" ", "", nfAlphaX+" ", "", nfAlphaO+" ", "").Replace(with[i].text())
 			if !slices.Equal(strings.Fields(strip), strings.Fields(without[i].text())) { // the words; the clock's padding may shrink
