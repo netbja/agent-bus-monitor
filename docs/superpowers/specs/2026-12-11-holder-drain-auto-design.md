@@ -149,9 +149,23 @@ SessionStart by source) with that one rule; none of them is built.
     background sub-agent's meta held no `finished` key while it ran, and `"finished": true` once it
     had ended; two older sub-agents' metas held `"finished": true`.
     - So the reading requires, for every `subagents/agent-<id>.jsonl` of the session, a sibling
-      `agent-<id>.meta.json` that is a regular file (`Lstat`), at most 64 KiB, parses as JSON and
+      `agent-<id>.meta.json`, **and** for every `agent-*.meta.json` in `subagents/` even with no
+      transcript beside it yet (a sub-agent may write its meta first; security r19), that the meta
       holds `"finished": true`. A meta missing, unreadable, unparsable, or without that value: a
       sub-agent may be running, so no proof. Only that one field is kept from the file.
+    - **Read with no check-then-use gap** (security r19): open with `O_NOFOLLOW` (Linux and macOS),
+      `fstat` the open descriptor and require a regular file, then read through
+      `io.LimitReader(f, 64 KiB + 1)`; more than 64 KiB is no proof. No size from an earlier
+      `Lstat` is trusted, and a FIFO swapped in is refused by the `fstat`, so the drain never blocks.
+    - **Two outcomes, kept apart.** A meta read and parsed **without** `"finished": true` is known
+      running work: the agent is skipped as `background` ("a sub-agent is still running:
+      <agentType>", the type from the same meta), under `auto` **and** `auto-all` (reviewer-codex
+      r19). A meta that cannot be read or parsed, or a transcript with no meta, is unknown: no
+      proof under `auto`, and `auto-all` may waive it like any unknown.
+    - A sub-agent that never ends cleanly (stopped, its session interrupted, the client killed) may
+      never get `finished`; the skip names it ("a sub-agent never marked finished: <agentType>")
+      so the person can `/clear` or relaunch (foureyes r19). Step 1 probes a stopped sub-agent's
+      meta.
     - The format is the client's, not documented. Step 1 pins it on the minimum client version
       the drain accepts, and a client whose meta lacks the field fails closed (no proof), never
       open. A sub-agent ended by a crash without its `finished` keeps its session unproved until a
@@ -336,7 +350,9 @@ person-active check of the re-check covers any key before it). A sub-agent waiti
 model call is no longer a residual: its meta has no `finished` until it ends.
 
 Under `auto-all`, facts 2-4 are waived for an agent whose background is unknown (the person's
-standing yes); fact 1, fact 5 and known running work still hold.
+standing yes); fact 1, fact 5 and known running work still hold. Known running work includes a
+sub-agent whose meta is read and lacks `"finished": true` (E): that is never waived (reviewer-codex
+r19).
 
 Never, under any value: move an agent whose background is known to run; type into a terminal;
 restart or start a holder; touch services, except the existing `service gc` after a complete
@@ -392,6 +408,11 @@ As in quiet-update-drain §8, with no wake for a success, plus:
        `<config>/projects` is touched; a config folder with `[` in its name is listed, not globbed;
        a relative or unclean `CLAUDE_CONFIG_DIR` falls back to `<home>/.claude`; a symlinked
        transcript => not proved; no file content is read;
+     - under `auto-all`, a readable meta without `finished` holds the agent (skipped as
+       background, its agentType named); an unreadable meta is waived like any unknown;
+     - a lone `agent-*.meta.json` without `finished` and no transcript => not proved;
+     - the meta swapped for a symlink or a FIFO between listing and read => not proved, and the
+       drain does not block; a meta over 64 KiB read through the limit => not proved;
      - sub-agents: a meta without `finished` (running), a meta missing, a symlinked or oversized
        meta, or unparsable JSON => not proved; all metas `"finished": true` and quiet => proved;
        a sub-agent finishing between the check and the re-check changes its files, so nothing is
