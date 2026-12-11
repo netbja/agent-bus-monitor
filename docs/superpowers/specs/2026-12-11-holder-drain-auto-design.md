@@ -90,6 +90,42 @@ a reading, "none in flight" (`bus/bgtasks.go:153-154`) [code].
       closes the turn's mark.
     - **A reader takes an open record as "not read"** (unknown), at any age. This also covers
       StopFailure and a Stop without `background_tasks`.
+    - **A local pending mark, so a failed open write fails closed** (security r7, S1). The open mark
+      is a broker write whose error is ignored, within the hook's 2 s budget (`reportBg`,
+      `turnhook.go:88-92`; `turnHookBudget`, `:20`) [code]. If it fails while the key holds an
+      empty, not-open record (a Stop wrote it), and the turn starts an in-process sub-agent and
+      ends on an interrupt or StopFailure, nothing rewrites that record: it reads none at any age.
+      The turn flip went through the same broker and failed too, so the declared idle stands and
+      §7 passes. Today the 1 h TTL bounds that window; the no-TTL key above removes the bound.
+      So:
+      - Before its broker write, the turn-start hook writes a **pending mark**: a file
+        `<home>/.local/state/agentbus/bgmark/<project>.<agent>.<pid>-<pidstart>`, mode 0600, folder
+        0700, holding the time. Only after the broker write of `open_at` succeeds does the hook
+        delete it. A failed write, a dial slower than the budget, or a hook killed between the two
+        all leave the mark.
+      - A successful Stop write (with `background_tasks`) also deletes the mark: the turn's own end
+        is authoritative. A SubagentStop never touches it, for the same reason it keeps `open_at`.
+      - **A reader takes a pending mark for the (pid, start) it judges as open** (unknown), at any
+        age. A mark it cannot read (no folder it can open, a permission error, a name it cannot
+        parse for that terminal) is also unknown. Only "the folder is readable and holds no mark
+        for this (pid, start)" lets an empty record read none.
+      - `<home>` comes from the user's account (`os/user.Current().HomeDir`), never from `HOME`
+        or `XDG_STATE_HOME`: the hook runs in the agent's env (the holder passes `XDG_STATE_HOME`
+        through, `holder/supervised.go:424`) and the drain in the updater service's, and the two
+        may differ [inferred]. One function computes the folder for both sides. Step 1 probes
+        that `user.Current` here does not read `HOME`, and pins the two sides with differing
+        `HOME` and `XDG_STATE_HOME`.
+      - The mark lives on the host that runs the agent's terminal, which is the host whose holder
+        drain judges it, a relayed agent's included.
+      - Names are parsed strictly: `ValidName` project and agent, digits only for pid and start,
+        start kept as a string. `holder drain` deletes a mark whose pid is gone or now has another
+        start, and leaves any name it cannot parse (it then judges no terminal by it).
+      - Not chosen: security's option (a), "an empty record counts only if the terminal printed
+        nothing since it". It depends on what a client draws while idle (a status line, the
+        wake line, a person's echo), which nothing here measured; a redraw would hold idle agents
+        unknown, and a quiet one is the case it must catch. The mark depends on no such guess.
+      - Residual: the mark's own write failing as well as the broker write (a full or read-only
+        home). The hook then writes a line to its own log; nothing else bounds it.
   - **The code to change**, from the search `grep -rn "\.BgTasks(\|BgTasksTTL\|BgTasksKey(\|BgTasksOf("
     --include=*.go . | grep -v _test.go` at 578d6d7e. Every hit is placed:
     - the key, `bgtasks.go:29`;
@@ -148,6 +184,10 @@ never kills it (§7). Today it waits for it with no end. New:
 - The agent stops its own work by its own choice. The bus never does.
 - Sender: the updater's existing report path (quiet-update-auto §4.6), addressed to the agent
   [inferred: step 3 checks that the updater's ACL user may send to an agent, not only to master].
+  If it may not, the message goes to master, who forwards it; the updater's ACL user is not
+  widened (least rights).
+- What it quotes carries process names and listen addresses only, no argv
+  (`agentstate/background.go:265-285`) [code], so no secret reaches the bus that way.
 
 ### 3.4 A drain at a quiet moment, by the dispatcher: not proposed
 
@@ -230,6 +270,9 @@ covers old holders left by earlier releases.
 |---|---|---|---|
 | the updater service (`agentbus service run updater`) | no `AGENT_BUS_AGENT`, no `AGENTBUS_TERM_ID` in its env (`holderdrain.go:131`; the child's env is cleaned by `drainChildEnv`, `cmd/agentbus/updatedrain.go:28-31`) | any process of the user: an agent's shell can run `env -u AGENT_BUS_AGENT -u AGENTBUS_TERM_ID agentbus holder drain …` | no: env proves nothing |
 | the person's own shell | the same env | the same | no |
+| (the record) `{p}:bgtasks:<agent>:<pid>-<start>`, read as "none" | the key's name and its empty, not-open content | any agent ACL user writes any agent's key: `bgtasks:*` is `KeyRuntime` (`bus/keykinds.go:98`), not in `aclWrites`' exclusions for `ACLAgent` (`bus/acl.go:95-96`). A peer can forge an empty record for another agent's (pid, start), which `{p}:agents` shows | no: a forged record moves a peer that `--ignore-background` would already move |
+| (the mark) `<home>/.local/state/agentbus/bgmark/…` | its presence | any process of the user can delete it | no, against a shell |
+| (the snapshot) `{p}:agents` `State`, `Auto`, `DeclState` (§7) | the agent's declared state | the agent itself (`agentbus status`); `agents` is `KeyRuntime` (`bus/keykinds.go:87`) and in none of the exclusion sets (`bus/acl.go:38-76`), so any agent ACL user can write the hash directly | no: a forged idle moves a peer that `--ignore-background` would already move |
 | (the value) `updates.drain = auto / auto-all` | `~/.config/agentbus/config.toml` | the person; agents are denied `Edit(~/.config/agentbus/config.toml)` (`roles.toml:173`). Defence in depth only: a shell can write it (the comment at `roles.toml:168-172`) | no, against a shell |
 
 **What it grants beyond today:**
@@ -299,7 +342,7 @@ As in quiet-update-drain §8, with no wake for a success, plus:
    - The per-process key (`{p}:bgtasks:<agent>:<pid>-<pidstart>`), no TTL for a local agent and
      the dispatcher's fenced deletion of ended processes' keys; the reader rule for a running record
      older than 1 h; busmon's read by (pid, start).
-   - The turn-start open mark; SessionStart by source, after the probe of §3.1 (`/clear` and
+   - The turn-start open mark and its local pending mark (§3.1); SessionStart by source, after the probe of §3.1 (`/clear` and
      `/compact` with a background sub-agent and a background shell).
    - Tests:
      - a Claude-profile terminal in a drain with an empty record 5 h old moves;
@@ -319,6 +362,22 @@ As in quiet-update-drain §8, with no wake for a success, plus:
      - a relayed agent's SessionStart marks open and never empties;
      - the dispatcher deletes the key of an ended process (pid gone, or the pid with another
        start), fenced, and keeps a live one's;
+       - it enumerates with `SCAN MATCH {p}:bgtasks:*`, the project validated first
+         (`ValidName`), and parses `<agent>:<pid>-<start>` strictly: a `ValidName` agent, digits
+         only, start kept as a string end to end (a macOS start through Lua cjson became a float;
+         compare it as a string, or pass it as an argument, never through `cjson.decode`);
+       - a key that does not parse, today's per-agent `{p}:bgtasks:<agent>` included, is deleted (no TTL would otherwise keep an agent-written odd
+         name forever), and the event is logged; a key of a relayed agent is never judged by
+         local pids, it keeps its 7 d TTL;
+     - an empty, not-open record, then a turn start whose broker write fails, output after the
+       record, and no Stop: reads unknown (the pending mark);
+     - the same with the hook killed after the mark and before the broker write: unknown;
+     - a turn start whose broker write succeeds deletes the mark; a later Stop with an empty list
+       reads none;
+     - a mark of another (pid, start) is ignored, and `holder drain` deletes it when that pid is
+       gone;
+     - the mark folder unreadable (mode 000): unknown;
+     - hook and reader with differing `HOME` and `XDG_STATE_HOME` agree on the folder;
      - a turn start with no key creates it open;
      - SessionStart `compact`: the record is kept and marked open (unknown); `fork` the same;
      - `clear`: as the probe decides, the test pins that branch;
