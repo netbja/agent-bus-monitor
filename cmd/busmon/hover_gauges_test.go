@@ -332,3 +332,35 @@ func TestFlagCellBadgeOnly(t *testing.T) {
 		t.Fatalf("no label %q:\n%s", want, m.grid().plain())
 	}
 }
+
+// Under a window, motions over a target change nothing: no render either.
+func TestHoverUnderAWindowRendersNothing(t *testing.T) {
+	m := iconShell(t, 160, 45, iconsNerd)
+	x, y, w := flagCell(t, m, "docs")
+	g := providerSpan(t, m, "anthropic")
+	m.ui.merge = &mergeDialog{}
+	m = step(t, m, pollMsg{snap: m.snap, at: shellNow})
+	m.View()
+	base := m.cache.renders
+	for i := 0; i < 100; i++ {
+		m = moveTo(t, m, x+i%w, y)
+		m.View()
+		m = moveTo(t, m, g.x, m.layout.Header.Y+g.row)
+		m.View()
+	}
+	if got := m.cache.renders - base; got != 0 {
+		t.Fatalf("motions under the merge window rendered %d times", got)
+	}
+}
+
+// The label says the flags the cell draws, not those left to the agent's page.
+func TestFlagLabelOnlyDrawnFlags(t *testing.T) {
+	a := &agentState{state: "idle", registered: true, judgedAt: shellNow, armed: true, stale: 2, gated: 1}
+	_, fc := agentRowCell(iconsOff, "x", a, true, TierWide, 160, shellNow)
+	if len(agentFlags(a, true)) < 3 || len(fc.flags) != 2 {
+		t.Fatalf("fixture: %d flags, %d drawn", len(agentFlags(a, true)), len(fc.flags))
+	}
+	if got := flagsLabel(fc.flags, false); strings.Contains(got, "stale:") || strings.Contains(got, "armed:") {
+		t.Fatalf("a flag not drawn in the label: %q", got)
+	}
+}

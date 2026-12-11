@@ -79,8 +79,8 @@ func (m *Model) flagTarget(x, y int) hoverTarget {
 		return hoverTarget{}
 	}
 	name := lst.items[i].Key
-	cx, cy, w, ok := m.flagCellOf(name)
-	if !ok || cy != y || x < cx || x >= cx+w {
+	cx, cy, w, ok := m.flagCellOf(name) // cy is y: itemAt and flagCellOf read the same rows
+	if !ok || x < cx || x >= cx+w {
 		return hoverTarget{}
 	}
 	return hoverTarget{hit: hitFlags, x: cx, y: cy, key: name}
