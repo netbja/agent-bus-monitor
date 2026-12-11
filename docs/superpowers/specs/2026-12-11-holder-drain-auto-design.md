@@ -142,7 +142,7 @@ SessionStart by source) with that one rule; none of them is built.
       pattern. Exactly one match, else no proof. The same for `<session>/subagents`.
     - `Lstat` only, never a content read, for the transcripts; a symlink where a transcript or
       sub-agent file should be is no proof (security r17).
-  - **Every sub-agent finished: an active-sub-agent signal** (reviewer-codex r17, r18). Quiet files
+  - **Every sub-agent finished: an active-sub-agent signal** (reviewer-codex r17, r18; master 1797026525618-0: fail closed on any live sub-agent signal, the residual dropped). Quiet files
     alone cannot tell a finished sub-agent from one waiting minutes on a model call. Claude Code
     keeps, beside each sub-agent's transcript, `agent-<id>.meta.json`, and adds `"finished": true`
     to it only when that sub-agent ends. Probe, 2026-12-11 [probe], on this host's client: a
@@ -156,6 +156,10 @@ SessionStart by source) with that one rule; none of them is built.
       the drain accepts, and a client whose meta lacks the field fails closed (no proof), never
       open. A sub-agent ended by a crash without its `finished` keeps its session unproved until a
       `/clear` starts a new one; that is the fail-closed cost.
+    - The other signals master named: a child process is fact 5 (the process source, any
+      non-helper descendant). An open socket to the model endpoint is not used: a Claude process
+      at its prompt may keep a pooled connection open [inferred], so it would hold every agent
+      unknown without telling a running sub-agent from an idle one; the `finished` field does.
   - **The reading:** for the transcript and every `subagents/*.jsonl`, name, size and mtime;
     plus the snapshot's `State`, `TS`, `DeclTS` and the record's `At` and `session`. Taken at each
     drain loop and kept per (agent, pid, start) in `<home>/.local/state/agentbus/drain-quiet.json`
@@ -254,7 +258,7 @@ never closed: `agentbus up` is the remedy, as today (`drain.go:230`).
 
 | Value | What the updater does when terminals run an old build |
 |---|---|
-| `ask` (default, today) | the drain ask; the drain runs on its typed yes (quiet-update-drain) |
+| `ask` (default, today, and it stays the default: `auto` is opt-in, master 1797026525618-0) | the drain ask; the drain runs on its typed yes (quiet-update-drain) |
 | `auto` | at every loop, moves each agent with the idle proof of §7, closes the stale terminals of §5, and opens the ask only for the agents left unknown |
 | `auto-all` | as `auto`; an agent left unknown also moves if it declared idle and runs no known work (the ask's second yes, given once in config) |
 | `off` | nothing |
@@ -431,12 +435,15 @@ Steps 1 and 2 are independent; 3 and 4 after 2.
 
 ## 12. Question for the person (through master, in French)
 
-**Q1.** Quelle valeur pour `updates.drain` voulez-vous proposer par défaut une fois construit ?
-1. **`auto` (recommandé)** : les agents au repos dont le travail de fond est connu partent seuls ;
-   pour Codex, agy et les autres dont le fond est inconnu, une question ne porte que sur eux.
-2. `auto-all` : tous les agents au repos partent seuls, y compris ceux dont le fond est inconnu ;
-   un shell de fond lancé par Codex ou agy est alors arrêté.
-3. Garder `ask` par défaut ; vous mettez `auto` vous-même dans config.toml.
+**Q1.** `ask` reste la valeur par défaut ; `auto` est un choix que vous activez. Voulez-vous
+l'activer sur cet hôte une fois construit ?
+1. **Oui, `auto` (recommandé)** : les agents au repos, avec une preuve positive (déclarés au
+   repos, tour terminé sans rien en cours, rien tapé depuis, transcription et sous-agents
+   inchangés depuis 5 minutes, tous les sous-agents terminés), partent seuls ; les autres restent
+   et une question ne porte que sur eux.
+2. `auto-all` : en plus, les agents dont le fond est inconnu (Codex, agy…) partent s'ils sont
+   déclarés au repos ; un shell de fond qu'ils auraient lancé est alors arrêté.
+3. Non, garder `ask` : la question à chaque mise à jour, comme aujourd'hui.
 
 Risque résiduel de `auto` : quelques millisecondes entre la dernière vérification et la fermeture
 du terminal. Un agent n'est déplacé qu'avec une preuve positive qu'il est au repos ; sinon il reste
