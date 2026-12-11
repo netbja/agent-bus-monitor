@@ -110,7 +110,7 @@ func TestGaugeIconSpanOnlyWithItsIcon(t *testing.T) {
 func TestFlagCellLabel(t *testing.T) {
 	m := iconShell(t, 160, 45, iconsNerd)
 	x, y, w := flagCell(t, m, "qa")
-	if got := strings.TrimSpace(string([]rune(plainRow(m, y))[x : x+w])); !strings.HasPrefix(got, "held") {
+	if got := string([]rune(plainRow(m, y))[x : x+w]); !strings.HasPrefix(got, "held") {
 		t.Fatalf("the cell at %d+%d reads %q", x, w, got)
 	}
 	m = moveTo(t, m, x+1, y)
@@ -312,5 +312,23 @@ func TestFlagCellScrolled(t *testing.T) {
 	m = moveTo(t, m, x, y)
 	if m.ui.hover.hit != hitFlags || m.ui.hover.key != last {
 		t.Fatalf("hover %+v, want %s's cell", m.ui.hover, last)
+	}
+}
+
+// A cell with no flag but the bg badge is a target too: the badge's words.
+func TestFlagCellBadgeOnly(t *testing.T) {
+	m := iconShell(t, 160, 45, iconsNerd)
+	s := m.snap
+	d := s.agents["docs"]
+	d.armed, d.stale, d.bgFailed = false, 0, true // "bg?" and no flag
+	m = step(t, m, pollMsg{snap: s, at: shellNow})
+	fc, ok := m.agentCell("docs")
+	if !ok || len(fc.flags) != 0 || !fc.badge {
+		t.Fatalf("fixture: cell %+v", fc)
+	}
+	x, y, w := flagCell(t, m, "docs")
+	m = moveTo(t, m, x+w-2, y)
+	if want := "flags " + GlyphDash + " bg: background work it runs"; !strings.Contains(plainRow(m, y+1), want) {
+		t.Fatalf("no label %q:\n%s", want, m.grid().plain())
 	}
 }
