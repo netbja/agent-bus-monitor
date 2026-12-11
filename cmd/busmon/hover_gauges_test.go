@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -229,26 +230,37 @@ func TestFlagLabelOnScreen(t *testing.T) {
 
 func TestHoverGaugesGoldens(t *testing.T) {
 	pinLocal(t)
-	for _, c := range []struct {
+	gauge := func(t *testing.T, m Model) (int, int) {
+		s := providerSpan(t, m, "anthropic")
+		return s.x, m.layout.Header.Y + s.row
+	}
+	flag := func(t *testing.T, m Model) (int, int) {
+		x, y, _ := flagCell(t, m, "foureyes") // the top row: in view at every size
+		return x, y
+	}
+	type golden struct {
 		name string
+		w, h int
 		to   func(t *testing.T, m Model) (int, int)
-	}{
-		{"gauge-hover-160x45.ansi", func(t *testing.T, m Model) (int, int) {
-			s := providerSpan(t, m, "anthropic")
-			return s.x, m.layout.Header.Y + s.row
-		}},
-		{"flag-hover-160x45.ansi", func(t *testing.T, m Model) (int, int) {
-			x, y, _ := flagCell(t, m, "qa")
-			return x, y
-		}},
-	} {
+	}
+	var cases []golden
+	for _, size := range [][2]int{{80, 30}, {120, 40}, {160, 45}} {
+		if size[0] >= wideMinWidth { // a gauge carries its icon in the wide header only
+			cases = append(cases, golden{fmt.Sprintf("gauge-hover-%dx%d.ansi", size[0], size[1]), size[0], size[1], gauge})
+		}
+		cases = append(cases, golden{fmt.Sprintf("flag-hover-%dx%d.ansi", size[0], size[1]), size[0], size[1], flag})
+	}
+	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			withRendering(t, finedraw.ModeFine)
 			withPalette(t, "dark", false, 1<<24)
-			m := iconShell(t, 160, 45, iconsNerd)
+			m := iconShell(t, c.w, c.h, iconsNerd)
 			m.paint = newPainter(th)
 			x, y := c.to(t, m)
 			m = step(t, m, tea.MouseMotionMsg{X: x, Y: y})
+			if m.ui.hover.hit == hitNone {
+				t.Fatalf("no label at %d,%d", x, y)
+			}
 			checkGolden(t, c.name, m.View().Content+"\n")
 		})
 	}
