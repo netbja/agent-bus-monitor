@@ -109,12 +109,15 @@ a reading, "none in flight" (`bus/bgtasks.go:153-154`) [code].
         age. A mark it cannot read (no folder it can open, a permission error, a name it cannot
         parse for that terminal) is also unknown. Only "the folder is readable and holds no mark
         for this (pid, start)" lets an empty record read none.
-      - `<home>` comes from the user's account (`os/user.Current().HomeDir`), never from `HOME`
-        or `XDG_STATE_HOME`: the hook runs in the agent's env (the holder passes `XDG_STATE_HOME`
-        through, `holder/supervised.go:424`) and the drain in the updater service's, and the two
-        may differ [inferred]. One function computes the folder for both sides. Step 1 probes
-        that `user.Current` here does not read `HOME`, and pins the two sides with differing
-        `HOME` and `XDG_STATE_HOME`.
+      - `<home>` comes from the user's account database, never from `HOME` or `XDG_STATE_HOME`:
+        the hook runs in the agent's env (the holder passes `XDG_STATE_HOME` through,
+        `holder/supervised.go:424`) and the drain in the updater service's, and the two may
+        differ [inferred]. One function computes the folder for both sides, with
+        `user.LookupId(<uid>)`. Not `user.Current`: without cgo, when the passwd lookup fails it
+        falls back to `os.UserHomeDir()`, that is `$HOME` (foureyes r8, Go's
+        `os/user/lookup_stubs.go`, cited by foureyes r8; step 1 probes it). A lookup error is a failure on both sides: the hook
+        counts the mark as not written, the reader reads unknown. Step 1 probes `LookupId` here
+        and pins the two sides with differing `HOME` and `XDG_STATE_HOME`.
       - The mark lives on the host that runs the agent's terminal, which is the host whose holder
         drain judges it, a relayed agent's included.
       - Names are parsed strictly: `ValidName` project and agent, digits only for pid and start,
@@ -124,8 +127,33 @@ a reading, "none in flight" (`bus/bgtasks.go:153-154`) [code].
         nothing since it". It depends on what a client draws while idle (a status line, the
         wake line, a person's echo), which nothing here measured; a redraw would hold idle agents
         unknown, and a quiet one is the case it must catch. The mark depends on no such guess.
-      - Residual: the mark's own write failing as well as the broker write (a full or read-only
-        home). The hook then writes a line to its own log; nothing else bounds it.
+      - **When neither write persisted, the hook blocks the prompt** (reviewer-codex r8). If the
+        mark's write fails (a full or read-only home, a failed account lookup) and the broker
+        write of `open_at` fails too, nothing durable says a turn started, and the old empty
+        record would read none. The hook then exits 2: Claude Code blocks a prompt on a
+        `UserPromptSubmit` exit 2 and shows the hook's stderr to the person
+        (code.claude.com/docs/en/hooks, "Exit code 2 behavior per event") [doc]. So the turn
+        never starts, and no sub-agent can run under the stale record. Its stderr says, in one
+        line: "agentbus: could not record this turn's start (state folder: <error>; broker:
+        <error>); prompt not sent. Free the disk or start the broker, then send it again." The
+        dispatcher's wake line is a prompt too; it is blocked the same way and the dispatcher's
+        next wake retries.
+        - Today the hook "always exits 0" (`turnhook.go:22-24`). That stays true for every other
+          case and every other event: a mark written, or the broker write done, exits 0 as now.
+          Only this turn start with both writes failed exits 2, and only for a Claude Code launch
+          (the profile whose background reader trusts hooks); other clients keep exit 0.
+        - Not `onFailure: "block"` on the hook entry: it would also block every prompt when the
+          hook cannot run at all (a binary mid-update), with no way for the agent to recover.
+        - Residual: the hook killed before its first act, the local mark write, by the client's
+          own hook timeout. Our launch sets none (`rolecfg/launch.go:768`), so the client's
+          default applies, and the mark is written within milliseconds of the hook starting,
+          before any dial.
+      - **The first auto drain after the install skips every Claude agent** (security r8 nit):
+        until its first turn start writes into the new folder, a missing mark folder reads
+        unknown. That is expected, and fail-closed; the report names the cause.
+      - **A busmon on another host** (the laptop over the tunnel) cannot see the marks. It never
+        shows "none" from the record alone: it shows the record with "mark not read here"
+        (foureyes r8 nit).
   - **The code to change**, from the search `grep -rn "\.BgTasks(\|BgTasksTTL\|BgTasksKey(\|BgTasksOf("
     --include=*.go . | grep -v _test.go` at 578d6d7e. Every hit is placed:
     - the key, `bgtasks.go:29`;
@@ -378,6 +406,13 @@ As in quiet-update-drain §8, with no wake for a success, plus:
        gone;
      - the mark folder unreadable (mode 000): unknown;
      - hook and reader with differing `HOME` and `XDG_STATE_HOME` agree on the folder;
+     - the mark write fails (read-only folder) and the broker write fails: the hook exits 2 with
+       the one-line stderr, and the record is unchanged; with only one of the two failing it exits
+       0;
+     - the account lookup fails: the hook counts the mark as not written, and the reader reads
+       unknown;
+     - every other event and every non-Claude launch still exits 0 when both writes fail;
+     - busmon with no mark folder (another host) shows "mark not read here", never "none";
      - a turn start with no key creates it open;
      - SessionStart `compact`: the record is kept and marked open (unknown); `fork` the same;
      - `clear`: as the probe decides, the test pins that branch;
