@@ -3,6 +3,7 @@ package notify
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -172,10 +173,24 @@ func ReadLast(path string) (Last, error) {
 		return l, err
 	}
 	if err := json.Unmarshal(b, &l); err != nil {
-		return Last{}, errors.New("notify-last.json does not parse")
+		return Last{}, ErrCorrupt
 	}
 	return l, nil
 }
+
+// ErrCorrupt: notify-last.json is there but does not parse (empty after a
+// crash, or garbage). A reader says unknown; UpdateLast starts afresh.
+var ErrCorrupt = errors.New("notify-last.json does not parse")
+
+// Warn says, once per corrupt record, that it was set aside (the service's
+// log, the CLI's stderr); a test replaces it.
+var Warn = func(msg string) { fmt.Fprintln(os.Stderr, "agentbus notify:", msg) }
+
+// The file calls writeLast makes, replaced by a test.
+var (
+	syncFile   = func(f *os.File) error { return f.Sync() }
+	renameFile = os.Rename
+)
 
 // ErrLockBusy: the host lock was not had within lockWait; nothing was read
 // nor written, and a pass sends nothing this time.
@@ -192,6 +207,18 @@ func UpdateLast(path string, fn func(*Last) error) error {
 	}
 	defer unlock()
 	l, err := ReadLast(path)
+	if errors.Is(err, ErrCorrupt) {
+		// notify-last-parse: a record that does not parse would stop every
+		// pass for good; it is kept beside as .corrupt and replaced by a
+		// fresh one (the hour's count is lost once: at most one extra hour
+		// of sends).
+		aside := path + ".corrupt"
+		if rerr := renameFile(path, aside); rerr != nil {
+			return fmt.Errorf("%w; setting it aside failed: %v", err, rerr)
+		}
+		Warn(err.Error() + ": set aside as " + aside + ", starting a fresh record")
+		l, err = Last{}, nil
+	}
 	if err != nil {
 		return err
 	}
@@ -250,10 +277,20 @@ func writeLast(path string, l Last) error {
 		tmp.Close()
 		return err
 	}
+	// The data reaches the disk before the rename replaces the old record:
+	// without it a crash can leave an empty notify-last.json (xfs, ext4).
+	if err := syncFile(tmp); err != nil {
+		tmp.Close()
+		return err
+	}
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	if err := renameFile(tmp.Name(), path); err != nil {
+		return err
+	}
+	_ = syncDir(filepath.Dir(path)) // best effort: the record is whole under its name
+	return nil
 }
 
 // Rename moves target old's record to name (notify-guided-setup §3: its last

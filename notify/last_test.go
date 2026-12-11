@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -207,5 +208,110 @@ func TestLastRename(t *testing.T) {
 	}
 	if _, ok := l.Latest("mobile"); ok {
 		t.Error("the old name keeps its record")
+	}
+}
+
+// notify-last-parse: a record that does not parse (an empty file after a
+// crash between the rename and the data reaching the disk, or garbage) is
+// set aside, warned about once, and replaced by a fresh record: a pass
+// keeps sending instead of failing on every read.
+func TestUpdateLastRecoversACorruptRecord(t *testing.T) {
+	for name, body := range map[string]string{"empty": "", "garbage": "{not json"} {
+		t.Run(name, func(t *testing.T) {
+			path := LastPath(t.TempDir())
+			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var warned []string
+			old := Warn
+			Warn = func(m string) { warned = append(warned, m) }
+			defer func() { Warn = old }()
+			var seen Last
+			if err := UpdateLast(path, func(l *Last) error {
+				seen = *l
+				l.Add("phone", Outcome{At: t0, OK: true}, false)
+				return nil
+			}); err != nil {
+				t.Fatalf("a corrupt record failed the update: %v", err)
+			}
+			if len(seen.Targets) != 0 {
+				t.Fatalf("fn saw %+v, want a fresh record", seen)
+			}
+			l, err := ReadLast(path)
+			if o, ok := l.Latest("phone"); err != nil || !ok || !o.OK {
+				t.Fatalf("not rewritten: %+v %v", l, err)
+			}
+			aside, err := os.ReadFile(path + ".corrupt")
+			if err != nil || string(aside) != body {
+				t.Fatalf("the corrupt record was not set aside: %q %v", aside, err)
+			}
+			if len(warned) != 1 || !strings.Contains(warned[0], path+".corrupt") {
+				t.Fatalf("warnings %q, want one naming the copy", warned)
+			}
+			if err := UpdateLast(path, func(*Last) error { return nil }); err != nil || len(warned) != 1 {
+				t.Fatalf("second update: %v, warnings %q", err, warned)
+			}
+		})
+	}
+}
+
+// A reader that only reads still says it cannot read: unknown, never empty.
+func TestReadLastCorruptIsAnError(t *testing.T) {
+	path := LastPath(t.TempDir())
+	os.WriteFile(path, nil, 0o600)
+	if _, err := ReadLast(path); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("err %v, want ErrCorrupt", err)
+	}
+}
+
+// A read that fails for another reason is not a corrupt record: nothing is
+// replaced, the update fails.
+func TestUpdateLastUnreadableIsNotRecovered(t *testing.T) {
+	path := LastPath(t.TempDir())
+	if err := os.Mkdir(path, 0o700); err != nil { // a folder: read fails, not a parse
+		t.Fatal(err)
+	}
+	old := Warn
+	Warn = func(string) { t.Error("warned for an unreadable record") }
+	defer func() { Warn = old }()
+	called := false
+	if err := UpdateLast(path, func(*Last) error { called = true; return nil }); err == nil || called {
+		t.Fatalf("err %v, fn called %v", err, called)
+	}
+	if st, err := os.Stat(path); err != nil || !st.IsDir() {
+		t.Fatalf("the unreadable path was replaced: %v %v", st, err)
+	}
+}
+
+// The record reaches the disk before it replaces the old one: the
+// temporary is synced before the rename.
+func TestWriteLastSyncsBeforeRename(t *testing.T) {
+	path := LastPath(t.TempDir())
+	var order []string
+	oldSync, oldRename := syncFile, renameFile
+	syncFile = func(f *os.File) error { order = append(order, "sync"); return oldSync(f) }
+	renameFile = func(a, b string) error { order = append(order, "rename"); return oldRename(a, b) }
+	defer func() { syncFile, renameFile = oldSync, oldRename }()
+	if err := UpdateLast(path, func(l *Last) error { l.Add("phone", Outcome{At: t0}, false); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(order, ",") != "sync,rename" {
+		t.Fatalf("order %v, want sync then rename", order)
+	}
+}
+
+// A failed sync replaces nothing.
+func TestWriteLastSyncFailureKeepsTheOldRecord(t *testing.T) {
+	path := LastPath(t.TempDir())
+	_ = UpdateLast(path, func(l *Last) error { l.Add("phone", Outcome{At: t0, OK: true}, false); return nil })
+	before, _ := os.ReadFile(path)
+	old := syncFile
+	syncFile = func(*os.File) error { return errors.New("eio") }
+	defer func() { syncFile = old }()
+	if err := UpdateLast(path, func(l *Last) error { l.Add("watch", Outcome{At: t0}, false); return nil }); err == nil {
+		t.Fatal("a failed sync reported success")
+	}
+	if after, _ := os.ReadFile(path); string(after) != string(before) {
+		t.Fatalf("the record changed after a failed sync")
 	}
 }
