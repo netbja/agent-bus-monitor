@@ -74,7 +74,10 @@ a reading, "none in flight" (`bus/bgtasks.go:153-154`) [code].
       the agent's record for its pid. It keeps the tasks and their `first_seen`. It runs for every prompt,
       a slash command included: the state flip skips those (`turnhook.go:73-75`), the open mark
       does not, since a custom command can start work.
-    - A Stop or SubagentStop with `background_tasks` rewrites the record and clears `open_at`.
+    - A Stop with `background_tasks` rewrites the record and clears `open_at`. A SubagentStop
+      fires mid-turn whenever a sub-agent ends while the main turn runs. It rewrites the tasks
+      (`turnhook.go:62`, `bgReportOf`) and **keeps `open_at` as it is**: only the turn's own end
+      closes the turn's mark.
     - **A reader takes an open record as "not read"** (unknown), at any age. This also covers
       StopFailure and a Stop without `background_tasks`.
   - The readers to change are `dispatch.HooksFrom` (ex-`bgHooks`) and
@@ -277,6 +280,7 @@ As in quiet-update-drain §8, with no wake for a success, plus:
      - a record of another pid is not read;
      - an empty record, then a turn start and no Stop, reads unknown;
      - a Stop without `background_tasks` after a turn start reads unknown;
+     - a turn start, then a SubagentStop with an empty list, and no Stop, reads unknown;
      - SessionStart `startup`: an empty record for the new pid reads none, and a live descendant
        reads running;
      - SessionStart `compact`: the record is kept and marked open (unknown); `fork` the same;
