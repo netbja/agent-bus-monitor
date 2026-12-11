@@ -140,8 +140,22 @@ SessionStart by source) with that one rule; none of them is built.
     - No glob: the drain lists `<config>/projects` with `ReadDir` and looks in each entry for
       `<session>.jsonl` by exact name, so a `*`, `?` or `[` in a real folder name is never a
       pattern. Exactly one match, else no proof. The same for `<session>/subagents`.
-    - `Lstat` only, never a content read; a symlink where a transcript or sub-agent file should
-      be is no proof (security r17).
+    - `Lstat` only, never a content read, for the transcripts; a symlink where a transcript or
+      sub-agent file should be is no proof (security r17).
+  - **Every sub-agent finished: an active-sub-agent signal** (reviewer-codex r17, r18). Quiet files
+    alone cannot tell a finished sub-agent from one waiting minutes on a model call. Claude Code
+    keeps, beside each sub-agent's transcript, `agent-<id>.meta.json`, and adds `"finished": true`
+    to it only when that sub-agent ends. Probe, 2026-12-11 [probe], on this host's client: a
+    background sub-agent's meta held no `finished` key while it ran, and `"finished": true` once it
+    had ended; two older sub-agents' metas held `"finished": true`.
+    - So the reading requires, for every `subagents/agent-<id>.jsonl` of the session, a sibling
+      `agent-<id>.meta.json` that is a regular file (`Lstat`), at most 64 KiB, parses as JSON and
+      holds `"finished": true`. A meta missing, unreadable, unparsable, or without that value: a
+      sub-agent may be running, so no proof. Only that one field is kept from the file.
+    - The format is the client's, not documented. Step 1 pins it on the minimum client version
+      the drain accepts, and a client whose meta lacks the field fails closed (no proof), never
+      open. A sub-agent ended by a crash without its `finished` keeps its session unproved until a
+      `/clear` starts a new one; that is the fail-closed cost.
   - **The reading:** for the transcript and every `subagents/*.jsonl`, name, size and mtime;
     plus the snapshot's `State`, `TS`, `DeclTS` and the record's `At` and `session`. Taken at each
     drain loop and kept per (agent, pid, start) in `<home>/.local/state/agentbus/drain-quiet.json`
@@ -300,9 +314,10 @@ Nothing is inferred from the absence of evidence.
 3. **Nothing typed since.** The holder's `InputAt` (C) is zero or before the record's `mono`.
    An interrupted turn, a StopFailure, a hook that never ran or could not write, a `/compact` or
    `/resume` typed: each leaves input after the last Stop record, so no proof until the next Stop.
-4. **Quiet across two loops** (E). The session's transcript and its sub-agents' files, the
-   snapshot's state and times, and the record are unchanged since a reading at least 4 minutes
-   old, and again at the re-check. This one observable covers every source of a turn, the
+4. **Quiet across two loops, every sub-agent finished** (E). The session's transcript and its
+   sub-agents' files, the snapshot's state and times, and the record are unchanged since a reading
+   at least 4 minutes old, and again at the re-check; and every sub-agent's meta says
+   `"finished": true`, read at both times. This one observable covers every source of a turn, the
    terminal or not, listed or not. Claude Code is the only client with hooks and a transcript the
    drain trusts; every other client (`authoritative = []`) has no proof and stays the person's
    (§4).
@@ -313,10 +328,8 @@ Every fact is read twice: at the check, and again in the reload protocol's re-ch
 the close (`drain.go:274-283`), after the reload intent has stopped the dispatcher's wakes
 (`BeginSwap`, `:245`) and any wake being typed has landed (`:259-272`). **Residual:** a prompt
 arriving between that re-check and the close, a few milliseconds, by the person's own keys (the
-person-active check of the re-check covers any key before it). And a background sub-agent that
-writes nothing to its transcript for the whole window and runs no descendant (a single model call
-longer than about 5 minutes) after a turn whose start flip failed or never fired and which ended
-on StopFailure.
+person-active check of the re-check covers any key before it). A sub-agent waiting on a long
+model call is no longer a residual: its meta has no `finished` until it ends.
 
 Under `auto-all`, facts 2-4 are waived for an agent whose background is unknown (the person's
 standing yes); fact 1, fact 5 and known running work still hold.
@@ -375,6 +388,10 @@ As in quiet-update-drain §8, with no wake for a success, plus:
        `<config>/projects` is touched; a config folder with `[` in its name is listed, not globbed;
        a relative or unclean `CLAUDE_CONFIG_DIR` falls back to `<home>/.claude`; a symlinked
        transcript => not proved; no file content is read;
+     - sub-agents: a meta without `finished` (running), a meta missing, a symlinked or oversized
+       meta, or unparsable JSON => not proved; all metas `"finished": true` and quiet => proved;
+       a sub-agent finishing between the check and the re-check changes its files, so nothing is
+       closed that loop;
      - step 1 probes, with a disposable session on this host: a typed prompt, a cross-session
        message under `accept`, a session cron and a running background sub-agent each grow the
        session's files within the window (pinned in the test notes);
@@ -421,6 +438,6 @@ Steps 1 and 2 are independent; 3 and 4 after 2.
    un shell de fond lancé par Codex ou agy est alors arrêté.
 3. Garder `ask` par défaut ; vous mettez `auto` vous-même dans config.toml.
 
-Risque résiduel de `auto`, à connaître : un sous-agent de fond qui n'écrit rien pendant 5 minutes
-et ne lance aucun processus, après un tour dont aucun signal n'a été enregistré, pourrait être
-arrêté.
+Risque résiduel de `auto` : quelques millisecondes entre la dernière vérification et la fermeture
+du terminal. Un agent n'est déplacé qu'avec une preuve positive qu'il est au repos ; sinon il reste
+et figure dans la question.
