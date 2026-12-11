@@ -92,10 +92,17 @@ a reading, "none in flight" (`bus/bgtasks.go:153-154`) [code].
   (`turnhook.go:64-65`, no matcher at `launch.go:767`) [code]. SessionStart also fires on
   `compact` and `fork` [doc, same page], when the same process keeps its sub-agents and shells,
   and the dispatcher itself types `/compact` (`dispatch.auto_compact`). New, by source:
-  - `startup` and `resume`: a new process (a new pid). Write an empty record for that pid. The old
-    process's in-process work ended with it, and any shell it left is the new process's descendant
-    only if re-parented, which the process source reads live [code: process source at
-    `background.go:260`].
+  - `startup` and `resume`: an empty record **only when the process is demonstrably new**. That
+    means the stored record is absent or belongs to another pid than the hook's caller (the pid the
+    report carries, as `WriteBgTasks` takes it, `bus/bgtasks.go:155`). The check is made in the
+    write script, under the same key (`bgTasksWrite`, `:180-199`).
+    - The old process's in-process work ended with it. A shell it left is the new process's
+      descendant only if re-parented, which the process source reads live [code: process source
+      at `background.go:260`].
+    - `resume` also covers an interactive `/resume` inside the running process [doc, same page],
+      with the same pid and its background work alive. A record of the **same pid** is
+      therefore never emptied by SessionStart, whatever the source. It is marked open, as at a
+      turn start.
   - `clear`: an empty record **only if step 1's probe shows** that `/clear` ends the session's
     background sub-agents and tasks in Claude Code. Otherwise the record is marked open, as at a
     turn start.
@@ -281,8 +288,10 @@ As in quiet-update-drain §8, with no wake for a success, plus:
      - an empty record, then a turn start and no Stop, reads unknown;
      - a Stop without `background_tasks` after a turn start reads unknown;
      - a turn start, then a SubagentStop with an empty list, and no Stop, reads unknown;
-     - SessionStart `startup`: an empty record for the new pid reads none, and a live descendant
-       reads running;
+     - SessionStart `startup` or `resume` with no record, or a record of another pid: an empty
+       record for the new pid reads none, and a live descendant reads running;
+     - SessionStart `resume` with a record of the same pid (an interactive `/resume`): the record
+       is kept and marked open (unknown), its tasks unchanged;
      - SessionStart `compact`: the record is kept and marked open (unknown); `fork` the same;
      - `clear`: as the probe decides, the test pins that branch;
      - `TestNoHostRuntimeWithoutHooks`: every non-test `HostRuntime{` sets `Hooks`.
