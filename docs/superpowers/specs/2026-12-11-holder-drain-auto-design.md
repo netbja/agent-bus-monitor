@@ -182,17 +182,26 @@ SessionStart by source) with that one rule; none of them is built.
       open. A sub-agent ended by a crash without its `finished` keeps its session unproved until a
       `/clear` starts a new one; that is the fail-closed cost.
     - The other signals master named:
-      - a child process is fact 5 (the process source, any non-helper descendant);
-      - **an open socket to the model endpoint cannot be read as activity, measured** (reviewer-codex
-        r21-r23). Probe, 2026-12-11 [probe], `ss -tnpi state established` per `claude` process:
-        coder, idle 26 minutes, held 2 connections on :443, with data received 126 s and 99 s
-        before; sentinel, idle 34 minutes, held 1, data 181 s before; foureyes and docs held 0.
-        Idle clients keep connections open and exchange data every one to three minutes, so
-        "a socket is open" or "data within the window" would hold idle agents forever, and "no
-        socket" says nothing a busy one could not also show between requests. Per master's
-        directive 1797026525618-0 ("if you judge it impossible, say so ... keep auto-drain opt-in
-        off by default"): judged impossible as a signal, `auto` stays opt-in (§6).
-      - **What covers a parent turn in flight instead: the screen** (fact 5). While Claude Code
+      - a child process is fact 6 (the process source, any non-helper descendant);
+      - **no open connection to the model endpoint: a hard hold** (master's directive
+        1797027149080-0, reviewer-codex r21-r24). At both reads and at the final re-check, the
+        drain lists the established TCP connections owned by the proved process and its
+        descendants (Linux: `/proc/<pid>/net/tcp` and `tcp6` matched to the inodes of
+        `/proc/<pid>/fd`, the pid tree from the process source; macOS: `proc_pidfdinfo` with
+        `PROC_PIDFDSOCKETINFO`) and holds the agent if any one's peer is an address of the model
+        endpoint. The endpoint is `ANTHROPIC_BASE_URL`'s host when the process's own environment
+        sets it (that one variable, as for `CLAUDE_CONFIG_DIR`), else `api.anthropic.com`,
+        resolved by the drain at the check. A list it cannot read, a name it cannot resolve, or a
+        pid tree it cannot walk: hold. A hard hold under `auto` and `auto-all` alike.
+      - **Its measured cost, for the person** [probe, 2026-12-11]: `ss -tnpi state established`
+        per `claude` process showed coder, idle 26 minutes, with 2 connections to
+        `160.79.104.10:443`, which is `api.anthropic.com`, data received 99 s and 126 s before;
+        sentinel, idle 34 minutes, 1 connection to the same address. Idle clients keep pooled
+        connections to the endpoint and refresh them every one to three minutes. So under this
+        rule most idle Claude agents are held, and `auto` moves an agent only when its client has
+        closed its connections. That is the fail-closed choice master made; `auto` stays opt-in
+        and Q1 tells the person.
+      - **The screen, as well** (fact 6). While Claude Code
         runs a turn, a model call included, it draws its working line and redraws it as its timer
         counts, so the terminal is never settled: `Ready = settled && ready`, settled meaning
         nothing written for 800 ms (`DefaultSettle`, `dispatch/hostruntime.go:71`, `:171-187`)
@@ -278,8 +287,8 @@ The drain closes a stale terminal when all of the following hold:
 1. the agent of that name is proved in another terminal, on the current build (the agent itself
    was moved or never left);
 2. no person is active in it and no line is typed (the same `Activity` reads as `skipWhy`);
-3. its own client process passes facts 2, 3 and 5 of §7's proof (its own record, nothing typed
-   since, no descendant); it has no proved snapshot, so no transcript to read, and item 4's 30
+3. its own client process passes facts 2, 3, 5 and 6 of §7's proof (its own record, nothing
+   typed since, no model connection, no descendant); it has no proved snapshot, so no transcript to read, and item 4's 30
    minutes of silence stand in for fact 4. A terminal whose client cannot have that proof (codex,
    grok, kimi, agy: `authoritative = []`) is never closed by the drain; it is named for the
    person;
@@ -365,7 +374,9 @@ Nothing is inferred from the absence of evidence.
    terminal or not, listed or not. Claude Code is the only client with hooks and a transcript the
    drain trusts; every other client (`authoritative = []`) has no proof and stays the person's
    (§4).
-5. **Today's checks, and a ready screen** (`skipWhy`, `drain.go:186-219`): the terminal not
+5. **No model connection** (E): no established connection from the process tree to the model
+   endpoint, at both reads and the re-check; unreadable is a hold, under `auto-all` too.
+6. **Today's checks, and a ready screen** (`skipWhy`, `drain.go:186-219`): the terminal not
    working or blocked, **and `Ready`** (its prompt matched on a screen settled for 800 ms,
    `dispatch/hostruntime.go:171-187`; a turn in flight keeps drawing), no person active, no
    draft, and the process source sees no non-helper descendant.
@@ -377,8 +388,8 @@ arriving between that re-check and the close, a few milliseconds, by the person'
 person-active check of the re-check covers any key before it). A sub-agent waiting on a long
 model call is no longer a residual: its meta has no `finished` until it ends.
 
-Under `auto-all`, facts 2-4 are waived for an agent whose background is unknown (the person's
-standing yes); fact 1, fact 5 and known running work still hold. The sub-agent signal of E is
+Under `auto-all`, facts 2-4 are waived (fact 5, the model connection, never is) for an agent whose background is unknown (the person's
+standing yes); facts 1, 5 and 6 and known running work still hold. The sub-agent signal of E is
 never waived: a session with any sub-agent file whose meta is not read as `"finished": true`
 (unfinished, unreadable or missing) holds the agent under `auto-all` too (reviewer-codex r19,
 r20).
@@ -448,7 +459,12 @@ As in quiet-update-drain §8, with no wake for a success, plus:
        meta, or unparsable JSON => not proved; all metas `"finished": true` and quiet => proved;
        a sub-agent finishing between the check and the re-check changes its files, so nothing is
        closed that loop;
-     - fact 5: a terminal not `Ready` (screen not settled, or no prompt matched) => not proved,
+     - the model connection: an established connection from the process, or from a descendant,
+       to an endpoint address => held, under `auto` and `auto-all`; `/proc/<pid>/net/tcp`
+       unreadable, the name unresolvable, or the fd list unreadable => held; a connection to
+       another address only => not held by this fact; `ANTHROPIC_BASE_URL` in the process's
+       environment names the endpoint;
+     - fact 6: a terminal not `Ready` (screen not settled, or no prompt matched) => not proved,
        at the check or the re-check; step 1 probes a parent turn in a long model wait (the screen
        keeps redrawing) and pins it;
      - step 1 probes, with a disposable session on this host: a typed prompt, a cross-session
@@ -460,7 +476,7 @@ As in quiet-update-drain §8, with no wake for a success, plus:
    - The child `--auto`, its config read and refusals, the proof (§7), `DeclState`.
    - The updater's loop runs it on any old terminal; the ask only for the unknown ones.
    - Tests:
-     - each of facts 1-5 false, one at a time, under `auto`: the agent stays, listed unknown;
+     - each of facts 1-6 false, one at a time, under `auto`: the agent stays, listed unknown;
      - all true: it moves;
      - a fact turning false between the check and the re-check (input typed, a new record with a
        task): nothing is closed;
@@ -499,6 +515,10 @@ l'activer sur cet hôte une fois construit ?
 2. `auto-all` : en plus, les agents dont le fond est inconnu (Codex, agy…) partent s'ils sont
    déclarés au repos ; un shell de fond qu'ils auraient lancé est alors arrêté.
 3. Non, garder `ask` : la question à chaque mise à jour, comme aujourd'hui.
+
+Coût mesuré : un agent Claude au repos garde des connexions ouvertes vers l'API et les rafraîchit
+toutes les une à trois minutes ; `auto` ne déplace un agent que lorsque son client les a fermées,
+donc la plupart des agents Claude au repos resteront et figureront dans la question.
 
 Risque résiduel de `auto` : quelques millisecondes entre la dernière vérification et la fermeture
 du terminal. Un agent n'est déplacé qu'avec une preuve positive qu'il est au repos ; sinon il reste
