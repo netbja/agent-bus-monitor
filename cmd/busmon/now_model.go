@@ -79,6 +79,10 @@ type nowRecord struct {
 	rank     int    // Needs you: For you's rank
 	alertAt  time.Time
 	say      string // the row's plain words when this record leads it (busmon-future §4.2), "" the kind's
+	// What the Board places it by (busmon-kanban §3.2): a merge item's
+	// Mergeable, a plan task's state.
+	mergeable bool
+	plan      plan.State
 }
 
 // nowReview is a review's count at its head (§4.3, the person's Q6).
@@ -309,7 +313,7 @@ func (b *nowBuilder) addPlan() {
 		if r.Ask != "" {
 			b.asks[r.Ask] = key
 		}
-		rec := nowRecord{Kind: "plan", ID: r.Task.ID, Section: nowOther, Word: "next", At: msTime(r.LastFact)}
+		rec := nowRecord{Kind: "plan", ID: r.Task.ID, Section: nowOther, Word: "next", At: msTime(r.LastFact), plan: r.State}
 		person := r.Task.Owner == plan.Person
 		switch {
 		case r.State == plan.Done:
@@ -404,7 +408,7 @@ func (b *nowBuilder) addMerges() {
 				}
 			}
 			row.Records = append(row.Records, nowRecord{Kind: "merge", ID: it.Head, Section: nowNeedsYou, Word: "merge",
-				Note: strings.Join(it.Reasons, ", "), At: msTime(it.ApprovedAt), rank: rankMerge, say: say})
+				Note: strings.Join(it.Reasons, ", "), At: msTime(it.ApprovedAt), rank: rankMerge, say: say, mergeable: it.Mergeable})
 		}
 	}
 }

@@ -126,7 +126,7 @@ func (m Model) headerData() headerData {
 	s := m.snap
 	return headerData{icons: m.cfg.settings.Icons, dev: m.cfg.settings.Dev, project: m.cfg.project, badge: m.now.Before(m.ui.badgeUntil), health: s.health, guardian: s.guardian, dispatch: s.dispatch,
 		missions: s.missions, missionsArmed: s.conductorArmed || s.missionRun != nil, pilot: s.pilot, self: m.cfg.self, update: s.update, codex: s.codexUpdate, note: s.configNote,
-		background: backgroundChip(s.agents, s.pilot, m.now), strip: m.nowM.strip(activityUnread(m.feed.feed)),
+		background: backgroundChip(s.agents, s.pilot, m.now), strip: m.board.strip(activityUnread(m.feed.feed)),
 		unread: activityUnread(m.feed.feed), pause: s.pause, holds: s.holds, pace: s.pace, budgets: s.budgets, bars: m.barView(),
 		plan: s.plan, now: m.now, shell: true, others: othersSummary(m.others, m.cfg.project, time.Now())}
 }
