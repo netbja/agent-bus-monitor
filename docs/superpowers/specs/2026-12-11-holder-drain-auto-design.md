@@ -62,9 +62,21 @@ a reading, "none in flight" (`bus/bgtasks.go:153-154`) [code].
   - Readers keep today's rule for a record that says **running**: one written more than an hour
     ago with a non-empty task list is "not read", so a lost stop never holds an agent forever.
     That is today's effect, moved from the TTL into the reader.
-  - A record that says **none** (an empty list) is read at any age while its pid is the agent's.
-    The agent cannot start work without a turn, and every turn ends with a Stop that rewrites the
-    record [inferred, from `bus/bgtasks.go:20`: written by Stop and SubagentStop].
+  - A record that says **none** (an empty list) is read at any age while its pid is the agent's,
+    **and no turn has started since it was written**. A Stop does not always follow a turn. Claude
+    Code fires no Stop on a user interrupt, and fires StopFailure instead on an API error
+    (code.claude.com/docs/en/hooks, Stop) [doc]. Our launch hooks neither
+    (`rolecfg/launch.go:767-772`) [code], and the hook writes only when `background_tasks` is
+    present (`cmd/agentbus/turnhook.go:62`) [code]. So an interrupted turn that started a sub-agent
+    (in-process, no descendant) would leave the previous turn's empty record. Therefore:
+    - **At turn start the record is marked open.** The UserPromptSubmit hook, already wired
+      (`launch.go:768`, `turnhook.go` `start`), sends a report that sets `open_at` (Redis TIME) on
+      the agent's record for its pid. It keeps the tasks and their `first_seen`. It runs for every prompt,
+      a slash command included: the state flip skips those (`turnhook.go:73-75`), the open mark
+      does not, since a custom command can start work.
+    - A Stop or SubagentStop with `background_tasks` rewrites the record and clears `open_at`.
+    - **A reader takes an open record as "not read"** (unknown), at any age. This also covers
+      StopFailure and a Stop without `background_tasks`.
   - The readers to change are `dispatch.HooksFrom` (ex-`bgHooks`) and
     `cmd/busmon/background.go:30` (its own `> bus.BgTasksTTL` age check). The writers keep
     `BgTasksTTL`: `bus/bgtasks.go:178` and the relay at `bus/relayown.go:227`. List built at
@@ -73,15 +85,19 @@ a reading, "none in flight" (`bus/bgtasks.go:153-154`) [code].
     - `bgtasks.go:29` defines the key;
     - `:213` is the drop and `:219` the read;
     - `:240` is `BgTasksOf`, a pipeline read for busmon; its age judgement is `background.go:30`.
-- **After a `/clear`** (SessionStart drops the record), the agent has no record until its next
-  Stop, so it reads unknown. Step 1 writes an empty record at SessionStart for the new pid
-  instead of deleting it. Two things make that safe:
-  - A new session has no sub-agent or task of its own.
-  - A shell that outlived the old session is still the agent's descendant, so the process source
-    (also authoritative) reads it live and the judgement is running [code: process source at
+- **SessionStart, by its `source`.** Today SessionStart drops the record whatever its source
+  (`turnhook.go:64-65`, no matcher at `launch.go:767`) [code]. SessionStart also fires on
+  `compact` and `fork` [doc, same page], when the same process keeps its sub-agents and shells,
+  and the dispatcher itself types `/compact` (`dispatch.auto_compact`). New, by source:
+  - `startup` and `resume`: a new process (a new pid). Write an empty record for that pid. The old
+    process's in-process work ended with it, and any shell it left is the new process's descendant
+    only if re-parented, which the process source reads live [code: process source at
     `background.go:260`].
-  - The step's test pins this. A probe on Claude Code that a background shell survives `/clear`
-    as a descendant is part of step 1. If it does not survive, nothing changes.
+  - `clear`: an empty record **only if step 1's probe shows** that `/clear` ends the session's
+    background sub-agents and tasks in Claude Code. Otherwise the record is marked open, as at a
+    turn start.
+  - `compact` and `fork` (and any source not listed): the record is marked open, never emptied.
+  - The hook reads `source` from its input (a new field of the decoded struct, `turnhook.go:44-52`).
 
 Effect: an idle Claude agent with no sub-agent, no task and no non-helper descendant reads
 **none**, and moves.
@@ -142,11 +158,17 @@ The drain closes a stale terminal when all of the following hold:
 1. the agent of that name is proved in another terminal, on the current build (the agent itself
    was moved or never left);
 2. no person is active in it and no line is typed (the same `Activity` reads as `skipWhy`);
-3. its own process tree has no non-helper descendant (the process source, judged with the
-   terminal's profile). The hook source is not used: its record belongs to the proved process;
+3. its profile's `authoritative` list includes `process` (Claude's does,
+   `agentstate/clients/claude.toml:28`), and its own process tree has no non-helper descendant.
+   A terminal whose profile has no authoritative process source (codex, grok, kimi, agy:
+   `authoritative = []`) is never closed by the drain: it is named for the person. The hook
+   source is not used, since its record belongs to the proved process;
 4. its program has written nothing for 30 minutes (`Activity.OutputAt`, `termhost/host.go:61`).
 
-Otherwise it stays, named in the report as today. A closed one is a ledger event (`TermEvent`, by
+Otherwise it stays, named in the report as today. Such a terminal may hold a live client that
+was never proved: a duplicate role instance at its prompt. Closing it is intended. It has no
+person, no descendant and no output for 30 minutes, and the role runs proved elsewhere, so its
+idle conversation is what ends. The event names the terminal's profile. A closed one is a ledger event (`TermEvent`, by
 `holder-drain`, detail "stale terminal closed"). A stale terminal whose agent is proved nowhere is
 never closed: `agentbus up` is the remedy, as today (`drain.go:230`).
 
@@ -203,9 +225,18 @@ rights (`roles.toml:168-172`).
 
 Under `auto` and `auto-all`, an agent moves only when every rule below holds. The first rule is
 new: the person's "drain only a role that has declared idle or handed off".
-- its declared state is `idle` or `done`, or it has declared a hand-off (`agentbus handoff`). A
+- its state was declared `idle` or `done`, or it has declared a hand-off (`agentbus handoff`). A
   declared `working`, `waiting` or `blocked` agent stays. Today only `working` stays
-  (`drain.go:188`), so master's `waiting` would move;
+  (`drain.go:188`), so master's `waiting` would move.
+  - The drain reads the snapshot's `State` and `Auto`. The turn hooks flip between idle and
+    working with `Auto = "turn"`, and only from idle or working (`bus/turnstate.go:48-61`) [code].
+  - So an `idle` with `Auto = ""` is declared, and it moves.
+  - An `idle` with `Auto = "turn"` is a turn's end. It moves only if the state declared under the
+    flips was `idle`.
+  - `turnChange` keeps that declared state in a new snapshot field `DeclState`, beside `DeclTS`,
+    which it already keeps (`turnstate.go:57-58`).
+  - An agent that declared `working` and whose turn then ended stays. Its declaration says it is
+    still on a task;
 - everything `skipWhy` already checks (`drain.go:187-219`): terminal not working or blocked, no
   person active, background none (or unknown, under `auto-all` only), no draft;
 - the reload protocol's re-check of the same idle process before the close (`drain.go:274-283`).
@@ -238,18 +269,27 @@ As in quiet-update-drain §8, with no wake for a success, plus:
 1. **Hooks in the drain (A, B, `/clear`).**
    - `dispatch.HooksFrom`; `holderdrain.NewDeps` sets it.
    - The reader rule for a record older than 1 h; `BgTasksTTL` 7 d; busmon's check.
-   - The SessionStart empty record, after the probe of §3.1.
+   - The turn-start open mark; SessionStart by source, after the probe of §3.1 (`/clear` and
+     `/compact` with a background sub-agent and a background shell).
    - Tests:
      - a Claude-profile terminal in a drain with an empty record 5 h old moves;
      - with a 2 h old record listing a task, it reads unknown, not running;
      - a record of another pid is not read;
-     - after SessionStart, the empty record reads none and a surviving descendant reads running;
+     - an empty record, then a turn start and no Stop, reads unknown;
+     - a Stop without `background_tasks` after a turn start reads unknown;
+     - SessionStart `startup`: an empty record for the new pid reads none, and a live descendant
+       reads running;
+     - SessionStart `compact`: the record is kept and marked open (unknown); `fork` the same;
+     - `clear`: as the probe decides, the test pins that branch;
      - `TestNoHostRuntimeWithoutHooks`: every non-test `HostRuntime{` sets `Hooks`.
 2. **`updates.drain = auto | auto-all`.**
    - The child `--auto`, its config read and refusals, and the §7 declared-state rule.
    - The updater's loop runs it on any old terminal; the ask only for the unknown ones under `auto`.
    - Tests:
      - `waiting` stays;
+     - a declared `idle`, then a turn flip to working and back (`Auto = "turn"`, `DeclState` idle),
+       moves;
+     - a declared `working` whose turn ended (`Auto = "turn"`, `DeclState` working) stays;
      - `idle` moves;
      - `--auto` with `ask` in config is refused;
      - `--auto --ignore-background` is refused;
