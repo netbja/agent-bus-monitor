@@ -9,7 +9,7 @@
 [38;5;8m╰───[m[38;5;6m│[m   [38;5;12m1 Now[m       what is open, one row per task: what needs you first   [38;5;6m│[m[38;5;8m───╯[m
 [38;5;12m╭─[m [1;7;38;5;12m [m[38;5;6m│[m [38;5;7m              [m(questions, waits, merges), what is in progress, what  [38;5;6m│[m[38;5;7mn[m [38;5;12m─╮[m
 [38;5;12m│[m  [1mm[m[38;5;6m│[m [38;5;7m              [mwaits                                                  [38;5;6m│[m[38;5;8mhat[m[38;5;12m│[m
-[38;5;12m│[m  [1mF[m[38;5;6m│[m   [38;5;6m2 Plan[m      the plan's roadmap: now, next, later                   [38;5;6m│[m[38;5;7m   [m[38;5;12m│[m
+[38;5;12m│[m  [1mF[m[38;5;6m│[m   [38;5;13m2 Plan[m      the plan's roadmap: now, next, later                   [38;5;6m│[m[38;5;7m   [m[38;5;12m│[m
 [38;5;12m│[m  [38;5;8m [m[38;5;6m│[m   [38;5;2m3 Activity[m  everything said on the bus, live                       [38;5;6m│[m[38;5;8me  [m[38;5;12m│[m
 [38;5;12m│[m   [38;5;6m│[m                                                                      [38;5;6m│[m   [38;5;12m│[m
 [38;5;12m│[m[1;38;5;3m▼ N[m[38;5;6m│[m [1;38;5;6mtab[m moves the focus between panels;[1;38;5;6m 1-3[m pick one of the tabs.        [38;5;6m│[m[38;5;8m   [m[38;5;12m│[m

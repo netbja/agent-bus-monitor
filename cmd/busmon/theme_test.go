@@ -131,3 +131,24 @@ func TestStyleRoles(t *testing.T) {
 		}
 	}
 }
+
+// busmon-agy-p2-7: every panel's frame is its own colour, on every palette
+// with colour: unfocused Agents and focused Plan no longer share the blue.
+func TestPanelHuesDistinct(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		colors int
+	}{{"dark", 1 << 24}, {"light", 1 << 24}, {"dark", 16}} {
+		th, err := ResolveTheme(c.name, "", "", false, c.colors)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen := map[string]PanelID{}
+		for p, r := range panelHue {
+			if q, ok := seen[th.tags[r]]; ok {
+				t.Errorf("%s/%d: %s and %s share %s", c.name, c.colors, panelNames[p], panelNames[q], th.tags[r])
+			}
+			seen[th.tags[r]] = p
+		}
+	}
+}
