@@ -105,16 +105,18 @@ a reading, "none in flight" (`bus/bgtasks.go:153-154`) [code].
   for an interactive `/resume` in the running process, and on `compact` and `fork` [doc, same
   page]. In all three the same process keeps its sub-agents and shells, and the dispatcher itself
   types `/compact` (`dispatch.auto_compact`). New:
-  - **An empty record only when this process's own key is absent**, the source is `startup` or
-    `resume`, and the agent is local (not relayed). Under §3.1 B, an absent key means this
-    (pid, start) has had no turn and no hook write. A process that had any turn has its key,
-    created open at that turn's start at the latest. So the process has no in-process work of its
-    own [inferred from the key's writers above]. Any shell left by another process is not this
+  - **An empty record only when the source is `startup`**, this process's own key is absent, and
+    the agent is local (not relayed). `startup` is the first event of a new process, so it has had
+    no turn and has no in-process work of its own [doc: SessionStart `startup`, same page].
+    - `resume` never empties. An absent key there does not prove "no turn": the turn-start mark is
+      written as the hook's other reports are, with its error ignored (`reportBg`, `turnhook.go:92`; the flip, `:83`), so a failed write leaves
+      no key while a sub-agent runs. A process launched with `claude --resume` is new, but it
+      reads unknown until its first Stop; that delay is the price of failing closed. Any shell left by another process is not this
     one's in-process work, and it is read live by the process source [code: process source at
     `background.go:260`].
   - **Any other case marks the record open** (creating it if needed), and it reads unknown until
     the next Stop. That covers:
-    - the key present (an interactive `/resume`, a `/clear`, a compaction, a fork);
+    - `resume`, with or without a key; the key present on `clear`, `compact` or `fork`;
     - a relayed agent;
     - any other source.
   - `clear` gets an empty record only if step 1's probe shows that `/clear` ends the session's
@@ -310,6 +312,8 @@ As in quiet-update-drain §8, with no wake for a success, plus:
        live descendant reads running;
      - SessionStart `resume` with the key present (an interactive `/resume`): the record is kept
        and marked open (unknown), its tasks unchanged;
+     - a turn start whose write fails (broker down), then SessionStart `resume` in the same
+       process: the record is created open, reads unknown, and is never empty;
      - a duplicate process's SessionStart writes its own key, and the proved process's record is
        unchanged;
      - a relayed agent's SessionStart marks open and never empties;
