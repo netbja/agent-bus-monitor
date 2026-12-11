@@ -164,6 +164,11 @@ never closed: `agentbus up` is the remedy, as today (`drain.go:230`).
 The updater's child is `holder drain <p> --auto`. The child reads `updates.drain` itself from
 config.toml, as `--approved` recomputes its gate (`cmd/agentbus/holderdrain.go:151-160`). It
 refuses unless the value is `auto` or `auto-all`, and refuses `--ignore-background` next to it.
+`auto-all` sets only `Deps.IgnoreUnknownBackground` (the drain ask's second yes,
+`holderdrain/drain.go:75-79`), never `Deps.IgnoreBackground`. `IgnoreBackground` skips every
+background check, known-running work included (the empty `case d.IgnoreBackground:` in `skipWhy`,
+`drain.go:199`), whereas `IgnoreUnknownBackground` passes only an unknown judgement; a known
+running one still skips (`drain.go:200-209`).
 
 Under `auto`, the trigger is not only "after an install". At each loop, a project with any
 terminal on a build other than the current holder build (`holderdrain.Deps.Old`) is drained. That
@@ -181,8 +186,12 @@ covers old holders left by earlier releases.
 - `auto`: nothing. Plain `agentbus holder drain <p>`, with no gate at all, already moves the same
   agents (known-idle) for any caller without the two env names (`holderdrain.go:131`). `auto`
   also requires the declared idle or hand-off of §7, so it moves a subset of those agents.
-- `auto-all`: equal to the manual `--ignore-background`, which is open to the same callers
-  (`parseHolderDrainArgs`, `holderdrain.go:93-94`).
+- `auto-all`: the drain ask's second yes (`IgnoreUnknownBackground`), which today only a typed
+  yes gives (`--approved`, `holderdrain.go:151-160`). It is narrower than the manual
+  `--ignore-background`: that flag moves agents whose background work is known to run, while
+  `auto-all` still skips them. `--ignore-background` is already open, with no gate, to the same
+  env-stripped callers (`parseHolderDrainArgs`, `holderdrain.go:93-94`). So `auto-all` gives a
+  config.toml writer a subset of what such a caller already has.
 - The stale-terminal close (§5) is new. It runs only when the terminal holds no proved agent, no
   person, no descendant and no output for 30 minutes.
 
@@ -244,6 +253,8 @@ As in quiet-update-drain §8, with no wake for a success, plus:
      - `idle` moves;
      - `--auto` with `ask` in config is refused;
      - `--auto --ignore-background` is refused;
+     - under `auto-all` an agent with known running background work stays, and one with unknown
+       background moves (the Deps carry `IgnoreUnknownBackground` true, `IgnoreBackground` false);
      - under `auto` an unknown-background agent stays and is listed in an ask holding only it.
 3. **The owner asked once (§3.3).**
    - Check the updater's ACL user may send to the agent.
