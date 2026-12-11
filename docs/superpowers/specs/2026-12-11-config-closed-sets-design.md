@@ -96,8 +96,26 @@ There are two mechanisms, and they overlap:
 
 ### 3.2 Every closed-set key
 
-The search, at 578d6d7e: `grep -n 'fileOneOf(\|fileNameList(\|want [a-z_+-]*, [a-z_+-]* or\|want
-[a-z_+-]* or [a-z_+-]*"' config/keys.go`, plus the hits' key names. Each hit is placed below.
+The search, at 578d6d7e, has two parts.
+- `grep -n '"want ' config/keys.go` finds every refusal message of an inline or helper rule (74
+  hits). It is run with `grep -n 'fileOneOf(\|fileNameList(\|fileBool' config/keys.go` for the
+  helpers' callers.
+- The registry also appends `quotaProviderKeys()` (numbers) and `soundFileKeys()` (a sound name
+  or a path: open) (`keys.go:1061`).
+
+The closed sets are in the table below. Every other hit is open, by the kind of its message:
+- a number, size or percentage: 140, 447, 463, 545, 557, 570, 576, 717, 723, 787, 789, 796, 924,
+  1041, 1269, 1309, 1312, 1321, 1330, 1336;
+- a duration or an age: 347, 367, 415, 432, 735, 1031, 1165, 1221, 1361, 1363, 1429;
+- a time window: 152, 338, 992;
+- a name or a code: 288, 305, 319 (ISO code), 821 (a branch), 892 (an image), 951 (an age key);
+- a key chord: 704;
+- a path or a command: 921, 961, 1454;
+- an open list: 399, 836, 876, 1050, 1052, 1066, 1094;
+- `fileBool`: 1298;
+- the helper bodies `fileOneOf` and `fileNameList`: 1439, `config/notify.go:65`.
+
+The closed ones are in the table, `fileOneOf`'s callers (330, 353, 830, 840) included.
 
 | Key (line) | Values | Today on the page |
 |---|---|---|
@@ -113,6 +131,8 @@ The search, at 578d6d7e: `grep -n 'fileOneOf(\|fileNameList(\|want [a-z_+-]*, [a
 | updates.auto (329) | notify, install | **text** (PersonOnly: the page refuses an edit, `settings_ui.go:500`) |
 | updates.drain (352) | ask, off | **text**, PersonOnly as above |
 | dispatch.self_repair (602) | on, off, shadow (dev only) | ←→ (row override) |
+| **services.manager (674)** | auto, systemd, launchd, none | **text** |
+| **delivery.forge (797)** | auto, github, gitlab, bitbucket, none, local | **text** |
 | sentinel.reload (746) | on, propose, off | ←→ |
 | delivery.single_approval (829) | off, small | **text** |
 | delivery.same_provider_ok (839) | off, docs, small | **text** |
@@ -151,22 +171,41 @@ Hits that stay free text:
   - The hand-written rules above are removed where they only test membership. Keys with an `env`
     rule keep it (sound.mode, display.theme, display.graphs).
 - **busmon's `settingChoices` map goes.** The page reads `key.Choices()` for all of them.
-- **The rule that keeps it so:** `TestClosedSetKeysDeclareOptions`. Every String key whose file
-  rule refuses all but a fixed set declares `Options`. It is checked by feeding each declared
-  option (accepted) and a random word (refused). A new closed key without `Options` fails the
-  suite.
+- **The rule that keeps it so:** `TestEveryStringKeyIsClosedOrListedOpen`. It enumerates every
+  `Kind: String` key of `config.Keys` (lists included, the appended generators included). Each one
+  either declares `Options` or is named in the test's reviewed `openStringKeys` table, with the
+  kind of its open value (the classes of §3.2: a name, a path, a time window…).
+  - A new String key in neither place fails the suite. So a closed set cannot be added as text
+    without a reviewer seeing it in that table.
+  - For each key with `Options`: every option is accepted; a value that is not an option (the
+    first option with `x` appended) is refused; and for a list, an option twice is refused.
 
 ### 3.4 How each kind is edited
 
 | Kind | On the row | While open |
 |---|---|---|
 | Bool | Enter or Space flips and writes (today, `settings_ui.go:483-485`) | — |
-| **2 options** (notify.detail, compose.at_path, broker.runtime, broker.acl, backup.schedule, delivery.single_approval, updates.drain) | Enter or Space writes the other value at once, like a Bool | — |
-| **3 to 6 options** | Enter or Space opens the choice in place, `‹ summary ›` | ←→ **or Space** move to the next or previous value (nothing written); Enter writes; Esc leaves the file as it is |
+| **2 options, not guarded** (compose.at_path, broker.runtime, backup.schedule) | Enter or Space writes the other value at once, like a Bool | — |
+| **Guarded** (any number of options: notify.detail, broker.acl, dispatch.self_repair, sentinel.reload, delivery.forge) and **3 to 6 options** | Enter or Space opens the choice in place, `‹ summary ›` | ←→ **or Space** move to the next or previous value (nothing written); Enter writes; Esc leaves the file as it is |
 | **More than 6 options** (person.language) | Enter opens the filtered list (today) | typing filters, ↑↓, Enter writes, Esc leaves |
 | **List with options** (notify.events, notify.quiet_exempt, notify.targets, sound.events) | Enter or Space opens a checklist under the row: `[x] decision  [x] stall  [ ] for-you …` | ↑↓ move; **Space toggles**; Enter writes the checked values in the options' order; Esc leaves. No filter, so Space is never text |
 | Free text (durations, hours, numbers, globs, a command) | Enter opens the line editor | live check (§3.5) |
 
+- **Guarded keys** carry a new registry field, `Guarded: true`. These are the keys whose value
+  sends data out or weakens a protection:
+  - notify.detail `full` sends agent text to a phone;
+  - broker.acl `off` drops the broker's ACL users (`keys.go:858`, editable on the page: not
+    PersonOnly);
+  - dispatch.self_repair `off` stops repairs;
+  - sentinel.reload changes who restarts agents;
+  - delivery.forge changes where PRs are opened.
+
+  A guarded key is never flipped by one key. Space is busmon's fold key on Now and Plan, and a
+  stray press must not turn the ACL off. It always opens the choice, and the value shown is
+  written by Enter. A test pins the list: `TestGuardedKeys` names each one.
+- **PersonOnly keys are not edited on the page** (`settings_ui.go:500`): updates.auto,
+  updates.drain, delivery.single_approval and delivery.same_provider_ok. They declare `Options`
+  for the rule and the help, and Enter on their row keeps today's "edit config.toml yourself".
 - In the open choice, nothing is written while moving. An intermediate value would apply live:
   `notify.detail = full` sends agent text, and `dispatch.self_repair = off` stops repairs. One
   Enter writes the value shown.
@@ -220,13 +259,14 @@ Hits that stay free text:
      - health is Fail with `notify.on` and an unreadable folder, Unknown with `notify.on` off.
 2. **Options in the registry (§3.2, §3.3).**
    - Declare `Options` on every key of the table; file rules from `Options`; remove
-     `settingChoices`; `TestClosedSetKeysDeclareOptions`; the date-format equality test.
+     `settingChoices`; `TestEveryStringKeyIsClosedOrListedOpen`, `TestGuardedKeys`, the `Guarded` field; the date-format equality test.
    - Tests: every key accepts each option and refuses another word, as its old rule did (a table
      test over the old messages).
 3. **The page's editors (§3.4, §3.6).**
    - Two-option flip; the cycle with Space; the checklist; values that are not options shown.
    - Tests:
-     - notify.detail flips summary to full with one Enter;
+     - compose.at_path flips with one Enter; notify.detail and broker.acl open a choice, and Space
+       then Esc writes nothing;
      - in a 3-option choice, Space twice then Esc writes nothing;
      - in the checklist, Space toggles for-you and Enter writes `decision,stall,fail,blocked,prompt,for-you`;
      - a `for-youwqwD` in the file shows `[!]` and is gone after Enter;
@@ -246,7 +286,12 @@ Steps 1 and 2 are independent; 3 after 2; 4 after 3.
 
 ## 6. Question for the person (through master, in French)
 
-**Q1.** Pour un réglage à deux valeurs (Detail : summary/full), Entrée ou Espace :
+**Q1.** Pour un réglage à deux valeurs sans enjeu de sécurité (chemins @ absolus/relatifs,
+docker/podman, sauvegarde off/daily), Entrée ou Espace :
 1. **bascule et enregistre aussitôt, comme on/off (recommandé)** ;
 2. ouvre le choix, ←→ ou Espace pour changer, Entrée pour enregistrer (comme pour trois valeurs ou
    plus).
+
+Dans les deux cas, les réglages sensibles (Detail summary/full, ACL du broker, auto-réparation,
+redémarrage par sentinel, forge) s'ouvrent toujours en choix, et seule Entrée enregistre : une
+touche Espace égarée ne peut ni couper l'ACL ni envoyer le texte des agents sur le téléphone.
