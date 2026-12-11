@@ -185,6 +185,12 @@ func boardCases() []boardCase {
 		{"another's plan task waiting for the person, no ask", func(in *nowInput) {
 			in.plan = planState{loaded: true, rows: []plan.Row{planRow("t10", "coder", plan.Waiting)}}
 		}, "plan:t10", "In progress", "waiting", ""},
+		{"another's plan task waiting with an ask: For you, no mark", func(in *nowInput) {
+			r := planRow("t13", "coder", plan.Waiting)
+			r.Ask = "a13"
+			in.plan = planState{loaded: true, rows: []plan.Row{r}}
+			in.asks = []bus.Ask{{ID: "a13", From: "coder", Title: "which?", State: "open", Questions: []bus.AskQuestionState{{}}}}
+		}, "plan:t13", "For you", "", ""},
 		{"an untracked entry working", func(in *nowInput) {
 			in.requests = []request{{Task: "uw", Owner: "coder", State: "working", Updated: ago(time.Minute)}}
 		}, "task:uw", "In progress", "", ""},
@@ -444,5 +450,44 @@ func TestBoardOneForYouCount(t *testing.T) {
 	}
 	if got := workCountsOf(m.snap, m.cfg.self, m.now).you; got != col {
 		t.Errorf("workCountsOf %d, column %d", got, col)
+	}
+}
+
+// The ACL row (aclsync_view.go): the person's yes is For you's; a drift
+// the yes cannot apply is Blocked's.
+func TestBoardACL(t *testing.T) {
+	for name, c := range map[string]struct {
+		v    aclView
+		want string
+	}{
+		"the person's": {aclViewOf(t, aclJSONDrift), "For you"},
+		"blocked":      {aclViewOf(t, aclJSONBlocked), "Blocked"},
+	} {
+		in := nowIn(shellNow)
+		in.acl = c.v
+		if got, _ := where(boardFor(in, false), aclNowKey); got != c.want {
+			t.Errorf("%s: %s, want %s", name, got, c.want)
+		}
+	}
+}
+
+// recordPlace, record by record, for the records a row never holds alone
+// in the fixtures above (a thread in review beside its gate).
+func TestRecordPlace(t *testing.T) {
+	for _, c := range []struct {
+		rec  nowRecord
+		want boardPlace
+	}{
+		{nowRecord{Kind: "thread", Word: "review", Section: nowInProgress}, placeReview},
+		{nowRecord{Kind: "thread", Word: "review", Section: nowNeedsYou}, placeForYou},
+		{nowRecord{Kind: "thread", Word: "sent", Section: nowOther}, placeOther},
+		{nowRecord{Kind: "gate", Word: "review", Section: nowInProgress}, placeReview},
+		{nowRecord{Kind: "acl", Word: "confirm", Section: nowNeedsYou}, placeForYou},
+		{nowRecord{Kind: "acl", Word: "blocked", Section: nowAttention}, placeBlocked},
+		{nowRecord{Kind: "request", Word: "superseded", Section: nowOther}, placeOther},
+	} {
+		if got, _, ok := recordPlace(c.rec, false); got != c.want || !ok {
+			t.Errorf("%s/%s: %v %v, want %v", c.rec.Kind, c.rec.Word, got, ok, c.want)
+		}
 	}
 }
