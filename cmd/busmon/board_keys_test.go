@@ -411,3 +411,76 @@ func TestBoardGoldens(t *testing.T) {
 	m.paint = newPainter(th)
 	checkGolden(t, "board-drawer-160x45.ansi", m.View().Content+"\n")
 }
+
+// foureyes r2 F1: a drawer longer than the panel is cut to half of it: the
+// board keeps its top rows (§4.3), the selected card in view above it.
+func TestBoardDrawerAtMostHalf(t *testing.T) {
+	pinLocal(t)
+	m := nowReadShell(t, 120, 18) // a short panel: the thread's drawer is longer than half of it
+	if !m.selectCardKey("task:acl-sync-3") {
+		t.Fatal("no acl-sync-3 card")
+	}
+	m = keys(t, m, kEnter)
+	h := m.layout.Lower.H - 2
+	r, _ := m.nowRowByKey("task:acl-sync-3")
+	if full := len(m.boardDrawer(r, m.layout.Lower.W-2)); full <= h/2 {
+		t.Fatalf("the fixture's drawer (%d lines) fits half the panel (%d rows): nothing to cut", full, h)
+	}
+	if n := len(m.boardV.drawer); n > h/2 || m.boardV.boardH < h-h/2 {
+		t.Fatalf("drawer %d lines, board %d rows, inside %d: the board lost its top rows", n, m.boardV.boardH, h)
+	}
+	for _, cv := range m.boardV.cols {
+		if cv.col != m.ui.now.col {
+			continue
+		}
+		for i, row := range cv.rows {
+			if row.key == "task:acl-sync-3" && row.bar && (i < cv.top || i >= cv.top+m.boardV.boardH-2) {
+				t.Fatalf("the selected card's row %d is out of view (top %d, %d rows)", i, cv.top, m.boardV.boardH-2)
+			}
+		}
+	}
+}
+
+// foureyes r2 F2: w nudges only an agent; the ACL drift card in Blocked is
+// the person's, so w there keeps its meaning (answer, or write to master),
+// never "@<person> nudge".
+func TestBoardWNudgesOnlyAnAgent(t *testing.T) {
+	f := &aclFake{answers: map[string][]aclAnswer{}}
+	m := aclShell(t, f, nil, "", nil)
+	snap := m.snap
+	snap.acl = aclViewOf(t, aclJSONGuarded)
+	m = step(t, m, pollMsg{snap: snap, at: shellNow})
+	if !m.selectCardKey(aclNowKey) || m.ui.now.col != boardBlocked {
+		t.Fatalf("the guarded drift: column %v selected %q", m.ui.now.col, m.lists.now.Selected())
+	}
+	if c, _ := m.boardCardOf(aclNowKey); cardNudge(c, c.Row.Phrase) == "" {
+		t.Fatal("the fixture's card has nothing to nudge: the guard is not what stops w")
+	}
+	m = press(t, m, 'w')
+	if c := m.ui.compose; c != nil && (c.to.value() == "@"+m.cfg.self || strings.HasPrefix(c.area.value(), "nudge:")) {
+		t.Fatalf("w nudged the person: to %q text %q", c.to.value(), c.area.value())
+	}
+}
+
+// foureyes r2 nit B12: a group card offers w only when its owner is an
+// agent w can write to.
+func TestGroupNudgeKeyNeedsAnAgent(t *testing.T) {
+	m := fixtureShell(t, 160, 45)
+	card := func(key string, agent bool) boardCard {
+		c := boardCard{Row: nowRow{Key: key, Owner: "coder", Phrase: "blocked: x"}, Owner: "coder", Col: boardBlocked}
+		if agent {
+			c.Row.Actions = []string{"i nudge coder"}
+		}
+		return c
+	}
+	for _, agent := range []bool{true, false} {
+		it := groupCards([]boardCard{card("task:a", agent), card("task:b", agent)})[0]
+		var text []string
+		for _, r := range m.groupOf(it, false, 50) {
+			text = append(text, r.line.text())
+		}
+		if got := strings.Contains(strings.Join(text, "\n"), "w nudge"); got != agent {
+			t.Errorf("agent owner %v: w nudge offered %v:\n%s", agent, got, strings.Join(text, "\n"))
+		}
+	}
+}
