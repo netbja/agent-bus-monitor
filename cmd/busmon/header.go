@@ -53,6 +53,8 @@ type hItem struct {
 	right bool      // right-aligned on its row (the clock)
 	order int       // display order
 	hit   headerHit // what a click on it does (§3.2)
+	key   string    // a gauge's provider, when its icon pair leads the item (busmon-kanban §7.2)
+	keyW  int       // the icon pair's cells
 }
 
 const minProject = 6
@@ -191,7 +193,7 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 		}
 		// spec §7.2: either gauge carries its provider's pair, in the wide tier only (reviewer-codex)
 		if icon := providerIcon(d.icons, n); icon != "" && tier == TierWide {
-			pairs = append(pairs, iconAt{len(items) - 1, iconPair(icon, n)})
+			pairs = append(pairs, iconAt{len(items) - 1, iconPair(icon, n), n})
 		}
 	}
 	if why := unknownWhy(d.dispatch); unknownQuota && why != "" {
@@ -250,6 +252,7 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 		with := slices.Clone(items)
 		for _, p := range pairs[:k] {
 			with[p.item].line = append(Line{p.pair}, with[p.item].line...)
+			with[p.item].key, with[p.item].keyW = p.provider, Width(p.pair.Text)
 		}
 		if a, c := admitHeader(with, rows, width, gap); slices.Equal(a, admitted) && slices.Equal(c, cut) {
 			items = with
@@ -281,6 +284,9 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 			if it.hit != hitNone {
 				spans = append(spans, headerSpan{row: r, x: left.Width(), w: l.Width(), hit: it.hit})
 			}
+			if it.key != "" { // the icon alone: the gauge right of it is no target
+				spans = append(spans, headerSpan{row: r, x: left.Width(), w: min(it.keyW, l.Width()), hit: hitProvider, key: it.key})
+			}
 			left = append(left, l...)
 			first = false
 		}
@@ -296,8 +302,9 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 
 // iconAt is a header item's icon pair (busmon-icons).
 type iconAt struct {
-	item int
-	pair Seg
+	item     int
+	pair     Seg
+	provider string
 }
 
 // admitHeader is the header's admission: items cheapest-first by priority,

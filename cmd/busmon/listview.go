@@ -22,6 +22,10 @@ type ListItem struct {
 // marker, so builders can lay a row out in a fixed width (panel width − 4).
 const listGutter = 2
 
+// listRowW is the width a list's rows are drawn at in a panel of rect r:
+// its frame and the gutter out.
+func listRowW(r Rect) int { return max(0, r.W-2-listGutter) }
+
 // listState is busmon's one selectable, scrolling list (For you, Agents,
 // Activity, Board, Requests and the picker): keyed selection, tail mode, the
 // wheel's anchor, clicks and the scrollbar track. rect and focused are the

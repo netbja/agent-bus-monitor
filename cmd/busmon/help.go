@@ -121,6 +121,7 @@ func helpText() []Line {
 	row(nfSend+" "+GlyphSvcDispatch+" dispatch", "ready, down, failed, gave up, waiting for the holder: the service that wakes agents.")
 	row(nfRocketLaunch+" "+GlyphSvcMissions+" missions", "armed (its lease live), disarmed, or missions running "+GlyphNone+" tests n/m while a change's missions run.")
 	more("rest the pointer on an icon, or click it: a label says what it is and its state; a click on health opens F5 too.")
+	more("the same on a gauge's provider icon (its quota's state) and on an agent's flags cell (what each flag means).")
 	row("used", "account windows consumed per provider (session / week), shared by every agent.")
 	row("queue", "messages that would wake this agent: addressed, not wake=no, within the horizon.")
 	more(GlyphNone + " = measured zero, " + GlyphDash + " = not measured yet, N? = last read failed.")
