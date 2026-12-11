@@ -38,9 +38,13 @@ func TestPlanTabKeys(t *testing.T) {
 			t.Fatalf("%c on the tab: %+v, want the drawer", k, p)
 		}
 	}
-	// The arrows step across the three tabs: Now → Plan → Activity.
-	if m = keys(t, planShell(t, 140, 40), '1', kRight); m.ui.focus != PanelPlan {
-		t.Fatalf("→ from Now: %v", m.ui.focus)
+	// The arrows step the tabs from Plan and Activity (on the Board they
+	// move its columns, busmon-kanban §5): ← from Plan is the Board.
+	if m = keys(t, planShell(t, 140, 40), '2', kLeft); m.ui.focus != PanelNow {
+		t.Fatalf("← from Plan: %v", m.ui.focus)
+	}
+	if m = keys(t, m, '2'); m.ui.focus != PanelPlan {
+		t.Fatalf("2: %v", m.ui.focus)
 	}
 	if m = keys(t, m, kRight); m.ui.focus != PanelActivity {
 		t.Fatalf("→ from Plan: %v, want Activity (wrap)", m.ui.focus)

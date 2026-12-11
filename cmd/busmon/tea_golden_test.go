@@ -85,7 +85,7 @@ func inState(t testing.TB, m Model, state string) Model {
 		key := map[string]rune{"tab-now": '1', "tab-plan": '2', "tab-activity": '3'}[state]
 		if state == "tab-now" {
 			m = keys(t, m, key)
-			m.lists.now.Select("task:spec-review") // In progress' review row, its drawer open
+			m.selectCardKey("task:spec-review") // In progress' review row, its drawer open
 			return keys(t, m, kEnter)
 		}
 		return keys(t, m, key)
@@ -297,7 +297,7 @@ func TestShellGoldensCarryEverySurvivingFlag(t *testing.T) {
 func TestShellWideAgentsKeepTheMessage(t *testing.T) {
 	pinLocal(t)
 	for _, size := range [][2]int{{120, 30}, {140, 40}} {
-		m := fixtureShell(t, size[0], size[1])
+		m := unfoldAgents(fixtureShell(t, size[0], size[1]))
 		g := m.grid()
 		r := m.layout.Agents
 		row := func(y int) []string {

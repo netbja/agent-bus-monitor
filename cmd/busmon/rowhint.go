@@ -59,11 +59,11 @@ func rowHint(p PanelID, it ListItem) (word string, known bool) {
 		if key != "" {
 			return "agent", true
 		}
-	case PanelNow: // a row's drawer, a section's fold (busmon-three-tabs §4.4, §4.5)
-		if has(nowSecKey) || has(nowGroupKey) {
+	case PanelNow: // a card's drawer, a group's fold (busmon-kanban §5)
+		if has(nowGroupKey) || key == boardFoldQueued || key == boardFoldOther {
 			return inPlace("fold", "unfold")
 		}
-		if !has(nowDrawerKey) { // its drawer open: enter closes it, v opens its page (busmon-future step 1b §4)
+		if key != "" { // its drawer open: enter closes it, v opens its page (busmon-future step 1b §4)
 			return inPlace("close", "expand")
 		}
 	case PanelPlan: // a task's page, or a folded section opened in place (below the wide tier)

@@ -15,13 +15,8 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 	key := l.Selected()
 	r, isRow := m.nowRowByKey(key)
 	switch act {
-	case ActOpen: // enter: the drawer opens; on its open row, the page (the whole history); on a heading, its section folds
-		if s, ok := nowHeading(key); ok {
-			m.toggleNowSection(s)
-			return nil, true
-		}
-		if g, ok := strings.CutPrefix(key, nowGroupKey); ok {
-			m.toggleNowGroup(g)
+	case ActOpen: // enter: a card's drawer opens or closes; a group or a fold line unfolds (busmon-kanban §5)
+		if m.boardToggle(key) {
 			return nil, true
 		}
 		if !isRow {
@@ -29,11 +24,13 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 		}
 		if m.ui.now.drawer == key { // enter closes the drawer; v opens the page (busmon-future step 1b §4)
 			m.ui.now.drawer = ""
-			m.refresh()
-			return nil, true
+		} else {
+			m.ui.now.drawer = key
 		}
-		m.ui.now.drawer = key
 		m.refresh()
+		return nil, true
+	case ActColPrev, ActColNext: // ← → h l: the previous or next column, nothing at the edge (§5)
+		m.boardStep(act == ActColNext)
 		return nil, true
 	case ActNowPage: // v: the row's full page, as today's enter opened it
 		if !isRow {
@@ -70,18 +67,18 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 			return m.pushAsk(id), true
 		}
 		return nil, false
-	case ActShowDone:
+	case ActShowDone: // d: the Done column, a sixth (§3.2)
 		m.ui.now.done = !m.ui.now.done
+		if m.ui.now.done {
+			m.boardSelect(boardDone, "")
+		} else if m.ui.now.col == boardDone {
+			m.boardSelect(boardBlocked, "")
+		}
 		m.refresh()
 		return nil, true
-	case ActNowFold: // space: the selected row's section, or the heading's, or a Waiting group
-		if s, ok := nowHeading(key); ok {
-			m.toggleNowSection(s)
-		} else if g, ok := strings.CutPrefix(key, nowGroupKey); ok {
-			m.toggleNowGroup(g)
-		} else if isRow {
-			m.toggleNowSection(r.Section)
-			l.Select(nowSecKey + r.Section.String())
+	case ActNowFold: // space: a group card or a fold line, folded or unfolded (§5)
+		if !m.boardToggle(key) {
+			m.ui.flash, m.ui.flashErr = "space folds or unfolds a group card or a "+GlyphChoiceR+" queued line", true
 		}
 		return nil, true
 	case ActFilter:
@@ -103,58 +100,27 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 	return nil, false
 }
 
-// selectNowNeedsYou selects Now's first Needs you row that is no merge (the
-// decide chip's click, §9), its section unfolded; false when it has none.
+// selectNowNeedsYou selects the Board's first For you card that is no
+// merge (the decide chip's click); false when it has none.
 func (m *Model) selectNowNeedsYou() bool {
 	return m.selectNowRow(func(r nowRow) bool { return r.Section == nowNeedsYou && !nowMerge(r) })
 }
 
-// selectNowRow selects Now's first row ok accepts that the filter shows,
-// its section unfolded; false when none.
+// selectNowRow selects the Board's first card ok accepts that the filter
+// shows, in drawing order, its group unfolded; false when none.
 func (m *Model) selectNowRow(ok func(nowRow) bool) bool {
-	for _, r := range m.nowM.Rows {
-		if ok(r) && parseNowFilter(m.ui.now.filter).shows(r) {
-			if m.ui.now.folded(r.Section) {
-				m.toggleNowSection(r.Section)
+	b := m.boardShown(parseBoardFilter(m.ui.now.filter))
+	for _, c := range boardColsOf(m.ui.now.done) {
+		for _, it := range b.Cols[c] {
+			for _, card := range it.Cards {
+				if ok(card.Row) {
+					m.focusTab(PanelNow)
+					return m.selectCardKey(card.Row.Key)
+				}
 			}
-			m.focusTab(PanelNow)
-			m.refresh()
-			m.lists.now.Select(r.Key)
-			return true
 		}
 	}
 	return false
-}
-
-// nowHeading is the section a heading's key names.
-func nowHeading(key string) (nowSection, bool) {
-	name, ok := strings.CutPrefix(key, nowSecKey)
-	if !ok {
-		return 0, false
-	}
-	for s := nowNeedsYou; s <= nowDone; s++ {
-		if s.String() == name {
-			return s, true
-		}
-	}
-	return 0, false
-}
-
-func (m *Model) toggleNowSection(s nowSection) {
-	if m.ui.now.toggled == nil {
-		m.ui.now.toggled = map[nowSection]bool{}
-	}
-	m.ui.now.toggled[s] = !m.ui.now.toggled[s]
-	m.refresh()
-}
-
-// toggleNowGroup opens or folds Waiting's group of tasks after blocker.
-func (m *Model) toggleNowGroup(blocker string) {
-	if m.ui.now.groups == nil {
-		m.ui.now.groups = map[string]bool{}
-	}
-	m.ui.now.groups[blocker] = !m.ui.now.groups[blocker]
-	m.refresh()
 }
 
 // nowUntracked: every record of r is a thread (no task, no gate, no ask).

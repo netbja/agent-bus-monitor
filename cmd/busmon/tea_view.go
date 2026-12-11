@@ -56,8 +56,15 @@ func (m Model) grid() *grid {
 		if drawer && p == PanelAgents {
 			continue // the plan drawer is under For you, over Agents (views-redesign §4.1)
 		}
+		if p == PanelAgents && l.agentsFolded() { // its one line under the header (busmon-kanban §4.2)
+			drawLine(g, l.Agents.X, l.Agents.Y, l.Agents.W, m.agentsFoldLine(l.Agents.W), false)
+			continue
+		}
 		lst := *m.lists.of(p) // drawn from a copy: View leaves the model as it found it
 		lst.draw(g)
+		if p == PanelNow { // the columns inside the frame (busmon-kanban §4)
+			m.drawBoard(g, lst.BottomRect())
+		}
 		if p == PanelPlan {
 			if br := lst.BottomRect(); br.H > 0 { // the selected task's detail under the list (views-redesign §4.1)
 				drawPlanDetail(g, br.X+1, br.Y, br.W-2, m.planTabDetail(br.W-2)) // one cell each side, as the drawer's body
@@ -156,11 +163,11 @@ func (m *Model) tabNotes() map[PanelID]string {
 	return map[PanelID]string{PanelActivity: fmt.Sprintf("%d new", n)}
 }
 
-// tabBarNotes is "1 Now  2 Plan  3 Activity" with the active tab
+// tabBarNotes is "1 Board  2 Plan  3 Activity" with the active tab
 // highlighted and a note after an inactive tab's name, " · 3 new"; the notes
 // go first when the bar is too wide, before any name shortens.
 func tabBarNotes(tabs []PanelID, active PanelID, width int, focused bool, notes map[PanelID]string) Line {
-	short := map[PanelID]string{PanelForYou: "You", PanelAgents: "Agt", PanelActivity: "Act", PanelPlan: "Pln", PanelNow: "Now"}
+	short := map[PanelID]string{PanelForYou: "You", PanelAgents: "Agt", PanelActivity: "Act", PanelPlan: "Pln", PanelNow: "Brd"}
 	names := make([]string, len(tabs))
 	for i, p := range tabs {
 		names[i] = panelLabel(p)
@@ -263,21 +270,11 @@ func (m *Model) fillLists() {
 	ag.viewport()
 	ag.SetFrame(Line{{Text: "Agents", Role: RoleText}}, Line{{Text: agentsLabel(len(names), working, blocked, hidden, m.ui.showAll, ag.Scroll()), Role: RoleMuted}})
 
-	// The tabbed panel's three lists, master's line over Now's and Plan's
-	// (Activity lists master's words already, busmon-agy-p2-6), the Flow
-	// line over Now's (busmon-future §4.1, §5).
+	// Master's line over the Plan (Activity lists master's words already,
+	// busmon-agy-p2-6); the Board has none: master's question is a For you
+	// card, the counts are its column headers (busmon-kanban §4.1).
 	lower := rowW(l.Lower)
-	master := m.masterLine(lower)
-	for _, p := range lowerTabs {
-		var top []Line
-		if p != PanelActivity {
-			top = append(top, master)
-		}
-		if p == PanelNow {
-			top = append(top, flowLine(m.nowM.Flow, lower))
-		}
-		m.lists.of(p).SetTop(top)
-	}
+	m.lists.plan.SetTop([]Line{m.masterLine(lower)})
 	act := &m.lists.activity
 	var feedItems []ListItem
 	admitted, events := admittedEvents(m.feed.feed, m.ui.filter)
@@ -304,7 +301,7 @@ func (m *Model) fillLists() {
 	at, al := activityFrame(&m.ui.pause, len(admitted), events, m.ui.filter)
 	act.SetFrame(m.lowerTitle(PanelActivity, at), al)
 
-	m.fillNow(lower)     // what is open, the first tab (busmon-three-tabs §4)
+	m.fillBoard(lower)   // the Board, the first tab (busmon-kanban §4)
 	m.fillPlanTab(lower) // the roadmap, the second tab (views-redesign §4)
 	m.fillReleases()     // its Releases column (plan-tab-r3 item 5)
 

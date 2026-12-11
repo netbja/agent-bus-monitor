@@ -51,7 +51,7 @@ func TestRowHintTable(t *testing.T) {
 // For you with only its empty state and the next decision.
 func rowsFixture(t *testing.T, unknownMerge, empty bool) Model {
 	t.Helper()
-	m := shellWith(t, 140, 40, shellConfig{}, false)
+	m := unfoldAgents(shellWith(t, 140, 40, shellConfig{}, false)) // Agents' rows too, under the Board
 	s := shellFixture(shellNow)
 	s.pause = nil
 	for _, a := range s.agents {
@@ -164,17 +164,25 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 		{"empty", func(t *testing.T) Model { return rowsFixture(t, false, true) }},
 		{"requests", func(t *testing.T) Model { return reqShell(t, 140, 40, nil) }}, // r: Now with every thread
 	} {
-		base := fx.build(t)
+		base := unfoldAgents(fx.build(t))
 		for _, p := range shellPanels {
 			base.focusPanel(p)
 			base.refresh()
-			for _, it := range base.lists.of(p).items {
+			items := base.lists.of(p).items
+			if p == PanelNow { // every column's entries, not the selected column's alone
+				items = boardEntryItems(base)
+			}
+			for _, it := range items {
 				if !it.Selectable || it.Key == "" {
 					continue
 				}
-				m := fx.build(t)
+				m := unfoldAgents(fx.build(t))
 				m.focusPanel(p)
-				m.lists.of(p).Select(it.Key)
+				if p == PanelNow {
+					m.selectCardKey(it.Key)
+				} else {
+					m.lists.of(p).Select(it.Key)
+				}
 				m.refresh()
 				what := fmt.Sprintf("%s, panel %d, %q", fx.name, p, it.Key)
 				m, word, after := checkEnter(t, m, p, it.Key, what)
@@ -205,7 +213,7 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 		PanelAgents:   {"agent"},
 		PanelActivity: {"expand", "full text"},
 		PanelPlan:     {"task"},
-		PanelNow:      {"expand", "fold", "unfold", "close"}, // a row's drawer, a section's heading (busmon-three-tabs §4.4), an open row's close (step 1b)
+		PanelNow:      {"expand", "fold", "unfold", "close"}, // a card's drawer, a group or fold line (busmon-kanban §5), an open card's close (step 1b)
 	} {
 		for _, w := range words {
 			want = append(want, fmt.Sprintf("%d %s", p, w))
@@ -220,7 +228,7 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 	// (task: and plan-next:) cannot hide a kind never met. For you's panel is
 	// gone (busmon-future §4.3): its rows are Now's.
 	for p, ks := range map[PanelID][]string{
-		PanelNow: {"sec", "ask", "wait", "prompt", "thr", "merge", "plan"}, // master down is the alert line's, no row (busmon-future §3)
+		PanelNow: {"fold", "ask", "wait", "prompt", "thr", "merge", "plan"}, // master down is the alert line's, no card (busmon-future §3)
 	} {
 		for _, k := range ks {
 			if !kinds[fmt.Sprintf("%d %s", p, k)] {

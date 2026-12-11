@@ -163,7 +163,7 @@ func TestPlanDrawer(t *testing.T) {
 			t.Fatalf("%c: drawer %+v, under %d, lower %+v", key, r, l.belowHeader(), l.Lower)
 		}
 		screen := m.grid().plain()
-		if strings.Contains(screen, "For you") || strings.Contains(screen, "Agents") {
+		if strings.Contains(screen, glyphHorizontal+" For you") || strings.Contains(screen, "Agents") { // the Board's column header is no frame
 			t.Fatalf("%c: For you drawn, or Agents drawn under the drawer:\n%s", key, screen)
 		}
 		m = keys(t, m, kEnter)

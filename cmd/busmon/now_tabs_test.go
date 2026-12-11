@@ -24,9 +24,10 @@ func nowShell(t *testing.T, w, h int) Model {
 	return step(t, m, pollMsg{snap: nowSnap(shellNow), at: shellNow})
 }
 
-// §3: 1, 2 and 3 pick Now, Plan and Activity at every tier; ← and → step
-// the three and wrap; the narrow tier's 4 and 5 are For you and Agents; r
-// and F2 open Now with the filter all.
+// §3: 1, 2 and 3 pick the Board, Plan and Activity at every tier; ← and →
+// step the tabs and wrap from Plan and Activity, and move the Board's
+// columns on the Board (busmon-kanban §5); the narrow tier's 4 is Agents;
+// r and F2 open the Board with the filter all.
 func TestThreeTabsKeys(t *testing.T) {
 	pinLocal(t)
 	for _, size := range [][2]int{{140, 40}, {100, 30}} {
@@ -36,15 +37,22 @@ func TestThreeTabsKeys(t *testing.T) {
 				t.Fatalf("%v: %d focused %v active %v, want %v", size, i+1, m.ui.focus, m.layout.Active, want)
 			}
 		}
-		m = keys(t, m, '1')
-		for _, want := range []PanelID{PanelPlan, PanelActivity, PanelNow} {
+		m = keys(t, m, '2')
+		for _, want := range []PanelID{PanelActivity, PanelNow} {
 			if m = keys(t, m, kRight); m.ui.focus != want {
 				t.Fatalf("%v: → focused %v, want %v", size, m.ui.focus, want)
 			}
 		}
-		if m = keys(t, m, kLeft); m.ui.focus != PanelActivity {
-			t.Fatalf("%v: ← from Now focused %v, want Activity (wrap)", size, m.ui.focus)
+		if m = keys(t, m, kRight); m.ui.focus != PanelNow || m.ui.now.col != boardInProgress {
+			t.Fatalf("%v: → on the Board focused %v column %v, want the Board's In progress", size, m.ui.focus, m.ui.now.col)
 		}
+		if m = keys(t, m, kLeft, kLeft); m.ui.focus != PanelNow || m.ui.now.col != boardForYou {
+			t.Fatalf("%v: ← ← on the Board focused %v column %v, want For you (nothing past the edge)", size, m.ui.focus, m.ui.now.col)
+		}
+		if m = keys(t, m, '2', kLeft); m.ui.focus != PanelNow {
+			t.Fatalf("%v: ← from Plan focused %v, want the Board", size, m.ui.focus)
+		}
+		m = keys(t, m, '3')
 		if m = keys(t, m, '4'); m.ui.focus != PanelActivity {
 			t.Fatalf("%v: 4 moved the focus to %v: no fourth tab", size, m.ui.focus)
 		}
@@ -61,7 +69,7 @@ func TestThreeTabsKeys(t *testing.T) {
 			t.Fatalf("narrow %d shows %v, want %v", i+1, m.layout.Active, want)
 		}
 	}
-	if !strings.Contains(m.grid().plain(), "1 Now") {
+	if !strings.Contains(m.grid().plain(), "1 Board") {
 		t.Fatalf("the narrow tab bar:\n%s", m.grid().plain())
 	}
 }
@@ -73,7 +81,7 @@ func TestThreeTabsKeys(t *testing.T) {
 func TestNowDrawer(t *testing.T) {
 	pinLocal(t)
 	m := keys(t, nowShell(t, 160, 45), '1')
-	m.lists.now.Select("task:spec-review")
+	m.selectCardKey("task:spec-review")
 	m = keys(t, m, kEnter)
 	if m.ui.now.drawer != "task:spec-review" || m.rd.open() {
 		t.Fatalf("enter: drawer %q page %v", m.ui.now.drawer, m.rd.top())
@@ -97,18 +105,10 @@ func TestNowDrawer(t *testing.T) {
 	if m = keys(t, m, kEnter, kEnter); m.rd.open() || m.ui.now.drawer != "" {
 		t.Fatalf("enter twice: drawer %q page %v", m.ui.now.drawer, m.rd.open())
 	}
-	// a heading: enter folds its section, again unfolds it
-	m.lists.now.Select(nowSecKey + nowInProgress.String())
-	if m = keys(t, m, kEnter); !m.ui.now.folded(nowInProgress) || strings.Contains(m.grid().plain(), "spec-review") {
-		t.Fatalf("enter on In progress: folded %v", m.ui.now.folded(nowInProgress))
-	}
-	if m = keys(t, m, ' '); m.ui.now.folded(nowInProgress) {
-		t.Fatal("space on the heading: still folded")
-	}
 	// Ctrl+O in the box on an ask row: the answer's compose window, the
 	// typed text in it, never lost (reviewer-codex)
 	ask := m.snap.asks[0].ID
-	m.lists.now.Select("ask:" + ask)
+	m.selectCardKey("ask:" + ask)
 	m = keys(t, m, kEnter, 'i')
 	m = typeText(t, m, "dev")
 	if m = keys(t, m, kCtrlO); m.ui.compose == nil || m.ui.compose.kind != composeAnswer || m.ui.compose.askID != ask || string(m.ui.compose.area.text) != "dev" {
@@ -116,7 +116,7 @@ func TestNowDrawer(t *testing.T) {
 	}
 	m = keys(t, m, kEsc) // the window closes, its draft kept as For you's
 	// ! on an ask row: that ask's page
-	m.lists.now.Select("ask:" + ask)
+	m.selectCardKey("ask:" + ask)
 	if m = keys(t, m, '!'); m.rd.top() == nil || m.rd.top().kind != ovAsk || m.rd.top().key != ask {
 		t.Fatalf("! on the ask row: page %+v", m.rd.top())
 	}
@@ -201,7 +201,7 @@ func TestNowAnswerRecordsAsForYou(t *testing.T) {
 	// from Now: the drawer's box
 	viaNow := ask()
 	m := keys(t, shell(), '1')
-	m.lists.now.Select("ask:" + viaNow)
+	m.selectCardKey("ask:" + viaNow)
 	m = keys(t, m, kEnter, 'i')
 	m = typeText(t, m, "the dev branch")
 	m, cmd := pressCmd(t, m, kEnter)
@@ -227,7 +227,7 @@ func TestNowAnswerRecordsAsForYou(t *testing.T) {
 	r.Del(ctx, bus.AsksKey(p))
 	viaDigit := ask()
 	m = keys(t, shell(), '1')
-	m.lists.now.Select("ask:" + viaDigit)
+	m.selectCardKey("ask:" + viaDigit)
 	if m = keys(t, m, '!'); m.rd.top() == nil || m.rd.top().kind != ovAsk || m.rd.top().key != viaDigit {
 		t.Fatalf("! on the row: page %+v", m.rd.top())
 	}
@@ -235,115 +235,6 @@ func TestNowAnswerRecordsAsForYou(t *testing.T) {
 	run(t, m, cmd)
 	if d := reply(viaDigit); d["human"] != a["human"] || d["typed"] != a["typed"] || d["qid"] != "q1" {
 		t.Fatalf("the option's reply %v", d)
-	}
-}
-
-// §4.7: a poll that inserts three rows above the selection and moves the
-// selected row from In progress to Needs attention keeps the same key
-// selected on the same screen line.
-func TestNowStableSelection(t *testing.T) {
-	pinLocal(t)
-	snap := nowSnap(shellNow)
-	for i := range 14 {
-		task := fmt.Sprintf("work-%02d", i)
-		snap.board[task] = bus.BoardEntry{Owner: "coder", State: "accepted", Updated: shellNow.Add(-time.Minute).Unix(),
-			Request: &bus.RequestInfo{ID: msID(shellNow.Add(-time.Duration(30+i) * time.Minute)), From: "master", Target: "coder",
-				CreatedAt: shellNow.Add(-time.Duration(30+i) * time.Minute).UnixMilli(), AcceptedAt: shellNow.Add(-time.Minute).UnixMilli()}}
-	}
-	snap.requests = boardRequests(snap.board)
-	m := step(t, fixtureShell(t, 140, 30), pollMsg{snap: snap, at: shellNow})
-	m = keys(t, m, '1')
-	l := &m.lists.now
-	key := "" // an In progress row the viewport can hold two lines under its top
-	for i, it := range l.items {
-		if strings.HasPrefix(it.Key, "task:work-") && i-2 > 0 && i-2 <= len(l.items)-l.rows() {
-			key = it.Key
-			break
-		}
-	}
-	if key == "" {
-		t.Fatalf("no row to hold: %d items, %d rows", len(l.items), l.rows())
-	}
-	m.lists.now.Select(key)
-	m = keys(t, m, kDown, kUp) // a key: the viewport settles on the selection
-	l = &m.lists.now
-	// The row two lines under the viewport's top: where it lands (Needs
-	// attention, near the list's head) the viewport can follow it without
-	// reaching the list's ends, which clamp it (§4.7).
-	l.top = l.index(key) - 2
-	m.refresh()
-	line := l.index(key) - l.top
-	if line != 2 || l.top == 0 {
-		t.Fatalf("the fixture does not scroll: line %d top %d", line, l.top)
-	}
-
-	next := nowSnap(shellNow)
-	maps.Copy(next.board, snap.board)
-	for i := range 3 { // three new rows in Needs attention, above it
-		task := fmt.Sprintf("late-%d", i)
-		next.board[task] = bus.BoardEntry{Owner: "qa", State: "blocked", Updated: shellNow.Unix(),
-			Request: &bus.RequestInfo{ID: msID(shellNow.Add(-time.Duration(i) * time.Minute)), From: "master", Target: "qa",
-				CreatedAt: shellNow.Add(-time.Duration(i) * time.Minute).UnixMilli(), BlockedReason: "waits"}}
-	}
-	task := strings.TrimPrefix(key, "task:")
-	moved := next.board[task]
-	moved.State = "blocked" // In progress → Needs attention
-	next.board[task] = moved
-	next.requests = boardRequests(next.board)
-	m = step(t, m, pollMsg{snap: next, at: shellNow})
-	l = &m.lists.now
-	if r, _ := m.nowRowByKey(key); r.Section != nowAttention {
-		t.Fatalf("the row is in %v, want Needs attention", r.Section)
-	}
-	if l.Selected() != key || l.index(key)-l.top != line {
-		t.Fatalf("selected %q on line %d, want %q on line %d (index %d top %d, %d items, %d rows)", l.Selected(), l.index(key)-l.top, key, line, l.index(key), l.top, len(l.items), l.rows())
-	}
-}
-
-// §4.3, the directive: below 130 columns a tab hides its secondary
-// columns, stage first (the action keys are the drawer's since busmon-future
-// step 1b; the words stay, cut, and the state never is), before it cuts a
-// subject; prio is a glyph. At 129 and at 130 a subject is cut only once
-// stage has gone.
-func TestNowBelow130(t *testing.T) {
-	long := strings.Repeat("a subject far longer than any column ", 4)
-	for _, w := range []int{129, 130} {
-		inside := w - 2 - listGutter
-		for _, need := range []int{20, 60, len(long)} {
-			c := nowColsFor(inside, w, nowWidths{subject: need, state: 12, phrase: 30, prio: true})
-			cut := c.subject < need
-			if cut && c.stage > 0 {
-				t.Errorf("%d cols, a subject of %d: cut to %d with stage %d left", w, need, c.subject, c.stage)
-			}
-			if c.state < 13 || c.phrase < nowPhraseMin-1 && !cut {
-				t.Errorf("%d cols, a subject of %d: state %d phrase %d", w, need, c.state, c.phrase)
-			}
-		}
-		if c := nowColsFor(inside, w, nowWidths{subject: 20, state: 12, phrase: 30, prio: true}); c.stage == 0 {
-			t.Errorf("%d cols, a short subject: stage %d dropped though it fits", w, c.stage)
-		}
-	}
-	// on screen: the prio header is a glyph below 130 columns, a word from it
-	pinLocal(t)
-	for w, want := range map[int]string{129: GlyphUp + GlyphDownArrow + " ", 130: "prio "} { // the screen's columns
-		m := keys(t, nowShell(t, w, 40), '1')
-		head := m.lists.now.header.text()
-		if !strings.Contains(head, want) {
-			t.Errorf("%d columns: header %q lacks %q", w, head, want)
-		}
-	}
-	// a long subject: the row shows it cut, with neither stage nor note
-	snap := nowSnap(shellNow)
-	snap.board[long] = bus.BoardEntry{Owner: "coder", State: "accepted", Updated: shellNow.Unix(),
-		Request: &bus.RequestInfo{ID: msID(shellNow.Add(-time.Hour)), From: "master", Target: "coder",
-			CreatedAt: shellNow.Add(-time.Hour).UnixMilli(), AcceptedAt: shellNow.Add(-time.Minute).UnixMilli()}}
-	snap.requests = boardRequests(snap.board)
-	for _, w := range []int{129, 130} {
-		m := keys(t, step(t, fixtureShell(t, w, 40), pollMsg{snap: snap, at: shellNow}), '1')
-		head := m.lists.now.header.text()
-		if strings.Contains(head, "stage") || strings.Contains(head, "next") {
-			t.Errorf("%d: a cut subject, the header still has %q", w, head)
-		}
 	}
 }
 
@@ -378,34 +269,5 @@ func TestNowDrawerOwnAndProgress(t *testing.T) {
 	}
 	if d := drawer("stuck"); strings.Contains(d, "started") || strings.Contains(d, "own:") {
 		t.Fatalf("a blocked request's drawer:\n%s", d)
-	}
-}
-
-// A filter opens every section (§4.6: r lands on every thread), and the
-// heading's Enter still folds and unfolds one under it, as its word says; a
-// new filter, or its end, starts the sections from their defaults again.
-func TestNowFoldUnderAFilter(t *testing.T) {
-	pinLocal(t)
-	m := keys(t, nowShell(t, 160, 45), 'r')
-	heading := nowSecKey + "Waiting"
-	m.lists.now.Select(heading)
-	if !m.selectedItem(PanelNow).Expanded {
-		t.Fatalf("under f all, Waiting is folded: %v", rowKeys(m))
-	}
-	m = keys(t, m, kEnter)
-	if m.lists.now.Selected() != heading || m.selectedItem(PanelNow).Expanded {
-		t.Fatalf("enter did not fold Waiting under the filter")
-	}
-	m = keys(t, m, kEnter)
-	if !m.selectedItem(PanelNow).Expanded {
-		t.Fatalf("enter did not unfold it again")
-	}
-	m = keys(t, m, kEnter, kEsc) // folded, then the filter ends: Waiting folded by default
-	if m.ui.now.filter != "" || len(m.ui.now.toggled) != 0 {
-		t.Fatalf("esc kept filter %q, toggles %v", m.ui.now.filter, m.ui.now.toggled)
-	}
-	m = keys(t, m, 'r')
-	if m.lists.now.Select(heading); !m.selectedItem(PanelNow).Expanded {
-		t.Fatal("a new filter kept the fold made under the last one")
 	}
 }

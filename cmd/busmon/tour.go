@@ -23,7 +23,7 @@ import (
 
 // tourVersion is bumped by a release that changes a page's meaning (each
 // page carries the version it last changed in); a wording fix does not.
-const tourVersion = 7
+const tourVersion = 8
 
 // tourMarkerFile sits beside the per-project caches; its name is no valid
 // project name, so no project's cache can be read or written as it.
@@ -183,14 +183,14 @@ func tourGuardian() guardianSummary {
 }
 
 var tourBook = []tourPage{
-	{title: "Welcome to busmon", since: 7, blocks: []tourBlock{ // 4: For you is an inbox (home-inbox-drawer); 6: agentbus init (onboarding §12.7); 7: the tabs Now, Plan, Activity (busmon-three-tabs §9)
+	{title: "Welcome to busmon", since: 8, blocks: []tourBlock{ // 4: For you is an inbox (home-inbox-drawer); 6: agentbus init (onboarding §12.7); 7: the tabs Now, Plan, Activity (busmon-three-tabs §9); 8: the Board (busmon-kanban §4)
 		para(tx("busmon shows what your agents are doing and what waits for you. A few short pages;"),
 			ky(ModeTour, ActClose), tx("skips, and"), ky(ModeShell, ActHelp), tx("then"), ky(ModeOverlay, ActTour), tx("brings them back.")),
 		rows(panelRow(PanelAgents, "each agent, its state and how fresh it is"),
-			panelRow(PanelNow, "what is open, one row per task: what needs you first (questions, waits, merges), what is in progress, what waits"),
+			panelRow(PanelNow, "one card per task in the column of its stage: For you, In progress, Review, Merge, Blocked; a warning is a mark on its card"),
 			panelRow(PanelPlan, "the plan's roadmap: now, next, later"),
 			panelRow(PanelActivity, "everything said on the bus, live")),
-		para(ky(ModeShell, ActNextPanel), tx("moves the focus between panels;"), ky(ModeShell, ActTab1), tx("pick one of the tabs.")),
+		para(ky(ModeShell, ActNextPanel), tx("moves the focus between panels;"), ky(ModeShell, ActTab1), tx("pick one of the tabs;"), ky(ModeShell, ActColNext), tx("move between the Board's columns.")),
 		para(tx("New project? Run agentbus init in your shell: it interviews you and drafts a plan.")),
 	}},
 	{title: "Writing to an agent", since: 1, blocks: []tourBlock{
@@ -214,9 +214,9 @@ var tourBook = []tourPage{
 			krow(cells(ky(ModeShell, ActRecap)), tx("where was I? the recap since your last visit")),
 			krow(cells(ky(ModeShell, ActPlan)), tx("the plan, in a drawer (d shows what is done)")),
 			krow(cells(ky(ModeShell, ActFilter)), tx("filter Activity")),
-			krow(cells(ky(ModeShell, ActPriorityUp)), tx("Now and Plan: a tracked request's priority; agents take high first")),
+			krow(cells(ky(ModeShell, ActPriorityUp)), tx("Board and Plan: a tracked request's priority; agents take high first")),
 			krow(cells(kyAlt(ModeShell, ActHelp)), tx("help, every key")),
-			krow(cells(ky(ModeShell, ActRequests), ky(ModeShell, ActServices)), tx("every open thread on Now, services")),
+			krow(cells(ky(ModeShell, ActRequests), ky(ModeShell, ActServices)), tx("every open thread on the Board, services")),
 			krow(cells(ky(ModeShell, ActHealth)), tx("project health")),
 			krow(cells(ky(ModeShell, ActQuit)), tx("quit"))),
 	}},

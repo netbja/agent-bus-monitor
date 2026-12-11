@@ -489,10 +489,10 @@ func forYouEmptyRows(s snapshot, owed, decide int) []emptyRow {
 		if owed == 1 {
 			word = "request"
 		}
-		rows = append(rows, emptyRow{line: Line{{Text: fmt.Sprintf("Owed by you: %d %s (1 Now)", owed, word), Role: RoleAttention}}})
+		rows = append(rows, emptyRow{line: Line{{Text: fmt.Sprintf("Owed by you: %d %s (1 Board)", owed, word), Role: RoleAttention}}})
 	}
 	if decide > 0 {
-		rows = append(rows, emptyRow{line: Line{{Text: textfmt.Count(decide, "decision") + " in the plan (1 Now)", Role: RoleAttention}}})
+		rows = append(rows, emptyRow{line: Line{{Text: textfmt.Count(decide, "decision") + " in the plan (1 Board)", Role: RoleAttention}}})
 	}
 	if owed == 0 && decide == 0 {
 		rows = append(rows, emptyRow{line: Line{{Text: "Nothing expected from you.", Role: RoleOK}}})

@@ -404,6 +404,7 @@ func TestShellClickTabsAndTitles(t *testing.T) {
 	x := r.X + 3
 	for i, s := range tabLabels(lowerTabs, m.layout.Active, r.W-4, nil) {
 		want := lowerTabs[i]
+		r = m.layout.Lower // Agents folds under the Board only: the frame moves with the tab
 		if m = clickAt(t, m, x+1, r.Y); m.ui.focus != want || m.layout.Active != want {
 			t.Fatalf("click on %q: focus %d", s, m.ui.focus)
 		}
@@ -458,7 +459,7 @@ func TestTabsAreHerdrBlocks(t *testing.T) {
 				t.Errorf("inactive tab %d %+v", i+1, block)
 			}
 		}
-		if got, want := l.Width(), Width(" 1 Now   2 Plan   3 Activity  "); got != want {
+		if got, want := l.Width(), Width(" 1 Board   2 Plan   3 Activity  "); got != want {
 			t.Errorf("bar is %d cells, want %d (a padded block and a gap per tab)", got, want)
 		}
 	}

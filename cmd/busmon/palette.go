@@ -80,7 +80,7 @@ func init() {
 		return palCmd{Name: name, Summary: summary, Act: act, Aliases: aliases}
 	}
 	paletteTable = []palCmd{
-		a("requests", "every open thread: Now with the filter all", ActRequests, "f2", "r", "req"),
+		a("requests", "every open thread: the Board with the filter all", ActRequests, "f2", "r", "req"),
 		a("services", "the project's services, their cards and logs", ActServices, "f3", "s", "svc"),
 		a("health", "the project's measured checks", ActHealth, "f5"),
 		a("help", "every key, and these commands", ActHelp, "f1", "?"),

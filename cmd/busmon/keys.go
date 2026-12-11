@@ -168,7 +168,9 @@ const (
 	ActSources        // a report's page: s, unfold or fold its sources line (status-summary §5.3)
 	ActRunAction      // a report's page: 1-3, run its n-th suggested action (status-summary §5.4)
 	ActNowPage        // Now: v, the row's full page (busmon-three-tabs §4.5)
-	ActNowFold        // Now: space, fold or unfold the section
+	ActNowFold        // Board: space, fold or unfold a group card or a fold line
+	ActColPrev        // Board: ← h, the previous column (busmon-kanban §5)
+	ActColNext        // Board: → l, the next column
 	ActNowClose       // Now: x, close an untracked thread after y
 )
 
@@ -271,8 +273,10 @@ var (
 		{Keys: "2", Act: ActTab2, Tiers: []Tier{TierMedium, TierNarrow}, match: runeIs('2')},
 		{Keys: "3", Act: ActTab3, Tiers: []Tier{TierMedium, TierNarrow}, match: runeIs('3')},
 		{Keys: "4", Act: ActTab4, Tiers: []Tier{TierNarrow}, match: runeIs('4')},
-		{Keys: GlyphArrowL + GlyphArrowR, Hint: "tab", Help: "the lower panel's previous or next tab (Now, Plan, Activity), wrapping", Act: ActTabNext, Panels: tabbedPanels, match: keyIs(keyRight)},
-		{Keys: GlyphArrowL, Act: ActTabPrev, Panels: tabbedPanels, match: keyIs(keyLeft)},
+		{Keys: GlyphArrowL + GlyphArrowR + " h l", Hint: "column", Help: "Board: the previous or next column, nothing at the edge (tabs stay on 1-3)", Act: ActColNext, Panels: []PanelID{PanelNow}, match: either(keyIs(keyRight), runeIs('l'))},
+		{Keys: "h", Act: ActColPrev, Panels: []PanelID{PanelNow}, match: either(keyIs(keyLeft), runeIs('h'))},
+		{Keys: GlyphArrowL + GlyphArrowR, Hint: "tab", Help: "Plan and Activity: the lower panel's previous or next tab (Board, Plan, Activity), wrapping", Act: ActTabNext, Panels: []PanelID{PanelPlan, PanelActivity}, match: keyIs(keyRight)},
+		{Keys: GlyphArrowL, Act: ActTabPrev, Panels: []PanelID{PanelPlan, PanelActivity}, match: keyIs(keyLeft)},
 		{Keys: arrows + " j k", Hint: "select", Act: ActUp, match: either(keyIs(keyUp), runeIs('k'))},
 		{Keys: "j", Act: ActDown, match: either(keyIs(keyDown), runeIs('j'))},
 		{Keys: "pgup", Help: "page up", Act: ActPageUp, match: keyIs(keyPgUp)},
@@ -280,12 +284,12 @@ var (
 		{Keys: "home g", Help: "first row", Act: ActFirst, match: either(keyIs(keyHome), runeIs('g'))},
 		{Keys: "end G", Hint: "live", Act: ActLive, Panels: activityOnly, match: either(keyIs(keyEnd), runeIs('G'))},
 		{Keys: "end G", Help: "last row", Act: ActLast, Panels: notActivity, match: either(keyIs(keyEnd), runeIs('G'))},
-		// Now (busmon-three-tabs §4.5): space folds its section, x closes an
-		// untracked thread; v (enter's alias) opens the row's page (modeKey).
-		{Keys: "space", Help: "Now: fold or unfold the selected row's section (on a heading, that section)", Act: ActNowFold, Panels: []PanelID{PanelNow}, match: runeIs(' ')},
+		// The Board (busmon-kanban §5): space folds a group or a fold line, x
+		// closes an untracked thread; v (enter's alias) opens the card's page (modeKey).
+		{Keys: "space", Help: "Board: fold or unfold the selected group card or " + GlyphChoiceR + " queued line", Act: ActNowFold, Panels: []PanelID{PanelNow}, match: runeIs(' ')},
 		{Keys: "space", Hint: "fold all", Help: "Plan: on a group title, fold every group, or unfold them all when all are folded (enter on a group's title folds that one)", Act: ActPlanFoldAll, Panels: []PanelID{PanelPlan}, match: runeIs(' ')},
-		{Keys: "m", Help: "Now: on a row whose PR is ready to merge, merge it after you type yes (master checks your yes and merges); on another row it says why not", Act: ActNowMerge, Panels: []PanelID{PanelNow}, match: runeIs('m')},
-		{Keys: "x", Help: "Now: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)", Act: ActNowClose, Panels: []PanelID{PanelNow}, match: runeIs('x')},
+		{Keys: "m", Help: "Board: on a card whose PR is ready to merge, merge it after you type yes (master checks your yes and merges); on another card it says why not", Act: ActNowMerge, Panels: []PanelID{PanelNow}, match: runeIs('m')},
+		{Keys: "x", Help: "Board: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)", Act: ActNowClose, Panels: []PanelID{PanelNow}, match: runeIs('x')},
 		{Keys: "enter", Hint: "detail", Alt: "v", Act: ActOpen, match: either(keyIs(keyEnter), runeIs('v'))},
 		{Keys: "y", Hint: "copy", Act: ActCopy, match: runeIs('y')},
 		{Keys: "f", Hint: "filter", Act: ActFilter, match: runeIs('f')},
@@ -295,24 +299,24 @@ var (
 		{Keys: "z", Help: "Activity: undo the last N or m, once", Act: ActMarkUndo, Panels: activityOnly, match: runeIs('z')},
 		{Keys: "T", Hint: "triage", Help: "triage: a summary of what waits for you, one line per action; enter opens one, the next after each answer or send (n next, p back), esc returns to the summary, esc there ends; not t, the tour", Act: ActTriage, match: runeIs('T')},
 		{Keys: "!", Hint: "answer", Alt: "F4", Act: ActAsk, match: either(keyIs(keyF4), runeIs('!'))},
-		{Keys: "w", Help: "answer the open question, or with none open write to master", Act: ActAskOrWrite, match: runeIs('w')},
+		{Keys: "w", Help: "on a Board card with a warning or in Blocked: nudge its owner, the chat with \"nudge: <the warning>\" written in, sent only when you send; elsewhere answer the open question, or with none open write to master", Act: ActAskOrWrite, match: runeIs('w')},
 		{Keys: "Z", Help: "put the project to sleep (agentbus suspend), or, when it is suspended, bring it back (agentbus resume); asks first", Act: ActSleep, match: runeIs('Z')},
 		{Keys: "d del", Hint: "remove", Act: ActDelete, Panels: []PanelID{PanelAgents}, match: either(runeIs('d'), keyIs(keyDelete))},
 		{Keys: "a", Help: "show or hide the agents silent for more than a day", Act: ActShowAll, Panels: []PanelID{PanelAgents}, match: runeIs('a')},
 		{Keys: "t", Help: "Agents: attach to the selected agent's terminal on a holder (agentbus attach; the prefix then d returns here)", Act: ActAttach, Panels: []PanelID{PanelAgents}, match: runeIs('t')},
 		// request-priority §6: on one tracked request, written at once (the opposite key undoes it).
-		{Keys: "+ -", Hint: "priority", Help: "Now and Plan: raise or lower a tracked request's or a plan task's priority (low, normal, high); agents take the high ones first, and a request sent for a plan task starts at its level", Act: ActPriorityUp, Panels: []PanelID{PanelPlan, PanelNow}, OnPage: true, match: runeIs('+')},
+		{Keys: "+ -", Hint: "priority", Help: "Board and Plan: raise or lower a tracked request's or a plan task's priority (low, normal, high); agents take the high ones first, and a request sent for a plan task starts at its level", Act: ActPriorityUp, Panels: []PanelID{PanelPlan, PanelNow}, OnPage: true, match: runeIs('+')},
 		{Keys: "-", Act: ActPriorityDown, Panels: []PanelID{PanelPlan, PanelNow}, OnPage: true, match: runeIs('-')},
 		{Keys: "i", Hint: "write", Alt: ":", Act: ActCompose, match: runeIs('i', ':')},
 		{Keys: "@", Act: ActComposeAt, match: runeIs('@')},
 		{Keys: "I", Help: "write in the compose window (several lines, Ctrl+S sends)", Act: ActComposeOpen, match: runeIs('I')},
 		{Keys: "esc", Hint: "back", Act: ActEscape, match: keyIs(keyEscape)},
-		{Keys: "F2", Hint: "requests", Alt: "r", Help: "Now with every open thread (filter all)", Act: ActRequests, match: either(keyIs(keyF2), runeIs('r'))},
+		{Keys: "F2", Hint: "requests", Alt: "r", Help: "the Board with every open thread (filter all)", Act: ActRequests, match: either(keyIs(keyF2), runeIs('r'))},
 		{Keys: "F3", Hint: "services", Alt: "s", Act: ActServices, match: either(keyIs(keyF3), runeIs('s'))},
 		{Keys: "R", Help: "where was I? open the project recap", Act: ActRecap, match: runeIs('R')},
 		{Keys: "p P", Hint: "plan", Help: "the batch's plan in a drawer: NOW, NEXT, LATER, DONE, the progress; enter opens a task, d shows done, esc closes", Act: ActPlan, match: runeIs('p', 'P')},
-		{Keys: "d", Hint: "done", Help: "Now and Plan: show or fold their done tasks", Act: ActShowDone, Panels: []PanelID{PanelPlan, PanelNow}, match: runeIs('d')},
-		{Keys: "c", Help: "chat with master: the compose window on @master, master's line marked read", Act: ActChat, match: runeIs('c')},
+		{Keys: "d", Hint: "done", Help: "Board and Plan: show or hide their done tasks (the Board's Done column)", Act: ActShowDone, Panels: []PanelID{PanelPlan, PanelNow}, match: runeIs('d')},
+		{Keys: "c", Help: "chat with master: the compose window on @master, master's line marked read; on a Board card, with its owner, an unclosed review's suggested act written in (close it if merged, else challenge a reviewer), sent only when you send", Act: ActChat, match: runeIs('c')},
 		{Keys: "a", Hint: "attach", Help: "Plan: attach the selected UNPLANNED item to a task: pick the task in the list, enter attaches, esc cancels (agentbus plan attach)", Act: ActPlanAttach, Panels: []PanelID{PanelPlan}, match: runeIs('a')},
 		{Keys: "n", Hint: "next plan", Help: "Plan: add the selected UNPLANNED item to the next plan; the release draft reads it, the active plan never changes (agentbus plan next add)", Act: ActPlanNext, Panels: []PanelID{PanelPlan}, match: runeIs('n')},
 		{Keys: "x", Hint: "not plan work", Help: "Plan: mark the selected UNPLANNED item not plan work (agentbus plan ignore)", Act: ActPlanIgnore, Panels: []PanelID{PanelPlan}, match: runeIs('x')},
@@ -334,8 +338,8 @@ var (
 	// Activity, at every tier; the narrow tier's 4 and 5 are For you and
 	// Agents (busmon-three-tabs §3, the person's Q5).
 	shellTabs = []binding{
-		{Keys: "1-3", Hint: "tabs", Help: "the tabs: 1 Now (what is open, one row per task), 2 Plan, 3 Activity", Act: ActTab1, Tiers: []Tier{TierWide, TierMedium}, match: runeIs('1')},
-		{Keys: "1-5", Hint: "view", Help: "the views: 1 Now, 2 Plan, 3 Activity, 4 For you, 5 Agents", Act: ActTab1, Tiers: []Tier{TierNarrow}, match: runeIs('1')},
+		{Keys: "1-3", Hint: "tabs", Help: "the tabs: 1 Board (one card per task, in its stage's column), 2 Plan, 3 Activity", Act: ActTab1, Tiers: []Tier{TierWide, TierMedium}, match: runeIs('1')},
+		{Keys: "1-5", Hint: "view", Help: "the views: 1 Board, 2 Plan, 3 Activity, 4 For you, 5 Agents", Act: ActTab1, Tiers: []Tier{TierNarrow}, match: runeIs('1')},
 		{Keys: "2", Act: ActTab2, match: runeIs('2')},
 		{Keys: "3", Act: ActTab3, match: runeIs('3')},
 		{Keys: "4", Act: ActTab4, Tiers: []Tier{TierNarrow}, match: runeIs('4')},

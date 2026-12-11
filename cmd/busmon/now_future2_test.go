@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/baseoffer"
+	"github.com/netbja/agent-bus-monitor/bus"
 )
 
 // busmon-future §13 step 2: For you removed (§4.3), with the person's
@@ -25,7 +25,7 @@ func TestForYouGone(t *testing.T) {
 		if l.ForYou.H != 0 || slicesContains(l.Visible, PanelForYou) || m.ui.focus == PanelForYou {
 			t.Errorf("%v: For you is laid out: %+v, visible %v, focus %v", size, l.ForYou, l.Visible, m.ui.focus)
 		}
-		if strings.Contains(m.grid().plain(), "For you") {
+		if strings.Contains(m.grid().plain(), glyphHorizontal+" For you") { // the Board's column header is no frame
 			t.Errorf("%v: a For you frame on screen:\n%s", size, m.grid().plain())
 		}
 		if l.Tier != TierNarrow && (l.Agents.X != 0 || l.Agents.W != size[0]) {
@@ -67,7 +67,9 @@ func TestForYouMigration(t *testing.T) {
 	snap.mergeQ = bus.MergeQueueRecord{Items: []bus.MergeItem{{Number: 8, Head: head, Branch: "coder/x", Title: "x", Mergeable: true}}}
 	snap.mergeQRead = true
 	snap.baseOffer = &baseoffer.Offer{Project: "agent-bus-monitor", Base: "main", Source: "default", Ahead: []baseoffer.Ahead{{Branch: "dev", Count: 3}}}
-	at := func(ms int64) string { return fmt.Sprintf("%d-0", shellNow.Add(-time.Duration(ms)*time.Millisecond).UnixMilli()) }
+	at := func(ms int64) string {
+		return fmt.Sprintf("%d-0", shellNow.Add(-time.Duration(ms)*time.Millisecond).UnixMilli())
+	}
 	m := step(t, fixtureShell(t, 160, 45), pollMsg{snap: snap, at: shellNow})
 	m.cfg.getenv = func(string) string { return "" } // the person's own shell
 	m.cfg.ancestor = func(context.Context) (string, error) { return "", nil }
@@ -128,7 +130,7 @@ func TestForYouMigration(t *testing.T) {
 		t.Errorf("the base offer row: %v %q", r.Section, r.Phrase)
 	}
 	m = keys(t, m, '1')
-	m.lists.now.Select(nowBaseKey)
+	m.selectCardKey(nowBaseKey)
 	if m = keys(t, m, kEnter, 'v'); m.ui.base == nil { // the drawer, then v its page (enter on an open drawer closes it, busmon-future-1b)
 		t.Errorf("enter on the base offer row opened no dialog")
 	}
@@ -198,14 +200,14 @@ func TestChatEverywhereAndPlanFoldAll(t *testing.T) {
 func TestWNudgesOnAttentionRow(t *testing.T) {
 	pinLocal(t)
 	m := keys(t, nowShell(t, 160, 45), '1')
-	m.lists.now.Select("task:quota-fix")
+	m.selectCardKey("task:quota-fix")
 	r, _ := m.nowRowByKey("task:quota-fix")
 	if r.Section != nowAttention {
 		t.Fatalf("the fixture's quota-fix is %v", r.Section)
 	}
 	w := &fakeWriter{}
 	m = keys(t, step(t, shellWith(t, 160, 45, shellConfig{w: w}, false), pollMsg{snap: nowSnap(shellNow), at: shellNow}), '1')
-	m.lists.now.Select("task:quota-fix")
+	m.selectCardKey("task:quota-fix")
 	before := len(w.sent)
 	m = press(t, m, 'w')
 	c := m.ui.compose
@@ -216,7 +218,7 @@ func TestWNudgesOnAttentionRow(t *testing.T) {
 		t.Fatalf("w sent something")
 	}
 	m = keys(t, nowShell(t, 160, 45), '1')
-	m.lists.now.Select("task:busmon-charm-b") // In progress: w as before (an ask is open: its page)
+	m.selectCardKey("task:busmon-charm-b") // In progress: w as before (an ask is open: its page)
 	if m = press(t, m, 'w'); m.ui.compose != nil && strings.HasPrefix(m.ui.compose.area.value(), "nudge: ") {
 		t.Fatalf("w on an In progress row prefilled a nudge")
 	}

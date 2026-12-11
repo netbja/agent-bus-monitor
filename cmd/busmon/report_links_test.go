@@ -295,6 +295,7 @@ func TestAgentPageReportLinks(t *testing.T) {
 // tab brings the chosen link's line into view, from below and from above.
 func TestLinkStepScrolls(t *testing.T) {
 	m, _ := linkShell(t, 80, 18) // 24 rows hold every link since For you went (busmon-future §4.3)
+	m = unfoldAgents(m)          // the reader under Agents: the Board's fold would give it every row
 	m = pressRun(t, m, tea.Key{Code: 's', Text: "s"}) // the sources open: a link on the last line
 	p := m.rd.top()
 	rows := m.pageRows(p)

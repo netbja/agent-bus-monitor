@@ -172,7 +172,7 @@ func TestSettingsFocusLineInView(t *testing.T) {
 	}
 	walked := func(t *testing.T, w, h int) Model {
 		t.Helper()
-		m := shellWith(t, w, h, shellConfig{getenv: getenv}, false)
+		m := unfoldAgents(shellWith(t, w, h, shellConfig{getenv: getenv}, false)) // the page under Agents, too short for its keys
 		m = showGroup(t, press(t, m, 'C'), config.GroupNotifications)
 		into := tea.Key{Code: tea.KeyRight} // wide: from the groups to the first key
 		if w < 120 {

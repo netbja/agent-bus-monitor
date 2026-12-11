@@ -355,7 +355,7 @@ func plainLine(e bus.Event, et time.Time) string {
 	return ts + " " + e.Message
 }
 
-var panelNames = map[PanelID]string{PanelAgents: "Agents", PanelActivity: "Activity", PanelPlan: "Plan", PanelNow: "Now"}
+var panelNames = map[PanelID]string{PanelAgents: "Agents", PanelActivity: "Activity", PanelPlan: "Plan", PanelNow: "Board"}
 
 // panelLabel is a panel's name as the shell shows it, For you included.
 func panelLabel(p PanelID) string {

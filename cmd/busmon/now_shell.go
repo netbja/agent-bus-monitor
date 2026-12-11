@@ -196,9 +196,15 @@ func cutOnWord(s string, n int) string {
 }
 
 // openChat is c (busmon-future §8.5, the chat's first step): the compose
-// window on master, master's line read.
+// window on master, master's line read; on a Board card, its owner, with
+// the card's suggested act written in (busmon-kanban §5, the person's Q2).
 func (m *Model) openChat() {
-	if owner := m.nowRowAgent(); owner != "" { // on a Now row: its owner (§8.5; the drawer's "c reply")
+	if owner := m.nowRowAgent(); owner != "" {
+		r, _ := m.nowRowByKey(m.lists.now.Selected())
+		if text := cardSuggest(r); text != "" {
+			m.openMessageCompose("@"+owner+" "+text, "")
+			return
+		}
 		m.openMessageCompose("", owner)
 		return
 	}
@@ -208,8 +214,21 @@ func (m *Model) openChat() {
 	m.openMessageCompose("", m.masterName())
 }
 
-// nowRowAgent is the agent the selected Now row is with: its owner, when an
-// agent of the team other than the person; "" otherwise.
+// cardSuggest is the act c writes in for a card, "" none: an unclosed
+// review is closed if it merged, else a reviewer is challenged. busmon
+// closes nothing itself; the agent does. The task's name is drawn as the
+// card draws it, on one line (§8).
+func cardSuggest(r nowRow) string {
+	for _, rec := range r.Records {
+		if rec.Kind == "request" && rec.Word == nowUnclosed {
+			return "close " + cardLine(Preview(nowScrub(r.Subject))) + " if merged, else challenge a reviewer"
+		}
+	}
+	return ""
+}
+
+// nowRowAgent is the agent the selected Board card is with: its owner, when
+// an agent of the team other than the person; "" otherwise.
 func (m *Model) nowRowAgent() string {
 	if m.ui.focus != PanelNow {
 		return ""
@@ -229,32 +248,45 @@ func nowWithAgent(r nowRow) bool {
 	})
 }
 
-// nowNudge is w on a Needs attention row or group line (the person's Q3,
-// step 1b §5): the chat to its owner, "nudge: <its words>" prefilled, sent
-// only by Ctrl+S; false when the selection is neither.
+// nowNudge is w on a Board card or group card with a ⚠, or in Blocked
+// (busmon-kanban §5): the chat to its owner, "nudge: <the ⚠ text>" (a
+// blocked card's words) written in as the card draws it, on one line, sent
+// only when the person sends; false elsewhere.
 func (m *Model) nowNudge() bool {
 	if m.ui.focus != PanelNow {
 		return false
 	}
 	sel := m.lists.now.Selected()
-	if g, ok := strings.CutPrefix(sel, nowGroupKey); ok {
-		owner, cause, ok := strings.Cut(strings.TrimPrefix(g, "att:"), "|")
-		if !ok || !strings.HasPrefix(g, "att:") {
-			return false
-		}
-		m.openMessageCompose("@"+owner+" nudge: "+Preview(cause), "")
-		return true
-	}
-	r, ok := m.nowRowByKey(sel)
-	if !ok || r.Section != nowAttention || m.nowRowAgent() == "" {
+	card, cause := boardCard{}, ""
+	if it, ok := m.boardGroupOf(sel); ok {
+		card, cause = it.Cards[0], it.Cause
+	} else if c, ok := m.boardCardOf(sel); ok {
+		card, cause = c, c.Row.Phrase
+	} else {
 		return false
 	}
-	m.openMessageCompose("@"+r.Owner+" nudge: "+Preview(r.Phrase), "")
+	text := cardNudge(card, cause)
+	if text == "" || !nowWithAgent(card.Row) {
+		return false
+	}
+	m.openMessageCompose("@"+card.Row.Owner+" nudge: "+text, "")
 	return true
 }
 
-// nowMerge is m on a Now row (busmon-future §4.2): a row with a PR ready
-// opens the typed-yes dialog; any other row only says why not.
+// cardNudge is what w says of a card: its first ⚠, else in Blocked its
+// cause; "" for a card w does not nudge.
+func cardNudge(c boardCard, cause string) string {
+	switch {
+	case len(c.Marks) > 0:
+		return cardLine(Preview(nowScrub(c.Marks[0].Note)))
+	case c.Col == boardBlocked:
+		return cardLine(Preview(nowScrub(cause)))
+	}
+	return ""
+}
+
+// nowMerge is m on a Board card (busmon-future §4.2): a card with a PR
+// ready opens the typed-yes dialog; any other card only says why not.
 func (m *Model) nowMerge() {
 	r, ok := m.nowRowByKey(m.lists.now.Selected())
 	if !ok {

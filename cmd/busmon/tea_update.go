@@ -133,6 +133,11 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 	if m.ui.focus == PanelAgents && movesSelection(act) {
 		m.ui.agentsTouched = true
 	}
+	if m.ui.focus == PanelAgents && act == ActOpen && m.layout.agentsFolded() { // enter on its one line unfolds it (busmon-kanban §4.2)
+		m.ui.agentsOpen = true
+		m.refresh()
+		return nil
+	}
 	if m.ui.focus == PanelNow { // its drawer, folds, filter and row keys (busmon-three-tabs §4.5)
 		if cmd, done := m.nowKey(act); done {
 			return cmd
@@ -698,6 +703,12 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 	}
 	if p == PanelAgents {
 		m.ui.agentsTouched = true
+		if l.agentsFolded() { // a click on its one line unfolds it (busmon-kanban §4.2)
+			m.ui.agentsOpen = true
+			m.focusPanel(PanelAgents)
+			m.refresh()
+			return nil
+		}
 	}
 	r := l.rect(p)
 	if ms.Y == r.Y {
@@ -713,6 +724,9 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 	if m.ui.focus != p {
 		m.focusPanel(p)
 		m.refresh() // the click lands on the geometry the focus gives
+	}
+	if p == PanelNow { // a card selects it; on the selected card, enter's act (busmon-kanban §5)
+		return m.boardClick(r, ms.X, ms.Y)
 	}
 	lst := m.lists.of(p)
 	var cmd tea.Cmd

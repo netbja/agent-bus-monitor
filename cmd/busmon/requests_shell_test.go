@@ -39,12 +39,20 @@ func reqShell(t *testing.T, w, h int, fw *fakeWriter) Model {
 	return m
 }
 
+// rowKeys are the keys of every card the Board shows under its filter, in
+// every column and fold, in drawing order (busmon-kanban §4).
 func rowKeys(m Model) []string {
 	var out []string
-	for _, it := range m.lists.now.items {
-		if it.Selectable {
-			out = append(out, it.Key)
+	b := m.boardShown(parseBoardFilter(m.ui.now.filter))
+	for _, c := range boardColsOf(m.ui.now.done) {
+		for _, it := range b.Cols[c] {
+			for _, card := range it.Cards {
+				out = append(out, card.Row.Key)
+			}
 		}
+	}
+	for _, card := range append(append([]boardCard(nil), b.Queued...), b.Other...) {
+		out = append(out, card.Row.Key)
 	}
 	return out
 }

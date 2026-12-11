@@ -206,10 +206,8 @@ func TestNowFutureAlertPrecedence(t *testing.T) {
 	// Now's own red health line is gone: its rows are the banner's.
 	m := step(t, fixtureShell(t, 160, 45), pollMsg{snap: futureSnap(shellNow), at: shellNow})
 	m = keys(t, m, '1')
-	for _, it := range m.lists.now.items {
-		if it.Key == nowBannerKey {
-			t.Fatalf("Now still draws its own health line: %q", it.Line.text())
-		}
+	if _, ok := m.boardCardOf("health"); ok {
+		t.Fatal("the Board draws its own health card")
 	}
 }
 
@@ -259,7 +257,7 @@ func TestNowFutureMasterLine(t *testing.T) {
 		if !strings.Contains(line, GlyphDotFull) {
 			t.Errorf("%s: no unread dot: %q", c.name, line)
 		}
-		if !strings.Contains(m.grid().plain(), c.want) {
+		if !strings.Contains(keys(t, m, '2').grid().plain(), c.want) { // the Plan's: the Board has none (busmon-kanban §4.1)
 			t.Errorf("%s: master's line is not on screen", c.name)
 		}
 		m = keys(t, m, '1')
@@ -302,7 +300,7 @@ func TestNowFutureMergeKey(t *testing.T) {
 	m.cfg.getenv = func(string) string { return "" } // the person's own shell: no agent runs this busmon
 	m.cfg.ancestor = func(context.Context) (string, error) { return "", nil }
 	m = keys(t, m, '1')
-	m.lists.now.Select("task:merge-me")
+	m.selectCardKey("task:merge-me")
 	m = press(t, m, 'm')
 	if m.ui.merge == nil || m.ui.merge.it.Head != head {
 		t.Fatalf("m on the merge row opened no merge dialog (flash %q)", m.ui.flash)
@@ -311,7 +309,7 @@ func TestNowFutureMergeKey(t *testing.T) {
 	m.ui.merge = nil
 	for _, r := range m.nowM.Rows {
 		if r.Key != "task:merge-me" && !r.System {
-			m.lists.now.Select(r.Key)
+			m.selectCardKey(r.Key)
 			break
 		}
 	}
@@ -335,7 +333,8 @@ func TestNowFutureGoldens(t *testing.T) {
 }
 
 // busmon-agy-p2-6: Activity already lists master's words, so its tab draws no
-// pinned master line; Now and Plan keep it.
+// pinned master line; the Board neither (busmon-kanban §4.1: master's
+// question is a For you card); the Plan keeps it.
 func TestMasterLineNotOnActivity(t *testing.T) {
 	pinLocal(t)
 	id := fmt.Sprintf("%d-0", shellNow.Add(-5*time.Second).UnixMilli())
@@ -349,7 +348,7 @@ func TestMasterLineNotOnActivity(t *testing.T) {
 		for _, l := range m.lists.of(tab).fixed {
 			pinned = pinned || strings.Contains(l.text(), "c chat")
 		}
-		if want := tab != PanelActivity; pinned != want {
+		if want := tab == PanelPlan; pinned != want {
 			t.Errorf("%s: pinned master line %v, want %v", panelNames[tab], pinned, want)
 		}
 		if tab == PanelActivity && strings.Count(screen, "Seven PRs wait on you.") != 1 {
