@@ -183,16 +183,22 @@ SessionStart by source) with that one rule; none of them is built.
       `/clear` starts a new one; that is the fail-closed cost.
     - The other signals master named:
       - a child process is fact 6 (the process source, any non-helper descendant);
-      - **no open connection to the model endpoint: a hard hold** (master's directive
-        1797027149080-0, reviewer-codex r21-r24). At both reads and at the final re-check, the
-        drain lists the established TCP connections owned by the proved process and its
-        descendants (Linux: `/proc/<pid>/net/tcp` and `tcp6` matched to the inodes of
-        `/proc/<pid>/fd`, the pid tree from the process source; macOS: `proc_pidfdinfo` with
-        `PROC_PIDFDSOCKETINFO`) and holds the agent if any one's peer is an address of the model
-        endpoint. The endpoint is `ANTHROPIC_BASE_URL`'s host when the process's own environment
-        sets it (that one variable, as for `CLAUDE_CONFIG_DIR`), else `api.anthropic.com`,
-        resolved by the drain at the check. A list it cannot read, a name it cannot resolve, or a
-        pid tree it cannot walk: hold. A hard hold under `auto` and `auto-all` alike.
+      - **no established network connection: a hard hold** (master's directive
+        1797027149080-0, reviewer-codex r21-r24; matched as foureyes and security r25 asked). At
+        both reads and at the final re-check, the drain lists the established TCP connections
+        owned by the proved process and its non-helper descendants (the process source's tree)
+        and holds the agent if **any** has a non-loopback peer. No name resolution and no address
+        match: a peer-address match against the endpoint fails open behind a proxy
+        (`HTTPS_PROXY`, `ALL_PROXY`), with another provider (Bedrock, Vertex, a gateway), and after
+        DNS rotation (a pooled connection to an address a fresh lookup no longer returns). No
+        environment variable is read for this fact.
+        - Linux: the socket inodes of `/proc/<pid>/fd`, matched in that pid's own
+          `/proc/<pid>/net/tcp` and `tcp6` (its network namespace's tables), state 01
+          (established), remote address not in 127.0.0.0/8 or ::1. macOS: `proc_pidfdinfo` with
+          `PROC_PIDFDSOCKETINFO`, the same rule.
+        - A list it cannot read (a pid in a namespace whose table it cannot open, a permission
+          error, a tree it cannot walk): hold.
+        - A hard hold under `auto` and `auto-all` alike.
       - **Its measured cost, for the person** [probe, 2026-12-11]: `ss -tnpi state established`
         per `claude` process showed coder, idle 26 minutes, with 2 connections to
         `160.79.104.10:443`, which is `api.anthropic.com`, data received 99 s and 126 s before;
@@ -288,7 +294,7 @@ The drain closes a stale terminal when all of the following hold:
    was moved or never left);
 2. no person is active in it and no line is typed (the same `Activity` reads as `skipWhy`);
 3. its own client process passes facts 2, 3, 5 and 6 of §7's proof (its own record, nothing
-   typed since, no model connection, no descendant); it has no proved snapshot, so no transcript to read, and item 4's 30
+   typed since, no network connection, no descendant); it has no proved snapshot, so no transcript to read, and item 4's 30
    minutes of silence stand in for fact 4. A terminal whose client cannot have that proof (codex,
    grok, kimi, agy: `authoritative = []`) is never closed by the drain; it is named for the
    person;
@@ -374,8 +380,8 @@ Nothing is inferred from the absence of evidence.
    terminal or not, listed or not. Claude Code is the only client with hooks and a transcript the
    drain trusts; every other client (`authoritative = []`) has no proof and stays the person's
    (§4).
-5. **No model connection** (E): no established connection from the process tree to the model
-   endpoint, at both reads and the re-check; unreadable is a hold, under `auto-all` too.
+5. **No network connection** (E): no established non-loopback TCP connection from the process
+   tree, at both reads and the re-check; unreadable is a hold, under `auto-all` too.
 6. **Today's checks, and a ready screen** (`skipWhy`, `drain.go:186-219`): the terminal not
    working or blocked, **and `Ready`** (its prompt matched on a screen settled for 800 ms,
    `dispatch/hostruntime.go:171-187`; a turn in flight keeps drawing), no person active, no
@@ -388,7 +394,7 @@ arriving between that re-check and the close, a few milliseconds, by the person'
 person-active check of the re-check covers any key before it). A sub-agent waiting on a long
 model call is no longer a residual: its meta has no `finished` until it ends.
 
-Under `auto-all`, facts 2-4 are waived (fact 5, the model connection, never is) for an agent whose background is unknown (the person's
+Under `auto-all`, facts 2-4 are waived (fact 5, the network connection, never is) for an agent whose background is unknown (the person's
 standing yes); facts 1, 5 and 6 and known running work still hold. The sub-agent signal of E is
 never waived: a session with any sub-agent file whose meta is not read as `"finished": true`
 (unfinished, unreadable or missing) holds the agent under `auto-all` too (reviewer-codex r19,
@@ -459,11 +465,11 @@ As in quiet-update-drain §8, with no wake for a success, plus:
        meta, or unparsable JSON => not proved; all metas `"finished": true` and quiet => proved;
        a sub-agent finishing between the check and the re-check changes its files, so nothing is
        closed that loop;
-     - the model connection: an established connection from the process, or from a descendant,
-       to an endpoint address => held, under `auto` and `auto-all`; `/proc/<pid>/net/tcp`
-       unreadable, the name unresolvable, or the fd list unreadable => held; a connection to
-       another address only => not held by this fact; `ANTHROPIC_BASE_URL` in the process's
-       environment names the endpoint;
+     - the network connection: an established connection from the process, or from a non-helper
+       descendant, to any non-loopback peer on any port (a proxy on :8080, an endpoint on :443)
+       => held, under `auto` and `auto-all`; only loopback connections => not held by this
+       fact; `/proc/<pid>/net/tcp` or the fd list unreadable => held; the inodes matched are that
+       pid's own;
      - fact 6: a terminal not `Ready` (screen not settled, or no prompt matched) => not proved,
        at the check or the re-check; step 1 probes a parent turn in a long model wait (the screen
        keeps redrawing) and pins it;
