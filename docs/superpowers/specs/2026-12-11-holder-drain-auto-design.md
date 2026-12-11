@@ -109,17 +109,37 @@ SessionStart by source) with that one rule; none of them is built.
     from anyone, not set.
   - `InputAt` lives only in the holder's memory: never persisted, never restored. No program
     outlives its holder, and a reboot ends every process (a new pid-start, a new key).
-- **D. Remote Control off for every Claude launch.** A prompt can reach Claude Code without the
-  terminal through Remote Control (claude.ai). The launch's `--settings` JSON (`settingsJSON`,
-  `rolecfg/launch.go:740`, passed at `:315-319`) gains `"disableRemoteControl": true`. Claude Code
-  then refuses `claude remote-control`, the `--remote-control` flag, auto-start and the
-  in-session toggle; a `true` from any scope wins over a higher scope's `false` from v2.1.339
-  (code.claude.com/docs/en/settings-reference, `disableRemoteControl`) [doc].
-  - The drain checks it on the proved process itself: its argv carries `--settings` whose JSON
-    holds `"disableRemoteControl": true` (Linux `/proc/<pid>/cmdline`, macOS `KERN_PROCARGS2`;
-    read for the check, never published). A process launched before this build lacks it: no
-    proof, so the first drain after the install asks the person about those agents once
-    (§6, the ask for unknowns); their relaunch carries the setting.
+- **D. Every turn source other than the terminal, off and proved on argv.** Claude Code can start
+  a turn with no terminal input. Each source the docs name, and how the launch closes it
+  (code.claude.com/docs/en) [doc]:
+  - **Remote Control** (claude.ai): `"disableRemoteControl": true` in the launch's `--settings`.
+    Claude Code then refuses `claude remote-control`, the flag, auto-start and the in-session
+    toggle; a `true` from any scope wins over a higher scope's `false` from v2.1.339
+    (settings-reference, `disableRemoteControl`).
+  - **Cross-session messages** from other local Claude sessions (`SendMessage`), and their
+    idle notices: "when the receiving session is idle, Claude Code starts a new turn with the
+    message", on by default from v2.1.224 on Linux and macOS (cross-session-messaging; foureyes
+    r13). `"crossSessionInbound": "refuse"` in `--settings`: "Claude Code drops each message
+    without delivering it". Only managed settings outrank the `--settings` flag for this key
+    (same page, "Stop receiving").
+  - **Channels** (MCP channels): "no channel runs until a user opts it in for the session with
+    `--channels`" (channels). The launch never passes it.
+  - **Programmatic input**: `--input-format stream-json` and `--sdk-url`; the launch never passes
+    them.
+  - Both settings go into `settingsJSON` (`rolecfg/launch.go:740`, passed at `:315-319`).
+  - **The check is on the proved process's argv** (Linux `/proc/<pid>/cmdline`, macOS
+    `KERN_PROCARGS2`; read for the check, never published): `--settings` whose JSON holds both
+    values, and none of `--channels`, `--input-format`, `--sdk-url`. A process launched before
+    this build lacks them: no proof, so the first drain after the install asks the person about
+    those agents once (§6); their relaunch carries the settings.
+  - **The client's version** comes from `claude --version` of the binary the argv names, read at
+    the check. Below the version that knows `crossSessionInbound` (step 1 finds it in the
+    changelog; until then [unknown]) or below v2.1.224 for messaging, the key is either ignored or
+    not needed: the drain takes "ignored" as no proof. Simplest rule: below the minimum step 1
+    pins, no proof.
+  - A source added by a later Claude Code is not in this list. That is why fact 1 also requires
+    the declaration to come before the record (§7): a turn that starts with no input and in which
+    the agent declares anything breaks the proof by itself, whatever started it.
 
 Effect: an idle Claude agent whose last turn ended with nothing running, and that nobody has typed
 to since, is proved idle and moves.
@@ -185,7 +205,7 @@ The drain closes a stale terminal when all of the following hold:
    was moved or never left);
 2. no person is active in it and no line is typed (the same `Activity` reads as `skipWhy`);
 3. its own client process passes facts 2-5 of §7's proof (its own record, nothing typed since,
-   Remote Control off, no descendant). A terminal whose client cannot have that proof (codex,
+   every other turn source off, no descendant). A terminal whose client cannot have that proof (codex,
    grok, kimi, agy: `authoritative = []`) is never closed by the drain; it is named for the
    person;
 4. its program has written nothing for 30 minutes (`Activity.OutputAt`, `termhost/host.go:61`).
@@ -231,7 +251,7 @@ The proof's inputs, and who can write them:
 | the record `{p}:bgtasks:<agent>:<pid>-<start>` | any agent ACL user: `bgtasks:*` is `KeyRuntime` (`bus/keykinds.go:98`), outside `ACLAgent`'s exclusions (`bus/acl.go:95-96`) | no: a forged record moves a peer that `--ignore-background` already moves |
 | the snapshot `{p}:agents` `State`, `Auto`, `DeclState` | the agent (`agentbus status`); any agent ACL user (`agents` is `KeyRuntime`, `keykinds.go:87`, in no exclusion set, `acl.go:38-76`) | no, for the same reason |
 | the holder's `InputAt` | the holder alone; a process can only move it later (by typing), which fails closed | yes: holder-local |
-| the proved process's argv (`disableRemoteControl`) | the launcher; a same-user process can start a client with any argv, or rewrite a running one's memory where ptrace is allowed | no, against a shell |
+| the proved process's argv (D's settings and flags) | the launcher; a same-user process can start a client with any argv, or rewrite a running one's memory where ptrace is allowed | no, against a shell |
 
 **What it grants beyond today:** `auto` moves a subset of what plain `agentbus holder drain <p>`
 already moves for any env-stripped caller (`holderdrain.go:131`). `auto-all` grants the ask's
@@ -246,19 +266,26 @@ Under `auto`, an agent moves only when **every** fact below is read and holds. A
 unreadable or failed is not a proof: the agent is **unknown**, skipped, and offered in the ask.
 Nothing is inferred from the absence of evidence.
 
-1. **Declared idle.** The snapshot's state was declared `idle` or `done` (`Auto = ""`), or a
-   turn's end flipped it (`Auto = "turn"`) while the state declared under the flips, a new field
-   `DeclState` beside `DeclTS` (`bus/turnstate.go:57-58`), is `idle`; or it declared a hand-off.
-   `working`, `waiting` and `blocked` stay (today only `working` does, `drain.go:188`).
+1. **Declared idle, before the record.** The snapshot's state was declared `idle` or `done`
+   (`Auto = ""`), or a turn's end flipped it (`Auto = "turn"`) while the state declared under the
+   flips, a new field `DeclState` beside `DeclTS` (`bus/turnstate.go:57-58`), is `idle`; or it
+   declared a hand-off. `working`, `waiting` and `blocked` stay (today only `working` does,
+   `drain.go:188`).
+   - **The declaration's time is at or before the record's `At`** (security r13). Both are Redis
+     time: the snapshot's `TS` comes from the status entry's stream id (`bus/stream.go:68`), its
+     declaration time is `DeclaredTS` (`DeclTS` under a flip, `:72-74`), and `At` is Redis TIME
+     (`bgtasks.go:38`). A declaration made after the record belongs to a turn the record does not
+     close (a queued prompt run after the Stop, a turn from any source of D), so no proof.
 2. **A closed turn record for this process.** Its key (B) exists, its `event` is `Stop`, it has
    `mono`, it lists no task and no cron. (A cron fires a turn with no input; a `SubagentStop`
    is mid-turn.)
 3. **Nothing typed since.** The holder's `InputAt` (C) is zero or before the record's `mono`.
    An interrupted turn, a StopFailure, a hook that never ran or could not write, a `/compact` or
    `/resume` typed: each leaves input after the last Stop record, so no proof until the next Stop.
-4. **No other way in.** The proved process carries `disableRemoteControl` (D). Claude Code is
-   the only client with hooks the drain trusts; every other client (`authoritative = []`) has no
-   proof and stays the person's (§4).
+4. **No other way in.** The proved process's argv carries both settings of D and none of its
+   forbidden flags, on a client version at or above step 1's minimum. Claude Code is the only
+   client with hooks the drain trusts; every other client (`authoritative = []`) has no proof and
+   stays the person's (§4).
 5. **Today's checks** (`skipWhy`, `drain.go:186-219`): the terminal not working or blocked, no
    person active, no draft, and the process source sees no non-helper descendant.
 
@@ -266,10 +293,12 @@ Every fact is read twice: at the check, and again in the reload protocol's re-ch
 the close (`drain.go:274-283`), after the reload intent has stopped the dispatcher's wakes
 (`BeginSwap`, `:245`) and any wake being typed has landed (`:259-272`). **Residual:** a prompt
 arriving between that re-check and the close, a few milliseconds, by the person's own keys (the
-person-active check of the re-check covers any key before it). And for fact 4: a Claude Code
-older than v2.1.339 under a managed settings file that sets `disableRemoteControl: false`
-(before that version a higher scope's `false` can win) [doc, same page]; no managed settings
-exist on this host [inferred; step 1 checks `claude --version` and the managed file].
+person-active check of the re-check covers any key before it). And for fact 4: a managed
+settings file that sets either key the other way (managed settings outrank `--settings`); no
+managed settings exist on this host [inferred; step 1 checks the managed file]. And a turn with
+no terminal input, from a source D does not list, in which the agent declares nothing, whose
+start flip to working failed, and which ends on StopFailure leaving a sub-agent: each of the
+four is needed, and the turn flip is the one write of them all.
 
 Under `auto-all`, facts 2-4 are waived for an agent whose background is unknown (the person's
 standing yes); fact 1, fact 5 and known running work still hold.
@@ -309,13 +338,19 @@ As in quiet-update-drain §8, with no wake for a success, plus:
        record: not proved;
      - the record of another (pid, start) is not read;
      - a wall clock stepped back 1 h between the input and the Stop changes nothing (`mono`);
-     - `CLOCK_MONOTONIC` read by two processes agrees (Linux and macOS CI);
+     - `CLOCK_MONOTONIC` read by two processes agrees (Linux and macOS CI), the hook's side run
+       inside an agent terminal as launched, so a client in another time namespace fails it;
      - `InputAt` is zero after a holder restart (never persisted);
      - SessionStart deletes this process's key, not a duplicate's;
      - the deletion pass: an ended process's key deleted, fenced; a live one's kept; an unparsable
        key (the old per-agent key included) deleted; a relayed agent's key kept;
-     - `settingsJSON` holds `"disableRemoteControl": true`; the argv check finds it, and a
-       process without it is not proved;
+     - `settingsJSON` holds `"disableRemoteControl": true` and `"crossSessionInbound": "refuse"`;
+       the argv check finds both; a process missing either, or carrying `--channels`,
+       `--input-format` or `--sdk-url`, is not proved; a client below the pinned minimum is not
+       proved;
+     - step 1 probes, with a disposable session on this host: a cross-session message to a
+       launched agent is dropped; a prompt typed while a turn runs is queued and, if it runs after
+       the Stop, its turn shows working on the screen (pinned in the test notes);
      - the dispatcher's auto `/clear` with a cron-only record behaves as today;
      - `TestNoHostRuntimeWithoutHooks`: every non-test `HostRuntime{` sets `Hooks`.
 2. **`updates.drain = auto | auto-all` and the rule of §7.**
@@ -327,6 +362,8 @@ As in quiet-update-drain §8, with no wake for a success, plus:
      - a fact turning false between the check and the re-check (input typed, a new record with a
        task): nothing is closed;
      - `waiting` stays; a declared `working` whose turn ended (`DeclState` working) stays;
+     - an empty `Stop` record, then a declared idle with a later declaration time and no input:
+       not proved;
      - `--auto` with `ask` in config, and `--auto --ignore-background`, are refused;
      - under `auto-all`, an unknown agent declared idle moves, and one with known running work
        stays (`IgnoreUnknownBackground` true, `IgnoreBackground` false).
