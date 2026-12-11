@@ -157,11 +157,16 @@ SessionStart by source) with that one rule; none of them is built.
       `fstat` the open descriptor and require a regular file, then read through
       `io.LimitReader(f, 64 KiB + 1)`; more than 64 KiB is no proof. No size from an earlier
       `Lstat` is trusted, and a FIFO swapped in is refused by the `fstat`, so the drain never blocks.
-    - **Two outcomes, kept apart.** A meta read and parsed **without** `"finished": true` is known
-      running work: the agent is skipped as `background` ("a sub-agent is still running:
-      <agentType>", the type from the same meta), under `auto` **and** `auto-all` (reviewer-codex
-      r19). A meta that cannot be read or parsed, or a transcript with no meta, is unknown: no
-      proof under `auto`, and `auto-all` may waive it like any unknown.
+    - **A hard hold under every value** (reviewer-codex r19, r20; master 1797026525618-0: fail
+      closed when the signal cannot be read). The agent moves only if every meta is read and says
+      `"finished": true`. Otherwise it is skipped, under `auto` **and** `auto-all`, never waived:
+      - a meta read without `"finished": true`: "a sub-agent is still running: <agentType>" (the
+        type from the same meta);
+      - a meta that cannot be read or parsed, or a transcript with no meta: "a sub-agent's state
+        cannot be read".
+      `auto-all` waives only the background sources that are unknown for the client as a whole
+      (no hooks, no transcript: codex, agy…), never a sub-agent signal that exists and does not
+      say finished.
     - A sub-agent that never ends cleanly (stopped, its session interrupted, the client killed) may
       never get `finished`; the skip names it ("a sub-agent never marked finished: <agentType>")
       so the person can `/clear` or relaunch (foureyes r19). Step 1 probes a stopped sub-agent's
@@ -350,9 +355,10 @@ person-active check of the re-check covers any key before it). A sub-agent waiti
 model call is no longer a residual: its meta has no `finished` until it ends.
 
 Under `auto-all`, facts 2-4 are waived for an agent whose background is unknown (the person's
-standing yes); fact 1, fact 5 and known running work still hold. Known running work includes a
-sub-agent whose meta is read and lacks `"finished": true` (E): that is never waived (reviewer-codex
-r19).
+standing yes); fact 1, fact 5 and known running work still hold. The sub-agent signal of E is
+never waived: a session with any sub-agent file whose meta is not read as `"finished": true`
+(unfinished, unreadable or missing) holds the agent under `auto-all` too (reviewer-codex r19,
+r20).
 
 Never, under any value: move an agent whose background is known to run; type into a terminal;
 restart or start a holder; touch services, except the existing `service gc` after a complete
@@ -408,8 +414,9 @@ As in quiet-update-drain §8, with no wake for a success, plus:
        `<config>/projects` is touched; a config folder with `[` in its name is listed, not globbed;
        a relative or unclean `CLAUDE_CONFIG_DIR` falls back to `<home>/.claude`; a symlinked
        transcript => not proved; no file content is read;
-     - under `auto-all`, a readable meta without `finished` holds the agent (skipped as
-       background, its agentType named); an unreadable meta is waived like any unknown;
+     - under `auto-all`, a readable meta without `finished` holds the agent (its agentType named),
+       and so do an unreadable meta and a transcript with no meta; a Codex agent with no
+       transcript at all is still waived (unknown for the client);
      - a lone `agent-*.meta.json` without `finished` and no transcript => not proved;
      - the meta swapped for a symlink or a FIFO between listing and read => not proved, and the
        drain does not block; a meta over 64 KiB read through the limit => not proved;
@@ -460,7 +467,7 @@ Steps 1 and 2 are independent; 3 and 4 after 2.
 l'activer sur cet hôte une fois construit ?
 1. **Oui, `auto` (recommandé)** : les agents au repos, avec une preuve positive (déclarés au
    repos, tour terminé sans rien en cours, rien tapé depuis, transcription et sous-agents
-   inchangés depuis 5 minutes, tous les sous-agents terminés), partent seuls ; les autres restent
+   inchangés depuis au moins 4 minutes (la passe précédente), tous les sous-agents terminés), partent seuls ; les autres restent
    et une question ne porte que sur eux.
 2. `auto-all` : en plus, les agents dont le fond est inconnu (Codex, agy…) partent s'ils sont
    déclarés au repos ; un shell de fond qu'ils auraient lancé est alors arrêté.
