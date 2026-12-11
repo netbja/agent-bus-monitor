@@ -1,24 +1,24 @@
  [1magent-bus-monitor[m  [38;5;2m● bus ok[m  [38;5;2m■ dispatch up[m  [38;5;7m□ missions disarmed[m  [38;5;3m♙4[m  [38;5;3m●2        [m
  [38;5;3mpaused · resumes in 1h52 (lunch)[m  ♙ Charlie [human]  [38;5;11mclaude[m[38;5;7m 5h [m[38;5;2m62%[m[38;5;7m │ 7d [m[38;5;2m41%    [m
 [1;7;38;5;3m PAUSED[m[1;7;38;5;3m · /resume ends it now · resumes in 1h52 (lunch) · by charlie            [m
-[38;5;8m╭─[m [38;5;6mAgents[m [38;5;8m─[m [38;5;7m10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …[m[38;5;8m─╮[m
-[38;5;8m│[m[7;38;5;6m▶ [m[7;38;5;3m♙ [m[7mfoureyes       [m[7;38;5;3mwaiting  [m[7;38;5;7m6m  [m[7m [m[7;38;5;7m—  [m[7m [m[7;38;5;9mescalated  [m[7m      need a decision on the …[m[38;5;8m▲[m
-[38;5;8m│[m  [38;5;3m♙[m[38;5;6m╭─[m[1;7;38;5;6m Writing to an agent [m[38;5;6m──────────────────────────────────────────[m [38;5;7m2/5[m [38;5;6m─╮[m   [38;5;8m┃[m
-[38;5;8m│[m  [38;5;3m▲[m[38;5;6m│[m                                                                      [38;5;6m│[m   [38;5;8m│[m
-[38;5;8m│[m  [38;5;12m✓[m[38;5;6m│[m [1;38;5;6mi[m opens the line at the bottom. Type @name then your text: that      [38;5;6m│[m   [38;5;8m▼[m
-[38;5;8m╰───[m[38;5;6m│[m agent is woken and reads it. @all reaches every agent;[1;38;5;6m tab[m completes [38;5;6m│[m[38;5;8m───╯[m
-[38;5;12m╭─[m [1;7;38;5;12m [m[38;5;6m│[m a name.                                                              [38;5;6m│[m[38;5;7mn[m [38;5;12m─╮[m
-[38;5;12m│[m  [1mm[m[38;5;6m│[m                                                                      [38;5;6m│[m[38;5;8mhat[m[38;5;12m│[m
-[38;5;12m│[m  [1mF[m[38;5;6m│[m   [1;38;5;6mi[m     the line: @coder please rebase                               [38;5;6m│[m[38;5;7m   [m[38;5;12m│[m
-[38;5;12m│[m  [38;5;8m [m[38;5;6m│[m   [1;38;5;6mI[m [1;38;5;6m^O[m  the compose window, several lines;[1;38;5;6m Ctrl+S[m sends              [38;5;6m│[m[38;5;8me  [m[38;5;12m│[m
+[38;5;8m─ [m[38;5;6mAgents[m[38;5;8m ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────[m
+[38;5;12m╭─[m [1;7;38;5;12m 1 Brd [m [38;5;7m 2 Pln [m [38;5;7m 3 Act [m   [38;5;8m‹ [m[38;5;3mFor you 4[m[38;5;8m · In progress 0 › Review 0 · Merge 0…[m[38;5;12m─╮[m
+[38;5;12m│[m[1;38;5;3mFor[m[38;5;6m╭─[m[1;7;38;5;6m Writing to an agent [m[38;5;6m──────────────────────────────────────────[m [38;5;7m2/5[m [38;5;6m─╮[m  [38;5;8m0[m[38;5;12m│[m
+[38;5;12m│[m[38;5;6m───[m[38;5;6m│[m                                                                      [38;5;6m│[m[38;5;8m───[m[38;5;12m│[m
+[38;5;12m│[m[7;38;5;6m▌[m[1;7mre[m[38;5;6m│[m [1;38;5;6mi[m opens the line at the bottom. Type @name then your text: that      [38;5;6m│[m[38;5;8m   [m[38;5;12m│[m
+[38;5;12m│[m[7;38;5;6m▌[m[7m [m[7;38;5;3ma[m[38;5;6m│[m agent is woken and reads it. @all reaches every agent;[1;38;5;6m tab[m completes [38;5;6m│[m   [38;5;12m│[m
+[38;5;12m│[m[7;38;5;6m▌[m[7m [m[7;38;5;8m![m[38;5;6m│[m a name.                                                              [38;5;6m│[m   [38;5;12m│[m
 [38;5;12m│[m   [38;5;6m│[m                                                                      [38;5;6m│[m   [38;5;12m│[m
-[38;5;12m│[m[1;38;5;3m▼ N[m[38;5;6m│[m Text without @name is a broadcast nobody reads: busmon asks for a    [38;5;6m│[m[38;5;8m   [m[38;5;12m│[m
-[38;5;12m│[m  ![38;5;6m│[m second[1;38;5;6m enter[m before it sends one.                                    [38;5;6m│[m[38;5;8m   [m[38;5;12m│[m
-[38;5;12m│[m  ![38;5;6m│[m                                                                      [38;5;6m│[m[38;5;8m   [m[38;5;12m│[m
-[38;5;12m│[m  ![38;5;6m│[m [38;5;7m○ [m[38;5;6m● [m[38;5;7m○ ○ ○ [m  [1;38;5;6menter[m[38;5;7m next · [m[1;38;5;6m←[m[38;5;7m back · [m[1;38;5;6mesc[m[38;5;7m skip                          [m [38;5;6m│[m[38;5;8m   [m[38;5;12m│[m
-[38;5;12m│[m  ![38;5;6m╰──────────────────────────────────────────────────────────────────────╯[m[38;5;8m   [m[38;5;12m│[m
-[38;5;12m│[m                                                                              [38;5;12m│[m
-[38;5;12m│[m[1;38;5;8m› Other open[m                                                             [38;5;8m1    [m[38;5;12m│[m
+[38;5;12m│[m [1mne[m[38;5;6m│[m   [1;38;5;6mi[m     the line: @coder please rebase                               [38;5;6m│[m   [38;5;12m│[m
+[38;5;12m│[m  [38;5;3mw[m[38;5;6m│[m   [1;38;5;6mI[m [1;38;5;6m^O[m  the compose window, several lines;[1;38;5;6m Ctrl+S[m sends              [38;5;6m│[m   [38;5;12m│[m
+[38;5;12m│[m  [38;5;8mc[m[38;5;6m│[m                                                                      [38;5;6m│[m   [38;5;12m│[m
+[38;5;12m│[m   [38;5;6m│[m Text without @name is a broadcast nobody reads: busmon asks for a    [38;5;6m│[m   [38;5;12m│[m
+[38;5;12m│[m [1mbl[m[38;5;6m│[m second[1;38;5;6m enter[m before it sends one.                                    [38;5;6m│[m   [38;5;12m│[m
+[38;5;12m│[m  [38;5;3mw[m[38;5;6m│[m                                                                      [38;5;6m│[m   [38;5;12m│[m
+[38;5;12m│[m  [38;5;8mc[m[38;5;6m│[m [38;5;7m○ [m[38;5;6m● [m[38;5;7m○ ○ ○ [m  [1;38;5;6menter[m[38;5;7m next · [m[1;38;5;6m←[m[38;5;7m back · [m[1;38;5;6mesc[m[38;5;7m skip                          [m [38;5;6m│[m   [38;5;12m│[m
+[38;5;12m│[m   [38;5;6m╰──────────────────────────────────────────────────────────────────────╯[m   [38;5;12m│[m
+[38;5;12m│[m [1mlook at b1                      [m[38;5;8m coder[m                                       [38;5;12m│[m
+[38;5;12m│[m  [38;5;3mreview[m[38;5;8m · asks your review            [m                                       [38;5;12m│[m
 [38;5;12m╰──────────────────────────────────────────────────────────────────────────────╯[m
 [38;5;6m›                                                                               [m
  [1;38;5;6menter[m[38;5;7m next[m   [1;38;5;6m←[m[38;5;7m back[m   [1;38;5;6mesc[m[38;5;7m skip                                                 [m

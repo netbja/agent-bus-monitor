@@ -1,24 +1,24 @@
  [1magent-bus-monitor[m  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie            [m
-╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
-│[7m▶ [m[7m♙ [m[7mfoureyes       [m[7mwaiting  [m[7m6m  [m[7m [m[7m—  [m[7m [m[7mescalated  [m[7m      need a decision on the …[m▲
-│  ♙[1m╭─[m[1;7m Writing to an agent [m[1m──────────────────────────────────────────[m 2/5 [1m─╮[m   ┃
-│  ▲[1m│[m                                                                      [1m│[m   │
-│  ✓[1m│[m [1mi[m opens the line at the bottom. Type @name then your text: that      [1m│[m   ▼
-╰───[1m│[m agent is woken and reads it. @all reaches every agent;[1m tab[m completes [1m│[m───╯
-[1m╭─[m[1m [m[1;7m [m[1m│[m a name.                                                              [1m│[mn [1m─╮[m
-[1m│[m  [1mm[m[1m│[m                                                                      [1m│[mhat[1m│[m
-[1m│[m  [1mF[m[1m│[m   [1mi[m     the line: @coder please rebase                               [1m│[m   [1m│[m
-[1m│[m   [1m│[m   [1mI[m [1m^O[m  the compose window, several lines;[1m Ctrl+S[m sends              [1m│[me  [1m│[m
+─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
+[1m╭─[m[1m [m[1;7m 1 Brd [m[1m [m 2 Pln [1m [m 3 Act [1m   [m[1m‹ [m[1mFor you 4[m[1m · In progress 0 › Review 0 · Merge 0…[m[1m─╮[m
+[1m│[m[1mFor[m[1m╭─[m[1;7m Writing to an agent [m[1m──────────────────────────────────────────[m 2/5 [1m─╮[m  0[1m│[m
+[1m│[m───[1m│[m                                                                      [1m│[m───[1m│[m
+[1m│[m[7m▌[m[1;7mre[m[1m│[m [1mi[m opens the line at the bottom. Type @name then your text: that      [1m│[m   [1m│[m
+[1m│[m[7m▌[m[7m [m[7ma[m[1m│[m agent is woken and reads it. @all reaches every agent;[1m tab[m completes [1m│[m   [1m│[m
+[1m│[m[7m▌[m[7m [m[7m![m[1m│[m a name.                                                              [1m│[m   [1m│[m
 [1m│[m   [1m│[m                                                                      [1m│[m   [1m│[m
-[1m│[m[1m▼ N[m[1m│[m Text without @name is a broadcast nobody reads: busmon asks for a    [1m│[m   [1m│[m
-[1m│[m  ![1m│[m second[1m enter[m before it sends one.                                    [1m│[m   [1m│[m
-[1m│[m  ![1m│[m                                                                      [1m│[m   [1m│[m
-[1m│[m  ![1m│[m ○ ● ○ ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                           [1m│[m   [1m│[m
-[1m│[m  ![1m╰──────────────────────────────────────────────────────────────────────╯[m   [1m│[m
-[1m│[m                                                                              [1m│[m
-[1m│[m[1m› Other open[m                                                             1    [1m│[m
+[1m│[m [1mne[m[1m│[m   [1mi[m     the line: @coder please rebase                               [1m│[m   [1m│[m
+[1m│[m  w[1m│[m   [1mI[m [1m^O[m  the compose window, several lines;[1m Ctrl+S[m sends              [1m│[m   [1m│[m
+[1m│[m  c[1m│[m                                                                      [1m│[m   [1m│[m
+[1m│[m   [1m│[m Text without @name is a broadcast nobody reads: busmon asks for a    [1m│[m   [1m│[m
+[1m│[m [1mbl[m[1m│[m second[1m enter[m before it sends one.                                    [1m│[m   [1m│[m
+[1m│[m  w[1m│[m                                                                      [1m│[m   [1m│[m
+[1m│[m  c[1m│[m ○ ● ○ ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                           [1m│[m   [1m│[m
+[1m│[m   [1m╰──────────────────────────────────────────────────────────────────────╯[m   [1m│[m
+[1m│[m [1mlook at b1                      [m coder                                       [1m│[m
+[1m│[m  review · asks your review                                                   [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                               
  [1menter[m next   [1m←[m back   [1mesc[m skip                                                 

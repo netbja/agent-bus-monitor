@@ -97,6 +97,26 @@ func TestWrapWords(t *testing.T) {
 	}
 }
 
+// A card's state line: the state, then the detail; a detail that starts
+// with the state word says it alone; ✗ first in Blocked; a mark's word is
+// not repeated as a state.
+func TestCardText(t *testing.T) {
+	for _, c := range []struct {
+		card boardCard
+		want []string
+	}{
+		{boardCard{Row: nowRow{State: "review", Phrase: "in review, waits foureyes 25m"}, Col: boardReview}, []string{"review · waits foureyes 25m"}},
+		{boardCard{Row: nowRow{State: "accepted", Phrase: "accepted 20m ago"}, Col: boardInProgress}, []string{"accepted 20m ago"}},
+		{boardCard{Row: nowRow{State: "blocked", Phrase: "blocked: waits for CI"}, Col: boardBlocked}, []string{GlyphCross + " blocked · waits for CI"}},
+		{boardCard{Row: nowRow{State: "stale", Phrase: "silent 3h"}, Col: boardInProgress, Marks: []boardMark{{Word: "stale", Note: "silent 3h"}}}, []string{GlyphWarn + " silent 3h"}},
+		{boardCard{Row: nowRow{State: "review", Phrase: "in review"}, Col: boardReview, Marks: []boardMark{{Word: "review", Note: "held 2d at foureyes"}}}, []string{GlyphWarn + " held 2d at foureyes"}},
+	} {
+		if got := cardText(c.card); strings.Join(got, "|") != strings.Join(c.want, "|") {
+			t.Errorf("cardText(%q, %q) = %q, want %q", c.card.Row.State, c.card.Row.Phrase, got, c.want)
+		}
+	}
+}
+
 // §4.2's strip: every column with its count, the shown ones between ‹ and
 // ›, For you's in orange, Blocked's in red.
 func TestBoardStrip(t *testing.T) {

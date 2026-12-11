@@ -387,7 +387,6 @@ const (
 	GlyphOpenHere  = "◂" // projects (M): the project busmon has open
 	GlyphDash      = "—"
 	GlyphWarn      = "⚠" // the Board's alert column (views-redesign §3); text presentation, one cell
-	GlyphCardBar   = "▌" // the Board's selected card (busmon-kanban §4.1): the left half block
 
 	// The header's services when display.icons is not nerd (busmon-kanban §7.1).
 	GlyphSvcBus      = "⇄"
@@ -422,6 +421,9 @@ const (
 	GlyphEighth5 = finedraw.Eighth5
 	GlyphEighth6 = finedraw.Eighth6
 	GlyphEighth7 = finedraw.Eighth7
+	// The Board's selected card (busmon-kanban §4.1): its bar is the left
+	// half block, a gauge's half cell.
+	GlyphCardBar = GlyphEighth4
 	// The header's thin account gauge (usage-bars): a heavy line, filled in
 	// the level colour on itself in the track colour; ─ is its track without
 	// colour.
@@ -569,5 +571,5 @@ var UIGlyphs = []string{
 	GlyphNotEqual, GlyphGate, GlyphReturn, GlyphTimes, GlyphSpark1, GlyphSpark2, GlyphSpark3, GlyphSpark4, GlyphSpark5, GlyphSpark6, GlyphUpperHalf,
 	GlyphEighth1, GlyphEighth2, GlyphEighth3, GlyphEighth4, GlyphEighth5, GlyphEighth6, GlyphEighth7, GlyphThinBar, GlyphThinMark, GlyphChoiceL, GlyphSet, GlyphOpenHere, GlyphIdea, GlyphWarn,
 	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphTreeMid, GlyphTreeLast, GlyphCross,
-	GlyphSmallDot, GlyphSquare, GlyphEnDash, GlyphCardBar, GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions,
+	GlyphSmallDot, GlyphSquare, GlyphEnDash, GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions,
 }

@@ -1,30 +1,30 @@
  agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decide   ● 2 unread                                      15:04:05 
  ♙ Charlie [human]   pilot master   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44                                 
-╭─ Agents ─────────────────────────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-9 of 10 ─╮
-│    agent          state     updated queue    ctx         mem   cpu   flags                    message                                    ▲
-│▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the width rule          ┃
-│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot · armed            see my ask                                 ┃
-│  ▲ sentinel       blocked   30m     —        —           —     —     model≠                   health ok                                  ┃
-│  ✓ architect      done      40m     —        —           —     —     escalating · busy        spec merged                                ┃
-│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 shell                   ┃
-│  ▲ docs           blocked   50m     —        —           —     —     armed · stale 2          waiting for the PR                         ┃
-│  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota                               ┃
-│  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed                                   │
-│  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                                    ▼
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Now   2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────────────────────────── 6 open ─╮
-│  master ● "review lot 1?"                                                                                             1 question · c chat│
-│  Flow   build 0 › review 0 › merge-ready 0 › blocked 0                                                                                   │
-│    task                                             state  detail                                owner      stage                   age  │
+─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────────────────────────
+╭─  1 Board   2 Plan   3 Activity · 7 new    For you 4 · ‹ In progress 0 · Review 0 · Merge 1 › Blocked 0 ─────────────────────── 5 cards ─╮
+│In progress                                  0 Review                                      0 Merge                                       1│
+│────────────────────────────────────────────── ───────────────────────────────────────────── ─────────────────────────────────────────────│
+│ › 1 other open                                 nothing here                                 ▌request priority                   feat · 1h│
+│                                                                                             ▌ merge · ready                              │
+│                                                                                             ▌ enter open                                 │
 │                                                                                                                                          │
-│▼ Needs you                                                                                                                          5    │
-│  ! review lot 1?                                  ask    "Merge lot 1 now?"                    master                             4m     │
-│  ! need a decision on the width rule              wait                                         foureyes                           6m     │
-│  ! blocked: waiting for an answer in its terminal wait                                         sentinel                           1m     │
-│  ! look at b1                                     review asks your review                      coder                                     │
-│  ! request priority                               merge  ready                                 feat                               1h     │
 │                                                                                                                                          │
-│› Other open                                                                                                                         1    │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │
@@ -37,4 +37,4 @@
 │                                                                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                           
- d done   T triage   p P plan   tab focus   / ^P commands   1-3 tabs   ←→ tab   ↑↓ j k select   y copy   f filter   F1 help   F5 health     
+ enter expand   ←→ h l column   d done   T triage   p P plan   tab focus   / ^P commands   1-3 tabs   ↑↓ j k select   F1 help   F5 health   

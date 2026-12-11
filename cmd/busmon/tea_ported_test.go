@@ -147,7 +147,7 @@ func TestShellReaderAdmitsUnknownCompletenessOnOldEntries(t *testing.T) {
 // drawShell is the shell on st at w x h, as text (tview's harness draw).
 func drawShell(t testing.TB, st *shared, w, h int) string {
 	t.Helper()
-	return shellOf(t, st, w, h, nil).grid().plain()
+	return unfoldAgents(shellOf(t, st, w, h, nil)).grid().plain() // the agents' rows, which the Board's fold hides
 }
 
 var (

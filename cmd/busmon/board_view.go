@@ -200,7 +200,11 @@ func cardText(c boardCard) []string {
 	var out []string
 	if !cardMarked(c) && c.Row.State != "" {
 		t := Preview(c.Row.State)
-		if d := nowDetail(c.Row.State, c.Row.Phrase); d != "" {
+		word, _, _ := strings.Cut(c.Row.State, " ")
+		switch d := nowDetail(c.Row.State, c.Row.Phrase); {
+		case strings.HasPrefix(d, word+" "): // "accepted 20m ago" says the state itself
+			t = Preview(nowScrub(d))
+		case d != "":
 			t += " " + GlyphNone + " " + Preview(nowScrub(d))
 		}
 		if c.Col == boardBlocked {

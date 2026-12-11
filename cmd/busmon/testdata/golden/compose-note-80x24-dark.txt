@@ -1,24 +1,24 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
-╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
-│▶╭─ Compose ─────────────────────────────────────────────────────── note ▼ ─╮…▲
-│ │ to: @master                                                       · note │ ┃
-│ │ back at three                                                            │ │
-│ │                                                                          │ ▼
-╰─│                                                                          │─╯
-╭─│                                                                          │─╮
-│ │                                                                          │t│
+─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
+╭─╭─ Compose ─────────────────────────────────────────────────────── note ▼ ─╮─╮
+│F│ to: @master                                                       · note │0│
+│─│ back at three                                                            │─│
+│▌│                                                                          │ │
+│▌│                                                                          │ │
+│▌│                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-│▼│                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │ Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   … 1 line │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│› Other open                                                             1    │
+│  review · asks your review                                                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   Ctrl+N mode    

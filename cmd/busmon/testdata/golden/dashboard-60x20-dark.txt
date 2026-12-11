@@ -1,20 +1,20 @@
  agent-bus-monitor  ● bus  ■ disp  □ miss  ♙4  ●2  15:04:05 
  paused · resumes in 1h52 (lunch)  claude 5h 62%            
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
- 1 Now   2 Plan   3 Activity · 7 new   4 Agents             
-╭─ Now ─────────────────────────────────────────── 5 open ─╮
-│  master ● "review lot 1?"             1 question · c chat│
-│  Flow   build 0 › review 0 › merge-ready 0 › blocked 0   │
-│    task            state  detail         owner      age  │
+ 1 Board   2 Plan   3 Activity · 7 new   4 Agents           
+╭─ Board  ‹ For you 4 › In progress 0 · Review 0 · Merge …─╮
+│For you                                                  4│
+│──────────────────────────────────────────────────────────│
+│▌review lot 1?                                 master · 4m│
+│▌ ask · "Merge lot 1 now?"                                │
+│▌ ! answer · enter open                                   │
 │                                                          │
-│▼ Needs you                                          4    │
-│  ! review lot 1? ask    "Merge lot 1 … master     4m     │
-│  ! need a decis… wait                  foureyes   6m     │
-│  ! blocked: wai… wait                  sentinel   1m     │
-│  ! look at b1    review asks your rev… coder             │
+│ need a decision on the width rule           foureyes · 6m│
+│  wait                                                    │
+│  c chat · enter open                                     │
 │                                                          │
-│› Other open                                         1    │
-│                                                          │
-│                                                          │
+│ blocked: waiting for an answer in its term… sentinel · 1m│
+│  wait                                                    │
+│  c chat · enter open                                     │
 ╰──────────────────────────────────────────────────────────╯
- d done   T triage   p P plan   F1 help   F5 health         
+ enter expand   ←→ h l column   F1 help   F5 health         

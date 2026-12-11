@@ -1,25 +1,25 @@
  [1magent-bus-monitor[m  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie            [m
-╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
-│[7m▶ [m[7m♙ [m[7mfoureyes       [m[7mwaiting  [m[7m6m  [m[7m [m[7m—  [m[7m [m[7mescalated  [m[7m      need a decision on the …[m▲
-│  ♙ master         waiting  12m  —   pilot            see my ask              ┃
-│  ▲ sentinel       blocked  30m  —   model≠           health ok               │
-│  ✓ architect      done     40m  —   escalating       spec merged             ▼
-╰──────────────────────────────────────────────────────────────────────────────╯
+─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
 [1m╭─[m[1;7m ○ coder · paused [m[1m────────────────[m Y copy report · y copy status · esc back [1m─╮[m
 [1m│[m Status message                                                               [1m▲[m
 [1m│[m busmon-charm-b: b1 shell                                                     [1m┃[m
 [1m│[m                                                                              [1m┃[m
 [1m│[m Last report · 13m ago                                                        [1m┃[m
-[1m│[m Lot 1 delivered                                                              [1m│[m
-[1m│[m                                                                              [1m│[m
-[1m│[m [1mDone                                                                        [m [1m│[m
-[1m│[m · adapter in d0a72be ; tests green                                           [1m│[m
+[1m│[m Lot 1 delivered                                                              [1m┃[m
+[1m│[m                                                                              [1m┃[m
+[1m│[m [1mDone                                                                        [m [1m┃[m
+[1m│[m · adapter in d0a72be ; tests green                                           [1m┃[m
 [1m│[m   func veryLongFunctionNameForTheGolden(argumentOne string, argumentTwo int, [1m│[m
 [1m│[m →  argumentThree []string) (result string, err error) {                      [1m│[m
 [1m│[m                                                                              [1m│[m
 [1m│[m Declared:        working (shown as paused) · 2m ago (15:02:05)               [1m│[m
-[1m│[m Stopped:         the project is paused: nobody is woken until it resumes     [1m▼[m
+[1m│[m Stopped:         the project is paused: nobody is woken until it resumes     [1m│[m
+[1m│[m Last seen:       1m ago (any status or report)                               [1m│[m
+[1m│[m Observed:        pane not observed (no dispatch service, or no verified      [1m│[m
+[1m│[m                  pane)                                                       [1m│[m
+[1m│[m Pane:            not recorded                                                [1m│[m
+[1m│[m Receiver lease:  not armed                                                   [1m▼[m
 [1m╰──────────────────────────────────────────────────────────────────────────────╯[m
  [1m↑↓ j k[m scroll   [1my[m copy status   [1mY[m copy report   [1mn p ←→[m next/prev   [1mr[m reply     

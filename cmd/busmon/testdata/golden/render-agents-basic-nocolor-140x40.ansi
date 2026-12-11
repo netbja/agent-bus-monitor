@@ -1,29 +1,29 @@
  [1magent-bus-monitor[m   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decide   ● 2 unread                                      15:04:05 
  paused · resumes in 1h52 (lunch)   ♙ Charlie [human]   claude 5h ━━━│─ 62% │ 7d ━━━━──│─── 41%   grok 5h ━━━━╋ 100% held 15:44             
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                        [m
-╭─ Agents ─────────────────────────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-8 of 10 ─╮
-│    agent          state     updated queue    ctx         mem   cpu   flags                    message                                    ▲
-│[7m▶ [m[7m♙ [m[7mfoureyes       [m[7mwaiting   [m[7m6m     [m[7m [m[7m—       [m[7m [m[7m—          [m[7m [m[7m—    [m[7m [m[7m—    [m[7m [m[7mescalated          [m[7m      need a decision on the width rule          [m┃
-│  ♙ master         waiting   12m     —        ━───── 21%  —     —     pilot · armed            see my ask                                 ┃
-│  ▲ sentinel       blocked   30m     —        —           —     —     model≠                   health ok                                  ┃
-│  ✓ architect      done      40m     —        —           —     —     escalating · busy        spec merged                                ┃
-│  ○ coder          paused    2m      —        ━━━━━─ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 shell                   ┃
-│  ▲ docs           blocked   50m     —        —           —     —     armed · stale 2          waiting for the PR                         │
-│  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota                               │
-│  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed                                   ▼
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-[1m╭─[m[1m [m[1;7m 1 Now [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m  [m[1m────────────────────────────────────────────────────────────────────────────────────────[m 5 open [1m─╮[m
-[1m│[m  [1mmaster[m ● "review lot 1?"                                                                                             1 question · [1mc[m chat[1m│[m
-[1m│[m  [1mFlow   [mbuild 0 › review 0 › merge-ready 0 › blocked 0                                                                                   [1m│[m
-[1m│[m    task                                             state  detail                                owner      stage                   age  [1m│[m
+─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────────────────────────
+[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m   [m[1m‹ [m[1mFor you 4[m[1m · In progress 0 · Review 0 › Merge 0 · [m[1mBlocked 0[m[1m [m[1m───────────────────────[m 4 cards [1m─╮[m
+[1m│[m[1mFor you[m                                      4 [1mIn progress[m                                 0 [1mReview[m                                      0[1m│[m
+[1m│[m────────────────────────────────────────────── ───────────────────────────────────────────── ─────────────────────────────────────────────[1m│[m
+[1m│[m[7m▌[m[1;7mreview lot 1?                    [m[7m master · 4m[m  › 1 other open                                nothing here                                [1m│[m
+[1m│[m[7m▌[m[7m [m[7mask[m[7m · "Merge lot 1 now?"                    [m                                                                                            [1m│[m
+[1m│[m[7m▌[m[7m [m[7m! answer · enter open                       [m                                                                                            [1m│[m
 [1m│[m                                                                                                                                          [1m│[m
-[1m│[m[1m▼ Needs you[m                                                                                                                          4    [1m│[m
-[1m│[m  ! review lot 1?                                  ask    "Merge lot 1 now?"                    master                             4m     [1m│[m
-[1m│[m  ! need a decision on the width rule              wait                                         foureyes                           6m     [1m│[m
-[1m│[m  ! blocked: waiting for an answer in its terminal wait                                         sentinel                           1m     [1m│[m
-[1m│[m  ! look at b1                                     review asks your review                      coder                                     [1m│[m
+[1m│[m [1mneed a decision on the width r…[m foureyes · 6m                                                                                            [1m│[m
+[1m│[m  wait                                                                                                                                    [1m│[m
+[1m│[m  c chat · enter open                                                                                                                     [1m│[m
 [1m│[m                                                                                                                                          [1m│[m
-[1m│[m[1m› Other open[m                                                                                                                         1    [1m│[m
+[1m│[m [1mblocked: waiting for an answer…[m sentinel · 1m                                                                                            [1m│[m
+[1m│[m  wait                                                                                                                                    [1m│[m
+[1m│[m  c chat · enter open                                                                                                                     [1m│[m
+[1m│[m                                                                                                                                          [1m│[m
+[1m│[m [1mlook at b1                             [m coder                                                                                            [1m│[m
+[1m│[m  review · asks your review                                                                                                               [1m│[m
+[1m│[m  c chat · enter open                                                                                                                     [1m│[m
+[1m│[m                                                                                                                                          [1m│[m
+[1m│[m                                                                                                                                          [1m│[m
+[1m│[m                                                                                                                                          [1m│[m
+[1m│[m                                                                                                                                          [1m│[m
 [1m│[m                                                                                                                                          [1m│[m
 [1m│[m                                                                                                                                          [1m│[m
 [1m│[m                                                                                                                                          [1m│[m
@@ -37,4 +37,4 @@
 [1m│[m                                                                                                                                          [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                                           
- [1md[m done   [1mT[m triage   [1mp P[m plan   [1mtab[m focus   [1m/ ^P[m commands   [1m1-3[m tabs   [1m←→[m tab   [1m↑↓ j k[m select   [1my[m copy   [1mf[m filter   [1mF1[m help   [1mF5[m health     
+ [1menter[m expand   [1m←→ h l[m column   [1md[m done   [1mT[m triage   [1mp P[m plan   [1mtab[m focus   [1m/ ^P[m commands   [1m1-3[m tabs   [1m↑↓ j k[m select   [1mF1[m help   [1mF5[m health   

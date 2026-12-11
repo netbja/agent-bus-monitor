@@ -1,20 +1,20 @@
  agent-bus-monitor  ● bus  ■ disp  □ miss  ♙4  ●2  15:04:05 
  paused · resumes in 1h52 (lunch)  claude 5h 62%            
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
- 1 Now   2 Plan   3 Activity · 7 new   4 Agents             
-╭─ Now ─────────────────────────────────────────── 5 open ─╮
-│  master ● "review lot 1?"             1 question · c chat│
-│  Flow   build 0 ╭──────────────────────╮ 0 › blocked 0   │
-│    task         │                      │ owner      age  │
-│                 │     Quit busmon?     │                 │
-│▼ Needs you      │                      │            4    │
-│  ! review lot 1?│  [ Quit ]  [ Stay ]  │aster     4m     │
-│  ! need a decis…│     y / n · esc      │oureyes   6m     │
-│  ! blocked: wai…│                      │entinel   1m     │
-│  ! look at b1   ╰──────────────────────╯oder             │
+ 1 Board   2 Plan   3 Activity · 7 new   4 Agents           
+╭─ Board  ‹ For you 4 › In progress 0 · Review 0 · Merge …─╮
+│For you                                                  4│
+│─────────────────╭──────────────────────╮─────────────────│
+│▌review lot 1?   │                      │      master · 4m│
+│▌ ask · "Merge lo│     Quit busmon?     │                 │
+│▌ ! answer · ente│                      │                 │
+│                 │  [ Quit ]  [ Stay ]  │                 │
+│ need a decision │     y / n · esc      │    foureyes · 6m│
+│  wait           │                      │                 │
+│  c chat · enter ╰──────────────────────╯                 │
 │                                                          │
-│› Other open                                         1    │
-│                                                          │
-│                                                          │
+│ blocked: waiting for an answer in its term… sentinel · 1m│
+│  wait                                                    │
+│  c chat · enter open                                     │
 ╰──────────────────────────────────────────────────────────╯
- d done   T triage   p P plan   F1 help   F5 health         
+ enter expand   ←→ h l column   F1 help   F5 health         

@@ -184,7 +184,7 @@ func TestShellReaderPages(t *testing.T) {
 		i := slices.IndexFunc(m.forYou, func(it attentionItem) bool { return it.Rank == rank })
 		return m.forYou[i].Key
 	}
-	m := fixtureShell(t, 140, 40)
+	m := unfoldAgents(fixtureShell(t, 140, 40)) // its agent row opens a page
 	for _, c := range []struct {
 		name string
 		do   func(Model) (Model, tea.Cmd)

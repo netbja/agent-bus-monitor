@@ -1,17 +1,7 @@
  [1magent-bus-monitor[m   [38;5;2m● bus ok[m   [38;5;2m■ dispatch up[m   [38;5;7m□ missions disarmed[m   [38;5;3m♙ 4 decide[m   [38;5;3m● 2 unread[m                                      [38;5;7m15:04:05 [m
  [38;5;3mpaused · resumes in 1h52 (lunch)[m   ♙ Charlie [human]   [38;5;11mclaude[m[38;5;7m 5h [m[38;5;2m━━━[m│[38;5;8m─[m [38;5;2m62%[m[38;5;7m │ 7d [m[38;5;2m━━━━[m[38;5;8m──[m│[38;5;8m───[m [38;5;2m41%[m   [38;5;13mgrok[m[38;5;7m 5h [m[38;5;9m━━━━╋[m [38;5;9m100% held 15:44             [m
 [1;7;38;5;3m PAUSED[m[1;7;38;5;3m · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                        [m
-[38;5;8m╭─[m [38;5;6mAgents[m [38;5;8m───────────────────────────────────────────────────────────[m [38;5;7m10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-8 of 10[m [38;5;8m─╮[m
-[38;5;8m│[m  [38;5;8m  agent          state     updated queue    ctx         mem   cpu   flags                    message                                    [m[38;5;8m▲[m
-[38;5;8m│[m[7;38;5;6m▶ [m[7;38;5;3m♙ [m[7mfoureyes       [m[7;38;5;3mwaiting   [m[7;38;5;7m6m     [m[7m [m[7;38;5;7m—       [m[7m [m[7;38;5;7m—          [m[7m [m[7;38;5;7m—    [m[7m [m[7;38;5;7m—    [m[7m [m[7;38;5;9mescalated          [m[7m      need a decision on the width rule          [m[38;5;8m┃[m
-[38;5;8m│[m  [38;5;3m♙ [mmaster         [38;5;3mwaiting   [m[38;5;3m12m    [m [38;5;7m—       [m [38;5;2m━[m[38;5;8m─────[m 21%  [38;5;7m—    [m [38;5;7m—    [m [38;5;6mpilot[m[38;5;7m · armed      [m      see my ask                                 [38;5;8m┃[m
-[38;5;8m│[m  [38;5;3m▲ [msentinel       [38;5;3mblocked   [m[38;5;3m30m    [m [38;5;7m—       [m [38;5;7m—          [m [38;5;7m—    [m [38;5;7m—    [m [38;5;3mmodel≠             [m      health ok                                  [38;5;8m┃[m
-[38;5;8m│[m  [38;5;12m✓ [marchitect      [38;5;12mdone      [m[38;5;3m40m    [m [38;5;7m—       [m [38;5;7m—          [m [38;5;7m—    [m [38;5;7m—    [m [38;5;9mescalating[m[38;5;7m · [m[38;5;2mbusy  [m      spec merged                                [38;5;8m┃[m
-[38;5;8m│[m  [38;5;3m○ [mcoder          [38;5;3mpaused    [m[38;5;7m2m     [m [38;5;7m—       [m [38;5;3m━━━━━[m[38;5;8m─[m [38;5;3m85% [m [38;5;7m—    [m [38;5;7m—    [m [38;5;9mgate 1[m[38;5;7m · [m[38;5;3mdeferred  [m      busmon-charm-b: b1 shell                   [38;5;8m┃[m
-[38;5;8m│[m  [38;5;9m▲ [mdocs           [38;5;9mblocked   [m[38;5;3m50m    [m [38;5;7m—       [m [38;5;7m—          [m [38;5;7m—    [m [38;5;7m—    [m [38;5;7marmed · stale 2    [m      waiting for the PR                         [38;5;8m│[m
-[38;5;8m│[m  [38;5;9m▲ [mqa             [38;5;9mblocked   [m[38;5;3m11m    [m [38;5;7m—       [m [38;5;7m—          [m [38;5;7m—    [m [38;5;7m—    [m [38;5;3mheld[m[38;5;7m · [m[38;5;3mcode-intel ✗[m      out of quota                               [38;5;8m│[m
-[38;5;8m│[m  [38;5;3m○ [mui-grok        [38;5;3mquota     [m[38;5;7m3m     [m [38;5;7m—       [m [38;5;7m—          [m [38;5;7m—    [m [38;5;7m—    [m [38;5;5mswapping[m[38;5;7m · [m[38;5;3mupdate  [m      reviewed                                   [38;5;8m▼[m
-[38;5;8m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
+[38;5;8m─ [m[38;5;6mAgents[m[38;5;8m ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────────────────────────[m
 [38;5;6m╭─[m[1;7;38;5;6m ○ coder · paused [m[38;5;6m────────────────────────────────────────────────────────────────────────────[m [38;5;7mY copy report · y copy status · esc back[m [38;5;6m─╮[m
 [38;5;6m│[m [38;5;6mStatus message                                                                                                                          [m [38;5;6m▲[m
 [38;5;6m│[m busmon-charm-b: b1 shell                                                                                                                 [38;5;6m┃[m
@@ -27,14 +17,24 @@
 [38;5;6m│[m [38;5;7mStopped:         [m[38;5;3mthe project is paused: nobody is woken until it resumes                                                                [m [38;5;6m┃[m
 [38;5;6m│[m [38;5;7mLast seen:       [m1m ago (any status or report)                                                                                           [38;5;6m┃[m
 [38;5;6m│[m [38;5;7mObserved:        pane not observed (no dispatch service, or no verified pane)                                                           [m [38;5;6m┃[m
-[38;5;6m│[m [38;5;7mPane:            not recorded                                                                                                           [m [38;5;6m│[m
-[38;5;6m│[m [38;5;7mReceiver lease:  not armed                                                                                                              [m [38;5;6m│[m
-[38;5;6m│[m [38;5;7mQueue:           not measured yet                                                                                                       [m [38;5;6m│[m
-[38;5;6m│[m [38;5;7m                 lag 0: entries of the SHARED cmd stream this agent's group has not read - not a work queue                             [m [38;5;6m│[m
-[38;5;6m│[m [38;5;7mWake:            [mdeferred - a wake is due but the pane was not ready · tries 0                                                           [38;5;6m│[m
-[38;5;6m│[m [38;5;7mGate:            [m[38;5;9m1 open 4-eyes challenge(s): wait for a verdict                                                                         [m [38;5;6m│[m
-[38;5;6m│[m [38;5;7mContext:         [m88k tokens (raw "88000")                                                                                                [38;5;6m│[m
-[38;5;6m│[m [38;5;7mFill:            [m[38;5;3m━━━━━[m[38;5;8m─[m [38;5;3m85%                                                                                                             [m [38;5;6m│[m
-[38;5;6m│[m [38;5;7m                 [mof the context window, observed 2m ago                                                                                  [38;5;6m▼[m
+[38;5;6m│[m [38;5;7mPane:            not recorded                                                                                                           [m [38;5;6m┃[m
+[38;5;6m│[m [38;5;7mReceiver lease:  not armed                                                                                                              [m [38;5;6m┃[m
+[38;5;6m│[m [38;5;7mQueue:           not measured yet                                                                                                       [m [38;5;6m┃[m
+[38;5;6m│[m [38;5;7m                 lag 0: entries of the SHARED cmd stream this agent's group has not read - not a work queue                             [m [38;5;6m┃[m
+[38;5;6m│[m [38;5;7mWake:            [mdeferred - a wake is due but the pane was not ready · tries 0                                                           [38;5;6m┃[m
+[38;5;6m│[m [38;5;7mGate:            [m[38;5;9m1 open 4-eyes challenge(s): wait for a verdict                                                                         [m [38;5;6m┃[m
+[38;5;6m│[m [38;5;7mContext:         [m88k tokens (raw "88000")                                                                                                [38;5;6m┃[m
+[38;5;6m│[m [38;5;7mFill:            [m[38;5;3m━━━━━[m[38;5;8m─[m [38;5;3m85%                                                                                                             [m [38;5;6m┃[m
+[38;5;6m│[m [38;5;7m                 [mof the context window, observed 2m ago                                                                                  [38;5;6m┃[m
+[38;5;6m│[m [38;5;7m                 [m[38;5;3mat or above the 80% alert: told to hand off                                                                            [m [38;5;6m┃[m
+[38;5;6m│[m [38;5;7mBoard:           [mbusmon-charm-b [38;5;6maccepted[m · —                                                                                             [38;5;6m┃[m
+[38;5;6m│[m [38;5;7m                 [mgrok-adapter [38;5;12mdone[m · —                                                                                                   [38;5;6m┃[m
+[38;5;6m│[m                                                                                                                                          [38;5;6m┃[m
+[38;5;6m│[m [38;5;6mRecent activity[m[38;5;7m (in the retained window)                                                                                                [m [38;5;6m┃[m
+[38;5;6m│[m [38;5;7m14:50 [m[38;5;6mdirective [m♙ Charlie → coder[38;5;7m ·[m review lot 1                                                                                         [38;5;6m┃[m
+[38;5;6m│[m [38;5;7m14:51 [mreport    coder[38;5;7m ·[m Lot 1 delivered (+197)                                                                                           [38;5;6m┃[m
+[38;5;6m│[m [38;5;7m15:02 status    [mcoder[38;5;7m ·[m working · busmon-charm-b: b1 shell                                                                               [38;5;6m│[m
+[38;5;6m│[m                                                                                                                                          [38;5;6m│[m
+[38;5;6m│[m [38;5;6mQuota                                                                                                                                   [m [38;5;6m▼[m
 [38;5;6m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
  [1;38;5;6m↑↓ j k[m[38;5;7m scroll[m   [1;38;5;6my[m[38;5;7m copy status[m   [1;38;5;6mY[m[38;5;7m copy report[m   [1;38;5;6mn p ←→[m[38;5;7m next/prev[m   [1;38;5;6mN[m[38;5;7m mark read[m   [1;38;5;6mesc q[m[38;5;7m close[m   [1;38;5;6mr[m[38;5;7m reply[m   [1;38;5;6mF5[m[38;5;7m health[m   [1;38;5;6mF6[m[38;5;7m ideas              [m

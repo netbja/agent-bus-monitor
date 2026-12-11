@@ -243,6 +243,9 @@ func TestOverlayReturns(t *testing.T) {
 	}
 	at := func(m Model) place {
 		l := m.lists.of(m.ui.tab)
+		if m.ui.tab == PanelNow { // the Board: its column, its card and that column's scroll (busmon-kanban §4)
+			return place{m.ui.tab, l.Selected(), fmt.Sprint(m.ui.now.col, " ", m.ui.now.top[m.ui.now.col])}
+		}
 		return place{m.ui.tab, l.Selected(), fmt.Sprint(l.top)}
 	}
 	overlays := []struct {
@@ -258,7 +261,7 @@ func TestOverlayReturns(t *testing.T) {
 			m.maybeOpenRecap()
 			return m
 		}, nil},
-		{"the row's page (Now v)", func(t *testing.T, m Model) Model { return keys(t, m, 'v') }, []PanelID{PanelNow}},
+		{"the card's page (Board v)", func(t *testing.T, m Model) Model { return keys(t, m, 'v') }, []PanelID{PanelNow}},
 		{"the task's page (Plan enter)", func(t *testing.T, m Model) Model { return keys(t, m, kEnter) }, []PanelID{PanelPlan}},
 	}
 	for _, tab := range lowerTabs {
@@ -272,8 +275,16 @@ func TestOverlayReturns(t *testing.T) {
 				// Scrolled, and the selection up in the middle of the view: a
 				// reset top would come back elsewhere, the selection kept in view.
 				m = keys(t, m, tea.Key{Code: tea.KeyHome}, tea.Key{Code: tea.KeyPgDown}, tea.Key{Code: tea.KeyPgDown}, tea.Key{Code: tea.KeyPgDown}, kUp, kUp, kUp, kUp)
+				if tab == PanelNow { // the Board's cards: down the column until it scrolls, then up two
+					for range 20 {
+						m = keys(t, m, kDown)
+					}
+					m = keys(t, m, kUp, kUp)
+				}
 				before := at(m)
-				if l := m.lists.of(tab); before.sel == "" || l.top == 0 || l.index(l.sel)-l.top >= l.rows()-1 {
+				if tab == PanelNow && (before.sel == "" || m.ui.now.top[m.ui.now.col] == 0) {
+					t.Fatalf("fixture: no card selected in a scrolled column: %+v", before)
+				} else if l := m.lists.of(tab); tab != PanelNow && (before.sel == "" || l.top == 0 || l.index(l.sel)-l.top >= l.rows()-1) {
 					t.Fatalf("fixture: no middle row selected and scrolled: %+v", before)
 				}
 				m = o.open(t, m)

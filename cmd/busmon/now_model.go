@@ -138,7 +138,6 @@ type nowRow struct {
 // nowModel is the computed tab, and the counters others read (§4.1).
 type nowModel struct {
 	Rows []nowRow // sorted: by section, then each section's order
-	Flow nowFlow  // the Flow line's counts (busmon-future §5)
 	you  []workItem
 }
 
@@ -195,7 +194,6 @@ func nowOf(in nowInput) nowModel {
 		m.Rows = append(m.Rows, b.finish(b.rows[k]))
 	}
 	sortNow(m.Rows)
-	m.Flow = b.flow(m.Rows)
 	return m
 }
 

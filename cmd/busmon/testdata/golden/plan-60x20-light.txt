@@ -1,7 +1,7 @@
  agent-bus-monitor  ● bus  ■ disp  □ miss  ♙4  ●2  15:04:05 
  paused · resumes in 1h52 (lunch)  claude 5h 62%            
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
- 1 Now   2 Plan   3 Activity · 7 new   4 Agents             
+ 1 Board   2 Plan   3 Activity · 7 new   4 Agents           
 ╭─ Plan ─────────────────────────────── y copy · esc back ─╮
 │ v0.29  ━━──────────  1/6   5 left · 2 for you            │
 │ ──────────────────────────────────────────────────────── │

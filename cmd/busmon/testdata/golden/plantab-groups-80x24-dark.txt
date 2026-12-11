@@ -7,7 +7,7 @@
 │  ✓ architect      done     40m  —   escalating       spec merged             │
 │  ○ coder          paused   2m   —   gate 1           busmon-charm-b: b1 shell▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Now   2 Plan   3 Activity · 7 new   · v0.29 ─────────────────────────────╮
+╭─  1 Board   2 Plan   3 Activity · 7 new   · v0.29 ───────────────────────────╮
 │  master ● "review lot 1?"                                 1 question · c chat▲
 │                                                                              ┃
 │v0.29  ━━━━━━━━━━━━━━━━━━━━━━────────────────────────────────────────────  3/9┃
@@ -21,4 +21,4 @@
 │ h1 · coder · in progress                                                     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- enter task   + - priority   space fold all   d done   F1 help   F5 health      
+ enter task   + - priority   ←→ tab   space fold all   F1 help   F5 health      

@@ -85,63 +85,6 @@ func TestNowFutureNeedsYouRows(t *testing.T) {
 	}
 }
 
-// §5: the Flow counts on a fixture with each stage, and a reviewer at 4
-// gates and one whose oldest gate is 61 minutes old: both marked, first.
-func TestNowFutureFlowCounts(t *testing.T) {
-	now := shellNow
-	in := nowIn(now)
-	in.requests = []request{
-		{Task: "building", Owner: "coder", State: "accepted", Tracked: true, From: "master", Target: "coder", Created: now.Add(-time.Hour)},
-		{Task: "in-review", Owner: "coder", State: "review", Tracked: true, From: "master", Target: "coder", Created: now.Add(-time.Hour)},
-		{Task: "ready", Owner: "coder2", State: "review", Tracked: true, From: "master", Target: "coder2", Created: now.Add(-time.Hour)},
-		{Task: "stuck", Owner: "coder2", State: "blocked", Tracked: true, From: "master", Target: "coder2", Created: now.Add(-time.Hour), BlockedReason: "CI"},
-		{Task: "closed", Owner: "coder", State: "done", Tracked: true, From: "master", Target: "coder", Created: now.Add(-time.Hour)},
-	}
-	in.merge = bus.MergeQueueRecord{Items: []bus.MergeItem{{Number: 3, Head: strings.Repeat("c", 40), Branch: "coder2/ready", Subjects: []string{"ready"}, Mergeable: true}}}
-	gates := map[string]string{}
-	for i := range 4 {
-		gates[msID(now.Add(-time.Duration(10+i)*time.Minute))] = bus.FormatGateMeta("coder", "in-review", "review")
-	}
-	in.agents["foureyes"].gates = gates
-	in.agents["reviewer-codex"] = &agentState{state: "idle", lastSeen: now, gates: map[string]string{
-		msID(now.Add(-61 * time.Minute)): bus.FormatGateMeta("coder", "in-review", "review")}}
-	in.agents["security"] = &agentState{state: "idle", lastSeen: now, gates: map[string]string{
-		msID(now.Add(-5 * time.Minute)): bus.FormatGateMeta("coder", "in-review", "review")}}
-	f := nowOf(grouped(in)).Flow
-	// review counts an open gate between agents, never the board's word
-	// alone: "ready" is review on the board with no gate (the live board
-	// held 7 such, merged or dead for days, and no gate open).
-	if f.Build != 1 || f.Review != 1 || f.MergeReady != 1 || f.Blocked != 1 {
-		t.Fatalf("flow %+v, want build 1 review 1 merge-ready 1 blocked 1", f)
-	}
-	var got []string
-	for _, r := range f.Reviewers {
-		got = append(got, fmt.Sprintf("%s %d %v", r.Name, r.Open, r.Warn))
-	}
-	if want := []string{"foureyes 4 true", "reviewer-codex 1 true", "security 1 false"}; strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Fatalf("reviewers %q, want %q", got, want)
-	}
-	line := flowLine(f, 160).text()
-	for _, w := range []string{"build 1", "review 1", "merge-ready 1", "blocked 1", "foureyes 4 " + GlyphWarn + " 13m", "reviewer-codex 1 " + GlyphWarn + " 1h", "security 1"} {
-		if !strings.Contains(line, w) {
-			t.Errorf("the Flow line lacks %q: %q", w, line)
-		}
-	}
-	if narrow := flowLine(f, 90).text(); strings.Contains(narrow, "reviews") || !strings.Contains(narrow, "merge-ready 1") {
-		t.Errorf("below 100 columns the reviews part goes first: %q", narrow)
-	}
-	if tiny := flowLine(f, 40).text(); Width(tiny) > 40 || !strings.Contains(tiny, "m 1") {
-		t.Errorf("at 40 columns the stage words shorten: %q", tiny)
-	}
-	// A gate the person opened, or one holding the person, is no reviewer's queue.
-	in.agents["security"].gates = map[string]string{msID(now.Add(-5 * time.Minute)): bus.FormatGateMeta(nowSelf, "in-review", "review")}
-	for _, r := range nowOf(grouped(in)).Flow.Reviewers {
-		if r.Name == "security" {
-			t.Errorf("a gate the person opened counts in security's queue")
-		}
-	}
-}
-
 // futureSnap is the fixture with every alert of §3's table.
 func futureSnap(now time.Time) snapshot {
 	s := nowSnap(now)

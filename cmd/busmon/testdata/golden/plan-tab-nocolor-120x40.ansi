@@ -5,7 +5,7 @@
 │    agent          state     updated queue    ctx         mem   cpu   flags                    message                │
 │  no agent has published yet                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-[1m╭─[m[1m [m 1 Now [1m [m[1;7m 2 Plan [m[1m [m 3 Activity [1m [m · v0.36[1m [m[1m─────────────────────────────────────────────────────────────────────────────╮[m
+[1m╭─[m[1m [m 1 Board [1m [m[1;7m 2 Plan [m[1m [m 3 Activity [1m [m · v0.36[1m [m[1m───────────────────────────────────────────────────────────────────────────╮[m
 [1m│[m  [1mmaster down[m                                                                                                   [1mc[m chat[1m▲[m
 [1m│[m                                                                                                                      [1m┃[m
 [1m│[m[1mv0.36[m  ━━━━━━━━━━━━━━━━━━━━━────────────────────────────────────────────────────────────────────────────────────  3/15[1m┃[m
@@ -37,4 +37,4 @@
 [1m│[m [1m3[m · coder2 · approved                                                                                                [1m▼[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                       
- [1menter[m task   [1m+ -[m priority   [1mspace[m fold all   [1md[m done   [1mV[m releases   [1mT[m triage   [1mp P[m plan   [1mF1[m help   [1mF5[m health           
+ [1menter[m task   [1m+ -[m priority   [1m←→[m tab   [1mspace[m fold all   [1md[m done   [1mV[m releases   [1mT[m triage   [1my[m copy   [1mF1[m help   [1mF5[m health    

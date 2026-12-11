@@ -1,24 +1,24 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAU╭─ Welcome to busmon ──────────────────────────────────────────── 1/5 ─╮    
-╭─ A│                                                                      │ …─╮
-│▶ ♙│ busmon shows what your agents are doing and what waits for you. A    │e …▲
-│  ♙│ few short pages; esc skips, and F1 then t brings them back.          │   ┃
-│  ▲│                                                                      │   │
-│  ✓│   Agents      each agent, its state and how fresh it is              │   ▼
-╰───│   1 Now       what is open, one row per task: what needs you first   │───╯
-╭─  │               (questions, waits, merges), what is in progress, what  │n ─╮
-│  m│               waits                                                  │hat│
-│  F│   2 Plan      the plan's roadmap: now, next, later                   │   │
-│   │   3 Activity  everything said on the bus, live                       │e  │
-│   │                                                                      │   │
-│▼ N│ tab moves the focus between panels; 1-3 pick one of the tabs.        │   │
-│  !│                                                                      │   │
-│  !│ New project? Run agentbus init in your shell: it interviews you and  │   │
-│  !│ drafts a plan.                                                       │   │
-│  !│                                                                      │   │
-│   │ ● ○ ○ ○ ○   enter next · ← back · esc skip                           │   │
-│› O╰──────────────────────────────────────────────────────────────────────╯   │
-╰──────────────────────────────────────────────────────────────────────────────╯
+─ Ag│                                                                      │────
+╭─  │ busmon shows what your agents are doing and what waits for you. A    │0…─╮
+│For│ few short pages; esc skips, and F1 then t brings them back.          │  0│
+│───│                                                                      │───│
+│▌re│   Agents      each agent, its state and how fresh it is              │   │
+│▌ a│   1 Board     one card per task in the column of its stage: For you, │   │
+│▌ !│               In progress, Review, Merge, Blocked; a warning is a    │   │
+│   │               mark on its card                                       │   │
+│ ne│   2 Plan      the plan's roadmap: now, next, later                   │   │
+│  w│   3 Activity  everything said on the bus, live                       │   │
+│  c│                                                                      │   │
+│   │ tab moves the focus between panels; 1-3 pick one of the tabs; ←→ h l │   │
+│ bl│ move between the Board's columns.                                    │   │
+│  w│                                                                      │   │
+│  c│ New project? Run agentbus init in your shell: it interviews you and  │   │
+│   │ drafts a plan.                                                       │   │
+│ lo│                                                                      │   │
+│  r│ ● ○ ○ ○ ○   enter next · ← back · esc skip                           │   │
+╰───╰──────────────────────────────────────────────────────────────────────╯───╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

@@ -1,15 +1,6 @@
  [1magent-bus-monitor[m   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decide   ● 2 unread                  15:04:05 
  ♙ Charlie [human]   pilot master   claude 5h ━━━│─ 62% │ 7d ━━━━──│─── 41%   grok 5h ━━━━╋ 100% held 15:44             
-╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-7 of 10 ─╮
-│    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
-│[7m▶ [m[7m♙ [m[7mfoureyes       [m[7mwaiting   [m[7m6m     [m[7m [m[7m—       [m[7m [m[7m—          [m[7m [m[7m—    [m[7m [m[7m—    [m[7m [m[7mescalated          [m[7m      need a decision on the…[m┃
-│  ♙ master         waiting   12m     —        ━───── 21%  —     —     pilot · armed            see my ask             ┃
-│  ▲ sentinel       blocked   30m     —        —           —     —     model≠                   health ok              ┃
-│  ✓ architect      done      40m     —        —           —     —     escalating · busy        spec merged            ┃
-│  ○ coder          paused    2m      —        ━━━━━─ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 she…│
-│  ▲ docs           blocked   50m     —        —           —     —     armed · stale 2          waiting for the PR     │
-│  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota           ▼
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────
 [1m╭─[m[1;7m Settings · 3 set here · 2 elsewhere · 83 default [m[1m────────────────────────────────────────────────────────[m esc back [1m─╮[m
 [1m│[m                   │ focus: [1mkeys[m · ← or tab: the groups [1m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[m [1m│[m
 [1m│[m    Display        │   [1mQuotas            [mwarn    drain   hold                                                         [1m│[m
@@ -24,6 +15,15 @@
 [1m│[m                   │                                                                                                  [1m│[m
 [1m│[m                   │ ───────────────────────────────────────────────────────────────────────────────────────────────  [1m│[m
 [1m│[m                   │ quota.openai.warn · config.toml                                                                  [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m

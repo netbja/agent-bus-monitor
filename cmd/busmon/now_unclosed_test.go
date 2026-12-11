@@ -72,11 +72,11 @@ func TestNowUnclosedReview(t *testing.T) {
 			attention++
 		}
 	}
-	if m.Flow.Review != review || review != 2 {
-		t.Errorf("Flow review %d, rows reading review %d, want both 2 (gated, counted)", m.Flow.Review, review)
+	if review != 2 {
+		t.Errorf("rows reading review %d, want 2 (gated, counted)", review)
 	}
-	if m.Flow.Blocked != attention || attention != 2 {
-		t.Errorf("Flow blocked %d, Needs attention rows %d, want both 2 (stale, fresh)", m.Flow.Blocked, attention)
+	if attention != 2 {
+		t.Errorf("Needs attention rows %d, want 2 (stale, fresh)", attention)
 	}
 }
 

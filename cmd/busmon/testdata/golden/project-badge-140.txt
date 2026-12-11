@@ -1,2 +1,2 @@
   demo    ▲ bus down   health ?42   ? dispatch                                                                                     15:04:05 
- d done   T triage   p P plan   tab focus   / ^P commands   F1 help   F5 health           · last project opened: demo (no -p) · M to switch 
+ ←→ h l column   d done   T triage   p P plan   tab focus   F1 help   F5 health           · last project opened: demo (no -p) · M to switch 
