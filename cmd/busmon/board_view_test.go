@@ -110,6 +110,8 @@ func TestCardText(t *testing.T) {
 		{boardCard{Row: nowRow{State: "blocked", Phrase: "blocked: waits for CI"}, Col: boardBlocked}, []string{GlyphCross + " blocked · waits for CI"}},
 		{boardCard{Row: nowRow{State: "stale", Phrase: "silent 3h"}, Col: boardInProgress, Marks: []boardMark{{Word: "stale", Note: "silent 3h"}}}, []string{GlyphWarn + " silent 3h"}},
 		{boardCard{Row: nowRow{State: "review", Phrase: "in review"}, Col: boardReview, Marks: []boardMark{{Word: "review", Note: "held 2d at foureyes"}}}, []string{GlyphWarn + " held 2d at foureyes"}},
+		// kanban-4 smoke: a two-word state is its mark's word too
+		{boardCard{Row: nowRow{State: "body lost", Phrase: "message body lost"}, Col: boardInProgress, Marks: []boardMark{{Word: "body lost", Note: "body lost (request 6m)"}}}, []string{GlyphWarn + " body lost (request 6m)"}},
 	} {
 		if got := cardText(c.card); strings.Join(got, "|") != strings.Join(c.want, "|") {
 			t.Errorf("cardText(%q, %q) = %q, want %q", c.card.Row.State, c.card.Row.Phrase, got, c.want)

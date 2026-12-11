@@ -198,6 +198,13 @@ func TestNowScrub(t *testing.T) {
 		"a decade of deadbeef":                                        "a decade of deadbeef",          // no digit: a word
 		"blocked: needs 2000000 tokens":                               "blocked: needs 2000000 tokens", // no letter: a number (foureyes' nit)
 		"acl-sync-3 accepted":                                         "acl-sync-3 accepted",
+		// kanban-4 smoke: a balanced parenthetical keeps its close; only an
+		// emptied or stray parenthesis goes
+		"body lost (request 6m)":                 "body lost (request 6m)",
+		"approved (at 5dab9035)":                 "approved",
+		"review held (at 5dab9035) by foureyes":  "review held by foureyes",
+		"(oldest 1796430070578-0) still waiting": "still waiting",
+		"waits on (merge":                        "waits on merge",
 	} {
 		if got := nowScrub(in); got != want {
 			t.Errorf("nowScrub(%q) = %q, want %q", in, got, want)

@@ -181,12 +181,12 @@ func boardColsOf(done bool) []boardCol {
 	return cols
 }
 
-// cardMarked: a card's state word is one of its marks' (stale, unclosed):
-// the mark says it, the state line does not repeat it.
+// cardMarked: a card's state is one of its marks' words (stale, body
+// lost, unclosed, or review with a count after it): the mark says it, the
+// state line does not repeat it.
 func cardMarked(c boardCard) bool {
-	word, _, _ := strings.Cut(c.Row.State, " ")
 	for _, mk := range c.Marks {
-		if mk.Word == word {
+		if c.Row.State == mk.Word || strings.HasPrefix(c.Row.State, mk.Word+" ") {
 			return true
 		}
 	}

@@ -951,6 +951,22 @@ func nowScrub(s string) string {
 		}
 		return w // a word ("deadbeef") or a number ("2000000"), foureyes' nit
 	})
+	// A parenthetical the ids emptied goes whole ("(at 5dab9035)"); one
+	// with words left keeps its parentheses ("(request 6m)").
+	s = parenGroup.ReplaceAllStringFunc(s, func(g string) string {
+		words := strings.Fields(g[1 : len(g)-1])
+		for len(words) > 0 && scrubEnd[words[len(words)-1]] {
+			words = words[:len(words)-1]
+		}
+		for len(words) > 0 && scrubEnd[words[0]] {
+			words = words[1:]
+		}
+		if len(words) == 0 {
+			return ""
+		}
+		return "(" + strings.Join(words, " ") + ")"
+	})
+	s = unmatchedParens(s)
 	var out []string
 	for _, clause := range strings.SplitAfter(s, ",") {
 		words := strings.Fields(clause)
@@ -965,7 +981,41 @@ func nowScrub(s string) string {
 			out = append(out, strings.Join(words, " ")+end)
 		}
 	}
-	return strings.Trim(strings.Join(out, " "), " ,;:()")
+	return strings.Trim(strings.Join(out, " "), " ,;:")
+}
+
+// parenGroup is one innermost parenthetical.
+var parenGroup = regexp.MustCompile(`\([^()]*\)`)
+
+// unmatchedParens is s without the parentheses that close or open nothing.
+func unmatchedParens(s string) string {
+	drop := map[int]bool{}
+	var open []int
+	for i, r := range s {
+		switch r {
+		case '(':
+			open = append(open, i)
+		case ')':
+			if len(open) == 0 {
+				drop[i] = true
+			} else {
+				open = open[:len(open)-1]
+			}
+		}
+	}
+	for _, i := range open {
+		drop[i] = true
+	}
+	if len(drop) == 0 {
+		return s
+	}
+	var b strings.Builder
+	for i, r := range s {
+		if !drop[i] {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 // agent: a name that is an agent, not the person and not empty.
