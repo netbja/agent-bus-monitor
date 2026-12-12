@@ -243,9 +243,19 @@ func (h *Host) Activity(ctx context.Context, id termhost.TermID) (termhost.Activ
 	if r.Activity == nil {
 		return termhost.Activity{}, errors.New("holder: an activity reply without its activity")
 	}
-	a := r.Activity
-	return termhost.Activity{ViewerTypedAt: msTime(a.ViewerTypedAt), Draft: a.Draft, DraftSince: msTime(a.DraftSince), OutputAt: msTime(a.OutputAt),
-		FocusedViewers: a.FocusedViewers}, nil
+	return activityFrom(r.Activity), nil
+}
+
+// activityFrom is the termhost activity of a holder's reply. An older
+// holder sends no input_mono: its input is unknown (InputRead false), never
+// none (holder-drain-auto §3.1 C).
+func activityFrom(a *ActivityInfo) termhost.Activity {
+	act := termhost.Activity{ViewerTypedAt: msTime(a.ViewerTypedAt), Draft: a.Draft, DraftSince: msTime(a.DraftSince), OutputAt: msTime(a.OutputAt),
+		FocusedViewers: a.FocusedViewers}
+	if a.InputMono != nil {
+		act.InputRead, act.InputMono, act.InputAt = true, *a.InputMono, msTime(a.InputAt)
+	}
+	return act
 }
 
 func (h *Host) Processes(ctx context.Context, id termhost.TermID) ([]termhost.Proc, error) {

@@ -59,6 +59,16 @@ type Activity struct {
 	Draft         bool      // a viewer typed since the last CR
 	DraftSince    time.Time
 	OutputAt      time.Time // the program's last output
+	// InputRead: the holder reported its input (holder-drain-auto §3.1 C);
+	// false from an older holder, whose input is unknown, never none.
+	InputRead bool
+	// InputMono: the last time the holder wrote input to the program (a
+	// viewer's bytes but its focus reports, a held release, a submit's paste
+	// and CR), on the host's CLOCK_MONOTONIC in ms (MonoMillis); 0 none
+	// since the terminal started, InputMonoUnknown a failed clock read.
+	// InputAt is the same time on the wall clock, for display only.
+	InputMono int64
+	InputAt   time.Time
 	// FocusedViewers: non-observer viewers attached and not proven
 	// unfocused (focused from attach until a focus-out, spec 4.5).
 	FocusedViewers int
