@@ -33,6 +33,9 @@ var closedSetMessages = map[string]string{
 	"sound.events":              "want a list of: decision, prompt",
 	"notify.events":             "want a list of: decision, stall, fail, blocked, prompt, for-you",
 	"notify.quiet_exempt":       "want a list of: decision, stall, fail, blocked, prompt, for-you",
+	// A key with Options and a rule of its own keeps its rule: optionsRule
+	// would list every code and its label (foureyes F1).
+	"person.language": "want an ISO 639-1 code in lower case: en, fr, de...",
 }
 
 func TestClosedSetsKeepTheirRule(t *testing.T) {

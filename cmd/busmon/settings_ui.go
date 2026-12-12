@@ -1123,7 +1123,7 @@ func settingControl(s *settingsPage, r settingRow) Line {
 		l = Line{S(RoleOK, GlyphWorking+" on")}
 	case r.Kind == config.Bool:
 		l = Line{S(RoleMuted, GlyphIdle+" off")}
-	case rowChoices(r) != nil && r.Editable: // a PersonOnly row's options are in its help, never drawn as a choice
+	case rowChoices(r) != nil && r.Editable: // a row not edited here (PersonOnly, or set by the env or a flag) is drawn plain; its options are in its help
 		l = Line{S(RoleMuted, GlyphChoiceL+" "), S(RoleAccent, text), S(RoleMuted, " "+GlyphChoiceR)}
 	default:
 		l = Line{S(role, text)}
