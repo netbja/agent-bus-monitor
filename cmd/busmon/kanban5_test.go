@@ -179,11 +179,13 @@ func TestTriageJumpUnfoldsAGroup(t *testing.T) {
 func TestTriageJumpUnderAFilter(t *testing.T) {
 	m := rowsFixture(t, false, false)
 	all := forYouKeys(m)
-	m.ui.now.setFilter("@foureyes")
+	m.ui.now.setFilter("wait")
 	shown := forYouKeys(m)
-	if len(shown) == 0 || shown[0] == all[0] {
+	if len(shown) < 2 || shown[0] == all[0] {
 		t.Fatalf("fixture: the filter keeps %v of %v", shown, all)
 	}
+	m = keys(t, m, '1')
+	m.selectCardKey(shown[1]) // the cursor off the first shown card: T must move it there
 	m = keys(t, m, '3', 'T')
 	if got := m.lists.now.Selected(); got != shown[0] {
 		t.Fatalf("selected %q, want the first card the filter shows %q", got, shown[0])
