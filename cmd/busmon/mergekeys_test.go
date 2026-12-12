@@ -222,13 +222,13 @@ func TestMergeProblemKeepsADraft(t *testing.T) {
 	}
 }
 
-// During a triage walk p on a merge page stays the previous item.
-func TestMergeProblemNotDuringAWalk(t *testing.T) {
+// A merge page offers m and p, never n p's stepping (the walk is gone,
+// busmon-kanban §2).
+func TestMergePageOffersMergeAndProblem(t *testing.T) {
 	m, _ := mkShell(t, nil, "", nil)
 	m = onMergePage(t, m, mrGreen)
-	m.ui.walk = &walk{}
-	if m.pageOffers(ActMergeProblem) || !m.pageOffers(ActMergeYes) || !m.pageOffers(ActNextItem) {
-		t.Fatal("a walk's merge page: p is the walk's, m stays")
+	if !m.pageOffers(ActMergeProblem) || !m.pageOffers(ActMergeYes) || m.pageOffers(ActNextItem) || m.pageOffers(ActCopyThread) {
+		t.Fatal("a merge page: m and p, no n, no Y")
 	}
 }
 

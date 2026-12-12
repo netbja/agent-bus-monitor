@@ -305,7 +305,7 @@ func TestShellCompletionNames(t *testing.T) {
 	if got := strings.Join(m.names(m.ui.showAll), " "); got != "coder foureyes sentinel" {
 		t.Fatalf("names %q", got)
 	}
-	if m = keys(t, m, kTab, 'a'); strings.Join(m.names(m.ui.showAll), " ") != "coder foureyes old sentinel" {
+	if m = keys(t, m, kBacktab, 'a'); strings.Join(m.names(m.ui.showAll), " ") != "coder foureyes old sentinel" {
 		t.Fatalf("names with a: %q", strings.Join(m.names(m.ui.showAll), " "))
 	}
 }
@@ -352,7 +352,7 @@ func TestShellComposeNeverRebuildsTheRecipient(t *testing.T) {
 		t.Fatalf("second Ctrl+S sent %q", sentBy(fw))
 	}
 	fw2 := &fakeWriter{}
-	m2 := keys(t, shellOf(t, demoShared(time.Now()), 160, 45, fw2), kTab)
+	m2 := keys(t, shellOf(t, demoShared(time.Now()), 160, 45, fw2), kBacktab)
 	m2.lists.agents.Select("coder")
 	m2 = keys(t, m2, 'I', kCtrlS, kCtrlS)
 	if sentBy(fw2) != "" || m2.ui.flash != "nothing to send" || m2.ui.compose == nil {
@@ -371,7 +371,7 @@ func TestShellComposeNeverRebuildsTheRecipient(t *testing.T) {
 // served closes it and clears the draft, with none served it stays.
 func TestShellComposeDraftAndFailure(t *testing.T) {
 	fw := &fakeWriter{}
-	m := keys(t, shellOf(t, demoShared(time.Now()), 160, 45, fw), kTab)
+	m := keys(t, shellOf(t, demoShared(time.Now()), 160, 45, fw), kBacktab)
 	m.lists.agents.Select("coder")
 	m = typeText(t, keys(t, m, 'I'), "keep")
 	m = typeText(t, keys(t, m, kEnter), "me")
@@ -423,7 +423,7 @@ func TestShellComposeFromTheDetailAndToAQuestion(t *testing.T) {
 	sh.asks = []bus.Ask{{ID: "1-0", From: "coder", Title: "GO", State: "open", CreatedAt: time.Now().UnixMilli(),
 		Questions: []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "go", Header: "GO", Question: "Run it?",
 			Options: []bus.AskOption{{Label: "Yes"}, {Label: "No"}}}}}}}
-	m := keys(t, unfoldAgents(shellOf(t, sh, 160, 45, &fakeWriter{})), kTab)
+	m := keys(t, unfoldAgents(shellOf(t, sh, 160, 45, &fakeWriter{})), kBacktab)
 	m.lists.agents.Select("foureyes")
 	m = keys(t, m, kEnter, 'i')
 	if m.mode() != ModeCompose || m.ui.compose.recipient() != "foureyes" || m.rd.open() {
@@ -442,7 +442,7 @@ func TestShellComposeFromTheDetailAndToAQuestion(t *testing.T) {
 		t.Fatalf("Ctrl+T: page %+v compose %+v", m.rd.top(), m.ui.compose)
 	}
 
-	m2 := keys(t, shellOf(t, sh, 160, 45, &fakeWriter{}), kTab)
+	m2 := keys(t, shellOf(t, sh, 160, 45, &fakeWriter{}), kBacktab)
 	m2.lists.agents.Select("coder")
 	m2 = typeText(t, keys(t, m2, 'I'), "go now")
 	m2 = keys(t, typeText(t, keys(t, m2, kCtrlS), "!"), kCtrlT)
@@ -600,7 +600,7 @@ func TestShellPausePopupNotShown(t *testing.T) {
 // ask's is TestShellPausePopupOnAnAnswer): Send anyway sends and closes it.
 func TestShellPausePopupFromTheWindow(t *testing.T) {
 	fw := &fakeWriter{}
-	m := keys(t, shellOf(t, pausedShared(time.Now()), 160, 45, fw), kTab)
+	m := keys(t, shellOf(t, pausedShared(time.Now()), 160, 45, fw), kBacktab)
 	m.lists.agents.Select("coder")
 	m = typeText(t, keys(t, m, 'I'), "long message")
 	if m = keys(t, m, kCtrlS); m.ui.pausePopup == nil || sentBy(fw) != "" {

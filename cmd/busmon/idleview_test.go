@@ -102,7 +102,6 @@ func TestIdleViewWaitsForModals(t *testing.T) {
 		"reminder": func(m *Model) { m.ui.reminder = &reminderDialog{} },
 		"summary":  func(m *Model) { m.askSummary() },
 		"tour":     func(m *Model) { m.ui.tour = &tourState{} },
-		"walk":     func(m *Model) { m.ui.walk = &walk{} },
 	} {
 		m := idleShell(t, 140, 40, time.Minute)
 		m.now = shellNow.Add(time.Hour) // long past the delay: only the modal holds it back

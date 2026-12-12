@@ -255,12 +255,6 @@ func (m *Model) gotSend(msg sendResultMsg) tea.Cmd {
 		}
 	}
 	m.noteAnswered(msg.plan)
-	// The walk's terminal act (busmon-queue-triage §4.3): a message to the
-	// waiting agent from its page. Plan tasks are no rows any more, so is
-	// their Action row's act (home-inbox-drawer §8).
-	if it, ok := m.walkItem(); ok && msg.plan.directed && (it.Rank == rankWait || it.Rank == rankReport) && msg.plan.tgt == it.Agent {
-		return m.walkDone("sent")
-	}
 	return nil
 }
 

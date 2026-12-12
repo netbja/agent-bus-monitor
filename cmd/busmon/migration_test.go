@@ -144,9 +144,9 @@ func TestMigrationTable(t *testing.T) {
 				t.Fatalf("V: releases shown %v, unchanged", before)
 			}
 		}},
-		{"Triage T", "unchanged", now, func(t *testing.T, w *world) {
-			if w.m = keys(t, w.m, 'T'); w.m.ui.walk == nil || w.m.rd.top() == nil || w.m.rd.top().kind != ovTriageSummary {
-				t.Fatalf("T: walk %v page %+v", w.m.ui.walk, w.m.rd.top())
+		{"Triage T", "T jumps to the first For you card (busmon-kanban §2)", now, func(t *testing.T, w *world) {
+			if w.m = keys(t, w.m, 'T'); w.m.rd.open() || w.m.ui.focus != PanelNow || w.m.ui.now.col != boardForYou {
+				t.Fatalf("T: reader %v focus %v column %v", w.m.rd.open(), w.m.ui.focus, w.m.ui.now.col)
 			}
 		}},
 		{"Recap R", "unchanged", now, func(t *testing.T, w *world) {

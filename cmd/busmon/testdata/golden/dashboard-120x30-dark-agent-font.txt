@@ -27,4 +27,4 @@
 │ look at b1                       coder                                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- enter expand   ←→ h l column   d done   T triage   p P plan   tab focus   / ^P commands   F1 help   F5 health          
+ enter expand   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   F1 help   F5 health          
