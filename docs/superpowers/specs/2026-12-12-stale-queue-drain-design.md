@@ -67,8 +67,9 @@ and only for these two readings, both in the pass's own facts:
   forget held because entries arrived between the end's judgement and its forget (`popEnd`,
   "its registration is kept").
 - **(b) not registered and not retired:** rule 6 "no snapshot" with `Retired` false. This is also
-  a role between its pop and its first status (security, S1). The `T` threshold covers a normal
-  boot; tie 8 (§3.2) covers a pop or swap still in progress.
+  a role between its pop and its first status (security, S1). A plain `pop` writes no swap intent
+  (`runPop`, `cmd/agentbus/pop.go:34`, only starts the terminal), so tie 8 does not cover it. Ties
+  10 and 11 do: a live terminal named for the role, and any message to it younger than `T`.
 
 A retired-and-forgotten role (rule 6 with `Retired`) is **not** drained. It never escalates
 (ActNone), and its kept group is what a later pop of that role reads on from (retire-forget-roster).
@@ -78,7 +79,7 @@ Draining it would change that decision; nothing in the person's case needs it.
 
 The entries judged are those addressed to the agent (`target` = the agent) in its group's pending
 list and after its cursor, up to the high id. An `@all` entry is not judged (it ties nothing but a
-person's, tie 1, which `human = yes` already marks). **Every tie is read in the fenced script itself** (§3.3).
+person's, tie 1, which `human = yes` already marks). **Every tie but 10 is read in the fenced script itself** (§3.3).
 A script runs atomically, so no tie can appear between the read and the write, and a tie held in
 keys that the caller cannot name in advance is found by scanning inside the script (reviewer-codex,
 round 1):
@@ -100,7 +101,15 @@ round 1):
 8. a swap or retire intent for the role (`GET {p}:swap:<role>`, `SwapKey`): a pop, swap or retire
    in progress (security, S1);
 9. an entry whose body is gone (a pending id with no fields: its target and sender are unknown,
-   `bus/delivery.go`'s "missing"): it cannot be judged untied.
+   `bus/delivery.go`'s "missing"): it cannot be judged untied;
+10. **case (b) only:** a live holder terminal of the project named for the role (`termhost.Host.List`
+    for the project, `Term.Name`, as `HostRuntime` reads it, `dispatch/hostruntime.go:106`; read by
+    the caller just before the script; a failed read is a tie). It is the one tie not in
+    Redis, and tie 11 closes its window;
+11. a waking entry addressed to the agent younger than `T`, by Redis `TIME` in the script: someone
+    still expects an answer soon. A pop started after tie 10's read is followed by its directive,
+    which is fresh, so the queue is kept. With §3.1's rule (the oldest entry older than `T`), the
+    drain acts only when every waking entry is older than `T`.
 
 Ties 2, 3 and 5 (on it) are `forgetIfClear`'s list.
 
@@ -146,6 +155,7 @@ Each read the drain adds, and what its failure yields:
 - board, asks, gate, cmd or registration unreadable → the script errors → nothing written, the
   escalation as today;
 - a scan or a mission field that cannot be read or decoded → a tie (the script returns it);
+- the holder's terminal list unreadable (tie 10) → a tie;
 - a pending id whose body is gone → a tie (tie 9);
 - the holder's inspection errors (`in.Err`) → not gone (rule 7 "inspection error" escalates as
   today);
@@ -203,7 +213,9 @@ saw, and a lost lease writes nothing.
    keeps it; an open mission of the agent keeps it, and the Lua rule and `HeldBy` agree on the same
    records (a mission of another agent, a closed one, an undecodable field); a gate or mission
    written between the pass's read and the script still keeps the queue (written from the test
-   before the script runs); the scans run under the dispatcher's ACL user.
+   before the script runs); the scans run under the dispatcher's ACL user; case (b) with a live
+   terminal named for the role keeps the queue, and a failed terminal list keeps it; a queue
+   whose oldest entry is older than `T` and newest younger keeps it (tie 11).
 1. **§2:** the `resolved` cmd, the three senders, busmon's rule. Tests: rule 1 after an escalation
    sends one `resolved`; a forget of an escalated agent sends one; busmon hides an escalation with a
    later `resolved`, and still shows one for a gone pane with no `resolved`; the step 0 test passes.
