@@ -312,7 +312,9 @@ func TestDrawerLongNeedsKeepsTheCap(t *testing.T) {
 func TestDrawerPlanNextIsUpcoming(t *testing.T) {
 	pinLocal(t)
 	m := drawerShell(t, 160, 45, func(s *snapshot) {
-		task := func(id, board string) plan.Task { return plan.Task{ID: id, Title: "t " + id, Owner: "coder", Board: board, Group: "k"} }
+		task := func(id, board string) plan.Task {
+			return plan.Task{ID: id, Title: "t " + id, Owner: "coder", Board: board, Group: "k"}
+		}
 		s.planState = planState{loaded: true, file: plan.File{Plan: "v0.40", Groups: []plan.Group{{ID: "k"}}}, // no title: its id
 			rows: []plan.Row{
 				{Task: task("k1", ""), State: plan.InProgress},
