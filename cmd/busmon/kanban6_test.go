@@ -251,3 +251,22 @@ func TestDrawerAskQuestions(t *testing.T) {
 		}
 	}
 }
+
+// With no thread and several lines its For you item holds (a merge item
+// named by more than one report), the last message is the newest of them,
+// whatever their order in the feed.
+func TestDrawerLastIsTheNewestHeldLine(t *testing.T) {
+	m, _ := boardShell(t, 160, 45, nil)
+	at := func(d time.Duration, n int) string { return fmt.Sprintf("%d-%d", shellNow.Add(-d).UnixMilli(), n) }
+	old, mid, newest := at(9*time.Minute, 1), at(5*time.Minute, 1), at(2*time.Minute, 1)
+	m.forYou = []attentionItem{{Key: "merge:pr:77", Rank: rankMerge, Held: []string{old, newest, mid}}}
+	m.feed.feed = []feedLine{
+		{ev: bus.Event{Kind: "report", ID: old, Agent: "coder", Message: "old"}},
+		{ev: bus.Event{Kind: "report", ID: newest, Agent: "coder", Message: "newest"}},
+		{ev: bus.Event{Kind: "report", ID: mid, Agent: "qa", Message: "mid"}},
+		{ev: bus.Event{Kind: "report", ID: at(time.Minute, 1), Agent: "qa", Message: "not held"}},
+	}
+	if e, ok := m.drawerLast(nowRow{Key: "merge:pr:77", planIdx: -1}); !ok || e.Message != "newest" {
+		t.Fatalf("last %q %v, want the newest held line", e.Message, ok)
+	}
+}
