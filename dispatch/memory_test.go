@@ -108,6 +108,7 @@ func wakes(evs []bus.Event) int {
 }
 
 const (
+	absent = -2 // unitPass: the agent has no observation this pass
 	memKey = "v0.40.0.0123456789"
 	gb     = int64(1) << 30
 )
@@ -125,6 +126,9 @@ func (u unitPass) at(t *testing.T, at time.Duration, coder, docs, qa float64) {
 	obs := map[string]Observation{}
 	for i, a := range []string{"coder", "docs", "qa"} {
 		use := []float64{coder, docs, qa}[i]
+		if use == absent {
+			continue // no observation at all: its pane is still the unit's
+		}
 		o := Observation{PID: 100 + i, At: ms, MemCap: 8 * gb}
 		if use >= 0 {
 			o.MemBytes = int64(use * float64(gb))
@@ -323,6 +327,29 @@ func TestMemoryNamesTheLargestAgent(t *testing.T) {
 	u, b := newUnit(t)
 	u.at(t, 0, 3, 4, 13)
 	if n := memNotices(t, b); len(n) != 1 || !strings.Contains(n[0].Message, "largest agent qa 13.0G") {
+		t.Fatalf("notices %+v", n)
+	}
+}
+
+// reviewer-codex r1: an agent of the unit with no observation at all (a
+// failed look, its reading aged out) leaves the unit's use unknown, as a
+// zero reading does: the rest low for long ends nothing, and the notice
+// does not call the largest agent seen the largest.
+func TestMemoryAbsentObservationIsUnknown(t *testing.T) {
+	u, b := newUnit(t)
+	u.at(t, 0, 2, 15, 3) // 83 %: open, docs the largest
+	start := memMark(t, b)
+	for i := 1; i <= 10; i++ {
+		u.at(t, time.Duration(i)*time.Minute, 2, absent, 3) // docs unobserved, the rest 5G
+	}
+	if m := memMark(t, b); m != start {
+		t.Fatalf("an unobserved member ended the episode: %q", m)
+	}
+	u2, b2 := newUnit(t)
+	u2.at(t, 0, 16, absent, 4) // 20G seen of 24G, docs unobserved
+	n := memNotices(t, b2)
+	if len(n) != 1 || strings.Contains(n[0].Message, "largest agent coder") || !strings.Contains(n[0].Message, "largest agent seen coder 16.0G") ||
+		!strings.Contains(n[0].Message, "1 agent not read") {
 		t.Fatalf("notices %+v", n)
 	}
 }

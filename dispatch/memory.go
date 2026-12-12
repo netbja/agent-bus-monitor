@@ -80,12 +80,13 @@ type memState struct {
 
 // memUnit is one holder unit's reading in a pass.
 type memUnit struct {
-	key   string
-	cap   int64
-	use   int64
-	known bool   // every agent of the unit has a known use
-	top   string // its largest agent
-	topO  Observation
+	key    string
+	cap    int64
+	use    int64
+	known  bool   // every agent of the unit has a known use
+	unread int    // its agents with no known use this pass
+	top    string // its largest agent
+	topO   Observation
 }
 
 // memoryAlerts judges this pass's observations, by holder unit (panes:
@@ -106,14 +107,18 @@ func (l *loop) memoryAlerts(ctx context.Context, obs map[string]Observation, pan
 	}
 	units := map[string]*memUnit{}
 	var now int64
-	names := make([]string, 0, len(obs))
-	for a := range obs {
+	for _, o := range obs {
+		now = max(now, o.At)
+	}
+	// A unit is every pane of its build, observed or not (reviewer-codex
+	// r1): an agent with no observation this pass, or no known use, leaves
+	// the unit's use unknown.
+	names := make([]string, 0, len(panes))
+	for a := range panes {
 		names = append(names, a)
 	}
 	sort.Strings(names)
 	for _, a := range names {
-		o := obs[a]
-		now = max(now, o.At)
 		key, _, ok := strings.Cut(panes[a], "/")
 		if !ok || caps[key].Max == 0 {
 			continue
@@ -123,8 +128,10 @@ func (l *loop) memoryAlerts(ctx context.Context, obs map[string]Observation, pan
 			u = &memUnit{key: key, cap: int64(caps[key].Max), known: true}
 			units[key] = u
 		}
-		if o.MemBytes <= 0 {
+		o, seen := obs[a]
+		if !seen || o.MemBytes <= 0 {
 			u.known = false // unknown: it counts nothing and ends nothing
+			u.unread++
 			continue
 		}
 		u.use += o.MemBytes
@@ -241,14 +248,26 @@ func MemoryWakeText(u memUnit) string {
 		gib(u.use), gib(u.cap), u.use*100/u.cap, memLargest(u))
 }
 
-// memLargest names the unit's largest agent and its largest process.
+// memLargest names the unit's largest agent and its largest process; with
+// an agent not read, the largest seen, and how many were not read.
 func memLargest(u memUnit) string {
-	if u.top == "" {
-		return ""
+	s := ""
+	if u.top != "" {
+		seen := ""
+		if u.unread > 0 {
+			seen = " seen"
+		}
+		s = fmt.Sprintf("; largest agent%s %s %s", seen, u.top, gib(u.topO.MemBytes))
+		if o := u.topO; o.TopBytes > 0 && o.TopPID > 0 {
+			s += fmt.Sprintf(", largest process %s (pid %d)", gib(o.TopBytes), o.TopPID)
+		}
 	}
-	s := fmt.Sprintf("; largest agent %s %s", u.top, gib(u.topO.MemBytes))
-	if o := u.topO; o.TopBytes > 0 && o.TopPID > 0 {
-		s += fmt.Sprintf(", largest process %s (pid %d)", gib(o.TopBytes), o.TopPID)
+	if u.unread > 0 {
+		s += fmt.Sprintf("; %d agent", u.unread)
+		if u.unread > 1 {
+			s += "s"
+		}
+		s += " not read"
 	}
 	return s
 }
