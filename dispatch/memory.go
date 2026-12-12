@@ -90,12 +90,14 @@ type memUnit struct {
 }
 
 // memPanes are the panes an observation pass inspects (a pane and a pid),
-// by agent: a unit's members, read or not. A snapshot with no process is
-// none: it would hold its unit's use unknown for good.
-func memPanes(snaps map[string]bus.AgentSnapshot) map[string]string {
+// by agent: a unit's members, read or not. A snapshot with no process, or
+// whose pane the pass saw gone (gone: a dead agent whose snapshot stays,
+// foureyes r2), is none: it would hold its unit's use unknown for good, so
+// an open episode would never end and the next near-cap one never wake.
+func memPanes(snaps map[string]bus.AgentSnapshot, gone map[string]bool) map[string]string {
 	panes := make(map[string]string, len(snaps))
 	for a, s := range snaps {
-		if s.Pane != "" && s.PID != 0 {
+		if s.Pane != "" && s.PID != 0 && !gone[a] {
 			panes[a] = s.Pane
 		}
 	}

@@ -20,9 +20,13 @@ func TestObservePublishesTheMemCap(t *testing.T) {
 	register(t, b, "dev", key+"/t1")
 	register(t, b, "dev2", key+"/t4")
 	register(t, b, "dev3", key+"/t5")
+	register(t, b, "dev4", key+"/t6") // its pane gone: out of the unit, not "not read" (foureyes r2)
 	register(t, b, "docs", "other.0123456789/t2")
 	register(t, b, "ops", "p3")
-	rt := newFakeRT(func(string, int) Inspection {
+	rt := newFakeRT(func(pane string, _ int) Inspection {
+		if pane == key+"/t6" {
+			return Inspection{Gone: true}
+		}
 		in := readyIn()
 		in.Usage = &Usage{Mem: 7 << 30, TopMem: 1 << 30}
 		return in
@@ -53,7 +57,8 @@ func TestObservePublishesTheMemCap(t *testing.T) {
 	// use 21G of their unit's 24G, master is told; docs and ops, with no
 	// cap, count in no unit.
 	waitFor(t, 5*time.Second, "master told of the unit", func() bool { return len(memNotices(t, b)) > 0 })
-	if n := memNotices(t, b); len(n) != 1 || n[0].Target != "master" || !strings.Contains(n[0].Message, "memory: the holder unit uses 21.0G of its 24.0G cap") {
+	if n := memNotices(t, b); len(n) != 1 || n[0].Target != "master" || !strings.Contains(n[0].Message, "memory: the holder unit uses 21.0G of its 24.0G cap") ||
+		strings.Contains(n[0].Message, "not read") {
 		t.Fatalf("notices %+v", n)
 	}
 }
@@ -108,9 +113,10 @@ func wakes(evs []bus.Event) int {
 }
 
 const (
-	absent = -2 // unitPass: the agent has no observation this pass
-	memKey = "v0.40.0.0123456789"
-	gb     = int64(1) << 30
+	absent   = -2 // unitPass: the agent has no observation this pass
+	paneGone = -3 // unitPass: the pass saw the agent's pane gone (its snapshot kept)
+	memKey   = "v0.40.0.0123456789"
+	gb       = int64(1) << 30
 )
 
 // unitPass is one pass of a holder unit of 24G and three terminals: coder,
@@ -126,8 +132,8 @@ func (u unitPass) at(t *testing.T, at time.Duration, coder, docs, qa float64) {
 	obs := map[string]Observation{}
 	for i, a := range []string{"coder", "docs", "qa"} {
 		use := []float64{coder, docs, qa}[i]
-		if use == absent {
-			continue // no observation at all: its pane is still the unit's
+		if use == absent || use == paneGone {
+			continue // no observation at all: its pane is still the unit's, unless the pass saw it gone
 		}
 		o := Observation{PID: 100 + i, At: ms, MemCap: 8 * gb}
 		if use >= 0 {
@@ -138,7 +144,13 @@ func (u unitPass) at(t *testing.T, at time.Duration, coder, docs, qa float64) {
 		}
 		obs[a] = o
 	}
-	panes := map[string]string{"coder": memKey + "/t1", "docs": memKey + "/t2", "qa": memKey + "/t3"}
+	snaps := map[string]bus.AgentSnapshot{"coder": {Pane: memKey + "/t1", PID: 100}, "docs": {Pane: memKey + "/t2", PID: 101},
+		"qa": {Pane: memKey + "/t3", PID: 102}}
+	gone := map[string]bool{}
+	for i, a := range []string{"coder", "docs", "qa"} {
+		gone[a] = []float64{coder, docs, qa}[i] == paneGone
+	}
+	panes := memPanes(snaps, gone)
 	caps := map[string]HolderCap{memKey: {Max: uint64(24 * gb), Terms: 3}}
 	if err := u.l.memoryAlerts(context.Background(), obs, panes, caps); err != nil {
 		t.Fatal(err)
@@ -361,8 +373,31 @@ func TestMemPanes(t *testing.T) {
 		"coder": {Pane: memKey + "/t1", PID: 7},
 		"gone":  {Pane: memKey + "/t2"},
 		"none":  {PID: 9},
-	})
+		"dead":  {Pane: memKey + "/t4", PID: 11},
+	}, map[string]bool{"dead": true})
 	if len(got) != 1 || got["coder"] != memKey+"/t1" {
 		t.Fatalf("memPanes = %v", got)
+	}
+}
+
+// foureyes r2: a pane the pass saw gone (a dead agent whose snapshot stays)
+// is out of its unit, not unknown: the open wake episode ends, and a later
+// near-cap episode wakes master again.
+func TestMemoryGonePaneLeavesTheUnit(t *testing.T) {
+	u, b := newUnit(t)
+	for i := 0; i <= 3; i++ {
+		u.at(t, time.Duration(i)*time.Minute, 15, 6, 2) // 23G of 24G: one wake
+	}
+	if n := memNotices(t, b); wakes(n) != 1 {
+		t.Fatalf("near the cap: %d wakes", wakes(n))
+	}
+	for i := 4; i <= 44; i++ {
+		u.at(t, time.Duration(i)*time.Minute, 2, paneGone, 2) // docs dead, the rest low
+	}
+	for i := 45; i <= 50; i++ {
+		u.at(t, time.Duration(i)*time.Minute, 20, paneGone, 2) // 22G of 24G again
+	}
+	if n := memNotices(t, b); wakes(n) != 2 {
+		t.Fatalf("near the cap again with a gone pane: %d wakes, want 2", wakes(n))
 	}
 }
