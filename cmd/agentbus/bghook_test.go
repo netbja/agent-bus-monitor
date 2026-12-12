@@ -132,11 +132,17 @@ func TestBgHookSessionStartDrops(t *testing.T) {
 	// path from it, §3.1 E); a failed clock reports no mono (0: not read).
 	calls = nil
 	oldMono := hookMono
-	hookMono = func() (int64, error) { return 0, errors.New("no clock") }
 	defer func() { hookMono = oldMono }()
-	runTurnHook(t, []string{"end"}, `{"hook_event_name":"Stop","session_id":"../x","background_tasks":[]}`, []string{"AGENT_BUS_AGENT=coder", "AGENT_BUS_PROJECT=demo"})
-	if len(calls) != 1 || calls[0].r.session != "" || calls[0].r.mono != 0 || calls[0].r.event != "Stop" {
-		t.Fatalf("an invalid session or a failed clock: %+v", calls)
+	for _, clock := range []func() (int64, error){
+		func() (int64, error) { return 5, errors.New("no clock") }, // a value beside an error is not a reading
+		func() (int64, error) { return -3, nil },
+		func() (int64, error) { return 0, nil },
+	} {
+		calls, hookMono = nil, clock
+		runTurnHook(t, []string{"end"}, `{"hook_event_name":"Stop","session_id":"../x","background_tasks":[]}`, []string{"AGENT_BUS_AGENT=coder", "AGENT_BUS_PROJECT=demo"})
+		if len(calls) != 1 || calls[0].r.session != "" || calls[0].r.mono != 0 || calls[0].r.event != "Stop" {
+			t.Fatalf("an invalid session or a failed clock: %+v", calls)
+		}
 	}
 	// A Stop with no list (Claude's registry unreachable): nothing reported, the flip kept.
 	calls = nil

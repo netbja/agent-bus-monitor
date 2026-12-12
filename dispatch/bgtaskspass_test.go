@@ -80,3 +80,26 @@ func TestBgTasksPass(t *testing.T) {
 		t.Fatalf("the next minute's pass: %v %v", err, exists(later))
 	}
 }
+
+// The pass is part of every reconcile, a paused project's included: an ended
+// process's record wakes nobody, so the pause does not hold its deletion.
+func TestReconcileRunsTheBgTasksPass(t *testing.T) {
+	b, r := dialRun(t)
+	ctx := context.Background()
+	if ok, err := b.AcquireDispatch(ctx, "mine", time.Minute); err != nil || !ok {
+		t.Fatalf("AcquireDispatch = %v, %v", ok, err)
+	}
+	if _, err := b.SetPause(ctx, "pilot", "master", "lunch", time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	gone := bus.BgTasksKey(b.Project(), "doc", bus.ProcID{PID: 101, Start: 7})
+	r.Set(ctx, gone, `{"pid":101}`, 0)
+	l := &loop{b: b, rt: newFakeRT(alwaysReady), token: "mine", last: map[string]string{}, cfg: Config{Log: &syncBuf{}, Horizon: bus.DefaultHorizon,
+		BgProcStart: func(int) (uint64, error) { return 0, ErrNoProcess }}}
+	if err := l.reconcile(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := r.Exists(ctx, gone).Result(); n != 0 {
+		t.Fatal("reconcile left an ended process's record")
+	}
+}
