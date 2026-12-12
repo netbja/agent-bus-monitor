@@ -341,8 +341,8 @@ func (m *Model) open(p PanelID) tea.Cmd {
 	return nil
 }
 
-// openForYouItem pushes a For you item's page (Enter on its row, and the
-// triage walk): an unread line's message page straight away (Enter expands
+// openForYouItem pushes a For you item's page (Enter on its row): an
+// unread line's message page straight away (Enter expands
 // it first), nothing for merge:unknown.
 func (m *Model) openForYouItem(it attentionItem) tea.Cmd {
 	serial := m.rd.serial

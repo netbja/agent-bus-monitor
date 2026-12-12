@@ -4,6 +4,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/netbja/agent-bus-monitor/bus"
 )
 
 // busmon-kanban §2 (kanban-5): the Triage view is gone. T and /triage jump to
@@ -148,5 +151,41 @@ func TestTabThroughReleases(t *testing.T) {
 	}
 	if m = keys(t, m, kBacktab, kBacktab); m.ui.focus != PanelPlan {
 		t.Fatalf("shift-tab twice from Activity: %v, want the Plan", m.ui.focus)
+	}
+}
+
+// foureyes K2: For you's first item a group (two asks from one agent): T
+// selects its first member with the group unfolded, never the folded group.
+func TestTriageJumpUnfoldsAGroup(t *testing.T) {
+	ask := func(id string) bus.Ask {
+		return bus.Ask{ID: id, From: "coder", State: "open", CreatedAt: shellNow.Add(-time.Minute).UnixMilli(),
+			Questions: []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "q", Header: "go", Question: "Ship " + id + "?",
+				Options: []bus.AskOption{{Label: "yes"}, {Label: "no"}}}}}}
+	}
+	m, _ := boardShell(t, 160, 45, func(s *snapshot) { s.asks = []bus.Ask{ask("a1"), ask("a2")} })
+	items := m.boardShown(parseBoardFilter("")).Cols[boardForYou]
+	if len(items) == 0 || !items[0].group() {
+		t.Fatalf("fixture: For you's first item is no group: %+v", items)
+	}
+	group, first := boardGroupKey(items[0]), items[0].Cards[0].Row.Key
+	m = keys(t, m, '3', 'T')
+	if got := m.lists.now.Selected(); got != first || !m.ui.now.open[group] {
+		t.Fatalf("selected %q (group %s open %v), want its first member %q", got, group, m.ui.now.open[group], first)
+	}
+}
+
+// foureyes K3: T reads the Board's filter: the first card it shows, not a
+// card the filter hides.
+func TestTriageJumpUnderAFilter(t *testing.T) {
+	m := rowsFixture(t, false, false)
+	all := forYouKeys(m)
+	m.ui.now.setFilter("@foureyes")
+	shown := forYouKeys(m)
+	if len(shown) == 0 || shown[0] == all[0] {
+		t.Fatalf("fixture: the filter keeps %v of %v", shown, all)
+	}
+	m = keys(t, m, '3', 'T')
+	if got := m.lists.now.Selected(); got != shown[0] {
+		t.Fatalf("selected %q, want the first card the filter shows %q", got, shown[0])
 	}
 }

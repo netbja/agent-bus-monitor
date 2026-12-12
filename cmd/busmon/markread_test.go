@@ -11,7 +11,7 @@ import (
 )
 
 // triage-unread step 1 (spec docs/superpowers/specs/2026-11-26-triage-unread-design.md
-// §4): in Activity, N marks every unread line no triage item holds read
+// §4): in Activity, N marks every unread line no For you card holds read
 // (asked first, the lines unread at the press), m toggles one line, z puts
 // back the last act's marks once; on an agent's page N marks that agent's
 // lines. Read marks stay this busmon's: nothing is written on the bus.

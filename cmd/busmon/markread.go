@@ -9,7 +9,7 @@ import (
 
 // Marking read in Activity (triage-unread §4, spec
 // docs/superpowers/specs/2026-11-26-triage-unread-design.md): N marks read
-// every unread line no triage item holds (asked first, the lines unread at
+// every unread line no For you card holds (asked first, the lines unread at
 // the press), m toggles the selected line, z puts back the last act's marks
 // once. Read marks are this busmon's (the cache file, as opening a line);
 // nothing is written on the bus.
@@ -20,7 +20,7 @@ type markAct struct {
 	read, unread []string
 }
 
-// heldLines are the lines the triage items hold (their Held), by id.
+// heldLines are the lines the For you items hold (their Held), by id.
 func heldLines(items []attentionItem) map[string]bool {
 	out := map[string]bool{}
 	for _, it := range items {
@@ -32,7 +32,7 @@ func heldLines(items []attentionItem) map[string]bool {
 }
 
 // markAllSet is what N marks now: every unread line, of agent when not ""
-// (the filter's @agent match), that no triage item holds.
+// (the filter's @agent match), that no For you card holds.
 func (m *Model) markAllSet(agent string) []string {
 	held := heldLines(m.forYou)
 	match := parseFilter("@" + agent)
@@ -51,7 +51,7 @@ func (m *Model) askMarkAll(agent string) {
 	m.refresh()
 	set := m.markAllSet(agent)
 	if len(set) == 0 {
-		m.ui.flash, m.ui.flashErr = "nothing to mark: no unread line outside triage", false
+		m.ui.flash, m.ui.flashErr = "nothing to mark: no unread line outside For you", false
 		return
 	}
 	m.ui.markAsk = set
@@ -59,7 +59,7 @@ func (m *Model) askMarkAll(agent string) {
 	if agent != "" {
 		title = fmt.Sprintf("mark %d lines of %s read?", len(set), agent)
 	}
-	m.openConfirm(&confirmDialog{Title: title, Body: []string{"none a triage item holds; z in Activity undoes it"}, Yes: "Mark read", No: "Keep",
+	m.openConfirm(&confirmDialog{Title: title, Body: []string{"none a For you card holds; z in Activity undoes it"}, Yes: "Mark read", No: "Keep",
 		OnYes: func(m *Model) tea.Cmd {
 			set := m.ui.markAsk
 			m.ui.markAsk = nil
@@ -107,7 +107,7 @@ func (m *Model) markUnreadID(id string) {
 }
 
 // toggleMark is m on the selected Activity line: unread becomes read, read
-// becomes unread; a line a triage item holds, or one before the last
+// becomes unread; a line a For you card holds, or one before the last
 // visit, is never marked.
 func (m *Model) toggleMark() {
 	sel := m.lists.activity.Selected()

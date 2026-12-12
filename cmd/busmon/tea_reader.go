@@ -71,7 +71,7 @@ type page struct {
 	from     PanelID // the list the page was opened from (A5: n/p move in it)
 	fromList bool
 	fromKey  string   // the list item this page shows
-	fromKeys []string // that list's selectable keys, in order, when the walk began
+	fromKeys []string // that list's selectable keys, in order, when the page was opened
 
 	health healthView   // ovHealth: its rows open in place and a (sel: the selected row)
 	hitems []healthItem // ovHealth: its selectable rows
@@ -1519,7 +1519,7 @@ func (m Model) drawReader(g *grid) {
 // readerStep is n/p (and right/left) on a page opened from a list (A5): it
 // shows the item after (or before) the page's own in that list's order, in
 // place of the page, without going back; at either end it stays and says so.
-// The order is the one taken when the walk began, not the live selection:
+// The order is the one taken when the page was opened, not the live selection:
 // opening an unread For you line reads it and its row leaves the list, which
 // would shift the selection under the page (reviewer-codex).
 func (m *Model) readerStep(p *page, next bool) tea.Cmd {
@@ -1715,7 +1715,7 @@ func (m Model) pageOffers(act Action) bool {
 		return p.kind != ovIdeas && p.kind != ovIdea
 	case ActServiceLog:
 		return p.kind == ovServices
-	case ActNextItem: // the walk's keys; a merge page alone gives their room to m and p (merge-ready §5)
+	case ActNextItem: // n p, the list's next and previous item; a merge page alone gives their room to m and p (merge-ready §5)
 		return p.kind != ovMerge
 	case ActMergeYes, ActMergeProblem:
 		_, ok := m.mergeItemOf(p.key)
