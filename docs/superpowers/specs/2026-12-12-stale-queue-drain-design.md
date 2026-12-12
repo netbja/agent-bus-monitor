@@ -78,38 +78,44 @@ Draining it would change that decision; nothing in the person's case needs it.
 
 The entries judged are those addressed to the agent (`target` = the agent) in its group's pending
 list and after its cursor, up to the high id. An `@all` entry is not judged (it ties nothing but a
-person's, tie 1, which `human = yes` already marks). Ties 1-5, 7 and 8 are read in the fenced script
-itself (§3.3), so that no tie appears between the read and the write; ties 5 (by it) and 6 are read
-just before it, as said at each:
+person's, tie 1, which `human = yes` already marks). **Every tie is read in the fenced script itself** (§3.3).
+A script runs atomically, so no tie can appear between the read and the write, and a tie held in
+keys that the caller cannot name in advance is found by scanning inside the script (reviewer-codex,
+round 1):
 
 1. an entry with `human = yes` (the person's, whatever its age);
 2. an open ask of the agent (`HEXISTS {p}:asks open:<agent>`);
 3. a board task the agent owns that is not `done` (`BoardOwes`, as `forgetIfClear`);
 4. an open request whose `target` or `from` is the agent, or whose `thread` or `id` is an entry's
    id or `ref` (board JSON, `request` field);
-5. a gate on the agent (`HLEN {p}:gate:<agent> > 0`, in the script) or by it (a `{p}:gate:*`
-   field whose challenger, `GateMeta`, is the agent). The "by it" half is a scan across keys, so the
-   caller reads it just before the script, passes the gate keys it saw, and the script re-reads
-   those. A gate by the agent opened after the scan would need the agent's own `challenge`, and the
-   agent is gone (no process, §3.1), so only a forged one can appear in that window (§4);
-6. a mission that names the agent (`mission.HeldBy`, any open mission), read just before the
-   script: missions live in `{p}:change:*` / `{p}:missions:*` JSON across keys. A plain fail-closed
-   tie, no second freshness scheme (foureyes, security): a mission opened in the window costs one
-   visible, undoable ack (§3.3);
+5. a gate on the agent (`HLEN {p}:gate:<agent> > 0`) or by it: the script runs
+   `SCAN 0 MATCH {p}:gate:*` to the end, and any field of those hashes whose challenger (the part
+   before `|`, `GateMeta`, `bus/gates.go`) is the agent is a tie;
+6. a mission that names the agent, as `mission.HeldBy` judges it (`mission/heldby.go`): the script
+   runs `SCAN 0 MATCH {p}:missions:*` to the end; any field whose JSON has `state` in requested,
+   accepted, delivered or checking and `current.agent` equal to the agent is a tie, and so is a
+   field that does not decode. The same rule as `HeldBy`, in Lua; a test holds the two equal on the
+   same records;
 7. an entry newer than the high id the pass judged (a message landed meanwhile: judged next pass);
 8. a swap or retire intent for the role (`GET {p}:swap:<role>`, `SwapKey`): a pop, swap or retire
    in progress (security, S1);
 9. an entry whose body is gone (a pending id with no fields: its target and sender are unknown,
    `bus/delivery.go`'s "missing"): it cannot be judged untied.
 
-Tie 4 re-reads, in the script, the board entry of a request that tie 6's mission names. Ties 2, 3
-and 5 (on it) are `forgetIfClear`'s list. The drain shares one Lua helper with it, so the two
-can never disagree on what holds an agent.
+Ties 2, 3 and 5 (on it) are `forgetIfClear`'s list.
+
+**The scans:** `SCAN` is `@keyspace @read @slow`, not `@dangerous`, so the dispatcher's ACL user may
+run it (`ACLRules`, `+@all -@dangerous`, `%R~*`). `KEYS` would be refused (it is `@dangerous`) and is
+not used. The project is `ValidName`-checked before the glob is built (CLAUDE.md). The script reads
+keys it does not declare, which standalone Redis allows and Redis Cluster does not: this bus runs a
+single broker. Step 2 proves the scans on the disposable broker under the dispatcher's ACL user
+[to confirm]. If they are refused there, step 2 stops and this spec comes back to review: the
+drain is never built on a list read outside the script.
 
 ### 3.3 The write
 
 One script, `drainGoneQueue`, on the dispatch lease (KEYS: lease, cmd, asks, board, the agent's
-gate, wake, its swap intent, the gate keys the caller's "by it" scan saw; ARGV: token, agent, high id,
+gate, wake, its swap intent; the gate and mission keys are found by its own scans; ARGV: token, agent, high id,
 the pid and start judged gone, or `-` for case (b)). It:
 
 - refuses unless the lease is the caller's (`not the dispatch lease holder`);
@@ -139,8 +145,7 @@ id>`); the drain itself is not undone.
 Each read the drain adds, and what its failure yields:
 - board, asks, gate, cmd or registration unreadable → the script errors → nothing written, the
   escalation as today;
-- `mission.HeldBy` errors → treated as a tie;
-- the caller's gate scan errors → treated as a tie;
+- a scan or a mission field that cannot be read or decoded → a tie (the script returns it);
 - a pending id whose body is gone → a tie (tie 9);
 - the holder's inspection errors (`in.Err`) → not gone (rule 7 "inspection error" escalates as
   today);
@@ -195,7 +200,10 @@ saw, and a lost lease writes nothing.
    `{p}:swap:<role>`) is not drained; a queue younger than `T` is not drained; a group whose
    `last-delivered-id` is above the high id keeps it (forward only); a pending entry for another
    target is acked with the rest; a pending id with no body keeps the queue; a gate by the agent
-   keeps it.
+   keeps it; an open mission of the agent keeps it, and the Lua rule and `HeldBy` agree on the same
+   records (a mission of another agent, a closed one, an undecodable field); a gate or mission
+   written between the pass's read and the script still keeps the queue (written from the test
+   before the script runs); the scans run under the dispatcher's ACL user.
 1. **§2:** the `resolved` cmd, the three senders, busmon's rule. Tests: rule 1 after an escalation
    sends one `resolved`; a forget of an escalated agent sends one; busmon hides an escalation with a
    later `resolved`, and still shows one for a gone pane with no `resolved`; the step 0 test passes.
@@ -209,5 +217,5 @@ saw, and a lost lease writes nothing.
 ## 6. Questions
 
 None for the person: the retired role's kept group stays as retire-forget-roster decided (§3.1),
-and nothing tied to a person is ever drained (tie 1). The mission tie is settled: a plain
-fail-closed tie, read just before the script (foureyes and security, round 1).
+and nothing tied to a person is ever drained (tie 1). The mission and gate-by ties are
+settled as scans inside the script (reviewer-codex, round 1), with `HeldBy`'s rule for a mission.
