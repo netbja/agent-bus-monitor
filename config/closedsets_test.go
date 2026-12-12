@@ -1,6 +1,8 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -181,4 +183,32 @@ func optionValues(opts []Option) []string {
 		out[i] = o.Value
 	}
 	return out
+}
+
+// A closed list refused by its rule (a hand edit: for-youwqwD) keeps its
+// values for the page's checklist, which shows each unknown one before
+// dropping it (config-closed-sets §3.4); the key still falls back. An open
+// list or a single value keeps nothing, and a valid line is no refusal.
+func TestRefusedListKeepsAClosedListsValues(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	text := "[notify]\nevents = [\"decision\", \"for-youwqwD\"]\ndetail = \"summaryx\"\nquiet_exempt = [\"fail\"]\n"
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := Load(path, "config.toml")
+	if got := strings.Join(f.RefusedList("notify.events"), ","); got != "decision,for-youwqwD" {
+		t.Errorf("notify.events refused list %q", got)
+	}
+	if f.Has("notify.events") {
+		t.Error("the refused line applies")
+	}
+	for _, key := range []string{"notify.detail", "notify.quiet_exempt", "notify.targets"} {
+		if got := f.RefusedList(key); got != nil {
+			t.Errorf("%s: refused list %v, want none", key, got)
+		}
+	}
+	var none *File
+	if none.RefusedList("notify.events") != nil {
+		t.Error("a nil file has a refused list")
+	}
 }

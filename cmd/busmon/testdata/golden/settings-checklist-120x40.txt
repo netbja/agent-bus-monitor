@@ -1,0 +1,40 @@
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decide   ● 2 unread                  15:04:05 
+ paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44             
+ PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
+─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────
+╭─ Settings · 2 set here · 1 elsewhere · 82 default ──────────────────────────────────────────────────────── esc back ─╮
+│                   │ focus: keys · ← or tab: the groups ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
+│    Display        │ Notifications  what reaches your phone or desktop; targets in notify.toml                        │
+│    Attention      │                                                                                                  │
+│    Identity       │   • Send notifications    ● on                                                                   │
+│  › Notifications  │   • Targets               phone                                                                  │
+│    Services       │ ▶   Events                [ checklist below ]                                                    │
+│    Quotas         │        [x] decision                                                                              │
+│    Backup         │      ▶ [x] stall                                                                                 │
+│    Projects       │        [x] fail                                                                                  │
+│                   │        [x] blocked                                                                               │
+│                   │        [x] prompt                                                                                │
+│                   │        [ ] for-you                                                                               │
+│                   │      ↑↓ move · space checks or unchecks · enter writes the checked ones · esc cancels            │
+│                   │     Detail                ‹ summary ›                                                            │
+│                   │     Delay                 2m                                                                     │
+│                   │     At most per hour      6                                                                      │
+│                   │     Quiet hours           none                                                                   │
+│                   │     Sent in quiet hours   fail, stall                                                            │
+│                   │                                                                                                  │
+│                   │   Set up ntfy (your phone)                                                                       │
+│                   │   Set up Discord                                                                                 │
+│                   │   Set up the desktop (notify-send)                                                               │
+│                   │   phone    ntfy     never sent                                                                   │
+│                   │   team     discord  not listed in Targets                                                        │
+│                   │                                                                                                  │
+│                   │ ───────────────────────────────────────────────────────────────────────────────────────────────  │
+│                   │ Events · notify.events · from the default · read by dispatch · applies live                      │
+│                   │ the events sent: decision, stall, fail, blocked, prompt, for-you; enter opens a checklist,       │
+│                   │ space checks one, enter writes (none checked: nothing is sent)                                   │
+│                   │                                                                                                  │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ↑↓ j k move   ←→ panel   tab focus   enter edit   d reset   D reset group   p play   esc q back                        
