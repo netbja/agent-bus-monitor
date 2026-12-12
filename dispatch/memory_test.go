@@ -278,3 +278,51 @@ func TestMemoryNoticeOffAndOldMarks(t *testing.T) {
 		t.Fatalf("the old agent mark stays: %v", marks)
 	}
 }
+
+// memMark is the unit notice's mark.
+func memMark(t *testing.T, b *bus.Bus) string {
+	t.Helper()
+	marks, err := b.QuotaMarks(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return marks[bus.MemoryUnitMark(memKey)]
+}
+
+// Between warn_at and 10 points below it the episode stands however long;
+// an unknown use ends nothing however long, though the known rest is low.
+func TestMemoryEpisodeEndsOnlyClearAndKnown(t *testing.T) {
+	u, b := newUnit(t)
+	u.at(t, 0, 15, 2, 3) // 83 %: open
+	start := memMark(t, b)
+	if start == "" || strings.HasPrefix(start, "ended|") {
+		t.Fatalf("mark %q", start)
+	}
+	for i := 1; i <= 10; i++ {
+		u.at(t, time.Duration(i)*time.Minute, 13, 2, 3) // 75 %: under warn_at, not clear of it
+	}
+	if m := memMark(t, b); m != start {
+		t.Fatalf("75 %% for 10 min ended the episode: %q", m)
+	}
+	for i := 11; i <= 20; i++ {
+		u.at(t, time.Duration(i)*time.Minute, -1, 2, 3) // coder unknown, the rest 5G
+	}
+	if m := memMark(t, b); m != start {
+		t.Fatalf("unknown readings ended the episode: %q", m)
+	}
+	for i := 21; i <= 26; i++ {
+		u.at(t, time.Duration(i)*time.Minute, 10, 2, 3) // 63 %, known, 5 min
+	}
+	if m := memMark(t, b); m != "ended|"+start {
+		t.Fatalf("clear and known 5 min: mark %q, want ended|%s", m, start)
+	}
+}
+
+// The largest agent is the one using most, whatever its name.
+func TestMemoryNamesTheLargestAgent(t *testing.T) {
+	u, b := newUnit(t)
+	u.at(t, 0, 3, 4, 13)
+	if n := memNotices(t, b); len(n) != 1 || !strings.Contains(n[0].Message, "largest agent qa 13.0G") {
+		t.Fatalf("notices %+v", n)
+	}
+}
