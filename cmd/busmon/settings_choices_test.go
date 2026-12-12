@@ -74,3 +74,27 @@ func TestSettingsClosedSetGoldens(t *testing.T) {
 		checkGolden(t, fmt.Sprintf("settings-detail-open-%dx%d.txt", size[0], size[1]), m.grid().plain()+"\n")
 	}
 }
+
+// A list key with Options (notify.events) is still edited as text in this
+// step: Enter opens the line editor, neither ←→ nor the filtered list (its
+// checklist is step 3).
+func TestSettingsListKeyStaysText(t *testing.T) {
+	m := notifyGolden(t, fixtureShell(t, 120, 40), "notify-targets")
+	p := m.rd.top()
+	p.sel = -1
+	for i, r := range p.set.rows() {
+		if r.Key == "notify.events" {
+			p.sel = i
+		}
+	}
+	if p.sel < 0 {
+		t.Fatal("no Events row")
+	}
+	p.dirty = true
+	m.refresh()
+	m = keys(t, m, kEnter)
+	s := m.rd.top().set
+	if s.edit != "notify.events" || s.list != nil || s.text != "decision, stall, fail, blocked, prompt" {
+		t.Fatalf("Enter on Events: edit %q list %v text %q", s.edit, s.list != nil, s.text)
+	}
+}
