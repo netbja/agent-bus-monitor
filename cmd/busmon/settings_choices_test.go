@@ -36,9 +36,16 @@ func TestSettingsChoicesAreTheRegistrys(t *testing.T) {
 // page: its options are its help, its value is drawn plain, never ‹ off ›.
 func TestSettingsPersonOnlyChoicesNotDrawn(t *testing.T) {
 	getenv := settingsEnv(t, "", "", map[string]string{"AGENT_BUS_NO_UPDATE_CHECK": "1"})
-	r := settingRowOf(t, settingsGroups(getenv, settingsFlags{}, settingsPageGroups), "delivery.single_approval")
-	if r.Editable || settingHelp(r) == "" {
-		t.Fatalf("row %+v help %q", r, settingHelp(r))
+	groups := settingsGroups(getenv, settingsFlags{}, settingsPageGroups)
+	for key, values := range map[string]string{"delivery.single_approval": "off or small", "delivery.same_provider_ok": "off, docs or small"} {
+		h := settingHelp(settingRowOf(t, groups, key))
+		if !strings.Contains(h, "edit config.toml yourself") || !strings.Contains(h, values) {
+			t.Errorf("%s: help %q lacks the instruction or its values %q (reviewer-codex)", key, h, values)
+		}
+	}
+	r := settingRowOf(t, groups, "delivery.single_approval")
+	if r.Editable {
+		t.Fatalf("row %+v", r)
 	}
 	if got := strings.Join(rowChoices(r), ","); got != "off,small" {
 		t.Errorf("choices %q", got)

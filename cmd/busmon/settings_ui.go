@@ -1230,6 +1230,9 @@ func settingHelp(r settingRow) string {
 		return r.Note
 	}
 	if r.PersonOnly {
+		if c := rowChoices(r); len(c) > 1 { // a closed set: its values, for the hand edit (config-closed-sets §3.4)
+			return "your own setting: edit config.toml yourself; " + strings.Join(c[:len(c)-1], ", ") + " or " + c[len(c)-1]
+		}
 		return "your own setting: edit config.toml yourself"
 	}
 	if h := quotaSettingHelp(r.Key); h != "" { // quota-per-provider, any provider
