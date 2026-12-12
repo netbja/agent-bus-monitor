@@ -219,3 +219,35 @@ func TestDrawerWaitShowsTheAgentsReport(t *testing.T) {
 		t.Fatalf("the agent's report is not the drawer's last message:\n%s", d)
 	}
 }
+
+// An ask's need is its first open question and how many more: an answered
+// question is no longer asked.
+func TestDrawerAskQuestions(t *testing.T) {
+	pinLocal(t)
+	for _, c := range []struct {
+		name     string
+		answered bool
+		want     string
+	}{
+		{"both open", false, "needs you: Merge lot 1 now? (1 more questions)"},
+		{"first answered", true, "needs you: Tag a release?"},
+	} {
+		m, _ := boardShell(t, 160, 45, func(s *snapshot) {
+			if c.answered {
+				a := s.asks[0]
+				a.Questions = append([]bus.AskQuestionState(nil), a.Questions...)
+				a.Questions[0].Answer = &bus.AskAnswer{}
+				s.asks = []bus.Ask{a}
+			}
+		})
+		key := "ask:" + m.snap.asks[0].ID
+		if !m.selectCardKey(key) {
+			t.Fatalf("%s: no card %s", c.name, key)
+		}
+		m = keys(t, m, kEnter)
+		d := strings.Join(drawerText(m), "\n")
+		if !strings.Contains(d, c.want) || (c.answered && strings.Contains(d, "more questions")) {
+			t.Errorf("%s: no %q in the drawer:\n%s", c.name, c.want, d)
+		}
+	}
+}
