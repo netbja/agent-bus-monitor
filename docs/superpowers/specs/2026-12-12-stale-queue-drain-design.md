@@ -121,6 +121,22 @@ single broker. Step 2 proves the scans on the disposable broker under the dispat
 [to confirm]. If they are refused there, step 2 stops and this spec comes back to review: the
 drain is never built on a list read outside the script.
 
+### 3.2a The guarantee, and its window (master's decision, 2026-12-12)
+
+The drain promises **no tie was visible at the reading**, not that no tie exists afterwards. Ties
+1-9 and 11 are read inside the script, so their reading is the write itself. Tie 10 (a live
+terminal) is read by the caller just before. A tie that appears after its reading (a mission, a
+gate, a request or a terminal created a moment later) does not undo the drain. That is
+acceptable because the drain is harmless:
+- it only acknowledges: every entry stays in `{p}:cmd` until the stream's normal trim;
+- its notice names the target and every acknowledged id;
+- **re-reading them:** `agentbus history --thread <id>` (or `agentbus thread <id>`) shows each
+  entry, and a respawn of the role can read them with `subscribe --since <id before the first>`;
+  moving the group back by hand (`XGROUP SETID {p}:cmd <agent> <id>`) re-delivers them all;
+- a new mission, gate, request or directive for that agent after the drain writes its own new
+  entry addressed to it, which is a fresh obligation: it wakes the agent, or escalates as today
+  when the agent is still gone. Nothing new is ever acknowledged by an old drain (high id, tie 7).
+
 ### 3.3 The write
 
 One script, `drainGoneQueue`, on the dispatch lease (KEYS: lease, cmd, asks, board, the agent's
@@ -180,7 +196,11 @@ ACL users can do when it is on (`bus/acl.go`, `ACLRules`) [code].
 | `{p}:swap:<role>` (intent) | agent (its own swap or retire), master, dispatcher, busmon | forged: a tie (safe); removed: one tie fewer |
 | `resolved` cmds (§2) | agent, master, dispatcher, concierge, busmon | forged `type=resolved ref=<esc>`: busmon hides that escalation |
 | the drain's notice | as `resolved` | forged: a false "drained" line in Activity, nothing acked |
-| holder inspection, `ProcStart` | the holder and the OS, not the broker | not forgeable through the broker |
+| holder inspection, `ProcStart`, terminal list (tie 10) | the holder and the OS, not the broker | not forgeable through the broker; a terminal started after its reading: §3.2a's window |
+
+**The window, for every row:** a value written after its reading is not seen by that drain
+(§3.2a). Its cost is one acknowledgement, named in the notice and undoable; the new value's own
+entry wakes or escalates as today.
 
 **A forged `resolved` hides an alarm** (security, S2). This is parity with today: any agent user can
 already hide an escalation by writing a status for the agent (`addEscalations`' "spoke since"), or
