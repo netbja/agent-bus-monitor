@@ -143,7 +143,11 @@ func (l *loop) observePass(ctx context.Context, snaps map[string]bus.AgentSnapsh
 		return err
 	}
 	l.obsFresh = true
-	if err := l.memoryAlerts(ctx, obs); err != nil {
+	panes := make(map[string]string, len(snaps))
+	for a, s := range snaps {
+		panes[a] = s.Pane
+	}
+	if err := l.memoryAlerts(ctx, obs, panes, caps); err != nil {
 		if errors.Is(err, bus.ErrNotHolder) {
 			return err
 		}

@@ -18,6 +18,8 @@ func TestObservePublishesTheMemCap(t *testing.T) {
 	ctx := context.Background()
 	const key = "v0.34.0.0123456789"
 	register(t, b, "dev", key+"/t1")
+	register(t, b, "dev2", key+"/t4")
+	register(t, b, "dev3", key+"/t5")
 	register(t, b, "docs", "other.0123456789/t2")
 	register(t, b, "ops", "p3")
 	rt := newFakeRT(func(string, int) Inspection {
@@ -36,7 +38,7 @@ func TestObservePublishesTheMemCap(t *testing.T) {
 	waitFor(t, 5*time.Second, "all observed", func() bool {
 		var err error
 		obs, err = b.Observed(ctx)
-		return err == nil && obs["dev"].At != 0 && obs["docs"].At != 0 && obs["ops"].At != 0
+		return err == nil && obs["dev"].At != 0 && obs["dev2"].At != 0 && obs["dev3"].At != 0 && obs["docs"].At != 0 && obs["ops"].At != 0
 	})
 	if c := obs["dev"].MemCap; c != 8<<30 {
 		t.Fatalf("dev's cap %d, want 8G", c)
@@ -47,10 +49,11 @@ func TestObservePublishesTheMemCap(t *testing.T) {
 	if c := obs["ops"].MemCap; c != 0 {
 		t.Fatalf("a pane of no holder build published %d", c)
 	}
-	// The pass judges what it published: dev, at 7G of its 8G, is told;
-	// docs and ops, with no cap, are not.
-	waitFor(t, 5*time.Second, "master told of dev", func() bool { return len(memNotices(t, b)) > 0 })
-	if n := memNotices(t, b); len(n) != 1 || n[0].Target != "master" || !strings.Contains(n[0].Message, "memory: dev uses 7.0G of its 8.0G share") {
+	// The pass judges what it published, by holder unit: dev, dev2 and dev3
+	// use 21G of their unit's 24G, master is told; docs and ops, with no
+	// cap, count in no unit.
+	waitFor(t, 5*time.Second, "master told of the unit", func() bool { return len(memNotices(t, b)) > 0 })
+	if n := memNotices(t, b); len(n) != 1 || n[0].Target != "master" || !strings.Contains(n[0].Message, "memory: the holder unit uses 21.0G of its 24.0G cap") {
 		t.Fatalf("notices %+v", n)
 	}
 }
@@ -80,7 +83,7 @@ func memWorld(t *testing.T) (*loop, *bus.Bus) {
 
 func memNotices(t *testing.T, b *bus.Bus) []bus.Event {
 	t.Helper()
-	evs, _, err := b.Recent(context.Background(), []string{"cmd"}, 50)
+	evs, _, err := b.Recent(context.Background(), []string{"cmd"}, 200)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,81 +96,185 @@ func memNotices(t *testing.T, b *bus.Bus) []bus.Event {
 	return out
 }
 
-// §5: master is told once per episode when an agent crosses warn_at of its
-// cap; a restart of the dispatcher repeats nothing; a fresh reading below
-// ends the episode, so the next rise tells again; a new process is a new
-// episode; an unknown use or cap neither tells nor ends one.
-func TestMemoryNoticeOncePerEpisode(t *testing.T) {
-	l, b := memWorld(t)
-	ctx := context.Background()
-	pass := func(o Observation) {
-		t.Helper()
-		if err := l.memoryAlerts(ctx, map[string]Observation{"coder": o}); err != nil {
-			t.Fatal(err)
+// wakes are the notices that wake their target.
+func wakes(evs []bus.Event) int {
+	n := 0
+	for _, e := range evs {
+		if !e.NoWake {
+			n++
 		}
 	}
-	const g = 1 << 30
-	pass(Observation{PID: 7, MemBytes: 7 * g, MemCap: 10 * g}) // 70 %: nothing
-	if n := memNotices(t, b); len(n) != 0 {
-		t.Fatalf("a notice below warn_at: %+v", n)
-	}
-	high := Observation{PID: 7, MemBytes: 21 * g, MemCap: 24 * g, TopBytes: 15 * g, TopPID: 4242}
-	pass(high)
-	n := memNotices(t, b)
-	if len(n) != 1 || n[0].Target != "master" || n[0].NoWake {
-		t.Fatalf("notices %+v", n)
-	}
-	for _, want := range []string{"coder uses 21.0G of its 24.0G share", "(87 %", "largest process 15.0G (pid 4242)"} {
-		if !strings.Contains(n[0].Message, want) {
-			t.Fatalf("notice %q lacks %q", n[0].Message, want)
+	return n
+}
+
+const (
+	memKey = "v0.40.0.0123456789"
+	gb     = int64(1) << 30
+)
+
+// unitPass is one pass of a holder unit of 24G and three terminals: coder,
+// docs and qa use the given GiB (negative: unknown), at t0+at.
+type unitPass struct {
+	l  *loop
+	t0 time.Time
+}
+
+func (u unitPass) at(t *testing.T, at time.Duration, coder, docs, qa float64) {
+	t.Helper()
+	ms := u.t0.Add(at).UnixMilli()
+	obs := map[string]Observation{}
+	for i, a := range []string{"coder", "docs", "qa"} {
+		use := []float64{coder, docs, qa}[i]
+		o := Observation{PID: 100 + i, At: ms, MemCap: 8 * gb}
+		if use >= 0 {
+			o.MemBytes = int64(use * float64(gb))
 		}
+		if a == "coder" {
+			o.TopBytes, o.TopPID = 3*gb, 4242
+		}
+		obs[a] = o
 	}
-	pass(high)
-	l = &loop{b: b, token: "mem-holder", last: map[string]string{}, cfg: l.cfg} // a dispatcher restart
-	pass(high)
-	if n := memNotices(t, b); len(n) != 1 {
-		t.Fatalf("%d notices in one episode", len(n))
-	}
-	pass(Observation{PID: 7, MemBytes: 21 * g}) // cap unknown: the episode stands
-	pass(Observation{PID: 7, MemCap: 24 * g})   // use unknown: the episode stands
-	pass(high)
-	if n := memNotices(t, b); len(n) != 1 {
-		t.Fatalf("an unknown reading ended the episode: %d notices", len(n))
-	}
-	pass(Observation{PID: 7, MemBytes: g, MemCap: 24 * g}) // below: the episode ends
-	marks, _ := b.QuotaMarks(ctx)
-	if _, open := marks[bus.MemoryMark("coder")]; open {
-		t.Fatalf("the episode's mark stays: %v", marks)
-	}
-	pass(high)
-	if n := memNotices(t, b); len(n) != 2 {
-		t.Fatalf("a new rise told %d times in all, want 2", len(n))
-	}
-	high.PID = 8 // a new process: a new episode
-	pass(high)
-	if n := memNotices(t, b); len(n) != 3 {
-		t.Fatalf("a new process told %d times in all, want 3", len(n))
+	panes := map[string]string{"coder": memKey + "/t1", "docs": memKey + "/t2", "qa": memKey + "/t3"}
+	caps := map[string]HolderCap{memKey: {Max: uint64(24 * gb), Terms: 3}}
+	if err := u.l.memoryAlerts(context.Background(), obs, panes, caps); err != nil {
+		t.Fatal(err)
 	}
 }
 
-// warn_at 0 tells nothing; the escalation target's own crossing is told
-// wake=no.
-func TestMemoryNoticeOffAndSelf(t *testing.T) {
+func newUnit(t *testing.T) (unitPass, *bus.Bus) {
 	l, b := memWorld(t)
+	return unitPass{l: l, t0: time.UnixMilli(1_800_000_000_000)}, b
+}
+
+// The person's directive (memory-alert-noise): one agent over its share is
+// no notice, the share is not a kernel limit; the unit's total at warn_at of
+// its cap is, once, quiet (wake=no), naming the largest agent.
+func TestMemoryNoticeIsTheUnits(t *testing.T) {
+	u, b := newUnit(t)
+	u.at(t, 0, 12, 2, 2) // coder at 150 % of its share, the unit at 67 %
+	if n := memNotices(t, b); len(n) != 0 {
+		t.Fatalf("an agent over its share told: %+v", n)
+	}
+	u.at(t, time.Minute, 15, 2, 3) // 20G of 24G: 83 %
+	u.at(t, 2*time.Minute, 15, 2, 3)
+	n := memNotices(t, b)
+	if len(n) != 1 || n[0].Target != "master" || !n[0].NoWake {
+		t.Fatalf("notices %+v", n)
+	}
+	for _, want := range []string{"the holder unit uses 20.0G of its 24.0G cap (83 %, limits.warn_at 80 %)",
+		"largest agent coder 15.0G", "largest process 3.0G (pid 4242)"} {
+		if !strings.Contains(n[0].Message, want) {
+			t.Errorf("notice %q lacks %q", n[0].Message, want)
+		}
+	}
+	u.l = &loop{b: b, token: "mem-holder", last: map[string]string{}, cfg: u.l.cfg} // a dispatcher restart
+	u.at(t, 3*time.Minute, 15, 2, 3)
+	if n := memNotices(t, b); len(n) != 1 {
+		t.Fatalf("a restart told again: %d notices", len(n))
+	}
+}
+
+// Hysteresis: readings around warn_at tell once; the episode ends only
+// after the use stays 10 points below warn_at for memClearFor; a new rise
+// within memCooldown of the last notice tells nothing, after it tells again.
+func TestMemoryNoticeDoesNotFlap(t *testing.T) {
+	u, b := newUnit(t)
+	u.at(t, 0, 15, 2, 3)       // 83 %: told
+	for i := 1; i <= 20; i++ { // a test run's flapping: 79 % and 83 % for 20 minutes
+		use := 15.0
+		if i%2 == 1 {
+			use = 14
+		}
+		u.at(t, time.Duration(i)*time.Minute, use, 2, 3)
+	}
+	if n := memNotices(t, b); len(n) != 1 {
+		t.Fatalf("flapping told %d times, want 1", len(n))
+	}
+	u.at(t, 21*time.Minute, 10, 2, 3) // 63 %: below 70 %, the clock starts
+	u.at(t, 24*time.Minute, 10, 2, 3)
+	u.at(t, 25*time.Minute, 15, 2, 3) // back up before memClearFor: the same episode
+	u.at(t, 26*time.Minute, 10, 2, 3)
+	u.at(t, 30*time.Minute, 10, 2, 3)                // 4 min below: not yet
+	u.at(t, 30*time.Minute+30*time.Second, -1, 2, 3) // coder unknown: no clear reading, the clock stands
+	u.at(t, 31*time.Minute, 15, 2, 3)
+	if n := memNotices(t, b); len(n) != 1 {
+		t.Fatalf("a short dip ended the episode: %d notices", len(n))
+	}
+	u.at(t, 32*time.Minute, 10, 2, 3)
+	u.at(t, 37*time.Minute, 10, 2, 3) // 5 min below: the episode ends
+	u.at(t, 38*time.Minute, 15, 2, 3) // within 30 min of the last notice? no: it was at 0, 38 min ago
+	if n := memNotices(t, b); len(n) != 2 {
+		t.Fatalf("a rise after the cooldown told %d times in all, want 2", len(n))
+	}
+	u.at(t, 39*time.Minute, 10, 2, 3)
+	u.at(t, 45*time.Minute, 10, 2, 3) // ended again
+	u.at(t, 50*time.Minute, 15, 2, 3) // 12 min after the last notice: in the cooldown
+	if n := memNotices(t, b); len(n) != 2 {
+		t.Fatalf("a rise in the cooldown told: %d notices", len(n))
+	}
+	u.at(t, 69*time.Minute, 15, 2, 3) // still high, the cooldown over: told
+	if n := memNotices(t, b); len(n) != 3 {
+		t.Fatalf("after the cooldown: %d notices, want 3", len(n))
+	}
+}
+
+// A wake only near the cap (memWakeAt) and once it holds memWakeHold: a
+// spike wakes nobody; a held one wakes once per episode, with the same
+// hysteresis.
+func TestMemoryWakeNearTheCapHeld(t *testing.T) {
+	u, b := newUnit(t)
+	u.at(t, 0, 18, 2, 2) // 92 %: the quiet notice only
+	u.at(t, time.Minute, 15, 2, 3)
+	u.at(t, 2*time.Minute, 18, 2, 2) // high again: its hold starts over
+	u.at(t, 3*time.Minute, 18, 2, 2)
+	if n := memNotices(t, b); wakes(n) != 0 || len(n) != 1 {
+		t.Fatalf("a spike woke: %+v", n)
+	}
+	u.at(t, 4*time.Minute, 18, 2, 2) // held 2 min: one wake
+	u.at(t, 5*time.Minute, 18, 2, 2)
+	n := memNotices(t, b)
+	if wakes(n) != 1 || len(n) != 2 {
+		t.Fatalf("held near the cap: %d notices, %d wakes", len(n), wakes(n))
+	}
+	if w := n[len(n)-1]; !strings.Contains(w.Message, "near the cap") {
+		t.Errorf("the wake %q", w.Message)
+	}
+	u.at(t, 6*time.Minute, 17, 2, 2)  // 88 %: not below 80 %, the wake episode stands
+	u.at(t, 10*time.Minute, 18, 2, 2) // high again
+	u.at(t, 13*time.Minute, 18, 2, 2)
+	if n := memNotices(t, b); wakes(n) != 1 {
+		t.Fatalf("one wake episode woke %d times", wakes(n))
+	}
+}
+
+// The escalation target the largest agent: its wake is wake=no.
+func TestMemoryWakeOfTheTargetIsQuiet(t *testing.T) {
+	u, b := newUnit(t)
+	u.l.cfg.EscalateTo = "coder"
+	u.at(t, 0, 18, 2, 2)
+	u.at(t, 3*time.Minute, 18, 2, 2)
+	if n := memNotices(t, b); len(n) != 2 || wakes(n) != 0 {
+		t.Fatalf("notices %+v", n)
+	}
+}
+
+// warn_at 0 tells nothing; an episode mark of the agent notice before this
+// change is removed.
+func TestMemoryNoticeOffAndOldMarks(t *testing.T) {
+	u, b := newUnit(t)
 	ctx := context.Background()
-	high := map[string]Observation{"master": {PID: 7, MemBytes: 9 << 30, MemCap: 10 << 30}}
-	l.cfg.Memory.WarnAt = func() float64 { return 0 }
-	if err := l.memoryAlerts(ctx, high); err != nil {
+	if err := b.FencedQuotaSet(ctx, "mem-holder", bus.MemoryMark("coder"), "7"); err != nil {
 		t.Fatal(err)
 	}
+	u.l.cfg.Memory.WarnAt = func() float64 { return 0 }
+	u.at(t, 0, 20, 2, 2)
 	if n := memNotices(t, b); len(n) != 0 {
 		t.Fatalf("a notice with warn_at off: %+v", n)
 	}
-	l.cfg.Memory.WarnAt = func() float64 { return 80 }
-	if err := l.memoryAlerts(ctx, high); err != nil {
-		t.Fatal(err)
-	}
-	if n := memNotices(t, b); len(n) != 1 || !n[0].NoWake {
-		t.Fatalf("the target's own notice %+v", n)
+	u.l.cfg.Memory.WarnAt = func() float64 { return 80 }
+	u.at(t, time.Minute, 5, 2, 2)
+	marks, _ := b.QuotaMarks(ctx)
+	if _, ok := marks[bus.MemoryMark("coder")]; ok {
+		t.Fatalf("the old agent mark stays: %v", marks)
 	}
 }

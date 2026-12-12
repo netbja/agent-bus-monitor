@@ -433,6 +433,7 @@ type loop struct {
 	loginDirs map[string]loginDir              // each Claude config directory's last credentials read (loginexpiry.go)
 	loginRes  loginResults                     // the last credentials pass, read by the login-expiry check
 	loginHeld map[string]bool                  // agents with a login hold (hold-login:<agent>), as of the last login pass
+	mem       memState                         // the memory episodes' clocks (memory.go)
 }
 
 // reconcile visits every agent the bus knows of: registered (snapshot), with a
