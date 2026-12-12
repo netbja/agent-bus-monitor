@@ -1,0 +1,40 @@
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 3 decide   ● 2 unread                  15:04:05 
+ ♙ Charlie [human]   pilot master   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44             
+─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────
+╭─  1 Board   2 Plan   3 Activity · 7 new    For you 3 · ‹ In progress 1 · Review 1 · Merge 1 › Blocked 1 ─ 7 cards ·…─╮
+│In progress                           1 Review                                1 Merge                                1│
+│─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────│
+│ busmon-charm-b              coder · 1h  evil name[2Jx               coder · 3h ▌spec-review               coder · 25m│
+│  accepted 20m ago                        ⚠ review with no gate open            ▌ merge · ready                       │
+│  c chat · enter open                     c close or challenge · enter open     ▌ enter open                          │
+│                                                                                                                      │
+│ › 1 queued                                                                                                           │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│─ spec-review · coder · age 3h ───────────────────────────────────────────────────────────────────────────────────────│
+│    coder → master · 5m                                                                                               │
+│    spec-review r2 fixed: the folded group has its test, and the filter case starts off the first card. Both          │
+│    reviewers re-challenged at the new head.                                                                          │
+│    PR #1234 spec review fixes · CI green · 1 approval                                                                │
+│    review 1/1: approved by foureyes; asked foureyes                                                                  │
+│    m merge · v page · enter close                                                                                    │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+›                                                                                                                       
+ enter close   + - priority   ←→ h l column   d done   T triage   p P plan   tab focus   y copy   F1 help   F5 health   

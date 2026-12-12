@@ -1,12 +1,16 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/textfmt"
+	"github.com/netbja/agent-bus-monitor/plan"
 )
 
 // The Board's words and drawer over nowOf's rows (busmon-kanban §4): the
@@ -163,16 +167,33 @@ func (m *Model) nowRowByKey(key string) (nowRow, bool) {
 	return nowRow{}, false
 }
 
-// nowDrawer is the open row's drawer (step 1b §4), indented under the task
-// column: at most 3 entries of its thread, each a dim header "from → to ·
-// age" (the person is "you") and its text wrapped to 2 lines; with no
-// thread, what the row knows (its own idea, a note, its progress, its
-// review); then the row's keys, then a blank line.
+// drawerMax is the most lines a card's drawer takes, its rule included
+// (busmon-kanban PR2: enough that v is not needed, about ten lines).
+const drawerMax = 10
+
+// nowDrawer is the open row's drawer (busmon-kanban PR2), indented under
+// the rule boardDrawer draws: what the card needs from the person, its last
+// message in full (a dim header "from → to · age", the person "you"), its
+// linked PRs, its plan's done and remaining, what the row knows besides (its
+// own idea, its progress, its review), then the row's keys and a blank line.
+// The message gives way first: past drawerMax its rest is said, v reads it.
 func (m *Model) nowDrawer(r nowRow, width int) []Line {
 	const indent = "    "
 	in := max(10, width-listGutter-Width(indent))
 	plain := func(role Role, s string) Line {
 		return Line{{Text: indent}, {Text: Fit(Preview(nowScrub(s)), in), Role: role}}
+	}
+	wrapped := func(s string, role Role, most int) []Line {
+		var out []Line
+		text := wrapPlain(nowScrub(s), in, role, false)
+		if len(text) > most {
+			text = text[:most]
+			text[most-1] = FitLine(append(text[most-1], Seg{Text: " " + GlyphEllipsis, Role: RoleDim}), in)
+		}
+		for _, tl := range text {
+			out = append(out, append(Line{{Text: indent}}, tl...))
+		}
+		return out
 	}
 	var out []Line
 	q := r.request
@@ -186,59 +207,190 @@ func (m *Model) nowDrawer(r nowRow, width int) []Line {
 		}
 		return append(out, m.nowKeysLine(r, indent), nil)
 	}
-	thread := m.nowThread(r)
-	// The last directive (a challenge only when the thread has none) first,
-	// then the newest entries after it, three in all, oldest first.
-	var picked []bus.Event
-	dir := -1
-	for _, typ := range []string{"directive", bus.CmdChallenge} {
-		for i := len(thread) - 1; i >= 0 && dir < 0; i-- {
-			if thread[i].Type == typ {
-				dir = i
-			}
+	var needs []Line
+	if s := m.drawerNeeds(r); s != "" {
+		needs = wrapped("needs you: "+s, RoleAccent, 3)
+	}
+	var tail []Line
+	for _, s := range m.drawerPRs(r) {
+		tail = append(tail, plain(RoleText, s))
+	}
+	if s := m.drawerPlan(r); s != "" {
+		tail = append(tail, plain(RoleText, s))
+	}
+	last, has := m.drawerLast(r)
+	switch {
+	case q != nil && q.Own != "": // status-summary §4.3: the sender's own idea (§9)
+		tail = append(tail, plain(RoleMuted, "own: "+q.Own))
+	case !has && q != nil && q.Tracked && q.Availability == "missing":
+		tail = append(tail, plain(RoleMuted, "body not retained"))
+	case !has && len(r.Records) > 0 && r.Records[0].Note != "" && r.Records[0].Note != r.Phrase:
+		tail = append(tail, plain(RoleMuted, r.Records[0].Note))
+	}
+	switch {
+	case q != nil && q.Tracked && q.State == "accepted": // progress-line §3 (§9)
+		if l, ok := progressLine(*q, m.lists.reqView.paces[reqOwner(*q)], m.now); ok {
+			tail = append(tail, append(Line{{Text: indent}}, l...))
 		}
+	case r.ReviewLine != "": // the model's words: the view never reads the count (§4.3, Q6)
+		tail = append(tail, plain(RoleText, r.ReviewLine))
 	}
-	if dir >= 0 {
-		picked = append(picked, thread[dir])
-	}
-	var rest []bus.Event
-	for i := len(thread) - 1; i >= 0 && len(rest) < 3-len(picked); i-- {
-		if i != dir && (dir < 0 || i > dir) {
-			rest = append([]bus.Event{thread[i]}, rest...)
-		}
-	}
-	picked = append(picked, rest...)
-	for _, e := range picked {
-		head := drawerFrom(e.From, m.cfg.self) + " " + GlyphArrowR + " " + drawerFrom(e.Target, m.cfg.self) + " " + GlyphNone + " " + humanAge(m.now.Sub(bus.IDTime(e.ID)))
-		out = append(out, Line{{Text: indent}, {Text: Fit(Preview(head), in), Role: RoleDim}})
-		text := wrapPlain(nowScrub(e.Message), in, RoleText, false)
-		if len(text) > 2 {
-			text = text[:2]
-			text[1] = FitLine(append(text[1], Seg{Text: " " + GlyphEllipsis, Role: RoleDim}), in)
+	room := drawerMax - 2 - len(needs) - len(tail) // the rule and the keys line
+	var msg []Line
+	if has && room >= 2 {
+		head := drawerFrom(last.From, m.cfg.self) + " " + GlyphArrowR + " " + drawerFrom(last.Target, m.cfg.self) + " " + GlyphNone + " " + humanAge(m.now.Sub(bus.IDTime(last.ID)))
+		msg = append(msg, plain(RoleDim, head))
+		text := wrapPlain(nowScrub(last.Message), in, RoleText, false)
+		if 1+len(text) > room {
+			cut := len(text) - (room - 2)
+			text = append(text[:room-2], Line{{Text: fmt.Sprintf("%s %d more lines: v reads it", GlyphEllipsis, cut), Role: RoleDim}})
 		}
 		for _, tl := range text {
-			out = append(out, append(Line{{Text: indent}}, tl...))
+			msg = append(msg, append(Line{{Text: indent}}, tl...))
 		}
 	}
-	if len(picked) == 0 {
-		switch {
-		case q != nil && q.Own != "": // status-summary §4.3: the sender's own idea (§9)
-			out = append(out, plain(RoleMuted, "own: "+q.Own))
-		case q != nil && q.Tracked && q.Availability == "missing":
-			out = append(out, plain(RoleMuted, "body not retained"))
-		case len(r.Records) > 0 && r.Records[0].Note != "" && r.Records[0].Note != r.Phrase:
-			out = append(out, plain(RoleMuted, r.Records[0].Note))
-		}
-		switch {
-		case q != nil && q.Tracked && q.State == "accepted": // progress-line §3 (§9)
-			if l, ok := progressLine(*q, m.lists.reqView.paces[reqOwner(*q)], m.now); ok {
-				out = append(out, append(Line{{Text: indent}}, l...))
-			}
-		case r.ReviewLine != "": // the model's words: the view never reads the count (§4.3, Q6)
-			out = append(out, plain(RoleText, r.ReviewLine))
-		}
-	}
+	out = append(append(append(out, needs...), msg...), tail...)
 	return append(out, m.nowKeysLine(r, indent), nil)
+}
+
+// drawerNeeds is what the card asks of the person, in full: an ask's first
+// open question (and how many more), else the words of the For you item it
+// stands for; "" none.
+func (m *Model) drawerNeeds(r nowRow) string {
+	if id := nowAsk(r); id != "" {
+		for _, a := range m.snap.asks {
+			if a.ID != id {
+				continue
+			}
+			var open []string
+			for _, q := range a.Questions {
+				if q.Answer == nil && strings.TrimSpace(q.Question) != "" {
+					open = append(open, strings.TrimSpace(q.Question))
+				}
+			}
+			if len(open) > 1 {
+				return fmt.Sprintf("%s (%d more questions)", open[0], len(open)-1)
+			}
+			if len(open) == 1 {
+				return open[0]
+			}
+		}
+	}
+	for _, it := range m.forYou {
+		if it.Rank != rankUnread && (it.Key == r.Key || nowJoins(r, it.Key)) {
+			return strings.TrimSpace(cmp.Or(it.Question, it.Text))
+		}
+	}
+	return ""
+}
+
+// drawerLast is the card's last message: its thread's newest entry; with
+// no thread, the newest line its For you item holds (a waiting agent's
+// report).
+func (m *Model) drawerLast(r nowRow) (bus.Event, bool) {
+	if th := m.nowThread(r); len(th) > 0 {
+		return th[len(th)-1], true
+	}
+	held := map[string]bool{}
+	for _, it := range m.forYou {
+		if it.Key == r.Key || nowJoins(r, it.Key) {
+			for _, id := range append(append(slices.Clone(it.IDs), it.Held...), it.EventID) {
+				held[id] = id != ""
+			}
+		}
+	}
+	for i := len(m.snap.cmdHistory) - 1; i >= 0; i-- {
+		if e := m.snap.cmdHistory[i]; held[e.ID] {
+			return e, true
+		}
+	}
+	return bus.Event{}, false
+}
+
+// drawerPRs are the card's linked PRs, a line each: its merge items (the
+// number, the title, CI, the approvals), then its plan task's PR when no
+// merge item is that one.
+func (m *Model) drawerPRs(r nowRow) []string {
+	var out []string
+	seen := map[int]bool{}
+	for _, rec := range r.Records {
+		if rec.Kind != "merge" {
+			continue
+		}
+		for _, it := range m.snap.mergeQ.Items {
+			if it.Head != rec.ID {
+				continue
+			}
+			s := "branch " + it.Branch
+			if it.Number > 0 {
+				s, seen[it.Number] = "PR #"+strconv.Itoa(it.Number), true
+			}
+			if it.Title != "" {
+				s += " " + it.Title
+			}
+			if it.CI != "" {
+				s += " " + GlyphNone + " CI " + it.CI
+			}
+			if it.Conflict == "conflict" {
+				s += " " + GlyphNone + " conflict"
+			}
+			if n := len(it.Approvers); n > 0 {
+				s += " " + GlyphNone + " " + textfmt.Count(n, "approval")
+			}
+			out = append(out, s)
+		}
+	}
+	if pr, ok := m.drawerPlanRow(r); ok && pr.PR > 0 && !seen[pr.PR] {
+		out = append(out, "PR #"+strconv.Itoa(pr.PR))
+	}
+	return out
+}
+
+// drawerPlanRow is the card's plan row.
+func (m *Model) drawerPlanRow(r nowRow) (plan.Row, bool) {
+	rows := m.snap.planState.rows
+	if !m.snap.planState.loaded || r.planIdx < 0 || r.planIdx >= len(rows) {
+		return plan.Row{}, false
+	}
+	return rows[r.planIdx], true
+}
+
+// drawerPlan is the card's plan progress (busmon-kanban PR2's Done and
+// Remaining): over its plan task's group (the whole plan when the task has
+// none), how many tasks are done, how many remain, and the next to start;
+// "" when no plan task is the card's.
+func (m *Model) drawerPlan(r nowRow) string {
+	pr, ok := m.drawerPlanRow(r)
+	if !ok {
+		return ""
+	}
+	st := m.snap.planState
+	name := cmp.Or(st.file.Plan, "plan")
+	for _, g := range st.file.Groups {
+		if pr.Task.Group != "" && g.ID == pr.Task.Group {
+			name = g.Title
+		}
+	}
+	done, left, next := 0, 0, ""
+	for _, row := range st.rows {
+		if pr.Task.Group != "" && row.Task.Group != pr.Task.Group {
+			continue
+		}
+		switch {
+		case row.State == plan.Done:
+			done++
+		default:
+			left++
+			if next == "" && row.State == plan.Upcoming && row.Task.ID != pr.Task.ID {
+				next = row.Task.ID
+			}
+		}
+	}
+	s := fmt.Sprintf("%s: %d done %s %d remaining", name, done, GlyphNone, left)
+	if next != "" {
+		s += " " + GlyphNone + " next " + next
+	}
+	return s
 }
 
 // drawerFrom is a party's name in a drawer header: the person is "you".
