@@ -26,6 +26,9 @@ func TestMonoMillisAgreesAcrossProcesses(t *testing.T) {
 	if err != nil || a <= 0 {
 		t.Fatalf("%d %v", a, err)
 	}
+	if wall := time.Now().UnixMilli(); a >= wall/2 { // the host's uptime, never the wall clock (which steps)
+		t.Fatalf("MonoMillis %d reads like the wall clock %d", a, wall)
+	}
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
