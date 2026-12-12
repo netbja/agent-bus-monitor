@@ -42,7 +42,8 @@ you are `idle`; `blocked` only while a 4-eyes gate on you is open.
 **The tests a task gets.** Before the code, one failing (RED) test per rule the task asks for,
 and one test for each existing command or option the change touches, showing it still behaves as
 before. Nothing padded beyond that. When no meaningful test is possible, say why in the PR and run
-functional checks instead.
+functional checks instead. A spec step you cannot run yourself (a live check on the person's
+clients) goes to master before your first challenge, to be scheduled or split into its own step.
 
 **Your base.** `<base>` below is the project's delivery base: `agentbus config --project <p>` shows
 it as `delivery base` (the template's `[delivery] base`, else the machine's `delivery.base`, `main`
