@@ -18,23 +18,23 @@
 │ strip · in review · coder · approved · PR 338 · merge PR 338                                                                             │
 │ for you: nothing        enter: task page   + - priority   d done                                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Now   2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────────────────────────── 9 open ─╮
-│  master ● "review lot 1?"                                                                                             1 question · c chat│
-│  Flow   build 0 › review 0 › merge-ready 0 › blocked 0                                                                                   │
-│    task                                state    detail                                           owner      stage                   age  │
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 1 · Review 1 › Merge 0 · Blocked 0 ─────────────────────── 6 cards ─╮
+│For you                                      4 In progress                                 1 Review                                      1│
+│────────────────────────────────────────────── ───────────────────────────────────────────── ─────────────────────────────────────────────│
+│▌review lot 1?                     master · 4m  drawer title drawer                    coder  strip title strip                      coder│
+│▌ ask · "Merge lot 1 now?"                       accepted · in progress                        next up                                    │
+│▌ ! answer · enter open                          c chat · enter open                           c chat · enter open                        │
 │                                                                                                                                          │
-│▼ Needs you                                                                                                                          4    │
-│  ! review lot 1?                     ask      "Merge lot 1 now?"                               master                             4m     │
-│  ! need a decision on the width rule wait                                                      foureyes                           6m     │
-│  ! look at b1                        review   asks your review                                 coder                                     │
-│  ! notes title notes                 decide   your decision                                    person                                    │
+│ need a decision on the width r… foureyes · 6m  › 1 queued                                                                                │
+│  wait                                                                                                                                    │
+│  c chat · enter open                           › 1 other open                                                                            │
 │                                                                                                                                          │
-│▼ In progress                                                                                                                        1    │
-│  ◐ drawer title drawer               accepted in progress                                      coder                                     │
+│ look at b1                              coder                                                                                            │
+│  review · asks your review                                                                                                               │
+│  c chat · enter open                                                                                                                     │
 │                                                                                                                                          │
-│› Waiting                                                                                                                            1    │
-│                                                                                                                                          │
-│› Other open                                                                                                                         3    │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│ notes title notes                      person                                                                                            │
+│  decide · your decision                                                                                                                  │
+╰  enter open                                  ────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                                                             
  ↑↓ j k scroll   y copy   n p ←→ next/prev   d done   esc q close   + - priority   F5 health   F6 ideas                                     

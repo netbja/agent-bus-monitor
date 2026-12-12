@@ -164,7 +164,7 @@ func aclShell(t *testing.T, f *aclFake, env map[string]string, ancestor string, 
 	m = step(t, m, pollMsg{snap: snap, at: shellNow})
 	m.focusTab(PanelNow)
 	m.refresh()
-	m.lists.now.Select(aclNowKey)
+	m.selectCardKey(aclNowKey)
 	if m.lists.now.Selected() != aclNowKey {
 		t.Fatalf("no ACL row on Now: %q", m.lists.now.Selected())
 	}
@@ -297,6 +297,8 @@ func TestACLConfirmEdges(t *testing.T) {
 	if m2 = keys(t, m2, 'v'); m2.ui.acl != nil {
 		t.Error("a box for a drift with nothing to confirm")
 	}
+	m.refresh() // the lists are shared: m2's guarded drift moved the card to Blocked
+	m.selectCardKey(aclNowKey)
 	m = keys(t, m, 'v', kEscACL)
 	if m.ui.acl != nil {
 		t.Error("esc left the box open")
@@ -377,7 +379,7 @@ func TestNowACLDrawerAndNoReply(t *testing.T) {
 	snap := m.snap
 	snap.acl.Rep.Lines = append([]aclLine{{Kind: "?", User: "a\nb"}}, snap.acl.Rep.Lines...)
 	m = step(t, m, pollMsg{snap: snap, at: shellNow})
-	m.lists.now.Select(aclNowKey)
+	m.selectCardKey(aclNowKey)
 	m = keys(t, m, kEnterACL)
 	screen := m.grid().plain()
 	for _, want := range []string{`? "a\nb" ? (unknown)`, "more lines: v opens its box"} {

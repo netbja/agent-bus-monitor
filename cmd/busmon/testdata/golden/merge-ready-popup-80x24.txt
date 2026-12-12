@@ -1,12 +1,12 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ◆1  ●2    
  ♙ Charlie [human]  claude 5h 62% │ 7d 41%  grok 5h 100% held 15:44             
-╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
-│▶ ♙ foureyes       waiting  6m   —   escalated        need a decision on the …▲
-│  ♙ master         waiting  12m  —   pilot            see my ask              ┃
+─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
+╭─  1 Brd   2 Pln   3 Act    ‹ For you 5 · In progress 0 › Review 0 · Merge 2…─╮
+│For you                               5 In progress                          0│
 │╭─ Waiting for you · 3 ──── m merge · p problem · x merged · i master · esc ─╮│
-││ ▶ PR 309  ● ready  1h                                                      │▼
-╰│     request priority                                                       │╯
-╭│                                                                            │╮
+││ ▶ PR 309  ● ready  1h                                                      ││
+││     request priority                                                       ││
+││                                                                            ││
 ││                                                                            ││
 ││   PR 903  ▲ conflict with dev  3h                                          ││
 ││     busmon: the merge-ready popup row and the merge detail, one verdict    ││
@@ -17,8 +17,8 @@
 ││                                                                            ││
 ││                                                                            ││
 │╰─ merge queue checked 0s ago ───────────────────────────────────────────────╯│
-│  ! older                    merge  stale approval: approv… coder      30m    │
-│› Other open                                                             1    │
+│  review · asks your review                                                   │
+│  c chat · enter open                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- d done   T triage   p P plan   tab focus   1-3 tabs   F1 help   F5 health      
+ enter expand   ←→ h l column   d done   T triage   F1 help   F5 health         

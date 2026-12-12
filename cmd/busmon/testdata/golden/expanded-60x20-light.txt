@@ -1,7 +1,7 @@
  agent-bus-monitor  ● bus  ■ disp  □ miss  ♙4  ●2  15:04:05 
  paused · resumes in 1h52 (lunch)  claude 5h 62%            
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
- 1 Now   2 Plan   3 Activity   4 Agents                     
+ 1 Board   2 Plan   3 Activity   4 Agents                   
 ╭─ Activity  auto-scroll on ───── 7 events · filter: none ─╮
 │    14:50 ♙ Charl… directive → coder review lot 1         ▲
 │▼   14:51 coder    report    Lot 1 delivered (+197)       │
@@ -17,4 +17,4 @@
 │  ● 15:00 master   ask       asks · review lot 1? (2 ques…┃
 │    15:02 coder    status    working · busmon-charm-b: b1…▼
 ╰──────────────────────────────────────────────────────────╯
- enter full text   end G live   F1 help   F5 health         
+ enter full text   ←→ tab   y copy   F1 help   F5 health    

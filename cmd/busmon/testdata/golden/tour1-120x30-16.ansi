@@ -1,28 +1,28 @@
  [1magent-bus-monitor[m   [38;5;2m● bus ok[m   [38;5;2m■ dispatch up[m   [38;5;7m□ missions disarmed[m   [38;5;3m♙ 4 decide[m   [38;5;3m● 2 unread[m                  [38;5;7m15:04:05 [m
  [38;5;3mpaused · resumes in 1h52 (lunch)[m   [38;5;11mclaude[m[38;5;7m 5h [m[38;5;2m━━━[m│[38;5;8m─[m [38;5;2m62%[m[38;5;7m │ 7d [m[38;5;2m━━━━[m[38;5;8m──[m│[38;5;8m───[m [38;5;2m41%[m   [38;5;13mgrok[m[38;5;7m 5h [m[38;5;9m━━━━╋[m [38;5;9m100% held 15:44             [m
 [1;7;38;5;3m PAUSED[m[1;7;38;5;3m · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    [m
-[38;5;8m╭─[m [38;5;6mAgents[m [38;5;8m───────────────────────────────────────[m [38;5;7m10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10[m [38;5;8m─╮[m
-[38;5;8m│[m  [38;5;8m  agent          state     updated queue    ctx         mem   cpu   flags                    message                [m[38;5;8m▲[m
-[38;5;8m│[m[7;38;5;6m▶ [m[7;38;5;3m♙ [m[7mfoureyes       [m[7;38;5;3mwa[m[38;5;6m╭─[m[1;7;38;5;6m Welcome to busmon [m[38;5;6m────────────────────────────────────────────────[m [38;5;7m1/5[m [38;5;6m─╮[m[7med a decision on the…[m[38;5;8m┃[m
-[38;5;8m│[m  [38;5;3m♙ [mmaster         [38;5;3mwa[m[38;5;6m│[m                                                                          [38;5;6m│[me my ask             [38;5;8m┃[m
-[38;5;8m│[m  [38;5;3m▲ [msentinel       [38;5;3mbl[m[38;5;6m│[m busmon shows what your agents are doing and what waits for you. A few    [38;5;6m│[malth ok              [38;5;8m│[m
-[38;5;8m│[m  [38;5;12m✓ [marchitect      [38;5;12mdo[m[38;5;6m│[m short pages;[1;38;5;6m esc[m skips, and[1;38;5;6m F1[m then[1;38;5;6m t[m brings them back.                  [38;5;6m│[mec merged            [38;5;8m│[m
-[38;5;8m│[m  [38;5;3m○ [mcoder          [38;5;3mpa[m[38;5;6m│[m                                                                          [38;5;6m│[msmon-charm-b: b1 she…[38;5;8m▼[m
-[38;5;8m╰─────────────────────[m[38;5;6m│[m   [38;5;6mAgents[m      each agent, its state and how fresh it is                  [38;5;6m│[m[38;5;8m─────────────────────╯[m
-[38;5;12m╭─[m [1;7;38;5;12m 1 Now [m [38;5;7m 2 Plan [m [38;5;7m 3[m[38;5;6m│[m   [38;5;12m1 Now[m       what is open, one row per task: what needs you first       [38;5;6m│[m[38;5;12m────────────[m [38;5;7m5 open[m [38;5;12m─╮[m
-[38;5;12m│[m  [1mmaster[m[38;5;3m ● [m"review lo[38;5;6m│[m [38;5;7m              [m(questions, waits, merges), what is in progress, what      [38;5;6m│[m  [38;5;3m1 question[m[38;5;8m · [m[1;38;5;6mc[m[38;5;8m chat[m[38;5;12m│[m
-[38;5;12m│[m  [1mFlow   [m[38;5;7mbuild 0 › re[m[38;5;6m│[m [38;5;7m              [mwaits                                                      [38;5;6m│[m[38;5;7m                     [m[38;5;12m│[m
-[38;5;12m│[m  [38;5;8m  task             [m[38;5;6m│[m   [38;5;13m2 Plan[m      the plan's roadmap: now, next, later                       [38;5;6m│[m[38;5;8m     owner      age  [m[38;5;12m│[m
-[38;5;12m│[m                     [38;5;6m│[m   [38;5;2m3 Activity[m  everything said on the bus, live                           [38;5;6m│[m                     [38;5;12m│[m
-[38;5;12m│[m[1;38;5;3m▼ Needs you[m          [38;5;6m│[m                                                                          [38;5;6m│[m                [38;5;8m4    [m[38;5;12m│[m
-[38;5;12m│[m  ! review lot 1?    [38;5;6m│[m [1;38;5;6mtab[m moves the focus between panels;[1;38;5;6m 1-3[m pick one of the tabs.            [38;5;6m│[m   [38;5;7mmaster     [m[38;5;8m4m     [m[38;5;12m│[m
-[38;5;12m│[m  ! need a decision o[38;5;6m│[m                                                                          [38;5;6m│[m   [38;5;7mfoureyes   [m[38;5;8m6m     [m[38;5;12m│[m
-[38;5;12m│[m  ! blocked: waiting [38;5;6m│[m New project? Run agentbus init in your shell: it interviews you and      [38;5;6m│[m   [38;5;7msentinel   [m[38;5;8m1m     [m[38;5;12m│[m
-[38;5;12m│[m  ! look at b1       [38;5;6m│[m drafts a plan.                                                           [38;5;6m│[m   [38;5;7mcoder      [m[38;5;8m       [m[38;5;12m│[m
+[38;5;8m─ [m[38;5;6mAgents[m[38;5;8m ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────[m
+[38;5;12m╭─[m [1;7;38;5;12m 1 Board [m [38;5;7m 2 Plan [m [38;5;7m 3 Activity · 7 new [m   [38;5;8m‹ [m[38;5;3mFor you 4[m[38;5;8m · In progress 0 · Review 0 › Merge 0 · [m[38;5;9mBlocked 0[m [38;5;12m───[m [38;5;7m4 cards[m [38;5;12m─╮[m
+[38;5;12m│[m[1;38;5;3mFor you[m              [38;5;6m╭─[m[1;7;38;5;6m Welcome to busmon [m[38;5;6m────────────────────────────────────────────────[m [38;5;7m1/5[m [38;5;6m─╮[m                    [38;5;8m0[m[38;5;12m│[m
+[38;5;12m│[m[38;5;6m─────────────────────[m[38;5;6m│[m                                                                          [38;5;6m│[m[38;5;8m─────────────────────[m[38;5;12m│[m
+[38;5;12m│[m[7;38;5;6m▌[m[1;7mreview lot 1?       [m[38;5;6m│[m busmon shows what your agents are doing and what waits for you. A few    [38;5;6m│[m[38;5;8m                     [m[38;5;12m│[m
+[38;5;12m│[m[7;38;5;6m▌[m[7m [m[7;38;5;3mask[m[7;38;5;8m · "Merge lot 1 [m[38;5;6m│[m short pages;[1;38;5;6m esc[m skips, and[1;38;5;6m F1[m then[1;38;5;6m t[m brings them back.                  [38;5;6m│[m                     [38;5;12m│[m
+[38;5;12m│[m[7;38;5;6m▌[m[7m [m[7;38;5;8m! answer · enter op[m[38;5;6m│[m                                                                          [38;5;6m│[m                     [38;5;12m│[m
+[38;5;12m│[m                     [38;5;6m│[m   [38;5;6mAgents[m      each agent, its state and how fresh it is                  [38;5;6m│[m                     [38;5;12m│[m
+[38;5;12m│[m [1mneed a decision on t[m[38;5;6m│[m   [38;5;12m1 Board[m     one card per task in the column of its stage: For you, In  [38;5;6m│[m                     [38;5;12m│[m
+[38;5;12m│[m  [38;5;3mwait               [m[38;5;6m│[m [38;5;7m              [mprogress, Review, Merge, Blocked; a warning is a mark on   [38;5;6m│[m                     [38;5;12m│[m
+[38;5;12m│[m  [38;5;8mc chat · enter open[m[38;5;6m│[m [38;5;7m              [mits card                                                   [38;5;6m│[m                     [38;5;12m│[m
+[38;5;12m│[m                     [38;5;6m│[m   [38;5;13m2 Plan[m      the plan's roadmap: now, next, later                       [38;5;6m│[m                     [38;5;12m│[m
+[38;5;12m│[m [1mblocked: waiting for[m[38;5;6m│[m   [38;5;2m3 Activity[m  everything said on the bus, live                           [38;5;6m│[m                     [38;5;12m│[m
+[38;5;12m│[m  [38;5;3mwait               [m[38;5;6m│[m                                                                          [38;5;6m│[m                     [38;5;12m│[m
+[38;5;12m│[m  [38;5;8mc chat · enter open[m[38;5;6m│[m [1;38;5;6mtab[m moves the focus between panels;[1;38;5;6m 1-3[m pick one of the tabs;[1;38;5;6m ←→ h l    [m [38;5;6m│[m                     [38;5;12m│[m
+[38;5;12m│[m                     [38;5;6m│[m move between the Board's columns.                                        [38;5;6m│[m                     [38;5;12m│[m
+[38;5;12m│[m [1mlook at b1          [m[38;5;6m│[m                                                                          [38;5;6m│[m                     [38;5;12m│[m
+[38;5;12m│[m  [38;5;3mreview[m[38;5;8m · asks your [m[38;5;6m│[m New project? Run agentbus init in your shell: it interviews you and      [38;5;6m│[m                     [38;5;12m│[m
+[38;5;12m│[m  [38;5;8mc chat · enter open[m[38;5;6m│[m drafts a plan.                                                           [38;5;6m│[m                     [38;5;12m│[m
 [38;5;12m│[m                     [38;5;6m│[m                                                                          [38;5;6m│[m                     [38;5;12m│[m
-[38;5;12m│[m[1;38;5;8m› Other open[m         [38;5;6m│[m [38;5;6m● [m[38;5;7m○ ○ ○ ○ [m  [1;38;5;6menter[m[38;5;7m next · [m[1;38;5;6m←[m[38;5;7m back · [m[1;38;5;6mesc[m[38;5;7m skip                              [m [38;5;6m│[m                [38;5;8m1    [m[38;5;12m│[m
+[38;5;12m│[m                     [38;5;6m│[m [38;5;6m● [m[38;5;7m○ ○ ○ ○ [m  [1;38;5;6menter[m[38;5;7m next · [m[1;38;5;6m←[m[38;5;7m back · [m[1;38;5;6mesc[m[38;5;7m skip                              [m [38;5;6m│[m                     [38;5;12m│[m
 [38;5;12m│[m                     [38;5;6m╰──────────────────────────────────────────────────────────────────────────╯[m                     [38;5;12m│[m
-[38;5;12m│[m                                                                                                                      [38;5;12m│[m
 [38;5;12m│[m                                                                                                                      [38;5;12m│[m
 [38;5;12m│[m                                                                                                                      [38;5;12m│[m
 [38;5;12m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m

@@ -7,7 +7,7 @@
 │  ▲ sentinel       blocked  30m  —   model≠           health ok               │
 │  ✓ architect      done     40m  —   escalating       spec merged             ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Now   2 Plan   3 Activity    auto-scroll on ─── 7 events · filter: none ─╮
+╭─  1 Board   2 Plan   3 Activity    auto-scroll on ─ 7 events · filter: none ─╮
 │    time  from     to       type      message                                 ▲
 │▼   14:51 coder             report    Lot 1 delivered (+197)                  │
 │                                      │ Lot 1 delivered                       │
@@ -22,4 +22,4 @@
 │  ● 15:00 master            ask       asks · review lot 1? (2 question(s), 2 …▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- enter full text   end G live   T triage   p P plan   F1 help   F5 health       
+ enter full text   ←→ tab   end G live   T triage   F1 help   F5 health         

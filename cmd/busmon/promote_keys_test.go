@@ -122,7 +122,7 @@ func pkShell(t *testing.T, env map[string]string, ancestor string, err error) (M
 func onPromoteRow(t *testing.T, m Model) Model {
 	t.Helper()
 	m = pkKeys(t, m, '1')
-	m.lists.now.Select("promote:" + pkSha)
+	m.selectCardKey("promote:" + pkSha)
 	if m.lists.now.Selected() != "promote:"+pkSha {
 		t.Fatal("no promotion row on Now")
 	}

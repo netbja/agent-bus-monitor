@@ -1,24 +1,24 @@
  [1magent-bus-monitor[m  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie            [m
-╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
-│[7m▶ [m[7m♙[m[1m╭─[m[1;7m The header [m[1m───────────────────────────────────────────────────[m 5/5 [1m─╮[m[7me …[m▲
-│  ♙[1m│[m                                                                      [1m│[m   ┃
-│  ▲[1m│[m   ♙2  ◆1  ●3         what waits for you: ♙ to decide, ◆ to merge, ●  [1m│[m   │
-│  ✓[1m│[m                      unread; a click goes to the first               [1m│[m   ▼
-╰───[1m│[m   ● bus ok           busmon reads the bus                            [1m│[m───╯
-[1m╭─[m[1m [m[1;7m [m[1m│[m   ■ dispatch up      the service that wakes idle agents runs         [1m│[mn [1m─╮[m
-[1m│[m  [1mm[m[1m│[m   ■ missions armed   the conductor runs, armed: it starts the        [1m│[mhat[1m│[m
-[1m│[m  [1mF[m[1m│[m                      missions it is given                            [1m│[m   [1m│[m
-[1m│[m   [1m│[m   health ▲2          two checks only you can fix;[1m F5[m says which      [1m│[me  [1m│[m
-[1m│[m   [1m│[m   claude 62%/40%     your account's windows, shared by every agent   [1m│[m   [1m│[m
-[1m│[m[1m▼ N[m[1m│[m   ♙ Charlie [human]  you, as the agents see you                      [1m│[m   [1m│[m
-[1m│[m  ![1m│[m                                                                      [1m│[m   [1m│[m
-[1m│[m  ![1m│[m That is all.[1m F1[m then[1m t[m shows these pages again.                      [1m│[m   [1m│[m
-[1m│[m  ![1m│[m                                                                      [1m│[m   [1m│[m
-[1m│[m  ![1m│[m ○ ○ ○ ○ ●   [1menter[m next · [1m←[m back · [1mesc[m skip                           [1m│[m   [1m│[m
-[1m│[m   [1m╰──────────────────────────────────────────────────────────────────────╯[m   [1m│[m
-[1m│[m[1m› Other open[m                                                             1    [1m│[m
+─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
+[1m╭─[m[1m [m[1;7m [m[1m╭─[m[1;7m The header [m[1m───────────────────────────────────────────────────[m 5/5 [1m─╮[m[1m0…[m[1m─╮[m
+[1m│[m[1mFor[m[1m│[m                                                                      [1m│[m  0[1m│[m
+[1m│[m───[1m│[m   ♙2  ◆1  ●3         what waits for you: ♙ to decide, ◆ to merge, ●  [1m│[m───[1m│[m
+[1m│[m[7m▌[m[1;7mre[m[1m│[m                      unread; a click goes to the first               [1m│[m   [1m│[m
+[1m│[m[7m▌[m[7m [m[7ma[m[1m│[m   ● bus ok           busmon reads the bus                            [1m│[m   [1m│[m
+[1m│[m[7m▌[m[7m [m[7m![m[1m│[m   ■ dispatch up      the service that wakes idle agents runs         [1m│[m   [1m│[m
+[1m│[m   [1m│[m   ■ missions armed   the conductor runs, armed: it starts the        [1m│[m   [1m│[m
+[1m│[m [1mne[m[1m│[m                      missions it is given                            [1m│[m   [1m│[m
+[1m│[m  w[1m│[m   health ▲2          two checks only you can fix;[1m F5[m says which      [1m│[m   [1m│[m
+[1m│[m  c[1m│[m   claude 62%/40%     your account's windows, shared by every agent   [1m│[m   [1m│[m
+[1m│[m   [1m│[m   ♙ Charlie [human]  you, as the agents see you                      [1m│[m   [1m│[m
+[1m│[m [1mbl[m[1m│[m                                                                      [1m│[m   [1m│[m
+[1m│[m  w[1m│[m That is all.[1m F1[m then[1m t[m shows these pages again.                      [1m│[m   [1m│[m
+[1m│[m  c[1m│[m                                                                      [1m│[m   [1m│[m
+[1m│[m   [1m│[m ○ ○ ○ ○ ●   [1menter[m next · [1m←[m back · [1mesc[m skip                           [1m│[m   [1m│[m
+[1m│[m [1mlo[m[1m╰──────────────────────────────────────────────────────────────────────╯[m   [1m│[m
+[1m│[m  review · asks your review                                                   [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                               
  [1menter[m next   [1m←[m back   [1mesc[m skip                                                 

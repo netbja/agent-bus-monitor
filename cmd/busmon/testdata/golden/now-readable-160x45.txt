@@ -1,45 +1,45 @@
  agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 3 decide   ● 2 unread                                                          15:04:05 
  paused · resumes in 1h52 (lunch)   ♙ Charlie [human]   pilot master   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44                  
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie · +2 alerts (F5)                                                                           
-╭─ Agents ─────────────────────────────────────────────────────────────────────────────────────────── 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─╮
-│    agent          state     updated queue    ctx         mem   cpu   flags                    message                                                        │
-│▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the width rule                              │
-│  ✓ architect      done      40m     —        —           —     —     escalating               spec merged                                                    │
-│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 shell                                       │
-│  ▲ docs           blocked   50m     —        —           —     —     armed · stale 2          waiting for the PR                                             │
-│  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota                                                   │
-│  ○ ui-grok        quota     3m      —        —           —     —     swapping                 reviewed                                                       │
-│  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                                                        │
-│  ○ reviewer-codex idle      —       —        —           —     —                                                                                             │
-│  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok                                                      │
-│  ○ ui-kimi        paused    9m      —        —           —     —     for you                  charlie: your call on the tabs                                 │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────────────────────────── 13 open ─╮
-│  master down                                                                                                                              1 question · c chat│
-│  Flow   build 2 › review 2 › merge-ready 0 › blocked 3    reviews: reviewer-codex 1 ⚠ 5d · foureyes 1                                                        │
-│    task                                state    detail                                                         owner      stage                   prio  age  │
+─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────────────────────────────────────────────
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 3 · In progress 2 · Review 2 · Merge 0 › Blocked 1 ───────────────────────────────────── 8 cards · 2 ⚠ ─╮
+│For you                               3 In progress                           2 Review                                2 Merge                                0│
+│─────────────────────────────────────── ─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────│
+│ review lot 1?              master · 4m ▌acl-sync-3                 coder2 · 4h  slow-review                 coder · 5d  nothing here                         │
+│  ask · "Merge lot 1 now?"              ▌ ⚠ no reply 3h since accept              ⚠ waits reviewer-codex 5d                                                   │
+│  ! answer · enter open                 ▌ w nudge · c chat · enter open           w nudge · c chat · enter open                                               │
 │                                                                                                                                                              │
-│▼ Needs you                                                                                                                                              3    │
-│  ! review lot 1?                     ask      "Merge lot 1 now?"                                             master                                   4m     │
-│  ! need a decision on the width rule wait                                                                    foureyes                                 6m     │
-│  ! look at b1                        review   asks your review                                               coder                                           │
+│ need a decision on the … foureyes · 6m  busmon-charm-b              coder · 1h  spec-review                coder · 25m                                       │
+│  wait                                    accepted 20m ago                        review · waits foureyes 25m                                                 │
+│  c chat · enter open                     c chat · enter open                     c chat · enter open                                                         │
 │                                                                                                                                                              │
-│▼ Needs attention                                                                                                                                        3    │
-│  ● slow-review                       review   waits reviewer-codex 5d                                        coder      build › review › merge        5d     │
-│▶ ● acl-sync-3                        stale    silent 3h since accept                                         coder2     build › review › merge        4h     │
-│  ● quota-fix                         blocked  out of quota                                                   qa                                       40m    │
+│ look at b1                       coder  ▼ 5 queued                                                                                                           │
+│  review · asks your review                                                                                                                                   │
+│  c chat · enter open                    cleaning-6-wake wake on demand,… coder                                                                               │
+│                                          waits · after cleaning-5                                                                                            │
+│                                          c chat · enter open                                                                                                 │
 │                                                                                                                                                              │
-│▼ In progress                                                                                                                                            2    │
-│  ◐ busmon-charm-b                    accepted accepted 20m ago                                               coder      build › review › merge  high  1h     │
-│  ◐ spec-review                       review   waits foureyes 25m                                             coder      build › review › merge        25m    │
+│                                         cleaning-7-autopark auto-park a… coder                                                                               │
+│                                          waits · after cleaning-5                                                                                            │
+│                                          c chat · enter open                                                                                                 │
 │                                                                                                                                                              │
-│▼ Waiting                                                                                                                                                5    │
-│  › 3 after cleaning-5                                                                                                                                        │
-│  ○ code-intel-3 install and doctor   waits    after code-intel-2                                             coder                                           │
-│  ○ notes-tidy                        queued   for docs                                                       docs                                     2m     │
+│                                         cleaning-8-retire retire by rul… coder                                                                               │
+│                                          waits · after cleaning-5                                                                                            │
+│                                          c chat · enter open                                                                                                 │
+│                                                                                                                                                              │
+│                                         code-intel-3 install and doctor  coder                                                                               │
+│                                          waits · after code-intel-2                                                                                          │
+│                                          c chat · enter open                                                                                                 │
+│                                                                                                                                                              │
+│                                         notes-tidy                   docs · 2m                                                                               │
+│                                          queued · for docs                                                                                                   │
+│                                          c chat · enter open                                                                                                 │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
 │                                                                                                                                                              │
 │                                                                                                                                                              │
 │                                                                                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                                               
- enter expand   + - priority   d done   T triage   p P plan   tab focus   / ^P commands   1-3 tabs   ←→ tab   ↑↓ j k select   y copy   F1 help   F5 health      
+ enter expand   + - priority   ←→ h l column   d done   T triage   p P plan   tab focus   / ^P commands   1-3 tabs   ↑↓ j k select   F1 help   F5 health        

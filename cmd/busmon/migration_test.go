@@ -29,7 +29,7 @@ func TestMigrationTable(t *testing.T) {
 	}
 	sel := func(w *world, key string) {
 		t.Helper()
-		if w.m.lists.now.Select(key); w.m.lists.now.Selected() != key {
+		if w.m.selectCardKey(key); w.m.lists.now.Selected() != key {
 			t.Fatalf("no row %q: %v", key, rowKeys(w.m))
 		}
 	}
@@ -98,7 +98,7 @@ func TestMigrationTable(t *testing.T) {
 					continue
 				}
 				n := w.m
-				n.lists.now.Select(k)
+				n.selectCardKey(k)
 				n, cmd := pressCmd(t, keys(t, n, 'x'), 'y')
 				run(t, n, cmd)
 				if strings.Contains(sentBy(w.fw), "close ") {
@@ -127,7 +127,7 @@ func TestMigrationTable(t *testing.T) {
 			}
 			for _, k := range rowKeys(w.m) {
 				if r, ok := w.m.nowRowByKey(k); ok && r.Notice {
-					w.m.lists.now.Select(k)
+					w.m.selectCardKey(k)
 					if w.m = keys(t, w.m, kEnter); w.m.ui.now.drawer != k {
 						t.Fatalf("enter on notice %s: drawer %q", k, w.m.ui.now.drawer)
 					}

@@ -427,6 +427,9 @@ const (
 	GlyphEighth5 = finedraw.Eighth5
 	GlyphEighth6 = finedraw.Eighth6
 	GlyphEighth7 = finedraw.Eighth7
+	// The Board's selected card (busmon-kanban §4.1): its bar is the left
+	// half block, a gauge's half cell.
+	GlyphCardBar = GlyphEighth4
 	// The header's thin account gauge (usage-bars): a heavy line, filled in
 	// the level colour on itself in the track colour; ─ is its track without
 	// colour.

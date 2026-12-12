@@ -14,19 +14,20 @@ func TestArrowsStepTheLowerTabs(t *testing.T) {
 	pinLocal(t)
 	for _, size := range [][2]int{{200, 50}, {100, 40}, {70, 40}} {
 		m := hostileShell(t, size[0], size[1], false)
-		m = keys(t, m, '1') // the first tab, Now, at every tier (busmon-three-tabs §3)
-		if m.ui.focus != lowerTabs[0] {
-			t.Fatalf("%v: 1 focused %v", size, m.ui.focus)
+		m = keys(t, m, '2') // from Plan: on the Board ←→ move its columns (busmon-kanban §5)
+		if m.ui.focus != lowerTabs[1] {
+			t.Fatalf("%v: 2 focused %v", size, m.ui.focus)
 		}
-		n := len(lowerTabs)
-		for i := 1; i <= n; i++ {
-			m = keys(t, m, kRight) // the Kanban too: reached by its tab, ←→ step the tabs (busmon-work-focus)
-			if m.ui.focus != lowerTabs[i%n] {
-				t.Fatalf("%v: right #%d focused %v, want %v", size, i, m.ui.focus, lowerTabs[i%n])
+		for _, want := range []PanelID{PanelActivity, PanelNow} {
+			if m = keys(t, m, kRight); m.ui.focus != want {
+				t.Fatalf("%v: right focused %v, want %v (wrap onto the Board)", size, m.ui.focus, want)
 			}
 		}
-		if m = keys(t, m, kLeft); m.ui.focus != lowerTabs[n-1] {
-			t.Fatalf("%v: left from %v focused %v, want %v (wrap)", size, lowerTabs[0], m.ui.focus, lowerTabs[n-1])
+		if m = keys(t, m, kLeft); m.ui.focus != PanelNow {
+			t.Fatalf("%v: left on the Board focused %v: the arrows are its columns", size, m.ui.focus)
+		}
+		if m = keys(t, m, '2', kLeft); m.ui.focus != PanelNow {
+			t.Fatalf("%v: left from Plan focused %v, want the Board", size, m.ui.focus)
 		}
 	}
 }

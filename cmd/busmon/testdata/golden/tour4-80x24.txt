@@ -1,24 +1,24 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
-╭─ A╭─ Useful keys ────────────────────────────────────────────────── 4/5 ─╮ …─╮
-│▶ ♙│                                                                      │e …▲
-│  ♙│   T      walk what waits for you, one by one                         │   ┃
-│  ▲│   enter  open a line (once: in place; twice: the full text)          │   │
-│  ✓│   u      the next unread line for you                                │   ▼
-╰───│   R      where was I? the recap since your last visit                │───╯
-╭─  │   p P    the plan, in a drawer (d shows what is done)                │n ─╮
-│  m│   f      filter Activity                                             │hat│
-│  F│   + -    Now and Plan: a tracked request's priority; agents take     │   │
-│   │          high first                                                  │e  │
-│   │   F1 ?   help, every key                                             │   │
-│▼ N│   F2 F3  every open thread on Now, services                          │   │
-│  !│   F5     project health                                              │   │
-│  !│   q      quit                                                        │   │
-│  !│                                                                      │   │
-│  !│ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   │
-│   ╰──────────────────────────────────────────────────────────────────────╯   │
-│› Other open                                                             1    │
+─ Ag╭─ Useful keys ────────────────────────────────────────────────── 4/5 ─╮────
+╭─  │                                                                      │0…─╮
+│For│   T      walk what waits for you, one by one                         │  0│
+│───│   enter  open a line (once: in place; twice: the full text)          │───│
+│▌re│   u      the next unread line for you                                │   │
+│▌ a│   R      where was I? the recap since your last visit                │   │
+│▌ !│   p P    the plan, in a drawer (d shows what is done)                │   │
+│   │   f      filter Activity                                             │   │
+│ ne│   + -    Board and Plan: a tracked request's priority; agents take   │   │
+│  w│          high first                                                  │   │
+│  c│   F1 ?   help, every key                                             │   │
+│   │   F2 F3  every open thread on the Board, services                    │   │
+│ bl│   F5     project health                                              │   │
+│  w│   q      quit                                                        │   │
+│  c│                                                                      │   │
+│   │ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   │
+│ lo╰──────────────────────────────────────────────────────────────────────╯   │
+│  review · asks your review                                                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

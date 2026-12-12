@@ -14,7 +14,7 @@ import (
 // terminal of 80 numbered lines, read once.
 func agentFramesShell(t *testing.T, w, h int) Model {
 	t.Helper()
-	m := fixtureShell(t, w, h)
+	m := unfoldAgents(fixtureShell(t, w, h)) // the reader's geometry under Agents, as before the Board's fold
 	host := fake.New()
 	tm := startTerm(t, host, m.cfg.project, "foureyes")
 	var ls []string

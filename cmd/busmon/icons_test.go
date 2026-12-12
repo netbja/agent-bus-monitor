@@ -162,7 +162,7 @@ func iconShell(t testing.TB, w, h int, mode string) Model {
 			a.client, a.provider = cp[0], cp[1]
 		}
 	}
-	return step(t, m, pollMsg{snap: snap, at: shellNow})
+	return unfoldAgents(step(t, m, pollMsg{snap: snap, at: shellNow})) // the agents' rows carry the icons
 }
 
 // busmon-icons §5: the dashboard in each mode, at the medium and wide tiers.
@@ -201,6 +201,7 @@ func TestIconsOffIsToday(t *testing.T) {
 			t.Fatalf("%dx%d: nerd drew no icon", size[0], size[1])
 		}
 		m.cfg.settings.Icons = iconsOff
+		m.ui.agentsOpen = false // the dashboard golden's Agents: folded under the Board (busmon-kanban §4.2)
 		m.refresh()
 		base := fmt.Sprintf("dashboard-%dx%d-dark", size[0], size[1])
 		want, err := os.ReadFile(filepath.Join("testdata", "golden", base+".txt"))

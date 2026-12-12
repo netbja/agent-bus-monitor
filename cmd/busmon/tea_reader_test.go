@@ -184,7 +184,7 @@ func TestShellReaderPages(t *testing.T) {
 		i := slices.IndexFunc(m.forYou, func(it attentionItem) bool { return it.Rank == rank })
 		return m.forYou[i].Key
 	}
-	m := fixtureShell(t, 140, 40)
+	m := unfoldAgents(fixtureShell(t, 140, 40)) // its agent row opens a page
 	for _, c := range []struct {
 		name string
 		do   func(Model) (Model, tea.Cmd)
@@ -197,9 +197,7 @@ func TestShellReaderPages(t *testing.T) {
 		{"agent", func(m Model) (Model, tea.Cmd) { m = keys(t, m, kTab); return pressCmd(t, m, kEnter) }, ovAgent, ""},
 		{"task", func(m Model) (Model, tea.Cmd) { // Now's task row, v its page (busmon-three-tabs §4.4)
 			m = keys(t, m, '1')
-			m.ui.now.toggled = map[nowSection]bool{nowOther: true} // an untracked board task: Other open, folded by default
-			m.refresh()
-			m.lists.now.Select("task:busmon-charm-b")
+			m.selectCardKey("task:busmon-charm-b")
 			return pressCmd(t, m, 'v')
 		}, ovTask, "busmon-charm-b"},
 		{"health", func(m Model) (Model, tea.Cmd) { return pressCmd(t, m, tea.Key{Code: tea.KeyF5}) }, ovHealth, ""},

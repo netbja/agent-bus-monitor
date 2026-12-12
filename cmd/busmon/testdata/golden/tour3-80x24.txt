@@ -1,24 +1,24 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
-╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
-│▶ ♙ foureyes       waiting  6m   —   escalated        need a decision on the …▲
-│  ♙╭─ Answering a question ───────────────────────────────────────── 3/5 ─╮   ┃
-│  ▲│                                                                      │   │
-│  ✓│ An agent that needs your decision asks a question. It shows in For   │   ▼
-╰───│ you with ●, and the agent reads waiting.                             │───╯
-╭─  │                                                                      │n ─╮
-│  m│   ! F4  open its questions                                           │hat│
-│  F│   1-9   pick an answer                                               │   │
-│   │   o     Other: write your own answer in the compose window           │e  │
-│   │                                                                      │   │
-│▼ N│ Your answer wakes the agent; nothing else is needed.                 │   │
-│  !│                                                                      │   │
-│  !│ ○ ○ ● ○ ○   enter next · ← back · esc skip                           │   │
-│  !╰──────────────────────────────────────────────────────────────────────╯   │
-│  ! look at b1                    review asks your review   coder             │
+─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
+╭─  1 Brd   2 Pln   3 Act    ‹ For you 4 · In progress 0 › Review 0 · Merge 0…─╮
+│For╭─ Answering a question ───────────────────────────────────────── 3/5 ─╮  0│
+│───│                                                                      │───│
+│▌re│ An agent that needs your decision asks a question. It shows in For   │   │
+│▌ a│ you with ●, and the agent reads waiting.                             │   │
+│▌ !│                                                                      │   │
+│   │   ! F4  open its questions                                           │   │
+│ ne│   1-9   pick an answer                                               │   │
+│  w│   o     Other: write your own answer in the compose window           │   │
+│  c│                                                                      │   │
+│   │ Your answer wakes the agent; nothing else is needed.                 │   │
+│ bl│                                                                      │   │
+│  w│ ○ ○ ● ○ ○   enter next · ← back · esc skip                           │   │
+│  c╰──────────────────────────────────────────────────────────────────────╯   │
 │                                                                              │
-│› Other open                                                             1    │
+│ look at b1                       coder                                       │
+│  review · asks your review                                                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

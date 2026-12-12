@@ -8,17 +8,18 @@ KEYS
   / ^P                 the command palette: the line opened with /, every command searchable (also i then /)
   1-3                  view
   1-4                  view
-  ←→                   the lower panel's previous or next tab (Now, Plan, Activity), wrapping
+  ←→ h l               Board: the previous or next column, nothing at the edge (tabs stay on 1-3)
+  ←→                   Plan and Activity: the lower panel's previous or next tab (Board, Plan, Activity), wrapping
   ↑↓ j k               select
   pgup                 page up
   pgdn                 page down
   home g               first row
   end G                live
   end G                last row
-  space                Now: fold or unfold the selected row's section (on a heading, that section)
+  space                Board: fold or unfold the selected group card or › queued line
   space                Plan: on a group title, fold every group, or unfold them all when all are folded (enter on a group's title folds that one)
-  m                    Now: on a row whose PR is ready to merge, merge it after you type yes (master checks your yes and merges); on another row it says why not
-  x                    Now: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)
+  m                    Board: on a card whose PR is ready to merge, merge it after you type yes (master checks your yes and merges); on another card it says why not
+  x                    Board: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)
   enter v              detail
   y                    copy
   f                    filter
@@ -28,21 +29,21 @@ KEYS
   z                    Activity: undo the last N or m, once
   T                    triage: a summary of what waits for you, one line per action; enter opens one, the next after each answer or send (n next, p back), esc returns to the summary, esc there ends; not t, the tour
   ! F4                 answer
-  w                    answer the open question, or with none open write to master
+  w                    on a Board card with a warning or in Blocked: nudge its owner, the chat with "nudge: <the warning>" written in, sent only when you send; elsewhere answer the open question, or with none open write to master
   Z                    put the project to sleep (agentbus suspend), or, when it is suspended, bring it back (agentbus resume); asks first
   d del                remove
   a                    show or hide the agents silent for more than a day
   t                    Agents: attach to the selected agent's terminal on a holder (agentbus attach; the prefix then d returns here)
-  + -                  Now and Plan: raise or lower a tracked request's or a plan task's priority (low, normal, high); agents take the high ones first, and a request sent for a plan task starts at its level
+  + -                  Board and Plan: raise or lower a tracked request's or a plan task's priority (low, normal, high); agents take the high ones first, and a request sent for a plan task starts at its level
   i :                  write
   I                    write in the compose window (several lines, Ctrl+S sends)
   esc                  back
-  F2 r                 Now with every open thread (filter all)
+  F2 r                 the Board with every open thread (filter all)
   F3 s                 services
   R                    where was I? open the project recap
   p P                  the batch's plan in a drawer: NOW, NEXT, LATER, DONE, the progress; enter opens a task, d shows done, esc closes
-  d                    Now and Plan: show or fold their done tasks
-  c                    chat with master: the compose window on @master, master's line marked read
+  d                    Board and Plan: show or hide their done tasks (the Board's Done column)
+  c                    chat with master: the compose window on @master, master's line marked read; on a Board card, with its owner, an unclosed review's suggested act written in (close it if merged, else challenge a reviewer), sent only when you send
   a                    Plan: attach the selected UNPLANNED item to a task: pick the task in the list, enter attaches, esc cancels (agentbus plan attach)
   n                    Plan: add the selected UNPLANNED item to the next plan; the release draft reads it, the active plan never changes (agentbus plan next add)
   x                    Plan: mark the selected UNPLANNED item not plan work (agentbus plan ignore)
@@ -222,7 +223,7 @@ KEYS
 
 COMMANDS
   / or Ctrl+P on the panels and pages, or / at the start of the line (i or :); Tab completes, Enter runs, // sends a /
-  /requests                  every open thread: Now with the filter all (F2 r); also /f2, /r, /req
+  /requests                  every open thread: the Board with the filter all (F2 r); also /f2, /r, /req
   /services                  the project's services, their cards and logs (F3 s); also /f3, /s, /svc
   /health                    the project's measured checks (F5); also /f5
   /help                      every key, and these commands (F1 ?); also /f1, /?

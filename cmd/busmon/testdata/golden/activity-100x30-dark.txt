@@ -9,7 +9,7 @@
 │  ▲ docs           blocked  50m  —   armed            waiting for the PR                          │
 │  ▲ qa             blocked  11m  —   held             out of quota                                ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Now   2 Plan   3 Activity    auto-scroll on ─────────────────────── 7 events · filter: none ─╮
+╭─  1 Board   2 Plan   3 Activity    auto-scroll on ───────────────────── 7 events · filter: none ─╮
 │    time  from     to       type      message                                                     │
 │  ── Mon 2026-10-26 - (today) ────────────────────────────────────────────────────────────────────│
 │    14:24 archite…          status    done · spec merged                                          │
@@ -27,4 +27,4 @@
 │                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   
- end G live   T triage   p P plan   tab focus   / ^P commands   1-3 tabs   F1 help   F5 health      
+ ←→ tab   end G live   T triage   p P plan   tab focus   / ^P commands   F1 help   F5 health        

@@ -1,19 +1,7 @@
  agent-bus-monitor   ● bus ok   health ▲ 2 to do (F5)   ■ dispatch up   □ missions disarmed   ♙ 3 decide   ● 2 unread              15:04:05 
  paused · resumes in 1h52 (lunch)   ♙ Charlie [human]   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44             
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                        
-╭─ Agents ─────────────────────────────────────────────────────────────────────── 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─╮
-│    agent          state     updated queue    ctx         mem   cpu   flags                    message                                    │
-│▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the width rule          │
-│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot · armed            see my ask                                 │
-│  ✓ architect      done      40m     —        —           —     —     escalating               spec merged                                │
-│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 shell                   │
-│  ▲ docs           blocked   50m     —        —           —     —     armed · stale 2          waiting for the PR                         │
-│  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota                               │
-│  ○ ui-grok        quota     3m      —        —           —     —     swapping                 reviewed                                   │
-│  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                                    │
-│  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok                                  │
-│  ○ ui-kimi        paused    9m      —        —           —     —     for you                  charlie: your call on the tabs             │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────────────────────────
 ╭─ Health · 2 to do · 1 in hand · 38 fine · 1 not measured ──────────────────────────────────────────────────────────── y copy · esc back ─╮
 │   For you                                                                                                                                │
 │ ▶ ▲ Tracked secret-like files        tracked private-key path: deploy/id_ed25519                     git rm --cached <path>           3h │
@@ -27,6 +15,18 @@
 │   Not measured                                                                                                                           │
 │   ? Model drift                      no current measurement                                                                              │
 │   ── fine · 38  (a shows them) ──                                                                                                        │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │

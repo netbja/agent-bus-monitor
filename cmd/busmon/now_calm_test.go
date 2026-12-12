@@ -70,69 +70,6 @@ func TestCalmAlertLine(t *testing.T) {
 	}
 }
 
-// §2: a blank line before each section heading; never selected by j, k,
-// PgDn, Home, End; all dropped first when the list does not fit.
-func TestCalmBlankLines(t *testing.T) {
-	pinLocal(t)
-	m := calmShell(t, 160, 45, nil)
-	items := m.lists.now.items
-	blanks := 0
-	for i, it := range items {
-		if strings.HasPrefix(it.Key, nowSecKey) && (i == 0 || items[i-1].Line.text() != "" || items[i-1].Selectable) {
-			t.Errorf("no blank line before %q", it.Key)
-		}
-		if it.Line.text() == "" && it.Selectable {
-			t.Errorf("a selectable blank line at %d", i)
-		}
-		if it.Line.text() == "" {
-			blanks++
-		}
-	}
-	if blanks == 0 {
-		t.Fatal("no blank line at 160x45")
-	}
-	for _, k := range []any{'j', 'j', 'k', kPgDn, kHome, kEnd, 'k', kPgUp} {
-		m = keys(t, m, k)
-		if sel := m.lists.now.Selected(); sel == "" {
-			t.Fatalf("after %v nothing selectable is selected", k)
-		}
-	}
-	short := calmShell(t, 80, 24, nil)
-	for _, it := range short.lists.now.items {
-		if it.Line.text() == "" && len(short.lists.now.items) > short.lists.now.rows() {
-			t.Fatalf("a blank line kept while the list does not fit (%d items, %d rows)", len(short.lists.now.items), short.lists.now.rows())
-		}
-	}
-}
-
-// §3: headings bold; the count right-aligned in the age column, dim; Needs
-// you in the attention role, the others in ink; folded Waiting dim.
-func TestCalmHeadings(t *testing.T) {
-	pinLocal(t)
-	m := calmShell(t, 160, 45, nil)
-	for _, it := range m.lists.now.items {
-		s, ok := nowHeading(it.Key)
-		if !ok {
-			continue
-		}
-		head := it.Line[0]
-		want := RoleText
-		switch {
-		case s == nowNeedsYou:
-			want = RoleAttention
-		case m.ui.now.folded(s):
-			want = RoleDim
-		}
-		if !head.Bold || head.Role != want {
-			t.Errorf("%v heading: %v bold %v, want %v bold", s, head.Role, head.Bold, want)
-		}
-		last := it.Line[len(it.Line)-1]
-		if last.Role != RoleDim || it.Line.Width() < m.lists.now.rect.W-4-nowAgeW {
-			t.Errorf("%v: the count is not right-aligned dim: %q", s, it.Line.text())
-		}
-	}
-}
-
 // §4: one line per task, the drawer only on enter: each entry a dim header
 // (from → to · age, the person "you") and at most 2 lines of text, at most 3
 // entries, then the row's keys, then a blank; enter again closes it.
@@ -142,17 +79,12 @@ func TestCalmDrawer(t *testing.T) {
 	if m.ui.now.drawer != "" {
 		t.Fatal("a drawer opened by itself")
 	}
-	m.lists.now.Select("task:acl-sync-3")
+	m.selectCardKey("task:acl-sync-3")
 	if m.ui.now.drawer != "" {
 		t.Fatal("selecting opened the drawer")
 	}
 	m = keys(t, m, kEnter)
-	var lines []Line
-	for _, it := range m.lists.now.items {
-		if strings.HasPrefix(it.Key, nowDrawerKey+"task:acl-sync-3:") {
-			lines = append(lines, it.Line)
-		}
-	}
+	lines := drawerLines(m)
 	if len(lines) < 4 {
 		t.Fatalf("the drawer: %d lines", len(lines))
 	}
@@ -175,7 +107,7 @@ func TestCalmDrawer(t *testing.T) {
 	if m = keys(t, m, kEnter); m.ui.now.drawer != "" || m.rd.open() {
 		t.Fatalf("enter on the open row: drawer %q page %v", m.ui.now.drawer, m.rd.open())
 	}
-	m.lists.now.Select("task:acl-sync-3")
+	m.selectCardKey("task:acl-sync-3")
 	if m = keys(t, m, 'v'); m.rd.top() == nil || m.rd.top().kind != ovRequest {
 		t.Fatalf("v: page %+v", m.rd.top())
 	}
@@ -205,6 +137,9 @@ func TestCalmAttentionGroups(t *testing.T) {
 		s.requests = boardRequests(s.board)
 	})
 	group := nowGroupKey + attentionGroup("security", "blocked")
+	if !m.selectCardKey(group) || m.ui.now.col != boardBlocked {
+		t.Fatalf("no group card %q in Blocked (column %v)", group, m.ui.now.col)
+	}
 	var groupItem *ListItem
 	seen := map[string]bool{}
 	for i, it := range m.lists.now.items {
@@ -216,16 +151,16 @@ func TestCalmAttentionGroups(t *testing.T) {
 			groupItem = &m.lists.now.items[i]
 		}
 		if strings.HasPrefix(it.Key, "task:sec-") {
-			t.Errorf("a grouped row is drawn folded: %q", it.Key)
+			t.Errorf("a grouped card is drawn folded: %q", it.Key)
 		}
 	}
-	if groupItem == nil || !strings.Contains(groupItem.Line.text(), "security "+GlyphNone+" 4 items") {
-		t.Fatalf("no group line %q", group)
+	if groupItem == nil || !strings.Contains(groupItem.Line.text(), "security "+GlyphNone+" 4 tasks") {
+		t.Fatalf("no group card %q", group)
 	}
-	if !seen["task:quota-fix"] {
-		t.Error("a single attention row was grouped")
+	if !m.selectCardKey("task:quota-fix") || m.lists.now.Selected() != "task:quota-fix" {
+		t.Error("a single card was grouped")
 	}
-	m.lists.now.Select(group)
+	m.selectCardKey(group)
 	m = keys(t, m, kEnter)
 	n := 0
 	for _, it := range m.lists.now.items {
@@ -234,12 +169,12 @@ func TestCalmAttentionGroups(t *testing.T) {
 		}
 	}
 	if n != 4 {
-		t.Fatalf("enter unfolded %d rows", n)
+		t.Fatalf("enter unfolded %d cards", n)
 	}
-	m.lists.now.Select(group)
+	m.selectCardKey(group)
 	m = press(t, m, 'w')
 	if c := m.ui.compose; c == nil || c.to.value() != "@security" || !strings.HasPrefix(c.area.value(), "nudge: ") {
-		t.Fatalf("w on the group line: %+v", c)
+		t.Fatalf("w on the group card: %+v", c)
 	}
 }
 
@@ -266,60 +201,13 @@ func TestPhraseRestates(t *testing.T) {
 		if got := nowDetail(c.state, c.phrase); got != c.want {
 			t.Errorf("nowDetail(%q, %q) = %q, want %q", c.state, c.phrase, got, c.want)
 		}
-		if restates := phraseRestates(c.state, c.phrase); restates != (c.want == "") {
-			t.Errorf("phraseRestates(%q, %q) = %v", c.state, c.phrase, restates)
-		}
 	}
 }
 
-// §6: the columns are task, state, detail, owner, age (then stage, prio).
-func TestCalmColumns(t *testing.T) {
-	h := strings.Fields(nowHeader(nowColsFor(156, 160, nowWidths{subject: 20, state: 8, phrase: 30})).text())
-	if len(h) < 5 || h[0] != "task" || h[1] != "state" || h[2] != "detail" || h[3] != "owner" || h[len(h)-1] != "age" {
-		t.Fatalf("header %q", h)
-	}
-}
-
-// §7: orange only for what waits on the person, no blue state word,
-// failed and blocked in ink, waiting states dim; the frame is violet.
+// §7: the frame is violet.
 func TestCalmColours(t *testing.T) {
-	pinLocal(t)
-	m := calmShell(t, 160, 45, nil)
-	state := func(key string) Role {
-		r, _ := m.nowRowByKey(key)
-		for _, it := range m.lists.now.items {
-			if it.Key == key {
-				for _, sg := range it.Line {
-					if strings.TrimSpace(sg.Text) == r.State {
-						return sg.Role
-					}
-				}
-			}
-		}
-		t.Fatalf("no state cell on %s", key)
-		return 0
-	}
-	for key, want := range map[string]Role{"task:quota-fix": RoleText, "task:busmon-charm-b": RoleText, "task:spec-review": RoleDim} {
-		if got := state(key); got != want {
-			t.Errorf("%s state %v, want %v", key, got, want)
-		}
-	}
-	for _, it := range m.lists.now.items {
-		r, ok := m.nowRowByKey(it.Key)
-		if !ok {
-			continue
-		}
-		for _, sg := range it.Line {
-			if sg.Role == RoleAccent && strings.TrimSpace(sg.Text) == r.State {
-				t.Errorf("%s: a blue state word", it.Key)
-			}
-			if sg.Role == RoleAttention && r.Section != nowNeedsYou {
-				t.Errorf("%s: orange outside Needs you: %q", it.Key, sg.Text)
-			}
-		}
-	}
 	if panelHue[PanelNow] != RoleDone {
-		t.Errorf("the Now frame is %v, want violet (RoleDone, Work's)", panelHue[PanelNow])
+		t.Errorf("the Board frame is %v, want violet (RoleDone, Work's)", panelHue[PanelNow])
 	}
 }
 
@@ -371,11 +259,11 @@ func TestCalmDrawerTwoLines(t *testing.T) {
 		}
 	}
 	m := keys(t, step(t, fixtureShell(t, 160, 45), pollMsg{snap: snap, at: shellNow}), '1')
-	m.lists.now.Select("task:acl-sync-3")
+	m.selectCardKey("task:acl-sync-3")
 	m = keys(t, m, kEnter)
 	text := 0
-	for _, it := range m.lists.now.items {
-		if strings.HasPrefix(it.Key, nowDrawerKey+"task:acl-sync-3:") && strings.Contains(it.Line.text(), "a long directive") {
+	for _, l := range drawerLines(m) {
+		if strings.Contains(l.text(), "a long directive") {
 			text++
 		}
 	}
@@ -398,7 +286,7 @@ func TestCalmCOnARow(t *testing.T) {
 	if r, _ := m.nowRowByKey("task:busmon-charm-b"); r.Owner != "coder" || !nowWithAgent(r) {
 		t.Fatalf("the fixture's row: owner %q actions %q", r.Owner, r.Actions)
 	}
-	m.lists.now.Select("task:busmon-charm-b")
+	m.selectCardKey("task:busmon-charm-b")
 	m = press(t, m, 'c')
 	if c := m.ui.compose; c == nil || c.to.value() != "@coder" {
 		t.Fatalf("c on coder's row: %+v", c)
@@ -417,34 +305,12 @@ func TestCalmCOnARow(t *testing.T) {
 	if other == "" {
 		t.Fatal("the fixture has no row without an agent to write to")
 	}
-	m.lists.now.Select(other)
+	m.selectCardKey(other)
 	m = press(t, m, 'c')
 	if c := m.ui.compose; c == nil || c.to.value() != "@master" {
 		t.Fatalf("c on %s (no agent): %+v", other, c)
 	}
 	if strings.Contains(m.masterLine(160).text(), GlyphDotFull) {
 		t.Error("c to master left master's line unread")
-	}
-}
-
-// §7 (reviewer-codex): a state word is orange in Needs you, dim when it
-// waits on someone else, ink otherwise, in every section: a Done row's word
-// and Other open's "next" are ink, never the frame's violet nor blue.
-func TestCalmStateRole(t *testing.T) {
-	for _, c := range []struct {
-		sec   nowSection
-		state string
-		want  Role
-	}{
-		{nowNeedsYou, "merge", RoleAttention}, {nowNeedsYou, "review", RoleAttention},
-		{nowAttention, "blocked", RoleText}, {nowAttention, "failed", RoleText},
-		{nowInProgress, "accepted", RoleText}, {nowInProgress, "review 1/2", RoleDim},
-		{nowWaiting, "queued", RoleDim}, {nowWaiting, "waits", RoleDim},
-		{nowOther, "next", RoleText}, {nowOther, "waiting", RoleDim},
-		{nowDone, "done", RoleText},
-	} {
-		if got := nowStateRole(nowRow{Section: c.sec, State: c.state}); got != c.want {
-			t.Errorf("%v %q: %v, want %v", c.sec, c.state, got, c.want)
-		}
 	}
 }

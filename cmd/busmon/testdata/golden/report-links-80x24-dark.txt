@@ -1,12 +1,7 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
-╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
-│▶ ♙ foureyes       waiting  6m   —   escalated        need a decision on the …▲
-│  ♙ master         waiting  12m  —   pilot            see my ask              ┃
-│  ▲ sentinel       blocked  30m  —   model≠           health ok               │
-│  ✓ architect      done     40m  —   escalating       spec merged             ▼
-╰──────────────────────────────────────────────────────────────────────────────╯
+─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
 ╭─ Message · report · note ──────────────── Y copy thread · y copy · esc back ─╮
 │ master  2026-10-26 15:03:35 (30s ago)                                        ▲
 │                                                                              ┃
@@ -15,10 +10,15 @@
 │ Your question 1793026805000-0 is open; coder said 1793024645000-0.           ┃
 │ ↳ 3 sources                                                                  ┃
 │                                                                              ┃
-│ Text:    retained text, 145 chars                                            │
-│          completeness not marked on this entry — published before the marker │
-│          existed                                                             │
-│                                                                              │
-│ Kind:    report · note                                                       ▼
+│ Text:    retained text, 145 chars                                            ┃
+│          completeness not marked on this entry — published before the marker ┃
+│          existed                                                             ┃
+│                                                                              ┃
+│ Kind:    report · note                                                       ┃
+│ From:    master                                                              ┃
+│ To:      (broadcast — every reader of this project)                          ┃
+│ When:    2026-10-26 15:03:35  (30s ago)                                      ┃
+│ Id:      1793027015000-0                                                     │
+│ Thread:  — (this stream carries no thread id)                                ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ↑↓ j k scroll   y copy   Y copy thread   n p ←→ next/prev   tab link           

@@ -122,6 +122,7 @@ type uiState struct {
 	view           PanelID   // the narrow tier's view
 	showAll        bool      // dormant agents listed (a)
 	agentsTouched  bool      // the person moved in Agents: stop following the top row
+	agentsOpen     bool      // the Agents panel unfolded under a Board below five columns, until a resize
 	now            nowUI     // the Now tab's drawer, folds, Done and filter (busmon-three-tabs §4)
 	planDone       bool      // d on the Plan tab: DONE shown (views-redesign §4)
 	planDraft      bool      // D on the Plan tab: the draft over the active plan shown (onboarding §12.2)
@@ -247,6 +248,7 @@ type Model struct {
 	work    workModel  // who owes what: the one counter (work_model.go)
 	nowM    nowModel   // the Now tab's rows (now_model.go)
 	board   boardModel // the Board's columns over nowM (board_model.go): For you's count
+	boardV  boardView  // the Board as the fill laid it out: what View draws and a click hits
 	ui      uiState
 	lists   *shellLists
 	layout  shellLayout
@@ -359,6 +361,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		m.ui.agentsOpen = false // a resize folds the Agents panel again under the Board (busmon-kanban §4.2)
 		m.refresh()
 		m.noteCut()
 		m.layoutCompose()
@@ -584,7 +587,15 @@ func (m Model) barView() barView { return barView{slides: m.bars, now: m.now} }
 // is being written (For you's sizes went with it, busmon-future §4.3).
 func (m *Model) counts() shellCounts {
 	names, _ := visibleAgents(m.snap.agents, m.snap.pilot, m.ui.showAll, m.now)
-	return shellCounts{Agents: len(names), Composing: m.ui.line != lineNone}
+	return shellCounts{Agents: len(names), Composing: m.ui.line != lineNone, FoldAgents: m.agentsFold()}
+}
+
+// agentsFold: the Board is the tab and shows fewer than all its columns,
+// and the person has not unfolded Agents since the last resize: Agents is
+// its one line (busmon-kanban §4.2).
+func (m *Model) agentsFold() bool {
+	return m.ui.tab == PanelNow && !m.ui.agentsOpen &&
+		boardShownCols(max(0, m.width-2), len(boardColsOf(m.ui.now.done))) < len(boardColsOf(m.ui.now.done))
 }
 
 // refresh recomputes the marks, the For you list, the layout and every list's

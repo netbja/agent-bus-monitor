@@ -1,12 +1,7 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
-╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
-│▶ ♙ foureyes       waiting  6m   —   escalated        need a decision on the …▲
-│  ♙ master         waiting  12m  —   pilot            see my ask              ┃
-│  ▲ sentinel       blocked  30m  —   model≠           health ok               │
-│  ✓ architect      done     40m  —   escalating       spec merged             ▼
-╰──────────────────────────────────────────────────────────────────────────────╯
+─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
 ╭─ Settings · 2 set here · 1 elsewhere · 82 default ──────────────── esc back ─╮
 │  focus: keys · ← or tab: the tabs                                            ▲
 │ …  Attention   Identity   Notifications   Services   Quotas   Backup  …      ┃
@@ -14,12 +9,17 @@
 │  Notifications  what reaches your phone or desktop; targets in notify.toml   ┃
 │                                                                              ┃
 │    • Send notifications    ● on                                              ┃
-│    • Targets               phone                                             │
-│      Events                decision, stall, fail, bloc…                      │
-│      Detail                summary                                           │
-│      Delay                 2m                                                │
-│      At most per hour      6                                                 │
-│      Quiet hours           none                                              │
-│      Sent in quiet hours   fail, stall                                       ▼
+│    • Targets               phone                                             ┃
+│      Events                decision, stall, fail, bloc…                      ┃
+│      Detail                summary                                           ┃
+│      Delay                 2m                                                ┃
+│      At most per hour      6                                                 ┃
+│      Quiet hours           none                                              ┃
+│      Sent in quiet hours   fail, stall                                       ┃
+│                                                                              │
+│    Set up ntfy (your phone)                                                  │
+│    Set up Discord                                                            │
+│    Set up the desktop (notify-send)                                          │
+│  ▶ phone    ntfy     never sent                                              ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ↑↓ j k move   ←→ panel   tab focus   enter edit   d reset   D reset group      

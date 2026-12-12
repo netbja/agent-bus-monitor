@@ -57,7 +57,7 @@ func (f *fakeWriter) priorities() []string {
 func TestPriorityKeysOnNow(t *testing.T) {
 	fw := &fakeWriter{}
 	m := priorityShell(t, fw)
-	m.lists.now.Select("task:solo")
+	m.selectCardKey("task:solo")
 	if !m.pageOffers(ActPriorityUp) || !m.pageOffers(ActPriorityDown) {
 		t.Fatal("a single requested request does not offer + and -")
 	}
@@ -84,7 +84,7 @@ func TestPriorityKeysOnNow(t *testing.T) {
 	later := time.Now().Add(time.Minute)
 	snap.requestsReadAt = later
 	m = step(t, m, pollMsg{snap: snap, at: later})
-	m.lists.now.Select("task:solo")
+	m.selectCardKey("task:solo")
 	m = keyRun(t, m, '+')
 	if got := fw.priorities(); len(got) != 2 || !strings.Contains(m.ui.flash, "already high") {
 		t.Fatalf("+ on high wrote %v, flash %q", got, m.ui.flash)
@@ -99,7 +99,7 @@ func TestPriorityKeysRefused(t *testing.T) {
 		{"task:busmon-group-a", ""}, // accepted: allowed (open question 4)
 	}
 	for _, c := range cases {
-		m.lists.now.Select(c.key)
+		m.selectCardKey(c.key)
 		m.ui.flash = ""
 		m = keyRun(t, m, '+')
 		if c.why == "" {
@@ -119,7 +119,7 @@ func TestPriorityKeysRefused(t *testing.T) {
 	m.snap = snap
 	m.ui.now.done = true
 	m.refresh()
-	m.lists.now.Select("task:shipped")
+	m.selectCardKey("task:shipped")
 	m = keyRun(t, m, '-')
 	if !strings.Contains(m.ui.flash, "delivered: in review, its priority orders nothing") || len(fw.priorities()) != 1 {
 		t.Fatalf("done: flash %q, writes %v", m.ui.flash, fw.priorities())
@@ -142,7 +142,7 @@ func TestPriorityOnTheRequestPage(t *testing.T) {
 	}
 	m.snap = snap
 	m.refresh()
-	m.lists.now.Select("task:solo")
+	m.selectCardKey("task:solo")
 	m = keys(t, m, 'v') // Now's v: the row's page (busmon-three-tabs §4.5)
 	p := m.rd.top()
 	if p == nil || p.kind != ovRequest {
@@ -222,7 +222,7 @@ func TestPriorityStepsFollowTheirOwnWrites(t *testing.T) {
 	}
 	m.snap = snap
 	m.refresh()
-	m.lists.now.Select("task:solo")
+	m.selectCardKey("task:solo")
 
 	next, cmd := m.Update(tea.KeyPressMsg(tea.Key{Code: '+', Text: "+"}))
 	m = next.(Model)
@@ -272,12 +272,12 @@ func TestPriorityOverrideSurvivesAFailedBoardRead(t *testing.T) {
 	}
 	snap.requestsReadAt = time.Now().Add(-time.Minute)
 	m = step(t, m, pollMsg{snap: snap, at: time.Now()})
-	m.lists.now.Select("task:solo")
+	m.selectCardKey("task:solo")
 	m = keyRun(t, m, '+') // normal
 	// A newer poll: its board read failed, so the snapshot keeps the low
 	// requests and the read time of the read that gave them.
 	m = step(t, m, pollMsg{snap: snap, at: time.Now().Add(time.Minute)})
-	m.lists.now.Select("task:solo")
+	m.selectCardKey("task:solo")
 	m = keyRun(t, m, '+')
 	if got := fw.priorities(); !equalStrings(got, []string{"priority solo normal charlie", "priority solo high charlie"}) {
 		t.Fatalf("writes %v", got)
@@ -316,7 +316,7 @@ func TestNowFooterShowsThePriorityKeys(t *testing.T) {
 			t.Fatalf("%d: focus %v, want Now", w, m.ui.focus)
 		}
 		for _, sel := range []string{"task:solo"} {
-			m.lists.now.Select(sel)
+			m.selectCardKey(sel)
 			m.refresh()
 			lines := strings.Split(m.grid().plain(), "\n")
 			foot := lines[len(lines)-1]

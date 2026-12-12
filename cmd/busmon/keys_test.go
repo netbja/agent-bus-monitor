@@ -96,7 +96,8 @@ func TestHelpListsEveryBinding(t *testing.T) {
 	help := helpText()
 	folded := map[string]bool{"j": true, "2": true, "3": true, "4": true, "@": true, "p": true, // p: in the reader's "n p ←→" row
 		GlyphArrowL: true, // in the lower tabs' "←→" row (busmon-keys)
-		"-": true} // in the "+ -" priority row (request-priority)
+		"h":         true, // in the Board's "←→ h l" column row (busmon-kanban §5)
+		"-":         true} // in the "+ -" priority row (request-priority)
 	for _, m := range []Mode{ModePanel, ModeInput, ModeFilter, ModeOverlay} {
 		for _, b := range bindings(m) {
 			k, d, ok := helpRow(b)

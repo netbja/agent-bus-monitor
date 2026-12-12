@@ -1,24 +1,24 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ◆1  ●2    
  ♙ Charlie [human]  claude 5h 62% │ 7d 41%  grok 5h 100% held 15:44             
-╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
-│▶ ♙ foureyes       waiting  6m   —   escalated        need a decision on the …▲
-│  ♙ master         waiting  12m  —   pilot            see my ask              ┃
-│  ▲ sentinel       blocked  30m  —   model≠           health ok               │
-│  ✓ architect      done     40m  —   escalating       spec merged             ▼
-╰──────────────────────────────────────────────────────────────────────────────╯
+─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
 ╭─ Merge · coder2/merge-ready-2 ────── Y copy checks · y copy link · esc back ─╮
-│ ▲ Not ready: conflict with dev; CI red: build                                ▲
-│                                                                              ┃
-│ PR:           903 · busmon: the merge-ready popup row and the merge detail,  ┃
-│               one verdict for both, the title wrapped to two lines and the   ┃
-│               rest cut, so the person reads the verdict first and the end of ┃
-│               a long title never pushes the next row away                    ┃
-│ Branch:       coder2/merge-ready-2 at                                        ┃
-│               c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00                       ┃
-│ Approved by:  foureyes 10-26 12:04                                           ┃
+│ ▲ Not ready: conflict with dev; CI red: build                                │
+│                                                                              │
+│ PR:           903 · busmon: the merge-ready popup row and the merge detail,  │
+│               one verdict for both, the title wrapped to two lines and the   │
+│               rest cut, so the person reads the verdict first and the end of │
+│               a long title never pushes the next row away                    │
+│ Branch:       coder2/merge-ready-2 at                                        │
+│               c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00                       │
+│ Approved by:  foureyes 10-26 12:04                                           │
 │ Subject:      merge-ready-ux                                                 │
 │ Source:       gh, read 15:04                                                 │
 │                                                                              │
-│ What the reviewers checked                                                   ▼
+│ What the reviewers checked                                                   │
+│ foureyes: full suite and Redis suite pass on a disposable broker; 9/9        │
+│   mutants killed; the popup row, the detail and the sort read the verdict    │
+│   the pass stored and never derive it again, at 80 and 120 columns           │
+│                                                                              │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ↑↓ j k scroll   y copy link   m merge   p problem   esc q close   F5 health    

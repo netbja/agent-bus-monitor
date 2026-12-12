@@ -1,0 +1,30 @@
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙3  ●2        
+ ♙ Charlie [human]  claude 5h 62% │ 7d 41%  grok 5h 100% held 15:44             
+─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─────────────
+╭─  1 Brd   2 Pln   3 Act    ‹ For you 3 · In progress 1 › Review 2 · Merge 0…─╮
+│For you                               3 In progress                          1│
+│─────────────────────────────────────── ──────────────────────────────────────│
+│▌review lot 1?              master · 4m  busmon-charm-b             coder · 1h│
+│▌ ask · "Merge lot 1 now?"                accepted 20m ago                    │
+│▌ ! answer · enter open                   c chat · enter open                 │
+│                                                                              │
+│ need a decision on the … foureyes · 6m  › 1 queued                           │
+│  wait                                                                        │
+│  c chat · enter open                                                         │
+│                                                                              │
+│ look at b1                       coder                                       │
+│  review · asks your review                                                   │
+│  c chat · enter open                                                         │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+›                                                                               
+ enter expand   ←→ h l column   d done   T triage   F1 help   F5 health         

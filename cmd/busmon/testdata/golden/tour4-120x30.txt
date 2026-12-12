@@ -1,26 +1,26 @@
  agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decide   ● 2 unread                  15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44             
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
-╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
-│    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
-│▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the…┃
-│  ♙ master         wa╭─ Useful keys ────────────────────────────────────────────────────── 4/5 ─╮e my ask             ┃
-│  ▲ sentinel       bl│                                                                          │alth ok              │
-│  ✓ architect      do│   T      walk what waits for you, one by one                             │ec merged            │
-│  ○ coder          pa│   enter  open a line (once: in place; twice: the full text)              │smon-charm-b: b1 she…▼
-╰─────────────────────│   u      the next unread line for you                                    │─────────────────────╯
-╭─  1 Now   2 Plan   3│   R      where was I? the recap since your last visit                    │──────────── 5 open ─╮
-│  master ● "review lo│   p P    the plan, in a drawer (d shows what is done)                    │  1 question · c chat│
-│  Flow   build 0 › re│   f      filter Activity                                                 │                     │
-│    task             │   + -    Now and Plan: a tracked request's priority; agents take high    │     owner      age  │
-│                     │          first                                                           │                     │
-│▼ Needs you          │   F1 ?   help, every key                                                 │                4    │
-│  ! review lot 1?    │   F2 F3  every open thread on Now, services                              │   master     4m     │
-│  ! need a decision o│   F5     project health                                                  │   foureyes   6m     │
-│  ! blocked: waiting │   q      quit                                                            │   sentinel   1m     │
-│  ! look at b1       │                                                                          │   coder             │
-│                     │ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │
-│› Other open         ╰──────────────────────────────────────────────────────────────────────────╯                1    │
+─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 0 · Review 0 › Merge 0 · Blocked 0 ─── 4 cards ─╮
+│For you                               4 In progress                           0 Review                               0│
+│─────────────────────╭─ Useful keys ────────────────────────────────────────────────────── 4/5 ─╮─────────────────────│
+│▌review lot 1?       │                                                                          │                     │
+│▌ ask · "Merge lot 1 │   T      walk what waits for you, one by one                             │                     │
+│▌ ! answer · enter op│   enter  open a line (once: in place; twice: the full text)              │                     │
+│                     │   u      the next unread line for you                                    │                     │
+│ need a decision on t│   R      where was I? the recap since your last visit                    │                     │
+│  wait               │   p P    the plan, in a drawer (d shows what is done)                    │                     │
+│  c chat · enter open│   f      filter Activity                                                 │                     │
+│                     │   + -    Board and Plan: a tracked request's priority; agents take high  │                     │
+│ blocked: waiting for│          first                                                           │                     │
+│  wait               │   F1 ?   help, every key                                                 │                     │
+│  c chat · enter open│   F2 F3  every open thread on the Board, services                        │                     │
+│                     │   F5     project health                                                  │                     │
+│ look at b1          │   q      quit                                                            │                     │
+│  review · asks your │                                                                          │                     │
+│  c chat · enter open│ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │
+│                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

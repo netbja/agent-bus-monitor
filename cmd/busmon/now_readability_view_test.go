@@ -60,11 +60,6 @@ func nowReadShell(t *testing.T, w, h int) Model {
 func TestNowHealthBanner(t *testing.T) {
 	pinLocal(t)
 	m := nowReadShell(t, 160, 45)
-	items := m.lists.now.items
-	first := slices.IndexFunc(items, func(it ListItem) bool { return it.Selectable }) // a blank line first (step 1b §2)
-	if first < 0 || !strings.HasPrefix(items[first].Key, nowSecKey) {
-		t.Fatalf("the first row is no section heading: %+v", items)
-	}
 	var alerts []string // after the fixture's pause: master first, then the escalation
 	for _, a := range m.alerts() {
 		alerts = append(alerts, a.text())
@@ -72,9 +67,9 @@ func TestNowHealthBanner(t *testing.T) {
 	if len(alerts) != 3 || !strings.Contains(alerts[1], "master is down") || !strings.Contains(alerts[2], "agentbus: no snapshot, escalating") {
 		t.Fatalf("the alerts: %+v", alerts)
 	}
-	for _, it := range items {
-		if it.Key == "master:down" || strings.HasPrefix(it.Key, "esc:") {
-			t.Errorf("a system alert is still a row: %s", it.Key)
+	for _, c := range allCards(m) {
+		if c.Row.Key == "master:down" || strings.HasPrefix(c.Row.Key, "esc:") {
+			t.Errorf("a system alert is a card: %s", c.Row.Key)
 		}
 	}
 	if plain := m.grid().plain(); strings.Contains(plain, "1796430070578") {
@@ -82,95 +77,59 @@ func TestNowHealthBanner(t *testing.T) {
 	}
 }
 
-// (2) a task's row is its name, owner, state, plain words and the next key;
-// no id or SHA on any row. (6) no prio column when no task has one.
+// (2) a task's card is its name, owner, plain words and its keys; no id
+// or SHA on any card (busmon-kanban §4.1: the stale state is its ⚠).
 func TestNowRowsInPlainWords(t *testing.T) {
 	pinLocal(t)
 	m := nowReadShell(t, 160, 45)
-	var acl string
-	for _, it := range m.lists.now.items {
-		if it.Key == "task:acl-sync-3" {
-			acl = it.Line.text()
-		}
-		if it.Selectable && !strings.HasPrefix(it.Key, nowSecKey) && hasIDOrSHA(it.Line.text()) {
-			t.Errorf("row %s shows an id or a SHA: %q", it.Key, it.Line.text())
+	for _, c := range allCards(m) {
+		if text := cardShown(m, c.Row.Key, 60); hasIDOrSHA(text) {
+			t.Errorf("card %s shows an id or a SHA:\n%s", c.Row.Key, text)
 		}
 	}
-	for _, want := range []string{"acl-sync-3", "coder2", "stale", "silent 3h since accept"} { // the keys are the drawer's (step 1b §4)
+	acl := cardShown(m, "task:acl-sync-3", 60)
+	for _, want := range []string{"acl-sync-3", "coder2", GlyphWarn + " no reply 3h since accept", "w nudge"} {
 		if !strings.Contains(acl, want) {
-			t.Errorf("acl-sync-3's row %q lacks %q", acl, want)
+			t.Errorf("acl-sync-3's card lacks %q:\n%s", want, acl)
 		}
-	}
-	if head := m.lists.now.header.text(); !strings.Contains(head, "prio") { // busmon-charm-b is high
-		t.Errorf("a task has a prio, the header %q has none", head)
-	}
-	snap := nowReadSnap(shellNow)
-	e := snap.board["busmon-charm-b"]
-	e.Request.Priority = ""
-	snap.board["busmon-charm-b"] = e
-	snap.requests = boardRequests(snap.board)
-	n := keys(t, step(t, fixtureShell(t, 160, 45), pollMsg{snap: snap, at: shellNow}), '1')
-	if head := n.lists.now.header.text(); strings.Contains(head, "prio") || strings.Contains(head, GlyphUp+GlyphDownArrow) {
-		t.Errorf("no task has a prio, the header %q still has the column", head)
 	}
 }
 
-// (4) a review says who it waits on, and one held over 24 h is under Needs
-// attention.
+// (4) a review says who it waits on, and one held over 24 h stays in
+// Review with its ⚠ (busmon-kanban §3.2).
 func TestNowReviewRowWaitsOn(t *testing.T) {
 	pinLocal(t)
 	m := nowReadShell(t, 160, 45)
-	sec := ""
-	for _, it := range m.lists.now.items {
-		if strings.HasPrefix(it.Key, nowSecKey) {
-			sec = strings.TrimPrefix(it.Key, nowSecKey)
-		}
-		if it.Key == "task:slow-review" {
-			if sec != nowAttention.String() || !strings.Contains(it.Line.text(), "waits reviewer-codex 5d") {
-				t.Errorf("slow-review under %q: %q", sec, it.Line.text())
-			}
-			return
-		}
+	c, ok := m.boardCardOf("task:slow-review")
+	if !ok || c.Col != boardReview || len(c.Marks) == 0 {
+		t.Fatalf("slow-review: %+v", c)
 	}
-	t.Fatal("no slow-review row")
+	if text := cardShown(m, "task:slow-review", 80); !strings.Contains(text, "waits reviewer-codex 5d") {
+		t.Errorf("slow-review's card:\n%s", text)
+	}
 }
 
-// (5) Waiting, unfolded, groups its tasks by blocker: "3 after cleaning-5"
-// folded, enter opens it; a blocker with one task shows the task itself.
-// The state column is never cut.
+// (5) what waits on another task folds at In progress's bottom, "› 5
+// queued"; enter unfolds it, each queued task a card (busmon-kanban §3.2).
 func TestNowWaitingGroups(t *testing.T) {
 	pinLocal(t)
-	m := nowReadShell(t, 120, 45)
-	m.lists.now.Select(nowSecKey + nowWaiting.String())
-	m = keys(t, m, kEnter)
+	m := nowReadShell(t, 160, 45)
 	plain := m.grid().plain()
-	if !strings.Contains(plain, "3 after cleaning-5") || strings.Contains(plain, "wake on demand") {
-		t.Fatalf("Waiting does not fold its group:\n%s", plain)
+	queued := fmt.Sprintf(" %d queued", len(m.board.Queued))
+	if len(m.board.Queued) < 4 || !strings.Contains(plain, GlyphChoiceR+queued) || strings.Contains(plain, "wake on demand") {
+		t.Fatalf("In progress does not fold its queued tasks:\n%s", plain)
 	}
-	if !strings.Contains(plain, "code-intel-3 install and doctor") {
-		t.Fatalf("a lone waiting task is not shown itself:\n%s", plain)
+	if !m.selectCardKey(boardFoldQueued) {
+		t.Fatal("no queued fold line")
 	}
-	m.lists.now.Select(nowGroupKey + "cleaning-5")
 	m = keys(t, m, kEnter)
-	plain = m.grid().plain()
-	for _, want := range []string{"cleaning-6-wake wake on demand", "cleaning-7-autopark auto-park", "cleaning-8-retire retire by rule"} {
-		if !strings.Contains(plain, want) {
-			t.Errorf("the open group lacks %q:\n%s", want, plain)
+	for _, key := range []string{"plan:cleaning-6-wake", "plan:cleaning-7-autopark", "plan:cleaning-8-retire", "plan:code-intel-3"} {
+		if !slices.ContainsFunc(m.lists.now.items, func(it ListItem) bool { return it.Key == key }) {
+			t.Errorf("the open fold lacks %s", key)
 		}
 	}
-	if strings.Contains(plain, "Cleaning up agents step") {
-		t.Errorf("the repeated task name is still on the row:\n%s", plain)
-	}
-	for _, w := range []int{80, 120, 160} {
-		n := nowReadShell(t, w, 40)
-		for _, r := range n.nowM.Rows {
-			if r.System || r.Section == nowDone || r.Section == nowWaiting || r.Section == nowOther || r.Hidden {
-				continue
-			}
-			if !strings.Contains(n.grid().plain(), " "+r.State+" ") {
-				t.Errorf("%d cols: the state %q of %s is cut", w, r.State, r.Key)
-			}
-		}
+	if plain := m.grid().plain(); !strings.Contains(plain, GlyphDown+queued) {
+		t.Errorf("the open fold's line:\n%s", plain)
 	}
 }
 
@@ -180,13 +139,11 @@ func TestNowWaitingGroups(t *testing.T) {
 func TestNowDrawerThreeLines(t *testing.T) {
 	pinLocal(t)
 	m := nowReadShell(t, 160, 45)
-	m.lists.now.Select("task:acl-sync-3")
+	m.selectCardKey("task:acl-sync-3")
 	m = keys(t, m, kEnter)
 	var lines []string
-	for _, it := range m.lists.now.items {
-		if strings.HasPrefix(it.Key, nowDrawerKey+"task:acl-sync-3:") {
-			lines = append(lines, it.Line.text())
-		}
+	for _, l := range drawerLines(m) {
+		lines = append(lines, l.text())
 	}
 	all := strings.Join(lines, "\n")
 	for _, want := range []string{"master " + GlyphArrowR + " coder2", "Next: PR 3 of the acl-sync spec", "coder2 " + GlyphArrowR + " master", "approved by foureyes", "w nudge", "enter close"} {
@@ -200,7 +157,7 @@ func TestNowDrawerThreeLines(t *testing.T) {
 	if m = keys(t, m, kEnter); m.ui.now.drawer != "" || m.rd.open() {
 		t.Fatalf("enter on the open row: drawer %q page %v", m.ui.now.drawer, m.rd.open())
 	}
-	m.lists.now.Select("task:acl-sync-3")
+	m.selectCardKey("task:acl-sync-3")
 	if m = keys(t, m, kEnter, 'i'); m.ui.now.drawer != "task:acl-sync-3" || m.ui.line != lineNowReply {
 		t.Fatalf("enter, i on the row: drawer %q line %v", m.ui.now.drawer, m.ui.line)
 	}
@@ -211,9 +168,9 @@ func TestNowReadableGoldens(t *testing.T) {
 	pinLocal(t)
 	for _, size := range [][2]int{{80, 30}, {120, 40}, {160, 45}} {
 		m := nowReadShell(t, size[0], size[1])
-		m.lists.now.Select(nowSecKey + nowWaiting.String())
+		m.selectCardKey(boardFoldQueued)
 		m = keys(t, m, kEnter)
-		m.lists.now.Select("task:acl-sync-3")
+		m.selectCardKey("task:acl-sync-3")
 		m.refresh()
 		checkGolden(t, fmt.Sprintf("now-readable-%dx%d.txt", size[0], size[1]), m.grid().plain()+"\n")
 	}
@@ -227,13 +184,11 @@ func TestNowDrawerDirectiveBeforeChallenge(t *testing.T) {
 	snap.cmdHistory = append(snap.cmdHistory, bus.Event{ID: msID(shellNow.Add(-time.Minute)), Kind: "cmd", Type: bus.CmdChallenge,
 		From: "coder2", Target: "foureyes", Ref: msID(shellNow.Add(-4 * time.Hour)), Message: "review acl-sync-3 at fe6b306d"})
 	m := keys(t, step(t, fixtureShell(t, 160, 45), pollMsg{snap: snap, at: shellNow}), '1')
-	m.lists.now.Select("task:acl-sync-3")
+	m.selectCardKey("task:acl-sync-3")
 	m = keys(t, m, kEnter)
 	var lines []string
-	for _, it := range m.lists.now.items {
-		if strings.HasPrefix(it.Key, nowDrawerKey+"task:acl-sync-3:") {
-			lines = append(lines, it.Line.text())
-		}
+	for _, l := range drawerLines(m) {
+		lines = append(lines, l.text())
 	}
 	all := strings.Join(lines, "\n") // the directive's entry first, the challenge after it (step 1b §4's headers)
 	d, c := strings.Index(all, "Next: PR 3"), strings.Index(all, "review acl-sync-3")
@@ -257,8 +212,12 @@ func TestNowHeadlineGoldens(t *testing.T) {
 	m.cfg.settings.NoReplyAfter, m.cfg.settings.NoAcceptAfter = 2*time.Hour, 30*time.Minute
 	m.refresh()
 	plain := m.grid().plain()
-	if !strings.Contains(plain, "From origin/dev, after your current reviews") || strings.Contains(plain, "re-verify each item on dev HEAD") {
-		t.Errorf("the directive's row is not its headline:\n%s", plain)
+	headline := false
+	for _, c := range allCards(m) {
+		headline = headline || strings.HasPrefix(c.Row.Subject, "From origin/dev, after your current reviews")
+	}
+	if !headline || strings.Contains(plain, "re-verify each item on dev HEAD") {
+		t.Errorf("the directive's card is not its headline:\n%s", plain)
 	}
 	if strings.Contains(plain, "dispatch failing") {
 		t.Errorf("a failed row repeats dispatch failing:\n%s", plain)

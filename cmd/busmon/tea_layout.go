@@ -24,8 +24,9 @@ var shellPanels = append(slices.Clone(narrowPanels), PanelReleases)
 
 // shellCounts is what the shell's layout needs to know about the content.
 type shellCounts struct {
-	Agents    int
-	Composing bool // narrow shows the input row only while composing
+	Agents     int
+	Composing  bool // narrow shows the input row only while composing
+	FoldAgents bool // Agents is its one summary line, the Board below five columns (busmon-kanban §4.2)
 }
 
 // shellLayout is every zone of one screen size. Lower is the tabbed panel's
@@ -157,6 +158,9 @@ func shellWide(w, h int, c shellCounts, tab PanelID) (shellLayout, bool) {
 	avail := h - fixed
 	rows := agentRowsFor(c.Agents, avail, borders)
 	topH := rows + borders
+	if c.FoldAgents {
+		rows, topH = 0, 1
+	}
 	if avail-topH < minShellLower {
 		return shellLayout{}, false
 	}
@@ -179,6 +183,9 @@ func shellMedium(w, h int, c shellCounts, tab PanelID) (shellLayout, bool) {
 	avail := h - fixed
 	rows := agentRowsFor(c.Agents, avail, borders)
 	agentsH := rows + borders
+	if c.FoldAgents {
+		rows, agentsH = 0, 1
+	}
 	lowerH := avail - agentsH
 	if lowerH < minShellLowerMed {
 		return shellLayout{}, false
@@ -233,6 +240,9 @@ func shellNarrow(w, h int, c shellCounts, view PanelID) shellLayout {
 	l.Visible = []PanelID{view}
 	return l
 }
+
+// agentsFolded: Agents is its one summary line (busmon-kanban §4.2).
+func (l shellLayout) agentsFolded() bool { return l.Agents.H == 1 && l.Tier != TierNarrow }
 
 // rect is the frame of a panel on this layout (zero when hidden).
 func (l shellLayout) rect(p PanelID) Rect {

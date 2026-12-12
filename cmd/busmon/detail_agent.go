@@ -337,7 +337,7 @@ func taskDetail(e bus.BoardEntry, task string, now time.Time) (title string, lin
 		}
 	}
 	if e.Request != nil {
-		row("Request", S(RoleMuted, "tracked - open it from Now (r) for delivery and acceptance"))
+		row("Request", S(RoleMuted, "tracked - open it from the Board (r) for delivery and acceptance"))
 	}
 	b.fields(&f, mdWidth)
 	return "Task " + GlyphNone + " " + Preview(task), b.Lines(), strings.Join([]string{task, e.Owner, e.State, branch}, " ")

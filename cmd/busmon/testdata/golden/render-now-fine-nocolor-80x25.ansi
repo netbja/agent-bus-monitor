@@ -1,25 +1,25 @@
  [1magent-bus-monitor[m  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie            [m
-╭─ Agents ─ 11 agents · 2 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
-│[7m▶ [m[7m♙ [m[7mfoureyes       [m[7mwaiting  [m[7m6m  [m[7m [m[7m—  [m[7m [m[7mescalated  [m[7m      need a decision on the …[m▲
-│  ♙ master         waiting  12m  —   pilot            see my ask              ┃
-│  ▲ sentinel       blocked  30m  —   model≠           health ok               │
-│  ✓ architect      done     40m  —   escalating       spec merged             ▼
-╰──────────────────────────────────────────────────────────────────────────────╯
-[1m╭─[m[1m [m[1;7m 1 Now [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m  [m[1m────────────────────────────[m 7 open [1m─╮[m
-[1m│[m  [1mmaster[m ● "review lot 1?"                                 1 question · [1mc[m chat[1m▲[m
-[1m│[m  [1mFlow   [mbuild 1 › review 0 › merge-ready 0 › blocked 1                       [1m┃[m
-[1m│[m    task                     state    detail                  owner      age  [1m┃[m
-[1m│[m[1m▼ Needs you[m                                                              4    [1m┃[m
-[1m│[m  ! review lot 1?          ask      "Merge lot 1 now?"      master     4m     [1m┃[m
-[1m│[m  ! need a decision on th… wait                             foureyes   6m     [1m┃[m
-[1m│[m  ! blocked: waiting for … wait                             sentinel   1m     [1m┃[m
-[1m│[m  ! look at b1             review   asks your review        coder             [1m┃[m
-[1m│[m[1m▼ Needs attention[m                                                        1    [1m┃[m
-[1m│[m  ● park-cmd               unclosed no gate open; close th… coder2     2h     [1m┃[m
-[1m│[m[1m▼ In progress[m                                                            1    [1m│[m
-[1m│[m  ◐ tag-release            accepted accepted 30m ago        release    30m    [1m▼[m
+─ Agents ─ 11 agents · 2 working · 3 blocked · 1 dormant (a shows) ─────────────
+[1m╭─[m[1m [m[1;7m 1 Brd [m[1m [m 2 Pln [1m [m 3 Act [1m   [m[1m‹ [m[1mFor you 4[m[1m · In progress 1 › Review 1 · Merge 0…[m[1m─╮[m
+[1m│[m[1mFor you[m                               4 [1mIn progress[m                          1[1m│[m
+[1m│[m─────────────────────────────────────── ──────────────────────────────────────[1m│[m
+[1m│[m[7m▌[m[1;7mreview lot 1?             [m[7m master · 4m[m  [1mtag-release            [m release · 30m[1m│[m
+[1m│[m[7m▌[m[7m [m[7mask[m[7m · "Merge lot 1 now?"             [m   accepted 30m ago                    [1m│[m
+[1m│[m[7m▌[m[7m [m[7m! answer · enter open                [m   c chat · enter open                 [1m│[m
+[1m│[m                                                                              [1m│[m
+[1m│[m [1mneed a decision on the …[m foureyes · 6m  › 1 other open                       [1m│[m
+[1m│[m  wait                                                                        [1m│[m
+[1m│[m  c chat · enter open                                                         [1m│[m
+[1m│[m                                                                              [1m│[m
+[1m│[m [1mblocked: waiting for an…[m sentinel · 1m                                       [1m│[m
+[1m│[m  wait                                                                        [1m│[m
+[1m│[m  c chat · enter open                                                         [1m│[m
+[1m│[m                                                                              [1m│[m
+[1m│[m [1mlook at b1                      [m coder                                       [1m│[m
+[1m│[m  review · asks your review                                                   [1m│[m
+[1m│[m  c chat · enter open                                                         [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                               
- [1md[m done   [1mT[m triage   [1mp P[m plan   [1mtab[m focus   [1m1-3[m tabs   [1mF1[m help   [1mF5[m health      
+ [1menter[m expand   [1m←→ h l[m column   [1md[m done   [1mT[m triage   [1mF1[m help   [1mF5[m health         

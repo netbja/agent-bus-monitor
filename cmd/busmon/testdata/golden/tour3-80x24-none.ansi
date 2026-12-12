@@ -1,24 +1,24 @@
  [1magent-bus-monitor[m  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie            [m
-╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
-│[7m▶ [m[7m♙ [m[7mfoureyes       [m[7mwaiting  [m[7m6m  [m[7m [m[7m—  [m[7m [m[7mescalated  [m[7m      need a decision on the …[m▲
-│  ♙[1m╭─[m[1;7m Answering a question [m[1m─────────────────────────────────────────[m 3/5 [1m─╮[m   ┃
-│  ▲[1m│[m                                                                      [1m│[m   │
-│  ✓[1m│[m An agent that needs your decision asks a question. It shows in For   [1m│[m   ▼
-╰───[1m│[m you with ●, and the agent reads waiting.                             [1m│[m───╯
-[1m╭─[m[1m [m[1;7m [m[1m│[m                                                                      [1m│[mn [1m─╮[m
-[1m│[m  [1mm[m[1m│[m   [1m! F4[m  open its questions                                           [1m│[mhat[1m│[m
-[1m│[m  [1mF[m[1m│[m   [1m1-9[m   pick an answer                                               [1m│[m   [1m│[m
-[1m│[m   [1m│[m   [1mo[m     Other: write your own answer in the compose window           [1m│[me  [1m│[m
-[1m│[m   [1m│[m                                                                      [1m│[m   [1m│[m
-[1m│[m[1m▼ N[m[1m│[m Your answer wakes the agent; nothing else is needed.                 [1m│[m   [1m│[m
-[1m│[m  ![1m│[m                                                                      [1m│[m   [1m│[m
-[1m│[m  ![1m│[m ○ ○ ● ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                           [1m│[m   [1m│[m
-[1m│[m  ![1m╰──────────────────────────────────────────────────────────────────────╯[m   [1m│[m
-[1m│[m  ! look at b1                    review asks your review   coder             [1m│[m
+─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
+[1m╭─[m[1m [m[1;7m 1 Brd [m[1m [m 2 Pln [1m [m 3 Act [1m   [m[1m‹ [m[1mFor you 4[m[1m · In progress 0 › Review 0 · Merge 0…[m[1m─╮[m
+[1m│[m[1mFor[m[1m╭─[m[1;7m Answering a question [m[1m─────────────────────────────────────────[m 3/5 [1m─╮[m  0[1m│[m
+[1m│[m───[1m│[m                                                                      [1m│[m───[1m│[m
+[1m│[m[7m▌[m[1;7mre[m[1m│[m An agent that needs your decision asks a question. It shows in For   [1m│[m   [1m│[m
+[1m│[m[7m▌[m[7m [m[7ma[m[1m│[m you with ●, and the agent reads waiting.                             [1m│[m   [1m│[m
+[1m│[m[7m▌[m[7m [m[7m![m[1m│[m                                                                      [1m│[m   [1m│[m
+[1m│[m   [1m│[m   [1m! F4[m  open its questions                                           [1m│[m   [1m│[m
+[1m│[m [1mne[m[1m│[m   [1m1-9[m   pick an answer                                               [1m│[m   [1m│[m
+[1m│[m  w[1m│[m   [1mo[m     Other: write your own answer in the compose window           [1m│[m   [1m│[m
+[1m│[m  c[1m│[m                                                                      [1m│[m   [1m│[m
+[1m│[m   [1m│[m Your answer wakes the agent; nothing else is needed.                 [1m│[m   [1m│[m
+[1m│[m [1mbl[m[1m│[m                                                                      [1m│[m   [1m│[m
+[1m│[m  w[1m│[m ○ ○ ● ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                           [1m│[m   [1m│[m
+[1m│[m  c[1m╰──────────────────────────────────────────────────────────────────────╯[m   [1m│[m
 [1m│[m                                                                              [1m│[m
-[1m│[m[1m› Other open[m                                                             1    [1m│[m
+[1m│[m [1mlook at b1                      [m coder                                       [1m│[m
+[1m│[m  review · asks your review                                                   [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                               
  [1menter[m next   [1m←[m back   [1mesc[m skip                                                 

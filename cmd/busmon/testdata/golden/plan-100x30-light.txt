@@ -9,7 +9,7 @@
 │  ▲ docs           blocked  50m  —   armed            waiting for the PR                          │
 │  ▲ qa             blocked  11m  —   held             out of quota                                ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Now   2 Plan   3 Activity · 7 new   · v0.29 ─────────────────────────────────────────────────╮
+╭─  1 Board   2 Plan   3 Activity · 7 new   · v0.29 ───────────────────────────────────────────────╮
 │  master ● "review lot 1?"                                                     1 question · c chat▲
 │                                                                                                  ┃
 │v0.29  ━━━━━━━━━━━━━━▍───────────────────────────────────────────────────────────────────────  1/6┃
@@ -27,4 +27,4 @@
 │ drawer · coder · in progress                                                                     ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   
- enter task   + - priority   space fold all   d done   V releases   ←→ tab   F1 help   F5 health    
+ enter task   + - priority   ←→ tab   space fold all   d done   V releases   F1 help   F5 health    

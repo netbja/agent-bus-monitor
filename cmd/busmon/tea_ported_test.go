@@ -147,7 +147,7 @@ func TestShellReaderAdmitsUnknownCompletenessOnOldEntries(t *testing.T) {
 // drawShell is the shell on st at w x h, as text (tview's harness draw).
 func drawShell(t testing.TB, st *shared, w, h int) string {
 	t.Helper()
-	return shellOf(t, st, w, h, nil).grid().plain()
+	return unfoldAgents(shellOf(t, st, w, h, nil)).grid().plain() // the agents' rows, which the Board's fold hides
 }
 
 var (
@@ -423,7 +423,7 @@ func TestShellComposeFromTheDetailAndToAQuestion(t *testing.T) {
 	sh.asks = []bus.Ask{{ID: "1-0", From: "coder", Title: "GO", State: "open", CreatedAt: time.Now().UnixMilli(),
 		Questions: []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "go", Header: "GO", Question: "Run it?",
 			Options: []bus.AskOption{{Label: "Yes"}, {Label: "No"}}}}}}}
-	m := keys(t, shellOf(t, sh, 160, 45, &fakeWriter{}), kTab)
+	m := keys(t, unfoldAgents(shellOf(t, sh, 160, 45, &fakeWriter{})), kTab)
 	m.lists.agents.Select("foureyes")
 	m = keys(t, m, kEnter, 'i')
 	if m.mode() != ModeCompose || m.ui.compose.recipient() != "foureyes" || m.rd.open() {
@@ -701,7 +701,7 @@ func TestShellDeleteClosesAnOpenThreadWithAReply(t *testing.T) {
 	st.cmdHistory = []bus.Event{{Kind: "cmd", ID: id, Type: "directive", From: "master", Target: "claude-hl-coder", Message: "x"}}
 	fw := &fakeWriter{}
 	m := keys(t, shellOf(t, st, 160, 45, fw), 'r') // every thread: Now, f all (busmon-three-tabs §3); x closes (§4.5)
-	m.lists.now.Select("thr:" + id)
+	m.selectCardKey("thr:" + id)
 	if m.lists.now.Selected() != "thr:"+id {
 		t.Fatalf("no row for the thread")
 	}

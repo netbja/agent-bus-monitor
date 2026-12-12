@@ -1,24 +1,24 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
-╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
-│▶ ♙ foureyes       waiting  6m   —   escalated        need a decision on the …▲
-│  ♙╭─ Writing to an agent ────────────────────────────────────────── 2/5 ─╮   ┃
-│  ▲│                                                                      │   │
-│  ✓│ i opens the line at the bottom. Type @name then your text: that      │   ▼
-╰───│ agent is woken and reads it. @all reaches every agent; tab completes │───╯
-╭─  │ a name.                                                              │n ─╮
-│  m│                                                                      │hat│
-│  F│   i     the line: @coder please rebase                               │   │
-│   │   I ^O  the compose window, several lines; Ctrl+S sends              │e  │
+─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
+╭─  1 Brd   2 Pln   3 Act    ‹ For you 4 · In progress 0 › Review 0 · Merge 0…─╮
+│For╭─ Writing to an agent ────────────────────────────────────────── 2/5 ─╮  0│
+│───│                                                                      │───│
+│▌re│ i opens the line at the bottom. Type @name then your text: that      │   │
+│▌ a│ agent is woken and reads it. @all reaches every agent; tab completes │   │
+│▌ !│ a name.                                                              │   │
 │   │                                                                      │   │
-│▼ N│ Text without @name is a broadcast nobody reads: busmon asks for a    │   │
-│  !│ second enter before it sends one.                                    │   │
-│  !│                                                                      │   │
-│  !│ ○ ● ○ ○ ○   enter next · ← back · esc skip                           │   │
-│  !╰──────────────────────────────────────────────────────────────────────╯   │
-│                                                                              │
-│› Other open                                                             1    │
+│ ne│   i     the line: @coder please rebase                               │   │
+│  w│   I ^O  the compose window, several lines; Ctrl+S sends              │   │
+│  c│                                                                      │   │
+│   │ Text without @name is a broadcast nobody reads: busmon asks for a    │   │
+│ bl│ second enter before it sends one.                                    │   │
+│  w│                                                                      │   │
+│  c│ ○ ● ○ ○ ○   enter next · ← back · esc skip                           │   │
+│   ╰──────────────────────────────────────────────────────────────────────╯   │
+│ look at b1                       coder                                       │
+│  review · asks your review                                                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

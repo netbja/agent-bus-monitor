@@ -145,10 +145,13 @@ func TestMergeQueueGoldens(t *testing.T) {
 			snap.pause = nil
 			m.snap = snap
 			m.refresh()
+			if !m.selectNowRow(nowMerge) { // the merge's card, its column shown
+				t.Fatal("no merge card")
+			}
 			m.paint = newPainter(th)
 			plain := m.grid().plain()
 			if !slices.ContainsFunc(strings.Split(plain, "\n"), func(l string) bool {
-				return strings.Contains(l, "! request priority") && strings.Contains(l, " merge ")
+				return strings.Contains(l, "request priority") && strings.Contains(l, GlyphCardBar)
 			}) {
 				t.Fatalf("no merge row:\n%s", plain)
 			}

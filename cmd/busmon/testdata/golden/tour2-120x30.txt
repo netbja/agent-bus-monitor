@@ -1,26 +1,26 @@
  agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decide   ● 2 unread                  15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44             
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
-╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
-│    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
-│▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the…┃
-│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot · armed            see my ask             ┃
-│  ▲ sentinel       blocked   30m     —        —           —     —     model≠                   health ok              │
-│  ✓ architect      do╭─ Writing to an agent ────────────────────────────────────────────── 2/5 ─╮ec merged            │
-│  ○ coder          pa│                                                                          │smon-charm-b: b1 she…▼
-╰─────────────────────│ i opens the line at the bottom. Type @name then your text: that agent is │─────────────────────╯
-╭─  1 Now   2 Plan   3│ woken and reads it. @all reaches every agent; tab completes a name.      │──────────── 5 open ─╮
-│  master ● "review lo│                                                                          │  1 question · c chat│
-│  Flow   build 0 › re│   i     the line: @coder please rebase                                   │                     │
-│    task             │   I ^O  the compose window, several lines; Ctrl+S sends                  │     owner      age  │
+─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 0 · Review 0 › Merge 0 · Blocked 0 ─── 4 cards ─╮
+│For you                               4 In progress                           0 Review                               0│
+│─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────│
+│▌review lot 1?              master · 4m  › 1 other open                          nothing here                         │
+│▌ ask · "Merge lot 1 ╭─ Writing to an agent ────────────────────────────────────────────── 2/5 ─╮                     │
+│▌ ! answer · enter op│                                                                          │                     │
+│                     │ i opens the line at the bottom. Type @name then your text: that agent is │                     │
+│ need a decision on t│ woken and reads it. @all reaches every agent; tab completes a name.      │                     │
+│  wait               │                                                                          │                     │
+│  c chat · enter open│   i     the line: @coder please rebase                                   │                     │
+│                     │   I ^O  the compose window, several lines; Ctrl+S sends                  │                     │
+│ blocked: waiting for│                                                                          │                     │
+│  wait               │ Text without @name is a broadcast nobody reads: busmon asks for a second │                     │
+│  c chat · enter open│ enter before it sends one.                                               │                     │
 │                     │                                                                          │                     │
-│▼ Needs you          │ Text without @name is a broadcast nobody reads: busmon asks for a second │                4    │
-│  ! review lot 1?    │ enter before it sends one.                                               │   master     4m     │
-│  ! need a decision o│                                                                          │   foureyes   6m     │
-│  ! blocked: waiting │ ○ ● ○ ○ ○   enter next · ← back · esc skip                               │   sentinel   1m     │
-│  ! look at b1       ╰──────────────────────────────────────────────────────────────────────────╯   coder             │
+│ look at b1          │ ○ ● ○ ○ ○   enter next · ← back · esc skip                               │                     │
+│  review · asks your ╰──────────────────────────────────────────────────────────────────────────╯                     │
+│  c chat · enter open                                                                                                 │
 │                                                                                                                      │
-│› Other open                                                                                                     1    │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

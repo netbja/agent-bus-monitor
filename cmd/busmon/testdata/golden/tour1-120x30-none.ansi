@@ -1,28 +1,28 @@
  [1magent-bus-monitor[m   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decide   ● 2 unread                  15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│─ 62% │ 7d ━━━━──│─── 41%   grok 5h ━━━━╋ 100% held 15:44             
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    [m
-╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
-│    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
-│[7m▶ [m[7m♙ [m[7mfoureyes       [m[7mwa[m[1m╭─[m[1;7m Welcome to busmon [m[1m────────────────────────────────────────────────[m 1/5 [1m─╮[m[7med a decision on the…[m┃
-│  ♙ master         wa[1m│[m                                                                          [1m│[me my ask             ┃
-│  ▲ sentinel       bl[1m│[m busmon shows what your agents are doing and what waits for you. A few    [1m│[malth ok              │
-│  ✓ architect      do[1m│[m short pages;[1m esc[m skips, and[1m F1[m then[1m t[m brings them back.                  [1m│[mec merged            │
-│  ○ coder          pa[1m│[m                                                                          [1m│[msmon-charm-b: b1 she…▼
-╰─────────────────────[1m│[m   Agents      each agent, its state and how fresh it is                  [1m│[m─────────────────────╯
-[1m╭─[m[1m [m[1;7m 1 Now [m[1m [m 2 Plan [1m [m 3[1m│[m   1 Now       what is open, one row per task: what needs you first       [1m│[m[1m────────────[m 5 open [1m─╮[m
-[1m│[m  [1mmaster[m ● "review lo[1m│[m               (questions, waits, merges), what is in progress, what      [1m│[m  1 question · [1mc[m chat[1m│[m
-[1m│[m  [1mFlow   [mbuild 0 › re[1m│[m               waits                                                      [1m│[m                     [1m│[m
-[1m│[m    task             [1m│[m   2 Plan      the plan's roadmap: now, next, later                       [1m│[m     owner      age  [1m│[m
-[1m│[m                     [1m│[m   3 Activity  everything said on the bus, live                           [1m│[m                     [1m│[m
-[1m│[m[1m▼ Needs you[m          [1m│[m                                                                          [1m│[m                4    [1m│[m
-[1m│[m  ! review lot 1?    [1m│[m [1mtab[m moves the focus between panels;[1m 1-3[m pick one of the tabs.            [1m│[m   master     4m     [1m│[m
-[1m│[m  ! need a decision o[1m│[m                                                                          [1m│[m   foureyes   6m     [1m│[m
-[1m│[m  ! blocked: waiting [1m│[m New project? Run agentbus init in your shell: it interviews you and      [1m│[m   sentinel   1m     [1m│[m
-[1m│[m  ! look at b1       [1m│[m drafts a plan.                                                           [1m│[m   coder             [1m│[m
+─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────
+[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m   [m[1m‹ [m[1mFor you 4[m[1m · In progress 0 · Review 0 › Merge 0 · [m[1mBlocked 0[m[1m [m[1m───[m 4 cards [1m─╮[m
+[1m│[m[1mFor you[m              [1m╭─[m[1;7m Welcome to busmon [m[1m────────────────────────────────────────────────[m 1/5 [1m─╮[m                    0[1m│[m
+[1m│[m─────────────────────[1m│[m                                                                          [1m│[m─────────────────────[1m│[m
+[1m│[m[7m▌[m[1;7mreview lot 1?       [m[1m│[m busmon shows what your agents are doing and what waits for you. A few    [1m│[m                     [1m│[m
+[1m│[m[7m▌[m[7m [m[7mask[m[7m · "Merge lot 1 [m[1m│[m short pages;[1m esc[m skips, and[1m F1[m then[1m t[m brings them back.                  [1m│[m                     [1m│[m
+[1m│[m[7m▌[m[7m [m[7m! answer · enter op[m[1m│[m                                                                          [1m│[m                     [1m│[m
+[1m│[m                     [1m│[m   Agents      each agent, its state and how fresh it is                  [1m│[m                     [1m│[m
+[1m│[m [1mneed a decision on t[m[1m│[m   1 Board     one card per task in the column of its stage: For you, In  [1m│[m                     [1m│[m
+[1m│[m  wait               [1m│[m               progress, Review, Merge, Blocked; a warning is a mark on   [1m│[m                     [1m│[m
+[1m│[m  c chat · enter open[1m│[m               its card                                                   [1m│[m                     [1m│[m
+[1m│[m                     [1m│[m   2 Plan      the plan's roadmap: now, next, later                       [1m│[m                     [1m│[m
+[1m│[m [1mblocked: waiting for[m[1m│[m   3 Activity  everything said on the bus, live                           [1m│[m                     [1m│[m
+[1m│[m  wait               [1m│[m                                                                          [1m│[m                     [1m│[m
+[1m│[m  c chat · enter open[1m│[m [1mtab[m moves the focus between panels;[1m 1-3[m pick one of the tabs;[1m ←→ h l    [m [1m│[m                     [1m│[m
+[1m│[m                     [1m│[m move between the Board's columns.                                        [1m│[m                     [1m│[m
+[1m│[m [1mlook at b1          [m[1m│[m                                                                          [1m│[m                     [1m│[m
+[1m│[m  review · asks your [1m│[m New project? Run agentbus init in your shell: it interviews you and      [1m│[m                     [1m│[m
+[1m│[m  c chat · enter open[1m│[m drafts a plan.                                                           [1m│[m                     [1m│[m
 [1m│[m                     [1m│[m                                                                          [1m│[m                     [1m│[m
-[1m│[m[1m› Other open[m         [1m│[m ● ○ ○ ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                               [1m│[m                1    [1m│[m
+[1m│[m                     [1m│[m ● ○ ○ ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                               [1m│[m                     [1m│[m
 [1m│[m                     [1m╰──────────────────────────────────────────────────────────────────────────╯[m                     [1m│[m
-[1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m

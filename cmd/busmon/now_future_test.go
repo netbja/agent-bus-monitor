@@ -85,63 +85,6 @@ func TestNowFutureNeedsYouRows(t *testing.T) {
 	}
 }
 
-// §5: the Flow counts on a fixture with each stage, and a reviewer at 4
-// gates and one whose oldest gate is 61 minutes old: both marked, first.
-func TestNowFutureFlowCounts(t *testing.T) {
-	now := shellNow
-	in := nowIn(now)
-	in.requests = []request{
-		{Task: "building", Owner: "coder", State: "accepted", Tracked: true, From: "master", Target: "coder", Created: now.Add(-time.Hour)},
-		{Task: "in-review", Owner: "coder", State: "review", Tracked: true, From: "master", Target: "coder", Created: now.Add(-time.Hour)},
-		{Task: "ready", Owner: "coder2", State: "review", Tracked: true, From: "master", Target: "coder2", Created: now.Add(-time.Hour)},
-		{Task: "stuck", Owner: "coder2", State: "blocked", Tracked: true, From: "master", Target: "coder2", Created: now.Add(-time.Hour), BlockedReason: "CI"},
-		{Task: "closed", Owner: "coder", State: "done", Tracked: true, From: "master", Target: "coder", Created: now.Add(-time.Hour)},
-	}
-	in.merge = bus.MergeQueueRecord{Items: []bus.MergeItem{{Number: 3, Head: strings.Repeat("c", 40), Branch: "coder2/ready", Subjects: []string{"ready"}, Mergeable: true}}}
-	gates := map[string]string{}
-	for i := range 4 {
-		gates[msID(now.Add(-time.Duration(10+i)*time.Minute))] = bus.FormatGateMeta("coder", "in-review", "review")
-	}
-	in.agents["foureyes"].gates = gates
-	in.agents["reviewer-codex"] = &agentState{state: "idle", lastSeen: now, gates: map[string]string{
-		msID(now.Add(-61 * time.Minute)): bus.FormatGateMeta("coder", "in-review", "review")}}
-	in.agents["security"] = &agentState{state: "idle", lastSeen: now, gates: map[string]string{
-		msID(now.Add(-5 * time.Minute)): bus.FormatGateMeta("coder", "in-review", "review")}}
-	f := nowOf(grouped(in)).Flow
-	// review counts an open gate between agents, never the board's word
-	// alone: "ready" is review on the board with no gate (the live board
-	// held 7 such, merged or dead for days, and no gate open).
-	if f.Build != 1 || f.Review != 1 || f.MergeReady != 1 || f.Blocked != 1 {
-		t.Fatalf("flow %+v, want build 1 review 1 merge-ready 1 blocked 1", f)
-	}
-	var got []string
-	for _, r := range f.Reviewers {
-		got = append(got, fmt.Sprintf("%s %d %v", r.Name, r.Open, r.Warn))
-	}
-	if want := []string{"foureyes 4 true", "reviewer-codex 1 true", "security 1 false"}; strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Fatalf("reviewers %q, want %q", got, want)
-	}
-	line := flowLine(f, 160).text()
-	for _, w := range []string{"build 1", "review 1", "merge-ready 1", "blocked 1", "foureyes 4 " + GlyphWarn + " 13m", "reviewer-codex 1 " + GlyphWarn + " 1h", "security 1"} {
-		if !strings.Contains(line, w) {
-			t.Errorf("the Flow line lacks %q: %q", w, line)
-		}
-	}
-	if narrow := flowLine(f, 90).text(); strings.Contains(narrow, "reviews") || !strings.Contains(narrow, "merge-ready 1") {
-		t.Errorf("below 100 columns the reviews part goes first: %q", narrow)
-	}
-	if tiny := flowLine(f, 40).text(); Width(tiny) > 40 || !strings.Contains(tiny, "m 1") {
-		t.Errorf("at 40 columns the stage words shorten: %q", tiny)
-	}
-	// A gate the person opened, or one holding the person, is no reviewer's queue.
-	in.agents["security"].gates = map[string]string{msID(now.Add(-5 * time.Minute)): bus.FormatGateMeta(nowSelf, "in-review", "review")}
-	for _, r := range nowOf(grouped(in)).Flow.Reviewers {
-		if r.Name == "security" {
-			t.Errorf("a gate the person opened counts in security's queue")
-		}
-	}
-}
-
 // futureSnap is the fixture with every alert of §3's table.
 func futureSnap(now time.Time) snapshot {
 	s := nowSnap(now)
@@ -206,10 +149,8 @@ func TestNowFutureAlertPrecedence(t *testing.T) {
 	// Now's own red health line is gone: its rows are the banner's.
 	m := step(t, fixtureShell(t, 160, 45), pollMsg{snap: futureSnap(shellNow), at: shellNow})
 	m = keys(t, m, '1')
-	for _, it := range m.lists.now.items {
-		if it.Key == nowBannerKey {
-			t.Fatalf("Now still draws its own health line: %q", it.Line.text())
-		}
+	if _, ok := m.boardCardOf("health"); ok {
+		t.Fatal("the Board draws its own health card")
 	}
 }
 
@@ -259,7 +200,7 @@ func TestNowFutureMasterLine(t *testing.T) {
 		if !strings.Contains(line, GlyphDotFull) {
 			t.Errorf("%s: no unread dot: %q", c.name, line)
 		}
-		if !strings.Contains(m.grid().plain(), c.want) {
+		if !strings.Contains(keys(t, m, '2').grid().plain(), c.want) { // the Plan's: the Board has none (busmon-kanban §4.1)
 			t.Errorf("%s: master's line is not on screen", c.name)
 		}
 		m = keys(t, m, '1')
@@ -302,7 +243,7 @@ func TestNowFutureMergeKey(t *testing.T) {
 	m.cfg.getenv = func(string) string { return "" } // the person's own shell: no agent runs this busmon
 	m.cfg.ancestor = func(context.Context) (string, error) { return "", nil }
 	m = keys(t, m, '1')
-	m.lists.now.Select("task:merge-me")
+	m.selectCardKey("task:merge-me")
 	m = press(t, m, 'm')
 	if m.ui.merge == nil || m.ui.merge.it.Head != head {
 		t.Fatalf("m on the merge row opened no merge dialog (flash %q)", m.ui.flash)
@@ -311,7 +252,7 @@ func TestNowFutureMergeKey(t *testing.T) {
 	m.ui.merge = nil
 	for _, r := range m.nowM.Rows {
 		if r.Key != "task:merge-me" && !r.System {
-			m.lists.now.Select(r.Key)
+			m.selectCardKey(r.Key)
 			break
 		}
 	}
@@ -335,7 +276,8 @@ func TestNowFutureGoldens(t *testing.T) {
 }
 
 // busmon-agy-p2-6: Activity already lists master's words, so its tab draws no
-// pinned master line; Now and Plan keep it.
+// pinned master line; the Board neither (busmon-kanban §4.1: master's
+// question is a For you card); the Plan keeps it.
 func TestMasterLineNotOnActivity(t *testing.T) {
 	pinLocal(t)
 	id := fmt.Sprintf("%d-0", shellNow.Add(-5*time.Second).UnixMilli())
@@ -349,7 +291,7 @@ func TestMasterLineNotOnActivity(t *testing.T) {
 		for _, l := range m.lists.of(tab).fixed {
 			pinned = pinned || strings.Contains(l.text(), "c chat")
 		}
-		if want := tab != PanelActivity; pinned != want {
+		if want := tab == PanelPlan; pinned != want {
 			t.Errorf("%s: pinned master line %v, want %v", panelNames[tab], pinned, want)
 		}
 		if tab == PanelActivity && strings.Count(screen, "Seven PRs wait on you.") != 1 {

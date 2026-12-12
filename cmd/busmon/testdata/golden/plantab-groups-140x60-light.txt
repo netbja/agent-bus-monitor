@@ -14,7 +14,7 @@
 │  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok                                  │
 │  ○ ui-kimi        paused    9m      —        —           —     —     for you                  charlie: your call on the tabs             │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Now   2 Plan   3 Activity · 7 new   · v0.29 ──────────────────────────────────────────────────────╮╭─ Releases ──────────────────────╮
+╭─  1 Board   2 Plan   3 Activity · 7 new   · v0.29 ────────────────────────────────────────────────────╮╭─ Releases ──────────────────────╮
 │  master ● "review lot 1?"                                                          1 question · c chat││▶ next  0 decided ideas          │
 │                                                                                                       ││  ● v0.29  3/9  now              │
 │v0.29  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━▍────────────────────────────────────────────────────────────  3/9││  no checkout here               │
@@ -57,4 +57,4 @@
 │ h1 · coder · in progress                                                                              ││                                 │
 ╰───────────────────────────────────────────────────────────────────────────────────────────────────────╯╰─ enter plan · V hide ───────────╯
 ›                                                                                                                                           
- enter task   + - priority   space fold all   d done   V releases   T triage   p P plan   tab focus   / ^P commands   F1 help   F5 health   
+ enter task   + - priority   ←→ tab   space fold all   d done   V releases   T triage   p P plan   tab focus   F1 help   F5 health          

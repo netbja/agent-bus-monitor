@@ -491,3 +491,73 @@ func TestRecordPlace(t *testing.T) {
 		}
 	}
 }
+
+// foureyes' kanban-3 nit M3: an approved head the queue holds only as
+// Undelivered places a request in Merge while it waits; a done request
+// whose approval is only there is Done's (q.waiting()).
+func TestBoardUndeliveredMerge(t *testing.T) {
+	in := nowIn(shellNow)
+	in.requests = []request{tracked("und", "accepted", "coder", shellNow.Add(-time.Hour))}
+	in.merge = bus.MergeQueueRecord{Undelivered: []bus.MergeUndelivered{{Subject: "und", Head: "f" + strings.Repeat("0", 39)}}}
+	if got, _ := where(boardFor(in, false), "task:und"); got != "Merge" {
+		t.Errorf("accepted, approval undelivered: %s, want Merge", got)
+	}
+	in.requests[0].State = "done"
+	if got, _ := where(boardFor(in, false), "task:und"); got != "Done" {
+		t.Errorf("done, approval undelivered: %s, want Done", got)
+	}
+}
+
+// foureyes' kanban-3 nit M1b: a ready merge sharing its card with another
+// For you record (a wait on the same task) is a decide in the strip, not a
+// merge; the total is For you's count either way.
+func TestBoardStripMergeOrDecide(t *testing.T) {
+	merge := nowRecord{Kind: "merge", ID: "a" + strings.Repeat("0", 39), Section: nowNeedsYou, Word: "merge", mergeable: true}
+	wait := nowRecord{Kind: "foryou", ID: "wait:coder:1", Section: nowNeedsYou, Word: "wait"}
+	for _, c := range []struct {
+		name          string
+		recs          []nowRecord
+		decide, merge int
+	}{
+		{"a ready merge alone", []nowRecord{merge}, 0, 1},
+		{"a ready merge and a wait", []nowRecord{merge, wait}, 1, 0},
+		{"a wait alone", []nowRecord{wait}, 1, 0},
+	} {
+		b := boardOf(nowModel{Rows: []nowRow{{Key: "task:x", Owner: "coder", Records: c.recs}}}, nowInput{}, false)
+		q := b.strip(0)
+		if q.decide != c.decide || q.merge != c.merge || q.decide+q.merge != b.forYouCount() {
+			t.Errorf("%s: strip %+v, For you %d", c.name, q, b.forYouCount())
+		}
+	}
+}
+
+// foureyes' kanban-3 nit M2: a notice thread is off the Board without the
+// filter all (or notices), in In progress's other fold with it.
+func TestBoardNoticeNeedsAll(t *testing.T) {
+	nm := nowModel{Rows: []nowRow{{Key: "thr:n1", Owner: "coder", Notice: true,
+		Records: []nowRecord{{Kind: "thread", ID: "n1", Section: nowOther, Word: "notice"}}}}}
+	if got, _ := where(boardOf(nm, nowInput{}, false), "thr:n1"); got != "off" {
+		t.Errorf("without all: %s", got)
+	}
+	if got, _ := where(boardOf(nm, nowInput{}, true), "thr:n1"); got != "other" {
+		t.Errorf("with all: %s", got)
+	}
+}
+
+// foureyes' kanban-3 nit M6b: a card whose owner is no valid name folds
+// with nothing; a valid owner and a cause make the group key.
+func TestCardGroupNeedsAValidOwner(t *testing.T) {
+	row := nowRow{Phrase: "unclosed review: no gate open"}
+	if k := cardGroup(boardCard{Owner: "Not A Name!", Row: row}); k != "" {
+		t.Errorf("an invalid owner groups: %q", k)
+	}
+	if k := cardGroup(boardCard{Owner: "", Row: row}); k != "" {
+		t.Errorf("no owner groups: %q", k)
+	}
+	if k := cardGroup(boardCard{Owner: "coder", Row: row}); k != attentionGroup("coder", "unclosed review") {
+		t.Errorf("a valid owner: %q", k)
+	}
+	if k := cardGroup(boardCard{Owner: "coder", Row: nowRow{}}); k != "" {
+		t.Errorf("no cause groups: %q", k)
+	}
+}

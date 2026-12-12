@@ -53,7 +53,8 @@ type listState struct {
 	onChange       func(key string, live bool)
 	lastSeen       string // the last item drawn while live (holdSelection)
 	onOpen         func(key string)
-	bottom         int // rows kept under the items, inside the frame, for the caller to draw (the Plan tab's detail)
+	bottom         int  // rows kept under the items, inside the frame, for the caller to draw (the Plan tab's detail)
+	noScroll       bool // the caller draws and scrolls the inside (the Board): no scrollbar on the frame
 }
 
 func (l *listState) SetHeader(h Line) { l.header = h }
@@ -232,6 +233,9 @@ func (l *listState) ClearSelection() {
 
 // Scroll reports the viewport for the scrollbar and the frame label.
 func (l *listState) Scroll() ScrollState {
+	if l.noScroll {
+		return ScrollState{}
+	}
 	return ScrollState{Total: len(l.items), Top: l.top, Visible: l.rows()}
 }
 

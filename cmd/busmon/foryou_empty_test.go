@@ -84,7 +84,7 @@ func TestForYouEmptyNamesWhatIsOwed(t *testing.T) {
 	if items := forYou(s, nil); len(items) != 0 {
 		t.Errorf("the waiting plan task as an item: %+v", items)
 	}
-	for _, w := range []string{"Owed by you: 2 requests (1 Now)", "Next for you: Pick the notifications order"} {
+	for _, w := range []string{"Owed by you: 2 requests (1 Board)", "Next for you: Pick the notifications order"} {
 		if !strings.Contains(text, w) {
 			t.Errorf("lacks %q:\n%s", w, text)
 		}
@@ -123,7 +123,7 @@ func TestRecapKeepsWhatThePanelDoesNotList(t *testing.T) {
 // One request owed reads in the singular (foureyes' nit: owed > 1 survived).
 func TestForYouEmptyOneRequestOwed(t *testing.T) {
 	text := plainOf(forYouEmpty(snapshot{}, 1, 0))
-	if !strings.Contains(text, "Owed by you: 1 request (1 Now)") || strings.Contains(text, "Nothing expected") {
+	if !strings.Contains(text, "Owed by you: 1 request (1 Board)") || strings.Contains(text, "Nothing expected") {
 		t.Errorf("one request owed:\n%s", text)
 	}
 }
@@ -192,16 +192,16 @@ func TestRecapCursorKeepsItsRowOnResize(t *testing.T) {
 func TestForYouEmptyCountsThePlanDecisions(t *testing.T) {
 	s := planSnap(personTask("w", "pick the order", plan.Waiting))
 	rows := forYouEmptyRows(s, 0, 10)
-	if got := plainOf(forYouEmpty(s, 0, 10)); got != "10 decisions in the plan (1 Now)\nNext for you: pick the order" {
+	if got := plainOf(forYouEmpty(s, 0, 10)); got != "10 decisions in the plan (1 Board)\nNext for you: pick the order" {
 		t.Fatalf("ten decisions:\n%s", got)
 	}
 	if rows[0].line[0].Role != RoleAttention || rows[0].key != "" {
 		t.Fatalf("the line: %+v", rows[0])
 	}
-	if got := plainOf(forYouEmpty(s, 0, 1)); !strings.HasPrefix(got, "1 decision in the plan (1 Now)\n") {
+	if got := plainOf(forYouEmpty(s, 0, 1)); !strings.HasPrefix(got, "1 decision in the plan (1 Board)\n") {
 		t.Fatalf("one decision:\n%s", got)
 	}
-	if got := plainOf(forYouEmpty(s, 2, 3)); got != "Owed by you: 2 requests (1 Now)\n3 decisions in the plan (1 Now)\nNext for you: pick the order" {
+	if got := plainOf(forYouEmpty(s, 2, 3)); got != "Owed by you: 2 requests (1 Board)\n3 decisions in the plan (1 Board)\nNext for you: pick the order" {
 		t.Fatalf("owed and decisions:\n%s", got)
 	}
 }
@@ -216,7 +216,7 @@ func TestForYouEmptyOwedIsNoPlanDecision(t *testing.T) {
 	}
 	// The empty state the recap shows (For you's panel is gone, busmon-future §4.3).
 	got := strings.Split(plainOf(forYouEmpty(m.snap, m.lists.reqView.count(secOwed), m.nowM.decideCount())), "\n")
-	want := []string{"Owed by you: 1 request (1 Now)", "1 decision in the plan (1 Now)", "Next for you: Decide: notifications order"}
+	want := []string{"Owed by you: 1 request (1 Board)", "1 decision in the plan (1 Board)", "Next for you: Decide: notifications order"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("empty state %q, want %q", got, want)
 	}
@@ -241,7 +241,7 @@ func TestRecapEmptyForYouNamesTheDecisions(t *testing.T) {
 	for _, r := range p.recap.Rows {
 		titles = append(titles, r.Title)
 	}
-	if !slices.Contains(titles, "1 decision in the plan (1 Now)") || slices.Contains(titles, "Nothing expected from you.") {
+	if !slices.Contains(titles, "1 decision in the plan (1 Board)") || slices.Contains(titles, "Nothing expected from you.") {
 		t.Fatalf("recap For you: %q", titles)
 	}
 }

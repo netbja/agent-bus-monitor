@@ -1,24 +1,24 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
-╭─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-4 of …─╮
-│▶ ♙ foureyes       waiting  6m   —   escalated        need a decision on the …▲
-│  ♙ master         waiting  12m  —   pilot            see my ask              ┃
-│  ✓ architect      done     40m  —   escalating       spec merged             │
-│  ○ coder          paused   2m   —   gate 1           busmon-charm-b: b1 shell▼
-╰──────────────────────────────────────────────────────────────────────────────╯
+─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─────────────
 ╭─ Plan ─────────────────────────────────────────────────── y copy · esc back ─╮
-│ v0.29  ━━━━━━━━━━────────────────────    3/9   6 left · 1 for you            ▲
-│ ──────────────────────────────────────────────────────────────────────────── ┃
-│ ▼ Leave herdr            ━━▍─────────    1/5  waits for you                  ┃
-│ ▶ ● title h1  coder   in progress                                            ┃
-│   ✓ title h5  coder   approved                                               ┃
-│   ♙ title h2  person  decide                                                 ┃
-│   ‖ title h3  coder   after h1                                               ┃
-│ ▼ Self-repair watcher    ━━━━━━──────    1/2  in progress                    ┃
+│ v0.29  ━━━━━━━━━━────────────────────    3/9   6 left · 1 for you            │
+│ ──────────────────────────────────────────────────────────────────────────── │
+│ ▼ Leave herdr            ━━▍─────────    1/5  waits for you                  │
+│ ▶ ● title h1  coder   in progress                                            │
+│   ✓ title h5  coder   approved                                               │
+│   ♙ title h2  person  decide                                                 │
+│   ‖ title h3  coder   after h1                                               │
+│ ▼ Self-repair watcher    ━━━━━━──────    1/2  in progress                    │
 │     title s1  coder   upcoming                                               │
+│ ▼ Other                  ────────────    0/1  not started                    │
+│     title o1  coder   upcoming                                               │
+│ ▶ 1 group done · 1 task   (d shows)                                          │
+│                                                                              │
+│                                                                              │
 │ ──────────────────────────────────────────────────────────────────────────── │
 │ h1 · in progress · coder                                                     │
-│ for you: nothing        enter: task page   + - priority   d done             ▼
+│ for you: nothing        enter: task page   + - priority   d done             │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ↑↓ j k scroll   y copy   n p ←→ next/prev   d done   esc q close   F5 health   
