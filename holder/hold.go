@@ -70,6 +70,9 @@ func (t *terminal) endHold(release bool) {
 	t.noticeAll()
 	t.mu.Unlock()
 	if release && len(b) > 0 {
+		t.mu.Lock()
+		t.noteInput() // the program reads them now (holder-drain-auto §3.1 C)
+		t.mu.Unlock()
 		_, _ = t.pty.Write(b)
 	}
 }
