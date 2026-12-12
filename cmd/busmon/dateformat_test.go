@@ -30,7 +30,7 @@ func TestResetClockDatesTheReset(t *testing.T) {
 // formats, each with a sample; a change applies at the next redraw.
 func TestSettingsDateFormat(t *testing.T) {
 	t.Cleanup(func() { dateFormat = quota.DateRelative })
-	if c := settingChoices["display.date_format"]; strings.Join(c, ",") != "relative,iso,clock12" {
+	if c := rowChoices(settingRow{Key: "display.date_format"}); strings.Join(c, ",") != "relative,iso,clock12" {
 		t.Fatalf("choices %v", c)
 	}
 	help := settingHelps["display.date_format"]

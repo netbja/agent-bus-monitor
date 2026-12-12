@@ -42,7 +42,7 @@ type settingsPage struct {
 	list    *optionList // the edited key's fixed list, open (nil = none)
 	text    string      // the editor's text
 	capture bool        // the edited key waits for a key press (settings-key-capture (2))
-	choice  int         // a key of settingChoices: the option under the cursor
+	choice  int         // a key chosen with ←→ (rowChoices): the option under the cursor
 	confirm string      // the key a d waits a y for
 	reset   []string    // the keys a D waits a y for (nil = none)
 	err     string      // the last refusal, in the rule's own words
@@ -84,15 +84,6 @@ func (s *settingsPage) selectable() int {
 	}
 	return n
 }
-
-// themeChoices are display.theme's values, in the page's order.
-var themeChoices = []string{"auto", "dark", "light"}
-
-// settingChoices are the keys chosen with ←→ among their values, in the
-// page's order (busmon-icons: display.icons joins the theme).
-var settingChoices = map[string][]string{"sound.mode": {"player", "bell", "off"}, "display.theme": themeChoices, "display.icons": {iconsOff, iconsNerd, iconsFont},
-	"sentinel.reload": {"on", "propose", "off"}, "compose.at_path": {"absolute", "relative"}, "compose.context_key": {"ctrl+o", "ctrl+g", "ctrl+k"}, "display.graphs": {graphsAuto, graphsBlock, graphsBraille, graphsASCII}, "display.rendering": {"auto", "fine", "basic"},
-	"display.date_format": quota.DateFormats}
 
 // settingsMsg is the rows read again, after an open or a write.
 type settingsMsg struct {
@@ -488,10 +479,10 @@ func (m *Model) settingsKey(act Action, k Key) tea.Cmd {
 			cur := m.cfg.settings.Sound.Files[event]
 			s.edit, s.list, s.err = row.Key, newOptionList(soundOptions(event, cur), choiceValue(row)), ""
 			s.list.hint = "each sound plays as the cursor reaches it"
-		case key.Choices() != nil: // a fixed list: chosen from it, never typed (language-picker)
-			s.edit, s.list = row.Key, newOptionList(key.Choices(), row.Value)
 		case rowChoices(row) != nil:
 			s.edit, s.choice = row.Key, max(0, indexOf(rowChoices(row), choiceValue(row)))
+		case key.Choices() != nil && !key.List: // a long fixed list: chosen from it, never typed (language-picker)
+			s.edit, s.list = row.Key, newOptionList(key.Choices(), row.Value)
 		case captureKeys[row.Key]: // a key name: the next key press, the text entry on e
 			s.edit, s.capture, s.err = row.Key, true, ""
 		default:
@@ -1132,7 +1123,7 @@ func settingControl(s *settingsPage, r settingRow) Line {
 		l = Line{S(RoleOK, GlyphWorking+" on")}
 	case r.Kind == config.Bool:
 		l = Line{S(RoleMuted, GlyphIdle+" off")}
-	case rowChoices(r) != nil:
+	case rowChoices(r) != nil && r.Editable: // a PersonOnly row's options are in its help, never drawn as a choice
 		l = Line{S(RoleMuted, GlyphChoiceL+" "), S(RoleAccent, text), S(RoleMuted, " "+GlyphChoiceR)}
 	default:
 		l = Line{S(role, text)}

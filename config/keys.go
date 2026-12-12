@@ -12,7 +12,6 @@ package config
 import (
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -107,6 +106,10 @@ type Key struct {
 	// key's own rules still judge every value (agentbus config set, a hand
 	// edit of config.toml).
 	Options func() []Option
+	// Guarded keys send data out or weaken a protection (notify.detail full,
+	// broker.acl off...): a page opens their choice and writes only the value
+	// Enter confirms, never on one key press (config-closed-sets §3.4).
+	Guarded bool
 
 	env  func(raw string) (any, envResult) // today's env rule, for a non-empty value
 	file func(v any) (any, string)         // a decoded file value: the setting, or why not
@@ -123,23 +126,17 @@ var Keys = append([]*Key{
 	{Name: "waiting.fade", Kind: Bool, Default: true, ReadBy: "busmon", Legacy: true, file: fileBool},
 	// Sounds (busmon-sounds): busmon plays one per event on the person's
 	// machine. AGENT_BUS_SOUND=off mutes it whatever the file says.
-	{Name: "sound.mode", Env: "AGENT_BUS_SOUND", Kind: String, Default: "player", ReadBy: "busmon", MachineOnly: true,
+	{Name: "sound.mode", Env: "AGENT_BUS_SOUND", Kind: String, Default: "player", ReadBy: "busmon", MachineOnly: true, Options: values("player", "bell", "off"),
 		env: func(raw string) (any, envResult) { // AGENT_BUS_SOUND=off mutes; bell or player choose; another value is ignored
 			if raw = strings.ToLower(strings.TrimSpace(raw)); raw == "player" || raw == "bell" || raw == "off" {
 				return raw, envUse
 			}
 			return nil, envSkip
-		},
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && (s == "player" || s == "bell" || s == "off") {
-				return s, ""
-			}
-			return nil, "want player, bell or off"
 		}},
 	{Name: "sound.volume", Kind: Int, Default: 70, ReadBy: "busmon", MachineOnly: true,
 		file: fileInt(func(n int) bool { return n >= 0 && n <= 100 }, "want a whole number from 0 to 100")},
 	{Name: "sound.events", Kind: String, List: true, Default: "decision,prompt", ReadBy: "busmon", MachineOnly: true,
-		file: fileNameList("want a list of: "+strings.Join(RaisedSoundEvents, ", "), soundEvent)},
+		Options: values(RaisedSoundEvents...)},
 	{Name: "sound.quiet", Kind: String, Default: "", ReadBy: "busmon", MachineOnly: true,
 		file: func(v any) (any, string) {
 			s, ok := v.(string)
@@ -153,91 +150,50 @@ var Keys = append([]*Key{
 		}},
 	{Name: "recap.auto_after", Kind: Duration, Default: 8 * time.Hour, ReadBy: "busmon", Legacy: true, file: fileDuration(true)},
 	{Name: "display.theme", Env: "AGENT_BUS_BUSMON_THEME", Kind: String, Default: "auto", ReadBy: "busmon", Legacy: true,
-		Flag: "busmon --theme", Invalid: "busmon refuses to start",
+		Flag: "busmon --theme", Invalid: "busmon refuses to start", Options: values("auto", "dark", "light"),
 		env: func(raw string) (any, envResult) {
 			if isTheme(raw) {
 				return raw, envUse
 			}
 			return nil, envInvalid
-		},
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && isTheme(s) {
-				return s, ""
-			}
-			return nil, "want auto, dark or light"
 		}},
 	// busmon-icons (spec 2026-11-02-busmon-icons-design.md): an icon per agent
 	// and provider, off by default; a wrong value is skipped, never a broken screen.
-	{Name: "display.icons", Env: "AGENT_BUS_BUSMON_ICONS", Kind: String, Default: "off", ReadBy: "busmon",
+	{Name: "display.icons", Env: "AGENT_BUS_BUSMON_ICONS", Kind: String, Default: "off", ReadBy: "busmon", Options: values("off", "nerd", "agent-font"),
 		env: func(raw string) (any, envResult) {
 			if isIcons(raw) {
 				return raw, envUse
 			}
 			return nil, envSkip
-		},
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && isIcons(s) {
-				return s, ""
-			}
-			return nil, "want off, nerd or agent-font"
 		}},
 	// braille-sparklines §2, folded into display.rendering (tui-rendering §3,
 	// the person's Q4): kept one release, mapped (block basic, braille fine,
 	// ascii ascii) when display.rendering is not set.
-	{Name: "display.graphs", Env: "AGENT_BUS_BUSMON_GRAPHS", Kind: String, Default: "auto", ReadBy: "busmon",
+	{Name: "display.graphs", Env: "AGENT_BUS_BUSMON_GRAPHS", Kind: String, Default: "auto", ReadBy: "busmon", Options: values("auto", "block", "braille", "ascii"),
 		env: func(raw string) (any, envResult) {
 			if isGraphs(raw) {
 				return raw, envUse
 			}
 			return nil, envSkip
-		},
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && isGraphs(s) {
-				return s, ""
-			}
-			return nil, "want auto, block, braille or ascii"
 		}},
 	// tui-rendering §3 (the person's Q1, Q4): how fine busmon draws its bars,
 	// gauges and sparklines; auto is fine on a UTF-8 locale. It wins over
 	// display.graphs when set; a locale without UTF-8 forces ascii.
-	{Name: "display.rendering", Kind: String, Default: "auto", ReadBy: "busmon",
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && (s == "auto" || s == "fine" || s == "basic") {
-				return s, ""
-			}
-			return nil, "want auto, fine or basic"
-		}},
+	{Name: "display.rendering", Kind: String, Default: "auto", ReadBy: "busmon", Options: values("auto", "fine", "basic")},
 	// compose-at-file §5 (the person, Q1): the path busmon's @ inserts in the
 	// compose window, absolute (the default) or relative to the project's
 	// root. A home path (@~/) is always absolute.
-	{Name: "compose.at_path", Kind: String, Default: "absolute", ReadBy: "busmon",
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && (s == "absolute" || s == "relative") {
-				return s, ""
-			}
-			return nil, "want absolute or relative"
-		}},
+	{Name: "compose.at_path", Kind: String, Default: "absolute", ReadBy: "busmon", Options: values("absolute", "relative")},
 	// status-summary §4.1 (the person, Q2): the compose window's key that
 	// attaches the selected row as a context chip; Ctrl+O, or another for a
 	// terminal that swallows it.
-	{Name: "compose.context_key", Kind: String, Default: "ctrl+o", ReadBy: "busmon",
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && (s == "ctrl+o" || s == "ctrl+g" || s == "ctrl+k") {
-				return s, ""
-			}
-			return nil, "want ctrl+o, ctrl+g or ctrl+k"
-		}},
+	{Name: "compose.context_key", Kind: String, Default: "ctrl+o", ReadBy: "busmon", Options: values("ctrl+o", "ctrl+g", "ctrl+k")},
 	// quota settings spec §2.3: how a reset (and any time to come) is written,
 	// by busmon and by the dispatcher's messages. No environment variable: a
 	// service reads config.toml as it is at each message, never a start-time
 	// copy (foureyes on r3).
 	{Name: "display.date_format", Kind: String, Default: "relative", ReadBy: "busmon, dispatch, agentbus quota",
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && (s == "relative" || s == "iso" || s == "clock12") {
-				return s, ""
-			}
-			return nil, "want relative (today 13:59), iso (2026-11-18 13:59) or clock12 (today 1:59 PM)"
-		}},
+		Options: labelled("relative", "today 13:59", "iso", "2026-11-18 13:59", "clock12", "today 1:59 PM")}, // quota.DateFormats, TestDateFormatsAreTheOptions
 	// Activity's auto-scroll (palette spec §8.3): on, it scrolls with new
 	// lines (a wheel up or a selection above the live window pauses it); off,
 	// it never scrolls by itself and end/G jumps to the newest line once.
@@ -327,7 +283,7 @@ var Keys = append([]*Key{
 	// project), the person's: auto and max_wait in config.toml alone, the
 	// window from busmon's Shift+C as well (Q2). No env variable.
 	{Name: "updates.auto", Kind: String, Default: "notify", ReadBy: "agentbus update --auto (installs when install, else only checks), agentbus service run updater (notify runs no pass), busmon (shown)", MachineOnly: true, PersonOnly: true,
-		file: fileOneOf("notify", "install")},
+		Options: values("notify", "install")},
 	{Name: "updates.window", Kind: String, Default: "03:00-05:00", ReadBy: "agentbus service run updater (the updater's loop, started by agentbus up from quiet-update step 4e), busmon (shown)", MachineOnly: true, PersonEdit: true,
 		file: func(v any) (any, string) {
 			if s, ok := v.(string); ok {
@@ -350,7 +306,7 @@ var Keys = append([]*Key{
 	// ask after an install that restarted a project's dispatcher; off never
 	// does. The drain child's bound. The person's, per host, config.toml.
 	{Name: "updates.drain", Kind: String, Default: "ask", ReadBy: "agentbus update and update --auto (the drain ask after an install)", MachineOnly: true, PersonOnly: true,
-		file: fileOneOf("ask", "off")},
+		Options: values("ask", "off")},
 	{Name: "updates.drain_timeout", Kind: Duration, Default: 10 * time.Minute, ReadBy: "agentbus update --drains (each holder drain --approved child)", MachineOnly: true, PersonOnly: true,
 		file: filePositiveDuration},
 	// How long the person's typed yes to merge a PR stays usable (merge-ready
@@ -600,18 +556,13 @@ var Keys = append([]*Key{
 	// its rule refuses, from the env or the file, or shadow outside dev, is
 	// refused: the watcher stays off (SelfRepairMode).
 	{Name: "dispatch.self_repair", Env: "AGENT_BUS_SELF_REPAIR", Kind: String, Default: "on", ReadBy: "dispatch",
-		Invalid: "self-repair stays off", DevOnly: []string{"shadow"}, FailClosed: true,
+		Invalid: "self-repair stays off", DevOnly: []string{"shadow"}, FailClosed: true, Guarded: true,
+		Options: labelled("on", "on", "off", "off", "shadow", "development mode only"),
 		env: func(raw string) (any, envResult) {
 			if isSelfRepairMode(raw) {
 				return raw, envUse
 			}
 			return nil, envInvalid
-		},
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && isSelfRepairMode(s) {
-				return s, ""
-			}
-			return nil, "want on, off or shadow (shadow in development mode only)"
 		}},
 	// Its budgets per agent (the person, Q5): one relaunch per this long, at
 	// most this many a day; a fourth death in a day is a crash loop.
@@ -672,18 +623,12 @@ var Keys = append([]*Key{
 	// launchd or none: detached supervisors (holder.Supervised, 6c3). The
 	// variable is the one it has always been.
 	{Name: "services.manager", Env: "AGENTBUS_SERVICE_MANAGER", Kind: String, Default: "auto", MachineOnly: true,
-		ReadBy: "agentbus up, service, down, health, restore, suspend; busmon",
+		ReadBy: "agentbus up, service, down, health, restore, suspend; busmon", Options: values("auto", "systemd", "launchd", "none"),
 		env: func(raw string) (any, envResult) {
 			if isServicesManager(raw) {
 				return raw, envUse
 			}
 			return nil, envSkip
-		},
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && isServicesManager(s) {
-				return s, ""
-			}
-			return nil, "want auto, systemd, launchd or none"
 		}},
 	// agentbus attach's prefix key (herdr exit spec 4.6): <prefix> d detaches,
 	// <prefix> <prefix> sends one. f1-f12 or ctrl+<letter>, ctrl+\, ctrl+];
@@ -743,18 +688,12 @@ var Keys = append([]*Key{
 	// No env: a person's choice kept in a file. roles.toml is checked by start
 	// at use (config imports no rolecfg).
 	{Name: "start.team", Kind: String, Default: "", ReadBy: "agentbus start", file: fileTeam},
-	{Name: "sentinel.reload", Env: "AGENT_BUS_RELOAD", Kind: String, Default: "on", ReadBy: "agentbus reload, sentinel",
+	{Name: "sentinel.reload", Env: "AGENT_BUS_RELOAD", Kind: String, Default: "on", ReadBy: "agentbus reload, sentinel", Guarded: true, Options: values("on", "propose", "off"),
 		env: func(raw string) (any, envResult) {
 			if raw == "propose" || raw == "off" {
 				return raw, envUse
 			}
 			return "on", envUse
-		},
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && (s == "on" || s == "propose" || s == "off") {
-				return s, ""
-			}
-			return nil, "want on, propose or off"
 		}},
 	// Suspend (spec 2026-11-03-suspend-resume-design.md, §12 Q5): how long
 	// agentbus suspend waits for running turns to end before it cancels (or,
@@ -794,18 +733,13 @@ var Keys = append([]*Key{
 		file: filePositiveInt},
 	{Name: "board.wip_limit", Kind: Int, Default: 2, ReadBy: "agentbus request accept, agentbus request send, busmon", MachineOnly: true, Project: true, PersonEdit: true,
 		file: fileInt(func(n int) bool { return n >= 0 }, "want a whole number, 0 or more (0: no limit)")},
-	{Name: "delivery.forge", Env: "AGENT_BUS_DELIVERY_FORGE", Kind: String, Default: "auto", ReadBy: "agentbus deliver, dispatch", MachineOnly: true,
+	{Name: "delivery.forge", Env: "AGENT_BUS_DELIVERY_FORGE", Kind: String, Default: "auto", ReadBy: "agentbus deliver, dispatch", MachineOnly: true, Guarded: true,
+		Options: values("auto", "github", "gitlab", "bitbucket", "none", "local"),
 		env: func(raw string) (any, envResult) {
 			if isForge(raw) {
 				return raw, envUse
 			}
 			return nil, envSkip
-		},
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && isForge(s) {
-				return s, ""
-			}
-			return nil, "want auto, github, gitlab, bitbucket, none or local"
 		}},
 	{Name: "delivery.base", Env: "AGENT_BUS_DELIVERY_BASE", Kind: String, Default: "main", ReadBy: "agentbus deliver, missions, request, request steps, init, retro; dispatch (board-drift, losable, merge-queue chores)", MachineOnly: true,
 		env: func(raw string) (any, envResult) {
@@ -827,7 +761,7 @@ var Keys = append([]*Key{
 	// the gate and same_provider_ok are the person's (§6 Q3); never_small
 	// only narrows it (globs added to deliver's defaults, never removing one).
 	{Name: "delivery.single_approval", Kind: String, Default: "off", ReadBy: "agentbus deliver", MachineOnly: true, Project: true, PersonOnly: true,
-		file: fileOneOf("off", "small")},
+		Options: values("off", "small")},
 	{Name: "delivery.small_max_lines", Kind: Int, Default: 150, ReadBy: "agentbus deliver", MachineOnly: true, Project: true, PersonOnly: true,
 		file: filePositiveInt},
 	{Name: "delivery.small_max_files", Kind: Int, Default: 5, ReadBy: "agentbus deliver", MachineOnly: true, Project: true, PersonOnly: true,
@@ -837,36 +771,24 @@ var Keys = append([]*Key{
 			return strings.TrimSpace(s) != "" && !strings.ContainsAny(s, "\n\r,")
 		})},
 	{Name: "delivery.same_provider_ok", Kind: String, Default: "off", ReadBy: "agentbus deliver", MachineOnly: true, Project: true, PersonOnly: true, ProjectOnly: true,
-		file: fileOneOf("off", "docs", "small")},
-	{Name: "broker.runtime", Env: "AGENT_BUS_BROKER_RUNTIME", Kind: String, Default: "docker", ReadBy: "./setup.sh, agentbus up, dispatch, busmon", MachineOnly: true,
+		Options: values("off", "docs", "small")},
+	{Name: "broker.runtime", Env: "AGENT_BUS_BROKER_RUNTIME", Kind: String, Default: "docker", ReadBy: "./setup.sh, agentbus up, dispatch, busmon", MachineOnly: true, Options: values("docker", "podman"),
 		env: func(raw string) (any, envResult) {
 			if IsBrokerRuntime(raw) {
 				return raw, envUse
 			}
 			return nil, envSkip
-		},
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && IsBrokerRuntime(s) {
-				return s, ""
-			}
-			return nil, "want docker or podman"
 		}},
 	// The broker's users (broker-hardening step 4b): off, every process logs
 	// in as the default user (requirepass), as before; on, each logs in as its
 	// role's ACL user (bus.ACLUserFor) with its own password file. The person
 	// turns it on with ./setup.sh acl on, which also writes the users.
-	{Name: "broker.acl", Env: "AGENT_BUS_BROKER_ACL", Kind: String, Default: "off", ReadBy: "agentbus (the services included), busmon", MachineOnly: true,
+	{Name: "broker.acl", Env: "AGENT_BUS_BROKER_ACL", Kind: String, Default: "off", ReadBy: "agentbus (the services included), busmon", MachineOnly: true, Guarded: true, Options: values("off", "on"),
 		env: func(raw string) (any, envResult) {
 			if IsBrokerACL(raw) {
 				return raw, envUse
 			}
 			return nil, envSkip
-		},
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && IsBrokerACL(s) {
-				return s, ""
-			}
-			return nil, "want off or on"
 		}},
 	// reviewer-acl-user §4: the roles whose processes log in as their own
 	// reviewer user (rev:<p>:<role>) while broker.acl is on; empty until the
@@ -894,18 +816,12 @@ var Keys = append([]*Key{
 	// Backups (spec 2026-11-01-backup-design.md): where archives go (an
 	// absolute folder; "" = $XDG_DATA_HOME/agentbus/backups, BackupDir) and
 	// how many of this host's are kept (0 keeps every one).
-	{Name: "backup.schedule", Env: "AGENT_BUS_BACKUP_SCHEDULE", Kind: String, Default: "off", ReadBy: "agentbus backup, dispatch",
+	{Name: "backup.schedule", Env: "AGENT_BUS_BACKUP_SCHEDULE", Kind: String, Default: "off", ReadBy: "agentbus backup, dispatch", Options: values("off", "daily"),
 		env: func(raw string) (any, envResult) {
 			if raw == "off" || raw == "daily" {
 				return raw, envUse
 			}
 			return nil, envSkip
-		},
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && (s == "off" || s == "daily") {
-				return s, ""
-			}
-			return nil, "want off or daily"
 		}},
 	{Name: "backup.dir", Env: "AGENT_BUS_BACKUP_DIR", Kind: String, Default: "", ReadBy: "agentbus backup, dispatch",
 		env: func(raw string) (any, envResult) {
@@ -970,14 +886,8 @@ var Keys = append([]*Key{
 	{Name: "notify.targets", Kind: String, List: true, Default: "", ReadBy: "dispatch, agentbus notifications", MachineOnly: true,
 		file: fileNameList("want a list of target names from notify.toml", func(s string) bool { return validName(s) })},
 	{Name: "notify.events", Kind: String, List: true, Default: "decision,stall,fail,blocked,prompt", ReadBy: "dispatch", MachineOnly: true,
-		file: fileNameList("want a list of: "+strings.Join(NotifyEvents, ", "), notifyEvent)},
-	{Name: "notify.detail", Kind: String, Default: "summary", ReadBy: "dispatch", MachineOnly: true,
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && (s == "summary" || s == "full") {
-				return s, ""
-			}
-			return nil, "want summary or full"
-		}},
+		Options: values(NotifyEvents...)},
+	{Name: "notify.detail", Kind: String, Default: "summary", ReadBy: "dispatch", MachineOnly: true, Guarded: true, Options: values("summary", "full")},
 	{Name: "notify.delay", Kind: Duration, Default: 2 * time.Minute, ReadBy: "dispatch", MachineOnly: true, file: fileDuration(true)},
 	{Name: "notify.max_per_hour", Kind: Int, Default: 6, ReadBy: "dispatch", MachineOnly: true, file: filePositiveInt},
 	{Name: "notify.quiet", Kind: String, Default: "", ReadBy: "dispatch", MachineOnly: true,
@@ -992,7 +902,7 @@ var Keys = append([]*Key{
 			return nil, "want HH:MM-HH:MM (local time), or \"\" for none"
 		}},
 	{Name: "notify.quiet_exempt", Kind: String, List: true, Default: "fail,stall", ReadBy: "dispatch", MachineOnly: true,
-		file: fileNameList("want a list of: "+strings.Join(NotifyEvents, ", "), notifyEvent)},
+		Options: values(NotifyEvents...)},
 	{Name: "bus.report_max", Env: "AGENT_BUS_REPORT_MAX", Kind: Int, Default: 500, ReadBy: "each writer (per writer)", env: envPositiveInt, file: filePositiveInt},
 	{Name: "bus.report_full_max", Env: "AGENT_BUS_REPORT_FULL_MAX", Kind: Int, Default: 8000, ReadBy: "each writer (per writer)", env: envPositiveInt, file: filePositiveInt},
 	{Name: "bus.verdict_max", Env: "AGENT_BUS_VERDICT_MAX", Kind: Int, Default: 10000, ReadBy: "each writer (per writer)", env: envPositiveInt, file: filePositiveInt},
@@ -1427,16 +1337,6 @@ func fileDurationRange(lo, hi time.Duration) func(any) (any, string) {
 			}
 		}
 		return nil, "want a duration from " + lo.String() + " to " + hi.String() + ", such as \"24h\""
-	}
-}
-
-// fileOneOf takes a string among values.
-func fileOneOf(values ...string) func(any) (any, string) {
-	return func(v any) (any, string) {
-		if s, ok := v.(string); ok && slices.Contains(values, s) {
-			return s, ""
-		}
-		return nil, "want " + strings.Join(values[:len(values)-1], ", ") + " or " + values[len(values)-1]
 	}
 }
 

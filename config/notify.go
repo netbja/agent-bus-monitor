@@ -25,29 +25,11 @@ var SoundEvents = append(append([]string{}, NotifyEvents...), "done", "merged")
 // trigger lands; a setting that changes nothing is not offered.
 var RaisedSoundEvents = []string{"decision", "prompt"}
 
-func soundEvent(s string) bool {
-	for _, e := range RaisedSoundEvents {
-		if s == e {
-			return true
-		}
-	}
-	return false
-}
-
 // soundFileRE is a sound.file.<event> value: an embedded sound's name
 // (request, request2...), none, or an absolute path to a .wav, .ogg or .mp3
 // file (sound-settings-fix: never read as a player option; busmon checks
 // the file itself, sound.CheckFile, before it plays it).
 var soundFileRE = regexp.MustCompile(`^(?:[a-z][a-z0-9]{0,31}|/[^\x00-\x1f\x7f]*\.(?i:wav|ogg|mp3))$`)
-
-func notifyEvent(s string) bool {
-	for _, e := range NotifyEvents {
-		if s == e {
-			return true
-		}
-	}
-	return false
-}
 
 // fileNameList is a TOML list of distinct names each ok, kept as one
 // comma-separated string (as backup.after_env is).
