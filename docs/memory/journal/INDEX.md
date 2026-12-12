@@ -1,5 +1,6 @@
 # Historical checkpoints
 
+- [2026-12-12: retro code-intel-2, a spec step the coder cannot run goes to master before the first challenge](../retros/2026-12-12-code-intel-2.md)
 - [2026-12-12: retro busmon-kanban-spec, a safety guarantee names its condition and the inputs it does not cover](../retros/2026-12-12-busmon-kanban-spec.md)
 - [2026-12-11: retro model-follow-spec, a rule built on a function cites what it compares and what it drops](../retros/2026-12-11-model-follow-spec.md)
 - [2026-12-12: retro holder-drain-auto, a rule proving a negative from outside lists what it cannot see](../retros/2026-12-12-holder-drain-auto.md)
