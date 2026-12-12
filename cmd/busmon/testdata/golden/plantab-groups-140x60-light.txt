@@ -57,4 +57,4 @@
 │ h1 · coder · in progress                                                                              ││                                 │
 ╰───────────────────────────────────────────────────────────────────────────────────────────────────────╯╰─ enter plan · V hide ───────────╯
 ›                                                                                                                                           
- enter task   + - priority   ←→ tab   space fold all   d done   V releases   T triage   p P plan   tab focus   F1 help   F5 health          
+ enter task   + - priority   ←→ tab   space fold all   d done   V releases   T triage   p P plan   tab frame   F1 help   F5 health          

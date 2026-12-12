@@ -6,7 +6,7 @@
 │For you                               4 In progress                           0 Review                               0│
 │─────────────────────╭─ Useful keys ────────────────────────────────────────────────────── 4/5 ─╮─────────────────────│
 │▌review lot 1?       │                                                                          │                     │
-│▌ ask · "Merge lot 1 │   T      walk what waits for you, one by one                             │                     │
+│▌ ask · "Merge lot 1 │   T      the first For you card: what waits for you, most urgent first   │                     │
 │▌ ! answer · enter op│   enter  open a line (once: in place; twice: the full text)              │                     │
 │                     │   u      the next unread line for you                                    │                     │
 │ need a decision on t│   R      where was I? the recap since your last visit                    │                     │

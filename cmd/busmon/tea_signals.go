@@ -141,14 +141,12 @@ func (m *Model) afterPoll() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// afterUpdate moves a triage walk whose page a refresh dropped on to its
-// next item, then opens what waited for the person to be free: the recap,
-// then the reminder.
+// afterUpdate opens what waited for the person to be free: the recap, then
+// the reminder.
 func (m *Model) afterUpdate() tea.Cmd {
 	if m.width == 0 {
 		return nil
 	}
-	lost := m.walkLost()
 	m.maybeTour()
 	m.maybeOpenRecap()
 	var frames tea.Cmd
@@ -162,7 +160,7 @@ func (m *Model) afterUpdate() tea.Cmd {
 	}
 	m.pruneReminder()
 	reminder := m.maybeReminder()
-	return tea.Batch(lost, save, m.writeSeen(), reminder, m.mergeDue(), frames)
+	return tea.Batch(save, m.writeSeen(), reminder, m.mergeDue(), frames)
 }
 
 // seenWriter is the writer's read receipt (report-one-row §5 B), optional so

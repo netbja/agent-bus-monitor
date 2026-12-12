@@ -316,7 +316,6 @@ func (m *Model) busyForModal() bool {
 // mouse: no header label under it either (busmon-kanban §7.2, reviewer-codex).
 func (m *Model) overScreen() bool {
 	return m.ui.compose != nil || m.ui.askChoose != nil || m.ui.pausePopup != nil || m.ui.reminder != nil || m.ui.tour != nil ||
-		m.ui.walk != nil || // the walk's gap between two pages (busmon-queue-triage §4.5)
 		m.ui.del != nil || // the Projects page's delete confirmation
 		m.ui.dialog != nil || // a yes/no question (busmon-confirm-dialog)
 		m.ui.merge != nil || // m's confirm or p's picker

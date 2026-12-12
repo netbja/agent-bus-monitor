@@ -194,7 +194,7 @@ func TestShellReaderPages(t *testing.T) {
 		{"for you ask", func(m Model) (Model, tea.Cmd) { return openFYItem(m, item(m, rankAsk)) }, ovAsk, m.snap.asks[0].ID},
 		{"for you wait", func(m Model) (Model, tea.Cmd) { return openFYItem(m, item(m, rankWait)) }, ovAgent, "foureyes"},
 		{"for you gate", func(m Model) (Model, tea.Cmd) { return openFYItem(m, item(m, rankGate)) }, ovMessage, "pr-122"},
-		{"agent", func(m Model) (Model, tea.Cmd) { m = keys(t, m, kTab); return pressCmd(t, m, kEnter) }, ovAgent, ""},
+		{"agent", func(m Model) (Model, tea.Cmd) { m = keys(t, m, kBacktab); return pressCmd(t, m, kEnter) }, ovAgent, ""},
 		{"task", func(m Model) (Model, tea.Cmd) { // Now's task row, v its page (busmon-three-tabs §4.4)
 			m = keys(t, m, '1')
 			m.selectCardKey("task:busmon-charm-b")
@@ -220,7 +220,7 @@ func TestShellReaderPages(t *testing.T) {
 	}
 	// A stack: the agent's page, its ask over it, Esc back to the agent, then
 	// to Agents with the same row selected.
-	m = keys(t, m, kTab, kDown) // master, who has an open ask
+	m = keys(t, m, kBacktab, kDown) // Agents (the frame before the Board), master, who has an open ask
 	sel := m.lists.agents.Selected()
 	m = keys(t, m, kEnter, '!')
 	if len(m.rd.pages) != 2 || m.rd.top().kind != ovAsk || m.mode() != ModeShellAsk {

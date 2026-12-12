@@ -347,9 +347,9 @@ func TestBoardFoldsAgents(t *testing.T) {
 		if n = step(t, n, tea.WindowSizeMsg{Width: c.w, Height: c.h}); !n.layout.agentsFolded() {
 			t.Errorf("%dx%d: a resize did not fold Agents again", c.w, c.h)
 		}
-		n = keys(t, n, kTab)
+		n = keys(t, n, kBacktab) // the Board's frame before Agents (kanban-5)
 		for n.ui.focus != PanelAgents {
-			n = keys(t, n, kTab)
+			n = keys(t, n, kBacktab)
 		}
 		if n = keys(t, n, kEnter); n.layout.agentsFolded() || n.rd.open() {
 			t.Errorf("%dx%d: enter on the line: folded %v reader %v", c.w, c.h, n.layout.agentsFolded(), n.rd.open())

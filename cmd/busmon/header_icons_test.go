@@ -398,7 +398,6 @@ func TestHoverNotUnderAModal(t *testing.T) {
 		"pause":    func(m *Model) { m.ui.pausePopup = &pauseDialog{} },
 		"reminder": func(m *Model) { m.ui.reminder = &reminderDialog{} },
 		"tour":     func(m *Model) { m.ui.tour = &tourState{} },
-		"walk":     func(m *Model) { m.ui.walk = &walk{} },
 		"delete":   func(m *Model) { m.ui.del = &deletePanel{} },
 		"dialog":   func(m *Model) { m.ui.dialog = &confirmDialog{Title: "x", Yes: "y", No: "n"} },
 		"merge":    func(m *Model) { m.ui.merge = &mergeDialog{} },
