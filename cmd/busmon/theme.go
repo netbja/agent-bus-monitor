@@ -397,7 +397,7 @@ const (
 	// The header's services when display.icons is not nerd (busmon-kanban §7.1).
 	GlyphSvcBus      = "⇄"
 	GlyphSvcHealth   = "♥"
-	GlyphSvcDispatch = "➤"
+	GlyphSvcDispatch = "⇉"
 	GlyphSvcMissions = "⚑"
 	GlyphTreeMid     = "├" // the Plan tab's chain inside a run (plan-lifecycle §B2.2), box drawing, one cell
 	GlyphTreeLast    = "└" // the chain's last row
@@ -506,16 +506,16 @@ const (
 	nfAlphaX = "\U000f0b1f"
 
 	// The header's services in nerd mode (busmon-kanban §7.1, Material Design).
-	nfBus          = "\U000f00e7" // nf-md-bus
-	nfHeartPulse   = "\U000f05f6" // nf-md-heart_pulse
-	nfSend         = "\U000f048a" // nf-md-send
-	nfRocketLaunch = "\U000f14de" // nf-md-rocket_launch
+	nfBus         = "\U000f00e7" // nf-md-bus
+	nfHeartPulse  = "\U000f05f6" // nf-md-heart_pulse
+	nfCallSplit   = "\U000f00fb" // nf-md-call_split (dispatch; Nerd Fonts v3.5.1 glyphnames.json, header-icons-swap)
+	nfCalendarClk = "\U000f00f0" // nf-md-calendar_clock (missions; the same)
 )
 
 // IconGlyphs is every icon, beside UIGlyphs in the closed set.
 var IconGlyphs = []string{fontClaude, fontCodex, fontKimi, fontDeepSeek, fontGemini, fontGrok, fontAgy,
 	nfAlphaA, nfAlphaD, nfAlphaG, nfAlphaK, nfAlphaL, nfAlphaM, nfAlphaO, nfAlphaX,
-	nfBus, nfHeartPulse, nfSend, nfRocketLaunch}
+	nfBus, nfHeartPulse, nfCallSplit, nfCalendarClk}
 
 var (
 	fontByClient   = map[string]string{"claude-code": fontClaude, "codex": fontCodex, "kimi-cli": fontKimi, "grok": fontGrok, "agy": fontAgy}
@@ -553,7 +553,7 @@ const (
 )
 
 var (
-	nerdByService = map[string]string{svcBus: nfBus, svcHealth: nfHeartPulse, svcDispatch: nfSend, svcMissions: nfRocketLaunch}
+	nerdByService = map[string]string{svcBus: nfBus, svcHealth: nfHeartPulse, svcDispatch: nfCallSplit, svcMissions: nfCalendarClk}
 	fontByService = map[string]string{svcBus: GlyphSvcBus, svcHealth: GlyphSvcHealth, svcDispatch: GlyphSvcDispatch, svcMissions: GlyphSvcMissions}
 )
 

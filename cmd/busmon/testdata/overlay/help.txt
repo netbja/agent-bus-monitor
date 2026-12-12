@@ -322,8 +322,8 @@ DELIVERY
   the services' icons (display.icons: nerd, else agent-font's plain ones; off draws the dot and the name)
   󰃧 ⇄ bus              ok, or down Ns: busmon's own link to Redis, as bus ok above.
   󰗶 ♥ health           the F5 checks: N to do, ?N not measured yet, ✓ all fine.
-  󰒊 ➤ dispatch         ready, down, failed, gave up, waiting for the holder: the service that wakes agents.
-  󱓞 ⚑ missions         armed (its lease live), disarmed, or missions running · tests n/m while a change's missions run.
+  󰃻 ⇉ dispatch         ready, down, failed, gave up, waiting for the holder: the service that wakes agents.
+  󰃰 ⚑ missions         armed (its lease live), disarmed, or missions running · tests n/m while a change's missions run.
                        rest the pointer on an icon, or click it: a label says what it is and its state; a click on health opens F5 too.
                        the same on a gauge's provider icon (its quota's state) and on an agent's flags cell (what each flag means).
   used                 account windows consumed per provider (session / week), shared by every agent.
