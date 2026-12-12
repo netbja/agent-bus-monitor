@@ -771,6 +771,12 @@ func settingsJSON(r ToolRules, h claudeHooks) (string, error) {
 	// (background-work-visible step 1); the turn hook flips nothing for it.
 	hooks.set("SubagentStop", matcher(h.TurnEnd))
 	root.set("hooks", hooks)
+	// The turn sources that need no terminal input, closed as defence in
+	// depth (holder-drain-auto §3.1 D): Remote Control off, cross-session
+	// messages refused. No proof rests on them: managed settings outrank
+	// --settings, and a later client may add a source.
+	root.set("disableRemoteControl", true)
+	root.set("crossSessionInbound", "refuse")
 	return pyJSON(root)
 }
 
