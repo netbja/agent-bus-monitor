@@ -9,9 +9,9 @@ import tea "charm.land/bubbletea/v2"
 // selects the card that took its place (listState.SetItems), never the top.
 
 // forYouJump is T: the Board focused, the For you column selected, its first
-// card the cursor's (a group unfolded to show it); the reader closed.
+// card the cursor's (a group unfolded to show it). On a page T is no key, and
+// /triage closes the reader before it runs (palette), as every command does.
 func (m *Model) forYouJump() tea.Cmd {
-	m.closeReader()
 	m.focusPanel(PanelNow)
 	items := m.boardShown(parseBoardFilter(m.ui.now.filter)).Cols[boardForYou]
 	if len(items) == 0 {

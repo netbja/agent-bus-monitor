@@ -62,6 +62,8 @@ func TestTriageJumpEmpty(t *testing.T) {
 	if n := len(forYouKeys(m)); n != 0 {
 		t.Fatalf("fixture: %d For you cards", n)
 	}
+	m = keys(t, m, '3')
+	m.ui.now.col = boardInProgress // the cursor elsewhere: T still selects the empty column
 	m = keys(t, m, 'T')
 	if m.rd.open() || m.ui.focus != PanelNow || m.ui.now.col != boardForYou || m.ui.flash != "nothing waits for you" {
 		t.Fatalf("reader %v focus %v column %v flash %q", m.rd.open(), m.ui.focus, m.ui.now.col, m.ui.flash)
