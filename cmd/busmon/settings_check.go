@@ -37,7 +37,9 @@ type checkList struct {
 // whose rule takes any name), else shown [!] to be dropped.
 func newCheckList(opts []config.Option, current []string, note string) *checkList {
 	l := &checkList{}
-	is := func(v string) bool { return slices.ContainsFunc(opts, func(o config.Option) bool { return o.Value == v }) }
+	is := func(v string) bool {
+		return slices.ContainsFunc(opts, func(o config.Option) bool { return o.Value == v })
+	}
 	for _, o := range opts {
 		label := o.Label
 		if label == o.Value {
