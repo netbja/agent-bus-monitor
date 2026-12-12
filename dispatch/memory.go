@@ -160,9 +160,6 @@ func (l *loop) memoryAlerts(ctx context.Context, obs map[string]Observation, pan
 	sort.Strings(keys)
 	for _, k := range keys {
 		u := units[k]
-		if u.use <= 0 {
-			continue
-		}
 		pct := float64(u.use) / float64(u.cap)
 		if err := l.memEpisode(ctx, marks, bus.MemoryUnitMark(k), u, pct, warn, now, 0, true, MemoryNoticeText(*u, warn)); err != nil {
 			return err
@@ -185,7 +182,6 @@ func (l *loop) memEpisode(ctx context.Context, marks map[string]string, mark str
 	start, _ := strconv.ParseInt(startStr, 10, 64)
 	open := v != "" && !ended
 	if pct >= at {
-		delete(l.mem.clear, mark)
 		if l.mem.high[mark] == 0 {
 			l.mem.high[mark] = now
 		}
