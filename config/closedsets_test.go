@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -191,7 +192,7 @@ func optionValues(opts []Option) []string {
 // list or a single value keeps nothing, and a valid line is no refusal.
 func TestRefusedListKeepsAClosedListsValues(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
-	text := "[notify]\nevents = [\"decision\", \"for-youwqwD\"]\ndetail = \"summaryx\"\nquiet_exempt = [\"fail\"]\n"
+	text := "[notify]\nevents = [\"decision\", \"for-youwqwD\"]\ndetail = \"summaryx\"\nquiet_exempt = [\"fail\"]\ntargets = [\"bad name!\"]\n"
 	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -202,6 +203,11 @@ func TestRefusedListKeepsAClosedListsValues(t *testing.T) {
 	if f.Has("notify.events") {
 		t.Error("the refused line applies")
 	}
+	if !strings.Contains(fmt.Sprint(f.Warnings), "notify.targets") {
+		t.Fatalf("notify.targets = [\"bad name!\"] is not refused: %v", f.Warnings)
+	}
+	// notify.targets is a list with no Options (an open set): its refused
+	// line keeps nothing, as any other open list (backup.after_env…).
 	for _, key := range []string{"notify.detail", "notify.quiet_exempt", "notify.targets"} {
 		if got := f.RefusedList(key); got != nil {
 			t.Errorf("%s: refused list %v, want none", key, got)
