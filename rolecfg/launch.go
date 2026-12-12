@@ -687,6 +687,12 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 		}
 		e.set(target, v)
 	}
+	// Session crons start turns with no terminal input: off for every Claude
+	// Code launch, set last so neither the shell nor env_refs reopens them
+	// (holder-drain-auto §3.1 D, master's decision on reviewer-codex's reject).
+	if p.Client == "claude-code" {
+		e.set("CLAUDE_CODE_DISABLE_CRON", "1")
+	}
 	// The client is resolved before the bind, so its fingerprint reaches the
 	// bind and the agent's own status (client reload spec): what the
 	// dispatcher later compares with the client installed then.
