@@ -131,8 +131,9 @@ acceptable because the drain is harmless:
 - it only acknowledges: every entry stays in `{p}:cmd` until the stream's normal trim;
 - its notice names the target and every acknowledged id;
 - **re-reading them:** `agentbus history --thread <id>` (or `agentbus thread <id>`) shows each
-  entry, and a respawn of the role can read them with `subscribe --since <id before the first>`;
-  moving the group back by hand (`XGROUP SETID {p}:cmd <agent> <id>`) re-delivers them all;
+  entry. To have them delivered again, the group must first be moved back by hand
+  (`XGROUP SETID {p}:cmd <agent> <id before the first>`). `subscribe --since` alone cannot do it:
+  it sets a floor, and never moves the group's last-delivered-id back (reviewer-codex, r5);
 - a new mission, gate, request or directive for that agent after the drain writes its own new
   entry addressed to it, which is a fresh obligation: it wakes the agent, or escalates as today
   when the agent is still gone. Nothing new is ever acknowledged by an old drain (high id, tie 7).
@@ -155,7 +156,7 @@ the pid and start judged gone, or `-` for case (b)). It:
   re-delivers entries. It moves at all only when no entry above the high id is addressed to the
   agent;
 - **deletes no entry**: the stream keeps them all until its normal trim, so `history`,
-  `thread` and a respawn's `--since` still see them;
+  `thread` still show them, and moving the group back re-delivers them (§3.2a);
 - writes the wake record cleared (`escalated` empty, `at` kept, as rule 1's Clear);
 - returns the acked ids.
 
