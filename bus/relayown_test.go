@@ -139,6 +139,12 @@ func TestRelayBgTasks(t *testing.T) {
 		{"record": rec(4242), "start": "1.79e+15"},
 		{"record": rec(4242), "start": "0"},
 		{"drop": "yes", "start": start},
+		// digits only, no sign, no leading zero (§3.1 B; reviewer-codex)
+		{"record": rec(4242), "start": "+" + start},
+		{"record": rec(4242), "start": "0" + start},
+		{"drop": "yes", "pid": "+4242", "start": start},
+		{"drop": "yes", "pid": "04242", "start": start},
+		{"drop": "yes", "pid": "4242", "start": "+" + start},
 	} {
 		if res := relayOn(t, b, "bgtasks", bad); res.State != RelayRefused {
 			t.Errorf("%v: %+v", bad, res)

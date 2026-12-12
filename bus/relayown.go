@@ -170,24 +170,35 @@ func (b *Bus) planBackground(ctx context.Context, e OutboxEntry) (relayPlan, err
 	return p, nil
 }
 
+// procDigits is a relayed pid or process start read strictly, as
+// ParseBgTasksKey reads the key (§3.1 B): ASCII digits only, no sign, no
+// leading zero, not 0, within bits; ok false otherwise.
+func procDigits(s string, bits int) (uint64, bool) {
+	if !isAllDigits(s) || s[0] == '0' {
+		return 0, false
+	}
+	n, err := strconv.ParseUint(s, 10, bits)
+	return n, err == nil
+}
+
 // planBgTasks is WriteBgTasks's rule (a task seen before keeps its
 // first_seen), or DropBgTasks with drop=yes, on the key of the process the
 // entry names (pid in the record or its own arg, start as digits: never
 // through a float); the key keeps BgTasksRelayTTL (holder-drain-auto §3.1 B:
 // a relayed agent's pid is never judged by the dispatcher's pass).
 func (b *Bus) planBgTasks(ctx context.Context, e OutboxEntry) (relayPlan, error) {
-	start, err := strconv.ParseUint(e.Args["start"], 10, 64)
-	if err != nil || start == 0 {
+	start, ok := procDigits(e.Args["start"], 64)
+	if !ok {
 		return refuse("bgtasks: start %q is not a process start", e.Args["start"]), nil
 	}
 	p := relayPlan{}
 	if e.Args["drop"] == "yes" {
-		pid, err := strconv.Atoi(e.Args["pid"])
-		if err != nil || pid <= 0 {
+		pid, ok := procDigits(e.Args["pid"], 31)
+		if !ok {
 			return refuse("bgtasks: pid %q is not a pid", e.Args["pid"]), nil
 		}
 		p.Text = "background tasks dropped"
-		p.Ops = append(p.Ops, relayOp{Op: "del", K: p.key(BgTasksKey(b.project, e.Owner, ProcID{PID: pid, Start: start}))})
+		p.Ops = append(p.Ops, relayOp{Op: "del", K: p.key(BgTasksKey(b.project, e.Owner, ProcID{PID: int(pid), Start: start}))})
 		return p, nil
 	}
 	var rec BgTasks
