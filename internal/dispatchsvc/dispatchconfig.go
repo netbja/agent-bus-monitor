@@ -63,11 +63,10 @@ func Config(d Deps, cfg *dispatch.Config) (*dispatch.HostRuntime, error) {
 	cfg.MergeQueue = serviceMergeQueue(b, os.Getenv, target, holderNowOf(b, d.Manager, paths)) // what waits for the person's merge (merge-queue); a holder lost (§6.2)
 	cfg.Clear = serviceClear(os.Getenv, exec.LookPath, notify.RunQuiet)                        // /clear after a declared hand-off (lifecycle part B)
 	cfg.Clear.Decisions = dispatch.NewClearDecisions()                                         // why a clear waits: logged, and read by clear-stall
-	h, err := Runtime(project, os.Getenv)                                                      // the dispatcher on the project's holder (herdr exit 10b)
+	h, err := RuntimeOn(project, b, os.Getenv)                                                 // the dispatcher on the project's holder (herdr exit 10b), reading the hook records
 	if err != nil {
 		return nil, err
 	}
-	wireRuntime(h, b) // the bus-backed facts of the background judgement
 	// The relay proves a reviewer's process by its terminal on the holder (security r1 on 2b).
 	cfg.Relay.Terms = func(ctx context.Context) ([]termhost.Term, error) { return h.Host.List(ctx, project) }
 	// The agents' declared texts: a judgement source (background-work-visible §4b).
