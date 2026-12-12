@@ -37,4 +37,4 @@
 │                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- enter close   + - priority   ←→ h l column   d done   T triage   p P plan   tab focus   y copy   F1 help   F5 health   
+ enter close   + - priority   ←→ h l column   d done   T triage   p P plan   tab frame   y copy   F1 help   F5 health   
