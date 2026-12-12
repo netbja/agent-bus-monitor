@@ -672,7 +672,7 @@ func TestSettingsGroupKeys(t *testing.T) {
 	m = selectSetting(t, m, "display.theme")
 	m = press(t, m, tea.Key{Code: tea.KeyEnter})
 	m = press(t, m, tea.Key{Code: tea.KeyRight})
-	if set().group != 0 || set().edit != "display.theme" || themeChoices[set().choice] != "dark" || !set().keys {
+	if set().group != 0 || set().edit != "display.theme" || rowChoices(settingRow{Key: "display.theme"})[set().choice] != "dark" || !set().keys {
 		t.Fatalf("on an open choice: group %d edit %q choice %d", set().group, set().edit, set().choice)
 	}
 	m = press(t, m, tea.Key{Code: tea.KeyEscape})

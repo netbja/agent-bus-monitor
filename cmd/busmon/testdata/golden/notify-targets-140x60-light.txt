@@ -9,7 +9,7 @@
 │    Identity       │   • Send notifications    ● on                                                                                       │
 │  › Notifications  │   • Targets               phone                                                                                      │
 │    Services       │     Events                decision, stall, fail, bloc…                                                               │
-│    Quotas         │     Detail                summary                                                                                    │
+│    Quotas         │     Detail                ‹ summary ›                                                                                │
 │    Backup         │     Delay                 2m                                                                                         │
 │    Projects       │     At most per hour      6                                                                                          │
 │                   │     Quiet hours           none                                                                                       │

@@ -11,7 +11,7 @@
 │    • Send notifications    ● on                          ┃
 │    • Targets               phone                         │
 │      Events                decision, stall, fail, bloc…  │
-│      Detail                summary                       │
+│      Detail                ‹ summary ›                   │
 │      Delay                 2m                            │
 │      At most per hour      6                             │
 │      Quiet hours           none                          │

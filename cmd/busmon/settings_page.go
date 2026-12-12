@@ -52,7 +52,7 @@ type settingRow struct {
 	Note string
 	// Choices are the values ←→ picks among when they depend on the
 	// settings (dispatch.self_repair's shadow, in development mode only);
-	// nil = settingChoices.
+	// nil = the key's Options (rowChoices).
 	Choices []string
 }
 
@@ -232,10 +232,29 @@ func selfRepairChoices(dev bool) []string {
 	return []string{"on", "off"}
 }
 
-// rowChoices are the values ←→ picks among for r; nil when it has none.
+// choiceMax is the most values ←→ cycles among; a longer fixed list
+// (person.language) opens as a filtered list (config-closed-sets §3.4).
+const choiceMax = 6
+
+// rowChoices are the values ←→ picks among for r: its own (self-repair's,
+// shadow in development mode only), else its key's Options when they are
+// few and the key is no list (a list's checklist is its own editor); nil
+// when it has none.
 func rowChoices(r settingRow) []string {
 	if r.Choices != nil {
 		return r.Choices
 	}
-	return settingChoices[r.Key]
+	k, ok := config.Lookup(r.Key)
+	if !ok || k.List {
+		return nil
+	}
+	opts := k.Choices()
+	if len(opts) == 0 || len(opts) > choiceMax {
+		return nil
+	}
+	out := make([]string, len(opts))
+	for i, o := range opts {
+		out[i] = o.Value
+	}
+	return out
 }
