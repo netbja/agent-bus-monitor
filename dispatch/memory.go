@@ -89,6 +89,19 @@ type memUnit struct {
 	topO   Observation
 }
 
+// memPanes are the panes an observation pass inspects (a pane and a pid),
+// by agent: a unit's members, read or not. A snapshot with no process is
+// none: it would hold its unit's use unknown for good.
+func memPanes(snaps map[string]bus.AgentSnapshot) map[string]string {
+	panes := make(map[string]string, len(snaps))
+	for a, s := range snaps {
+		if s.Pane != "" && s.PID != 0 {
+			panes[a] = s.Pane
+		}
+	}
+	return panes
+}
+
 // memoryAlerts judges this pass's observations, by holder unit (panes:
 // each agent's pane, "<key>/<terminal>"; caps: the units' caps): a lost
 // lease is ErrNotHolder, any other failure is logged and retried next pass.

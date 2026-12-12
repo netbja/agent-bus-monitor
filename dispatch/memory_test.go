@@ -353,3 +353,16 @@ func TestMemoryAbsentObservationIsUnknown(t *testing.T) {
 		t.Fatalf("notices %+v", n)
 	}
 }
+
+// A unit's members are the panes the pass inspects: a snapshot with no pane
+// or no process is none.
+func TestMemPanes(t *testing.T) {
+	got := memPanes(map[string]bus.AgentSnapshot{
+		"coder": {Pane: memKey + "/t1", PID: 7},
+		"gone":  {Pane: memKey + "/t2"},
+		"none":  {PID: 9},
+	})
+	if len(got) != 1 || got["coder"] != memKey+"/t1" {
+		t.Fatalf("memPanes = %v", got)
+	}
+}
