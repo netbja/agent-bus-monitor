@@ -22,7 +22,8 @@ const (
 func NewDeps(project string, host termhost.Host, b *bus.Bus, current string, sockets func() ([]string, error), gc func() error) Deps {
 	profiles := map[string]string{} // each agent's client, from its terminal (the look judges with it)
 	rt := &dispatch.HostRuntime{Host: host, Project: project, Client: func(agent string) string { return profiles[agent] },
-		Declared: dispatch.DeclaredFrom(b)} // the agent's declared text holds the drain too (background-work-visible §4b)
+		Declared: dispatch.DeclaredFrom(b), // the agent's declared text holds the drain too (background-work-visible §4b)
+		Hooks:    dispatch.HooksFrom(b)}    // the agents' hook records, as the dispatcher reads them (holder-drain-auto §3.1 A)
 	return Deps{
 		Project: project,
 		Build:   current,
