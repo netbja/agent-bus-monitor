@@ -270,6 +270,7 @@ type fakeReader struct {
 	// bgTasks is each agent's hooks record (background-work-visible step 3);
 	// bgTasksErr fails its read.
 	bgTasks    map[string]bus.BgTasks
+	bgProcs    map[string]bus.ProcID // the last BgTasksOf's processes
 	bgTasksErr error
 	contextErr error                        // returned by Context when set
 	gates      map[string]map[string]string // OpenChallenges by gated name, when set
@@ -459,10 +460,11 @@ func (f *fakeReader) Helpers(context.Context) (map[string]bus.HelperRecord, erro
 	return f.helpers, f.helpersErr
 }
 
-func (f *fakeReader) BgTasksOf(_ context.Context, agents []string) (map[string]bus.BgTasks, error) {
+func (f *fakeReader) BgTasksOf(_ context.Context, procs map[string]bus.ProcID) (map[string]bus.BgTasks, error) {
 	f.n("BgTasksOf")
+	f.bgProcs = procs
 	out := map[string]bus.BgTasks{}
-	for _, a := range agents {
+	for a := range procs {
 		if v, ok := f.bgTasks[a]; ok {
 			out[a] = v
 		}

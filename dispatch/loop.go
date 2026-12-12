@@ -114,6 +114,9 @@ type Config struct {
 	// Relay applies the reviewer roles' outbox entries (relaychore.go,
 	// reviewer-acl-user §3); off with no role.
 	Relay RelayConfig
+	// BgProcStart reads a pid's start for the hook records' pass
+	// (bgtaskspass.go); nil: ProcStart.
+	BgProcStart func(pid int) (uint64, error)
 }
 
 // DefaultConfig returns the spec's pinned values.
@@ -433,6 +436,7 @@ type loop struct {
 	loginDirs map[string]loginDir              // each Claude config directory's last credentials read (loginexpiry.go)
 	loginRes  loginResults                     // the last credentials pass, read by the login-expiry check
 	loginHeld map[string]bool                  // agents with a login hold (hold-login:<agent>), as of the last login pass
+	bgTasksAt time.Time                        // the last hook records' pass (local clock: a throttle, bgtaskspass.go)
 }
 
 // reconcile visits every agent the bus knows of: registered (snapshot), with a
@@ -470,6 +474,14 @@ func (l *loop) reconcile(ctx context.Context) error {
 			return err
 		}
 		l.logError("", "handoff", err)
+	}
+	// Before the pause too: an ended process's hook record is no work, and
+	// its deletion wakes nobody.
+	if err := l.bgTasksPass(ctx); err != nil {
+		if errors.Is(err, bus.ErrNotHolder) {
+			return err
+		}
+		l.logError("", "bgtasks", err)
 	}
 	// Before the pause: the person learns of an expired login either way.
 	if err := l.loginPass(ctx); err != nil {

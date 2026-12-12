@@ -2,11 +2,15 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/testredis"
 )
 
 // background-work-visible step 1: the turn hook also reports the agent's
@@ -57,6 +61,11 @@ func TestBgHookStop(t *testing.T) {
 	}
 	if tk[0].IDHash != bus.BgIDHash("bfxqkrpvo") {
 		t.Fatalf("id hash %q", tk[0].IDHash)
+	}
+	// holder-drain-auto §3.1 B: the event's own session and the hook's
+	// CLOCK_MONOTONIC reading.
+	if got[0].r.session != "88df96ff-4c84-4f0a-bcfd-b131cb65fa22" || got[0].r.mono <= 0 {
+		t.Fatalf("session %q mono %d", got[0].r.session, got[0].r.mono)
 	}
 	// Nothing the agent typed but each program's name: no argument, description or raw id.
 	all := strings.ToLower(strings.Join([]string{got[0].r.String()}, ""))
@@ -119,9 +128,70 @@ func TestBgHookSessionStartDrops(t *testing.T) {
 	if len(calls) != 1 || !calls[0].r.drop {
 		t.Fatalf("SessionStart: %+v", calls)
 	}
+	// A session_id that is not one is never reported (the drain builds a
+	// path from it, §3.1 E); a failed clock reports no mono (0: not read).
+	calls = nil
+	oldMono := hookMono
+	hookMono = func() (int64, error) { return 0, errors.New("no clock") }
+	defer func() { hookMono = oldMono }()
+	runTurnHook(t, []string{"end"}, `{"hook_event_name":"Stop","session_id":"../x","background_tasks":[]}`, []string{"AGENT_BUS_AGENT=coder", "AGENT_BUS_PROJECT=demo"})
+	if len(calls) != 1 || calls[0].r.session != "" || calls[0].r.mono != 0 || calls[0].r.event != "Stop" {
+		t.Fatalf("an invalid session or a failed clock: %+v", calls)
+	}
 	// A Stop with no list (Claude's registry unreachable): nothing reported, the flip kept.
 	calls = nil
 	if flips, _ := runTurnHook(t, []string{"end"}, `{"hook_event_name":"Stop"}`, []string{"AGENT_BUS_AGENT=coder", "AGENT_BUS_PROJECT=demo"}); len(flips) != 1 || len(calls) != 0 {
 		t.Fatalf("no list: flips %v reports %+v", flips, calls)
+	}
+}
+
+// holder-drain-auto §3.1 B: the report goes on the proved process's own key
+// (pid and start), with its mono and session; SessionStart drops that key
+// only, never a duplicate process's; an unproved process writes and drops
+// nothing.
+func TestSendBgOnTheProcessKey(t *testing.T) {
+	testredis.Configure(t)
+	r, err := bus.Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := bus.Open(r, "bh"+strconv.FormatInt(time.Now().UnixNano(), 10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()); _ = r.Close() })
+	ctx := context.Background()
+	me, twin := bus.ProcID{PID: 42, Start: 1797000000000123}, bus.ProcID{PID: 43, Start: 5}
+	sess := "88df96ff-4c84-4f0a-bcfd-b131cb65fa22"
+	stop := bgReport{event: "Stop", session: sess, mono: 777}
+	if err := sendBg(ctx, b, "coder", stop, bus.AgentIdent{PID: twin.PID, PIDStart: twin.Start}); err != nil {
+		t.Fatal(err)
+	}
+	if err := sendBg(ctx, b, "coder", stop, bus.AgentIdent{PID: me.PID, PIDStart: me.Start}); err != nil {
+		t.Fatal(err)
+	}
+	rec, ok, err := b.BgTasks(ctx, "coder", me)
+	if err != nil || !ok || rec.PID != 42 || rec.Mono != 777 || rec.Session != sess || rec.Event != "Stop" {
+		t.Fatalf("record %+v %v %v", rec, ok, err)
+	}
+	if err := sendBg(ctx, b, "coder", bgReport{event: "SessionStart", drop: true}, bus.AgentIdent{PID: me.PID, PIDStart: me.Start}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := b.BgTasks(ctx, "coder", me); ok {
+		t.Fatal("SessionStart left this process's record")
+	}
+	if _, ok, _ := b.BgTasks(ctx, "coder", twin); !ok {
+		t.Fatal("SessionStart dropped a duplicate process's record")
+	}
+	for _, who := range []bus.AgentIdent{{}, {PID: 44}, {PIDStart: 9}} {
+		for _, rep := range []bgReport{stop, {event: "SessionStart", drop: true}} {
+			if err := sendBg(ctx, b, "coder", rep, who); err == nil {
+				t.Errorf("unproved %+v: %s sent", who, rep.event)
+			}
+		}
+	}
+	keys, _ := b.BgTasksKeys(ctx)
+	if len(keys) != 1 {
+		t.Fatalf("keys %q", keys)
 	}
 }

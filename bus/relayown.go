@@ -170,23 +170,37 @@ func (b *Bus) planBackground(ctx context.Context, e OutboxEntry) (relayPlan, err
 	return p, nil
 }
 
-// planBgTasks is WriteBgTasks's rule (a task seen before with the same pid
-// keeps its first_seen), or DropBgTasks with drop=yes.
+// planBgTasks is WriteBgTasks's rule (a task seen before keeps its
+// first_seen), or DropBgTasks with drop=yes, on the key of the process the
+// entry names (pid in the record or its own arg, start as digits: never
+// through a float); the key keeps BgTasksRelayTTL (holder-drain-auto §3.1 B:
+// a relayed agent's pid is never judged by the dispatcher's pass).
 func (b *Bus) planBgTasks(ctx context.Context, e OutboxEntry) (relayPlan, error) {
-	k := BgTasksKey(b.project, e.Owner)
+	start, err := strconv.ParseUint(e.Args["start"], 10, 64)
+	if err != nil || start == 0 {
+		return refuse("bgtasks: start %q is not a process start", e.Args["start"]), nil
+	}
 	p := relayPlan{}
 	if e.Args["drop"] == "yes" {
+		pid, err := strconv.Atoi(e.Args["pid"])
+		if err != nil || pid <= 0 {
+			return refuse("bgtasks: pid %q is not a pid", e.Args["pid"]), nil
+		}
 		p.Text = "background tasks dropped"
-		p.Ops = append(p.Ops, relayOp{Op: "del", K: p.key(k)})
+		p.Ops = append(p.Ops, relayOp{Op: "del", K: p.key(BgTasksKey(b.project, e.Owner, ProcID{PID: pid, Start: start}))})
 		return p, nil
 	}
 	var rec BgTasks
 	if err := json.Unmarshal([]byte(e.Args["record"]), &rec); err != nil {
 		return refuse("bgtasks: the record is not JSON (%v)", err), nil
 	}
-	if (rec.Event != "Stop" && rec.Event != "SubagentStop") || rec.PID <= 0 {
-		return refuse("invalid background record: event %q, pid %d", rec.Event, rec.PID), nil
+	if rec.PID <= 0 {
+		return refuse("invalid background record: pid %d", rec.PID), nil
 	}
+	if err := validBgHeader(rec); err != nil {
+		return refuse("%v", err), nil
+	}
+	k := BgTasksKey(b.project, e.Owner, ProcID{PID: rec.PID, Start: start})
 	if err := validBgRecord(rec.Tasks, rec.Crons); err != nil {
 		return refuse("%v", err), nil
 	}
@@ -224,7 +238,7 @@ func (b *Bus) planBgTasks(ctx context.Context, e OutboxEntry) (relayPlan, error)
 	}
 	kk := p.key(k)
 	p.Pre = append(p.Pre, relayPre{K: kk, Get: true, V: raw, Absent: raw == "", Why: "the background tasks changed meanwhile"})
-	p.Ops = append(p.Ops, relayOp{Op: "setpx", K: kk, V: string(out), Max: strconv.FormatInt(BgTasksTTL.Milliseconds(), 10)})
+	p.Ops = append(p.Ops, relayOp{Op: "setpx", K: kk, V: string(out), Max: strconv.FormatInt(BgTasksRelayTTL.Milliseconds(), 10)})
 	p.Text = fmt.Sprintf("%d background tasks recorded", len(rec.Tasks))
 	return p, nil
 }

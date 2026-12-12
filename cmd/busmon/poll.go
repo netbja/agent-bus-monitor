@@ -191,7 +191,7 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 			bgs, bgsErr = br.Backgrounds(pollCtx, names)
 		}
 		if tr, ok := b.(bgTasksReader); ok {
-			bgTasks, bgTasksErr = tr.BgTasksOf(pollCtx, names)
+			bgTasks, bgTasksErr = tr.BgTasksOf(pollCtx, bgProcs(names, snaps))
 		}
 		swaps, swapsErr = b.SwapIntents(pollCtx)
 		handoffs, handoffsErr = b.Handoffs(pollCtx)
