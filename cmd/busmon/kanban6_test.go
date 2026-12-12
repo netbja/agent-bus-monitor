@@ -270,3 +270,95 @@ func TestDrawerLastIsTheNewestHeldLine(t *testing.T) {
 		t.Fatalf("last %q %v, want the newest held line", e.Message, ok)
 	}
 }
+
+// foureyes r1 D2: a "needs you" long enough to wrap past three lines is cut
+// at three, so the drawer stays at most drawerMax lines with a merge item, a
+// plan task and a message beside it (and the tail's cap keeps a bound).
+func TestDrawerLongNeedsKeepsTheCap(t *testing.T) {
+	pinLocal(t)
+	long := strings.Repeat("a question that goes on and on about the width rule ", 12) + "QEND?"
+	m, _ := boardShell(t, 80, 45, func(s *snapshot) {
+		a := s.asks[0]
+		a.Task = "spec-review"
+		a.Questions = []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "q", Header: "q", Question: long,
+			Options: []bus.AskOption{{Label: "yes"}, {Label: "no"}}}}}
+		s.asks = []bus.Ask{a}
+		s.mergeQ = bus.MergeQueueRecord{Items: []bus.MergeItem{{Number: 9, Title: "t", Branch: "coder/x", Head: specHead,
+			Subjects: []string{"spec-review"}, CI: "green"}}}
+		s.planState = planState{loaded: true, file: plan.File{Plan: "v0.40"},
+			rows: []plan.Row{{Task: plan.Task{ID: "k2", Title: "t k2", Owner: "coder", Board: "spec-review"}, State: plan.InReview}}}
+		s.cmdHistory = append(s.cmdHistory, threadReply(time.Minute, strings.Repeat("a reply line ", 40)))
+	})
+	if r, ok := m.nowRowByKey("task:spec-review"); !ok || nowAsk(r) == "" || !m.selectCardKey("task:spec-review") {
+		t.Fatal("fixture: the ask is not spec-review's card's")
+	}
+	m = keys(t, m, kEnter)
+	d := drawerText(m)
+	all := strings.Join(d, "\n")
+	needs := 0
+	for _, l := range d {
+		if strings.Contains(l, "needs you") || strings.Contains(l, "a question that goes on") {
+			needs++
+		}
+	}
+	if len(d) > drawerMax+1 || needs == 0 || needs > 3 || strings.Contains(all, "QEND?") || !strings.Contains(all, "PR #9") ||
+		!strings.Contains(all, "v0.40: 0 done") || !strings.Contains(d[len(d)-2], "enter close") {
+		t.Fatalf("drawer %d lines, needs %d lines:\n%s", len(d), needs, all)
+	}
+}
+
+// foureyes r1 D3, D4: "next" is the next upcoming task: not a task in
+// progress before it, never the card's own.
+func TestDrawerPlanNextIsUpcoming(t *testing.T) {
+	pinLocal(t)
+	m := drawerShell(t, 160, 45, func(s *snapshot) {
+		task := func(id, board string) plan.Task { return plan.Task{ID: id, Title: "t " + id, Owner: "coder", Board: board, Group: "k"} }
+		s.planState = planState{loaded: true, file: plan.File{Plan: "v0.40", Groups: []plan.Group{{ID: "k"}}}, // no title: its id
+			rows: []plan.Row{
+				{Task: task("k1", ""), State: plan.InProgress},
+				{Task: task("k2", "spec-review"), State: plan.Upcoming},
+				{Task: task("k3", ""), State: plan.Upcoming},
+			}}
+	})
+	if d := strings.Join(drawerText(m), "\n"); !strings.Contains(d, "k: 0 done "+GlyphNone+" 3 remaining "+GlyphNone+" next k3") {
+		t.Fatalf("the plan line:\n%s", d)
+	}
+}
+
+// foureyes r1 nits: an unread line is no need (D1); a message with no
+// target has no arrow (D5); a merge item with no PR number says its branch
+// (D6); "body not retained" is not said beside a message shown (D7).
+func TestDrawerNits(t *testing.T) {
+	pinLocal(t)
+	m, _ := boardShell(t, 160, 45, nil)
+	for _, it := range m.forYou {
+		if it.Rank == rankUnread {
+			if s := m.drawerNeeds(nowRow{Key: it.Key, planIdx: -1}); s != "" {
+				t.Errorf("an unread line is a need: %q", s)
+			}
+		}
+	}
+	m = drawerShell(t, 160, 45, func(s *snapshot) {
+		e := threadReply(time.Minute, "NOTARGET")
+		e.Target = ""
+		s.cmdHistory = append(s.cmdHistory, e)
+		s.mergeQ = bus.MergeQueueRecord{Items: []bus.MergeItem{{Branch: "coder/spec-review", Head: specHead, Subjects: []string{"spec-review"}}}}
+		be := s.board["spec-review"]
+		req := *be.Request
+		be.Request = &req
+		s.board["spec-review"] = be
+	})
+	r, _ := m.nowRowByKey("task:spec-review")
+	if r.request != nil {
+		r.request.Tracked, r.request.Availability = true, "missing"
+	}
+	var lines []string
+	for _, l := range m.nowDrawer(r, 160) {
+		lines = append(lines, l.text())
+	}
+	d := strings.Join(lines, "\n")
+	if !strings.Contains(d, "NOTARGET") || strings.Contains(d, GlyphArrowR) || !strings.Contains(d, "branch coder/spec-review") ||
+		strings.Contains(d, "PR #0") || strings.Contains(d, "body not retained") {
+		t.Fatalf("the drawer:\n%s", d)
+	}
+}

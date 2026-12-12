@@ -377,7 +377,7 @@ func (m *Model) drawerPlan(r nowRow) string {
 	name := cmp.Or(st.file.Plan, "plan")
 	for _, g := range st.file.Groups {
 		if pr.Task.Group != "" && g.ID == pr.Task.Group {
-			name = g.Title
+			name = cmp.Or(g.Title, g.ID)
 		}
 	}
 	done, left, next := 0, 0, ""
