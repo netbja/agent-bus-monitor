@@ -45,14 +45,14 @@ func TestTriageJumpsToTheFirstForYouCard(t *testing.T) {
 	}
 }
 
-// From a page (the reader open), T closes it and lands on the card.
+// From a page (the reader open), /triage closes it and lands on the card.
 func TestTriageJumpLeavesThePage(t *testing.T) {
 	m := rowsFixture(t, false, false)
 	m = keys(t, m, '?')
 	if !m.rd.open() {
 		t.Fatal("fixture: no page")
 	}
-	if m = keys(t, m, kEsc, 'T'); m.rd.open() || m.lists.now.Selected() != forYouKeys(m)[0] {
+	if m = palette(t, m, "/triage", kEnter); m.rd.open() || m.ui.focus != PanelNow || m.lists.now.Selected() != forYouKeys(m)[0] {
 		t.Fatalf("reader %v selected %q", m.rd.open(), m.lists.now.Selected())
 	}
 }
