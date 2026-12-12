@@ -191,7 +191,12 @@ func TestBgTasksOf(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.r.Set(ctx, BgTasksKey(b.Project(), "doc", doc), "{not json", 0)
-	got, err := b.BgTasksOf(ctx, map[string]ProcID{"coder": coder, "doc": doc, "master": {PID: 7, Start: 7}, "Bad Name": {PID: 8, Start: 8}, "reviewer": {}})
+	// The hour rule here too: a record listing work, written 2 h ago.
+	stale := ProcID{PID: 60, Start: 3}
+	t.Cleanup(func() { b.r.Del(context.Background(), BgTasksKey(b.Project(), "sentinel", stale)) })
+	b.r.Set(ctx, BgTasksKey(b.Project(), "sentinel", stale), fmt.Sprintf(`{"event":"Stop","pid":60,"at":%d,"tasks":[{"id_hash":"%s","type":"shell","status":"running"}],"crons":[]}`,
+		time.Now().Add(-2*time.Hour).UnixMilli(), BgIDHash("a")), 0)
+	got, err := b.BgTasksOf(ctx, map[string]ProcID{"coder": coder, "doc": doc, "sentinel": stale, "master": {PID: 7, Start: 7}, "Bad Name": {PID: 8, Start: 8}, "reviewer": {}})
 	if err != nil {
 		t.Fatal(err)
 	}
