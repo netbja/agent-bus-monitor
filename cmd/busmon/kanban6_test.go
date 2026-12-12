@@ -88,14 +88,14 @@ func TestDrawerPRsAgeAndPlan(t *testing.T) {
 	pinLocal(t)
 	m := drawerShell(t, 160, 45, func(s *snapshot) {
 		s.mergeQ = bus.MergeQueueRecord{Items: []bus.MergeItem{{Number: 1234, Title: "spec review fixes", Branch: "coder/spec-review",
-			Head: specHead, Subjects: []string{"spec-review"}, CI: "green", Approvers: []string{"foureyes", "reviewer-codex"}}}}
+			Head: specHead, Subjects: []string{"spec-review"}, CI: "green", Conflict: "conflict", Approvers: []string{"foureyes", "reviewer-codex"}}}}
 		task := func(id, board, group string) plan.Task {
 			return plan.Task{ID: id, Title: "t " + id, Owner: "coder", Board: board, Group: group}
 		}
 		s.planState = planState{loaded: true, file: plan.File{Plan: "v0.40", Groups: []plan.Group{{ID: "k", Title: "Kanban"}}},
 			rows: []plan.Row{
 				{Task: task("k1", "", "k"), State: plan.Done},
-				{Task: task("k2", "spec-review", "k"), State: plan.InReview},
+				{Task: task("k2", "spec-review", "k"), State: plan.InReview, PR: 1234}, // the merge item's: said once
 				{Task: task("k3", "", "k"), State: plan.Upcoming},
 				{Task: task("o1", "", ""), State: plan.Done},
 			}}
@@ -103,12 +103,47 @@ func TestDrawerPRsAgeAndPlan(t *testing.T) {
 	d := strings.Join(drawerText(m), "\n")
 	for _, want := range []string{
 		"age 3h",
-		"PR #1234 spec review fixes " + GlyphNone + " CI green " + GlyphNone + " 2 approvals",
+		"PR #1234 spec review fixes " + GlyphNone + " CI green " + GlyphNone + " conflict " + GlyphNone + " 2 approvals",
 		"Kanban: 1 done " + GlyphNone + " 2 remaining " + GlyphNone + " next k3",
 	} {
 		if !strings.Contains(d, want) {
 			t.Errorf("no %q in the drawer:\n%s", want, d)
 		}
+	}
+	if n := strings.Count(d, "PR #1234"); n != 1 {
+		t.Errorf("PR #1234 said %d times, want once (the merge item and the plan task are one PR):\n%s", n, d)
+	}
+}
+
+// A plan task's PR with no merge item (merged, or not yet queued) is still
+// a linked PR.
+func TestDrawerPlanTaskPR(t *testing.T) {
+	pinLocal(t)
+	m := drawerShell(t, 160, 45, func(s *snapshot) {
+		s.planState = planState{loaded: true, file: plan.File{Plan: "v0.40"},
+			rows: []plan.Row{{Task: plan.Task{ID: "k2", Title: "t k2", Owner: "coder", Board: "spec-review"}, State: plan.InReview, PR: 77}}}
+	})
+	if d := strings.Join(drawerText(m), "\n"); !strings.Contains(d, "PR #77") || !strings.Contains(d, "v0.40: 0 done "+GlyphNone+" 1 remaining") {
+		t.Fatalf("no plan task PR or plan line:\n%s", d)
+	}
+}
+
+// Lines enough to leave no room: the message gives way whole (no header
+// alone), the drawer still at most drawerMax.
+func TestDrawerNoRoomForTheMessage(t *testing.T) {
+	pinLocal(t)
+	m := drawerShell(t, 160, 45, func(s *snapshot) {
+		s.cmdHistory = append(s.cmdHistory, threadReply(time.Minute, "UNSEEN message"))
+		for i := range 12 { // more lines than the drawer: the last ones said, v reads them
+			s.mergeQ.Items = append(s.mergeQ.Items, bus.MergeItem{Number: 100 + i, Branch: "coder/spec-review", Head: fmt.Sprintf("%040d", i),
+				Subjects: []string{"spec-review"}})
+		}
+	})
+	d := drawerText(m)
+	all := strings.Join(d, "\n")
+	if len(d) > drawerMax+1 || strings.Contains(all, "UNSEEN") || strings.Contains(all, "coder "+GlyphArrowR+" master") ||
+		!strings.Contains(all, "more lines: v reads them") || !strings.Contains(d[len(d)-2], "enter close") {
+		t.Fatalf("drawer %d lines:\n%s", len(d), all)
 	}
 }
 
@@ -154,5 +189,33 @@ func TestDrawerGoldens(t *testing.T) {
 				Head: specHead, Subjects: []string{"spec-review"}, CI: "green", Approvers: []string{"foureyes"}}}}
 		})
 		checkGolden(t, fmt.Sprintf("drawer-%dx%d.txt", size[0], size[1]), m.grid().plain()+"\n")
+	}
+}
+
+// A waiting agent's card has no thread: its last message is the agent's
+// newest report, the one its For you item holds, in full.
+func TestDrawerWaitShowsTheAgentsReport(t *testing.T) {
+	pinLocal(t)
+	m, _ := boardShell(t, 160, 45, nil)
+	var key string
+	for _, it := range m.forYou {
+		if strings.HasPrefix(it.Key, "wait:foureyes:") {
+			key = it.Key
+		}
+	}
+	if key == "" {
+		t.Fatal("fixture: no wait card for foureyes")
+	}
+	text := strings.Repeat("the width rule cuts the review column at 80 columns; ", 3) + "REPORTEND."
+	id := fmt.Sprintf("%d-7", shellNow.Add(-2*time.Minute).UnixMilli()) // a report's Message is its headline, Full its text
+	m = step(t, m, tailMsg{events: []bus.Event{{Kind: "report", ID: id, Agent: "foureyes", Target: "master",
+		Message: "the width rule", Full: text}}})
+	if !m.selectCardKey(key) {
+		t.Fatalf("not selected: %s", key)
+	}
+	m = keys(t, m, kEnter)
+	d := strings.Join(drawerText(m), "\n")
+	if !strings.Contains(d, "REPORTEND.") || !strings.Contains(d, "foureyes "+GlyphArrowR+" master "+GlyphNone+" 2m") {
+		t.Fatalf("the agent's report is not the drawer's last message:\n%s", d)
 	}
 }

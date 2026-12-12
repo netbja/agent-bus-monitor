@@ -235,12 +235,20 @@ func (m *Model) nowDrawer(r nowRow, width int) []Line {
 	case r.ReviewLine != "": // the model's words: the view never reads the count (§4.3, Q6)
 		tail = append(tail, plain(RoleText, r.ReviewLine))
 	}
-	room := drawerMax - 2 - len(needs) - len(tail) // the rule and the keys line
+	if most := drawerMax - 2 - len(needs); len(tail) > most { // the rule and the keys line: the rest said, v reads it
+		cut := len(tail) - (most - 1)
+		tail = append(tail[:most-1], plain(RoleDim, fmt.Sprintf("%s %d more lines: v reads them", GlyphEllipsis, cut)))
+	}
+	room := drawerMax - 2 - len(needs) - len(tail)
 	var msg []Line
 	if has && room >= 2 {
-		head := drawerFrom(last.From, m.cfg.self) + " " + GlyphArrowR + " " + drawerFrom(last.Target, m.cfg.self) + " " + GlyphNone + " " + humanAge(m.now.Sub(bus.IDTime(last.ID)))
+		head := drawerFrom(cmp.Or(last.From, last.Agent), m.cfg.self) // a report's sender is its Agent
+		if last.Target != "" {
+			head += " " + GlyphArrowR + " " + drawerFrom(last.Target, m.cfg.self)
+		}
+		head += " " + GlyphNone + " " + humanAge(m.now.Sub(bus.IDTime(last.ID)))
 		msg = append(msg, plain(RoleDim, head))
-		text := wrapPlain(nowScrub(last.Message), in, RoleText, false)
+		text := wrapPlain(nowScrub(cmp.Or(last.Full, last.Message)), in, RoleText, false) // a report's Message may be its headline
 		if 1+len(text) > room {
 			cut := len(text) - (room - 2)
 			text = append(text[:room-2], Line{{Text: fmt.Sprintf("%s %d more lines: v reads it", GlyphEllipsis, cut), Role: RoleDim}})
@@ -285,8 +293,8 @@ func (m *Model) drawerNeeds(r nowRow) string {
 }
 
 // drawerLast is the card's last message: its thread's newest entry; with
-// no thread, the newest line its For you item holds (a waiting agent's
-// report).
+// no thread, the newest Activity line its For you item holds (a waiting
+// agent's report, the report stream's: never in the cmd history).
 func (m *Model) drawerLast(r nowRow) (bus.Event, bool) {
 	if th := m.nowThread(r); len(th) > 0 {
 		return th[len(th)-1], true
@@ -299,12 +307,13 @@ func (m *Model) drawerLast(r nowRow) (bus.Event, bool) {
 			}
 		}
 	}
-	for i := len(m.snap.cmdHistory) - 1; i >= 0; i-- {
-		if e := m.snap.cmdHistory[i]; held[e.ID] {
-			return e, true
+	var last bus.Event
+	for _, fl := range m.feed.feed {
+		if !fl.sep && held[fl.ev.ID] && (last.ID == "" || !bus.IDTime(fl.ev.ID).Before(bus.IDTime(last.ID))) {
+			last = fl.ev
 		}
 	}
-	return bus.Event{}, false
+	return last, last.ID != ""
 }
 
 // drawerPRs are the card's linked PRs, a line each: its merge items (the
