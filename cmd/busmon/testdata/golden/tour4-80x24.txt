@@ -3,22 +3,22 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Ag╭─ Useful keys ────────────────────────────────────────────────── 4/5 ─╮────
 ╭─  │                                                                      │0…─╮
-│For│   T      walk what waits for you, one by one                         │  0│
-│───│   enter  open a line (once: in place; twice: the full text)          │───│
-│▌re│   u      the next unread line for you                                │   │
-│▌ a│   R      where was I? the recap since your last visit                │   │
-│▌ !│   p P    the plan, in a drawer (d shows what is done)                │   │
-│   │   f      filter Activity                                             │   │
-│ ne│   + -    Board and Plan: a tracked request's priority; agents take   │   │
-│  w│          high first                                                  │   │
-│  c│   F1 ?   help, every key                                             │   │
-│   │   F2 F3  every open thread on the Board, services                    │   │
-│ bl│   F5     project health                                              │   │
-│  w│   q      quit                                                        │   │
-│  c│                                                                      │   │
-│   │ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   │
-│ lo╰──────────────────────────────────────────────────────────────────────╯   │
-│  review · asks your review                                                   │
+│For│   T      the first For you card: what waits for you, most urgent     │  0│
+│───│          first                                                       │───│
+│▌re│   enter  open a line (once: in place; twice: the full text)          │   │
+│▌ a│   u      the next unread line for you                                │   │
+│▌ !│   R      where was I? the recap since your last visit                │   │
+│   │   p P    the plan, in a drawer (d shows what is done)                │   │
+│ ne│   f      filter Activity                                             │   │
+│  w│   + -    Board and Plan: a tracked request's priority; agents take   │   │
+│  c│          high first                                                  │   │
+│   │   F1 ?   help, every key                                             │   │
+│ bl│   F2 F3  every open thread on the Board, services                    │   │
+│  w│   F5     project health                                              │   │
+│  c│   q      quit                                                        │   │
+│   │                                                                      │   │
+│ lo│ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   │
+│  r╰──────────────────────────────────────────────────────────────────────╯   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

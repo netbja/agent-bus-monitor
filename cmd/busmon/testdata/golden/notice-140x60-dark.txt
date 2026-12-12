@@ -57,4 +57,4 @@
 │                                                                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                           
- enter expand   ←→ h l column   d done   T triage   p P plan   tab focus   / ^P commands   F1 help   F5 health             ✓ coder reloaded 
+ enter expand   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   F1 help   F5 health             ✓ coder reloaded 

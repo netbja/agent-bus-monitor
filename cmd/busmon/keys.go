@@ -262,8 +262,8 @@ var (
 	activityOnly  = []PanelID{PanelActivity}
 	arrows        = GlyphUp + GlyphDownArrow
 	panelBindings = []binding{
-		{Keys: "tab", Hint: "focus", Help: "focus the next panel (shift-tab the previous)", Act: ActNextPanel, match: keyIs(keyTab)},
-		{Keys: "shift-tab", Help: "focus the previous panel", Act: ActPrevPanel, match: keyIs(keyBacktab)},
+		{Keys: "tab", Hint: "frame", Help: "the next frame: Agents, Board, Plan (its Releases column when shown), Activity, wrapping (shift-tab the previous)", Act: ActNextPanel, match: keyIs(keyTab)},
+		{Keys: "shift-tab", Help: "the previous frame", Act: ActPrevPanel, match: keyIs(keyBacktab)},
 		{Keys: "F5", Hint: "health", Act: ActHealth, match: keyIs(keyF5)},
 		{Keys: "F6", Hint: "ideas", Act: ActIdeas, match: keyIs(keyF6)},
 		{Keys: "F7", Help: "memory: the person's facts kept on this host (agentbus mem person), a topic per row; enter opens one, a remembers your words, e edits a topic's file, x forgets (on a topic's page)", Act: ActMemory, match: keyIs(keyF7)},
@@ -295,9 +295,9 @@ var (
 		{Keys: "f", Hint: "filter", Act: ActFilter, match: runeIs('f')},
 		{Keys: "u", Help: "Activity: the next unread message for you (" + GlyphDotFull + "), wrapping", Act: ActNextUnread, match: runeIs('u')},
 		{Keys: "N", Help: "Activity: mark all read, every unread line no triage item holds (asks first; z undoes it)", Act: ActMarkAllRead, Panels: activityOnly, match: runeIs('N')},
-		{Keys: "m", Help: "Activity: the selected line read or unread (a triage item's line: open it from T)", Act: ActMarkToggle, Panels: activityOnly, match: runeIs('m')},
+		{Keys: "m", Help: "Activity: the selected line read or unread (a line a For you card holds: open its card, T)", Act: ActMarkToggle, Panels: activityOnly, match: runeIs('m')},
 		{Keys: "z", Help: "Activity: undo the last N or m, once", Act: ActMarkUndo, Panels: activityOnly, match: runeIs('z')},
-		{Keys: "T", Hint: "triage", Help: "triage: a summary of what waits for you, one line per action; enter opens one, the next after each answer or send (n next, p back), esc returns to the summary, esc there ends; not t, the tour", Act: ActTriage, match: runeIs('T')},
+		{Keys: "T", Hint: "triage", Help: "the Board's first For you card: what waits for you, most urgent first; once a card is answered or merged the cursor is on the next one; not t, the tour", Act: ActTriage, match: runeIs('T')},
 		{Keys: "!", Hint: "answer", Alt: "F4", Act: ActAsk, match: either(keyIs(keyF4), runeIs('!'))},
 		{Keys: "w", Help: "on a Board card with a warning or in Blocked: nudge its owner, the chat with \"nudge: <the warning>\" written in, sent only when you send; elsewhere answer the open question, or with none open write to master", Act: ActAskOrWrite, match: runeIs('w')},
 		{Keys: "Z", Help: "put the project to sleep (agentbus suspend), or, when it is suspended, bring it back (agentbus resume); asks first", Act: ActSleep, match: runeIs('Z')},
@@ -433,16 +433,15 @@ var (
 		// keys set a state (ideas-triage, the person's y = decided); every
 		// other page keeps copy and the log, and Y copies the whole idea.
 		{Keys: "y l d x", Hint: "decided later doing dropped", Help: "Ideas (F6) or an idea's page: set the selected idea's state at once, as you: y decided, l later, d doing, x dropped (s opens the picker; Y copies the idea)", Act: ActIdeaSet, OnPage: true, match: runeIs('y', 'l', 'd', 'x')},
-		{Keys: "u", Help: "the triage summary (T): end triage and select Activity's first unread line no triage item holds", Act: ActNextUnread, OnPage: true, match: runeIs('u')},
 		{Keys: "u", Hint: "undo", Help: "Ideas (F6) or an idea's page: undo this busmon's last state change (once)", Act: ActIdeaUndo, OnPage: true, match: runeIs('u')},
 		{Keys: "y", Hint: "copy", Act: ActCopy, OnPage: true, match: runeIs('y')}, // every page but the Ideas ones (pageOffers)
 		{Keys: "Y", Hint: "copy thread", Help: "copy the whole thread (a message's page) or the whole report (an agent's page, a recap item's)", Act: ActCopyThread, OnPage: true, match: runeIs('Y')},
 		// Before n p: on a merge page p is a problem (merge-ready §6).
 		{Keys: "m", Hint: "merge", Help: "a merge page (For you, enter): merge the PR, after you type yes; master checks your yes (agentbus merge approved) and merges. On a row that is not ready, the footer says why", Act: ActMergeYes, OnPage: true, match: runeIs('m')},
 		{Keys: "p", Hint: "problem", Help: "a merge page: say what is wrong (conflict, CI red, request changes, other), then write it in the compose window: to the PR's author with master's copy, or to master", Act: ActMergeProblem, OnPage: true, match: runeIs('p')},
-		{Keys: "n p " + GlyphArrowL + GlyphArrowR, Hint: "next/prev", Help: "the next or previous item of the list the page was opened from, as it was then (reopen to see newer lines); in the recap (R), its next or previous row", Act: ActNextItem, OnPage: true, match: either(runeIs('n'), keyIs(keyRight))}, // every page but a merge page outside a walk, whose footer keeps room for m and p (pageOffers)
+		{Keys: "n p " + GlyphArrowL + GlyphArrowR, Hint: "next/prev", Help: "the next or previous item of the list the page was opened from, as it was then (reopen to see newer lines); in the recap (R), its next or previous row", Act: ActNextItem, OnPage: true, match: either(runeIs('n'), keyIs(keyRight))}, // every page but a merge page, whose footer keeps room for m and p (pageOffers)
 		// OnPage, offered by no page: lookupOn falls back to it wherever the
-		// merge page's p (above) is not offered, a triage walk included.
+		// merge page's p (above) is not offered.
 		{Keys: "p", Act: ActPrevItem, OnPage: true, match: either(runeIs('p'), keyIs(keyLeft))},
 		{Keys: "enter ! w", Help: "answer the agent's open questions (w with none open: write to master)", Act: ActAsk, match: either(keyIs(keyEnter), keyIs(keyF4), runeIs('!', 'w'))},
 		{Keys: "t", Help: "in the help: the first-launch tour again; in History (H): the selected entry's thread; on an agent's page: attach to its terminal", Act: ActTour, match: runeIs('t')},
@@ -581,9 +580,7 @@ func shellAskTable() []binding {
 	for _, b := range askBindings {
 		if b.Act == ActAskPick {
 			b.Help = "answer with the option of that number"
-			out = append(out, b, binding{Keys: "o", Help: "Other: a free answer in the compose window", Act: ActAskOther, match: runeIs('o')},
-				binding{Keys: "n p", Help: "during triage (T): the next or previous item", Act: ActNextItem, match: runeIs('n')},
-				binding{Keys: "p", Act: ActPrevItem, match: runeIs('p')})
+			out = append(out, b, binding{Keys: "o", Help: "Other: a free answer in the compose window", Act: ActAskOther, match: runeIs('o')})
 			continue
 		}
 		out = append(out, b)

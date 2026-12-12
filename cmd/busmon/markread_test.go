@@ -138,7 +138,7 @@ func TestMarkOneLine(t *testing.T) {
 	}
 	sel(held[0].ID)
 	m = press(t, m, 'm')
-	if !unreadLine(m, held[0].ID) || !strings.Contains(m.ui.flash, "this line is a triage item: open it from T") {
+	if !unreadLine(m, held[0].ID) || !strings.Contains(m.ui.flash, "this line is a For you card's: open its card (T)") {
 		t.Errorf("m on a triage item's line: unread %v, flash %q", unreadLine(m, held[0].ID), m.ui.flash)
 	}
 	// Below the floor: never marked.

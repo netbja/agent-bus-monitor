@@ -208,7 +208,7 @@ var tourBook = []tourPage{
 		para(tx("Your answer wakes the agent; nothing else is needed.")),
 	}},
 	{title: "Useful keys", since: 7, blocks: []tourBlock{ // 2: request priority; 3: triage (busmon-queue-triage); 5: p, the plan drawer (home-inbox-drawer); 7: Now (busmon-three-tabs §9)
-		rows(krow(cells(ky(ModeShell, ActTriage)), tx("walk what waits for you, one by one")),
+		rows(krow(cells(ky(ModeShell, ActTriage)), tx("the first For you card: what waits for you, most urgent first")),
 			krow(cells(ky(ModeShell, ActOpen)), tx("open a line (once: in place; twice: the full text)")),
 			krow(cells(ky(ModeShell, ActNextUnread)), tx("the next unread line for you")),
 			krow(cells(ky(ModeShell, ActRecap)), tx("where was I? the recap since your last visit")),

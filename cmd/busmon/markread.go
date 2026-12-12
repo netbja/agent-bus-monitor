@@ -123,7 +123,7 @@ func (m *Model) toggleMark() {
 		return
 	}
 	if heldLines(m.forYou)[fl.ev.ID] {
-		m.ui.flash, m.ui.flashErr = "this line is a triage item: open it from T", true
+		m.ui.flash, m.ui.flashErr = "this line is a For you card's: open its card (T)", true
 		return
 	}
 	if fl.at.UnixMilli() < m.feed.unread.floor {
