@@ -14,9 +14,16 @@ func TestEvaluateNotifications(t *testing.T) {
 		status Status
 		detail []string
 	}{
-		"off":            {NotificationsInput{}, Unknown, []string{"off"}},
-		"unreadable":     {NotificationsInput{On: true, FileErr: "cannot be read"}, Unknown, []string{"notify.toml", "cannot be read"}},
-		"record":         {NotificationsInput{On: true, RecordErr: "does not parse", Targets: ok}, Unknown, []string{"notify-last.json"}},
+		"off":        {NotificationsInput{}, Unknown, []string{"off"}},
+		"unreadable": {NotificationsInput{On: true, FileErr: "cannot be read"}, Unknown, []string{"notify.toml", "cannot be read"}},
+		// notify-last-parse (spec config-closed-sets §2.1): a damaged record
+		// is replaced by the next pass (Unknown, said); one that cannot be
+		// read at all stops every send (Fail).
+		"record damaged": {NotificationsInput{On: true, RecordDamaged: "notify-last.json is damaged; the next notification pass replaces it (kept as notify-last.json.bad)", Targets: ok}, Unknown, []string{"notify-last.json is damaged", "next notification pass", ".bad"}},
+		"record unreadable": {NotificationsInput{On: true, RecordErr: "notify-last.json cannot be read (open notify-last.json: permission denied)", Targets: ok}, Fail,
+			[]string{"nothing is sent", "permission denied"}},
+		"record reset": {NotificationsInput{On: true, Now: now, Targets: []NotifyTarget{{Name: "phone", Reset: "record reset 2026-11-03 14:00: the old one did not parse (kept as notify-last.json.bad)"}}},
+			OK, []string{"phone", "record reset", ".bad"}},
 		"open to others": {NotificationsInput{On: true, Refused: "readable or writable by others: run chmod 600 on notify.toml"}, Warn, []string{"chmod 600"}},
 		"none listed":    {NotificationsInput{On: true}, Warn, []string{"notify.targets"}},
 		"missing":        {NotificationsInput{On: true, Targets: []NotifyTarget{{Name: "gone", Missing: true}}}, Warn, []string{"gone", "not in notify.toml"}},
@@ -41,14 +48,14 @@ func TestEvaluateNotifications(t *testing.T) {
 	}
 }
 
-func TestNotificationsCheckIsForYouNeverAFail(t *testing.T) {
+func TestNotificationsCheckIsForYou(t *testing.T) {
 	var d Definition
 	for _, x := range Definitions() {
 		if x.ID == "notifications" {
 			d = x
 		}
 	}
-	if d.ID == "" || d.Place(Warn) != PlaceForYou || d.Command != "agentbus notifications test" || d.Interval != 5*time.Minute {
+	if d.ID == "" || d.Place(Warn) != PlaceForYou || d.Place(Fail) != PlaceForYou || d.Handler != "" || d.Command != "agentbus notifications test" || d.Interval != 5*time.Minute {
 		t.Fatalf("%+v", d)
 	}
 }
