@@ -687,6 +687,12 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 		}
 		e.set(target, v)
 	}
+	// Session crons start turns with no terminal input: off for every Claude
+	// Code launch, set last so neither the shell nor env_refs reopens them
+	// (holder-drain-auto §3.1 D, master's decision on reviewer-codex's reject).
+	if p.Client == "claude-code" {
+		e.set("CLAUDE_CODE_DISABLE_CRON", "1")
+	}
 	// The client is resolved before the bind, so its fingerprint reaches the
 	// bind and the agent's own status (client reload spec): what the
 	// dispatcher later compares with the client installed then.
@@ -771,6 +777,12 @@ func settingsJSON(r ToolRules, h claudeHooks) (string, error) {
 	// (background-work-visible step 1); the turn hook flips nothing for it.
 	hooks.set("SubagentStop", matcher(h.TurnEnd))
 	root.set("hooks", hooks)
+	// The turn sources that need no terminal input, closed as defence in
+	// depth (holder-drain-auto §3.1 D): Remote Control off, cross-session
+	// messages refused. No proof rests on them: managed settings outrank
+	// --settings, and a later client may add a source.
+	root.set("disableRemoteControl", true)
+	root.set("crossSessionInbound", "refuse")
 	return pyJSON(root)
 }
 
