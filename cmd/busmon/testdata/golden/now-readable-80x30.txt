@@ -3,6 +3,7 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie · +2 alert…
 ─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─────────────
 ╭─  1 Brd   2 Pln   3 Act    ‹ For you 3 · In progress 2 › Review 2 · Merge 0…─╮
+│Stuck on review · 2 PRs wait for foureyes, reviewer-codex, oldest 6d · review…│
 │For you                               3 In progress                          2│
 │─────────────────────────────────────── ──────────────────────────────────────│
 │ review lot 1?              master · 4m ▌acl-sync-3                coder2 · 4h│
@@ -24,7 +25,6 @@
 │                                          c chat · enter open                 │
 │                                                                              │
 │                                         cleaning-8-retire retire by ru… coder│
-│                                          waits · after cleaning-5            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter expand   + - priority   ←→ h l column   d done   F1 help   F5 health     

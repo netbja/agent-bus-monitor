@@ -173,12 +173,12 @@ func TestBoardDrawerUnderTheBoard(t *testing.T) {
 	m, _ := boardShell(t, 160, 45, nil)
 	m.selectCardKey("task:spec-review")
 	m = keys(t, m, kEnter)
-	inner := m.layout.Lower.H - 2
+	inner := m.layout.Lower.H - 2 - m.boardV.y0() // under the bottleneck line
 	if n := len(m.boardV.drawer); n == 0 || n > inner/2 || m.boardV.boardH != inner-n {
 		t.Fatalf("drawer %d lines, board %d rows, inside %d", n, m.boardV.boardH, inner)
 	}
 	rows := strings.Split(m.grid().plain(), "\n")
-	y := m.layout.Lower.Y + 1 + m.boardV.boardH
+	y := m.layout.Lower.Y + 1 + m.boardV.y0() + m.boardV.boardH
 	if !strings.Contains(rows[y], "spec-review") {
 		t.Fatalf("the drawer's rule (row %d) does not name the task:\n%s", y, strings.Join(rows, "\n"))
 	}
@@ -300,7 +300,7 @@ func TestBoardClick(t *testing.T) {
 	key, y := "", -1
 	for i, row := range cv.rows {
 		if row.bar && row.key != "" {
-			key, y = row.key, r.Y+1+2+i-cv.top
+			key, y = row.key, r.Y+1+m.boardV.y0()+2+i-cv.top // under the bottleneck line
 			break
 		}
 	}
@@ -382,7 +382,7 @@ func TestBoardStripInTheTitle(t *testing.T) {
 func TestBoardHeadersCount(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 236, 60, nil)
-	head := strings.Split(m.grid().plain(), "\n")[m.layout.Lower.Y+1]
+	head := strings.Split(m.grid().plain(), "\n")[m.layout.Lower.Y+1+m.boardV.y0()] // under the bottleneck line
 	for _, cv := range m.boardV.cols {
 		want := fmt.Sprintf("%s %d", cv.col, m.board.count(cv.col))
 		if !strings.Contains(strings.Join(strings.Fields(head), " "), want) {
@@ -421,7 +421,7 @@ func TestBoardDrawerAtMostHalf(t *testing.T) {
 		t.Fatal("no acl-sync-3 card")
 	}
 	m = keys(t, m, kEnter)
-	h := m.layout.Lower.H - 2
+	h := m.layout.Lower.H - 2 - m.boardV.y0() // under the bottleneck line
 	r, _ := m.nowRowByKey("task:acl-sync-3")
 	if full := len(m.boardDrawer(r, m.layout.Lower.W-2)); full <= h/2 {
 		t.Fatalf("the fixture's drawer (%d lines) fits half the panel (%d rows): nothing to cut", full, h)
@@ -531,7 +531,7 @@ func TestBoardDrawerFollowsTheSelection(t *testing.T) {
 			t.Fatalf("move %d: drawer %q is no row", i, d)
 		}
 		rows := strings.Split(m.grid().plain(), "\n")
-		y := m.layout.Lower.Y + 1 + m.boardV.boardH
+		y := m.layout.Lower.Y + 1 + m.boardV.y0() + m.boardV.boardH // under the Stuck line
 		if !strings.Contains(rows[y], Preview(nowScrub(r.Subject))) {
 			t.Fatalf("move %d (%c): the drawer's rule (row %d) does not name the selected %q:\n%s", i, k, y, r.Subject, strings.Join(rows, "\n"))
 		}

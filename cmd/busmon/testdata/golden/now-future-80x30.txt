@@ -3,6 +3,7 @@
  ⚠ master is down: no request can be cancelled or reassigned · +4 alerts (F5)   
 ─ Agents ─ 9 agents · 1 working · 2 blocked · 1 dormant (a shows) ──────────────
 ╭─  1 Brd   2 Pln   3 Act    ‹ For you 4 · In progress 1 › Review 1 · Merge 0…─╮
+│Stuck on review · 1 PR waits for foureyes, oldest 3h                          │
 │For you                               4 In progress                          1│
 │─────────────────────────────────────── ──────────────────────────────────────│
 │▌review lot 1?              master · 4m  busmon-charm-b             coder · 1h│
@@ -20,7 +21,6 @@
 │ x                                coder                                       │
 │  merge · x: ready to merge                                                   │
 │  m merge · enter open                                                        │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │
