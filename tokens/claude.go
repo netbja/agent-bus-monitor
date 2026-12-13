@@ -80,14 +80,8 @@ func (s *ClaudeScan) line(f *claudeFile, raw []byte) {
 		return
 	}
 	f.lastKey = key
-	d := day(l.Timestamp, s.loc)
-	if d == "" {
-		return
-	}
-	u := f.days[d]
 	m := l.Message.Usage
-	u.Add(Usage{In: m.Input, Write: m.Create, Read: m.Read, Out: m.Output, N: 1})
-	f.days[d] = u
+	f.add(l.Timestamp, s.loc, Usage{In: m.Input, Write: m.Create, Read: m.Read, Out: m.Output, N: 1})
 }
 
 // Sums are the days counted so far for path (a copy).
@@ -99,6 +93,15 @@ func (s *ClaudeScan) Sums(path string) DaySums {
 		}
 	}
 	return out
+}
+
+// Quarters are path's 15-minute buckets starting at or after from (Unix
+// seconds), a copy; older ones are forgotten.
+func (s *ClaudeScan) Quarters(path string, from int64) QuarterSums {
+	if f := s.files[path]; f != nil {
+		return f.quartersFrom(from)
+	}
+	return QuarterSums{}
 }
 
 // Used is what the last pass spent of its budget (files opened, bytes read).

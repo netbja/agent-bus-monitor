@@ -90,7 +90,7 @@ var keyKinds = map[string]KeyClass{
 	"held":      KeyRuntime, // what a held agent had (run-budget §4): beside {p}:quota's hold, which is runtime too
 	"hostops":   KeyRuntime, // the relay's directives by id (herdr exit §4.2): accepted, then their outcome
 	"quota":     KeyRuntime, "pause": KeyRuntime, "fallback": KeyRuntime, "usage": KeyRuntime,
-	"budget": KeyRuntime, "tokens": KeyRuntime, "sessions": KeyRuntime, "doctor": KeyRuntime,
+	"budget": KeyRuntime, "tokens": KeyRuntime, "tokens:q15": KeyRuntime, "sessions": KeyRuntime, "doctor": KeyRuntime,
 	"pilot": KeyRuntime, "dispatch": KeyRuntime, "conductor": KeyRuntime, "receiver:*": KeyRuntime,
 	"armed:*": KeyRuntime, "outbox:*": KeyRuntime, "outbox:*:result": KeyRuntime, "inbox:*": KeyRuntime, "swap:*": KeyRuntime, "observed": KeyRuntime, "context": KeyRuntime,
 	"health:daily": KeyRuntime, "notified": KeyRuntime, "mergequeue": KeyRuntime, "ci": KeyRuntime, "conflicts": KeyRuntime, "mergequeue:due": KeyRuntime, "mergequeue:said": KeyRuntime, "missionops": KeyRuntime, "missionops:results": KeyRuntime,

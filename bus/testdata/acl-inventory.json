@@ -135,6 +135,8 @@
 {"roles":["dispatcher"],"args":["evalsha","x","2","{p}:dispatch","{p}:tokens","x","0","x","x","x","x"],"callers":["dispatch.(*loop).tokensPass"],"via":["bus.(*Bus).FencedPutTokens"]},
 {"roles":["dispatcher"],"args":["evalsha","x","2","{p}:dispatch","{p}:tokens","x","0","x","x","x","x","x","x"],"callers":["dispatch.(*loop).tokensPass"],"via":["bus.(*Bus).FencedPutTokens"]},
 {"roles":["dispatcher"],"args":["evalsha","x","2","{p}:dispatch","{p}:tokens","x","1","x","x","x","x"],"callers":["dispatch.(*loop).tokensPass"],"via":["bus.(*Bus).FencedPutTokens"]},
+{"roles":["dispatcher"],"args":["evalsha","x","2","{p}:dispatch","{p}:tokens:q15","x","0","x","x"],"callers":["dispatch.(*loop).tokensPass"],"via":["bus.(*Bus).FencedPutTokenQuarters"]},
+{"roles":["dispatcher"],"args":["evalsha","x","2","{p}:dispatch","{p}:tokens:q15","x","1","x","x"],"callers":["dispatch.(*loop).tokensPass"],"via":["bus.(*Bus).FencedPutTokenQuarters"]},
 {"roles":["dispatcher"],"args":["evalsha","x","2","{p}:dispatch","{p}:wake:*","x","x","x","x","0","x","x","x","0","x","0","x","x","x","x","x","x","x","0","x","x","x","x","x","0"],"callers":["dispatch.(*loop).put"],"via":["bus.(*Bus).PutWake"]},
 {"roles":["dispatcher"],"args":["evalsha","x","2","{p}:dispatch","{p}:wake:*","x","x","x","x","0","x","x","x","1","x","1","x","x","x","x","x","x","x","0","x","x","x","x","x","0"],"callers":["dispatch.(*loop).put"],"via":["bus.(*Bus).PutWake"]},
 {"roles":["dispatcher"],"args":["evalsha","x","2","{p}:dispatch","{p}:wake:*","x","x","x","x","0","x","x","x","1","x","1","x","x","x","x","x","x","x","0","x","x","x","x","x","1"],"callers":["dispatch.(*loop).put"],"via":["bus.(*Bus).PutWake"]},
