@@ -136,3 +136,34 @@ func TestDiagnosisP1Sequence(t *testing.T) {
 		t.Fatalf("approved and queued, CI not read: %q", board)
 	}
 }
+
+// The Plan's scope is the plan's tasks only (§5.1): an item on a task
+// outside the plan makes the Board's line a human dependency, while the
+// Plan reads its reviewer as awaiting approval; and a working reviewer
+// whose gates include another task's reads busy.
+func TestDiagnosisPlanScopeAndReviewerStates(t *testing.T) {
+	pinLocal(t)
+	st := diagShared(t, "coder/review", plan.InReview)
+	freshGate(st, "foureyes", "idle")
+	st.asks = append(st.asks, bus.Ask{ID: msID(shellNow.Add(-time.Minute)), From: "foureyes", Title: "which width?", Task: "outside", State: "open", Questions: []bus.AskQuestionState{{}}})
+	board, planLine := diagLines(t, st, shellNow, 0)
+	if !strings.HasPrefix(board, "Waits on you · foureyes needs an answer") {
+		t.Fatalf("the Board: %q", board)
+	}
+	if !strings.HasPrefix(planLine, "v0.29 · No eligible reviewer · ta title ta waits for foureyes (awaiting approval)") {
+		t.Fatalf("the Plan: %q", planLine)
+	}
+
+	st = diagShared(t, "coder/review", plan.InReview)
+	freshGate(st, "foureyes", "working")
+	st.agents["foureyes"].gates["g-elsewhere"] = bus.FormatGateMeta("coder2", "elsewhere", "review elsewhere")
+	st.agents["foureyes"].gated = 2
+	if _, planLine = diagLines(t, st, shellNow, 0); !strings.HasPrefix(planLine, "v0.29 · No eligible reviewer · ta title ta waits for foureyes (busy)") {
+		t.Fatalf("the Plan, a busy reviewer: %q", planLine)
+	}
+	st = diagShared(t, "coder/review", plan.InReview)
+	freshGate(st, "foureyes", "working") // working, its one gate this task's: reviewing it
+	if _, planLine = diagLines(t, st, shellNow, 0); !strings.HasPrefix(planLine, "v0.29 · Reviewing · 1 with foureyes") {
+		t.Fatalf("the Plan, a reviewer working on this review: %q", planLine)
+	}
+}

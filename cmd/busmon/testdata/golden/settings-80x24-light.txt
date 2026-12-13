@@ -2,7 +2,7 @@
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
-╭─ Settings · 2 set here · 1 elsewhere · 1 refused · 81 default ──── esc back ─╮
+╭─ Settings · 2 set here · 1 elsewhere · 1 refused · 82 default ──── esc back ─╮
 │  focus: keys · ← or tab: the tabs                                            ▲
 │  Display   Attention   Identity   Notifications   Services   Quotas  …       ┃
 │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ ┃
@@ -11,7 +11,7 @@
 │      Fade and slide                  ● on                                    ┃
 │    • Theme                           ‹ dark ›                                ┃
 │  ▶ • Icons                           ‹ nerd ›                                ┃
-│     off · nerd 󰬈 󰬖 󰬒 󰬟 󰬎 · agent-font                                   ┃
+│     off · nerd 󰬈 󰬖 󰬒 󰬟 󰬎 · agent-font                                   │
 │      Sparklines (old)                ‹ auto ›                                │
 │      Rendering                       ‹ auto ›                                │
 │      @ inserts paths as              ‹ absolute ›                            │
