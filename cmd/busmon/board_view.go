@@ -248,9 +248,10 @@ func cardDetailLine(s string, state Role) Line {
 // chat, open.
 func cardKeys(c boardCard) []string {
 	var ks []string
-	switch {
-	case cardWaitAgent(c) != "": // it waits in its terminal: answer it there
+	if cardWaitAgent(c) != "" { // it waits in its terminal: answer it there (never in place of an ask's !)
 		ks = append(ks, "t terminal")
+	}
+	switch {
 	case nowAsk(c.Row) != "":
 		ks = append(ks, "! answer")
 	case c.merge:

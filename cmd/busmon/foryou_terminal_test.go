@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -135,5 +136,110 @@ func TestForYouWaitCardTAttaches(t *testing.T) {
 	_, cmd := m.Update(tea.KeyPressMsg(tea.Key{Code: 't', Text: "t"}))
 	if cmd == nil {
 		t.Fatal("t on the wait card attached nothing")
+	}
+}
+
+// A secret on the screen never reaches the card or the grid: each line goes
+// through guardian.Redact, whole (foureyes r1, noredact).
+func TestForYouWaitCardRedactsSecrets(t *testing.T) {
+	pinLocal(t)
+	h := fake.New()
+	tm := startTerm(t, h, "agent-bus-monitor", "coder")
+	h.SetScreen(tm.ID, "deploying", "export GH_TOKEN=ghx123456789", "Continue? [y/N]")
+	m, col := waitCard(t, waitShared(), h)
+	if strings.Contains(col, "ghx123456789") || strings.Contains(m.grid().plain(), "ghx123456789") {
+		t.Fatalf("the token reached the screen:\n%s", col)
+	}
+	if !strings.Contains(col, "[redacted]") || !strings.Contains(col, "Continue? [y/N]") {
+		t.Fatalf("the card does not show the redacted line beside the others:\n%s", col)
+	}
+}
+
+// The read runs after each poll, with no other call: Update(pollMsg), then
+// the commands it returns (foureyes r1, noread).
+func TestForYouWaitScreensReadAfterEachPoll(t *testing.T) {
+	pinLocal(t)
+	h := fake.New()
+	tm := startTerm(t, h, "agent-bus-monitor", "coder")
+	h.SetScreen(tm.ID, "Allow this command?", "  1. Yes  2. No")
+	m := fixtureShell(t, 200, 45)
+	m.cfg.terms = h
+	next, cmd := m.Update(pollMsg{snap: takeSnapshot(waitShared(), shellNow), at: shellNow})
+	m = next.(Model)
+	msgs := runAll(t, cmd, 3*time.Second)
+	got := false
+	for _, msg := range msgs {
+		if w, ok := msg.(waitScreensMsg); ok {
+			m = step(t, m, w)
+			got = true
+		}
+	}
+	if !got {
+		t.Fatalf("no terminal read after the poll; messages: %T", msgs)
+	}
+	m = keys(t, m, '1')
+	if s := m.grid().plain(); !strings.Contains(s, "1. Yes  2. No") {
+		t.Fatalf("the card lacks the screen read after the poll:\n%s", s)
+	}
+}
+
+// The two fail-closed lines (foureyes r1, errbranch and notfound): a read
+// that fails says so; a holder with no terminal for the agent says so.
+func TestForYouWaitCardReadFailures(t *testing.T) {
+	pinLocal(t)
+	h := fake.New()
+	tm := startTerm(t, h, "agent-bus-monitor", "coder")
+	h.SetScreenErr(tm.ID, errors.New("holder: deadline exceeded"))
+	if _, col := waitCard(t, waitShared(), h); !strings.Contains(col, "screen not read: holder: deadline") { // the column cuts the rest
+		t.Errorf("a failed read:\n%s", col)
+	}
+	if _, col := waitCard(t, waitShared(), fake.New()); !strings.Contains(col, "no live terminal on this machine") {
+		t.Errorf("no terminal for the agent:\n%s", col)
+	}
+}
+
+// A card that waits in its terminal and holds an ask keeps both keys
+// (foureyes r1 note c): t terminal never hides ! answer.
+func TestWaitCardKeepsTheAnswerKey(t *testing.T) {
+	c := boardCard{Row: nowRow{Owner: "coder", Records: []nowRecord{
+		{Kind: "foryou", ID: "prompt:coder"}, {Kind: "ask", ID: "1793026805000-0"}}}}
+	ks := strings.Join(cardKeys(c), " · ")
+	if !strings.Contains(ks, "t terminal") || !strings.Contains(ks, "! answer") {
+		t.Fatalf("the keys: %s", ks)
+	}
+}
+
+// runAll runs cmd and every command a batch holds, each in its own
+// goroutine, and returns the messages that arrived within d (a tick that
+// sleeps longer is left behind).
+func runAll(t *testing.T, cmd tea.Cmd, d time.Duration) []tea.Msg {
+	t.Helper()
+	out := make(chan tea.Msg, 64)
+	var start func(c tea.Cmd)
+	start = func(c tea.Cmd) {
+		if c == nil {
+			return
+		}
+		go func() {
+			msg := c()
+			if b, ok := msg.(tea.BatchMsg); ok {
+				for _, s := range b {
+					start(s)
+				}
+				return
+			}
+			out <- msg
+		}()
+	}
+	start(cmd)
+	var msgs []tea.Msg
+	deadline := time.After(d)
+	for {
+		select {
+		case msg := <-out:
+			msgs = append(msgs, msg)
+		case <-deadline:
+			return msgs
+		}
 	}
 }

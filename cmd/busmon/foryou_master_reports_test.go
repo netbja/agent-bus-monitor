@@ -22,11 +22,11 @@ func TestForYouMasterReportsUntilRead(t *testing.T) {
 		ev   bus.Event
 		item bool
 	}{
-		"master to the person":         {rep("master", "bob"), true},
+		"master to the person":          {rep("master", "bob"), true},
 		"master to the person and docs": {rep("master", "docs,bob"), true},
-		"master to nobody":             {rep("master", ""), false},
-		"master to docs":               {rep("master", "docs"), false},
-		"another agent to the person":  {rep("docs", "bob"), false},
+		"master to nobody":              {rep("master", ""), false},
+		"master to docs":                {rep("master", "docs"), false},
+		"another agent to the person":   {rep("docs", "bob"), false},
 	} {
 		items, f := itemsOf(s, c.ev)
 		got := len(items) == 1 && items[0].Rank == rankReport && items[0].Needs == bus.NeedsRead
