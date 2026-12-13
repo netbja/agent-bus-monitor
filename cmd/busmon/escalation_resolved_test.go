@@ -48,6 +48,9 @@ func TestResolvedHidesItsEscalation(t *testing.T) {
 	if hits := shown(escalation, resolved(now.Add(-time.Hour), msID(now.Add(-20*time.Hour)))); len(hits) != 1 {
 		t.Errorf("a resolved naming another escalation must not hide this one: %q", hits)
 	}
+	if hits := shown(escalation, resolved(now.Add(-13*time.Hour), esc)); len(hits) != 1 {
+		t.Errorf("a resolved older than the escalation it names must not hide it: %q", hits)
+	}
 	if hits := shown(escalation, resolved(now.Add(-time.Hour), "")); len(hits) != 1 {
 		t.Errorf("a resolved with no ref must not hide anything: %q", hits)
 	}
