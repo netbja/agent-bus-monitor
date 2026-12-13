@@ -216,7 +216,7 @@ var tourBook = []tourPage{
 			krow(cells(ky(ModeShell, ActFilter)), tx("filter Activity")),
 			krow(cells(ky(ModeShell, ActPriorityUp)), tx("Board and Plan: a tracked request's priority; agents take high first")),
 			krow(cells(kyAlt(ModeShell, ActHelp)), tx("help, every key")),
-			krow(cells(ky(ModeShell, ActRequests), ky(ModeShell, ActServices)), tx("every open thread on the Board, services")),
+			krow(cells(ky(ModeShell, ActServices)), tx("services")),
 			krow(cells(ky(ModeShell, ActHealth)), tx("project health")),
 			krow(cells(ky(ModeShell, ActQuit)), tx("quit"))),
 	}},

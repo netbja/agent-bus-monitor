@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 )
 
 // busmon-three-tabs §9, the migration table: each row of the left column
@@ -110,12 +109,11 @@ func TestMigrationTable(t *testing.T) {
 				t.Fatalf("x then y on every thread row closed none: %s", sentBy(w.fw))
 			}
 		}},
-		{"Requests F2, r", "Now, the filter all", now, func(t *testing.T, w *world) {
-			for _, k := range []any{'r', tea.Key{Code: tea.KeyF2}} {
-				n := keys(t, keys(t, w.m, '3'), k)
-				if n.ui.focus != PanelNow || n.ui.now.filter != "all" {
-					t.Fatalf("%v: focus %v filter %q", k, n.ui.focus, n.ui.now.filter)
-				}
+		{"Requests F2, r", "the Board, f all (busmon-kanban PR4)", now, func(t *testing.T, w *world) {
+			n := keys(t, w.m, '1', 'f')
+			n = typeText(t, n, "all")
+			if n = keys(t, n, kEnter); n.ui.focus != PanelNow || n.ui.now.filter != "all" {
+				t.Fatalf("f all: focus %v filter %q", n.ui.focus, n.ui.now.filter)
 			}
 		}},
 		{"Requests enter on a notice group", "f notices, then enter", reqs, func(t *testing.T, w *world) {

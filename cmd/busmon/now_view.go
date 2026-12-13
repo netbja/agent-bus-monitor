@@ -29,15 +29,15 @@ type nowUI struct {
 	open   map[string]bool     // groups and fold lines unfolded (enter, space)
 }
 
-// setFilter is f's (and r's) filter.
+// setFilter is f's filter.
 func (u *nowUI) setFilter(f string) { u.filter = f }
 
 // nowGroupKey prefixes a group card's key on the Board.
 const nowGroupKey = "grp:"
 
 // nowInput is the snapshot's facts for nowOf: no read of its own (§8.4).
-// It is nowInputOf's, with this busmon's For you (its feed's reports) and
-// Requests view on top (busmon-kanban §3.4).
+// It is nowInputOf's, with this busmon's For you (its feed's reports) on
+// top (busmon-kanban §3.4).
 func (m *Model) nowInput() nowInput {
 	in := nowInputOf(m.snap, m.cfg.self, m.now, nowSettings{noAccept: m.cfg.settings.NoAcceptAfter,
 		noReply: m.cfg.settings.NoReplyAfter, project: m.cfg.project})

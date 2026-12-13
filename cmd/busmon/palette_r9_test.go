@@ -63,9 +63,11 @@ func TestPaletteEnterCase2MissingArgument(t *testing.T) {
 // Case 3: a word that is no name but matches rows takes the top row.
 func TestPaletteEnterCase3TopRow(t *testing.T) {
 	m, _ := palShell(t)
-	m = palette(t, m, "/requ", kEnter)
-	if m.rd.open() || m.ui.focus != PanelNow || m.ui.now.filter != "all" { // Now, every thread (busmon-three-tabs §3)
-		t.Fatalf("/requ + Enter: page %v, focus %v", m.rd.top(), m.ui.focus)
+	m = palette(t, m, "/heal", kEnter)
+	f5, _ := palShell(t)
+	h, hOK := palTop(keys(t, f5, tea.Key{Code: tea.KeyF5}))
+	if k, ok := palTop(m); k != h || ok != hOK || !ok {
+		t.Fatalf("/heal + Enter: page %v %v, F5's %v", k, ok, h)
 	}
 }
 

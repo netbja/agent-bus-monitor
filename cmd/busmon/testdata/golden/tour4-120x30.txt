@@ -16,7 +16,7 @@
 │ blocked: waiting for│   + -    Board and Plan: a tracked request's priority; agents take high  │                     │
 │  wait               │          first                                                           │                     │
 │  c chat · enter open│   F1 ?   help, every key                                                 │                     │
-│                     │   F2 F3  every open thread on the Board, services                        │                     │
+│                     │   F3     services                                                        │                     │
 │ look at b1          │   F5     project health                                                  │                     │
 │  review · asks your │   q      quit                                                            │                     │
 │  c chat · enter open│                                                                          │                     │

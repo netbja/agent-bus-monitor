@@ -13,7 +13,7 @@
 │  w│   + -    Board and Plan: a tracked request's priority; agents take   │   │
 │  c│          high first                                                  │   │
 │   │   F1 ?   help, every key                                             │   │
-│ bl│   F2 F3  every open thread on the Board, services                    │   │
+│ bl│   F3     services                                                    │   │
 │  w│   F5     project health                                              │   │
 │  c│   q      quit                                                        │   │
 │   │                                                                      │   │

@@ -1,0 +1,1 @@
+- busmon's Requests view is gone (busmon-kanban PR4): `F2`, `r` and `/requests` no longer open the Board with the filter all, and the palette has no `/requests`. Every open thread, those between agents too, stays one filter away: `f`, type `all`, enter (F1's `f` line says so). The chat window that replaces it is a later step.
