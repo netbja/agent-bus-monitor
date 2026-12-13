@@ -730,6 +730,11 @@ the drawer's own renderer. Where an older section and §B10 disagree, §B10 wins
 
 Base: origin/dev `8af6d9bc`. Every file:line below is at that sha.
 
+**Amended 2026-12-13** by board-plan-spec (`2026-12-13-board-plan-refinements-design.md` §6): For you
+is an overlay column, not a stage; blocked always drawn; the bar holds seven stages; five width tiers;
+Impact across groups; the stuck line is that note's `diagnose` (§5). Its PRs D, E and F replace steps
+7 to 10 below. That note wins where they differ.
+
 ### B10.0 What of r6 (the 2026-12-01 directive) is already merged
 
 Built from the search `git log --oneline origin/dev | grep -i -E 'plan-lifecycle-6|plan tab|busmon-agy-p2'`
