@@ -3,6 +3,7 @@ package bus
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/redis/go-redis/v9"
@@ -103,13 +104,15 @@ func (b *Bus) FencedRequestMerged(ctx context.Context, token, task, branch, head
 }
 
 // requestDoneMergedScript: KEYS lease, board, events. ARGV token, task,
-// head, base, pr (0 none), events maxlen. A request done with that commit,
-// neither merged nor closed on merge, gets merged={head,base,pr,at}.
+// head, base, pr (0 none), events maxlen, the recorded commit (the head, or
+// a prefix of it the pass resolved: G8). A request done with that recorded
+// commit, neither merged nor closed on merge, gets merged={head,base,pr,at}
+// with the full head.
 var requestDoneMergedScript = redis.NewScript(`
 if redis.call('GET',KEYS[1])~=ARGV[1] then return 'not-holder' end
 local raw=redis.call('HGET',KEYS[2],ARGV[2]);if not raw then return '' end
 local e=cjson.decode(raw);local r=e.request
-if type(r)~='table' or e.state~='done' or r.commit~=ARGV[3] or type(r.merged)=='table' or type(r.closed_on_merge)=='table' then return '' end
+if type(r)~='table' or e.state~='done' or r.commit~=ARGV[7] or type(r.merged)=='table' or type(r.closed_on_merge)=='table' then return '' end
 local t=redis.call('TIME');local now=t[1]*1000+math.floor(t[2]/1000)
 r.merged={head=ARGV[3],base=ARGV[4],at=now}
 local pr=tonumber(ARGV[5]) or 0
@@ -125,11 +128,18 @@ return 'merged'`)
 // written (not done, another commit, merged or closed on merge already).
 // It writes no reply, so it wakes nobody.
 func (b *Bus) FencedRequestDoneMerged(ctx context.Context, token, task, head, base string, pr int) (bool, error) {
-	if !ValidName(task) || !ValidHead(head) || !config.ValidBranchName(base) || pr < 0 {
-		return false, fmt.Errorf("request done merged: invalid task, head, base or pr")
+	return b.FencedRequestDoneMergedAs(ctx, token, task, head, head, base, pr)
+}
+
+// FencedRequestDoneMergedAs is FencedRequestDoneMerged for a request whose
+// recorded commit is recorded, a prefix of head the pass resolved it to
+// (G8: request done --commit takes a short sha); Merged.Head is head.
+func (b *Bus) FencedRequestDoneMergedAs(ctx context.Context, token, task, recorded, head, base string, pr int) (bool, error) {
+	if !ValidName(task) || !ValidHead(head) || !ValidCommitID(recorded) || !strings.HasPrefix(head, recorded) || !config.ValidBranchName(base) || pr < 0 {
+		return false, fmt.Errorf("request done merged: invalid task, commit, head, base or pr")
 	}
 	v, err := requestDoneMergedScript.Run(ctx, b.r, []string{DispatchKey(b.project), BoardKey(b.project), EventsKey(b.project)},
-		token, task, head, base, pr, eventsMaxLen).Text()
+		token, task, head, base, pr, eventsMaxLen, recorded).Text()
 	if err == redis.Nil {
 		return false, nil
 	}

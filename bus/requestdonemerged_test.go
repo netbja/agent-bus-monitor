@@ -108,3 +108,33 @@ func TestRequestMergedRecordsThePR(t *testing.T) {
 		t.Fatalf("no PR seen: %+v", c)
 	}
 }
+
+// G8: a request done with a short commit (request done --commit takes 7 to
+// 40 hex digits) gets Merged with the full head the pass resolved it to,
+// when the recorded commit starts that head; a recorded commit that is not
+// the request's, or does not start the head, writes nothing or is refused.
+func TestRequestDoneMergedShortCommit(t *testing.T) {
+	b := ciLease(t)
+	ctx := context.Background()
+	short := mHead[:8]
+	doneAt(t, b, "s1", short)
+	if ok, err := b.FencedRequestDoneMergedAs(ctx, "tok", "s1", short, mHead, "dev", 0); err != nil || !ok {
+		t.Fatalf("short: %v %v", ok, err)
+	}
+	if m := boardReq(t, b, "s1").Request.Merged; m == nil || m.Head != mHead || m.Base != "dev" {
+		t.Fatalf("merged %+v, want the full head", m)
+	}
+	doneAt(t, b, "s2", short)
+	if ok, err := b.FencedRequestDoneMergedAs(ctx, "tok", "s2", mHead[:9], mHead, "dev", 0); err != nil || ok {
+		t.Fatalf("another recorded commit wrote: %v %v", ok, err)
+	}
+	if _, err := b.FencedRequestDoneMergedAs(ctx, "tok", "s2", short, mBase, "dev", 0); err == nil {
+		t.Fatal("a recorded commit that does not start the head was accepted")
+	}
+	if _, err := b.FencedRequestDoneMergedAs(ctx, "tok", "s2", "abc", mHead, "dev", 0); err == nil {
+		t.Fatal("a 3-digit recorded commit was accepted")
+	}
+	if boardReq(t, b, "s2").Request.Merged != nil {
+		t.Fatal("s2 merged")
+	}
+}

@@ -138,6 +138,30 @@ func HasCommit(ctx context.Context, dir string, env []string, head string) (bool
 	return exitTrue(ctx, dir, env, "rev-parse", "--verify", "--quiet", head+"^{commit}")
 }
 
+// ResolveCommit is the full sha of a recorded commit id c (plan-lifecycle
+// §A2, G8): ok when c names exactly one commit in this repository; not ok,
+// with no error, when it names none; an error when git cannot say (an
+// ambiguous prefix included) or c is not a commit id (refused before git
+// runs). Never a revision expression: c is hex digits only.
+func ResolveCommit(ctx context.Context, dir string, env []string, c string) (string, bool, error) {
+	if !bus.ValidCommitID(c) {
+		return "", false, errors.New("an invalid commit id")
+	}
+	out, err := run(ctx, dir, env, "git", "rev-parse", "--verify", "--quiet", c+"^{commit}")
+	if err != nil {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) && ee.ExitCode() == 1 {
+			return "", false, nil
+		}
+		return "", false, fmt.Errorf("git rev-parse: cannot resolve %s", c)
+	}
+	full := strings.TrimSpace(string(out))
+	if !bus.ValidHead(full) || !strings.HasPrefix(full, c) {
+		return "", false, fmt.Errorf("git rev-parse: %s did not resolve to a commit it starts", c)
+	}
+	return full, true, nil
+}
+
 // exitTrue runs a git command whose answer is its exit code: 0 true, 1 false,
 // anything else an error.
 func exitTrue(ctx context.Context, dir string, env []string, args ...string) (bool, error) {

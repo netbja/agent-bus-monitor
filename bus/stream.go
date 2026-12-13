@@ -212,6 +212,20 @@ func ValidHead(h string) bool {
 	return true
 }
 
+// ValidCommitID: a commit id a request may record, 7 to 64 lower hex digits
+// (request done --commit takes 7 to 40; a full SHA-256 is 64).
+func ValidCommitID(c string) bool {
+	if len(c) < 7 || len(c) > 64 {
+		return false
+	}
+	for _, r := range c {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
 // UsageKey is the per-project hash of latest agent usage snapshots ({agent} →
 // JSON UsageSnapshot), written by `agentbus usage` (the status-line tee) and read
 // by busmon / the master. Separate from AgentsKey: a different writer and cadence.

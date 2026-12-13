@@ -89,6 +89,7 @@ func TestDoneMergeCands(t *testing.T) {
 		"too-old": done(50, dmShipped),
 		"no-sha":  done(250, ""),
 		"short":   done(250, "abc"),
+		"short7":  done(150, dmShipped[:7]), // G8: a short commit is a candidate, resolved by the pass
 		"review":  {State: "review", Request: &bus.RequestInfo{Commit: dmShipped, RespondedAt: 260}},
 		"merged":  {State: "done", Request: &bus.RequestInfo{Commit: dmShipped, RespondedAt: 270, Merged: &bus.Merged{Head: dmShipped}}},
 		"closed":  {State: "done", Request: &bus.RequestInfo{Commit: dmShipped, RespondedAt: 280, ClosedOnMerge: &bus.MergeClose{Head: dmShipped}}},
@@ -105,7 +106,7 @@ func TestDoneMergeCands(t *testing.T) {
 	for _, c := range doneMergeCands(board, 100, 10) {
 		names = append(names, c.task)
 	}
-	if !slices.Equal(names, []string{"new", "mid", "old"}) {
+	if !slices.Equal(names, []string{"new", "mid", "short7", "old"}) {
 		t.Fatalf("%v", names)
 	}
 }
@@ -163,5 +164,60 @@ func TestDoneMergedPlanReadFails(t *testing.T) {
 	c.planRead = func(context.Context) (int64, error) { return 0, nil }
 	if got := c.doneMerged(ctx, nil, cmReviewBase, time.Now(), nil); len(got) != 1 || !c.doneBackfilled {
 		t.Fatalf("the read back: %+v, backfilled %v", got, c.doneBackfilled)
+	}
+}
+
+// G8: a request done with a short commit is judged too: the pass resolves it
+// in its repository, judges the full sha, and Merged names the full head;
+// one that names no commit here, or cannot be resolved, is not judged and
+// gets nothing (and is tried again when the base moves).
+func TestMergeQueueChoreMarksShortCommitMerged(t *testing.T) {
+	ctx := context.Background()
+	c, b := mqChore(t, "git@github.com:netbja/agent-bus-monitor.git")
+	doneWith(t, b, "short", dmShipped[:8], "")
+	doneWith(t, b, "unknown", "abcdef12", "")
+	doneWith(t, b, "broken", "bcdef123", "")
+	var resolved []string
+	c.resolveCommit = func(_ context.Context, _ string, _ []string, s string) (string, bool, error) {
+		resolved = append(resolved, s)
+		switch s {
+		case dmShipped[:8]:
+			return dmShipped, true, nil
+		case "abcdef12":
+			return "", false, nil
+		}
+		return "", false, errors.New("ambiguous")
+	}
+	var judged []string
+	c.delivered = func(_ context.Context, _ string, _ []string, _ string, heads []string) (map[string]bool, error) {
+		judged = append(judged, heads...)
+		return map[string]bool{dmShipped: true}, nil
+	}
+	if err := c.pass(ctx, "mq"); err != nil {
+		t.Fatal(err)
+	}
+	if _, r := stateOf(t, b, "short"); r.Merged == nil || r.Merged.Head != dmShipped || r.Commit != dmShipped[:8] {
+		t.Fatalf("short: merged %+v commit %q", r.Merged, r.Commit)
+	}
+	for _, task := range []string{"unknown", "broken"} {
+		if _, r := stateOf(t, b, task); r.Merged != nil {
+			t.Errorf("%s merged: %+v", task, r.Merged)
+		}
+	}
+	if !slices.Contains(judged, dmShipped) || len(resolved) != 3 {
+		t.Errorf("judged %v resolved %v", judged, resolved)
+	}
+	for _, h := range judged {
+		if !bus.ValidHead(h) {
+			t.Errorf("a short commit was judged as is: %q", h)
+		}
+	}
+	// The same base tip: neither unresolved commit is resolved again.
+	resolved = nil
+	if err := c.pass(ctx, "mq"); err != nil {
+		t.Fatal(err)
+	}
+	if len(resolved) != 0 {
+		t.Errorf("resolved again at the same tip: %v", resolved)
 	}
 }
