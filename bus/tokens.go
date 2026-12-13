@@ -277,7 +277,8 @@ func (b *Bus) FencedPutTokenQuarters(ctx context.Context, token string, rows map
 }
 
 // TokenQuartersOf reads a project's {p}:tokens:q15 (read-only); ok false
-// when the key is absent (no pass has written it yet).
+// when the key is absent (no pass has written it yet). A meta absent or not
+// parsing reads as partial.
 func (b *Bus) TokenQuartersOf(ctx context.Context, project string) (rows map[string]TokenRow, meta TokenQuartersMeta, ok bool, err error) {
 	if !ValidName(project) {
 		return nil, meta, false, fmt.Errorf("invalid project %q", project)
@@ -287,9 +288,13 @@ func (b *Bus) TokenQuartersOf(ctx context.Context, project string) (rows map[str
 		return nil, meta, false, err
 	}
 	rows = make(map[string]TokenRow, len(raw))
+	meta.Partial = true // no meta, or one that does not parse: every bucket a gap (security r1)
 	for k, v := range raw {
 		if k == TokensMetaField {
-			_ = json.Unmarshal([]byte(v), &meta)
+			var m TokenQuartersMeta
+			if json.Unmarshal([]byte(v), &m) == nil {
+				meta = m
+			}
 			continue
 		}
 		var r TokenRow

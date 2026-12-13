@@ -77,3 +77,22 @@ func TestTokenQuartersDiscoverNoProject(t *testing.T) {
 		}
 	}
 }
+
+// A meta that is absent or does not parse reads as partial: every bucket a
+// gap, never a measured zero (security r1).
+func TestTokenQuartersMetaUnreadableIsPartial(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	p := b.Project()
+	t.Cleanup(func() { b.r.Del(ctx, TokenQuartersKey(p)) })
+	for _, meta := range []string{"", "{not json", `{"partial":"no"}`} {
+		b.r.Del(ctx, TokenQuartersKey(p))
+		b.r.HSet(ctx, TokenQuartersKey(p), TokenQuarterKey(900, "a", "p"), `{"in":1}`)
+		if meta != "" {
+			b.r.HSet(ctx, TokenQuartersKey(p), TokensMetaField, meta)
+		}
+		if _, m, ok, err := b.TokenQuartersOf(ctx, p); err != nil || !ok || !m.Partial {
+			t.Errorf("meta %q: %+v ok=%v err=%v, want partial", meta, m, ok, err)
+		}
+	}
+}
