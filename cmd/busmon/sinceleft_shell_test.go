@@ -89,6 +89,9 @@ func TestSinceLeftEnterAndY(t *testing.T) {
 		t.Fatalf("Y: flash %q", m.ui.flash)
 	}
 	clip := fmt.Sprint(cmd())
+	if want := "since you left " + shellNow.Add(-time.Hour).Format("2006-01-02 15:04") + " → " + shellNow.Format("15:04") + "\n"; !strings.HasPrefix(clip, want) {
+		t.Errorf("Y copied %q, want the since-left list headed %q", clip, want)
+	}
 	for _, want := range []string{"since you left", "foureyes", "APPROVE " + GlyphNone + " pr:7 (coder)", "coder", "kanban-6 done"} {
 		if !strings.Contains(clip, want) {
 			t.Errorf("copied text lacks %q:\n%s", want, clip)
@@ -171,5 +174,22 @@ func TestSinceLeftHistoryNotesInHelp(t *testing.T) {
 		if strings.Contains(help, gone) {
 			t.Errorf("help still says %q", gone)
 		}
+	}
+}
+
+// A disabled summary line (its target not a registered agent) asks nothing
+// on Enter: the list says why instead.
+func TestSinceLeftSummaryDisabledAsksNothing(t *testing.T) {
+	pinLocal(t)
+	fw := &sinceFake{fakeWriter: &fakeWriter{}}
+	st := &shared{agents: map[string]*agentState{}} // master, the target, not registered
+	m := shellWith(t, 140, 40, shellConfig{w: fw, st: st, priorVisit: shellNow.Add(-time.Hour)}, false)
+	m, cmd := pressCmd(t, m, 'R')
+	m = run(t, m, cmd)
+	if !strings.Contains(m.grid().plain(), "disabled: escalation target is not a registered agent") {
+		t.Fatalf("no reason shown:\n%s", m.grid().plain())
+	}
+	if m = keys(t, m, kEnter); m.ui.dialog != nil || len(fw.sent) != 0 {
+		t.Fatalf("Enter on a disabled summary asked: dialog %v, sent %q", m.ui.dialog != nil, fw.sent)
 	}
 }
