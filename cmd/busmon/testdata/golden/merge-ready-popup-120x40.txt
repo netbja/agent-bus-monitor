@@ -2,6 +2,7 @@
  ♙ Charlie [human]   pilot master   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44             
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 5 · In progress 0 · Review 0 › Merge 2 · Blocked 0 ─── 7 cards ─╮
+│Next to land · 1 PR in the merge queue · 0 tasks ready to start                                                       │
 │For you                               5 In progress                           0 Review                               0│
 │─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────│
 │▌review lot 1?              master · 4m  › 1 other open                          nothing here                         │
@@ -10,22 +11,21 @@
 │                                                                                                                      │
 │ need a decision on the … foureyes · 6m                                                                               │
 │  wait                                                                                                                │
-│  c chat · enter open                                                                                                 │
-│                   ╭─ Waiting for you · 3 ────── m merge · p problem · x merged · i master · esc ─╮                   │
-│ blocked: waiting f│ ▶ PR 309  ● ready  1h                                                        │                   │
-│  wait             │     request priority                                                         │                   │
+│  c chat · enter op╭─ Waiting for you · 3 ────── m merge · p problem · x merged · i master · esc ─╮                   │
+│                   │ ▶ PR 309  ● ready  1h                                                        │                   │
+│ blocked: waiting f│     request priority                                                         │                   │
+│  wait             │                                                                              │                   │
 │  screen not readab│                                                                              │                   │
-│  t terminal · c ch│                                                                              │                   │
-│                   │   PR 903  ▲ conflict with dev  3h                                            │                   │
-│ look at b1        │     busmon: the merge-ready popup row and the merge detail, one verdict for  │                   │
-│  review · asks you│     both, the title wrapped to two lines and the rest cut, so the person re… │                   │
-│  c chat · enter op│                                                                              │                   │
-│                   │   PR 904  ▲ stale approval: approved at f98091b, now e1e1e1e  30m            │                   │
-│ request priority  │     older (1 approval)                                                       │                   │
+│  t terminal · c ch│   PR 903  ▲ conflict with dev  3h                                            │                   │
+│                   │     busmon: the merge-ready popup row and the merge detail, one verdict for  │                   │
+│ look at b1        │     both, the title wrapped to two lines and the rest cut, so the person re… │                   │
+│  review · asks you│                                                                              │                   │
+│  c chat · enter op│   PR 904  ▲ stale approval: approved at f98091b, now e1e1e1e  30m            │                   │
+│                   │     older (1 approval)                                                       │                   │
+│ request priority  │                                                                              │                   │
 │  merge · request p│                                                                              │                   │
-│  merge, 2 approval│                                                                              │                   │
-│  m merge · enter o╰─ merge queue checked 0s ago ─────────────────────────────────────────────────╯                   │
-│                                                                                                                      │
+│  merge, 2 approval╰─ merge queue checked 0s ago ─────────────────────────────────────────────────╯                   │
+│  m merge · enter open                                                                                                │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

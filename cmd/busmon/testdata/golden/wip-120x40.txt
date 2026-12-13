@@ -3,6 +3,7 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
 ─ Agents ─ 11 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 3 · Review 1 › Merge 0 · Blocked 1 ─ 9 cards ·…─╮
+│Stuck on review · 1 PR waits, no gate open, oldest 4h                                                                 │
 │For you                               4 In progress                           3 Review                               1│
 │─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────│
 │▌review lot 1?              master · 4m  docs-fix                   coder2 · 4h  pr-42                      coder · 4h│
@@ -21,7 +22,6 @@
 │ look at b1                       coder                                                                               │
 │  review · asks your review              › 1 other open                                                               │
 │  c chat · enter open                                                                                                 │
-│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

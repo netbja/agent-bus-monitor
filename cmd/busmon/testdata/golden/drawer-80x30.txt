@@ -2,12 +2,12 @@
  ♙ Charlie [human]  claude 5h 62% │ 7d 41%  grok 5h 100% held 15:44             
 ─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─────────────
 ╭─  1 Brd   2 Pln   3 Act    For you 3 · In progress 1 · ‹ Review 1 · Merge 1…─╮
+│Stuck on review · 1 PR waits, no gate open, oldest 3h                         │
 │Review                                1 Merge                                1│
 │─────────────────────────────────────── ──────────────────────────────────────│
 │ evil name[2Jx               coder · 3h ▌spec-review               coder · 25m│
 │  ⚠ review with no gate open            ▌ merge · ready                       │
 │  c close or challenge · enter open     ▌ enter open                          │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │
