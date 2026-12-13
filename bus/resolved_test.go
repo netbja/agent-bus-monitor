@@ -190,3 +190,27 @@ func TestForgetIfClearFencedResolves(t *testing.T) {
 		t.Fatal("an invalid escalation target was accepted")
 	}
 }
+
+// reviewer-codex r2: resolved is not a type the generic writers take (Cmd,
+// FencedCmd, FencedCmdOnce): only FencedResolvedOnce and the dispatcher's
+// fenced forget write one. A raw XADD by an agent user stays possible (spec
+// §4, the known limit: parity with a status that hides an escalation).
+func TestResolvedIsNotAGenericCmdType(t *testing.T) {
+	b := dialDispatch(t)
+	ctx := context.Background()
+	if ok, err := b.AcquireDispatch(ctx, "tok", 15*time.Second); err != nil || !ok {
+		t.Fatalf("AcquireDispatch = %v, %v", ok, err)
+	}
+	if _, err := b.Cmd(ctx, "coder", "master", CmdResolved, "1797066677494-0", "resolved"); err == nil {
+		t.Error("Cmd wrote a resolved")
+	}
+	if _, err := b.FencedCmd(ctx, "tok", "dispatch", "master", CmdResolved, "resolved"); err == nil {
+		t.Error("FencedCmd wrote a resolved")
+	}
+	if _, err := b.FencedCmdOnce(ctx, "tok", "m", "1", "dispatch", "master", CmdResolved, "resolved", true); err == nil {
+		t.Error("FencedCmdOnce wrote a resolved")
+	}
+	if n, _ := b.r.XLen(ctx, StreamKey(b.project, "cmd")).Result(); n != 0 {
+		t.Fatalf("%d entries written", n)
+	}
+}

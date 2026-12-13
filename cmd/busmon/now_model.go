@@ -546,7 +546,7 @@ func (b *nowBuilder) addEscalations() {
 			if old, ok := newest[e.Agent]; !ok || bus.IDLess(old.ID, e.ID) {
 				newest[e.Agent] = e
 			}
-		case e.Type == bus.CmdResolved && e.Ref != "" && bus.IDLess(e.Ref, e.ID):
+		case e.Type == bus.CmdResolved && e.From == "dispatch" && e.Ref != "" && bus.IDLess(e.Ref, e.ID):
 			resolved[e.Ref] = true
 		}
 	}

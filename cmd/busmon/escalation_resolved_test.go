@@ -51,6 +51,11 @@ func TestResolvedHidesItsEscalation(t *testing.T) {
 	if hits := shown(escalation, resolved(now.Add(-13*time.Hour), esc)); len(hits) != 1 {
 		t.Errorf("a resolved older than the escalation it names must not hide it: %q", hits)
 	}
+	forged := resolved(now.Add(-time.Hour), esc)
+	forged.From = "coder" // reviewer-codex r2: only the dispatcher's resolved counts
+	if hits := shown(escalation, forged); len(hits) != 1 {
+		t.Errorf("a resolved not from dispatch must not hide the escalation: %q", hits)
+	}
 	if hits := shown(escalation, resolved(now.Add(-time.Hour), "")); len(hits) != 1 {
 		t.Errorf("a resolved with no ref must not hide anything: %q", hits)
 	}

@@ -39,7 +39,9 @@ const (
 
 var validCmdTypes = map[string]bool{
 	CmdDirective: true, CmdChallenge: true, CmdReply: true, CmdVerdict: true,
-	CmdEscalation: true, CmdBlocked: true, CmdComplete: true, CmdAsk: true, CmdResolved: true,
+	CmdEscalation: true, CmdBlocked: true, CmdComplete: true, CmdAsk: true,
+	// CmdResolved is not here: only FencedResolvedOnce and the dispatcher's
+	// fenced forget write one (reviewer-codex, stale-queue-drain step 1).
 }
 
 // nameRE bounds project slugs and agent names: lowercase, starts with a letter,

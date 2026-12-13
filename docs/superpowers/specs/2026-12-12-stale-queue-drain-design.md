@@ -212,7 +212,7 @@ ACL users can do when it is on (`bus/acl.go`, `ACLRules`) [code].
 | `{p}:missions:*`, `{p}:change:*` | agent, master, dispatcher, concierge, busmon | a mission ended: one tie fewer |
 | `{p}:agents` (registration) | through `putSnapshot`: any agent's status; the dispatcher's fenced writes | a snapshot removed: case (b) instead of (a), same drain |
 | `{p}:swap:<role>` (intent) | agent (its own swap or retire), master, dispatcher, busmon | forged: a tie (safe); removed: one tie fewer |
-| `resolved` cmds (§2) | agent, master, dispatcher, concierge, busmon | forged `type=resolved ref=<esc>`: busmon hides that escalation |
+| `resolved` cmds (§2) | the generic writers refuse the type (`Bus.Cmd`, `agentbus cmd`, `FencedCmd*`): only `FencedResolvedOnce` and the fenced forget; a raw `XADD` by any user with the right to `{p}:cmd` (agent, master, dispatcher, concierge, busmon) | a raw `type=resolved from=dispatch ref=<esc>`: busmon hides that escalation (the known limit below) |
 | the drain's notice | as `resolved` | forged: a false "drained" line in Activity, nothing acked |
 | holder inspection, `ProcStart`, terminal list (tie 10) | the holder and the OS, not the broker | not forgeable through the broker; a terminal started after its reading: §3.2a's window |
 
@@ -226,7 +226,10 @@ by acking its queue. A step can bind `resolved` to its writer only when the disp
 under its own ACL user, which no agent user has (`aclDispatcherOnly`, `bus/acl.go:62`). Busmon
 could then trust only `resolved` entries that the dispatcher wrote. That needs a key the agent users
 cannot write, and the cmd stream is not one. Left as a known limit, stated here, not built in this
-task.
+task. Step 1 narrows it (reviewer-codex, r2): `resolved` is not a type the generic writers accept
+(`validCmdTypes`), so `agentbus cmd` and `Bus.Cmd` refuse it, and busmon counts only a `resolved`
+whose `from` is `dispatch`. That field is the writer's word, not a proof: a raw `XADD` still forges
+it, as it forges any status today.
 
 **What the drain adds to an agent's power: nothing.** Any agent user already writes `{p}:cmd`
 (`ACLAgent` gets `+@all -@dangerous` and every kind not master-, dispatcher-, person- or
