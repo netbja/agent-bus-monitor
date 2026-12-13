@@ -100,6 +100,9 @@ func TestPlanStageTable(t *testing.T) {
 		{"a board-done request is merged", func(in *nowInput, p *planState) {
 			in.requests = []request{tracked("x", "done", "coder", ago(time.Hour))}
 		}, plan.Done, nil, stageMerged, false},
+		{"a request done on the board, the plan row free: merged", func(in *nowInput, p *planState) {
+			in.requests = []request{tracked("x", "done", "coder", ago(time.Hour))}
+		}, plan.Upcoming, nil, stageMerged, false},
 		{"a queued request: from the plan row, waits", func(in *nowInput, p *planState) {
 			in.requests = []request{tracked("x", "requested", "coder", ago(time.Minute))}
 		}, plan.Upcoming, []string{"w"}, stageWaits, false},
@@ -312,6 +315,32 @@ func TestPlanMatrixTreeOrder(t *testing.T) {
 	}
 	if !slices.Equal(m.Groups[1].Tasks, []string{"o1"}) {
 		t.Errorf("group o's tasks %v", m.Groups[1].Tasks)
+	}
+}
+
+// A finished in-group prerequisite is no parent (r7 §B10.2: a root has no
+// open dependency inside the group).
+func TestPlanMatrixDoneParentIsNoParent(t *testing.T) {
+	m := pmMatrix(t, pmPlan([]plan.Group{{ID: "g", Title: "G"}}, []plan.Task{pmTask("a", "g"), pmTask("b", "g", "a")}, "a"))
+	if b := m.Tasks["b"]; b.Parent != "" || b.Depth != 0 {
+		t.Fatalf("b: parent %q depth %d, want a root", b.Parent, b.Depth)
+	}
+	if got := m.Order; !slices.Equal(got, []string{"b", "a"}) {
+		t.Errorf("order %v, want [b a]: ready before done", got)
+	}
+}
+
+// A dependent the board already shows merged is unlocked by nothing, even
+// while derive still lists the prerequisite (the Part A gap, r7 §B10.10).
+func TestPlanMatrixUnlocksNowSkipsMerged(t *testing.T) {
+	p := pmPlan([]plan.Group{{ID: "g", Title: "G"}}, []plan.Task{pmTask("a", "g"), pmTask("w", "g", "a"), pmTask("v", "g", "a")})
+	p.rows[1].State = plan.Done // w: merged, WaitingOn still [a]
+	m := pmMatrix(t, p)
+	if m.Tasks["w"].Stage != stageMerged || len(m.Tasks["w"].Row.WaitingOn) != 1 {
+		t.Fatalf("fixture: w %v waiting on %v", m.Tasks["w"].Stage, m.Tasks["w"].Row.WaitingOn)
+	}
+	if got := m.Tasks["a"].UnlocksNow; !slices.Equal(got, []string{"v"}) {
+		t.Fatalf("a unlocks now %v, want [v]", got)
 	}
 }
 
