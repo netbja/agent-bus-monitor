@@ -66,6 +66,12 @@ func TestSinceLeftR(t *testing.T) {
 	if m.board.forYouCount() == 0 {
 		t.Error("the fixture has no For you card: the count proves nothing")
 	}
+	lines := strings.Split(screen, "\n") // the feed's column header is not since-left's: its first line follows the header
+	for i, l := range lines {
+		if strings.Contains(l, "since you left") && strings.Contains(l, "events") && (i+1 >= len(lines) || !strings.Contains(lines[i+1], "APPROVE")) {
+			t.Errorf("under the header: %q", lines[i+1])
+		}
+	}
 	m = keys(t, m, 'R')
 	if screen = m.grid().plain(); strings.Contains(screen, "since you left") || strings.Contains(screen, "filter: since-left") {
 		t.Errorf("R did not go back:\n%s", screen)

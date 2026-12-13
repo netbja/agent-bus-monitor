@@ -291,6 +291,9 @@ func (m *Model) fillLists() {
 	}
 	m.feed.rows.sweep()
 	act.SetHeader(activityHeader(l.Tier, lower))
+	if m.ui.since != nil {
+		act.SetHeader(nil) // the feed's columns are not since-left's lines
+	}
 	act.SetItems(m.withExpansion(PanelActivity, feedItems, lower))
 	if m.ui.since != nil && !strings.HasPrefix(act.Selected(), "since:") { // since-left reads from the top: its newest line
 		act.Pause()
