@@ -132,6 +132,9 @@ func NiceTop(v float64) float64 {
 		return 0
 	}
 	p := math.Pow(10, math.Floor(math.Log10(v)))
+	if p == 0 { // a subnormal v where Log10 is exact: 10^-324 underflows (reviewer-codex r2); Go's Log10 gives -308 there today
+		return v
+	}
 	for { // never below v (reviewer-codex r1): the next power when Log10 rounds down
 		for _, m := range []float64{1, 2, 5} {
 			if t := m * p; t >= v {

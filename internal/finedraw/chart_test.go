@@ -168,3 +168,13 @@ func TestChartClampsOutOfScale(t *testing.T) {
 		t.Errorf("block: %q", got)
 	}
 }
+
+// The smallest positive values return, at or above themselves
+// (reviewer-codex r2: a power of ten that underflowed to 0 never grew).
+func TestNiceTopSubnormal(t *testing.T) {
+	for _, v := range []float64{math.SmallestNonzeroFloat64, 1e-320, 2.2250738585072014e-308} {
+		if got := NiceTop(v); !(got >= v) || math.IsInf(got, 0) {
+			t.Errorf("NiceTop(%v) = %v", v, got)
+		}
+	}
+}
