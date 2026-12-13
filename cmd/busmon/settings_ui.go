@@ -1225,7 +1225,7 @@ var settingHelps = map[string]string{
 	"display.follow_resume_after":  "Activity scrolled away from its newest lines goes back to auto-scroll after this long without input; 0 = off; nothing moves while auto-scroll is off",
 	"board.no_accept_after":        "the Board marks a tracked request not accepted this long after it was sent (a warning on its card); 0 = off",
 	"board.no_reply_after":         "the Board marks an accepted request with no reply this long (a warning on its card); 0 = off",
-	"board.stall_after":            "the Board's and the Plan's line call a task stalled when it has had no progress this long (a state change, a gate opened, a verdict; an agent's own activity does not count); 0 = off",
+	"board.stall_after":            "the Board's and the Plan's line call a task stalled when it has had no progress this long (a state change, a gate opened, a verdict, read while a plan is loaded; an agent's own activity does not count); 0 = off",
 	"waiting.fade":                 "fades a waiting agent in and out and slides the gauges (true colour only)",
 	"waiting.popup_after":          "the reminder opens once a decision has waited this long; 0 turns it off",
 	"waiting.snooze":               "how long a dismissed reminder stays away",

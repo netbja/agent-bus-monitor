@@ -70,7 +70,7 @@ func TestDiagnosisBoardAndPlanAlike(t *testing.T) {
 			st := diagShared(t, "coder/review", plan.InReview)
 			freshGate(st, "foureyes", "working")
 			st.agents["foureyes"].gates = map[string]string{"g-other": bus.FormatGateMeta("coder2", "other", "review other")} // its gate is another task's
-			gateOn(st, "reviewer-codex", "idle", "ta")                                                                         // never observed
+			gateOn(st, "reviewer-codex", "idle", "ta")                                                                        // never observed
 			return st
 		}, 0, "No eligible reviewer · ta title ta waits for reviewer-codex (unknown) · 1 task wait behind it · w nudge reviewer-codex"}, // foureyes holds no gate on ta: not an expected reviewer
 		{"a stall: no progress past the threshold", func(t *testing.T) *shared {
@@ -165,5 +165,23 @@ func TestDiagnosisPlanScopeAndReviewerStates(t *testing.T) {
 	freshGate(st, "foureyes", "working") // working, its one gate this task's: reviewing it
 	if _, planLine = diagLines(t, st, shellNow, 0); !strings.HasPrefix(planLine, "v0.29 · Reviewing · 1 with foureyes") {
 		t.Fatalf("the Plan, a reviewer working on this review: %q", planLine)
+	}
+}
+
+// A verdict is progress for any card, a plan task or not (foureyes on
+// board-plan-c r1, §5.2): a request in review whose request is 3h old and
+// whose verdict came a minute ago is not stalled. The ledger is read
+// while a plan is loaded.
+func TestDiagnosisVerdictIsProgress(t *testing.T) {
+	pinLocal(t)
+	st := bnShared(t, "coder/review")
+	st.plan = boardPlan(boardRow("free", plan.Upcoming, "coder")) // ta is not a plan task
+	stalled, _ := diagLines(t, st, shellNow, 2*time.Hour)
+	if !strings.HasPrefix(stalled, "Stalled · ta") {
+		t.Fatalf("fixture: no verdict, 3h old: %q", stalled)
+	}
+	st.plan.ledger = map[string][]bus.Verdict{"ta": {{Subject: "ta", Reviewer: "foureyes", Decision: "reject", TS: shellNow.Add(-time.Minute).UnixMilli()}}}
+	if board, _ := diagLines(t, st, shellNow, 2*time.Hour); strings.HasPrefix(board, "Stalled") {
+		t.Fatalf("a verdict a minute ago: %q", board)
 	}
 }

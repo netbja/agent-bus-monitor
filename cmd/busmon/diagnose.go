@@ -18,7 +18,8 @@ import (
 //  1. a human dependency: Waits on you · <agent> needs <need> · <jump>
 //  2. a blocker or a stall: Blocked · <task>: <reason> · w nudge <agent>
 //     Stalled · <task> no progress for 9h · last activity <agent> 20m ago · w nudge <agent>
-//  3. no eligible reviewer: No eligible reviewer · <task> waits for <reviewer> (<why>), … · w nudge <agent>
+//  3. no eligible reviewer: No eligible reviewer · <task> waits for <reviewer> (<why>), … · w nudge <agent>;
+//     a task with no gate at all (undispatched): <task>: review asked, no reviewer dispatched
 //  4. neutral: Reviewing · N with <reviewers>, oldest Xh; Next to land · N;
 //     Moving · P in progress · R ready; Waiting only; Done; "" when empty.
 //
@@ -40,10 +41,9 @@ const (
 
 // Why a reviewer cannot take a review now (§5.1 cause 3); "" eligible.
 const (
-	whyBusy         = "busy"
-	whyAwaiting     = "awaiting approval"
-	whyUndispatched = "undispatched"
-	whyUnknown      = "unknown"
+	whyBusy     = "busy"
+	whyAwaiting = "awaiting approval"
+	whyUnknown  = "unknown"
 )
 
 // diagReviewer is an expected reviewer of a task in review, and why it is
@@ -172,9 +172,6 @@ func diagnose(s diagScope, now time.Time) diagnosis {
 		}
 		d.Agent = t.Reviewers[0].Name
 		d.Action = diagNudge(d.Agent)
-		if t.Reviewers[0].Why == whyUndispatched { // nothing to nudge on the reviewer: its author sends the challenge
-			d.Agent, d.Action = t.Agent, diagNudge(t.Agent)
-		}
 		d.Detail = Preview(t.Name) + " waits for " + strings.Join(ws, ", ")
 	default: // 4. neutral
 		return diagNeutral(s, now)

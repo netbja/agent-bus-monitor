@@ -105,7 +105,10 @@ func diagTaskOfCard(in diagInput, card boardCard, awaiting map[string]bool) diag
 		}
 	}
 	if r.request != nil {
-		t.Progress = r.request.Updated // its state change (§5.2)
+		t.Progress = r.request.Updated                     // its state change (§5.2)
+		for _, v := range in.plan.ledger[r.request.Task] { // a verdict on it (the ledger, read while a plan is loaded)
+			t.Progress = later(t.Progress, time.UnixMilli(v.TS))
+		}
 	}
 	gated := map[string]bool{} // the reviewers holding a gate on it: the expected ones
 	refs := map[string]bool{}  // those gates
