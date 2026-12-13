@@ -19,8 +19,9 @@
 //	         with a day separator; live until the operator scrolls (then
 //	         "paused · N new"); R lists what happened since the last visit.
 //
-// The layout is responsive: from 80 columns Agents stays framed above the
-// tabbed panel (1-3 pick a tab); narrow (<80) shows one view at a time and 4
+// The layout is responsive (tea_layout.go): from 80 columns, when the
+// height leaves the tabbed panel its minimum, Agents stays framed above it
+// (1-3 pick a tab); narrower (<80) or too short, one view at a time, and 4
 // is Agents. Tab cycles the frames Agents, Board, Plan (and its Releases
 // column when shown), Activity; Enter
 // opens the selected card, agent or message, y copies (OSC52), f filters,
