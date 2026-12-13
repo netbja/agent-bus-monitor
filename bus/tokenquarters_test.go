@@ -85,7 +85,9 @@ func TestTokenQuartersMetaUnreadableIsPartial(t *testing.T) {
 	ctx := context.Background()
 	p := b.Project()
 	t.Cleanup(func() { b.r.Del(ctx, TokenQuartersKey(p)) })
-	for _, meta := range []string{"", "{not json", `{"partial":"no"}`} {
+	// the last: a valid field before a type error, which encoding/json would
+	// already have set had it decoded into the result (foureyes r2)
+	for _, meta := range []string{"", "{not json", `{"partial":"no"}`, `{"partial":false,"at":"x"}`} {
 		b.r.Del(ctx, TokenQuartersKey(p))
 		b.r.HSet(ctx, TokenQuartersKey(p), TokenQuarterKey(900, "a", "p"), `{"in":1}`)
 		if meta != "" {
