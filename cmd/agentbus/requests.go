@@ -22,7 +22,11 @@ const requestSendUsage = "usage: request send <task> <target> (--ref <id> | --pl
 
 func runRequest(ctx context.Context, b *bus.Bus, self string, args []string, out io.Writer) error {
 	args, asJSON := extractBool(args, "--json")
-	if len(args) == 0 {
+	if len(args) == 0 || (len(args) == 1 && args[0] == "--all") {
+		// The bare list is every boot's "what is waiting": open requests only,
+		// so a reader can take it as printed (security's exact allow has no
+		// filter after it); --all adds the closed ones.
+		all := len(args) == 1
 		readArchive(b)
 		board, err := b.Board(ctx)
 		if err != nil {
@@ -30,7 +34,7 @@ func runRequest(ctx context.Context, b *bus.Bus, self string, args []string, out
 		}
 		requests := make(map[string]bus.BoardEntry)
 		for task, e := range board {
-			if e.Request != nil {
+			if e.Request != nil && (all || e.State != "done") {
 				requests[task] = e
 			}
 		}
