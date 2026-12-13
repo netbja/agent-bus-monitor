@@ -9,19 +9,19 @@
 │▌ ask · "Merge lot 1 │   T      the first For you card: what waits for you, most urgent first   │                     │
 │▌ ! answer · enter op│   enter  open a line (once: in place; twice: the full text)              │                     │
 │                     │   u      the next unread line for you                                    │                     │
-│ need a decision on t│   R      where was I? the recap since your last visit                    │                     │
-│  wait               │   p P    the plan, in a drawer (d shows what is done)                    │                     │
-│  c chat · enter open│   f      filter Activity                                                 │                     │
-│                     │   + -    Board and Plan: a tracked request's priority; agents take high  │                     │
-│ blocked: waiting for│          first                                                           │                     │
-│  wait               │   F1 ?   help, every key                                                 │                     │
-│  c chat · enter open│   F2 F3  every open thread on the Board, services                        │                     │
-│                     │   F5     project health                                                  │                     │
-│ look at b1          │   q      quit                                                            │                     │
-│  review · asks your │                                                                          │                     │
-│  c chat · enter open│ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │
+│ need a decision on t│   R      since you left: what happened since your last visit, in         │                     │
+│  wait               │          Activity                                                        │                     │
+│  c chat · enter open│   p P    the plan, in a drawer (d shows what is done)                    │                     │
+│                     │   f      filter Activity                                                 │                     │
+│ blocked: waiting for│   + -    Board and Plan: a tracked request's priority; agents take high  │                     │
+│  wait               │          first                                                           │                     │
+│  c chat · enter open│   F1 ?   help, every key                                                 │                     │
+│                     │   F2 F3  every open thread on the Board, services                        │                     │
+│ look at b1          │   F5     project health                                                  │                     │
+│  review · asks your │   q      quit                                                            │                     │
+│  c chat · enter open│                                                                          │                     │
+│                     │ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │
 │                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
-│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

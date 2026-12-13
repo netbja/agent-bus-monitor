@@ -150,3 +150,20 @@ func TestSinceLeftSummaryDisabled(t *testing.T) {
 		t.Fatalf("summary not selectable unpaused: %+v", s.Summary)
 	}
 }
+
+// Spec §6: the history's limits are told once, in F1's help, not on every
+// since-left read.
+func TestSinceLeftHistoryNotesInHelp(t *testing.T) {
+	help := plainOf(helpText())
+	for _, want := range []string{"R since you left", "pause history is limited to the current record and retained resume directives",
+		"service history is limited to each service's latest state", "about the last 1000 entries"} {
+		if !strings.Contains(strings.Join(strings.Fields(help), " "), want) {
+			t.Errorf("help lacks %q", want)
+		}
+	}
+	for _, gone := range []string{"project recap", "the recap (R)", "a recap item"} { // the window; /recap stays, the palette's name for R
+		if strings.Contains(help, gone) {
+			t.Errorf("help still says %q", gone)
+		}
+	}
+}

@@ -85,9 +85,6 @@ func TestSinceLeftLines(t *testing.T) {
 			t.Errorf("line %q dim", l.Text)
 		}
 	}
-	if len(s.Notes) == 0 || !strings.Contains(strings.Join(s.Notes, "\n"), "pause history is limited") {
-		t.Errorf("history notes %v", s.Notes)
-	}
 }
 
 // No previous visit: nothing to list, and it says so.

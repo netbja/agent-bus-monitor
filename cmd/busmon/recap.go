@@ -69,10 +69,10 @@ func readSinceLeft(ctx context.Context, r sinceReader, st *shared, since, now ti
 		if !since.IsZero() {
 			after = fmt.Sprintf("%d-0", since.UnixMilli()-1)
 		}
-		if rows, floor, err := hr.HealthTransitions(ctx, after, recapHistoryLimit); err != nil {
+		if rows, _, err := hr.HealthTransitions(ctx, after, recapHistoryLimit); err != nil {
 			input.Errors["Health"] = err
 		} else {
-			input.Health, input.HealthFloor = rows, floor
+			input.Health = rows
 		}
 	}
 	return buildSinceLeft(input)

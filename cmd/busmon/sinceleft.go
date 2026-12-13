@@ -30,7 +30,6 @@ type sinceLine struct {
 type sinceLeft struct {
 	Since, Now time.Time
 	Lines      []sinceLine // newest first
-	Notes      []string    // what the history cannot show (F1's help, once)
 	Empty      string      // why there is nothing to list
 	Summary    sinceLine   // the last line: ask the escalation target for a summary (the recap's, Q2)
 }
@@ -54,21 +53,6 @@ func buildSinceLeft(in recapInput) sinceLeft {
 			add(in.Now, "busmon", source+" history unavailable: "+Preview(err.Error()), recapRow{})
 		}
 	}
-	for _, floor := range []struct {
-		name string
-		at   time.Time
-	}{{"cmd", eventFloor(in.Commands)}, {"report", eventFloor(in.Reports)}, {"swap", swapFloor(in.Swaps)}, {"verdict", verdictFloor(in.Verdicts)}} {
-		if in.Errors[floor.name] != nil {
-			continue
-		}
-		if floor.at.IsZero() {
-			s.Notes = append(s.Notes, floor.name+" has no retained entries; earlier history cannot be verified")
-		} else if in.Since.Before(floor.at) {
-			s.Notes = append(s.Notes, fmt.Sprintf("%s history before %s is not retained", floor.name, floor.at.Local().Format("2006-01-02 15:04")))
-		}
-	}
-	s.Notes = append(s.Notes, "pause history is limited to the current record and retained resume directives",
-		"service history is limited to each service's latest state")
 	for _, e := range in.Commands {
 		at := bus.IDTime(e.ID)
 		if !after(at) {
@@ -128,9 +112,6 @@ func buildSinceLeft(in recapInput) sinceLeft {
 		}
 		add(at, "health", fmt.Sprintf("%s: %s → %s", h.ID, h.Previous, h.Status), recapRow{Key: "health:" + h.StreamID, Kind: "health"})
 		s.Lines[len(s.Lines)-1].Dim = h.Status != guardian.Warn && h.Status != guardian.Fail
-	}
-	if in.HealthFloor != "" && bus.IDTime(in.HealthFloor).After(in.Since) {
-		s.Notes = append(s.Notes, "health transition history before "+bus.IDTime(in.HealthFloor).Local().Format("2006-01-02 15:04")+" is not retained")
 	}
 	if in.Errors["Health"] != nil {
 		add(in.Now, "busmon", "health transitions unavailable", recapRow{})

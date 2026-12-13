@@ -41,7 +41,7 @@ KEYS
   esc                  back
   F2 r                 the Board with every open thread (filter all)
   F3 s                 services
-  R                    where was I? open the project recap
+  R                    since you left: Activity lists what happened since your last visit, newest first (enter opens a line, Y copies them); R again: back to the normal filter
   p P                  the batch's plan in a drawer: NOW, NEXT, LATER, DONE, the progress; enter opens a task, d shows done, esc closes
   d                    Board and Plan: show or hide their done tasks (the Board's Done column)
   c                    chat with master: the compose window on @master, master's line marked read; on a Board card, with its owner, an unclosed review's suggested act written in (close it if merged, else challenge a reviewer), sent only when you send
@@ -87,15 +87,15 @@ KEYS
   y l d x              Ideas (F6) or an idea's page: set the selected idea's state at once, as you: y decided, l later, d doing, x dropped (s opens the picker; Y copies the idea)
   u                    Ideas (F6) or an idea's page: undo this busmon's last state change (once)
   y                    copy
-  Y                    copy the whole thread (a message's page) or the whole report (an agent's page, a recap item's)
+  Y                    copy the whole thread (a message's page) or the whole report (an agent's page)
   m                    a merge page (For you, enter): merge the PR, after you type yes; master checks your yes (agentbus merge approved) and merges. On a row that is not ready, the footer says why
   p                    a merge page: say what is wrong (conflict, CI red, request changes, other), then write it in the compose window: to the PR's author with master's copy, or to master
-  n p ←→               the next or previous item of the list the page was opened from, as it was then (reopen to see newer lines); in the recap (R), its next or previous row
+  n p ←→               the next or previous item of the list the page was opened from, as it was then (reopen to see newer lines)
   enter ! w            answer the agent's open questions (w with none open: write to master)
   t                    in the help: the first-launch tour again; in History (H): the selected entry's thread; on an agent's page: attach to its terminal
   f                    History (H): filter by @agent, a thread id or words; the Audit list (H, a): show one action, then the next, then all; a service log (F3, enter): its lines holding a word (esc clears it); an agent's page with its terminal: the focus to the other frame (its terminal or Info), whose j k and ←→ then move it
   enter s              on a plan task waiting for you: start the discussion with master (the compose window, prefilled)
-  o                    History (H): load the three days before; the recap (R): show the items waiting for you older than a day
+  o                    History (H): load the three days before
   a                    Health (F5): show or hide the fine checks (enter opens a check in place, y copies the command of a check the alert line names); a service log: show or fold the routine none decisions
   a                    History (H): the Audit list, the project's last 200 audit entries (who approved, merged, pushed or forced what), read only; f shows one action, then the next, then all; enter opens an entry in place, its ref first
   a                    Ideas (F6): add an idea in the compose window, its first line the title (it starts at to discuss)
@@ -219,6 +219,8 @@ KEYS
   click / wheel        click selects, click on the selected row opens it; the wheel scrolls
                        a click outside an open detail closes it, like esc
   i : @                write: @agent text wakes that agent, @all text every agent; plain text is a broadcast nobody reads (Enter twice)
+  R since you left     what the history cannot show: pause history is limited to the current record and retained resume directives;
+                       service history is limited to each service's latest state; the cmd, report, verdict and swap histories keep about the last 1000 entries each
   ↑ vX.Y.Z             header: a newer release exists - run ./setup.sh update (checked once a day; AGENT_BUS_NO_UPDATE_CHECK=1 turns it off)
 
 COMMANDS
@@ -228,7 +230,7 @@ COMMANDS
   /health                    the project's measured checks (F5); also /f5
   /help                      every key, and these commands (F1 ?); also /f1, /?
   /plan                      the plan's tasks (p P); also /p
-  /recap                     what happened while you were away (R); also /R
+  /recap                     what happened since you left (Activity, since-left) (R); also /R
   /triage                    the first For you card: what waits for you (T); also /T
   /tokens                    tokens per project and agent (U); also /U
   /settings                  the settings page (C); also /C, /config

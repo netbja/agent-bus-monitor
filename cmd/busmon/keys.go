@@ -88,7 +88,7 @@ const (
 	ActPasteImage     // the window: paste the clipboard's image (saved locally, its path inserted)
 	ActUndo           // the window: take back the last edit (a paste, a run of typing)
 	ActRedo           // the window: do again what undo took back
-	ActRecap          // open the deterministic project recap
+	ActRecap          // R: Activity on the since-left filter, or back (busmon-kanban §6)
 	ActHealth         // open project health details
 	ActPickType       // the picker: a typed character or backspace edits the filter
 	ActPlan           // open the batch's plan: the drawer (p, P; home-inbox-drawer §4.4)
@@ -315,7 +315,7 @@ var (
 		{Keys: "esc", Hint: "back", Act: ActEscape, match: keyIs(keyEscape)},
 		{Keys: "F2", Hint: "requests", Alt: "r", Help: "the Board with every open thread (filter all)", Act: ActRequests, match: either(keyIs(keyF2), runeIs('r'))},
 		{Keys: "F3", Hint: "services", Alt: "s", Act: ActServices, match: either(keyIs(keyF3), runeIs('s'))},
-		{Keys: "R", Help: "where was I? open the project recap", Act: ActRecap, match: runeIs('R')},
+		{Keys: "R", Help: "since you left: Activity lists what happened since your last visit, newest first (enter opens a line, Y copies them); R again: back to the normal filter", Act: ActRecap, match: runeIs('R')},
 		{Keys: "p P", Hint: "plan", Help: "the batch's plan in a drawer: NOW, NEXT, LATER, DONE, the progress; enter opens a task, d shows done, esc closes", Act: ActPlan, match: runeIs('p', 'P')},
 		{Keys: "d", Hint: "done", Help: "Board and Plan: show or hide their done tasks (the Board's Done column)", Act: ActShowDone, Panels: []PanelID{PanelPlan, PanelNow}, match: runeIs('d')},
 		{Keys: "c", Help: "chat with master: the compose window on @master, master's line marked read; on a Board card, with its owner, an unclosed review's suggested act written in (close it if merged, else challenge a reviewer), sent only when you send", Act: ActChat, match: runeIs('c')},
@@ -437,11 +437,11 @@ var (
 		{Keys: "y l d x", Hint: "decided later doing dropped", Help: "Ideas (F6) or an idea's page: set the selected idea's state at once, as you: y decided, l later, d doing, x dropped (s opens the picker; Y copies the idea)", Act: ActIdeaSet, OnPage: true, match: runeIs('y', 'l', 'd', 'x')},
 		{Keys: "u", Hint: "undo", Help: "Ideas (F6) or an idea's page: undo this busmon's last state change (once)", Act: ActIdeaUndo, OnPage: true, match: runeIs('u')},
 		{Keys: "y", Hint: "copy", Act: ActCopy, OnPage: true, match: runeIs('y')}, // every page but the Ideas ones (pageOffers)
-		{Keys: "Y", Hint: "copy thread", Help: "copy the whole thread (a message's page) or the whole report (an agent's page, a recap item's)", Act: ActCopyThread, OnPage: true, match: runeIs('Y')},
+		{Keys: "Y", Hint: "copy thread", Help: "copy the whole thread (a message's page) or the whole report (an agent's page)", Act: ActCopyThread, OnPage: true, match: runeIs('Y')},
 		// Before n p: on a merge page p is a problem (merge-ready §6).
 		{Keys: "m", Hint: "merge", Help: "a merge page (For you, enter): merge the PR, after you type yes; master checks your yes (agentbus merge approved) and merges. On a row that is not ready, the footer says why", Act: ActMergeYes, OnPage: true, match: runeIs('m')},
 		{Keys: "p", Hint: "problem", Help: "a merge page: say what is wrong (conflict, CI red, request changes, other), then write it in the compose window: to the PR's author with master's copy, or to master", Act: ActMergeProblem, OnPage: true, match: runeIs('p')},
-		{Keys: "n p " + GlyphArrowL + GlyphArrowR, Hint: "next/prev", Help: "the next or previous item of the list the page was opened from, as it was then (reopen to see newer lines); in the recap (R), its next or previous row", Act: ActNextItem, OnPage: true, match: either(runeIs('n'), keyIs(keyRight))}, // every page but a merge page, whose footer keeps room for m and p (pageOffers)
+		{Keys: "n p " + GlyphArrowL + GlyphArrowR, Hint: "next/prev", Help: "the next or previous item of the list the page was opened from, as it was then (reopen to see newer lines)", Act: ActNextItem, OnPage: true, match: either(runeIs('n'), keyIs(keyRight))}, // every page but a merge page, whose footer keeps room for m and p (pageOffers)
 		// OnPage, offered by no page: lookupOn falls back to it wherever the
 		// merge page's p (above) is not offered.
 		{Keys: "p", Act: ActPrevItem, OnPage: true, match: either(runeIs('p'), keyIs(keyLeft))},
@@ -449,7 +449,7 @@ var (
 		{Keys: "t", Help: "in the help: the first-launch tour again; in History (H): the selected entry's thread; on an agent's page: attach to its terminal", Act: ActTour, match: runeIs('t')},
 		{Keys: "f", Hint: "filter", Help: "History (H): filter by @agent, a thread id or words; the Audit list (H, a): show one action, then the next, then all; a service log (F3, enter): its lines holding a word (esc clears it); an agent's page with its terminal: the focus to the other frame (its terminal or Info), whose j k and ←→ then move it", Act: ActFilter, OnPage: true, match: runeIs('f')},
 		{Keys: "enter s", Hint: "start", Help: "on a plan task waiting for you: start the discussion with master (the compose window, prefilled)", Act: ActPlanStart, OnPage: true, match: runeIs('s')}, // enter: through ActAsk's row, on that page
-		{Keys: "o", Hint: "older", Help: "History (H): load the three days before; the recap (R): show the items waiting for you older than a day", Act: ActOlder, OnPage: true, match: runeIs('o')},
+		{Keys: "o", Hint: "older", Help: "History (H): load the three days before", Act: ActOlder, OnPage: true, match: runeIs('o')},
 		{Keys: "a", Hint: "all", Help: "Health (F5): show or hide the fine checks (enter opens a check in place, y copies the command of a check the alert line names); a service log: show or fold the routine none decisions", Act: ActShowAll, OnPage: true, match: runeIs('a')},
 		{Keys: "a", Hint: "audit", Help: "History (H): the Audit list, the project's last 200 audit entries (who approved, merged, pushed or forced what), read only; f shows one action, then the next, then all; enter opens an entry in place, its ref first", Act: ActAudit, OnPage: true, match: runeIs('a')},
 		{Keys: "a", Hint: "add", Help: "Ideas (F6): add an idea in the compose window, its first line the title (it starts at to discuss)", Act: ActIdeaAdd, OnPage: true, match: runeIs('a')},

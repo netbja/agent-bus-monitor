@@ -31,6 +31,8 @@ func helpText() []Line {
 	row("click / wheel", "click selects, click on the selected row opens it; the wheel scrolls")
 	more("a click outside an open detail closes it, like esc")
 	row("i : @", "write: @agent text wakes that agent, @all text every agent; plain text is a broadcast nobody reads (Enter twice)")
+	row("R since you left", "what the history cannot show: pause history is limited to the current record and retained resume directives;")
+	more("service history is limited to each service's latest state; the cmd, report, verdict and swap histories keep about the last 1000 entries each")
 	row(GlyphUp+" vX.Y.Z", "header: a newer release exists - run ./setup.sh update (checked once a day; AGENT_BUS_NO_UPDATE_CHECK=1 turns it off)")
 	blank()
 

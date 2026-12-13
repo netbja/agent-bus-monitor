@@ -46,24 +46,21 @@ type recapModel struct {
 }
 
 type recapInput struct {
-	Now         time.Time
-	Since       time.Time
-	Agents      map[string]*agentState
-	Asks        []bus.Ask
-	Board       map[string]bus.BoardEntry
-	Commands    []bus.Event
-	Reports     []bus.Event
-	Verdicts    []bus.Verdict
-	Swaps       []bus.SwapEvent
-	Health      []guardian.Transition
-	HealthFloor string
-	Services    map[string]bus.ServiceRecord
-	Pause       *bus.PauseRecord
-	Holds       map[string]int64
-	Human       string
-	Unread      []bus.Event // entries for the person not opened yet (unread.go), oldest first
-	Plan        *planState  // the loaded plan (nil: none); its rows were derived in pollOnce
-	Errors      map[string]error
+	Now      time.Time
+	Since    time.Time
+	Agents   map[string]*agentState
+	Asks     []bus.Ask
+	Board    map[string]bus.BoardEntry
+	Commands []bus.Event
+	Reports  []bus.Event
+	Verdicts []bus.Verdict
+	Swaps    []bus.SwapEvent
+	Health   []guardian.Transition
+	Services map[string]bus.ServiceRecord
+	Pause    *bus.PauseRecord
+	Holds    map[string]int64
+	Human    string
+	Errors   map[string]error
 }
 
 // reportText is what a For you line says for msg: a report notice's own
@@ -116,39 +113,6 @@ func recapSummaryStatus(m recapModel) string {
 		return "last requested " + humanAge(max(0, m.Now.Sub(m.SummarySentAt))) + " ago " + GlyphNone + " reply received"
 	}
 	return "last requested " + humanAge(max(0, m.Now.Sub(m.SummarySentAt))) + " ago " + GlyphNone + " awaiting reply"
-}
-
-func eventFloor(events []bus.Event) time.Time {
-	var floor time.Time
-	for _, e := range events {
-		if at := bus.IDTime(e.ID); !at.IsZero() && (floor.IsZero() || at.Before(floor)) {
-			floor = at
-		}
-	}
-	return floor
-}
-
-func swapFloor(events []bus.SwapEvent) time.Time {
-	var floor time.Time
-	for _, e := range events {
-		if at := bus.IDTime(e.ID); !at.IsZero() && (floor.IsZero() || at.Before(floor)) {
-			floor = at
-		}
-	}
-	return floor
-}
-
-func verdictFloor(events []bus.Verdict) time.Time {
-	var floor time.Time
-	for _, e := range events {
-		if e.TS > 0 {
-			at := time.UnixMilli(e.TS)
-			if floor.IsZero() || at.Before(floor) {
-				floor = at
-			}
-		}
-	}
-	return floor
 }
 
 func swapDescription(s bus.SwapEvent) string {

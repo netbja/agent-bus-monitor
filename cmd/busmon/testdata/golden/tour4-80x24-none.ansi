@@ -1,13 +1,13 @@
  [1magent-bus-monitor[m  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
-[1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie            [m
-─ Ag[1m╭─[m[1;7m Useful keys [m[1m──────────────────────────────────────────────────[m 4/5 [1m─╮[m────
-[1m╭─[m[1m [m[1;7m [m[1m│[m                                                                      [1m│[m[1m0…[m[1m─╮[m
-[1m│[m[1mFor[m[1m│[m   [1mT[m      the first For you card: what waits for you, most urgent     [1m│[m  0[1m│[m
-[1m│[m───[1m│[m          first                                                       [1m│[m───[1m│[m
-[1m│[m[7m▌[m[1;7mre[m[1m│[m   [1menter[m  open a line (once: in place; twice: the full text)          [1m│[m   [1m│[m
-[1m│[m[7m▌[m[7m [m[7ma[m[1m│[m   [1mu[m      the next unread line for you                                [1m│[m   [1m│[m
-[1m│[m[7m▌[m[7m [m[7m![m[1m│[m   [1mR[m      where was I? the recap since your last visit                [1m│[m   [1m│[m
+[1;7m PAU[m[1m╭─[m[1;7m Useful keys [m[1m──────────────────────────────────────────────────[m 4/5 [1m─╮[m[1;7m    [m
+─ Ag[1m│[m                                                                      [1m│[m────
+[1m╭─[m[1m [m[1;7m [m[1m│[m   [1mT[m      the first For you card: what waits for you, most urgent     [1m│[m[1m0…[m[1m─╮[m
+[1m│[m[1mFor[m[1m│[m          first                                                       [1m│[m  0[1m│[m
+[1m│[m───[1m│[m   [1menter[m  open a line (once: in place; twice: the full text)          [1m│[m───[1m│[m
+[1m│[m[7m▌[m[1;7mre[m[1m│[m   [1mu[m      the next unread line for you                                [1m│[m   [1m│[m
+[1m│[m[7m▌[m[7m [m[7ma[m[1m│[m   [1mR[m      since you left: what happened since your last visit, in     [1m│[m   [1m│[m
+[1m│[m[7m▌[m[7m [m[7m![m[1m│[m          Activity                                                    [1m│[m   [1m│[m
 [1m│[m   [1m│[m   [1mp P[m    the plan, in a drawer (d shows what is done)                [1m│[m   [1m│[m
 [1m│[m [1mne[m[1m│[m   [1mf[m      filter Activity                                             [1m│[m   [1m│[m
 [1m│[m  w[1m│[m   [1m+ -[m    Board and Plan: a tracked request's priority; agents take   [1m│[m   [1m│[m
