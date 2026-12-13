@@ -123,11 +123,31 @@ func TestRequestCLI(t *testing.T) {
 	if err := runRequest(ctx, b, "dev", []string{"accept", "task"}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
+	out.Reset()
+	if err := runRequest(ctx, b, "dev", nil, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `"task": {`) || !strings.Contains(out.String(), `"state": "accepted"`) {
+		t.Fatalf("the bare list leaves out an open request:\n%s", out.String())
+	}
 	if err := runRequest(ctx, b, "dev", []string{"done", "task", "proof\n✓"}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	out.Reset()
-	if err := runRequest(ctx, b, "sender", []string{"--json"}, &out); err != nil {
+	// The bare list is the open requests only (every boot reads it as
+	// printed; security's exact allow has no filter after it): a done
+	// request is left out, with and without --json, and --all keeps it.
+	for _, args := range [][]string{nil, {"--json"}} {
+		out.Reset()
+		if err := runRequest(ctx, b, "sender", args, &out); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out.String(), `"task"`) || strings.Contains(out.String(), `"done"`) {
+			t.Fatalf("request %v lists a done request:\n%s", args, out.String())
+		}
+	}
+	out.Reset()
+	if err := runRequest(ctx, b, "sender", []string{"--all", "--json"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	for _, field := range []string{`"accepted_at":`, `"response_id":`, `"responded_at":`, `"state":"done"`, `"thread":"` + thread + `"`, `"provenance":"ref:` + thread + `"`} {

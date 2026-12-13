@@ -341,7 +341,7 @@ var commands = []cli.Command{
 	},
 	{
 		Name: "request", Text: true, Usage: []string{
-			"request [--json]",
+			"request [--all] [--json]",
 			"request send <task> <target> (--ref <id> | --plan <task> | --own <reason>) [--ttl <dur>] <body...>",
 			"request accept <task> [--branch <b>] | request branch <task> <b> | request block <task> <reason...>",
 			"request review <task> [--branch <b>] [--commit <sha>] [--more] [<note...>]",
@@ -352,9 +352,10 @@ var commands = []cli.Command{
 			"request reopen <task> --reason <text> [--as <person>]",
 		},
 		Brief:   "tracked requests",
-		Summary: "tracked requests: sent, accepted, in review, blocked, done; the person's priority, the next to take; a first accept is refused at the project's board.wip_limit; one open step per request: a review of another branch, or done, is refused until the open step merges (its sender's parallel lifts it)",
+		Summary: "tracked requests (the bare list: the open ones; --all: every one): sent, accepted, in review, blocked, done; the person's priority, the next to take; a first accept is refused at the project's board.wip_limit; one open step per request: a review of another branch, or done, is refused until the open step merges (its sender's parallel lifts it)",
 		Flags: []cli.Flag{
 			fJSON, fRef,
+			{Long: "all", Help: "the list: closed (done) requests too; without it, the open ones only"},
 			{Long: "ttl", Short: 't', Arg: "<dur>", Help: "deadline for the first acceptance"},
 			{Long: "plan", Arg: "<task>", Help: "send: the request is that task of the loaded plan (one of --ref, --plan, --own)"},
 			{Long: "own", Arg: "<reason>", Help: "send: the request is your own initiative, its reason shown on the board as own: <reason>"},

@@ -169,7 +169,7 @@ agentbus request send <task> <target> (--ref <id> | --plan <task> | --own "<reas
 agentbus request accept <task>                          # TARGET ONLY, before starting. The only thing that means "taken"
 agentbus request block  <task> <reason>                 # TARGET ONLY; reason is required, it is what the human reads
 agentbus request done   <task> <reply>                  # TARGET ONLY; requires a prior accept; publishes the reply on the thread
-agentbus request                                        # EVERY tracked request, done ones included; --json for every field
+agentbus request                                        # the OPEN tracked requests (--all: done ones too); --json for every field
 # Reusing a <task> slug is REFUSED and returns the existing request id — a retry inspects, it never duplicates.
 # `block` does NOT require a prior accept: a target can refuse work it never took.
 # After a `block`, the request must be accepted again before it can be completed.

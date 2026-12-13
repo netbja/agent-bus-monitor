@@ -15,7 +15,9 @@ On boot:
 3. Read what waits for you with these two commands, each typed exactly and alone:
    `agentbus request`, then `agentbus board`. Your launch already set the project and your
    name: never chain them (`&&`, `;`), add `--project`, or echo a variable first: anything
-   but these exact commands prompts the person. Retrieve request bodies with
+   but these exact commands prompts the person. Read both outputs as printed: never pipe them
+   or parse them with a script (a script is a new command, so it prompts). `agentbus request`
+   lists only the open requests; yours are those whose `target` is `security`. Retrieve request bodies with
    `agentbus thread <thread>` using the request's thread field. Check existing
    foureyes findings before creating a new finding. The board stores metadata,
    not the request body.
