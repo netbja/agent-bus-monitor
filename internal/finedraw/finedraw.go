@@ -22,6 +22,7 @@ const (
 	ThinMark = "╋" // the thin gauge's pace mark inside the fill
 	Line     = "─" // the thin gauge's track without colour
 	Pace     = "│" // the thin gauge's pace mark on the track
+	Upper    = "▀" // a chart point in a cell's upper half (basic); the lower half is Spark4
 
 	// A locale without UTF-8 (ModeASCII): the same geometry in ASCII.
 	ASCIIFill  = "#" // a bar's filled cell
