@@ -357,3 +357,28 @@ func panelOf(lines []string, title string) []string {
 	}
 	return nil
 }
+
+// A day's value as wide as its column is shown, unless the next column's
+// value sits on the same line (they would touch): 19.8M in 5-cell columns.
+func TestUsageWeekValueFillsItsColumn(t *testing.T) {
+	pinLocal(t)
+	day := func(back int) string { return shellNow.AddDate(0, 0, -back).Format("2006-01-02") }
+	week := func(vals map[int]int64) string {
+		p := tokProject{known: true, days: map[string]bus.TokenRow{}}
+		for back, v := range vals {
+			p.days[day(back)] = bus.TokenRow{In: v}
+		}
+		return linesText(weekPanel(p, shellNow, graphsBlock, 35, 8))
+	}
+	if s := week(map[int]int64{4: 19_800_000, 1: 2_000_000}); !strings.Contains(s, "19.8M") {
+		t.Errorf("a lone 5-cell value in a 5-cell column is hidden:\n%s", s)
+	}
+	s := week(map[int]int64{4: 19_800_000, 3: 19_700_000})
+	if strings.Contains(s, "19.8M") || !strings.Contains(s, "19.7M") {
+		t.Errorf("two touching values: the left one must give way:\n%s", s)
+	}
+	// nor against the next column's bar on its line
+	if s := week(map[int]int64{4: 11_000_000, 3: 19_700_000}); strings.Contains(s, "11.0M") {
+		t.Errorf("a value touches the next bar:\n%s", s)
+	}
+}

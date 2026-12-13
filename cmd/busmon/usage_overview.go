@@ -240,6 +240,7 @@ func weekPanel(p tokProject, now time.Time, graphs string, w, h int) []Line {
 	}
 	today := len(days) - 1
 	bw := max(1, cw-1)
+	labelAt := func(i int) int { return (units[i]+7)/8 + 1 } // the line of day i's value, counted as level
 	var out []Line
 	for r := range bars + 1 { // line 0 only ever holds the tallest bar's value
 		level := bars + 1 - r // this line's level from the bottom, 1..bars+1
@@ -252,8 +253,10 @@ func weekPanel(p tokProject, now time.Time, graphs string, w, h int) []Line {
 			cell := strings.Repeat(" ", cw)
 			if lvl := units[i] - (level-1)*8; lvl > 0 {
 				cell = strings.Repeat(steps[min(8, lvl)], bw) + " "
-			} else if level == (units[i]+7)/8+1 { // just above the bar's top cell
-				if v := textfmt.TokCount(vals[i]); Width(v) < cw { // a blank cell before the next column
+			} else if level == labelAt(i) { // just above the bar's top cell
+				// a blank cell before the next column, or the whole column
+				// when the next column has neither its value nor its bar on this line
+				if v := textfmt.TokCount(vals[i]); Width(v) < cw || (Width(v) == cw && (i == 6 || labelAt(i+1) != level && units[i+1] <= (level-1)*8)) {
 					cell, role = pad(v, cw), RoleMuted
 				}
 			}
