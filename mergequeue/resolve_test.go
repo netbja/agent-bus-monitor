@@ -32,3 +32,12 @@ func TestResolveCommit(t *testing.T) {
 		}
 	}
 }
+
+// git that cannot say (not a repository here, exit 128; an ambiguous prefix
+// is the same failure) is an error, never "not found".
+func TestResolveCommitGitFails(t *testing.T) {
+	w := newGitWorld(t)
+	if _, ok, err := ResolveCommit(context.Background(), t.TempDir(), w.env, "abcdef12"); err == nil || ok {
+		t.Errorf("outside a repository: ok %v err %v, want an error", ok, err)
+	}
+}
