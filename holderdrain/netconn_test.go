@@ -150,3 +150,90 @@ func TestNetHeldOddName(t *testing.T) {
 		t.Errorf("a descendant named \"b) 1 (\" was not found: %q", why)
 	}
 }
+
+// An IPv6 connection, and an IPv4 peer of a dual-stack socket (seen in tcp6
+// as ::ffff:a.b.c.d), hold; the latter's broker exception is its IPv4
+// address (foureyes r1).
+func TestNetHeldIPv6(t *testing.T) {
+	l6, err := net.Listen("tcp6", "[::1]:0")
+	if err != nil {
+		t.Skip("no IPv6 loopback:", err)
+	}
+	t.Cleanup(func() { l6.Close() })
+	go func() {
+		for {
+			c, err := l6.Accept()
+			if err != nil {
+				return
+			}
+			t.Cleanup(func() { c.Close() })
+		}
+	}()
+	p6 := netip.MustParseAddrPort(l6.Addr().String())
+	pid := start(t, fmt.Sprintf("exec 3<>/dev/tcp/::1/%d; sleep 30", p6.Port()))
+	if held, why := waitHeld(t, pid, nil); !held || !strings.Contains(why, "[::1]") {
+		t.Errorf("an IPv6 connection: held %v %q", held, why)
+	}
+
+	ds, err := net.Listen("tcp", "[::]:0") // dual stack: an IPv4 client lands on an AF_INET6 socket
+	if err != nil {
+		t.Skip("no dual-stack listener:", err)
+	}
+	t.Cleanup(func() { ds.Close() })
+	go func() {
+		for {
+			c, err := ds.Accept()
+			if err != nil {
+				return
+			}
+			t.Cleanup(func() { c.Close() })
+		}
+	}()
+	port := netip.MustParseAddrPort(ds.Addr().String()).Port()
+	mapped := start(t, fmt.Sprintf("exec 3<>/dev/tcp/::ffff:127.0.0.1/%d; sleep 30", port))
+	held, why := waitHeld(t, mapped, nil)
+	if !held || !strings.Contains(why, fmt.Sprintf("127.0.0.1:%d", port)) {
+		t.Fatalf("an IPv4-mapped peer: held %v %q, want it as 127.0.0.1:%d", held, why, port)
+	}
+	if held, why := netHeld(mapped, []netip.AddrPort{netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), port)}); held {
+		t.Errorf("the mapped peer is the broker's IPv4 address, still held: %q", why)
+	}
+}
+
+// A fake /proc: a table, or the tree, that cannot be read holds (spec §10
+// step 1: "/proc/<pid>/net/tcp or the fd list unreadable => held").
+func TestNetHeldUnreadable(t *testing.T) {
+	root := t.TempDir()
+	old := procRoot
+	t.Cleanup(func() { procRoot = old })
+	procRoot = root
+	pdir := filepath.Join(root, "123")
+	for _, d := range []string{"fd", "net"} {
+		if err := os.MkdirAll(filepath.Join(pdir, d), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(pdir, "stat"), []byte("123 (claude) S 1 123 123 0"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("socket:[5]", filepath.Join(pdir, "fd", "3")); err != nil {
+		t.Fatal(err)
+	}
+	head := "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+	if err := os.WriteFile(filepath.Join(pdir, "net", "tcp"), []byte(head), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if held, why := netHeld(123, nil); !held || !strings.Contains(why, "cannot be read") { // tcp6 missing
+		t.Errorf("tcp6 unreadable: held %v %q", held, why)
+	}
+	if err := os.WriteFile(filepath.Join(pdir, "net", "tcp6"), []byte(head), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if held, why := netHeld(123, nil); held {
+		t.Errorf("both tables read, no connection: held %q (the fake proves nothing)", why)
+	}
+	procRoot = filepath.Join(root, "missing")
+	if held, why := netHeld(123, nil); !held || !strings.Contains(why, "cannot be read") {
+		t.Errorf("the tree unreadable: held %v %q", held, why)
+	}
+}

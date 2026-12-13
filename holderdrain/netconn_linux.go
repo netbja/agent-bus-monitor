@@ -8,6 +8,10 @@ import (
 	"strings"
 )
 
+// procRoot is /proc: a variable only so a test can lay out a tree that
+// cannot be read.
+var procRoot = "/proc"
+
 // netHeld says whether pid's tree holds the agent by the network fact, and
 // why. Each pid's own socket inodes (/proc/<pid>/fd) are matched in that
 // pid's own tables (/proc/<pid>/net/tcp, tcp6: its network namespace's).
@@ -31,7 +35,7 @@ func netHeld(pid int, broker []netip.AddrPort) (bool, string) {
 
 // procParents is every process's parent, from /proc/<pid>/stat.
 func procParents() (map[int]int, error) {
-	ents, err := os.ReadDir("/proc")
+	ents, err := os.ReadDir(procRoot)
 	if err != nil {
 		return nil, err
 	}
@@ -41,7 +45,7 @@ func procParents() (map[int]int, error) {
 		if err != nil {
 			continue
 		}
-		b, err := os.ReadFile("/proc/" + e.Name() + "/stat")
+		b, err := os.ReadFile(procRoot + "/" + e.Name() + "/stat")
 		if err != nil {
 			continue // ended since the listing: not in the tree
 		}
@@ -63,7 +67,7 @@ func procParents() (map[int]int, error) {
 
 // procConns is the established peers of pid's own sockets.
 func procConns(pid int) ([]netip.AddrPort, error) {
-	dir := "/proc/" + strconv.Itoa(pid)
+	dir := procRoot + "/" + strconv.Itoa(pid)
 	fds, err := os.ReadDir(dir + "/fd")
 	if err != nil {
 		return nil, err
