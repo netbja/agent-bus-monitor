@@ -724,7 +724,7 @@ func screenStuck(a *agentState) bool {
 
 // stuckWords is what busmon says of a stuck agent: never "prompt".
 func stuckWords(a *agentState) string {
-	return "stuck: its screen is not recognised and has not changed for " + humanAge(a.obsAt.Sub(a.obsScreenSince))
+	return "may be waiting for you: its screen has not changed for " + humanAge(a.obsAt.Sub(a.obsScreenSince))
 }
 
 // attentionWords heads the agent's page when the person must look at its

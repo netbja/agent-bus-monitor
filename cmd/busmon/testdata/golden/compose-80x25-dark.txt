@@ -18,8 +18,8 @@
 │ │                                                                          │ │
 │ │ Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context  … 2 lines │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│ look at b1                       coder                                       │
 │  review · asks your review                                                   │
-│  c chat · enter open                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   Ctrl+N mode    

@@ -17,8 +17,8 @@
 ││                                                                            ││
 ││                                                                            ││
 │╰─ merge queue checked 0s ago ───────────────────────────────────────────────╯│
+│ look at b1                       coder                                       │
 │  review · asks your review                                                   │
-│  c chat · enter open                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter expand   ←→ h l column   d done   T triage   F1 help   F5 health         

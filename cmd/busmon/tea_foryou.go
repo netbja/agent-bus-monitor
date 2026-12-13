@@ -243,6 +243,9 @@ func lineNeeds(fl feedLine) string {
 			return n.Needs
 		}
 	}
+	if fl.fromPilot { // master's report to the person: read it (board round 2 item 1)
+		return bus.NeedsRead
+	}
 	return ""
 }
 

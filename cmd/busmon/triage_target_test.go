@@ -34,6 +34,7 @@ func itemsOf(s snapshot, evs ...bus.Event) ([]attentionItem, *activityFeed) {
 		f.add(e, s.person)
 	}
 	f.classifyWaits(waitingNames(s.agents))
+	f.classifyPilot(s.pilot)
 	marks := f.unread.marks(f.feed, nil)
 	for i := range f.feed {
 		f.feed[i].mark = marks[f.feed[i].ev.ID]
@@ -65,10 +66,10 @@ func needsNotice(ms, reportMs int64, needs string) bus.Event {
 // stay in Activity, unread (the person's §7 answer 2: Activity only).
 func TestTriageOneItemPerPR(t *testing.T) {
 	s := targetSnap()
-	items, f := itemsOf(s,
-		repEv(0, "master", "merge #694 when you can"), noticeEv(1, 0, "master", "bob"),
-		repEv(2, "master", "PR 694 still waits"), noticeEv(3, 2, "master", "bob"),
-		repEv(4, "master", "PR #694, then #695"), noticeEv(5, 4, "master", "bob"),
+	items, f := itemsOf(s, // docs: a plain report of master's own asks a read (board round 2 item 1)
+		repEv(0, "docs", "merge #694 when you can"), noticeEv(1, 0, "docs", "bob"),
+		repEv(2, "docs", "PR 694 still waits"), noticeEv(3, 2, "docs", "bob"),
+		repEv(4, "docs", "PR #694, then #695"), noticeEv(5, 4, "docs", "bob"),
 	)
 	if got := itemKeys(items); !slices.Equal(got, []string{"merge:pr:694", "merge:pr:695"}) {
 		t.Fatalf("items %v", got)
@@ -263,7 +264,7 @@ func TestTriageHeaderUnreadIsActivity(t *testing.T) {
 	m = step(t, m, tea.WindowSizeMsg{Width: 140, Height: 40})
 	var evs []bus.Event
 	for i := int64(0); i < 3; i++ {
-		r, n := repEv(2*i, "master", "status"), noticeEv(2*i+1, 2*i, "master", "charlie")
+		r, n := repEv(2*i, "docs", "status"), noticeEv(2*i+1, 2*i, "docs", "charlie") // not master's: those ask a read (board round 2 item 1)
 		evs = append(evs, r, n)
 	}
 	m = step(t, m, tailMsg{events: evs})

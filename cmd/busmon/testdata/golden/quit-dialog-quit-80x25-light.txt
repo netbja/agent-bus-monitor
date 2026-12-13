@@ -15,11 +15,11 @@
 │                           │                      │                           │
 │ blocked: waiting for an… s╰──────────────────────╯                           │
 │  wait                                                                        │
-│  c chat · enter open                                                         │
+│  screen not readable here: no holder …                                       │
+│  t terminal · c chat · enter open                                            │
 │                                                                              │
 │ look at b1                       coder                                       │
 │  review · asks your review                                                   │
-│  c chat · enter open                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter expand   ←→ h l column   d done   T triage   F1 help   F5 health         

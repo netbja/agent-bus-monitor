@@ -15,10 +15,10 @@
 [1m│[m   [1m│[m Text without @name is a broadcast nobody reads: busmon asks for a    [1m│[m   [1m│[m
 [1m│[m [1mbl[m[1m│[m second[1m enter[m before it sends one.                                    [1m│[m   [1m│[m
 [1m│[m  w[1m│[m                                                                      [1m│[m   [1m│[m
-[1m│[m  c[1m│[m ○ ● ○ ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                           [1m│[m   [1m│[m
-[1m│[m   [1m╰──────────────────────────────────────────────────────────────────────╯[m   [1m│[m
+[1m│[m  s[1m│[m ○ ● ○ ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                           [1m│[m   [1m│[m
+[1m│[m  t[1m╰──────────────────────────────────────────────────────────────────────╯[m   [1m│[m
+[1m│[m                                                                              [1m│[m
 [1m│[m [1mlook at b1                      [m coder                                       [1m│[m
-[1m│[m  review · asks your review                                                   [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                               
  [1menter[m next   [1m←[m back   [1mesc[m skip                                                 

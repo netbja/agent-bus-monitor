@@ -134,7 +134,7 @@ func (m *Model) afterPoll() tea.Cmd {
 			cmds = append(cmds, cmd)
 		}
 	}
-	cmds = append(cmds, m.scheduleFade(), m.autoRecap())
+	cmds = append(cmds, m.scheduleFade(), m.autoRecap(), m.readWaitScreens())
 	return tea.Batch(cmds...)
 }
 

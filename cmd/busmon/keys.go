@@ -304,7 +304,7 @@ var (
 		{Keys: "Z", Help: "put the project to sleep (agentbus suspend), or, when it is suspended, bring it back (agentbus resume); asks first", Act: ActSleep, match: runeIs('Z')},
 		{Keys: "d del", Hint: "remove", Act: ActDelete, Panels: []PanelID{PanelAgents}, match: either(runeIs('d'), keyIs(keyDelete))},
 		{Keys: "a", Help: "show or hide the agents silent for more than a day", Act: ActShowAll, Panels: []PanelID{PanelAgents}, match: runeIs('a')},
-		{Keys: "t", Help: "Agents: attach to the selected agent's terminal on a holder (agentbus attach; the prefix then d returns here)", Act: ActAttach, Panels: []PanelID{PanelAgents}, match: runeIs('t')},
+		{Keys: "t", Help: "Agents, and a Board card waiting in an agent's terminal: attach to that terminal on a holder (agentbus attach; the prefix then d returns here)", Act: ActAttach, Panels: []PanelID{PanelAgents, PanelNow}, match: runeIs('t')},
 		// request-priority §6: on one tracked request, written at once (the opposite key undoes it).
 		{Keys: "+ -", Hint: "priority", Help: "Board and Plan: raise or lower a tracked request's or a plan task's priority (low, normal, high); agents take the high ones first, and a request sent for a plan task starts at its level", Act: ActPriorityUp, Panels: []PanelID{PanelPlan, PanelNow}, OnPage: true, match: runeIs('+')},
 		{Keys: "-", Act: ActPriorityDown, Panels: []PanelID{PanelPlan, PanelNow}, OnPage: true, match: runeIs('-')},

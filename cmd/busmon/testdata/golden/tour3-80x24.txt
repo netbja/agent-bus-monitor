@@ -15,10 +15,10 @@
 │   │ Your answer wakes the agent; nothing else is needed.                 │   │
 │ bl│                                                                      │   │
 │  w│ ○ ○ ● ○ ○   enter next · ← back · esc skip                           │   │
-│  c╰──────────────────────────────────────────────────────────────────────╯   │
+│  s╰──────────────────────────────────────────────────────────────────────╯   │
+│  t terminal · c chat · enter open                                            │
 │                                                                              │
 │ look at b1                       coder                                       │
-│  review · asks your review                                                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

@@ -1,5 +1,5 @@
 - **busmon reads `stuck` for an agent whose screen nobody recognises and that has not changed for
-  `dispatch.stuck_after`** (3 minutes by default; busmon reads the same setting as the
+  `dispatch.stuck_after`** (2 minutes by default since board item 1, the desktop bell with it; busmon reads the same setting as the
   dispatcher). It is judged from the dispatcher's observation of the agent's current process:
   settled, its client's signature reads neither ready, nor busy, nor a prompt. The state column
   says `stuck`, For you lists it as "stuck: its screen is not recognised and has not changed for

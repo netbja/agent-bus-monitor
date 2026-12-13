@@ -18,8 +18,8 @@
 │ │  @c                                                                      │ │
 │ │ ↑↓ choose   enter insert   tab open folder   esc keep text       6 files │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│ look at b1                       coder                                       │
 │  review · asks your review                                                   │
-│  c chat · enter open                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  ↑↓ choose   enter insert   tab open folder   esc keep text                     

@@ -15,12 +15,12 @@
 │                     │                      it is given                                         │                     │
 │ blocked: waiting for│   health ▲2          two checks only you can fix; F5 says which          │                     │
 │  wait               │   claude 62%/40%     your account's windows, shared by every agent       │                     │
-│  c chat · enter open│   ♙ Charlie [human]  you, as the agents see you                          │                     │
-│                     │                                                                          │                     │
-│ look at b1          │ That is all. F1 then t shows these pages again.                          │                     │
-│  review · asks your │                                                                          │                     │
-│  c chat · enter open│ ○ ○ ○ ○ ●   enter next · ← back · esc skip                               │                     │
-│                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
+│  screen not readable│   ♙ Charlie [human]  you, as the agents see you                          │                     │
+│  t terminal · c chat│                                                                          │                     │
+│                     │ That is all. F1 then t shows these pages again.                          │                     │
+│ look at b1          │                                                                          │                     │
+│  review · asks your │ ○ ○ ○ ○ ●   enter next · ← back · esc skip                               │                     │
+│  c chat · enter open╰──────────────────────────────────────────────────────────────────────────╯                     │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

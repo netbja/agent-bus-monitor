@@ -190,7 +190,7 @@ func TestPrecedencePerKey(t *testing.T) {
 		{"waiting.snooze", 20 * time.Minute, "busmon.toml (legacy)"},
 		{"dispatch.context_alert", 70.0, "config.toml"},
 		{"dispatch.prompt_grace", 30 * time.Second, "default"},
-		{"dispatch.stuck_after", 3 * time.Minute, "default"},
+		{"dispatch.stuck_after", 2 * time.Minute, "default"}, // master: two minutes, the desktop bell with it
 	} {
 		got := r.Get(x.key)
 		if got.Value != x.value || got.Source != x.source || got.Invalid {
