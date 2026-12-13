@@ -33,6 +33,13 @@ type tokProject struct {
 	partial bool
 	days    map[string]bus.TokenRow
 	rows    map[string]bus.TokenRow // the open project's rows (per agent)
+	q15     tokQuarters             // the open project's {p}:tokens:q15
+}
+
+// quartersReader reads {p}:tokens:q15 (a *bus.Bus); optional, as the 24h
+// chart is: without it the page draws the 7 days alone.
+type quartersReader interface {
+	TokenQuartersOf(ctx context.Context, project string) (map[string]bus.TokenRow, bus.TokenQuartersMeta, bool, error)
 }
 
 // tokState is the U page's facts.
@@ -67,6 +74,14 @@ func readTokens(ctx context.Context, b busReader, project string, now time.Time,
 		p := tokProject{name: n, known: known, partial: meta.Partial, days: tokens.ProjectDays(rows)}
 		if n == project {
 			p.rows = rows
+			if qr, ok := b.(quartersReader); ok {
+				q, meta, known, err := qr.TokenQuartersOf(ctx, n)
+				if err != nil {
+					prev.failed = true
+					return prev
+				}
+				p.q15 = tokQuarters{known: known, rows: q, meta: meta}
+			}
 		}
 		out.projects = append(out.projects, p)
 	}
