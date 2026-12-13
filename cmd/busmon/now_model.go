@@ -536,11 +536,18 @@ func (b *nowBuilder) addGates() {
 // open threads addressed to it; joined to nothing, it is its own row.
 func (b *nowBuilder) addEscalations() {
 	newest := map[string]bus.Event{}
+	resolved := map[string]bool{} // escalation ids a later resolved names (stale-queue-drain §2)
 	for _, e := range b.in.cmds {
-		if e.Kind == "cmd" && e.Type == bus.CmdEscalation && bus.ValidName(e.Agent) {
+		if e.Kind != "cmd" {
+			continue
+		}
+		switch {
+		case e.Type == bus.CmdEscalation && bus.ValidName(e.Agent):
 			if old, ok := newest[e.Agent]; !ok || bus.IDLess(old.ID, e.ID) {
 				newest[e.Agent] = e
 			}
+		case e.Type == bus.CmdResolved && e.From == "dispatch" && e.Ref != "" && bus.IDLess(e.Ref, e.ID):
+			resolved[e.Ref] = true
 		}
 	}
 	for _, agent := range slices.Sorted(maps.Keys(newest)) {
@@ -548,6 +555,9 @@ func (b *nowBuilder) addEscalations() {
 		at := bus.IDTime(e.ID)
 		if a := b.in.agents[agent]; a != nil && !at.After(a.stateAt) {
 			continue // the agent spoke since: the dispatch is not failing now
+		}
+		if resolved[e.ID] {
+			continue // the dispatcher ended it: no obligation left, forgotten or drained
 		}
 		rec := nowRecord{Kind: "escalation", ID: e.ID, Section: nowAttention, Word: "failed", Note: e.Message, At: at, alertAt: at}
 		joined := false

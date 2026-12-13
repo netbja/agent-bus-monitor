@@ -41,15 +41,32 @@ their end.
 
 - **A new cmd type, `resolved`** (wake=no, from `dispatch`, to the escalation target, `ref` = the
   escalation's id, `agent` = the agent). `FencedCmdOnce` writes `ref` empty and no `agent` field
-  (`bus/once.go:73`, `"ref", ""`), so step 1 gives it both as arguments (a variant, the old callers unchanged). The `subscribe` JSON is versioned and additive: a reader
-  that does not know a type ignores it (AGENT-BUS-GUIDE §3).
-- The dispatcher sends it, once per escalation (`FencedCmdOnce`, mark `resolved:<agent>:<esc id>`):
-  - when `Decide` clears a record whose `escalated` is `true` (rule 1: no obligation left, or only
-    stale entries);
-  - when `forgetIfClear` unregisters an agent whose wake record is escalated. The script already
-    reads and deletes that record (KEYS[8]); it returns the escalation id it deleted, and
-    `popEnd` sends `resolved` after the ledger write;
-  - when §3's drain runs.
+  (`bus/once.go:73`, `"ref", ""`), so step 1 adds `FencedResolvedOnce` (the old callers unchanged).
+  The `subscribe` JSON is versioned and additive: a reader that does not know a type ignores it
+  (AGENT-BUS-GUIDE §3). No swap of the target holds it: nothing in it is for a swap to replay.
+- **The escalation's id is kept in the wake record** (`esc_id`, set from the id `FencedEscalation`
+  returns). An escalation only notified (the target cannot act, v0.15 §14) wrote no cmd, so it has
+  no id and nothing to resolve.
+- The dispatcher sends it, once per escalation (`FencedResolvedOnce`, mark `resolved:<agent>` in
+  `{p}:quota` whose value is the escalation's id), **whenever one of its writes drops an escalation
+  that has ended** (master's ruling on step 1, 2026-12-13, which widened the first list of three):
+  - rule 1's clear (no obligation left, or only stale entries);
+  - a reset caused by the agent's own progress or by an identity change (another process), and the
+    re-arm once a pane cause has ended: `Decide` reports these as `EscEnded`;
+  - the dispatcher's own forget (its pop end): the fenced `forgetIfClear` reads the `esc_id` of the
+    wake record it deletes (KEYS[8]) and writes that `resolved` to the escalation target **in the
+    same script** (with the same mark), so nothing is left for a later pass, whose snapshot is gone,
+    and a ledger write that fails after the forget loses nothing (reviewer-codex, step 1 r1);
+  - §3's drain (step 2).
+  **A reset caused only by a new message is no end** (the agent did nothing): nothing is sent, and
+  the record carries `esc_id` so that a later end sends it. If a new escalation replaces a carried
+  id, the carried one is resolved first, even when the new one is only notified (the target cannot
+  act: no cmd, so the record then keeps no id).
+  The send comes before the write that drops `esc_id`, so a failed send keeps the id for the next
+  pass; the forget writes both in one script.
+- **Not covered:** master's own `retire --forget` (and `forget`) deletes the wake record and sends
+  nothing: only the dispatcher writes `resolved` (§4). Such an escalation stays shown in busmon, as
+  today; a test shows it (`TestManualRetireForgetSendsNoResolved`).
 - **busmon** hides an escalation when a later `resolved` names it (`ref`), or when the agent spoke
   since (today's test, kept). An escalation for an agent with no snapshot and no `resolved` still
   shows: a pane gone with a queue is a real alarm. A `resolved` whose `ref` names no escalation
@@ -195,7 +212,7 @@ ACL users can do when it is on (`bus/acl.go`, `ACLRules`) [code].
 | `{p}:missions:*`, `{p}:change:*` | agent, master, dispatcher, concierge, busmon | a mission ended: one tie fewer |
 | `{p}:agents` (registration) | through `putSnapshot`: any agent's status; the dispatcher's fenced writes | a snapshot removed: case (b) instead of (a), same drain |
 | `{p}:swap:<role>` (intent) | agent (its own swap or retire), master, dispatcher, busmon | forged: a tie (safe); removed: one tie fewer |
-| `resolved` cmds (§2) | agent, master, dispatcher, concierge, busmon | forged `type=resolved ref=<esc>`: busmon hides that escalation |
+| `resolved` cmds (§2) | the generic writers refuse the type (`Bus.Cmd`, `agentbus cmd`, `FencedCmd*`): only `FencedResolvedOnce` and the fenced forget; a raw `XADD` by any user with the right to `{p}:cmd` (agent, master, dispatcher, concierge, busmon) | a raw `type=resolved from=dispatch ref=<esc>`: busmon hides that escalation (the known limit below) |
 | the drain's notice | as `resolved` | forged: a false "drained" line in Activity, nothing acked |
 | holder inspection, `ProcStart`, terminal list (tie 10) | the holder and the OS, not the broker | not forgeable through the broker; a terminal started after its reading: §3.2a's window |
 
@@ -209,7 +226,10 @@ by acking its queue. A step can bind `resolved` to its writer only when the disp
 under its own ACL user, which no agent user has (`aclDispatcherOnly`, `bus/acl.go:62`). Busmon
 could then trust only `resolved` entries that the dispatcher wrote. That needs a key the agent users
 cannot write, and the cmd stream is not one. Left as a known limit, stated here, not built in this
-task.
+task. Step 1 narrows it (reviewer-codex, r2): `resolved` is not a type the generic writers accept
+(`validCmdTypes`), so `agentbus cmd` and `Bus.Cmd` refuse it, and busmon counts only a `resolved`
+whose `from` is `dispatch`. That field is the writer's word, not a proof: a raw `XADD` still forges
+it, as it forges any status today.
 
 **What the drain adds to an agent's power: nothing.** Any agent user already writes `{p}:cmd`
 (`ACLAgent` gets `+@all -@dangerous` and every kind not master-, dispatcher-, person- or
@@ -237,9 +257,12 @@ saw, and a lost lease writes nothing.
    before the script runs); the scans run under the dispatcher's ACL user; case (b) with a live
    terminal named for the role keeps the queue, and a failed terminal list keeps it; a queue
    whose oldest entry is older than `T` and newest younger keeps it (tie 11).
-1. **§2:** the `resolved` cmd, the three senders, busmon's rule. Tests: rule 1 after an escalation
-   sends one `resolved`; a forget of an escalated agent sends one; busmon hides an escalation with a
-   later `resolved`, and still shows one for a gone pane with no `resolved`; the step 0 test passes.
+1. **§2:** the `resolved` cmd, its senders, busmon's rule. Tests: rule 1 after an escalation
+   sends one `resolved`; so do progress, an identity change, a re-arm and the pop end's forget of
+   an escalated agent; a new message alone sends none and carries the id, which the next end or a
+   new escalation resolves; a notified-only escalation has no id; a manual `retire --forget` sends
+   none; busmon hides an escalation with a later `resolved`, and still shows one for a gone pane
+   with no `resolved`; the step 0 test passes.
 2. **§3:** the shared tie helper (forget's behaviour unchanged: its tests stay green), the drain
    script, the pass hook in rules 6 and 7. One test per tie of §3.2: each one keeps the queue,
    writes nothing and lets the escalation go out. Then: an untied queue for (a) and for (b) is

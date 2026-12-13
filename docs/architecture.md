@@ -195,8 +195,11 @@ host it runs on, so a reader on another host (busmon through a tunnel) knows the
 of its own. cmd `type` gains
 `escalation` (dispatcher → `--escalate-to`, default `master`; for the services, `agentbus up
 --escalate-to` records it as `AGENT_BUS_ESCALATE_TO` in the project's env file; its additive field `agent` names the agent it is about, which a retro's friction reads), `blocked` (written by `request
-block` to the requester, only on a transition or a new reason) and `complete` (conductor → the
-escalation target, once per change revision whose missions are all integrated).
+block` to the requester, only on a transition or a new reason), `complete` (conductor → the
+escalation target, once per change revision whose missions are all integrated) and `resolved`
+(dispatcher → the escalation target, wake=no, `ref` = the escalation's id, field `agent`: that
+escalation is over; busmon's Now stops showing it, stale-queue-drain §2). The wake record keeps
+the escalation's id as `esc_id` until then.
 
 ### Budget vs usage: two scopes, two keys, zero cooperation
 

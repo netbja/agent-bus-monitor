@@ -736,6 +736,9 @@ func (s *step) base(d Decision) bus.WakeRecord {
 	r := s.w
 	if d.ResetTries {
 		r.Tries, r.Escalated, r.EscCause = 0, "", ""
+		if d.EscEnded { // act sent its resolved; a new message alone carries it (stale-queue-drain §2)
+			r.EscID = ""
+		}
 		r.LastDelivered, r.PendingTotal = s.o.LastDelivered, s.o.PendingTotal
 		r.PID, r.PIDStart = 0, 0
 		if s.snap != nil {
@@ -751,6 +754,11 @@ func (l *loop) act(ctx context.Context, s *step, d Decision) error {
 	}
 	if err := l.focusNotice(ctx, s, d); err != nil {
 		return err
+	}
+	if d.EscEnded { // before any write drops esc_id: a failed send keeps it for the next pass
+		if err := l.resolve(ctx, s.agent, s.w.EscID, d.Reason); err != nil {
+			return err
+		}
 	}
 	switch d.Action {
 	case ActNone:
@@ -774,8 +782,11 @@ func (l *loop) act(ctx context.Context, s *step, d Decision) error {
 // erase the retry window — but reset it, keeping At, the identity and the gap
 // flag. Written only when it is not already in that state.
 func (l *loop) clear(ctx context.Context, s *step) error {
+	if err := l.resolve(ctx, s.agent, s.w.EscID, "no obligation left"); err != nil {
+		return err
+	}
 	r := s.w
-	r.State, r.Tries, r.Escalated, r.EscCause, r.Reason, r.HighID = "clear", 0, "", "", "", ""
+	r.State, r.Tries, r.Escalated, r.EscCause, r.Reason, r.HighID, r.EscID = "clear", 0, "", "", "", "", ""
 
 	r.LastDelivered, r.PendingTotal = s.o.LastDelivered, s.o.PendingTotal
 	if r == s.w {
@@ -920,20 +931,53 @@ func (l *loop) escalate(ctx context.Context, s *step, d Decision) error {
 	note := body
 	notify := l.b.FencedNotify
 	if why := l.recipientCannotAct(s.agent); why != "" {
+		// This escalation replaces a carried one too, though it writes no
+		// cmd: resolve the carried id and keep none (reviewer-codex r1).
+		if err := l.resolve(ctx, s.agent, r.EscID, "replaced by a new escalation, notified only"); err != nil {
+			return err
+		}
+		r.EscID = ""
 		notify = l.b.FencedNotifyForPerson // only the person can act: busmon marks it unread
 		// Nobody on the bus can act: the notify is for the person (busmon).
 		note = "⚠ " + body + " (" + why + ")"
 		if strings.HasPrefix(d.Reason, "agent blocked") && s.snap != nil && s.snap.Pane != "" {
 			note += ": its client is asking something in its tab (pane " + s.snap.Pane + "), answer it there"
 		}
-	} else if _, err := l.b.FencedEscalation(ctx, l.token, dispatchFrom, l.cfg.EscalateTo, s.agent, body); err != nil {
-		return err
+	} else {
+		// A carried escalation (a new message re-opened the wake) is replaced
+		// by this one: resolve it first (stale-queue-drain §2).
+		if err := l.resolve(ctx, s.agent, r.EscID, "replaced by a new escalation"); err != nil {
+			return err
+		}
+		id, err := l.b.FencedEscalation(ctx, l.token, dispatchFrom, l.cfg.EscalateTo, s.agent, body)
+		if err != nil {
+			return err
+		}
+		r.EscID = id
 	}
 	if _, err := notify(ctx, l.token, dispatchFrom, note); err != nil {
 		return err
 	}
 	r.Escalated = "true"
 	return l.put(ctx, s, r)
+}
+
+// resolve sends the resolved cmd for agent's escalation escID, once
+// (stale-queue-drain §2): wake=no, to the escalation target, ref = escID.
+// Nothing when escID is "" (no escalation was sent, or it was resolved).
+func (l *loop) resolve(ctx context.Context, agent, escID, why string) error {
+	if escID == "" {
+		return nil
+	}
+	text := fmt.Sprintf("%s: escalation %s is over (%s)", agent, escID, why)
+	sent, err := l.b.FencedResolvedOnce(ctx, l.token, dispatchFrom, l.cfg.EscalateTo, agent, escID, text)
+	if err != nil {
+		return err
+	}
+	if sent {
+		l.log(map[string]any{"agent": agent, "action": "resolved", "ref": escID, "to": l.cfg.EscalateTo, "reason": why})
+	}
+	return nil
 }
 
 // recipientCannotAct says why the escalation target cannot act on agent's

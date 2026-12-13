@@ -41,13 +41,13 @@ func TestForgetIfClearNeedsNoLeaseWithoutAToken(t *testing.T) {
 		t.Fatalf("master's unfenced forget: %v", err)
 	}
 	b.r.Set(ctx, DispatchKey(p), "the-holder", 0)
-	if _, err := b.ForgetIfClearFenced(ctx, "not-the-holder", "coder", "", RetiredAs{}); !errors.Is(err, ErrNotHolder) {
+	if _, err := b.ForgetIfClearFenced(ctx, "not-the-holder", "coder", "", RetiredAs{}, "master"); !errors.Is(err, ErrNotHolder) {
 		t.Fatalf("a fenced forget with another token: %v", err)
 	}
-	if _, err := b.ForgetIfClearFenced(ctx, "the-holder", "coder", "", RetiredAs{}); err != nil {
+	if _, err := b.ForgetIfClearFenced(ctx, "the-holder", "coder", "", RetiredAs{}, "master"); err != nil {
 		t.Fatalf("the holder's fenced forget: %v", err)
 	}
-	if _, err := master.ForgetIfClearFenced(ctx, "the-holder", "coder", "", RetiredAs{}); err == nil {
+	if _, err := master.ForgetIfClearFenced(ctx, "the-holder", "coder", "", RetiredAs{}, "master"); err == nil {
 		t.Fatal("the master user wrote through the dispatcher's fenced forget")
 	}
 }

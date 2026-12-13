@@ -33,7 +33,9 @@ type PopRetireConfig struct {
 	ProcStart func(pid int) (uint64, error)
 	// End, when set, ends a done pop as `retire --forget` does, every write
 	// fenced by token (the service's popEnd); nil: master is told to run it.
-	End func(ctx context.Context, token, role string, episode int64) PopEnd
+	// escalateTo is the escalation target: its forget writes there the
+	// resolved of an escalation the deleted wake record names (stale-queue-drain §2).
+	End func(ctx context.Context, token, role string, episode int64, escalateTo string) PopEnd
 	// Required says whether a role is required (self-repair's); nil: no
 	// manifest read, every role but a pop taken as required. Any other tier
 	// is judged for popStranded only: PopDone refuses it ("not a pop"), so
@@ -202,7 +204,7 @@ func (l *loop) popRetire(ctx context.Context, a string, now time.Time) error {
 // episode's mark keeps either from being sent twice, and a failed episode
 // is not tried again (master ends it by hand).
 func (l *loop) popEnd(ctx context.Context, a string, episode int64) error {
-	r := l.cfg.PopRetire.End(ctx, l.token, a, episode)
+	r := l.cfg.PopRetire.End(ctx, l.token, a, episode, l.cfg.EscalateTo)
 	var text string
 	noWake := false
 	switch {

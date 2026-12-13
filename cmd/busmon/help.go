@@ -104,6 +104,7 @@ func helpText() []Line {
 	row("directive  reply", "a cmd to an agent, and its answer.")
 	row("challenge  verdict", "4-eyes: a review request and its decision.")
 	row("escalation", "the dispatcher could not wake an agent.")
+	row("resolved", "the dispatcher says an escalation is over; Now no longer shows it.")
 	row("blocked", "a request target reports it cannot proceed.")
 	row("complete", "the conductor integrated every mission of a change revision.")
 	row("board", "task, owner, state and age; working, requested, accepted, blocked, done.")

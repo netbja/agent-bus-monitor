@@ -30,7 +30,7 @@ func popEndWorld(t *testing.T) (*swapWorld, swapDeps, *popRT, *func(), int64) {
 func TestPopEndEndsAFinishedPop(t *testing.T) {
 	w, d, _, _, ep := popEndWorld(t)
 	ctx := context.Background()
-	r := popEnd(ctx, w.b, d, "tok", "security", ep)
+	r := popEnd(ctx, w.b, d, "tok", "security", ep, "master")
 	if !r.Ended || !strings.Contains(r.Detail, "pane p-sec closed") || !strings.Contains(r.Detail, "unregistered") {
 		t.Fatalf("popEnd %+v", r)
 	}
@@ -77,7 +77,7 @@ func TestPopEndReJudgesAtEachCheck(t *testing.T) {
 					}
 				}
 			}
-			r := popEnd(ctx, w.b, d, "tok", "security", ep)
+			r := popEnd(ctx, w.b, d, "tok", "security", ep, "master")
 			if r.Ended || r.Failed != "" || r.Wait == "" || w.closed() || !w.registered(t, "security") {
 				t.Errorf("%s at check %d: %+v closed=%v", name, at, r, w.closed())
 				continue
@@ -99,7 +99,7 @@ func TestPopEndKeepsWhatArrivesAfterTheKill(t *testing.T) {
 	w, d, _, afterClose, ep := popEndWorld(t)
 	ctx := context.Background()
 	*afterClose = func() { w.b.Cmd(ctx, "master", "security", "directive", "", "late work") }
-	r := popEnd(ctx, w.b, d, "tok", "security", ep)
+	r := popEnd(ctx, w.b, d, "tok", "security", ep, "master")
 	if r.Ended || !strings.Contains(r.Failed, "registration is kept") || !w.closed() || !w.registered(t, "security") {
 		t.Fatalf("popEnd %+v closed=%v", r, w.closed())
 	}
@@ -114,7 +114,7 @@ func TestPopEndForgetsAClosedPop(t *testing.T) {
 	w, d, rt, _, _ := popEndWorld(t)
 	w.closeByHand(t, rt)
 	ep, _ := strconv.ParseInt(w.episode(t), 10, 64)
-	r := popEnd(context.Background(), w.b, d, "tok", "security", ep)
+	r := popEnd(context.Background(), w.b, d, "tok", "security", ep, "master")
 	if !r.Ended || w.closed() || w.registered(t, "security") || !strings.Contains(r.Detail, "already closed") {
 		t.Fatalf("popEnd %+v closed=%v", r, w.closed())
 	}
@@ -125,7 +125,7 @@ func TestPopEndForgetsAClosedPop(t *testing.T) {
 func TestPopEndRefusals(t *testing.T) {
 	ctx := context.Background()
 	w, d, _, _, ep := popEndWorld(t)
-	if r := popEnd(ctx, w.b, d, "other", "security", ep); r.Ended || w.closed() {
+	if r := popEnd(ctx, w.b, d, "other", "security", ep, "master"); r.Ended || w.closed() {
 		t.Fatalf("no lease: %+v closed=%v", r, w.closed())
 	}
 	if log, _ := w.b.SwapLog(ctx, "security", 0); len(log) != 0 {
@@ -133,17 +133,17 @@ func TestPopEndRefusals(t *testing.T) {
 	}
 	w, d, _, _, ep = popEndWorld(t)
 	w.b.FencedPutObserved(ctx, "tok", map[string]bus.Observation{"security": {Busy: true, At: time.Now().UnixMilli()}})
-	if r := popEnd(ctx, w.b, d, "tok", "security", ep); r.Wait == "" || !strings.Contains(r.Wait, "turn") || w.closed() {
+	if r := popEnd(ctx, w.b, d, "tok", "security", ep, "master"); r.Wait == "" || !strings.Contains(r.Wait, "turn") || w.closed() {
 		t.Fatalf("a running turn: %+v closed=%v", r, w.closed())
 	}
 	w, d, _, _, _ = popEndWorld(t)
 	snaps, _ := w.b.Agents(ctx)
-	if r := popEnd(ctx, w.b, d, "tok", "foureyes", snaps["foureyes"].TS); r.Ended || !strings.Contains(r.Wait, "boot role") || w.closed() {
+	if r := popEnd(ctx, w.b, d, "tok", "foureyes", snaps["foureyes"].TS, "master"); r.Ended || !strings.Contains(r.Wait, "boot role") || w.closed() {
 		t.Fatalf("a boot role: %+v closed=%v", r, w.closed())
 	}
 	w, d, _, _, ep = popEndWorld(t)
 	d.ProcStart = func(int) (uint64, error) { return 0, errors.New("permission denied") }
-	if r := popEnd(ctx, w.b, d, "tok", "security", ep); r.Ended || r.Wait == "" || w.closed() {
+	if r := popEnd(ctx, w.b, d, "tok", "security", ep, "master"); r.Ended || r.Wait == "" || w.closed() {
 		t.Fatalf("an unreadable process: %+v closed=%v", r, w.closed())
 	}
 }
@@ -158,7 +158,7 @@ func TestPopEndStopsWhenTheLeaseGoes(t *testing.T) {
 			w.r.Set(ctx, bus.DispatchKey(w.b.Project()), "other", time.Minute)
 		}
 	}
-	r := popEnd(ctx, w.b, d, "tok", "security", ep)
+	r := popEnd(ctx, w.b, d, "tok", "security", ep, "master")
 	if r.Ended || r.Wait == "" || w.closed() || !w.registered(t, "security") {
 		t.Fatalf("popEnd %+v closed=%v", r, w.closed())
 	}
@@ -170,7 +170,7 @@ func TestPopEndFailsWhenThePidOutlivesTheClose(t *testing.T) {
 	w, d, _, _, ep := popEndWorld(t)
 	d.ClosePane = func(context.Context, string) error { return nil } // closes nothing: pid 6161 lives on
 	d.PIDGone = 50 * time.Millisecond
-	r := popEnd(context.Background(), w.b, d, "tok", "security", ep)
+	r := popEnd(context.Background(), w.b, d, "tok", "security", ep, "master")
 	if r.Ended || !strings.Contains(r.Failed, "still running") || !w.registered(t, "security") {
 		t.Fatalf("popEnd %+v", r)
 	}
@@ -181,7 +181,7 @@ func TestPopEndFailsWhenThePidOutlivesTheClose(t *testing.T) {
 func TestPopEndFailsWhenTheCloseFails(t *testing.T) {
 	w, d, _, _, ep := popEndWorld(t)
 	d.ClosePane = func(context.Context, string) error { return context.DeadlineExceeded }
-	r := popEnd(context.Background(), w.b, d, "tok", "security", ep)
+	r := popEnd(context.Background(), w.b, d, "tok", "security", ep, "master")
 	if r.Ended || !strings.Contains(r.Failed, "deadline") || !w.registered(t, "security") {
 		t.Fatalf("popEnd %+v", r)
 	}

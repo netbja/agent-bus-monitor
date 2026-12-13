@@ -308,6 +308,7 @@ STATES
   directive  reply     a cmd to an agent, and its answer.
   challenge  verdict   4-eyes: a review request and its decision.
   escalation           the dispatcher could not wake an agent.
+  resolved             the dispatcher says an escalation is over; Now no longer shows it.
   blocked              a request target reports it cannot proceed.
   complete             the conductor integrated every mission of a change revision.
   board                task, owner, state and age; working, requested, accepted, blocked, done.

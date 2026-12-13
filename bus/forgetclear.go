@@ -65,6 +65,12 @@ type RetiredAs struct {
 type ForgetResult struct {
 	Forgot bool
 	Held   []string
+	// EscID: the escalation id of the wake record the forget deleted, "" for
+	// none; Resolved: the fenced forget wrote its resolved cmd in the same
+	// script (stale-queue-drain §2), false when it was already resolved, or
+	// for master's unfenced retire, which never writes one.
+	EscID    string
+	Resolved bool
 }
 
 // forgetIfClear: KEYS = swap, cmd, asks, board, gate, agents, usage, wake,
@@ -72,7 +78,11 @@ type ForgetResult struct {
 // code-intel relays' records (code-intel-4b); ARGV = own intent, role, pid, pid_start, episode. Changes
 // nothing unless the stored intent is byte-equal to ARGV[1], the stored
 // registration is still that process in that episode, and nothing waits for
-// the role; then deletes its registration and keeps its consumer group.
+// the role; then deletes its registration and keeps its consumer group, and
+// returns the sentinel forgot, the deleted wake record's esc_id (empty for
+// none) and whether it wrote that escalation's resolved cmd: only the fenced
+// forget with a recipient (ARGV[7]) does, in the same script (KEYS[14], the
+// quota marks; stale-queue-drain §2).
 var forgetIfClear = redis.NewScript(`
 local held = {}
 if ARGV[6] ~= '' and redis.call('GET', KEYS[11]) ~= ARGV[6] then
@@ -131,12 +141,25 @@ if redis.call('HLEN', KEYS[5]) > 0 then
   table.insert(held, 'a review gate holds it')
 end
 if #held > 0 then return held end
+local esc = redis.call('HGET', KEYS[8], 'esc_id') or ''
+local resolved = '0'
+if ARGV[6] ~= '' and ARGV[7] ~= '' and esc ~= '' then
+  -- the dispatcher's forget ends the escalation in the same script
+  -- (stale-queue-drain §2): once, as FencedResolvedOnce marks it
+  if redis.call('HGET', KEYS[14], 'resolved:' .. role) ~= esc then
+    redis.call('XADD', KEYS[2], 'MAXLEN', '~', ARGV[8], '*', 'from', 'dispatch', 'target', ARGV[7],
+      'type', 'resolved', 'ref', esc, 'command', role .. ': escalation ' .. esc .. ' is over (forgotten: its pop ended)',
+      'text_complete', 'yes', 'agent', role, 'wake', 'no')
+    redis.call('HSET', KEYS[14], 'resolved:' .. role, esc)
+    resolved = '1'
+  end
+end
 redis.call('HDEL', KEYS[6], role)
 redis.call('HDEL', KEYS[7], role)
 redis.call('HDEL', KEYS[12], role)
 redis.call('HDEL', KEYS[13], role)
 redis.call('DEL', KEYS[8], KEYS[9], KEYS[10])
-return {}`)
+return {'\0forgot', esc, resolved}`)
 
 // ForgetIfClear unregisters a retired pop in one script (pop-auto-retire §4
 // step 3): only while own is still its stored intent, the registration is
@@ -146,20 +169,26 @@ return {}`)
 // ForgetAgent deletes but the consumer group, whose cursor a later spawn
 // reads on from.
 func (b *Bus) ForgetIfClear(ctx context.Context, role, own string, was RetiredAs) (ForgetResult, error) {
-	return b.forgetIfClear(ctx, "", role, own, was)
+	return b.forgetIfClear(ctx, "", role, own, was, "")
 }
 
 // ForgetIfClearFenced is ForgetIfClear for the dispatcher (pop-retire-auto):
 // the same script, refused (ErrNotHolder, nothing changed) unless token
-// holds the dispatch lease.
-func (b *Bus) ForgetIfClearFenced(ctx context.Context, token, role, own string, was RetiredAs) (ForgetResult, error) {
+// holds the dispatch lease. When the deleted wake record names an
+// escalation not yet resolved, it writes that escalation's resolved cmd to
+// resolveTo (the escalation target) in the same script: nothing is left for a
+// later pass to send, since the registration is gone (stale-queue-drain §2).
+func (b *Bus) ForgetIfClearFenced(ctx context.Context, token, role, own string, was RetiredAs, resolveTo string) (ForgetResult, error) {
 	if token == "" {
 		return ForgetResult{}, fmt.Errorf("fenced forget: token required")
 	}
-	return b.forgetIfClear(ctx, token, role, own, was)
+	if !ValidName(resolveTo) {
+		return ForgetResult{}, fmt.Errorf("fenced forget: invalid escalation target %q", resolveTo)
+	}
+	return b.forgetIfClear(ctx, token, role, own, was, resolveTo)
 }
 
-func (b *Bus) forgetIfClear(ctx context.Context, token, role, own string, was RetiredAs) (ForgetResult, error) {
+func (b *Bus) forgetIfClear(ctx context.Context, token, role, own string, was RetiredAs, resolveTo string) (ForgetResult, error) {
 	if !ValidName(role) {
 		return ForgetResult{}, fmt.Errorf("invalid agent %q", role)
 	}
@@ -167,19 +196,26 @@ func (b *Bus) forgetIfClear(ctx context.Context, token, role, own string, was Re
 	// The lease is declared only when a token checks it (the dispatcher's
 	// fenced forget): master's unfenced retire never reads it, and must not
 	// need the right to it (ACL answer c). A key that never exists stands in.
-	lease := p + ":swap:"
+	// The quota marks likewise: only the fenced forget writes a resolved.
+	lease, quota := p+":swap:", p+":swap:"
 	if token != "" {
-		lease = DispatchKey(p)
+		lease, quota = DispatchKey(p), QuotaKey(p)
 	}
 	keys := []string{SwapKey(p, role), StreamKey(p, "cmd"), AsksKey(p), BoardKey(p), GateKey(p, role),
-		AgentsKey(p), UsageKey(p), WakeKey(p, role), ArmedKey(p, role), ReceiverKey(p, role), lease, CheckbackKey(p), HelpersKey(p)}
+		AgentsKey(p), UsageKey(p), WakeKey(p, role), ArmedKey(p, role), ReceiverKey(p, role), lease, CheckbackKey(p), HelpersKey(p), quota}
 	held, err := forgetIfClear.Run(ctx, b.r, keys, own, role,
-		strconv.Itoa(was.PID), strconv.FormatUint(was.PIDStart, 10), strconv.FormatInt(was.Episode, 10), token).StringSlice()
+		strconv.Itoa(was.PID), strconv.FormatUint(was.PIDStart, 10), strconv.FormatInt(was.Episode, 10), token, resolveTo, streamMaxLen).StringSlice()
 	if err != nil {
 		return ForgetResult{}, err
 	}
 	if len(held) == 1 && held[0] == "\x00not the dispatch lease holder" {
 		return ForgetResult{}, ErrNotHolder
 	}
-	return ForgetResult{Forgot: len(held) == 0, Held: held}, nil
+	if len(held) == 3 && held[0] == "\x00forgot" {
+		return ForgetResult{Forgot: true, EscID: held[1], Resolved: held[2] == "1"}, nil
+	}
+	if len(held) == 0 { // never written now; an empty held list is never a forget
+		return ForgetResult{}, fmt.Errorf("forget %s: the script returned nothing", role)
+	}
+	return ForgetResult{Held: held}, nil
 }
