@@ -11,7 +11,7 @@
 #
 #   scripts/busmon-demo.sh up                 start the container and seed it
 #   scripts/busmon-demo.sh run [args…]        run ./busmon against the demo bus
-#   scripts/busmon-demo.sh capture OUT [BIN]  capture one screen to OUT (tmux; ANSI=1 keeps colours)
+#   scripts/busmon-demo.sh capture OUT [BIN] [KEYS…]  capture one screen to OUT after KEYS (tmux; ANSI=1 keeps colours, WAIT=N waits N s more)
 #   scripts/busmon-demo.sh down               remove the container
 #
 # The seeded data is deliberately awkward: an agent that declared "working" and
@@ -163,12 +163,47 @@ announced as complete — unlike the older entries."
   r HSET "$PROJECT:usage" coder "{\"model\":\"opus\",\"ctx\":\"120k ctx\",\"provider\":\"anthropic\",\"ts\":$now}"
   r HSET "$PROJECT:usage" master "{\"model\":\"opus\",\"ctx\":\"84k ctx\",\"provider\":\"anthropic\",\"ts\":$now}"
 
+  seed_tokens "$now"
+
   # ---- a gate on coder, so the 🔒 badge has something to show
   r HSET "$PROJECT:gate:coder" "pr-42" "foureyes|explain the full field"
 
   # ---- a computed merge queue, so For you shows what waits for the person
   r HSET "$PROJECT:mergequeue" source github forge github base main attempted_at "$now" items_at "$now" unapproved 0 \
     items "[{\"number\":42,\"title\":\"add the delivery counters to the board\",\"branch\":\"pr/delivery-counters\",\"head\":\"4f2a9c1d0e7b\",\"subjects\":[\"pr-delivery-counters\"],\"approvals\":[{\"reviewer\":\"foureyes\",\"at\":$((now - 5 * 60000)),\"message\":\"suite green\"},{\"reviewer\":\"reviewer-codex\",\"at\":$((now - 4 * 60000)),\"message\":\"no findings\"}],\"approved_at\":$((now - 4 * 60000))}]"
+}
+
+# day_of SECONDS — the local calendar day of a Unix time (GNU date, else BSD).
+day_of() { date -d "@$1" +%F 2>/dev/null || date -r "$1" +%F; }
+
+# seed_tokens NOW_MS — the U page's Usage overview: {p}:tokens per local day
+# and agent for a week, and {p}:tokens:q15, the 96 fifteen-minute buckets of
+# the last 24 hours (input rising and falling through the day), complete. The
+# numbers are invented; each key is one HSET (no array, bash 3.2 safe).
+seed_tokens() {
+  local now=$1 secs cur day back b pairs a agent rest prov k in out
+  secs=$((now / 1000))
+  pairs=""
+  for back in 0 1 2 3 4 5 6; do
+    day=$(day_of $((secs - back * 86400)))
+    for a in coder:anthropic:3 foureyes:anthropic:2 architect:anthropic:1 reviewer-codex:openai:4; do
+      agent=${a%%:*} rest=${a#*:}
+      prov=${rest%%:*} k=${a##*:}
+      in=$((k * (900000 + (back * 370000) % 1100000)))
+      out=$((in / 5))
+      pairs="$pairs $day|$agent|$prov {\"in\":$in,\"write\":0,\"read\":0,\"out\":$out,\"n\":10}"
+    done
+  done
+  r HSET "$PROJECT:tokens" _meta "{\"partial\":false,\"at\":$now}" $pairs
+  cur=$((secs - secs % 900))
+  pairs=""
+  for b in $(seq 0 95); do
+    in=$((20000 + (b < 48 ? b : 96 - b) * 3000 + (b * 7 % 5) * 1500)) # a day's rise and fall
+    out=$((3000 + (b * 3 % 4) * 400))
+    pairs="$pairs $((cur - (95 - b) * 900))|coder|anthropic {\"in\":$in,\"write\":0,\"read\":0,\"out\":$out,\"n\":1}"
+    pairs="$pairs $((cur - (95 - b) * 900))|reviewer-codex|openai {\"in\":$((in / 2)),\"write\":0,\"read\":0,\"out\":$((out * 2)),\"n\":1}"
+  done
+  r HSET "$PROJECT:tokens:q15" _meta "{\"partial\":false,\"at\":$now,\"from\":$((cur - 95 * 900))}" $pairs
 }
 
 # REDIS_URL wins over REDIS_HOST/PORT in bus.Connect, so leaving it set would
@@ -197,6 +232,7 @@ capture() {
     "REDIS_URL= REDIS_HOST=127.0.0.1 REDIS_PORT=$PORT REDIS_PASSWORD='$PASS' '$bin' --project $PROJECT --limit 25"
   sleep 2.5
   for key in "${@:3}"; do tmux send-keys -t "$session" "$key"; sleep 0.6; done
+  sleep "${WAIT:-0}" # WAIT=N: N more seconds, for a page that reads on its next poll (the U page's tokens)
   # ANSI=1 keeps the colours, for a renderer such as freeze
   tmux capture-pane -p ${ANSI:+-e} -t "$session" >"$out"
   tmux kill-session -t "$session" 2>/dev/null || true
