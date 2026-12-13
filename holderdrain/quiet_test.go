@@ -307,8 +307,8 @@ func TestProcConfigEnv(t *testing.T) {
 	}
 }
 
-// A corrupt store gives no earlier reading, even when a whole entry for the
-// key comes before the damage (reviewer-codex r1).
+// A store that does not decode whole gives no earlier reading, even when a
+// whole entry for the key decodes before the error (reviewer-codex r1, r2).
 func TestQuietStoreCorrupt(t *testing.T) {
 	home, _ := qTree(t)
 	s := quietStore{Path: filepath.Join(t.TempDir(), "drain-quiet.json")}
@@ -323,7 +323,7 @@ func TestQuietStoreCorrupt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	broken := append(bytes.TrimSuffix(b, []byte("}")), []byte(`,"other":{"reading":`)...) // the entry whole, then a cut
+	broken := append(bytes.TrimSuffix(b, []byte("}")), []byte(`,"other:42-1":42}`)...) // valid JSON: the entry whole, then a wrong-typed one, which encoding/json reports after keeping the first (reviewer-codex r2)
 	if err := os.WriteFile(s.Path, broken, 0o600); err != nil {
 		t.Fatal(err)
 	}
