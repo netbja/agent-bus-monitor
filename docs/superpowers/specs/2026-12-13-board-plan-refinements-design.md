@@ -1,6 +1,10 @@
 # Board and Plan refinements: workflow stage and attention apart, one diagnosis, motion, chat (board-plan-spec)
 
-- Status: design note r1, not built. Subject `board-plan-spec`. Gate: foureyes, reviewer-codex,
+- Status: design note r2, not built.
+  - r2, foureyes r1 (reject at c3ce6f14): §5.2 drops "a new head" (no record times it); §3.2's
+    prompt-first reason; §1.2's approved heads; Q1 phrased as accepting the past. reviewer-codex r1,
+    same §5.2 point. security r1 (approve) notes N1-N3: §7 sends only the `<kind>:<id>`; §3.4 a wait
+    item acts on its own agent; §3.2 `from` places, never authorizes. Subject `board-plan-spec`. Gate: foureyes, reviewer-codex,
   security (§3.3 terminal excerpts, §4 keys and human input, §7 chat).
 - Date: 2026-12-13. Author: architect. Base: origin/dev `c9337a88`. Every file:line below is at that
   sha unless it names a branch.
@@ -46,8 +50,8 @@
 
 | Branch | What it does | Relation to this note |
 |---|---|---|
-| `coder2/board-bottleneck` (head `e8bda7ba`) | board round 2 item 3: `stuckLine(stuckInput)` under the Board title, r7 §B10.9's three rules; `behind()` | lands as is. PR C replaces `stuckLine`'s rules by §5's `diagnose`, keeping its call site and drawing (`stuckLineOf`) |
-| `coder2/foryou-inputs` (head `fbb4c010`) | board round 2 item 1: master's reports stay For you until read; a waiting card shows its last 3 terminal lines (`guardian.Redact`, `Preview`) and `t` attaches; `dispatch.stuck_after` 3 min → 2 min | lands as is. §3.2 needs one change it does not make: the threshold is **more than** 120 s (`ScreenStuck` compares `>=`), done in PR B |
+| `coder2/board-bottleneck` (approved at `e8bda7ba`) | board round 2 item 3: `stuckLine(stuckInput)` under the Board title, r7 §B10.9's three rules; `behind()` | lands as is. PR C replaces `stuckLine`'s rules by §5's `diagnose`, keeping its call site and drawing (`stuckLineOf`) |
+| `coder2/foryou-inputs` (approved at `95723e5c`; read at `fbb4c010`) | board round 2 item 1: master's reports stay For you until read; a waiting card shows its last 3 terminal lines (`guardian.Redact`, `Preview`) and `t` attaches; `dispatch.stuck_after` 3 min → 2 min | lands as is. §3.2 needs one change it does not make: the threshold is **more than** 120 s (`ScreenStuck` compares `>=`), done in PR B |
 
 ### 1.3 Not built (each owned below)
 
@@ -77,8 +81,9 @@
    in-group; the amendment's Impact counts across groups (§6.2).
 6. **Requests was retired before the chat replaced it.** kanban-8 (#1116) removed F2, `r` and
    `/requests`; the chat window (kanban §9) is not built. Amendment C says "complete chat replacement
-   before retiring Requests. Keep historical access available". What is left today: `f all` on the
-   Board (open threads), Activity, and `agentbus thread`. **For master and the person** (§9 Q1).
+   before retiring Requests. Keep historical access available". That order is already past. What is
+   left today: `f all` on the Board (open threads), Activity, and `agentbus thread`. **For master and
+   the person** (§9 Q1).
 7. **`D` is taken on Plan**: `ActPlanDraft` (`keys.go:324`). P2's dependency explorer needs another
    key, or `D` on the Board only (§4.2).
 8. **A report's `task` field is ignored when joining**: a `--needs` report is its own row
@@ -154,13 +159,18 @@ in the local file. So a reconnect reconciles with the authoritative state by con
 | An unchanged `unknown` screen, no explicit prompt | "may be waiting for you", with the last lines and `t` | `ScreenStuck` with `screen_since` unchanged **more than** 120 s (`dispatch.stuck_after`, 2 min on `foryou-inputs`), comparing `>` | the hash changes (output resumed), the state leaves `unknown` (ready), the pid changes or the observation ages out (session ended) |
 | Another agent's informational report to the person | **none**: Activity only | `needs` empty or `read`, not the pilot | Activity's own marks |
 
+- **Placement only**: "from the pilot" and master's reply count read a cmd's or report's `from`,
+  which the shared agent ACL user does not bind. They place an item and count a badge; they never
+  grant an action or authority (an action still needs its own proof, as `typed=yes` and the merge's
+  typed yes do today).
 - The "input not ready" escalation keeps its place (Blocked, `board_model.go:279`) as the card's
   **stage**. It makes no item by itself: the possible wait above does, for the same agent, and both
   show on one card (the agent's, §3.4). A2 is measured on `ScreenStuck` with a fake clock: 119 s and
   120 s show nothing, 121 s shows the item, a new hash resets it, the state leaving `unknown`
   clears it at once.
-- A confirmed prompt is never delayed by the 120 s rule: `PromptBlocked` is checked first
-  (`attention.go:191-197`); when an inferred wait becomes a prompt, the same card's item changes
+- A confirmed prompt is never delayed by the 120 s rule. In `Items` `ScreenStuck` is tested before
+  `PromptBlocked` (`attention.go:189`, `:192`), but the two never both hold: a prompt is state
+  `blocked` (`attention.go:117`) and a stuck screen needs `unknown`; when an inferred wait becomes a prompt, the same card's item changes
   kind (the key changes from `stuck:` to `prompt:`; the card stays).
 - **Unknown readiness is never "nothing here"**: when an agent with work on the board has no fresh
   observation (`Obs.Fresh` false, `attention.go:126-128`), the For you column's empty text and the
@@ -186,7 +196,9 @@ An item joins a card only through a field its writer set (G4):
 - an ask or a report with `task` joins `taskKey(task)`. Today a report never does
   (`now_model.go:451-454`): PR B changes that for a report whose `task` names a board row;
 - a prompt, stuck or wait item joins the row of the task its agent declared (`{p}:agents` `task`)
-  when that row is on the board; else it is its own card;
+  when that row is on the board; else it is its own card. That task is self-declared, so the item
+  keeps its own `Agent`: `t`, the excerpt and the drawer act on and name **the item's agent**, never
+  the card's owner;
 - two asks on one task are two items on one card, never merged (A3);
 - the same source seen twice (a report and its notice, an ask and its cmd) is one item, by key.
 
@@ -271,7 +283,9 @@ its input. Counts under a filter are `visible/total`.
 ### 5.2 Progress, not activity
 
 A task's **last progress** is the newest of: its request's state change (`updated`), a gate opened
-or closed on its subject, a verdict on it, a new head on its PR. An agent's own activity
+or closed on its subject, a verdict on it. A new head is not a source of its own: no record busmon
+reads times a head change (`MergeItem` has `Head` and `ApprovedAt` only, approved PRs only,
+`bus/mergequeue.go:29-47`); the challenge opened at a new head is already "a gate opened". An agent's own activity
 (`stateAt`, output) is shown beside it, never used to call a stall. A review gate opened 5 minutes
 ago is progress: no false stall (P1).
 
@@ -331,9 +345,11 @@ busmon-kanban §9 stands (stick-to-bottom, `Enter` sends with the deferred keys,
 is working…`, `DetailText` and `renderMarkdown`). The animation directive's §4 [pkg] adds:
 - a pane on the right, about 60% of the width, full height, over the current tab, which keeps
   drawing behind it; `esc` closes;
-- `c` on a card puts a chip `⌗ task · agent · column · last step` above the input, sent as the
-  `context` field (`bus/intent.go:39-43`), removable by `✕` or `⌫` on an empty input; only the typed
-  text is `typed=yes`;
+- `c` on a card puts a chip `⌗ task · agent · column · last step` above the input, removable by `✕`
+  or `⌫` on an empty input. What is sent is only the `<kind>:<id>` the `context` field accepts
+  (`bus/intent.go:39-43`; `TypedCmdIntent` refuses anything else). The chip's display text (agent,
+  column, last step: agent-written) stays local, never in the message body, never in the
+  `typed=yes` text, which is only what the person typed;
 - master's replies while the chat is closed: the orange `master N new` badge, counted from the
   replies newer than the chat's last opening (a new `chat_seen` in the local file); the card the
   exchange names (the chip's task) gets a `c` item. Opening the chat clears the badge and those
@@ -393,9 +409,9 @@ D runs beside C; G beside D to F. Every PR keeps the Board, Plan and Activity us
 operator-notes fragment.
 
 **For master to decide or ask the person**:
-- Q1 (conflict 6): Requests is gone and the chat is not built. Either accept Activity, `f all` and
-  `agentbus thread` as the historical access until K (recommended: nothing is lost, the threads are
-  on the bus), or move K before G.
+- Q1 (conflict 6): Requests is already gone (#1116) and the chat is not built. Accept Activity,
+  `f all` and `agentbus thread` as the historical access until K lands (recommended: nothing is
+  lost, the threads are on the bus). The alternative only shortens the gap: schedule K earlier.
 - Q2 (G8): r7's Part A merged-record fix is still unscheduled; every count here is wrong for those
   tasks until it lands.
 - Master's skill: the `--task` line of §3.4.
