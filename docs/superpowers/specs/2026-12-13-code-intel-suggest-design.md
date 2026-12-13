@@ -1,6 +1,6 @@
 # Suggest code-intel when the numbers show it would help (code-intel-suggest)
 
-Status: spec r4, for review. Base: origin/dev `1aff4c6f`.
+Status: spec r5, for review. Base: origin/dev `1aff4c6f`.
 r2, the person's answer to Q1 (relayed by master, cmd `1797168977147-0`; text appended to
 `directive-code-intel.md`): every reject carries `--finding`, from a fixed list of kinds, several
 allowed. A reject without one is refused with the list. It goes in the reviewer instructions for
@@ -25,6 +25,15 @@ r4, foureyes' reject of r2 (verdict on `dnjnaa6grcwr`) and security's approve wi
 - `trial.json` is checked before it is believed (security 3).
 - Enable writes only on the install's exit 0, and the card shows its exit status (security 4).
 - busmon runs agentbus by the full path it shows (security 5).
+r5, the r3 verdicts, which crossed r4: foureyes' reject of r3 (`1797169315338-0`) and security's
+approve of r3 (`1797169327698-0`). r4 already answered their r2 points. New in r5:
+- busmon's read-only mode (a stopped project) writes nothing, as the delivery base checks first
+  (foureyes; §4.3).
+- The notify line names the roles of `code_intel.roles` (foureyes nit).
+- A dotted `code_intel.enabled` line under `[project.<p>]` is replaced in place, and the
+  read-back is a strict whole-file parse (security a).
+- Backups are created exclusively, never overwritten, and pruned by exact name (security b).
+- Nothing reads a backup back, and a future restore must show the diff first (security c).
 Author: architect, from the person's typed request relayed by master (cmd `1797168218202-0`; the
 text is in the person's `directive-code-intel.md`, second part, points 1-5). Builds on
 [code-intel](2026-11-26-code-intel-design.md); "the relay", "backend", "pins" and the
@@ -196,10 +205,21 @@ err error)`, and `UnsetProjectAsPerson`, its counterpart.
   `validName`.
 - It writes `name`'s leaf under `[project.<project>.<group>]`, the table appended when missing,
   with `set`'s own line edit, read-back check, temporary file and lock.
-- Under the lock, before the rename, it copies the file as read there to
-  `config.toml.bak-<UTC yyyymmddThhmmssZ>`, 0600, in the same directory, then removes all but the 10
-  newest such files. A failed copy refuses the write. A missing config.toml has no backup, and the
-  answer says so.
+- **The key is written where it already is (security a).** The project loader flattens
+  `[project.<p>] code_intel.enabled` and `[project.<p>.code_intel] enabled` into one leaf, and
+  TOML refuses a key set twice: a second copy would make the whole file unparsable, and every
+  setting would fall back to its default. So an existing line in either form is replaced in place,
+  and only when neither exists is the table appended. The read-back is a strict parse of the whole
+  file, which refuses a duplicate key, so a write that would make one is refused.
+- **The backup (security b, c).** Under the lock, before the rename, it copies the file as read there
+  to `config.toml.bak-<UTC yyyymmddThhmmssZ>`, 0600, in the same directory.
+  - The backup is created with `O_CREATE|O_EXCL`, and `-1`, `-2`… are added on `EEXIST`, so two
+    writes in one second keep both earlier states, and a planted symlink is never followed.
+  - It then removes all but the 10 newest backups. Only regular files whose name matches the exact
+    pattern count, and only those are removed.
+  - A failed copy refuses the write. A missing config.toml has no backup, and the answer says so.
+  - Nothing reads a backup back. They are as writable by an agent as config.toml itself, so a
+    restore, if one is ever built, must show the diff before copying it back.
 - `TestOnlyBusmonWritesAsThePerson` gains both names.
 
 **The callers, in busmon only:** Enable (D9), Turn off (D10, the trial card and the settings row).
@@ -213,7 +233,8 @@ Each:
    - an audit line, new action `code-intel` in `bus.AuditActions` (`bus/audit.go:38`), with
      actor the person, target the project, and detail `enabled false → true, backup <file>`;
    - a `Notify` from the person in the activity feed: `code-intel on for <p> (config.toml backed
-     up to <file>): reload coder, coder2, foureyes, reviewer-codex to apply`.
+     up to <file>): reload <roles> to apply`, where `<roles>` is `code_intel.roles` for the project,
+     as D9 lists them.
 
    A failed log does not undo the write; busmon says the log failed.
 
@@ -230,6 +251,10 @@ here would land on the wrong machine:
 - The install would put gopls on the laptop.
 - `trial.json` would land in the laptop's state home.
 - S1 has no checkout to count. `projectCheckout` returns "" there (`cmd/busmon/compose_at_popup.go:56`).
+
+**Read-only first.** A busmon in read-only mode (a stopped project, `m.readOnly()`,
+`cmd/busmon/readonly.go:38`) writes nothing here and shows `readOnlyLine`. The delivery base checks
+it the same way, before the agent refusal (`cmd/busmon/deliverybase.go:177`).
 
 **On the host** means both of these:
 1. The project's checkout exists here: `projectCheckout` is not "".
@@ -387,6 +412,14 @@ Tests:
   nothing and show the exit status.
 - `trial.json`: unparsable, an `enabled_at` in the future, or more than 30 days old gives no
   comparison card.
+- §4.2's writer, the duplicate key: an existing `code_intel.enabled = false` line under
+  `[project.<p>]` is replaced in place, with no `[project.<p>.code_intel]` table appended; a file
+  that would end with the key twice is refused, unchanged.
+- The backup: two writes in one second leave two backups, the first not overwritten; a symlink
+  at the backup's name is not followed and the write takes the next name; a file that does not
+  match the exact pattern is never pruned.
+- busmon read-only (a stopped project): Enable, Turn off, Not now and Never write nothing and show
+  `readOnlyLine`.
 - §4.2's writer: a comment and the order kept byte for byte in a `[project.<p>.code_intel]`
   table, added and changed; another project's table untouched; the backup equals the file before
   the write and is 0600; the eleventh backup removes the oldest; a backup that cannot be written
