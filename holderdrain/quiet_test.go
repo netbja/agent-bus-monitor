@@ -1,6 +1,7 @@
 package holderdrain
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
@@ -303,5 +304,30 @@ func TestProcConfigEnv(t *testing.T) {
 	}
 	if _, err := procConfigEnv(1 << 30); err == nil {
 		t.Fatal("no error for a pid that does not exist")
+	}
+}
+
+// A corrupt store gives no earlier reading, even when a whole entry for the
+// key comes before the damage (reviewer-codex r1).
+func TestQuietStoreCorrupt(t *testing.T) {
+	home, _ := qTree(t)
+	s := quietStore{Path: filepath.Join(t.TempDir(), "drain-quiet.json")}
+	r, why, _ := quietRead(home, "", qSession, qSnap)
+	if why != "" {
+		t.Fatal(why)
+	}
+	if _, _, err := s.observe("coder:42-7", r, 0); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(s.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken := append(bytes.TrimSuffix(b, []byte("}")), []byte(`,"other":{"reading":`)...) // the entry whole, then a cut
+	if err := os.WriteFile(s.Path, broken, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if proved, _, _ := s.observe("coder:42-7", r, 10*60_000); proved {
+		t.Fatal("a corrupt store gave an earlier reading")
 	}
 }

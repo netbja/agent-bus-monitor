@@ -232,8 +232,8 @@ type quietEntry struct {
 // unreadable store holds no earlier reading.
 func (s quietStore) observe(key string, r quietReading, mono int64) (proved bool, why string, err error) {
 	m := map[string]quietEntry{}
-	if b, err := os.ReadFile(s.Path); err == nil {
-		_ = json.Unmarshal(b, &m)
+	if b, err := os.ReadFile(s.Path); err == nil && json.Unmarshal(b, &m) != nil {
+		m = map[string]quietEntry{} // a corrupt store holds no earlier reading, whatever decoded before the damage (reviewer-codex r1)
 	}
 	prev, seen := m[key]
 	switch {
