@@ -155,3 +155,16 @@ func TestNiceTopNeverBelow(t *testing.T) {
 		}
 	}
 }
+
+// A sample above top is drawn on the top level and one below zero on the
+// bottom, never outside the grid (foureyes r1), in braille and in block.
+func TestChartClampsOutOfScale(t *testing.T) {
+	br := Chart([]float64{9, -4}, nil, 3, 1, 2, StyleBraille)
+	if top, bot := []rune(br[0][0].Text)[0], []rune(br[1][0].Text)[0]; top != 0x2800|0x01 || bot != 0x2800|0x80 {
+		t.Errorf("braille: top %U bottom %U", top, bot)
+	}
+	blk := Chart([]float64{9}, []float64{-4}, 3, 1, 2, StyleBlock)
+	if got := cellsText(blk); got[0] != Upper || got[1] != Spark4 {
+		t.Errorf("block: %q", got)
+	}
+}
