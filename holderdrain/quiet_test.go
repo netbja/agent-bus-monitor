@@ -140,6 +140,14 @@ func TestQuietReadingNoProof(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, "cannot be read", true},
+		{"symlinked session folder", qSession, func(t *testing.T, home, proj string) { // security r1 note 1
+			real := filepath.Join(home, "elsewhere")
+			qWrite(t, filepath.Join(real, "subagents", "agent-a1.jsonl"), "{}\n")
+			qWrite(t, filepath.Join(real, "subagents", "agent-a1.meta.json"), `{"finished":true}`)
+			if err := os.Symlink(real, filepath.Join(proj, qSession)); err != nil {
+				t.Fatal(err)
+			}
+		}, "cannot be read", true},
 		{"symlinked sub-agent transcript", qSession, func(t *testing.T, _, proj string) {
 			dir := filepath.Join(proj, qSession, "subagents")
 			qWrite(t, filepath.Join(dir, "agent-a1.meta.json"), `{"finished":true}`)

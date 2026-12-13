@@ -121,6 +121,9 @@ func quietRead(home, configEnv, session string, snap quietSnap) (r quietReading,
 	main.Name = session + ".jsonl"
 	r = quietReading{Files: []quietFile{main}, State: snap.State, TS: snap.TS, DeclTS: snap.DeclTS, RecAt: snap.RecAt, Session: session}
 
+	if fi, err := os.Lstat(filepath.Join(proj, session)); err == nil && !fi.IsDir() {
+		return quietReading{}, "a sub-agent's state cannot be read", true // a symlinked session folder is followed by nothing (security r1)
+	}
 	dir := filepath.Join(proj, session, "subagents")
 	subs, err := os.ReadDir(dir)
 	switch {
