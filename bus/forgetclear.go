@@ -96,7 +96,8 @@ local raw = redis.call('HGET', KEYS[6], role)
 if not raw then return {'no registration'} end
 local okj, snap = pcall(cjson.decode, raw)
 if not okj or type(snap) ~= 'table' then return {'an unreadable registration'} end
-if tostring(snap['pid']) ~= ARGV[3] or tostring(snap['pid_start']) ~= ARGV[4] then
+-- pid_start as its digits, never cjson's float: a macOS start (16 digits) prints as 1.7e+15
+if tostring(snap['pid']) ~= ARGV[3] or string.match(raw, '"pid_start":(%d+)[,}]') ~= ARGV[4] then
   return {'another process is registered (a respawn): kept'}
 end
 if tostring(snap['ts']) ~= ARGV[5] then
