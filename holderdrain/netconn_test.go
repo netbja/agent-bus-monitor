@@ -277,3 +277,40 @@ func TestNetHeldStatUnreadable(t *testing.T) {
 		t.Errorf("a stat that does not parse: held %v %q", held, why)
 	}
 }
+
+// An fd whose link cannot be read, other than one closed since the listing,
+// hides what it is: held (reviewer-codex r2). A denied link: the fd folder
+// listed but not searchable; a link that is not one: EINVAL.
+func TestNetHeldFdLinkUnreadable(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root searches a mode 0400 folder")
+	}
+	head := "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+	for _, c := range []struct {
+		name string
+		lay  func(fd string)
+	}{
+		{"denied", func(fd string) {
+			os.Symlink("socket:[5]", filepath.Join(fd, "3"))
+			os.Chmod(fd, 0o400)
+		}},
+		{"not a link", func(fd string) { os.WriteFile(filepath.Join(fd, "3"), nil, 0o600) }},
+	} {
+		root := t.TempDir()
+		old := procRoot
+		procRoot = root
+		pdir := filepath.Join(root, "123")
+		os.MkdirAll(filepath.Join(pdir, "fd"), 0o700)
+		os.MkdirAll(filepath.Join(pdir, "net"), 0o700)
+		os.WriteFile(filepath.Join(pdir, "stat"), []byte("123 (claude) S 1 123 123 0"), 0o600)
+		os.WriteFile(filepath.Join(pdir, "net", "tcp"), []byte(head), 0o600)
+		os.WriteFile(filepath.Join(pdir, "net", "tcp6"), []byte(head), 0o600)
+		c.lay(filepath.Join(pdir, "fd"))
+		held, why := netHeld(123, nil)
+		os.Chmod(filepath.Join(pdir, "fd"), 0o700) // TempDir's cleanup
+		procRoot = old
+		if !held || !strings.Contains(why, "cannot be read") {
+			t.Errorf("%s: held %v %q", c.name, held, why)
+		}
+	}
+}

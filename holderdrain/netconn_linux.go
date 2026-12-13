@@ -83,8 +83,11 @@ func procConns(pid int) ([]netip.AddrPort, error) {
 	inodes := map[uint64]bool{}
 	for _, fd := range fds {
 		l, err := os.Readlink(dir + "/fd/" + fd.Name())
-		if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
 			continue // closed since the listing
+		}
+		if err != nil {
+			return nil, err // a link denied or not a link hides what it is (reviewer-codex r2)
 		}
 		if s, ok := strings.CutPrefix(l, "socket:["); ok {
 			if ino, err := strconv.ParseUint(strings.TrimSuffix(s, "]"), 10, 64); err == nil {
