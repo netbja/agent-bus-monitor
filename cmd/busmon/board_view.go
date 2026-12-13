@@ -169,8 +169,17 @@ type boardView struct {
 	counts  map[boardCol]int
 	active  boardCol
 	drawer  []Line
-	boardH  int // the rows the columns have, headers included
+	head    Line // the Stuck line over the columns (stuckLine), nil none
+	boardH  int  // the rows the columns have, headers included
 	focused bool
+}
+
+// y0 is the columns' first row inside the panel: under the Stuck line.
+func (v boardView) y0() int {
+	if len(v.head) > 0 {
+		return 1
+	}
+	return 0
 }
 
 // boardColsOf are the Board's columns in drawing order: Done last, with d.
@@ -548,11 +557,15 @@ func (m *Model) fillBoard(width int) {
 
 	h := max(0, l.rect.H-2)
 	v := boardView{counts: counts, active: u.col, focused: m.ui.focus == PanelNow}
+	if h >= 4 { // the line, the headers, their rule and a card row; else the columns keep the panel
+		v.head = m.stuckLineOf()
+	}
+	avail := h - v.y0() // the columns' and the drawer's
 	if r, ok := m.nowRowByKey(u.drawer); ok {
 		v.drawer = m.boardDrawer(r, inner)
-		v.drawer = v.drawer[:min(len(v.drawer), h/2)]
+		v.drawer = v.drawer[:min(len(v.drawer), avail/2)]
 	}
-	v.boardH = h - len(v.drawer)
+	v.boardH = avail - len(v.drawer)
 	if u.top == nil {
 		u.top = map[boardCol]int{}
 	}
@@ -648,6 +661,10 @@ func (m *Model) boardDrawer(r nowRow, w int) []Line {
 func (m Model) drawBoard(g cellSink, r Rect) {
 	v := m.boardV
 	sel := m.lists.now.Selected()
+	if len(v.head) > 0 {
+		drawLine(g, r.X, r.Y, r.W, v.head, false)
+	}
+	r.Y += v.y0()
 	for _, cv := range v.cols {
 		x := r.X + cv.x
 		active := cv.col == v.active
@@ -684,6 +701,10 @@ func (m Model) drawBoard(g cellSink, r Rect) {
 // boardAt is the column and entry under (x, y), inside the panel r.
 func (m *Model) boardAt(r Rect, x, y int) (boardCol, string, bool) {
 	v := m.boardV
+	if y < r.Y+v.y0() {
+		return 0, "", false // the Stuck line
+	}
+	r.Y += v.y0()
 	for _, cv := range v.cols {
 		cx := r.X + cv.x
 		if x < cx || x >= cx+cv.w {

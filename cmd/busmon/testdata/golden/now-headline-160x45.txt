@@ -3,6 +3,7 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie · +2 alerts (F5)                                                                           
 ─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────────────────────────────────────────────
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 3 · In progress 2 · Review 2 · Merge 0 › Blocked 2 ───────────────────────────────────── 9 cards · 2 ⚠ ─╮
+│Stuck on review · 2 PRs wait for foureyes, reviewer-codex, oldest 6d · reviewer-codex idle                                                                    │
 │For you                               3 In progress                           2 Review                                2 Merge                                0│
 │─────────────────────────────────────── ─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────│
 │▌review lot 1?              master · 4m  acl-sync-3                 coder2 · 4h  slow-review                 coder · 5d  nothing here                         │
@@ -16,7 +17,6 @@
 │ look at b1                       coder  › 5 queued                                                                                                           │
 │  review · asks your review                                                                                                                                   │
 │  c chat · enter open                                                                                                                                         │
-│                                                                                                                                                              │
 │                                                                                                                                                              │
 │                                                                                                                                                              │
 │                                                                                                                                                              │
