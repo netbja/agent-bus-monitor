@@ -199,7 +199,14 @@ block` to the requester, only on a transition or a new reason), `complete` (cond
 escalation target, once per change revision whose missions are all integrated) and `resolved`
 (dispatcher → the escalation target, wake=no, `ref` = the escalation's id, field `agent`: that
 escalation is over; busmon's Now stops showing it, stale-queue-drain §2). The wake record keeps
-the escalation's id as `esc_id` until then.
+the escalation's id as `esc_id` until then. Where it would escalate a gone agent (rule 7 "pane
+gone" with its process proved ended, or rule 6 with no registration and no retire), the dispatcher
+first tries `DrainGoneQueue` (stale-queue-drain §3): one fenced script that, when no tie holds
+(the person's entry, an open ask, request, task, gate or mission, a swap intent, a newer or a
+younger-than-T entry, a lost body; a live terminal named for the role is read just before), acks
+the group's pending entries up to the high id, moves its cursor forward only, clears the wake
+record, deletes no entry, and writes the escalation's `resolved` and a wake=no directive to the
+escalation target naming every id ("drained N message(s) for …"). A tie escalates as before.
 
 ### Budget vs usage: two scopes, two keys, zero cooperation
 
