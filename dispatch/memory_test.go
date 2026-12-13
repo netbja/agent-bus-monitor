@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"context"
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -421,5 +422,36 @@ func TestMemoryWholeUnitGoneEndsItsEpisodes(t *testing.T) {
 	}
 	if n := memNotices(t, b); wakes(n) != 2 {
 		t.Fatalf("near the cap after the unit was gone: %d wakes, want 2", wakes(n))
+	}
+}
+
+// foureyes r3: a pane whose look failed (no fresh previous reading) is not
+// gone: it stays in its unit, unknown, and the notice says it was not read.
+func TestObserveFailedLookStaysInTheUnit(t *testing.T) {
+	b, _ := dialRun(t)
+	const key = "v0.34.0.0123456789"
+	register(t, b, "dev", key+"/t1")
+	register(t, b, "dev2", key+"/t4")
+	register(t, b, "dev3", key+"/t5")
+	register(t, b, "dev5", key+"/t7")
+	rt := newFakeRT(func(pane string, _ int) Inspection {
+		if pane == key+"/t7" {
+			return Inspection{Err: errors.New("look failed")}
+		}
+		in := readyIn()
+		in.Usage = &Usage{Mem: 7 << 30, TopMem: 1 << 30}
+		return in
+	})
+	cfg := fastConfig()
+	cfg.Observe = 50 * time.Millisecond
+	cfg.Memory.WarnAt = func() float64 { return 80 }
+	cfg.Memory.Caps = func(context.Context) (map[string]HolderCap, error) {
+		return map[string]HolderCap{key: {Max: 24 << 30, Terms: 4}}, nil
+	}
+	start(t, b, rt, cfg)
+	waitFor(t, 5*time.Second, "master told of the unit", func() bool { return len(memNotices(t, b)) > 0 })
+	if n := memNotices(t, b); len(n) != 1 || !strings.Contains(n[0].Message, "the holder unit uses 21.0G of its 24.0G cap") ||
+		!strings.Contains(n[0].Message, "largest agent seen") || !strings.Contains(n[0].Message, "1 agent not read") {
+		t.Fatalf("notices %+v", n)
 	}
 }
