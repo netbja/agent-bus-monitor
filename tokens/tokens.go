@@ -32,6 +32,14 @@ func (u *Usage) Add(o Usage) {
 // DaySums are the usage per local day, "2006-01-02".
 type DaySums map[string]Usage
 
+// QuarterSize is a QuarterSums bucket: 15 minutes (usage overview).
+const QuarterSize = 15 * 60
+
+// QuarterSums are the usage per 15-minute bucket, keyed by the bucket's
+// start in Unix seconds (a multiple of QuarterSize): instants, not local
+// times, so a DST change moves no request.
+type QuarterSums map[int64]Usage
+
 // Budget bounds one pass: files opened and bytes read.
 type Budget struct {
 	Files int
@@ -72,9 +80,44 @@ func CodexSessionFiles(root, id string) ([]string, error) {
 
 // fileState is what a pass keeps of one file between passes.
 type fileState struct {
-	ino    uint64
-	offset int64
-	days   DaySums
+	ino      uint64
+	offset   int64
+	days     DaySums
+	quarters QuarterSums
+}
+
+// add counts u at ts in its local day and its bucket; a timestamp that
+// does not parse counts nowhere.
+func (st *fileState) add(ts string, loc *time.Location, u Usage) {
+	d := day(ts, loc) // the day's own tested rule
+	t, err := time.Parse(time.RFC3339Nano, ts)
+	if d == "" || err != nil {
+		return
+	}
+	du := st.days[d]
+	du.Add(u)
+	st.days[d] = du
+	if st.quarters == nil {
+		st.quarters = QuarterSums{}
+	}
+	q := t.Unix() - ((t.Unix()%QuarterSize)+QuarterSize)%QuarterSize
+	qu := st.quarters[q]
+	qu.Add(u)
+	st.quarters[q] = qu
+}
+
+// quartersFrom copies the buckets starting at or after from, and forgets
+// the older ones.
+func (st *fileState) quartersFrom(from int64) QuarterSums {
+	out := QuarterSums{}
+	for q, u := range st.quarters {
+		if q < from {
+			delete(st.quarters, q)
+			continue
+		}
+		out[q] = u
+	}
+	return out
 }
 
 // upToDate reports a file read to its end and unchanged since.
@@ -116,7 +159,7 @@ func readAppended(path string, st *fileState, room int64, reset func(), line fun
 		ino = sys.Ino
 	}
 	if info.Size() < st.offset || ino != st.ino {
-		st.ino, st.offset, st.days = ino, 0, DaySums{}
+		st.ino, st.offset, st.days, st.quarters = ino, 0, DaySums{}, QuarterSums{}
 		reset()
 	}
 	want := min(info.Size()-st.offset, room)

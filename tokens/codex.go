@@ -154,14 +154,8 @@ func (s *CodexScan) line(f *codexFile, raw []byte) {
 	if add == (Usage{}) {
 		return // a repeat
 	}
-	d := day(l.Timestamp, s.loc)
-	if d == "" {
-		return
-	}
 	add.N = 1
-	u := f.days[d]
-	u.Add(add)
-	f.days[d] = u
+	f.add(l.Timestamp, s.loc, add)
 }
 
 // Sums are the days counted so far for path (a copy).
@@ -182,6 +176,15 @@ func baseName(p string) string {
 		}
 	}
 	return p
+}
+
+// Quarters are path's 15-minute buckets starting at or after from (Unix
+// seconds), a copy; older ones are forgotten.
+func (s *CodexScan) Quarters(path string, from int64) QuarterSums {
+	if f := s.files[path]; f != nil {
+		return f.quartersFrom(from)
+	}
+	return QuarterSums{}
 }
 
 // Used is what the last pass spent of its budget (files opened, bytes read).
