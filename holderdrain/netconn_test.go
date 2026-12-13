@@ -237,3 +237,43 @@ func TestNetHeldUnreadable(t *testing.T) {
 		t.Errorf("the tree unreadable: held %v %q", held, why)
 	}
 }
+
+// A stat that cannot be read, other than a process gone since the listing,
+// or that does not parse, makes the tree unreadable: held (reviewer-codex r1).
+func TestNetHeldStatUnreadable(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a mode 000 file")
+	}
+	root := t.TempDir()
+	old := procRoot
+	t.Cleanup(func() { procRoot = old })
+	procRoot = root
+	head := "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+	mk := func(pid, stat string) {
+		d := filepath.Join(root, pid)
+		os.MkdirAll(filepath.Join(d, "fd"), 0o700)
+		os.MkdirAll(filepath.Join(d, "net"), 0o700)
+		os.WriteFile(filepath.Join(d, "net", "tcp"), []byte(head), 0o600)
+		os.WriteFile(filepath.Join(d, "net", "tcp6"), []byte(head), 0o600)
+		if stat != "" {
+			os.WriteFile(filepath.Join(d, "stat"), []byte(stat), 0o600)
+		}
+	}
+	mk("123", "123 (claude) S 1 123 123 0")
+	mk("124", "") // gone since the listing: no stat, skipped
+	if held, why := netHeld(123, nil); held {
+		t.Fatalf("a process gone since the listing held: %q", why)
+	}
+	mk("125", "125 (helper) S 123 125 125 0")
+	if err := os.Chmod(filepath.Join(root, "125", "stat"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if held, why := netHeld(123, nil); !held || !strings.Contains(why, "the process tree cannot be read") {
+		t.Errorf("a stat that cannot be read: held %v %q", held, why)
+	}
+	os.Chmod(filepath.Join(root, "125", "stat"), 0o600)
+	os.WriteFile(filepath.Join(root, "125", "stat"), []byte("125 no parenthesis"), 0o600)
+	if held, why := netHeld(123, nil); !held || !strings.Contains(why, "the process tree cannot be read") {
+		t.Errorf("a stat that does not parse: held %v %q", held, why)
+	}
+}

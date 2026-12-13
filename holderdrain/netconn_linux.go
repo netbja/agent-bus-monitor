@@ -1,11 +1,14 @@
 package holderdrain
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/netip"
 	"os"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // procRoot is /proc: a variable only so a test can lay out a tree that
@@ -46,21 +49,26 @@ func procParents() (map[int]int, error) {
 			continue
 		}
 		b, err := os.ReadFile(procRoot + "/" + e.Name() + "/stat")
-		if err != nil {
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ESRCH) {
 			continue // ended since the listing: not in the tree
+		}
+		if err != nil {
+			return nil, fmt.Errorf("process %d: %w", pid, err) // a live process left out could hide its connections (reviewer-codex r1)
 		}
 		s := string(b)
 		i := strings.LastIndexByte(s, ')') // the comm may hold spaces and parentheses
-		if i < 0 {
-			continue
+		var f []string
+		if i >= 0 {
+			f = strings.Fields(s[i+1:])
 		}
-		f := strings.Fields(s[i+1:])
 		if len(f) < 2 {
-			continue
+			return nil, fmt.Errorf("process %d: its stat does not parse", pid)
 		}
-		if pp, err := strconv.Atoi(f[1]); err == nil {
-			out[pid] = pp
+		pp, err := strconv.Atoi(f[1])
+		if err != nil {
+			return nil, fmt.Errorf("process %d: its stat does not parse", pid)
 		}
+		out[pid] = pp
 	}
 	return out, nil
 }
