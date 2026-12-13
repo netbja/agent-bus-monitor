@@ -41,7 +41,7 @@ func TestHeaderServiceIcons(t *testing.T) {
 			}
 		}
 		for mode, icons := range map[string][4]string{
-			iconsNerd: {nfBus, nfHeartPulse, nfSend, nfRocketLaunch},
+			iconsNerd: {nfBus, nfHeartPulse, nfCallSplit, nfCalendarClk},
 			iconsFont: {GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions},
 		} {
 			h := iconsHeader(mode, w, nil)
@@ -58,15 +58,15 @@ func TestHeaderServiceIcons(t *testing.T) {
 		}
 	}
 	// An unknown state, compact: the icon alone too (reviewer-codex).
-	if got := serviceSegIcon(nfSend, "dispatch", "disp", "", true).text(); got != nfSend {
+	if got := serviceSegIcon(nfCallSplit, "dispatch", "disp", "", true).text(); got != nfCallSplit {
 		t.Errorf("unknown, compact: %q", got)
 	}
-	if got := serviceSegIcon(nfSend, "dispatch", "disp", "", false).text(); got != nfSend+" ?" {
+	if got := serviceSegIcon(nfCallSplit, "dispatch", "disp", "", false).text(); got != nfCallSplit+" ?" {
 		t.Errorf("unknown: %q", got)
 	}
 	// Narrow: the icon stays, the word goes first.
 	h := iconsHeader(iconsNerd, 70, nil)
-	for _, icon := range []string{nfBus, nfSend, nfRocketLaunch} {
+	for _, icon := range []string{nfBus, nfCallSplit, nfCalendarClk} {
 		if !strings.Contains(h, icon) {
 			t.Errorf("narrow: icon %q gone:\n%s", icon, h)
 		}
@@ -82,7 +82,7 @@ func TestHeaderMissionsRunning(t *testing.T) {
 	if h := iconsHeader(iconsOff, 160, run); !strings.Contains(h, GlyphServiceUp+" missions running "+GlyphNone+" tests 12/40") {
 		t.Errorf("off:\n%s", h)
 	}
-	if h := iconsHeader(iconsNerd, 160, run); !strings.Contains(h, nfRocketLaunch+" running "+GlyphNone+" tests 12/40") {
+	if h := iconsHeader(iconsNerd, 160, run); !strings.Contains(h, nfCalendarClk+" running "+GlyphNone+" tests 12/40") {
 		t.Errorf("nerd:\n%s", h)
 	}
 	if h := iconsHeader(iconsNerd, 160, run); strings.Contains(h, "c1") {
@@ -297,7 +297,7 @@ func TestHelpListsServiceIcons(t *testing.T) {
 		all = append(all, l.text())
 	}
 	help := strings.Join(all, "\n")
-	for _, s := range []string{nfBus, nfHeartPulse, nfSend, nfRocketLaunch, GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions, "missions running", "display.icons"} {
+	for _, s := range []string{nfBus, nfHeartPulse, nfCallSplit, nfCalendarClk, GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions, "missions running", "display.icons"} {
 		if !strings.Contains(help, s) {
 			t.Errorf("F1 lacks %q", s)
 		}
@@ -305,7 +305,7 @@ func TestHelpListsServiceIcons(t *testing.T) {
 }
 
 func TestServiceIconSets(t *testing.T) {
-	for _, g := range []string{nfBus, nfHeartPulse, nfSend, nfRocketLaunch} {
+	for _, g := range []string{nfBus, nfHeartPulse, nfCallSplit, nfCalendarClk} {
 		found := false
 		for _, i := range IconGlyphs {
 			found = found || i == g
