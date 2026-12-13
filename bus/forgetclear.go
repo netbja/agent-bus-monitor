@@ -76,7 +76,7 @@ type ForgetResult struct {
 // nothing unless the stored intent is byte-equal to ARGV[1], the stored
 // registration is still that process in that episode, and nothing waits for
 // the role; then deletes its registration and keeps its consumer group, and
-// returns {'\0forgot', the deleted wake record's esc_id or ''}.
+// returns the sentinel forgot and the deleted wake record's esc_id (empty for none).
 var forgetIfClear = redis.NewScript(`
 local held = {}
 if ARGV[6] ~= '' and redis.call('GET', KEYS[11]) ~= ARGV[6] then
