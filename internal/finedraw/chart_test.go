@@ -133,3 +133,12 @@ func TestNiceTop(t *testing.T) {
 		}
 	}
 }
+
+// A value between two levels goes to the nearer one: 2.6 of 3 on four
+// levels is the top dot, 2.4 the one below.
+func TestChartRoundsToNearestLevel(t *testing.T) {
+	rows := Chart([]float64{2.6, 2.4}, nil, 3, 1, 1, StyleBraille)
+	if got := []rune(rows[0][0].Text)[0]; got != 0x2800|0x01|0x10 {
+		t.Errorf("%U, want left top dot and right second dot", got)
+	}
+}
