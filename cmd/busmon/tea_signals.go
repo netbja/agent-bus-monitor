@@ -215,6 +215,7 @@ func (m *Model) autoRecap() tea.Cmd {
 func (m *Model) toggleSinceLeft() tea.Cmd {
 	if m.ui.since != nil {
 		m.ui.since = nil
+		m.lists.activity.Resume() // the feed, live again
 		m.refresh()
 		return nil
 	}
@@ -253,6 +254,7 @@ func (m *Model) gotSince(msg sinceMsg) {
 	if m.ui.since != nil {
 		s := msg.s
 		m.ui.since = &s
+		m.lists.activity.ClearSelection() // the next fill selects its newest line
 	}
 }
 
@@ -462,7 +464,7 @@ func (m *Model) activateRecapRow(p *page) tea.Cmd {
 	r := p.recap.Rows[p.sel]
 	if r.Kind == "summary" {
 		if p.recap.SummaryDisabled == "" {
-			m.askSummary()
+			m.askSummary(m.recapTarget())
 		}
 		return nil
 	}

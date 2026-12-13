@@ -15,6 +15,7 @@ import (
 type sinceFake struct {
 	*fakeWriter
 	reports  []bus.Event
+	cmds     []bus.Event
 	verdicts []bus.Verdict
 }
 
@@ -22,7 +23,7 @@ func (f *sinceFake) Recent(_ context.Context, streams []string, _ int) ([]bus.Ev
 	if len(streams) == 1 && streams[0] == "report" {
 		return f.reports, nil, nil
 	}
-	return nil, nil, nil
+	return f.cmds, nil, nil
 }
 func (f *sinceFake) ServiceStates(context.Context) (*bus.ServicesInstall, map[string]bus.ServiceRecord, error) {
 	return nil, nil, nil
@@ -40,7 +41,9 @@ func sinceShell(t *testing.T) (Model, *sinceFake) {
 	fw := &sinceFake{fakeWriter: &fakeWriter{},
 		reports:  []bus.Event{{ID: fmt.Sprintf("%d-0", rep), Kind: "report", Agent: "coder", Message: "kanban-6 done\nthe drawer is capped"}},
 		verdicts: []bus.Verdict{{ID: "v1", Subject: "pr:7", Author: "coder", Reviewer: "foureyes", Decision: "approve", TS: shellNow.Add(-20 * time.Minute).UnixMilli()}}}
-	return shellWith(t, 140, 40, shellConfig{w: fw, st: &shared{agents: map[string]*agentState{}}, priorVisit: shellNow.Add(-time.Hour)}, false), fw
+	fw.cmds = []bus.Event{{ID: fmt.Sprintf("%d-0", shellNow.Add(-2*time.Hour).UnixMilli()), Kind: "cmd", From: "dispatch", Target: "coder", Type: bus.CmdEscalation}} // the escalation target: coder
+	st := &shared{agents: map[string]*agentState{"coder": {registered: true, state: "working"}}}
+	return shellWith(t, 140, 40, shellConfig{w: fw, st: st, priorVisit: shellNow.Add(-time.Hour)}, false), fw
 }
 
 // Spec §6: R puts Activity on the since-left filter, its header line first
@@ -107,5 +110,43 @@ func TestSinceLeftAtStart(t *testing.T) {
 	recent := shellWith(t, 140, 40, shellConfig{settings: set, priorVisit: shellNow.Add(-time.Hour)}, false)
 	if strings.Contains(recent.grid().plain(), "since you left") {
 		t.Fatal("since-left after one hour away")
+	}
+}
+
+// The recap's summary request moves to since-left's last line: Enter asks
+// before it sends, n sends nothing, y sends the request to the escalation
+// target (Q2, recommended).
+func TestSinceLeftSummary(t *testing.T) {
+	m, fw := sinceShell(t)
+	m, cmd := pressCmd(t, m, 'R')
+	m = run(t, m, cmd)
+	if !strings.Contains(m.grid().plain(), "ask coder for a summary since you left") {
+		t.Fatalf("no summary line:\n%s", m.grid().plain())
+	}
+	m = keys(t, m, kDown, kDown, kEnter) // under the verdict and the report
+	if m.ui.dialog == nil || !strings.Contains(m.grid().plain(), "Send summary request?") {
+		t.Fatalf("Enter on the summary line did not ask:\n%s", m.grid().plain())
+	}
+	if m = keys(t, m, 'n'); m.ui.dialog != nil || len(fw.sent) != 0 {
+		t.Fatal("n sent or stayed")
+	}
+	m, cmd = pressCmd(t, keys(t, m, kEnter), 'y')
+	m = run(t, m, cmd)
+	if len(fw.sent) != 1 || !strings.HasPrefix(fw.sent[0], "cmd coder Summarise where the project stands") {
+		t.Fatalf("y sent %q", fw.sent)
+	}
+}
+
+// A paused project cannot be asked: the line says why and Enter asks nothing.
+func TestSinceLeftSummaryDisabled(t *testing.T) {
+	in := sinceLeftFixture()
+	in.Agents["master"] = &agentState{registered: true}
+	s := buildSinceLeft(in)
+	if s.Summary.Row.Selectable || !strings.Contains(s.Summary.Text, "disabled: project is paused") {
+		t.Fatalf("summary %+v", s.Summary)
+	}
+	in.Pause = nil
+	if s = buildSinceLeft(in); !s.Summary.Row.Selectable {
+		t.Fatalf("summary not selectable unpaused: %+v", s.Summary)
 	}
 }

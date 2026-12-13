@@ -32,6 +32,7 @@ type sinceLeft struct {
 	Lines      []sinceLine // newest first
 	Notes      []string    // what the history cannot show (F1's help, once)
 	Empty      string      // why there is nothing to list
+	Summary    sinceLine   // the last line: ask the escalation target for a summary (the recap's, Q2)
 }
 
 // buildSinceLeft builds the since-left lines from the recap's input.
@@ -39,7 +40,7 @@ func buildSinceLeft(in recapInput) sinceLeft {
 	if in.Now.IsZero() {
 		in.Now = time.Now()
 	}
-	s := sinceLeft{Since: in.Since, Now: in.Now}
+	s := sinceLeft{Since: in.Since, Now: in.Now, Summary: summaryLine(in)}
 	if in.Since.IsZero() {
 		s.Empty = "no previous visit recorded: nothing to list since you left"
 		return s
@@ -148,6 +149,9 @@ func firstLine(s string) string {
 	return first
 }
 
+// sinceSummaryKey is the summary line's list key.
+const sinceSummaryKey = "since:summary"
+
 // sinceKey is a since-left line's list key.
 func sinceKey(i int) string { return fmt.Sprintf("since:%d", i) }
 
@@ -183,7 +187,12 @@ func (m *Model) sinceItems(s sinceLeft, width int) []ListItem {
 		line := Line{{Text: l.At.Local().Format("15:04") + " ", Role: RoleMuted}, {Text: l.Who, Role: who}, {Text: " " + GlyphNone + " ", Role: RoleMuted}, {Text: Preview(l.Text), Role: role}}
 		items = append(items, ListItem{Key: sinceKey(i), Line: line, Selectable: true})
 	}
-	return items
+	sum := s.Summary
+	role := RoleText
+	if !sum.Row.Selectable {
+		role = RoleMuted
+	}
+	return append(items, ListItem{Key: sinceSummaryKey, Line: Line{{Text: "      " + Preview(sum.Text), Role: role}}, Selectable: true})
 }
 
 // sinceText is the since-left list as text (Y).
@@ -210,4 +219,44 @@ func (m *Model) copyActivity() tea.Cmd {
 		lines = append(lines, it.Line)
 	}
 	return m.copy(linesPlain(lines), "Activity list")
+}
+
+// summaryLine is the request to the escalation target for a summary since
+// the last visit (the recap's, moved): its status, and why it is disabled
+// (a paused project, a target not registered or held).
+func summaryLine(in recapInput) sinceLine {
+	m := recapModel{Now: in.Now, Target: cmp.Or(recapTarget(in.Commands), "master")}
+	if in.Errors["cmd"] != nil {
+		m.SummaryStatus = "request status unavailable"
+	} else {
+		for _, e := range in.Commands {
+			if e.Human && e.Type == bus.CmdDirective && strings.HasPrefix(e.Message, "Summarise where the project stands for me: ") {
+				at := bus.IDTime(e.ID)
+				if at.After(m.SummarySentAt) {
+					m.SummarySentAt = at
+					m.SummaryReplied = false
+					for _, reply := range in.Commands {
+						if reply.Type == bus.CmdReply && reply.Ref == e.ID {
+							m.SummaryReplied = true
+							break
+						}
+					}
+				}
+			}
+		}
+	}
+	if in.Pause != nil {
+		m.SummaryDisabled = "project is paused"
+	}
+	if a := in.Agents[m.Target]; a == nil || !a.registered {
+		if m.SummaryDisabled == "" {
+			m.SummaryDisabled = "escalation target is not a registered agent"
+		}
+	} else if _, heldNow := held(in.Holds, a.provider, in.Now); heldNow {
+		if m.SummaryDisabled == "" {
+			m.SummaryDisabled = "escalation target's provider is held"
+		}
+	}
+	return sinceLine{Who: "busmon", Text: "ask " + m.Target + " for a summary since you left " + GlyphNone + " " + recapSummaryStatus(m),
+		Row: recapRow{Key: "summary", Kind: "summary", Agent: m.Target, Selectable: m.SummaryDisabled == ""}}
 }

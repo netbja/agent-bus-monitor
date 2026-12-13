@@ -292,6 +292,10 @@ func (m *Model) fillLists() {
 	m.feed.rows.sweep()
 	act.SetHeader(activityHeader(l.Tier, lower))
 	act.SetItems(m.withExpansion(PanelActivity, feedItems, lower))
+	if m.ui.since != nil && !strings.HasPrefix(act.Selected(), "since:") { // since-left reads from the top: its newest line
+		act.Pause()
+		act.First()
+	}
 	if seen, left := act.holdSelection(m.ui.expandIn == PanelActivity && m.ui.expanded != "" && m.ui.expanded == act.Selected()); left { // new lines or a smaller frame: the selection stays in view
 		at := m.feed.seq
 		if fl, ok := m.feedLine(seen); ok {

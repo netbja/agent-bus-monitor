@@ -46,6 +46,8 @@ func readSinceLeft(ctx context.Context, r sinceReader, st *shared, since, now ti
 	st.mu.Lock()
 	input.Services = copyServices(st.svcRecs)
 	input.Pause = st.pause
+	input.Agents = copyAgentStates(st.agents) // the summary's target: registered, held
+	input.Holds = copyHolds(st.holds)
 	st.mu.Unlock()
 	if pause, err := r.Pause(ctx); err != nil {
 		input.Errors["Pause"] = err

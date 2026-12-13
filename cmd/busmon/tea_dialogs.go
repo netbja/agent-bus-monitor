@@ -599,9 +599,9 @@ func (m Model) drawReminder(g *grid) {
 // askSummary asks before the recap's summary request (the confirm dialog,
 // busmon-confirm-dialog): Send writes it through the send path, its success
 // closing the recap; Cancel returns to the recap.
-func (m *Model) askSummary() {
+func (m *Model) askSummary(target string) {
 	m.openConfirm(&confirmDialog{Title: "Send summary request?", Yes: "Send", No: "Cancel",
-		Body: []string{"This sends a message to " + Preview(m.recapTarget()) + " and uses its tokens."},
+		Body: []string{"This sends a message to " + Preview(target) + " and uses its tokens."},
 		OnYes: func(m *Model) tea.Cmd {
 			since := "the most recent available history"
 			if !m.cfg.priorVisit.IsZero() {
@@ -610,6 +610,6 @@ func (m *Model) askSummary() {
 			body := "Summarise where the project stands for me: what was done since " + since +
 				", what is in progress, what you expect from me. Answer on the bus with agentbus reply."
 			m.ui.summarySent = true
-			return m.send(m.recapTarget(), body, true, false)
+			return m.send(target, body, true, false)
 		}})
 }

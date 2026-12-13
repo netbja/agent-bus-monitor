@@ -309,6 +309,12 @@ func (m *Model) open(p PanelID) tea.Cmd {
 	switch p {
 	case PanelActivity:
 		if s := m.ui.since; s != nil { // a since-left line opens what it names (busmon-kanban §6)
+			if key == sinceSummaryKey {
+				if s.Summary.Row.Selectable {
+					m.askSummary(s.Summary.Row.Agent)
+				}
+				return nil
+			}
 			for i, l := range s.Lines {
 				if sinceKey(i) == key {
 					return m.openRecapRow(l.Row)
