@@ -198,6 +198,18 @@ func TestUsageWeekPanel(t *testing.T) {
 	if !hi {
 		t.Error("today's label is not highlighted")
 	}
+	// and its bar: today's column in the accent, every other day's in blue
+	for _, l := range weekPanel(st.tok.projects[0], shellNow, graphsBraille, 42, 10) {
+		x := 0
+		for _, sg := range l {
+			if strings.Contains(sg.Text, GlyphBarFull) {
+				if want := map[bool]Role{true: usageTodayRole, false: usageDayRole}[x >= 36]; sg.Role != want {
+					t.Errorf("the bar at cell %d is in role %d, want %d", x, sg.Role, want)
+				}
+			}
+			x += Width(sg.Text)
+		}
+	}
 	st.tok.projects[0].q15 = tokQuarters{}
 	rows = screenRows(usageShell(t, st, 190, 48))
 	r := rowWith(rows, "Account limits", "7 days")
@@ -380,5 +392,16 @@ func TestUsageWeekValueFillsItsColumn(t *testing.T) {
 	// nor against the next column's bar on its line
 	if s := week(map[int]int64{4: 11_000_000, 3: 19_700_000}); strings.Contains(s, "11.0M") {
 		t.Errorf("a value touches the next bar:\n%s", s)
+	}
+}
+
+// The time ticks keep one step: at 40 cells for 24 hours (1.7 cells an
+// hour) every 6 hours, on the local clock's 00, 06, 12 and 18.
+func TestUsageChartTicksStep(t *testing.T) {
+	pinLocal(t)
+	start := time.Date(2026, 10, 25, 15, 15, 0, 0, time.UTC).Unix()
+	got := strings.Fields(chartTicks(start, 96, 40))
+	if strings.Join(got, " ") != "18:00 00:00 06:00 12:00" {
+		t.Errorf("ticks %q, want 18:00 00:00 06:00 12:00", got)
 	}
 }
