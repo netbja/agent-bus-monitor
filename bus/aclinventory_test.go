@@ -116,6 +116,7 @@ func TestACLRules(t *testing.T) {
 		{ACLAgent, "~*:board", true}, {ACLAgent, "~*:gate:*", true}, {ACLAgent, "~*:pilot", false}, {ACLAgent, "~*:dispatch", false},
 		{ACLMaster, "~*:pilot", true}, {ACLMaster, "~*:plan", true}, {ACLMaster, "~*:dispatch", false}, {ACLMaster, "+info", true},
 		{ACLDispatcher, "~*:dispatch", true}, {ACLDispatcher, "~*:pilot", false}, {ACLDispatcher, "+config|get", true},
+		{ACLAgent, "~*:tokens:q15", false}, {ACLMaster, "~*:tokens:q15", false}, {ACLDispatcher, "~*:tokens:q15", true}, // usage overview PR1
 		{ACLAgent, "+info", false}, {ACLAgent, "-@dangerous", true},
 		{ACLBusmon, "~*", true}, {ACLAdmin, "~*", true}, {ACLAdmin, "-flushall", true},
 		{ACLPing, "+ping", true}, {ACLPing, "-@all", true},

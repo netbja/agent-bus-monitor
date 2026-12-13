@@ -64,6 +64,7 @@ var aclDispatcherOnly = map[string]bool{
 	"missionops": true, "missionops:results": true, "run": true, "reboot": true,
 	"plan:unplanned": true, // plan-lifecycle §A3: the merge-queue pass writes it
 	"autopop":        true, // auto-pop §4, §7: the budget, failure streak, last end and decisions
+	"tokens:q15":     true, // usage overview PR1: the tokens pass's 15-minute buckets, no agent writes them
 	// reviewer-acl-user §2: the relay answers in a reviewer's result hash and
 	// fills its inbox, so no agent forges either
 	"outbox:*:result": true, "inbox:*": true,

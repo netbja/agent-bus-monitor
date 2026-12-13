@@ -23,6 +23,12 @@ func SessionsKey(project string) string { return project + ":sessions" }
 // TokensMetaField; replaced whole by each pass.
 func TokensKey(project string) string { return project + ":tokens" }
 
+// TokenQuartersKey is {p}:tokens:q15: "<bucket start, Unix s>|<agent>|<provider>"
+// -> TokenRow JSON, the last 24 hours in 15-minute buckets (usage overview
+// PR1), plus TokensMetaField (TokenQuartersMeta); replaced whole by each
+// tokens pass, beside {p}:tokens.
+func TokenQuartersKey(project string) string { return project + ":tokens:q15" }
+
 // QuotaHistKey is {p}:quota:hist: a stream of account-window readings
 // (provider, window, pct, at), capped at QuotaHistMax.
 func QuotaHistKey(project string) string { return project + ":quota:hist" }
@@ -194,6 +200,89 @@ func (b *Bus) TokensOf(ctx context.Context, project string) (rows map[string]Tok
 		return nil, meta, false, fmt.Errorf("invalid project %q", project)
 	}
 	raw, err := b.r.HGetAll(ctx, TokensKey(project)).Result()
+	if err != nil || len(raw) == 0 {
+		return nil, meta, false, err
+	}
+	rows = make(map[string]TokenRow, len(raw))
+	for k, v := range raw {
+		if k == TokensMetaField {
+			_ = json.Unmarshal([]byte(v), &meta)
+			continue
+		}
+		var r TokenRow
+		if json.Unmarshal([]byte(v), &r) == nil {
+			rows[k] = r
+		}
+	}
+	return rows, meta, true, nil
+}
+
+// TokenQuarterKey is a {p}:tokens:q15 field.
+func TokenQuarterKey(start int64, agent, provider string) string {
+	return strconv.FormatInt(start, 10) + "|" + agent + "|" + provider
+}
+
+// TokenQuartersMeta says what {p}:tokens:q15 covers: the 96 buckets from
+// From (Unix s, Redis TIME's current bucket less 95) through the current
+// one; Partial as in TokensMeta (a bucket of a partial pass is not a measured
+// zero); At is Redis TIME (ms).
+type TokenQuartersMeta struct {
+	Partial bool  `json:"partial"`
+	At      int64 `json:"at"`
+	From    int64 `json:"from"`
+}
+
+// TokenQuarters is the number of buckets {p}:tokens:q15 keeps: 24 hours.
+const TokenQuarters = 96
+
+// tokenQuartersReplace: 0 not the holder, else 1; the hash becomes the
+// given fields whose bucket starts at or after the window's first, plus the
+// meta. The window is Redis TIME's: no host clock decides what is kept.
+// ARGV: token, partial, pairs.
+var tokenQuartersReplace = redis.NewScript(`
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+local t = redis.call('TIME')
+local secs = tonumber(t[1])
+local now = secs * 1000 + math.floor(tonumber(t[2]) / 1000)
+local from = secs - secs % 900 - ` + strconv.Itoa((TokenQuarters-1)*900) + `
+redis.call('DEL', KEYS[2])
+for i = 3, #ARGV - 1, 2 do
+  local start = tonumber(string.match(ARGV[i], '^(%d+)|'))
+  if start and start >= from then redis.call('HSET', KEYS[2], ARGV[i], ARGV[i+1]) end
+end
+redis.call('HSET', KEYS[2], '` + TokensMetaField + `', cjson.encode({partial = ARGV[2] == '1', at = now, from = from}))
+return 1`)
+
+// FencedPutTokenQuarters replaces {p}:tokens:q15 while token holds the
+// dispatch lease; rows outside the window are dropped by the script.
+func (b *Bus) FencedPutTokenQuarters(ctx context.Context, token string, rows map[string]TokenRow, partial bool) error {
+	p := "0"
+	if partial {
+		p = "1"
+	}
+	argv := []interface{}{token, p}
+	keys := make([]string, 0, len(rows))
+	for k := range rows {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		v, err := json.Marshal(rows[k])
+		if err != nil {
+			return err
+		}
+		argv = append(argv, k, string(v))
+	}
+	return fencedOK(tokenQuartersReplace.Run(ctx, b.r, []string{DispatchKey(b.project), TokenQuartersKey(b.project)}, argv...))
+}
+
+// TokenQuartersOf reads a project's {p}:tokens:q15 (read-only); ok false
+// when the key is absent (no pass has written it yet).
+func (b *Bus) TokenQuartersOf(ctx context.Context, project string) (rows map[string]TokenRow, meta TokenQuartersMeta, ok bool, err error) {
+	if !ValidName(project) {
+		return nil, meta, false, fmt.Errorf("invalid project %q", project)
+	}
+	raw, err := b.r.HGetAll(ctx, TokenQuartersKey(project)).Result()
 	if err != nil || len(raw) == 0 {
 		return nil, meta, false, err
 	}
