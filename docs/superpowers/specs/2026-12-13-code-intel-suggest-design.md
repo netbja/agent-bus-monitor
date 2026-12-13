@@ -1,6 +1,6 @@
 # Suggest code-intel when the numbers show it would help (code-intel-suggest)
 
-Status: spec r2, for review. Base: origin/dev `1aff4c6f`.
+Status: spec r4, for review. Base: origin/dev `1aff4c6f`.
 r2, the person's answer to Q1 (relayed by master, cmd `1797168977147-0`; text appended to
 `directive-code-intel.md`): every reject carries `--finding`, from a fixed list of kinds, several
 allowed. A reject without one is refused with the list. It goes in the reviewer instructions for
@@ -13,6 +13,18 @@ r3, the person's answer to Q2 (relayed by master, cmd `1797169035650-0`; reply t
 agent, and never the CLI on an agent's behalf. The write keeps config.toml's comments and
 formatting, backs up the previous file, and logs an Activity entry. The card's Turn off, and the
 14-day review, write it back. §4.2 is new; D9, D10, §5 and §7 follow it.
+r4, foureyes' reject of r2 (verdict on `dnjnaa6grcwr`) and security's approve with notes (on
+`dnjnaa8y1wb1`):
+- busmon away from the project's host (foureyes, blocking): new §4.3. There the card has no buttons
+  and shows the commands to run on the host, and S1 shows no data.
+- An older reviewer binary on the relay path is refused, not written untagged (foureyes 2).
+- The test fixtures are named by a search, not a count, and raw `XADD` fixtures stay (foureyes 3).
+- `validate` holds the whole rule, tested on a raw outbox entry (security 1).
+- The score's inputs are agent-writable, so the score is advice and its text is drawn safely
+  (security 2).
+- `trial.json` is checked before it is believed (security 3).
+- Enable writes only on the install's exit 0, and the card shows its exit status (security 4).
+- busmon runs agentbus by the full path it shows (security 5).
 Author: architect, from the person's typed request relayed by master (cmd `1797168218202-0`; the
 text is in the person's `directive-code-intel.md`, second part, points 1-5). Builds on
 [code-intel](2026-11-26-code-intel-design.md); "the relay", "backend", "pins" and the
@@ -134,12 +146,14 @@ involved:
 
 | Button | Writes | Effect |
 |---|---|---|
-| Enable | runs `agentbus code-intel install` in busmon's terminal (`tea.ExecProcess`, as `cmd/busmon/memory_actions.go:283` does); on its success, `code_intel.enabled = true` for the project | The install asks for its own typed `yes`. busmon then lists the `agentbus reload <role> --as <person>` commands for the roles in `code_intel.roles` |
+| Enable | runs `<agentbus> code-intel install` in busmon's terminal (`tea.ExecProcess`, as `cmd/busmon/memory_actions.go:283` does). `<agentbus>` is the full path the card's How line shows, never a `PATH` lookup. Only when that process exits 0: `code_intel.enabled = true` for the project (§4.2) | The install asks for its own typed `yes`. busmon then lists the `agentbus reload <role> --as <person>` commands for the roles in `code_intel.roles` |
 | Not now | `code_intel.suggest_after = <today + 30 days>` for the project | No card before that date |
 | Never | `code_intel.suggest = never` for the project | No card again. The person removes the line to undo it |
 
-If the install refuses (busmon runs under an agent's terminal, an unpinned platform, a checksum
-mismatch), nothing is written and the card shows the install's own message and the command.
+Any other end writes nothing: the install refuses (an agent ancestor, an unpinned platform, a
+checksum mismatch), the person types anything but `yes`, or interrupts it. The install's output
+goes to the terminal busmon hands over, not to busmon, so on return the card shows `install exited
+<n>: see the output above` and the command, to run again. Enable is offered only on the host (§4.3).
 
 `code_intel.suggest` and `code_intel.suggest_after` are new `PersonEdit` keys (busmon writes
 them, `agentbus config set` refuses them, `config/keys.go:87`). `code_intel.enabled` becomes
@@ -149,6 +163,11 @@ PersonEdit too (the person, Q2). All three are written per project, through §4.
 `<state home>/agentbus/code-intel/<project>/trial.json`, `{enabled_at, before: {window, reject
 share by finding, compile_red, tokens≈ per task, grep and read per task}}`. It is computed at the
 press, so the comparison does not depend on how long `{p}:tokens` or `{p}:ci` keep their history.
+The project is checked with `ValidName` before the path is built, and the file is written 0600 with
+`files.WriteAtomic` (`internal/files/atomic.go:36`). busmon believes it only if it parses whole and
+its `enabled_at` is neither in the future nor more than 30 days old; otherwise the card says
+`trial record unreadable` and shows no comparison, so a forged file cannot pass for a 14-day result
+(security 3).
 After 14 days the card comes back as **code-intel: 14 days on**, with before and after side by side,
 and two buttons: Keep (deletes `trial.json`) and Turn off (`enabled = false` through §4.2, then the
 reload commands). A number with no data on either side shows `no data`, never a delta.
@@ -188,8 +207,8 @@ Each:
 1. Refuses under an agent first, with `agentcaller.Refuse(ctx, getenv, ancestor, "turning
    code-intel on or off", "busmon")`, as the delivery base does (`cmd/busmon/deliverybase.go:180`).
    A busmon run from an agent's terminal never writes, and shows the config.toml lines instead.
-2. Writes through `SetProjectAsPerson` for busmon's own project only. No other project is
-   offered.
+2. Writes through `SetProjectAsPerson` for busmon's own project only, and only on the project's
+   host (§4.3). No other project is offered.
 3. Logs the Activity entry, after a write that succeeded:
    - an audit line, new action `code-intel` in `bus.AuditActions` (`bus/audit.go:38`), with
      actor the person, target the project, and detail `enabled false → true, backup <file>`;
@@ -201,6 +220,33 @@ Each:
 **Who else can write it.** The CLI cannot: `agentbus config set` and `unset` refuse a PersonEdit
 key (`config/write.go:121`, `personEditRefusal`). An agent that edits config.toml with its own
 shell is not stopped (§5).
+
+### 4.3 busmon away from the project's host (foureyes, blocking on r2)
+
+The person also runs busmon on a laptop, through a tunnel (`README.md:296`). There, every act
+here would land on the wrong machine:
+- `code_intel.enabled` is read by the host's launcher (`config/keys.go:957`, MachineOnly and
+  Project), so a write to the laptop's config.toml changes nothing that runs.
+- The install would put gopls on the laptop.
+- `trial.json` would land in the laptop's state home.
+- S1 has no checkout to count. `projectCheckout` returns "" there (`cmd/busmon/compose_at_popup.go:56`).
+
+**On the host** means both of these:
+1. The project's checkout exists here: `projectCheckout` is not "".
+2. This machine's hostname (`hostname`, `cmd/busmon/agentusage.go:66`) is the host recorded by
+   the project's dispatch service record (`bus/services.go:40`, `Host`). busmon already compares
+   them for each service (`cmd/busmon/services_cards.go:109`).
+
+No record, or a record that cannot be read, is **away**: busmon fails closed.
+
+**Away from the host**, busmon:
+- shows the card's reasons, with S1 as `no data` and the score computed without it;
+- shows the commands to run in a shell on the host: `agentbus code-intel install`, the config.toml
+  lines, and the reloads;
+- offers no buttons, and the Turn off row is read-only with the same lines;
+- writes no `trial.json`, so no comparison is shown there.
+
+`agentbus code-intel suggest`, run on the host, prints the full suggestion.
 
 ### 4.1 A reject's findings (the person, Q1)
 
@@ -253,10 +299,27 @@ and `git grep -n 'approve|reject' -- '*.go'` at `ff7b29ca`:
 - `skills/agent-bus-master/SKILL.md`, `docs/AGENT-BUS-GUIDE.md`: the syntax.
 - The usage and help: `cmd/agentbus/commands.go:242`, `main.go:583`, `relayed.go:115`.
 
-**What it does not cover.** An agent running an older installed agentbus writes a reject with no
-findings until it is updated: the check lives in the binary. The stats ignore such a reject, as the
-person asked. Test fixtures that write a reject must give a finding: 23 test files construct one
-(`git grep -l 'Decision: *"reject"' -- '*_test.go'`).
+**`validate` holds the whole rule (security 1).** A reviewer's ACL user can write an outbox entry
+by hand, not only through `relayedEntry`, so `planVerdict` trusts nothing the CLI checked.
+`Verdict.validate` refuses a reject with no finding, an empty or unknown kind, and any finding on
+`approve` or `inconclusive`. The CLI's checks only give the message earlier.
+
+**What it does not cover.**
+- **The direct path, with an older binary.** An agent running an older installed agentbus writes a
+  reject with no findings until it is updated, since the check lives in the binary. The stats
+  ignore such a reject, as the person asked.
+- **The relay path, with an older binary** (foureyes 2). The relay runs the new `validate`, so a
+  reviewer whose `relayedEntry` is older cannot reject at all. Its entry is refused with the list,
+  never written untagged. The reviewer must update its agentbus before its next reject.
+- **A raw `XADD` to `{p}:verdicts`.** Any agent user can append to the ledger directly, bypassing
+  `validate` (§5). Such an entry is untrusted, as every ledger entry already is.
+
+**The tests that write a reject must give a finding.** They are not a count. Find them with
+`git grep -n -E 'Decision: *"reject"|"reject"' -- '*_test.go'` at the build's base. That search
+covers the `Verdict` literals and the CLI argv and outbox args (at `603fb3d1`: `bus/outboxsend_test.go`,
+`bus/relay_test.go`, `cmd/agentbus/{deliversingle,initcmd,initstart,relayed,relayedacl,verdicthead,
+verdictlines}_test.go`, `cmd/busmon/verdictinconclusive_test.go`, and the literal fixtures).
+Fixtures that write the ledger with a raw `XADD` stand for old entries: keep them untagged.
 
 **Later readers** (out of scope here): retro evidence and review-diversity read `findings` too.
 
@@ -264,10 +327,16 @@ person asked. Test fixtures that write a reject must give a finding: 23 test fil
 
 | Act | Who matches | What proves the caller | Who can write that input | Holds under the ACL? |
 |---|---|---|---|---|
-| Compute and show the suggestion | anyone (read-only) | nothing needed | - | yes: reads `{p}:verdicts`, `{p}:ci`, `{p}:tokens` and the plan, which every agent user may read today |
+| Compute and show the suggestion | anyone (read-only) | nothing needed | **every agent user**: `{p}:verdicts` takes a raw `XADD` past `validate`, and the plan, `{p}:tokens` and `{p}:ci` are agent-written too | yes: every agent user may read them today |
 | Write `suggest`, `suggest_after`, `enabled` (§4.2) | busmon's press, for busmon's own project | busmon refuses when an agent is among its ancestors (`agentcaller.Refuse`, as `deliverybase.go:180`). `config set` refuses a PersonEdit key. Only `cmd/busmon` may call the person's writers (`TestOnlyBusmonWritesAsThePerson`) | **every agent runs as the same uid and can write config.toml with its own shell** | not concerned (a file, not a key) |
 | The Activity entry | busmon, after its write | busmon's broker user (`ACLEntryBusmon`, `cmd/busmon/main.go:735`) | agent users can also append to `{p}:audit` and notify | yes, as the delivery base's audit line today |
 | Install the binaries | the person's terminal | the install's own ancestry check, which refuses an agent or a process under one (code-intel §10, step 3) | - | not concerned: the terminal path needs no ACL |
+
+**The score is advice, not proof (security 2).** An agent can inflate or hide any signal. That
+can make a card appear or disappear, but it cannot enable anything: only the person's press does.
+Every text on the card that came from those inputs is drawn through `Preview` or `DetailText`
+(`cmd/busmon/cells.go:40`, `:54`): the subjects (free text), the task titles and ids, and the
+install's exit line.
 
 What this is not: a boundary against an agent that edits config.toml, the same as every PersonOnly
 and PersonEdit key today (`config/keys.go:87-92`: "A discipline, not a boundary"). Such an edit
@@ -308,6 +377,16 @@ No priorities set; the person sets them.
 5. **`suggest-trial`**: `trial.json` and the 14-day comparison card (D10). After 4.
 
 Tests:
+- `validate` on a raw outbox entry (one `relayedEntry` did not build): a reject with no
+  `findings`, an unknown kind, an empty kind, and `findings` on an approve and on an inconclusive
+  are each refused by `planVerdict`, and nothing reaches the ledger.
+- §4.3: with busmon away from the host (another hostname in the dispatch record, or no checkout),
+  the card has no buttons, shows the host commands, and S1 reads `no data`. A press of the Enable,
+  Turn off, Not now or Never key does nothing.
+- The install: exit 0 writes `enabled`. A typed `no`, an interrupt and a refusal each write
+  nothing and show the exit status.
+- `trial.json`: unparsable, an `enabled_at` in the future, or more than 30 days old gives no
+  comparison card.
 - §4.2's writer: a comment and the order kept byte for byte in a `[project.<p>.code_intel]`
   table, added and changed; another project's table untouched; the backup equals the file before
   the write and is 0600; the eleventh backup removes the oldest; a backup that cannot be written
