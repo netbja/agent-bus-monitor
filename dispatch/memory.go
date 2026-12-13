@@ -189,11 +189,18 @@ func (l *loop) memoryAlerts(ctx context.Context, now int64, obs map[string]Obser
 			return err
 		}
 	}
-	// A unit with an open episode and no member this pass (every pane gone,
-	// or its cap no longer read: reviewer-codex r3) uses nothing: its
-	// episode ages out like any clear unit's, so a unit back under the same
-	// key near the cap is told again. Its text is never sent: at 0 % no
-	// episode opens.
+	// A unit with an episode and no pane this pass (every pane gone or
+	// retired: reviewer-codex r3) uses nothing: its episode ages out like
+	// any clear unit's, so a unit back under the same key near the cap is
+	// told again. A unit whose panes are there but whose cap was not read
+	// (reviewer-codex r4) is unknown: its episode stands. Its text is never
+	// sent: at 0 % no episode opens.
+	present := map[string]bool{} // the unit keys of this pass's panes
+	for _, p := range panes {
+		if k, _, ok := strings.Cut(p, "/"); ok {
+			present[k] = true
+		}
+	}
 	vanished := map[string]string{} // its marks' unit keys, by mark (an ended one stays ended at 0 %)
 	for f := range marks {
 		k, ok := strings.CutPrefix(f, bus.MemoryUnitMark(""))
@@ -205,7 +212,8 @@ func (l *loop) memoryAlerts(ctx context.Context, now int64, obs map[string]Obser
 		}
 	}
 	for _, f := range slices.Sorted(maps.Keys(vanished)) {
-		if err := l.memEpisode(ctx, marks, f, &memUnit{key: vanished[f], known: true}, 0, memWakeAt, now, 0, true, ""); err != nil {
+		k := vanished[f]
+		if err := l.memEpisode(ctx, marks, f, &memUnit{key: k, known: !present[k]}, 0, memWakeAt, now, 0, true, ""); err != nil {
 			return err
 		}
 	}

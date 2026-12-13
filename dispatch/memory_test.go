@@ -123,8 +123,9 @@ const (
 // unitPass is one pass of a holder unit of 24G and three terminals: coder,
 // docs and qa use the given GiB (negative: unknown), at t0+at.
 type unitPass struct {
-	l  *loop
-	t0 time.Time
+	l     *loop
+	t0    time.Time
+	noCap bool // the holder's caps not read this pass
 }
 
 func (u unitPass) at(t *testing.T, at time.Duration, coder, docs, qa float64) {
@@ -153,6 +154,9 @@ func (u unitPass) at(t *testing.T, at time.Duration, coder, docs, qa float64) {
 	}
 	panes := memPanes(snaps, gone)
 	caps := map[string]HolderCap{memKey: {Max: uint64(24 * gb), Terms: 3}}
+	if u.noCap {
+		caps = nil
+	}
 	if err := u.l.memoryAlerts(context.Background(), ms, obs, panes, caps); err != nil {
 		t.Fatal(err)
 	}
@@ -453,5 +457,30 @@ func TestObserveFailedLookStaysInTheUnit(t *testing.T) {
 	if n := memNotices(t, b); len(n) != 1 || !strings.Contains(n[0].Message, "the holder unit uses 21.0G of its 24.0G cap") ||
 		!strings.Contains(n[0].Message, "largest agent seen") || !strings.Contains(n[0].Message, "1 agent not read") {
 		t.Fatalf("notices %+v", n)
+	}
+}
+
+// reviewer-codex r4: a unit whose panes are there but whose cap was not read
+// is unknown, not gone: its open episodes stand however long.
+func TestMemoryCapNotReadIsUnknown(t *testing.T) {
+	u, b := newUnit(t)
+	for i := 0; i <= 3; i++ {
+		u.at(t, time.Duration(i)*time.Minute, 15, 6, 2) // 23G of 24G: notice and wake
+	}
+	marks, err := b.QuotaMarks(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	unit, wake := marks[bus.MemoryUnitMark(memKey)], marks[bus.MemoryWakeMark(memKey)]
+	if unit == "" || wake == "" {
+		t.Fatalf("not open: %v", marks)
+	}
+	u.noCap = true
+	for i := 4; i <= 44; i++ {
+		u.at(t, time.Duration(i)*time.Minute, 15, 6, 2) // the caps' read fails, the unit still there
+	}
+	marks, _ = b.QuotaMarks(context.Background())
+	if marks[bus.MemoryUnitMark(memKey)] != unit || marks[bus.MemoryWakeMark(memKey)] != wake {
+		t.Fatalf("a cap not read ended an episode: %v", marks)
 	}
 }
