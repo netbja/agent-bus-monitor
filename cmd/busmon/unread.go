@@ -150,6 +150,19 @@ func (f *activityFeed) classifyWaits(waiting []string) {
 	}
 }
 
+// classifyPilot stamps the pilot's reports (master's role, "master" when
+// no pilot is known): a pilot's report to the person is in For you until
+// read, without --needs (board round 2 item 1, the person's option 1).
+func (f *activityFeed) classifyPilot(pilot string) {
+	if pilot == "" {
+		pilot = "master"
+	}
+	for i := range f.feed {
+		fl := &f.feed[i]
+		fl.fromPilot = !fl.sep && fl.ev.Kind == "report" && sender(fl.ev) == pilot
+	}
+}
+
 // noticedToPerson: the report's line holds a notice to the person.
 func (f *activityFeed) noticedToPerson(reportID string) bool {
 	for _, fl := range f.feed {

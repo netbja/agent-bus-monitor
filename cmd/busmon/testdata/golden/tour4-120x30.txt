@@ -15,12 +15,12 @@
 │                     │   f      filter Activity                                                 │                     │
 │ blocked: waiting for│   + -    Board and Plan: a tracked request's priority; agents take high  │                     │
 │  wait               │          first                                                           │                     │
-│  c chat · enter open│   F1 ?   help, every key                                                 │                     │
-│                     │   F3     services                                                        │                     │
-│ look at b1          │   F5     project health                                                  │                     │
-│  review · asks your │   q      quit                                                            │                     │
-│  c chat · enter open│                                                                          │                     │
-│                     │ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │
+│  screen not readable│   F1 ?   help, every key                                                 │                     │
+│  t terminal · c chat│   F3     services                                                        │                     │
+│                     │   F5     project health                                                  │                     │
+│ look at b1          │   q      quit                                                            │                     │
+│  review · asks your │                                                                          │                     │
+│  c chat · enter open│ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │
 │                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
 │                                                                                                                      │
 │                                                                                                                      │

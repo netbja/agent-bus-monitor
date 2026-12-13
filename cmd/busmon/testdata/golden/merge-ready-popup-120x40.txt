@@ -15,17 +15,17 @@
 │                   │ ▶ PR 309  ● ready  1h                                                        │                   │
 │ blocked: waiting f│     request priority                                                         │                   │
 │  wait             │                                                                              │                   │
-│  c chat · enter op│                                                                              │                   │
-│                   │   PR 903  ▲ conflict with dev  3h                                            │                   │
-│ look at b1        │     busmon: the merge-ready popup row and the merge detail, one verdict for  │                   │
-│  review · asks you│     both, the title wrapped to two lines and the rest cut, so the person re… │                   │
-│  c chat · enter op│                                                                              │                   │
-│                   │   PR 904  ▲ stale approval: approved at f98091b, now e1e1e1e  30m            │                   │
-│ request priority  │     older (1 approval)                                                       │                   │
+│  screen not readab│                                                                              │                   │
+│  t terminal · c ch│   PR 903  ▲ conflict with dev  3h                                            │                   │
+│                   │     busmon: the merge-ready popup row and the merge detail, one verdict for  │                   │
+│ look at b1        │     both, the title wrapped to two lines and the rest cut, so the person re… │                   │
+│  review · asks you│                                                                              │                   │
+│  c chat · enter op│   PR 904  ▲ stale approval: approved at f98091b, now e1e1e1e  30m            │                   │
+│                   │     older (1 approval)                                                       │                   │
+│ request priority  │                                                                              │                   │
 │  merge · request p│                                                                              │                   │
-│  merge, 2 approval│                                                                              │                   │
-│  m merge · enter o╰─ merge queue checked 0s ago ─────────────────────────────────────────────────╯                   │
-│                                                                                                                      │
+│  merge, 2 approval╰─ merge queue checked 0s ago ─────────────────────────────────────────────────╯                   │
+│  m merge · enter open                                                                                                │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

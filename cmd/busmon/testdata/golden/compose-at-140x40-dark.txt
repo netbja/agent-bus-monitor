@@ -15,12 +15,12 @@
 │                   │ Please read @c                                                                                   │                   │
 │ blocked: waiting f│╭────────────────────────────────────────────────────────────────────────────────────────────────╮│                   │
 │  wait             ││ cmd/                                                                                           ││                   │
-│  c chat · enter op││ cmd/busmon/compose.go                                                                          ││                   │
-│                   ││ cmd/busmon/                                                                                    ││                   │
-│ look at b1        ││ cmd/busmon/tea_compose.go                                                                      ││                   │
-│  review · asks you││ docs/                                                                                          ││                   │
-│  c chat · enter op││ docs/my notes.md                                                                               ││                   │
-│                   ││                                                                                                ││                   │
+│  screen not readab││ cmd/busmon/compose.go                                                                          ││                   │
+│  t terminal · c ch││ cmd/busmon/                                                                                    ││                   │
+│                   ││ cmd/busmon/tea_compose.go                                                                      ││                   │
+│ look at b1        ││ docs/                                                                                          ││                   │
+│  review · asks you││ docs/my notes.md                                                                               ││                   │
+│  c chat · enter op││                                                                                                ││                   │
 │                   ││                                                                                                ││                   │
 │                   │╰────────────────────────────────────────────────────────────────────────────────────────────────╯│                   │
 │                   │                                                                                                  │                   │

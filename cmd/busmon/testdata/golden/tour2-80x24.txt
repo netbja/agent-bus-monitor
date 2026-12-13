@@ -15,10 +15,10 @@
 │   │ Text without @name is a broadcast nobody reads: busmon asks for a    │   │
 │ bl│ second enter before it sends one.                                    │   │
 │  w│                                                                      │   │
-│  c│ ○ ● ○ ○ ○   enter next · ← back · esc skip                           │   │
-│   ╰──────────────────────────────────────────────────────────────────────╯   │
+│  s│ ○ ● ○ ○ ○   enter next · ← back · esc skip                           │   │
+│  t╰──────────────────────────────────────────────────────────────────────╯   │
+│                                                                              │
 │ look at b1                       coder                                       │
-│  review · asks your review                                                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

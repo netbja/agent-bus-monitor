@@ -15,12 +15,12 @@
 │                   │ Review lot 1 please: the reader, the ask mode and the cache.                                     │                   │
 │ blocked: waiting f│ Thanks                                                                                           │                   │
 │  wait             │                                                                                                  │                   │
-│  c chat · enter op│                                                                                                  │                   │
+│  screen not readab│                                                                                                  │                   │
+│  t terminal · c ch│                                                                                                  │                   │
 │                   │                                                                                                  │                   │
 │ look at b1        │                                                                                                  │                   │
 │  review · asks you│                                                                                                  │                   │
 │  c chat · enter op│                                                                                                  │                   │
-│                   │                                                                                                  │                   │
 │                   │                                                                                                  │                   │
 │                   │                                                                                                  │                   │
 │                   │                                                                                                  │                   │

@@ -15,12 +15,12 @@
 │                   │ is anything left before I merge it?                                                              │                   │
 │ blocked: waiting f│                                                                                                  │                   │
 │  wait             │                                                                                                  │                   │
-│  c chat · enter op│                                                                                                  │                   │
+│  screen not readab│                                                                                                  │                   │
+│  t terminal · c ch│                                                                                                  │                   │
 │                   │                                                                                                  │                   │
 │ look at b1        │                                                                                                  │                   │
 │  review · asks you│                                                                                                  │                   │
 │  c chat · enter op│                                                                                                  │                   │
-│                   │                                                                                                  │                   │
 │                   │                                                                                                  │                   │
 │                   │                                                                                                  │                   │
 │                   │                                                                                                  │                   │

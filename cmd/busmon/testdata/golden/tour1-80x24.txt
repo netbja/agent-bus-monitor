@@ -15,10 +15,10 @@
 │   │ tab moves the focus between panels; 1-3 pick one of the tabs; ←→ h l │   │
 │ bl│ move between the Board's columns.                                    │   │
 │  w│                                                                      │   │
-│  c│ New project? Run agentbus init in your shell: it interviews you and  │   │
-│   │ drafts a plan.                                                       │   │
-│ lo│                                                                      │   │
-│  r│ ● ○ ○ ○ ○   enter next · ← back · esc skip                           │   │
+│  s│ New project? Run agentbus init in your shell: it interviews you and  │   │
+│  t│ drafts a plan.                                                       │   │
+│   │                                                                      │   │
+│ lo│ ● ○ ○ ○ ○   enter next · ← back · esc skip                           │   │
 ╰───╰──────────────────────────────────────────────────────────────────────╯───╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

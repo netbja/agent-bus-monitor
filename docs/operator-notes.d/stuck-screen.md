@@ -1,5 +1,5 @@
 - **A stuck screen rings the desktop once per episode** (`dispatch.stuck_after`,
-  `AGENT_BUS_STUCK_AFTER` in whole seconds; default 3 minutes, `0` off). A screen counts as
+  `AGENT_BUS_STUCK_AFTER` in whole seconds; default 2 minutes since board item 1, `0` off). A screen counts as
   stuck when it is settled, its client's signature reads it as neither ready, nor busy, nor a
   prompt, and it has not changed for that long in the same process. The ring says
   `<project>: <agent>'s screen has not changed for <d> and is not a prompt agentbus knows

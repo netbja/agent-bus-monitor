@@ -103,6 +103,10 @@ type feedLine struct {
 	// (report --to, field to), its notice to them here or not yet
 	// (foryou-needs-master).
 	toPerson bool
+	// fromPilot: this line is a report of the pilot's (master's role),
+	// stamped by classifyPilot on every refresh: addressed to the person, it
+	// asks a read without --needs (board round 2 item 1, option 1).
+	fromPilot bool
 }
 
 // health is what the monitor knows about its OWN link to the broker. It is

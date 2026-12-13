@@ -15,10 +15,10 @@
 │   │   ♙ Charlie [human]  you, as the agents see you                      │   │
 │ bl│                                                                      │   │
 │  w│ That is all. F1 then t shows these pages again.                      │   │
-│  c│                                                                      │   │
-│   │ ○ ○ ○ ○ ●   enter next · ← back · esc skip                           │   │
-│ lo╰──────────────────────────────────────────────────────────────────────╯   │
-│  review · asks your review                                                   │
+│  s│                                                                      │   │
+│  t│ ○ ○ ○ ○ ●   enter next · ← back · esc skip                           │   │
+│   ╰──────────────────────────────────────────────────────────────────────╯   │
+│ look at b1                       coder                                       │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

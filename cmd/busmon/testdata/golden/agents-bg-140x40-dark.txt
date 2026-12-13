@@ -25,12 +25,12 @@
 │                                                                                                                                          │
 │ blocked: waiting for an answer… sentinel · 1m                                                                                            │
 │  wait                                                                                                                                    │
-│  c chat · enter open                                                                                                                     │
+│  screen not readable here: no holder on this…                                                                                            │
+│  t terminal · c chat · enter open                                                                                                        │
 │                                                                                                                                          │
 │ look at b1                              coder                                                                                            │
 │  review · asks your review                                                                                                               │
 │  c chat · enter open                                                                                                                     │
-│                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │

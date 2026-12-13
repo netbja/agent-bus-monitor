@@ -15,6 +15,6 @@
 │                                                          │
 │ blocked: waiting for an answer in its term… sentinel · 1m│
 │  wait                                                    │
-│  c chat · enter open                                     │
+│  screen not readable here: no holder on this machine     │
 ╰──────────────────────────────────────────────────────────╯
  enter expand   ←→ h l column   F1 help   F5 health         

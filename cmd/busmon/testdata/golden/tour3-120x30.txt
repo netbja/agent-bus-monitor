@@ -15,12 +15,12 @@
 │                     │   1-9   pick an answer                                                   │                     │
 │ blocked: waiting for│   o     Other: write your own answer in the compose window               │                     │
 │  wait               │                                                                          │                     │
-│  c chat · enter open│ Your answer wakes the agent; nothing else is needed.                     │                     │
-│                     │                                                                          │                     │
-│ look at b1          │ ○ ○ ● ○ ○   enter next · ← back · esc skip                               │                     │
-│  review · asks your ╰──────────────────────────────────────────────────────────────────────────╯                     │
+│  screen not readable│ Your answer wakes the agent; nothing else is needed.                     │                     │
+│  t terminal · c chat│                                                                          │                     │
+│                     │ ○ ○ ● ○ ○   enter next · ← back · esc skip                               │                     │
+│ look at b1          ╰──────────────────────────────────────────────────────────────────────────╯                     │
+│  review · asks your review                                                                                           │
 │  c chat · enter open                                                                                                 │
-│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

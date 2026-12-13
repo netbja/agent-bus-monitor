@@ -15,12 +15,12 @@
 │                     │   2 Plan      the plan's roadmap: now, next, later                       │                     │
 │ blocked: waiting for│   3 Activity  everything said on the bus, live                           │                     │
 │  wait               │                                                                          │                     │
-│  c chat · enter open│ tab moves the focus between panels; 1-3 pick one of the tabs; ←→ h l     │                     │
-│                     │ move between the Board's columns.                                        │                     │
-│ look at b1          │                                                                          │                     │
-│  review · asks your │ New project? Run agentbus init in your shell: it interviews you and      │                     │
-│  c chat · enter open│ drafts a plan.                                                           │                     │
+│  screen not readable│ tab moves the focus between panels; 1-3 pick one of the tabs; ←→ h l     │                     │
+│  t terminal · c chat│ move between the Board's columns.                                        │                     │
 │                     │                                                                          │                     │
+│ look at b1          │ New project? Run agentbus init in your shell: it interviews you and      │                     │
+│  review · asks your │ drafts a plan.                                                           │                     │
+│  c chat · enter open│                                                                          │                     │
 │                     │ ● ○ ○ ○ ○   enter next · ← back · esc skip                               │                     │
 │                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
 │                                                                                                                      │

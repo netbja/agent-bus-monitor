@@ -258,6 +258,8 @@ func cardDetailLine(s string, state Role) Line {
 func cardKeys(c boardCard) []string {
 	var ks []string
 	switch {
+	case cardWaitAgent(c) != "": // it waits in its terminal: answer it there (attention lists no prompt or stuck item for an agent with an open ask, so no card is both)
+		ks = append(ks, "t terminal")
 	case nowAsk(c.Row) != "":
 		ks = append(ks, "! answer")
 	case c.merge:
@@ -345,7 +347,19 @@ func (m *Model) cardOf(c boardCard, w int) []boardLine {
 	if c.Col == boardForYou {
 		state = RoleAttention
 	}
-	return m.cardRows(c.Row.Key, Preview(nowScrub(c.Row.Subject)), m.cardAge(c.Owner, c.Row), cardText(c), cardKeys(c), state, w)
+	rows := m.cardRows(c.Row.Key, Preview(nowScrub(c.Row.Subject)), m.cardAge(c.Owner, c.Row), cardText(c), cardKeys(c), state, w)
+	agent := cardWaitAgent(c)
+	if agent == "" {
+		return rows
+	}
+	// A card waiting in its terminal: its last lines, above its keys
+	// (board round 2 item 1).
+	var screen []boardLine
+	for _, l := range m.waitScreenText(agent) {
+		screen = append(screen, boardLine{line: Line{{Text: " "}, {Text: Truncate(l, max(1, w-2)), Role: RoleDim}}, key: c.Row.Key, bar: true})
+	}
+	at := len(rows) - 2 // the keys row, then the blank one
+	return append(rows[:at], append(screen, rows[at:]...)...)
 }
 
 // groupOf is a group card's rows (§3.3): "› owner · N tasks", the newest

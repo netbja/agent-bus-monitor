@@ -15,12 +15,12 @@
 [1m│[m                     [1m│[m   [1m1-9[m   pick an answer                                                   [1m│[m                     [1m│[m
 [1m│[m [1mblocked: waiting for[m[1m│[m   [1mo[m     Other: write your own answer in the compose window               [1m│[m                     [1m│[m
 [1m│[m  wait               [1m│[m                                                                          [1m│[m                     [1m│[m
-[1m│[m  c chat · enter open[1m│[m Your answer wakes the agent; nothing else is needed.                     [1m│[m                     [1m│[m
-[1m│[m                     [1m│[m                                                                          [1m│[m                     [1m│[m
-[1m│[m [1mlook at b1          [m[1m│[m ○ ○ ● ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                               [1m│[m                     [1m│[m
-[1m│[m  review · asks your [1m╰──────────────────────────────────────────────────────────────────────────╯[m                     [1m│[m
+[1m│[m  screen not readable[1m│[m Your answer wakes the agent; nothing else is needed.                     [1m│[m                     [1m│[m
+[1m│[m  t terminal · c chat[1m│[m                                                                          [1m│[m                     [1m│[m
+[1m│[m                     [1m│[m ○ ○ ● ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                               [1m│[m                     [1m│[m
+[1m│[m [1mlook at b1          [m[1m╰──────────────────────────────────────────────────────────────────────────╯[m                     [1m│[m
+[1m│[m  review · asks your review                                                                                           [1m│[m
 [1m│[m  c chat · enter open                                                                                                 [1m│[m
-[1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m

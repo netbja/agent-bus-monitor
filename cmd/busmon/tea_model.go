@@ -117,6 +117,9 @@ type shellConfig struct {
 
 // uiState is the person's place on the screen.
 type uiState struct {
+	// waitScreens are the last reads of the terminals of the agents For you
+	// shows waiting in them (foryou_terminal.go): this busmon's memory only.
+	waitScreens    map[string]termView
 	focus          PanelID
 	tab            PanelID   // the tabbed panel's tab
 	view           PanelID   // the narrow tier's view
@@ -416,6 +419,10 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.termRead(msg.serial)
 	case termViewMsg:
 		return m.gotTermView(msg)
+	case waitScreensMsg:
+		m.applyWaitScreens(msg)
+		m.refresh()
+		return nil
 	case attachDoneMsg:
 		if f := attachFlash(msg.agent, msg.err, msg.stderr); f != "" {
 			m.ui.flash = f
@@ -608,6 +615,7 @@ func (m *Model) refresh() {
 		m.feed.feed[i].mark = marks[m.feed.feed[i].ev.ID]
 		m.feed.feed[i].answered = m.feed.unread.answered[lineReportID(m.feed.feed[i])]
 	}
+	m.feed.classifyPilot(m.snap.pilot) // every refresh: a line the tail just added is stamped too
 	m.forYou = forYou(m.snap, m.feed.feed)
 	if m.width == 0 {
 		return

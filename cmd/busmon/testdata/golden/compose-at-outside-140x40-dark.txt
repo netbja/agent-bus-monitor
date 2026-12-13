@@ -15,12 +15,12 @@
 │                   │ Please read @/etc                                                                                │                   │
 │ blocked: waiting f│╭────────────────────────────────────────────────────────────────────────────────────────────────╮│                   │
 │  wait             ││ outside the project: type the path yourself                                                    ││                   │
-│  c chat · enter op││                                                                                                ││                   │
+│  screen not readab││                                                                                                ││                   │
+│  t terminal · c ch││                                                                                                ││                   │
 │                   ││                                                                                                ││                   │
 │ look at b1        ││                                                                                                ││                   │
 │  review · asks you││                                                                                                ││                   │
 │  c chat · enter op││                                                                                                ││                   │
-│                   ││                                                                                                ││                   │
 │                   ││                                                                                                ││                   │
 │                   │╰────────────────────────────────────────────────────────────────────────────────────────────────╯│                   │
 │                   │                                                                                                  │                   │

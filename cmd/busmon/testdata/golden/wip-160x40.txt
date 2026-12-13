@@ -16,12 +16,12 @@
 │                                                                                                                                                              │
 │ blocked: waiting for an… sentinel · 1m  parser                      coder · 4h                                                                               │
 │  wait                                    accepted 3h ago                                                                                                     │
-│  c chat · enter open                     c chat · enter open                                                                                                 │
-│                                                                                                                                                              │
-│ look at b1                       coder  › 2 queued                                                                                                           │
-│  review · asks your review                                                                                                                                   │
-│  c chat · enter open                    › 1 other open                                                                                                       │
-│                                                                                                                                                              │
+│  screen not readable here: no holder …   c chat · enter open                                                                                                 │
+│  t terminal · c chat · enter open                                                                                                                            │
+│                                         › 2 queued                                                                                                           │
+│ look at b1                       coder                                                                                                                       │
+│  review · asks your review              › 1 other open                                                                                                       │
+│  c chat · enter open                                                                                                                                         │
 │                                                                                                                                                              │
 │                                                                                                                                                              │
 │                                                                                                                                                              │

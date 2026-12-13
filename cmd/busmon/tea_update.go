@@ -256,8 +256,13 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 	case ActShowAll:
 		m.ui.showAll = !m.ui.showAll
 	case ActAttach:
-		if m.ui.focus == PanelAgents {
+		switch m.ui.focus {
+		case PanelAgents:
 			cmd = m.attachCmd(m.lists.agents.Selected())
+		case PanelNow: // a card waiting in its agent's terminal (board round 2 item 1); any other card: nothing
+			if c, ok := m.boardCardOf(m.lists.now.Selected()); ok {
+				cmd = m.attachCmd(cardWaitAgent(c))
+			}
 		}
 	case ActFilter:
 		if m.ui.line == lineMessage {

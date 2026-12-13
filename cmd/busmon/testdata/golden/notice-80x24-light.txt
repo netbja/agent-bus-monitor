@@ -15,10 +15,10 @@
 │                                                                              │
 │ blocked: waiting for an… sentinel · 1m                                       │
 │  wait                                                                        │
-│  c chat · enter open                                                         │
+│  screen not readable here: no holder …                                       │
+│  t terminal · c chat · enter open                                            │
 │                                                                              │
 │ look at b1                       coder                                       │
-│  review · asks your review                                                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter expand   ←→ h l column   F1 help   F5 health            ✓ coder reloaded 

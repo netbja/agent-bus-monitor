@@ -18,8 +18,8 @@
 │ │                                                                          │ │
 │ │ ↑↓ choose   enter insert   tab open f… list incomplete (the 2s deadline) │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│ look at b1                       coder                                       │
 │  review · asks your review                                                   │
-│  c chat · enter open                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  ↑↓ choose   enter insert   tab open folder   esc keep text                     

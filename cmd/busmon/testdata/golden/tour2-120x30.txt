@@ -15,12 +15,12 @@
 │                     │   I ^O  the compose window, several lines; Ctrl+S sends                  │                     │
 │ blocked: waiting for│                                                                          │                     │
 │  wait               │ Text without @name is a broadcast nobody reads: busmon asks for a second │                     │
-│  c chat · enter open│ enter before it sends one.                                               │                     │
-│                     │                                                                          │                     │
-│ look at b1          │ ○ ● ○ ○ ○   enter next · ← back · esc skip                               │                     │
-│  review · asks your ╰──────────────────────────────────────────────────────────────────────────╯                     │
+│  screen not readable│ enter before it sends one.                                               │                     │
+│  t terminal · c chat│                                                                          │                     │
+│                     │ ○ ● ○ ○ ○   enter next · ← back · esc skip                               │                     │
+│ look at b1          ╰──────────────────────────────────────────────────────────────────────────╯                     │
+│  review · asks your review                                                                                           │
 │  c chat · enter open                                                                                                 │
-│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

@@ -18,7 +18,7 @@
 │ │                                                                          │ │
 │ │ ↑↓ choose   enter insert   tab ope… outside the project: type the path … │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│  review · asks your review                                                   │
+│ look at b1                       coder                                       │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  ↑↓ choose   enter insert   tab open folder   esc keep text                     
