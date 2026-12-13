@@ -54,10 +54,42 @@ var placeCol = map[boardPlace]boardCol{placeForYou: boardForYou, placeBlocked: b
 // boardMark is a health mark on a card: an amber ⚠ and its note (§3.2).
 type boardMark struct{ Word, Note string }
 
-// boardCard is one row on the board.
+// attnItem is one thing a card asks of the person (board-plan-refinements
+// §3.1): recomputed from the sources at every poll, never stored. Key is
+// the source's own id; Need what to answer; Jump the key that gets there.
+type attnItem struct {
+	Key, Kind, Agent string
+	Since            time.Time
+	Need, Jump       string
+}
+
+// attnOf is a For you record's item. A review gate's agent is its
+// challenger (From); every other record's sender is From too.
+func attnOf(rec nowRecord) attnItem {
+	jump := "enter"
+	switch rec.Kind {
+	case "ask":
+		jump = "!"
+	case "merge":
+		jump = "m"
+	case "thread":
+		jump = "c"
+	case "foryou":
+		if rec.Word == "wait" {
+			jump = "t"
+		}
+	}
+	return attnItem{Key: rec.ID, Kind: rec.Kind, Agent: rec.From, Since: rec.At, Need: rec.Word, Jump: jump}
+}
+
+// boardCard is one row on the board: its workflow stage, and the items it
+// asks of the person (board-plan-refinements §2). It is in For you while
+// it has an item, else in its stage's column; nothing stores the column.
 type boardCard struct {
 	Row    nowRow
 	Col    boardCol
+	Stage  boardPlace  // the minimum place of its records, For you's left out; placeNone when it has none
+	Attn   []attnItem  // its For you records, each by its source key
 	Owner  string      // the row's, or master's for a plan answer master is to record
 	Marks  []boardMark // ⚠
 	Queued bool        // a queued row drawn as a card: its mark must not hide in the fold
@@ -88,6 +120,18 @@ type boardModel struct {
 // forYouCount is For you's cards, a group's members counted: the one
 // "waits for you" every reader shows (§3.4).
 func (b boardModel) forYouCount() int { return b.count(boardForYou) }
+
+// actions are For you's items: a card with two asks is one card, two
+// actions (board-plan-refinements §2).
+func (b boardModel) actions() int {
+	n := 0
+	for _, it := range b.Cols[boardForYou] {
+		for _, c := range it.Cards {
+			n += len(c.Attn)
+		}
+	}
+	return n
+}
 
 func (b boardModel) count(c boardCol) int {
 	n := 0
@@ -200,25 +244,32 @@ func (b *boardModel) place(r nowRow, in nowInput) (boardCard, boardPlace) {
 		if mark != nil {
 			card.Marks = append(card.Marks, *mark)
 		}
-		if p == placeForYou {
+		if rec.Kind == "plan" && rec.plan == plan.Answered && p < best {
+			card.Owner = "master" // master is to record the person's answer
+		}
+		if p == placeForYou { // an item, never the stage (§2)
+			card.Attn = append(card.Attn, attnOf(rec))
 			if rec.Kind == "merge" {
 				merge = true
+				consider(placeMerge) // a mergeable PR's stage is Merge
 			} else {
 				other = true
 			}
-		}
-		if rec.Kind == "plan" && rec.plan == plan.Answered && p < best {
-			card.Owner = "master" // master is to record the person's answer
+			continue
 		}
 		consider(p)
 	}
 	if q := r.request; q != nil && q.waiting() && approvedHead(*q, in.merge) {
 		consider(placeMerge)
 	}
-	if best == placeNone {
-		best = placeOff
+	card.Stage = best
+	card.merge = len(card.Attn) > 0 && merge && !other
+	switch {
+	case len(card.Attn) > 0:
+		return card, placeForYou
+	case best == placeNone:
+		return card, placeOff
 	}
-	card.merge = best == placeForYou && merge && !other
 	return card, best
 }
 

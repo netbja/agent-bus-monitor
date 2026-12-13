@@ -92,7 +92,7 @@ func (m *Model) applyWaitScreens(msg waitScreensMsg) {
 func cardWaitAgent(c boardCard) string {
 	for _, r := range c.Row.Records {
 		if r.Kind == "foryou" {
-			if a := waitItemAgent(r.ID, c.Row.Owner); a != "" {
+			if a := waitItemAgent(r.ID, r.From); a != "" { // the item's own agent, never the card's owner (§3.4)
 				return a
 			}
 		}

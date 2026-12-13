@@ -331,17 +331,40 @@ func (m *Model) fillLists() {
 // panel's name in its own title (Activity's auto-scroll state). The narrow
 // tier has its tab bar above the view: the title is the panel's own.
 func (m *Model) lowerTitle(p PanelID, own Line) Line {
+	return m.lowerTitleBeside(p, own, nil, 0)
+}
+
+// lowerTitleBeside is lowerTitle leaving room for the frame's label, which
+// stays whole (reviewer-codex on board-plan-b: the Board's counts were cut at
+// 120 columns). The suffix's first keep cells stay too (foureyes r2: the
+// strip's window): the tabs get what those leave, and the rest of the suffix
+// is cut.
+func (m *Model) lowerTitleBeside(p PanelID, own, label Line, keep int) Line {
+	room := m.layout.Lower.W - 4 // the frame's title and label, x+2 through x+w-3
+	if w := label.Width(); w > 0 {
+		room -= w + 5 // a space each side of the label and of the title (frameTitle), one cell between
+	}
 	if m.layout.Tier == TierNarrow {
-		return own
+		if label == nil {
+			return own
+		}
+		return FitLine(own, room)
 	}
 	var suffix Line
 	if len(own) > 1 {
 		suffix = own[1:]
 	}
+	need := suffix.Width()
+	if label != nil && keep < need {
+		need = keep + 1 // and the ellipsis FitLine puts after what it keeps
+	}
 	// The tabs get what the suffix leaves, so a name shortens rather than
 	// being cut by the frame (reviewer-codex).
 	focused := m.ui.focus == p
-	t := tabBarNotes(lowerTabs, p, m.layout.Lower.W-4-suffix.Width(), focused, m.tabNotes())
+	t := tabBarNotes(lowerTabs, p, room-need, focused, m.tabNotes())
+	if label != nil && t.Width()+suffix.Width() > room {
+		suffix = FitLine(suffix, room-t.Width())
+	}
 	return append(t, suffix...)
 }
 

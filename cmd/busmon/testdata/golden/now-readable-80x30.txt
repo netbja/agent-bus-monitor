@@ -2,7 +2,7 @@
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie · +2 alert…
 ─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─────────────
-╭─  1 Brd   2 Pln   3 Act    ‹ For you 3 · In progress 2 › Review 2 · Merge 0…─╮
+╭─  1 Brd   2 Pln   3 Act    ‹ For you 3 · In progress 2 ›… ─ 8 · 3 act · 2 ⚠ ─╮
 │Stuck on review · 2 PRs wait for foureyes, reviewer-codex, oldest 6d · review…│
 │For you                               3 In progress                          2│
 │─────────────────────────────────────── ──────────────────────────────────────│

@@ -18,7 +18,7 @@
 │ h1 · in progress · coder                                                                                                                 │
 │ for you: nothing        enter: task page   + - priority   d done                                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 1 · Review 1 › Merge 0 · Blocked 0 ─────────────────────── 6 cards ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 1 · Review 1 › Merge 0 · Blocked 0 ─────────── 6 cards · 4 actions ─╮
 │Stuck on review · 1 PR waits, no gate open                                                                                                │
 │For you                                      4 In progress                                 1 Review                                      1│
 │────────────────────────────────────────────── ───────────────────────────────────────────── ─────────────────────────────────────────────│

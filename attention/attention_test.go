@@ -212,3 +212,31 @@ func TestItemsMergeVerdictAndBlocked(t *testing.T) {
 		t.Fatalf("blocked rows through a failed pass: %+v", got)
 	}
 }
+
+// board-plan-refinements §3.2, A2: a possible wait shows only after MORE
+// than stuck_after (120 s) of an unchanged unknown screen: 119 s and 120 s
+// show nothing, 121 s shows it; a new screen (a new hash resets
+// screen_since) resets it; the state leaving unknown clears it at once.
+func TestScreenStuckMoreThanStuckAfter(t *testing.T) {
+	now := t0.Add(time.Hour)
+	agent := func(state string, unchanged time.Duration) Agent {
+		o := Observe(bus.Observation{State: state, PID: 3, At: now.UnixMilli(), ScreenSince: now.Add(-unchanged).UnixMilli()}, true, 3)
+		return Agent{State: "working", Obs: o, StuckAfter: 120 * time.Second}
+	}
+	for _, c := range []struct {
+		name      string
+		state     string
+		unchanged time.Duration
+		want      bool
+	}{
+		{"119 s", "unknown", 119 * time.Second, false},
+		{"120 s", "unknown", 120 * time.Second, false},
+		{"121 s", "unknown", 121 * time.Second, true},
+		{"output resumed (a new hash)", "unknown", 0, false},
+		{"ready", "ready", 10 * time.Minute, false},
+	} {
+		if got := ScreenStuck(agent(c.state, c.unchanged), now); got != c.want {
+			t.Errorf("%s: stuck %v, want %v", c.name, got, c.want)
+		}
+	}
+}

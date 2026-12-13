@@ -7,7 +7,7 @@
 │  ▲ sentinel       blocked  30m  —   model≠           health ok               │
 │  ✓ architect      done     40m  —   escalating       spec merged             ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Brd   2 Pln   3 Act    ‹ For you 4 · In progress 0 › Review 0 · Merge 0…─╮
+╭─  1 Board   2 Plan   3 Act    ‹ For you 4 · In progress 0 › Re… ─ 4 · 4 act ─╮
 │For you                               4 In progress                          0│
 │─────────────────────────────────────── ──────────────────────────────────────│
 │▌review lot 1?              master · 4m  › 1 other open                       │
