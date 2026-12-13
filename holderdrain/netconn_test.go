@@ -314,3 +314,11 @@ func TestNetHeldFdLinkUnreadable(t *testing.T) {
 		}
 	}
 }
+
+// An fd closed since the listing is skipped, not a hold: reading our own
+// fd folder lists the folder's own fd, closed before its link is read.
+func TestProcConnsSkipsAClosedFd(t *testing.T) {
+	if _, err := procConns(os.Getpid()); err != nil {
+		t.Fatalf("our own fds: %v", err)
+	}
+}
