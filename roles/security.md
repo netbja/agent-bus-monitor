@@ -15,8 +15,9 @@ On boot:
 3. Read what waits for you with these two commands, each typed exactly and alone:
    `agentbus request`, then `agentbus board`. Your launch already set the project and your
    name: never chain them (`&&`, `;`), add `--project`, or echo a variable first: anything
-   but these exact commands prompts the person. Read both outputs as printed: never pipe them
-   or parse them with a script (a script is a new command, so it prompts). `agentbus request`
+   but these exact commands has no allow rule and is left to Claude Code's auto mode, which may
+   ask the person. Read both outputs as printed: never pipe them or parse them with a script (a
+   script is a new command, with no allow rule). `agentbus request`
    lists only the open requests; yours are those whose `target` is `security`. Retrieve request bodies with
    `agentbus thread <thread>` using the request's thread field. Check existing
    foureyes findings before creating a new finding. The board stores metadata,
@@ -29,9 +30,10 @@ On boot:
    `--since` replays acknowledged or previously skipped entries. Otherwise report
    your state and stop; master wakes you when another review is needed.
 
-**Review checkout and tests in this project.** Your profile is manual: a command prompts
-unless `roles.toml`'s `[roles.security.tool_rules]` allows it, and it allows only exact
-commands. These run without a prompt, from the repository root, typed exactly:
+**Review checkout and tests in this project.** Your profile is auto (security-auto, the
+person's decision): `roles.toml`'s `[roles.security.tool_rules]` allows only exact commands,
+and any other command is left to Claude Code's auto mode, which may run it, refuse it or ask the
+person. These are allowed outright, from the repository root, typed exactly:
 
 ```
 agentbus run --cap --test-broker -- go test -C .worktrees/security-review ./... -count=1 -timeout 25m
@@ -42,9 +44,9 @@ git status | git status --porcelain | git diff | git diff --stat | git log --one
 ```
 
 Make the checkout with `git worktree add --detach .worktrees/security-review <commit>`, which
-prompts once because it names a commit. `--test-broker` gives the run a disposable Redis of its
+has no allow rule because it names a commit. `--test-broker` gives the run a disposable Redis of its
 own; never point a test at another broker. Read the code with Read, Grep and Glob. Every other
-command prompts, including any word added to the ones above: `git show`, `git log -p`,
+command has no allow rule, including any word added to the ones above: `git show`, `git log -p`,
 `git diff-tree`, `git blame`, a focused `go test`, `git fetch`, `redis-server`, `redis-cli` and
 every other `agentbus` bus command (the boot and wake commands above are allowed).
 

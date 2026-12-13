@@ -138,6 +138,9 @@ func TestShippedManifestMigrationKeepsEveryLaunch(t *testing.T) {
 		for _, from := range []string{"acceptEdits", "bypassPermissions"} {
 			a = strings.Replace(a, "--permission-mode "+from, "--permission-mode auto", 1)
 		}
+		if role == "security" { // and security since security-auto (the person, bus 1797194747240-0)
+			a = strings.Replace(a, "--permission-mode manual", "--permission-mode auto", 1)
+		}
 		if a != b {
 			t.Errorf("%s launches differently:\nschema 1: %s\nschema 2: %s", role, a, b)
 		}

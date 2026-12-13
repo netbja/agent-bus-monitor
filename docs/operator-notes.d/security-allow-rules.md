@@ -1,5 +1,5 @@
 - **security runs its review work without a prompt only where the command is exact**
-  (security-allow-rules, the person's typed answer). It stays on a manual profile, and
+  (security-allow-rules, the person's typed answer). It ran on a manual profile until security-auto, and
   `[roles.security.tool_rules]` allows only these commands, typed exactly: the full suite in the
   review checkout, `agentbus run --cap --test-broker -- go test -C .worktrees/security-review ./...
   -count=1 -timeout 25m`, with and without `AGENTBUS_RELEASE_GATE=1` (a disposable Redis of its own,

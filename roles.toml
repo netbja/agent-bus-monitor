@@ -289,10 +289,12 @@ skills = ["agent-bus", "diagnosing-bugs"]
 deny = ["Bash(agentbus deliver *)"]
 
 [roles.security]
-profile = "claude-opus-manual"
+profile = "claude-opus"
 tier = "pop"
 skills = ["agent-bus", "agent-bus-security"]
-# security-allow-rules (the person, typed): security stays manual, and its review work runs
+# security-auto (the person, bus 1797194747240-0: "oui sécurity en mode auto"): security runs on
+# the auto profile, claude-opus, no longer the manual one; the tool rules below are unchanged.
+# security-allow-rules (the person, typed, before security-auto): its review work runs
 # without a prompt where it can be named exactly. Every allow is one exact command, with no
 # wildcard (master): no caller text reaches the shell, so no option, path, quote or
 # substitution rides on an allow. A broad read allow filtered by asks was bypassed four times
