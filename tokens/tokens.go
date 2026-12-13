@@ -89,11 +89,11 @@ type fileState struct {
 // add counts u at ts in its local day and its bucket; a timestamp that
 // does not parse counts nowhere.
 func (st *fileState) add(ts string, loc *time.Location, u Usage) {
-	d := day(ts, loc) // the day's own tested rule
 	t, err := time.Parse(time.RFC3339Nano, ts)
-	if d == "" || err != nil {
+	if err != nil {
 		return
 	}
+	d := day(ts, loc) // the day's own tested rule; it parses, as t did
 	du := st.days[d]
 	du.Add(u)
 	st.days[d] = du

@@ -77,12 +77,13 @@ func (l *loop) tokensPass(ctx context.Context, snaps map[string]bus.AgentSnapsho
 	if !partial {
 		s.complete = true
 	}
-	if err := l.b.FencedPutTokens(ctx, l.token, rows, partial || !s.complete); err != nil {
+	incomplete := partial || !s.complete
+	if err := l.b.FencedPutTokens(ctx, l.token, rows, incomplete); err != nil {
 		return err
 	}
-	// usage overview PR1: the same counts by 15-minute bucket; the script
-	// keeps the 96 buckets of Redis TIME's window
-	if err := l.b.FencedPutTokenQuarters(ctx, l.token, quarters, partial || !s.complete); err != nil {
+	// usage overview PR1: the same counts by 15-minute bucket, as complete;
+	// the script keeps the 96 buckets of Redis TIME's window
+	if err := l.b.FencedPutTokenQuarters(ctx, l.token, quarters, incomplete); err != nil {
 		return err
 	}
 	s.tokensAt = time.Now()
