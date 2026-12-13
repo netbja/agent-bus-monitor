@@ -252,7 +252,9 @@ it silently never fired.
   with `tokens.ClaudeScan` (one request once by its last `(message.id, requestId)`, offsets in
   memory only, 64 files and 128 MiB per pass, `$CLAUDE_CONFIG_DIR` or `~/.claude`, `AGENT_BUS_TOKENS=0`
   off) and replaces `{p}:tokens` (`day|agent|provider` → in/write/read/out/n, plus `_meta` partial and
-  at) every 5 minutes; the quota pass appends `{p}:quota:hist` when a window changes or every 15
+  at) every 5 minutes, and beside it `{p}:tokens:q15` (`<bucket start, Unix s>|agent|provider`, the
+  same counts per 15-minute bucket, the 96 of Redis `TIME`'s last day, `_meta` partial, at and from;
+  dispatcher-only in the ACL); the quota pass appends `{p}:quota:hist` when a window changes or every 15
   minutes. All fenced; none in `projectKinds`, all ignored by `HasKeysBesidesDispatch`. Codex has no
   proved session: `tokens.CodexScan` (per-session baseline across files) serves only the person's
   `agentbus tokens --unattributed`. No cost, by rule. `agentbus tokens` (`tokenscmd.go`, above the

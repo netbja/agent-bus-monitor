@@ -73,11 +73,16 @@ func (l *loop) tokensPass(ctx context.Context, snaps map[string]bus.AgentSnapsho
 	if err != nil {
 		return err
 	}
-	rows, partial := countSessions(s.scan, s.codex, c.Root, c.CodexRoot, recs, c.Budget, time.Now(), loc)
+	rows, quarters, partial := countSessions(s.scan, s.codex, c.Root, c.CodexRoot, recs, c.Budget, time.Now(), loc)
 	if !partial {
 		s.complete = true
 	}
 	if err := l.b.FencedPutTokens(ctx, l.token, rows, partial || !s.complete); err != nil {
+		return err
+	}
+	// usage overview PR1: the same counts by 15-minute bucket; the script
+	// keeps the 96 buckets of Redis TIME's window
+	if err := l.b.FencedPutTokenQuarters(ctx, l.token, quarters, partial || !s.complete); err != nil {
 		return err
 	}
 	s.tokensAt = time.Now()
@@ -97,11 +102,13 @@ func provedSessions(snaps map[string]bus.AgentSnapshot) map[string]bus.SessionRe
 }
 
 // countSessions scans the recorded sessions' files modified within the
-// record's days, newest first, and sums them per day, agent and provider:
+// record's days, newest first, and sums them per day, agent and provider
+// (rows), and per 15-minute bucket of the last day, agent and provider
+// (quarters, {p}:tokens:q15's fields):
 // Claude Code's transcripts, then Codex's rollouts (a session recorded with
 // Client codex) on the budget the first left, as agentbus tokens
 // --unattributed shares it.
-func countSessions(scan *tokens.ClaudeScan, codex *tokens.CodexScan, root, codexRoot string, recs map[string]bus.SessionRecord, b tokens.Budget, now time.Time, loc *time.Location) (map[string]bus.TokenRow, bool) {
+func countSessions(scan *tokens.ClaudeScan, codex *tokens.CodexScan, root, codexRoot string, recs map[string]bus.SessionRecord, b tokens.Budget, now time.Time, loc *time.Location) (rows, quarters map[string]bus.TokenRow, partial bool) {
 	cutoff := now.Add(-tokensDays * 24 * time.Hour)
 	claudeFiles := recentFiles(recs, cutoff, func(id string, rec bus.SessionRecord) ([]string, error) {
 		if rec.Client == "codex" || root == "" { // no Claude directory: never a glob relative to the working directory
@@ -109,11 +116,13 @@ func countSessions(scan *tokens.ClaudeScan, codex *tokens.CodexScan, root, codex
 		}
 		return tokens.SessionFiles(root, id) // the id is validated before any path is built
 	})
-	partial := scan.Pass(filePaths(claudeFiles), b)
-	rows := map[string]bus.TokenRow{}
+	partial = scan.Pass(filePaths(claudeFiles), b)
+	rows, quarters = map[string]bus.TokenRow{}, map[string]bus.TokenRow{}
+	from := quartersFrom(now)
 	sumFiles(rows, claudeFiles, recs, scan.Sums, now, loc)
+	sumQuarters(quarters, claudeFiles, recs, scan.Quarters, from)
 	if codexRoot == "" || codex == nil {
-		return rows, partial
+		return rows, quarters, partial
 	}
 	codexFiles := recentFiles(recs, cutoff, func(id string, rec bus.SessionRecord) ([]string, error) {
 		if rec.Client != "codex" {
@@ -126,7 +135,30 @@ func countSessions(scan *tokens.ClaudeScan, codex *tokens.CodexScan, root, codex
 		partial = true
 	}
 	sumFiles(rows, codexFiles, recs, codex.Sums, now, loc)
-	return rows, partial
+	sumQuarters(quarters, codexFiles, recs, codex.Quarters, from)
+	return rows, quarters, partial
+}
+
+// quartersFrom is the first bucket the pass sends: one more than the 96 of
+// the window, so a host clock a little behind Redis's loses none; the
+// script cuts by Redis TIME.
+func quartersFrom(now time.Time) int64 {
+	u := now.Unix()
+	return u - u%tokens.QuarterSize - bus.TokenQuarters*tokens.QuarterSize
+}
+
+// sumQuarters adds each passed file's buckets from from on to quarters, per
+// agent and provider; the scan forgets the older ones.
+func sumQuarters(quarters map[string]bus.TokenRow, files []sessionFile, recs map[string]bus.SessionRecord, sums func(string, int64) tokens.QuarterSums, from int64) {
+	for _, f := range files {
+		rec := recs[f.session]
+		for start, u := range sums(f.path, from) {
+			k := bus.TokenQuarterKey(start, rec.Agent, rec.Provider)
+			r := quarters[k]
+			r.In, r.Write, r.Read, r.Out, r.N = r.In+u.In, r.Write+u.Write, r.Read+u.Read, r.Out+u.Out, r.N+u.N
+			quarters[k] = r
+		}
+	}
 }
 
 // sessionFile is one recorded session's file and when it last changed.
