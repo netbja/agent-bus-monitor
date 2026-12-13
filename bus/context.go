@@ -143,12 +143,20 @@ func ContextCompactedMark(agent string) string { return "context-compacted:" + a
 func BgSkipMark(agent, action string) string       { return "bgskip:" + agent + ":" + action }
 func BgSkipNoticeMark(agent, action string) string { return "bgskip-notice:" + agent + ":" + action }
 
-// MemoryMark is the {p}:quota field of an agent's memory episode
-// (agent-resource-limits §5, step 3e): its value is the agent's pid when the
-// escalation target was told it crossed limits.warn_at of its cap; a fresh
-// reading below ends the episode (the mark deleted), a new process starts
-// another.
+// MemoryMark is the {p}:quota field of an agent's memory episode as step 3e
+// wrote it (the agent's pid): no longer written since memory-alert-noise,
+// whose dispatcher removes those it finds.
 func MemoryMark(agent string) string { return "memory:" + agent }
+
+// MemoryUnitMark and MemoryWakeMark are the {p}:quota fields of a holder
+// unit's memory episodes (memory-alert-noise), by its build key: the quiet
+// notice at limits.warn_at and the wake near the cap. Each holds the
+// episode's start, Redis TIME in ms, then "ended|<ms>" once it ends, so the
+// cooldown survives a dispatcher restart. MemoryMark's agent episodes are
+// no longer written.
+func MemoryUnitMark(key string) string { return "memory-unit:" + key }
+
+func MemoryWakeMark(key string) string { return "memory-wake:" + key }
 
 // The auto-compact's marks (auto-compact): CompactSinceMark holds
 // "<session>|<ms>", the Redis time the fill was first seen at the urgent
