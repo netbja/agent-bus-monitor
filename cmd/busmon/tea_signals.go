@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -16,9 +15,9 @@ import (
 // the snapshot and the tick, none by a draw. The bell rings once per new
 // waiting declaration, new ask id and new observed-prompt episode, unless
 // bell = false; the waiting fade is a fadeMsg scheduled only while an agent
-// waits, with fade on and a palette that has the shades; the recap opens by
-// itself after AutoAfter away; the reminder after PopupAfter, never over the
-// compose window or another dialog.
+// waits, with fade on and a palette that has the shades; Activity goes on
+// the since-left filter by itself after AutoAfter away; the reminder after
+// PopupAfter, never over the compose window or another dialog.
 
 // signalState is what the signals remember, behind a pointer like the lists.
 type signalState struct {
@@ -30,10 +29,8 @@ type signalState struct {
 	tourHold      bool              // a bell rang on this update: the tour waits for the next
 	tourShown     bool              // the tour opened by itself this session
 	fading        bool              // a fadeMsg is scheduled
-	recap         recapModel        // the last recap built
-	recapLoading  bool
-	recapPending  bool // built, opens once the person is not busy
-	recapAutoDone bool // the first poll's automatic check is done
+	recapAutoDone bool              // the first poll's automatic check is done
+	sinceLoading  bool              // the since-left read is in flight
 	cache         *busmonCache
 	readDirty     bool      // a read mark waits for the cache's save
 	seenPending   []string  // report notices the person opened, for {p}:seen
@@ -44,8 +41,8 @@ func newSignals(c *busmonCache) *signalState {
 	return &signalState{rung: map[string]string{}, rungAsks: map[string]bool{}, cache: c}
 }
 
-// recapMsg is a recap built by recapCmd.
-type recapMsg struct{ model recapModel }
+// sinceMsg is the since-left read (busmon-kanban §6).
+type sinceMsg struct{ s sinceLeft }
 
 // ring decides the signals after a poll, as busmon always has: one per new
 // ask id (its waiting declaration covered), per new waiting declaration
@@ -141,14 +138,12 @@ func (m *Model) afterPoll() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// afterUpdate opens what waited for the person to be free: the recap, then
-// the reminder.
+// afterUpdate opens what waited for the person to be free: the reminder.
 func (m *Model) afterUpdate() tea.Cmd {
 	if m.width == 0 {
 		return nil
 	}
 	m.maybeTour()
-	m.maybeOpenRecap()
 	var frames tea.Cmd
 	if m.notice.advance(m.now, m.noticeHeld()) { // its frames, from the moment it shows
 		frames = m.scheduleFade()
@@ -189,8 +184,8 @@ func (m *Model) writeSeen() tea.Cmd {
 	}
 }
 
-// autoRecap, once, at the first poll: it records this visit and builds the
-// recap when the last one is AutoAfter old or more.
+// autoRecap, once, at the first poll: it records this visit and puts
+// Activity on since-left when the last one is AutoAfter old or more.
 func (m *Model) autoRecap() tea.Cmd {
 	s := m.sig
 	if s.recapAutoDone {
@@ -203,34 +198,54 @@ func (m *Model) autoRecap() tea.Cmd {
 	if prior.IsZero() || after <= 0 || m.now.Sub(prior) < after {
 		return save
 	}
-	return tea.Batch(save, m.requestRecap(true))
+	return tea.Batch(save, m.showSinceLeft()) // Activity on since-left, no window (busmon-kanban §6)
 }
 
-// requestRecap builds the recap in a command (it reads the bus).
-func (m *Model) requestRecap(auto bool) tea.Cmd {
-	s := m.sig
-	if s.recapLoading {
+// toggleSinceLeft is R: Activity on the since-left filter, or back to the
+// normal filter when it is on (busmon-kanban §5, §6).
+func (m *Model) toggleSinceLeft() tea.Cmd {
+	if m.ui.since != nil {
+		m.ui.since = nil
+		m.lists.activity.Resume() // the feed, live again
+		m.refresh()
 		return nil
 	}
-	r, ok := innerWriter(m.cfg.w).(recapReader)
+	return m.showSinceLeft()
+}
+
+// showSinceLeft focuses Activity and reads what happened since the last
+// visit, in a command (it reads the bus); until it lands the header says so.
+func (m *Model) showSinceLeft() tea.Cmd {
+	m.focusPanel(PanelActivity)
+	m.ui.since = &sinceLeft{Since: m.cfg.priorVisit, Now: m.now, Empty: "reading since you left" + GlyphEllipsis}
+	m.refresh()
+	r, ok := innerWriter(m.cfg.w).(sinceReader)
 	if !ok || m.cfg.st == nil {
-		s.recap = buildRecap(recapInput{Now: m.now, Since: m.cfg.priorVisit, Human: m.cfg.self,
-			Errors: map[string]error{"Bus": fmt.Errorf("recap reader unavailable")}})
-		s.recapPending = true
+		m.ui.since.Empty = "the bus history reader is unavailable"
 		return nil
 	}
-	s.recapLoading = true
-	if auto {
-		m.ui.flash, m.ui.flashErr = "building project recap"+GlyphEllipsis, false
+	if m.sig.sinceLoading {
+		return nil
 	}
-	ctx, st, since, human, unread := m.cfg.ctx, m.cfg.st, m.cfg.priorVisit, m.cfg.self, m.unreadEvents()
+	m.sig.sinceLoading = true
+	ctx, st, since, now, human := m.cfg.ctx, m.cfg.st, m.cfg.priorVisit, m.now, m.cfg.self
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	return func() tea.Msg {
 		c, cancel := context.WithTimeout(ctx, 7*time.Second)
 		defer cancel()
-		return recapMsg{model: readRecap(c, r, st, since, human, unread)}
+		return sinceMsg{s: readSinceLeft(c, r, st, since, now, human)}
+	}
+}
+
+// gotSince shows the read, unless R took the filter off meanwhile.
+func (m *Model) gotSince(msg sinceMsg) {
+	m.sig.sinceLoading = false
+	if m.ui.since != nil {
+		s := msg.s
+		m.ui.since = &s
+		m.lists.activity.ClearSelection() // the next fill selects its newest line
 	}
 }
 
@@ -254,110 +269,6 @@ func (m *Model) unreadEvents() []bus.Event {
 	return out
 }
 
-func (m *Model) gotRecap(msg recapMsg) {
-	s := m.sig
-	s.recap, s.recapLoading, s.recapPending = msg.model, false, true
-	if m.ui.flash == "building project recap"+GlyphEllipsis {
-		m.ui.flash = ""
-	}
-}
-
-// maybeOpenRecap opens a built recap as a reader page once the person is free.
-func (m *Model) maybeOpenRecap() {
-	s := m.sig
-	if !s.recapPending || m.busyForModal() {
-		return
-	}
-	s.recapPending = false
-	m.push(page{kind: ovRecap, title: "Where was I?", recapAll: s.recap, sel: -1}) // buildPage filters it for the tier
-
-}
-
-// recapTarget is who the summary request goes to.
-func (m *Model) recapTarget() string { return m.sig.recap.Target }
-
-// recapKey: arrows (and Tab, n p) move along the selectable rows, pgup and
-// pgdn by the page's visible rows, home and g to the first, end and G to the
-// last (busmon-three-tabs §7.2); Enter opens one over the recap (Esc returns
-// to it), o shows or folds the For you items older than a day, Y copies the
-// selected item's report, Esc closes. It reports whether the key was the
-// recap's: any other (q, F5, F6, F7, /) keeps its meaning on every page.
-func (m *Model) recapKey(act Action, k Key) (tea.Cmd, bool) {
-	p := m.rd.top()
-	switch {
-	case k.Code == keyEscape:
-		m.pop()
-	case k.Code == keyUp || k.Code == keyBacktab || k.Code == keyLeft || k.Code == keyRune && (k.Rune == 'k' || k.Rune == 'p'):
-		m.moveRecap(p, -1)
-	case k.Code == keyDown || k.Code == keyTab || k.Code == keyRight || k.Code == keyRune && (k.Rune == 'j' || k.Rune == 'n'):
-		m.moveRecap(p, 1)
-	case act == ActPageUp:
-		m.recapTo(p, p.sel-m.readerRows(), -1)
-	case act == ActPageDown:
-		m.recapTo(p, p.sel+m.readerRows(), 1)
-	case act == ActFirst:
-		m.recapTo(p, 0, 1)
-	case act == ActLast:
-		m.recapTo(p, len(p.recap.Rows)-1, -1)
-	case k.Code == keyEnter:
-		return m.activateRecapRow(p), true
-	case k.Code == keyRune && k.Rune == 'o':
-		p.recapOlder, p.dirty = !p.recapOlder, true
-		m.refresh()
-	case k.Code == keyRune && k.Rune == 'Y':
-		if r, ok := recapSelected(p); ok && r.ReportID != "" && r.Report.ID == "" { // never the envelope (reviewer-codex)
-			m.ui.flash, m.ui.flashErr = "report "+r.ReportID+" "+reportGone(r)+": nothing to copy", true
-			m.refresh()
-			return nil, true
-		}
-		return m.copy(p.threadPlain, "report"), true
-	default:
-		return nil, false
-	}
-	return nil, true
-}
-
-// recapTo selects the selectable row nearest i, clamped to the rows: the
-// first at or after it going down (dir 1), at or before it going up (-1),
-// else the nearest the other way; the page follows the selection.
-func (m *Model) recapTo(p *page, i, dir int) {
-	rows := p.recap.Rows
-	if len(rows) == 0 {
-		return
-	}
-	i = clamp(i, 0, len(rows)-1)
-	for _, d := range []int{dir, -dir} {
-		for j := i; j >= 0 && j < len(rows); j += d {
-			if rows[j].Selectable {
-				m.selectRecap(p, j)
-				return
-			}
-		}
-	}
-}
-
-// selectRecap selects row i and scrolls the page to keep it in view.
-func (m *Model) selectRecap(p *page, i int) {
-	p.sel, p.dirty = i, true
-	m.refresh()
-	if line := p.recapLine; line < p.top || line >= p.top+m.readerRows() {
-		p.top = max(0, line-3)
-		m.clampPage(p)
-	}
-}
-
-func (m *Model) moveRecap(p *page, step int) {
-	rows := p.recap.Rows
-	i := p.sel
-	for n := 0; n < len(rows); n++ {
-		i = (i + step + len(rows)) % len(rows)
-		if rows[i].Selectable {
-			m.selectRecap(p, i)
-			return
-		}
-	}
-}
-
 // reportGone says why a report notice's report is not at hand: the read
 // failed, or the stream no longer keeps it (reviewer-codex).
 func reportGone(r recapRow) string {
@@ -377,44 +288,9 @@ func verdictRole(decision string, role Role) Role {
 	return role
 }
 
-// readRecapRow reads every entry r stands for and clears its dot on the page
-// (the recap was built before; its rows carry the dot they had then).
-func (m *Model) readRecapRow(p *page, r recapRow) {
-	if !r.Unread {
-		return
-	}
-	for _, id := range r.IDs {
-		m.markRead(id)
-	}
-	for _, rows := range [][]recapRow{p.recapAll.Rows, p.recap.Rows} {
-		for i := range rows {
-			if rows[i].Key == r.Key {
-				rows[i].Unread = false
-			}
-		}
-	}
-	p.dirty = true
-}
-
-// recapSelected is the recap row under the cursor.
-func recapSelected(p *page) (recapRow, bool) {
-	if p == nil || p.sel < 0 || p.sel >= len(p.recap.Rows) {
-		return recapRow{}, false
-	}
-	return p.recap.Rows[p.sel], true
-}
-
-// activateRecapRow opens what a recap row names, over the recap.
-func (m *Model) activateRecapRow(p *page) tea.Cmd {
-	if p.sel < 0 || p.sel >= len(p.recap.Rows) || !p.recap.Rows[p.sel].Selectable {
-		return nil
-	}
-	r := p.recap.Rows[p.sel]
+// openRecapRow opens what a recap row, or a since-left line, names.
+func (m *Model) openRecapRow(r recapRow) tea.Cmd {
 	switch r.Kind {
-	case "summary":
-		if p.recap.SummaryDisabled == "" {
-			m.askSummary()
-		}
 	case "ask":
 		return m.pushAskOf(r.Agent)
 	case "agent":
@@ -424,7 +300,6 @@ func (m *Model) activateRecapRow(p *page) tea.Cmd {
 			return m.push(page{kind: ovTask, key: r.Task})
 		}
 	case "thread":
-		m.readRecapRow(p, r) // the notices themselves, every merged one: never only the report shown (foureyes)
 		if r.Report.ID != "" { // a report notice opens its report's full text
 			return m.pushMessage(r.Report, bus.IDTime(r.Report.ID))
 		}

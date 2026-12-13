@@ -120,13 +120,6 @@ func overlayCaptures(t *testing.T) map[string]string {
 		"code-wrap":  plainOf(renderMarkdown(longCode(), 60)),
 	}
 
-	// The recap's body, as its reader page draws it (recapBody). The
-	// reminder and the summary confirmation are the shell's dialogs now
-	// (TestShellReminder, TestShellRecapSummaryConfirmation).
-	recap := buildRecap(recapCaptureInput())
-	lines, _ := recapBody(recap.Rows, 0, 100) // no cursor drawn: the capture is the content
-	out["recap"] = plainOf(lines)
-
 	// The settings page (settings-panels): the groups beside the keys at 96
 	// cells, a tab bar above them at 70; D's confirmation on Attention.
 	getenv := settingsEnv(t, "[display]\ntheme = \"dark\"\nicons = \"nerd\"\n[waiting]\nsnooze = \"nonsense\"\nbell = false\n", "",
@@ -137,26 +130,6 @@ func overlayCaptures(t *testing.T) map[string]string {
 	set.reset, _ = settingsResettable(set.groups[1])
 	out["settings-narrow"] = plainOf(settingsBody(set, 0, 70))
 	return out
-}
-
-func recapCaptureInput() recapInput {
-	now := time.UnixMilli(1_800_000_000_000)
-	return recapInput{
-		Now: now, Since: now.Add(-time.Hour), Human: "charlie",
-		Agents: map[string]*agentState{
-			"master": {state: "working", message: "coordinating", stateAt: now.Add(-5 * time.Minute), registered: true, provider: "anthropic"},
-			"coder":  {state: "waiting", message: "review [red]this[-]", stateAt: now.Add(-30 * time.Minute), registered: true},
-		},
-		Asks:  []bus.Ask{{ID: "ask-1", From: "coder", State: "open", Questions: []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "q1", Header: "Review", Question: "Approve this?"}}}}},
-		Board: map[string]bus.BoardEntry{"first": {State: "open", Owner: "master", Branch: "main"}},
-		Commands: []bus.Event{
-			{ID: "1799999990000-0", Kind: "cmd", From: "coder", Target: bus.PeopleTarget, Type: bus.CmdDirective, Message: "Need a decision"},
-			{ID: "1799999992000-0", Kind: "cmd", From: "dispatch", Target: "master", Type: bus.CmdComplete, Message: "change integrated"},
-		},
-		Verdicts: []bus.Verdict{{ID: "1799999996000-0", Subject: "pr:7", Author: "coder", Reviewer: "foureyes", Decision: "approve", TS: 1_799_999_996_000}},
-		Services: map[string]bus.ServiceRecord{"dispatch": {State: "failed", Error: "exited", At: 1_799_999_998_000}},
-		Holds:    map[string]int64{},
-	}
 }
 
 func TestOverlayCaptures(t *testing.T) {

@@ -100,7 +100,7 @@ func TestIdleViewWaitsForModals(t *testing.T) {
 		"chooser":  func(m *Model) { m.ui.askChoose = &askChoice{} },
 		"pause":    func(m *Model) { m.ui.pausePopup = &pauseDialog{} },
 		"reminder": func(m *Model) { m.ui.reminder = &reminderDialog{} },
-		"summary":  func(m *Model) { m.askSummary() },
+		"summary":  func(m *Model) { m.askSummary("master") },
 		"tour":     func(m *Model) { m.ui.tour = &tourState{} },
 	} {
 		m := idleShell(t, 140, 40, time.Minute)

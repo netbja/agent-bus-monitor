@@ -149,9 +149,9 @@ func TestMigrationTable(t *testing.T) {
 				t.Fatalf("T: reader %v focus %v column %v", w.m.rd.open(), w.m.ui.focus, w.m.ui.now.col)
 			}
 		}},
-		{"Recap R", "unchanged", now, func(t *testing.T, w *world) {
-			if w.m = keys(t, w.m, 'R'); !w.m.sig.recapPending && !w.m.sig.recapLoading && (w.m.rd.top() == nil || w.m.rd.top().kind != ovRecap) {
-				t.Fatal("R: no recap asked for")
+		{"Recap R", "R: Activity on the since-left filter, no window (busmon-kanban §6)", now, func(t *testing.T, w *world) {
+			if w.m = keys(t, w.m, 'R'); w.m.rd.open() || !strings.Contains(w.m.grid().plain(), "filter: since-left") {
+				t.Fatalf("R: reader %v, screen:\n%s", w.m.rd.open(), w.m.grid().plain())
 			}
 		}},
 		{"1-4, 1-6 at narrow", "1-3, 1-5 at narrow", nil, nil}, // TestThreeTabsKeys

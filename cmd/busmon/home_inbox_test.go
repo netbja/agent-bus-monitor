@@ -111,24 +111,6 @@ func TestForYouEmptyThenPointer(t *testing.T) {
 	}
 }
 
-// The panel draws no unread line, so the recap keeps its unread rows even
-// with For you on screen (recapInPanel, foureyes' "only what the panel itself
-// lists").
-func TestRecapKeepsUnreadRowsBesideThePanel(t *testing.T) {
-	r := recapModel{Rows: []recapRow{
-		{Section: recapForYou, Title: recapForYou},
-		{Key: "unread:1-0", Section: recapForYou, Title: "unread: dispatch paused", Selectable: true},
-		{Key: "ask:2-0:q", Section: recapForYou, Title: "master asks", Selectable: true},
-	}}
-	var titles []string
-	for _, row := range recapForScreen(r, true, nil).Rows {
-		titles = append(titles, row.Title)
-	}
-	if got := strings.Join(titles, "|"); got != recapForYou+"|unread: dispatch paused" {
-		t.Errorf("recap with the panel on screen: %q", got)
-	}
-}
-
 // The welcome page's For you line changed (unread lines and plan tasks left
 // it): a person who saw version 3 sees it again (reviewer-codex).
 func TestTourWelcomeIsSeenAgain(t *testing.T) {

@@ -328,7 +328,7 @@ func (m *Model) overScreen() bool {
 // the person is not busy; it snoozes what it shows.
 func (m *Model) maybeReminder() tea.Cmd {
 	s := m.cfg.settings
-	if s.PopupAfter <= 0 || m.sig.recapLoading || m.sig.recapPending || m.busyForModal() {
+	if s.PopupAfter <= 0 || m.sig.sinceLoading || m.busyForModal() {
 		return nil
 	}
 	items := dueAttention(decisions(m.forYou), m.cache_(), m.now, s.PopupAfter)
@@ -596,12 +596,12 @@ func (m Model) drawReminder(g *grid) {
 	}
 }
 
-// askSummary asks before the recap's summary request (the confirm dialog,
-// busmon-confirm-dialog): Send writes it through the send path, its success
-// closing the recap; Cancel returns to the recap.
-func (m *Model) askSummary() {
+// askSummary asks before the summary request, since-left's last line (the
+// confirm dialog, busmon-confirm-dialog): Send writes it through the send
+// path; Cancel returns to the list.
+func (m *Model) askSummary(target string) {
 	m.openConfirm(&confirmDialog{Title: "Send summary request?", Yes: "Send", No: "Cancel",
-		Body: []string{"This sends a message to " + Preview(m.recapTarget()) + " and uses its tokens."},
+		Body: []string{"This sends a message to " + Preview(target) + " and uses its tokens."},
 		OnYes: func(m *Model) tea.Cmd {
 			since := "the most recent available history"
 			if !m.cfg.priorVisit.IsZero() {
@@ -610,6 +610,6 @@ func (m *Model) askSummary() {
 			body := "Summarise where the project stands for me: what was done since " + since +
 				", what is in progress, what you expect from me. Answer on the bus with agentbus reply."
 			m.ui.summarySent = true
-			return m.send(m.recapTarget(), body, true, false)
+			return m.send(target, body, true, false)
 		}})
 }

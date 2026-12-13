@@ -57,8 +57,7 @@ type busWriter interface {
 type overlayKind int
 
 const (
-	ovRecap overlayKind = iota
-	ovMessage
+	ovMessage overlayKind = iota
 	ovAgent
 	ovTask
 	ovRequest

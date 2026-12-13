@@ -87,14 +87,6 @@ func TestHealthPageEscapesText(t *testing.T) {
 	}
 }
 
-func TestHealthTransitionsAppearInRecap(t *testing.T) {
-	now := time.Unix(10_000_000, 0)
-	rows := healthRecapRows([]guardian.Transition{{ID: "services", Previous: guardian.OK, Status: guardian.Fail, At: now.UnixMilli(), StreamID: "1-0"}})
-	if len(rows) != 1 || !strings.Contains(rows[0].Title, "ok → fail") {
-		t.Fatalf("health recap rows = %+v", rows)
-	}
-}
-
 func TestHealthPillFitsSupportedHeaderWidths(t *testing.T) {
 	now := time.Now()
 	for _, width := range []int{30, 40, 60, 79, 80, 100, 119, 120, 160} {

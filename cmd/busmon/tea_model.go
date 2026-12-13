@@ -128,6 +128,7 @@ type uiState struct {
 	planDraft      bool      // D on the Plan tab: the draft over the active plan shown (onboarding §12.2)
 	plan           planTabUI // the Plan tab's folds and filter (plan-lifecycle §B3, §B7)
 	filter         feedFilter
+	since          *sinceLeft
 	line           lineKind // what the input line edits (tea_input.go)
 	edit           string   // its text
 	tail           int      // its cursor, as the bytes after it (0: at the end; lineedit.go)
@@ -475,8 +476,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case ideaMsg:
 		m.gotIdea(msg)
 		m.refresh()
-	case recapMsg:
-		m.gotRecap(msg)
+	case sinceMsg:
+		m.gotSince(msg)
+		m.refresh()
 	case settingsMsg:
 		m.gotSettings(msg)
 	case followMsg:

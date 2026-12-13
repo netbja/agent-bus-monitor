@@ -1,13 +1,13 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
- PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
-─ Ag╭─ Useful keys ────────────────────────────────────────────────── 4/5 ─╮────
-╭─  │                                                                      │0…─╮
-│For│   T      the first For you card: what waits for you, most urgent     │  0│
-│───│          first                                                       │───│
-│▌re│   enter  open a line (once: in place; twice: the full text)          │   │
-│▌ a│   u      the next unread line for you                                │   │
-│▌ !│   R      where was I? the recap since your last visit                │   │
+ PAU╭─ Useful keys ────────────────────────────────────────────────── 4/5 ─╮    
+─ Ag│                                                                      │────
+╭─  │   T      the first For you card: what waits for you, most urgent     │0…─╮
+│For│          first                                                       │  0│
+│───│   enter  open a line (once: in place; twice: the full text)          │───│
+│▌re│   u      the next unread line for you                                │   │
+│▌ a│   R      since you left: what happened since your last visit, in     │   │
+│▌ !│          Activity                                                    │   │
 │   │   p P    the plan, in a drawer (d shows what is done)                │   │
 │ ne│   f      filter Activity                                             │   │
 │  w│   + -    Board and Plan: a tracked request's priority; agents take   │   │
