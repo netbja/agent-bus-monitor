@@ -3,18 +3,18 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
  1 Board   2 Plan   3 Activity · 7 new   4 Agents           
 ╭─ Board  ‹ For you 4 › In progress 0 · Revi… ─ 4 · 4 act ─╮
-│For you                                                  4│
-│─────────────────╭──────────────────────╮─────────────────│
-│▌review lot 1?   │                      │      master · 4m│
-│▌ ask · "Merge lo│     Quit busmon?     │                 │
-│▌ ! answer · ente│                      │                 │
-│                 │  [ Quit ]  [ Stay ]  │                 │
-│ need a decision │     y / n · esc      │    foureyes · 6m│
-│  wait           │                      │                 │
-│  c chat · enter ╰──────────────────────╯                 │
+│Waits on you · foureyes needs you in its terminal · t     │
+│For you          ╭──────────────────────╮                4│
+│─────────────────│                      │─────────────────│
+│▌review lot 1?   │     Quit busmon?     │      master · 4m│
+│▌ ask · "Merge lo│                      │                 │
+│▌ ! answer · ente│  [ Quit ]  [ Stay ]  │                 │
+│                 │     y / n · esc      │                 │
+│ need a decision │                      │    foureyes · 6m│
+│  wait           ╰──────────────────────╯                 │
+│  c chat · enter open                                     │
 │                                                          │
 │ blocked: waiting for an answer in its term… sentinel · 1m│
 │  wait                                                    │
-│  screen not readable here: no holder on this machine     │
 ╰──────────────────────────────────────────────────────────╯
  enter expand   ←→ h l column   F1 help   F5 health         

@@ -3,6 +3,7 @@
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie            [m
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
 [1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Act [1m   [m[1m‹ [m[1mFor you 4[m[1m · In progress 0 › Re…[m[1m [m[1m─[m 4 · 4 act [1m─╮[m
+[1m│[m[1mWaits on you[m · foureyes needs you in its terminal · t                         [1m│[m
 [1m│[m[1mFor you[m                               4 [1mIn progress[m                          0[1m│[m
 [1m│[m─────────────────────────────────────── ──────────────────────────────────────[1m│[m
 [1m│[m[7m▌[m[1;7mreview lot 1?             [m[7m master · 4m[m  › 1 other open                       [1m│[m
@@ -19,7 +20,6 @@
 [1m│[m  t terminal · c chat · enter open                                            [1m│[m
 [1m│[m                                                                              [1m│[m
 [1m│[m [1mlook at b1                      [m coder                                       [1m│[m
-[1m│[m  review · asks your review                                                   [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                               
  [1menter[m expand   [1m←→ h l[m column   [1md[m done   [1mT[m triage   [1mF1[m help   [1mF5[m health         

@@ -3,6 +3,7 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                        
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────────────────────────
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 0 · Review 0 › Merge 0 · Blocked 0 ─────────── 4 cards · 4 actions ─╮
+│Waits on you · foureyes needs you in its terminal · t                                                                                     │
 │For you                                      4 In progress                                 0 Review                                      0│
 │────────────────────────────────────────────── ───────────────────────────────────────────── ─────────────────────────────────────────────│
 │▌review lot 1?                     master · 4m  › 1 other open                                nothing here                                │
@@ -19,9 +20,8 @@
 │  t terminal · c chat · enter open                                                                                                        │
 │                                                                                                                                          │
 │ look at b1                              coder                                                                                            │
-│  review · asks your review                                                                                                               │
-│  c chat · enter op╭─ Compose ────────────────────────────────────────────────────────────────────────── directive ▼ ─╮                   │
-│                   │ to: @coder                                                                           · directive │                   │
+│  review · asks you╭─ Compose ────────────────────────────────────────────────────────────────────────── directive ▼ ─╮                   │
+│  c chat · enter op│ to: @coder                                                                           · directive │                   │
 │                   │ Please read @/etc                                                                                │                   │
 │                   │╭────────────────────────────────────────────────────────────────────────────────────────────────╮│                   │
 │                   ││ outside the project: type the path yourself                                                    ││                   │

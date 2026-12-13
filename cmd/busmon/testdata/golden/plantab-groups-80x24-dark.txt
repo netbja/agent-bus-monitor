@@ -12,11 +12,11 @@
 │                                                                              ┃
 │v0.29  ━━━━━━━━━━━━━━━━━━━━━━────────────────────────────────────────────  3/9┃
 │       2 ready · 2 in progress · 1 for you · Next: s1 → coder                 ┃
-│                                                                              ┃
+│v0.29 · Waits on you · person needs a decision · enter                        ┃
+│                                                                              │
 │▼ Leave herdr          ━━────────      1/5  → for you: h2                     │
 │▶        title h1                                           coder  in progress│
 │         title h5                                           coder  approved   │
-│         title h2                                           you    for you    │
 │ ──────────────────────────────────────────────────────────────────────────── │
 │ h1 · coder · in progress                                                     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯

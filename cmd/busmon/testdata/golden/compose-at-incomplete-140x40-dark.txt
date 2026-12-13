@@ -3,25 +3,25 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                        
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────────────────────────
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 0 · Review 0 › Merge 0 · Blocked 0 ─────────── 4 cards · 4 actions ─╮
+│Waits on you · foureyes needs you in its terminal · t                                                                                     │
 │For you                                      4 In progress                                 0 Review                                      0│
 │────────────────────────────────────────────── ───────────────────────────────────────────── ─────────────────────────────────────────────│
 │▌review lot 1?                     master · 4m  › 1 other open                                nothing here                                │
 │▌ ask · "Merge lot 1 now?"                                                                                                                │
 │▌ ! answer · enter open                                                                                                                   │
 │                                                                                                                                          │
-│ need a decision on the width r… foureyes · 6m                                                                                            │
-│  wait             ╭─ Compose ────────────────────────────────────────────────────────────────────────── directive ▼ ─╮                   │
-│  c chat · enter op│ to: @coder                                                                           · directive │                   │
-│                   │ Please read @c                                                                                   │                   │
-│ blocked: waiting f│╭────────────────────────────────────────────────────────────────────────────────────────────────╮│                   │
-│  wait             ││ cmd/                                                                                           ││                   │
-│  screen not readab││ cmd/busmon/compose.go                                                                          ││                   │
-│  t terminal · c ch││ cmd/busmon/                                                                                    ││                   │
-│                   ││ cmd/busmon/tea_compose.go                                                                      ││                   │
-│ look at b1        ││ docs/                                                                                          ││                   │
-│  review · asks you││ docs/my notes.md                                                                               ││                   │
+│ need a decision on╭─ Compose ────────────────────────────────────────────────────────────────────────── directive ▼ ─╮                   │
+│  wait             │ to: @coder                                                                           · directive │                   │
+│  c chat · enter op│ Please read @c                                                                                   │                   │
+│                   │╭────────────────────────────────────────────────────────────────────────────────────────────────╮│                   │
+│ blocked: waiting f││ cmd/                                                                                           ││                   │
+│  wait             ││ cmd/busmon/compose.go                                                                          ││                   │
+│  screen not readab││ cmd/busmon/                                                                                    ││                   │
+│  t terminal · c ch││ cmd/busmon/tea_compose.go                                                                      ││                   │
+│                   ││ docs/                                                                                          ││                   │
+│ look at b1        ││ docs/my notes.md                                                                               ││                   │
+│  review · asks you││                                                                                                ││                   │
 │  c chat · enter op││                                                                                                ││                   │
-│                   ││                                                                                                ││                   │
 │                   │╰────────────────────────────────────────────────────────────────────────────────────────────────╯│                   │
 │                   │                                                                                                  │                   │
 │                   │ ↑↓ choose   enter insert   tab open folder   esc keep text     list incomplete (the 2s deadline) │                   │

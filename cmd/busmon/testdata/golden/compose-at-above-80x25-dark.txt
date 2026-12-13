@@ -3,12 +3,12 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
 ╭─╭─ Compose ────────────────────────────────────────────────── directive ▼ ─╮─╮
-│F│ to: @coder                                                   · directive │0│
-│─│ Please read                                                              │─│
-│▌│                                                                          │ │
+│W│ to: @coder                                                   · directive │ │
+│F│ Please read                                                              │0│
+│─│                                                                          │─│
 │▌│                                                                          │ │
 │▌│╭────────────────────────────────────────────────────────────────────────╮│ │
-│ ││ cmd/                                                                   ││ │
+│▌││ cmd/                                                                   ││ │
 │ ││ cmd/busmon/compose.go                                                  ││ │
 │ ││ cmd/busmon/                                                            ││ │
 │ ││ cmd/busmon/tea_compose.go                                              ││ │
@@ -18,8 +18,8 @@
 │ │  @c                                                                      │ │
 │ │ ↑↓ choose   enter insert   tab open folder   esc keep text       6 files │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
 │ look at b1                       coder                                       │
-│  review · asks your review                                                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  ↑↓ choose   enter insert   tab open folder   esc keep text                     

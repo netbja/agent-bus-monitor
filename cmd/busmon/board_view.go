@@ -170,7 +170,7 @@ type boardView struct {
 	counts  map[boardCol]int
 	active  boardCol
 	drawer  []Line
-	head    Line // the Stuck line over the columns (stuckLine), nil none
+	head    Line // the diagnosis over the columns (diagLine), nil none
 	boardH  int  // the rows the columns have, headers included
 	focused bool
 }
@@ -707,7 +707,7 @@ func (m *Model) fillBoard(width int) {
 	h := max(0, l.rect.H-2)
 	v := boardView{counts: counts, active: u.col, focused: m.ui.focus == PanelNow}
 	if h >= 4 { // the line, the headers, their rule and a card row; else the columns keep the panel
-		v.head = m.stuckLineOf()
+		v.head = diagLine(boardDiagnosis(m.diagInputOf()), inner) // one diagnosis for the Board and the Plan (board-plan-refinements §5)
 	}
 	avail := h - v.y0() // the columns' and the drawer's
 	if r, ok := m.nowRowByKey(u.drawer); ok {

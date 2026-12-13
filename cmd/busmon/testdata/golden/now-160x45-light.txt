@@ -3,7 +3,7 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                                            
 ─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────────────────────────────────────────────
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 2 · Review 2 · Merge 0 › Blocked 1 ─────────────────────────────── 9 cards · 4 actions ─╮
-│Stuck on review · 2 PRs wait for foureyes, oldest 3h                                                                                                          │
+│Waits on you · foureyes needs you in its terminal · t                                                                                                         │
 │For you                               4 In progress                           2 Review                                2 Merge                                0│
 │─────────────────────────────────────── ─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────│
 │ review lot 1?              master · 4m  busmon-charm-b              coder · 1h ▌spec-review                coder · 25m  nothing here                         │

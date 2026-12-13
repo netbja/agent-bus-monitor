@@ -14,15 +14,15 @@
 │                                                                                                  ┃
 │v0.29  ━━━━━━━━━━━━━━▍───────────────────────────────────────────────────────────────────────  1/6┃
 │       1 ready · 2 in progress · 1 for you · Next: requests → coder                               ┃
+│v0.29 · Waits on you · person needs a decision · enter                                            ┃
 │                                                                                                  ┃
 │▼ NOW  2                                                                                          ┃
 │▶        title drawer                                                        coder  in progress   ┃
 │         title notes                                                         you    for you       ┃
 │▼ APPROVED  1                                                                                     ┃
 │         title strip                                                         coder  approved      ┃
-│▼ NEXT  1                                                                                         ┃
-│         title requests                                                      coder  ready         ┃
-│▼ LATER  1                                                                                        │
+│▼ NEXT  1                                                                                         │
+│         title requests                                                      coder  ready         │
 │ ──────────────────────────────────────────────────────────────────────────────────────────────── │
 │ drawer · coder · in progress                                                                     ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯

@@ -3,12 +3,12 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
 ╭─╭─ Compose ────────────────────────────────────────────────── directive ▼ ─╮─╮
-│F│ to: @coder                                                   · directive │0│
-│─│ Review lot 1 please: the reader, the ask mode and the cache.             │─│
-│▌│ Thanks                                                                   │ │
+│W│ to: @coder                                                   · directive │ │
+│F│ Review lot 1 please: the reader, the ask mode and the cache.             │0│
+│─│ Thanks                                                                   │─│
 │▌│                                                                          │ │
 │▌│                                                                          │ │
-│ │                                                                          │ │
+│▌│                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
@@ -18,7 +18,7 @@
 │ │                                                                          │ │
 │ │ Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context  … 2 lines │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│ look at b1                       coder                                       │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   Ctrl+N mode    

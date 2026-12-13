@@ -3,25 +3,25 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 0 · Review 0 › Merge 0 · Blocked 0 ─ 4 · 4 act ─╮
+│Waits on you · foureyes needs you in its terminal · t                                                                 │
 │For you                               4 In progress                           0 Review                               0│
 │─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────│
-│▌review lot 1?              master · 4m  › 1 other open                          nothing here                         │
-│▌ ask · "Merge lot 1 ╭─ Writing to an agent ────────────────────────────────────────────── 2/5 ─╮                     │
-│▌ ! answer · enter op│                                                                          │                     │
-│                     │ i opens the line at the bottom. Type @name then your text: that agent is │                     │
-│ need a decision on t│ woken and reads it. @all reaches every agent; tab completes a name.      │                     │
-│  wait               │                                                                          │                     │
-│  c chat · enter open│   i     the line: @coder please rebase                                   │                     │
-│                     │   I ^O  the compose window, several lines; Ctrl+S sends                  │                     │
-│ blocked: waiting for│                                                                          │                     │
-│  wait               │ Text without @name is a broadcast nobody reads: busmon asks for a second │                     │
-│  screen not readable│ enter before it sends one.                                               │                     │
-│  t terminal · c chat│                                                                          │                     │
-│                     │ ○ ● ○ ○ ○   enter next · ← back · esc skip                               │                     │
-│ look at b1          ╰──────────────────────────────────────────────────────────────────────────╯                     │
+│▌review lot 1?       ╭─ Writing to an agent ────────────────────────────────────────────── 2/5 ─╮                     │
+│▌ ask · "Merge lot 1 │                                                                          │                     │
+│▌ ! answer · enter op│ i opens the line at the bottom. Type @name then your text: that agent is │                     │
+│                     │ woken and reads it. @all reaches every agent; tab completes a name.      │                     │
+│ need a decision on t│                                                                          │                     │
+│  wait               │   i     the line: @coder please rebase                                   │                     │
+│  c chat · enter open│   I ^O  the compose window, several lines; Ctrl+S sends                  │                     │
+│                     │                                                                          │                     │
+│ blocked: waiting for│ Text without @name is a broadcast nobody reads: busmon asks for a second │                     │
+│  wait               │ enter before it sends one.                                               │                     │
+│  screen not readable│                                                                          │                     │
+│  t terminal · c chat│ ○ ● ○ ○ ○   enter next · ← back · esc skip                               │                     │
+│                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
+│ look at b1                       coder                                                                               │
 │  review · asks your review                                                                                           │
 │  c chat · enter open                                                                                                 │
-│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

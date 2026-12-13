@@ -19,7 +19,7 @@
 │ for you: nothing        enter: task page   + - priority   d done                                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 1 · Review 1 › Merge 0 · Blocked 0 ─────────── 6 cards · 4 actions ─╮
-│Stuck on review · 1 PR waits, no gate open                                                                                                │
+│Waits on you · foureyes needs you in its terminal · t                                                                                     │
 │For you                                      4 In progress                                 1 Review                                      1│
 │────────────────────────────────────────────── ───────────────────────────────────────────── ─────────────────────────────────────────────│
 │▌review lot 1?                     master · 4m  h1 title h1                            coder  h5 title h5                            coder│

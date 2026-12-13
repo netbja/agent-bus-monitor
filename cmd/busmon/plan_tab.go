@@ -364,6 +364,9 @@ func (m *Model) planTabItems(p planState, lower int) []ListItem {
 	for _, h := range planHeaderLines(p, ix, lower+listGutter) {
 		items = append(items, ListItem{Line: h, Wide: true})
 	}
+	if d := diagLine(planDiagnosis(m.diagInputOf()), lower+listGutter); d != nil { // the Board's sentence, the plan's scope (board-plan-refinements §5)
+		items = append(items, ListItem{Line: d, Wide: true})
+	}
 	if d := p.draft; d.has { // the draft's banner under the header (onboarding §12.2), enter its ask
 		items = append(items, ListItem{}, ListItem{Key: planTabDraftAsk, Line: draftOverBanner(d, lower), Selectable: true})
 	}

@@ -19,6 +19,7 @@
 │                                                                                                                      ││  ● v0.29  1/6  now                   │
 │v0.29  ━━━━━━━━━━━━━━━━━▋────────────────────────────────────────────────────────────────────────────────────────  1/6││  no checkout here                    │
 │       1 ready · 2 in progress · 1 for you · Next: requests → coder                                                   ││                                      │
+│v0.29 · Waits on you · person needs a decision · enter                                                                ││                                      │
 │                                                                                                                      ││                                      │
 │    #    task                                                                                    agent  state         ││                                      │
 │▼ NOW  2                                                                                                              ││                                      │
@@ -31,7 +32,6 @@
 │▼ LATER  1                                                                                                            ││                                      │
 │         title tag                                                                               you    waits requests││                                      │
 │▶ DONE 1  d shows                                                                                                     ││                                      │
-│                                                                                                                      ││                                      │
 │                                                                                                                      ││                                      │
 │                                                                                                                      ││                                      │
 │                                                                                                                      ││                                      │
