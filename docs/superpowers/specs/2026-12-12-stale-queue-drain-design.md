@@ -134,9 +134,14 @@ Ties 2, 3 and 5 (on it) are `forgetIfClear`'s list.
 run it (`ACLRules`, `+@all -@dangerous`, `%R~*`). `KEYS` would be refused (it is `@dangerous`) and is
 not used. The project is `ValidName`-checked before the glob is built (CLAUDE.md). The script reads
 keys it does not declare, which standalone Redis allows and Redis Cluster does not: this bus runs a
-single broker. Step 2 proves the scans on the disposable broker under the dispatcher's ACL user
-[to confirm]. If they are refused there, step 2 stops and this spec comes back to review: the
-drain is never built on a list read outside the script.
+single broker. The script's writes replicate as effects (the Redis 7 default), which is what lets
+it call `SCAN` and `TIME`. Step 2 proved the scans on a disposable broker under the dispatcher's ACL
+user (`TestDrainGoneQueueUnderDispatcherACL`, built). Each scan is bounded (`COUNT 100`, at most
+1000 rounds), as are the entries judged (500) and the stream span read (5000): a bound reached is a
+tie. The keys scanned are counted and logged with the outcome.
+
+As built, the mission rule reads every `{p}:missions:*` hash, also one whose change record is gone,
+which `HeldBy` (through `ChangeNames`) would not read: stricter, a tie.
 
 ### 3.2a The guarantee, and its window (master's decision, 2026-12-12)
 
@@ -177,11 +182,13 @@ the pid and start judged gone, or `-` for case (b)). It:
 - writes the wake record cleared (`escalated` empty, `at` kept, as rule 1's Clear);
 - returns the acked ids.
 
-Then, outside the script, under the same pass: one wake=no directive to the escalation target
-(as `popEnd`'s ended notice), "drained N message(s) for <agent>, gone (pane gone | not registered), nothing tied:
-<ids>", shown in Activity, and `resolved` for the escalation (§2). The ids are in the text, so
-nothing is silent. A failed notice is logged and retried (`FencedCmdOnce` on `drained:<agent>:<high
-id>`); the drain itself is not undone.
+In the same script (as built in step 2, the way the fenced forget writes its `resolved`,
+reviewer-codex step 1 r1): one wake=no directive to the escalation target (as `popEnd`'s ended
+notice), "drained N message(s) for <agent>, gone (pane gone | not registered), nothing tied:
+<ids>", shown in Activity, and `resolved` for the wake record's escalation (§2, once, with the
+`resolved:<agent>` mark). The ids are in the text, so nothing is silent, and since the notice is
+written with the acknowledgement there is no window where the drain happened and its notice did
+not: nothing to retry. (The first draft wrote them after the script, with a retry mark.)
 
 ### 3.4 Failure is "tied"
 

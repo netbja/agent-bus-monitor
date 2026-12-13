@@ -69,6 +69,9 @@ func Config(d Deps, cfg *dispatch.Config) (*dispatch.HostRuntime, error) {
 	}
 	// The relay proves a reviewer's process by its terminal on the holder (security r1 on 2b).
 	cfg.Relay.Terms = func(ctx context.Context) ([]termhost.Term, error) { return h.Host.List(ctx, project) }
+	// A gone agent's untied queue drained (stale-queue-drain §3): its process
+	// proved ended, no terminal named for it on this holder.
+	cfg.Drain = dispatch.DrainConfig{ProcStart: dispatch.ProcStart, Terms: cfg.Relay.Terms}
 	// The agents' declared texts: a judgement source (background-work-visible §4b).
 	h.Declared = dispatch.DeclaredFrom(b)
 	// A skip that lasts, told once (§4a).
@@ -135,6 +138,9 @@ func ForegroundConfig(d Deps, cfg *dispatch.Config, rt dispatch.Runtime) {
 	// a reviewer's process is proved by its terminal on this holder.
 	if h, ok := rt.(*dispatch.HostRuntime); ok && h != nil && h.Host != nil {
 		cfg.Relay.Terms = func(ctx context.Context) ([]termhost.Term, error) { return h.Host.List(ctx, h.Project) }
+		// A gone agent's untied queue drained (stale-queue-drain §3); with no
+		// holder, no terminal list: case (b) never drains.
+		cfg.Drain = dispatch.DrainConfig{ProcStart: dispatch.ProcStart, Terms: cfg.Relay.Terms}
 	}
 	if paths, err := service.PathsFrom(os.Getenv); err == nil {
 		cfg.Health = realHealthConfig(b, rt, d.Manager, paths, cfg.Clear, &cfg.EscalateTo)

@@ -117,6 +117,9 @@ type Config struct {
 	// BgProcStart reads a pid's start for the hook records' pass
 	// (bgtaskspass.go); nil: ProcStart.
 	BgProcStart func(pid int) (uint64, error)
+	// Drain drains a gone agent's queue when nothing ties it, instead of
+	// escalating it (stale-queue-drain §3); its nil readers drain nothing.
+	Drain DrainConfig
 }
 
 // DefaultConfig returns the spec's pinned values.
@@ -174,6 +177,7 @@ type hooks struct {
 	afterPrompt          func()                   // the prompt returned, its outcome not recorded
 	afterEscalatePending func()                   // escalated=pending is written, nothing sent
 	resumeErr            func(agent string) error // a resume write fails for agent
+	beforeDrain          func()                   // the pass judged a gone agent, the drain's script not run
 }
 
 // testHooks is read once when Run starts; only tests set it.
@@ -901,6 +905,9 @@ func (l *loop) prompt(ctx context.Context, s *step, d Decision) error {
 // recipient role (skipped when the stuck agent is the recipient) + notify →
 // escalated=true. A crash in between resends once on restart (Decide rule 3).
 func (l *loop) escalate(ctx context.Context, s *step, d Decision) error {
+	if drained, err := l.drainGone(ctx, s, d); err != nil || drained {
+		return err // a gone agent's untied queue: drained, nothing to escalate (stale-queue-drain §3)
+	}
 	l.logDecision(s, d)
 	r := s.base(d)
 	if r.LastDelivered == "" && r.PendingTotal == 0 {
