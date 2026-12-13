@@ -3,26 +3,23 @@ package main
 import (
 	"context"
 	"fmt"
-	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
-	"github.com/netbja/agent-bus-monitor/internal/finedraw"
-	"github.com/netbja/agent-bus-monitor/internal/textfmt"
 	"github.com/netbja/agent-bus-monitor/tokens"
 )
 
-// The U page (spec docs/superpowers/specs/2026-10-28-tokens-dashboard-design.md):
-// the account windows with a 24-hour sparkline, every project side by side
-// with a 7-day bar chart, and the open project by agent today. Read every
-// requestPoll tick through the optional tokensReader; a failed read keeps the
-// last value. No cost, by rule; pending, unknown and zero never share a glyph.
+// The U page (spec docs/superpowers/specs/2026-10-28-tokens-dashboard-design.md,
+// redesigned as the Usage overview by busmon-usage MASTER.md): the account
+// limits, the open project's 24h chart, seven days, agents and insights
+// (usage_overview.go). Read every requestPoll tick through the optional
+// tokensReader; a failed read keeps the last value. No cost, by rule;
+// pending, unknown and zero never share a glyph.
 
 // tokensReader is what the U page reads (a *bus.Bus).
 type tokensReader interface {
-	ProjectNames(ctx context.Context) ([]string, error)
 	TokensOf(ctx context.Context, project string) (map[string]bus.TokenRow, bus.TokensMeta, bool, error)
 }
 
@@ -49,243 +46,43 @@ type tokState struct {
 	failed   bool // the last read failed: the values are the kept ones
 }
 
-// readTokens reads every project's tokens and the open project's account
-// history; prev is kept on a failure.
+// readTokens reads the open project's tokens and quarters (the overview's
+// one project filter: no keyspace scan); prev is kept on a failure.
 func readTokens(ctx context.Context, b busReader, project string, now time.Time, prev tokState) tokState {
 	tr, ok := b.(tokensReader)
 	if !ok {
 		return prev
 	}
-	names, err := tr.ProjectNames(ctx)
+	rows, meta, known, err := tr.TokensOf(ctx, project)
 	if err != nil {
 		prev.failed = true
 		return prev
 	}
-	if !slices.Contains(names, project) {
-		names = append(names, project)
-	}
-	out := tokState{polled: true}
-	for _, n := range names {
-		rows, meta, known, err := tr.TokensOf(ctx, n)
+	p := tokProject{name: project, known: known, partial: meta.Partial, days: tokens.ProjectDays(rows), rows: rows}
+	if qr, ok := b.(quartersReader); ok {
+		q, qmeta, qknown, err := qr.TokenQuartersOf(ctx, project)
 		if err != nil {
 			prev.failed = true
 			return prev
 		}
-		p := tokProject{name: n, known: known, partial: meta.Partial, days: tokens.ProjectDays(rows)}
-		if n == project {
-			p.rows = rows
-			if qr, ok := b.(quartersReader); ok {
-				q, meta, known, err := qr.TokenQuartersOf(ctx, n)
-				if err != nil {
-					prev.failed = true
-					return prev
-				}
-				p.q15 = tokQuarters{known: known, rows: q, meta: meta}
-			}
-		}
-		out.projects = append(out.projects, p)
+		p.q15 = tokQuarters{known: qknown, rows: q, meta: qmeta}
 	}
-	return out
+	return tokState{polled: true, projects: []tokProject{p}}
 }
 
-// tokSparkCells is the Projects sparkline's width: 14 cells, seven days of
-// two cells (28 braille points), whatever the data's resolution;
-// tokSparkNarrow, one cell per day, where 14 would push the 7d total off
-// the page (reviewer-codex on 90286e22).
-const (
-	tokSparkCells  = 14
-	tokSparkNarrow = 7
-	tokSparkWide   = 28 // fine, when the row has room: two braille rows (tui-rendering §4.2)
-	tokIdleFold    = 3  // more idle projects than this fold into one line
-)
-
-// tokensPage is the U page's body at width cells. icons is display.icons, off
-// below 80 cells (the caller's tier): an account row's provider and an agent
-// row's provider carry their icon pair, the trailing room paying (busmon-icons §7.3).
-// graphs is the sparklines' resolved style (graphsStyle; "" draws blocks).
+// tokensPage is the U page's body at width cells: the overview's panels and
+// the legend. icons is display.icons, off below 80 cells (the caller's tier):
+// an account row's provider and an agent row's provider carry their icon
+// pair (busmon-icons §7.3). graphs is the charts' resolved style
+// (graphsStyle; "" draws blocks).
 func tokensPage(icons, graphs string, st tokState, budgets map[string]bus.BudgetSnapshot, holds map[string]int64, agents map[string]*agentState,
 	project string, now time.Time, width int, pending bool, bars barView, all bool) []Line {
-	var b body
-	// pending: the first reading is on its way (tokensSkeleton): a shimmering
-	// skeleton row stands where the open project's numbers will be.
-	skeleton := func() {
-		b.text("  ").seg(RoleAccent, Fit(Preview(project), 20)).text(" ").
-			segs(Seg{Text: strings.Repeat(GlyphBarEmpty, 24), Role: RoleMuted, Fade: fadeLevel(now)}).
-			seg(RoleMuted, "  first reading pending").text("\n")
-	}
-	muted := func(s string) { b.seg(RoleMuted, s).text("\n") }
-	barW := 20 // a zone's bars, against its largest row (busmon pages, Tokens)
+	lines := overview(icons, graphs, st, budgets, holds, agents, project, now, width, pending, bars, all)
+	legend := "in = input + cache writes " + GlyphNone + " out = output " + GlyphNone + " ~ still counting " + GlyphNone + " no cost, by rule"
 	if width < 100 {
-		barW = 8
+		legend = "in: input + cache writes " + GlyphNone + " ~ counting " + GlyphNone + " no cost"
 	}
-	relBar := func(v, max int64) Line {
-		if max <= 0 {
-			return Line{S(RoleDim, strings.Repeat(" ", barW))}
-		}
-		return rampGauge(float64(v)*100/float64(max), barW, volumeRamp(RoleOK), false) // a light gradient (tui-rendering §4.2)
-	}
-
-	// The overview's panels first (busmon-usage MASTER.md), then every
-	// project's week, as before.
-	b.join(overview(icons, graphs, st, budgets, holds, agents, project, now, width, pending, bars, all)).text("\n")
-	days := tokens.LastDays(now, time.Local, 7)
-	today := days[len(days)-1]
-	joined := width < 90 // one in+out column
-	cols := fmt.Sprintf(" %8s %8s", "in", "out")
-	if joined {
-		cols = fmt.Sprintf(" %8s", "in+out")
-	}
-	// The header names each column over it, and the line under it the
-	// sparkline's period (tokens-layout): the totals are the seven days' in+out.
-	lead := strings.Repeat(" ", 22-Width("Projects")) + cols + "  "
-	spark, sparkRows := tokSparkCells, 1
-	switch fits := func(n int) bool { return 22+Width(cols)+2+n+2+barW+2+8 <= width }; { // name, in/out, spark, bar, total
-	case graphs == graphsBraille && fits(tokSparkWide):
-		spark, sparkRows = tokSparkWide, 2
-	case graphs == graphsBraille && fits(tokSparkCells):
-		sparkRows = 2
-	case !fits(tokSparkCells):
-		spark = tokSparkNarrow
-	}
-	b.segs(Seg{Text: "Projects", Role: RoleText, Bold: true}).
-		seg(RoleMuted, lead+pad("7 days", spark)+"  "+strings.Repeat(" ", barW)+fmt.Sprintf("  %8s", "7d total")).text("\n")
-	b.seg(RoleMuted, strings.Repeat(" ", 22)+strings.Repeat(" ", Width(cols)+2)+days[0][5:]+" to "+today[5:]).text("\n")
-	// unknownRow keeps the open project visible, unknown, with its reason,
-	// once no reading is pending any more (never folded, never 0).
-	unknownRow := func(reason string) {
-		b.text("  ").seg(RoleAccent, Fit(Preview(project), 20)).seg(RoleMuted, fmt.Sprintf(" %8s %8s  ", "?", "?")).seg(RoleMuted, reason).text("\n")
-	}
-	if !st.polled && pending {
-		skeleton()
-	} else if !st.polled {
-		unknownRow("not read yet")
-	} else {
-		ps := append([]tokProject(nil), st.projects...)
-		sort.SliceStable(ps, func(i, j int) bool {
-			if (ps[i].name == project) != (ps[j].name == project) {
-				return ps[i].name == project
-			}
-			a, c := ps[i].days[today], ps[j].days[today]
-			return a.In+a.Write+a.Out > c.In+c.Write+c.Out
-		})
-		var maxTotal, maxToday int64
-		top := ""
-		for _, p := range ps {
-			var total int64
-			for _, d := range days {
-				u := p.days[d]
-				total += u.In + u.Write + u.Out
-			}
-			maxTotal = max(maxTotal, total)
-			if u := p.days[today]; p.known && u.In+u.Write+u.Out > maxToday {
-				maxToday, top = u.In+u.Write+u.Out, p.name
-			}
-		}
-		var none []string
-		// A project with no tokens in the seven days is dimmed; more than
-		// tokIdleFold of them fold into one line (tui-rendering §4.2). The
-		// open project is never folded.
-		weekOf := func(p tokProject) (week []float64, total, rowMax int64) {
-			for _, d := range days {
-				v := p.days[d].In + p.days[d].Write + p.days[d].Out
-				total += v
-				rowMax = max(rowMax, v)
-				week = append(week, float64(v))
-			}
-			return week, total, rowMax
-		}
-		idle := 0
-		for _, p := range ps {
-			if _, total, _ := weekOf(p); p.known && p.name != project && total == 0 {
-				idle++
-			}
-		}
-		fold := idle > tokIdleFold
-		sparkAt := strings.Repeat(" ", 22+Width(cols)+2) // the sparkline's column
-		for _, p := range ps {
-			if !p.known && p.name == project {
-				if pending {
-					skeleton()
-				} else {
-					unknownRow("no tokens recorded (no dispatch service counting them)")
-				}
-				continue
-			}
-			if !p.known {
-				none = append(none, p.name)
-				continue
-			}
-			week, total, rowMax := weekOf(p)
-			quiet := total == 0 && p.name != project
-			if quiet && fold {
-				continue
-			}
-			u := p.days[today]
-			mark := ""
-			if p.partial {
-				mark = "~"
-			}
-			role, text := RoleText, RoleText
-			if p.name == project {
-				role = RoleAccent
-			}
-			if quiet {
-				role, text = RoleDim, RoleDim
-			}
-			num := func(s string) Seg { return Seg{Text: s, Role: text, Bold: p.name == top} } // the zone's top consumer
-			// The sparkline, scaled per row (its own shape; the bar compares),
-			// on the accent's ramp; its top row and the row's largest day go
-			// on the line above, which also keeps two bar rows apart
-			// (tokens-layout).
-			lines, share := finedraw.SparkLines(week, float64(rowMax), spark, sparkRows, graphs)
-			ramp := volumeRamp(RoleAccent)
-			sparkSegs := func(line string) Line {
-				var l Line
-				for i, g := range []rune(line) {
-					c := Seg{Text: string(g), Role: RoleAccent}
-					c.Ink, _ = ramp.ink(share[i])
-					if n := len(l); n > 0 && l[n-1].Ink == c.Ink {
-						l[n-1].Text += c.Text
-						continue
-					}
-					l = append(l, c)
-				}
-				return l
-			}
-			above := Line{S(RoleDim, sparkAt)}
-			if len(lines) > 1 {
-				above = append(above, sparkSegs(lines[0])...)
-			} else {
-				above = append(above, S(RoleDim, strings.Repeat(" ", spark)))
-			}
-			if rowMax > 0 {
-				above = append(above, S(RoleMuted, "  max "+textfmt.TokCount(rowMax)+"/day"))
-			}
-			b.segs(above...).text("\n")
-			b.text("  ").seg(role, Fit(Preview(p.name), 20))
-			if joined {
-				b.segs(num(fmt.Sprintf(" %8s", mark+textfmt.TokCount(u.In+u.Write+u.Out))))
-			} else {
-				b.segs(num(fmt.Sprintf(" %8s", mark+textfmt.TokCount(u.In+u.Write)))).seg(text, fmt.Sprintf(" %8s", mark+textfmt.TokCount(u.Out)))
-			}
-			b.text("  ").segs(sparkSegs(lines[len(lines)-1])...)
-			b.text("  ").segs(relBar(total, maxTotal)...).seg(text, fmt.Sprintf("  %8s", mark+textfmt.TokCount(total))).text("\n")
-		}
-		if fold {
-			b.text("  ").seg(RoleDim, fmt.Sprintf("%d projects idle this week", idle)).text("\n")
-		}
-		if len(none) > 0 {
-			b.text("  ").seg(RoleMuted, Preview(strings.Join(none, " "))+"  no data (no dispatch service counting tokens)").text("\n")
-		}
-	}
-
-	b.text("\n")
-	if width < 100 {
-		muted("in: input + cache writes " + GlyphNone + " ~ counting " + GlyphNone + " no cost")
-	} else {
-		muted("in = input + cache writes " + GlyphNone + " out = output " + GlyphNone + " ~ still counting " + GlyphNone + " no cost, by rule")
-	}
-	lines := b.Lines()
+	lines = append(lines, nil, Line{S(RoleMuted, legend)})
 	for i := range lines {
 		lines[i] = FitLine(lines[i], width)
 	}

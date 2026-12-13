@@ -1,25 +1,25 @@
- acme-shop   ● bus ok   health ?42   ■ dispatch up                                                                                                                                   20:05:55
+ acme-shop   ● bus ok   health ?42   ■ dispatch up                                                                                                                                   20:22:44
  ♙ Pilot [human]   pilot master   claude 5h ━━━│━ 52% │ 7d ━━━━━━│━━━ 44%   codex 5h ━━│━━ 31%
 ╭─ Agents ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 5 agents · 2 working · 1 blocked ─╮
 │    agent          state     updated queue    ctx         mem   cpu   flags                    message                                                                                      │
-│▶ ● coder          working   19m     4 msg    120k        —     —     gate 1 · wip 1/2         refactoring the stream parser                                                                │
-│  ▲ sentinel       blocked   1m      ·        —           —     —                              no API key for the nightly refresh                                                           │
-│  ○ foureyes       idle      10m     2 msg    —           —     —     armed                    waiting for a diff to review                                                                 │
-│  ● master         working   1m      1 msg    84k         —     —     pilot                    driving the slice                                                                            │
+│▶ ● coder          working   18m     4 msg    120k        —     —     gate 1 · wip 1/2         refactoring the stream parser                                                                │
+│  ▲ sentinel       blocked   35s     ·        —           —     —                              no API key for the nightly refresh                                                           │
+│  ○ foureyes       idle      9m      2 msg    —           —     —     armed                    waiting for a diff to review                                                                 │
+│  ● master         working   50s     1 msg    84k         —     —     pilot                    driving the slice                                                                            │
 │  ✓ architect      done      5h      ·        —           —     —                              verdict on the caching question                                                              │
 ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Tokens · today · anthropic 52% 5h ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── esc back ─╮
 │ ╭─ Account limits ───────────────────────────╮ ╭─ Token rate · last 24h  tokens / 15 min ────────────────────────────────── ● input  ● output ╮ ╭─ 7 days · 102.8M ──────────────────────╮ │
 │ │   CLAUDE                        5h · 52%   │ │ 500k                                                                                         │ │       19.8M          19.7M             │ │
-│ │   5h  ━━│━   52% · resets today 22:04      │ │                                                                                              │ │       ████ 15.4M     ████ 15.2M        │ │
-│ │   wk  ━━│━   44% · resets Wed 16 Dec 20:04 │ │                                                                                              │ │       ████ ▂▂▂▂      ████ ▁▁▁▁         │ │
+│ │   5h  ━━│━   52% · resets today 22:22      │ │                                                                                              │ │       ████ 15.4M     ████ 15.2M        │ │
+│ │   wk  ━━│━   44% · resets Wed 16 Dec 20:22 │ │                                                                                              │ │       ████ ▂▂▂▂      ████ ▁▁▁▁         │ │
 │ │   On track: you should reach the reset     │ │                                                                                              │ │       ████ ████      ████ ████ 10.8M   │ │
 │ │   with room to spare.                      │ │ 250k                                       ⢀⣀⣀⣀⠤⠢⠤⠤⠤⠤⢄⣀                                      │ │  ▄▄▄▄ ████ ████ ▃▃▃▃ ████ ████ ▃▃▃▃    │ │
 │ │   ──────────────────────────────────────   │ │                                ⢀⣀⣀⠤⠤⠤⠤⠒⠒⠊⠉⠉⠁           ⠉⠉⠉⠒⠢⠤⠤⠤⠤⣀⣀⣀                          │ │  ████ ████ ████ ████ ████ ████ ████    │ │
 │ │   CODEX                         5h · 31%   │ │                     ⢀⣀⡠⢄⡠⠒⠒⠒⠒⠉⠉⠁                                   ⠉⠑⠒⠒⠒⠒⠤⠤⠤⣀⡀               │ │  ████ ████ ████ ████ ████ ████ ████    │ │
-│ │   5h  ━━━│━━━   31% · resets today 23:04   │ │          ⣀⣀⡠⠤⠤⠤⠒⠉⠒⠉⠉⠁                                                        ⠈⠉⠉⠑⠒⠒⠒⠒⠤⠤⣀⣀⡀   │ │  ████ ████ ████ ████ ████ ████ ████    │ │
+│ │   5h  ━━━│━━━   31% · resets today 23:22   │ │          ⣀⣀⡠⠤⠤⠤⠒⠉⠒⠉⠉⠁                                                        ⠈⠉⠉⠑⠒⠒⠒⠒⠤⠤⣀⣀⡀   │ │  ████ ████ ████ ████ ████ ████ ████    │ │
 │ │   On track: you should reach the reset     │ │    0 ⠶⠭⠭⠭⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠬⠭⠵ │ │  ████ ████ ████ ████ ████ ████ ████    │ │
-│ │   with room to spare.                      │ │          22:00  00:00  02:00   04:00  06:00  08:00  10:00   12:00  14:00  16:00  18:00 20:00 │ │  Mon  Tue  Wed  Thu  Fri  Sat  Sun     │ │
+│ │   with room to spare.                      │ │         22:00  00:00  02:00   04:00  06:00  08:00  10:00   12:00  14:00  16:00  18:00  20:00 │ │  Mon  Tue  Wed  Thu  Fri  Sat  Sun     │ │
 │ ╰────────────────────────────────────────────╯ ╰──────────────────────────────────────────────────────────────────────────────────────────────╯ ╰────────────────────────────────────────╯ │
 │ ╭─ Agents · today · acme-shop · 10.8M tokens ───────────────────────────────────────────────────────────────────────────────────────╮ ╭─ Insights ───────────────────────────────────────╮ │
 │ │ agent            provider      input   output    total   share                                                                    │ │ Top consumer                                     │ │
@@ -31,12 +31,12 @@
 │ │                                                                                                                                   │ │ Daily average                                    │ │
 │ │                                                                                                                                   │ │   14.7M/day  over 7 of 7 days                    │ │
 │ ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ ╰──────────────────────────────────────────────────╯ │
-│ Projects                     in      out  7 days                                              7d total                                                                                     │
-│                                           12-07 to 12-13                                                                                                                                   │
-│                                           ⣀⣀⣀⣀⣿⣿⣿⣿⣶⣶⣶⣶⣀⣀⣀⣀⣿⣿⣿⣿⣶⣶⣶⣶⣀⣀⣀⣀  max 19.8M/day                                                                                                      │
-│   acme-shop                9.0M     1.8M  ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿  ████████████████████    102.8M                                                                                     │
 │                                                                                                                                                                                            │
 │ in = input + cache writes · out = output · ~ still counting · no cost, by rule                                                                                                             │
+│                                                                                                                                                                                            │
+│                                                                                                                                                                                            │
+│                                                                                                                                                                                            │
+│                                                                                                                                                                                            │
 │                                                                                                                                                                                            │
 │                                                                                                                                                                                            │
 │                                                                                                                                                                                            │

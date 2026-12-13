@@ -79,9 +79,6 @@ type q15Fake struct {
 	rows  map[string]bus.TokenRow
 }
 
-func (f *q15Fake) ProjectNames(context.Context) ([]string, error) {
-	return []string{"agent-bus-monitor", "blog"}, nil
-}
 func (f *q15Fake) TokenQuartersOf(_ context.Context, p string) (map[string]bus.TokenRow, bus.TokenQuartersMeta, bool, error) {
 	f.asked = append(f.asked, p)
 	return f.rows, bus.TokenQuartersMeta{From: 1, At: 2}, true, nil

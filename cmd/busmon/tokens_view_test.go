@@ -12,8 +12,8 @@ import (
 	"github.com/netbja/agent-bus-monitor/quota"
 )
 
-// tokFixtureState is today's shape: this project busy and partial, one
-// quieter, one with no tokens key; a 24-hour history for claude's 5h window.
+// tokFixtureState is today's shape: the open project busy and partial, its
+// quarters measured for 24 hours, input climbing over the last three.
 func tokFixtureState(now time.Time) tokState {
 	day := func(back int) string { return now.In(time.Local).AddDate(0, 0, -back).Format("2006-01-02") }
 	abm := map[string]bus.TokenRow{
@@ -22,13 +22,15 @@ func tokFixtureState(now time.Time) tokState {
 		bus.TokenKey(day(1), "coder", "anthropic"):    {In: 2_000_000, Out: 500_000, N: 10},
 		bus.TokenKey(day(3), "master", "anthropic"):   {In: 700_000, Out: 100_000, N: 5},
 	}
-	hl := map[string]bus.TokenRow{bus.TokenKey(day(5), "coder", "anthropic"): {In: 170_000, N: 1}}
-	st := tokState{polled: true, projects: []tokProject{
-		{name: "blog", known: true, days: daysOf(hl)},
-		{name: "agent-bus-monitor", known: true, partial: true, days: daysOf(abm), rows: abm},
-		{name: "wiki"},
+	cur := now.Unix() - now.Unix()%900
+	q := map[string]bus.TokenRow{}
+	for b := range 12 { // the last three hours, input climbing
+		q[bus.TokenQuarterKey(cur-int64(b)*900, "foureyes", "anthropic")] = bus.TokenRow{In: int64(12-b) * 40_000, Out: 9_000}
+	}
+	return tokState{polled: true, projects: []tokProject{
+		{name: "agent-bus-monitor", known: true, partial: true, days: daysOf(abm), rows: abm,
+			q15: tokQuarters{known: true, rows: q, meta: bus.TokenQuartersMeta{At: now.UnixMilli(), From: cur - 95*900}}},
 	}}
-	return st
 }
 
 func daysOf(rows map[string]bus.TokenRow) map[string]bus.TokenRow {
@@ -81,28 +83,16 @@ func TestTokensPagePendingUnknownZero(t *testing.T) {
 		"coder":          {registered: true, pid: 1, identSession: "0198e5c4-coder-1", provider: "anthropic"},
 		"reviewer-codex": {registered: true, pid: 2, provider: "openai", client: "codex"},
 	}
-	// The open project's row stays, unknown, with its reason: never folded, never 0.
-	openRow := func(s string) string {
-		for _, l := range strings.Split(s, "\n") {
-			if strings.HasPrefix(strings.TrimSpace(l), "agent-bus-monitor ") && strings.Contains(l, "?") {
-				return l
-			}
-		}
-		return ""
-	}
-	if s := pageText(tokState{}, agents, 120); !strings.Contains(openRow(s), "not read yet") || strings.Contains(s, " 0 ") {
+	// The open project's panels say why, with ?: never 0.
+	if s := pageText(tokState{}, agents, 120); !strings.Contains(s, "? not read yet") || strings.Contains(s, " 0 ") {
 		t.Errorf("before the first read:\n%s", s)
 	}
-	none := tokState{polled: true, projects: []tokProject{{name: "agent-bus-monitor"}, {name: "other"}}}
-	s := pageText(none, agents, 120)
-	if !strings.Contains(openRow(s), "no tokens recorded") || strings.Contains(s, "agent-bus-monitor other") {
-		t.Errorf("no tokens key: the open project must be its own ? row, the others fold:\n%s", s)
-	}
-	if !strings.Contains(s, "other  no data") {
-		t.Errorf("another project without a key no longer folds:\n%s", s)
+	none := tokState{polled: true, projects: []tokProject{{name: "agent-bus-monitor"}}}
+	if s := pageText(none, agents, 120); !strings.Contains(s, "? no tokens recorded") {
+		t.Errorf("no tokens key: the open project must say why:\n%s", s)
 	}
 	zero := tokState{polled: true, projects: []tokProject{{name: "agent-bus-monitor", known: true}}}
-	s = pageText(zero, agents, 120)
+	s := pageText(zero, agents, 120)
 	for _, l := range strings.Split(s, "\n") {
 		if strings.Contains(l, "coder") && !strings.Contains(l, " 0 ") {
 			t.Errorf("a proved session with nothing today reads 0: %q", l)
@@ -173,26 +163,23 @@ func checkReaderIconPairs(t *testing.T, name string, g *grid, r Rect) {
 	}
 }
 
-// tokFake is a poll reader that also reads tokens, counting the scans.
+// tokFake is a poll reader that also reads tokens, counting the reads.
 type tokFake struct {
 	*fakeReader
-	scans    int
+	scans    int  // the tokens reads
 	tokFails bool // only the tokens read fails; the rest of the poll goes on
 }
 
-func (f *tokFake) ProjectNames(context.Context) ([]string, error) {
+func (f *tokFake) TokensOf(context.Context, string) (map[string]bus.TokenRow, bus.TokensMeta, bool, error) {
 	f.scans++
 	if f.tokFails {
-		return nil, fmt.Errorf("broker away")
+		return nil, bus.TokensMeta{}, false, fmt.Errorf("broker away")
 	}
-	return []string{"p"}, nil
-}
-func (f *tokFake) TokensOf(context.Context, string) (map[string]bus.TokenRow, bus.TokensMeta, bool, error) {
 	return nil, bus.TokensMeta{}, false, nil
 }
 func (f *tokFake) QuotaHist(context.Context, int64) ([]bus.QuotaSample, error) { return nil, nil }
 
-// The poll reads tokens (a keyspace SCAN) only while the U page is open:
+// The poll reads tokens (the open project's keys) only while the U page is open:
 // once on each opening (even after an earlier successful read), then every
 // requestPoll ticks after the last attempt, a failed one included.
 func TestTokensReadOnlyWhileTheUPageIsOpen(t *testing.T) {

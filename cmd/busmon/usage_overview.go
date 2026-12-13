@@ -17,7 +17,7 @@ import (
 // The Usage overview (busmon-usage MASTER.md): the U page's panels. The
 // first row holds the account limits, the rolling 24h chart and the seven
 // local days (about 25/52/23 %), the second the open project's agents and
-// the insights (72/28); every other project's week follows, as before. On
+// the insights (72/28): the open project only, every panel. On
 // resize the insights leave the agents' row first, then every panel stacks;
 // the page scrolls. Numbers stay authoritative; no cost, no new read.
 
@@ -590,7 +590,11 @@ func overview(icons, graphs string, st tokState, budgets map[string]bus.BudgetSn
 	}
 	week := func(h int) func(inner int) []Line {
 		return func(inner int) []Line {
-			if !open.known {
+			switch {
+			case !open.known && pending: // the first reading is on its way (tokensSkeleton): a shimmering row
+				return []Line{{S(RoleAccent, Fit(Preview(project), 20)+" "), Seg{Text: strings.Repeat(GlyphBarEmpty, 24), Role: RoleMuted, Fade: fadeLevel(now)},
+					S(RoleMuted, "  first reading pending")}}
+			case !open.known:
 				return []Line{{S(RoleMuted, "? "+tokReason(st, pending))}}
 			}
 			return weekPanel(open, now, graphs, inner, h)
