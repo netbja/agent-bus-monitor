@@ -43,6 +43,7 @@ type settingsPage struct {
 	text    string      // the editor's text
 	capture bool        // the edited key waits for a key press (settings-key-capture (2))
 	choice  int         // a key chosen with ←→ (rowChoices): the option under the cursor
+	check   *checkList  // the edited list key's checklist, open (nil = none)
 	confirm string      // the key a d waits a y for
 	reset   []string    // the keys a D waits a y for (nil = none)
 	err     string      // the last refusal, in the rule's own words
@@ -185,9 +186,9 @@ func (m *Model) gotSettings(msg settingsMsg) {
 	case msg.err != nil && errors.As(msg.err, &refused):
 		s.err = refused.Why // the editor stays open
 	case msg.err != nil:
-		s.err, s.edit, s.confirm, s.reset, s.list, s.capture = msg.err.Error(), "", "", nil, nil, false
+		s.err, s.edit, s.confirm, s.reset, s.list, s.check, s.capture = msg.err.Error(), "", "", nil, nil, nil, false
 	case len(msg.keys) > 0:
-		s.err, s.edit, s.confirm, s.reset, s.list, s.capture = "", "", "", nil, nil, false
+		s.err, s.edit, s.confirm, s.reset, s.list, s.check, s.capture = "", "", "", nil, nil, nil, false
 		var said []string
 		for _, k := range msg.keys {
 			if w := m.applySettings(k); indexOf(said, w) < 0 {
@@ -479,7 +480,16 @@ func (m *Model) settingsKey(act Action, k Key) tea.Cmd {
 			cur := m.cfg.settings.Sound.Files[event]
 			s.edit, s.list, s.err = row.Key, newOptionList(soundOptions(event, cur), choiceValue(row)), ""
 			s.list.hint = "each sound plays as the cursor reaches it"
-		case rowChoices(row) != nil:
+		case key.List && (key.Choices() != nil || row.Key == "notify.targets"): // a checklist (config-closed-sets §3.4)
+			s.edit, s.check, s.err = row.Key, m.settingsCheckList(s, key, row), ""
+		case len(rowChoices(row)) == 2 && !key.Guarded: // two values, no stake: flipped and written like a Bool
+			c := rowChoices(row)
+			v := c[0]
+			if choiceValue(row) == c[0] {
+				v = c[1]
+			}
+			return m.settingsCmd(func() error { return config.SetAsPerson(path, row.Key, v) }, row.Key)
+		case rowChoices(row) != nil: // a guarded key, or 3 to 6 values: Enter writes the one shown
 			s.edit, s.choice = row.Key, max(0, indexOf(rowChoices(row), choiceValue(row)))
 		case key.Choices() != nil && !key.List: // a long fixed list: chosen from it, never typed (language-picker)
 			s.edit, s.list = row.Key, newOptionList(key.Choices(), row.Value)
@@ -549,6 +559,13 @@ func (m *Model) keepSettingInView(p *page) {
 	}
 	// An open list under the row shows whole: its entries and its two lines
 	// (sound-settings-fix: the sound list opened below the window).
+	if l := p.set.check; l != nil && p.set.edit != "" { // a checklist shows whole too
+		end := p.set.selLine + len(l.items) + 1
+		if rows := m.readerRows(); rows > 0 && end >= p.top+rows {
+			p.top = min(p.set.selLine, end-rows+1)
+			m.clampPage(p)
+		}
+	}
 	if l := p.set.list; l != nil && p.set.edit != "" {
 		end := p.set.selLine + min(len(l.visible()), optionListRows) + 2
 		if l.hint != "" {
@@ -568,7 +585,7 @@ func (m *Model) settingsEditKey(k Key, row settingRow) tea.Cmd {
 	s := m.rd.top().set
 	path := config.Path(m.settingsGetenv())
 	if k.Code == keyEscape {
-		s.edit, s.err, s.list, s.capture = "", "", nil, false
+		s.edit, s.err, s.list, s.check, s.capture = "", "", nil, nil, false
 		return nil
 	}
 	if s.edit == projectBaseKey {
@@ -577,12 +594,19 @@ func (m *Model) settingsEditKey(k Key, row settingRow) tea.Cmd {
 	if s.list != nil && s.edit == row.Key { // a key with a fixed list (language-picker)
 		return m.optionListKey(s, k, row.Key, path)
 	}
+	if s.check != nil && s.edit == row.Key {
+		return m.checkListKey(s, k, row.Key, path)
+	}
 	if choices := rowChoices(row); s.edit == row.Key && choices != nil {
 		switch k.Code {
 		case keyLeft:
 			s.choice = (s.choice + len(choices) - 1) % len(choices)
 		case keyRight:
 			s.choice = (s.choice + 1) % len(choices)
+		case keyRune: // Space moves too, nothing written (config-closed-sets §3.6)
+			if k.Rune == ' ' {
+				s.choice = (s.choice + 1) % len(choices)
+			}
 		case keyEnter:
 			v := choices[s.choice]
 			return m.settingsCmd(func() error { return config.SetAsPerson(path, row.Key, v) }, row.Key)
@@ -946,6 +970,12 @@ func settingsPanel(s *settingsPage, sel, width int) ([]Line, int) {
 				n++
 			}
 		}
+		if s.edit == r.Key && s.check != nil {
+			for _, l := range s.check.lines(width) {
+				b.segs(l...).text("\n")
+				n++
+			}
+		}
 		if r.Key == "display.icons" {
 			b.segs(iconSample(width)...).text("\n")
 			n++
@@ -1098,6 +1128,12 @@ func settingControl(s *settingsPage, r settingRow) Line {
 	if s.edit == r.Key && s.list != nil {
 		return Line{S(RoleAccent, "[ "+Preview(s.list.filter)+" ]"), S(RoleMuted, "  type to filter")}
 	}
+	if s.edit == r.Key && s.check != nil {
+		if s.err != "" {
+			return Line{S(RoleAccent, "[ checklist below ]"), S(RoleAttention, "  "+Preview(s.err))}
+		}
+		return Line{S(RoleAccent, "[ checklist below ]")}
+	}
 	if s.edit == r.Key && s.capture {
 		return Line{S(RoleAccent, "[ press a key… ]"), S(RoleMuted, "  Esc cancels · e types it · never ctrl+c/z/s/q")}
 	}
@@ -1203,13 +1239,13 @@ var settingHelps = map[string]string{
 	"person.language":              "the language master writes to you in, chosen from the ISO 639-1 list (enter opens it, type to filter: fr, fran, french); the bus stays English",
 	"start.team":                   "the roles agentbus start opens for a new project, separated by commas",
 	"notify.on":                    "sends notifications to the targets of notify.toml",
-	"notify.targets":               "the targets of notify.toml to send to, separated by commas",
-	"notify.events":                "decision, stall, fail, blocked, prompt, for-you; separated by commas",
+	"notify.targets":               "the targets of notify.toml to send to: enter opens a checklist of them, space checks one, enter writes",
+	"notify.events":                "the events sent: decision, stall, fail, blocked, prompt, for-you; enter opens a checklist, space checks one, enter writes (none checked: nothing is sent)",
 	"notify.detail":                "summary sends no agent text; full sends it to a private target only",
 	"notify.delay":                 "how long an event waits before it is sent",
 	"notify.max_per_hour":          "messages an hour at most; a fail or a stall always goes",
 	"notify.quiet":                 "HH:MM-HH:MM; only the exempt events are sent then",
-	"notify.quiet_exempt":          "the events still sent in quiet hours, separated by commas",
+	"notify.quiet_exempt":          "the events still sent in quiet hours: enter opens a checklist, space checks one, enter writes",
 	"dispatch.self_repair":         "relaunches a dead agent in a new pane, resumed, master first. on or off; shadow (development mode only) decides what it would do and acts on nothing: on relaunches (R1; a missing required tab recreated, R2) and tells master; shadow records what it would do (health self-repair, agentbus swaps). The dispatch service reads it at its start",
 	"dispatch.pop_retire":          "a pop (security, docs...) that has finished, with nothing left for it, is ended by the dispatcher itself: its pane closed, unregistered, master told without waking; off: nobody does",
 	"dispatch.pop_retire_after":    "how long a pop stays idle or done, nothing left for it, before the dispatcher ends it; 0 is off",

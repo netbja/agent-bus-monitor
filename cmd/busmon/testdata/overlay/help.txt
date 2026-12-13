@@ -136,7 +136,7 @@ KEYS
   home end             the first key or group, the last
   ←→                   → into the keys, ← back to the groups (a narrow page: they step the tabs); on an open choice they change its value
   tab                  move the focus between the groups and the keys
-  enter                on a group: go to its keys; on a key: flip an on/off, open a choice or the line editor (enter writes, esc leaves the file as it is; a number or a duration takes only its digits and units, + and - step it)
+  enter                on a group: go to its keys; on a key: flip an on/off or a two-value setting, open a choice (←→ or space change it), a checklist (↑↓ move, space checks one) or the line editor; enter writes, esc leaves the file as it is; a number or a duration takes only its digits and units, + and - step it
   d                    remove the selected key from config.toml (y confirms): what applies next is named
   D                    remove every key of the group set in config.toml (y confirms); your own backup.after_* stay
   H                    history, as everywhere (not while a value is being edited)
