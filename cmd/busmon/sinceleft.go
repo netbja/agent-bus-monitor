@@ -19,7 +19,7 @@ type sinceLine struct {
 	At   time.Time
 	Who  string
 	Text string
-	Dim  bool // a health line that is no transition to warn or fail
+	Dim  bool // a health line that is no transition to warn or fail, an inconclusive verdict
 	Row  recapRow
 }
 
@@ -101,6 +101,7 @@ func buildSinceLeft(in recapInput) sinceLeft {
 		copy := v
 		add(at, v.Reviewer, strings.ToUpper(v.Decision)+" "+GlyphNone+" "+v.Subject+" ("+v.Author+")",
 			recapRow{Key: "verdict:" + v.ID, Kind: "verdict", Ref: v.Ref, Verdict: &copy, Selectable: true})
+		s.Lines[len(s.Lines)-1].Dim = v.Decision == bus.Inconclusive // not the person's to act on (verdict-inconclusive §5)
 	}
 	for i := range in.Swaps {
 		sw := in.Swaps[i]

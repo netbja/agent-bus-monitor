@@ -476,8 +476,6 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case ideaMsg:
 		m.gotIdea(msg)
 		m.refresh()
-	case recapMsg:
-		m.gotRecap(msg)
 	case sinceMsg:
 		m.gotSince(msg)
 		m.refresh()

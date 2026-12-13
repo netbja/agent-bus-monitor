@@ -1,7 +1,6 @@
 package main
 
 import (
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -164,23 +163,6 @@ func TestPromptBeatsAnswered(t *testing.T) {
 	a := &agentState{state: "working", stateAt: now.Add(-time.Minute), obsPrompt: true, obsAt: now}
 	if _, w, _, _ := stateLook(a); w != "blocked" || !waitsForPerson(a) {
 		t.Fatalf("stateLook = %q, want blocked for a pane prompt", w)
-	}
-}
-
-// A directive addressed to the person's own identity is expected from them;
-// once the person replies in its thread it is not.
-func TestRecapListsDirectivesToThePerson(t *testing.T) {
-	now := time.Now()
-	id := func(d time.Duration) string { return strconv.FormatInt(now.Add(d).UnixMilli(), 10) + "-0" }
-	cmds := []bus.Event{{Kind: "cmd", ID: id(-time.Hour), From: "master", Target: "charlie", Type: bus.CmdDirective, Message: "pick a window"}}
-	m := buildRecap(recapInput{Now: now, Human: "charlie", Commands: cmds, Agents: map[string]*agentState{}})
-	if !recapHas(m, "pick a window") {
-		t.Fatal("a directive to the person is missing from For you")
-	}
-	cmds = append(cmds, bus.Event{Kind: "cmd", ID: id(-time.Minute), From: "charlie", Target: "master", Type: bus.CmdReply, Ref: cmds[0].ID, Human: true})
-	m = buildRecap(recapInput{Now: now, Human: "charlie", Commands: cmds, Agents: map[string]*agentState{}})
-	if recapHas(m, "pick a window") {
-		t.Fatal("a directive the person answered is still expected")
 	}
 }
 

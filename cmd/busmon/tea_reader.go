@@ -63,7 +63,7 @@ type page struct {
 	infoOpen    bool // z: Info opened in a short terminal (folded otherwise, Q3)
 	infoLine    Line // folded Info's one line
 
-	sel       int        // ovPlan: the selected item; ovRecap: the cursor's row
+	sel       int        // ovPlan: the selected item
 	expanded  bool       // ovPlan: the done group is open
 	laterOpen bool       // ovPlan: LATER open below the wide tier (views-redesign §4)
 	items     []planItem // ovPlan
@@ -93,10 +93,6 @@ type page struct {
 	about      *aboutState // ovAbout: the versions and the packet's run
 	svcBusy    bool        // ovServices, ovRedis: a refresh read is in flight
 	lead       string      // ovMessage, ovRequest: a first muted line (the Requests section's sentence)
-	recap      recapModel  // ovRecap: the recap as shown, re-filtered at each build for the tier
-	recapAll   recapModel  // ovRecap: the recap as built, unfiltered
-	recapLine  int         // ovRecap: the body line of the cursor's row
-	recapOlder bool        // ovRecap: o shows the For you items older than a day
 
 	proj       *adminView  // ovProjects: the page's read (projects_admin.go)
 	plines     []int       // ovProjects: each row's first body line
@@ -699,15 +695,6 @@ func (m *Model) buildPage() bool {
 		if p.slog != nil {
 			p.title, p.body = svcLogPage(*p.slog, width)
 		}
-	case ovRecap: // the panel is on screen beside the page in the wide and medium tiers; a resize can change that (reviewer-codex)
-		rec := recapFold(recapForScreen(p.recapAll, false, forYouEmpty(s, m.lists.reqView.count(secOwed), m.nowM.decideCount())), p.recapOlder)
-		p.sel = recapKeepCursor(p.recap.Rows, p.sel, rec.Rows)
-		p.recap = rec
-		p.body, p.recapLine = recapBody(p.recap.Rows, p.sel, width)
-		p.threadPlain, p.threadWhat = "", "" // Y copies the selected item's report, its full text
-		if p.sel >= 0 && p.sel < len(rec.Rows) && rec.Rows[p.sel].Report.ID != "" {
-			p.threadPlain, p.threadWhat = cmp.Or(rec.Rows[p.sel].Report.Full, rec.Rows[p.sel].Report.Message), "report"
-		}
 	case ovAsk:
 		a, ok := m.pageAsk(p)
 		if !ok || (a.Open() == 0 && a.State != "open") {
@@ -955,15 +942,6 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 	switch p.kind {
 	case ovAsk:
 		return m.askKey(act, k)
-	case ovRecap:
-		if cmd, ok := m.recapKey(act, k); ok {
-			return cmd
-		}
-		switch act { // §7.2: q closes it, F5 F6 F7 and / keep their global meaning; nothing else
-		case ActClose, ActHealth, ActIdeas, ActMemory, ActPalette:
-		default:
-			return nil
-		}
 	case ovSettings:
 		return m.settingsKey(act, k)
 	case ovProjects:
@@ -1691,7 +1669,7 @@ func (m Model) pageOffers(act Action) bool {
 	case ActIdeaUndo:
 		return (p.kind == ovIdeas || p.kind == ovIdea) && p.ideas.pick == nil
 	case ActOlder:
-		return p.kind == ovHistory || p.kind == ovRecap && recapHasOlder(p.recapAll)
+		return p.kind == ovHistory
 	case ActAudit:
 		return p.kind == ovHistory
 	case ActFilter:

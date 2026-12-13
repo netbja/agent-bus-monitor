@@ -66,7 +66,7 @@ func guardWriter(w busWriter, ro *readOnlyFlag) busWriter {
 }
 
 // innerWriter is w without the guard, for the optional interfaces busmon
-// asserts on it (liveStreamReader, recapReader: reads; seenWriter: the read
+// asserts on it (liveStreamReader, sinceReader: reads; seenWriter: the read
 // receipt, which writeSeen skips while read-only).
 func innerWriter(w busWriter) busWriter {
 	if g, ok := w.(roWriter); ok {

@@ -164,16 +164,6 @@ func TestEveryViewPages(t *testing.T) {
 			p.plines = append(p.plines, line)
 		})),
 		ovPlan: pageOf(page{kind: ovPlan, drawer: true, expanded: true}, nil),
-		ovRecap: func(t *testing.T) (Model, func(Model) view) {
-			m := tallShell(t)
-			rows := []recapRow{{Section: "Agents", Title: "Agents"}}
-			for i := range 80 {
-				rows = append(rows, recapRow{Key: fmt.Sprintf("agent:a%02d", i), Section: "Agents", Title: fmt.Sprint(i), Selectable: true})
-			}
-			m.gotRecap(recapMsg{model: recapModel{Rows: rows}})
-			m.maybeOpenRecap()
-			return m, func(m Model) view { p := m.rd.top(); return view{fmt.Sprint(p.sel), fmt.Sprint(p.top)} }
-		},
 		ovSettings: func(t *testing.T) (Model, func(Model) view) {
 			m := tallShell(t)
 			m.cfg.getenv = settingsEnv(t, "", "", map[string]string{"AGENT_BUS_NO_UPDATE_CHECK": "1"})
@@ -248,11 +238,6 @@ func TestOverlayReturns(t *testing.T) {
 	}{
 		{"health F5", func(t *testing.T, m Model) Model { return keys(t, m, tea.Key{Code: tea.KeyF5}) }, nil},
 		{"help F1", func(t *testing.T, m Model) Model { return keys(t, m, tea.Key{Code: tea.KeyF1}) }, nil},
-		{"recap R", func(t *testing.T, m Model) Model {
-			m.gotRecap(recapMsg{model: recapModel{Rows: []recapRow{{Section: "Agents", Title: "Agents"}, {Key: "agent:a00", Section: "Agents", Title: "a00", Selectable: true}}}})
-			m.maybeOpenRecap()
-			return m
-		}, nil},
 		{"the card's page (Board v)", func(t *testing.T, m Model) Model { return keys(t, m, 'v') }, []PanelID{PanelNow}},
 		{"the task's page (Plan enter)", func(t *testing.T, m Model) Model { return keys(t, m, kEnter) }, []PanelID{PanelPlan}},
 	}

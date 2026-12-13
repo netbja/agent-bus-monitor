@@ -240,10 +240,7 @@ func (m *Model) gotSend(msg sendResultMsg) tea.Cmd {
 		return nil
 	}
 	m.ui.pauseAck = "" // the acknowledgement was for this one send
-	if summary {       // the summary request went: the recap it came from closes
-		if p := m.rd.top(); p != nil && p.kind == ovRecap {
-			m.pop()
-		}
+	if summary { // the summary request went: no draft of the person's to clear
 		return nil
 	}
 	if msg.window {

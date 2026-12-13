@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -8,6 +10,8 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	guardian "github.com/netbja/agent-bus-monitor/health"
 )
+
+var errTestRead = errors.New("read failed")
 
 // sinceLeftFixture holds one entry of each recap source after the last
 // visit, and one before it.
@@ -107,5 +111,70 @@ func TestSinceLeftSourceUnavailable(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("no unavailable line: %+v", s.Lines)
+	}
+}
+
+// The summary line's status and disabled reasons (moved from the recap's
+// tests): paused first, a target not registered, a held provider; the
+// request's retained history; a cmd history not read.
+func TestSinceLeftSummaryStatus(t *testing.T) {
+	now := time.UnixMilli(1_800_000_000_000)
+	in := recapInput{Now: now, Since: now.Add(-time.Hour), Human: "charlie",
+		Agents: map[string]*agentState{"master": {registered: true, provider: "anthropic"}},
+		Holds:  map[string]int64{"anthropic": now.Add(time.Hour).Unix()}, Pause: &bus.PauseRecord{},
+		Errors: map[string]error{"cmd": errTestRead}}
+	s := buildSinceLeft(in)
+	if !strings.Contains(s.Summary.Text, "disabled: project is paused") || s.Summary.Row.Selectable {
+		t.Fatalf("paused: %+v", s.Summary)
+	}
+	found := false
+	for _, l := range s.Lines {
+		found = found || strings.HasPrefix(l.Text, "cmd history unavailable")
+	}
+	if !found {
+		t.Errorf("no cmd unavailable line: %+v", s.Lines)
+	}
+	in.Pause = nil
+	if s = buildSinceLeft(in); !strings.Contains(s.Summary.Text, "disabled: escalation target's provider is held") {
+		t.Errorf("held: %q", s.Summary.Text)
+	}
+	in.Agents = map[string]*agentState{}
+	if s = buildSinceLeft(in); !strings.Contains(s.Summary.Text, "disabled: escalation target is not a registered agent") {
+		t.Errorf("unregistered: %q", s.Summary.Text)
+	}
+	requestID := "1799999999000-0"
+	base := recapInput{Now: now, Agents: map[string]*agentState{"master": {registered: true}},
+		Commands: []bus.Event{{ID: requestID, Type: bus.CmdDirective, Human: true, Message: "Summarise where the project stands for me: latest", Target: "master"}}}
+	if got := buildSinceLeft(base).Summary.Text; !strings.Contains(got, "awaiting reply") {
+		t.Errorf("retained request status %q", got)
+	}
+	base.Commands = append(base.Commands, bus.Event{ID: "1799999999500-0", Type: bus.CmdReply, Ref: requestID})
+	if got := buildSinceLeft(base).Summary.Text; !strings.Contains(got, "reply received") {
+		t.Errorf("retained reply status %q", got)
+	}
+	base.Errors = map[string]error{"cmd": errTestRead}
+	if got := buildSinceLeft(base).Summary.Text; !strings.Contains(got, "request status unavailable") {
+		t.Errorf("failed history read status %q", got)
+	}
+}
+
+// A swap line names its ledger entry's kind: a self-repair or a reload is
+// never read as a profile swap (moved from the recap's tests).
+func TestSinceLeftNamesTheLedgerEntrysKind(t *testing.T) {
+	now := time.UnixMilli(1_800_000_000_000)
+	at := strconv.FormatInt(now.Add(-time.Minute).UnixMilli(), 10)
+	s := buildSinceLeft(recapInput{Now: now, Since: now.Add(-time.Hour), Human: "charlie", Swaps: []bus.SwapEvent{
+		{ID: at + "-0", Role: "foureyes", Event: bus.SwapBegin, Kind: bus.SwapKindSelfRepair, By: "dispatch", Reason: "process gone 70s"},
+		{ID: at + "-1", Role: "coder", Event: bus.SwapBegin, Kind: bus.SwapKindReload, By: "sentinel"},
+		{ID: at + "-2", Role: "docs", Event: bus.SwapBegin, By: "master"},
+	}})
+	var text string
+	for _, l := range s.Lines {
+		text += l.Who + " " + l.Text + "\n"
+	}
+	for _, w := range []string{"foureyes self-repair begin", "coder reload begin", "docs swap begin"} {
+		if !strings.Contains(text, w) {
+			t.Errorf("no %q:\n%s", w, text)
+		}
 	}
 }

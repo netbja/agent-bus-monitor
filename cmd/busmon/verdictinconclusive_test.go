@@ -23,39 +23,43 @@ func roleOf(lines []Line, text string) (Role, bool) {
 }
 
 // verdict-inconclusive §5: an inconclusive verdict is not the person's to act
-// on: the recap row and the signal card show INCONCLUSIVE in the muted role,
-// where an approve or a reject keeps its role.
+// on: its since-left line and the card Enter opens show INCONCLUSIVE in the
+// muted role, where an approve or a reject keeps its role.
 func TestVerdictInconclusiveIsMuted(t *testing.T) {
-	now := time.UnixMilli(1_800_000_000_000)
-	vs := []bus.Verdict{
-		{ID: "1799999996000-0", Subject: "pr:7", Author: "coder", Reviewer: "foureyes", Decision: "reject", Message: "a finding", TS: 1_799_999_996_000},
-		{ID: "1799999997000-0", Subject: "pr:7", Author: "coder", Reviewer: "reviewer-codex", Decision: "inconclusive", Message: "bus-refused", TS: 1_799_999_997_000},
+	open := func() Model {
+		m, fw := sinceShell(t)
+		fw.verdicts = []bus.Verdict{
+			{ID: "1", Subject: "pr:7", Author: "coder", Reviewer: "foureyes", Decision: "reject", Message: "a finding", TS: shellNow.Add(-20 * time.Minute).UnixMilli()},
+			{ID: "2", Subject: "pr:7", Author: "coder", Reviewer: "reviewer-codex", Decision: "inconclusive", Message: "bus-refused", TS: shellNow.Add(-10 * time.Minute).UnixMilli()},
+		}
+		m, cmd := pressCmd(t, m, 'R')
+		return run(t, m, cmd)
 	}
-	rm := buildRecap(recapInput{Now: now, Since: now.Add(-time.Hour), Human: "charlie", Verdicts: vs, Errors: map[string]error{}})
-	lines, _ := recapBody(rm.Rows, -1, 120)
+	m := open()
+	var lines []Line
+	for _, it := range m.lists.activity.items {
+		lines = append(lines, it.Line)
+	}
 	if r, ok := roleOf(lines, "INCONCLUSIVE"); !ok || r != RoleMuted {
-		t.Fatalf("the recap row: %v %v", r, ok)
+		t.Fatalf("the inconclusive line: %v %v", r, ok)
 	}
 	if r, ok := roleOf(lines, "REJECT"); !ok || r != RoleText {
-		t.Fatalf("a reject's recap row: %v %v", r, ok)
+		t.Fatalf("a reject's line: %v %v", r, ok)
 	}
 	for _, c := range []struct {
-		id   string
+		down int
 		word string
 		role Role
-	}{{"1799999997000-0", "INCONCLUSIVE", RoleMuted}, {"1799999996000-0", "REJECT", RoleAttention}} {
-		m := fixtureShell(t, 140, 40)
-		p := &page{recap: rm, sel: -1}
-		for i, r := range rm.Rows {
-			if r.Key == "verdict:"+c.id {
-				p.sel = i
-			}
+	}{{0, "INCONCLUSIVE", RoleMuted}, {1, "REJECT", RoleAttention}} { // newest first: the inconclusive, then the reject
+		m := open()
+		for range c.down {
+			m = keys(t, m, kDown)
 		}
-		if p.sel < 0 {
-			t.Fatalf("no row for %s: %+v", c.id, rm.Rows)
+		m = keys(t, m, kEnter)
+		top := m.rd.top()
+		if top == nil {
+			t.Fatalf("Enter on the %s line opened nothing", c.word)
 		}
-		m.activateRecapRow(p)
-		top := m.rd.pages[len(m.rd.pages)-1]
 		if r, ok := roleOf(top.body, c.word); !ok || r != c.role {
 			t.Fatalf("%s's card: %v %v, want %v", c.word, r, ok, c.role)
 		}

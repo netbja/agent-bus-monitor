@@ -328,7 +328,7 @@ func (m *Model) overScreen() bool {
 // the person is not busy; it snoozes what it shows.
 func (m *Model) maybeReminder() tea.Cmd {
 	s := m.cfg.settings
-	if s.PopupAfter <= 0 || m.sig.recapLoading || m.sig.recapPending || m.busyForModal() {
+	if s.PopupAfter <= 0 || m.sig.sinceLoading || m.busyForModal() {
 		return nil
 	}
 	items := dueAttention(decisions(m.forYou), m.cache_(), m.now, s.PopupAfter)

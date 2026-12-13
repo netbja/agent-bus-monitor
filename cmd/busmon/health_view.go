@@ -296,16 +296,3 @@ func healthFacts(d guardian.Definition, rec guardian.Record, has bool, status gu
 	}
 	return out
 }
-
-func healthRecapRows(rows []guardian.Transition) []recapRow {
-	if len(rows) == 0 {
-		return nil
-	}
-	out := make([]recapRow, 0, len(rows))
-	for _, row := range rows {
-		title := fmt.Sprintf("health %s: %s → %s", row.ID, row.Previous, row.Status)
-		out = append(out, recapRow{Key: "health:" + row.StreamID, Section: "Since your last visit", Title: title,
-			Detail: time.UnixMilli(row.At).Format(time.RFC3339), Kind: "health"})
-	}
-	return out
-}

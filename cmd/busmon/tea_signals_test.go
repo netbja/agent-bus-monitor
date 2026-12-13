@@ -151,32 +151,6 @@ func TestShellReminder(t *testing.T) {
 	}
 }
 
-// The recap's summary row asks before it sends: n returns to the recap, y
-// sends the request through the send path and the recap closes on success.
-func TestShellRecapSummaryConfirmation(t *testing.T) {
-	pinLocal(t)
-	fw := &fakeWriter{}
-	m := shellWith(t, 140, 40, shellConfig{w: fw}, false)
-	m.sig.recap = recapModel{Target: "coder", Rows: []recapRow{
-		{Section: "Summary", Kind: "summary", Title: "Ask coder for a summary", Selectable: true, Key: "summary"}}}
-	m.sig.recapPending = true
-	m = step(t, m, fadeMsg(shellNow)) // any message: the recap opens once the person is free
-	if p := m.rd.top(); p == nil || p.kind != ovRecap {
-		t.Fatal("the built recap did not open")
-	}
-	if m = keys(t, m, kEnter); m.ui.dialog == nil || !strings.Contains(m.grid().plain(), "Send summary request?") {
-		t.Fatal("Enter on the summary row did not ask")
-	}
-	if m = keys(t, m, 'n'); m.ui.dialog != nil || m.rd.top().kind != ovRecap || len(fw.sent) != 0 {
-		t.Fatal("n did not return to the recap")
-	}
-	m, cmd := pressCmd(t, keys(t, m, kEnter), 'y')
-	m = run(t, m, cmd)
-	if len(fw.sent) != 1 || !strings.HasPrefix(fw.sent[0], "cmd coder Summarise where the project stands") || m.rd.open() {
-		t.Fatalf("y: sent %q, recap open %v", fw.sent, m.rd.open())
-	}
-}
-
 // Every waiting word's fade frame keeps away from data: a fade after the bell
 // is not a new fact.
 func TestShellFadeRingsNothing(t *testing.T) {
