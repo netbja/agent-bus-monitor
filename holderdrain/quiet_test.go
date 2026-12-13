@@ -1,6 +1,7 @@
 package holderdrain
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -128,6 +129,17 @@ func TestQuietReadingNoProof(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, "cannot be read", true},
+		{"symlinked subagents folder", qSession, func(t *testing.T, home, proj string) {
+			real := filepath.Join(home, "elsewhere")
+			qWrite(t, filepath.Join(real, "agent-a1.jsonl"), "{}\n")
+			qWrite(t, filepath.Join(real, "agent-a1.meta.json"), `{"finished":true}`)
+			if err := os.MkdirAll(filepath.Join(proj, qSession), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(real, filepath.Join(proj, qSession, "subagents")); err != nil {
+				t.Fatal(err)
+			}
+		}, "cannot be read", true},
 		{"symlinked sub-agent transcript", qSession, func(t *testing.T, _, proj string) {
 			dir := filepath.Join(proj, qSession, "subagents")
 			qWrite(t, filepath.Join(dir, "agent-a1.meta.json"), `{"finished":true}`)
@@ -231,10 +243,28 @@ func TestQuietStore(t *testing.T) {
 			t.Fatalf("step %d at %dm: proved %v (%q), want %v", i, st.at/min, proved, why, st.proved)
 		}
 	}
-	snap := qSnap
-	snap.DeclTS++
-	if proved, _, _ := s.observe("coder:42-7", func() quietReading { r, _, _ := quietRead(home, "", qSession, snap); return r }(), 30*min); proved {
-		t.Error("a changed DeclTS read as quiet")
+	for i, ch := range []struct {
+		name string
+		mod  func(*quietSnap)
+	}{ // each changed alone, 4 minutes after the last proof (foureyes r1)
+		{"State", func(s *quietSnap) { s.State = "done" }},
+		{"TS", func(s *quietSnap) { s.TS++ }},
+		{"DeclTS", func(s *quietSnap) { s.DeclTS++ }},
+		{"the record's At", func(s *quietSnap) { s.RecAt++ }},
+	} {
+		key := fmt.Sprintf("coder:9%d-1", i)
+		if _, _, err := s.observe(key, read(), 0); err != nil {
+			t.Fatal(err)
+		}
+		if proved, _, _ := s.observe(key, read(), 4*min); !proved {
+			t.Fatalf("%s: the unchanged reading is not proved", ch.name)
+		}
+		snap := qSnap
+		ch.mod(&snap)
+		r, _, _ := quietRead(home, "", qSession, snap)
+		if proved, _, _ := s.observe(key, r, 8*min); proved {
+			t.Errorf("a changed %s read as quiet", ch.name)
+		}
 	}
 	if fi, err := os.Stat(s.Path); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("store mode %v %v", fi, err)
