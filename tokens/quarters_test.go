@@ -83,3 +83,17 @@ func TestCodexQuarters(t *testing.T) {
 		t.Errorf("after a rewrite: %v, want only the new bucket", q)
 	}
 }
+
+// A Claude transcript replaced (shorter) is read again from 0: its buckets
+// are rebuilt with its days, none kept from the old file.
+func TestClaudeReplacedFileRebuildsItsQuarters(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "proj", "s1.jsonl")
+	write(t, p, cLine("2026-10-27T10:00:00Z", "m1", "r1", 100, 0, 0, 0)+cLine("2026-10-27T10:20:00Z", "m2", "r2", 100, 0, 0, 0))
+	s := NewClaudeScan(paris)
+	s.Pass([]string{p}, big)
+	write(t, p, cLine("2026-10-27T11:00:00Z", "m3", "r3", 1, 0, 0, 0))
+	s.Pass([]string{p}, big)
+	if q := s.Quarters(p, 0); len(q) != 1 || q[unix("2026-10-27T11:00:00Z")].In != 1 {
+		t.Errorf("after a rewrite: %v, want only the new bucket", q)
+	}
+}
