@@ -9,7 +9,7 @@
 │  ✓  architect      done      40m     —        —           —     —     escalating · busy        spec merged          │
 │  ○  coder          paused    2m      —        ━━━━━━ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 s…▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 0 · Review 0 › Merge 0 · Blocked 0 ─ 4 cards ·…─╮
+╭─  1 Board   2 Plan   3 Act    ‹ For you 4 · In progress 0 · Review 0 › Merge 0 · Blocked 0 ──── 4 cards · 4 actions ─╮
 │For you                               4 In progress                           0 Review                               0│
 │─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────│
 │▌review lot 1?              master · 4m  › 1 other open                          nothing here                         │

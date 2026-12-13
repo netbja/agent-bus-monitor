@@ -690,7 +690,8 @@ func (m *Model) fillBoard(width int) {
 	for _, c := range cols {
 		cards += counts[c]
 	}
-	l.SetFrame(m.lowerTitle(PanelNow, title), Line{{Text: boardLabel(cards, b.actions(), marks), Role: RoleMuted}})
+	label := Line{{Text: boardLabel(cards, b.actions(), marks), Role: RoleMuted}}
+	l.SetFrame(m.lowerTitleBeside(PanelNow, title, label), label)
 }
 
 // boardLabel is the frame's label: cards and actions apart, "7 cards · 9

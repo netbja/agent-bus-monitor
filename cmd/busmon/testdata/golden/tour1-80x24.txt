@@ -2,7 +2,7 @@
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAU╭─ Welcome to busmon ──────────────────────────────────────────── 1/5 ─╮    
 ─ Ag│                                                                      │────
-╭─  │ busmon shows what your agents are doing and what waits for you. A    │0…─╮
+╭─  │ busmon shows what your agents are doing and what waits for you. A    │s ─╮
 │For│ few short pages; esc skips, and F1 then t brings them back.          │  0│
 │───│                                                                      │───│
 │▌re│   Agents      each agent, its state and how fresh it is              │   │

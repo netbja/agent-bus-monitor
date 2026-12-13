@@ -117,3 +117,21 @@ func TestBoardCardsAndActions(t *testing.T) {
 		t.Errorf("no action: %q", got)
 	}
 }
+
+// reviewer-codex r1: the label stays whole beside the title, at every width
+// the goldens draw; the tabs shorten, then the strip is cut.
+func TestBoardLabelWholeBesideTheTitle(t *testing.T) {
+	pinLocal(t)
+	want := "7 cards " + GlyphNone + " 3 actions " + GlyphNone + " 1 " + GlyphWarn
+	for _, size := range [][2]int{{60, 24}, {80, 30}, {120, 40}, {160, 45}} { // 60: the narrow tier
+		m, _ := boardShell(t, size[0], size[1], nil)
+		g := m.grid()
+		top := g.rowText(m.layout.Lower.Y)
+		if !strings.Contains(top, want+" ") {
+			t.Errorf("%dx%d: the frame's top %q lacks %q", size[0], size[1], top, want)
+		}
+		if !strings.Contains(top, "For you 3") {
+			t.Errorf("%dx%d: the strip lost its first column: %q", size[0], size[1], top)
+		}
+	}
+}

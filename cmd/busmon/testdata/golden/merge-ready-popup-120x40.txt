@@ -1,7 +1,7 @@
  agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decide   ◆ 1 merge   ● 2 unread      15:04:05 
  ♙ Charlie [human]   pilot master   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44             
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 5 · In progress 0 · Review 0 › Merge 2 · Blocked 0 ─ 7 cards ·…─╮
+╭─  1 Board   2 Plan   3 Act    ‹ For you 5 · In progress 0 · Review 0 › Merge 2 · Blocked 0 ──── 7 cards · 5 actions ─╮
 │Next to land · 1 PR in the merge queue · 0 tasks ready to start                                                       │
 │For you                               5 In progress                           0 Review                               0│
 │─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────│

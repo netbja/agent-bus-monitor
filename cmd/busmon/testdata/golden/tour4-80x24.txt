@@ -2,7 +2,7 @@
  paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
  PAU╭─ Useful keys ────────────────────────────────────────────────── 4/5 ─╮    
 ─ Ag│                                                                      │────
-╭─  │   T      the first For you card: what waits for you, most urgent     │0…─╮
+╭─  │   T      the first For you card: what waits for you, most urgent     │s ─╮
 │For│          first                                                       │  0│
 │───│   enter  open a line (once: in place; twice: the full text)          │───│
 │▌re│   u      the next unread line for you                                │   │
