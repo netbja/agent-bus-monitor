@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"context"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -286,5 +287,124 @@ func TestRunNotifyOnlyEscalationResolvesTheCarriedOne(t *testing.T) {
 	checkResolved(t, r, b, "master", carried)
 	if w, _ := wakeOf(t, b, "master"); w.EscID != "" {
 		t.Fatalf("esc_id = %q after a notify-only escalation, want none", w.EscID)
+	}
+}
+
+// foureyes r2: the send comes before the write that drops esc_id, so a failed
+// resolved write keeps the id for the next pass. {p}:quota of the wrong type
+// fails FencedResolvedOnce's script alone (WRONGTYPE on its HGET) while the
+// wake record's writes still work: no resolved, esc_id kept, the error logged
+// for the agent's reconcile; once {p}:quota is fixed, exactly one resolved.
+func breakQuota(t *testing.T, r *redis.Client, b *bus.Bus) func() {
+	t.Helper()
+	ctx := context.Background()
+	key := bus.QuotaKey(b.Project())
+	if err := r.Del(ctx, key).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Set(ctx, key, "x", 0).Err(); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		if err := r.Del(ctx, key).Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// failedResolve waits for the agent's reconcile to log the resolved write's
+// error, then checks nothing was resolved and the id is still recorded.
+func failedResolve(t *testing.T, r *redis.Client, b *bus.Bus, cfg Config, agent, escID string) {
+	t.Helper()
+	log := cfg.Log.(*syncBuf)
+	waitFor(t, 3*time.Second, "the resolve error logged", func() bool {
+		for _, line := range strings.Split(log.String(), "\n") {
+			if strings.Contains(line, `"agent":"`+agent+`"`) && strings.Contains(line, `"op":"reconcile agent"`) &&
+				strings.Contains(line, "WRONGTYPE") {
+				return true
+			}
+		}
+		return false
+	})
+	time.Sleep(200 * time.Millisecond) // more failing passes
+	checkResolved(t, r, b, agent)
+	if w, _ := wakeOf(t, b, agent); w.EscID != escID {
+		t.Fatalf("esc_id = %q after a failed resolve, want %q kept", w.EscID, escID)
+	}
+}
+
+func TestRunFailedResolveKeepsTheIDOnClear(t *testing.T) {
+	b, r := dialRun(t)
+	ctx := context.Background()
+	id := send(t, b, "ghost", "hello?")
+	cfg := fastConfig()
+	cfg.EscalateAfter = 100 * time.Millisecond
+	start(t, b, newFakeRT(alwaysReady), cfg)
+	waitFor(t, 3*time.Second, "escalation recorded", func() bool {
+		w, _ := wakeOf(t, b, "ghost")
+		return w.Escalated == "true" && w.EscID != ""
+	})
+	esc := escalations(t, r, b, "ghost")[0].ID
+	fix := breakQuota(t, r, b)
+	if err := r.XGroupSetID(ctx, bus.StreamKey(b.Project(), "cmd"), "ghost", id).Err(); err != nil {
+		t.Fatal(err)
+	}
+	failedResolve(t, r, b, cfg, "ghost", esc)
+	if w, _ := wakeOf(t, b, "ghost"); w.State == "clear" {
+		t.Fatalf("cleared although its resolved failed: %+v", w)
+	}
+	fix()
+	waitFor(t, 3*time.Second, "resolved after the fix", func() bool { return len(resolveds(t, r, b, "ghost")) >= 1 })
+	time.Sleep(200 * time.Millisecond)
+	checkResolved(t, r, b, "ghost", esc)
+}
+
+func TestRunFailedResolveKeepsTheIDOnProgress(t *testing.T) {
+	b, r := dialRun(t)
+	ctx := context.Background()
+	register(t, b, "coder", "p-coder")
+	first := send(t, b, "coder", "one")
+	send(t, b, "coder", "two")
+	cfg := fastConfig()
+	cfg.EscalateAfter = 100 * time.Millisecond
+	start(t, b, newFakeRT(errIn), cfg)
+	waitFor(t, 3*time.Second, "escalation recorded", func() bool {
+		w, _ := wakeOf(t, b, "coder")
+		return w.Escalated == "true" && w.EscID != ""
+	})
+	esc := escalations(t, r, b, "coder")[0].ID
+	fix := breakQuota(t, r, b)
+	if err := r.XGroupSetID(ctx, bus.StreamKey(b.Project(), "cmd"), "coder", first).Err(); err != nil {
+		t.Fatal(err)
+	}
+	failedResolve(t, r, b, cfg, "coder", esc)
+	if n := len(escalations(t, r, b, "coder")); n != 1 {
+		t.Fatalf("escalations = %d while the resolve fails, want 1", n)
+	}
+	fix()
+	waitFor(t, 3*time.Second, "resolved after the fix", func() bool { return len(resolveds(t, r, b, "coder")) >= 1 })
+	time.Sleep(200 * time.Millisecond)
+	checkResolved(t, r, b, "coder", esc)
+}
+
+func TestRunFailedResolveKeepsTheCarriedIDOnANewEscalation(t *testing.T) {
+	b, r := dialRun(t)
+	send(t, b, "ghost", "hello?")
+	const carried = "1000-0"
+	seedWake(t, b, "ghost", bus.WakeRecord{State: "deferred", EscID: carried})
+	fix := breakQuota(t, r, b)
+	cfg := fastConfig()
+	cfg.EscalateAfter = 100 * time.Millisecond
+	start(t, b, newFakeRT(alwaysReady), cfg)
+	failedResolve(t, r, b, cfg, "ghost", carried)
+	if n := len(escalations(t, r, b, "ghost")); n != 0 {
+		t.Fatalf("a new escalation was sent although the carried one was not resolved: %d", n)
+	}
+	fix()
+	waitFor(t, 3*time.Second, "the new escalation", func() bool { return len(escalations(t, r, b, "ghost")) == 1 })
+	time.Sleep(200 * time.Millisecond)
+	checkResolved(t, r, b, "ghost", carried)
+	if w, _ := wakeOf(t, b, "ghost"); w.EscID != escalations(t, r, b, "ghost")[0].ID {
+		t.Fatalf("esc_id = %q, want the new escalation's", w.EscID)
 	}
 }
