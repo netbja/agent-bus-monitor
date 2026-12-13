@@ -16,7 +16,11 @@ func TestReviewSubjectPrefersTheReviewField(t *testing.T) {
 	}{
 		{"review field", Task{Review: "pr-review", Board: "impl"}, "pr-review"},
 		{"board task", Task{Board: "impl"}, "impl"},
-		{"neither", Task{}, ""},
+		{"neither: the task id (G8)", Task{ID: "kanban-4", Owner: "coder"}, "kanban-4"},
+		{"neither, the person's task: none", Task{ID: "decide", Owner: Person}, ""},
+		{"neither, a mission task: none", Task{ID: "m", Owner: "coder", Mission: "c/m"}, ""},
+		{"a person's task naming its board keeps it", Task{ID: "decide", Owner: Person, Board: "b"}, "b"},
+		{"no id either", Task{}, ""},
 	} {
 		if got := tc.task.ReviewSubject(); got != tc.want {
 			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
@@ -82,7 +86,7 @@ func TestAllSubjectsJoinsReviewAndPRSubjects(t *testing.T) {
 		{ID: "c"},
 	}}
 	facts := map[string]Fact{"a": {PR: 12}, "c": {PR: 7}}
-	want := map[string]bool{"a-impl": true, "pr:12": true, "b-review": true, "pr:7": true}
+	want := map[string]bool{"a-impl": true, "pr:12": true, "b-review": true, "pr:7": true, "c": true} // c by its id (G8)
 	if got := AllSubjects(f, facts); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}

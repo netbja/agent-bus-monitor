@@ -356,7 +356,10 @@ func runDeliver(ctx context.Context, d deliverDeps, self string, args []string, 
 		}
 	}
 	subject := o.subject
-	if subject == "" && task != nil {
+	// A task naming a review or board subject gives it; one naming neither
+	// keeps the branch's proof (G8 moved the plan's reading to the task id,
+	// not deliver's).
+	if subject == "" && task != nil && (task.Review != "" || task.Board != "") {
 		subject = task.ReviewSubject()
 	}
 	if subject == "" {

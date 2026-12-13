@@ -920,3 +920,17 @@ func TestRealDeliverDepsMarkAndTrace(t *testing.T) {
 		t.Fatalf("the trace is not on the bus: %+v", evs)
 	}
 }
+
+// G8 leaves deliver's proof where it was: a plan task with no board or
+// review field still reads the branch's verdicts, not the task id's.
+func TestDeliverTaskWithoutSubjectReadsTheBranch(t *testing.T) {
+	w := newDeliverWorld(t, "git@github.com:o/r.git")
+	w.plan = &plan.File{Tasks: []plan.Task{{ID: "t1", Title: "first change"}}}
+	w.verdicts[0].Subject = "coder/x"
+	if code, _, errw := w.run("master", "coder/x", "--task", "t1"); code != 0 {
+		t.Fatalf("exit %d: %s", code, errw)
+	}
+	if w.subject != "coder/x" {
+		t.Errorf("subject %q, want the branch coder/x", w.subject)
+	}
+}

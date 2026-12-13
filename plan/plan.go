@@ -100,12 +100,19 @@ func (t Task) MergeTask() bool {
 }
 
 // ReviewSubject is the verdict subject of the task's review: its review
-// field, else its board task (how this team names subjects).
+// field, else its board task, else, for a task the team reviews (not the
+// person's, not a mission's), its id: how this team names subjects
+// (board-plan refinements §1.5, G8: a plan naming neither read no verdict).
 func (t Task) ReviewSubject() string {
-	if t.Review != "" {
+	switch {
+	case t.Review != "":
 		return t.Review
+	case t.Board != "":
+		return t.Board
+	case t.Owner == Person || t.Mission != "":
+		return ""
 	}
-	return t.Board
+	return t.ID
 }
 
 // Parse reads a plan strictly (unknown fields refused) and validates it.
