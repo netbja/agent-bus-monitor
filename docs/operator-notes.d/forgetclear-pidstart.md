@@ -1,0 +1,1 @@
+- On macOS a pop judged done is forgotten again: the forget's script compared the registration's `pid_start` through cjson, which prints a 16-digit macOS start as `1.7e+15`, so every pop-end forget read "another process is registered" and was held. It now compares the digits, as the other identity scripts do.
