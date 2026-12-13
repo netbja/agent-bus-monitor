@@ -1,0 +1,95 @@
+package holderdrain
+
+import (
+	"fmt"
+	"net/netip"
+	"os"
+	"strconv"
+	"strings"
+)
+
+// netHeld says whether pid's tree holds the agent by the network fact, and
+// why. Each pid's own socket inodes (/proc/<pid>/fd) are matched in that
+// pid's own tables (/proc/<pid>/net/tcp, tcp6: its network namespace's).
+// Anything that cannot be read holds.
+func netHeld(pid int, broker []netip.AddrPort) (bool, string) {
+	ppid, err := procParents()
+	if err != nil {
+		return true, "the process tree cannot be read: " + err.Error()
+	}
+	if _, ok := ppid[pid]; !ok {
+		return true, fmt.Sprintf("process %d cannot be read", pid)
+	}
+	for _, p := range descendants(pid, ppid) {
+		conns, err := procConns(p)
+		if err != nil {
+			return true, fmt.Sprintf("the connections of process %d cannot be read", p)
+		}
+		if c, ok := heldBy(conns, broker); ok {
+			return true, netHeldWhy(c)
+		}
+	}
+	return false, ""
+}
+
+// procParents is every process's parent, from /proc/<pid>/stat.
+func procParents() (map[int]int, error) {
+	ents, err := os.ReadDir("/proc")
+	if err != nil {
+		return nil, err
+	}
+	out := map[int]int{}
+	for _, e := range ents {
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil {
+			continue
+		}
+		b, err := os.ReadFile("/proc/" + e.Name() + "/stat")
+		if err != nil {
+			continue // ended since the listing: not in the tree
+		}
+		s := string(b)
+		i := strings.LastIndexByte(s, ')') // the comm may hold spaces and parentheses
+		if i < 0 {
+			continue
+		}
+		f := strings.Fields(s[i+1:])
+		if len(f) < 2 {
+			continue
+		}
+		if pp, err := strconv.Atoi(f[1]); err == nil {
+			out[pid] = pp
+		}
+	}
+	return out, nil
+}
+
+// procConns is the established peers of pid's own sockets.
+func procConns(pid int) ([]netip.AddrPort, error) {
+	dir := "/proc/" + strconv.Itoa(pid)
+	fds, err := os.ReadDir(dir + "/fd")
+	if err != nil {
+		return nil, err
+	}
+	inodes := map[uint64]bool{}
+	for _, fd := range fds {
+		l, err := os.Readlink(dir + "/fd/" + fd.Name())
+		if err != nil {
+			continue // closed since the listing
+		}
+		if s, ok := strings.CutPrefix(l, "socket:["); ok {
+			if ino, err := strconv.ParseUint(strings.TrimSuffix(s, "]"), 10, 64); err == nil {
+				inodes[ino] = true
+			}
+		}
+	}
+	var out []netip.AddrPort
+	for _, t := range []string{"/net/tcp", "/net/tcp6"} {
+		b, err := os.ReadFile(dir + t)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, parseProcNet(string(b), inodes)...)
+	}
+	return out, nil
+}
