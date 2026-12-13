@@ -539,7 +539,8 @@ func (m *Model) fillBoard(width int) {
 		l.First()
 	}
 	u.sel[u.col] = l.Selected()
-	if u.drawer != "" {
+	if u.drawer != "" { // an open drawer is the selected card's (board round 2 item 4): it follows the selection, or closes on a line with none
+		u.drawer = l.Selected()
 		if _, ok := m.nowRowByKey(u.drawer); !ok {
 			u.drawer = ""
 		}

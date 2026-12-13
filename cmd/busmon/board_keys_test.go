@@ -492,3 +492,88 @@ func TestGroupNudgeKeyNeedsAnAgent(t *testing.T) {
 		}
 	}
 }
+
+// Board round 2 item 4: an open drawer is bound to the selected card. Moved
+// with j k h l (and the arrows), it follows the selection to the new card,
+// or closes on a line that has no drawer; it never shows another card.
+func TestBoardDrawerFollowsTheSelection(t *testing.T) {
+	pinLocal(t)
+	m, _ := boardShell(t, 236, 60, nil)
+	m.selectCardKey("task:spec-review")
+	m = keys(t, m, kEnter)
+	if m.ui.now.drawer != "task:spec-review" {
+		t.Fatalf("enter: drawer %q", m.ui.now.drawer)
+	}
+	moves := []rune{'j', 'j', 'k', 'l', 'j', 'h', 'l', 'l', 'k', 'h', 'h'}
+	followed := 0
+	for i, k := range moves {
+		before := m.ui.now.drawer
+		m = keys(t, m, k)
+		sel, d := m.lists.now.Selected(), m.ui.now.drawer
+		if d != "" && d != sel {
+			t.Fatalf("move %d (%c): the drawer shows %q, the selection is %q", i, k, d, sel)
+		}
+		if d == "" {
+			if len(m.boardV.drawer) != 0 {
+				t.Fatalf("move %d (%c): closed but %d drawer lines drawn", i, k, len(m.boardV.drawer))
+			}
+			m = keys(t, m, kEnter) // reopen where it can, to keep testing the follow
+			if m.ui.now.drawer != "" && m.ui.now.drawer != m.lists.now.Selected() {
+				t.Fatalf("reopened on %q, selection %q", m.ui.now.drawer, m.lists.now.Selected())
+			}
+			continue
+		}
+		if d != before {
+			followed++
+		}
+		r, ok := m.nowRowByKey(d)
+		if !ok {
+			t.Fatalf("move %d: drawer %q is no row", i, d)
+		}
+		rows := strings.Split(m.grid().plain(), "\n")
+		y := m.layout.Lower.Y + 1 + m.boardV.boardH
+		if !strings.Contains(rows[y], Preview(nowScrub(r.Subject))) {
+			t.Fatalf("move %d (%c): the drawer's rule (row %d) does not name the selected %q:\n%s", i, k, y, r.Subject, strings.Join(rows, "\n"))
+		}
+	}
+	if followed < 1 {
+		t.Fatal("the drawer never followed a move")
+	}
+	// Within a column: k from Review's last card, the drawer on the card above.
+	m, _ = boardShell(t, 236, 60, nil)
+	m.selectCardKey("task:spec-review")
+	m = keys(t, m, kEnter, 'k')
+	if d := m.ui.now.drawer; d == "task:spec-review" || d != m.lists.now.Selected() {
+		t.Fatalf("k: drawer %q, selection %q", d, m.lists.now.Selected())
+	}
+	// Across into a column with cards: h from Review, the drawer on In progress's selection.
+	m = keys(t, m, 'h')
+	if m.ui.now.col != boardInProgress || m.ui.now.drawer == "" || m.ui.now.drawer != m.lists.now.Selected() {
+		t.Fatalf("h: column %v drawer %q selection %q", m.ui.now.col, m.ui.now.drawer, m.lists.now.Selected())
+	}
+	// Into an empty column: closed, nothing drawn; back, it stays closed.
+	m = keys(t, m, 'l') // the open drawer follows back to Review's selection
+	if m.ui.now.col != boardReview || m.ui.now.drawer == "" || m.ui.now.drawer != m.lists.now.Selected() {
+		t.Fatalf("l back to Review: column %v drawer %q selection %q", m.ui.now.col, m.ui.now.drawer, m.lists.now.Selected())
+	}
+	m = keys(t, m, 'l')
+	if m.ui.now.col != boardMerge || m.ui.now.drawer != "" || len(m.boardV.drawer) != 0 {
+		t.Fatalf("l into the empty Merge: column %v drawer %q (%d lines)", m.ui.now.col, m.ui.now.drawer, len(m.boardV.drawer))
+	}
+	if m = keys(t, m, 'h'); m.ui.now.drawer != "" {
+		t.Fatalf("back in Review the drawer reopened by itself: %q", m.ui.now.drawer)
+	}
+}
+
+// The golden: the drawer opened on spec-review (Review's last card), then
+// k: it shows the card selected now.
+func TestBoardDrawerMovedGolden(t *testing.T) {
+	pinLocal(t)
+	m, _ := boardShell(t, 160, 45, nil)
+	m.selectCardKey("task:spec-review")
+	m = keys(t, m, kEnter, 'k')
+	if m.ui.now.drawer != m.lists.now.Selected() || m.ui.now.drawer == "task:spec-review" {
+		t.Fatalf("after k: drawer %q, selection %q", m.ui.now.drawer, m.lists.now.Selected())
+	}
+	checkGolden(t, "board-drawer-moved-160x45.txt", m.grid().plain()+"\n")
+}
