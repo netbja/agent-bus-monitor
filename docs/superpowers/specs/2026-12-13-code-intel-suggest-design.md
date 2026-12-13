@@ -5,8 +5,14 @@ r2, the person's answer to Q1 (relayed by master, cmd `1797168977147-0`; text ap
 `directive-code-intel.md`): every reject carries `--finding`, from a fixed list of kinds, several
 allowed. A reject without one is refused with the list. It goes in the reviewer instructions for
 every model. There is no keyword fallback: old untagged rejects are ignored by the stats. The
-findings are meant for retros and review-diversity later too. D3 is rewritten, and §4.1 says how findings are written. Q2 is still
-open.
+findings are meant for retros and review-diversity later too. D3 is rewritten, and §4.1 says how
+findings are written.
+r3, the person's answer to Q2 (relayed by master, cmd `1797169035650-0`; reply to ask
+`1797168693354-0`, appended to the same file): the Enable button, option 1. busmon writes
+`code_intel.enabled` for that project only. Only busmon, the person's UI, may write it: never an
+agent, and never the CLI on an agent's behalf. The write keeps config.toml's comments and
+formatting, backs up the previous file, and logs an Activity entry. The card's Turn off, and the
+14-day review, write it back. §4.2 is new; D9, D10, §5 and §7 follow it.
 Author: architect, from the person's typed request relayed by master (cmd `1797168218202-0`; the
 text is in the person's `directive-code-intel.md`, second part, points 1-5). Builds on
 [code-intel](2026-11-26-code-intel-design.md); "the relay", "backend", "pins" and the
@@ -136,16 +142,65 @@ If the install refuses (busmon runs under an agent's terminal, an unpinned platf
 mismatch), nothing is written and the card shows the install's own message and the command.
 
 `code_intel.suggest` and `code_intel.suggest_after` are new `PersonEdit` keys (busmon writes
-them, `agentbus config set` refuses them, `config/keys.go:87`). `code_intel.enabled` is PersonOnly
-today, which busmon cannot write (Q2).
+them, `agentbus config set` refuses them, `config/keys.go:87`). `code_intel.enabled` becomes
+PersonEdit too (the person, Q2). All three are written per project, through §4.2's writer.
 
 **D10. The trial (point 4).** On Enable, busmon writes the baseline:
 `<state home>/agentbus/code-intel/<project>/trial.json`, `{enabled_at, before: {window, reject
 share by finding, compile_red, tokens≈ per task, grep and read per task}}`. It is computed at the
 press, so the comparison does not depend on how long `{p}:tokens` or `{p}:ci` keep their history.
 After 14 days the card comes back as **code-intel: 14 days on**, with before and after side by side,
-and two buttons: Keep (deletes `trial.json`) and Turn off (`enabled = false`, then the reload
-commands). A number with no data on either side shows `no data`, never a delta.
+and two buttons: Keep (deletes `trial.json`) and Turn off (`enabled = false` through §4.2, then the
+reload commands). A number with no data on either side shows `no data`, never a delta.
+
+**Turn off at any time (the person, Q2).** While `code_intel.enabled` is true for busmon's project,
+its row on busmon's settings page (Shift+C, the Code intelligence group) offers Turn off, through
+the same writer. Nothing else in busmon writes the key.
+
+### 4.2 busmon's write of `code_intel.enabled` (the person, Q2)
+
+**What exists.** `config.SetAsPerson` (`config/write.go:61`) writes a PersonEdit key. It replaces
+the key's own line or adds it under its table, keeps every other byte, comments included
+(`config/write.go:50-55`; `TestSetKeepsTheTrailingComment`), checks that the edited text reads back
+with that one change, and renames a temporary file over the old one, 0600, under the file's lock
+(`lockFile`, `config/write.go:85`). `TestOnlyBusmonWritesAsThePerson`
+(`config/wiplimit_test.go:79`) fails the suite if any package outside `cmd/busmon/` calls
+`SetAsPerson` or `UnsetAsPerson`. What it lacks:
+- **A project table.** `Lookup` (`config/keys.go:1021`) knows only machine names (and
+  `quota.<provider>.<level>`), so no writer can reach `[project.<p>.code_intel]`. Searched:
+  `grep -n -i project config/write.go` at `603fb3d1` finds only `RemoveProject`.
+- **A backup.** The temporary file replaces the old one, and nothing keeps it.
+
+**The writer, in `config`:** `SetProjectAsPerson(path, project, name string, v any) (backup string,
+err error)`, and `UnsetProjectAsPerson`, its counterpart.
+- It refuses a key that is not `Project` and `PersonEdit`, and a project that is not
+  `validName`.
+- It writes `name`'s leaf under `[project.<project>.<group>]`, the table appended when missing,
+  with `set`'s own line edit, read-back check, temporary file and lock.
+- Under the lock, before the rename, it copies the file as read there to
+  `config.toml.bak-<UTC yyyymmddThhmmssZ>`, 0600, in the same directory, then removes all but the 10
+  newest such files. A failed copy refuses the write. A missing config.toml has no backup, and the
+  answer says so.
+- `TestOnlyBusmonWritesAsThePerson` gains both names.
+
+**The callers, in busmon only:** Enable (D9), Turn off (D10, the trial card and the settings row).
+Each:
+1. Refuses under an agent first, with `agentcaller.Refuse(ctx, getenv, ancestor, "turning
+   code-intel on or off", "busmon")`, as the delivery base does (`cmd/busmon/deliverybase.go:180`).
+   A busmon run from an agent's terminal never writes, and shows the config.toml lines instead.
+2. Writes through `SetProjectAsPerson` for busmon's own project only. No other project is
+   offered.
+3. Logs the Activity entry, after a write that succeeded:
+   - an audit line, new action `code-intel` in `bus.AuditActions` (`bus/audit.go:38`), with
+     actor the person, target the project, and detail `enabled false → true, backup <file>`;
+   - a `Notify` from the person in the activity feed: `code-intel on for <p> (config.toml backed
+     up to <file>): reload coder, coder2, foureyes, reviewer-codex to apply`.
+
+   A failed log does not undo the write; busmon says the log failed.
+
+**Who else can write it.** The CLI cannot: `agentbus config set` and `unset` refuse a PersonEdit
+key (`config/write.go:121`, `personEditRefusal`). An agent that edits config.toml with its own
+shell is not stopped (§5).
 
 ### 4.1 A reject's findings (the person, Q1)
 
@@ -210,23 +265,24 @@ person asked. Test fixtures that write a reject must give a finding: 23 test fil
 | Act | Who matches | What proves the caller | Who can write that input | Holds under the ACL? |
 |---|---|---|---|---|
 | Compute and show the suggestion | anyone (read-only) | nothing needed | - | yes: reads `{p}:verdicts`, `{p}:ci`, `{p}:tokens` and the plan, which every agent user may read today |
-| Write `suggest`, `suggest_after`, `enabled` | busmon's press | busmon is the person's process. config.toml is a file of the person's uid | **every agent runs as the same uid and can write config.toml too** | not concerned (a file, not a key) |
+| Write `suggest`, `suggest_after`, `enabled` (§4.2) | busmon's press, for busmon's own project | busmon refuses when an agent is among its ancestors (`agentcaller.Refuse`, as `deliverybase.go:180`). `config set` refuses a PersonEdit key. Only `cmd/busmon` may call the person's writers (`TestOnlyBusmonWritesAsThePerson`) | **every agent runs as the same uid and can write config.toml with its own shell** | not concerned (a file, not a key) |
+| The Activity entry | busmon, after its write | busmon's broker user (`ACLEntryBusmon`, `cmd/busmon/main.go:735`) | agent users can also append to `{p}:audit` and notify | yes, as the delivery base's audit line today |
 | Install the binaries | the person's terminal | the install's own ancestry check, which refuses an agent or a process under one (code-intel §10, step 3) | - | not concerned: the terminal path needs no ACL |
 
 What this is not: a boundary against an agent that edits config.toml, the same as every PersonOnly
-and PersonEdit key today (`config/keys.go:87-92`: "A discipline, not a boundary"). An agent that
-enables code-intel by hand still cannot install the binaries, and the relay starts no backend
-without them.
+and PersonEdit key today (`config/keys.go:87-92`: "A discipline, not a boundary"). Such an edit
+leaves no backup and no Activity entry: the audit line and the backups say what busmon wrote, not
+everything that changed the file. An agent that enables code-intel by hand still cannot install the
+binaries, and the relay starts no backend without them.
 
 ## 6. Questions for the person
 
 **Q1. Answered (r2):** `--finding` on every reject, required, from a fixed list of kinds, several
 allowed, with no keyword fallback (§4.1).
 
-**Q2 (open). May busmon write `code_intel.enabled` on your Enable press?**
-- **A (recommended):** yes. The key becomes PersonEdit (busmon writes it, `config set` still
-  refuses). It protects as much as PersonOnly does today: both are lines in your file.
-- B: no. Enable runs the install, then shows the config.toml lines for you to add yourself.
+**Q2. Answered (r3):** busmon writes `code_intel.enabled` for its project only, never an agent or
+the CLI; comments and formatting kept, the previous file backed up, an Activity entry logged; Turn
+off and the 14-day review write it back (§4.2).
 
 ## 7. Build: plan items, in order
 
@@ -235,7 +291,8 @@ No priorities set; the person sets them.
 0. Prerequisites, from the code-intel report: `code-intel-help-text`, `code-intel-on` (the person),
    `code-intel-live-check`.
 1. **`suggest-settings`**, alone (it edits the hot settings registry): `code_intel.suggest`,
-   `suggest_after`, `suggest_rules`, and `enabled` as PersonEdit if Q2 is A.
+   `suggest_after`, `suggest_rules`, `enabled` made PersonEdit, and §4.2's `SetProjectAsPerson` /
+   `UnsetProjectAsPerson` with the backup.
 1b. **`reject-finding`**, independent of everything else here, so it can start now and collect
    its 14 days early: §4.1 in full (`bus/` kinds and `validate`, both CLI paths, `findings` stored
    as JSON, the instructions and the conductor's line, the 23 test fixtures). It is useful on its
@@ -246,11 +303,18 @@ No priorities set; the person sets them.
 3. **`suggest-signals`**, in parallel with 2 on disjoint files: the red checks' names in `{p}:ci`
    (D4) and the tool-call counts in `TokenRow` (D6). Each additive, each with a reader test that an
    old record still parses.
-4. **`suggest-card`**: the For you item, the three buttons and the install through `ExecProcess`
-   (D8, D9). After 2.
+4. **`suggest-card`**: the For you item, the three buttons, the install through `ExecProcess`, the
+   settings row's Turn off, the agent refusal and the Activity entry (D8, D9, §4.2). After 2.
 5. **`suggest-trial`**: `trial.json` and the 14-day comparison card (D10). After 4.
 
 Tests:
+- §4.2's writer: a comment and the order kept byte for byte in a `[project.<p>.code_intel]`
+  table, added and changed; another project's table untouched; the backup equals the file before
+  the write and is 0600; the eleventh backup removes the oldest; a backup that cannot be written
+  refuses the write; a key that is not Project and PersonEdit is refused; `agentbus config set
+  code_intel.enabled` is refused.
+- busmon: with an agent ancestor stubbed (`stubAgentCaller`), Enable and Turn off write nothing and
+  log nothing; after a write, one audit line `code-intel` and one notify line.
 - `reject-finding`: a reject without `--finding`, with an unknown kind, or with an empty one is
   refused on both paths (direct, and an outbox entry through `planVerdict`), with nothing written
   to the ledger, no cmd and no gate closed. Several kinds are stored as a JSON array in list order,
