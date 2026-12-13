@@ -1,7 +1,7 @@
 KEYS
   panels
-  tab                  focus the next panel (shift-tab the previous)
-  shift-tab            focus the previous panel
+  tab                  the next frame: Agents, Board, Plan (its Releases column when shown), Activity, wrapping (shift-tab the previous)
+  shift-tab            the previous frame
   F5                   health
   F6                   ideas
   F7                   memory: the person's facts kept on this host (agentbus mem person), a topic per row; enter opens one, a remembers your words, e edits a topic's file, x forgets (on a topic's page)
@@ -24,10 +24,10 @@ KEYS
   y                    copy
   f                    filter
   u                    Activity: the next unread message for you (●), wrapping
-  N                    Activity: mark all read, every unread line no triage item holds (asks first; z undoes it)
-  m                    Activity: the selected line read or unread (a triage item's line: open it from T)
+  N                    Activity: mark all read, every unread line no For you card holds (asks first; z undoes it)
+  m                    Activity: the selected line read or unread (a line a For you card holds: open its card, T)
   z                    Activity: undo the last N or m, once
-  T                    triage: a summary of what waits for you, one line per action; enter opens one, the next after each answer or send (n next, p back), esc returns to the summary, esc there ends; not t, the tour
+  T                    the Board's first For you card: what waits for you, most urgent first; once a card is answered or merged the cursor is on the next one; not t, the tour
   ! F4                 answer
   w                    on a Board card with a warning or in Blocked: nudge its owner, the chat with "nudge: <the warning>" written in, sent only when you send; elsewhere answer the open question, or with none open write to master
   Z                    put the project to sleep (agentbus suspend), or, when it is suspended, bring it back (agentbus resume); asks first
@@ -84,7 +84,6 @@ KEYS
   home g               first row
   end G                last row
   y l d x              Ideas (F6) or an idea's page: set the selected idea's state at once, as you: y decided, l later, d doing, x dropped (s opens the picker; Y copies the idea)
-  u                    the triage summary (T): end triage and select Activity's first unread line no triage item holds
   u                    Ideas (F6) or an idea's page: undo this busmon's last state change (once)
   y                    copy
   Y                    copy the whole thread (a message's page) or the whole report (an agent's page, a recap item's)
@@ -99,7 +98,7 @@ KEYS
   a                    Health (F5): show or hide the fine checks (enter opens a check in place, y copies the command of a check the alert line names); a service log: show or fold the routine none decisions
   a                    History (H): the Audit list, the project's last 200 audit entries (who approved, merged, pushed or forced what), read only; f shows one action, then the next, then all; enter opens an entry in place, its ref first
   a                    Ideas (F6): add an idea in the compose window, its first line the title (it starts at to discuss)
-  N                    an agent's page: mark that agent's unread lines read, none a triage item holds (asks first; z in Activity undoes it)
+  N                    an agent's page: mark that agent's unread lines read, none a For you card holds (asks first; z in Activity undoes it)
   a                    Memory (F7) or a topic's page: remember your own words, in the compose window: its first line topic type importance (keep-both or supersedes=<id> for a second decision), the rest your words
   e                    Memory (F7) or a topic's page: open the topic's file in $VISUAL or $EDITOR; on save it is checked (agentbus mem person check) and committed when clean, else left as saved with what is wrong
   x                    a topic's page (F7, enter): forget the selected observation, after y (git history keeps it until agentbus mem person purge)
@@ -137,7 +136,7 @@ KEYS
   home end             the first key or group, the last
   ←→                   → into the keys, ← back to the groups (a narrow page: they step the tabs); on an open choice they change its value
   tab                  move the focus between the groups and the keys
-  enter                on a group: go to its keys; on a key: flip an on/off, open a choice or the line editor (enter writes, esc leaves the file as it is; a number or a duration takes only its digits and units, + and - step it)
+  enter                on a group: go to its keys; on a key: flip an on/off or a two-value setting, open a choice (←→ or space change it), a checklist (↑↓ move, space checks one) or the line editor; enter writes, esc leaves the file as it is; a number or a duration takes only its digits and units, + and - step it
   d                    remove the selected key from config.toml (y confirms): what applies next is named
   D                    remove every key of the group set in config.toml (y confirms); your own backup.after_* stay
   H                    history, as everywhere (not while a value is being edited)
@@ -229,14 +228,14 @@ COMMANDS
   /help                      every key, and these commands (F1 ?); also /f1, /?
   /plan                      the plan's tasks (p P); also /p
   /recap                     what happened while you were away (R); also /R
-  /triage                    walk what waits for you (T); also /T
+  /triage                    the first For you card: what waits for you (T); also /T
   /tokens                    tokens per project and agent (U); also /U
   /settings                  the settings page (C); also /C, /config
   /projects                  every project of this host (M); also /M
   /history                   the archive and the streams, newest first (H); also /H
   /about                     versions and the bus line (A); also /A, /version
   /unread                    the next unread item for you (u); also /u
-  /mark-all                  mark all read: Activity's unread lines no triage item holds (asks first) (N); also /N
+  /mark-all                  mark all read: Activity's unread lines no For you card holds (asks first) (N); also /N
   /mark                      mark the selected Activity line read or unread (m); also /m
   /follow                    auto-scroll on or off (the setting display.follow); also /autoscroll
   /all                       show or hide the agents silent for a day (a); also /a
@@ -323,8 +322,8 @@ DELIVERY
   the services' icons (display.icons: nerd, else agent-font's plain ones; off draws the dot and the name)
   󰃧 ⇄ bus              ok, or down Ns: busmon's own link to Redis, as bus ok above.
   󰗶 ♥ health           the F5 checks: N to do, ?N not measured yet, ✓ all fine.
-  󰒊 ➤ dispatch         ready, down, failed, gave up, waiting for the holder: the service that wakes agents.
-  󱓞 ⚑ missions         armed (its lease live), disarmed, or missions running · tests n/m while a change's missions run.
+  󰃻 ⇉ dispatch         ready, down, failed, gave up, waiting for the holder: the service that wakes agents.
+  󰃰 ⚑ missions         armed (its lease live), disarmed, or missions running · tests n/m while a change's missions run.
                        rest the pointer on an icon, or click it: a label says what it is and its state; a click on health opens F5 too.
                        the same on a gauge's provider icon (its quota's state) and on an agent's flags cell (what each flag means).
   used                 account windows consumed per provider (session / week), shared by every agent.

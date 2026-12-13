@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -81,7 +82,7 @@ func TestBackgroundMarkSkipsStaleEntries(t *testing.T) {
 		t.Fatalf("another pid's record: %q", got)
 	}
 	a.bgTasks = hooksRecord(now)
-	a.bgTasks.At = now.Add(-bus.BgTasksTTL - time.Second).UnixMilli()
+	a.bgTasks.At = now.Add(-bus.BgTasksStale - time.Second).UnixMilli()
 	if got := backgroundText(a, now); got != "" {
 		t.Fatalf("a record past its hour: %q", got)
 	}
@@ -231,11 +232,13 @@ func TestTermViewReadsProgramNames(t *testing.T) {
 	}
 }
 
-// The poll reads the hooks' records and the observation's process fields.
+// The poll reads the hooks' records, each by its agent's process (pid and
+// start, holder-drain-auto §3.1 B: an agent with no start proved is not
+// read), and the observation's process fields.
 func TestPollReadsObservedBackground(t *testing.T) {
 	now := time.Now()
 	f := &fakeReader{calls: map[string]int{}, snaps: map[string]bus.AgentSnapshot{
-		"coder": {State: "idle", TS: 1, Pane: "p2", PID: 7}},
+		"coder": {State: "idle", TS: 1, Pane: "p2", PID: 7, PIDStart: 1797000000000123}, "doc": {State: "idle", TS: 1, Pane: "p3", PID: 8}},
 		bgTasks:  map[string]bus.BgTasks{"coder": *hooksRecord(now)},
 		observed: map[string]bus.Observation{"coder": {At: now.UnixMilli(), PID: 7, State: "idle", BgProcs: 2, BgOldest: now.Add(-9 * time.Minute).UnixMilli()}}}
 	st := &shared{agents: map[string]*agentState{}, budgets: map[string]bus.BudgetSnapshot{}, board: map[string]bus.BoardEntry{}, health: health{ok: true}}
@@ -245,6 +248,9 @@ func TestPollReadsObservedBackground(t *testing.T) {
 		}
 	}
 	poll()
+	if want := map[string]bus.ProcID{"coder": {PID: 7, Start: 1797000000000123}}; !maps.Equal(f.bgProcs, want) {
+		t.Fatalf("read the records of %+v, want %+v", f.bgProcs, want)
+	}
 	a := st.agents["coder"]
 	if a.bgTasks == nil || len(a.bgTasks.Tasks) != 3 || a.obsBgProcs != 2 || a.obsBgOldest.IsZero() {
 		t.Fatalf("coder %+v procs %d oldest %v", a.bgTasks, a.obsBgProcs, a.obsBgOldest)

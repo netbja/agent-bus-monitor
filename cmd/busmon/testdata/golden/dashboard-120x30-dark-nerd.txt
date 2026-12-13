@@ -1,4 +1,4 @@
- agent-bus-monitor   󰃧 ok   󰒊 up   󱓞 disarmed   ♙ 4 decide   ● 2 unread                                        15:04:05 
+ agent-bus-monitor   󰃧 ok   󰃻 up   󰃰 disarmed   ♙ 4 decide   ● 2 unread                                        15:04:05 
  paused · resumes in 1h52 (lunch)   󰬈 claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   󰬟 grok 5h ━━━━╋ 100% held 15:44         
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
 ╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
@@ -27,4 +27,4 @@
 │ look at b1                       coder                                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- enter expand   ←→ h l column   d done   T triage   p P plan   tab focus   / ^P commands   F1 help   F5 health          
+ enter expand   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   F1 help   F5 health          

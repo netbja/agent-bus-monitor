@@ -71,7 +71,7 @@ type page struct {
 	from     PanelID // the list the page was opened from (A5: n/p move in it)
 	fromList bool
 	fromKey  string   // the list item this page shows
-	fromKeys []string // that list's selectable keys, in order, when the walk began
+	fromKeys []string // that list's selectable keys, in order, when the page was opened
 
 	health healthView   // ovHealth: its rows open in place and a (sel: the selected row)
 	hitems []healthItem // ovHealth: its selectable rows
@@ -84,7 +84,6 @@ type page struct {
 	links  []pageLink   // the body's ids as links, as built (status-summary §5.2)
 	link   int          // the link tab chose, 1-based; 0 none (Enter then opens no link)
 	unfold bool         // ovMessage: the report's sources line unfolded (s, status-summary §5.3)
-	titems []triageRow  // ovTriageSummary: its rows (sel: the selected one)
 	oitems []memoryItem // ovMemoryTopic: its observations, selectable for x
 	forget string       // ovMemoryTopic: the observation x asks about, until y or another key
 
@@ -330,14 +329,12 @@ func (m *Model) pop() {
 			p.dirty = true // built for another width or generation maybe: rebuild
 		}
 	}
-	m.walkCheck()
 	m.refresh()
 }
 
 // closeReader leaves every page.
 func (m *Model) closeReader() {
 	m.rd.pages = nil
-	m.walkCheck()
 	m.refresh()
 }
 
@@ -723,8 +720,6 @@ func (m *Model) buildPage() bool {
 		a = withInstallViews(m.cfg.project, a, m.cfg.codeIntelPins) // busmon's own text, never the agent's (code-intel 3b)
 		p.body, p.spans = askPanelLayout(a, p.ask, width)
 		p.plain = askPlain(a.Questions[p.ask.q])
-	case ovTriageSummary:
-		m.triageSummary(p, width)
 	}
 	p.ctx = nil
 	if it, ok := m.pageItem(p); ok { // an item's page ends with its Context (triage-dedupe §5)
@@ -936,9 +931,6 @@ func (m *Model) gotAnswer(msg answerMsg) tea.Cmd {
 		return nil
 	}
 	if msg.left == 0 {
-		if m.walkPage() { // the walk's terminal act on an ask (busmon-queue-triage §4.3)
-			return m.walkDone("answered")
-		}
 		m.pop()
 		return nil
 	}
@@ -1093,26 +1085,6 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 			return nil
 		}
 	}
-	if p.kind == ovTriageSummary { // its rows: ↑↓ choose, Enter opens (triage-dedupe §4)
-		switch {
-		case k.Code == keyEnter:
-			return m.summaryOpen(p)
-		case act == ActNextUnread:
-			m.summaryUnread()
-			return nil
-		case act == ActUp || act == ActDown || act == ActPageUp || act == ActPageDown || act == ActFirst || act == ActLast:
-			m.moveSel(p, act, m.readerRows(), func() []int {
-				lines := make([]int, len(p.titems))
-				for i, r := range p.titems {
-					lines[i] = r.line
-				}
-				return lines
-			})
-			p.dirty = true
-			m.refresh()
-			return nil
-		}
-	}
 	rows := m.pageRows(p) // the plan drawer's detail rows are not the body's (views-redesign §4.1)
 	switch act {
 	case ActClose:
@@ -1146,9 +1118,6 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 			p.screenLeft += step
 			m.clampScreen(p)
 			return nil
-		}
-		if m.walkPage() {
-			return m.walkStep(act == ActNextItem)
 		}
 		return m.readerStep(p, act == ActNextItem)
 	case ActHealth:
@@ -1311,11 +1280,6 @@ func (m *Model) askKey(act Action, k Key) tea.Cmd {
 		return m.push(page{kind: ovHelp})
 	case ActCopy:
 		return m.copy(p.plain, "question")
-	case ActNextItem, ActPrevItem: // during triage only
-		if m.walkPage() {
-			return m.walkStep(act == ActNextItem)
-		}
-		return nil
 	case ActUp:
 		p.ask.opt = max(p.ask.opt-1, 0)
 	case ActDown:
@@ -1532,9 +1496,6 @@ func (m Model) drawReader(g *grid) {
 		hints = "Y copy " + cmp.Or(p.threadWhat, "thread") + " " + GlyphNone + " " + hints
 	}
 	title := Line{{Text: Preview(p.title), Role: RoleText}}
-	if m.walkPage() && !m.ui.walk.end { // the walk's place (busmon-queue-triage §4.1)
-		title = append(Line{{Text: m.walkTitle() + " " + GlyphNone + " ", Role: RoleAccent}}, title...)
-	}
 	if scr, info, ok := m.agentFrames(p); ok {
 		m.drawAgentFrames(g, p, scr, info, title, Line{{Text: hints, Role: RoleMuted}})
 		return
@@ -1558,7 +1519,7 @@ func (m Model) drawReader(g *grid) {
 // readerStep is n/p (and right/left) on a page opened from a list (A5): it
 // shows the item after (or before) the page's own in that list's order, in
 // place of the page, without going back; at either end it stays and says so.
-// The order is the one taken when the walk began, not the live selection:
+// The order is the one taken when the page was opened, not the live selection:
 // opening an unread For you line reads it and its row leaves the list, which
 // would shift the selection under the page (reviewer-codex).
 func (m *Model) readerStep(p *page, next bool) tea.Cmd {
@@ -1709,7 +1670,7 @@ func (m Model) pageOffers(act Action) bool {
 	case ActInfoFold: // z info, only while Info is folded under a terminal (Q3)
 		return m.infoFolded(p) && p.screen != nil
 	case ActCopyThread: // a merge page gives its hint's room to m and p (Y still copies the checks)
-		return p.threadPlain != "" && (p.kind != ovMerge || m.ui.walk != nil)
+		return p.threadPlain != "" && p.kind != ovMerge
 	case ActMarkAllRead:
 		return p.kind == ovAgent
 	case ActPlanStart:
@@ -1727,8 +1688,6 @@ func (m Model) pageOffers(act Action) bool {
 		return p.kind == ovMemoryTopic && len(p.oitems) > 0 && p.forget == ""
 	case ActIdeaState, ActIdeaSet:
 		return (p.kind == ovIdeas && len(p.iitems) > 0 || p.kind == ovIdea && p.threadPlain != "") && p.ideas.pick == nil
-	case ActNextUnread:
-		return p.kind == ovTriageSummary
 	case ActIdeaUndo:
 		return (p.kind == ovIdeas || p.kind == ovIdea) && p.ideas.pick == nil
 	case ActOlder:
@@ -1756,12 +1715,11 @@ func (m Model) pageOffers(act Action) bool {
 		return p.kind != ovIdeas && p.kind != ovIdea
 	case ActServiceLog:
 		return p.kind == ovServices
-	case ActNextItem: // the walk's keys; a merge page alone gives their room to m and p (merge-ready §5)
-		return p.kind != ovMerge || m.ui.walk != nil
+	case ActNextItem: // n p, the list's next and previous item; a merge page alone gives their room to m and p (merge-ready §5)
+		return p.kind != ovMerge
 	case ActMergeYes, ActMergeProblem:
 		_, ok := m.mergeItemOf(p.key)
-		// During a triage walk p stays the previous item: the walk's key.
-		return p.kind == ovMerge && ok && (act == ActMergeYes || m.ui.walk == nil)
+		return p.kind == ovMerge && ok
 	}
 	return false
 }

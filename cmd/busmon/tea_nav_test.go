@@ -68,11 +68,12 @@ func TestShellFocusCycle(t *testing.T) {
 		got = append(got, m.ui.focus)
 		m = keys(t, m, kTab)
 	}
-	// Now first, the focus at start, then Agents (For you is gone, busmon-future §4.3)
-	if want := []PanelID{PanelNow, PanelAgents, PanelNow, PanelAgents}; !slices.Equal(got, want) {
+	// Now first, the focus at start, then the frames in order (busmon-kanban,
+	// kanban-5): the Plan's Releases column is shown at 140 columns
+	if want := []PanelID{PanelNow, PanelPlan, PanelReleases, PanelActivity}; !slices.Equal(got, want) {
 		t.Fatalf("wide tab order %v, want %v", got, want)
 	}
-	if m = keys(t, m, kBacktab); m.ui.focus != PanelAgents {
+	if m = keys(t, m, kBacktab); m.ui.focus != PanelActivity { // from Agents
 		t.Fatalf("shift-tab: focus %d", m.ui.focus)
 	}
 	// Narrow: Tab walks the four views from Now, the focus at start; the
@@ -122,7 +123,7 @@ func TestShellTabs(t *testing.T) {
 func TestShellKeyedSelection(t *testing.T) {
 	pinLocal(t)
 	m := fixtureShell(t, 140, 60)
-	m = keys(t, m, kTab, kDown, kDown) // Agents, the third row
+	m = keys(t, m, kBacktab, kDown, kDown) // Agents, the third row
 	sel := m.lists.agents.Selected()
 	if sel == "" || sel == m.lists.agents.items[0].Key {
 		t.Fatalf("selection %q", sel)
@@ -146,7 +147,7 @@ func TestShellKeyedSelection(t *testing.T) {
 func TestShellAgentsPinning(t *testing.T) {
 	pinLocal(t)
 	for name, touch := range map[string]func(Model) Model{
-		"key":   func(m Model) Model { return keys(t, m, kTab, kDown) },
+		"key":   func(m Model) Model { return keys(t, m, kBacktab, kDown) },
 		"wheel": func(m Model) Model { x, y := inPanel(m, PanelAgents); return wheelAt(t, m, x, y, false) },
 		"click": func(m Model) Model { x, y := inPanel(m, PanelAgents); return clickAt(t, m, x, y) },
 	} {
@@ -172,7 +173,7 @@ func TestShellAgentsPinning(t *testing.T) {
 func TestShellAgentsPinningIgnoresPassingKeys(t *testing.T) {
 	pinLocal(t)
 	m := fixtureShell(t, 140, 60)
-	m = keys(t, m, kTab, kTab, kBacktab, '2', kBacktab, 'a', 'a')
+	m = keys(t, m, kBacktab, kTab, kBacktab, '2', kBacktab, kBacktab, 'a', 'a')
 	if m.ui.focus != PanelAgents {
 		t.Fatalf("focus %d, want Agents", m.ui.focus)
 	}
@@ -240,7 +241,7 @@ func TestShellShowAllDormant(t *testing.T) {
 	if listed(m) {
 		t.Fatal("a dormant agent is listed")
 	}
-	m = keys(t, m, kTab, 'a')
+	m = keys(t, m, kBacktab, 'a')
 	if !listed(m) || !m.ui.showAll {
 		t.Fatal("a did not show the dormant agent")
 	}

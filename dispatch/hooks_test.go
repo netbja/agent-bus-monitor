@@ -20,7 +20,7 @@ import (
 
 // background-work-visible step 1, moved here by holder-drain-auto 1A: the
 // hooks reader reads an agent's hook record as its hooks' facts, for the
-// agent's own process only.
+// agent's own process (pid and start, §3.1 B) only.
 func TestHooksFromTheRecord(t *testing.T) {
 	testredis.Configure(t)
 	r, err := bus.Connect("")
@@ -34,32 +34,32 @@ func TestHooksFromTheRecord(t *testing.T) {
 	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()); _ = r.Close() })
 	ctx := context.Background()
 	hooks := HooksFrom(b)
-	if _, ok := hooks("coder", 42); ok {
+	me := bus.ProcID{PID: 42, Start: 1797000000000123}
+	if _, ok := hooks("coder", me); ok {
 		t.Fatal("no record read as a reading")
 	}
 	tasks := []bus.BgTask{{IDHash: bus.BgIDHash("a"), Type: "shell", Status: "running"}, {IDHash: bus.BgIDHash("b"), Type: "shell", Status: "running"},
 		{IDHash: bus.BgIDHash("s"), Type: "subagent", Status: "running"}}
-	if err := b.WriteBgTasks(ctx, "coder", "Stop", 42, tasks, []bus.BgCron{{IDHash: bus.BgIDHash("c"), Schedule: "*/30 * * * *"}}); err != nil {
+	if err := b.WriteBgTasks(ctx, "coder", me, bus.BgTasks{Event: "Stop", Tasks: tasks, Crons: []bus.BgCron{{IDHash: bus.BgIDHash("c"), Schedule: "*/30 * * * *"}}}); err != nil {
 		t.Fatal(err)
 	}
-	h, ok := hooks("coder", 42)
+	h, ok := hooks("coder", me)
 	if !ok || h.Subagents != 1 || h.Tasks != 2 { // a cron is no running work
 		t.Fatalf("facts %+v %v", h, ok)
 	}
-	if _, ok := hooks("coder", 43); ok {
-		t.Fatal("another process's record read")
+	for _, other := range []bus.ProcID{{PID: 43, Start: me.Start}, {PID: 42, Start: me.Start + 1}, {PID: 42}, {Start: me.Start}} {
+		if _, ok := hooks("coder", other); ok {
+			t.Fatalf("another (or an unproved) process's record read: %+v", other)
+		}
 	}
-	if _, ok := hooks("coder", 0); ok {
-		t.Fatal("an unproved process (pid 0) read a record")
-	}
-	if err := b.WriteBgTasks(ctx, "coder", "Stop", 42, nil, nil); err != nil {
+	if err := b.WriteBgTasks(ctx, "coder", me, bus.BgTasks{Event: "Stop"}); err != nil {
 		t.Fatal(err)
 	}
-	if h, ok := hooks("coder", 42); !ok || h.Subagents != 0 || h.Tasks != 0 {
+	if h, ok := hooks("coder", me); !ok || h.Subagents != 0 || h.Tasks != 0 {
 		t.Fatalf("an empty list is a reading of none: %+v %v", h, ok)
 	}
 	_ = r.Close() // a failed read is no reading, never none
-	if _, ok := hooks("coder", 42); ok {
+	if _, ok := hooks("coder", me); ok {
 		t.Fatal("a failed read gave a reading")
 	}
 }

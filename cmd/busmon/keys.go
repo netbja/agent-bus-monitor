@@ -71,7 +71,7 @@ const (
 	ActShowAll
 	ActConfirm
 	ActNextUnread
-	ActMarkAllRead // N: Activity's unread lines no triage item holds, read (asks first; triage-unread §4)
+	ActMarkAllRead // N: Activity's unread lines no For you card holds, read (asks first; triage-unread §4)
 	ActMarkToggle  // m: the selected Activity line read or unread
 	ActMarkUndo    // z: the last N or m undone, once
 	ActTriage      // T: walk what waits for the person (busmon-queue-triage §4)
@@ -262,8 +262,8 @@ var (
 	activityOnly  = []PanelID{PanelActivity}
 	arrows        = GlyphUp + GlyphDownArrow
 	panelBindings = []binding{
-		{Keys: "tab", Hint: "focus", Help: "focus the next panel (shift-tab the previous)", Act: ActNextPanel, match: keyIs(keyTab)},
-		{Keys: "shift-tab", Help: "focus the previous panel", Act: ActPrevPanel, match: keyIs(keyBacktab)},
+		{Keys: "tab", Hint: "frame", Help: "the next frame: Agents, Board, Plan (its Releases column when shown), Activity, wrapping (shift-tab the previous)", Act: ActNextPanel, match: keyIs(keyTab)},
+		{Keys: "shift-tab", Help: "the previous frame", Act: ActPrevPanel, match: keyIs(keyBacktab)},
 		{Keys: "F5", Hint: "health", Act: ActHealth, match: keyIs(keyF5)},
 		{Keys: "F6", Hint: "ideas", Act: ActIdeas, match: keyIs(keyF6)},
 		{Keys: "F7", Help: "memory: the person's facts kept on this host (agentbus mem person), a topic per row; enter opens one, a remembers your words, e edits a topic's file, x forgets (on a topic's page)", Act: ActMemory, match: keyIs(keyF7)},
@@ -294,10 +294,10 @@ var (
 		{Keys: "y", Hint: "copy", Act: ActCopy, match: runeIs('y')},
 		{Keys: "f", Hint: "filter", Act: ActFilter, match: runeIs('f')},
 		{Keys: "u", Help: "Activity: the next unread message for you (" + GlyphDotFull + "), wrapping", Act: ActNextUnread, match: runeIs('u')},
-		{Keys: "N", Help: "Activity: mark all read, every unread line no triage item holds (asks first; z undoes it)", Act: ActMarkAllRead, Panels: activityOnly, match: runeIs('N')},
-		{Keys: "m", Help: "Activity: the selected line read or unread (a triage item's line: open it from T)", Act: ActMarkToggle, Panels: activityOnly, match: runeIs('m')},
+		{Keys: "N", Help: "Activity: mark all read, every unread line no For you card holds (asks first; z undoes it)", Act: ActMarkAllRead, Panels: activityOnly, match: runeIs('N')},
+		{Keys: "m", Help: "Activity: the selected line read or unread (a line a For you card holds: open its card, T)", Act: ActMarkToggle, Panels: activityOnly, match: runeIs('m')},
 		{Keys: "z", Help: "Activity: undo the last N or m, once", Act: ActMarkUndo, Panels: activityOnly, match: runeIs('z')},
-		{Keys: "T", Hint: "triage", Help: "triage: a summary of what waits for you, one line per action; enter opens one, the next after each answer or send (n next, p back), esc returns to the summary, esc there ends; not t, the tour", Act: ActTriage, match: runeIs('T')},
+		{Keys: "T", Hint: "triage", Help: "the Board's first For you card: what waits for you, most urgent first; once a card is answered or merged the cursor is on the next one; not t, the tour", Act: ActTriage, match: runeIs('T')},
 		{Keys: "!", Hint: "answer", Alt: "F4", Act: ActAsk, match: either(keyIs(keyF4), runeIs('!'))},
 		{Keys: "w", Help: "on a Board card with a warning or in Blocked: nudge its owner, the chat with \"nudge: <the warning>\" written in, sent only when you send; elsewhere answer the open question, or with none open write to master", Act: ActAskOrWrite, match: runeIs('w')},
 		{Keys: "Z", Help: "put the project to sleep (agentbus suspend), or, when it is suspended, bring it back (agentbus resume); asks first", Act: ActSleep, match: runeIs('Z')},
@@ -433,16 +433,15 @@ var (
 		// keys set a state (ideas-triage, the person's y = decided); every
 		// other page keeps copy and the log, and Y copies the whole idea.
 		{Keys: "y l d x", Hint: "decided later doing dropped", Help: "Ideas (F6) or an idea's page: set the selected idea's state at once, as you: y decided, l later, d doing, x dropped (s opens the picker; Y copies the idea)", Act: ActIdeaSet, OnPage: true, match: runeIs('y', 'l', 'd', 'x')},
-		{Keys: "u", Help: "the triage summary (T): end triage and select Activity's first unread line no triage item holds", Act: ActNextUnread, OnPage: true, match: runeIs('u')},
 		{Keys: "u", Hint: "undo", Help: "Ideas (F6) or an idea's page: undo this busmon's last state change (once)", Act: ActIdeaUndo, OnPage: true, match: runeIs('u')},
 		{Keys: "y", Hint: "copy", Act: ActCopy, OnPage: true, match: runeIs('y')}, // every page but the Ideas ones (pageOffers)
 		{Keys: "Y", Hint: "copy thread", Help: "copy the whole thread (a message's page) or the whole report (an agent's page, a recap item's)", Act: ActCopyThread, OnPage: true, match: runeIs('Y')},
 		// Before n p: on a merge page p is a problem (merge-ready §6).
 		{Keys: "m", Hint: "merge", Help: "a merge page (For you, enter): merge the PR, after you type yes; master checks your yes (agentbus merge approved) and merges. On a row that is not ready, the footer says why", Act: ActMergeYes, OnPage: true, match: runeIs('m')},
 		{Keys: "p", Hint: "problem", Help: "a merge page: say what is wrong (conflict, CI red, request changes, other), then write it in the compose window: to the PR's author with master's copy, or to master", Act: ActMergeProblem, OnPage: true, match: runeIs('p')},
-		{Keys: "n p " + GlyphArrowL + GlyphArrowR, Hint: "next/prev", Help: "the next or previous item of the list the page was opened from, as it was then (reopen to see newer lines); in the recap (R), its next or previous row", Act: ActNextItem, OnPage: true, match: either(runeIs('n'), keyIs(keyRight))}, // every page but a merge page outside a walk, whose footer keeps room for m and p (pageOffers)
+		{Keys: "n p " + GlyphArrowL + GlyphArrowR, Hint: "next/prev", Help: "the next or previous item of the list the page was opened from, as it was then (reopen to see newer lines); in the recap (R), its next or previous row", Act: ActNextItem, OnPage: true, match: either(runeIs('n'), keyIs(keyRight))}, // every page but a merge page, whose footer keeps room for m and p (pageOffers)
 		// OnPage, offered by no page: lookupOn falls back to it wherever the
-		// merge page's p (above) is not offered, a triage walk included.
+		// merge page's p (above) is not offered.
 		{Keys: "p", Act: ActPrevItem, OnPage: true, match: either(runeIs('p'), keyIs(keyLeft))},
 		{Keys: "enter ! w", Help: "answer the agent's open questions (w with none open: write to master)", Act: ActAsk, match: either(keyIs(keyEnter), keyIs(keyF4), runeIs('!', 'w'))},
 		{Keys: "t", Help: "in the help: the first-launch tour again; in History (H): the selected entry's thread; on an agent's page: attach to its terminal", Act: ActTour, match: runeIs('t')},
@@ -452,7 +451,7 @@ var (
 		{Keys: "a", Hint: "all", Help: "Health (F5): show or hide the fine checks (enter opens a check in place, y copies the command of a check the alert line names); a service log: show or fold the routine none decisions", Act: ActShowAll, OnPage: true, match: runeIs('a')},
 		{Keys: "a", Hint: "audit", Help: "History (H): the Audit list, the project's last 200 audit entries (who approved, merged, pushed or forced what), read only; f shows one action, then the next, then all; enter opens an entry in place, its ref first", Act: ActAudit, OnPage: true, match: runeIs('a')},
 		{Keys: "a", Hint: "add", Help: "Ideas (F6): add an idea in the compose window, its first line the title (it starts at to discuss)", Act: ActIdeaAdd, OnPage: true, match: runeIs('a')},
-		{Keys: "N", Hint: "mark read", Help: "an agent's page: mark that agent's unread lines read, none a triage item holds (asks first; z in Activity undoes it)", Act: ActMarkAllRead, OnPage: true, match: runeIs('N')},
+		{Keys: "N", Hint: "mark read", Help: "an agent's page: mark that agent's unread lines read, none a For you card holds (asks first; z in Activity undoes it)", Act: ActMarkAllRead, OnPage: true, match: runeIs('N')},
 		{Keys: "a", Hint: "remember", Help: "Memory (F7) or a topic's page: remember your own words, in the compose window: its first line topic type importance (keep-both or supersedes=<id> for a second decision), the rest your words", Act: ActMemoryAdd, OnPage: true, match: runeIs('a')},
 		{Keys: "e", Hint: "edit", Help: "Memory (F7) or a topic's page: open the topic's file in $VISUAL or $EDITOR; on save it is checked (agentbus mem person check) and committed when clean, else left as saved with what is wrong", Act: ActMemoryEdit, OnPage: true, match: runeIs('e')},
 		{Keys: "x", Hint: "forget", Help: "a topic's page (F7, enter): forget the selected observation, after y (git history keeps it until agentbus mem person purge)", Act: ActMemoryForget, OnPage: true, match: runeIs('x')},
@@ -492,7 +491,7 @@ var (
 		{Keys: GlyphArrowL + GlyphArrowR, Hint: "panel", Help: GlyphArrowR + " into the keys, " + GlyphArrowL + " back to the groups (a narrow page: they step the tabs); on an open choice they change its value", Act: ActGroupNext, match: keyIs(keyRight)},
 		{Keys: GlyphArrowL, Act: ActGroupPrev, match: keyIs(keyLeft)},
 		{Keys: "tab", Hint: "focus", Help: "move the focus between the groups and the keys", Act: ActFocusToggle, match: either(keyIs(keyTab), keyIs(keyBacktab))},
-		{Keys: "enter", Hint: "edit", Help: "on a group: go to its keys; on a key: flip an on/off, open a choice or the line editor (enter writes, esc leaves the file as it is; a number or a duration takes only its digits and units, + and - step it)", Act: ActOpen, match: either(keyIs(keyEnter), runeIs(' '))},
+		{Keys: "enter", Hint: "edit", Help: "on a group: go to its keys; on a key: flip an on/off or a two-value setting, open a choice (←→ or space change it), a checklist (↑↓ move, space checks one) or the line editor; enter writes, esc leaves the file as it is; a number or a duration takes only its digits and units, + and - step it", Act: ActOpen, match: either(keyIs(keyEnter), runeIs(' '))},
 		{Keys: "d", Hint: "reset", Help: "remove the selected key from config.toml (y confirms): what applies next is named", Act: ActReset, match: runeIs('d')},
 		{Keys: "D", Hint: "reset group", Help: "remove every key of the group set in config.toml (y confirms); your own backup.after_* stay", Act: ActResetGroup, match: runeIs('D')},
 		{Keys: "H", Help: "history, as everywhere (not while a value is being edited)", Act: ActHistory, match: runeIs('H')},
@@ -581,9 +580,7 @@ func shellAskTable() []binding {
 	for _, b := range askBindings {
 		if b.Act == ActAskPick {
 			b.Help = "answer with the option of that number"
-			out = append(out, b, binding{Keys: "o", Help: "Other: a free answer in the compose window", Act: ActAskOther, match: runeIs('o')},
-				binding{Keys: "n p", Help: "during triage (T): the next or previous item", Act: ActNextItem, match: runeIs('n')},
-				binding{Keys: "p", Act: ActPrevItem, match: runeIs('p')})
+			out = append(out, b, binding{Keys: "o", Help: "Other: a free answer in the compose window", Act: ActAskOther, match: runeIs('o')})
 			continue
 		}
 		out = append(out, b)

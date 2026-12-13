@@ -109,7 +109,7 @@ func TestTriageNeedsReadReportOnly(t *testing.T) {
 }
 
 // reviewer-codex on r2: the report addressed to the person, its notice not
-// here, is read by opening it, as the person does: T, enter, n to its row.
+// here, is read by opening it, as the person does: T, down to its card, v.
 // Its read is recorded (unread.forPerson holds it), its mark goes, and For
 // you no longer lists it.
 func TestTriageReadReportOpenedIsRead(t *testing.T) {
@@ -120,9 +120,12 @@ func TestTriageReadReportOpenedIsRead(t *testing.T) {
 	if !unreadLine(m, rep.ID) || !m.forYouHas(func(it attentionItem) bool { return it.Rank == rankReport }) {
 		t.Fatalf("not unread, or not in For you: %+v", m.forYou)
 	}
-	m = keys(t, m, kT, kEnter)
-	for i := 0; i < 20 && !(m.rd.top() != nil && m.rd.top().kind == ovMessage && m.rd.top().ev.ID == rep.ID); i++ {
-		m = keys(t, m, 'n') // the shell's other items first
+	m = keys(t, m, kT) // the first For you card (busmon-kanban §2), then down to the report's: v opens its page
+	for i := 0; i < 20; i++ {
+		if m = keys(t, m, 'v'); m.rd.top() != nil && m.rd.top().kind == ovMessage && m.rd.top().ev.ID == rep.ID {
+			break
+		}
+		m = keys(t, m, kEsc, kDown) // another card's page: closed, the next card
 	}
 	if top := m.rd.top(); top == nil || top.kind != ovMessage || top.ev.ID != rep.ID {
 		t.Fatalf("enter did not open the report: %+v", top)

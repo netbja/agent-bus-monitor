@@ -60,7 +60,7 @@ func turnHook(args, env []string, stdin io.Reader, stdout io.Writer,
 	if args[0] == "end" {
 		switch {
 		case (in.Event == "Stop" || in.Event == "SubagentStop") && in.Tasks != nil:
-			reportBg(project, agent, bgReportOf(in.Event, in.AgentID, *in.Tasks, in.Crons))
+			reportBg(project, agent, stopReport(in.Event, in.AgentID, in.SessionID, *in.Tasks, in.Crons))
 		case in.Event == "SessionStart":
 			reportBg(project, agent, bgReport{event: in.Event, drop: true})
 		}

@@ -27,4 +27,4 @@
 │                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   
- ←→ tab   end G live   T triage   p P plan   tab focus   / ^P commands   F1 help   F5 health        
+ ←→ tab   end G live   T triage   p P plan   tab frame   / ^P commands   F1 help   F5 health        

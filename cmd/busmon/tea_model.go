@@ -138,7 +138,6 @@ type uiState struct {
 	flashErr       bool
 	expanded       string                  // the row expanded in place (its list key), "" none
 	expandIn       PanelID                 // the list it is in: Activity or For you
-	walk           *walk                   // the triage walk in progress (T, triage.go), nil when none
 	prioBusy       bool                    // a priority write is in flight: + and - wait for its answer
 	prioSeen       map[string]prioOverride // task -> the level this busmon wrote, until a board read begun after it
 	compose        *composeState           // the compose window, when open (tea_compose.go)
@@ -633,9 +632,6 @@ func (m *Model) refresh() {
 	}
 	m.fillLists()
 	for m.rd.open() && !m.buildPage() { // an ask answered elsewhere: its page goes
-		if w := m.ui.walk; w != nil && !w.moving && m.rd.top().serial == w.serial {
-			w.lost = true // the walk's own: afterUpdate moves the walk on (foureyes)
-		}
 		m.rd.pages = m.rd.pages[:len(m.rd.pages)-1]
 		if p := m.rd.top(); p != nil {
 			p.dirty = true

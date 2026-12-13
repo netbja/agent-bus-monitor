@@ -265,19 +265,10 @@ func TestFooterKeepsPlanAfterTriage(t *testing.T) {
 }
 
 // foureyes on step 1 (home-inbox): the label with one decision reads
-// "1 decide"; a directed send to a gate row's agent does not end that step.
+// "1 decide".
 func TestForYouLabelOneDecide(t *testing.T) {
 	if got := forYouLabel(queueStrip{decide: 1, merge: 1}); got != "1 decide "+GlyphNone+" 1 merge" {
 		t.Errorf("label %q", got)
-	}
-}
-
-func TestTriageSendToAGateAgentDoesNotAdvance(t *testing.T) {
-	m := rowsFixture(t, false, false)
-	m, it := walkTo(t, m, func(it attentionItem) bool { return it.Rank == rankGate })
-	m = step(t, m, sent(it.Agent))
-	if cur, ok := m.walkItem(); !ok || cur.Key != it.Key {
-		t.Fatal("a message to the gate row's agent moved the walk")
 	}
 }
 

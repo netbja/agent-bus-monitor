@@ -151,16 +151,17 @@ func TestRelayedWriters(t *testing.T) {
 	}
 	// background tasks.
 	task := BgTask{IDHash: strings.Repeat("a", 16), Type: "shell", Status: "running"}
-	if err := rb.WriteBgTasks(ctx, relayOwner, "Stop", 4242, []BgTask{task}, nil); err != nil {
+	proc := ProcID{PID: 4242, Start: 1797000000000123}
+	if err := rb.WriteBgTasks(ctx, relayOwner, proc, BgTasks{Event: "Stop", Mono: 5, Tasks: []BgTask{task}}); err != nil {
 		t.Fatalf("WriteBgTasks: %v", err)
 	}
-	if got, ok, _ := b.BgTasks(ctx, relayOwner); !ok || got.PID != 4242 || len(got.Tasks) != 1 || got.Tasks[0].IDHash != task.IDHash {
+	if got, ok, _ := b.BgTasks(ctx, relayOwner, proc); !ok || got.PID != 4242 || got.Mono != 5 || len(got.Tasks) != 1 || got.Tasks[0].IDHash != task.IDHash {
 		t.Fatalf("bg tasks %+v %v", got, ok)
 	}
-	if err := rb.DropBgTasks(ctx, relayOwner); err != nil {
+	if err := rb.DropBgTasks(ctx, relayOwner, proc); err != nil {
 		t.Fatalf("DropBgTasks: %v", err)
 	}
-	if _, ok, _ := b.BgTasks(ctx, relayOwner); ok {
+	if _, ok, _ := b.BgTasks(ctx, relayOwner, proc); ok {
 		t.Fatal("bg tasks not dropped")
 	}
 	// helpers, usage, resume.
@@ -219,8 +220,8 @@ func TestRelayedWriterOnlyItsOwn(t *testing.T) {
 	_, calls["checkback clear"] = rb.ClearCheckback(ctx, "master")
 	calls["background"] = rb.SetBackground(ctx, "master", "x", "master", time.Hour)
 	calls["background clear"] = rb.ClearBackground(ctx, "master")
-	calls["bgtasks"] = rb.WriteBgTasks(ctx, "master", "Stop", 1, nil, nil)
-	calls["bgtasks drop"] = rb.DropBgTasks(ctx, "master")
+	calls["bgtasks"] = rb.WriteBgTasks(ctx, "master", ProcID{PID: 1, Start: 1}, BgTasks{Event: "Stop"})
+	calls["bgtasks drop"] = rb.DropBgTasks(ctx, "master", ProcID{PID: 1, Start: 1})
 	calls["helpers"] = rb.WriteHelper(ctx, "master", HelperRecord{State: HelperRefused, Error: "x"})
 	calls["usage"] = rb.SetUsage(ctx, "master", UsageSnapshot{})
 	calls["resume"] = rb.RecordResume(ctx, "master", []ProcID{{1, 1}}, "", who.Session)

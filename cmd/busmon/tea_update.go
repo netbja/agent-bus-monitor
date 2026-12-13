@@ -287,7 +287,7 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 	case ActDelete:
 		m.askRemove()
 	case ActTriage:
-		cmd = m.startWalk()
+		cmd = m.forYouJump()
 	case ActRecap:
 		cmd = m.requestRecap(false)
 	case ActEscape:
@@ -341,8 +341,8 @@ func (m *Model) open(p PanelID) tea.Cmd {
 	return nil
 }
 
-// openForYouItem pushes a For you item's page (Enter on its row, and the
-// triage walk): an unread line's message page straight away (Enter expands
+// openForYouItem pushes a For you item's page (Enter on its row): an
+// unread line's message page straight away (Enter expands
 // it first), nothing for merge:unknown.
 func (m *Model) openForYouItem(it attentionItem) tea.Cmd {
 	serial := m.rd.serial
@@ -475,12 +475,16 @@ func (m *Model) focusTab(p PanelID) {
 	m.focusPanel(p)
 }
 
-// cyclePanel walks the visible panels (Tab, Shift-Tab); the narrow tier walks
-// its views.
+// frameOrder is Tab's cycle at every width (busmon-kanban, kanban-5): Agents,
+// Board, Plan, Activity, wrapping; the Plan tab's Releases column after the
+// Plan while it is shown (plan-tab-r3 item 5).
+var frameOrder = []PanelID{PanelAgents, PanelNow, PanelPlan, PanelActivity}
+
+// cyclePanel is Tab and Shift-Tab: the next or previous frame of frameOrder.
 func (m *Model) cyclePanel(forward bool) {
-	order := m.layout.Visible
-	if m.layout.Tier == TierNarrow || len(order) == 0 {
-		order = narrowPanels
+	order := frameOrder
+	if m.planHasReleases() {
+		order = []PanelID{PanelAgents, PanelNow, PanelPlan, PanelReleases, PanelActivity}
 	}
 	i := 0
 	for j, p := range order {
@@ -492,7 +496,22 @@ func (m *Model) cyclePanel(forward bool) {
 	if !forward {
 		step = len(order) - 1
 	}
-	m.focusTab(order[(i+step)%len(order)])
+	next := order[(i+step)%len(order)]
+	if next == PanelReleases { // its column is the Plan tab's: that tab on screen first
+		m.focusTab(PanelPlan)
+	}
+	m.focusTab(next)
+}
+
+// planHasReleases says the Plan tab draws its Releases column (shown, and
+// room for it), whichever tab is on screen: Tab's cycle is the same both ways.
+func (m *Model) planHasReleases() bool {
+	if !m.releasesShown() {
+		return false
+	}
+	l := m.layout
+	l.Active = PanelPlan
+	return withReleases(l).Side.W > 0
 }
 
 // switchTab is a digit: the tabbed panel's tab, or the narrow tier's view.

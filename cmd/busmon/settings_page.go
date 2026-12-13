@@ -54,6 +54,9 @@ type settingRow struct {
 	// settings (dispatch.self_repair's shadow, in development mode only);
 	// nil = the key's Options (rowChoices).
 	Choices []string
+	// Items are a list key's values as config.toml holds them, its refused
+	// closed list's included (a hand edit's for-youwqwD), for the checklist.
+	Items []string
 }
 
 // settingGroup is one group's rows, in the registry's order.
@@ -175,6 +178,12 @@ func settingsGroups(getenv func(string) string, flags settingsFlags, groups []co
 			}
 			row.FileHeld = cfg.Has(k.Name) || refused[k.Name] > 0
 			row.Value = settingValue(k, value)
+			if k.List {
+				row.Items = listItems(value)
+				if raw := cfg.RefusedList(k.Name); raw != nil && row.From == fromRefused {
+					row.Items = raw
+				}
+			}
 			switch after := below.Get(k.Name); after.Source {
 			case "default":
 				row.AfterUnset = "the default " + settingValue(k, after.Value)
@@ -222,6 +231,19 @@ func settingValue(k *config.Key, v any) string {
 		}
 	}
 	return config.Format(v)
+}
+
+// listItems are a list value's items ("a,b", the resolver's form).
+func listItems(v any) []string {
+	out := []string{}
+	if s, ok := v.(string); ok {
+		for _, it := range strings.Split(s, ",") {
+			if it = strings.TrimSpace(it); it != "" {
+				out = append(out, it)
+			}
+		}
+	}
+	return out
 }
 
 // selfRepairChoices: shadow is offered in development mode only (4.5).

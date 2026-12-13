@@ -88,7 +88,7 @@ func TestForYouPanelRowsAndLabel(t *testing.T) {
 	}
 }
 
-// §9 The pointer is not a decision: never in the reminder or the walk;
+// §9 The pointer is not a decision: never in the reminder;
 // Enter opens its task page.
 func TestPlanPointerIsNotADecision(t *testing.T) {
 	m := rowsFixture(t, false, false)
@@ -96,13 +96,6 @@ func TestPlanPointerIsNotADecision(t *testing.T) {
 		if strings.HasPrefix(it.Key, "plan") {
 			t.Errorf("a decision %q", it.Key)
 		}
-	}
-	m = keys(t, m, kT)
-	for i := 0; i < 30 && m.rd.open() && m.rd.top().kind != ovTriageSummary; i++ {
-		if it, ok := m.walkItem(); ok && strings.HasPrefix(it.Key, "plan") {
-			t.Fatalf("the walk visits %q", it.Key)
-		}
-		m = keys(t, m, 'n')
 	}
 }
 

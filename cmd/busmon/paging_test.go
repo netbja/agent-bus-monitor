@@ -155,13 +155,6 @@ func TestEveryViewPages(t *testing.T) {
 		ovMemoryTopic: pageOf(page{kind: ovMemoryTopic, key: "t"}, rowsOf(80, func(p *page, i, line int) {
 			p.oitems = append(p.oitems, memoryItem{topic: "t", id: fmt.Sprint(i), line: line})
 		})),
-		ovTriageSummary: func(t *testing.T) (Model, func(Model) view) {
-			m, v := pageOf(page{kind: ovTriageSummary}, rowsOf(80, func(p *page, i, line int) {
-				p.titems = append(p.titems, triageRow{key: fmt.Sprint(i), line: line})
-			}))(t)
-			m.ui.walk = &walk{outcome: map[string]string{}, summary: m.rd.top().serial, end: true}
-			return m, v
-		},
 		ovHistory: pageOf(page{kind: ovHistory}, rowsOf(80, func(p *page, i, line int) { p.hrows = append(p.hrows, histItem{line: line}) })),
 		ovAudit:   pageOf(page{kind: ovAudit}, rowsOf(80, func(p *page, i, line int) { p.aitems = append(p.aitems, auditItem{id: fmt.Sprint(i), line: line}) })),
 		ovProjects: pageOf(page{kind: ovProjects}, rowsOf(80, func(p *page, i, line int) {
@@ -253,7 +246,6 @@ func TestOverlayReturns(t *testing.T) {
 		open func(t *testing.T, m Model) Model
 		tabs []PanelID // nil: every tab
 	}{
-		{"triage T", func(t *testing.T, m Model) Model { return keys(t, m, 'T') }, nil},
 		{"health F5", func(t *testing.T, m Model) Model { return keys(t, m, tea.Key{Code: tea.KeyF5}) }, nil},
 		{"help F1", func(t *testing.T, m Model) Model { return keys(t, m, tea.Key{Code: tea.KeyF1}) }, nil},
 		{"recap R", func(t *testing.T, m Model) Model {
@@ -291,7 +283,7 @@ func TestOverlayReturns(t *testing.T) {
 				if !m.rd.open() {
 					t.Fatalf("%s opened no page", o.name)
 				}
-				for i := 0; m.rd.open() && i < 5; i++ { // esc closes it (the triage walk's summary: esc ends it)
+				for i := 0; m.rd.open() && i < 5; i++ { // esc closes it
 					m = keys(t, m, kEsc)
 				}
 				if m.rd.open() {

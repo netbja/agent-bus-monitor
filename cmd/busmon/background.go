@@ -17,9 +17,10 @@ type backgroundReader interface {
 }
 
 // bgTasksReader reads what the agents' own hooks said of their background
-// tasks (background-work-visible §4, step 3); a reader without it shows none.
+// tasks (background-work-visible §4, step 3), each of its current process
+// (pid and start, holder-drain-auto §3.1 B); a reader without it shows none.
 type bgTasksReader interface {
-	BgTasksOf(ctx context.Context, agents []string) (map[string]bus.BgTasks, error)
+	BgTasksOf(ctx context.Context, procs map[string]bus.ProcID) (map[string]bus.BgTasks, error)
 }
 
 // liveTasks is the agent's hooks record when it is of its current process
@@ -27,10 +28,23 @@ type bgTasksReader interface {
 // shown); nil otherwise.
 func liveTasks(a *agentState, now time.Time) *bus.BgTasks {
 	r := a.bgTasks
-	if r == nil || a.pid == 0 || r.PID != a.pid || now.Sub(time.UnixMilli(r.At)) > bus.BgTasksTTL {
+	if r == nil || a.pid == 0 || r.PID != a.pid || now.Sub(time.UnixMilli(r.At)) > bus.BgTasksStale {
 		return nil
 	}
 	return r
+}
+
+// bgProcs is each named agent's current process from its snapshot, for its
+// hooks record's key; an agent with no process proved (pid or start 0) is
+// left out: its record is not read.
+func bgProcs(names []string, snaps map[string]bus.AgentSnapshot) map[string]bus.ProcID {
+	out := map[string]bus.ProcID{}
+	for _, n := range names {
+		if s, ok := snaps[n]; ok && s.PID > 0 && s.PIDStart > 0 {
+			out[n] = bus.ProcID{PID: s.PID, Start: s.PIDStart}
+		}
+	}
+	return out
 }
 
 // observedProcs is the dispatcher's count of the agent's active descendants

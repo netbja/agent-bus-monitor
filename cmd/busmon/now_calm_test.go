@@ -249,8 +249,9 @@ func TestCalmMasterLine(t *testing.T) {
 	}
 }
 
-// §4: an entry's text is at most two lines, the rest behind v.
-func TestCalmDrawerTwoLines(t *testing.T) {
+// busmon-kanban PR2 (step 1b §4 cut each entry to two lines): an entry
+// older than the last message is not in the drawer at all.
+func TestCalmDrawerOnlyTheLastMessage(t *testing.T) {
 	pinLocal(t)
 	snap := nowReadSnap(shellNow)
 	for i, e := range snap.cmdHistory {
@@ -267,8 +268,8 @@ func TestCalmDrawerTwoLines(t *testing.T) {
 			text++
 		}
 	}
-	if text != 2 {
-		t.Fatalf("the long entry shows %d lines, want 2", text)
+	if text != 0 {
+		t.Fatalf("the older directive shows %d lines, want none", text)
 	}
 }
 

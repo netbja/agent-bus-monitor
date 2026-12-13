@@ -434,8 +434,8 @@ func planPointer(s snapshot) (emptyRow, bool) {
 }
 
 // forYouPanelItems is what the For you panel draws: the list minus its
-// unread lines (§3.2). They stay in the model: the strip's unread chip, u and
-// the walk reach them; an ask's own unread mark stays on its row.
+// unread lines (§3.2). They stay in the model: the strip's unread chip and u
+// reach them; an ask's own unread mark stays on its row.
 func forYouPanelItems(items []attentionItem) []attentionItem {
 	var out []attentionItem
 	for _, it := range items {
