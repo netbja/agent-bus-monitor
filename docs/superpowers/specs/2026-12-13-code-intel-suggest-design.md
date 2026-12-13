@@ -1,6 +1,6 @@
 # Suggest code-intel when the numbers show it would help (code-intel-suggest)
 
-Status: spec r5, for review. Base: origin/dev `1aff4c6f`.
+Status: spec r6, for review. Base: origin/dev `1aff4c6f`.
 r2, the person's answer to Q1 (relayed by master, cmd `1797168977147-0`; text appended to
 `directive-code-intel.md`): every reject carries `--finding`, from a fixed list of kinds, several
 allowed. A reject without one is refused with the list. It goes in the reviewer instructions for
@@ -34,6 +34,12 @@ approve of r3 (`1797169327698-0`). r4 already answered their r2 points. New in r
   read-back is a strict whole-file parse (security a).
 - Backups are created exclusively, never overwritten, and pruned by exact name (security b).
 - Nothing reads a backup back, and a future restore must show the diff first (security c).
+r6, reviewer-codex's reject of r5 (verdict on `dnjnaa7rzm5q`): a `trial.json` forged by an agent
+(same uid), dated 14-30 days back with invented numbers, passed r5's check. The guarantee r5
+claimed is removed. The comparison is advice from a file any agent can edit, a named limit, as
+the score is (D10, §5). With it, two non-blocking notes from the r5 approvals:
+- the trial's age window counts from the 14-day mark (foureyes);
+- `{p}:services` is agent-writable, so "on the host" is routing, not a boundary (security; §4.3).
 Author: architect, from the person's typed request relayed by master (cmd `1797168218202-0`; the
 text is in the person's `directive-code-intel.md`, second part, points 1-5). Builds on
 [code-intel](2026-11-26-code-intel-design.md); "the relay", "backend", "pins" and the
@@ -173,10 +179,22 @@ PersonEdit too (the person, Q2). All three are written per project, through §4.
 share by finding, compile_red, tokens≈ per task, grep and read per task}}`. It is computed at the
 press, so the comparison does not depend on how long `{p}:tokens` or `{p}:ci` keep their history.
 The project is checked with `ValidName` before the path is built, and the file is written 0600 with
-`files.WriteAtomic` (`internal/files/atomic.go:36`). busmon believes it only if it parses whole and
-its `enabled_at` is neither in the future nor more than 30 days old; otherwise the card says
-`trial record unreadable` and shows no comparison, so a forged file cannot pass for a 14-day result
-(security 3).
+`files.WriteAtomic` (`internal/files/atomic.go:36`). busmon reads it only if it parses whole and
+its `enabled_at` is neither in the future nor more than 44 days old (the 14 days of the trial, then
+30 for the person to look). Otherwise the card says `trial record unreadable` and shows no
+comparison.
+
+**A named limit (reviewer-codex on r5): the record is not proof.** Every agent runs as the person's
+uid and can write `trial.json`. A forged record that parses, dated 14 to 44 days back, with invented
+`before` numbers, passes that check and shows a false comparison. The check only catches a broken or
+implausible file. So the comparison is advice, like the score (§5):
+- the card labels the before column `recorded by busmon at Enable (<date>): a file on this
+  machine, not a proof`;
+- the `after` column is always computed live, from the same sources as the score;
+- neither button acts on the numbers. Keep and Turn off are the person's choice, and Turn off
+  goes through §4.2's writer and its refusals.
+
+A forged record can mislead the person's choice. It cannot enable or disable anything.
 After 14 days the card comes back as **code-intel: 14 days on**, with before and after side by side,
 and two buttons: Keep (deletes `trial.json`) and Turn off (`enabled = false` through §4.2, then the
 reload commands). A number with no data on either side shows `no data`, never a delta.
@@ -263,6 +281,13 @@ it the same way, before the agent refusal (`cmd/busmon/deliverybase.go:177`).
    them for each service (`cmd/busmon/services_cards.go:109`).
 
 No record, or a record that cannot be read, is **away**: busmon fails closed.
+
+**This is routing, not a boundary (security, r5 note).** Agent users can write `{p}:services`. A
+forged `Host` can do one of two things, and neither enables anything a launcher reads:
+- it can make a busmon on a laptop write that laptop's config.toml, which no launcher reads;
+- it can hide the buttons on the host, which fails closed.
+
+The install keeps its own agent refusal and typed `yes` either way.
 
 **Away from the host**, busmon:
 - shows the card's reasons, with S1 as `no data` and the score computed without it;
@@ -358,7 +383,8 @@ Fixtures that write the ledger with a raw `XADD` stand for old entries: keep the
 | Install the binaries | the person's terminal | the install's own ancestry check, which refuses an agent or a process under one (code-intel §10, step 3) | - | not concerned: the terminal path needs no ACL |
 
 **The score is advice, not proof (security 2).** An agent can inflate or hide any signal. That
-can make a card appear or disappear, but it cannot enable anything: only the person's press does.
+can make a card appear or disappear, but it cannot enable anything: only the person's press does. The same holds for `trial.json`'s `before` numbers (D10): an agent can forge them, and the card
+says they are not a proof.
 Every text on the card that came from those inputs is drawn through `Preview` or `DetailText`
 (`cmd/busmon/cells.go:40`, `:54`): the subjects (free text), the task titles and ids, and the
 install's exit line.
@@ -410,8 +436,10 @@ Tests:
   Turn off, Not now or Never key does nothing.
 - The install: exit 0 writes `enabled`. A typed `no`, an interrupt and a refusal each write
   nothing and show the exit status.
-- `trial.json`: unparsable, an `enabled_at` in the future, or more than 30 days old gives no
-  comparison card.
+- `trial.json`: unparsable, an `enabled_at` in the future, or more than 44 days old gives no
+  comparison card. A valid-looking record backdated 20 days, with invented `before` numbers, shows
+  the comparison with the `not a proof` label and the live `after` column. Its numbers change no
+  button's effect.
 - §4.2's writer, the duplicate key: an existing `code_intel.enabled = false` line under
   `[project.<p>]` is replaced in place, with no `[project.<p>.code_intel]` table appended; a file
   that would end with the key twice is refused, unchanged.
