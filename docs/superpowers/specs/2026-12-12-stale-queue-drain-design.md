@@ -53,14 +53,17 @@ their end.
   - rule 1's clear (no obligation left, or only stale entries);
   - a reset caused by the agent's own progress or by an identity change (another process), and the
     re-arm once a pane cause has ended: `Decide` reports these as `EscEnded`;
-  - a forget: `forgetIfClear` returns the `esc_id` of the wake record it deletes (KEYS[8]), and the
-    dispatcher's pop end sends `resolved` after the ledger write and its notice;
+  - the dispatcher's own forget (its pop end): the fenced `forgetIfClear` reads the `esc_id` of the
+    wake record it deletes (KEYS[8]) and writes that `resolved` to the escalation target **in the
+    same script** (with the same mark), so nothing is left for a later pass, whose snapshot is gone,
+    and a ledger write that fails after the forget loses nothing (reviewer-codex, step 1 r1);
   - §3's drain (step 2).
   **A reset caused only by a new message is no end** (the agent did nothing): nothing is sent, and
   the record carries `esc_id` so that a later end sends it. If a new escalation replaces a carried
-  id, the carried one is resolved first.
+  id, the carried one is resolved first, even when the new one is only notified (the target cannot
+  act: no cmd, so the record then keeps no id).
   The send comes before the write that drops `esc_id`, so a failed send keeps the id for the next
-  pass; the forget is the exception (the record is gone), and its failure leaves the alert shown.
+  pass; the forget writes both in one script.
 - **Not covered:** master's own `retire --forget` (and `forget`) deletes the wake record and sends
   nothing: only the dispatcher writes `resolved` (§4). Such an escalation stays shown in busmon, as
   today; a test shows it (`TestManualRetireForgetSendsNoResolved`).
