@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/agentstate"
+	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/termhost"
 )
 
@@ -17,7 +18,7 @@ import (
 // a pop's retire (BackgroundSkip ""); a go test beside it still does.
 func TestHostRuntimeIgnoresListedHelpers(t *testing.T) {
 	f := newHostFixture(t)
-	f.rt.Hooks = func(string, int) (agentstate.HookFacts, bool) { return agentstate.HookFacts{}, true }
+	f.rt.Hooks = func(string, bus.ProcID) (agentstate.HookFacts, bool) { return agentstate.HookFacts{}, true }
 	f.rt.Ignore = []string{"codebase-memory", "MainThread"}
 	p := f.term.PID
 	procs := func(cpu time.Duration, extra ...termhost.Proc) Inspection {
@@ -69,7 +70,7 @@ func TestHostRuntimeIgnoresListedHelpers(t *testing.T) {
 func TestHostRuntimeReadsTheIgnoreSetting(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	f := newHostFixture(t)
-	f.rt.Hooks = func(string, int) (agentstate.HookFacts, bool) { return agentstate.HookFacts{}, true }
+	f.rt.Hooks = func(string, bus.ProcID) (agentstate.HookFacts, bool) { return agentstate.HookFacts{}, true }
 	p := f.term.PID
 	set := func() Inspection {
 		f.h.SetProcesses(f.term.ID, termhost.Proc{PID: p, Start: f.term.PIDStart, Command: "claude"},
@@ -112,7 +113,7 @@ func TestBackgroundIgnore(t *testing.T) {
 // named as a test broker it can stop.
 func TestHostRuntimeNamesATestBroker(t *testing.T) {
 	f := newHostFixture(t)
-	f.rt.Hooks = func(string, int) (agentstate.HookFacts, bool) { return agentstate.HookFacts{}, true }
+	f.rt.Hooks = func(string, bus.ProcID) (agentstate.HookFacts, bool) { return agentstate.HookFacts{}, true }
 	p := f.term.PID
 	f.h.SetProcesses(f.term.ID, termhost.Proc{PID: p, Start: f.term.PIDStart, Command: "claude"}, // started from its shell
 		termhost.Proc{PID: p + 1, PPID: p, Start: 9, Command: "bash"},

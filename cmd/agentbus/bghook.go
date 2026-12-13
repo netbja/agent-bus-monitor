@@ -6,12 +6,15 @@ import (
 	"strings"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/termhost"
 )
 
 // The background half of the turn hooks (background-work-visible step 1):
 // Claude Code's Stop and SubagentStop carry background_tasks and
 // session_crons (recorded in testdata/hooks); the hook reports them, cleaned,
-// as the agent's {p}:bgtasks record; SessionStart forgets it. A task's
+// as its process's {p}:bgtasks record (holder-drain-auto §3.1 B: the key
+// names the pid and start, the record the event's session and the hook's
+// monotonic reading); SessionStart forgets it. A task's
 // command line and description, a cron's prompt and every raw id stay here:
 // of the command, only its program's basename leaves (bus.BgProgram).
 
@@ -31,16 +34,21 @@ type hookCron struct {
 }
 
 // bgReport is what one hook event reports: the cleaned lists, or drop.
+// session is the event's own session_id when it is one (ValidSessionID),
+// else ""; mono the hook's CLOCK_MONOTONIC reading in ms, 0 when the clock
+// could not be read (holder-drain-auto §3.1 B).
 type bgReport struct {
-	event string
-	drop  bool
-	tasks []bus.BgTask
-	crons []bus.BgCron
+	event   string
+	drop    bool
+	session string
+	mono    int64
+	tasks   []bus.BgTask
+	crons   []bus.BgCron
 }
 
 // String is the report as a test greps it for what must never leave.
 func (r bgReport) String() string {
-	return fmt.Sprintf("%s drop=%v tasks=%+v crons=%+v", r.event, r.drop, r.tasks, r.crons)
+	return fmt.Sprintf("%s drop=%v session=%s mono=%d tasks=%+v crons=%+v", r.event, r.drop, r.session, r.mono, r.tasks, r.crons)
 }
 
 // bgReportOf cleans the payload's lists: ids digested, labels known or
@@ -72,8 +80,7 @@ func bgReportOf(event, stopped string, tasks []hookTask, crons []hookCron) bgRep
 var turnBg = realTurnBg
 
 // realTurnBg dials the broker within ctx, proves the caller's process as
-// status does, and writes or drops the record. Unproved, nothing is written:
-// the record must name the agent's own process.
+// status does, and writes or drops that process's record (sendBg).
 func realTurnBg(ctx context.Context, project, agent string, r bgReport) error {
 	client, err := bus.ConnectContext(ctx, "")
 	if err != nil {
@@ -84,12 +91,37 @@ func realTurnBg(ctx context.Context, project, agent string, r bgReport) error {
 	if err != nil {
 		return err
 	}
-	if r.drop {
-		return b.DropBgTasks(ctx, agent)
-	}
-	who := statusIdent(ctx)
-	if who.PID <= 0 {
+	return sendBg(ctx, b, agent, r, statusIdent(ctx))
+}
+
+// sendBg writes r on the key of who's process (pid and start), or drops that
+// key (SessionStart: this process's own record, never a duplicate's).
+// Unproved, nothing is written or dropped: the record must name the agent's
+// own process, and no record is no proof.
+func sendBg(ctx context.Context, b *bus.Bus, agent string, r bgReport, who bus.AgentIdent) error {
+	if who.PID <= 0 || who.PIDStart == 0 {
 		return fmt.Errorf("background tasks of %s: process not proved", agent)
 	}
-	return b.WriteBgTasks(ctx, agent, r.event, who.PID, r.tasks, r.crons)
+	p := bus.ProcID{PID: who.PID, Start: who.PIDStart}
+	if r.drop {
+		return b.DropBgTasks(ctx, agent, p)
+	}
+	return b.WriteBgTasks(ctx, agent, p, bus.BgTasks{Event: r.event, Mono: r.mono, Session: r.session, Tasks: r.tasks, Crons: r.crons})
+}
+
+// hookMono is the hook's CLOCK_MONOTONIC reading (termhost.MonoMillis, the
+// clock the holder's InputAt uses); tests replace it.
+var hookMono = termhost.MonoMillis
+
+// stopReport is bgReportOf with the event's session and the clock's reading:
+// an invalid session_id is left out, a failed or non-positive reading is 0.
+func stopReport(event, stopped, session string, tasks []hookTask, crons []hookCron) bgReport {
+	r := bgReportOf(event, stopped, tasks, crons)
+	if bus.ValidSessionID(session) {
+		r.session = session
+	}
+	if m, err := hookMono(); err == nil && m > 0 {
+		r.mono = m
+	}
+	return r
 }

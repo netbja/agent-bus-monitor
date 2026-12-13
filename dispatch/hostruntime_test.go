@@ -172,7 +172,7 @@ func TestHostRuntimeGone(t *testing.T) {
 // background); an idle helper counts for nothing, an active one runs.
 func TestHostRuntimeJudgesBackgroundWork(t *testing.T) {
 	f := newHostFixture(t)
-	f.rt.Hooks = func(string, int) (agentstate.HookFacts, bool) { return agentstate.HookFacts{}, true }
+	f.rt.Hooks = func(string, bus.ProcID) (agentstate.HookFacts, bool) { return agentstate.HookFacts{}, true }
 	p := f.term.PID
 	f.h.SetProcesses(f.term.ID, termhost.Proc{PID: p, Start: f.term.PIDStart, Command: "claude", CPU: time.Second})
 	if in := f.inspect(); in.Background == nil || in.Background.State != agentstate.BackgroundUnknown {
@@ -279,7 +279,7 @@ func TestHostRuntimeOutputDuringTheReadIsNotSettled(t *testing.T) {
 // helper whatever its CPU: TestHostRuntimeIgnoresTheClientsMCPServers).
 func TestHostRuntimeHelperCountsOnlyWhenActive(t *testing.T) {
 	f := newHostFixture(t)
-	f.rt.Hooks = func(string, int) (agentstate.HookFacts, bool) { return agentstate.HookFacts{}, true }
+	f.rt.Hooks = func(string, bus.ProcID) (agentstate.HookFacts, bool) { return agentstate.HookFacts{}, true }
 	f.rt.ExtraHelpers = func(string) []string { return []string{"mcp-server"} }
 	p := f.term.PID
 	at := func(cpu time.Duration) Inspection {
@@ -419,7 +419,7 @@ func TestHostRuntimeCodexMCPServerByArgs(t *testing.T) {
 
 func TestHostRuntimeIgnoresTheClientsMCPServers(t *testing.T) {
 	f := newHostFixture(t)
-	f.rt.Hooks = func(string, int) (agentstate.HookFacts, bool) { return agentstate.HookFacts{}, true }
+	f.rt.Hooks = func(string, bus.ProcID) (agentstate.HookFacts, bool) { return agentstate.HookFacts{}, true }
 	p := f.term.PID
 	mcp := func(cpu time.Duration) []termhost.Proc {
 		return []termhost.Proc{{PID: p, Start: f.term.PIDStart, Command: "claude"},

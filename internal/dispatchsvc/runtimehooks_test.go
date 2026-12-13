@@ -64,7 +64,7 @@ func TestServiceDispatchConfigRuntimeReadsTheHooks(t *testing.T) {
 	}
 	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()); _ = r.Close() })
 	tasks := []bus.BgTask{{IDHash: bus.BgIDHash("s"), Type: "subagent", Status: "running"}}
-	if err := b.WriteBgTasks(context.Background(), "coder", "Stop", 42, tasks, nil); err != nil {
+	if err := b.WriteBgTasks(context.Background(), "coder", bus.ProcID{PID: 42, Start: 9}, bus.BgTasks{Event: "Stop", Tasks: tasks}); err != nil {
 		t.Fatal(err)
 	}
 	paths := service.Paths{Home: root, ConfigHome: root + "/cfg", StateHome: root + "/state", DataHome: root + "/data"}
@@ -78,7 +78,7 @@ func TestServiceDispatchConfigRuntimeReadsTheHooks(t *testing.T) {
 	if h.Hooks == nil {
 		t.Fatal("the service's runtime reads no hook record")
 	}
-	if f, ok := h.Hooks("coder", 42); !ok || f.Subagents != 1 {
+	if f, ok := h.Hooks("coder", bus.ProcID{PID: 42, Start: 9}); !ok || f.Subagents != 1 {
 		t.Fatalf("the service's runtime did not read the record on its bus: %+v %v", f, ok)
 	}
 }

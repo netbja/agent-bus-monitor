@@ -67,7 +67,7 @@ func TestDrainInspectReadsTheHooks(t *testing.T) {
 		t.Fatal(err)
 	}
 	tasks := []bus.BgTask{{IDHash: bus.BgIDHash("a"), Type: "shell", Status: "running"}}
-	if err := b.WriteBgTasks(ctx, "coder", "Stop", term.PID, tasks, nil); err != nil {
+	if err := b.WriteBgTasks(ctx, "coder", bus.ProcID{PID: term.PID, Start: term.PIDStart}, bus.BgTasks{Event: "Stop", Tasks: tasks}); err != nil {
 		t.Fatal(err)
 	}
 	d := NewDeps(b.Project(), h, b, "cur", func() ([]string, error) { return nil, nil }, func() error { return nil })
