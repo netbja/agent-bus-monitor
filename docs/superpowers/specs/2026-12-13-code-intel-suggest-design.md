@@ -1,6 +1,12 @@
 # Suggest code-intel when the numbers show it would help (code-intel-suggest)
 
-Status: spec r1, for review. Base: origin/dev `1aff4c6f`.
+Status: spec r2, for review. Base: origin/dev `1aff4c6f`.
+r2, the person's answer to Q1 (relayed by master, cmd `1797168977147-0`; text appended to
+`directive-code-intel.md`): every reject carries `--finding`, from a fixed list of kinds, several
+allowed. A reject without one is refused with the list. It goes in the reviewer instructions for
+every model. There is no keyword fallback: old untagged rejects are ignored by the stats. The
+findings are meant for retros and review-diversity later too. D3 is rewritten, and §4.1 says how findings are written. Q2 is still
+open.
 Author: architect, from the person's typed request relayed by master (cmd `1797168218202-0`; the
 text is in the person's `directive-code-intel.md`, second part, points 1-5). Builds on
 [code-intel](2026-11-26-code-intel-design.md); "the relay", "backend", "pins" and the
@@ -30,8 +36,8 @@ Each signal is counted per project over a rolling 14 days. "Live" is agent-bus-m
 | # | Signal (the person's point 1) | Collected today? | Source, or what is missing | Live |
 |---|---|---|---|---|
 | S1 | Repo size: files and lines per language | **No**, but cheap | `git ls-tree -r` of `origin/<base>` in the project's checkout, lines counted per extension; languages named by code-intel's server markers (`go.mod`…) | 2 114 Go files, ~416 000 lines; 24 sh, 2 py |
-| S2 | Rejects whose findings cite missed callers or references | **Text yes, category no** | `{p}:verdicts` keeps each reject's `message`/`full` (`bus/stream.go:180`, `Verdict`), with no category field | 410 rejects in 14 days, on 160 subjects. A keyword match hits 31 subjects, but a sample of 6 hits held 1-2 real missed references. **Keywords are too noisy** (§4) |
-| S3 | Rejects for a broken build or type errors | **Text yes, category no** | The same ledger. The reviewers' `check: <cmd> => exit <n>` line is a convention, not a field | 27 rejects with a failing check line in 53 days, **0** of them `go build`/`go vet` |
+| S2 | Rejects whose findings cite missed callers or references | **Text yes, category no** (r2: the `missed-reference` finding, §4.1) | `{p}:verdicts` keeps each reject's `message`/`full` (`bus/stream.go:180`, `Verdict`), with no category field | 410 rejects in 14 days, on 160 subjects. A keyword match hits 31 subjects, but a sample of 6 hits held 1-2 real missed references. **Keywords are too noisy** (§4) |
+| S3 | Rejects for a broken build or type errors | **Text yes, category no** (r2: the `compile/type` finding, §4.1) | The same ledger. The reviewers' `check: <cmd> => exit <n>` line is a convention, not a field | 27 rejects with a failing check line in 53 days, **0** of them `go build`/`go vet` |
 | S4 | CI red on compile or type-check after a push | **No** | The CI loop reads each check's name and conclusion live (`mergequeue/ci.go:27`, `ghCheck`), but `{p}:ci` keeps only a digest and a count per PR (`bus/ci.go:170`, `CIEntry`) and forgets it after merge | **No data**: this repository has no `.github/workflows` |
 | S5 | Tasks tagged refactor, rename or move | **No tag exists** | `plan.Task` has no tag or kind field (`plan/plan.go:66`); requests neither. Only the title | (title match only) |
 | S6 | Grep and read-file calls per task | **No** | The token pass reads every Claude and Codex transcript incrementally (`tokens/claude.go`, `tokens/codex.go`) but counts only tokens, not tool calls | none |
@@ -71,11 +77,12 @@ from any shell. busmon calls the same function at most once an hour and keeps th
 Counting S1 costs about 10 ms for 2 000 files (measured `git ls-tree`). Counting the lines reads each
 blob once, at most once an hour.
 
-**D3. S2/S3 come from a category the reviewer gives, not from keywords (Q1).** A reject verdict
-gains an optional `--finding <kind>`. The kinds are `missed-reference`, `build`, `type`, `other`.
-It is stored in an additive verdict field, `finding`, and the reviewer skills say when to give it.
-Until 14 days of rejects carry a finding, S2 and S3 show `collecting (n days)`. Keywords were
-measured above at 1-2 right out of 6.
+**D3. S2/S3 come from the reject's findings, and only from them (the person, Q1).** §4.1 says how
+they are written. S2 is the share of rejected subjects with a `missed-reference` finding. S3 is
+the share with `compile/type`. Both are counted only over rejects that carry findings. A reject
+written before the build, or by an older binary, has none and is not counted. Until 14 days of
+rejects carry findings, S2 and S3 show `collecting (n days)`. Keywords are not used anywhere: they
+were measured above at 1-2 right out of 6.
 
 **D4. S4 records the red checks' names, additively.** The CI loop's hand-off episode adds the
 failing checks' names to its `{p}:ci` field (additive JSON). A check counts as compile-red when its
@@ -98,7 +105,7 @@ Neither S6 nor S7 is a rule in the first build. They are shown on the card and i
 person's), default:
 
 ```
-window=14d, missed_reference=15%, build=5%, compile_red=20%, loc=50000+refactor
+window=14d, missed_reference=15%, compile_type=5%, compile_red=20%, loc=50000+refactor
 ```
 
 Each rule is met or not met. The suggestion is shown when any rule is met, and each met rule is one
@@ -140,6 +147,64 @@ After 14 days the card comes back as **code-intel: 14 days on**, with before and
 and two buttons: Keep (deletes `trial.json`) and Turn off (`enabled = false`, then the reload
 commands). A number with no data on either side shows `no data`, never a delta.
 
+### 4.1 A reject's findings (the person, Q1)
+
+**The kinds**, a fixed list in `bus/`, in this order: `missed-reference`, `compile/type`,
+`test-failure`, `logic`, `design`, `style`, `other`. There is no setting for them: a kind added or
+renamed is a reviewed change to `bus/` and to the instructions.
+
+**The CLI.** `agentbus verdict … <author> reject --finding <kind>[,<kind>…] [message]`.
+- Several kinds are given comma-separated in one flag. A kind given twice counts once.
+- Without `--finding`, or with an unknown or empty kind, the reject is refused, and nothing is
+  written: `verdict reject needs --finding <kind>[,<kind>...]: missed-reference, compile/type,
+  test-failure, logic, design, style, other`.
+- `--finding` on `approve` or `inconclusive` is refused: `--finding is for a reject only`.
+- The flag is parsed in both CLI paths: the direct one (`cmd/agentbus/main.go:573`) and the one a
+  reviewer's ACL user sends through the outbox (`cmd/agentbus/relayed.go:105`). The outbox entry
+  carries it as the argument `findings`.
+
+**The rule is in `bus/`, so every writer is held to it.** `Verdict.validate` (`bus/stream.go`,
+"AppendVerdict's checks, the relay's too") refuses a reject with no valid finding. It is called by
+`AppendVerdict` and by the relay's `planVerdict` (`bus/relay.go:253`, `v.validate()`).
+
+The ledger's writers, from `git grep -n 'AppendVerdict(\|VerdictsKey(' -- '*.go'` at `ff7b29ca`,
+excluding tests:
+
+| Writer | Writes a reject? | Effect |
+|---|---|---|
+| `cmd/agentbus/main.go:610`, the `verdict` command | yes | needs `--finding` |
+| `bus/relay.go:307`, the relay's verdict (a reviewer's ACL user) | yes | the outbox's `findings` argument, checked by `validate` |
+| `cmd/agentbus/verdictinconclusive.go:31` | no, inconclusive only | unchanged |
+| `bus/relay.go:347`, the relay's inconclusive | no | unchanged |
+| `mission/conductor.go:359`, a skipped review | no, approve only | unchanged |
+
+The other hits only read the ledger (`bus/friction.go:84`, `:301`, `bus/retros.go:1038`,
+`bus/stream.go:704`, `:733`, `plan/draftdiff.go:121`).
+
+**Stored as JSON.** Field `findings`, a JSON array of kinds in the list's order, for example
+`["missed-reference","logic"]`. It is not a comma-joined string: a set of names is encoded as JSON
+(lesson from the delivery-base lock). `verdictValues` writes it; the reader parses it into
+`Verdict.Findings []string`, and a field that does not parse reads as no findings. The field is
+additive: older readers ignore it.
+
+**Where reviewers read it (every model).** The generated lines and the instructions that show a
+verdict command, from `git grep -l 'agentbus verdict' -- roles/ skills/ docs/AGENT-BUS-GUIDE.md`
+and `git grep -n 'approve|reject' -- '*.go'` at `ff7b29ca`:
+- `roles/foureyes.md`, `roles/reviewer-codex.md`: the reject line shows `--finding` and the list.
+- `skills/agent-bus/references/gating.md` and the verdict sentence of `skills/agent-bus/SKILL.md`:
+  the rule, once. Every reviewer loads this skill, whatever its model, the security role included.
+- `skills/agent-bus/references/missions.md` and the conductor's challenge text
+  (`mission/conductor.go:596`, `Answer: agentbus verdict …`): the reject form with `--finding`.
+- `skills/agent-bus-master/SKILL.md`, `docs/AGENT-BUS-GUIDE.md`: the syntax.
+- The usage and help: `cmd/agentbus/commands.go:242`, `main.go:583`, `relayed.go:115`.
+
+**What it does not cover.** An agent running an older installed agentbus writes a reject with no
+findings until it is updated: the check lives in the binary. The stats ignore such a reject, as the
+person asked. Test fixtures that write a reject must give a finding: 23 test files construct one
+(`git grep -l 'Decision: *"reject"' -- '*_test.go'`).
+
+**Later readers** (out of scope here): retro evidence and review-diversity read `findings` too.
+
 ## 5. Who may do what
 
 | Act | Who matches | What proves the caller | Who can write that input | Holds under the ACL? |
@@ -155,15 +220,10 @@ without them.
 
 ## 6. Questions for the person
 
-**Q1. Where do the reject categories come from (S2, S3)?**
-- **A (recommended):** the reviewer gives `--finding` on a reject (D3). It is accurate from its
-  first day, needs a skill line and an additive verdict field, and starts with 14 days of
-  `collecting`.
-- B: keywords over the existing reject text. Available today, but measured at 1-2 right out of 6
-  on this project. Each hit is shown so you can judge it.
-- C: both. Keywords until 14 days of findings exist, labelled `≈`.
+**Q1. Answered (r2):** `--finding` on every reject, required, from a fixed list of kinds, several
+allowed, with no keyword fallback (§4.1).
 
-**Q2. May busmon write `code_intel.enabled` on your Enable press?**
+**Q2 (open). May busmon write `code_intel.enabled` on your Enable press?**
 - **A (recommended):** yes. The key becomes PersonEdit (busmon writes it, `config set` still
   refuses). It protects as much as PersonOnly does today: both are lines in your file.
 - B: no. Enable runs the install, then shows the config.toml lines for you to add yourself.
@@ -176,16 +236,27 @@ No priorities set; the person sets them.
    `code-intel-live-check`.
 1. **`suggest-settings`**, alone (it edits the hot settings registry): `code_intel.suggest`,
    `suggest_after`, `suggest_rules`, and `enabled` as PersonEdit if Q2 is A.
+1b. **`reject-finding`**, independent of everything else here, so it can start now and collect
+   its 14 days early: §4.1 in full (`bus/` kinds and `validate`, both CLI paths, `findings` stored
+   as JSON, the instructions and the conductor's line, the 23 test fixtures). It is useful on its
+   own (retros, review-diversity). It edits `bus/stream.go`, `bus/relay.go`, `cmd/agentbus` and
+   the skills, so it runs alone against other PRs touching the verdict command.
 2. **`suggest-score`**: `codeintel/suggest` (D1, D5, D7), the S1 collector, the S2/S3 collectors
-   per Q1, and `agentbus code-intel suggest [--json]`. After 1.
-3. **`suggest-signals`**, in parallel with 2 on disjoint files: the verdict `finding` field and the
-   skill line (Q1 A or C), the red checks' names in `{p}:ci` (D4), and the tool-call counts in
-   `TokenRow` (D6). Each additive, each with a reader test that an old record still parses.
+   over `findings` (D3), and `agentbus code-intel suggest [--json]`. After 1 and 1b.
+3. **`suggest-signals`**, in parallel with 2 on disjoint files: the red checks' names in `{p}:ci`
+   (D4) and the tool-call counts in `TokenRow` (D6). Each additive, each with a reader test that an
+   old record still parses.
 4. **`suggest-card`**: the For you item, the three buttons and the install through `ExecProcess`
    (D8, D9). After 2.
 5. **`suggest-trial`**: `trial.json` and the 14-day comparison card (D10). After 4.
 
 Tests:
+- `reject-finding`: a reject without `--finding`, with an unknown kind, or with an empty one is
+  refused on both paths (direct, and an outbox entry through `planVerdict`), with nothing written
+  to the ledger, no cmd and no gate closed. Several kinds are stored as a JSON array in list order,
+  a duplicate once. `--finding` on approve or inconclusive is refused. An old entry with no
+  `findings` field, or one that does not parse, reads as none. The conductor's challenge text shows
+  `--finding`.
 - `Score` gets a table test: each rule met and not met, a no-data signal, Never, a Not now date
   not yet reached.
 - Each collector is tested on a fixture: a disposable broker for the ledger and `{p}:ci`, a scratch
