@@ -1,6 +1,16 @@
 # A declared hand-off is cleared, not voided by the reviews it waits for (handoff-clear)
 
-Status: spec r1, for review. Base: origin/dev `c9337a88`.
+Status: spec r2, for review. Base: origin/dev `c9337a88`.
+r2, foureyes' and security's rejects of r1 (verdicts on `dnjnon0n9g5f` and `dnjnon257ryr`):
+- **Holding wakes is dropped (foureyes, blocking).** None of r1's five reasons both held a wake that
+  would otherwise go and ended with the clear typed (D4). The `Obligation.Human` field and the
+  per-record bound go with it, and so does security's finding 2 (a bound a new record renews).
+- D1 changes `ReviewsOfSince` only, whose one caller is the clear. `ReviewsOf`'s five callers keep
+  both lists (foureyes).
+- D3 prints only fixed tokens, since a gate's field is agent-writable free text. The master notice
+  gets the same filter (security 1).
+- New D6: the clear re-checks that the record's report is the agent's own, as the declare script
+  does. D1 removes a hold a forged record used to meet (security, pre-existing).
 Author: architect, from the person's typed request relayed by master (cmd `1797170015423-0`): an
 agent at 80 % or more declared its hand-off and was never cleared, and the person had to `/clear`
 coder2 by hand. Amends [agent-lifecycle](2026-10-28-agent-lifecycle-design.md) part B. The
@@ -49,10 +59,24 @@ in memory, and the void never resets it. The 14:45 record was deferred for the s
 ## 3. Decisions
 
 **D1. Only a gate *on* the agent holds its clear (the person: "clear despite gates the agent only
-opened").** `ReviewsOfSince` returns the two lists apart (`Gating`: gates on the agent, `Opened`:
-gates it opened), and `ClearFacts.Gates` takes `Gating` alone. A reviewer that still owes a verdict
-keeps its context: the entry that closes that gate is its own verdict, which it writes, not one
-addressed to it, so C1's loop does not apply. The 24 h horizon is unchanged.
+opened").** `ReviewsOfSince` returns the two lists apart: `Gating`, the gates on the agent, and
+`Opened`, the gates it opened. `ClearFacts.Gates` takes `Gating` alone. A reviewer that still owes a
+verdict keeps its context: the entry that closes that gate is its own verdict, which it writes, not
+one addressed to it, so C1's loop does not apply. The 24 h horizon is unchanged.
+- **Callers (foureyes).** `ReviewsOfSince` has one caller, the clear (`dispatch/clear.go:280`).
+  `ReviewsOf` is not changed, so an author with open challenges is still refused what it is refused
+  today. Its callers, from `git grep -n 'ReviewsOf(' -- '*.go'` at `c1d3c089`, excluding tests:
+  - `cmd/agentbus/swap.go:408`: a swap;
+  - `cmd/agentbus/popend.go:165`: a pop's end;
+  - `bus/presence_read.go:38`: presence;
+  - `dispatch/clientupdate.go:279`: a client update's reload;
+  - `dispatch/popfacts.go:70`: a pop's facts.
+
+  The client update keeps both lists on purpose: its reload resumes the same session, so a clear's
+  loss does not arise there. A test checks that it still waits on a gate the agent opened.
+- **The comment.** `ReviewsOf`'s comment calls the gated agent "the author" (`bus/swap.go:98-99`).
+  It is the reverse: a gate is keyed by the reviewer it gates (`planVerdict`, `GateKey(e.Owner)`),
+  and its challenger is the author. The build corrects the comment.
 
 **D2. An open ask by the agent no longer holds its clear.** This is the same loop as D1 (C2), and
 the ask stays in `{p}:asks`: the answer reaches the new session as an entry.
@@ -60,32 +84,33 @@ the ask stays in `{p}:asks`: the answer reaches the new session as an entry.
 **D3. The new session is told what it waits for.** The resume directive, sent once the clear is
 proved (`dispatch/clear.go:377`), gains one clause for each item that no longer holds:
 `context cleared: … then read your hand-off: agentbus reports <id>. You wait on: challenge <ref> on
-<reviewer> (…); ask <id>. Their answers wake you.` The lists are read when the directive is sent,
-and an empty list adds nothing. The text stays under `CmdMaxRunes`: past 10 items it ends with
-`and <n> more: agentbus gate <self>`.
+<reviewer>; ask <id>. Their answers wake you.` The lists are read when the directive is sent, and an
+empty list adds nothing.
+- **Only fixed tokens are printed (security 1).** A gate's field (the ref) and its meta's
+  challenger are free text any agent user can write; `ReviewsOfSince` builds its lines from them
+  unchecked (`bus/swap.go:170-183`). The directive goes to a session that has just lost its context,
+  so an item is printed only when every part is a token:
+  - a ref matching `^[A-Za-z0-9._:-]{1,64}$`, through a new `bus.ValidRef`. No ref validator exists
+    today: `git grep -n -i 'func valid.*ref' -- 'bus/*.go'` at `c1d3c089` finds none;
+  - a reviewer and a challenger passing `ValidName`;
+  - an ask id passing `streamIDPattern`.
 
-**D4. Wakes are held while a declared hand-off waits for a clear that will come by itself (the
-person: "hold wakes and clear first").** The clear pass runs before the wake pass in each round
-(`dispatch/loop.go:506`), and a clear typed in a round already keeps that round's wake out
-(`dispatch/loop.go:605`, `l.cleared`). So with D1 and D2, an idle agent with a standing hand-off is
-cleared in the round after it declares, before any wake. A wake can still void the hand-off only
-when the clear is refused for a reason that ends without the agent's turn. `Decide` gains an input,
-`ClearPending string`, the reason of this round's clear decision when all of these hold:
-- the hand-off stands (`VoidFor` false);
-- the reason is one of: background work (`BackgroundSkip`), `a swap or reload is in progress`, `a
-  wake is being typed`, `the pane is not ready`, `inspection failed`;
-- the record is less than 10 minutes old (`rec.At`, Redis `TIME`);
-- the waiting entries include no person's entry: a person is never kept waiting. `bus.Obligation`
-  has no such field today (`bus/obligation.go:133`). It gains `Human bool`, true when a
-  wake-relevant entry (pending or unread) carries `human=yes`, read where the obligation's entries
-  are already read. The one existing reader of `human=yes`, `CmdTargetsAndHumanSenders`
-  (`bus/obligation.go:96`), returns senders, not entries, so it does not fit.
+  Any other item is counted, never printed: `and <n> unlisted: agentbus gate <self>`. The same
+  count covers what is past 10 items, so the text stays under `CmdMaxRunes`.
+- The master notice (`clearWaits`, `dispatch/clear.go:339`) prints the same lines today. It gets
+  the same filter.
 
-With `ClearPending` set, `Decide` returns `ActDefer`, a new rule 8b, reason `hand-off pending,
-clear first: <reason>`. It never escalates on this rule. Past 10 minutes the input is empty, the
-wake goes as today, and the log says why (D5). The reasons outside the list do not hold a wake:
-- the gate on the agent, and a state that is not idle: these need the agent's own turn;
-- paused, a held provider, armed: `Decide` already handles each.
+**D4. No wake is held (r2, foureyes).** The clear pass runs before the wake pass in each round
+(`dispatch/loop.go:506`), and a clear typed in a round keeps that round's wake out
+(`dispatch/loop.go:605`, `l.cleared`). With D1 and D2, an idle agent with a standing hand-off is
+cleared in the round after it declares, before any wake. The refusals that remain do not end with
+the clear typed, so holding a wake for them would only delay a verdict or a directive:
+- a pane not ready, an inspection error: `Decide` defers the wake itself (rules 7 and 8);
+- a wake being typed: that wake is already in the pane;
+- background work: its end re-invokes the agent, a turn;
+- a swap or reload: it ends in a new session.
+
+The person's "hold wakes and clear first" is that ordering, plus D1 and D2.
 
 **D5. Every hand-off says, once, why it is not cleared.**
 - `ClearDecisions` is keyed by agent **and record** (`rec.At`, `rec.Report`). A new record logs its
@@ -93,19 +118,29 @@ wake goes as today, and the log says why (D5). The reasons outside the list do n
   the agent's entry.
 - The master notice (`clearWaits`) is once per record: its episode is `rec.Report`, not
   `rec.Session`. With D1 it names only gates on the agent.
-- New log lines:
-  - `wake-held` (agent, reason, record), once per record and reason, when D4 holds a wake;
-  - `wake-released` (agent, reason), once, when the 10 minutes end with the clear still refused.
 - `handoff-void` gains `record` (`rec.Report`) and, when the dispatcher woke the agent after
   `rec.At`, `woken` (that wake's high id). A void caused by a wake then names the wake.
+
+**D6. The clear re-checks the record's report (security, pre-existing).** Agent users write
+`{p}:handoff` directly. Only `DeclareHandoff`'s script checks that the report is the agent's own
+(`bus/handoff.go:53-57`, an `XRANGE` on `{p}:report`). The dispatcher re-checks neither the report
+nor the time: `VoidFor` compares pid, start, session and state, all readable in `{p}:agents`. So a
+forged record can get an idle peer cleared, and point it at a report the forger chose. Gates the
+victim had opened often held that clear, and D1 removes that hold.
+
+`FencedReserveClear`'s script now reads the record's report with the same `XRANGE`. It refuses, and
+the clear logs `clear-deferred "hand-off report is not its own"`, when any of these holds:
+- the entry is missing or trimmed;
+- its `agent` is not the record's agent;
+- the record's `at` is later than Redis `TIME`.
 
 ## 4. What stays
 
 - Every other rule of part B: the identity checks, the pane re-inspection before typing, the mark
   and the proof, the background-work skip, pause, swap, held provider, armed, and the client
   allowlist (`clearClients`).
-- The dispatcher types `/clear` only, under the same reservation (`FencedReserveClear`). D4 types
-  nothing: it only defers a wake.
+- The dispatcher types `/clear` only, under the same reservation. Nothing new is typed: D3 is cmd
+  text.
 - An agent that works after declaring still voids its own record ("working since"): a turn the
   hand-off does not cover is never cleared.
 
@@ -115,35 +150,41 @@ wake goes as today, and the log says why (D5). The reasons outside the list do n
   is the record of what it waits for (the hand-off directive asks for "reviews open",
   `skills/agent-bus/SKILL.md`, "Context almost full"), and D3 restates the gates and asks from the
   bus. The verdicts and answers stay in their streams and wake the new session.
-- **D4 cannot hold a wake forever.** The hold lasts at most 10 minutes from the record, it is
-  limited to reasons that end without the agent's turn, and it never applies to a person's entry.
-  The 10 minutes are a bound chosen like auto-compact's 10 minutes, not a measured value, and they
-  are best effort: a pane that stays not ready longer is woken as today, and the log says so.
-- **Inputs:** a hand-off record is written by `agentbus handoff` and checked against the verified
-  snapshot (`VoidFor`). The gate hashes and asks are agent-writable, as today. A forged gate *on* an
-  agent can delay its clear, as today. A forged gate *opened by* an agent no longer delays anything.
+- **Inputs:**
+  - A hand-off record is written by `agentbus handoff` and checked against the verified snapshot
+    (`VoidFor`), and from r2 against its report (D6).
+  - The gate hashes and asks are agent-writable, as today. A forged gate *on* an agent can delay
+    its clear, as today. A forged gate *opened by* an agent no longer delays anything.
+  - A forged gate's text never reaches a directive (D3's filter).
+  - **What remains:** a forger that copies one of the victim's real report ids still passes D6. That
+    is the trust class of a forged status (agent-lifecycle: the bus authenticates no local process).
 
 ## 6. Build: one PR
 
-`handoff-clear`: D1-D5 in `bus/swap.go` (the split), `bus/obligation.go` (`Human`), `dispatch/clear.go`, `dispatch/decide.go`,
-`dispatch/handoff.go` and their tests. It needs no setting and no new key. One PR, since every part
-reads the same clear decision. Tests:
+`handoff-clear`: D1-D6, in these places:
+- `bus/swap.go`: the split, `ValidRef`, the comment;
+- the reservation script;
+- `dispatch/clear.go` and `dispatch/handoff.go`;
+- their tests.
+
+It needs no setting and no new key. It is one PR, since every part reads the same clear decision.
+Tests:
 - `DecideClear` table:
   - a gate opened by the agent, alone: clears;
   - a gate on the agent: refused, `a review gate is open`;
   - an open ask: clears.
-- `Decide` table:
-  - each D4 reason with a standing record under 10 minutes: `ActDefer`, rule 8b, no escalation;
-  - the same at 10 minutes: rule 9 prompt;
-  - a person's entry: rule 9 prompt;
-  - a void record: rule 9 prompt.
 - Loop tests on the fake runtime and a disposable broker:
   - **The incident:** a hand-off with three gates opened by the agent, then a verdict addressed to
     it in the next round. `/clear` is typed before any wake, and the resume directive names the
     remaining gates.
   - **Two records in one session, same reason:** two `clear-deferred` lines and two master notices.
   - **A void after a wake:** the `handoff-void` line carries `record` and `woken`.
-  - **D4's hold:** `wake-held` once, then `wake-released` once at 10 minutes.
+  - **D3's filter:** a forged gate field with a space, a newline or 65 characters, and a challenger
+    that is not a name, never reach the resume directive or the master notice; they are counted as
+    unlisted.
+  - **D6:** a record whose report is missing, is another agent's, or has an `at` later than `TIME`
+    is never cleared, and logs the reason once.
+  - **The client update** still waits on a gate the agent opened.
 - The existing rule 4 tests that expect a gate opened by the agent to hold are changed, not
   deleted. Find them with `git grep -n -i 'opened by' -- 'dispatch/*_test.go'`.
 
