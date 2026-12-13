@@ -143,7 +143,7 @@ func sinceKey(i int) string { return fmt.Sprintf("since:%d", i) }
 func (m *Model) sinceHeader(s sinceLeft, width int) Line {
 	text := s.Empty
 	if !s.Since.IsZero() && (len(s.Lines) > 0 || s.Empty == "nothing happened since you left") {
-		text = fmt.Sprintf("since you left %s → %s %s %d events", s.Since.Local().Format("15:04"), s.Now.Local().Format("15:04"), GlyphNone, len(s.Lines))
+		text = fmt.Sprintf("since you left %s → %s %s %d events", s.Since.Local().Format("15:04"), s.Now.Local().Format("15:04"), GlyphNone, sinceEvents(s))
 	} else if !s.Since.IsZero() {
 		text = fmt.Sprintf("since you left %s %s %s", s.Since.Local().Format("15:04"), GlyphNone, s.Empty)
 	}
@@ -180,13 +180,16 @@ func (m *Model) sinceItems(s sinceLeft, width int) []ListItem {
 // sinceText is the since-left list as text (Y).
 func sinceText(s sinceLeft) string {
 	var b strings.Builder
-	b.WriteString("since you left " + s.Since.Local().Format("2006-01-02 15:04") + " → " + s.Now.Local().Format("15:04") + "\n")
+	if !s.Since.IsZero() { // with no previous visit, the no-visit text alone, never a zero date
+		b.WriteString("since you left " + s.Since.Local().Format("2006-01-02 15:04") + " → " + s.Now.Local().Format("15:04") + "\n")
+	}
 	for _, l := range s.Lines {
 		b.WriteString(l.At.Local().Format("15:04") + " " + l.Who + " " + GlyphNone + " " + l.Text + "\n")
 	}
 	if s.Empty != "" {
 		b.WriteString(s.Empty + "\n")
 	}
+	b.WriteString(s.Summary.Text + "\n") // the list's last line, as shown (reviewer-codex r1)
 	return b.String()
 }
 
@@ -241,4 +244,16 @@ func summaryLine(in recapInput) sinceLine {
 	}
 	return sinceLine{Who: "busmon", Text: "ask " + m.Target + " for a summary since you left " + GlyphNone + " " + recapSummaryStatus(m),
 		Row: recapRow{Key: "summary", Kind: "summary", Agent: m.Target, Selectable: m.SummaryDisabled == ""}}
+}
+
+// sinceEvents is how many events the list holds: a "… unavailable" line
+// (no row to open) is none.
+func sinceEvents(s sinceLeft) int {
+	n := 0
+	for _, l := range s.Lines {
+		if l.Row.Key != "" {
+			n++
+		}
+	}
+	return n
 }

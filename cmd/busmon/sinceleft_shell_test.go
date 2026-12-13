@@ -193,3 +193,28 @@ func TestSinceLeftSummaryDisabledAsksNothing(t *testing.T) {
 		t.Fatalf("Enter on a disabled summary asked: dialog %v, sent %q", m.ui.dialog != nil, fw.sent)
 	}
 }
+
+// R again: the normal filter, live again: a new feed line shows (foureyes r1).
+func TestSinceLeftRBackIsLive(t *testing.T) {
+	m, _ := sinceShell(t)
+	m, cmd := pressCmd(t, m, 'R')
+	m = run(t, m, cmd)
+	m = keys(t, m, 'R')
+	ev := bus.Event{ID: fmt.Sprintf("%d-0", shellNow.Add(time.Second).UnixMilli()), Kind: "report", Agent: "coder", Message: "a line after the since-left view"}
+	m = step(t, m, tailMsg{events: []bus.Event{ev}})
+	if screen := m.grid().plain(); !strings.Contains(screen, "a line after the since-left view") || !strings.Contains(screen, "auto-scroll on") {
+		t.Fatalf("not live after R, R:\n%s", screen)
+	}
+}
+
+// R, then R before the read lands: the late read leaves the normal filter
+// (foureyes r1).
+func TestSinceLeftLateReadAfterRBack(t *testing.T) {
+	m, _ := sinceShell(t)
+	m, cmd := pressCmd(t, m, 'R')
+	m = keys(t, m, 'R')
+	m = run(t, m, cmd)
+	if screen := m.grid().plain(); strings.Contains(screen, "filter: since-left") {
+		t.Fatalf("the late read put since-left back:\n%s", screen)
+	}
+}

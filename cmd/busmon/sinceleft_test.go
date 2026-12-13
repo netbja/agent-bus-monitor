@@ -28,12 +28,15 @@ func sinceLeftFixture() recapInput {
 			{ID: "1799999993500-0", Kind: "cmd", From: "master", Target: bus.PeopleTarget, Type: bus.CmdDirective, Message: "the release is ready"},
 			{ID: "1799999993600-0", Kind: "cmd", From: "master", Target: "coder", Type: bus.CmdDirective, Message: "a directive to an agent"},
 		},
-		Reports:  []bus.Event{{ID: "1799999994000-0", Kind: "report", Agent: "coder", Message: "kanban-6 done\nmore"}, {ID: "1799999995000-0", Kind: "report", Agent: "docs", Message: "notes assembled"}},
-		Verdicts: []bus.Verdict{{ID: "1799999996000-0", Subject: "pr:7", Author: "coder", Reviewer: "foureyes", Decision: "approve", TS: 1_799_999_996_000}},
-		Swaps:    []bus.SwapEvent{{ID: "1799999997000-0", Role: "foureyes", Event: bus.SwapBack}},
-		Services: map[string]bus.ServiceRecord{"dispatch": {State: "failed", Error: "exited", At: 1_799_999_998_000}},
+		Reports: []bus.Event{{ID: "1799990000000-1", Kind: "report", Agent: "coder", Message: "an old report"},
+			{ID: "1799999994000-0", Kind: "report", Agent: "coder", Message: "kanban-6 done\nmore"}, {ID: "1799999995000-0", Kind: "report", Agent: "docs", Message: "notes assembled"}},
+		Verdicts: []bus.Verdict{{ID: "old", Subject: "pr:1", Author: "coder", Reviewer: "foureyes", Decision: "reject", TS: 1_799_990_000_000},
+			{ID: "1799999996000-0", Subject: "pr:7", Author: "coder", Reviewer: "foureyes", Decision: "approve", TS: 1_799_999_996_000}},
+		Swaps:    []bus.SwapEvent{{ID: "1799990000000-2", Role: "docs", Event: bus.SwapBegin}, {ID: "1799999997000-0", Role: "foureyes", Event: bus.SwapBack}},
+		Services: map[string]bus.ServiceRecord{"dispatch": {State: "failed", Error: "exited", At: 1_799_999_998_000}, "missions": {State: "failed", Error: "an old failure", At: 1_799_990_000_000}},
 		Pause:    &bus.PauseRecord{At: 1_799_999_998_500, By: "charlie", Reason: "lunch"},
 		Health: []guardian.Transition{
+			{ID: "old", Previous: "ok", Status: "fail", At: 1_799_990_000_000, StreamID: "1799990000000-0"},
 			{ID: "redis", Previous: "ok", Status: "warn", At: 1_799_999_999_000, StreamID: "1799999999000-0"},
 			{ID: "disk", Previous: "warn", Status: "ok", At: 1_799_999_999_100, StreamID: "1799999999100-0"},
 		},
@@ -69,13 +72,21 @@ func TestSinceLeftLines(t *testing.T) {
 			t.Errorf("missing %q in\n%s", want, joined)
 		}
 	}
-	for _, not := range []string{"before the visit", "a directive to an agent", "t1", "working"} {
+	for _, not := range []string{"before the visit", "a directive to an agent", "t1", "working", // before the visit, each source (foureyes r1)
+		"an old report", "pr:1", "docs | swap", "an old failure", "old:"} {
 		if strings.Contains(joined, not) {
 			t.Errorf("%q shown in\n%s", not, joined)
 		}
 	}
-	if len(s.Lines) != 11 {
-		t.Errorf("%d lines, want 11", len(s.Lines))
+	if len(s.Lines) != 11 || sinceEvents(s) != 11 {
+		t.Errorf("%d lines, %d events, want 11", len(s.Lines), sinceEvents(s))
+	}
+	in := sinceLeftFixture()
+	in.Pause.At = in.Since.UnixMilli() - 1 // a pause from before the visit
+	for _, l := range buildSinceLeft(in).Lines {
+		if strings.Contains(l.Text, "project paused") {
+			t.Errorf("a pause before the visit listed: %q", l.Text)
+		}
 	}
 	for _, l := range s.Lines {
 		if l.Who == "health" && l.Dim != strings.HasSuffix(l.Text, "→ ok") {
@@ -100,14 +111,19 @@ func TestSinceLeftNoPreviousVisit(t *testing.T) {
 // A source that could not be read is a line, never silence.
 func TestSinceLeftSourceUnavailable(t *testing.T) {
 	in := sinceLeftFixture()
-	in.Errors = map[string]error{"verdict": errTestRead}
+	in.Errors = map[string]error{"verdict": errTestRead, "Health": errTestRead}
 	s := buildSinceLeft(in)
-	found := false
-	for _, l := range s.Lines {
-		found = found || l.Text == "verdict history unavailable: read failed"
+	for _, want := range []string{"verdict history unavailable: read failed", "health transitions unavailable"} {
+		found := false
+		for _, l := range s.Lines {
+			found = found || l.Text == want
+		}
+		if !found {
+			t.Errorf("no %q line: %+v", want, s.Lines)
+		}
 	}
-	if !found {
-		t.Fatalf("no unavailable line: %+v", s.Lines)
+	if n := sinceEvents(s); n != len(s.Lines)-2 {
+		t.Errorf("events %d: the two unavailable lines are no events (%d lines)", n, len(s.Lines))
 	}
 }
 
@@ -173,5 +189,21 @@ func TestSinceLeftNamesTheLedgerEntrysKind(t *testing.T) {
 		if !strings.Contains(text, w) {
 			t.Errorf("no %q:\n%s", w, text)
 		}
+	}
+}
+
+// Y's text is what the list shows: the summary line too; with no previous
+// visit, the no-visit text, never a zero date (reviewer-codex r1, foureyes r1).
+func TestSinceTextIsTheList(t *testing.T) {
+	in := sinceLeftFixture()
+	in.Agents["master"] = &agentState{registered: true}
+	text := sinceText(buildSinceLeft(in))
+	if !strings.Contains(text, "ask master for a summary since you left") {
+		t.Errorf("no summary line in:\n%s", text)
+	}
+	in.Since = time.Time{}
+	text = sinceText(buildSinceLeft(in))
+	if strings.Contains(text, "0001") || !strings.HasPrefix(text, "no previous visit recorded") || !strings.Contains(text, "ask master for a summary") {
+		t.Errorf("no visit:\n%s", text)
 	}
 }

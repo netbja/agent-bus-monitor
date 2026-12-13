@@ -596,9 +596,9 @@ func (m Model) drawReminder(g *grid) {
 	}
 }
 
-// askSummary asks before the recap's summary request (the confirm dialog,
-// busmon-confirm-dialog): Send writes it through the send path, its success
-// closing the recap; Cancel returns to the recap.
+// askSummary asks before the summary request, since-left's last line (the
+// confirm dialog, busmon-confirm-dialog): Send writes it through the send
+// path; Cancel returns to the list.
 func (m *Model) askSummary(target string) {
 	m.openConfirm(&confirmDialog{Title: "Send summary request?", Yes: "Send", No: "Cancel",
 		Body: []string{"This sends a message to " + Preview(target) + " and uses its tokens."},
