@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
 	"strings"
@@ -626,12 +627,16 @@ func boardScroll(rows []boardLine, sel string, top, h int) int {
 	return clamp(top, 0, max(0, len(rows)-h))
 }
 
-// boardDrawer is the selected card's drawer (§4.3): a rule naming the task
-// and its owner, then Now's drawer lines.
+// boardDrawer is the selected card's drawer (§4.3): a rule naming the task,
+// its owner and its age (since its oldest record, busmon-kanban PR2), then
+// Now's drawer lines.
 func (m *Model) boardDrawer(r nowRow, w int) []Line {
 	head := Line{{Text: glyphHorizontal + " ", Role: RoleDim}, {Text: Preview(nowScrub(r.Subject)), Role: RoleText, Bold: true}}
 	if r.Owner != "" {
 		head = append(head, Seg{Text: " " + GlyphNone + " " + Preview(r.Owner), Role: RoleDim})
+	}
+	if since := cmp.Or(r.since, r.At); !since.IsZero() {
+		head = append(head, Seg{Text: " " + GlyphNone + " age " + humanAge(m.now.Sub(since)), Role: RoleDim})
 	}
 	head = append(head, Seg{Text: " ", Role: RoleDim})
 	head = append(head, Seg{Text: strings.Repeat(glyphHorizontal, max(0, w-head.Width())), Role: RoleDim})

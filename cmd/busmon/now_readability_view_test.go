@@ -133,10 +133,11 @@ func TestNowWaitingGroups(t *testing.T) {
 	}
 }
 
-// The drawer (busmon-future step 1b §4 replaces the three lines): the last
-// directive, then the reply, each under its header; the keys with w nudge
-// for a Needs attention row; no id; enter closes it, i types a reply.
-func TestNowDrawerThreeLines(t *testing.T) {
+// The drawer (busmon-kanban PR2 replaces step 1b §4's three entries): the
+// thread's last message under its header, never the older directive; the
+// review; the keys with w nudge for a Needs attention row; no id; enter
+// closes it, i types a reply.
+func TestNowDrawerLastMessage(t *testing.T) {
 	pinLocal(t)
 	m := nowReadShell(t, 160, 45)
 	m.selectCardKey("task:acl-sync-3")
@@ -146,10 +147,13 @@ func TestNowDrawerThreeLines(t *testing.T) {
 		lines = append(lines, l.text())
 	}
 	all := strings.Join(lines, "\n")
-	for _, want := range []string{"master " + GlyphArrowR + " coder2", "Next: PR 3 of the acl-sync spec", "coder2 " + GlyphArrowR + " master", "approved by foureyes", "w nudge", "enter close"} {
+	for _, want := range []string{"coder2 " + GlyphArrowR + " master", "approved by foureyes", "w nudge", "enter close"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("the drawer lacks %q:\n%s", want, all)
 		}
+	}
+	if strings.Contains(all, "master "+GlyphArrowR+" coder2") || strings.Contains(all, "Next: PR 3 of the acl-sync spec") {
+		t.Errorf("the older directive is in the drawer:\n%s", all)
 	}
 	if hasIDOrSHA(all) {
 		t.Errorf("the drawer shows ids:\n%s", all)
@@ -176,9 +180,10 @@ func TestNowReadableGoldens(t *testing.T) {
 	}
 }
 
-// The drawer's first line is the last directive even when a challenge
-// came after it (the smoke: the review's challenge took its place).
-func TestNowDrawerDirectiveBeforeChallenge(t *testing.T) {
+// A challenge after the directive is the last message: the drawer shows
+// it, its header coder2 → foureyes (busmon-kanban PR2: the newest entry,
+// no longer the directive first).
+func TestNowDrawerShowsTheNewestChallenge(t *testing.T) {
 	pinLocal(t)
 	snap := nowReadSnap(shellNow)
 	snap.cmdHistory = append(snap.cmdHistory, bus.Event{ID: msID(shellNow.Add(-time.Minute)), Kind: "cmd", Type: bus.CmdChallenge,
@@ -190,10 +195,9 @@ func TestNowDrawerDirectiveBeforeChallenge(t *testing.T) {
 	for _, l := range drawerLines(m) {
 		lines = append(lines, l.text())
 	}
-	all := strings.Join(lines, "\n") // the directive's entry first, the challenge after it (step 1b §4's headers)
-	d, c := strings.Index(all, "Next: PR 3"), strings.Index(all, "review acl-sync-3")
-	if !strings.Contains(lines[0], "master "+GlyphArrowR+" coder2") || d < 0 || c < 0 || d > c || !strings.Contains(all, "coder2 "+GlyphArrowR+" foureyes") {
-		t.Fatalf("the drawer:\n%s", strings.Join(lines, "\n"))
+	all := strings.Join(lines, "\n")
+	if !strings.Contains(all, "coder2 "+GlyphArrowR+" foureyes "+GlyphNone+" 1m") || !strings.Contains(all, "review acl-sync-3") || strings.Contains(all, "Next: PR 3") {
+		t.Fatalf("the drawer:\n%s", all)
 	}
 }
 
