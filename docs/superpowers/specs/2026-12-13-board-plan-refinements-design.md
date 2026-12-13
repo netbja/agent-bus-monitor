@@ -1,10 +1,11 @@
 # Board and Plan refinements: workflow stage and attention apart, one diagnosis, motion, chat (board-plan-spec)
 
-- Status: design note r2, not built.
+- Status: design note r3, not built.
   - r2, foureyes r1 (reject at c3ce6f14): §5.2 drops "a new head" (no record times it); §3.2's
     prompt-first reason; §1.2's approved heads; Q1 phrased as accepting the past. reviewer-codex r1,
     same §5.2 point. security r1 (approve) notes N1-N3: §7 sends only the `<kind>:<id>`; §3.4 a wait
-    item acts on its own agent; §3.2 `from` places, never authorizes. Subject `board-plan-spec`. Gate: foureyes, reviewer-codex,
+    item acts on its own agent; §3.2 `from` places, never authorizes. reviewer-codex r2 (reject at
+    725bf840): §1.2 no longer states approvals; the ledger is the source and B waits for the merge. Subject `board-plan-spec`. Gate: foureyes, reviewer-codex,
   security (§3.3 terminal excerpts, §4 keys and human input, §7 chat).
 - Date: 2026-12-13. Author: architect. Base: origin/dev `c9337a88`. Every file:line below is at that
   sha unless it names a branch.
@@ -46,12 +47,17 @@
 | Ticks | poll `tea.Tick(1s)` after every poll, at rest too; fade 100 ms only while `animated()`; idle breath 1 s in the idle view only | `tea_model.go:391`, `agents.go:647`, `tea_signals.go:96-120` |
 | Colour depth | `NO_COLOR` read at `main.go:867`; depth from `colorprofile.Detect`; `Theme.Animated()` true only for the dark and light palettes | `main.go:989-1001`, `theme.go:235` |
 
-### 1.2 In review (land first; the PRs below build on them)
+### 1.2 In review (the PRs below build on them once merged)
+
+Their review state moves while this note is read: the verdict ledger is the source
+(`agentbus verdicts --subject <s>`), not this table. "Unchanged" below means this note asks nothing
+of them; PR B waits until both are **merged** into dev, whatever round they land at.
+
 
 | Branch | What it does | Relation to this note |
 |---|---|---|
-| `coder2/board-bottleneck` (approved at `e8bda7ba`) | board round 2 item 3: `stuckLine(stuckInput)` under the Board title, r7 §B10.9's three rules; `behind()` | lands as is. PR C replaces `stuckLine`'s rules by §5's `diagnose`, keeping its call site and drawing (`stuckLineOf`) |
-| `coder2/foryou-inputs` (approved at `95723e5c`; read at `fbb4c010`) | board round 2 item 1: master's reports stay For you until read; a waiting card shows its last 3 terminal lines (`guardian.Redact`, `Preview`) and `t` attaches; `dispatch.stuck_after` 3 min → 2 min | lands as is. §3.2 needs one change it does not make: the threshold is **more than** 120 s (`ScreenStuck` compares `>=`), done in PR B |
+| `coder2/board-bottleneck` (read at `e8bda7ba`) | board round 2 item 3: `stuckLine(stuckInput)` under the Board title, r7 §B10.9's three rules; `behind()` | unchanged by this note. PR C replaces `stuckLine`'s rules by §5's `diagnose`, keeping its call site and drawing (`stuckLineOf`) |
+| `coder2/foryou-inputs` (read at `fbb4c010`; r3 `599523c9` in review when written) | board round 2 item 1: master's reports stay For you until read; a waiting card shows its last 3 terminal lines (`guardian.Redact`, `Preview`) and `t` attaches; `dispatch.stuck_after` 3 min → 2 min | unchanged by this note. §3.2 needs one change it does not make: the threshold is **more than** 120 s (`ScreenStuck` compares `>=`), done in PR B |
 
 ### 1.3 Not built (each owned below)
 
