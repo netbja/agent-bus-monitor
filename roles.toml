@@ -14,9 +14,10 @@
 # through master only. Stop a required agent on purpose with agentbus retire or suspend.
 # Shared Claude Code denies apply to every role, whatever its permission mode. Defence in depth,
 # not a boundary: processes an agent starts (tests, dotenv, and similar tools) can still read env.
-# permission = "auto" (the person, roles-auto-mode 2026-11-24): every Claude Code role but security
-# and infra, which stay manual (least privilege: auto would let Claude Code's classifier approve a
-# command no rule names). In auto mode an explicit ask rule still prompts (master's deploy and
+# permission = "auto" (the person, roles-auto-mode 2026-11-24): every Claude Code role but infra
+# and the concierge, which stay manual (least privilege: auto would let Claude Code's classifier
+# approve a command no rule names). Security, manual until then, runs auto since security-auto
+# (the person, bus 1797194747240-0). In auto mode an explicit ask rule still prompts (master's deploy and
 # infra pops), every deny rule blocks, and broad allow rules are dropped (ours are narrow). The
 # classifier decides the rest; after 3 blocks in a row, or 20 in a session, Claude Code falls back
 # to asking in the pane, which prompt-notify rings. Workspace trust is not pre-accepted: Claude Code
@@ -341,7 +342,8 @@ allow = [
   # The launch adds the --project <p> spelling.
   "Bash(agentbus status security *)",
 ]
-# Everything else prompts in the manual pane, on purpose: every command with a free argument,
+# Everything else has no allow rule, on purpose, and Claude Code's auto mode decides it
+# (security-auto; it was a prompt in the manual pane before): every command with a free argument,
 # so git diff with arguments, git show, git log -p, git diff-tree, git blame, git worktree add
 # (the commit it names), a focused go test (-run, a package), git fetch, every other git
 # write, redis-server and redis-cli, every agentbus command but the two test runs, the four
