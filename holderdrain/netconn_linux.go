@@ -17,9 +17,6 @@ func netHeld(pid int, broker []netip.AddrPort) (bool, string) {
 	if err != nil {
 		return true, "the process tree cannot be read: " + err.Error()
 	}
-	if _, ok := ppid[pid]; !ok {
-		return true, fmt.Sprintf("process %d cannot be read", pid)
-	}
 	for _, p := range descendants(pid, ppid) {
 		conns, err := procConns(p)
 		if err != nil {

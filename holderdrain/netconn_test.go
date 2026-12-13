@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -125,6 +127,25 @@ func TestNetHeld(t *testing.T) {
 	}
 
 	if held, why := netHeld(1<<30, nil); !held || why == "" {
-		t.Errorf("a process that cannot be read: held %v %q", held, why)
+		t.Errorf("a process that does not exist: held %v %q", held, why)
+	}
+	if os.Geteuid() != 0 { // init is listed, but its fds are not readable by another user
+		if held, why := netHeld(1, nil); !held || !strings.Contains(why, "cannot be read") {
+			t.Errorf("a process whose fds cannot be read: held %v %q", held, why)
+		}
+	}
+}
+
+// A descendant whose name holds ") 1 (" is still found: its stat line is
+// read past the last parenthesis, where the comm ends.
+func TestNetHeldOddName(t *testing.T) {
+	_, peer := listener(t)
+	link := filepath.Join(t.TempDir(), "b) 1 (")
+	if err := os.Symlink("/usr/bin/bash", link); err != nil {
+		t.Skip(err)
+	}
+	pid := start(t, fmt.Sprintf("'%s' -c 'exec 3<>/dev/tcp/%s/%d; sleep 30' & wait", link, peer.Addr(), peer.Port()))
+	if held, why := waitHeld(t, pid, nil); !held {
+		t.Errorf("a descendant named \"b) 1 (\" was not found: %q", why)
 	}
 }
