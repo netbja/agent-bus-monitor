@@ -577,4 +577,3 @@ func TestBoardDrawerMovedGolden(t *testing.T) {
 	}
 	checkGolden(t, "board-drawer-moved-160x45.txt", m.grid().plain()+"\n")
 }
-
