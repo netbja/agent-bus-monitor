@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -208,6 +209,9 @@ func cardMarked(c boardCard) bool {
 // words are scrubbed of ids and drawn through Preview.
 func cardText(c boardCard) []string {
 	var out []string
+	if s := cardStage(c); s != "" {
+		out = append(out, s)
+	}
 	if !cardMarked(c) && c.Row.State != "" {
 		t := Preview(c.Row.State)
 		word, _, _ := strings.Cut(c.Row.State, " ")
@@ -226,6 +230,44 @@ func cardText(c boardCard) []string {
 		out = append(out, GlyphWarn+" "+Preview(nowScrub(mk.Note)))
 	}
 	return out
+}
+
+// stageWord names a workflow stage on a For you card's sub-line.
+var stageWord = map[boardPlace]string{placeBlocked: "blocked", placeMerge: "merge", placeReview: "review",
+	placeInProgress: "in progress", placeQueued: "queued", placeDone: "done"}
+
+// cardStage is a For you card's sub-line: its workflow stage, and who or
+// what it waits on there ("review · reviewer-codex", "merge · rebase
+// pending"); "" off For you or with no stage (board-plan-refinements §2).
+func cardStage(c boardCard) string {
+	w := stageWord[c.Stage]
+	if c.Col != boardForYou || w == "" {
+		return ""
+	}
+	if first, _, _ := strings.Cut(c.Row.State, " "); first == w || strings.HasPrefix(c.Row.State, w+" ") {
+		return "" // the state line already says it ("merge · …")
+	}
+	detail := ""
+	switch c.Stage {
+	case placeReview:
+		if r := c.Row.Review; r != nil && len(r.Waits) > 0 {
+			detail = strings.Join(r.Waits, ", ")
+		}
+	case placeMerge:
+		for _, rec := range c.Row.Records {
+			if rec.Kind != "merge" {
+				continue
+			}
+			if detail = "ready"; !rec.mergeable {
+				detail = cmp.Or(rec.Note, "queued")
+				break
+			}
+		}
+	}
+	if detail == "" {
+		return w
+	}
+	return w + " " + GlyphNone + " " + Preview(nowScrub(detail))
 }
 
 // cardDetailLine colours one detail line (§4.1): the first word of the
@@ -499,9 +541,46 @@ func (m *Model) boardEntries(b boardModel, c boardCol, w int) []boardLine {
 		}
 	}
 	if len(rows) == 0 {
-		rows = []boardLine{{line: Line{{Text: "nothing here", Role: RoleDim}}}}
+		empty := "nothing here"
+		if c == boardForYou {
+			if u := m.unobserved(b); len(u) > 0 { // unknown readiness is never "nothing here" (board-plan-refinements §3.2)
+				empty = "nothing confirmed " + GlyphNone + " " + strings.Join(u, ", ") + " not observed"
+			}
+		}
+		rows = []boardLine{{line: Line{{Text: empty, Role: RoleDim}}}}
 	}
 	return rows
+}
+
+// unobserved are the agents owning a card on the board, Done's left out,
+// with no fresh observation of their terminal: For you cannot say nothing
+// waits for the person there. Sorted.
+func (m *Model) unobserved(b boardModel) []string {
+	seen := map[string]bool{}
+	var out []string
+	note := func(c boardCard) {
+		a := m.snap.agents[c.Owner]
+		if a == nil || seen[c.Owner] || attnObs(a).Fresh(m.now) {
+			return
+		}
+		seen[c.Owner] = true
+		out = append(out, Preview(c.Owner))
+	}
+	for col := range b.Cols {
+		if boardCol(col) == boardDone {
+			continue
+		}
+		for _, it := range b.Cols[col] {
+			for _, c := range it.Cards {
+				note(c)
+			}
+		}
+	}
+	for _, c := range append(append([]boardCard(nil), b.Queued...), b.Other...) {
+		note(c)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // boardItems are the list's entries of rows: one selectable item per key,
@@ -611,11 +690,20 @@ func (m *Model) fillBoard(width int) {
 	for _, c := range cols {
 		cards += counts[c]
 	}
+	l.SetFrame(m.lowerTitle(PanelNow, title), Line{{Text: boardLabel(cards, b.actions(), marks), Role: RoleMuted}})
+}
+
+// boardLabel is the frame's label: cards and actions apart, "7 cards · 9
+// actions" (board-plan-refinements §2), then the marks.
+func boardLabel(cards, actions, marks int) string {
 	label := textfmt.Count(cards, "card")
+	if actions > 0 {
+		label += " " + GlyphNone + " " + textfmt.Count(actions, "action")
+	}
 	if marks > 0 {
 		label += fmt.Sprintf(" %s %d %s", GlyphNone, marks, GlyphWarn)
 	}
-	l.SetFrame(m.lowerTitle(PanelNow, title), Line{{Text: label, Role: RoleMuted}})
+	return label
 }
 
 // prefixed is l after a separating space, nil when l is.

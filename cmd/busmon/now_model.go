@@ -216,6 +216,24 @@ func (b *nowBuilder) taskKey(task string) string {
 	return ""
 }
 
+// heldTaskKey is the row of the one task agent holds, its accepted
+// tracked request on the board; "" when it holds none or more than one
+// (which one is unknown: no join, board-plan-refinements §3.4). The
+// acceptance is the agent's own declaration, never a shared name.
+func (b *nowBuilder) heldTaskKey(agent string) string {
+	key := ""
+	for _, r := range b.in.requests {
+		if !r.Tracked || r.State != "accepted" || reqOwner(r) != agent {
+			continue
+		}
+		if key != "" {
+			return ""
+		}
+		key = b.taskKey(r.Task)
+	}
+	return key
+}
+
 func (b *nowBuilder) addBoard() {
 	o := boardOpts{noAccept: b.in.noAccept, noReply: b.in.noReply, agents: b.in.agents}
 	for _, q := range b.in.requests {
@@ -448,14 +466,24 @@ func (b *nowBuilder) addForYou() {
 			}
 			row.Records = append(row.Records, nowRecord{Kind: "foryou", ID: it.Key, Section: nowNeedsYou, Word: "review",
 				At: it.At, From: it.By, To: it.Agent, rank: rankGate})
-		case rankReport: // a report sent --needs: its own row, opened as For you opens it (busmon-future §4.2)
-			row := b.row(it.Key)
-			row.Subject, row.Owner = nowFirstLine(it.Text), it.Agent
+		case rankReport: // a report sent --needs: its task's row when it names one on the board (board-plan-refinements §3.4), else its own, opened as For you opens it (busmon-future §4.2)
+			row := b.row(cmp.Or(b.taskKey(it.Task), it.Key))
+			if row.Subject == "" {
+				row.Subject = nowFirstLine(it.Text)
+			}
+			if row.Owner == "" {
+				row.Owner = it.Agent
+			}
 			row.Records = append(row.Records, nowRecord{Kind: "report", ID: it.Key, Section: nowNeedsYou, Word: "needs",
 				At: it.At, From: it.Agent, To: b.in.self, rank: rankReport, say: it.Agent + " needs you: " + nowFirstLine(it.Text)})
-		case rankWait:
-			row := b.row(it.Key)
-			row.Subject, row.Owner = cmp.Or(it.Text, it.Agent+" waits"), it.Agent
+		case rankWait: // the row of the task its agent holds (§3.4), else its own
+			row := b.row(cmp.Or(b.heldTaskKey(it.Agent), it.Key))
+			if row.Subject == "" {
+				row.Subject = cmp.Or(it.Text, it.Agent+" waits")
+			}
+			if row.Owner == "" {
+				row.Owner = it.Agent
+			}
 			row.Records = append(row.Records, nowRecord{Kind: "foryou", ID: it.Key, Section: nowNeedsYou, Word: "wait",
 				At: it.At, From: it.Agent, To: b.in.self, rank: rankWait})
 		}

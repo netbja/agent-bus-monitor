@@ -199,7 +199,7 @@ func (l *loop) stuckNotices(ctx context.Context, snaps map[string]bus.AgentSnaps
 		}
 		episode := fmt.Sprintf("%d:%d", o.PID, o.ScreenSince)
 		stood := time.Duration(o.At-o.ScreenSince) * time.Millisecond
-		if marks[mark] == episode || stood < after || s.State == "blocked" || s.State == "waiting" {
+		if marks[mark] == episode || stood <= after || s.State == "blocked" || s.State == "waiting" {
 			continue
 		}
 		if asking == nil {

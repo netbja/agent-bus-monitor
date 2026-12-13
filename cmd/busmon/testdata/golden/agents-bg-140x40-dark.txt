@@ -12,7 +12,7 @@
 │  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota                               │
 │  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed                                   ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 0 · Review 0 › Merge 0 · Blocked 0 ─────────────────────── 4 cards ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 0 · Review 0 › Merge 0 · Blocked 0 ─────────── 4 cards · 4 actions ─╮
 │For you                                      4 In progress                                 0 Review                                      0│
 │────────────────────────────────────────────── ───────────────────────────────────────────── ─────────────────────────────────────────────│
 │▌review lot 1?                     master · 4m  › 1 other open                                nothing here                                │

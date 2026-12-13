@@ -144,12 +144,13 @@ func PromptBlocked(a Agent, now time.Time) bool {
 
 // ScreenStuck (agent-screen-blocked §3): the observation of the agent's
 // current process reads its screen as unknown and that screen has not
-// changed for StuckAfter; the agent declares neither blocked nor waiting and
-// has no open ask.
+// changed for MORE than StuckAfter (board-plan-refinements §3.2: 120 s
+// shows nothing, 121 s the item); the agent declares neither blocked nor
+// waiting and has no open ask.
 func ScreenStuck(a Agent, now time.Time) bool {
 	o := a.Obs
 	return a.StuckAfter > 0 && o.OwnPID && o.State == "unknown" && !o.ScreenSince.IsZero() &&
-		o.Fresh(now) && o.At.Sub(o.ScreenSince) >= a.StuckAfter &&
+		o.Fresh(now) && o.At.Sub(o.ScreenSince) > a.StuckAfter &&
 		a.State != "blocked" && a.State != "waiting" && a.OpenAsk == 0
 }
 
