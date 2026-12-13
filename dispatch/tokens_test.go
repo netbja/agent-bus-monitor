@@ -274,7 +274,7 @@ func TestTokensPassWritesQuarters(t *testing.T) {
 	}
 	claude, codex := t.TempDir(), t.TempDir()
 	now := time.Now().UTC()
-	recent, old := now.Add(-time.Minute), now.Add(-25*time.Hour)
+	recent, early, old := now.Add(-time.Minute), now.Add(-23*time.Hour-30*time.Minute), now.Add(-25*time.Hour) // early: inside the 96 buckets
 	bucket := func(t time.Time) int64 { return t.Unix() - t.Unix()%900 }
 	write := func(root, rel, s string) {
 		p := filepath.Join(root, rel)
@@ -283,7 +283,8 @@ func TestTokensPassWritesQuarters(t *testing.T) {
 	}
 	const id = "01a1a38b-a635-76d0-bbc6-348e3c47e603"
 	write(claude, "-data-projects-x/0198e5c4-coder-1111.jsonl",
-		transcriptLine(old.Format(time.RFC3339), "m0", 7, 7)+transcriptLine(recent.Format(time.RFC3339), "m1", 10, 1))
+		transcriptLine(old.Format(time.RFC3339), "m0", 7, 7)+transcriptLine(early.Format(time.RFC3339), "me", 4, 2)+
+			transcriptLine(recent.Format(time.RFC3339), "m1", 10, 1))
 	write(codex, filepath.Join(now.Format("2006/01/02"), "rollout-"+now.Format("2006-01-02T15-04-05")+"-"+id+".jsonl"),
 		`{"timestamp":"`+recent.Format(time.RFC3339)+`","type":"session_meta","payload":{"id":"`+id+`"}}`+"\n"+codexLine(recent.Format(time.RFC3339), 300, 20))
 	snaps := map[string]bus.AgentSnapshot{
@@ -301,6 +302,7 @@ func TestTokensPassWritesQuarters(t *testing.T) {
 	}
 	want := map[string]bus.TokenRow{
 		bus.TokenQuarterKey(bucket(recent), "coder", "anthropic"):       {In: 10, Out: 1, N: 1},
+		bus.TokenQuarterKey(bucket(early), "coder", "anthropic"):        {In: 4, Out: 2, N: 1}, // what the pass sends reaches back the whole day (foureyes r1)
 		bus.TokenQuarterKey(bucket(recent), "reviewer-codex", "openai"): {In: 300, Out: 20, N: 1},
 	}
 	if len(q) != len(want) {
