@@ -64,7 +64,7 @@ func boardCardsOf(b boardModel) map[string]boardCard {
 // workflow stage among the cards that carry the task's work (its own row,
 // task:<board> or plan:<id>, and the row of every board entry plan.Links
 // finds), in the boardPlace order; queued, other, off, none or no card read
-// from the plan row. The cards' items, each once, are its For you overlay.
+// from the plan row. The cards' items are its For you overlay.
 func planStage(r plan.Row, p planState, cards map[string]boardCard) planStaged {
 	keys := []string{"plan:" + r.Task.ID}
 	if r.Task.Board != "" {
@@ -77,20 +77,15 @@ func planStage(r plan.Row, p planState, cards map[string]boardCard) planStaged {
 	}
 	best := placeNone
 	var out planStaged
-	seenKey, seenItem := map[string]bool{}, map[string]bool{}
+	seen := map[string]bool{} // a link to the task's own row is that row once
 	for _, k := range keys {
 		cd, ok := cards[k]
-		if !ok || seenKey[k] {
+		if !ok || seen[k] {
 			continue
 		}
-		seenKey[k] = true
+		seen[k] = true
 		best = min(best, cd.Stage)
-		for _, a := range cd.Attn {
-			if !seenItem[a.Key] {
-				seenItem[a.Key] = true
-				out.Attn = append(out.Attn, a)
-			}
-		}
+		out.Attn = append(out.Attn, cd.Attn...)
 	}
 	switch best {
 	case placeBlocked:
@@ -373,10 +368,7 @@ func planTree(rows []plan.Row, tasks map[string]planMatrixTask, fileIdx map[stri
 		}
 	}
 	planTreeSort(roots, fileIdx)
-	for _, r := range roots {
-		walk(r, 0)
-	}
-	for _, r := range rows { // never reached from a root: drawn once all the same
+	for _, r := range roots { // every task is reached: a parent chain ends at a root, a cycle made the group flat
 		walk(r, 0)
 	}
 	return out

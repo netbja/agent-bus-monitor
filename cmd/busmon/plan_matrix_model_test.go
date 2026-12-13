@@ -165,6 +165,40 @@ func TestPlanStageAcrossRows(t *testing.T) {
 			t.Fatalf("stage %v, want blocked", got)
 		}
 	})
+	t.Run("its own row beside a --plan request: the most urgent of both", func(t *testing.T) {
+		in := nowIn(now)
+		p := pmPlan(nil, []plan.Task{{ID: "x", Title: "t x", Owner: "coder", Board: "x"}})
+		p.rows[0].State = plan.InReview
+		in.requests = []request{tracked("x", "review", "coder", now.Add(-time.Hour)), tracked("again", "requested", "coder", now.Add(-time.Minute))}
+		in.agents["foureyes"].gates = map[string]string{msID(now.Add(-time.Minute)): bus.FormatGateMeta("coder", "x", "review")}
+		p.in.Board["again"] = bus.BoardEntry{Owner: "coder", State: "requested", Request: &bus.RequestInfo{Provenance: "plan:x"}}
+		b := pmBoard(in, &p)
+		if got := planStage(p.rows[0], p, boardCardsOf(b)).Stage; got != stageReview {
+			t.Fatalf("stage %v, want review: task:x holds the review", got)
+		}
+	})
+	t.Run("a plan row done beside a queued --plan request reads merged", func(t *testing.T) {
+		in := nowIn(now)
+		p := pmPlan(nil, []plan.Task{{ID: "x", Title: "t x", Owner: "coder"}}, "x")
+		in.requests = []request{tracked("again", "requested", "coder", now.Add(-time.Minute))}
+		p.in.Board["again"] = bus.BoardEntry{Owner: "coder", State: "requested", Request: &bus.RequestInfo{Provenance: "plan:x"}}
+		b := pmBoard(in, &p)
+		if got := planStage(p.rows[0], p, boardCardsOf(b)).Stage; got != stageMerged {
+			t.Fatalf("stage %v, want merged", got)
+		}
+	})
+	t.Run("a link to its own row counts its items once", func(t *testing.T) {
+		in := nowIn(now)
+		p := pmPlan(nil, []plan.Task{{ID: "x", Title: "t x", Owner: "coder", Board: "x"}})
+		p.rows[0].State = plan.InProgress
+		in.requests = []request{tracked("x", "accepted", "coder", now.Add(-time.Hour))}
+		in.requests[0].Accepted = now.Add(-time.Minute)
+		in.asks = []bus.Ask{{ID: "a1", From: "master", Title: "go?", Task: "x", State: "open", Questions: []bus.AskQuestionState{{}}}}
+		b := pmBoard(in, &p)
+		if got := planStage(p.rows[0], p, boardCardsOf(b)).Attn; len(got) != 1 {
+			t.Fatalf("%d items, want 1 (task:x found by its board field and by plan.Links)", len(got))
+		}
+	})
 	t.Run("an unlinked request names nothing", func(t *testing.T) {
 		in := nowIn(now)
 		p := pmPlan(nil, []plan.Task{{ID: "x", Title: "t x", Owner: "coder"}})
@@ -278,6 +312,17 @@ func TestPlanMatrixTreeOrder(t *testing.T) {
 	}
 	if !slices.Equal(m.Groups[1].Tasks, []string{"o1"}) {
 		t.Errorf("group o's tasks %v", m.Groups[1].Tasks)
+	}
+}
+
+// Siblings sort by §B2.3 too: a dependent in hand before a waiting one
+// listed earlier.
+func TestPlanMatrixSiblingOrder(t *testing.T) {
+	p := pmPlan([]plan.Group{{ID: "g", Title: "G"}}, []plan.Task{pmTask("p", "g"), pmTask("w", "g", "p"), pmTask("h", "g", "p")})
+	p.rows[2].State = plan.InProgress
+	m := pmMatrix(t, p)
+	if got := m.Order; !slices.Equal(got, []string{"p", "h", "w"}) {
+		t.Fatalf("order %v, want [p h w]", got)
 	}
 }
 
