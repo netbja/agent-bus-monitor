@@ -10,20 +10,17 @@
 //	         one row per agent: declared state, age of that declaration, mail
 //	         waiting, wake state, context as raw tokens (never a percentage).
 //	         A scrollbar appears when the agents outgrow the frame.
-//	BOARD    tab 1: one card per task in the column of its stage (For you,
+//	BOARD    one card per task in the column of its stage (For you,
 //	         In progress, Review, Merge, Blocked; d the Done column), from
 //	         the tracked requests, the board ({project}:board) and the plan;
 //	         f all adds every open thread, those between agents too.
-//	PLAN     tab 2: the plan's roadmap (now, next, later).
-//	ACTIVITY tab 3: the feed of status/report/notify/cmd events in columns,
+//	PLAN     the plan's roadmap (now, next, later).
+//	ACTIVITY the feed of status/report/notify/cmd events in columns,
 //	         with a day separator; live until the operator scrolls (then
 //	         "paused · N new"); R lists what happened since the last visit.
 //
-// The layout is responsive (tea_layout.go): from 80 columns, when the
-// height leaves the tabbed panel its minimum, Agents stays framed above it
-// (1-3 pick a tab); narrower (<80) or too short, one view at a time, and 4
-// is Agents. Tab cycles the frames Agents, Board, Plan (and its Releases
-// column when shown), Activity; Enter
+// Which of these are framed together at a given size is shellLayoutFor's
+// (tea_layout.go); the focus order is cyclePanel's (tea_update.go). Enter
 // opens the selected card, agent or message, y copies (OSC52), f filters,
 // / or Ctrl+P opens the command palette, i or @ writes on the bus, ?/F1
 // shows every key,
