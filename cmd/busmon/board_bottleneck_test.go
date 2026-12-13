@@ -137,3 +137,21 @@ func TestStuckLineClickUnderIt(t *testing.T) {
 		t.Fatalf("a click on the first card gave %v %q %v, want review %q", c, key, ok, rv.rows[0].key)
 	}
 }
+
+// The Board draws inside its frame: with the plan drawer open the panel is
+// shorter than the rows the fill gave the columns, and nothing of the Board
+// is drawn on its bottom border or under it (foureyes, board-bottleneck r1).
+func TestBoardStaysInsideItsFrame(t *testing.T) {
+	for _, state := range []string{"plan", "plan-groups"} {
+		m := inState(t, fixtureShell(t, 140, 40), state)
+		fr := m.lists.now.rect
+		lines := strings.Split(m.grid().plain(), "\n")
+		bottom := []rune(lines[fr.Y+fr.H-1])
+		if string(bottom[fr.X:fr.X+2]) != "╰─" {
+			t.Errorf("%s: the Board's bottom border is drawn over: %q", state, string(bottom))
+		}
+		if below := lines[fr.Y+fr.H]; strings.Contains(below, "enter open") {
+			t.Errorf("%s: a card row under the Board's frame: %q", state, below)
+		}
+	}
+}

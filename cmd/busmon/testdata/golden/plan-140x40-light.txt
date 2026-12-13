@@ -35,6 +35,6 @@
 │  c chat · enter open                                                                                                                     │
 │                                                                                                                                          │
 │ notes title notes                      person                                                                                            │
-╰  decide · your decision                      ────────────────────────────────────────────────────────────────────────────────────────────╯
-   enter open                                                                                                                               
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+                                                                                                                                            
  ↑↓ j k scroll   y copy   n p ←→ next/prev   d done   esc q close   + - priority   F5 health   F6 ideas                                     

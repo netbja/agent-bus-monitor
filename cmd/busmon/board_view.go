@@ -661,10 +661,15 @@ func (m *Model) boardDrawer(r nowRow, w int) []Line {
 func (m Model) drawBoard(g cellSink, r Rect) {
 	v := m.boardV
 	sel := m.lists.now.Selected()
-	if len(v.head) > 0 {
+	if len(v.head) > 0 && r.H > 0 {
 		drawLine(g, r.X, r.Y, r.W, v.head, false)
 	}
 	r.Y += v.y0()
+	r.H -= v.y0()
+	boardH := min(v.boardH, r.H) // the fill's rows, clipped to the frame it is drawn in
+	if boardH < 2 {
+		return // no room for the headers and their rule
+	}
 	for _, cv := range v.cols {
 		x := r.X + cv.x
 		active := cv.col == v.active
@@ -678,7 +683,7 @@ func (m Model) drawBoard(g cellSink, r Rect) {
 			rule = RoleAccent
 		}
 		drawLine(g, x, r.Y+1, cv.w, Line{{Text: strings.Repeat(glyphHorizontal, cv.w), Role: rule}}, false)
-		for i := 0; i < v.boardH-2; i++ {
+		for i := 0; i < boardH-2; i++ {
 			j := cv.top + i
 			if j >= len(cv.rows) {
 				break
@@ -693,8 +698,8 @@ func (m Model) drawBoard(g cellSink, r Rect) {
 			drawLine(g, x+1, r.Y+2+i, cv.w-1, row.line, on)
 		}
 	}
-	for i, dl := range v.drawer {
-		drawLine(g, r.X, r.Y+v.boardH+i, r.W, dl, false)
+	for i, dl := range v.drawer[:min(len(v.drawer), r.H-boardH)] {
+		drawLine(g, r.X, r.Y+boardH+i, r.W, dl, false)
 	}
 }
 

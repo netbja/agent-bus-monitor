@@ -531,7 +531,7 @@ func TestBoardDrawerFollowsTheSelection(t *testing.T) {
 			t.Fatalf("move %d: drawer %q is no row", i, d)
 		}
 		rows := strings.Split(m.grid().plain(), "\n")
-		y := m.layout.Lower.Y + 1 + m.boardV.boardH
+		y := m.layout.Lower.Y + 1 + m.boardV.y0() + m.boardV.boardH // under the Stuck line
 		if !strings.Contains(rows[y], Preview(nowScrub(r.Subject))) {
 			t.Fatalf("move %d (%c): the drawer's rule (row %d) does not name the selected %q:\n%s", i, k, y, r.Subject, strings.Join(rows, "\n"))
 		}
