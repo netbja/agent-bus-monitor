@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/netbja/agent-bus-monitor/bus"
 	guardian "github.com/netbja/agent-bus-monitor/health"
 )
@@ -21,7 +23,8 @@ type sinceLine struct {
 	Row  recapRow
 }
 
-// sinceLeft is what happened since the person's last visit, from the
+// sinceLeft is what happened since the person's last visit (uiState.since:
+// R put Activity on this filter; nil, the normal one), from the
 // recap's sources: what is owed to the person is For you cards, the agents
 // and the board are the Board, so neither is repeated here.
 type sinceLeft struct {
@@ -143,4 +146,68 @@ func buildSinceLeft(in recapInput) sinceLeft {
 func firstLine(s string) string {
 	first, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
 	return first
+}
+
+// sinceKey is a since-left line's list key.
+func sinceKey(i int) string { return fmt.Sprintf("since:%d", i) }
+
+// sinceHeader is the since-left filter's first line: the interval, the
+// events, and how many now wait for the person (the For you column's count,
+// busmon-kanban §3.4).
+func (m *Model) sinceHeader(s sinceLeft, width int) Line {
+	text := s.Empty
+	if !s.Since.IsZero() && (len(s.Lines) > 0 || s.Empty == "nothing happened since you left") {
+		text = fmt.Sprintf("since you left %s → %s %s %d events", s.Since.Local().Format("15:04"), s.Now.Local().Format("15:04"), GlyphNone, len(s.Lines))
+	} else if !s.Since.IsZero() {
+		text = fmt.Sprintf("since you left %s %s %s", s.Since.Local().Format("15:04"), GlyphNone, s.Empty)
+	}
+	l := Line{{Text: text, Role: RoleText}}
+	if n := m.board.forYouCount(); n > 0 {
+		l = append(l, Seg{Text: fmt.Sprintf(" %s %d now wait for you → For you on tab 1", GlyphNone, n), Role: RoleAttention})
+	}
+	return l
+}
+
+// sinceItems are the since-left lines: time · who · text.
+func (m *Model) sinceItems(s sinceLeft, width int) []ListItem {
+	items := make([]ListItem, 0, len(s.Lines))
+	for i, l := range s.Lines {
+		role := RoleText
+		if l.Dim {
+			role = RoleMuted
+		}
+		who := RoleText
+		if a := m.snap.agents[l.Who]; a != nil {
+			who = providerRole(a.provider, RoleText)
+		}
+		line := Line{{Text: l.At.Local().Format("15:04") + " ", Role: RoleMuted}, {Text: l.Who, Role: who}, {Text: " " + GlyphNone + " ", Role: RoleMuted}, {Text: Preview(l.Text), Role: role}}
+		items = append(items, ListItem{Key: sinceKey(i), Line: line, Selectable: true})
+	}
+	return items
+}
+
+// sinceText is the since-left list as text (Y).
+func sinceText(s sinceLeft) string {
+	var b strings.Builder
+	b.WriteString("since you left " + s.Since.Local().Format("2006-01-02 15:04") + " → " + s.Now.Local().Format("15:04") + "\n")
+	for _, l := range s.Lines {
+		b.WriteString(l.At.Local().Format("15:04") + " " + l.Who + " " + GlyphNone + " " + l.Text + "\n")
+	}
+	if s.Empty != "" {
+		b.WriteString(s.Empty + "\n")
+	}
+	return b.String()
+}
+
+// copyActivity is Y on Activity: the since-left list, or the lines the
+// filter shows, as text.
+func (m *Model) copyActivity() tea.Cmd {
+	if s := m.ui.since; s != nil {
+		return m.copy(sinceText(*s), "since-left list")
+	}
+	var lines []Line
+	for _, it := range m.lists.activity.items {
+		lines = append(lines, it.Line)
+	}
+	return m.copy(linesPlain(lines), "Activity list")
 }

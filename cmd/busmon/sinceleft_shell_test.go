@@ -1,0 +1,111 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/netbja/agent-bus-monitor/bus"
+)
+
+// sinceFake reads the since-left sources: a report and a verdict after the
+// last visit.
+type sinceFake struct {
+	*fakeWriter
+	reports  []bus.Event
+	verdicts []bus.Verdict
+}
+
+func (f *sinceFake) Recent(_ context.Context, streams []string, _ int) ([]bus.Event, map[string]string, error) {
+	if len(streams) == 1 && streams[0] == "report" {
+		return f.reports, nil, nil
+	}
+	return nil, nil, nil
+}
+func (f *sinceFake) ServiceStates(context.Context) (*bus.ServicesInstall, map[string]bus.ServiceRecord, error) {
+	return nil, nil, nil
+}
+func (f *sinceFake) Pause(context.Context) (*bus.PauseRecord, error)         { return nil, nil }
+func (f *sinceFake) Verdicts(context.Context, string) ([]bus.Verdict, error) { return f.verdicts, nil }
+func (f *sinceFake) SwapLog(context.Context, string, int) ([]bus.SwapEvent, error) {
+	return nil, nil
+}
+
+func sinceShell(t *testing.T) (Model, *sinceFake) {
+	t.Helper()
+	pinLocal(t)
+	rep := shellNow.Add(-30 * time.Minute).UnixMilli()
+	fw := &sinceFake{fakeWriter: &fakeWriter{},
+		reports:  []bus.Event{{ID: fmt.Sprintf("%d-0", rep), Kind: "report", Agent: "coder", Message: "kanban-6 done\nthe drawer is capped"}},
+		verdicts: []bus.Verdict{{ID: "v1", Subject: "pr:7", Author: "coder", Reviewer: "foureyes", Decision: "approve", TS: shellNow.Add(-20 * time.Minute).UnixMilli()}}}
+	return shellWith(t, 140, 40, shellConfig{w: fw, st: &shared{agents: map[string]*agentState{}}, priorVisit: shellNow.Add(-time.Hour)}, false), fw
+}
+
+// Spec §6: R puts Activity on the since-left filter, its header line first
+// (the For you count is the For you column's); R there goes back.
+func TestSinceLeftR(t *testing.T) {
+	m, _ := sinceShell(t)
+	m, cmd := pressCmd(t, m, 'R')
+	m = run(t, m, cmd)
+	if m.ui.focus != PanelActivity {
+		t.Fatalf("focus %v, want Activity", m.ui.focus)
+	}
+	screen := m.grid().plain()
+	head := fmt.Sprintf("since you left %s → %s %s 2 events %s %d now wait for you → For you on tab 1",
+		shellNow.Add(-time.Hour).Format("15:04"), shellNow.Format("15:04"), GlyphNone, GlyphNone, m.board.forYouCount())
+	for _, want := range []string{head, "kanban-6 done", "APPROVE " + GlyphNone + " pr:7 (coder)", "filter: since-left"} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("screen lacks %q:\n%s", want, screen)
+		}
+	}
+	if m.board.forYouCount() == 0 {
+		t.Error("the fixture has no For you card: the count proves nothing")
+	}
+	m = keys(t, m, 'R')
+	if screen = m.grid().plain(); strings.Contains(screen, "since you left") || strings.Contains(screen, "filter: since-left") {
+		t.Errorf("R did not go back:\n%s", screen)
+	}
+}
+
+// Enter on a since-left line opens what it names (the report's full text);
+// Y copies the list as text.
+func TestSinceLeftEnterAndY(t *testing.T) {
+	m, _ := sinceShell(t)
+	m, cmd := pressCmd(t, m, 'R')
+	m = run(t, m, cmd)
+	m, cmd = pressCmd(t, m, 'Y')
+	if cmd == nil || !strings.Contains(m.ui.flash, "copied") {
+		t.Fatalf("Y: flash %q", m.ui.flash)
+	}
+	clip := fmt.Sprint(cmd())
+	for _, want := range []string{"since you left", "foureyes", "APPROVE " + GlyphNone + " pr:7 (coder)", "coder", "kanban-6 done"} {
+		if !strings.Contains(clip, want) {
+			t.Errorf("copied text lacks %q:\n%s", want, clip)
+		}
+	}
+	m = keys(t, m, kDown, kEnter) // the newest is the verdict; the report below it
+	if p := m.rd.top(); p == nil || !strings.Contains(m.grid().plain(), "the drawer is capped") {
+		t.Fatalf("Enter did not open the report:\n%s", m.grid().plain())
+	}
+}
+
+// recap.auto_after: at start, after that long away, Activity is on the
+// since-left filter by itself (no window); after a short absence it is not.
+func TestSinceLeftAtStart(t *testing.T) {
+	pinLocal(t)
+	set := busmonSettings{AutoAfter: 8 * time.Hour}
+	cache := &busmonCache{Project: "agent-bus-monitor"}
+	m := shellWith(t, 140, 40, shellConfig{settings: set, priorVisit: shellNow.Add(-9 * time.Hour), cache: cache}, false)
+	if m.rd.open() || !strings.Contains(m.grid().plain(), "since you left") {
+		t.Fatalf("not on since-left after 9 h away:\n%s", m.grid().plain())
+	}
+	if cache.LastVisit != shellNow.UnixMilli() {
+		t.Fatalf("the visit was not recorded: %d", cache.LastVisit)
+	}
+	recent := shellWith(t, 140, 40, shellConfig{settings: set, priorVisit: shellNow.Add(-time.Hour)}, false)
+	if strings.Contains(recent.grid().plain(), "since you left") {
+		t.Fatal("since-left after one hour away")
+	}
+}

@@ -27,6 +27,7 @@ KEYS
   N                    Activity: mark all read, every unread line no For you card holds (asks first; z undoes it)
   m                    Activity: the selected line read or unread (a line a For you card holds: open its card, T)
   z                    Activity: undo the last N or m, once
+  Y                    Activity: copy the list it shows as text (since you left, after R; else the filtered lines)
   T                    the Board's first For you card: what waits for you, most urgent first; once a card is answered or merged the cursor is on the next one; not t, the tour
   ! F4                 answer
   w                    on a Board card with a warning or in Blocked: nudge its owner, the chat with "nudge: <the warning>" written in, sent only when you send; elsewhere answer the open question, or with none open write to master

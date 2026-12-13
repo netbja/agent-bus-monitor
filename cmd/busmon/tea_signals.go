@@ -34,6 +34,7 @@ type signalState struct {
 	recapLoading  bool
 	recapPending  bool // built, opens once the person is not busy
 	recapAutoDone bool // the first poll's automatic check is done
+	sinceLoading  bool // the since-left read is in flight
 	cache         *busmonCache
 	readDirty     bool      // a read mark waits for the cache's save
 	seenPending   []string  // report notices the person opened, for {p}:seen
@@ -43,6 +44,9 @@ type signalState struct {
 func newSignals(c *busmonCache) *signalState {
 	return &signalState{rung: map[string]string{}, rungAsks: map[string]bool{}, cache: c}
 }
+
+// sinceMsg is the since-left read (busmon-kanban §6).
+type sinceMsg struct{ s sinceLeft }
 
 // recapMsg is a recap built by recapCmd.
 type recapMsg struct{ model recapModel }
@@ -203,7 +207,53 @@ func (m *Model) autoRecap() tea.Cmd {
 	if prior.IsZero() || after <= 0 || m.now.Sub(prior) < after {
 		return save
 	}
-	return tea.Batch(save, m.requestRecap(true))
+	return tea.Batch(save, m.showSinceLeft()) // Activity on since-left, no window (busmon-kanban §6)
+}
+
+// toggleSinceLeft is R: Activity on the since-left filter, or back to the
+// normal filter when it is on (busmon-kanban §5, §6).
+func (m *Model) toggleSinceLeft() tea.Cmd {
+	if m.ui.since != nil {
+		m.ui.since = nil
+		m.refresh()
+		return nil
+	}
+	return m.showSinceLeft()
+}
+
+// showSinceLeft focuses Activity and reads what happened since the last
+// visit, in a command (it reads the bus); until it lands the header says so.
+func (m *Model) showSinceLeft() tea.Cmd {
+	m.focusPanel(PanelActivity)
+	m.ui.since = &sinceLeft{Since: m.cfg.priorVisit, Now: m.now, Empty: "reading since you left" + GlyphEllipsis}
+	m.refresh()
+	r, ok := innerWriter(m.cfg.w).(sinceReader)
+	if !ok || m.cfg.st == nil {
+		m.ui.since.Empty = "the bus history reader is unavailable"
+		return nil
+	}
+	if m.sig.sinceLoading {
+		return nil
+	}
+	m.sig.sinceLoading = true
+	ctx, st, since, now, human := m.cfg.ctx, m.cfg.st, m.cfg.priorVisit, m.now, m.cfg.self
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return func() tea.Msg {
+		c, cancel := context.WithTimeout(ctx, 7*time.Second)
+		defer cancel()
+		return sinceMsg{s: readSinceLeft(c, r, st, since, now, human)}
+	}
+}
+
+// gotSince shows the read, unless R took the filter off meanwhile.
+func (m *Model) gotSince(msg sinceMsg) {
+	m.sig.sinceLoading = false
+	if m.ui.since != nil {
+		s := msg.s
+		m.ui.since = &s
+	}
 }
 
 // requestRecap builds the recap in a command (it reads the bus).
@@ -410,11 +460,21 @@ func (m *Model) activateRecapRow(p *page) tea.Cmd {
 		return nil
 	}
 	r := p.recap.Rows[p.sel]
-	switch r.Kind {
-	case "summary":
+	if r.Kind == "summary" {
 		if p.recap.SummaryDisabled == "" {
 			m.askSummary()
 		}
+		return nil
+	}
+	if r.Kind == "thread" {
+		m.readRecapRow(p, r) // the notices themselves, every merged one: never only the report shown (foureyes)
+	}
+	return m.openRecapRow(r)
+}
+
+// openRecapRow opens what a recap row, or a since-left line, names.
+func (m *Model) openRecapRow(r recapRow) tea.Cmd {
+	switch r.Kind {
 	case "ask":
 		return m.pushAskOf(r.Agent)
 	case "agent":
@@ -424,7 +484,6 @@ func (m *Model) activateRecapRow(p *page) tea.Cmd {
 			return m.push(page{kind: ovTask, key: r.Task})
 		}
 	case "thread":
-		m.readRecapRow(p, r) // the notices themselves, every merged one: never only the report shown (foureyes)
 		if r.Report.ID != "" { // a report notice opens its report's full text
 			return m.pushMessage(r.Report, bus.IDTime(r.Report.ID))
 		}

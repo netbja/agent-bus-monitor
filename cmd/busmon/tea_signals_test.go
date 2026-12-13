@@ -151,28 +151,6 @@ func TestShellReminder(t *testing.T) {
 	}
 }
 
-// The recap opens by itself at the first poll when the last visit is
-// AutoAfter old, as a reader page, and not when it is recent; R opens it.
-func TestShellRecapAutoOpens(t *testing.T) {
-	pinLocal(t)
-	set := busmonSettings{AutoAfter: 8 * time.Hour}
-	cache := &busmonCache{Project: "agent-bus-monitor"}
-	m := shellWith(t, 140, 40, shellConfig{settings: set, priorVisit: shellNow.Add(-9 * time.Hour), cache: cache}, false)
-	if p := m.rd.top(); p == nil || p.kind != ovRecap || !strings.Contains(m.grid().plain(), "Where was I?") {
-		t.Fatalf("no recap after 9 h away: %+v", p)
-	}
-	if cache.LastVisit != shellNow.UnixMilli() {
-		t.Fatalf("the visit was not recorded: %d", cache.LastVisit)
-	}
-	recent := shellWith(t, 140, 40, shellConfig{settings: set, priorVisit: shellNow.Add(-time.Hour)}, false)
-	if recent.rd.open() {
-		t.Fatal("a recap after one hour away")
-	}
-	if recent = keys(t, recent, 'R'); recent.rd.top() == nil || recent.rd.top().kind != ovRecap {
-		t.Fatal("R did not open the recap")
-	}
-}
-
 // The recap's summary row asks before it sends: n returns to the recap, y
 // sends the request through the send path and the recap closes on success.
 func TestShellRecapSummaryConfirmation(t *testing.T) {

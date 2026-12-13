@@ -58,6 +58,7 @@ const (
 	ActOpen
 	ActCopy
 	ActCopyThread
+	ActCopyList // Activity: Y copies the list it shows (busmon-kanban §6)
 	ActFilter
 	ActCompose
 	ActComposeAt
@@ -297,6 +298,7 @@ var (
 		{Keys: "N", Help: "Activity: mark all read, every unread line no For you card holds (asks first; z undoes it)", Act: ActMarkAllRead, Panels: activityOnly, match: runeIs('N')},
 		{Keys: "m", Help: "Activity: the selected line read or unread (a line a For you card holds: open its card, T)", Act: ActMarkToggle, Panels: activityOnly, match: runeIs('m')},
 		{Keys: "z", Help: "Activity: undo the last N or m, once", Act: ActMarkUndo, Panels: activityOnly, match: runeIs('z')},
+		{Keys: "Y", Help: "Activity: copy the list it shows as text (since you left, after R; else the filtered lines)", Act: ActCopyList, Panels: activityOnly, match: runeIs('Y')},
 		{Keys: "T", Hint: "triage", Help: "the Board's first For you card: what waits for you, most urgent first; once a card is answered or merged the cursor is on the next one; not t, the tour", Act: ActTriage, match: runeIs('T')},
 		{Keys: "!", Hint: "answer", Alt: "F4", Act: ActAsk, match: either(keyIs(keyF4), runeIs('!'))},
 		{Keys: "w", Help: "on a Board card with a warning or in Blocked: nudge its owner, the chat with \"nudge: <the warning>\" written in, sent only when you send; elsewhere answer the open question, or with none open write to master", Act: ActAskOrWrite, match: runeIs('w')},

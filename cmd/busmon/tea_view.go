@@ -278,9 +278,15 @@ func (m *Model) fillLists() {
 	act := &m.lists.activity
 	var feedItems []ListItem
 	admitted, events := admittedEvents(m.feed.feed, m.ui.filter)
-	for _, fl := range m.feed.feed {
-		if m.ui.filter.match(fl) {
-			feedItems = append(feedItems, ListItem{Key: fl.id, Line: m.feed.rows.row(fl, l.Tier, lower, now), Selectable: !fl.sep})
+	act.SetTop(nil)
+	if s := m.ui.since; s != nil { // R: what happened since the last visit (busmon-kanban §6)
+		act.SetTop([]Line{m.sinceHeader(*s, lower)})
+		feedItems = m.sinceItems(*s, lower)
+	} else {
+		for _, fl := range m.feed.feed {
+			if m.ui.filter.match(fl) {
+				feedItems = append(feedItems, ListItem{Key: fl.id, Line: m.feed.rows.row(fl, l.Tier, lower, now), Selectable: !fl.sep})
+			}
 		}
 	}
 	m.feed.rows.sweep()
@@ -299,6 +305,9 @@ func (m *Model) fillLists() {
 	}
 	m.ui.pause.Recount(admitted)
 	at, al := activityFrame(&m.ui.pause, len(admitted), events, m.ui.filter)
+	if s := m.ui.since; s != nil {
+		al = Line{{Text: fmt.Sprintf("%d events %s filter: since-left", len(s.Lines), GlyphNone), Role: RoleMuted}}
+	}
 	act.SetFrame(m.lowerTitle(PanelActivity, at), al)
 
 	m.fillBoard(lower)   // the Board, the first tab (busmon-kanban §4)
