@@ -314,7 +314,7 @@ func TestDrainGoneQueueTieHuman(t *testing.T) {
 	ctx := context.Background()
 	cmd := StreamKey(f.b.Project(), "cmd")
 	f.b.r.XGroupSetID(ctx, cmd, f.agent, f.pending)
-	id, err := f.b.r.XAdd(ctx, &redis.XAddArgs{Stream: cmd, Values: []any{"from", "bernard", "target", f.agent, "type", "directive",
+	id, err := f.b.r.XAdd(ctx, &redis.XAddArgs{Stream: cmd, Values: []any{"from", "charlie", "target", f.agent, "type", "directive",
 		"command", "from the person", "human", "yes"}}).Result()
 	if err != nil {
 		t.Fatal(err)
