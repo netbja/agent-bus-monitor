@@ -311,7 +311,7 @@ allow = [
   "Bash(git status)", "Bash(git status --porcelain)", "Bash(git diff)", "Bash(git diff --stat)",
   "Bash(git log --oneline -20)", "Bash(git rev-parse HEAD)", "Bash(git worktree list)",
   # The review checkout, .worktrees/security-review, removed when the review ends (adding it
-  # names a commit: it prompts).
+  # names a commit: no allow rule, auto mode decides it).
   "Bash(git worktree remove --force .worktrees/security-review)",
   # The full suite in the review checkout, under agentbus run --cap at its default memory and
   # time caps, with and without the release gate. --test-broker starts a redis-server for that
@@ -331,9 +331,10 @@ allow = [
   "Bash(agentbus request)", "Bash(agentbus board)",
   # A wake (security-boot-allow, master: its fresh pane prompted on the wake line's command):
   # the drain of its own commands, never the plain subscribe that acknowledges unseen, and the
-  # list of its own open challenges (gate close names a ref and a note: it prompts). The launch
+  # list of its own open challenges (gate close names a ref and a note: no allow rule). The launch
   # adds the --project <p> spelling of these four reads, the one the wake line gives, with the
-  # launch's project only. verdicts --subject <s> takes a free argument: it prompts.
+  # launch's project only. verdicts --subject <s> takes a free argument: no allow rule, so auto
+  # mode decides it (a prompt before security-auto).
   "Bash(agentbus subscribe --drain security)", "Bash(agentbus gate security)",
   # Its own state, all day (status-allow-wildcard, master): the one prefix here. Only status,
   # only its own name: presence about itself, no secret, merge or deliver. The CLI joins every
