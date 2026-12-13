@@ -74,6 +74,10 @@ type mergeQueueChore struct {
 	// master-idle §3.1: the git test of delivery (a mergequeue.Delivery,
 	// kept across passes for its cache) and the plan's done subjects.
 	delivered func(ctx context.Context, dir string, env []string, baseTip string, heads []string) (map[string]bool, error)
+	// resolveCommit: a done request's short recorded commit to its full sha
+	// (plan-lifecycle §A2, G8; mergequeue.ResolveCommit); nil judges only
+	// full ones.
+	resolveCommit func(ctx context.Context, dir string, env []string, c string) (string, bool, error)
 	// doneJudged: each done request's commit judged not delivered, at which
 	// base tip ("<tip> <head>"); doneBackfilled: the plan's life judged once
 	// (plan-lifecycle §A2, donemerged.go).
@@ -140,7 +144,7 @@ func serviceMergeQueueChore(b *bus.Bus, getenv func(string) string) *mergeQueueC
 		fetchBase: mergequeue.FetchBase, inBase: mergequeue.InBase,
 		stashes: mergequeue.Stashes, hasCommit: mergequeue.HasCommit, isAncestor: mergequeue.IsAncestor,
 		worktrees: mergequeue.Worktrees, porcelain: mergequeue.Porcelain, inWorkTree: mergequeue.InWorkTree,
-		delivered: delivery.Delivered,
+		delivered: delivery.Delivered, resolveCommit: mergequeue.ResolveCommit,
 		liveTerms: holderLiveTerms(b, getenv), prMerged: mergequeue.PRMerged,
 		done: func(ctx context.Context, vs []bus.Verdict) (map[string]bool, error) {
 			return planDoneSubjects(ctx, b, vs)
@@ -244,7 +248,7 @@ func (c *mergeQueueChore) pass(ctx context.Context, token string) error {
 		}
 	}
 	for _, m := range mc.doneMerges { // plan-lifecycle §A2: a done request's merge, fenced, once
-		if _, err := c.b.FencedRequestDoneMerged(dctx, token, m.task, m.head, mc.base, m.pr); errors.Is(err, bus.ErrNotHolder) {
+		if _, err := c.b.FencedRequestDoneMergedAs(dctx, token, m.task, m.recorded, m.head, mc.base, m.pr); errors.Is(err, bus.ErrNotHolder) {
 			cancel()
 			return err
 		}
