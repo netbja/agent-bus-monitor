@@ -194,13 +194,13 @@ func (l *loop) memoryAlerts(ctx context.Context, now int64, obs map[string]Obser
 	// episode ages out like any clear unit's, so a unit back under the same
 	// key near the cap is told again. Its text is never sent: at 0 % no
 	// episode opens.
-	vanished := map[string]string{} // its open marks' unit keys, by mark
-	for f, v := range marks {
+	vanished := map[string]string{} // its marks' unit keys, by mark (an ended one stays ended at 0 %)
+	for f := range marks {
 		k, ok := strings.CutPrefix(f, bus.MemoryUnitMark(""))
 		if !ok {
 			k, ok = strings.CutPrefix(f, bus.MemoryWakeMark(""))
 		}
-		if ok && v != "" && !strings.HasPrefix(v, "ended|") && units[k] == nil {
+		if ok && units[k] == nil {
 			vanished[f] = k
 		}
 	}
