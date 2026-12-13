@@ -10,16 +10,21 @@
 //	         one row per agent: declared state, age of that declaration, mail
 //	         waiting, wake state, context as raw tokens (never a percentage).
 //	         A scrollbar appears when the agents outgrow the frame.
-//	ACTIVITY the feed of status/report/notify/cmd events in columns, with a day
-//	         separator; live until the operator scrolls (then "paused · N new").
-//	BOARD    the shared task board ({project}:board).
-//	REQUESTS what is waiting on someone (tracked requests, unanswered threads).
+//	BOARD    tab 1: one card per task in the column of its stage (For you,
+//	         In progress, Review, Merge, Blocked; d the Done column), from
+//	         the tracked requests, the board ({project}:board) and the plan;
+//	         f all adds every open thread, those between agents too.
+//	PLAN     tab 2: the plan's roadmap (now, next, later).
+//	ACTIVITY tab 3: the feed of status/report/notify/cmd events in columns,
+//	         with a day separator; live until the operator scrolls (then
+//	         "paused · N new"); R lists what happened since the last visit.
 //
-// The layout is responsive: wide (≥120 columns) shows all four panels, medium
-// (80–119) keeps Agents and puts the others behind tabs 1–3, narrow (<80)
-// shows one view at a time (tabs 1–4). Tab / 1–4 move between panels, Enter
-// opens the selected agent or message in an overlay, y copies (OSC52), f
-// filters, / or Ctrl+P opens the command palette, i or @ writes on the bus, ?/F1 shows every key,
+// The layout is responsive: from 80 columns Agents stays framed above the
+// tabbed panel (1-3 pick a tab); narrow (<80) shows one view at a time and 4
+// is Agents. Tab cycles the frames Agents, Board, Plan, Activity; Enter
+// opens the selected card, agent or message, y copies (OSC52), f filters,
+// / or Ctrl+P opens the command palette, i or @ writes on the bus, ?/F1
+// shows every key,
 // q quits. Themes: inherited dark (default), light, and NO_COLOR.
 //
 // Project is required: -p/--project or AGENT_BUS_PROJECT. -H/--host overrides
