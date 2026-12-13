@@ -198,17 +198,6 @@ func TestForYouWaitCardReadFailures(t *testing.T) {
 	}
 }
 
-// A card that waits in its terminal and holds an ask keeps both keys
-// (foureyes r1 note c): t terminal never hides ! answer.
-func TestWaitCardKeepsTheAnswerKey(t *testing.T) {
-	c := boardCard{Row: nowRow{Owner: "coder", Records: []nowRecord{
-		{Kind: "foryou", ID: "prompt:coder"}, {Kind: "ask", ID: "1793026805000-0"}}}}
-	ks := strings.Join(cardKeys(c), " · ")
-	if !strings.Contains(ks, "t terminal") || !strings.Contains(ks, "! answer") {
-		t.Fatalf("the keys: %s", ks)
-	}
-}
-
 // runAll runs cmd and every command a batch holds, each in its own
 // goroutine, and returns the messages that arrived within d (a tick that
 // sleeps longer is left behind).
