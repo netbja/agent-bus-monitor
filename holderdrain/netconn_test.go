@@ -136,7 +136,8 @@ func TestNetHeld(t *testing.T) {
 	}
 }
 
-// A descendant whose name holds ") 1 (" is still found: its stat line is
+// A descendant whose name holds ") 1 (" is still found (it stays that
+// process: "; true" keeps bash from exec'ing sleep): its stat line is
 // read past the last parenthesis, where the comm ends.
 func TestNetHeldOddName(t *testing.T) {
 	_, peer := listener(t)
@@ -144,7 +145,7 @@ func TestNetHeldOddName(t *testing.T) {
 	if err := os.Symlink("/usr/bin/bash", link); err != nil {
 		t.Skip(err)
 	}
-	pid := start(t, fmt.Sprintf("'%s' -c 'exec 3<>/dev/tcp/%s/%d; sleep 30' & wait", link, peer.Addr(), peer.Port()))
+	pid := start(t, fmt.Sprintf("'%s' -c 'exec 3<>/dev/tcp/%s/%d; sleep 30; true' & wait", link, peer.Addr(), peer.Port()))
 	if held, why := waitHeld(t, pid, nil); !held {
 		t.Errorf("a descendant named \"b) 1 (\" was not found: %q", why)
 	}
