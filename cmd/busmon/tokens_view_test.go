@@ -381,12 +381,13 @@ func TestTokensPageAccountCards(t *testing.T) {
 	}
 	for _, width := range []int{70, 80, 120, 190} {
 		lines := tokensPage(iconsOff, "", tokFixtureState(now), budgets, nil, nil, "agent-bus-monitor", now, width, false, barView{}, true)
-		page := strings.Join(strings.Fields(linesText(lines)), " ") // a wrapped sentence reads as one
 		for _, l := range lines {
 			if l.Width() > width {
 				t.Fatalf("%d: a line is %d cells: %q", width, l.Width(), l.text())
 			}
 		}
+		panel := panelOf(strings.Split(linesText(lines), "\n"), "Account limits") // the Usage overview's first panel
+		page := strings.Join(strings.Fields(strings.Join(panel, "\n")), " ")      // a wrapped sentence reads as one
 		for _, s := range []string{"CLAUDE", "7d " + GlyphNone + " 86%", "CODEX", // the header's names (foureyes)
 			GlyphNone + " resets " + quota.ResetLabel(now.Add(2*time.Hour), now, quota.DateRelative),
 			"On track: you should reach the reset with room to spare.",
@@ -398,19 +399,29 @@ func TestTokensPageAccountCards(t *testing.T) {
 		if strings.Contains(page, "24h") {
 			t.Errorf("%d: the 24-hour spark is still drawn", width)
 		}
-		card := min(width, 80)    // usage-card-width: a card is at most 80 cells, left-aligned
-		for _, l := range lines { // the busiest window sits at the card's right edge, two cells in
-			if txt := l.text(); strings.Contains(txt, "CLAUDE") && Width(strings.TrimRight(txt, " ")) != card-2 {
+		card := min(Width(panel[0]), 80) // usage-card-width: a card is at most 80 cells, left-aligned, in the panel
+		for _, txt := range panel {      // the busiest window sits at the card's right edge, two cells in
+			if strings.Contains(txt, "CLAUDE") && Width(strings.TrimRight(txt, " ")) != card-2 {
 				t.Errorf("%d: the head ends at %d, want %d: %q", width, Width(strings.TrimRight(txt, " ")), card-2, txt)
 			}
 		}
 		if !strings.Contains(page, strings.Repeat(glyphHorizontal, card-4)) || strings.Contains(page, strings.Repeat(glyphHorizontal, card-3)) {
 			t.Errorf("%d: the rule between the cards is not %d cells", width, card-4)
 		}
-		for _, l := range strings.Split(page, "\n") {
-			if strings.HasPrefix(strings.TrimSpace(l), "5h ") && strings.Count(l, GlyphThinBar)+strings.Count(l, GlyphThinMark)+strings.Count(l, glyphVertical) < card/3 {
-				t.Errorf("%d: the bar is not full width: %q", width, l)
+		// The bar takes the room its row leaves: the longest window row
+		// reaches the card's edge, two cells in (in a 25 % panel the reset
+		// text leaves the bar less than a third of the card).
+		end := 0
+		for _, l := range panel {
+			if row := strings.TrimSpace(l); strings.HasPrefix(row, "5h ") || strings.HasPrefix(row, "7d ") {
+				end = max(end, Width(strings.TrimRight(l, " ")))
+				if strings.Count(l, GlyphThinBar)+strings.Count(l, GlyphThinMark)+strings.Count(l, glyphVertical) < 4 {
+					t.Errorf("%d: the bar is under its 4 cells: %q", width, l)
+				}
 			}
+		}
+		if end != card-2 {
+			t.Errorf("%d: the longest window row ends at %d, want %d (the bar short of its room)", width, end, card-2)
 		}
 	}
 }

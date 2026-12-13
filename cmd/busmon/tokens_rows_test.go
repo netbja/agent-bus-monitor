@@ -31,18 +31,14 @@ func tokAccounts(width int, holds map[string]int64) []string {
 		"openai":    {Windows: []bus.BudgetWindow{{Name: "5h", UsedPct: 5, ObservedAt: at}, w("7d", 23, 61*3600)}}, // no reset: a shorter cell, padded to its column
 		"xai":       {Windows: []bus.BudgetWindow{w("weekly", 34, 48*3600)}},
 	}
-	var out []string
+	var out, page []string
 	for _, l := range tokensPage(iconsOff, "", tokFixtureState(shellNow), budgets, holds, nil, "agent-bus-monitor", shellNow, width, false, barView{}, false) {
 		if l.Width() > width {
 			out = append(out, "TOO WIDE: "+l.text())
 		}
-		s := l.text()
-		if s == "Projects" || strings.HasPrefix(s, "Projects ") {
-			break
-		}
-		out = append(out, s)
+		page = append(page, l.text())
 	}
-	return out
+	return append(out, panelOf(page, "Account limits")...) // the Usage overview's first panel
 }
 
 // cardOf is a provider's card in the Accounts rows: its head line (the name
@@ -113,7 +109,7 @@ func TestTokensAgentBarTrackStopsAtTheBar(t *testing.T) {
 	found := false
 	for y := 0; y < g.h; y++ {
 		row := g.rowText(y)
-		if !strings.Contains(row, "│   coder ") {
+		if !strings.Contains(row, "│ coder ") { // the agents panel's row
 			continue
 		}
 		found = true
@@ -123,7 +119,9 @@ func TestTokensAgentBarTrackStopsAtTheBar(t *testing.T) {
 				last = x
 			}
 		}
-		if last < 0 || last > 2+16+1+10+18+2+20+1 {
+		// The track is the bar's 100 % (the project's volume): it ends with
+		// the bar column, one blank cell before the panel's border.
+		if last < 0 || g.at(last+1, y).st.Track || g.at(last+1, y).text != " " || g.at(last+2, y).text != glyphVertical {
 			t.Errorf("track runs to cell %d of %d: %q", last, g.w, row)
 		}
 	}

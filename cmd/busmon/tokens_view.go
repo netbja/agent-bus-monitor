@@ -113,7 +113,6 @@ func tokensPage(icons, graphs string, st tokState, budgets map[string]bus.Budget
 			segs(Seg{Text: strings.Repeat(GlyphBarEmpty, 24), Role: RoleMuted, Fade: fadeLevel(now)}).
 			seg(RoleMuted, "  first reading pending").text("\n")
 	}
-	head := func(s string) { b.segs(Seg{Text: s, Role: RoleText, Bold: true}).text("\n") }
 	muted := func(s string) { b.seg(RoleMuted, s).text("\n") }
 	barW := 20 // a zone's bars, against its largest row (busmon pages, Tokens)
 	if width < 100 {
@@ -126,32 +125,9 @@ func tokensPage(icons, graphs string, st tokState, budgets map[string]bus.Budget
 		return rampGauge(float64(v)*100/float64(max), barW, volumeRamp(RoleOK), false) // a light gradient (tui-rendering §4.2)
 	}
 
-	iconW := 0
-	if icons != iconsOff && icons != "" {
-		iconW = 2
-	}
-	head("Accounts")
-	provs := make([]string, 0, len(budgets))
-	for p := range budgets {
-		provs = append(provs, p)
-	}
-	sort.Strings(provs)
-	if len(provs) == 0 {
-		muted("  ? no account reading (no dispatch service collecting quotas)")
-	}
-	cardW := min(width, cardMaxWidth) // usage-card-width: at most 80 cells, left-aligned; narrower fits down
-	for n, p := range provs {
-		if n > 0 { // a thin rule between cards, as wide as a card
-			b.text("  ").seg(RoleLine, strings.Repeat(glyphHorizontal, max(0, cardW-4))).text("\n")
-		}
-		for _, l := range accountCard(icons, p, budgets[p], holds, now, cardW, bars) {
-			b.segs(l...).text("\n")
-		}
-	}
-	for _, l := range loginHoldLines(agents) { // a login hold is an agent's, not an account's (login-updates r9 §3.6)
-		b.text("  ").segs(l...).text("\n")
-	}
-
+	// The overview's panels first (busmon-usage MASTER.md), then every
+	// project's week, as before.
+	b.join(overview(icons, graphs, st, budgets, holds, agents, project, now, width, pending, bars, all)).text("\n")
 	days := tokens.LastDays(now, time.Local, 7)
 	today := days[len(days)-1]
 	joined := width < 90 // one in+out column
@@ -303,81 +279,6 @@ func tokensPage(icons, graphs string, st tokState, budgets map[string]bus.Budget
 		}
 	}
 
-	agentsHead := "Agents, " + Preview(project)
-	b.segs(Seg{Text: agentsHead, Role: RoleText, Bold: true}). // the columns over in and out: name 16, provider 10
-									seg(RoleMuted, strings.Repeat(" ", max(1, 2+16+1+iconW+10-Width(agentsHead)))+fmt.Sprintf(" %8s %8s", "in", "out")).text("\n")
-	var open tokProject
-	for _, p := range st.projects {
-		if p.name == project {
-			open = p
-		}
-	}
-	snaps := map[string]bus.AgentSnapshot{}
-	for n, a := range agents {
-		if a.registered {
-			snaps[n] = bus.AgentSnapshot{PID: a.pid, Provider: a.provider, Client: a.client, IdentSession: a.identSession}
-		}
-	}
-	reason := "no tokens recorded (no dispatch service counting them)"
-	if !st.polled {
-		reason = "not read yet"
-	}
-	if pending {
-		reason = "first reading pending"
-	}
-	rows := tokens.AgentRows(open.rows, open.known, reason, snaps, today)
-	var maxAgent int64
-	top := ""
-	for _, r := range rows {
-		if r.In != nil && *r.In+*r.Out > maxAgent {
-			maxAgent, top = *r.In+*r.Out, r.Agent
-		}
-	}
-	// provider is an agent row's provider cell: its icon pair (the client's
-	// logo, else the provider's, as on the Agents rows) and its name.
-	provider := func(r tokens.AgentRow) {
-		if iconW > 0 {
-			client := ""
-			if a := agents[r.Agent]; a != nil {
-				client = a.client
-			}
-			b.segs(iconPair(agentIcon(icons, client, r.Provider), r.Provider))
-		}
-		b.seg(providerRole(r.Provider, RoleMuted), Fit(Preview(r.Provider), 10))
-	}
-	var folded []string // the short reasons of the rows a folds, in order
-	foldedN := map[string]int{}
-	gap := false
-	for _, r := range rows {
-		if r.In != nil || all {
-			if gap {
-				b.text("\n")
-			}
-			gap = true
-		}
-		if r.In == nil {
-			why := shortTokReason(r.Reason)
-			if !all {
-				if foldedN[why] == 0 {
-					folded = append(folded, why)
-				}
-				foldedN[why]++
-				continue
-			}
-			b.text("  ").text(Fit(Preview(r.Agent), 16)).text(" ")
-			provider(r)
-			b.seg(RoleMuted, fmt.Sprintf(" %8s %8s  ", "?", "?")).seg(RoleMuted, Preview(why)).text("\n")
-			continue
-		}
-		bold := r.Agent == top
-		b.text("  ").text(Fit(Preview(r.Agent), 16)).text(" ")
-		provider(r)
-		b.segs(Seg{Text: fmt.Sprintf(" %8s", textfmt.TokCount(*r.In)), Role: RoleText, Bold: bold}).text(fmt.Sprintf(" %8s", textfmt.TokCount(*r.Out))).
-			text("  ").segs(relBar(*r.In+*r.Out, maxAgent)...).text("\n")
-	}
-	for _, why := range folded {
-		muted(fmt.Sprintf("  %d more %s %s  (a lists them)", foldedN[why], GlyphNone, why))
-	}
 	b.text("\n")
 	if width < 100 {
 		muted("in: input + cache writes " + GlyphNone + " ~ counting " + GlyphNone + " no cost")

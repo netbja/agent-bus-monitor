@@ -108,7 +108,9 @@ func tokDays(now time.Time) (string, string) {
 }
 
 // Bar rows never touch: a blank line between two rows of a zone, so
-// full-height blocks never merge into one staircase.
+// full-height blocks never merge into one staircase. The Usage overview's
+// panels are out of it: their agents sit one a line, as the spec's nine at
+// 190x48 need (busmon-usage MASTER.md), each bar on its 100 % track.
 func TestTokensBarRowsHaveAGap(t *testing.T) {
 	pinLocal(t)
 	agents := map[string]*agentState{
@@ -120,7 +122,12 @@ func TestTokensBarRowsHaveAGap(t *testing.T) {
 	bar := func(l string) bool {
 		return strings.Contains(l, GlyphBarFull) || strings.ContainsAny(l, GlyphEighth1+GlyphEighth4+GlyphEighth7+GlyphGauge)
 	}
-	lines := strings.Split(s, "\n")
+	var lines []string
+	for _, l := range strings.Split(s, "\n") {
+		if !strings.ContainsAny(l, glyphVertical+glyphTopLeft+glyphBottomLeft) { // outside the panels
+			lines = append(lines, l)
+		}
+	}
 	rows := 0
 	for i := 1; i < len(lines); i++ {
 		if bar(lines[i]) {
@@ -130,8 +137,8 @@ func TestTokensBarRowsHaveAGap(t *testing.T) {
 			}
 		}
 	}
-	if rows < 4 {
-		t.Errorf("%d bar rows, want the two projects and two agents:\n%s", rows, s)
+	if rows < 2 {
+		t.Errorf("%d bar rows, want the two projects:\n%s", rows, s)
 	}
 }
 

@@ -41,7 +41,7 @@ func boldText(l Line) string {
 // the agents with no proved session folded into one grey line that a lists.
 func TestTokensPageInTheListPattern(t *testing.T) {
 	text := tokLinesText(tokPage(false, 136))
-	for _, w := range []string{"Accounts", "Projects", "Agents, agent-bus-monitor", "7 more " + GlyphNone + " no proved session  (a lists them)",
+	for _, w := range []string{"Account limits", "Projects", "Agents " + GlyphNone + " today " + GlyphNone + " agent-bus-monitor", "7 more " + GlyphNone + " no proved session  (a lists them)",
 		"in = input + cache writes " + GlyphNone + " out = output " + GlyphNone + " ~ still counting " + GlyphNone + " no cost, by rule"} {
 		if !strings.Contains(text, w) {
 			t.Errorf("missing %q:\n%s", w, text)
@@ -59,16 +59,16 @@ func TestTokensPageInTheListPattern(t *testing.T) {
 			abm = l
 		case strings.HasPrefix(strings.TrimSpace(s), "blog"):
 			blog = l
-		case strings.HasPrefix(strings.TrimSpace(s), "foureyes"):
+		case foureyes == nil && strings.HasPrefix(strings.TrimLeft(s, glyphVertical+" "), "foureyes"): // the agents panel's rows (the insights name it again)
 			foureyes = l
-		case strings.HasPrefix(strings.TrimSpace(s), "coder"):
+		case coder == nil && strings.HasPrefix(strings.TrimLeft(s, glyphVertical+" "), "coder"):
 			coder = l
 		}
 	}
 	if !strings.Contains(boldText(abm), "1.5M") || boldText(blog) != "" {
 		t.Errorf("the top project is not the one in bold: %q / %q", boldText(abm), boldText(blog))
 	}
-	if !strings.Contains(boldText(foureyes), "1.2M") || boldText(coder) != "" {
+	if !strings.Contains(boldText(foureyes), "1.4M") || boldText(coder) != "" { // its total, bold
 		t.Errorf("the top agent is not the one in bold: %q / %q", boldText(foureyes), boldText(coder))
 	}
 	if !strings.Contains(abm.text(), GlyphBarFull) || strings.Count(blog.text(), GlyphBarFull) >= strings.Count(abm.text(), GlyphBarFull) {

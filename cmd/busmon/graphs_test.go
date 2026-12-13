@@ -180,7 +180,16 @@ func TestGraphsLeaveTheGauges(t *testing.T) {
 		if len(other) != len(block) {
 			t.Fatalf("%s: %d lines, block %d", style, len(other), len(block))
 		}
+		inWeek := false
 		for i := range block {
+			// The seven days' bars are a graph too: their panel follows the style.
+			if strings.Contains(block[i], glyphTopLeft+glyphHorizontal+" 7 days") {
+				inWeek = true
+			}
+			if inWeek {
+				inWeek = !strings.Contains(block[i], glyphBottomLeft)
+				continue
+			}
 			a, b := []rune(block[i]), []rune(other[i])
 			if string(a) == string(b) {
 				continue
