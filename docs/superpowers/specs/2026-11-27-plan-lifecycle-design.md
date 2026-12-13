@@ -8,6 +8,12 @@
     Board's), one renderer for the tab and full screen, releases behind `V`. It lists what of r6 is
     merged (§B10.0) and adds build steps 7 to 10 (the directive's steps 2 to 5). §B10 wins over
     §B2.2's step rule, §B3, §B7's tiers and strip, §B8 and §B9 where they disagree.
+  - r7b, foureyes r1: a blocked column, drawn while a task is blocked (§B10.2); the bars scaled,
+    and their test about the drawing rule, not the counts (§B10.1, §B10.8); the full `boardPlace`
+    order and the Done-beside-Queued case (§B10.5); `enter` on a For you task, `j` into UNPLANNED,
+    and "first rule that applies" chosen over "heaviest stage" (§B10.9). Also corrected: the
+    v0.37 tasks do not read merged under r7, because their plan record's Review outranks the request's
+    Done on the Board too (§B10.5, §B10.10).
   - r6, the person's readability directive of 2026-12-01, relayed by master (task
     `plan-readability-spec`, cmd 1796131848059-0). It rewrites §B2, §B3 and §B5-§B9 and step 6's
     tests:
@@ -756,29 +762,40 @@ the matrix, the header and the shared renderer are new; the rest is reused as it
 
 ### B10.1 The header: three lines
 
-1. **The segmented bar.** One bar for the release, `finedraw`'s cells, one cell per task scaled to
-   the bar's width (at least 1 cell for a stage that holds a task), in this order: `█` merged, `▓`
+1. **The segmented bar.** One bar for the release, `finedraw`'s cells, **scaled** to the bar's width:
+   each stage gets cells in proportion to its count, at least 1 cell for a stage that holds a task,
+   the cells summing to the bar's width (largest remainders take the cells left over). The stages are
+   in this order, **the bar's order**, which the matrix's columns follow too: `█` merged, `▓`
    merge queue, `▒` review, `░` in progress, `?` for you, `×` blocked, `·` ready, `─` waiting. Then
    `N/M merged` in bold, then the legend with each count (`█ 0 merged  ▓ 0 merge  ▒ 6 review …`).
    Filled cells plain, waiting cells dim, `?` in `RoleAttention` (§B2.1's one exception). No weighted
    percentage. Without UTF-8 (`drawCaps().Mode`) the glyphs are `# = + - ? x . _`.
 2. **The stuck line** (§B10.9): one sentence, computed, never an agent's prose.
 3. **The For you line.** When some task is `for you`: in `RoleAttention`, `For you · N question(s):
-   <group short> <step> asks <title, clipped> · enter answers`. Else `For you` in bold, then dim:
+   <group short> <step> asks <title, clipped> · enter opens it`: `enter` on that task opens its
+   page, where the answer is given (`s` starts it with master, `keys.go:449`, or the ask's row answers
+   it). Else `For you` in bold, then dim:
    `nothing · no open question in this plan; <the stuck line's subject> waits on <who>, not you`, where
    `<who>` is what the stuck line names (the reviewers, the merge queue), or `nothing · no open
    question in this plan` alone in the moving case.
 
-The header counts, the bar's cells, the column headers (§B10.2) and the rows are one computation:
-the stage of each row (§B10.5's resolver), counted once. A test asserts they are equal (§B10.8).
+The legend's counts, the column headers' counts (§B10.2) and the rows are one computation: the
+stage of each row (§B10.5's resolver), counted once. A test asserts they are equal (§B10.8). The
+bar is drawn from those counts, so its test checks the drawing rule: the stage order, at least one
+cell for each stage that holds a task, none for an empty one, and a total equal to the bar's width.
 
 ### B10.2 The matrix
 
-- **The column header line**: the stage names with their counts, in the Board's order:
-  `merged N · merge N · review N · working N · for you N · ready N · waits N`. Labels dim, the word
-  `ready` in `RoleOK`, and the stage the stuck line names in bold.
+- **The column header line**: the stage names with their counts, in the bar's order (§B10.1):
+  `merged N · merge N · review N · working N · for you N · blocked N · ready N · waits N`. Labels
+  dim, the word `ready` in `RoleOK`, and the stage the stuck line names in bold. The directive's
+  §2.2 listed no blocked column, but its bar and its resolver have a blocked stage (§B10.5), so a
+  blocked task would have no cell. **The blocked column is drawn only while some task of the plan is
+  blocked**. With none blocked it is absent and its count is 0, so the counters test holds both
+  ways. It is not the Board's column order (For you, In progress, Review, Merge, Blocked): it is the
+  bar's.
 - **One row per group**: `▶` folded or `▼` open, the group's title in bold (clipped with `…`), a
-  10-cell mini bar (§B10.1's glyphs, the group's own tasks), then one cell per stage listing the
+  10-cell mini bar (§B10.1's glyphs and scaling rule, the group's own tasks), then one cell per stage listing the
   **step numbers** of the group's tasks in that stage:
   - the review cell adds its oldest age, `1 2 3  11h`, the age bold at 8h or more (the age is the
     oldest open gate's, `nowReview.WaitsAt`, `now_model.go:92`; with no gate, the request's review
@@ -803,13 +820,18 @@ the stage of each row (§B10.5's resolver), counted once. A test asserts they ar
 - **Navigation**: `j k` and the arrows move through the tasks in the order drawn, group after group in
   the matrix's group order (§B2.3's group order, unchanged). Group rows are not selection stops; `j`
   on a group's last task selects the next group's first task in tree order and opens that group.
+  `j` on the last group's last task goes on to the UNPLANNED section's first item, which is
+  selectable today (6c); `k` from there comes back. With no UNPLANNED item, `j` stays put.
 - **Widths**, the stage cells and the title:
 
   | Width | Group title | Stage cell | Mini bar |
   |---|---|---|---|
-  | 160 and wider | 34 | about 12 | yes |
-  | 120 to 159 | 26 | about 12 | yes |
+  | 160 and wider | 34 | the width left, shared equally, at most 14 | yes |
+  | 120 to 159 | 26 | the width left, shared equally (about 11 with 7 columns, 9 with blocked) | yes |
   | under 120 (80 is a golden) | 18 | the count only (`3`), no steps | no |
+
+  A step list longer than its cell ends with `+N`. Between 120 and 159, if a cell would drop below 8
+  cells, the matrix uses the under-120 form.
 
   At every width the task rows keep r6's columns; the 80-column agent clip of §B7 stays.
 - The UNPLANNED section (§A3, 6c) is drawn under the matrix, unchanged.
@@ -856,12 +878,15 @@ planStage(row plan.Row, b boardModel, nm nowModel) planStageOf  // merged, merge
 
 It finds the Now rows that carry this task's work, which are:
 
-- the row keyed `task:<Task.Board>` or `plan:<id>` that holds its plan record (`now_model.go:303`);
+- the row keyed `task:<Task.Board>` or `plan:<id>` that holds its plan record (`now_model.go:304`);
 - the row of every board entry `plan.Links` finds (`plan/links.go:39`: provenance, attached, board,
   id), since a request sent `--plan` under another name is its own Now row.
 
-It then takes the most urgent placement among those rows, in the Board's precedence (For you >
-Blocked > Merge > Review > In progress), mapped:
+It then takes the most urgent placement among those rows and their records, by the `boardPlace` enum's
+order (`board_model.go:38`), exactly as `place` does inside one row: For you > Blocked > Merge >
+Review > In progress > Queued > Other > Done. Off and None place nothing. So a task with one
+`placeDone` row and one `placeQueued` row reads from the queued branch: `waits`, its plan row
+saying it still waits on a dependency. The map:
 
 | Board placement (`boardPlace`) | Plan stage |
 |---|---|
@@ -881,8 +906,8 @@ Three readings this table fixes, each with a test:
   `merge queue`. Directive §3 says "approved PR is merge queue"; the same directive says the state
   comes from the Board's resolver, and that rule wins, so a Plan row never contradicts its Board
   card. The §B10.8 fixture's approved PR is a rebase-pending one, so it renders `merge queue`.
-- **A board entry `done` is `merged`.** The Board's Done column takes a request closed `done`
-  (`recordPlace`, `board_model.go:232`). This makes the six v0.37 tasks below read merged.
+- **A row placed Done is `merged`.** The Board's Done column takes a request closed `done`
+  (`recordPlace`, `board_model.go:232`), but only when nothing more urgent sits beside it (below).
 - **`upcoming` is never a word.** Ready and waits come from `WaitingOn`; the word is gone from every
   Plan output (the grep test of §B10.8).
 
@@ -898,9 +923,14 @@ review · no verdict yet`. The cause is in Part A, not in the tab:
   merge only for a request still in `review` (`bus/requestmerged.go:37`), and these were closed `done`
   first.
 
-r7's resolver shows them merged in busmon, since the Board does. `agentbus plan show` and the
-plan's done count stay wrong until Part A is fixed. That fix is not in r7: it is a Part A change
-with a fenced write. It is named as an open point for master (§B10.10).
+**r7 does not fix it, and nor does the Board.** Each of those tasks' plan records carries derive's
+`in review` (`now_model.go:314`, `plan: r.State`), which `planPlace` places in Review
+(`board_model.go:312`). Review beats Done in the `boardPlace` order. That holds whether the plan
+record shares the request's Now row (`task:<Task.Board>`) or has its own (`plan:<id>`), since the
+resolver takes the most urgent across both. So the Board shows these six in Review today, and
+the matrix will too: the Plan and the Board agree, both wrong, until Part A records the merges. r7
+needs that Part A fix to show the person a true count. It is not in r7: it is a fenced write. It
+is the open point for master in §B10.10.
 
 **One renderer.** `P` (and `p`) show the Plan tab's renderer full screen: the same header, matrix
 and strip, taller. The drawer renderer (`planBoardOf`, `planboard.go:110`) and its callers go. The
@@ -946,10 +976,14 @@ in Activity.
 - The palette test (`plan_tab_test.go`) extended to the header and the matrix with §B2.1's roles.
 - The stuck line's table test (§B10.9): the review case, the merge case, the moving case, and each
   one's text identical when drawn by the Board and by the Plan.
-- Counters: for every fixture, the header's legend counts == the column header's counts == the
-  rows' stages == the bar's cells, per group and for the plan.
+- Counters: for every fixture, the legend's counts == the column header's counts == the rows'
+  stages, per group and for the plan, with a blocked task in one fixture (its column shown) and none
+  in another (its column absent).
+- The bars: stage order, at least one cell per non-empty stage, none for an empty one, the total
+  equal to the width: 34 tasks on a 40-cell bar, 12 tasks on the 10-cell mini bar, 3 tasks on 40.
 - Step numbers stable across an approve and a merge in the fixture.
-- `planStage`: each row of §B10.5's table, a task whose work is a `--plan` request under another
+- `planStage`: each row of §B10.5's table, a Done row beside a Queued row (reads `waits`), a Done
+  request beside an `in review` plan record (reads `review`, the v0.37 case), a task whose work is a `--plan` request under another
   name (its stage from that request's row), and a board-`done` request reading `merged`.
 - Navigation: `j` from a group's last task selects the next group's first task in tree order and
   opens it.
@@ -966,7 +1000,10 @@ words. Settled:
 
 - **One function, coder2's `stuckLine`**, drawn by the Board header and the Plan header (§B10.1
   line 2). There is no second function. Plan step 8 calls it and adds no rule of its own.
-- **Its rule is the directive's**, the first that applies (not the largest stage):
+- **Its rule is the directive's "first rule that applies"**, not the largest stage. Directive §2.1
+  also says "the heaviest stage (excluding ready and waits) is the one named". The two disagree when
+  the merge queue holds more PRs than review does. This spec chooses the first rule that applies,
+  because review is what holds the other tasks back (K behind it). Step 8 does not reopen this:
   1. any card in Review: `Stuck on review · N PRs wait for <reviewers>, oldest Xh · <idle reviewers>
      idle · K tasks wait behind them`;
   2. else any PR to land: `Next to land · N PRs in the merge queue · R tasks ready to start`;
@@ -999,9 +1036,12 @@ words. Settled:
   'low-risk\|low_risk\|lowrisk' 8af6d9bc -- '*.go' '*.toml' skills/ roles/` finds nothing, and the
   `--risk` flag is v0.37's `review-diversity-2-risk`, not built (`git grep -n '"--risk"' 8af6d9bc --
   '*.go'` finds nothing).
-- **Open for master: Part A's merged record (§B10.5).** busmon shows the six v0.37 tasks merged once
-  step 7 lands, but `agentbus plan show`, the plan's done count, the release recap and the plan-stale
-  check read derive, which keeps them in review. Two gaps, both in Part A: by-board and by-id links
+- **Open for master: Part A's merged record (§B10.5).** No step of r7 makes the six v0.37 tasks
+  read merged. derive keeps them `in review`, and its plan record outranks the request's `done` on the
+  Board and in the matrix. So `agentbus plan show`, the plan's done count, the matrix, the stuck
+  line ("Stuck on review · 6 PRs …"), the release recap and plan-stale all stay wrong until it is
+  fixed. Its value to the person comes before step 8, since the header would otherwise name a false
+  bottleneck. Two gaps, both in Part A: by-board and by-id links
   never reach the merge rule, and a request closed `done` before its PR merged never gets `merged`.
   The fix adds a fenced dispatcher write (a merged PR found by the forge reader recorded on a `done`
   request that delivered it) and a derive change. It needs its own short spec with its writer and
