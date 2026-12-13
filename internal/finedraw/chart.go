@@ -132,10 +132,12 @@ func NiceTop(v float64) float64 {
 		return 0
 	}
 	p := math.Pow(10, math.Floor(math.Log10(v)))
-	for _, m := range []float64{1, 2, 5, 10} {
-		if t := m * p; t >= v*(1-1e-12) {
-			return t
+	for { // never below v (reviewer-codex r1): the next power when Log10 rounds down
+		for _, m := range []float64{1, 2, 5} {
+			if t := m * p; t >= v {
+				return t
+			}
 		}
+		p *= 10
 	}
-	return 10 * p
 }

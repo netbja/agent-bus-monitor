@@ -142,3 +142,16 @@ func TestChartRoundsToNearestLevel(t *testing.T) {
 		t.Errorf("%U, want left top dot and right second dot", got)
 	}
 }
+
+// NiceTop never returns a top below its value, even a hair above a step
+// (reviewer-codex r1), and stays a 1/2/5 step for token counts.
+func TestNiceTopNeverBelow(t *testing.T) {
+	if got := NiceTop(1.0000000000005); got != 2 {
+		t.Errorf("NiceTop(1.0000000000005) = %v, want 2", got)
+	}
+	for _, v := range []float64{0.001, 0.3, 0.7, 1, 9.999999999999998, 10, 10.000000000000002, 999, 1000, 1001, 123456789, 1e15 + 1} {
+		if got := NiceTop(v); got < v {
+			t.Errorf("NiceTop(%v) = %v, below it", v, got)
+		}
+	}
+}
