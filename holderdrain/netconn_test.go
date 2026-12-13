@@ -233,7 +233,7 @@ func TestNetHeldUnreadable(t *testing.T) {
 		t.Errorf("both tables read, no connection: held %q (the fake proves nothing)", why)
 	}
 	procRoot = filepath.Join(root, "missing")
-	if held, why := netHeld(123, nil); !held || !strings.Contains(why, "cannot be read") {
+	if held, why := netHeld(123, nil); !held || !strings.Contains(why, "the process tree cannot be read") {
 		t.Errorf("the tree unreadable: held %v %q", held, why)
 	}
 }
