@@ -408,3 +408,25 @@ func TestRunFailedResolveKeepsTheCarriedIDOnANewEscalation(t *testing.T) {
 		t.Fatalf("esc_id = %q, want the new escalation's", w.EscID)
 	}
 }
+
+func TestRunFailedResolveKeepsTheCarriedIDOnANotifyOnlyEscalation(t *testing.T) {
+	b, r := dialRun(t)
+	send(t, b, "master", "wake up")
+	const carried = "1000-0"
+	seedWake(t, b, "master", bus.WakeRecord{State: "deferred", EscID: carried})
+	fix := breakQuota(t, r, b)
+	cfg := fastConfig()
+	cfg.EscalateAfter = 100 * time.Millisecond
+	start(t, b, newFakeRT(alwaysReady), cfg)
+	failedResolve(t, r, b, cfg, "master", carried)
+	if n := len(notifies(t, r, b, "master")); n != 0 {
+		t.Fatalf("notified although the carried escalation was not resolved: %d", n)
+	}
+	fix()
+	waitFor(t, 3*time.Second, "the notice", func() bool { return len(notifies(t, r, b, "master")) == 1 })
+	time.Sleep(200 * time.Millisecond)
+	checkResolved(t, r, b, "master", carried)
+	if w, _ := wakeOf(t, b, "master"); w.EscID != "" {
+		t.Fatalf("esc_id = %q after a notify-only escalation, want none", w.EscID)
+	}
+}
