@@ -1,0 +1,141 @@
+package finedraw
+
+import "math"
+
+// The Usage overview's line chart (busmon-usage MASTER.md, Rendering): two
+// series on one zero-based scale, one point per sample, braille dots in
+// fine (two columns by four rows a cell), half blocks in basic, ascii
+// marks in ascii. A NaN sample is a gap (no coverage: no point); a zero is
+// a point on the bottom (measured inactivity). The caller colours each cell
+// by its Part: one foreground per cell, both series' points in one cell
+// being ChartBoth (its neutral colour), their marks combined.
+
+// ChartPart is a chart cell's colour.
+type ChartPart int
+
+const (
+	ChartBlank ChartPart = iota // no point
+	ChartA                      // series A's points only (input)
+	ChartB                      // series B's points only (output)
+	ChartBoth                   // both series' points
+)
+
+// ChartCell is one cell of a chart.
+type ChartCell struct {
+	Text string
+	Part ChartPart
+}
+
+// brailleTop are the dots of a braille cell by row from the top: left
+// column bits 0,1,2,6, right 3,4,5,7.
+var brailleTop = [4][2]rune{{0x01, 0x08}, {0x02, 0x10}, {0x04, 0x20}, {0x40, 0x80}}
+
+// Chart draws a and b (b may be nil) on 0..top into rows lines of cols
+// cells, top line first, in style (StyleBraille, StyleBlock, StyleASCII).
+// Braille gives each cell two points across and four levels; block one
+// point and two levels (▀ ▄, █ for both halves); ascii one point and one
+// level (* A, o B, # both). The samples are spread over the points: a point
+// spanning several samples takes their highest (gaps ignored, all gaps a
+// gap); a sample may span several points. top <= 0 draws every non-gap
+// sample on the bottom.
+func Chart(a, b []float64, top float64, cols, rows int, style string) [][]ChartCell {
+	if cols <= 0 || rows <= 0 {
+		return nil
+	}
+	across, sub := 1, 1 // points per cell across, levels per cell down
+	switch style {
+	case StyleBraille:
+		across, sub = 2, 4
+	case StyleBlock:
+		sub = 2
+	}
+	points, levels := cols*across, rows*sub
+	// masks[r][c][s]: series s's marks in cell (r, c)
+	masks := make([][][2]rune, rows)
+	for r := range masks {
+		masks[r] = make([][2]rune, cols)
+	}
+	for s, vals := range [2][]float64{a, b} {
+		if len(vals) == 0 {
+			continue
+		}
+		for x := range points {
+			v := spanMax(vals, x, points)
+			if math.IsNaN(v) {
+				continue
+			}
+			lv := 0
+			if top > 0 {
+				lv = clamp(int(math.Round(v/top*float64(levels-1))), 0, levels-1)
+			}
+			fromTop := levels - 1 - lv
+			r, c := fromTop/sub, x/across
+			var bit rune
+			switch style {
+			case StyleBraille:
+				bit = brailleTop[fromTop%sub][x%across]
+			default:
+				bit = 1 << (fromTop % sub) // block: 1 the upper half, 2 the lower; ascii: 1
+			}
+			masks[r][c][s] |= bit
+		}
+	}
+	out := make([][]ChartCell, rows)
+	for r := range out {
+		out[r] = make([]ChartCell, cols)
+		for c := range out[r] {
+			m := masks[r][c]
+			part := ChartBlank
+			switch {
+			case m[0] != 0 && m[1] != 0:
+				part = ChartBoth
+			case m[0] != 0:
+				part = ChartA
+			case m[1] != 0:
+				part = ChartB
+			}
+			out[r][c] = ChartCell{Text: chartGlyph(style, m[0]|m[1], part), Part: part}
+		}
+	}
+	return out
+}
+
+// spanMax is point x of points' value: the highest of the samples it spans
+// (at least one), NaN when they are all gaps.
+func spanMax(vals []float64, x, points int) float64 {
+	lo := x * len(vals) / points
+	hi := max((x+1)*len(vals)/points, lo+1)
+	v := math.NaN()
+	for _, s := range vals[lo:hi] {
+		if !math.IsNaN(s) && (math.IsNaN(v) || s > v) {
+			v = s
+		}
+	}
+	return v
+}
+
+// chartGlyph is a cell's text from its combined marks.
+func chartGlyph(style string, mask rune, part ChartPart) string {
+	switch style {
+	case StyleBraille:
+		return string(BrailleBlank | mask)
+	case StyleBlock:
+		return [4]string{" ", Upper, Spark4, Full}[mask&3]
+	}
+	return [4]string{" ", "*", "o", "#"}[part]
+}
+
+// NiceTop is a scale's top for a highest value of v: the first 1, 2 or 5
+// times a power of ten at or above it, 0 when v is not positive.
+func NiceTop(v float64) float64 {
+	if v <= 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0
+	}
+	p := math.Pow(10, math.Floor(math.Log10(v)))
+	for _, m := range []float64{1, 2, 5, 10} {
+		if t := m * p; t >= v*(1-1e-12) {
+			return t
+		}
+	}
+	return 10 * p
+}
