@@ -87,8 +87,10 @@ func ACLRules(role string) []string {
 	case ACLMaster:
 		// missionops too: master queues the conductor's operations (ACL answer
 		// d); the dispatcher's conductor reads and trims them. plan:unplanned
-		// too: master's sort is recorded on the item (plan-lifecycle §A3, Q4)
-		return append(append(data, "+info", "%R~*"), aclWrites(aclExcept(aclDispatcherOnly, "missionops", "plan:unplanned"), aclPersonOnly, aclReviewerOnly)...)
+		// too: master's sort is recorded on the item (plan-lifecycle §A3, Q4).
+		// mergequeue:due too: master's agentbus deliver marks the merge queue
+		// due (merge-popup-setting); an agent's user still may not (#1118)
+		return append(append(data, "+info", "%R~*"), aclWrites(aclExcept(aclDispatcherOnly, "missionops", "plan:unplanned", "mergequeue:due"), aclPersonOnly, aclReviewerOnly)...)
 	case ACLDispatcher:
 		// mergequeue:dropped too: the merge queue's pass prunes a drop past
 		// MergeDropKeep (the inventory: internal/dispatchsvc mergeQueueChore.pass)
