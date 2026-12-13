@@ -83,7 +83,7 @@ type ForgetResult struct {
 // none) and whether it wrote that escalation's resolved cmd: only the fenced
 // forget with a recipient (ARGV[7]) does, in the same script (KEYS[14], the
 // quota marks; stale-queue-drain §2).
-var forgetIfClear = redis.NewScript(`
+var forgetIfClear = redis.NewScript(luaOwnTies + `
 local held = {}
 if ARGV[6] ~= '' and redis.call('GET', KEYS[11]) ~= ARGV[6] then
   return {'\0not the dispatch lease holder'}
@@ -127,19 +127,7 @@ else
   end
   if #unread > 0 then table.insert(held, 'unread ' .. table.concat(unread, ' ')) end
 end
-if redis.call('HEXISTS', KEYS[3], 'open:' .. role) == 1 then
-  table.insert(held, 'an open ask')
-end
-local board = redis.call('HGETALL', KEYS[4])
-for i = 1, #board, 2 do
-  local okj, e = pcall(cjson.decode, board[i + 1])
-  if okj and type(e) == 'table' and e['owner'] == role and e['state'] ~= 'done' then
-    table.insert(held, 'board task ' .. board[i] .. ' (' .. tostring(e['state']) .. ')')
-  end
-end
-if redis.call('HLEN', KEYS[5]) > 0 then
-  table.insert(held, 'a review gate holds it')
-end
+ownTies(held, KEYS[3], KEYS[4], KEYS[5], role, false) -- an unreadable board record is skipped here
 if #held > 0 then return held end
 local esc = redis.call('HGET', KEYS[8], 'esc_id') or ''
 local resolved = '0'
