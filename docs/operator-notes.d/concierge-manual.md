@@ -1,4 +1,4 @@
-- **The concierge runs manual, like security** (concierge-manual, the person's typed answer):
+- **The concierge runs manual, as security did until security-auto** (concierge-manual, the person's typed answer):
   profile `claude-sonnet-manual`, and `[roles.concierge.tool_rules]` allows only these
   commands, typed exactly: its boot (`agentbus --project concierge status concierge idle
   "concierge online"`, `agentbus --project concierge subscribe --drain --brief concierge`),
