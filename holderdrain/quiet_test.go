@@ -74,9 +74,11 @@ func TestQuietReadingNoProof(t *testing.T) {
 		why     string
 		hold    bool
 	}{
-		{"session ../x", "../x", nil, "session", false},
-		{"session *", "*", nil, "session", false},
-		{"empty session", "", nil, "session", false},
+		{"session ../x", "../x", func(t *testing.T, home, _ string) { // a file that ../x would reach: never looked at
+			qWrite(t, filepath.Join(home, ".claude", "projects", "x.jsonl"), "{}\n")
+		}, "no valid session", false},
+		{"session *", "*", nil, "no valid session", false},
+		{"empty session", "", nil, "no valid session", false},
 		{"no transcript", "1b9a1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d", nil, "transcript", false},
 		{"two transcripts", qSession, func(t *testing.T, home, _ string) {
 			qWrite(t, filepath.Join(home, ".claude", "projects", "-other", qSession+".jsonl"), "{}\n")
