@@ -43,9 +43,10 @@ var (
 
 var streamIDPattern = regexp.MustCompile(`^[0-9]{1,20}-[0-9]{1,20}$`)
 
-// ValidStreamID: id is a stream entry id, "<ms>-<seq>" (an ask's or a
-// report's, handoff-clear D3).
-func ValidStreamID(id string) bool { return streamIDPattern.MatchString(id) }
+// ValidStreamID: id is a stream entry id, "<ms>-<seq>" with each part a
+// number Redis accepts (an ask's or a report's, handoff-clear D3, D6): the
+// pattern's 20 digits pass 18446744073709551616, which XRANGE refuses.
+func ValidStreamID(id string) bool { return validStreamID(id) }
 
 // handoffDeclare: 'report' or 'ident' on a refusal, else the record written.
 // The declaration is the agent's idle (chain-reliability): its idle status
@@ -300,7 +301,7 @@ func (b *Bus) FencedReserveClear(ctx context.Context, token, agent string, h Han
 	if !ValidName(agent) || !ValidSessionID(h.Session) {
 		return 0, false, fmt.Errorf("reserve clear: invalid agent %q or session", agent)
 	}
-	if !streamIDPattern.MatchString(h.Report) { // XRANGE would refuse it: a report that cannot be the agent's
+	if !validStreamID(h.Report) { // XRANGE would refuse it: a report that cannot be the agent's
 		return 0, false, ErrHandoffNotOwnReport
 	}
 	n, err := clearReserve.Run(ctx, b.r, []string{DispatchKey(b.project), HandoffKey(b.project), QuotaKey(b.project), StreamKey(b.project, "status"), StreamKey(b.project, "report")},

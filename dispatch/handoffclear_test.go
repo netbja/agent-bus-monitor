@@ -212,6 +212,7 @@ func TestClearPassRefusesARecordWhoseReportIsNotItsOwn(t *testing.T) {
 		report func(w *clearWorld) (string, int64)
 	}{
 		{"missing", func(w *clearWorld) (string, int64) { return "1-0", 0 }},
+		{"past uint64", func(w *clearWorld) (string, int64) { return "18446744073709551616-0", 0 }},
 		{"another agent's", func(w *clearWorld) (string, int64) {
 			r, err := w.b.Report(ctx, "foureyes", bus.ReportNote, "mine")
 			if err != nil {
@@ -312,7 +313,7 @@ func TestReloadStillWaitsOnAGateTheAgentOpened(t *testing.T) {
 // D3: an ask id that is no stream id is counted, never printed, and past
 // waitItemsMax items the rest are counted too.
 func TestWaitListTokensAndBound(t *testing.T) {
-	if got := waitList("coder", nil, []string{"1-0", "1-1 x", "2-0\nrm"}); got != "ask 1-0; and 2 unlisted: agentbus gate coder" {
+	if got := waitList("coder", nil, []string{"1-0", "1-1 x", "2-0\nrm", "18446744073709551616-0"}); got != "ask 1-0; and 3 unlisted: agentbus gate coder" {
 		t.Fatalf("asks: %q", got)
 	}
 	var gates []bus.GateRef

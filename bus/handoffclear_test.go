@@ -84,6 +84,9 @@ func TestFencedReserveClearChecksTheReport(t *testing.T) {
 		{"not a stream id", func(b *Bus, own string) Handoff {
 			return Handoff{Report: "x", Session: "session-0001", PID: 42, PIDStart: 7, At: 1}
 		}},
+		{"past uint64", func(b *Bus, own string) Handoff { // the regex's 20 digits, which XRANGE refuses
+			return Handoff{Report: "18446744073709551616-0", Session: "session-0001", PID: 42, PIDStart: 7, At: 1}
+		}},
 		{"another agent's", func(b *Bus, own string) Handoff {
 			r, err := b.Report(ctx, "foureyes", ReportNote, "mine")
 			if err != nil {
