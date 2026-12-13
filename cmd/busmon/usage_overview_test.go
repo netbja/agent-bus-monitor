@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/tokens"
 )
 
 // usageAgents are the nine agents of the target picture, each with tokens
@@ -302,7 +303,7 @@ func TestUsageInsights(t *testing.T) {
 	for _, s := range []string{"Top consumer", "reviewer-codex", "35.0%",
 		"Weekly quota left", "Claude 44%", "Codex 93%",
 		"Input-heavy", "sentinel", "556k in / 2k out",
-		"Daily average", "over 5 of 7 days"} {
+		"Daily average", "over 7 days"} {
 		if !strings.Contains(text, s) {
 			t.Errorf("insights lack %q:\n%s", s, text)
 		}
@@ -404,4 +405,41 @@ func TestUsageChartTicksStep(t *testing.T) {
 	if strings.Join(got, " ") != "18:00 00:00 06:00 12:00" {
 		t.Errorf("ticks %q, want 18:00 00:00 06:00 12:00", got)
 	}
+}
+
+// The daily average (reviewer-codex on usage PR3): a complete pass makes a
+// day with no row a day with no tokens, so it counts; 100 tokens on one
+// day of seven read 14/day, not 100. A pass still counting marks it ~.
+func TestUsageDailyAverageCountsEmptyDays(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		partial bool
+		want    string
+	}{
+		{"complete", false, "14/day  over 7 days"},
+		{"still counting", true, "~14/day  over 7 days, still counting"},
+	} {
+		st := usageShared(shellNow)
+		day := tokens.LastDays(shellNow, time.Local, 7)[6]
+		st.tok.projects[0].days = map[string]bus.TokenRow{day: {In: 60, Out: 40}}
+		st.tok.projects[0].partial = c.partial
+		text := linesText(insightsPanel(takeSnapshot(st, shellNow).tok, st.budgets, st.agents, "agent-bus-monitor", shellNow, 60))
+		if !strings.Contains(text, c.want) {
+			t.Errorf("%s: want %q:\n%s", c.name, c.want, text)
+		}
+	}
+}
+
+// The U key's help names what the page shows (foureyes on usage PR3): the
+// projects side by side are gone.
+func TestTokensHelpLine(t *testing.T) {
+	for _, b := range bindings(ModePanel) {
+		if b.Act == ActTokens {
+			if strings.Contains(b.Help, "every project") || !strings.Contains(b.Help, "24h chart") {
+				t.Errorf("U help: %q", b.Help)
+			}
+			return
+		}
+	}
+	t.Fatal("no U binding")
 }

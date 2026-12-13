@@ -511,17 +511,19 @@ func insightsPanel(st tokState, budgets map[string]bus.BudgetSnapshot, agents ma
 	}
 	open := openProject(st, project)
 	if open.known {
+		// Over all seven days (reviewer-codex): a pass makes a day with no
+		// row a day with no tokens; one still counting is marked ~.
 		_, vals := weekValues(open, now)
 		var sum int64
-		covered := 0
 		for _, v := range vals {
-			if v > 0 {
-				sum += v
-				covered++
-			}
+			sum += v
 		}
-		if covered > 0 {
-			item("Daily average", Line{S(RoleText, textfmt.TokCount(sum/int64(covered))+"/day"), S(RoleMuted, fmt.Sprintf("  over %d of 7 days", covered))})
+		if sum > 0 {
+			mark, note := "", "  over 7 days"
+			if open.partial {
+				mark, note = "~", note+", still counting"
+			}
+			item("Daily average", Line{S(RoleText, mark+textfmt.TokCount(sum/int64(len(vals)))+"/day"), S(RoleMuted, note)})
 		}
 	}
 	if len(out) == 0 {

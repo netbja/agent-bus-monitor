@@ -35,7 +35,7 @@
 │ │ 2 more · no token count for xai (no adapter)  (a lists them)                                                                      │ │ Input-heavy agent                                │ │
 │ │                                                                                                                                   │ │   foureyes  1.2M in / 206k out                   │ │
 │ │                                                                                                                                   │ │ Daily average                                    │ │
-│ │                                                                                                                                   │ │   1.7M/day  over 3 of 7 days                     │ │
+│ │                                                                                                                                   │ │   ~733k/day  over 7 days, still counting         │ │
 │ ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ ╰──────────────────────────────────────────────────╯ │
 │                                                                                                                                                                                            │
 │ in = input + cache writes · out = output · ~ still counting · no cost, by rule                                                                                                             │

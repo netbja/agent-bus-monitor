@@ -65,6 +65,18 @@ func TestQuarterSeries(t *testing.T) {
 		t.Errorf("partial: [50] %v/%v (want gaps), [95] %v", s.in[50], s.out[50], s.in[95])
 	}
 
+	// The bucket holding the pass's reading is measured (foureyes): quiet,
+	// it reads 0, not a gap. Read at 14:50, now 15:05: 14:45 is 0, 15:00
+	// (after the reading) a gap.
+	quiet := map[string]bus.TokenRow{bus.TokenQuarterKey(cur-2*900, "coder", "anthropic"): {In: 1}}
+	read := time.Date(2026, 10, 26, 14, 50, 0, 0, time.UTC)
+	q = q15Of(read, false, quiet)
+	q.meta.From = cur - 96*900
+	s = quarterSeries(q, time.Date(2026, 10, 26, 15, 5, 0, 0, time.UTC))
+	if s.in[94] != 0 || !math.IsNaN(s.in[95]) {
+		t.Errorf("reading's bucket: [94] %v (want 0), [95] %v (want a gap)", s.in[94], s.in[95])
+	}
+
 	// No reading at all: every bucket a gap, and the series says so.
 	s = quarterSeries(tokQuarters{}, now)
 	if s.known || !math.IsNaN(s.in[10]) {
