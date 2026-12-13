@@ -106,6 +106,9 @@ func TestQuietReadingNoProof(t *testing.T) {
 		{"meta over 64 KiB", qSession, func(t *testing.T, _, proj string) {
 			qSub(t, proj, "a1", `{"finished":true,"pad":"`+strings.Repeat("x", 64<<10)+`"}`)
 		}, "cannot be read", true},
+		{"meta over 64 KiB that would parse whole", qSession, func(t *testing.T, _, proj string) {
+			qSub(t, proj, "a1", `{"finished":true}`+strings.Repeat(" ", 70<<10)) // cut at 64 KiB it still parses: the size alone refuses it
+		}, "cannot be read", true},
 		{"lone meta not finished", qSession, func(t *testing.T, _, proj string) {
 			qWrite(t, filepath.Join(proj, qSession, "subagents", "agent-a9.meta.json"), `{"agentType":"Explore"}`)
 		}, "a sub-agent not marked finished: Explore", true},
@@ -178,7 +181,7 @@ func TestQuietConfigDir(t *testing.T) {
 
 // Only CLAUDE_CONFIG_DIR is taken from the environment block.
 func TestConfigEnvFrom(t *testing.T) {
-	env := []byte("A=1\x00CLAUDE_CONFIG_DIRX=/no\x00CLAUDE_CONFIG_DIR=/cfg\x00SECRET=s\x00")
+	env := []byte("A=1\x00CLAUDE_CONFIG_DIRX=/no\x00XCLAUDE_CONFIG_DIR=/no\x00CLAUDE_CONFIG_DIR=/cfg\x00SECRET=s\x00")
 	if got := configEnvFrom(env); got != "/cfg" {
 		t.Fatalf("got %q", got)
 	}
