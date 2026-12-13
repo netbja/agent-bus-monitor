@@ -13,7 +13,10 @@ that is no longer needed: `agentbus gate close <agent> <ref> --note "<why>"` (ne
 --ref <R> <author> approve "<why>"`, with the full SHA (`git rev-parse HEAD` in your checkout).
 `agentbus deliver` pushes a branch only when the newest independent approve names its exact head
 and both reviewers approved that head;
-a verdict without `--head` still counts for the roll-up, never for a delivery. A new commit means
+a verdict without `--head` still counts for the roll-up, never for a delivery. **A reject names its
+findings**: `--finding <kind>[,<kind>...]`, from missed-reference, compile/type, test-failure, logic, design, style, other (several comma-separated); a reject
+without it is refused and nothing is written, and an approve or an inconclusive takes none
+(code-intel-suggest §4.1). A new commit means
 a new verdict on its SHA. **Never re-challenge a reviewer that already approved that head**: check
 `agentbus verdicts --subject <s>` for each head before you send, one by one when several are
 pending. A reviewer's newest conclusive verdict (approve or reject) on the subject is the one that

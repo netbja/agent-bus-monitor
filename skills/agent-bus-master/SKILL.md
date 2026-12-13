@@ -898,7 +898,8 @@ Driving a multi-task plan through an implementer (e.g. `coder`) + a reviewer (e.
    cmd→report round-trips are cheaper and sufficient. When you do open one on a reviewer, name the
    subject the verdict will use: `agentbus challenge foureyes --subject <s> "review <s> at <sha>"`.
    The reviewer's own `verdict --subject <s>` (or one naming the challenge's `--ref`) closes it; a
-   verdict by anyone else never does. A challenge opened without `--subject` and answered without
+   verdict by anyone else never does. A reject carries `--finding <kind>[,<kind>...]`
+   (missed-reference, compile/type, test-failure, logic, design, style, other), or it is refused. A challenge opened without `--subject` and answered without
    its `--ref` stays open: close it without a verdict, never with one of yours (it would count as an
    approve), by `agentbus gate close <reviewer> <ref> --note "<why>"`, or in bulk
    `agentbus gate close --mine --dry-run` then again with `--note`. Only the challenger, or a person

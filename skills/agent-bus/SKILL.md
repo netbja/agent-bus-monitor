@@ -220,8 +220,9 @@ you lift `waiting`: declare `working` once the person has answered.
 agentbus gate <self>      # lists open challenges; NON-ZERO exit = you are gated
 ```
 To review a peer's risky change: `agentbus challenge <target> <why>` opens a gate; they
-`reply --ref <R>`; a **second, independent** agent resolves it with `verdict … approve|reject`
-(a self-approval never counts), or records `verdict … inconclusive "<what could not run, and
+`reply --ref <R>`; a **second, independent** agent resolves it with `verdict … approve` or
+`verdict … --finding <kind>[,<kind>...] reject` (a self-approval never counts; a reject without
+its findings is refused, the kinds in [references/gating.md](references/gating.md)), or records `verdict … inconclusive "<what could not run, and
 why>"` when a step the review needs could not run for a cause outside the change (a refused
 socket, write, worktree or test run; a pending approval; a stale broker; a check that does not
 exist). An inconclusive counts for nothing: the reviewer's earlier verdict stands, the gate stays

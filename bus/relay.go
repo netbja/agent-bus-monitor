@@ -256,6 +256,15 @@ func (b *Bus) planVerdict(ctx context.Context, e OutboxEntry) (relayPlan, error)
 	if v.Decision != "approve" && v.Decision != "reject" && v.Decision != Inconclusive {
 		return refuse("verdict decision must be approve, reject or inconclusive"), nil
 	}
+	// The findings (code-intel-suggest §4.1): a JSON array of kinds, checked by
+	// validate like the direct path's; an entry written by hand is trusted no more.
+	if raw, present := a["findings"]; present {
+		kinds, ok := decodeFindings(raw)
+		if !ok {
+			return refuse("verdict findings must be a JSON array of kinds: %s", FindingsUsage()), nil
+		}
+		v.Findings = kinds
+	}
 	if err := v.validate(); err != nil {
 		return refuse("%v", err), nil
 	}

@@ -136,7 +136,7 @@ func TestReviewerVerdictThroughTheRelay(t *testing.T) {
 		}
 	}
 	verdict := func() (string, error) {
-		return run("verdict", "--subject", "s1", "--ref", ref, "coder", "reject", "a finding")
+		return run("verdict", "--subject", "s1", "--ref", ref, "--finding", "logic", "coder", "reject", "a finding")
 	}
 	// A claimed name alone proves nothing: rev:demo:-, which writes nothing.
 	if out, err := verdict(); err == nil || !strings.Contains(out, "writes nothing") {

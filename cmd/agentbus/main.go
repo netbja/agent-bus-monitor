@@ -571,6 +571,7 @@ func main() {
 		}
 
 	case "verdict":
+		rest, findingRaw, findingSet := extractFinding(rest)
 		rest, ref := extractFlag(rest, "--ref")
 		rest, headFlag := extractFlag(rest, "--head")
 		rest, pr := extractFlag(rest, "--pr")
@@ -580,11 +581,15 @@ func main() {
 			die(serr.Error())
 		}
 		if len(rest) < 2 {
-			die("usage: verdict [--as <you>] (--pr N | --subject S) [--ref R] [--head SHA] <author> <approve|reject|inconclusive> [message]")
+			die("usage: verdict [--as <you>] (--pr N | --subject S) [--ref R] [--head SHA] [--finding <kind>[,<kind>...]] <author> <approve|reject|inconclusive> [message]")
 		}
 		author, decision := rest[0], rest[1]
 		if decision != "approve" && decision != "reject" && decision != bus.Inconclusive {
 			die("verdict decision must be approve, reject or inconclusive")
+		}
+		findings, ferr := findingsFor(decision, findingRaw, findingSet)
+		if ferr != nil {
+			die(ferr.Error())
 		}
 		head, herr := verdictHeadFor(subject, decision, headFlag, func(s string) (string, error) { return resolveVerdictHead(".", s) })
 		if herr != nil {
@@ -609,7 +614,7 @@ func main() {
 		authorProv, selfProv := verdictProviders(ctx, b, author, self)
 		if _, err := b.AppendVerdict(ctx, bus.Verdict{
 			Subject: subject, Author: author, Reviewer: self,
-			Decision: decision, Message: rationale, Ref: ref, Head: head,
+			Decision: decision, Message: rationale, Ref: ref, Head: head, Findings: findings,
 			AuthorProvider: authorProv, ReviewerProvider: selfProv,
 		}); err != nil {
 			die(err.Error())

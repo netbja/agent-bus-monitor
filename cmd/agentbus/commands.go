@@ -239,7 +239,7 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus -p demo reply -r 1792537337865-0 master \"yes, on main\""},
 	},
 	{
-		Name: "verdict", Text: true, Usage: []string{"verdict [--as <you>] (--pr <n> | --subject <s>) [--ref <id>] [--head <sha>] <author> <approve|reject|inconclusive> [message...]"},
+		Name: "verdict", Text: true, Usage: []string{"verdict [--as <you>] (--pr <n> | --subject <s>) [--ref <id>] [--head <sha>] [--finding <kind>[,<kind>...]] <author> <approve|reject|inconclusive> [message...]"},
 		Brief:   "record a 4-eyes verdict",
 		Summary: "record a 4-eyes verdict in the ledger (approve or reject resolves a matching gate; inconclusive, a review that could not finish, counts for nothing and leaves it open)",
 		Flags: []cli.Flag{
@@ -248,8 +248,10 @@ var commands = []cli.Command{
 			{Long: "as", Arg: "<you>", Help: "first after the verb only: asserts you are the writer, equal to AGENT_BUS_AGENT or refused; a Codex rules role's verdicts are allowed with no prompt only with it (codex-auto-approve)"},
 			fRef,
 			{Long: "head", Arg: "<sha>", Help: "the full commit SHA you read: an approve without it is refused (a mission subject's own sha is its head), and only such a verdict authorises agentbus deliver"},
+			{Long: "finding", Arg: "<kind>[,<kind>...]", Help: "a reject's findings, required on a reject and refused otherwise: missed-reference, compile/type, test-failure, logic, design, style, other (several comma-separated)"},
 		},
 		Examples: []string{"agentbus -p demo verdict -P 12 --head $(git rev-parse HEAD) coder approve \"tests cover the edge\"",
+			"agentbus -p demo verdict -s my-task -r dn9abc --finding missed-reference,logic coder reject \"the second caller still passes nil\"",
 			"agentbus -p demo verdict -s my-task --head $(git rev-parse HEAD) coder approve \"read at that commit\"",
 			"agentbus -p demo verdict -s my-task -r dn9abc coder inconclusive \"bus-refused: the sandbox denied the disposable socket\""},
 	},

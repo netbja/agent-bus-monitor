@@ -23,7 +23,7 @@ type frictionKit struct {
 
 func (k frictionKit) reject(author string) string {
 	k.t.Helper()
-	id, err := k.b.AppendVerdict(context.Background(), Verdict{Subject: "s", Author: author, Reviewer: "foureyes", Decision: "reject", Message: "no"})
+	id, err := k.b.AppendVerdict(context.Background(), Verdict{Subject: "s", Author: author, Reviewer: "foureyes", Decision: "reject", Findings: []string{"logic"}, Message: "no"})
 	if err != nil {
 		k.t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func (k frictionKit) reject(author string) string {
 // rejectOn is a reject of author's work under subject.
 func (k frictionKit) rejectOn(subject, author string) string {
 	k.t.Helper()
-	id, err := k.b.AppendVerdict(context.Background(), Verdict{Subject: subject, Author: author, Reviewer: "foureyes", Decision: "reject", Message: "no"})
+	id, err := k.b.AppendVerdict(context.Background(), Verdict{Subject: subject, Author: author, Reviewer: "foureyes", Decision: "reject", Findings: []string{"logic"}, Message: "no"})
 	if err != nil {
 		k.t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestTaskFriction(t *testing.T) {
 	want := k.every("parser", "coder")
 	k.every("parser", "coder2") // another agent, inside the window
 	k.approve("coder")
-	if _, err := b.AppendVerdict(ctx, Verdict{Subject: "s", Author: "foureyes", Reviewer: "coder", Decision: "reject", Message: "x"}); err != nil {
+	if _, err := b.AppendVerdict(ctx, Verdict{Subject: "s", Author: "foureyes", Reviewer: "coder", Decision: "reject", Findings: []string{"logic"}, Message: "x"}); err != nil {
 		t.Fatal(err) // coder as the reviewer: not its friction
 	}
 	doneTask(t, b, "parser", "coder")

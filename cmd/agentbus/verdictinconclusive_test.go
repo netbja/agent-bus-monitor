@@ -119,7 +119,7 @@ func TestVerdictInconclusiveSaysWhatStands(t *testing.T) {
 		{"none", nil, nil, "foureyes has no earlier verdict on vi-task", "stands"},
 		{"an inconclusive only", []bus.Verdict{{Decision: bus.Inconclusive, Message: "earlier refusal", Head: h}}, nil, "foureyes has no earlier verdict on vi-task", "stands"},
 		{"an approve", []bus.Verdict{{Decision: "approve", Head: h, Message: "ok"}}, nil, "foureyes's approve at abababababab on vi-task stands", "no earlier"},
-		{"a reject, then an inconclusive", []bus.Verdict{{Decision: "reject", Message: "a finding"}, {Decision: bus.Inconclusive, Message: "refused"}}, nil, "foureyes's reject on vi-task stands", "approve"},
+		{"a reject, then an inconclusive", []bus.Verdict{{Decision: "reject", Message: "a finding", Findings: []string{"logic"}}, {Decision: bus.Inconclusive, Message: "refused"}}, nil, "foureyes's reject on vi-task stands", "approve"},
 		{"another reviewer's approve", []bus.Verdict{{Reviewer: "reviewer-codex", Decision: "approve", Head: h, Message: "ok"}}, nil, "foureyes has no earlier verdict on vi-task", "stands"},
 		{"the ledger unread", nil, errors.New("broker down"), "whether an earlier verdict of foureyes's on vi-task stands could not be read (broker down)", "no earlier"},
 	}

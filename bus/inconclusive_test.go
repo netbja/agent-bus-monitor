@@ -74,7 +74,7 @@ func TestAppendVerdictInconclusive(t *testing.T) {
 		}
 	}
 	// A reject with no message stays accepted, as today.
-	if _, err := b.AppendVerdict(ctx, Verdict{Subject: "vi", Author: "coder2", Reviewer: "foureyes", Decision: "reject"}); err != nil {
+	if _, err := b.AppendVerdict(ctx, Verdict{Subject: "vi", Author: "coder2", Reviewer: "foureyes", Decision: "reject", Findings: []string{"logic"}}); err != nil {
 		t.Fatal(err)
 	}
 	head := strings.Repeat("cd", 20)
