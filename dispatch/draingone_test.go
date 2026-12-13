@@ -225,6 +225,27 @@ func TestRunTieWrittenBeforeTheScriptKeeps(t *testing.T) {
 	}
 }
 
+// A drain that errors (not a lost lease) is unknown, never untied: (a) pane
+// gone with the process ended, the board made unreadable just before the
+// script (HGETALL fails WRONGTYPE), and the escalation goes out as today.
+func TestRunDrainErrorEscalates(t *testing.T) {
+	b, r := dialRun(t)
+	p := b.Project()
+	board := p + ":board"
+	t.Cleanup(func() { r.Del(context.Background(), board) })
+	register(t, b, "sec", "p-sec")
+	one := send(t, b, "sec", "review")
+	withHooks(t, hooks{beforeDrain: func() {
+		r.Del(context.Background(), board)
+		r.Set(context.Background(), board, "not a hash", 0)
+	}})
+	start(t, b, newFakeRT(func(string, int) Inspection { return Inspection{Gone: true} }), drainConfig())
+	checkEscalatedNotDrained(t, r, b, "sec")
+	if c := groupCursor(t, b, r, "sec"); c == one {
+		t.Fatal("its cursor moved")
+	}
+}
+
 // The escalation threshold still holds: a queue younger than T is deferred,
 // neither drained nor escalated.
 func TestRunYoungGoneQueueWaits(t *testing.T) {

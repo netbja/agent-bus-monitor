@@ -217,6 +217,32 @@ func TestDrainGoneQueueRegistered(t *testing.T) {
 	checkDrained(t, f, f.drain(t), []string{f.pending, f.unread}, "pane gone")
 }
 
+// (a) on macOS ProcStart is µs since the epoch, 16 digits: the script's
+// re-check compares it exactly (cjson decodes a double, tostring prints
+// 14 digits), so the same start drains and one differing in the last
+// digit keeps the queue.
+func TestDrainGoneQueueRegisteredSixteenDigitStart(t *testing.T) {
+	const start = 1797156424930123
+	reg := func(t *testing.T) *goneFixture {
+		f := newGone(t, true)
+		if _, err := f.b.Status(context.Background(), f.agent, "idle", "x", AgentIdent{Pane: "p-sec", PID: 42, PIDStart: start}); err != nil {
+			t.Fatal(err)
+		}
+		f.snapshot(t)
+		return f
+	}
+	t.Run("same start drains", func(t *testing.T) {
+		f := reg(t)
+		f.was = &RetiredAs{PID: 42, PIDStart: start}
+		checkDrained(t, f, f.drain(t), []string{f.pending, f.unread}, "pane gone")
+	})
+	t.Run("another start ties", func(t *testing.T) {
+		f := reg(t)
+		f.was = &RetiredAs{PID: 42, PIDStart: start + 1}
+		f.kept(t, "another process")
+	})
+}
+
 // (b) not registered: the same drain.
 func TestDrainGoneQueueNotRegistered(t *testing.T) {
 	f := newGone(t, false)

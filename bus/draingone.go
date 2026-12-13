@@ -109,7 +109,10 @@ else
   if not raw then return tie('its registration is gone since the pass') end
   local okj, snap = pcall(cjson.decode, raw)
   if not okj or type(snap) ~= 'table' then return tie('an unreadable registration') end
-  if tostring(snap['pid']) ~= ARGV[4] or tostring(snap['pid_start']) ~= ARGV[5] then
+  -- cjson decodes a number into a double and tostring prints 14 digits: a
+  -- 16-digit macOS start would never match. %.0f is exact below 2^53 (park.go).
+  local function whole(v) if type(v) == 'number' then return string.format('%.0f', v) end return nil end
+  if whole(snap['pid']) ~= ARGV[4] or whole(snap['pid_start']) ~= ARGV[5] then
     return tie('another process is registered')
   end
 end
