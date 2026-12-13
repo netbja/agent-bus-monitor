@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -96,9 +98,9 @@ func (b *Bus) SwapIntents(ctx context.Context) (map[string]SwapIntent, error) {
 }
 
 // ReviewsOf (v0.15 §6.1.3) lists the open 4-eyes challenges agent takes part
-// in: those gating it (the author) and those it opened (the challenger). A
-// gate is keyed by the gated agent and its meta is "<challenger>|<text>", so
-// every gate is scanned.
+// in: those gating it (the reviewer the gate waits on) and those it opened
+// (the challenger, the author). A gate is keyed by the gated agent and its
+// meta is "<challenger>|<text>", so every gate is scanned.
 func (b *Bus) ReviewsOf(ctx context.Context, agent string) ([]string, error) {
 	var out []string
 	prefix := b.project + ":gate:"
@@ -126,22 +128,59 @@ func (b *Bus) ReviewsOf(ctx context.Context, agent string) ([]string, error) {
 	return out, iter.Err()
 }
 
-// ReviewsOfSince is ReviewsOf without the gates opened before horizon
-// (lifecycle part B, rule 4: stale gates pile up and would hold a hand-off
-// forever). A gate's open time is its latest challenge entry in :cmd; a gate
-// whose challenge left the capped stream is older than everything retained,
-// so it is dropped only when the oldest retained entry is itself past the
-// horizon, and otherwise kept (its age is unknown).
-func (b *Bus) ReviewsOfSince(ctx context.Context, agent string, horizon time.Duration) ([]string, error) {
+// GateRef is one open gate as the clear reads it (handoff-clear D1, D3):
+// its ref, the agent it gates and the agent that opened it. Ref and
+// Challenger are free text any agent user can write.
+type GateRef struct {
+	Ref, Gated, Challenger string
+}
+
+// Printable: every part is a token, so the gate may be named in a directive
+// or a notice (handoff-clear D3).
+func (g GateRef) Printable() bool {
+	return ValidRef(g.Ref) && ValidName(g.Gated) && ValidName(g.Challenger)
+}
+
+// Line names the gate from agent's side: "challenge <ref> on <reviewer>" for
+// one agent opened, "challenge <ref> from <challenger>" for one on agent.
+// Only for a Printable gate.
+func (g GateRef) Line(agent string) string {
+	if g.Gated == agent {
+		return "challenge " + g.Ref + " from " + g.Challenger
+	}
+	return "challenge " + g.Ref + " on " + g.Gated
+}
+
+var refPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,64}$`)
+
+// ValidRef: a challenge ref that is a token (handoff-clear D3).
+func ValidRef(ref string) bool { return refPattern.MatchString(ref) }
+
+// Reviews are an agent's open gates, two lists apart (handoff-clear D1):
+// Gating, the gates on it; Opened, the gates it opened. Each sorted.
+type Reviews struct {
+	Gating, Opened []GateRef
+}
+
+// ReviewsOfSince is the agent's open gates without those opened before
+// horizon (lifecycle part B, rule 4: stale gates pile up and would hold a
+// hand-off forever), the gates on it apart from those it opened
+// (handoff-clear D1: only the first hold its clear). A gate's open time is
+// its latest challenge entry in :cmd; a gate whose challenge left the capped
+// stream is older than everything retained, so it is dropped only when the
+// oldest retained entry is itself past the horizon, and otherwise kept (its
+// age is unknown).
+func (b *Bus) ReviewsOfSince(ctx context.Context, agent string, horizon time.Duration) (Reviews, error) {
+	var out Reviews
 	now, err := b.ServerNowMS(ctx)
 	if err != nil {
-		return nil, err
+		return out, err
 	}
 	floor := now - horizon.Milliseconds()
 	key := StreamKey(b.project, "cmd")
 	msgs, err := b.r.XRange(ctx, key, "-", "+").Result()
 	if err != nil {
-		return nil, err
+		return out, err
 	}
 	opened := map[string]int64{}
 	oldest := int64(-1)
@@ -155,7 +194,6 @@ func (b *Bus) ReviewsOfSince(ctx context.Context, agent string, horizon time.Dur
 			opened[e.Ref] = ms // the latest wins: a re-opened gate is dated by its last challenge
 		}
 	}
-	var out []string
 	prefix := b.project + ":gate:"
 	iter := b.r.Scan(ctx, 0, prefix+"*", 100).Iterator()
 	for iter.Next(ctx) {
@@ -166,7 +204,7 @@ func (b *Bus) ReviewsOfSince(ctx context.Context, agent string, horizon time.Dur
 		}
 		h, err := b.r.HGetAll(ctx, key).Result()
 		if err != nil {
-			return nil, err
+			return Reviews{}, err
 		}
 		for ref, meta := range h {
 			at, retained := opened[ref]
@@ -177,15 +215,27 @@ func (b *Bus) ReviewsOfSince(ctx context.Context, agent string, horizon time.Dur
 				continue // its challenge is older than the oldest retained entry
 			}
 			challenger, _, _ := strings.Cut(meta, "|")
+			g := GateRef{Ref: ref, Gated: gated, Challenger: challenger}
 			switch {
 			case gated == agent:
-				out = append(out, fmt.Sprintf("challenge %s gates %s (opened by %s)", ref, agent, challenger))
+				out.Gating = append(out.Gating, g)
 			case challenger == agent:
-				out = append(out, fmt.Sprintf("challenge %s opened by %s on %s", ref, agent, gated))
+				out.Opened = append(out.Opened, g)
 			}
 		}
 	}
-	return out, iter.Err()
+	if err := iter.Err(); err != nil {
+		return Reviews{}, err
+	}
+	for _, l := range [][]GateRef{out.Gating, out.Opened} {
+		sort.Slice(l, func(i, j int) bool {
+			if l[i].Gated != l[j].Gated {
+				return l[i].Gated < l[j].Gated
+			}
+			return l[i].Ref < l[j].Ref
+		})
+	}
+	return out, nil
 }
 
 // cmdOnce: 0 the mark already holds ARGV[2]; 1 XADDed and marked. No lease:

@@ -355,7 +355,8 @@ func TestClearPassRecordsAndLogsWhyItDefers(t *testing.T) {
 // Nil decisions (tests, the foreground dispatcher) are safe.
 func TestClearDecisionsNilIsSafe(t *testing.T) {
 	var d *ClearDecisions
-	if d.note("coder", "x") || d.Last("coder") != "" {
+	d.forget("coder")
+	if d.note("coder", "r@1", "x") || d.Last("coder") != "" {
 		t.Fatal("a nil ClearDecisions records something")
 	}
 }

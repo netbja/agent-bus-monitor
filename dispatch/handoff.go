@@ -44,7 +44,14 @@ func (l *loop) handoffPass(ctx context.Context, snaps map[string]bus.AgentSnapsh
 			l.logError(a, "handoff", err)
 			continue
 		}
-		l.log(map[string]any{"agent": a, "action": "handoff-void", "reason": why})
+		l.cfg.Clear.Decisions.forget(a) // the next record logs its first reason (handoff-clear D5)
+		line := map[string]any{"agent": a, "action": "handoff-void", "reason": why, "record": recs[a].Report}
+		if w, ok, err := l.b.Wake(ctx, a); err == nil && ok && w.At > recs[a].At && w.HighID != "" {
+			line["woken"] = w.HighID // the dispatcher's wake after the record: the void names it
+		} else if err != nil {
+			line["woken"] = "unknown: " + err.Error() // a failed read is not "no wake"
+		}
+		l.log(line)
 	}
 	return nil
 }

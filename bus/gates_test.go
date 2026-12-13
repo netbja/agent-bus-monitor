@@ -276,8 +276,8 @@ func TestReviewsOfSinceRedis(t *testing.T) {
 				}
 			}
 			got, err := b.ReviewsOfSince(ctx, "coder", DefaultHorizon)
-			if err != nil || len(got) != c.want {
-				t.Fatalf("ReviewsOfSince = %v %v, want %d", got, err, c.want)
+			if err != nil || len(got.Gating) != c.want || len(got.Opened) != 0 {
+				t.Fatalf("ReviewsOfSince = %+v %v, want %d gating", got, err, c.want)
 			}
 			all, _ := b.ReviewsOf(ctx, "coder")
 			if len(all) != len(c.gates) {
