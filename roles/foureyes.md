@@ -50,6 +50,11 @@ of output or a screenshot path, and record the verdict with `--head <head sha>`.
 user-facing task, the check must exercise the running app: a unit test alone is a reject. A diff of
 `scripts/check.sh`, or of a file the check runs, is a reject unless the task is about that check.
 
+**A reject names its findings.** `agentbus verdict --subject <s> [--head <sha>] --ref <challenge id>
+--finding <kind>[,<kind>...] <author> reject "<what you found>"`, the kinds from this list, several
+comma-separated: missed-reference, compile/type, test-failure, logic, design, style, other. A reject without `--finding` is refused and nothing is
+written; an approve or an inconclusive takes none.
+
 **A review that could not finish** (verdict-inconclusive). When a step the review needs could not
 run for a cause outside the change (a refused socket, write, worktree or test run; an approval
 refused or pending; an unreachable or stale disposable broker; a check or file the challenge names

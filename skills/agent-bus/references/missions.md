@@ -24,5 +24,6 @@ old task and deliver nothing for it. A mission you accepted and did not deliver 
 **As a reviewer**, you receive a challenge with the exact line to answer; use it as given, with the
 full-sha subject and the `--ref`:
 `agentbus verdict --subject mission:<change>/<id>@<sha> --head <sha> --ref <task> <agent> <approve|reject> "<why>"`
-(`--head` the subject's own sha: an approval names the head it read).
+(`--head` the subject's own sha: an approval names the head it read). A reject adds
+`--finding <kind>[,<kind>...]` before `<agent>`, the kinds from missed-reference, compile/type, test-failure, logic, design, style, other.
 Only the assigned reviewer's verdict on that exact commit counts.

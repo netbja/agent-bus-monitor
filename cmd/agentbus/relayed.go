@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -103,6 +104,7 @@ func runRelayed(ctx context.Context, b *bus.Bus, role, cmd string, rest []string
 func relayedEntry(role, cmd string, rest []string) (string, map[string]string, bool, error) {
 	switch cmd {
 	case "verdict":
+		rest, findingRaw, findingSet := extractFinding(rest)
 		rest, ref := extractFlag(rest, "--ref")
 		rest, headFlag := extractFlag(rest, "--head")
 		rest, pr := extractFlag(rest, "--pr")
@@ -112,18 +114,27 @@ func relayedEntry(role, cmd string, rest []string) (string, map[string]string, b
 			return "", nil, false, relayUsage("%v", err)
 		}
 		if len(rest) < 2 {
-			return "", nil, false, relayUsage("usage: verdict (--pr N | --subject S) --ref R [--head SHA] <author> <approve|reject|inconclusive> [message]")
+			return "", nil, false, relayUsage("usage: verdict (--pr N | --subject S) --ref R [--head SHA] [--finding <kind>[,<kind>...]] <author> <approve|reject|inconclusive> [message]")
 		}
 		author, decision := rest[0], rest[1]
 		if decision != "approve" && decision != "reject" && decision != bus.Inconclusive {
 			return "", nil, false, relayUsage("verdict decision must be approve, reject or inconclusive")
 		}
+		findings, ferr := findingsFor(decision, findingRaw, findingSet)
+		if ferr != nil {
+			return "", nil, false, relayUsage("%v", ferr)
+		}
 		head, err := verdictHeadFor(subject, decision, headFlag, func(s string) (string, error) { return resolveVerdictHead(".", s) })
 		if err != nil {
 			return "", nil, false, err
 		}
-		return "verdict", map[string]string{"subject": subject, "author": author, "decision": decision,
-			"message": strings.Join(rest[2:], " "), "ref": ref, "head": head}, true, nil
+		args := map[string]string{"subject": subject, "author": author, "decision": decision,
+			"message": strings.Join(rest[2:], " "), "ref": ref, "head": head}
+		if findings != nil {
+			raw, _ := json.Marshal(findings) // a JSON array, as the ledger stores it (bus/relay.go planVerdict)
+			args["findings"] = string(raw)
+		}
+		return "verdict", args, true, nil
 	case "report":
 		ra, err := parseReportArgs(rest)
 		if err != nil {

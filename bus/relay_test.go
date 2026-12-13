@@ -186,7 +186,7 @@ func TestRelayVerdictRefused(t *testing.T) {
 			return map[string]string{"subject": "s2", "author": "coder", "decision": "approve", "ref": ref, "head": relayHead}
 		}, "subject"},
 		"another author": {func(ref string) map[string]string {
-			return map[string]string{"subject": "s1", "author": "master", "decision": "reject", "ref": ref, "head": relayHead}
+			return map[string]string{"subject": "s1", "author": "master", "decision": "reject", "ref": ref, "head": relayHead, "findings": `["logic"]`}
 		}, "challenger"},
 		"a bad decision": {func(ref string) map[string]string {
 			return map[string]string{"subject": "s1", "author": "coder", "decision": "maybe", "ref": ref}

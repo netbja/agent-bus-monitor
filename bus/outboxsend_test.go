@@ -12,7 +12,7 @@ import (
 func TestSendOutboxAndAwait(t *testing.T) {
 	b, ref := relayWorld(t)
 	ctx := context.Background()
-	id, err := b.SendOutbox(ctx, relayOwner, "verdict", map[string]string{"subject": "s1", "author": "coder", "decision": "reject", "message": "no", "ref": ref})
+	id, err := b.SendOutbox(ctx, relayOwner, "verdict", map[string]string{"subject": "s1", "author": "coder", "decision": "reject", "message": "no", "ref": ref, "findings": `["logic"]`})
 	if err != nil || id == "" {
 		t.Fatalf("SendOutbox = %q, %v", id, err)
 	}

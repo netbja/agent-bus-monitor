@@ -133,7 +133,7 @@ func TestVerdictCommandHeadRule(t *testing.T) {
 	if vs, err := b.Verdicts(ctx, "s1"); err != nil || len(vs) != 0 {
 		t.Fatalf("recorded anyway: %+v %v", vs, err)
 	}
-	if out, err := run("verdict", "--subject", "s1", "coder", "reject", "no"); err != nil {
+	if out, err := run("verdict", "--subject", "s1", "--finding", "logic", "coder", "reject", "no"); err != nil {
 		t.Fatalf("a headless reject: %v %s", err, out)
 	}
 	if vs, _ := b.Verdicts(ctx, "s1"); len(vs) != 1 || vs[0].Decision != "reject" || vs[0].Head != "" {

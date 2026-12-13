@@ -593,8 +593,9 @@ func (c *Conductor) openReview(ctx context.Context, ch *change, m Mission, r *Mi
 		return nil
 	}
 	// --head is the subject's own sha: an approval names the head it read (plan-lifecycle §A2).
-	msg := fmt.Sprintf("review %s (%s by %s, log %s). Answer: agentbus verdict --subject %s --head %s --ref %s %s <approve|reject> <message>",
-		r.Subject, m.Title, r.Current.Agent, r.LogPath, r.Subject, r.Current.Commit, r.ReviewRef, r.Current.Agent)
+	// A reject carries --finding (code-intel-suggest §4.1), refused on an approve.
+	msg := fmt.Sprintf("review %s (%s by %s, log %s). Answer: agentbus verdict --subject %s --head %s --ref %s [--finding <kind>[,<kind>...]] %s <approve|reject> <message> (--finding on a reject only, required there: %s)",
+		r.Subject, m.Title, r.Current.Agent, r.LogPath, r.Subject, r.Current.Commit, r.ReviewRef, r.Current.Agent, strings.Join(bus.FindingKinds, ", "))
 	return c.Bus.FencedChallenge(ctx, c.Store.Token, r.Reviewer, r.ReviewRef, c.Self, msg)
 }
 

@@ -407,7 +407,7 @@ func TestVerdictLedger(t *testing.T) {
 		t.Fatalf("AppendVerdict approve: %v", err)
 	}
 	if _, err := b.AppendVerdict(ctx, Verdict{
-		Subject: "pr:8", Author: "claude1", Reviewer: "claude3", Decision: "reject",
+		Subject: "pr:8", Author: "claude1", Reviewer: "claude3", Decision: "reject", Findings: []string{"logic"},
 	}); err != nil {
 		t.Fatalf("AppendVerdict reject: %v", err)
 	}

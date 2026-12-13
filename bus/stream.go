@@ -197,6 +197,10 @@ type Verdict struct {
 	// read (verdict --head); empty when not named. The roll-up ignores it;
 	// only agentbus deliver requires it, on its newest independent approve.
 	Head string `json:"head,omitempty"`
+	// Findings (code-intel-suggest §4.1, additive): a reject's kinds, from
+	// FindingKinds in its order; none on an approve, an inconclusive, or an
+	// entry written before the rule or by a raw XADD.
+	Findings []string `json:"findings,omitempty"`
 }
 
 // ValidHead: a full commit SHA, lower hex, 40 (SHA-1) or 64 (SHA-256) characters.
@@ -694,7 +698,14 @@ func (v Verdict) validate() error {
 	if v.Head != "" && !ValidHead(v.Head) {
 		return fmt.Errorf("verdict head must be a full commit SHA (40 or 64 lower-case hex characters)")
 	}
-	return nil
+	if v.Decision != "reject" {
+		if len(v.Findings) > 0 {
+			return fmt.Errorf("%s", errFindingsNotReject)
+		}
+		return nil
+	}
+	_, err := checkFindings(v.Findings)
+	return err
 }
 
 // verdictValues are a ledger entry's fields.
@@ -707,6 +718,9 @@ func verdictValues(v Verdict) map[string]string {
 	}
 	if v.Head != "" {
 		values["head"] = v.Head
+	}
+	if kinds, err := checkFindings(v.Findings); err == nil && v.Decision == "reject" {
+		values["findings"] = encodeFindings(kinds) // the list's order, each once
 	}
 	return values
 }
@@ -731,6 +745,7 @@ func (b *Bus) Verdicts(ctx context.Context, subject string) ([]Verdict, error) {
 			Reviewer: f["reviewer"], Decision: f["decision"],
 			Message: f["message"], Full: f["full"], TextComplete: f["text_complete"], Ref: f["ref"], TS: ms,
 			AuthorProvider: f["author_provider"], ReviewerProvider: f["reviewer_provider"], Head: f["head"],
+			Findings: readFindings(f["findings"]),
 		})
 	}
 	return out, nil
@@ -754,7 +769,7 @@ func (b *Bus) VerdictsAfter(ctx context.Context, after string, count int64) ([]V
 		ms, _ := splitID(m.ID)
 		out = append(out, Verdict{ID: m.ID, Subject: f["subject"], Author: f["author"], Reviewer: f["reviewer"],
 			Decision: f["decision"], Message: f["message"], Ref: f["ref"], TS: ms, Head: f["head"],
-			AuthorProvider: f["author_provider"], ReviewerProvider: f["reviewer_provider"]})
+			AuthorProvider: f["author_provider"], ReviewerProvider: f["reviewer_provider"], Findings: readFindings(f["findings"])})
 	}
 	return out, nil
 }

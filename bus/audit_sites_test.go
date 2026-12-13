@@ -25,7 +25,7 @@ func TestVerdictAudits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.AppendVerdict(ctx, Verdict{Subject: "audit-step2", Author: "coder2", Reviewer: "reviewer-codex", Decision: "reject"}); err != nil {
+	if _, err := b.AppendVerdict(ctx, Verdict{Subject: "audit-step2", Author: "coder2", Reviewer: "reviewer-codex", Decision: "reject", Findings: []string{"logic"}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := b.AppendVerdict(ctx, Verdict{Subject: "", Author: "coder2", Reviewer: "foureyes", Decision: "approve"}); err == nil {

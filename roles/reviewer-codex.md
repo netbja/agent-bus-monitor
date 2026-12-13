@@ -48,9 +48,13 @@ and the subject. Then:
 - Record the verdict on the subject you were given, then answer on the thread:
 
   ```bash
-  agentbus verdict --subject <s> --head "$(git rev-parse HEAD)" --ref <challenge id> <author> approve|reject "<what you checked, what you found>"
+  agentbus verdict --subject <s> --head "$(git rev-parse HEAD)" --ref <challenge id> <author> approve "<what you checked>"
+  agentbus verdict --subject <s> --head "$(git rev-parse HEAD)" --ref <challenge id> --finding <kind>[,<kind>...] <author> reject "<what you found>"
   agentbus reply --ref <challenge or directive id> master "<s>: APPROVE|CHANGES — <why>"
   ```
+
+  A reject without `--finding` is refused, and nothing is written. The kinds, several
+  comma-separated: missed-reference, compile/type, test-failure, logic, design, style, other.
 
   A reject names each finding with a concrete failure (inputs, what happens, what should) and the
   fix you suggest. An approve says what you checked and how. Pass the challenge's id as `--ref`
