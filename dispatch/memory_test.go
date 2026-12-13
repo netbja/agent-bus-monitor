@@ -152,7 +152,7 @@ func (u unitPass) at(t *testing.T, at time.Duration, coder, docs, qa float64) {
 	}
 	panes := memPanes(snaps, gone)
 	caps := map[string]HolderCap{memKey: {Max: uint64(24 * gb), Terms: 3}}
-	if err := u.l.memoryAlerts(context.Background(), obs, panes, caps); err != nil {
+	if err := u.l.memoryAlerts(context.Background(), ms, obs, panes, caps); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -399,5 +399,27 @@ func TestMemoryGonePaneLeavesTheUnit(t *testing.T) {
 	}
 	if n := memNotices(t, b); wakes(n) != 2 {
 		t.Fatalf("near the cap again with a gone pane: %d wakes, want 2", wakes(n))
+	}
+}
+
+// reviewer-codex r3: every pane of the unit gone (no observation, no member)
+// after a wake: the open marks still age out, so an agent back in the same
+// unit near the cap wakes master again.
+func TestMemoryWholeUnitGoneEndsItsEpisodes(t *testing.T) {
+	u, b := newUnit(t)
+	for i := 0; i <= 3; i++ {
+		u.at(t, time.Duration(i)*time.Minute, 15, 6, 2) // 23G of 24G: notice and wake
+	}
+	if n := memNotices(t, b); wakes(n) != 1 {
+		t.Fatalf("near the cap: %d wakes", wakes(n))
+	}
+	for i := 4; i <= 44; i++ {
+		u.at(t, time.Duration(i)*time.Minute, paneGone, paneGone, paneGone) // the whole unit gone
+	}
+	for i := 45; i <= 50; i++ {
+		u.at(t, time.Duration(i)*time.Minute, 20, 2, 1) // back, 23G again
+	}
+	if n := memNotices(t, b); wakes(n) != 2 {
+		t.Fatalf("near the cap after the unit was gone: %d wakes, want 2", wakes(n))
 	}
 }

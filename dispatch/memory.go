@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -107,7 +109,7 @@ func memPanes(snaps map[string]bus.AgentSnapshot, gone map[string]bool) map[stri
 // memoryAlerts judges this pass's observations, by holder unit (panes:
 // each agent's pane, "<key>/<terminal>"; caps: the units' caps): a lost
 // lease is ErrNotHolder, any other failure is logged and retried next pass.
-func (l *loop) memoryAlerts(ctx context.Context, obs map[string]Observation, panes map[string]string, caps map[string]HolderCap) error {
+func (l *loop) memoryAlerts(ctx context.Context, now int64, obs map[string]Observation, panes map[string]string, caps map[string]HolderCap) error {
 	c := l.cfg.Memory
 	if c.WarnAt == nil {
 		return nil
@@ -121,10 +123,6 @@ func (l *loop) memoryAlerts(ctx context.Context, obs map[string]Observation, pan
 		l.mem.clear, l.mem.high = map[string]int64{}, map[string]int64{}
 	}
 	units := map[string]*memUnit{}
-	var now int64
-	for _, o := range obs {
-		now = max(now, o.At)
-	}
 	// A unit is every pane of its build, observed or not (reviewer-codex
 	// r1): an agent with no observation this pass, or no known use, leaves
 	// the unit's use unknown.
@@ -188,6 +186,26 @@ func (l *loop) memoryAlerts(ctx context.Context, obs map[string]Observation, pan
 		}
 		if err := l.memEpisode(ctx, marks, bus.MemoryWakeMark(k), u, pct, memWakeAt, now, memWakeHold.Milliseconds(), u.top == to,
 			MemoryWakeText(*u)); err != nil {
+			return err
+		}
+	}
+	// A unit with an open episode and no member this pass (every pane gone,
+	// or its cap no longer read: reviewer-codex r3) uses nothing: its
+	// episode ages out like any clear unit's, so a unit back under the same
+	// key near the cap is told again. Its text is never sent: at 0 % no
+	// episode opens.
+	vanished := map[string]string{} // its open marks' unit keys, by mark
+	for f, v := range marks {
+		k, ok := strings.CutPrefix(f, bus.MemoryUnitMark(""))
+		if !ok {
+			k, ok = strings.CutPrefix(f, bus.MemoryWakeMark(""))
+		}
+		if ok && v != "" && !strings.HasPrefix(v, "ended|") && units[k] == nil {
+			vanished[f] = k
+		}
+	}
+	for _, f := range slices.Sorted(maps.Keys(vanished)) {
+		if err := l.memEpisode(ctx, marks, f, &memUnit{key: vanished[f], known: true}, 0, memWakeAt, now, 0, true, ""); err != nil {
 			return err
 		}
 	}
