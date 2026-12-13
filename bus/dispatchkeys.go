@@ -37,6 +37,7 @@ type WakeRecord struct {
 	PIDStart      uint64
 	Escalated     string // "" | "pending" | "true"
 	EscCause      string // the pane state that caused the escalation (rules 7–8); "" otherwise
+	EscID         string // the escalation cmd's id, "" when none was sent (stale-queue-drain §2: resolved's ref)
 	LastDelivered string // progress marks at last reservation
 	PendingTotal  int64
 	GapNotified   bool
@@ -54,6 +55,7 @@ func (w WakeRecord) fields(withAt bool) []interface{} {
 		"pid_start", strconv.FormatUint(w.PIDStart, 10),
 		"escalated", w.Escalated,
 		"esc_cause", w.EscCause,
+		"esc_id", w.EscID,
 		"last_delivered", w.LastDelivered,
 		"pending_total", strconv.FormatInt(w.PendingTotal, 10),
 		"gap_notified", strconv.FormatBool(w.GapNotified),
@@ -74,7 +76,7 @@ func wakeFromHash(h map[string]string) WakeRecord {
 	gap, _ := strconv.ParseBool(h["gap_notified"])
 	return WakeRecord{
 		State: h["state"], At: at, Tries: tries, HighID: h["high_id"], PID: pid, PIDStart: pidStart,
-		Escalated: h["escalated"], EscCause: h["esc_cause"], LastDelivered: h["last_delivered"], PendingTotal: pending,
+		Escalated: h["escalated"], EscCause: h["esc_cause"], EscID: h["esc_id"], LastDelivered: h["last_delivered"], PendingTotal: pending,
 
 		GapNotified: gap, Reason: h["reason"],
 	}
@@ -288,6 +290,27 @@ func (b *Bus) FencedEscalation(ctx context.Context, token, from, target, agent, 
 	}
 	return b.fencedAdd(ctx, token, "cmd",
 		"from", from, "target", target, "type", CmdEscalation, "ref", "", "command", command, "text_complete", "yes", "agent", agent)
+}
+
+// ResolvedMark is the {p}:quota mark of the resolved cmd sent for agent's
+// escalation; its value is the escalation's id (one field per agent).
+func ResolvedMark(agent string) string { return "resolved:" + agent }
+
+// FencedResolvedOnce writes the resolved cmd for agent's escalation escID
+// (stale-queue-drain §2): wake=no, to target (the escalation's recipient),
+// ref = escID, field agent; once per escalation (ResolvedMark), fenced by the
+// lease. A swap of the target does not hold it: nothing in it is for a swap
+// to replay. It reports whether it wrote.
+func (b *Bus) FencedResolvedOnce(ctx context.Context, token, from, target, agent, escID, command string) (bool, error) {
+	if err := ValidateText(command, CmdMaxRunes); err != nil {
+		return false, err
+	}
+	if !ValidName(target) || !ValidName(agent) || escID == "" {
+		return false, fmt.Errorf("invalid target %q, agent %q or escalation %q", target, agent, escID)
+	}
+	return b.fencedEntryOnce(ctx, token, "cmd", ResolvedMark(agent), escID, "",
+		"from", from, "target", target, "type", CmdResolved, "ref", escID, "command", command, "text_complete", "yes",
+		"agent", agent, "wake", "no")
 }
 
 // FencedNotify is Bus.Notify written only while token holds the dispatch lease.

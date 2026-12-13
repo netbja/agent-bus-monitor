@@ -49,6 +49,7 @@ type PopEnd struct {
 	Detail string // Ended: what was closed and forgotten
 	Wait   string
 	Failed string
+	EscID  string // Ended: the escalation id of the wake record the forget deleted, "" for none (stale-queue-drain §2)
 }
 
 // PopEndedText is the notice master gets (wake=no) once the dispatcher ended
@@ -225,6 +226,10 @@ func (l *loop) popEnd(ctx context.Context, a string, episode int64) error {
 			action = "pop-end-failed"
 		}
 		l.log(map[string]any{"agent": a, "action": action, "to": l.cfg.EscalateTo, "episode": episode, "reason": r.Failed})
+	}
+	if r.Ended { // after the ledger write (End's) and the notice: the forget deleted the
+		// record, so this pass is the one chance; a failure leaves the alert shown
+		return l.resolve(ctx, a, r.EscID, "forgotten: its pop ended")
 	}
 	return nil
 }

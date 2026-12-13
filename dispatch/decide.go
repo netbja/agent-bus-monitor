@@ -105,7 +105,11 @@ func (a Action) String() string {
 // caller to write a cleared wake record that keeps At — never to delete it, which
 // would erase the retry window of rule 5. Cause (rules 7–8) is the pane state
 // behind a wait, recorded with an escalation so that it can be re-armed once
-// that state ends (v0.15 §14).
+// that state ends (v0.15 §14). EscEnded says an escalation the record holds
+// (or carries, esc_id) has ended: the agent's own progress, an identity
+// change, or its pane cause gone (the re-arm); a reset caused only by a new
+// message is no end (stale-queue-drain §2): the caller sends resolved on an
+// end, and on rule 1's Clear.
 type Decision struct {
 	Action     Action
 	Rule       int
@@ -113,6 +117,7 @@ type Decision struct {
 	ResetTries bool
 	Clear      bool
 	Cause      string
+	EscEnded   bool
 }
 
 // Policy holds the tunables of the decision.
@@ -171,6 +176,7 @@ func Decide(p Policy, x Input) Decision {
 	// re-opens with fresh tries.
 	reopened := w.Escalated == "true" && w.HighID != "" && idAfter(o.HighID, w.HighID)
 	reset := progressed || changed || reopened
+	ended := progressed || changed // the agent acted, or is another process: the escalation is over
 	suffix := ""
 	if reset {
 		// A new stall: evaluate rules 3–5 as if nothing had been tried.
@@ -185,7 +191,7 @@ func Decide(p Policy, x Input) Decision {
 		}
 	}
 	d := func(a Action, rule int, reason string) Decision {
-		return Decision{Action: a, Rule: rule, Reason: reason + suffix, ResetTries: reset}
+		return Decision{Action: a, Rule: rule, Reason: reason + suffix, ResetTries: reset, EscEnded: ended}
 	}
 
 	// Rule 3, plus the crash case: an escalation was committed (pending) but
@@ -203,7 +209,7 @@ func Decide(p Policy, x Input) Decision {
 			return d(ActNone, 3, "already escalated")
 		}
 		w.Tries, w.Escalated = 0, ""
-		reset = true
+		reset, ended = true, true
 		suffix += "; escalation re-armed (" + cause + " ended)"
 	}
 	if w.Tries >= p.MaxTries {

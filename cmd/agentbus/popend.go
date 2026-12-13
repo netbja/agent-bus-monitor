@@ -149,9 +149,9 @@ func popEnd(ctx context.Context, b *bus.Bus, d swapDeps, token, role string, epi
 			snap.Pane, snap.PID, strings.Join(kept, "; "), role)}
 	}
 	if closed {
-		return dispatch.PopEnd{Ended: true, Detail: fmt.Sprintf("already closed (pane %s and pid %d gone), unregistered (its consumer group kept)", snap.Pane, snap.PID)}
+		return dispatch.PopEnd{Ended: true, EscID: res.EscID, Detail: fmt.Sprintf("already closed (pane %s and pid %d gone), unregistered (its consumer group kept)", snap.Pane, snap.PID)}
 	}
-	return dispatch.PopEnd{Ended: true, Detail: fmt.Sprintf("pane %s closed, pid %d gone, unregistered (its consumer group kept)", snap.Pane, snap.PID)}
+	return dispatch.PopEnd{Ended: true, EscID: res.EscID, Detail: fmt.Sprintf("pane %s closed, pid %d gone, unregistered (its consumer group kept)", snap.Pane, snap.PID)}
 }
 
 // dispatchBy is the name the dispatcher's own retire is made under.

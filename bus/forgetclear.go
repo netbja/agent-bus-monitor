@@ -65,6 +65,9 @@ type RetiredAs struct {
 type ForgetResult struct {
 	Forgot bool
 	Held   []string
+	// EscID: the escalation id of the wake record the forget deleted, "" for
+	// none (stale-queue-drain §2): the dispatcher's pop end resolves it.
+	EscID string
 }
 
 // forgetIfClear: KEYS = swap, cmd, asks, board, gate, agents, usage, wake,
@@ -72,7 +75,8 @@ type ForgetResult struct {
 // code-intel relays' records (code-intel-4b); ARGV = own intent, role, pid, pid_start, episode. Changes
 // nothing unless the stored intent is byte-equal to ARGV[1], the stored
 // registration is still that process in that episode, and nothing waits for
-// the role; then deletes its registration and keeps its consumer group.
+// the role; then deletes its registration and keeps its consumer group, and
+// returns {'\0forgot', the deleted wake record's esc_id or ''}.
 var forgetIfClear = redis.NewScript(`
 local held = {}
 if ARGV[6] ~= '' and redis.call('GET', KEYS[11]) ~= ARGV[6] then
@@ -131,12 +135,13 @@ if redis.call('HLEN', KEYS[5]) > 0 then
   table.insert(held, 'a review gate holds it')
 end
 if #held > 0 then return held end
+local esc = redis.call('HGET', KEYS[8], 'esc_id') or ''
 redis.call('HDEL', KEYS[6], role)
 redis.call('HDEL', KEYS[7], role)
 redis.call('HDEL', KEYS[12], role)
 redis.call('HDEL', KEYS[13], role)
 redis.call('DEL', KEYS[8], KEYS[9], KEYS[10])
-return {}`)
+return {'\0forgot', esc}`)
 
 // ForgetIfClear unregisters a retired pop in one script (pop-auto-retire §4
 // step 3): only while own is still its stored intent, the registration is
@@ -181,5 +186,11 @@ func (b *Bus) forgetIfClear(ctx context.Context, token, role, own string, was Re
 	if len(held) == 1 && held[0] == "\x00not the dispatch lease holder" {
 		return ForgetResult{}, ErrNotHolder
 	}
-	return ForgetResult{Forgot: len(held) == 0, Held: held}, nil
+	if len(held) == 2 && held[0] == "\x00forgot" {
+		return ForgetResult{Forgot: true, EscID: held[1]}, nil
+	}
+	if len(held) == 0 { // never written now; an empty held list is never a forget
+		return ForgetResult{}, fmt.Errorf("forget %s: the script returned nothing", role)
+	}
+	return ForgetResult{Held: held}, nil
 }

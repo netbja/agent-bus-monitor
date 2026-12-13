@@ -1,0 +1,268 @@
+package dispatch
+
+import (
+	"context"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/redis/go-redis/v9"
+)
+
+// stale-queue-drain §2, step 1: the dispatcher sends one `resolved` (wake=no,
+// to the escalation target, ref = the escalation's id, field agent) when a
+// write drops an escalation that has ended, and keeps the escalation's id in
+// the wake record (esc_id) until then.
+
+// resolveds is every resolved cmd about agent.
+func resolveds(t *testing.T, r *redis.Client, b *bus.Bus, agent string) []redis.XMessage {
+	t.Helper()
+	var out []redis.XMessage
+	for _, m := range entries(t, r, b, "cmd") {
+		if m.Values["type"] == bus.CmdResolved && m.Values["agent"] == agent {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// checkResolved: exactly the escalations refs, in order, each from dispatch
+// to master, wake=no.
+func checkResolved(t *testing.T, r *redis.Client, b *bus.Bus, agent string, refs ...string) {
+	t.Helper()
+	got := resolveds(t, r, b, agent)
+	if len(got) != len(refs) {
+		t.Fatalf("resolved about %s: %d %+v, want refs %v", agent, len(got), got, refs)
+	}
+	for i, m := range got {
+		v := m.Values
+		if v["ref"] != refs[i] || v["target"] != "master" || v["from"] != dispatchFrom || v["wake"] != "no" {
+			t.Errorf("resolved %d = %+v, want ref %s from dispatch to master, wake=no", i, v, refs[i])
+		}
+	}
+}
+
+// seedWake writes rec for agent under a lease taken and released before the
+// dispatcher starts.
+func seedWake(t *testing.T, b *bus.Bus, agent string, rec bus.WakeRecord) {
+	t.Helper()
+	ctx := context.Background()
+	if ok, err := b.AcquireDispatch(ctx, "seed", 10*time.Second); err != nil || !ok {
+		t.Fatalf("AcquireDispatch = %v, %v", ok, err)
+	}
+	if err := b.PutWake(ctx, agent, "seed", rec); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.ReleaseDispatch(ctx, "seed"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Rule 1: the queue read, the record cleared, one resolved for its escalation.
+func TestRunClearAfterEscalationResolves(t *testing.T) {
+	b, r := dialRun(t)
+	ctx := context.Background()
+	id := send(t, b, "ghost", "hello?")
+	cfg := fastConfig()
+	cfg.EscalateAfter = 100 * time.Millisecond
+	start(t, b, newFakeRT(alwaysReady), cfg)
+	waitFor(t, 3*time.Second, "escalation", func() bool { return len(escalations(t, r, b, "ghost")) == 1 })
+	esc := escalations(t, r, b, "ghost")[0].ID
+	waitFor(t, 2*time.Second, "esc_id recorded", func() bool {
+		w, _ := wakeOf(t, b, "ghost")
+		return w.Escalated == "true" && w.EscID == esc
+	})
+	if n := len(resolveds(t, r, b, "ghost")); n != 0 {
+		t.Fatalf("resolved before the end: %d", n)
+	}
+	if err := r.XGroupSetID(ctx, bus.StreamKey(b.Project(), "cmd"), "ghost", id).Err(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, 3*time.Second, "cleared", func() bool {
+		w, _ := wakeOf(t, b, "ghost")
+		return w.State == "clear"
+	})
+	time.Sleep(200 * time.Millisecond) // more passes: still one
+	checkResolved(t, r, b, "ghost", esc)
+	if w, _ := wakeOf(t, b, "ghost"); w.EscID != "" {
+		t.Fatalf("esc_id kept after the clear: %+v", w)
+	}
+}
+
+// The agent's own progress ends the escalation, before the next one.
+func TestRunProgressResolvesTheEscalation(t *testing.T) {
+	b, r := dialRun(t)
+	ctx := context.Background()
+	register(t, b, "coder", "p-coder")
+	first := send(t, b, "coder", "one")
+	send(t, b, "coder", "two")
+	cfg := fastConfig()
+	cfg.EscalateAfter = 100 * time.Millisecond
+	start(t, b, newFakeRT(errIn), cfg)
+	waitFor(t, 3*time.Second, "first escalation", func() bool { return len(escalations(t, r, b, "coder")) == 1 })
+	esc := escalations(t, r, b, "coder")[0].ID
+	if err := r.XGroupSetID(ctx, bus.StreamKey(b.Project(), "cmd"), "coder", first).Err(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, 3*time.Second, "second escalation", func() bool { return len(escalations(t, r, b, "coder")) == 2 })
+	time.Sleep(200 * time.Millisecond)
+	checkResolved(t, r, b, "coder", esc)
+	if w, _ := wakeOf(t, b, "coder"); w.EscID != escalations(t, r, b, "coder")[1].ID {
+		t.Fatalf("esc_id = %q, want the second escalation's", w.EscID)
+	}
+}
+
+// Another process behind the agent (an identity change) ends it.
+func TestRunIdentityChangeResolvesTheEscalation(t *testing.T) {
+	b, r := dialRun(t)
+	register(t, b, "coder", "p-coder")
+	send(t, b, "coder", "one")
+	cfg := fastConfig()
+	cfg.MaxTries = 1 // one prompt records the process, then rule 4 escalates
+	rt := newFakeRT(alwaysReady)
+	start(t, b, rt, cfg)
+	waitFor(t, 3*time.Second, "escalation", func() bool {
+		w, _ := wakeOf(t, b, "coder")
+		return w.Escalated == "true" && w.EscID != "" && w.PID == testPID
+	})
+	esc := escalations(t, r, b, "coder")[0].ID
+	if _, err := b.Status(context.Background(), "coder", "idle", "", bus.AgentIdent{Pane: "p-coder", PID: testPID + 1, PIDStart: testStart}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, 3*time.Second, "resolved", func() bool { return len(resolveds(t, r, b, "coder")) >= 1 })
+	time.Sleep(200 * time.Millisecond)
+	checkResolved(t, r, b, "coder", esc)
+}
+
+// A pane cause that ends (the re-arm) ends the escalation.
+func TestRunReArmResolvesTheEscalation(t *testing.T) {
+	b, r := dialRun(t)
+	register(t, b, "coder", "p-coder")
+	send(t, b, "coder", "one")
+	var back atomic.Bool
+	rt := newFakeRT(func(string, int) Inspection {
+		in := readyIn()
+		if !back.Load() {
+			in.State, in.Ready = "blocked", false
+		}
+		return in
+	})
+	cfg := fastConfig()
+	cfg.EscalateAfter = 100 * time.Millisecond
+	start(t, b, rt, cfg)
+	waitFor(t, 3*time.Second, "escalated", func() bool {
+		w, _ := wakeOf(t, b, "coder")
+		return w.Escalated == "true" && w.EscCause == "agent blocked" && w.EscID != ""
+	})
+	esc := escalations(t, r, b, "coder")[0].ID
+	back.Store(true)
+	waitFor(t, 3*time.Second, "a wake once the tab is back", func() bool { return len(rt.Prompts()) == 1 })
+	time.Sleep(200 * time.Millisecond)
+	checkResolved(t, r, b, "coder", esc)
+}
+
+// A new message alone re-opens the wake but ends nothing: no resolved, the
+// id carried; the agent's progress later resolves the carried one.
+func TestRunNewMessageCarriesTheEscalation(t *testing.T) {
+	b, r := dialRun(t)
+	ctx := context.Background()
+	register(t, b, "coder", "p-coder")
+	first := send(t, b, "coder", "one")
+	const carried = "1000-0"
+	seedWake(t, b, "coder", bus.WakeRecord{State: "deferred", PID: testPID, PIDStart: testStart,
+		Escalated: "true", EscID: carried, HighID: first})
+	rt := newFakeRT(alwaysReady)
+	start(t, b, rt, fastConfig())
+	time.Sleep(200 * time.Millisecond) // the same obligation: rule 3, nothing
+	if n := len(rt.Prompts()); n != 0 {
+		t.Fatalf("prompted the same escalated obligation: %d", n)
+	}
+	second := send(t, b, "coder", "two")
+	waitFor(t, 3*time.Second, "prompt on the new message", func() bool { return len(rt.Prompts()) == 1 })
+	waitFor(t, 2*time.Second, "re-opened record", func() bool {
+		w, _ := wakeOf(t, b, "coder")
+		return w.Escalated == "" && w.State == "prompted"
+	})
+	if w, _ := wakeOf(t, b, "coder"); w.EscID != carried {
+		t.Fatalf("esc_id = %q, want %q carried", w.EscID, carried)
+	}
+	checkResolved(t, r, b, "coder")
+	if err := r.XGroupSetID(ctx, bus.StreamKey(b.Project(), "cmd"), "coder", second).Err(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, 3*time.Second, "resolved", func() bool { return len(resolveds(t, r, b, "coder")) >= 1 })
+	time.Sleep(200 * time.Millisecond)
+	checkResolved(t, r, b, "coder", carried)
+	if w, _ := wakeOf(t, b, "coder"); w.EscID != "" {
+		t.Fatalf("esc_id kept: %+v", w)
+	}
+}
+
+// A new escalation replaces a carried id: the carried one is resolved then.
+func TestRunNewEscalationResolvesTheCarriedOne(t *testing.T) {
+	b, r := dialRun(t)
+	send(t, b, "ghost", "hello?")
+	const carried = "1000-0"
+	seedWake(t, b, "ghost", bus.WakeRecord{State: "deferred", EscID: carried})
+	cfg := fastConfig()
+	cfg.EscalateAfter = 100 * time.Millisecond
+	start(t, b, newFakeRT(alwaysReady), cfg)
+	waitFor(t, 3*time.Second, "escalation", func() bool { return len(escalations(t, r, b, "ghost")) == 1 })
+	esc := escalations(t, r, b, "ghost")[0].ID
+	waitFor(t, 2*time.Second, "new esc_id", func() bool {
+		w, _ := wakeOf(t, b, "ghost")
+		return w.EscID == esc
+	})
+	time.Sleep(200 * time.Millisecond)
+	checkResolved(t, r, b, "ghost", carried)
+	if m := resolveds(t, r, b, "ghost")[0]; !bus.IDLess(m.ID, esc) {
+		t.Errorf("the carried escalation was resolved after the new one was sent")
+	}
+}
+
+// An escalation only notified (the target cannot act: it is the agent
+// itself) has no cmd, so no id and nothing to resolve.
+func TestRunNotifyOnlyEscalationHasNoID(t *testing.T) {
+	b, r := dialRun(t)
+	ctx := context.Background()
+	id := send(t, b, "master", "wake up")
+	cfg := fastConfig()
+	cfg.EscalateAfter = 100 * time.Millisecond
+	start(t, b, newFakeRT(alwaysReady), cfg)
+	waitFor(t, 3*time.Second, "escalated", func() bool {
+		w, _ := wakeOf(t, b, "master")
+		return w.Escalated == "true"
+	})
+	if w, _ := wakeOf(t, b, "master"); w.EscID != "" {
+		t.Fatalf("esc_id with no escalation cmd: %+v", w)
+	}
+	if err := r.XGroupSetID(ctx, bus.StreamKey(b.Project(), "cmd"), "master", id).Err(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, 3*time.Second, "cleared", func() bool {
+		w, _ := wakeOf(t, b, "master")
+		return w.State == "clear"
+	})
+	checkResolved(t, r, b, "master")
+}
+
+// The dispatcher's pop end forgot an escalated agent: one resolved for the
+// escalation id the forget deleted; none when the record held none.
+func TestPopEndResolvesTheForgottenEscalation(t *testing.T) {
+	for _, c := range []struct{ name, escID string }{{"escalated", "1000-0"}, {"no escalation", ""}} {
+		t.Run(c.name, func(t *testing.T) {
+			w := newPopWorld(t, "pop")
+			w.l.cfg.PopRetire.End = func(context.Context, string, string, int64) PopEnd {
+				return PopEnd{Ended: true, Detail: "pane w1:p3 closed", EscID: c.escID}
+			}
+			w.pass()
+			w.pass()
+			if c.escID == "" {
+				checkResolved(t, w.r, w.b, "security")
+				return
+			}
+			checkResolved(t, w.r, w.b, "security", c.escID)
+		})
+	}
+}
