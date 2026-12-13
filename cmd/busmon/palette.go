@@ -80,7 +80,6 @@ func init() {
 		return palCmd{Name: name, Summary: summary, Act: act, Aliases: aliases}
 	}
 	paletteTable = []palCmd{
-		a("requests", "every open thread: the Board with the filter all", ActRequests, "f2", "r", "req"),
 		a("services", "the project's services, their cards and logs", ActServices, "f3", "s", "svc"),
 		a("health", "the project's measured checks", ActHealth, "f5"),
 		a("help", "every key, and these commands", ActHelp, "f1", "?"),
@@ -122,7 +121,7 @@ func init() {
 }
 
 // paletteAliasMatch: a one-letter alias is exact and case-sensitive (busmon
-// pairs letters by case: r Requests, R recap); any other ignores case.
+// pairs letters by case, R recap); any other ignores case.
 func paletteAliasMatch(alias, q string) bool {
 	if len([]rune(alias)) == 1 {
 		return alias == q

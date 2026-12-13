@@ -63,7 +63,6 @@ const (
 	ActCompose
 	ActComposeAt
 	ActHelp
-	ActRequests
 	ActServices
 	ActEscape
 	ActSend
@@ -293,7 +292,7 @@ var (
 		{Keys: "x", Help: "Board: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)", Act: ActNowClose, Panels: []PanelID{PanelNow}, match: runeIs('x')},
 		{Keys: "enter", Hint: "detail", Alt: "v", Act: ActOpen, match: either(keyIs(keyEnter), runeIs('v'))},
 		{Keys: "y", Hint: "copy", Act: ActCopy, match: runeIs('y')},
-		{Keys: "f", Hint: "filter", Act: ActFilter, match: runeIs('f')},
+		{Keys: "f", Hint: "filter", Help: "filter: Activity by @agent or words; the Board by @agent and words, and f all shows every open thread, those between agents too", Act: ActFilter, match: runeIs('f')},
 		{Keys: "u", Help: "Activity: the next unread message for you (" + GlyphDotFull + "), wrapping", Act: ActNextUnread, match: runeIs('u')},
 		{Keys: "N", Help: "Activity: mark all read, every unread line no For you card holds (asks first; z undoes it)", Act: ActMarkAllRead, Panels: activityOnly, match: runeIs('N')},
 		{Keys: "m", Help: "Activity: the selected line read or unread (a line a For you card holds: open its card, T)", Act: ActMarkToggle, Panels: activityOnly, match: runeIs('m')},
@@ -313,7 +312,6 @@ var (
 		{Keys: "@", Act: ActComposeAt, match: runeIs('@')},
 		{Keys: "I", Help: "write in the compose window (several lines, Ctrl+S sends)", Act: ActComposeOpen, match: runeIs('I')},
 		{Keys: "esc", Hint: "back", Act: ActEscape, match: keyIs(keyEscape)},
-		{Keys: "F2", Hint: "requests", Alt: "r", Help: "the Board with every open thread (filter all)", Act: ActRequests, match: either(keyIs(keyF2), runeIs('r'))},
 		{Keys: "F3", Hint: "services", Alt: "s", Act: ActServices, match: either(keyIs(keyF3), runeIs('s'))},
 		{Keys: "R", Help: "since you left: Activity lists what happened since your last visit, newest first (enter opens a line, Y copies them); R again: back to the normal filter", Act: ActRecap, match: runeIs('R')},
 		{Keys: "p P", Hint: "plan", Help: "the batch's plan in a drawer: NOW, NEXT, LATER, DONE, the progress; enter opens a task, d shows done, esc closes", Act: ActPlan, match: runeIs('p', 'P')},

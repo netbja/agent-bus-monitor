@@ -268,8 +268,6 @@ func TestLookupMatrix(t *testing.T) {
 		{"at composes", ModeShell, PanelAgents, TierWide, rk('@'), ActComposeAt},
 		{"F1", ModeShell, PanelAgents, TierWide, kc(keyF1), ActHelp},
 		{"?", ModeShell, PanelAgents, TierWide, rk('?'), ActHelp},
-		{"F2", ModeShell, PanelAgents, TierWide, kc(keyF2), ActRequests},
-		{"r", ModeShell, PanelAgents, TierWide, rk('r'), ActRequests},
 		{"y copies", ModeShell, PanelActivity, TierWide, rk('y'), ActCopy},
 		{"PgDn", ModeShell, PanelActivity, TierWide, kc(keyPgDn), ActPageDown},
 		{"Home", ModeShell, PanelActivity, TierWide, kc(keyHome), ActFirst},
@@ -700,7 +698,8 @@ func TestShellDeleteClosesAnOpenThreadWithAReply(t *testing.T) {
 	id := fmt.Sprintf("%d-0", time.Now().Add(-time.Hour).UnixMilli())
 	st.cmdHistory = []bus.Event{{Kind: "cmd", ID: id, Type: "directive", From: "master", Target: "claude-hl-coder", Message: "x"}}
 	fw := &fakeWriter{}
-	m := keys(t, shellOf(t, st, 160, 45, fw), 'r') // every thread: Now, f all (busmon-three-tabs §3); x closes (§4.5)
+	m := keys(t, shellOf(t, st, 160, 45, fw), '1', 'f') // every thread: the Board, f all (busmon-three-tabs §3); x closes (§4.5)
+	m = keys(t, typeText(t, m, "all"), kEnter)
 	m.selectCardKey("thr:" + id)
 	if m.lists.now.Selected() != "thr:"+id {
 		t.Fatalf("no row for the thread")

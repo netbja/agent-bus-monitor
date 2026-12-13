@@ -33,7 +33,7 @@ func reqShell(t *testing.T, w, h int, fw *fakeWriter) Model {
 	}
 	snap.agents = agents
 	m = step(t, m, pollMsg{snap: snap, at: shellNow})
-	m.ui.now.filter = "all" // r, F2: every thread (busmon-three-tabs §9)
+	m.ui.now.filter = "all" // f all: every thread (busmon-three-tabs §9)
 	m.focusTab(PanelNow)
 	m.refresh()
 	return m

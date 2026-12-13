@@ -185,10 +185,6 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 		cmd = m.openTracked(m.ui.focus, false)
 	case ActCopy:
 		cmd = m.copySelected()
-	case ActRequests: // r, F2: Now with the filter all, every thread (busmon-three-tabs §3)
-		m.ui.now.setFilter("all")
-		m.focusTab(PanelNow)
-		m.refresh()
 	case ActServices:
 		cmd = m.servicesCmd(0)
 	case ActHealth:

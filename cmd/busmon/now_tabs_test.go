@@ -26,8 +26,7 @@ func nowShell(t *testing.T, w, h int) Model {
 
 // §3: 1, 2 and 3 pick the Board, Plan and Activity at every tier; ← and →
 // step the tabs and wrap from Plan and Activity, and move the Board's
-// columns on the Board (busmon-kanban §5); the narrow tier's 4 is Agents;
-// r and F2 open the Board with the filter all.
+// columns on the Board (busmon-kanban §5); the narrow tier's 4 is Agents.
 func TestThreeTabsKeys(t *testing.T) {
 	pinLocal(t)
 	for _, size := range [][2]int{{140, 40}, {100, 30}} {
@@ -55,12 +54,6 @@ func TestThreeTabsKeys(t *testing.T) {
 		m = keys(t, m, '3')
 		if m = keys(t, m, '4'); m.ui.focus != PanelActivity {
 			t.Fatalf("%v: 4 moved the focus to %v: no fourth tab", size, m.ui.focus)
-		}
-		for _, k := range []any{'r', tea.Key{Code: tea.KeyF2}} {
-			n := keys(t, keys(t, m, '3'), k)
-			if n.ui.focus != PanelNow || n.ui.now.filter != "all" || n.rd.open() {
-				t.Fatalf("%v: %v focused %v filter %q", size, k, n.ui.focus, n.ui.now.filter)
-			}
 		}
 	}
 	m := nowShell(t, 60, 20)

@@ -32,9 +32,9 @@ func palTop(m Model) (overlayKind, bool) {
 	return 0, false
 }
 
-// /req + Enter opens Requests as F2 does (the same route, runPanelAct).
+// /svc + Enter opens Services as F3 does (the same route, runPanelAct).
 func TestPaletteRunsAClassARowAsItsKey(t *testing.T) {
-	for line, key := range map[string]any{"/req": tea.Key{Code: tea.KeyF2}, "/health": tea.Key{Code: tea.KeyF5},
+	for line, key := range map[string]any{"/svc": tea.Key{Code: tea.KeyF3}, "/health": tea.Key{Code: tea.KeyF5},
 		"/f1": tea.Key{Code: tea.KeyF1}, "/history": 'H', "/about": 'A', "/tokens": 'U', "/R": 'R'} {
 		m, _ := palShell(t)
 		viaKey, _ := palShell(t)
@@ -60,24 +60,26 @@ func TestPaletteRunsAClassARowAsItsKey(t *testing.T) {
 // when they did; typing again makes the typed line count again.
 func TestPaletteEnterRule(t *testing.T) {
 	m, _ := palShell(t)
-	if m = palette(t, m, "/r", kEnter); m.rd.open() || m.ui.focus != PanelNow || m.ui.now.filter != "all" { // Now, every thread (busmon-three-tabs §3)
-		t.Fatalf("/r + Enter: page %v, focus %v", m.rd.top(), m.ui.focus)
+	f5, _ := palShell(t)
+	svc, svcOK := palTop(keys(t, f5, tea.Key{Code: tea.KeyF5}))
+	if k, ok := palTop(palette(t, m, "/h", kEnter)); k != svc || ok != svcOK || !ok { // h: no name; the top row, health, as F5
+		t.Fatalf("/h + Enter: page %v %v, F5's %v", k, ok, svc)
 	}
-	second := paletteTable[paletteMatch("r")[1]].Name
+	second := paletteTable[paletteMatch("h")[1]].Name
 	m, _ = palShell(t)
-	m = palette(t, m, "/r", kDown)
+	m = palette(t, m, "/h", kDown)
 	want := keys(t, m, kEnter)
 	viaName, _ := palShell(t)
 	viaName = palette(t, viaName, "/"+second, kEnter)
 	k1, ok1 := palTop(want)
 	k2, ok2 := palTop(viaName)
 	if k1 != k2 || ok1 != ok2 {
-		t.Fatalf("/r ↓ Enter ran %v, the second row %s runs %v", k1, second, k2)
+		t.Fatalf("/h ↓ Enter ran %v, the second row %s runs %v", k1, second, k2)
 	}
 	m, _ = palShell(t)
-	m = palette(t, m, "/r", kDown, 'e', kEnter) // /re: no exact name; the top row (requests)
-	if m.rd.open() || m.ui.focus != PanelNow || m.ui.now.filter != "all" {
-		t.Fatalf("/r ↓ e Enter: page %v, focus %v", m.rd.top(), m.ui.focus)
+	m = palette(t, m, "/h", kDown, 'e', kEnter) // /he: no exact name; the top row (health)
+	if k, ok := palTop(m); k != svc || ok != svcOK {
+		t.Fatalf("/h ↓ e Enter: page %v %v, F5's %v", k, ok, svc)
 	}
 }
 
@@ -106,7 +108,7 @@ func TestPaletteCtrlPFromAPage(t *testing.T) {
 	if m.ui.line != lineMessage || m.ui.edit != "/" || !m.paletteListOn() {
 		t.Fatalf("Ctrl+P on the panels: %v %q", m.ui.line, m.ui.edit)
 	}
-	if !strings.Contains(m.grid().plain(), "/requests") {
+	if !strings.Contains(m.grid().plain(), "/services") {
 		t.Fatal("the list is not drawn")
 	}
 	m, _ = palShell(t)
@@ -114,7 +116,7 @@ func TestPaletteCtrlPFromAPage(t *testing.T) {
 	if k, ok := palTop(m); !ok || k != ovHealth || m.ui.edit != "/" {
 		t.Fatalf("Ctrl+P on a page: page %v, edit %q", m.rd.top(), m.ui.edit)
 	}
-	if !strings.Contains(m.grid().plain(), "/requests") {
+	if !strings.Contains(m.grid().plain(), "/services") {
 		t.Fatal("the list is not drawn over the page")
 	}
 	m = typeText(t, m, "filter coder")
@@ -201,7 +203,7 @@ func TestPaletteSetJumpsToTheKey(t *testing.T) {
 // The help page lists the commands from the same table.
 func TestPaletteInTheHelp(t *testing.T) {
 	text := plainOf(helpText())
-	for _, want := range []string{"COMMANDS", "/requests", "/write <agent> <text>", "/set [key]", "Ctrl+P"} {
+	for _, want := range []string{"COMMANDS", "/services", "/write <agent> <text>", "/set [key]", "Ctrl+P"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("help lacks %q", want)
 		}

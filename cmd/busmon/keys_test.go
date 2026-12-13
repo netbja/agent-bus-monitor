@@ -112,7 +112,7 @@ func TestHelpListsEveryBinding(t *testing.T) {
 			}
 		}
 	}
-	for _, alt := range []string{"enter v", "F1 ?", "F2 r", "i :", "shift-tab", "pgup", "pgdn", "home g", "^C"} {
+	for _, alt := range []string{"enter v", "F1 ?", "i :", "shift-tab", "pgup", "pgdn", "home g", "^C"} {
 		if !strings.Contains(plainOf(help), alt) {
 			t.Errorf("help lacks %q", alt)
 		}
@@ -139,10 +139,10 @@ func TestFooterGroupsFKeys(t *testing.T) {
 			fs = append(fs, k)
 		}
 	}
-	if strings.Join(fs, " ") != "F1 F2 F3 F5 F6" {
+	if strings.Join(fs, " ") != "F1 F3 F5 F6" {
 		t.Fatalf("F-keys %v in footer %v", fs, keys)
 	}
-	if first+len(fs) != len(keys) || strings.Join(keys[first:], " ") != "F1 F2 F3 F5 F6" {
+	if first+len(fs) != len(keys) || strings.Join(keys[first:], " ") != "F1 F3 F5 F6" {
 		t.Fatalf("F-keys not grouped at the end: %v", keys)
 	}
 }

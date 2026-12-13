@@ -207,7 +207,7 @@ func TestPaletteClassCOneRunAtATime(t *testing.T) {
 // Started from a page with Ctrl+P, a class C row closes it (§4.1).
 func TestPaletteClassCClosesThePage(t *testing.T) {
 	w := newPalCWorld(t, "charlie")
-	w.m = keys(t, w.m, tea.Key{Code: tea.KeyF2}, kCtrlP)
+	w.m = keys(t, w.m, tea.Key{Code: tea.KeyF5}, kCtrlP)
 	w.m = typeText(t, w.m, "backup")
 	w.press(t, tea.KeyPressMsg(kEnter))
 	if _, open := palTop(w.m); open || w.m.ui.sleepAsk == nil {
