@@ -69,6 +69,9 @@ var aclPinned = []struct {
 	{ACLBusmon, "../cmd/busmon/projects_admin.go", "ProjectMemory(", []string{"memory", "usage", "{p}:board"}},
 	{ACLAdmin, "../backup/host.go", ".RedisInfo(", []string{"info", "server", "memory"}},
 	{ACLAdmin, "../cmd/agentbus/restorecmd.go", ".RedisInfo(", []string{"info", "server", "memory"}},
+	// agentbus deliver marks the merge queue due as master (merge-popup-setting);
+	// its tests stub MarkDue, so the recording never saw the SET (#1118's NOPERM)
+	{ACLMaster, "../cmd/agentbus/deliver.go", "b.MarkMergeQueueDue", []string{"set", "{p}:mergequeue:due", "x", "ex", "x"}},
 }
 
 func TestACLRoleOf(t *testing.T) {
