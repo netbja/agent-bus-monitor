@@ -2,7 +2,7 @@
  ♙ Charlie [human]  claude 5h 62% │ 7d 41%  grok 5h 100% held 15:44             
  ⚠ master is down: no request can be cancelled or reassigned · +4 alerts (F5)   
 ─ Agents ─ 9 agents · 1 working · 2 blocked · 1 dormant (a shows) ──────────────
-╭─  1 Brd   2 Pln   3 Act    ‹ For you 4 · In progress… ─ 7 cards · 4 actions ─╮
+╭─  1 Board   2 Plan   3 Act    ‹ For you 4 · In progress 1 › Re… ─ 7 · 4 act ─╮
 │Stuck on review · 1 PR waits for foureyes, oldest 3h                          │
 │For you                               4 In progress                          1│
 │─────────────────────────────────────── ──────────────────────────────────────│

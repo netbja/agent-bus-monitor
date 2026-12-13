@@ -1,7 +1,7 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙3  ●2        
  ♙ Charlie [human]  claude 5h 62% │ 7d 41%  grok 5h 100% held 15:44             
 ─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─────────────
-╭─  1 Brd   2 Pln   3 Act    For you 3 · In prog… ─ 7 cards · 3 actions · 1 ⚠ ─╮
+╭─  1 Brd   2 Pln   3 Act    For you 3 · In progress 1 · ‹… ─ 7 · 3 act · 1 ⚠ ─╮
 │Stuck on review · 1 PR waits, no gate open, oldest 3h                         │
 │Review                                1 Merge                                1│
 │─────────────────────────────────────── ──────────────────────────────────────│

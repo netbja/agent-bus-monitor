@@ -690,8 +690,14 @@ func (m *Model) fillBoard(width int) {
 	for _, c := range cols {
 		cards += counts[c]
 	}
-	label := Line{{Text: boardLabel(cards, b.actions(), marks), Role: RoleMuted}}
-	l.SetFrame(m.lowerTitleBeside(PanelNow, title, label), label)
+	// The long label when it fits beside the whole title, else the short one
+	// (foureyes r2, master's option a); either stays whole, the strip's window too.
+	text := boardLabel(cards, b.actions(), marks)
+	if m.lowerTitle(PanelNow, title).Width()+Width(text)+5 > m.layout.Lower.W-4 {
+		text = boardLabelShort(cards, b.actions(), marks)
+	}
+	label := Line{{Text: text, Role: RoleMuted}}
+	l.SetFrame(m.lowerTitleBeside(PanelNow, title, label, stripWindow(title)), label)
 }
 
 // boardLabel is the frame's label: cards and actions apart, "7 cards · 9
@@ -705,6 +711,20 @@ func boardLabel(cards, actions, marks int) string {
 		label += fmt.Sprintf(" %s %d %s", GlyphNone, marks, GlyphWarn)
 	}
 	return label
+}
+
+// stripWindow is how many cells of the title after its first segment run
+// through the strip's closing mark: the columns in view, which stay when the
+// title is cut. No closing mark: all of it.
+func stripWindow(title Line) int {
+	n := 0
+	for _, s := range title[min(1, len(title)):] {
+		if i := strings.Index(s.Text, GlyphChoiceR); i >= 0 {
+			return n + Width(s.Text[:i+len(GlyphChoiceR)])
+		}
+		n += Width(s.Text)
+	}
+	return n
 }
 
 // prefixed is l after a separating space, nil when l is.
@@ -999,4 +1019,20 @@ func (m Model) agentsFoldLine(w int) Line {
 // DetailText, every newline and control a space.
 func cardLine(s string) string {
 	return strings.Join(strings.Fields(DetailText(s)), " ")
+}
+
+// boardLabelShort is boardLabel when room is short: "7 · 3 act · 1 ⚠"
+// (foureyes r2, master's option a); with nothing to act on, the long words.
+func boardLabelShort(cards, actions, marks int) string {
+	if actions == 0 && marks == 0 {
+		return textfmt.Count(cards, "card")
+	}
+	label := strconv.Itoa(cards)
+	if actions > 0 {
+		label += fmt.Sprintf(" %s %d act", GlyphNone, actions)
+	}
+	if marks > 0 {
+		label += fmt.Sprintf(" %s %d %s", GlyphNone, marks, GlyphWarn)
+	}
+	return label
 }

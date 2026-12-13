@@ -2,7 +2,7 @@
  paused · resumes in 1h52 (lunch)  claude 5h 62%            
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
  1 Board   2 Plan   3 Activity · 7 new   4 Agents           
-╭─ Board  ‹ For you 4 › In progres… ─ 4 cards · 4 actions ─╮
+╭─ Board  ‹ For you 4 › In progress 0 · Revi… ─ 4 · 4 act ─╮
 │For you                                                  4│
 │─────────────────╭──────────────────────╮─────────────────│
 │▌review lot 1?   │                      │      master · 4m│

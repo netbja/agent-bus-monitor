@@ -118,20 +118,38 @@ func TestBoardCardsAndActions(t *testing.T) {
 	}
 }
 
-// reviewer-codex r1: the label stays whole beside the title, at every width
-// the goldens draw; the tabs shorten, then the strip is cut.
+// reviewer-codex r1, foureyes r2 (master: option a): the label stays whole
+// beside the title, long when it fits, short when room is short, so the tab's
+// unread note and the strip's window stay too.
 func TestBoardLabelWholeBesideTheTitle(t *testing.T) {
 	pinLocal(t)
-	want := "7 cards " + GlyphNone + " 3 actions " + GlyphNone + " 1 " + GlyphWarn
-	for _, size := range [][2]int{{60, 24}, {80, 30}, {120, 40}, {160, 45}} { // 60: the narrow tier
-		m, _ := boardShell(t, size[0], size[1], nil)
-		g := m.grid()
-		top := g.rowText(m.layout.Lower.Y)
-		if !strings.Contains(top, want+" ") {
-			t.Errorf("%dx%d: the frame's top %q lacks %q", size[0], size[1], top, want)
+	long := "7 cards " + GlyphNone + " 3 actions " + GlyphNone + " 1 " + GlyphWarn
+	short := "7 " + GlyphNone + " 3 act " + GlyphNone + " 1 " + GlyphWarn
+	for _, c := range []struct {
+		w, h        int
+		label, note string
+	}{
+		{60, 24, short, ""}, // the narrow tier: no tabs
+		{80, 30, short, ""}, // the tabs are short names already at 80
+		{120, 40, short, "3 Activity " + GlyphNone + " 7 new"},
+		{160, 45, long, "3 Activity " + GlyphNone + " 7 new"},
+	} {
+		m, _ := boardShell(t, c.w, c.h, nil)
+		top := m.grid().rowText(m.layout.Lower.Y)
+		if !strings.Contains(top, " "+c.label+" ") {
+			t.Errorf("%dx%d: the frame's top %q lacks %q", c.w, c.h, top, c.label)
 		}
-		if !strings.Contains(top, "For you 3") {
-			t.Errorf("%dx%d: the strip lost its first column: %q", size[0], size[1], top)
+		if c.label == short && strings.Contains(top, long) {
+			t.Errorf("%dx%d: both labels: %q", c.w, c.h, top)
 		}
+		if !strings.Contains(top, c.note) {
+			t.Errorf("%dx%d: the tab's note %q is gone: %q", c.w, c.h, c.note, top)
+		}
+		if !strings.Contains(top, GlyphChoiceL+" For you 3") || !strings.Contains(top, GlyphChoiceR) {
+			t.Errorf("%dx%d: the strip lost its window: %q", c.w, c.h, top)
+		}
+	}
+	if got := boardLabelShort(3, 0, 0); got != "3 cards" {
+		t.Errorf("short, nothing to act on: %q, want the long words", got)
 	}
 }
