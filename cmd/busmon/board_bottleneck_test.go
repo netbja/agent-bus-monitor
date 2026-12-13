@@ -132,6 +132,9 @@ func TestStuckLineClickUnderIt(t *testing.T) {
 	if _, _, ok := m.boardAt(in, x, in.Y); ok {
 		t.Fatal("a click on the Stuck line selected something")
 	}
+	if _, key, ok := m.boardAt(in, x, in.Y+2); ok && key != "" { // the rule under the header, one row lower for the line (foureyes r2)
+		t.Fatalf("a click on the header's rule selected %q", key)
+	}
 	c, key, ok := m.boardAt(in, x, in.Y+3) // the line, the header, the rule, then the first card
 	if !ok || c != boardReview || key != rv.rows[0].key || key == "" {
 		t.Fatalf("a click on the first card gave %v %q %v, want review %q", c, key, ok, rv.rows[0].key)
@@ -142,8 +145,24 @@ func TestStuckLineClickUnderIt(t *testing.T) {
 // shorter than the rows the fill gave the columns, and nothing of the Board
 // is drawn on its bottom border or under it (foureyes, board-bottleneck r1).
 func TestBoardStaysInsideItsFrame(t *testing.T) {
-	for _, state := range []string{"plan", "plan-groups"} {
-		m := inState(t, fixtureShell(t, 140, 40), state)
+	for _, state := range []string{"plan", "plan-groups", "plan+drawer"} {
+		m := inState(t, fixtureShell(t, 140, 40), strings.TrimSuffix(state, "+drawer"))
+		if strings.HasSuffix(state, "+drawer") { // the Board's own drawer, sized from the fill's rect (foureyes r2): open, then the plan drawer
+			snap := shellFixture(shellNow)
+			snap.planState = goldenPlan()
+			m = step(t, fixtureShell(t, 140, 40), pollMsg{snap: snap, at: shellNow})
+			if !m.selectCardKey("plan:drawer") {
+				t.Fatal("no plan:drawer card")
+			}
+			m = keys(t, m, kEnter)
+			if m.ui.now.drawer == "" {
+				t.Fatalf("%s: enter opened no drawer", state)
+			}
+			m = keys(t, m, 'p')
+			if len(m.boardV.drawer) == 0 {
+				t.Fatalf("%s: the plan drawer closed the Board's", state)
+			}
+		}
 		fr := m.lists.now.rect
 		lines := strings.Split(m.grid().plain(), "\n")
 		bottom := []rune(lines[fr.Y+fr.H-1])
@@ -152,6 +171,14 @@ func TestBoardStaysInsideItsFrame(t *testing.T) {
 		}
 		if below := lines[fr.Y+fr.H]; strings.Contains(below, "enter open") {
 			t.Errorf("%s: a card row under the Board's frame: %q", state, below)
+		}
+		for _, dl := range m.boardV.drawer { // a drawer line's words on the border or under it (its rule looks like the border)
+			words := strings.Trim(dl.text(), "─ ")
+			for y := fr.Y + fr.H - 1; y < len(lines) && words != ""; y++ {
+				if strings.Contains(lines[y], words) {
+					t.Errorf("%s: the drawer's %q drawn at row %d, the frame ends at %d", state, words, y, fr.Y+fr.H-1)
+				}
+			}
 		}
 	}
 }
