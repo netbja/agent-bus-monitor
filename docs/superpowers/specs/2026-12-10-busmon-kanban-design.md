@@ -10,6 +10,9 @@
     `x`, `+ -` on the Board (§5); `Enter` sends in every compose, now question Q4; `Y` on Activity
     a new binding (§6); the 184 cells are the board's inner width (§4.2); every message but a
     same-target motion bumps the frame revision (§7.2).
+- **Amended 2026-12-13** by board-plan-spec (`2026-12-13-board-plan-refinements-design.md`): For you is
+  an overlay on a workflow stage (§3.2), the drawer and selection bound to the card's key (§4.3), keys
+  (§5), the chat pane (§9), two new settings (§11). That note wins where they differ.
 - Date: 2026-12-10. Author: architect. Base: origin/dev `4ba18f0d`.
 - Source: the person's typed directive, relayed by master as task `busmon-kanban-spec` (cmd
   `1796888092612-0`), file `/data/projects/agent-bus-monitor-doc/directive-master-kanban.md`, and
