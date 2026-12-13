@@ -457,8 +457,9 @@ func (l *loop) proveClear(ctx context.Context, a string, c bus.ClearReservation,
 		switch {
 		case proved && !wrote:
 			waits, err := l.waitsOn(ctx, a)
-			if err != nil {
-				return err
+			if err != nil { // the clause only informs: a failed read never keeps a cleared agent from its hand-off
+				l.logError(a, "clear-waits", err)
+				waits = ""
 			}
 			text := fmt.Sprintf("context cleared: re-run your boot steps (load your role's skills, read the memory index), then read your hand-off: agentbus reports %s%s", report, waits)
 			if _, err := l.b.FencedCmdOnce(ctx, l.token, clearEnd(a), sess, dispatchFrom, a, bus.CmdDirective, text, false); err != nil {

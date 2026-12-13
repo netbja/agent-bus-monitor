@@ -82,14 +82,70 @@ func TestClearPassClearsDespiteAnOpenAsk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	other, _, err := w.b.Ask(ctx, bus.AskDef{From: "foureyes", Title: "U", Questions: []bus.AskQuestion{
+		{ID: "d", Header: "Date", Question: "When?", Options: []bus.AskOption{{Label: "Tue"}}}}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	w.pass()
 	if w.clears() != 1 {
 		t.Fatalf("an open ask held the clear: %d", w.clears())
 	}
 	w.prove()
 	w.pass()
-	if got := w.cmds(); len(got) != 1 || !strings.Contains(got[0], "You wait on: ask "+id+". Their answers wake you.") {
+	if got := w.cmds(); len(got) != 1 || !strings.Contains(got[0], "You wait on: ask "+id+". Their answers wake you.") || strings.Contains(got[0], other) {
+		t.Fatalf("resume (foureyes' ask %s is not coder's): %q", other, got)
+	}
+}
+
+// D3: a gate on the agent opened after its clear is read when the resume
+// directive is sent, and named from the agent's side.
+func TestClearPassResumeNamesAGateOnIt(t *testing.T) {
+	w := newClearWorld(t, true)
+	ctx := context.Background()
+	w.pass()
+	if w.clears() != 1 {
+		t.Fatalf("clears %d", w.clears())
+	}
+	if err := w.b.OpenChallenge(ctx, "coder", "r7", "foureyes|review r7"); err != nil {
+		t.Fatal(err)
+	}
+	w.prove()
+	w.pass()
+	if got := w.cmds(); len(got) != 1 || !strings.HasSuffix(got[0], "You wait on: challenge r7 from foureyes. Their answers wake you.") {
 		t.Fatalf("resume: %q", got)
+	}
+}
+
+// D3's clause is informational: a failed read of the gates (a non-hash gate
+// key, which an agent user can write) still sends the resume directive,
+// without the clause, and logs the error; it never leaves a cleared agent
+// untold.
+func TestClearPassResumeWithoutTheClauseOnAReadError(t *testing.T) {
+	w := newClearWorld(t, true)
+	buf := w.withLog()
+	ctx := context.Background()
+	w.pass()
+	if w.clears() != 1 {
+		t.Fatalf("clears %d", w.clears())
+	}
+	bad := w.b.Project() + ":gate:zz"
+	t.Cleanup(func() { w.r.Del(ctx, bad) })
+	if err := w.r.Set(ctx, bad, "x", 0).Err(); err != nil {
+		t.Fatal(err)
+	}
+	w.prove()
+	w.pass()
+	got := w.cmds()
+	if len(got) != 1 || !strings.Contains(got[0], "then read your hand-off: agentbus reports "+w.rep) || strings.Contains(got[0], "You wait on") {
+		t.Fatalf("resume: %q", got)
+	}
+	var logged bool
+	for _, l := range strings.Split(buf.String(), "\n") {
+		logged = logged || strings.Contains(l, `"op":"clear-waits"`) && strings.Contains(l, "WRONGTYPE")
+	}
+	if !logged {
+		t.Fatalf("the read error was not logged: %s", buf.String())
 	}
 }
 
@@ -134,6 +190,28 @@ func TestClearPassTwoRecordsOneSessionSayItTwice(t *testing.T) {
 	d := logLines(t, buf, "clear-deferred")
 	if n := len(w.cmds()); n != 2 || len(d) != 2 || d[1]["reason"] != "a review gate is open" {
 		t.Fatalf("second record: %d notices, deferred %v", n, d)
+	}
+}
+
+// D5: a failed read of the wake record is "unknown", never "no wake".
+func TestHandoffVoidWakeReadError(t *testing.T) {
+	w := newClearWorld(t, true)
+	buf := w.withLog()
+	ctx := context.Background()
+	if err := w.r.Set(ctx, bus.WakeKey(w.b.Project(), "coder"), "x", 0).Err(); err != nil { // WRONGTYPE on HGETALL
+		t.Fatal(err)
+	}
+	w.prove()
+	snaps, _ := w.b.Agents(ctx)
+	if err := w.l.handoffPass(ctx, snaps); err != nil {
+		t.Fatal(err)
+	}
+	v := logLines(t, buf, "handoff-void")
+	if len(v) != 1 {
+		t.Fatalf("handoff-void lines: %v", v)
+	}
+	if s, _ := v[0]["woken"].(string); !strings.HasPrefix(s, "unknown: ") || !strings.Contains(s, "WRONGTYPE") {
+		t.Fatalf("woken: %v", v[0])
 	}
 }
 
