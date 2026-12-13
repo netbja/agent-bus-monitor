@@ -114,13 +114,13 @@ func TestAutoRetireForgetIsFenced(t *testing.T) {
 		t.Fatal(err)
 	}
 	was := retiredAs(t, b, "security")
-	if _, err := b.ForgetIfClearFenced(ctx, "other", "security", own, was); !errors.Is(err, ErrNotHolder) {
+	if _, err := b.ForgetIfClearFenced(ctx, "other", "security", own, was, "master"); !errors.Is(err, ErrNotHolder) {
 		t.Fatalf("a forget without the lease: %v", err)
 	}
 	if !registered(t, b, "security") {
 		t.Fatal("unregistered without the lease")
 	}
-	res, err := b.ForgetIfClearFenced(ctx, "tok", "security", own, was)
+	res, err := b.ForgetIfClearFenced(ctx, "tok", "security", own, was, "master")
 	if err != nil || !res.Forgot {
 		t.Fatalf("forget %+v %v", res, err)
 	}

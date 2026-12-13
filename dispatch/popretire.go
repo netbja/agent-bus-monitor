@@ -33,7 +33,9 @@ type PopRetireConfig struct {
 	ProcStart func(pid int) (uint64, error)
 	// End, when set, ends a done pop as `retire --forget` does, every write
 	// fenced by token (the service's popEnd); nil: master is told to run it.
-	End func(ctx context.Context, token, role string, episode int64) PopEnd
+	// escalateTo is the escalation target: its forget writes there the
+	// resolved of an escalation the deleted wake record names (stale-queue-drain §2).
+	End func(ctx context.Context, token, role string, episode int64, escalateTo string) PopEnd
 	// Required says whether a role is required (self-repair's); nil: no
 	// manifest read, every role but a pop taken as required. Any other tier
 	// is judged for popStranded only: PopDone refuses it ("not a pop"), so
@@ -49,7 +51,6 @@ type PopEnd struct {
 	Detail string // Ended: what was closed and forgotten
 	Wait   string
 	Failed string
-	EscID  string // Ended: the escalation id of the wake record the forget deleted, "" for none (stale-queue-drain §2)
 }
 
 // PopEndedText is the notice master gets (wake=no) once the dispatcher ended
@@ -203,7 +204,7 @@ func (l *loop) popRetire(ctx context.Context, a string, now time.Time) error {
 // episode's mark keeps either from being sent twice, and a failed episode
 // is not tried again (master ends it by hand).
 func (l *loop) popEnd(ctx context.Context, a string, episode int64) error {
-	r := l.cfg.PopRetire.End(ctx, l.token, a, episode)
+	r := l.cfg.PopRetire.End(ctx, l.token, a, episode, l.cfg.EscalateTo)
 	var text string
 	noWake := false
 	switch {
@@ -226,10 +227,6 @@ func (l *loop) popEnd(ctx context.Context, a string, episode int64) error {
 			action = "pop-end-failed"
 		}
 		l.log(map[string]any{"agent": a, "action": action, "to": l.cfg.EscalateTo, "episode": episode, "reason": r.Failed})
-	}
-	if r.Ended { // after the ledger write (End's) and the notice: the forget deleted the
-		// record, so this pass is the one chance; a failure leaves the alert shown
-		return l.resolve(ctx, a, r.EscID, "forgotten: its pop ended")
 	}
 	return nil
 }

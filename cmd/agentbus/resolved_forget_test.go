@@ -8,17 +8,30 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
-// stale-queue-drain §2: the dispatcher's pop end hands back the escalation id
-// of the wake record its forget deleted, for the loop's resolved.
-func TestPopEndReturnsTheForgottenEscalation(t *testing.T) {
+// stale-queue-drain §2: the dispatcher's pop end forgets an escalated agent
+// and its forget writes exactly one resolved, to the escalation target, in
+// the same script as the forget (so a ledger failure after it loses nothing).
+func TestPopEndResolvesTheForgottenEscalation(t *testing.T) {
 	w, d, _, _, ep := popEndWorld(t)
 	ctx := context.Background()
 	if err := w.b.PutWake(ctx, "security", "tok", bus.WakeRecord{State: "deferred", Escalated: "true", EscID: "1000-0"}); err != nil {
 		t.Fatal(err)
 	}
-	r := popEnd(ctx, w.b, d, "tok", "security", ep)
-	if !r.Ended || r.EscID != "1000-0" {
-		t.Fatalf("popEnd %+v, want ended with esc 1000-0", r)
+	if r := popEnd(ctx, w.b, d, "tok", "security", ep, "master"); !r.Ended {
+		t.Fatalf("popEnd %+v", r)
+	}
+	msgs, err := w.r.XRange(ctx, bus.StreamKey(w.b.Project(), "cmd"), "-", "+").Result()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []map[string]interface{}
+	for _, m := range msgs {
+		if m.Values["type"] == bus.CmdResolved {
+			got = append(got, m.Values)
+		}
+	}
+	if len(got) != 1 || got[0]["ref"] != "1000-0" || got[0]["target"] != "master" || got[0]["agent"] != "security" || got[0]["wake"] != "no" {
+		t.Fatalf("resolved cmds %v, want one for 1000-0 to master", got)
 	}
 }
 

@@ -247,22 +247,44 @@ func TestRunNotifyOnlyEscalationHasNoID(t *testing.T) {
 	checkResolved(t, r, b, "master")
 }
 
-// The dispatcher's pop end forgot an escalated agent: one resolved for the
-// escalation id the forget deleted; none when the record held none.
-func TestPopEndResolvesTheForgottenEscalation(t *testing.T) {
-	for _, c := range []struct{ name, escID string }{{"escalated", "1000-0"}, {"no escalation", ""}} {
-		t.Run(c.name, func(t *testing.T) {
-			w := newPopWorld(t, "pop")
-			w.l.cfg.PopRetire.End = func(context.Context, string, string, int64) PopEnd {
-				return PopEnd{Ended: true, Detail: "pane w1:p3 closed", EscID: c.escID}
-			}
-			w.pass()
-			w.pass()
-			if c.escID == "" {
-				checkResolved(t, w.r, w.b, "security")
-				return
-			}
-			checkResolved(t, w.r, w.b, "security", c.escID)
-		})
+// The dispatcher's pop end gets the escalation target, for its forget to
+// write the resolved there (the forget's own script: bus
+// TestForgetIfClearFencedResolves; the loop sends nothing after End).
+func TestPopEndGetsTheEscalationTarget(t *testing.T) {
+	w := newPopWorld(t, "pop")
+	var to []string
+	w.l.cfg.PopRetire.End = func(_ context.Context, _, _ string, _ int64, escalateTo string) PopEnd {
+		to = append(to, escalateTo)
+		return PopEnd{Ended: true, Detail: "pane w1:p3 closed"}
+	}
+	w.pass()
+	if len(to) != 1 || to[0] != w.l.cfg.EscalateTo || to[0] == "" {
+		t.Fatalf("End got escalation targets %q, want [%q]", to, w.l.cfg.EscalateTo)
+	}
+	checkResolved(t, w.r, w.b, "security")
+}
+
+// reviewer-codex r1 finding 1: an escalation only notified (the target is the
+// agent itself) replaces a carried id too: the carried one is resolved, and
+// the record keeps no id (the notice wrote no cmd).
+func TestRunNotifyOnlyEscalationResolvesTheCarriedOne(t *testing.T) {
+	b, r := dialRun(t)
+	send(t, b, "master", "wake up")
+	const carried = "1000-0"
+	seedWake(t, b, "master", bus.WakeRecord{State: "deferred", EscID: carried})
+	cfg := fastConfig()
+	cfg.EscalateAfter = 100 * time.Millisecond
+	start(t, b, newFakeRT(alwaysReady), cfg)
+	waitFor(t, 3*time.Second, "escalated", func() bool {
+		w, _ := wakeOf(t, b, "master")
+		return w.Escalated == "true"
+	})
+	time.Sleep(200 * time.Millisecond)
+	if n := len(escalations(t, r, b, "master")); n != 0 {
+		t.Fatalf("self-escalation cmds = %d, want 0", n)
+	}
+	checkResolved(t, r, b, "master", carried)
+	if w, _ := wakeOf(t, b, "master"); w.EscID != "" {
+		t.Fatalf("esc_id = %q after a notify-only escalation, want none", w.EscID)
 	}
 }

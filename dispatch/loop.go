@@ -930,6 +930,12 @@ func (l *loop) escalate(ctx context.Context, s *step, d Decision) error {
 	note := body
 	notify := l.b.FencedNotify
 	if why := l.recipientCannotAct(s.agent); why != "" {
+		// This escalation replaces a carried one too, though it writes no
+		// cmd: resolve the carried id and keep none (reviewer-codex r1).
+		if err := l.resolve(ctx, s.agent, r.EscID, "replaced by a new escalation, notified only"); err != nil {
+			return err
+		}
+		r.EscID = ""
 		notify = l.b.FencedNotifyForPerson // only the person can act: busmon marks it unread
 		// Nobody on the bus can act: the notify is for the person (busmon).
 		note = "⚠ " + body + " (" + why + ")"

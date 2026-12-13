@@ -212,7 +212,7 @@ func TestPopRetirePassNamesAClosedPopsHandoff(t *testing.T) {
 func TestPopRetireEndsThePopItself(t *testing.T) {
 	w := newPopWorld(t, "pop")
 	var calls []string
-	w.l.cfg.PopRetire.End = func(_ context.Context, token, role string, episode int64) PopEnd {
+	w.l.cfg.PopRetire.End = func(_ context.Context, token, role string, episode int64, _ string) PopEnd {
 		calls = append(calls, token+" "+role+" "+strconv.FormatInt(episode, 10))
 		return PopEnd{Ended: true, Detail: "pane w1:p3 closed, pid gone, unregistered (its consumer group kept)"}
 	}
@@ -239,7 +239,7 @@ func TestPopRetireEndsThePopItself(t *testing.T) {
 func TestPopRetireEndWaitsOrFails(t *testing.T) {
 	w := newPopWorld(t, "pop")
 	n := 0
-	w.l.cfg.PopRetire.End = func(context.Context, string, string, int64) PopEnd {
+	w.l.cfg.PopRetire.End = func(context.Context, string, string, int64, string) PopEnd {
 		n++
 		if n == 1 {
 			return PopEnd{Wait: "its pane runs a turn"}
@@ -265,7 +265,7 @@ func TestPopRetireEndWaitsOrFails(t *testing.T) {
 // Never a boot role: PopDone judges pops only, End is never called.
 func TestPopRetireEndNeverABootRole(t *testing.T) {
 	w := newPopWorld(t, "boot")
-	w.l.cfg.PopRetire.End = func(context.Context, string, string, int64) PopEnd {
+	w.l.cfg.PopRetire.End = func(context.Context, string, string, int64, string) PopEnd {
 		t.Fatal("End called for a boot role")
 		return PopEnd{}
 	}

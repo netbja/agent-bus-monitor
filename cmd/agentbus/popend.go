@@ -25,7 +25,7 @@ import (
 // A wait changes no pane (nothing to tell: the next pass judges again); a
 // failure is anything after a close that did not end clean, which master is
 // told about.
-func popEnd(ctx context.Context, b *bus.Bus, d swapDeps, token, role string, episode int64) dispatch.PopEnd {
+func popEnd(ctx context.Context, b *bus.Bus, d swapDeps, token, role string, episode int64, escalateTo string) dispatch.PopEnd {
 	wait := func(format string, a ...any) dispatch.PopEnd { return dispatch.PopEnd{Wait: fmt.Sprintf(format, a...)} }
 	snaps, err := b.Agents(ctx)
 	if err != nil {
@@ -129,7 +129,9 @@ func popEnd(ctx context.Context, b *bus.Bus, d swapDeps, token, role string, epi
 	}
 	ev := bus.SwapEvent{Role: role, FromProvider: snap.Provider, By: dispatchBy, Reason: "work done", OldPID: snap.PID, OldPane: snap.Pane, Kind: bus.SwapKindRetire}
 	var kept []string
-	res, err := b.ForgetIfClearFenced(ctx, token, role, own, bus.RetiredAs{PID: snap.PID, PIDStart: snap.PIDStart, Episode: episode})
+	// The forget writes the resolved of an escalation its wake record names, in
+	// the same script (stale-queue-drain §2): a ledger failure below cannot lose it.
+	res, err := b.ForgetIfClearFenced(ctx, token, role, own, bus.RetiredAs{PID: snap.PID, PIDStart: snap.PIDStart, Episode: episode}, escalateTo)
 	switch {
 	case err != nil:
 		ev.Forgot, ev.Error = "false", "forget: "+err.Error()
@@ -149,9 +151,9 @@ func popEnd(ctx context.Context, b *bus.Bus, d swapDeps, token, role string, epi
 			snap.Pane, snap.PID, strings.Join(kept, "; "), role)}
 	}
 	if closed {
-		return dispatch.PopEnd{Ended: true, EscID: res.EscID, Detail: fmt.Sprintf("already closed (pane %s and pid %d gone), unregistered (its consumer group kept)", snap.Pane, snap.PID)}
+		return dispatch.PopEnd{Ended: true, Detail: fmt.Sprintf("already closed (pane %s and pid %d gone), unregistered (its consumer group kept)", snap.Pane, snap.PID)}
 	}
-	return dispatch.PopEnd{Ended: true, EscID: res.EscID, Detail: fmt.Sprintf("pane %s closed, pid %d gone, unregistered (its consumer group kept)", snap.Pane, snap.PID)}
+	return dispatch.PopEnd{Ended: true, Detail: fmt.Sprintf("pane %s closed, pid %d gone, unregistered (its consumer group kept)", snap.Pane, snap.PID)}
 }
 
 // dispatchBy is the name the dispatcher's own retire is made under.
