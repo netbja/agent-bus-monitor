@@ -112,7 +112,6 @@ func (c *CodexSession) Read(r io.Reader) (Log, error) {
 
 var (
 	codexCall = regexp.MustCompile(`tools\.([A-Za-z0-9_]+)\(`)
-	codexCmd  = regexp.MustCompile(`^\(\s*\{\s*"?cmd"?\s*:\s*("(?:[^"\\]|\\.)*")`)
 )
 
 // codexClass is an exec call's class, from its first tools.* call: an MCP
@@ -129,8 +128,7 @@ func codexClass(js string) string {
 	case strings.HasPrefix(name, "mcp__"):
 		return "mcp"
 	case name == "exec_command":
-		var cmd string
-		if c := codexCmd.FindStringSubmatch(js[m[1]-1:]); c != nil && json.Unmarshal([]byte(c[1]), &cmd) == nil {
+		if cmd, ok := topCmd(js[m[1]-1:]); ok {
 			return Class("Bash", cmd)
 		}
 		return "Bash:other"
@@ -138,4 +136,105 @@ func codexClass(js string) string {
 		return "Codex:" + name
 	}
 	return "other"
+}
+
+// topCmd is the cmd property of the object a call opens with, "({...":
+// found at any position among its top-level properties, never inside
+// another property's value (a string, or a nested object or list); taken
+// only as a double-quoted string, JSON-decoded (reviewer-codex r1).
+func topCmd(s string) (string, bool) {
+	i := 0
+	space := func() {
+		for i < len(s) && strings.ContainsRune(" \t\r\n", rune(s[i])) {
+			i++
+		}
+	}
+	str := func() (string, bool) { // a quoted string at s[i], ' or "
+		q, j := s[i], i+1
+		for j < len(s) && s[j] != q {
+			if s[j] == '\\' {
+				j++
+			}
+			j++
+		}
+		if j >= len(s) {
+			return "", false
+		}
+		raw := s[i : j+1]
+		i = j + 1
+		return raw, true
+	}
+	if !strings.HasPrefix(s, "(") {
+		return "", false
+	}
+	i = 1
+	space()
+	if i >= len(s) || s[i] != '{' {
+		return "", false
+	}
+	i++
+	for {
+		space()
+		if i < len(s) && s[i] == ',' {
+			i++
+			space()
+		}
+		if i >= len(s) || s[i] == '}' {
+			return "", false
+		}
+		var key string
+		if s[i] == '"' || s[i] == '\'' {
+			raw, ok := str()
+			if !ok {
+				return "", false
+			}
+			key = raw[1 : len(raw)-1]
+		} else {
+			j := i
+			for j < len(s) && (s[j] == '_' || s[j] == '$' || 'a' <= s[j] && s[j] <= 'z' || 'A' <= s[j] && s[j] <= 'Z' || '0' <= s[j] && s[j] <= '9') {
+				j++
+			}
+			if j == i {
+				return "", false
+			}
+			key, i = s[i:j], j
+		}
+		space()
+		if i >= len(s) || s[i] != ':' {
+			return "", false
+		}
+		i++
+		space()
+		if key == "cmd" {
+			if i >= len(s) || s[i] != '"' {
+				return "", false
+			}
+			raw, ok := str()
+			var cmd string
+			if !ok || json.Unmarshal([]byte(raw), &cmd) != nil {
+				return "", false
+			}
+			return cmd, true
+		}
+		depth := 0 // skip the value: to the next , or } at this level
+		for i < len(s) {
+			c := s[i]
+			if c == '"' || c == '\'' || c == '`' {
+				if _, ok := str(); !ok {
+					return "", false
+				}
+				continue
+			}
+			if depth == 0 && (c == ',' || c == '}') {
+				break
+			}
+			switch c {
+			case '{', '[', '(':
+				depth++
+			case '}', ']', ')':
+				depth--
+			}
+			i++
+		}
+	}
 }

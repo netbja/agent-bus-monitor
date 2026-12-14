@@ -144,3 +144,21 @@ func TestMeasureCodexSession(t *testing.T) {
 		t.Errorf("role %+v", r)
 	}
 }
+
+// exec_command's cmd is found at any position among the call's properties,
+// never inside another property's value (reviewer-codex r1).
+func TestCodexClassCmdAnywhere(t *testing.T) {
+	for js, want := range map[string]string{
+		`const r = await tools.exec_command({yield_time_ms: 1000, cmd: "sed -n 1,4p file.go"});`: "Bash:sed",
+		`const r = await tools.exec_command({"workdir":"/x","cmd":"git status"});`:               "Bash:git status",
+		`const r = await tools.exec_command({opts: {cmd: "sed x"}, cmd: "go test ./..."});`:      "Bash:go test",
+		`const r = await tools.exec_command({note: "a, cmd: \"sed x\"", cmd: "ls"});`:            Class("Bash", "ls"),
+		`const r = await tools.exec_command({note: "cmd: \"sed x\""});`:                          "Bash:other",
+		`const r = await tools.exec_command({list: [1, {cmd: "sed"}], yield_time_ms: 5});`:       "Bash:other",
+		`const r = await tools.exec_command({cmd: 'sed single'});`:                               "Bash:other",
+	} {
+		if got := codexClass(js); got != want {
+			t.Errorf("%s: %q, want %q", js, got, want)
+		}
+	}
+}
