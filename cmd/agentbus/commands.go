@@ -262,10 +262,11 @@ var commands = []cli.Command{
 			"agentbus -p demo verdict -s my-task -r dn9abc coder inconclusive \"bus-refused: the sandbox denied the disposable socket\""},
 	},
 	{
-		Name: "verdicts", Usage: []string{"verdicts [--json] [--pr <n> | --subject <s>]"},
+		Name: "verdicts", Usage: []string{"verdicts [--json] [--full] [--pr <n> | --subject <s>]"},
 		Brief:   "show 4-eyes verdicts",
-		Summary: "4-eyes state of a subject (exit 0 approved, 2 pending, 3 rejected), or recent verdicts",
+		Summary: "4-eyes state of a subject (exit 0 approved, 2 pending, 3 rejected): one line per verdict, the text on each reviewer's newest (--full: every text); or recent verdicts",
 		Flags: []cli.Flag{
+			{Long: "full", Help: "a subject's report: every verdict's text; without it, only each reviewer's newest"},
 			{Long: "pr", Short: 'P', Arg: "<n>", Help: "the pull request number"},
 			{Long: "subject", Short: 's', Arg: "<s>", Help: "any other subject"},
 			fJSON,

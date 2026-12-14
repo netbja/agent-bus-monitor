@@ -52,7 +52,7 @@ func TestVerdictsReport(t *testing.T) {
 		{Subject: "pr:25", Reviewer: "claude3", Author: "claude1", Decision: "reject", Message: "typo", TS: ts(120)},
 		{Subject: "pr:25", Reviewer: "claude2", Author: "claude1", Decision: "approve", Message: "LGTM", TS: ts(60)},
 	}
-	out, code := verdictsReport("pr:25", vs, now)
+	out, code := verdictsReport("pr:25", vs, now, true)
 	if code != 0 {
 		t.Fatalf("APPROVED should exit 0, got %d", code)
 	}
@@ -65,7 +65,7 @@ func TestVerdictsReport(t *testing.T) {
 	selfVs := []bus.Verdict{
 		{Subject: "pr:26", Reviewer: "claude1", Author: "claude1", Decision: "approve", TS: ts(10)},
 	}
-	out2, code2 := verdictsReport("pr:26", selfVs, now)
+	out2, code2 := verdictsReport("pr:26", selfVs, now, true)
 	if code2 != 2 {
 		t.Fatalf("PENDING should exit 2, got %d", code2)
 	}
@@ -84,8 +84,8 @@ func TestVerdictsReportInconclusive(t *testing.T) {
 		return bus.Verdict{Subject: "s", Reviewer: reviewer, Author: "coder", Decision: decision, Head: head, Message: decision + " text", TS: ts(ago), TextComplete: "yes"}
 	}
 	vs := []bus.Verdict{v("foureyes", "approve", h, 300), v("reviewer-codex", "approve", h, 200), v("reviewer-codex", "inconclusive", h, 100)}
-	without, wantCode := verdictsReport("s", vs[:2], now)
-	out, code := verdictsReport("s", vs, now)
+	without, wantCode := verdictsReport("s", vs[:2], now, true)
+	out, code := verdictsReport("s", vs, now, true)
 	if code != wantCode || code != 0 {
 		t.Fatalf("exit %d, want %d", code, wantCode)
 	}
@@ -101,19 +101,47 @@ func TestVerdictsReportInconclusive(t *testing.T) {
 	}
 	// A reject standing: the state is unchanged, the line counts for nothing.
 	rs := []bus.Verdict{v("foureyes", "reject", h, 300), v("foureyes", "inconclusive", "", 100)}
-	out, code = verdictsReport("s", rs, now)
+	out, code = verdictsReport("s", rs, now, true)
 	lines = strings.Split(strings.TrimSpace(out), "\n")
 	if code != 3 || !strings.HasPrefix(out, "s: REJECTED") || !strings.HasSuffix(lines[len(lines)-1], "(counts for nothing)") {
 		t.Fatalf("after a reject: %d %q", code, out)
 	}
 	// Only an inconclusive: PENDING.
-	if out, code := verdictsReport("s", rs[1:], now); code != 2 || !strings.HasPrefix(out, "s: PENDING\n") {
+	if out, code := verdictsReport("s", rs[1:], now, true); code != 2 || !strings.HasPrefix(out, "s: PENDING\n") {
 		t.Fatalf("inconclusive alone: %d %q", code, out)
 	}
 	// An inconclusive older than the decider is not "superseded": it never counted.
 	older := []bus.Verdict{v("reviewer-codex", "inconclusive", h, 300), v("foureyes", "approve", h, 100)}
-	out, _ = verdictsReport("s", older, now)
+	out, _ = verdictsReport("s", older, now, true)
 	if lines := strings.Split(out, "\n"); strings.Contains(lines[1], "superseded") || !strings.Contains(lines[1], "(counts for nothing)") {
 		t.Fatalf("an older inconclusive: %q", out)
+	}
+}
+
+// The default subject report (context-economy §9.1): one line per verdict,
+// the text only on each reviewer's newest; --full keeps every text. The
+// roll-up, the head, the notes and the exit code never change.
+func TestVerdictsReportCompact(t *testing.T) {
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	ts := func(m int) int64 { return now.Add(time.Duration(-m) * time.Minute).UnixMilli() }
+	vs := []bus.Verdict{
+		{Subject: "s", Author: "coder", Reviewer: "foureyes", Decision: "reject", Message: "OLD-FOUREYES-TEXT", Findings: []string{"F1", "F2"}, Head: "aaaaaaaaaaaaaaaa", TS: ts(30)},
+		{Subject: "s", Author: "coder", Reviewer: "security", Decision: "approve", Message: "SECURITY-TEXT", Head: "aaaaaaaaaaaaaaaa", TS: ts(20)},
+		{Subject: "s", Author: "coder", Reviewer: "foureyes", Decision: "approve", Message: "NEW-FOUREYES-TEXT", Head: "bbbbbbbbbbbbbbbb", TS: ts(10)},
+	}
+	full, code := verdictsReport("s", vs, now, true)
+	compact, code2 := verdictsReport("s", vs, now, false)
+	if code != code2 || strings.Split(full, "\n")[0] != strings.Split(compact, "\n")[0] {
+		t.Errorf("roll-up or exit differ: %d %d\n%s\n%s", code, code2, full, compact)
+	}
+	if !strings.Contains(full, "OLD-FOUREYES-TEXT") {
+		t.Errorf("--full lost a text:\n%s", full)
+	}
+	if strings.Contains(compact, "OLD-FOUREYES-TEXT") || !strings.Contains(compact, "NEW-FOUREYES-TEXT") || !strings.Contains(compact, "SECURITY-TEXT") {
+		t.Errorf("the default keeps only each reviewer's newest text:\n%s", compact)
+	}
+	lines := strings.Split(strings.TrimRight(compact, "\n"), "\n")
+	if len(lines) != 4 || !strings.Contains(lines[1], "findings=2") || !strings.Contains(lines[1], "head=aaaaaaaaaaaa") || !strings.Contains(lines[1], "(superseded)") {
+		t.Errorf("the older line keeps its head, findings and note:\n%s", compact)
 	}
 }

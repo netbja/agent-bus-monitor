@@ -651,6 +651,7 @@ func main() {
 		os.Exit(runPromote(ctx, b, os.Getenv, promoteCount, rest, os.Stdout, os.Stderr))
 	case "verdicts":
 		rest, asJSON := extractBool(rest, "--json")
+		rest, full := extractBool(rest, "--full") // every verdict's text (context-economy §9.1)
 		if asJSON {
 			rest, pr := extractFlag(rest, "--pr")
 			_, subject := extractFlag(rest, "--subject")
@@ -687,7 +688,7 @@ func main() {
 		if err != nil {
 			die(err.Error())
 		}
-		out, code := verdictsReport(subject, vs, time.Now())
+		out, code := verdictsReport(subject, vs, time.Now(), full)
 		fmt.Print(out)
 		os.Exit(code)
 
