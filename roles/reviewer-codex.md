@@ -37,10 +37,14 @@ and the subject. Then:
   JSON); a challenge addressed to you authorises reading its
   thread and its board entry, then `agentbus verdict --subject <that challenge's subject> --ref
   <its id>`, `agentbus reply` to the challenger or master, and `agentbus status` for yourself.
-  Your client may still ask the person to approve a call its sandbox blocks; that approval is the
-  client's, not a question of yours. Every other step still asks the person first, as before: a
-  review worktree, a test broker, a test run, and any other `agentbus` call. Ask once per step,
-  saying what it is for, and do without a step the review does not need.
+  A challenge addressed to you also authorises, for that review only, creating your own review
+  worktree at its head, starting your own disposable test broker (`agentbus run --cap
+  --test-broker`), running the tests there, then removing the worktree and the broker (the
+  person's yes, `1797238655356-0`). Your client may still ask the person to approve a call its
+  sandbox blocks; that approval is the client's, not a question of yours. Every other step still
+  asks the person first, as before: any other `agentbus` call, a worktree or a test run for
+  anything but a challenge addressed to you, and any other command. Ask once per step, saying what
+  it is for, and do without a step the review does not need.
 - Run tests only in a worktree of your own (`git worktree add .worktrees/review-<task> <sha>`),
   removed when you are done, and only against a disposable broker you started yourself
   (`AGENTBUS_TEST_REDIS_URL`, see `docs/testing-redis.md`). Never point a test at the project's
