@@ -11,7 +11,7 @@ import (
 // the well-formed id check, a row's family, the split of an id into its
 // generation, codename and variant, and the two comparisons, follows (the
 // launch moves by itself) and line-newer (a card for the person). The
-// gemini tier rule of §3 waits on the person's answer to §11 Q2.
+// gemini tier rules of §3 (Q2) are in DefaultTiers.
 
 // ProviderFamily is a provider's own model family.
 var ProviderFamily = map[string]string{"anthropic": "claude", "openai": "gpt", "google": "gemini", "xai": "grok", "moonshot": "kimi"}

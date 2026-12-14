@@ -72,7 +72,9 @@ type Profile struct {
 	Client          string                 `json:"client"`
 	Provider        string                 `json:"provider"`
 	Model           string                 `json:"model"`
-	Tier            string                 `json:"tier,omitempty"` // v0.15.2: resolved to Model at launch
+	Tier            string                 `json:"tier,omitempty"`   // v0.15.2: resolved to Model at launch
+	Follow          string                 `json:"follow,omitempty"` // model-follow §3: "generation", Model the floor
+	Family          string                 `json:"family,omitempty"` // model-follow §3: a tier's family filter
 	Reasoning       string                 `json:"reasoning,omitempty"`
 	ReasoningLevels []string               `json:"reasoning_levels,omitempty"`
 	Options         map[string]string      `json:"-"`
@@ -293,6 +295,61 @@ func (m *Manifest) ProfileNames() []string {
 		return nil
 	}
 	return append([]string(nil), m.profileOrder...)
+}
+
+// followKeys checks a profile's follow and family (model-follow §3): follow
+// is "generation" and needs an exact, versioned model, the floor (a client
+// alias already follows); family filters a tier and needs one.
+func followKeys(profile map[string]interface{}, name, model, tier string) (follow, family string, err error) {
+	if v, ok := profile["follow"]; ok {
+		if follow, _ = v.(string); follow != "generation" {
+			return "", "", fmt.Errorf("profile %s: follow must be \"generation\"", name)
+		}
+		if tier != "" || model == "" {
+			return "", "", fmt.Errorf("profile %s: follow needs model (the floor), not tier", name)
+		}
+		if _, versioned := models.SplitID(model); !versioned {
+			return "", "", fmt.Errorf("profile %s: follow needs an exact model id with a version: %s is a client alias, which already follows", name, model)
+		}
+		if !models.WellFormed(model, model) {
+			return "", "", fmt.Errorf("profile %s: follow needs an exact model id with a version: %s is not one", name, model)
+		}
+	}
+	if v, ok := profile["family"]; ok {
+		family, _ = v.(string)
+		if !knownFamily(family) {
+			return "", "", fmt.Errorf("profile %s: family must be one of %s", name, strings.Join(familyNames(), ", "))
+		}
+		if tier == "" {
+			return "", "", fmt.Errorf("profile %s: family filters a tier: set tier with it, not model", name)
+		}
+	}
+	return follow, family, nil
+}
+
+func knownFamily(f string) bool {
+	for _, n := range models.ProviderFamily {
+		if n == f {
+			return true
+		}
+	}
+	return false
+}
+
+func familyNames() []string {
+	var out []string
+	for _, n := range models.ProviderFamily {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// ProfileFamily is a tier profile's family filter, as declared; "" none.
+func (m *Manifest) ProfileFamily(name string) string {
+	p, _ := asTable(m.Profiles[name])
+	f, _ := p["family"].(string)
+	return f
 }
 
 // ProfileModel is a profile's provider and its model or tier, as declared
@@ -516,7 +573,7 @@ func (m *Manifest) resolve(role, override string) (Profile, error) {
 		if !profileIsTable {
 			return Profile{}, fmt.Errorf("profile %s must be a table", profileName)
 		}
-		if err := checkKeys(profile, set("client", "provider", "model", "tier", "reasoning", "reasoning_levels", "options", "env_refs"), "profile "+profileName); err != nil {
+		if err := checkKeys(profile, set("client", "provider", "model", "tier", "follow", "family", "reasoning", "reasoning_levels", "options", "env_refs"), "profile "+profileName); err != nil {
 			return Profile{}, err
 		}
 	}
@@ -540,6 +597,11 @@ func (m *Manifest) resolve(role, override string) (Profile, error) {
 			return Profile{}, fmt.Errorf("profile %s: set model or tier, not both", profileName)
 		}
 		tier = t
+	}
+	declared, _ := profile["model"].(string)
+	follow, family, ferr := followKeys(profile, profileName, declared, tier)
+	if ferr != nil {
+		return Profile{}, ferr
 	}
 	model, ok := checkedString(profile["model"], "model")
 	if tier != "" {
@@ -616,7 +678,7 @@ func (m *Manifest) resolve(role, override string) (Profile, error) {
 		}
 	}
 	resolved := Profile{
-		Client: client, Provider: provider, Model: model, Tier: tier, Reasoning: reasoning,
+		Client: client, Provider: provider, Model: model, Tier: tier, Follow: follow, Family: family, Reasoning: reasoning,
 		ReasoningLevels: levels, Options: map[string]string{}, OptionsRaw: cloneTable(optionMap), EnvRefs: refs,
 		Profile: profileName, Role: role, Legacy: legacy, Manifest: m.manifestPath,
 	}

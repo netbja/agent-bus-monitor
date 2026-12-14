@@ -592,7 +592,7 @@ func TestLaunchResolvesATier(t *testing.T) {
 	must(t, err)
 	old := ResolveTier
 	t.Cleanup(func() { ResolveTier = old })
-	ResolveTier = func(provider, tier string) (string, error) {
+	ResolveTier = func(provider, tier, family string) (string, error) {
 		if provider == "test-provider" && tier == "frontier" {
 			return "best-model", nil
 		}
@@ -603,7 +603,7 @@ func TestLaunchResolvesATier(t *testing.T) {
 	if !strings.HasPrefix(out, "kimi --model best-model ") {
 		t.Fatalf("dry run = %q", out)
 	}
-	ResolveTier = func(string, string) (string, error) { return "", errors.New("no frontier model known") }
+	ResolveTier = func(string, string, string) (string, error) { return "", errors.New("no frontier model known") }
 	if _, _, err := f.launch(m, "coder", "AGENT_LAUNCH_DRYRUN=1"); err == nil || !strings.Contains(err.Error(), "no frontier model") {
 		t.Fatalf("missing tier model: %v", err)
 	}

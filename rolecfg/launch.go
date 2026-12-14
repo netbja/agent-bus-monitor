@@ -553,8 +553,13 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 	if err != nil {
 		return err
 	}
+	if p.Follow != "" { // model-follow §4, §5: the floor's line, from the table
+		if p, err = followLaunch(m, role, p, cfg.Stderr); err != nil {
+			return err
+		}
+	}
 	if p.Tier != "" { // v0.15.2 §10.3: the table's model for this tier, now
-		id, err := ResolveTier(p.Provider, p.Tier)
+		id, err := ResolveTier(p.Provider, p.Tier, p.Family)
 		if err != nil {
 			return err
 		}
@@ -1121,17 +1126,62 @@ func ClientExecutable(p Profile) string {
 }
 
 // ResolveTier is the model a tier stands for at provider in the machine's
-// model table (agentbus models). Tests replace it.
-var ResolveTier = func(provider, tier string) (string, error) {
+// model table (agentbus models), among family's rows when family is set
+// (model-follow §3). Tests replace it.
+var ResolveTier = func(provider, tier, family string) (string, error) {
 	t, err := models.Load(models.CachePath())
 	if err != nil {
 		return "", fmt.Errorf("model table: %w", err)
 	}
-	r, ok := t.Resolve(provider, tier, time.Now())
+	r, ok := t.ResolveFamily(provider, tier, family, time.Now())
 	if !ok {
-		return "", fmt.Errorf("no %s model known for %s in the model table: run agentbus models --refresh, or set model in the profile", tier, provider)
+		of := provider
+		if family != "" {
+			of = family + " at " + provider
+		}
+		return "", fmt.Errorf("no %s model known for %s in the model table: run agentbus models --refresh, or set model in the profile", tier, of)
 	}
 	return r.ID, nil
+}
+
+// followLaunch is a follow profile's launch (model-follow §4, §5): the id the
+// decision runs, said on stderr when something moved; on fallback, the
+// role's first fallback profile, resolved as the launch would (a follow
+// profile there decides with no fallback of its own); refused, an error
+// that says what the person can do. The audit line is step 3's.
+func followLaunch(m *Manifest, role string, p Profile, stderr io.Writer) (Profile, error) {
+	fallbacks := m.Fallbacks(role)
+	d := ResolveFollow(p, len(fallbacks) > 0)
+	if d.Outcome != "" {
+		fmt.Fprintf(stderr, "note: model-follow: %s", d.Detail)
+	}
+	switch d.Outcome {
+	case FollowRefused:
+		fmt.Fprintln(stderr)
+		if d.Proposal != "" {
+			return p, fmt.Errorf("profile %s: %s is gone from the model table and only %s is listed: confirm it, or change model in the profile (the floor)", p.Profile, d.Accepted, d.Proposal)
+		}
+		return p, fmt.Errorf("profile %s: %s is gone from the model table and no model of its line is listed: run agentbus models --refresh, or change model in the profile (the floor)", p.Profile, d.Accepted)
+	case FollowFallback:
+		fmt.Fprintf(stderr, ": runs on %s\n", fallbacks[0])
+		fb, err := m.ResolveWith(role, fallbacks[0])
+		if err != nil {
+			return p, err
+		}
+		if fb.Follow != "" {
+			if d := ResolveFollow(fb, false); d.Run != "" {
+				fb.Model = d.Run
+			} else {
+				return p, fmt.Errorf("profile %s: fallback %s cannot run either: %s", p.Profile, fb.Profile, d.Detail)
+			}
+		}
+		return fb, nil
+	}
+	if d.Outcome != "" {
+		fmt.Fprintln(stderr)
+	}
+	p.Model = d.Run
+	return p, nil
 }
 
 // ShellSplit is the inverse of ShellJoin: it splits a POSIX-quoted command
