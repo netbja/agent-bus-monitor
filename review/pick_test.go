@@ -85,6 +85,11 @@ func TestChooseRefuses(t *testing.T) {
 		!strings.Contains(err.Error(), "foureyes: quota-held") || !strings.Contains(err.Error(), "reviewer-codex: not running, auto_pop off") {
 		t.Errorf("none available: %v", err)
 	}
+	// the author is never picked, not even as the last same-model choice
+	self := []Candidate{{Role: "foureyes", Family: "anthropic", Running: true, Held: "quota"}, {Role: "reviewer-codex", Family: "openai", Running: true}}
+	if p, err := Choose("reviewer-codex", "openai", self); err == nil || !strings.Contains(err.Error(), "reviewer-codex: the author") {
+		t.Errorf("the author as its own reviewer: %+v %v", p, err)
+	}
 	if _, err := Choose("coder", "anthropic", nil); err == nil || !strings.Contains(err.Error(), "no code reviewer role") {
 		t.Errorf("no candidates: %v", err)
 	}

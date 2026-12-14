@@ -108,6 +108,19 @@ func TestReviewPickFamilyFromTheModelTable(t *testing.T) {
 	}
 }
 
+// The author's family too: a Claude model through agy is the anthropic
+// family, so its reviewer is reviewer-codex, not foureyes.
+func TestReviewPickAuthorFamilyFromTheModelTable(t *testing.T) {
+	d := pickFake(t, map[string]bus.AgentSnapshot{"coder": {Provider: "google", Model: "claude-sonnet-9"}, "foureyes": {Provider: "anthropic"}}, nil, nil)
+	d.Table = func() (*models.Table, error) {
+		return &models.Table{Providers: map[string]*models.Provider{"google": {Rows: []models.Row{{ID: "claude-sonnet-9", Family: "anthropic"}}}}}, nil
+	}
+	code, out, errs := runPick(t, d, "pick", "s", "--author", "coder")
+	if code != 0 || !strings.HasPrefix(out, "reviewer-codex\n") || !strings.Contains(out, "another family than coder's anthropic") {
+		t.Errorf("exit %d out %q err %q", code, out, errs)
+	}
+}
+
 // Fail closed: a read that fails picks nobody (exit 1, the read named), an
 // author with no provider on its snapshot picks nobody, none available is
 // exit 1 with why each is not; a usage error is 2.

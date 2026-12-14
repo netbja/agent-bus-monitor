@@ -209,6 +209,7 @@ func TestDeriveSameModel(t *testing.T) {
 		{"an unknown provider is never another", []bus.Verdict{pv("1-0", "s", "foureyes", "approve", hA, "anthropic", "anthropic"), pv("2-0", "s", "x", "approve", hA, "anthropic", "")}, true},
 		{"an unknown author provider is never another", []bus.Verdict{pv("1-0", "s", "reviewer-codex", "approve", hA, "", "openai")}, true},
 		{"another family's approve of an older head does not count", []bus.Verdict{pv("1-0", "s", "reviewer-codex", "approve", hB, "anthropic", "openai"), pv("2-0", "s", "foureyes", "approve", hA, "anthropic", "anthropic")}, true},
+		{"the approver's older head under another provider (before a swap) does not count", []bus.Verdict{pv("1-0", "s", "reviewer-codex", "approve", hB, "anthropic", "openai"), pv("2-0", "s", "reviewer-codex", "approve", hA, "anthropic", "anthropic")}, true},
 		{"another family on a second subject of the head", []bus.Verdict{pv("1-0", "s", "foureyes", "approve", hA, "anthropic", "anthropic"), pv("2-0", "pr-s", "reviewer-codex", "approve", hA, "anthropic", "openai")}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
