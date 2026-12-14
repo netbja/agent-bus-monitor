@@ -76,9 +76,14 @@ func TestReadCodexTools(t *testing.T) {
 		exec(7, "c4", `const r = await tools.write_stdin({session_id: 1, chars: ""});`).execOut(8, "c4", "zzz").
 		exec(9, "c5", `const r = await tools.`+secret+`({});`).execOut(10, "c5", "w").
 		add("response_item", 11, map[string]any{"type": "function_call", "name": "wait", "call_id": "f1", "arguments": `{"cell_id":"1"}`}).
-		add("response_item", 12, map[string]any{"type": "function_call_output", "call_id": "f1", "output": "done!"})
+		add("response_item", 12, map[string]any{"type": "function_call_output", "call_id": "f1", "output": "done!"}).
+		// a function outside the closed set, and an output whose call was never seen
+		add("response_item", 13, map[string]any{"type": "function_call", "name": secret, "call_id": "f2", "arguments": "{}"}).
+		add("response_item", 14, map[string]any{"type": "function_call_output", "call_id": "f2", "output": "ab"}).
+		add("response_item", 15, map[string]any{"type": "function_call_output", "call_id": "never", "output": "abc"})
 	lg := x.log(t, "")
-	want := []ToolResult{{at(2), "Bash:sed", 320}, {at(4), "Bash:other", 1}, {at(6), "mcp", 2}, {at(8), "Codex:write_stdin", 3}, {at(10), "other", 1}, {at(12), "Codex:wait", 5}}
+	want := []ToolResult{{at(2), "Bash:sed", 320}, {at(4), "Bash:other", 1}, {at(6), "mcp", 2}, {at(8), "Codex:write_stdin", 3}, {at(10), "other", 1}, {at(12), "Codex:wait", 5},
+		{at(14), "other", 2}, {at(15), "other", 3}}
 	if len(lg.Tools) != len(want) {
 		t.Fatalf("tools %+v", lg.Tools)
 	}

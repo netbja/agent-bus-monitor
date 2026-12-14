@@ -89,6 +89,11 @@ func TestEconomyCommand(t *testing.T) {
 		[]byte(rollout(now.Add(-15*time.Minute), 500, 400)+rollout(now.Add(-14*time.Minute), 1200, 650)), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// resumed: the next file replays the last total first, then one new request
+	if err := os.WriteFile(filepath.Join(codexRoot, "2026", "12", "14", "rollout-2026-12-14T11-00-00-33333333-cccc.jsonl"),
+		[]byte(rollout(now.Add(-13*time.Minute), 1200, 650)+rollout(now.Add(-12*time.Minute), 1900, 700)), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	var opened []string
 	d := economyDeps{
 		Bus: fakeEconomyBus{
@@ -151,8 +156,8 @@ func TestEconomyCommand(t *testing.T) {
 			t.Errorf("opened %s", p)
 		}
 	}
-	if len(opened) != 3 {
-		t.Errorf("opened %v, want the two recorded Claude sessions' main transcripts and the Codex rollout", opened)
+	if len(opened) != 4 {
+		t.Errorf("opened %v, want the two recorded Claude sessions' main transcripts and the Codex session's two rollouts", opened)
 	}
 	var rep economy.Report
 	if err := json.Unmarshal([]byte(out.String()), &rep); err != nil {
@@ -209,7 +214,7 @@ func TestEconomyCommand(t *testing.T) {
 		t.Errorf("t2's claim ../ %+v", r)
 	}
 	for _, r := range rep.Roles {
-		if r.Role == "reviewer-codex" && (r.Requests != 2 || r.Boot != 400 || r.Max != 650) {
+		if r.Role == "reviewer-codex" && (r.Requests != 3 || r.Boot != 400 || r.Max != 700) {
 			t.Errorf("the Codex session %+v", r)
 		}
 	}
