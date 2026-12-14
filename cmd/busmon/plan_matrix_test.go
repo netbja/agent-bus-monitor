@@ -29,6 +29,12 @@ func TestPlanStageReviewers(t *testing.T) {
 	if got.Stage != stageReview || !slices.Equal(got.Reviewers, []string{"foureyes"}) || got.ReviewSince.UnixMilli() != now.Add(-11*time.Hour).UnixMilli() {
 		t.Fatalf("got %+v", got)
 	}
+	// No gate open: the age is the request's review time (r7 §B10.2), nobody named.
+	in.agents["foureyes"].gates = nil
+	if got := planStage(p.rows[0], p, boardCardsOf(pmBoard(in, &p))); got.Stage != stageReview || len(got.Reviewers) > 0 || got.ReviewSince.IsZero() {
+		t.Fatalf("review with no gate: %+v", got)
+	}
+	in.agents["foureyes"].gates = map[string]string{msID(now.Add(-11 * time.Hour)): bus.FormatGateMeta("coder", "x", "review")}
 	// A gate left open on a task out of review names nobody: the gate is no review.
 	in.requests = []request{tracked("x", "blocked", "coder", now.Add(-time.Hour))}
 	if got := planStage(p.rows[0], p, boardCardsOf(pmBoard(in, &p))); got.Stage == stageReview || len(got.Reviewers) > 0 || !got.ReviewSince.IsZero() {
@@ -249,8 +255,19 @@ func TestPlanHeaderCounters(t *testing.T) {
 // outside the plan; the bar's ?N beside it.
 func TestPlanForYouLine(t *testing.T) {
 	mx := pmMatrix(t, p3())
-	if got := strings.TrimRight(planForYouLine(mx, diagnosis{Cause: "Reviewing", Agent: "reviewer-codex"}, 0, 200).text(), " "); got != "For you · nothing · no open question in this plan; it waits on reviewer-codex, not you" {
-		t.Errorf("none: %q", got)
+	for _, c := range []struct {
+		d    diagnosis
+		want string
+	}{
+		{diagnosis{Cause: "Stalled", Agent: "coder"}, "; it waits on coder, not you"},
+		{diagnosis{Cause: "Next to land", Detail: "1"}, "; it waits on the merge queue, not you"},
+		{diagnosis{Cause: "Reviewing", Detail: "1"}, "; it waits on the reviewers, not you"}, // no gate read: the words alone
+		{diagnosis{Cause: "Waits on you", Agent: "coder"}, ""},
+		{diagnosis{Cause: "Moving"}, ""}, // r7: the clause alone in the moving case
+	} {
+		if got := strings.TrimRight(planForYouLine(mx, c.d, 0, 200).text(), " "); got != "For you · nothing · no open question in this plan"+c.want {
+			t.Errorf("%s: %q", c.d.Cause, got)
+		}
 	}
 	if got := strings.TrimRight(planForYouLine(mx, diagnosis{}, 2, 200).text(), " "); got != "For you · nothing · no open question in this plan · 2 outside this plan" {
 		t.Errorf("outside: %q", got)
@@ -265,6 +282,45 @@ func TestPlanForYouLine(t *testing.T) {
 	}
 	if bar := planHeaderBar(planState{}, mx, 200); !strings.Contains(bar.text(), " ?2  ") {
 		t.Errorf("the bar's ?N: %q", bar.text())
+	}
+}
+
+// r7 §B10.1 line 3 on what diagnose returns: a task in review with a fresh
+// gate and no question names its reviewer (diagnose puts it in Detail,
+// never in Agent).
+func TestPlanForYouNamesTheReviewers(t *testing.T) {
+	pinLocal(t)
+	st := diagShared(t, "coder/review", plan.InReview)
+	freshGate(st, "foureyes", "idle")
+	m := fixtureShell(t, 140, 45)
+	m = step(t, m, pollMsg{snap: takeSnapshot(st, shellNow), at: shellNow})
+	m.now = shellNow
+	if d := planDiagnosis(m.diagInputOf()); d.Cause != "Reviewing" || d.Agent != "" {
+		t.Fatalf("the fixture's diagnosis: %+v", d)
+	}
+	m = keys(t, m, '2')
+	var line string
+	for _, l := range strings.Split(m.grid().plain(), "\n") {
+		if i := strings.Index(l, "For you · "); i >= 0 {
+			line = strings.TrimRight(l[i:], "│ ")
+		}
+	}
+	if !strings.HasPrefix(line, "For you · nothing · no open question in this plan; it waits on foureyes, not you") {
+		t.Fatalf("the For you line: %q", line)
+	}
+}
+
+// A narrow cell clips the for you label and keeps its * (the help names it):
+// "for…* 2" at 120 columns, never "for y… 2".
+func TestPlanColumnsKeepTheForYouMark(t *testing.T) {
+	var c planStageCounts
+	c.ForYou = 2
+	for _, cell := range []int{8, 9, 14} {
+		got := planColumnsLine(c, planLayout{tier: planTierCompact, title: 26, cell: cell}, -1, 400).text()
+		i := strings.Index(got, " 2")
+		if i < 0 || !strings.HasSuffix(got[:i], "*") || Width(got[strings.LastIndex(got[:i], " ")+1:i])+2 > cell {
+			t.Errorf("cell %d: %q", cell, got)
+		}
 	}
 }
 
@@ -485,6 +541,11 @@ func TestMatrixFixtureStages(t *testing.T) {
 		t.Errorf("k1's reviewers %v", got)
 	}
 	// The two-level chain: 9 waits on 7, which waits on 3, which is in review.
+	// §6.2: a task with two prerequisites lists both in the strip, the chain for the first.
+	f2 := planSelectByKeys(t, m, "f2")
+	if d := f2.planTabDetail(f2.layout.rect(PanelPlan).W - 2); !strings.Contains(d[2].text(), "which waits kanban:4 is ready "+GlyphNone+" also waits 1") {
+		t.Errorf("f2's strip: %q", linesText(d))
+	}
 	if got, want := planWaitChain(mx, mx.Tasks["k9"], shellNow), "which waits 7 "+GlyphArrowR+" 3 is review"; !strings.HasPrefix(got, want) {
 		t.Errorf("k9's chain %q, want %q…", got, want)
 	}

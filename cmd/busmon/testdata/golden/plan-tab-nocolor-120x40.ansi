@@ -12,7 +12,7 @@
 [1m│[m[1mv0.36 · Waits on you[m · person needs a decision · enter                                                                [1m│[m
 [1m│[mFor you · 1 question: pl 2 asks Plan lifecycle step 5: a person task's command · enter opens it                       [1m│[m
 [1m│[m                                                                                                                      [1m│[m
-[1m│[m                                         merged 3 merge 0  review 1 worki… 1 [1mfor y…[m[1m 1[m block… 0 ready 4  waits 6       [1m│[m
+[1m│[m                                         merged 3 merge 0  review 1 worki… 1 [1mfor …*[m[1m 1[m block… 0 ready 4  waits 6       [1m│[m
 [1m│[m▼ [1mPlan lifecycle            [m ███▒▒▒··──  1        ·        4        ·        2        ·        2        3←mq:4        [1m│[m
 [1m│[m    #    task                                                                                   agent      state      [1m│[m
 [1m│[m[7m▶ [m[7m  4    release draft and internal load                                                        coder2     review[m[7m     [m[1m│[m

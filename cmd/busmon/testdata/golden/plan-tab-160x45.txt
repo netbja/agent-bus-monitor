@@ -5,7 +5,7 @@
 │v0.36 · Waits on you · person needs a decision · enter                                                                ││  ● v0.36  3/15  now                  │
 │For you · 1 question: pl 2 asks Plan lifecycle step 5: a person task's command · enter opens it                       ││  v0.28.1  2026-11-10  –              │
 │                                                                                                                      ││  v0.28.0  2026-11-08  2 tasks        │
-│                                         merged 3 merge 0  review 1 worki… 1 for y… 1 block… 0 ready 4  waits 6       ││  v0.27.0  2026-11-01  –              │
+│                                         merged 3 merge 0  review 1 worki… 1 for …* 1 block… 0 ready 4  waits 6       ││  v0.27.0  2026-11-01  –              │
 │▼ Plan lifecycle             ███▒▒▒··──  1        ·        4        ·        2        ·        2        3←mq:4        ││                                      │
 │    #    task                                                                                   agent      state      ││                                      │
 │▶   4    release draft and internal load                                                        coder2     review     ││                                      │

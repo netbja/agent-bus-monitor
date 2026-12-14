@@ -308,8 +308,11 @@ func planColumnsLine(c planStageCounts, lay planLayout, bold int, width int) Lin
 	for i, col := range planMatrixCols {
 		num := strconv.Itoa(col.count(c))
 		name := col.label()
-		if Width(name)+1+Width(num) > lay.cell {
-			name = Truncate(name, max(1, lay.cell-1-Width(num)))
+		if room := lay.cell - 1 - Width(num); Width(name) > room {
+			name = Truncate(name, max(1, room))
+			if col.forYou && room > 1 { // the * the help explains survives the clip
+				name = Truncate(strings.TrimSuffix(col.label(), "*"), room-1) + "*"
+			}
 		}
 		role := RoleDim
 		if !col.forYou && col.stage == stageReady {
@@ -377,8 +380,8 @@ func planForYouLine(mx planMatrix, d diagnosis, outside int, width int) Line {
 		l = Line{{Text: fmt.Sprintf("For you · %d %s: %s asks %s · enter opens it", n, q, who, Preview(t.Row.Task.Title)), Role: RoleAttention}}
 	} else {
 		rest := " · nothing · no open question in this plan"
-		if d.Agent != "" && d.Cause != "Waits on you" {
-			rest += "; it waits on " + Preview(d.Agent) + ", not you"
+		if who := planForYouWho(mx, d); who != "" {
+			rest += "; it waits on " + who + ", not you"
 		}
 		l = Line{{Text: "For you", Role: RoleText, Bold: true}, {Text: rest, Role: RoleDim}}
 	}
@@ -386,6 +389,36 @@ func planForYouLine(mx planMatrix, d diagnosis, outside int, width int) Line {
 		l = append(l, Seg{Text: fmt.Sprintf(" · %d outside this plan", outside), Role: RoleMuted})
 	}
 	return FitLine(l, width)
+}
+
+// planForYouWho is who the stuck line names (r7 §B10.1 line 3): in review
+// the reviewers holding the plan's open gates, next to land the merge
+// queue, a cause with an agent that agent; "" when the plan is moving
+// (the clause alone) or the cause waits on the person.
+func planForYouWho(mx planMatrix, d diagnosis) string {
+	switch d.Cause {
+	case "Reviewing":
+		var who []string
+		for _, t := range mx.Tasks {
+			if t.Stage == stageReview {
+				for _, r := range t.Reviewers {
+					if !slices.Contains(who, r) {
+						who = append(who, r)
+					}
+				}
+			}
+		}
+		if len(who) == 0 {
+			return "the reviewers"
+		}
+		slices.Sort(who)
+		return Preview(strings.Join(who, ", "))
+	case "Next to land":
+		return "the merge queue"
+	case "Waits on you":
+		return ""
+	}
+	return Preview(d.Agent)
 }
 
 // planHeaderBar is the header's first line (r7 §B10.1, §6.1): the
@@ -678,7 +711,7 @@ func (m *Model) planStripLines(mx planMatrix, ix planTabIndex, id string, width 
 		if len(t.Reviewers) > 0 {
 			queue := 0
 			for _, o := range mx.Tasks {
-				if o.Stage == stageReview && slices.Contains(o.Reviewers, t.Reviewers[0]) {
+				if o.Stage == stageReview && slices.ContainsFunc(o.Reviewers, func(r string) bool { return slices.Contains(t.Reviewers, r) }) {
 					queue++
 				}
 				set = append(set, o.Reviewers...)
@@ -692,6 +725,13 @@ func (m *Model) planStripLines(mx planMatrix, ix planTabIndex, id string, width 
 		}
 	case t.Stage == stageWaits:
 		why = planWaitChain(mx, t, m.now)
+		if len(t.Unresolved) > 1 { // §6.2: every unresolved prerequisite, the chain for the first
+			var also []string
+			for _, dep := range t.Unresolved[1:] {
+				also = append(also, planTaskLabel(mx, t.Group, dep))
+			}
+			why += " " + GlyphNone + " also waits " + strings.Join(also, ", ")
+		}
 	case t.Stage == stageReady:
 		n := 0
 		for _, o := range mx.Tasks {

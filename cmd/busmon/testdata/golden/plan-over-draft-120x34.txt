@@ -7,7 +7,7 @@
 │                                                                                                                      │
 │  DRAFT v1 · inactive · awaiting typed=yes · done 2 · carried 1 · kept 1 · dropped 1 · added 3 · STOPS 1 (api-limits) │
 │                                                                                                                      │
-│                                         merged 2 merge 0  review 1 worki… 1 for y… 0 block… 0 ready 2  waits 0       │
+│                                         merged 2 merge 0  review 1 worki… 1 for …* 0 block… 0 ready 2  waits 0       │
 │▼ Other                      ███▒▒░░···  1 2      ·        4        3        ·        ·        5 6      ·             │
 │    #    task                                                            agent  state                                 │
 │▶   3    title api-limits                                                coder  in progress  ◆ dropped by the v1 draft│

@@ -16,7 +16,7 @@
 │v0.29 · Waits on you · person needs a decision · enter                                            ┃
 │For you · 1 question: 1 asks title notes · enter opens it · 3 outside this plan                   ┃
 │                                                                                                  ┃
-│                                 merg… 1 merge 0 revi… 1 work… 1 for … 1 bloc… 0 ready 2 waits 1  ┃
+│                                 merg… 1 merge 0 revi… 1 work… 1 for…* 1 bloc… 0 ready 2 waits 1  ┃
 │▼ Other              ██▒▒░░···─  1       ·       1       1       1       ·       2       1        ┃
 │▶   2    title strip                                                            coder  review     ┃
 │    3    title drawer                                                           coder  in progress┃
