@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -127,7 +128,9 @@ func TestRequestCLI(t *testing.T) {
 	if err := runRequest(ctx, b, "dev", nil, &out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), `"task": {`) || !strings.Contains(out.String(), `"state": "accepted"`) {
+	// One line per open request (context-economy §9.1): task, target, state,
+	// and the thread every boot reads the body from; no JSON.
+	if !regexp.MustCompile(`(?m)^task +dev +accepted .*thread=`+regexp.QuoteMeta(thread)).MatchString(out.String()) || strings.Contains(out.String(), "{") {
 		t.Fatalf("the bare list leaves out an open request:\n%s", out.String())
 	}
 	if err := runRequest(ctx, b, "dev", []string{"done", "task", "proof\n✓"}, io.Discard); err != nil {
@@ -142,9 +145,13 @@ func TestRequestCLI(t *testing.T) {
 		if err := runRequest(ctx, b, "sender", args, &out); err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(out.String(), `"task"`) || strings.Contains(out.String(), `"done"`) {
+		if strings.Contains(out.String(), `"task"`) || strings.Contains(out.String(), `"done"`) || regexp.MustCompile(`(?m)^task `).MatchString(out.String()) {
 			t.Fatalf("request %v lists a done request:\n%s", args, out.String())
 		}
+	}
+	out.Reset()
+	if err := runRequest(ctx, b, "sender", []string{"--all"}, &out); err != nil || !regexp.MustCompile(`(?m)^task +dev +done `).MatchString(out.String()) {
+		t.Fatalf("--all leaves out the done request (%v):\n%s", err, out.String())
 	}
 	out.Reset()
 	if err := runRequest(ctx, b, "sender", []string{"--all", "--json"}, &out); err != nil {

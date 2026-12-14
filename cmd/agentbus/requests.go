@@ -38,13 +38,11 @@ func runRequest(ctx context.Context, b *bus.Bus, self string, args []string, out
 				requests[task] = e
 			}
 		}
-		if asJSON {
+		if asJSON { // the whole record (context-economy §9.1: the rest behind a flag)
 			return json.NewEncoder(out).Encode(requests)
 		}
-		// JSON also provides a lossless readable default; no hidden detail columns.
-		enc := json.NewEncoder(out)
-		enc.SetIndent("", "  ")
-		return enc.Encode(requests)
+		_, err = io.WriteString(out, requestTable(requests, self, time.Now()))
+		return err
 	}
 	switch args[0] {
 	case "priority":

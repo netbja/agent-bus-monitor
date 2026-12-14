@@ -369,7 +369,7 @@ var commands = []cli.Command{
 			"request reopen <task> --reason <text> [--as <person>]",
 		},
 		Brief:   "tracked requests",
-		Summary: "tracked requests (the bare list: the open ones; --all: every one): sent, accepted, in review, blocked, done; the person's priority, the next to take; a first accept is refused at the project's board.wip_limit; one open step per request: a review of another branch, or done, is refused until the open step merges (its sender's parallel lifts it)",
+		Summary: "tracked requests (the bare list: the open ones, one line each: task, target, state, age, thread, the caller's first; --all: every one; --json: the whole record): sent, accepted, in review, blocked, done; the person's priority, the next to take; a first accept is refused at the project's board.wip_limit; one open step per request: a review of another branch, or done, is refused until the open step merges (its sender's parallel lifts it)",
 		Flags: []cli.Flag{
 			fJSON, fRef,
 			{Long: "all", Help: "the list: closed (done) requests too; without it, the open ones only"},
