@@ -43,7 +43,8 @@ type Log struct {
 }
 
 // Session is a session the broker recorded for this project ({p}:sessions)
-// and its log; Agent is the record's, Client "claude" or "codex".
+// and its log (ReadClaude or ReadCodex); Agent is the record's, Client
+// "claude" or "codex".
 type Session struct {
 	ID, Agent, Client string
 	Log               Log
@@ -96,7 +97,6 @@ type RoleRow struct {
 	Wakes       int            `json:"wakes"`
 	Compactions int            `json:"compactions"`
 	PerWake     float64        `json:"requests_per_wake"`
-	Codex       bool           `json:"codex,omitempty"`   // a Codex role: no numbers before step 1b
 	NoTask      bool           `json:"no_task,omitempty"` // no task window: the unit is the wake
 	WokenBy     map[string]int `json:"woken_by,omitempty"`
 	ToolBytes   int64          `json:"tool_bytes"`
@@ -142,14 +142,13 @@ type SourceRow struct {
 
 // Report is the measure over [From, To].
 type Report struct {
-	From          time.Time   `json:"from"`
-	To            time.Time   `json:"to"`
-	Roles         []RoleRow   `json:"roles"`
-	Tasks         []TaskRow   `json:"tasks"`
-	Types         []TypeRow   `json:"types"`
-	Top           []SourceRow `json:"top"`
-	CacheRead     int64       `json:"cache_read"`
-	CodexSessions int         `json:"codex_sessions"` // recorded Codex sessions, not read before step 1b
+	From      time.Time   `json:"from"`
+	To        time.Time   `json:"to"`
+	Roles     []RoleRow   `json:"roles"`
+	Tasks     []TaskRow   `json:"tasks"`
+	Types     []TypeRow   `json:"types"`
+	Top       []SourceRow `json:"top"`
+	CacheRead int64       `json:"cache_read"`
 	// ReviewsWithoutStart: verdicts in range whose review could not be dated, not counted
 	ReviewsWithoutStart int `json:"reviews_without_start"`
 }
@@ -217,11 +216,6 @@ func Measure(src Sources, from, to time.Time, top int) Report {
 		s.Log.Requests = slices.Clone(s.Log.Requests)
 		slices.SortStableFunc(s.Log.Requests, func(a, b Request) int { return a.At.Compare(b.At) })
 		r := role(s.Agent)
-		if s.Client == "codex" {
-			r.Codex = true
-			rep.CodexSessions++
-			continue
-		}
 		var mine []Window // the windows this session's requests may fall in
 		for _, w := range src.Windows {
 			if w.Agent == s.Agent && src.proved(w) && (w.Reviewer || w.Session == s.ID) {

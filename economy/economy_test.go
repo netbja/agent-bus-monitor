@@ -250,14 +250,6 @@ func TestMeasureSessionNotProved(t *testing.T) {
 	}
 }
 
-// A Codex session is counted as not read before step 1b: no numbers.
-func TestMeasureCodexNotReadYet(t *testing.T) {
-	rep := Measure(Sources{Sessions: []Session{{ID: "c1", Agent: "reviewer-codex", Client: "codex"}}}, at(0), at(60), 10)
-	if r := roleRow(rep, "reviewer-codex"); !r.Codex || r.Requests != 0 || rep.CodexSessions != 1 {
-		t.Errorf("codex %+v %d", r, rep.CodexSessions)
-	}
-}
-
 // The bus's bytes: written and addressed per type and role, and what each
 // role's readers returned, by what they read.
 func TestMeasureTypesAndBusRead(t *testing.T) {
