@@ -213,6 +213,16 @@ func economySources(ctx context.Context, d economyDeps, from, to time.Time) (eco
 		}
 		src.Windows = append(src.Windows, w)
 	}
+	resolved := map[[2]string]bool{}
+	review := func(e history.Entry, at time.Time) { // a reviewer's window, to its verdict on this challenge: Measure clips it
+		k := [2]string{e.F["target"], e.F["ref"]}
+		v, ok := verdictOf[k]
+		if !ok || resolved[k] || e.Stream != "cmd" || e.F["type"] != bus.CmdChallenge || !bus.ValidName(v.Reviewer) {
+			return
+		}
+		resolved[k] = true
+		src.Windows = append(src.Windows, economy.Window{Task: v.Subject, Agent: v.Reviewer, From: at, To: time.UnixMilli(v.TS), Reviewer: true, Rounds: 1})
+	}
 	entries, err := d.History(ctx, from.Add(-reviewLookback))
 	if err != nil {
 		return src, fmt.Errorf("history: %w", err)
@@ -225,19 +235,25 @@ func economySources(ctx context.Context, d economyDeps, from, to time.Time) (eco
 		if !at.Before(from) {
 			src.Entries = append(src.Entries, economyEntry(e, at))
 		}
-		if e.Stream == "cmd" && e.F["type"] == bus.CmdChallenge { // a reviewer's window, to its verdict on this challenge: Measure clips it
-			v, ok := verdictOf[[2]string{e.F["target"], e.F["ref"]}]
-			if ok && bus.ValidName(v.Reviewer) {
-				src.Windows = append(src.Windows, economy.Window{Task: v.Subject, Agent: v.Reviewer, From: at, To: time.UnixMilli(v.TS), Reviewer: true, Rounds: 1})
-			}
+		review(e, at)
+	}
+	if len(resolved) < len(verdictOf) { // a verdict in range whose challenge lies past the lookback: read once more, for it alone (reviewer-codex r2)
+		older, err := d.History(ctx, time.Time{})
+		if err != nil {
+			return src, fmt.Errorf("history: %w", err)
+		}
+		for _, e := range older {
+			review(e, history.At(e))
 		}
 	}
 	return src, nil
 }
 
-// reviewLookback is how far before the measure a challenge is looked for:
-// a review challenged before --since whose verdict falls inside it
-// (reviewer-codex r1). Its hours are clipped to the measure.
+// reviewLookback is how far before the measure a challenge is looked for in
+// the one read: a review challenged before --since whose verdict falls
+// inside it (reviewer-codex r1). Its hours are clipped to the measure. A
+// verdict whose challenge is older still costs a second read of the whole
+// history, under the same byte cap.
 const reviewLookback = 7 * 24 * time.Hour
 
 func readLog(d economyDeps, path string) (economy.Log, error) {

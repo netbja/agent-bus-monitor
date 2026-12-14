@@ -28,8 +28,14 @@ func (f fakeEconomyBus) Sessions(context.Context) (map[string]bus.SessionRecord,
 func (f fakeEconomyBus) Board(context.Context) (map[string]bus.BoardEntry, error) {
 	return f.board, nil
 }
-func (f fakeEconomyBus) VerdictsSince(context.Context, int64, int64) ([]bus.Verdict, error) {
-	return f.verdicts, nil
+func (f fakeEconomyBus) VerdictsSince(_ context.Context, ms int64, _ int64) ([]bus.Verdict, error) {
+	var out []bus.Verdict // as the ledger reads: from ms on
+	for _, v := range f.verdicts {
+		if v.TS >= ms {
+			out = append(out, v)
+		}
+	}
+	return out, nil
 }
 
 // economyLine is one transcript line at t.
@@ -52,6 +58,7 @@ func TestEconomyCommand(t *testing.T) {
 	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 	root := t.TempDir()
 	const coderS, reviewS = "11111111-aaaa", "22222222-bbbb"
+	reads := 0 // history reads: once unless a verdict's challenge lies past the lookback
 	secret := "sk-" + strings.Repeat("Q", 30)
 	write := func(rel, body string) {
 		p := filepath.Join(root, rel)
@@ -86,11 +93,15 @@ func TestEconomyCommand(t *testing.T) {
 			},
 			verdicts: []bus.Verdict{{Subject: "t1", Reviewer: "foureyes", Author: "coder", Ref: "ref1", Decision: "approve", TS: now.Add(-10 * time.Minute).UnixMilli()},
 				// challenged 8 days ago, before --since, its verdict inside it (reviewer-codex r1)
-				{Subject: "t0", Reviewer: "foureyes", Author: "coder", Ref: "ref0", Decision: "approve", TS: now.Add(-6 * 24 * time.Hour).UnixMilli()}},
+				{Subject: "t0", Reviewer: "foureyes", Author: "coder", Ref: "ref0", Decision: "approve", TS: now.Add(-6 * 24 * time.Hour).UnixMilli()},
+				// --since 30d: challenged 38 days ago, past the lookback, its verdict 25 days ago (reviewer-codex r2)
+				{Subject: "t9", Reviewer: "foureyes", Author: "coder", Ref: "ref9", Decision: "approve", TS: now.Add(-25 * 24 * time.Hour).UnixMilli()}},
 		},
 		History: func(_ context.Context, since time.Time) ([]history.Entry, error) {
+			reads++
 			id := func(t time.Time) string { return strconv.FormatInt(t.UnixMilli(), 10) + "-0" }
 			all := []history.Entry{
+				{Stream: "cmd", ID: id(now.Add(-38 * 24 * time.Hour)), F: map[string]string{"type": "challenge", "from": "coder", "target": "foureyes", "ref": "ref9", "command": "review t9"}},
 				{Stream: "cmd", ID: id(now.Add(-8 * 24 * time.Hour)), F: map[string]string{"type": "challenge", "from": "coder", "target": "foureyes", "ref": "ref0", "command": "review t0"}},
 				{Stream: "cmd", ID: id(now.Add(-25 * time.Minute)), F: map[string]string{"type": "challenge", "from": "coder", "target": "foureyes", "ref": "ref1", "command": "review t1 " + secret}},
 				{Stream: "report", ID: id(now.Add(-29 * time.Minute)), F: map[string]string{"agent": "coder", "to": "master", "message": "t1 done"}},
@@ -147,6 +158,28 @@ func TestEconomyCommand(t *testing.T) {
 	if r := row("t0", "foureyes"); r.Rounds != 1 || r.Hours != 24 { // the review's day inside the 7-day measure
 		t.Errorf("t0's review challenged before --since %+v", r)
 	}
+	if reads != 1 {
+		t.Errorf("history read %d times, want once when every verdict in range finds its challenge", reads)
+	}
+	// --since 30d: t9's challenge lies past the lookback; it is looked for once more
+	var rep30 economy.Report
+	out.Reset()
+	if code := runEconomy(context.Background(), []string{"--since", "30d", "--json"}, d, &out, &errw); code != 0 || json.Unmarshal([]byte(out.String()), &rep30) != nil {
+		t.Fatalf("--since 30d: %d %s", code, errw.String())
+	}
+	found := false
+	for _, r := range rep30.Tasks {
+		if r.Task == "t0" && r.Role == "foureyes" && r.Hours != 2*24 { // read twice, counted once
+			t.Errorf("t0 in the 30-day measure %+v", r)
+		}
+		if r.Task == "t9" && r.Role == "foureyes" {
+			found = r.Hours == 5*24 // from --since (day -30) to the verdict (day -25)
+		}
+	}
+	if !found || reads != 3 {
+		t.Errorf("t9's review challenged past the lookback: found %v, reads %d (want 3)", found, reads)
+	}
+	out.Reset()
 	if r := row("t2", "coder"); !r.NotProved {
 		t.Errorf("t2's claim ../ %+v", r)
 	}
