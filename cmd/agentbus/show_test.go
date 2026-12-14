@@ -28,7 +28,7 @@ func TestShowPrintsOneEntryWhole(t *testing.T) {
 			"head": "f24a5c7a64bcf3daeb928d62a3205da375d281ac", "ref": "dnkho28jh7ph", "message": "r1 REJECT F1", "full": "r1 REJECT\nF1 (blocking): x"}},
 	}
 	calls := 0
-	d := historyDeps{Dir: dir, Now: func() time.Time { return at.Add(time.Hour) }, Loc: time.UTC,
+	d := historyDeps{Dir: dir, ArchiveID: sameArchive, Now: func() time.Time { return at.Add(time.Hour) }, Loc: time.UTC,
 		Live: func(context.Context) ([]history.Entry, error) { calls++; return live, nil }}
 	show := func(id string) (int, string, string) {
 		var out, errb bytes.Buffer
@@ -82,7 +82,7 @@ func TestShowNotFoundAndUsage(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "history")
 	archiveFixture(t, dir, at)
 	reads := 0
-	d := historyDeps{Dir: dir, Now: func() time.Time { return at }, Loc: time.UTC,
+	d := historyDeps{Dir: dir, ArchiveID: sameArchive, Now: func() time.Time { return at }, Loc: time.UTC,
 		Live: func(context.Context) ([]history.Entry, error) { reads++; return nil, nil }}
 	var out, errb bytes.Buffer
 	if code := runShow([]string{hid(at.Add(time.Second))}, d, &out, &errb); code != 1 || out.Len() != 0 ||
@@ -93,7 +93,7 @@ func TestShowNotFoundAndUsage(t *testing.T) {
 	d.Dir = ""
 	d.Live = func(context.Context) ([]history.Entry, error) { reads++; return nil, errors.New("refused") }
 	if code := runShow([]string{hid(at)}, d, &out, &errb); code != 1 ||
-		!strings.Contains(errb.String(), "no archive on this host: live streams only") || !strings.Contains(errb.String(), "broker unreachable: archive only") {
+		!strings.Contains(errb.String(), "no archive on this host: live streams only") || !strings.Contains(errb.String(), "broker unreachable: nothing to read") {
 		t.Fatalf("nothing to read: exit %d %q", code, errb.String())
 	}
 	reads = 0

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -44,27 +45,35 @@ type economyDeps struct {
 	Open       func(path string) (io.ReadCloser, error)
 }
 
-func realEconomyDeps(b *bus.Bus, host, project string) economyDeps {
-	hd := realHistoryDeps(host, project)
+func realEconomyDeps(b *bus.Bus, host, project string, stderr io.Writer) economyDeps {
 	return economyDeps{
-		Bus: b,
-		History: func(ctx context.Context, since time.Time) ([]history.Entry, error) {
-			var archive []history.Entry
-			if hd.Dir != "" {
-				var err error
-				if archive, _, err = history.ReadDays(hd.Dir, since, time.Now(), 512<<20); err != nil {
-					return nil, err
-				}
-			}
-			live, err := hd.Live(ctx)
-			if err != nil {
-				return nil, err
-			}
-			return history.Merge(archive, live), nil
-		},
+		Bus:        b,
+		History:    economyHistory(realHistoryDeps(host, project), stderr),
 		Now:        time.Now,
 		ClaudeRoot: clientRoots().claude,
 		Open:       func(p string) (io.ReadCloser, error) { return os.Open(p) },
+	}
+}
+
+// economyHistory reads the bus history for the measure: the archive's days
+// since then, only beside the broker that names the archive
+// (history.BelongsTo, archive-isolation: a --test-broker reads the live
+// streams only, said on stderr), merged with the live streams.
+func economyHistory(hd historyDeps, stderr io.Writer) func(ctx context.Context, since time.Time) ([]history.Entry, error) {
+	return func(ctx context.Context, since time.Time) ([]history.Entry, error) {
+		var archive []history.Entry
+		if _, err := os.Stat(hd.Dir); hd.Dir != "" && !errors.Is(err, os.ErrNotExist) {
+			if ok, why := history.BelongsTo(ctx, hd.Dir, hd.ArchiveID); !ok {
+				fmt.Fprintf(stderr, "economy: archive not read: %s: live streams only\n", why)
+			} else if archive, _, err = history.ReadDays(hd.Dir, since, time.Now(), 512<<20); err != nil {
+				return nil, err
+			}
+		}
+		live, err := hd.Live(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return history.Merge(archive, live), nil
 	}
 }
 
