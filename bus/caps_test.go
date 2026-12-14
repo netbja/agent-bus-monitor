@@ -107,3 +107,13 @@ func TestCapSettingsAreRegistered(t *testing.T) {
 		t.Errorf("bus.caps options %v: enforce comes with step 8", opts)
 	}
 }
+
+// The relay's report is measured where the relay plans it, as a report.
+func TestRelayedReportIsCapped(t *testing.T) {
+	got := capLines(t, nil)
+	b := &Bus{project: "capt"}
+	p := b.planReport(OutboxEntry{ID: "1-0", Owner: "reviewer-codex", Verb: "report", Args: map[string]string{"message": strings.Repeat("x", 2049), "kind": "note"}})
+	if p.Refuse != "" || len(*got) != 1 || !strings.HasPrefix((*got)[0], "report: 2,049 bytes") {
+		t.Fatalf("refuse %q, lines %q", p.Refuse, *got)
+	}
+}
