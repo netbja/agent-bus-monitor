@@ -19,7 +19,7 @@ import (
 // refusal is recorded there for Needs you.
 
 func apBegin(role string) AutoPopBegin {
-	return AutoPopBegin{Role: role, Profile: "claude-opus", AutoPop: "any", Live: 0, LiveMax: 3,
+	return AutoPopBegin{Role: role, Profile: "claude-opus", AutoPop: "any", LiveMax: 3,
 		TriggerID: "1796000000000-0", TriggerType: "directive", Sender: "coder", Waiting: 1}
 }
 
@@ -121,7 +121,7 @@ func TestBeginAutoPopRefusals(t *testing.T) {
 	declined("docs", "held by the person", a)
 	// The live-pop limit.
 	l := apBegin("security")
-	l.Live, l.LiveMax = 3, 3
+	l.Live, l.LiveMax = []string{"architect", "docs", "coder2"}, 3
 	declined("security", "3 pops live", l)
 	// Two failed starts in a row stop it until a verified registration.
 	f := apBegin("ui-grok")

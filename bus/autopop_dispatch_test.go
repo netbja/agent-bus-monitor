@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 // auto-pop step 2 (spec docs/superpowers/specs/2026-12-08-auto-pop-design.md §3, §4, §6): what the
@@ -101,5 +102,54 @@ func TestAutoPopRegistered(t *testing.T) {
 	// The begin starts it again.
 	if err := b.BeginAutoPop(ctx, tok, "n", apBegin("architect")); err != nil && strings.Contains(err.Error(), "twice") {
 		t.Fatalf("still stopped: %v", err)
+	}
+}
+
+// reviewer-codex r4: the live count holds across a lease handoff. A begun
+// start is pending in {p}:autopop (the dispatcher's, fenced) until its end,
+// counted with the holder's live roles (each role once) by any dispatcher's
+// next begin; a pending start older than the swap intent's TTL is abandoned
+// and counts no more.
+func TestBeginAutoPopCountsPendingStarts(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	tok := apLease(t, b)
+	one := func(role string, live ...string) AutoPopBegin {
+		a := apBegin(role)
+		a.Live, a.LiveMax = live, 1
+		return a
+	}
+	if err := b.BeginAutoPop(ctx, tok, "n1", one("architect")); err != nil {
+		t.Fatal(err)
+	}
+	// Another dispatcher (the lease handed over): architect's terminal not listed yet.
+	b.r.Set(ctx, DispatchKey(b.project), "other", 0)
+	if err := b.BeginAutoPop(ctx, "other", "n2", one("docs")); !errors.Is(err, ErrAutoPopDeclined) || !strings.Contains(err.Error(), "1 pops live, the limit is 1") {
+		t.Fatalf("a pending start not counted: %v", err)
+	}
+	// Listed now and still pending: counted once.
+	a := one("docs", "architect")
+	a.LiveMax = 2
+	if err := b.BeginAutoPop(ctx, "other", "n2", a); err != nil {
+		t.Fatalf("architect counted twice: %v", err)
+	}
+	b.r.Set(ctx, DispatchKey(b.project), tok, 0)
+	if err := b.EndAutoPop(ctx, tok, "architect", "n1", false, "no proof"); err != nil {
+		t.Fatal(err)
+	}
+	if b.r.HExists(ctx, AutoPopKey(b.project), "pend:architect").Val() {
+		t.Fatal("the end left architect pending")
+	}
+	if err := b.EndAutoPop(ctx, tok, "docs", "n2", true, ""); err != nil {
+		t.Fatal(err)
+	}
+	// An abandoned start (its dispatcher died before the end) counts no more past the TTL.
+	b.r.HSet(ctx, AutoPopKey(b.project), "pend:ui-grok", time.Now().Add(-SwapTTL-time.Second).UnixMilli())
+	if err := b.BeginAutoPop(ctx, tok, "n3", one("security")); err != nil {
+		t.Fatalf("an abandoned start counted: %v", err)
+	}
+	if err := b.BeginAutoPop(ctx, tok, "n4", AutoPopBegin{Role: "ui-kimi", Profile: "claude-opus", AutoPop: "any", LiveMax: 3,
+		Live: []string{"Bad Name"}, TriggerID: "1796000000000-0", TriggerType: "directive"}); err == nil || errors.Is(err, ErrAutoPopDeclined) {
+		t.Fatalf("an invalid live role was accepted: %v", err)
 	}
 }

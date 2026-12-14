@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -219,29 +220,22 @@ func (l *loop) autoPop(ctx context.Context, s *step, d Decision) error {
 	if len(live[role]) > 0 {
 		return decline("a terminal of it still runs")
 	}
-	team, n := l.autoPopTeam(ctx), 0
+	// The pop roles the holder lists live; the begin adds the starts still
+	// pending in {p}:autopop, any dispatcher's, whose terminal is not listed
+	// yet (reviewer-codex r3, r4).
+	team, running := l.autoPopTeam(ctx), []string{}
 	for name, terms := range live {
 		if _, pop := team[name]; pop && len(terms) > 0 {
-			n++
+			running = append(running, name)
 		}
 	}
-	// A start of this dispatcher still in flight counts as live: its terminal
-	// may not be listed yet, and two roles of one pass would both pass the
-	// limit (reviewer-codex r3). The begin runs under this dispatcher's lease
-	// alone, so its own count is the whole count.
-	l.apMu.Lock()
-	for name := range l.ap.running {
-		if len(live[name]) == 0 {
-			n++
-		}
-	}
-	l.apMu.Unlock()
+	sort.Strings(running)
 	session := ""
 	if s.snap != nil { // registered, its pane gone: resumed (§2); a retired role starts fresh
 		session = r.Session
 	}
 	nonce := randomHex(8)
-	err = l.b.BeginAutoPop(ctx, l.token, nonce, bus.AutoPopBegin{Role: role, Profile: r.Profile, AutoPop: r.AutoPop, Live: n,
+	err = l.b.BeginAutoPop(ctx, l.token, nonce, bus.AutoPopBegin{Role: role, Profile: r.Profile, AutoPop: r.AutoPop, Live: running,
 		LiveMax: c.LiveMax, TriggerID: trig.ID, TriggerType: trig.Type, Sender: trig.From, Waiting: waiting})
 	if errors.Is(err, bus.ErrAutoPopDeclined) {
 		l.apLater(role)
