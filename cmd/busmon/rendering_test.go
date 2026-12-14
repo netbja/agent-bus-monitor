@@ -130,7 +130,7 @@ func TestSparklinesFollowTheMode(t *testing.T) {
 		has  string
 	}{{finedraw.ModeFine, "⣀⡀⢀⣿⡇⡆⡄⢸⢰⢠"}, {finedraw.ModeBasic, "▁▂▃▄▅▆▇"}, {finedraw.ModeASCII, "_.-:=+*#"}} {
 		withRendering(t, c.mode)
-		page := linesText(tokensPage(iconsOff, drawCaps().SparkStyle(), tokFixtureState(shellNow), nil, nil, nil, "agent-bus-monitor", shellNow, 120, false, barView{}, true))
+		page := linesText(tokensPage(iconsOff, drawCaps().SparkStyle(), tokFixtureState(shellNow), nil, nil, nil, "agent-bus-monitor", shellNow, 120, false, barView{}, true, -1))
 		if !strings.ContainsAny(page, c.has) {
 			t.Errorf("%v: none of %q on the Tokens page:\n%s", c.mode, c.has, page)
 		}

@@ -955,7 +955,7 @@ func TestSettingsPageGraphs(t *testing.T) {
 	if !strings.Contains(configText(t, getenv), "graphs = \"braille\"") || m.cfg.settings.Rendering != finedraw.ModeFine || renderMode != finedraw.ModeFine || m.ui.flash != "graphs applied and saved" {
 		t.Fatalf("graphs: %q %v %q", configText(t, getenv), m.cfg.settings.Rendering, m.ui.flash)
 	}
-	page := linesText(tokensPage(iconsOff, drawCaps().SparkStyle(), tokFixtureState(shellNow), nil, nil, nil, "agent-bus-monitor", shellNow, 120, false, barView{}, true))
+	page := linesText(tokensPage(iconsOff, drawCaps().SparkStyle(), tokFixtureState(shellNow), nil, nil, nil, "agent-bus-monitor", shellNow, 120, false, barView{}, true, -1))
 	if !strings.ContainsRune(page, finedraw.BrailleBlank) && !strings.ContainsAny(page, "⡀⣀⡄⡆⡇⢀⢠⢰⢸⣿") {
 		t.Fatalf("no braille on the Tokens page:\n%s", page)
 	}

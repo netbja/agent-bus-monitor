@@ -28,9 +28,9 @@
 │ │   Limit reached: it resets today 15:44.    │ │      16:00  18:00   20:00  22:00  00:00  02:00   04:00  06:00  08:00  10:00   12:00  14:00   │ │  Tue  Wed  Thu  Fri  Sat  Sun  Mon     │ │
 │ ╰────────────────────────────────────────────╯ ╰──────────────────────────────────────────────────────────────────────────────────────────────╯ ╰────────────────────────────────────────╯ │
 │ ╭─ Agents · today · agent-bus-monitor · 1.8M tokens ────────────────────────────────────────────────────────────────────────────────╮ ╭─ Insights ───────────────────────────────────────╮ │
-│ │ agent            provider      input   output    total   share                                                                    │ │ Top consumer                                     │ │
-│ │ foureyes         anthropic      1.2M     206k     1.4M   76.7%  ██████████████████████████████████████████████████░░░░░░░░░░░░░░░ │ │   foureyes  76.7%                                │ │
-│ │ coder            anthropic      345k      83k     428k   23.3%  ███████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ │ │ Weekly quota left                                │ │
+│ │ agent            provider      input   output    total   share  24h                                                               │ │ Top consumer                                     │ │
+│ │ foureyes         anthropic      1.2M     206k     1.4M   76.7%  ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣠⣶⣿  ██████████████████████████████░░░░░░░░░ │ │   foureyes  76.7%                                │ │
+│ │ coder            anthropic      345k      83k     428k   23.3%  ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀  █████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ │ │ Weekly quota left                                │ │
 │ │ 7 more · no proved session  (a lists them)                                                                                        │ │   Claude 59%                                     │ │
 │ │ 2 more · no token count for xai (no adapter)  (a lists them)                                                                      │ │ Input-heavy agent                                │ │
 │ │                                                                                                                                   │ │   foureyes  1.2M in / 206k out                   │ │
@@ -47,4 +47,4 @@
 │                                                                                                                                                                                            │
 │                                                                                                                                                                                            │
 ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
- ↑↓ j k scroll   y copy   n p ←→ next/prev   a all   esc q close   F5 health   F6 ideas                                                                                                       
+ ↑↓ j k scroll   y copy   n p ←→ next/prev   a all   esc q close   enter inspect   F5 health   F6 ideas                                                                                       

@@ -169,14 +169,33 @@ func TestGraphsLeaveTheGauges(t *testing.T) {
 	budgets := map[string]bus.BudgetSnapshot{"anthropic": {Windows: w}}
 	agents := map[string]*agentState{"foureyes": {registered: true, pid: 1, identSession: "0198e5c4-four-1", provider: "anthropic"}}
 	page := func(style string) []string {
-		return strings.Split(linesText(tokensPage(iconsOff, style, tokFixtureState(shellNow), budgets, nil, agents, "agent-bus-monitor", shellNow, 100, false, barView{}, true)), "\n")
+		return strings.Split(linesText(tokensPage(iconsOff, style, tokFixtureState(shellNow), budgets, nil, agents, "agent-bus-monitor", shellNow, 100, false, barView{}, true, -1)), "\n")
 	}
-	block := page(graphsBlock)
+	// The agents' 24h sparklines are graphs too (usage-interaction): their
+	// column is left out of the comparison.
+	blank := func(lines []string) []string {
+		col := -1
+		for i, l := range lines {
+			r := []rune(l)
+			if h := strings.Index(l, " 24h"); h >= 0 && strings.Contains(l, "share") {
+				col = len([]rune(l[:h])) + 1
+			}
+			if col >= 0 && col+usageSparkCells <= len(r) && i > 0 {
+				copy(r[col:], []rune(strings.Repeat(" ", usageSparkCells)))
+				lines[i] = string(r)
+			}
+			if col >= 0 && strings.Contains(l, glyphBottomLeft) {
+				col = -1
+			}
+		}
+		return lines
+	}
+	block := blank(page(graphsBlock))
 	if !strings.Contains(strings.Join(block, "\n"), GlyphBarFull+GlyphBarFull) {
 		t.Fatal("the fixture draws no gauge")
 	}
 	for _, style := range []string{graphsASCII, graphsBraille} {
-		other, inGraphs, differ := page(style), false, 0
+		other, inGraphs, differ := blank(page(style)), false, 0
 		if len(other) != len(block) {
 			t.Fatalf("%s: %d lines, block %d", style, len(other), len(block))
 		}
