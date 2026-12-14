@@ -1,6 +1,6 @@
 # Context economy: fewer tokens read per task, nothing lost (context-economy)
 
-Status: spec r4, for review. Base: origin/dev `453f653f`.
+Status: spec r5, for review. Base: origin/dev `453f653f`.
 r2, reviewer-codex's reject of r1 (verdict on `dnked37wx2bo`): §8.2's cap per read and "the person's
 words are whole" could not both hold for one large `human` entry. The cap now bounds the entries
 that are not the person's, and the exception is stated with its own bound and test.
@@ -14,6 +14,9 @@ r4, reviewer-codex's reject of r3 (verdict on `dnkehovcasta`): the "first entry 
 rule was a second exception to the bound. §8.2 now says the clip, the collapse and the cap are the
 brief output's only, the JSON drain carries no bound, and a floor on `bus.read_max` makes a
 clipped line always fit, so no first-entry exception is needed.
+r5, reviewer-codex's reject of r4 (verdict on `dnkek50lbjcw`): the trailer had no limit of its
+own. §11.1 makes it one line of at most 512 bytes: exact counts, ids while they fit, the rest by
+the existing commands.
 
 Source: the person's typed directive, bus entry `1797244827064-0`, full text in
 `/data/projects/agent-bus-monitor-doc/directive-context-economy.md` (seven items; "measure first,
@@ -395,7 +398,9 @@ at most 32 bytes each, the type, the ref, clipped at 64 bytes, and the `show` po
 registry refuses a `bus.read_max` below four times `bus.read_clip` plus 1,024. So the first line
 of a drain always fits under the cap, and a drain that has something to deliver never prints
 nothing. Two lines agentbus adds are outside the count, each under 512 bytes: the `<n> more
-waiting` line, and the trailer of §11.1. A `superseded` line is inside it.
+waiting` line, and the trailer of §11.1, which that section bounds at 512 bytes whatever the
+number of obligations (test: 200 accepted requests, 200 gates and 200 asks give a line of at most
+512 bytes with three exact counts). A `superseded` line is inside it.
 
 Leaving the entries past the cap unacknowledged follows the drain's rule that an entry is
 acknowledged only after it is printed: `runDrain` writes each
@@ -479,8 +484,12 @@ Every role template's boot step 3 says to run `agentbus request` and `agentbus b
 is 70,136 bytes, about 17,500 tokens, to learn of one waiting request.
 
 - With §9.1 the two commands print what is open. The templates keep the step.
-- The first drain ends with one trailer, built by agentbus: the requests the agent has accepted,
-  the gates open on it, the asks it has open. It gives ids and states, never bodies or history.
+- A brief drain ends with one trailer line, built by agentbus, of at most 512 bytes:
+  `owed: <a> accepted (<ids>), <g> gates open (<ids>), <k> asks open (<ids>)`. The three counts
+  are always whole. The ids are added while the line stays within 512 bytes, the accepted
+  requests first; when some do not fit, the group ends with `+<n>` and the line with `: agentbus
+  request, gate <self>, asks`, the three existing commands that list them. It gives ids, never
+  bodies, states or history. With nothing owed there is no trailer.
 - The skills are read by section. `agent-bus` is already split into `references/`; the audit's P8
   splits `agent-bus-master` (78,350 bytes) the same way.
 
