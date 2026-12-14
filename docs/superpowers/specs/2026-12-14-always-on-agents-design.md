@@ -1,6 +1,6 @@
 # Always-on agents: four items read against this bus (always-on-agents)
 
-Status: design note r2, for review. Base: origin/dev `99c5bc64`. Nothing here is built.
+Status: design note r3, for review. Base: origin/dev `99c5bc64`. Nothing here is built.
 r2, reviewer-codex's reject of r1 (verdict on `dnkp92cumym9`): §4.2 c said the `PreCompact` hook
 cannot slow a compaction. It runs before it, so it delays it by its own run time; the guarantee is
 now a bound (5 s), with what a timeout costs. foureyes' two notes on r1 (verdict on
@@ -9,6 +9,9 @@ Security's reject of r1 (verdict on `dnkp92fok20w`): S1, `internal/scrub` is a r
 with no runtime code, so it cannot be the control on a posted tool input; §2.3 names the runtime
 redactor and what form A's post holds. S2, the `PreCompact` line is built from fields agents
 write; §4.2 c prints only fields that pass their format. Its note on the later spec is in §2.4.
+r3, reviewer-codex's reject of r2 (verdict on `dnkr0gopiezs`): §4.2 c's "bounded below" read as a
+lower bound; it now says at most 5 s. foureyes' note on r2 (verdict on `dnkr0gqekf1y`) is in §2.3:
+busmon already removes control and format runes.
 
 Source: the person's typed directive, bus entry `1797275456769-0`, full text in
 `/data/projects/agent-bus-monitor-doc/directive-always-on-agents.md` (four items from Anthropic's
@@ -172,14 +175,16 @@ the input. It holds the output of `notify.DetailText` on it (`notify/scrub.go:39
 field replaced when `health.Redact` finds a secret's shape (`health/health.go:251`), then URLs,
 paths and email addresses replaced, on one line, cut to 120 runes. `internal/scrub` is not that
 control: it holds one file, `scrub_test.go`, a scan of the repository, and no runtime code. busmon
-shows the line with control and format runes escaped, by the rule context-economy's step 1 adds
-for an agent's text (its security finding S1; that code is not on `99c5bc64`). A pattern redactor
+shows the line without its control and format runes. Its own `DetailText` already removes ESC,
+BEL and U+202A to U+202E (`cmd/busmon/cells.go:54`, `removedControl` at `:32`); context-economy's
+step 1 adds a rule that escapes them (its security finding S1; not on `99c5bc64`). The step's PR
+names the one it uses and tests that one. A pattern redactor
 is best effort: a secret of a shape it does not know passes.
 
 | Guarantee | Depends on | Not covered, with its test |
 |---|---|---|
 | form A's post holds no raw tool input | every byte of the input passing through `notify.DetailText` before the write | a secret whose shape the redactor does not know, cut only by the 120 runes (stated, no test can cover it); a token shape posts `[redacted]` (test) |
-| the line cannot move the person's screen | busmon's escape of control and format runes | an input with ESC, BEL and U+202E shows them escaped (test) |
+| the line cannot move the person's screen | busmon removing or escaping control and format runes, as the step chooses | an input with ESC, BEL and U+202E reaches the screen with none of the three raw (test) |
 
 B and C are a grant of authority: a tool call runs without a key pressed in the pane.
 
@@ -362,7 +367,7 @@ the accepted requests' ids, the open gates' refs, the branch and head of the wor
 drained id. This is the `owed:` line of context-economy §11.1 plus the cursor, built by the same
 function, within the same 512 bytes. The hook never refuses the compaction (it never exits 2 and
 never returns `block`): the page says blocking a compaction that a context-limit error triggered
-fails the request. It does delay it, by its run time, bounded below.
+fails the request. It does delay it, by its run time, which is at most 5 s (the table after this section).
 
 The line is an instruction channel: what the hook prints sits above anything the session drains.
 Its fields come from records other agents write. A gate's ref is not checked when a challenge is
