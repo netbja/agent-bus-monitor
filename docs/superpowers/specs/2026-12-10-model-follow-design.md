@@ -8,7 +8,9 @@
     aliases kept, a generation change announced, then judged on 7 days before and after (§6.1);
     Gemini levels apart (§3); §8's table agreed (§8); `codex-review` on `gpt-6.2-astra` with
     `follow` (§8, step 5). §10 says which step carries each; §6.1 says which data does not exist
-    yet. Claims tagged **[code]** below are read on origin/dev `e21eb880`.
+    yet. Claims tagged **[code]** below are read on origin/dev `e21eb880`. foureyes r1 (reject at
+    61c5a1f7): §3 places the Gemini rules after the flash rules, so flash rows keep their tiers,
+    with §9's test and Q2's condition (a check of fast and workhorse) in step 2.
   - r3, reviewer-codex r2 (reject at 0a5a200a): §1 says which change needs a typed yes (a table
     proposal) and which a floor PR (another family, a variant, a downgrade); §5's fallback runs on
     every launch until the person acts, and the card says so; with no fallback profile the card is
@@ -147,7 +149,18 @@ carry checked ids, besides busmon's own `DetailText` on display.
   order (the first match wins, `models/models.go:330` [code]),
   `^gemini-\d+(\.\d+)?-[a-z]+-low$` fast, `^gemini-\d+(\.\d+)?-[a-z]+-medium$` workhorse, and
   `^gemini-\d+(\.\d+)?-[a-z]+-[a-z]+$` frontier (`-high`, `-xhigh` and any other level), so a gemini
-  row has a tier for `models check` and for a plain `tier` profile. The tier classifies a row; it
+  row has a tier for `models check` and for a plain `tier` profile. **They go after the two
+  existing size rules**, `-fast$|flash-low$|-mini$` fast and `flash` workhorse
+  (`models/models.go:377-378` [code], "Gemini's sizes"), never before: the new patterns also match
+  a flash id (`gemini-3.8-flash-high`, listed on this host beside `gemini-4-hydrogen-*`
+  [probe, foureyes r1]), and Q2 asked only about the `gemini-4-hydrogen-*` levels (§11). So a
+  flash row keeps today's tier (`-low` fast, `-medium` and `-high` workhorse), and a google
+  `tier = "frontier"` profile never resolves to a flash row: `Resolve` takes the source's default
+  in the tier, else the tier's first row in source order, not the newest (`models.go:392-395`
+  [code]): were a flash row in frontier, it could be the one chosen. The person's answer adds a condition: check
+  that fast and workhorse match the capabilities expected ("nécessite de vérifier que les
+  catégories fast et workhorse correspondent bien aux capacités attendues"); step 2's PR lists
+  every google row of the live table with its tier, before and after, for that check. The tier classifies a row; it
   never rewrites a profile's id: a follow profile keeps its suffix as its variant (`-high` stays
   `-high`, never downgraded to `-low`), as above. A row whose own note or label names a tier keeps
   that one (`tierFromText` runs first, `models/models.go:340-343` [code]). `follow` itself does
@@ -350,7 +363,10 @@ a swap (`agentbus swap`), already audited by the swap ledger.
   under `AGENT_BUS_AGENT` refused (`agentcaller.Refuse`, `merge_keys.go:61-69`).
 - Gemini tiers (Q2): `gemini-4-hydrogen-low` fast, `-medium` workhorse, `-high` and `-xhigh`
   frontier, a row whose note names a tier keeps it; a follow profile on `-high` never resolves to
-  `-low` or `-medium`.
+  `-low` or `-medium`. Flash rows keep today's tiers: `gemini-3.8-flash-high`, `-medium`, `-low`
+  stay workhorse, workhorse, fast; with flash and hydrogen rows in one source (flash first in
+  source order, no default), a google `tier = "frontier"` profile resolves to a hydrogen row, never
+  a flash one.
 - Q1 (§6.1), with the disposable broker: an agent whose usage id moves `claude-opus-5-5` →
   `claude-opus-6-0` writes `{p}:modelseen` (prev, id, both dates), one notice card and one
   `model-seen` audit line; a move within a generation (`claude-opus-5-5` → `claude-opus-5-6`), a
@@ -366,8 +382,9 @@ a swap (`agentbus swap`), already audited by the swap ledger.
    (pure). **Built** (#1143), the gemini tier rule left out while Q2 was open.
 2. `rolecfg`: `follow` and `family` keys and the accepted/candidate decision with fakes; the
    stale-table fallback for follow profiles (§5 row 1). **Plus** the Gemini tier rules as Q2
-   answered (§3, in `models`, pure), and the §9 test that a google tier with a family never
-   returns a `claude-*` row.
+   answered (§3, in `models`, pure, after the flash rules), the §9 tests that flash rows keep
+   their tiers and that a google tier with a family never returns a `claude-*` row; its PR lists
+   the live table's google rows with their tier before and after (Q2's condition).
 3. Bus: `modelyes:*` person-only, `modelfollow:*`, `model-follow` audit action, written by
    `roles launch`. **Security on this step.**
 4. The `model-catalogue` check judges follow profiles; busmon's card and typed dialog (after
@@ -393,7 +410,8 @@ The optional exact-id pin (Q1) needs no step: `model = "<exact id>"` pins today 
   clear regression; an optional per-profile pin (`model` = exact id), off by default. §3, §6.1,
   steps 6-7.
 - **Q2** (`1797235768870-0`): option 2, levels apart (`-low` fast, `-medium` workhorse, the others
-  frontier), the profile keeping its suffix, never downgraded. §3, step 2.
+  frontier), the profile keeping its suffix, never downgraded, on the condition that fast and
+  workhorse are checked against the capabilities expected. §3 (flash rows unchanged), step 2.
 - **Q3** (`1797235794822-0`): "D'accord", option 1, §8's table and a new generation as the cost
   alert. §8, step 5.
 - **Q4** (`1797235814279-0`): "Passer à astra", option 1, `codex-review` on `gpt-6.2-astra` with
