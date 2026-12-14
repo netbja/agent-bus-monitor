@@ -155,7 +155,10 @@ func (m *Model) afterUpdate() tea.Cmd {
 	}
 	m.pruneReminder()
 	reminder := m.maybeReminder()
-	return tea.Batch(save, m.writeSeen(), reminder, m.mergeDue(), frames, m.motion.cmd(m.motion.Now()))
+	// The Board's motion frame (m.motion.cmd) is not armed here yet: nothing
+	// draws a transition until board-plan PR H, so a frame would redraw for
+	// nothing (foureyes r1). PR H arms it with its first drawing.
+	return tea.Batch(save, m.writeSeen(), reminder, m.mergeDue(), frames)
 }
 
 // seenWriter is the writer's read receipt (report-one-row §5 B), optional so

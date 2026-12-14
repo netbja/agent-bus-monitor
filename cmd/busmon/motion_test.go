@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -252,7 +253,7 @@ func TestMotionViewChangeSettles(t *testing.T) {
 }
 
 // Through busmon: a live tail event on a drawn card starts its transition
-// and arms one frame; a backfilled one only joins the history; a resize
+// and arms no frame yet (nothing draws it before PR H); a backfilled one only joins the history; a resize
 // settles and the stale frame is dropped; the setting off draws the end
 // state; a column change on a poll flies the card.
 func TestMotionInBusmon(t *testing.T) {
@@ -278,13 +279,13 @@ func TestMotionInBusmon(t *testing.T) {
 
 	t.Run("live event", func(t *testing.T) {
 		m := setup(t)
-		m, cmd := tail(m, false, at(-time.Second))
+		m, _ = tail(m, false, at(-time.Second))
 		tr, ok := m.motion.Transition(key, shellNow)
 		if !ok || !tr.Strip || tr.EventID != at(-time.Second) {
 			t.Fatalf("transition %+v %v", tr, ok)
 		}
-		if cmd == nil || !m.motion.armed {
-			t.Fatal("no frame armed")
+		if m.motion.armed { // nothing draws a transition before PR H: no frame, no redraw (foureyes r1)
+			t.Fatal("a motion frame armed while nothing draws it")
 		}
 		gen := m.motion.gen
 		mm, _ := m.Update(tea.WindowSizeMsg{Width: 200, Height: 60})
@@ -399,5 +400,69 @@ func TestMotionNewerEventIsNotCountedAgainstItself(t *testing.T) {
 	s.build("v", c, later, true)
 	if tr, ok := s.Transition("task:a", later); !ok || tr.EventID != "second" || tr.Primary != primaryInk || !tr.Start.Equal(later) {
 		t.Fatalf("a: %+v %v, want its new ink", tr, ok)
+	}
+}
+
+// A card below its column's scroll window is not drawn: a live event on it
+// moves its strip and animates nothing, and takes none of the Board's
+// budget; a card inside the window animates (§8, reviewer-codex r1).
+func TestMotionClippedCardDoesNotAnimate(t *testing.T) {
+	pinLocal(t)
+	saved := th
+	t.Cleanup(func() { th = saved })
+	th, _ = ResolveTheme("dark", "", "", false, 1<<24)
+	m, _ := boardShell(t, 236, 30, func(s *snapshot) {
+		for i := range 30 {
+			task := fmt.Sprintf("clip-%02d", i)
+			s.board[task] = bus.BoardEntry{Owner: "coder", State: "accepted", Updated: shellNow.Add(-time.Hour).Unix(),
+				Request: &bus.RequestInfo{ID: msID(shellNow.Add(-2 * time.Hour)), From: "master", Target: "coder",
+					CreatedAt: shellNow.Add(-2 * time.Hour).UnixMilli(), AcceptedAt: shellNow.Add(-2 * time.Hour).UnixMilli()}}
+		}
+	})
+	m.motion.clock = func() time.Time { return shellNow }
+	m.cfg.settings.Animations = true
+	if m.ui.now.open == nil {
+		m.ui.now.open = map[string]bool{}
+	}
+	for _, cv := range m.boardV.cols { // the coder's group unfolded: its cards fill the column past its window
+		for _, r := range cv.rows {
+			if strings.HasPrefix(r.key, "grp:") {
+				m.ui.now.open[r.key] = true
+			}
+		}
+	}
+	m.refresh()
+	in, out := "", ""
+	for _, cv := range m.boardV.cols {
+		for i, r := range cv.rows {
+			if !strings.HasPrefix(r.key, "task:clip-") {
+				continue
+			}
+			if i >= cv.top && i < cv.top+m.boardV.boardH-2 {
+				if in == "" {
+					in = r.key
+				}
+			} else {
+				out = r.key
+			}
+		}
+	}
+	if in == "" || out == "" {
+		t.Fatalf("no card both in and below the window (in %q, out %q)", in, out)
+	}
+	at := fmt.Sprintf("%d-0", shellNow.Add(-time.Second).UnixMilli())
+	mm, _ := m.Update(tailMsg{events: []bus.Event{{ID: at, Kind: "cmd", Type: "directive", From: "master", Target: "coder", Task: strings.TrimPrefix(out, "task:"), Message: "go"}}})
+	m = mm.(Model)
+	if tr, ok := m.motion.Transition(out, shellNow); ok {
+		t.Fatalf("the clipped card %s animates: %+v", out, tr)
+	}
+	if st := m.motion.Strip(out); len(st) != 1 {
+		t.Fatalf("the clipped card's strip %v", st)
+	}
+	at = fmt.Sprintf("%d-0", shellNow.Add(-time.Second).UnixMilli()+1)
+	mm, _ = m.Update(tailMsg{events: []bus.Event{{ID: at, Kind: "cmd", Type: "directive", From: "master", Target: "coder", Task: strings.TrimPrefix(in, "task:"), Message: "go"}}})
+	m = mm.(Model)
+	if _, ok := m.motion.Transition(in, shellNow); !ok {
+		t.Fatalf("the card %s inside the window does not animate", in)
 	}
 }
