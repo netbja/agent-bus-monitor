@@ -383,8 +383,9 @@ name a head the reviewer never saw.
   (`dispatch/loop.go:901`, `holder/host.go:308`, `holder/submit.go:172`) and the signature check
   (`agentstate/signature.go:136`), which reads the `agentbus#<nonce>` token only.
 - The roles' exact allow rules name the drain as the wake line gives it (for example
-  `roles.toml:338`, `Bash(agentbus subscribe --drain security)`; 11 such rules, `grep -c
-  'Bash(agentbus subscribe --drain' roles.toml` at `453f653f`). The step that changes the line
+  `roles.toml:338`, `Bash(agentbus subscribe --drain security)`; `grep -n 'subscribe --drain'
+  roles.toml` at `453f653f` gives two lines, that one and concierge's `--brief` form at `:398`;
+  the launch adds the `--project <p>` spelling of security's). The step that changes the line
   changes, in the same PR, every role's `tool_rules`, its template and its boot text, and keeps the
   old form allowed for one release. A test holds it: for each role that has a drain rule, the
   command the wake line names is allowed.
