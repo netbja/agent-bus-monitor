@@ -138,7 +138,7 @@ func TestPlanTabBlankUnderTabBar(t *testing.T) {
 		r := m.layout.rect(PanelPlan)
 		lines := strings.Split(m.grid().plain(), "\n")
 		inner := func(y int) string { return strings.TrimSpace(string([]rune(lines[y])[r.X+1 : r.X+r.W-1])) }
-		if !strings.HasPrefix(inner(r.Y+1), "master") || inner(r.Y+2) != "" || !strings.HasPrefix(inner(r.Y+3), "v0.29") {
+		if !strings.HasPrefix(inner(r.Y+1), "master") || inner(r.Y+2) != "" || !strings.Contains(inner(r.Y+3), "1/2 merged") { // the release's bar (r7 §B10.1)
 			t.Fatalf("%d: rows %q, %q, %q", w, inner(r.Y+1), inner(r.Y+2), inner(r.Y+3))
 		}
 	}
@@ -153,12 +153,12 @@ func TestPlanTabHintsOnce(t *testing.T) {
 		r := m.layout.rect(PanelPlan)
 		lines := strings.Split(m.grid().plain(), "\n")
 		frame := strings.Join(lines[r.Y:r.Y+r.H], "\n")
-		for _, k := range []string{"enter page", "priority", "fold all", "f filter", "V releases"} {
+		for _, k := range []string{"enter page", "priority", "open all", "f filter", "V releases"} {
 			if strings.Contains(frame, k) {
 				t.Errorf("%d: %q in the Plan frame:\n%s", w, k, frame)
 			}
 		}
-		if footer := lines[len(lines)-1]; strings.Count(footer, "fold all") != 1 || strings.Count(footer, "enter") != 1 {
+		if footer := lines[len(lines)-1]; strings.Count(footer, "open all") != 1 || strings.Count(footer, "enter") != 1 {
 			t.Errorf("%d: the footer %q", w, footer)
 		}
 		if d := detailAt(m.grid().plain(), r); !strings.Contains(d[0], glyphHorizontal) {

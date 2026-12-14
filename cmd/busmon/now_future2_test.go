@@ -154,8 +154,9 @@ func TestNoMoreLine(t *testing.T) {
 	}
 }
 
-// Q2: c opens the chat on every tab, Plan included; Plan's fold-all is
-// space on a group title (enter still folds the one group).
+// Q2: c opens the chat on every tab, Plan included; Plan's space opens
+// every group, and again only the selected task's (r7 §B10.7), from a task
+// row (group rows are not selected).
 func TestChatEverywhereAndPlanFoldAll(t *testing.T) {
 	pinLocal(t)
 	m := keys(t, planShellOf(t, shortPlan(), 160, 40), '2')
@@ -163,35 +164,24 @@ func TestChatEverywhereAndPlanFoldAll(t *testing.T) {
 	if m.ui.compose == nil || m.ui.compose.to.value() != "@master" {
 		t.Fatalf("c on Plan: %+v", m.ui.compose)
 	}
-	m = keys(t, planShellOf(t, shortPlan(), 160, 40), '2')
-	groups := planTabGroupsOf(m.snap.planState, planTabIndexOf(m.snap.planState))
-	if len(groups) < 2 {
-		t.Fatalf("the fixture has %d groups", len(groups))
-	}
-	m.lists.plan.Select(planTabGroupKey + groups[0].id)
-	m = press(t, m, ' ')
-	for _, g := range groups {
-		if !m.ui.plan.folded(g) {
-			t.Fatalf("space on a group title: %q stays open", g.id)
+	m = keys(t, planShellOf(t, v6Plan(), 160, 40), '2')
+	open := func(m Model) int {
+		n := 0
+		for _, l := range planListText(m) {
+			if strings.HasPrefix(l, GlyphDown+" ") {
+				n++
+			}
 		}
+		return n
 	}
-	m = press(t, m, ' ')
-	for _, g := range groups {
-		if m.ui.plan.folded(g) {
-			t.Fatalf("space again: %q stays folded", g.id)
-		}
+	if n := open(m); n != 1 {
+		t.Fatalf("at start %d groups open, want the selected task's alone", n)
 	}
-	for _, it := range m.lists.plan.items { // a task row: space folds nothing
-		if it.Selectable && !strings.HasPrefix(it.Key, planTabGroupKey) {
-			m.lists.plan.Select(it.Key)
-			break
-		}
+	if m = press(t, m, ' '); open(m) < 2 {
+		t.Fatalf("space: %d groups open", open(m))
 	}
-	m = press(t, m, ' ')
-	for _, g := range groups {
-		if m.ui.plan.folded(g) {
-			t.Fatalf("space on a task folded %q", g.id)
-		}
+	if m = press(t, m, ' '); open(m) != 1 {
+		t.Fatalf("space again: %d groups open", open(m))
 	}
 }
 
