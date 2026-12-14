@@ -29,6 +29,11 @@ func TestPlanStageReviewers(t *testing.T) {
 	if got.Stage != stageReview || !slices.Equal(got.Reviewers, []string{"foureyes"}) || got.ReviewSince.UnixMilli() != now.Add(-11*time.Hour).UnixMilli() {
 		t.Fatalf("got %+v", got)
 	}
+	// A gate left open on a task out of review names nobody: the gate is no review.
+	in.requests = []request{tracked("x", "blocked", "coder", now.Add(-time.Hour))}
+	if got := planStage(p.rows[0], p, boardCardsOf(pmBoard(in, &p))); got.Stage == stageReview || len(got.Reviewers) > 0 || !got.ReviewSince.IsZero() {
+		t.Fatalf("blocked with an open gate: %+v", got)
+	}
 }
 
 // planSelectByKeys presses j, then k, until the Plan tab's selection is
@@ -336,6 +341,14 @@ func TestPlanMatrixNavigation(t *testing.T) {
 	if m = keys(t, m, 'k'); m.lists.plan.Selected() != planTabTask+order[len(order)-1] {
 		t.Fatalf("k from UNPLANNED: %q", m.lists.plan.Selected())
 	}
+	// k from the UNPLANNED item reached another way, the first group open:
+	// the last task still, its group opening, not the open group's last row.
+	m = planSelectByKeys(t, m, order[0])
+	m.lists.plan.Select(first)
+	if m = keys(t, m, 'k'); m.lists.plan.Selected() != planTabTask+order[len(order)-1] {
+		t.Fatalf("k from UNPLANNED selected directly: %q, want %s", m.lists.plan.Selected(), order[len(order)-1])
+	}
+	m = planSelectByKeys(t, m, order[len(order)-1])
 	for range order {
 		m = keys(t, m, 'k')
 	}
@@ -470,5 +483,9 @@ func TestMatrixFixtureStages(t *testing.T) {
 	}
 	if got := mx.Tasks["k1"].Reviewers; !slices.Equal(got, []string{"reviewer-codex"}) {
 		t.Errorf("k1's reviewers %v", got)
+	}
+	// The two-level chain: 9 waits on 7, which waits on 3, which is in review.
+	if got, want := planWaitChain(mx, mx.Tasks["k9"], shellNow), "which waits 7 "+GlyphArrowR+" 3 is review"; !strings.HasPrefix(got, want) {
+		t.Errorf("k9's chain %q, want %q…", got, want)
 	}
 }
