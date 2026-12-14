@@ -378,12 +378,12 @@ An entry is superseded when a newer entry of the same drain has the same sender,
 and the same subject, and the type is `challenge` (an older head) or `verdict` (the same reviewer).
 It prints as one line, `<id> superseded by <newer id>`, and is acknowledged.
 
-One drain prints at most `bus.read_max` bytes (proposed 8,192) of entries that are not the
+One brief drain prints at most `bus.read_max` bytes (proposed 8,192) of entries that are not the
 person's. Entries past it are neither printed nor acknowledged; the last line says `<n> more
 waiting: run the drain again`. The bound has one exception, stated here once: a `human` entry is
-always printed whole, in its place in the order, and its bytes are outside the count. So a drain's
-output is at most `bus.read_max` plus the person's entries of that drain, each of which is bounded
-by `CmdMaxRunes` (`bus/bus.go:232`).
+always printed whole, in its place in the order, and its bytes are outside the count. So a brief
+drain's output is at most `bus.read_max`, plus the person's entries of that drain, each bounded by
+`CmdMaxRunes` (`bus/bus.go:232`), plus the two lines agentbus adds, named below.
 
 Everything in §8.1's clip and in this section applies to the brief output only. `subscribe
 --drain` without `--brief` prints JSON as today: every entry whole, none collapsed, no cap per
@@ -391,7 +391,7 @@ read. Its contract is untouched, and it carries no bound.
 
 In brief output the human entry is the bound's only exception. A line that is not the person's is
 at most `bus.read_clip` bytes of body plus its fixed parts (the id, the sender and target names of
-at most 32 bytes each, the type, the ref, and the `show` pointer: under 256 bytes), and the
+at most 32 bytes each, the type, the ref, clipped at 64 bytes, and the `show` pointer: under 256 bytes), and the
 registry refuses a `bus.read_max` below four times `bus.read_clip` plus 1,024. So the first line
 of a drain always fits under the cap, and a drain that has something to deliver never prints
 nothing. Two lines agentbus adds are outside the count, each under 512 bytes: the `<n> more
