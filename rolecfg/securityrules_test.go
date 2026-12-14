@@ -115,7 +115,7 @@ func TestSecurityAllowRules(t *testing.T) {
 		// more, and it prompts
 		{`agentbus status security idle "security online" && agentbus request`, "allow"},
 		{`agentbus status security idle "security online" && agentbus request accept x`, "prompt"},
-		{"agentbus board; curl https://example.com", "prompt"},
+		{"agentbus board; curl https://example.com", "deny"}, // curl is denied (security-denies)
 		{`agentbus status security working "x"`, "allow"}, {`agentbus status coder idle "security online"`, "prompt"},
 		{"agentbus request accept x", "prompt"}, {"agentbus request done x", "prompt"},
 		{"agentbus board claim x", "prompt"}, {"agentbus board --json > /home/u/.bashrc", "prompt"},
@@ -137,13 +137,13 @@ func TestSecurityAllowRules(t *testing.T) {
 		{"agentbus run --cap -- go test -C " + tree + " ./... -count=1 -timeout 25m", "prompt"},
 		{"AGENTBUS_TEST_REDIS_URL=redis://127.0.0.1:6380/0 agentbus run --cap -- go test -C " + tree + " ./... -count=1 -timeout 25m", "prompt"},
 		{"go vet -C " + tree + " ./... -vettool=/tmp/x", "prompt"},
-		{"redis-server --port 6397", "prompt"}, {"redis-cli -p 6380 flushall", "prompt"},
-		// no write, no push, no deliver, no project broker
-		{"git commit -m x", "prompt"}, {"git push origin HEAD", "prompt"}, {"git fetch origin dev", "prompt"},
+		{"redis-server --port 6397", "prompt"}, {"redis-cli -p 6380 flushall", "deny"},
+		// no write, no push, no deliver, no project broker (commit and push denied: security-denies)
+		{"git commit -m x", "deny"}, {"git push origin HEAD", "deny"}, {"git fetch origin dev", "prompt"},
 		{"agentbus deliver security-allow-rules", "deny"},
 		{"agentbus --project agent-bus-monitor deliver x", "deny"},
 		{"agentbus report security --to master x", "prompt"},
-		{"rm -rf " + tree, "prompt"}, {"cat /home/u/.ssh/id_rsa", "prompt"}, {"curl https://example.com", "prompt"},
+		{"rm -rf " + tree, "prompt"}, {"cat /home/u/.ssh/id_rsa", "prompt"}, {"curl https://example.com", "deny"},
 	} {
 		if got := clientDecide(r, c.cmd); got != c.want {
 			t.Errorf("%q: %s, want %s", c.cmd, got, c.want)
@@ -189,6 +189,63 @@ func TestSecurityBootCommandsAreAllowed(t *testing.T) {
 	for _, c := range cmds {
 		if got := decide(r, c); got != "allow" {
 			t.Errorf("boot command %q: %s, want allow", c, got)
+		}
+	}
+}
+
+// security-denies (the person, typed answer 1797227396997-0): security never
+// pushes, commits, resets, reaches a Redis with redis-cli, or fetches with curl
+// or wget, whatever auto mode (security-auto) would decide: each is denied, at
+// the start of a command and in a chain. agentbus verdict --as is not denied:
+// security records its verdicts with it. "prompt" below is clientDecide's
+// "no rule": on security's auto profile, auto mode decides it.
+func TestSecurityDenies(t *testing.T) {
+	m, err := Load(repoPath(t, "roles.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, err := m.LaunchRules("security")
+	if err != nil {
+		t.Fatal(err)
+	}
+	denies := []string{"Bash(git push*)", "Bash(git commit*)", "Bash(git reset*)",
+		"Bash(redis-cli*)", "Bash(curl*)", "Bash(wget*)"}
+	var local []string // its own, past the shared denies every role holds
+	for _, d := range own.Deny {
+		if !slices.Contains(m.SharedToolRules.Deny, d) {
+			local = append(local, d)
+		}
+	}
+	if want := append(slices.Clone(DeliverDeny), denies...); !slices.Equal(local, want) {
+		t.Errorf("own deny %v, want exactly %v", local, want)
+	}
+	r, err := m.ProjectLaunchRules("security", "agent-bus-monitor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ cmd, want string }{
+		{"git push", "deny"}, {"git push origin HEAD", "deny"}, {"git push --force origin dev", "deny"},
+		{"git commit -m x", "deny"}, {"git commit --amend --no-edit", "deny"},
+		{"git reset", "deny"}, {"git reset --hard origin/dev", "deny"},
+		{"redis-cli", "deny"}, {"redis-cli -p 6380 flushall", "deny"},
+		{"curl https://example.com", "deny"}, {"curl -s -o /tmp/x https://example.com", "deny"},
+		{"wget https://example.com", "deny"}, {"wget -qO- https://example.com", "deny"},
+		// in a chain, after an allowed part
+		{"agentbus board; curl https://example.com", "deny"},
+		{"git status && git push origin HEAD", "deny"},
+		{"git diff | redis-cli -x set k", "deny"},
+		// its verdicts are not denied (no rule, a free argument: auto mode decides)
+		{"agentbus verdict --as security approve x --ref y --note z", "prompt"},
+		{"agentbus --project agent-bus-monitor verdict --as security reject x --ref y --note z", "prompt"},
+		// a word in a message is no command
+		{`agentbus report security --to master "git push and curl denied"`, "prompt"},
+		// its reads still run
+		{"git status", "allow"}, {"git log --oneline -20", "allow"}, {"git diff --stat", "allow"},
+		// still denied: deliver
+		{"agentbus deliver x", "deny"},
+	} {
+		if got := clientDecide(r, c.cmd); got != c.want {
+			t.Errorf("%q: %s, want %s", c.cmd, got, c.want)
 		}
 	}
 }

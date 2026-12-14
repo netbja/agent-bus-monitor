@@ -108,7 +108,12 @@ func TestShippedManifestMigrationKeepsEveryLaunch(t *testing.T) {
 			if role == "docs" {
 				wantO.Allow = append(append([]string{}, o1.Allow...), "Bash(agentbus deliver *)")
 			} else {
-				wantO.Deny = append(append(wantO.Deny, DeliverDeny...), DeliverProjectDenies("demo")...)
+				wantO.Deny = append(wantO.Deny, DeliverDeny...)
+				if role == "security" { // its own denies (security-denies), pinned in TestSecurityDenies
+					wantO.Deny = append(wantO.Deny, "Bash(git push*)", "Bash(git commit*)", "Bash(git reset*)",
+						"Bash(redis-cli*)", "Bash(curl*)", "Bash(wget*)")
+				}
+				wantO.Deny = append(wantO.Deny, DeliverProjectDenies("demo")...)
 			}
 			wantO.Deny = append(wantO.Deny, NotifyProjectDenies("demo")...)
 			if role == "security" { // its exact review allows (security-allow-rules), pinned in TestSecurityAllowRules
