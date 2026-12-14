@@ -36,8 +36,8 @@ func TestCapsAtEveryWrite(t *testing.T) {
 			return b.AppendVerdict(ctx, Verdict{Subject: "capt", Author: "coder", Reviewer: "foureyes", Decision: "approve", Message: long})
 		}},
 		{"an escalation", 0, func() (string, error) { return b.Cmd(ctx, "dispatch", "master", CmdEscalation, "", long) }},
-		{"the person's directive", 0, func() (string, error) { return b.HumanCmd(ctx, "bernard", "coder", long) }},
-		{"the person's close", 0, func() (string, error) { return b.HumanClose(ctx, "bernard", "coder", "1-0", long) }},
+		{"the person's directive", 0, func() (string, error) { return b.HumanCmd(ctx, "charlie", "coder", long) }},
+		{"the person's close", 0, func() (string, error) { return b.HumanClose(ctx, "charlie", "coder", "1-0", long) }},
 		{"a composed notice", 0, func() (string, error) { return b.ReportNotice(ctx, "coder", "master", "1-0", long, "") }},
 		{"a composed directive", 0, func() (string, error) {
 			return b.Cmd(Composed(ctx), "coder", "master", CmdDirective, "", long)
