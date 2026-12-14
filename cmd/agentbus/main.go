@@ -363,6 +363,9 @@ func main() {
 	if args[0] == "history" { // needs the project, not the broker: the archive is read without it
 		os.Exit(runHistory(args[1:], realHistoryDeps(host, project), os.Stdout, os.Stderr))
 	}
+	if args[0] == "show" { // as history: the archive, then the live streams
+		os.Exit(runShow(args[1:], realHistoryDeps(host, project), os.Stdout, os.Stderr))
+	}
 	client, err := bus.Connect(host)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error: Redis connection failed:", err)
