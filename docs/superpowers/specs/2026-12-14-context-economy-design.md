@@ -394,8 +394,11 @@ at most `bus.read_clip` bytes of body plus its fixed parts (the id, the sender a
 at most 32 bytes each, the type, the ref, and the `show` pointer: under 256 bytes), and the
 registry refuses a `bus.read_max` below four times `bus.read_clip` plus 1,024. So the first line
 of a drain always fits under the cap, and a drain that has something to deliver never prints
-nothing. This follows
-the drain's rule that an entry is acknowledged only after it is printed: `runDrain` writes each
+nothing. Two lines agentbus adds are outside the count, each under 512 bytes: the `<n> more
+waiting` line, and the trailer of §11.1. A `superseded` line is inside it.
+
+Leaving the entries past the cap unacknowledged follows the drain's rule that an entry is
+acknowledged only after it is printed: `runDrain` writes each
 event inside `DrainCmd`'s callback (`cmd/agentbus/subscribe.go:228-231`), and `DrainCmd` delivers
 one entry at a time, pending first, acknowledging after the callback (`bus/delivery.go:296-377`).
 The cap is checked before an entry is printed; the entry that would pass it is returned
