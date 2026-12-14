@@ -150,7 +150,7 @@ func runHelp(name string, out, errw io.Writer) int {
 // shown (TestEveryCommandInOneSection: each registered command exactly once).
 var helpSections = []cli.Section{
 	{Title: "AGENT COMMANDS", Names: []string{"status", "report", "reports", "background", "handoff", "park", "checkback"}},
-	{Title: "MESSAGE COMMANDS", Names: []string{"cmd", "reply", "notify", "thread", "ask", "asks", "answer", "listen", "subscribe", "history"}},
+	{Title: "MESSAGE COMMANDS", Names: []string{"cmd", "reply", "notify", "thread", "show", "ask", "asks", "answer", "listen", "subscribe", "history"}},
 	{Title: "REVIEW COMMANDS", Names: []string{"challenge", "verdict", "verdicts", "review", "gate", "audit"}},
 	{Title: "WORK COMMANDS", Names: []string{"summary", "board", "request", "retro", "init", "plan", "idea", "merge-queue", "merge", "promote", "deliver", "ci", "run"}},
 	{Title: "TERMINAL COMMANDS", Names: []string{"agents", "pop", "retire", "reload", "swap", "swaps", "pane", "bind", "screen", "attach", "self-repair", "pilot"}},

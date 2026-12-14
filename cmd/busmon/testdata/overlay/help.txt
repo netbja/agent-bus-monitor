@@ -17,7 +17,7 @@ KEYS
   end G                live
   end G                last row
   space                Board: fold or unfold the selected group card or › queued line
-  space                Plan: on a group title, fold every group, or unfold them all when all are folded (enter on a group's title folds that one)
+  space                Plan: open every group, again only the selected task's (j k open the group they move into)
   m                    Board: on a card whose PR is ready to merge, merge it after you type yes (master checks your yes and merges); on another card it says why not
   x                    Board: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)
   enter v              detail

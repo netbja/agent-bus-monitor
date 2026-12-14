@@ -111,21 +111,48 @@ func runHistory(args []string, d historyDeps, stdout, stderr io.Writer) int {
 		}
 	}
 
+	until := f.Until
+	if until.IsZero() {
+		until = now
+	}
+	capBytes := int64(0)
+	if f.Since.IsZero() {
+		if capBytes = d.Cap; capBytes <= 0 {
+			capBytes = 64 << 20
+		}
+	}
+	entries := historyRead(d, f.Since, until, capBytes, stderr)
+	var shown []history.Entry
+	for _, e := range entries {
+		if f.Match(e) {
+			shown = append(shown, e)
+		}
+	}
+	if limit > 0 && len(shown) > limit {
+		shown = shown[len(shown)-limit:]
+	}
+	for _, e := range shown {
+		if asJSON {
+			b, _ := json.Marshal(e)
+			fmt.Fprintln(stdout, string(b))
+			continue
+		}
+		fmt.Fprintln(stdout, historyLine(e, d.Loc))
+	}
+	return 0
+}
+
+// historyRead is what history and show read (context-economy §8.3: show
+// adds no second lookup): the archive's days within [since, until] (capBytes
+// bounds it, 0 none) with every gap line, then the live streams, merged by
+// (stream, id). A missing archive or an unreachable broker is said on
+// stderr and the other is read alone.
+func historyRead(d historyDeps, since, until time.Time, capBytes int64, stderr io.Writer) []history.Entry {
 	var archive []history.Entry
 	if d.Dir != "" {
-		until := f.Until
-		if until.IsZero() {
-			until = now
-		}
-		capBytes := int64(0)
-		if f.Since.IsZero() {
-			if capBytes = d.Cap; capBytes <= 0 {
-				capBytes = 64 << 20
-			}
-		}
 		var err error
 		var cut bool
-		if archive, cut, err = history.ReadDays(d.Dir, f.Since, until, capBytes); err != nil {
+		if archive, cut, err = history.ReadDays(d.Dir, since, until, capBytes); err != nil {
 			fmt.Fprintf(stderr, "history: reading the archive: %v\n", err)
 		} else if cut {
 			fmt.Fprintf(stderr, "more archive lines not read (%d MiB read, in write order: some may be newer than the oldest shown); use --since to read them\n", capBytes>>20)
@@ -143,24 +170,7 @@ func runHistory(args []string, d historyDeps, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintln(stderr, "broker unreachable: archive only")
 	}
-	var shown []history.Entry
-	for _, e := range history.Merge(archive, live) {
-		if f.Match(e) {
-			shown = append(shown, e)
-		}
-	}
-	if limit > 0 && len(shown) > limit {
-		shown = shown[len(shown)-limit:]
-	}
-	for _, e := range shown {
-		if asJSON {
-			b, _ := json.Marshal(e)
-			fmt.Fprintln(stdout, string(b))
-			continue
-		}
-		fmt.Fprintln(stdout, historyLine(e, d.Loc))
-	}
-	return 0
+	return history.Merge(archive, live)
 }
 
 // historyLine is one entry as listen would print it, with its time.

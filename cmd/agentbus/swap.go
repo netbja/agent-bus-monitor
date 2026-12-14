@@ -206,13 +206,7 @@ func runSwap(ctx context.Context, b *bus.Bus, d swapDeps, self string, args []st
 		return fail("%v", err)
 	}
 	fbRec, onFallback := fallbacks[role]
-	ownModel := own.Model
-	if own.Tier != "" { // the model its tier stands for now (v0.15.2)
-		ownModel = ""
-		if id, err := rolecfg.ResolveTier(own.Provider, own.Tier); err == nil {
-			ownModel = id
-		}
-	}
+	ownModel := ownModelNow(m, role, own)
 	if profile == own.Profile && !onFallback && snap.Client == own.Client && snap.Provider == own.Provider && ownModel != "" && snap.Model == ownModel {
 		return fail("already on its own profile (%s) and model (%s): nothing to swap back", own.Profile, ownModel)
 	}
@@ -494,4 +488,15 @@ func streamIDAfter(a, b string) bool {
 		return true
 	}
 	return am > bm || am == bm && as > bs
+}
+
+// ownModelNow is the model a role's own profile runs now, "" unknown: what
+// its launch would run (rolecfg.ConfiguredModel, the table doctor reads too).
+func ownModelNow(m *rolecfg.Manifest, role string, own rolecfg.Profile) string {
+	tbl, err := rolecfg.ModelTable()
+	if err != nil {
+		tbl = nil
+	}
+	run, _ := m.ConfiguredModel(role, own, tbl, time.Now())
+	return run.Model
 }

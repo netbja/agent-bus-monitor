@@ -196,6 +196,12 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus -p demo history --thread 1793524064032-0", "agentbus -p demo history -a coder -s 3d"},
 	},
 	{
+		Name: "show", Usage: []string{"show <id>"},
+		Brief:    "print one entry whole",
+		Summary:  "print one entry whole, by its id: its sender, target, type, ref and full text (the archive on this host, then the live streams)",
+		Examples: []string{"agentbus -p demo show 1793524064032-0"},
+	},
+	{
 		Name: "thread", Usage: []string{"thread <thread-id>"},
 		Brief:    "show one thread",
 		Summary:  "show every :cmd entry of one thread, oldest first",

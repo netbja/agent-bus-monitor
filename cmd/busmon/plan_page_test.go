@@ -93,24 +93,27 @@ func TestPlanTabTimeline(t *testing.T) {
 		t.Errorf("none: %v", got)
 	}
 
+	// The timeline moved from the strip to the task page (r7 §B10.3): the
+	// strip is its rule and two lines at every width.
 	pinLocal(t)
-	m := v6Shell(t, 160, 45)
-	r := m.layout.rect(PanelPlan)
-	if b := m.lists.plan.BottomRect(); b.H != 5 { // rule, facts, timeline; the keys in the footer (busmon-agy-p2-8)
-		t.Fatalf("the strip at 160: %d lines", b.H)
+	for _, w := range []int{159, 160} {
+		if b := v6Shell(t, w, 45).lists.plan.BottomRect(); b.H != planDetailRows {
+			t.Fatalf("the strip at %d: %d lines", w, b.H)
+		}
 	}
-	m.lists.plan.Select(planTabTask + "plan-3")
-	d := stripAt(m.grid().plain(), r, 5)
-	if !strings.HasPrefix(d[1], "3 "+GlyphNone+" coder2") || !strings.Contains(strings.Join(d[2:5], "\n"), "approved by foureyes") {
-		t.Fatalf("plan-3's strip: %q", d)
+	page := func(p planState, id string) string {
+		_, body, _ := planTaskDetail(p, id, shellNow)
+		return linesText(body)
 	}
-	m.lists.plan.Select(planTabTask + "plan-5")
-	d = stripAt(m.grid().plain(), r, 6)
-	if !strings.Contains(strings.Join(d[2:5], "\n"), "! waiting on you") {
-		t.Fatalf("plan-5's strip follows the selection: %q", d)
+	shown := v6Shell(t, 160, 45).snap.planState // the snapshot's verdicts and asks
+	if txt := page(shown, "plan-3"); !strings.Contains(txt, "timeline") || !strings.Contains(txt, "approved by foureyes") {
+		t.Fatalf("plan-3's page:\n%s", txt)
 	}
-	// CI from the merge queue reaches the strip through the snapshot (6b,
-	// foureyes): plan-3 reviewed under its board subject, its CI red.
+	if txt := page(shown, "plan-5"); !strings.Contains(txt, "! waiting on you") {
+		t.Fatalf("plan-5's page:\n%s", txt)
+	}
+	// CI from the merge queue reaches the page's timeline through the
+	// snapshot (6b, foureyes): plan-3 reviewed under its board subject, its CI red.
 	p := v6Plan()
 	for i := range p.rows {
 		if p.rows[i].Task.ID == "plan-3" {
@@ -118,13 +121,8 @@ func TestPlanTabTimeline(t *testing.T) {
 		}
 	}
 	p.in.Merge = map[string]bus.MergeItem{"plan-3-impl": {CI: "red", CIRed: []string{"test"}, ApprovedAt: shellNow.Add(-time.Hour).UnixMilli()}}
-	m = keys(t, planShellWith(t, p, 160, 45, releasesFixture), '2')
-	m.lists.plan.Select(planTabTask + "plan-3")
-	if d := stripAt(m.grid().plain(), m.layout.rect(PanelPlan), 5); !strings.Contains(d[4], "CI red: test") {
-		t.Fatalf("CI on the snapshot's timeline: %q", d)
-	}
-	if b := v6Shell(t, 159, 45).lists.plan.BottomRect(); b.H != planDetailRows-1 {
-		t.Fatalf("at 159: %d lines", b.H)
+	if txt := page(keys(t, planShellWith(t, p, 160, 45, releasesFixture), '2').snap.planState, "plan-3"); !strings.Contains(txt, "CI red: test") {
+		t.Fatalf("CI on the page's timeline:\n%s", txt)
 	}
 }
 

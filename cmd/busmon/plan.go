@@ -476,11 +476,19 @@ func planTaskDetail(p planState, id string, now time.Time) (title string, body [
 	}
 	plain = strings.Join(lines, "\n")
 	body = f.lines(mdWidth)
+	if evs := planTimeline(p, r); len(evs) > 0 { // the timeline, moved from the strip (plan-lifecycle r7 §B10.3)
+		body = append(body, nil, Line{{Text: "timeline", Role: RoleMuted}})
+		body = append(body, planTimelineLines(evs, now, mdWidth, min(len(evs), planPageTimeline))...)
+	}
 	if len(body) == 0 {
 		body = []Line{nil}
 	}
 	return "Plan " + GlyphNone + " " + id, body, plain
 }
+
+// planPageTimeline is the most timeline lines the task page draws, the
+// oldest summed in "… N earlier".
+const planPageTimeline = 12
 
 // planStartable is the task when it waits for the person themselves: theirs,
 // its dependencies done (the plan's own Waiting), not an agent's open ask.

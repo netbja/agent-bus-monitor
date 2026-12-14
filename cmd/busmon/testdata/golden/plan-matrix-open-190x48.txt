@@ -1,0 +1,38 @@
+╭─  1 Board   2 Plan   3 Activity   · v0.37 ─────────────────────────────────────────────────────────────────────────────────────────────────────╮╭─ Releases ───────────────────────────────╮
+│  master down                                                                                                                             c chat││▶ next  0 decided ideas                   │
+│                                                                                                                                                ││  ● v0.37  2/17  now                      │
+│████▓▓▓▓▒▒▒▒▒▒▒░░····─────────────── ?2  2/17 merged   █ 2 merged  ▓ 2 merge  ▒ 3 review  ░ 1 working  × 0 blocked  · 2 ready  ─ 7 waits        ││  no checkout here                        │
+│v0.37 · Waits on you · person needs a decision · enter                                                                                          ││                                          │
+│For you · 2 questions: follow 3 asks Pick the pin policy · enter opens it                                                                       ││                                          │
+│                                                                                                                                                ││                                          │
+│                                                 merged 2   merge 2    review 3   working 1  for you* 2 blocked 0  ready 2    waits 7           ││                                          │
+│▼ Model follow                       ░░░░···───  ·          ·          ·          1          3          ·          3          2←kanban:4        ││                                          │
+│    #    task                                                                                            agent   state                    Impact││                                          │
+│▶   1    well-formed ids, ProviderFamily                                                                 coder2  in progress                   1││                                          │
+│        started 11:04  ·  no estimate yet                                                                                                       ││                                          │
+│    2    └─ the proposal                                                                                 coder2  waits kanban:4 +1             ·││                                          │
+│    3    Pick the pin policy                                                                             you     ready ?                       ·││                                          │
+│▼ busmon Kanban board                ▒▒▒·──────  ·          ·          1 2 3  11h ·          ·          ·          4          5 6 7←3 +2        ││                                          │
+│    1    header icons, hover and click labels, servicesLine removed                                      coder   review · reviewer-codex       ·││                                          │
+│    2    boardOf over nowOf, one column per card, one For you count                                      coder   review · reviewer-codex       ·││                                          │
+│    3    five columns, the strip below 184 cells, the drawer, keys                                       coder   review · reviewer-codex       4││                                          │
+│    5    ├─ Triage removed; F2 is the Board with filter all                                              coder   waits 3                       ·││                                          │
+│    6    ├─ R becomes Activity since-left, Y copies it                                                   coder   waits 3                       ·││                                          │
+│    7    └─ the chat window, Enter sends (Q4)                                                            coder   waits 3                       1││                                          │
+│    9       └─ master skill cross-project section                                                        docs    waits 7                       ·││                                          │
+│    4    the files overlay and the worktree Health line                                                  coder2  ready                         2││                                          │
+│    8    └─ drain from busmon (holderdrain.HostDeps moved)                                               coder2  waits 4                       ·││                                          │
+│▼ Merge-ready                        ▓▓▓▓▓▓▓───  ·          1 2        ·          ·          2          ·          ·          3←1               ││                                          │
+│    1    stale and rewritten approvals                                                                   coder2  merge queue                   1││                                          │
+│    3    └─ m and p, merge approved                                                                      coder2  waits 1                       ·││                                          │
+│    2    popup row and busmon detail                                                                     coder2  merge queue ?                 ·││                                          │
+│▶ Resource limits                    ██████████  all merged ·          ·          ·          ·          ·          ·          ·                 ││                                          │
+│▶ DONE 2  d shows                                                                                                                               ││                                          │
+│                                                                                                                                                ││                                          │
+│                                                                                                                                                ││                                          │
+│                                                                                                                                                ││                                          │
+│                                                                                                                                                ││                                          │
+│ ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ││                                          │
+│ follow · 1  Model follow step 1: well-formed ids, ProviderFamily  (Model follow step 1)                                                        ││                                          │
+│ coder2 · in progress · Impact 1                                                                                                                ││                                          │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯╰─ enter plan · V hide ────────────────────╯

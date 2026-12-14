@@ -200,10 +200,10 @@ func TestPlanStrip(t *testing.T) {
 func detailAt(screen string, r Rect) []string {
 	lines := strings.Split(screen, "\n")
 	row := func(y int) string { return strings.TrimSpace(string([]rune(lines[y])[r.X+1 : r.X+r.W-1])) }
-	// The strip is 2 lines, or 5 from 160 columns with the timeline (6b):
-	// its rule and its facts (busmon-agy-p2-8: its keys are in the footer).
-	top := r.Y + r.H - 1 - (planDetailRows - 1)
-	for y := r.Y + r.H - 2; y >= r.Y+r.H-1-planDetailRows-planTimelineRows && y > r.Y; y-- {
+	// The strip is 3 lines at every width: its rule and two lines (r7
+	// §B10.3; busmon-agy-p2-8: its keys are in the footer).
+	top := r.Y + r.H - 1 - planDetailRows
+	for y := r.Y + r.H - 2; y >= r.Y+r.H-1-planDetailRows && y > r.Y; y-- {
 		if t := row(y); t != "" && strings.Trim(t, glyphHorizontal) == "" {
 			top = y
 			break
@@ -219,12 +219,12 @@ func TestPlanTabDetailBelowTheList(t *testing.T) {
 		m := keys(t, planShellOf(t, chantierPlan(), w, 44), '2')
 		r := m.layout.rect(PanelPlan)
 		d := detailAt(m.grid().plain(), r)
-		if !strings.HasPrefix(d[1], "h1 "+GlyphNone+" coder "+GlyphNone+" in progress") || strings.Contains(strings.Join(d, "\n"), "enter page") {
+		if !strings.HasSuffix(d[1], "title h1") || !strings.HasPrefix(d[2], "coder "+GlyphNone+" in progress") || strings.Contains(strings.Join(d, "\n"), "enter page") {
 			t.Fatalf("%d: strip %q\n%s", w, d, m.grid().plain())
 		}
 		m = keys(t, m, 'j')
 		next := strings.TrimPrefix(m.lists.plan.Selected(), planTabTask)
-		if d := detailAt(m.grid().plain(), r); next == "h1" || !strings.HasPrefix(d[1], next+" ") {
+		if d := detailAt(m.grid().plain(), r); next == "h1" || !strings.HasSuffix(d[1], "title "+next) {
 			t.Fatalf("%d: after j (%s) %q", w, next, d)
 		}
 	}
@@ -250,7 +250,7 @@ func TestPlanTabSelectionAboveTheDetail(t *testing.T) {
 	if b := m.lists.plan.BottomRect(); sel < 0 || sel >= b.Y {
 		t.Fatalf("selection on row %d, detail from %d:\n%s", sel, b.Y, m.grid().plain())
 	}
-	if d := detailAt(m.grid().plain(), r); !strings.HasPrefix(d[1], "t29 ") {
+	if d := detailAt(m.grid().plain(), r); !strings.Contains(d[1], "title t29") { // the strip's first line: its step and title (r7 §B10.3)
 		t.Fatalf("detail %q", d)
 	}
 }
@@ -403,7 +403,7 @@ func TestPlanDrawerShrinksActiveTabBelow(t *testing.T) {
 // The tab drops the board's mark cells, not its first segment: an upcoming
 // row (a blank glyph, merged with the mark by FitLine) keeps its title.
 func TestPlanTabUpcomingRowKeepsItsTitle(t *testing.T) {
-	m := keys(t, planShellOf(t, chantierPlan(), 140, 44), '2')
+	m := keys(t, planShellOf(t, chantierPlan(), 140, 44), '2', ' ') // every group open
 	if s := m.grid().plain(); !strings.Contains(s, "title s1") || !strings.Contains(s, "title o1") {
 		t.Fatalf("upcoming titles lost:\n%s", s)
 	}

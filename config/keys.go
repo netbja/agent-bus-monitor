@@ -198,6 +198,12 @@ var Keys = append([]*Key{
 	// lines (a wheel up or a selection above the live window pauses it); off,
 	// it never scrolls by itself and end/G jumps to the newest line once.
 	{Name: "display.follow", Kind: Bool, Default: true, ReadBy: "busmon", file: fileBool},
+	// The Board's motion (board-plan-refinements §8): busmon keeps the motion
+	// model (each card's events and its transition), but nothing draws it yet
+	// (board-plan PRs H to J draw the strip, the ink and the shuttle), so today
+	// the setting changes nothing on screen. Off, every card at its end state
+	// at once; off too under NO_COLOR and on a palette without the shades.
+	{Name: "display.animations", Kind: Bool, Default: true, ReadBy: "busmon", file: fileBool},
 	// busmon's way back to auto-scroll (follow-resume, the person's request):
 	// Activity scrolled away from its tail follows again once this long has
 	// passed without input; 0 (the default) is off.
