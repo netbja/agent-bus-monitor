@@ -5,8 +5,9 @@
    Notifications  │     Self-repair                      ‹ on ›
  › Services       │     Self-repair at most once per     30m
    Quotas         │     Self-repairs a day per agent     3
-   Backup         │     Start services at login          ○ off
-   Projects       │     Auto-restart on update           ‹ on ›
+   Backup         │     Auto-pop: pops running at most   3
+   Projects       │     Start services at login          ○ off
+                  │     Auto-restart on update           ‹ on ›
                   │     Requests per agent at once (w…   2
                   │ ▶ • Delivery base (this project)     dev
                   │   • Delivery base, projects witho…   trunk
