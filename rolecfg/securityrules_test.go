@@ -249,3 +249,38 @@ func TestSecurityDenies(t *testing.T) {
 		}
 	}
 }
+
+// security-denies-wording (security's low finding on #1148): the denies match
+// command text, not effect, so roles.toml's comment and the operator note give
+// the forms that pass as examples, never as a complete list, and say this is
+// not a sandbox; neither keeps the old "plain forms only" list as if complete.
+func TestSecurityDeniesAreTextNotABoundary(t *testing.T) {
+	for _, f := range []string{"roles.toml", "docs/operator-notes.d/security-denies.md"} {
+		b, err := os.ReadFile(repoPath(t, f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.Join(strings.Fields(strings.ReplaceAll(string(b), "\n#", "\n")), " ")
+		for _, w := range []string{
+			"match command text, not effect",
+			"examples and not a complete list",
+			"`sh -c`, `git -c`, `git merge`, `git cherry-pick`, `git checkout`, `git restore`, `nc`",
+			"this is not a sandbox",
+			// reviewer-codex r1: auto mode may still ask the person
+			// after repeated blocks (roles.toml's auto-mode comment).
+			"no ask rule matches it; auto mode classifies it and may still ask the person after repeated blocks",
+		} {
+			if f == "roles.toml" {
+				w = strings.ReplaceAll(w, "`", "")
+			}
+			if !strings.Contains(text, w) {
+				t.Errorf("%s lacks %q", f, w)
+			}
+		}
+		for _, gone := range []string{"The plain forms only: git -C", "The plain forms only: `git -C", "whatever auto mode decides.**", "no person is asked", "and, for example"} {
+			if strings.Contains(text, gone) {
+				t.Errorf("%s still has %q", f, gone)
+			}
+		}
+	}
+}

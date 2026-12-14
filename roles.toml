@@ -349,11 +349,16 @@ allow = [
 # (the commit it names), a focused go test (-run, a package), git fetch, every other git
 # write, redis-server, every agentbus command but the two test runs, the four boot reads and
 # its own status (they read or write the project broker), and rm. Denied, whatever auto mode
-# would decide (security-denies, the person): deliver, git push, git commit, git reset,
-# redis-cli, curl and wget. Not agentbus verdict --as: security records its verdicts with it
-# (no allow rule, a free argument: auto mode decides it). The plain forms only: git -C <dir>
-# push, an env prefix or a full path to the binary match no deny, and auto mode decides them,
-# as any command no rule names; no person is asked.
+# would decide (security-denies, the person): the usual command forms of deliver, git push,
+# git commit, git reset, redis-cli, curl and wget. Not agentbus verdict --as: security records
+# its verdicts with it (no allow rule, a free argument: auto mode decides it). These denies
+# match command text, not effect: another spelling or another program with the same effect
+# matches none; no ask rule matches it; auto mode classifies it and may still ask the person
+# after repeated blocks (above). Forms that pass, examples and not a complete list:
+# git -C <dir> push, an env prefix, a full path to the binary, sh -c, git -c, git merge,
+# git cherry-pick, git checkout, git restore, nc, a python or bash /dev/tcp one-liner.
+# Security also reaches the project broker through agentbus by design. A defence in depth:
+# this is not a sandbox.
 deny = [
   "Bash(agentbus deliver *)",
   "Bash(git push*)", "Bash(git commit*)", "Bash(git reset*)",
