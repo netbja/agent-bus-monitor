@@ -101,7 +101,13 @@ The cost is latency: up to 35 s on each hop of a review round that reaches an id
 
 One PR: the setting, the rule, `OwedEntry.Human`, the four tests above, the operator note fragment.
 `dispatch/decide.go` is pure over its input, so the tests need no broker. Default off until the
-checkpoint answers question 1.
+checkpoint answers question 1. The setting is a new registry entry, so the settings goldens' count
+moves by one: the PR says so and is tested on the merge result when another open PR adds a setting
+(the red `dev` of #1153 beside #1147, repaired by #1154).
+
+The two counts this note asks of `agentbus economy` (the batching bound above, and §4.2 a's
+first-request write and read) are no step of this note. Context-economy's step 1 is in review:
+they are a follow-up to it, named there.
 
 ## 2. Item 2: deferred approvals (study, no build)
 
