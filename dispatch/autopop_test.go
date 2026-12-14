@@ -302,7 +302,7 @@ func TestAutoPopRegistrationResetsTheStop(t *testing.T) {
 	b, r := dialRun(t)
 	ctx := context.Background()
 	r.HSet(ctx, bus.AutoPopKey(b.Project()), "fails:architect", "2")
-	register(t, b, "architect", "w2:p1")
+	register(t, b, "architect", "t1") // the holder's AGENTBUS_TERM_ID: the bare terminal id
 	f := newFakePops(t, b)
 	cfg := fastConfig()
 	cfg.AutoPop = f.config()
@@ -312,14 +312,14 @@ func TestAutoPopRegistrationResetsTheStop(t *testing.T) {
 		t.Fatalf("reset without a live terminal: %+v", st)
 	}
 	f.mu.Lock()
-	f.live["architect"] = "w9:architect" // another terminal of the role (a start hung at a login): not its registration's
+	f.live["architect"] = "0123abcd/t9" // another terminal of the role (a start hung at a login): not its registration's
 	f.mu.Unlock()
 	time.Sleep(300 * time.Millisecond)
 	if st, _ := b.AutoPop(ctx, "architect"); st.Fails != 2 {
 		t.Fatalf("reset by a terminal that is not the registration's: %+v", st)
 	}
 	f.mu.Lock()
-	f.live["architect"] = "w2:p1"
+	f.live["architect"] = "0123abcd/t1" // the holder's id, "<build key>/<terminal>" (foureyes r2)
 	f.mu.Unlock()
 	waitForRun(t, run, cfg.Log.(*syncBuf), 5*time.Second, "the reset", func() bool {
 		st, _ := b.AutoPop(ctx, "architect")
@@ -535,5 +535,17 @@ func TestAutoPopRetrySpacing(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	if again, _ := b.AutoPop(ctx, "architect"); again.Record.At != first.Record.At {
 		t.Fatalf("judged again within Retry: %+v then %+v", first.Record, again.Record)
+	}
+}
+
+func TestSameTerm(t *testing.T) {
+	for _, c := range []struct {
+		id, pane string
+		want     bool
+	}{{"0123abcd/t1", "t1", true}, {"t1", "t1", true}, {"0123abcd/t10", "t1", false}, {"0123abcd/xt1", "t1", false},
+		{"0123abcd/t1", "", false}, {"0123abcd/t1", "0123abcd/t1", true}} {
+		if got := sameTerm(c.id, c.pane); got != c.want {
+			t.Errorf("sameTerm(%q, %q) = %v, want %v", c.id, c.pane, got, c.want)
+		}
 	}
 }

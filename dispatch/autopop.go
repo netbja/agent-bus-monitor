@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
@@ -363,7 +364,7 @@ func (l *loop) autoPopRegisteredPass(ctx context.Context, snaps map[string]bus.A
 				return nil // unknown: the stop stands
 			}
 		}
-		if slices.Contains(live[role], s.Pane) {
+		if slices.ContainsFunc(live[role], func(id string) bool { return sameTerm(id, s.Pane) }) {
 			if err := l.b.AutoPopRegistered(ctx, l.token, role); err != nil {
 				return err
 			}
@@ -384,4 +385,12 @@ func (l *loop) autoPopEnded(ctx context.Context, role string) error {
 		return nil
 	}
 	return l.b.AutoPopEnded(ctx, l.token, role, o.LastDelivered)
+}
+
+// sameTerm: the holder's terminal id ("<build key>/<terminal>") names the
+// terminal a snapshot registered from (its bare AGENTBUS_TERM_ID), as
+// retire matches them; the role name already narrows a bare id repeated
+// under two builds (foureyes r2).
+func sameTerm(id, pane string) bool {
+	return pane != "" && (id == pane || strings.HasSuffix(id, "/"+pane))
 }
