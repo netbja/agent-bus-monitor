@@ -10,6 +10,7 @@
 [1m│[m                                                                                                                      [1m┃[m
 [1m│[m[1mv0.36[m  ━━━━━━━━━━━━━━━━━━━━━────────────────────────────────────────────────────────────────────────────────────  3/15[1m┃[m
 [1m│[m       3 ready · 2 in progress · 1 for you · Next: 1b → coder2                                                        [1m┃[m
+[1m│[m[1mv0.36 · Waits on you[m · person needs a decision · enter                                                                [1m┃[m
 [1m│[m                                                                                                                      [1m┃[m
 [1m│[m    #    task                                                                                   agent      state      [1m┃[m
 [1m│[m▼ [1mPlan lifecycle             [m  ━━──────        1/4  → for you: 5 a person task's command                              [1m┃[m
@@ -31,8 +32,7 @@
 [1m│[m▶ [1mResource limits            [m  ━━━━            2/2  → done 2026-10-24                                                 [1m┃[m
 [1m│[m▶ DONE 1  d shows                                                                                                     [1m┃[m
 [1m│[m                                                                                                                      [1m┃[m
-[1m│[m[1mUNPLANNED[m  2 merged, not in the plan · 1 sorted, d shows                                                              [1m┃[m
-[1m│[m  [1m  #840[m wip-limit (coder)                                                                                            [1m┃[m
+[1m│[m[1mUNPLANNED[m  2 merged, not in the plan · 1 sorted, d shows                                                              [1m│[m
 [1m│[m ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────── [1m│[m
 [1m│[m [1m3[m · coder2 · approved                                                                                                [1m▼[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m

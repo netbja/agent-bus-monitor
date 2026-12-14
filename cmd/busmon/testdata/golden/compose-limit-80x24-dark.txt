@@ -3,7 +3,8 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
 ╭─╭─ Compose ────────────────────────────────────────────────── directive ▼ ─╮─╮
-│F│ to: @master                                                  · directive ▲0│
+│W│ to: @master                                                  · directive ▲ │
+│F│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │0│
 │─│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │─│
 │▌│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
 │▌│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
@@ -14,11 +15,10 @@
 │ │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
 │ │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
 │ │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│ │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
 │ │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx                   ┃ │
 │ │ Ctrl+S send   tab recipient   esc keep dr… 3 120 lines · 59 004 / 65 536 ▼ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│ look at b1                       coder                                       │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   Ctrl+N mode    

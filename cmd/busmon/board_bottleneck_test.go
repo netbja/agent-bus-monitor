@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
-	"github.com/netbja/agent-bus-monitor/plan"
 )
 
 // Board round 2, point 3, as the plan matrix's shared stuckLine (§2.1 line
@@ -48,67 +47,16 @@ func bnScreen(t *testing.T, st *shared) (Model, string, string) {
 	return m, strings.Trim(lines[y], "│ "), strings.Trim(lines[y+1], "│ ")
 }
 
-func TestStuckLine(t *testing.T) {
-	pinLocal(t)
-	for _, c := range []struct {
-		name string
-		st   func(t *testing.T) *shared
-		want string
-	}{
-		{"review: its reviewers, the oldest, the idle ones", func(t *testing.T) *shared {
-			st := bnShared(t, "coder/review", "coder2/review", "coder/accepted")
-			gateOn(st, "foureyes", "idle", "ta")
-			gateOn(st, "reviewer-codex", "working", "tb")
-			return st
-		}, "Stuck on review · 2 PRs wait for foureyes, reviewer-codex, oldest 4h · foureyes idle"},
-		{"review: no gate open", func(t *testing.T) *shared {
-			return bnShared(t, "coder/review", "coder/accepted", "coder2/accepted")
-		}, "Stuck on review · 1 PR waits, no gate open, oldest 3h"},
-		{"review: the tasks behind it, transitively, once each", func(t *testing.T) *shared {
-			st := bnShared(t) // the plan's row alone: a request of the same name is a card of its own
-			st.plan = boardPlan(boardRow("ta", plan.InReview, "coder"), boardRow("x", plan.Upcoming, "coder", "ta"),
-				boardRow("y", plan.Upcoming, "coder", "x"), boardRow("z", plan.Upcoming, "coder", "ta", "x"), boardRow("free", plan.Upcoming, "coder"))
-			return st
-		}, "Stuck on review · 1 PR waits, no gate open · 3 tasks wait behind them"},
-		{"review: a cycle behind it ends", func(t *testing.T) *shared {
-			st := bnShared(t)
-			st.plan = boardPlan(boardRow("ta", plan.InReview, "coder"), boardRow("c1", plan.Upcoming, "coder", "ta", "c2"),
-				boardRow("c2", plan.Upcoming, "coder", "c1"))
-			return st
-		}, "Stuck on review · 1 PR waits, no gate open · 2 tasks wait behind them"},
-		{"merge queue: next to land", func(t *testing.T) *shared {
-			st := bnShared(t, "coder/accepted")
-			st.mergeQ = bus.MergeQueueRecord{Items: []bus.MergeItem{
-				{Head: "a" + strings.Repeat("0", 39), Subjects: []string{"one"}, Mergeable: true, Branch: "coder/one"},
-				{Head: "b" + strings.Repeat("0", 39), Subjects: []string{"two"}, Reasons: []string{"CI not read"}, Branch: "coder/two"}}}
-			st.mergeQRead = true
-			st.plan = boardPlan(boardRow("free", plan.Upcoming, "coder"), boardRow("w", plan.Upcoming, "coder", "free"))
-			return st
-		}, "Next to land · 2 PRs in the merge queue · 1 task ready to start"},
-		{"moving", func(t *testing.T) *shared {
-			st := bnShared(t, "coder/accepted", "coder2/accepted", "coder/blocked")
-			st.plan = boardPlan(boardRow("p", plan.Upcoming, "coder"), boardRow("q", plan.Upcoming, "coder"))
-			return st
-		}, "Moving · 2 in progress · 2 ready"},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			m, first, second := bnScreen(t, c.st(t))
-			if first != c.want {
-				t.Fatalf("the Board's first row\n %q, want\n %q\n%s", first, c.want, m.grid().plain())
-			}
-			if !strings.HasPrefix(second, "For you") {
-				t.Fatalf("the column headers are not under the line: %q", second)
-			}
-		})
-	}
-}
+// TestStuckLine's cases moved to TestDiagnoseCauses (the rules), and
+// TestDiagnosisBoardAndPlanAlike (through the views), when §5's diagnosis
+// replaced the Stuck line's rules (board-plan-refinements §1.4 conflict 4).
 
-// Nothing moves and nothing waits: no line, the column headers first as
-// before.
+// No task: no line, the column headers first as before. (A blocked task
+// alone is a cause now: §5.1's cause 2.)
 func TestStuckLineNone(t *testing.T) {
 	pinLocal(t)
-	m, first, _ := bnScreen(t, bnShared(t, "coder/blocked"))
-	if s := m.grid().plain(); strings.Contains(s, "Stuck on") || strings.Contains(s, "Moving ·") || !strings.HasPrefix(first, "For you") {
+	m, first, _ := bnScreen(t, bnShared(t))
+	if s := m.grid().plain(); strings.Contains(s, "Blocked ·") || strings.Contains(s, "Moving ·") || !strings.HasPrefix(first, "For you") {
 		t.Fatalf("a line drawn, or the headers lost: %q", first)
 	}
 	if m.boardV.head != nil {

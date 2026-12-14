@@ -8,6 +8,7 @@
 │  ✓ architect      done     40m  —   escalating       spec merged             ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Act    ‹ For you 4 · In progress 0 › Re… ─ 4 · 4 act ─╮
+│Waits on you · foureyes needs you in its terminal · t                         │
 │For you                               4 In progress                          0│
 │─────────────────────────────────────── ──────────────────────────────────────│
 │▌review lot 1?              master · 4m  › 1 other open                       │
@@ -18,7 +19,6 @@
 │  wait                                                                        │
 │  c chat · enter open                                                         │
 │                                                                              │
-│ blocked: waiting for an… sentinel · 1m                                       │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter agent   d del remove   T triage   p P plan   F1 help   F5 health         

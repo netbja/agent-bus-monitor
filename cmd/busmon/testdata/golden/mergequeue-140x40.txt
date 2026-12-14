@@ -2,7 +2,7 @@
  ♙ Charlie [human]   pilot master   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44                                 
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────────────────────────
 ╭─  1 Board   2 Plan   3 Activity · 7 new    For you 4 · ‹ In progress 0 · Review 0 · Merge 1 › Blocked 0 ─────────── 5 cards · 4 actions ─╮
-│Next to land · 1 PR in the merge queue · 0 tasks ready to start                                                                           │
+│Waits on you · foureyes needs you in its terminal · t                                                                                     │
 │In progress                                  0 Review                                      0 Merge                                       1│
 │────────────────────────────────────────────── ───────────────────────────────────────────── ─────────────────────────────────────────────│
 │ › 1 other open                                 nothing here                                 ▌request priority                   feat · 1h│

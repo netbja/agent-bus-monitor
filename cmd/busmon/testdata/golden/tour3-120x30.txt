@@ -3,25 +3,25 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 0 · Review 0 › Merge 0 · Blocked 0 ─ 4 · 4 act ─╮
+│Waits on you · foureyes needs you in its terminal · t                                                                 │
 │For you                               4 In progress                           0 Review                               0│
 │─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────│
-│▌review lot 1?              master · 4m  › 1 other open                          nothing here                         │
-│▌ ask · "Merge lot 1 ╭─ Answering a question ───────────────────────────────────────────── 3/5 ─╮                     │
-│▌ ! answer · enter op│                                                                          │                     │
-│                     │ An agent that needs your decision asks a question. It shows in For you   │                     │
-│ need a decision on t│ with ●, and the agent reads waiting.                                     │                     │
-│  wait               │                                                                          │                     │
-│  c chat · enter open│   ! F4  open its questions                                               │                     │
-│                     │   1-9   pick an answer                                                   │                     │
-│ blocked: waiting for│   o     Other: write your own answer in the compose window               │                     │
-│  wait               │                                                                          │                     │
-│  screen not readable│ Your answer wakes the agent; nothing else is needed.                     │                     │
-│  t terminal · c chat│                                                                          │                     │
-│                     │ ○ ○ ● ○ ○   enter next · ← back · esc skip                               │                     │
-│ look at b1          ╰──────────────────────────────────────────────────────────────────────────╯                     │
+│▌review lot 1?       ╭─ Answering a question ───────────────────────────────────────────── 3/5 ─╮                     │
+│▌ ask · "Merge lot 1 │                                                                          │                     │
+│▌ ! answer · enter op│ An agent that needs your decision asks a question. It shows in For you   │                     │
+│                     │ with ●, and the agent reads waiting.                                     │                     │
+│ need a decision on t│                                                                          │                     │
+│  wait               │   ! F4  open its questions                                               │                     │
+│  c chat · enter open│   1-9   pick an answer                                                   │                     │
+│                     │   o     Other: write your own answer in the compose window               │                     │
+│ blocked: waiting for│                                                                          │                     │
+│  wait               │ Your answer wakes the agent; nothing else is needed.                     │                     │
+│  screen not readable│                                                                          │                     │
+│  t terminal · c chat│ ○ ○ ● ○ ○   enter next · ← back · esc skip                               │                     │
+│                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
+│ look at b1                       coder                                                                               │
 │  review · asks your review                                                                                           │
 │  c chat · enter open                                                                                                 │
-│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

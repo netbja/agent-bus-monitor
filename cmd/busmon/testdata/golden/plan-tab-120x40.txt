@@ -3,6 +3,7 @@
 │                                                                                                                      ┃
 │v0.36  ━━━━━━━━━━━━━━━━━━━━━────────────────────────────────────────────────────────────────────────────────────  3/15┃
 │       3 ready · 2 in progress · 1 for you · Next: 1b → coder2                                                        ┃
+│v0.36 · Waits on you · person needs a decision · enter                                                                ┃
 │                                                                                                                      ┃
 │    #    task                                                                                   agent      state      ┃
 │▼ Plan lifecycle               ━━──────        1/4  → for you: 5 a person task's command                              ┃
@@ -24,8 +25,7 @@
 │▶ Resource limits              ━━━━            2/2  → done 2026-10-24                                                 ┃
 │▶ DONE 1  d shows                                                                                                     ┃
 │                                                                                                                      ┃
-│UNPLANNED  2 merged, not in the plan · 1 sorted, d shows                                                              ┃
-│    #840 wip-limit (coder)                                                                                            ┃
+│UNPLANNED  2 merged, not in the plan · 1 sorted, d shows                                                              │
 │ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
 │ 3 · coder2 · approved                                                                                                ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

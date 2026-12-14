@@ -3,12 +3,12 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
 ╭─╭─ Compose ────────────────────────────────────────────────── directive ▼ ─╮─╮
-│F│ to: @coder                                                   · directive │0│
-│─│ Please read @/etc                                                        │─│
-│▌│╭────────────────────────────────────────────────────────────────────────╮│ │
+│W│ to: @coder                                                   · directive │ │
+│F│ Please read @/etc                                                        │0│
+│─│╭────────────────────────────────────────────────────────────────────────╮│─│
 │▌││ outside the project: type the path yourself                            ││ │
 │▌││                                                                        ││ │
-│ ││                                                                        ││ │
+│▌││                                                                        ││ │
 │ ││                                                                        ││ │
 │ ││                                                                        ││ │
 │ ││                                                                        ││ │
@@ -18,7 +18,7 @@
 │ │                                                                          │ │
 │ │ ↑↓ choose   enter insert   tab ope… outside the project: type the path … │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│ look at b1                       coder                                       │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  ↑↓ choose   enter insert   tab open folder   esc keep text                     

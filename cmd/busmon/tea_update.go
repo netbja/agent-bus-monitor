@@ -138,6 +138,9 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 		m.refresh()
 		return nil
 	}
+	if m.ui.focus == PanelNow && movesSelection(act) { // j k and the arrows: the drawer follows (board-plan-refinements §4.1)
+		m.ui.now.moved = true
+	}
 	if m.ui.focus == PanelNow { // its drawer, folds, filter and row keys (busmon-three-tabs §4.5)
 		if cmd, done := m.nowKey(act); done {
 			return cmd

@@ -3,6 +3,7 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
 ╭─  1 Board   2 Plan   3 Act    ‹ For you 4 · In progress 0 › Re… ─ 4 · 4 act ─╮
+│Waits on you · foureyes needs you in its terminal · t                         │
 │For you                               4 In progress                          0│
 │─────────────────────────────────────── ──────────────────────────────────────│
 │▌review lot 1?              master · 4m  › 1 other open                       │
@@ -18,7 +19,6 @@
 │  screen not readable here: no holder …                                       │
 │  t terminal · c chat · enter open                                            │
 │                                                                              │
-│ look at b1                       coder                                       │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter expand   ←→ h l column   F1 help   F5 health            ✓ coder reloaded 

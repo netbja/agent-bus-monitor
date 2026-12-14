@@ -170,7 +170,7 @@ type boardView struct {
 	counts  map[boardCol]int
 	active  boardCol
 	drawer  []Line
-	head    Line // the Stuck line over the columns (stuckLine), nil none
+	head    Line // the diagnosis over the columns (diagLine), nil none
 	boardH  int  // the rows the columns have, headers included
 	focused bool
 }
@@ -583,6 +583,45 @@ func (m *Model) unobserved(b boardModel) []string {
 	return out
 }
 
+// boardColOf is the column of b holding key: a card, a group card, a fold
+// line or a card in a fold; false when none holds it.
+func boardColOf(b boardModel, cols []boardCol, key string) (boardCol, bool) {
+	if key == "" {
+		return 0, false
+	}
+	for _, c := range cols {
+		for _, it := range b.Cols[c] {
+			if it.group() && boardGroupKey(it) == key {
+				return c, true
+			}
+			for _, card := range it.Cards {
+				if card.Row.Key == key {
+					return c, true
+				}
+			}
+		}
+	}
+	for _, f := range []struct {
+		key   string
+		cards []boardCard
+	}{{boardFoldQueued, b.Queued}, {boardFoldOther, b.Other}} {
+		if len(f.cards) > 0 && f.key == key {
+			return boardInProgress, true
+		}
+		for _, card := range f.cards {
+			if card.Row.Key == key {
+				return boardInProgress, true
+			}
+		}
+	}
+	return 0, false
+}
+
+// boardColOfKey is the shown Board's column holding key.
+func (m *Model) boardColOfKey(key string) (boardCol, bool) {
+	return boardColOf(m.boardShown(parseBoardFilter(m.ui.now.filter)), boardColsOf(m.ui.now.done), key)
+}
+
 // boardItems are the list's entries of rows: one selectable item per key,
 // Expanded when open says its drawer or its fold is open.
 func boardItems(rows []boardLine, open func(key string) bool) []ListItem {
@@ -607,6 +646,15 @@ func (m *Model) fillBoard(width int) {
 	f := parseBoardFilter(u.filter)
 	b := m.boardShown(f)
 	cols := boardColsOf(u.done)
+	// The selection is a card's key (board-plan-refinements §4.1): a moved
+	// selection is the list's; else the card is found again wherever the
+	// build put it, its column the active one.
+	if u.moved {
+		u.selKey = l.Selected()
+	}
+	if c, ok := boardColOf(b, cols, u.selKey); ok {
+		u.col, l.sel = c, u.selKey
+	}
 	ci := 0
 	for i, c := range cols {
 		if c == u.col {
@@ -640,18 +688,26 @@ func (m *Model) fillBoard(width int) {
 	if l.Selected() == "" {
 		l.First()
 	}
-	u.sel[u.col] = l.Selected()
-	if u.drawer != "" { // an open drawer is the selected card's (board round 2 item 4): it follows the selection, or closes on a line with none
-		u.drawer = l.Selected()
-		if _, ok := m.nowRowByKey(u.drawer); !ok {
+	u.selKey = l.Selected()
+	u.sel[u.col] = u.selKey
+	// The drawer holds its key (§4.1): it follows the selection on a
+	// movement key only, and closes when its card is gone, or on a line
+	// with none; it never takes the nearest card.
+	if u.drawer != "" {
+		if u.moved {
+			u.drawer = u.selKey
+		}
+		_, onBoard := boardColOf(b, cols, u.drawer)
+		if _, ok := m.nowRowByKey(u.drawer); !ok || !onBoard {
 			u.drawer = ""
 		}
 	}
+	u.moved = false
 
 	h := max(0, l.rect.H-2)
 	v := boardView{counts: counts, active: u.col, focused: m.ui.focus == PanelNow}
 	if h >= 4 { // the line, the headers, their rule and a card row; else the columns keep the panel
-		v.head = m.stuckLineOf()
+		v.head = diagLine(boardDiagnosis(m.diagInputOf()), inner) // one diagnosis for the Board and the Plan (board-plan-refinements §5)
 	}
 	avail := h - v.y0() // the columns' and the drawer's
 	if r, ok := m.nowRowByKey(u.drawer); ok {
@@ -862,6 +918,7 @@ func (m *Model) boardClick(r Rect, x, y int) tea.Cmd {
 		cmd, _ := m.nowKey(ActOpen)
 		return cmd
 	}
+	m.ui.now.moved = true // a click moves the selection: the drawer follows (§4.1)
 	m.boardSelect(c, key)
 	return nil
 }
@@ -878,6 +935,7 @@ func (m *Model) boardSelect(c boardCol, key string) {
 	}
 	u.col = c
 	m.lists.now.sel = u.sel[c]
+	u.selKey = key // "": the column's own selection, found by the build (fillBoard)
 	m.refresh()
 	if m.lists.now.Selected() == "" {
 		m.lists.now.First()
@@ -934,6 +992,7 @@ func (m *Model) selectCardKey(key string) bool {
 // boardStep moves the selection to the previous or next column, nothing at
 // the edge (§5).
 func (m *Model) boardStep(next bool) {
+	m.ui.now.moved = true // h l move the selection: the drawer follows (§4.1)
 	cols := boardColsOf(m.ui.now.done)
 	for i, c := range cols {
 		if c != m.ui.now.col {

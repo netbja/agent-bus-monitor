@@ -19,6 +19,7 @@
                   │     Screensaver (idle view) after   off
                   │     Alert: no acceptance after      30m
                   │     Alert: no reply after           2h
+                  │     Stalled after                   8h
                   │     Attach prefix key               f12
                   │
                   │ ───────────────────────────────────────────────────────────────────────────

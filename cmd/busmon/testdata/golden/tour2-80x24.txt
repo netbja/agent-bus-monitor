@@ -3,22 +3,22 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
 ╭─  1 Board   2 Plan   3 Act    ‹ For you 4 · In progress 0 › Re… ─ 4 · 4 act ─╮
-│For╭─ Writing to an agent ────────────────────────────────────────── 2/5 ─╮  0│
-│───│                                                                      │───│
-│▌re│ i opens the line at the bottom. Type @name then your text: that      │   │
-│▌ a│ agent is woken and reads it. @all reaches every agent; tab completes │   │
-│▌ !│ a name.                                                              │   │
-│   │                                                                      │   │
-│ ne│   i     the line: @coder please rebase                               │   │
-│  w│   I ^O  the compose window, several lines; Ctrl+S sends              │   │
-│  c│                                                                      │   │
-│   │ Text without @name is a broadcast nobody reads: busmon asks for a    │   │
-│ bl│ second enter before it sends one.                                    │   │
+│Wai╭─ Writing to an agent ────────────────────────────────────────── 2/5 ─╮   │
+│For│                                                                      │  0│
+│───│ i opens the line at the bottom. Type @name then your text: that      │───│
+│▌re│ agent is woken and reads it. @all reaches every agent; tab completes │   │
+│▌ a│ a name.                                                              │   │
+│▌ !│                                                                      │   │
+│   │   i     the line: @coder please rebase                               │   │
+│ ne│   I ^O  the compose window, several lines; Ctrl+S sends              │   │
 │  w│                                                                      │   │
-│  s│ ○ ● ○ ○ ○   enter next · ← back · esc skip                           │   │
-│  t╰──────────────────────────────────────────────────────────────────────╯   │
+│  c│ Text without @name is a broadcast nobody reads: busmon asks for a    │   │
+│   │ second enter before it sends one.                                    │   │
+│ bl│                                                                      │   │
+│  w│ ○ ● ○ ○ ○   enter next · ← back · esc skip                           │   │
+│  s╰──────────────────────────────────────────────────────────────────────╯   │
+│  t terminal · c chat · enter open                                            │
 │                                                                              │
-│ look at b1                       coder                                       │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

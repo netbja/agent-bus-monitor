@@ -229,6 +229,9 @@ var Keys = append([]*Key{
 	// this long after it was sent, or accepted with no reply this long; 0 off.
 	{Name: "board.no_accept_after", Kind: Duration, Default: 30 * time.Minute, ReadBy: "busmon", file: fileDuration(true)},
 	{Name: "board.no_reply_after", Kind: Duration, Default: 2 * time.Hour, ReadBy: "busmon", file: fileDuration(true)},
+	// The diagnosis's stall (board-plan-refinements §5.1 cause 2): a task in
+	// progress or in review with no progress this long; 0 off.
+	{Name: "board.stall_after", Kind: Duration, Default: 8 * time.Hour, ReadBy: "busmon", file: fileDuration(true)},
 	{Name: "identity.as", Env: "AGENT_BUS_HUMAN", Kind: String, Default: "", ReadBy: "busmon, agentbus identity, ask, plugin", Legacy: true,
 		Flag: "busmon --as", Invalid: "busmon refuses to start",
 		env: func(raw string) (any, envResult) {

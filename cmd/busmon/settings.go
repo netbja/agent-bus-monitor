@@ -45,6 +45,7 @@ type busmonSettings struct {
 	Dev                        bool // dev: development mode, shown in the header (self-repair 4.5)
 	Sound                      soundSettings
 	Note                       string
+	StallAfter                 time.Duration // board.stall_after: the diagnosis's stall, no progress this long (board-plan-refinements §5.1; 0 off)
 }
 
 // soundSettings are the sound.* keys (busmon-sounds), as sound.go plays them.
@@ -100,7 +101,7 @@ func loadBusmonSettings(getenv func(string) string, flags settingsFlags) busmonS
 		Limit: r.Int("display.limit"), UpdateCheck: r.Bool("updates.check"), IdleHint: r.Duration("display.idle_hint_after"), BgWarn: r.Duration("display.bg_warn_after"), StuckAfter: r.Duration("dispatch.stuck_after"),
 		IdleView:      r.Duration("display.idle_view_after"),
 		FollowResume:  r.Duration("display.follow_resume_after"),
-		NoAcceptAfter: r.Duration("board.no_accept_after"), NoReplyAfter: r.Duration("board.no_reply_after"),
+		NoAcceptAfter: r.Duration("board.no_accept_after"), NoReplyAfter: r.Duration("board.no_reply_after"), StallAfter: r.Duration("board.stall_after"),
 		Icons:       r.String("display.icons"),
 		AtPath:      r.String("compose.at_path"),
 		ContextKey:  r.String("compose.context_key"),

@@ -19,7 +19,9 @@ import (
 
 // nowUI is the Board's state (tab 1): none of it is a setting.
 type nowUI struct {
-	drawer string              // the row whose drawer is open, "" none
+	drawer string              // the row whose drawer is open, "" none: bound to its key, closed when the card goes (board-plan-refinements §4.1)
+	selKey string              // the selected card's key: after each build its column is the active one (§4.1)
+	moved  bool                // a movement key (j k h l, a click) since the last build: the drawer follows the selection
 	done   bool                // d: the Done column shown
 	filter string              // f: the Board's filter
 	col    boardCol            // the selected column

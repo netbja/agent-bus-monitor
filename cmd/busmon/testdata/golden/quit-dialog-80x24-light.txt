@@ -3,22 +3,22 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
 ╭─  1 Board   2 Plan   3 Act    ‹ For you 4 · In progress 0 › Re… ─ 4 · 4 act ─╮
+│Waits on you · foureyes needs you in its terminal · t                         │
 │For you                               4 In progress                          0│
 │─────────────────────────────────────── ──────────────────────────────────────│
-│▌review lot 1?              master · 4m  › 1 other open                       │
-│▌ ask · "Merge lot 1 now?" ╭──────────────────────╮                           │
-│▌ ! answer · enter open    │                      │                           │
-│                           │     Quit busmon?     │                           │
-│ need a decision on the … f│                      │                           │
-│  wait                     │  [ Quit ]  [ Stay ]  │                           │
-│  c chat · enter open      │     y / n · esc      │                           │
+│▌review lot 1?             ╭──────────────────────╮open                       │
+│▌ ask · "Merge lot 1 now?" │                      │                           │
+│▌ ! answer · enter open    │     Quit busmon?     │                           │
 │                           │                      │                           │
-│ blocked: waiting for an… s╰──────────────────────╯                           │
+│ need a decision on the … f│  [ Quit ]  [ Stay ]  │                           │
+│  wait                     │     y / n · esc      │                           │
+│  c chat · enter open      │                      │                           │
+│                           ╰──────────────────────╯                           │
+│ blocked: waiting for an… sentinel · 1m                                       │
 │  wait                                                                        │
 │  screen not readable here: no holder …                                       │
 │  t terminal · c chat · enter open                                            │
 │                                                                              │
-│ look at b1                       coder                                       │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter expand   ←→ h l column   d done   T triage   F1 help   F5 health         
