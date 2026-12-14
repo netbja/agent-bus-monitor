@@ -3,23 +3,23 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
 ╭─ Tokens · today · anthropic 62% 5h · xai held 40m ──────────────── esc back ─╮
-│ Accounts                                                                     ▲
-│   CLAUDE                                                          5h · 62%   ┃
-│   5h  ━━━━━━━━━━━━━━━━━━━━━━│─────────────   62% · resets today 17:04        ┃
-│   7d  ━━━━━━━━━━━━━━━──────│──────────────   41% · resets Thu 29 Oct 15:04   ┃
-│   At this pace the limit comes around today 16:54, before its reset, today   ┃
-│   17:04.                                                                     ┃
-│   ────────────────────────────────────────────────────────────────────────   ┃
-│   GROK                                              held until today 15:44   ┃
-│   5h  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╋━━━━  100% · resets today 15:44   ┃
-│   Limit reached: it resets today 15:44.                                      ┃
-│ Projects                 in+out  7 days                    7d total          ┃
-│                                  10-20 to 10-26                              ┃
-│                                                  max 2.5M/day                │
-│   agent-bus-monitor       ~1.8M        ▃▃  ██▆▆  ▇▇▇▇▇▇▇▇     ~5.1M          │
-│                                                  max 170k/day                │
-│   blog                        0    ██            ░░░░░░░░      170k          │
-│   wiki  no data (no dispatch service counting tokens)                        │
-│ Agents, agent-bus-monitor           in      out                              ▼
+│ ╭─ Account limits ─────────────────────────────────────────────────────────╮ ▲
+│ │   CLAUDE                                                      5h · 62%   │ ┃
+│ │   5h  ━━━━━━━━━━━━━━━━━━━╋────────────   62% · resets today 17:04        │ ┃
+│ │   7d  ━━━━━━━━━━━━━─────│─────────────   41% · resets Thu 29 Oct 15:04   │ ┃
+│ │   At this pace the limit comes around today 16:54, before its reset,     │ ┃
+│ │   today 17:04.                                                           │ ┃
+│ │   ────────────────────────────────────────────────────────────────────   │ │
+│ │   GROK                                          held until today 15:44   │ │
+│ │   5h  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╋━━━━  100% · resets today 15:44   │ │
+│ │   Limit reached: it resets today 15:44.                                  │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│ ╭─ Token rate · last 24h  tokens / 15 min ─────────────────────────────────╮ │
+│ │ ● input  ● output                                                        │ │
+│ │ 500k                                                                   ▄ │ │
+│ │                                                                       ▄  │ │
+│ │                                                                      ▀   │ │
+│ │ 250k                                                               ▄▀    │ │
+│ │                                                                   ▄      │ ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ↑↓ j k scroll   y copy   n p ←→ next/prev   a all   esc q close   F5 health    

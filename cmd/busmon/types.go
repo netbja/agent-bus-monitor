@@ -70,7 +70,7 @@ const (
 	ovNotices       // a Requests notice group: its notices, one line each
 	ovServiceLog    // a service's log tail, opened from its F3 card
 	ovRedis         // the Redis card's page (busmon-redis-detail), opened from F3
-	ovTokens        // tokens (U): account windows, projects side by side, the open project by agent
+	ovTokens        // tokens (U): the Usage overview (account limits, 24h chart, seven days, agents, insights), the open project only
 	ovHistory       // history (H): the archive, then the live streams, newest first
 	ovSettings      // settings (C): the registry's keys by group, changed in place (settings_ui.go)
 	ovAbout         // about (A): the versions and the bus line (about.go)

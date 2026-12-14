@@ -321,7 +321,7 @@ func TestTokensPageBarsSlide(t *testing.T) {
 		// fill as the cells of the bar not faded, '#' each, the track '.'.
 		inCard := false
 		for _, l := range m.rd.top().body {
-			text := strings.TrimSpace(l.text())
+			text := strings.TrimLeft(l.text(), glyphVertical+" ") // inside the Account limits panel
 			if strings.HasPrefix(text, "CLAUDE") {
 				inCard = true
 			}

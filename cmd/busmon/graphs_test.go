@@ -161,44 +161,41 @@ func TestTokensGraphsGoldens(t *testing.T) {
 	}
 }
 
-// Sparklines only (§2): in ascii or braille, the page differs from block's
-// only in each Projects row's sparkline (braille's top row on the line
-// above it); every gauge and bar keeps its blocks. At 100 cells braille
-// keeps 14 cells: its 28 (tui-rendering §4.2) need a wider row.
+// Graphs only (§2): in ascii or braille, the page differs from block's
+// only in the 24h chart and the seven days (one band of panels at 100
+// cells); every gauge and bar outside them keeps its blocks.
 func TestGraphsLeaveTheGauges(t *testing.T) {
 	w := []bus.BudgetWindow{{Name: "5h", UsedPct: 40, ObservedAt: 1}}
 	budgets := map[string]bus.BudgetSnapshot{"anthropic": {Windows: w}}
+	agents := map[string]*agentState{"foureyes": {registered: true, pid: 1, identSession: "0198e5c4-four-1", provider: "anthropic"}}
 	page := func(style string) []string {
-		return strings.Split(linesText(tokensPage(iconsOff, style, tokFixtureState(shellNow), budgets, nil, nil, "agent-bus-monitor", shellNow, 100, false, barView{}, true)), "\n")
+		return strings.Split(linesText(tokensPage(iconsOff, style, tokFixtureState(shellNow), budgets, nil, agents, "agent-bus-monitor", shellNow, 100, false, barView{}, true)), "\n")
 	}
 	block := page(graphsBlock)
 	if !strings.Contains(strings.Join(block, "\n"), GlyphBarFull+GlyphBarFull) {
 		t.Fatal("the fixture draws no gauge")
 	}
 	for _, style := range []string{graphsASCII, graphsBraille} {
-		other, differ := page(style), 0
+		other, inGraphs, differ := page(style), false, 0
 		if len(other) != len(block) {
 			t.Fatalf("%s: %d lines, block %d", style, len(other), len(block))
 		}
 		for i := range block {
-			a, b := []rune(block[i]), []rune(other[i])
-			if string(a) == string(b) {
-				continue
+			if strings.Contains(block[i], glyphTopLeft+glyphHorizontal+" Token rate") || strings.Contains(block[i], glyphTopLeft+glyphHorizontal+" 7 days") {
+				inGraphs = true
 			}
-			differ++
-			pre, suf := 0, 0
-			for pre < min(len(a), len(b)) && a[pre] == b[pre] {
-				pre++
-			}
-			for suf < min(len(a), len(b))-pre && a[len(a)-1-suf] == b[len(b)-1-suf] {
-				suf++
-			}
-			if len(a) != len(b) || len(a)-pre-suf > tokSparkCells {
-				t.Errorf("%s: line %d differs beyond a sparkline:\n%s\n%s", style, i, block[i], other[i])
+			switch {
+			case inGraphs:
+				if block[i] != other[i] {
+					differ++
+				}
+				inGraphs = !strings.Contains(block[i], glyphBottomLeft)
+			case block[i] != other[i]:
+				t.Errorf("%s: line %d differs outside the graphs:\n%s\n%s", style, i, block[i], other[i])
 			}
 		}
 		if differ == 0 {
-			t.Errorf("%s: no sparkline changed", style)
+			t.Errorf("%s: no graph changed", style)
 		}
 	}
 }
