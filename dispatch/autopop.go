@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/textfmt"
 )
 
 // Auto-pop (spec docs/superpowers/specs/2026-12-08-auto-pop-design.md, step 2): a pop role of
@@ -289,7 +289,7 @@ func (l *loop) autoPopRun(ctx context.Context, role, profile, session, nonce str
 	text := "auto-pop: " + role + " started " + about + "."
 	action := "auto-pop-started"
 	if !proved {
-		text = "auto-pop: " + role + " did not start " + about + ": " + oneLine(reason) + "."
+		text = "auto-pop: " + role + " did not start " + about + ": " + textfmt.OneLine(reason) + "."
 		action = "auto-pop-failed"
 	}
 	if _, err := l.b.FencedCmdOnce(ectx, l.token, "autopop:"+role, nonce, dispatchFrom, l.cfg.EscalateTo, bus.CmdDirective, text, true); err != nil {
@@ -373,5 +373,3 @@ func (l *loop) autoPopEnded(ctx context.Context, role string) error {
 	}
 	return l.b.AutoPopEnded(ctx, l.token, role, o.LastDelivered)
 }
-
-func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
