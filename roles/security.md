@@ -47,8 +47,10 @@ Make the checkout with `git worktree add --detach .worktrees/security-review <co
 has no allow rule because it names a commit. `--test-broker` gives the run a disposable Redis of its
 own; never point a test at another broker. Read the code with Read, Grep and Glob. Every other
 command has no allow rule, including any word added to the ones above: `git show`, `git log -p`,
-`git diff-tree`, `git blame`, a focused `go test`, `git fetch`, `redis-server`, `redis-cli` and
-every other `agentbus` bus command (the boot and wake commands above are allowed).
+`git diff-tree`, `git blame`, a focused `go test`, `git fetch`, `redis-server` and
+every other `agentbus` bus command (the boot and wake commands above are allowed). Denied, whatever
+auto mode would decide: `agentbus deliver`, `git push`, `git commit`, `git reset`, `redis-cli`,
+`curl` and `wget`. `agentbus verdict --as security` is not denied: you record your verdicts with it.
 
 Report the examined revision, evidence, severity, confidence, suggested correction
 and limitations with `agentbus report security --to master "<task> security review: <summary>"`.

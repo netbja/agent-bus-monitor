@@ -347,10 +347,18 @@ allow = [
 # (security-auto; it was a prompt in the manual pane before): every command with a free argument,
 # so git diff with arguments, git show, git log -p, git diff-tree, git blame, git worktree add
 # (the commit it names), a focused go test (-run, a package), git fetch, every other git
-# write, redis-server and redis-cli, every agentbus command but the two test runs, the four
-# boot reads and its own status (they read or write the project broker), and rm. deliver is
-# denied.
-deny = ["Bash(agentbus deliver *)"]
+# write, redis-server, every agentbus command but the two test runs, the four boot reads and
+# its own status (they read or write the project broker), and rm. Denied, whatever auto mode
+# would decide (security-denies, the person): deliver, git push, git commit, git reset,
+# redis-cli, curl and wget. Not agentbus verdict --as: security records its verdicts with it
+# (no allow rule, a free argument: auto mode decides it). The plain forms only: git -C <dir>
+# push, an env prefix or a full path to the binary match no deny, and auto mode decides them,
+# as any command no rule names; no person is asked.
+deny = [
+  "Bash(agentbus deliver *)",
+  "Bash(git push*)", "Bash(git commit*)", "Bash(git reset*)",
+  "Bash(redis-cli*)", "Bash(curl*)", "Bash(wget*)",
+]
 
 [roles.docs]
 profile = "claude-sonnet-auto"

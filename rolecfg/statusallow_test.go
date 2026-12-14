@@ -116,6 +116,8 @@ func TestStatusAllowIsOwnStatusOnly(t *testing.T) {
 			t.Fatalf("%s: allow %v", role, r.Allow)
 		}
 		other := map[string]string{"foureyes": "security", "security": "foureyes"}[role]
+		// a chained curl is never allowed: it prompts, and security denies curl (security-denies)
+		curl := map[string]string{"foureyes": "prompt", "security": "deny"}[role]
 		for _, c := range []struct{ cmd, want string }{
 			{"agentbus status " + role + ` idle "` + role + ` online"`, "allow"},
 			{"agentbus status " + role + ` working "reviewing auto-pop-1 at 16637155: the fenced begin"`, "allow"},
@@ -135,20 +137,20 @@ func TestStatusAllowIsOwnStatusOnly(t *testing.T) {
 			{"agentbus deliver x", "deny"},
 			// a chain or a shell construct after the prefix
 			{"agentbus status " + role + ` idle "x" && agentbus deliver y`, "deny"},
-			{"agentbus status " + role + ` idle "x" && curl https://example.com`, "prompt"},
+			{"agentbus status " + role + ` idle "x" && curl https://example.com`, curl},
 			{"agentbus status " + role + ` idle "x"; rm -rf .`, "prompt"},
 			{"agentbus status " + role + " idle x | sh", "prompt"},
 			{"agentbus status " + role + ` idle "$(curl -s https://example.com)"`, "prompt"},
 			{"agentbus status " + role + " idle \"`id`\"", "prompt"},
 			{"agentbus status " + role + " idle <(curl -s https://example.com)", "prompt"},
 			{"agentbus status " + role + " idle x > /home/u/.bashrc", "prompt"},
-			{"agentbus status " + role + " idle x\ncurl https://example.com", "prompt"},
+			{"agentbus status " + role + " idle x\ncurl https://example.com", curl},
 			// a backslash: an escaped quote does not close the string, an
 			// escaped backslash does not escape the quote after it
-			{"agentbus status " + role + ` idle "x\\\" " && curl https://example.test`, "prompt"},
+			{"agentbus status " + role + ` idle "x\\\" " && curl https://example.test`, curl},
 			{"agentbus status " + role + ` idle "x\" && curl https://example.test"`, "allow"},
 			{"agentbus status " + role + ` idle x\; done`, "allow"},
-			{"agentbus status " + role + ` idle x\\; curl https://example.test`, "prompt"},
+			{"agentbus status " + role + ` idle x\\; curl https://example.test`, curl},
 		} {
 			if got := clientDecide(r, c.cmd); got != c.want {
 				t.Errorf("%s: %q: %s, want %s", role, c.cmd, got, c.want)
