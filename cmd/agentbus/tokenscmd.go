@@ -42,15 +42,7 @@ type tokensDeps struct {
 }
 
 func realTokensDeps(host string) tokensDeps {
-	home, _ := os.UserHomeDir()
-	claude := os.Getenv("CLAUDE_CONFIG_DIR")
-	if claude == "" {
-		claude = filepath.Join(home, ".claude")
-	}
-	codex := os.Getenv("CODEX_HOME")
-	if codex == "" {
-		codex = filepath.Join(home, ".codex")
-	}
+	r := clientRoots()
 	return tokensDeps{
 		Projects: func(ctx context.Context) ([]string, error) {
 			c, err := bus.Connect(host)
@@ -74,7 +66,7 @@ func realTokensDeps(host string) tokensDeps {
 			}
 			return bus.Open(c, project)
 		},
-		Now: time.Now, Loc: time.Local, ClaudeRoot: filepath.Join(claude, "projects"), CodexRoot: filepath.Join(codex, "sessions"),
+		Now: time.Now, Loc: time.Local, ClaudeRoot: r.claude, CodexRoot: r.codex,
 	}
 }
 

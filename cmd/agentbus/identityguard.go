@@ -93,6 +93,7 @@ func readOnlyCommand(cmd string, rest []string) bool {
 	}
 	switch cmd {
 	case "reports", "thread", "history", "show", "verdicts", "review", "asks", "swaps", "audit", "agents", "pane", "usage", "budget", "listen",
+		"economy",            // the measure writes nothing (context-economy §5)
 		"subscribe", "watch", // the agent is named on the command line
 		"bind", "dispatch", "missions", // the launcher's and the services' own identities
 		"answer", // a person (--as, AGENT_BUS_HUMAN), never the agent

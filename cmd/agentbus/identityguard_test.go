@@ -38,6 +38,7 @@ func TestIdentityGuard(t *testing.T) {
 		{"asks"}, {"swaps"}, {"usage"}, {"budget"}, {"listen"}, {"subscribe", "--drain", "coder"}, {"pane", "coder"},
 		{"roles", "doctor", "--publish"}, {"roles", "adopt", "x", "--ask", "1"}, // no sender in what they write
 		{"review", "pick", "s", "--author", "coder"}, // writes nothing (review-diversity §2)
+		{"economy"}, {"economy", "--json", "--since", "1d"}, // the measure writes nothing (context-economy §5)
 	}
 	for _, r := range reads {
 		if err := identityGuard(env(pane), r[0], r[1:]); err != nil {
@@ -50,6 +51,10 @@ func TestIdentityGuard(t *testing.T) {
 		if err := identityGuard(env(m), "status", []string{"idle", "x"}); err != nil {
 			t.Errorf("env %v: %v", m, err)
 		}
+	}
+	// The measure, for the person or master: outside a terminal with no identity either.
+	if err := identityGuard(env(map[string]string{}), "economy", nil); err != nil {
+		t.Errorf("economy with no identity outside a terminal: %v", err)
 	}
 	// AGENT_BUS_AGENT=anonymous is the same nobody as unset (P2-11, foureyes):
 	// refused in a terminal as unset is.
