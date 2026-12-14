@@ -465,7 +465,13 @@ const (
 	GlyphPause = "‖"
 	// The settings page (settings-panels): a choice reads ‹ value ›, and •
 	// marks a key config.toml sets to other than its default.
-	GlyphChoiceL     = "‹"
+	GlyphChoiceL = "‹"
+	// The Board's motion (board-plan-refinements §8): » a column change on
+	// a card's strip, ✕ a challenge or a reject, ▐ the shuttle capsule's
+	// left end (▌, GlyphEighth4, its right).
+	GlyphMove        = "»"
+	GlyphChallenge   = "✕"
+	GlyphCapsuleL    = "▐"
 	GlyphChoiceR     = GlyphPrompt
 	GlyphSet         = "•"
 	glyphVertical    = "│"
@@ -578,4 +584,5 @@ var UIGlyphs = []string{
 	GlyphEighth1, GlyphEighth2, GlyphEighth3, GlyphEighth4, GlyphEighth5, GlyphEighth6, GlyphEighth7, GlyphThinBar, GlyphThinMark, GlyphChoiceL, GlyphSet, GlyphOpenHere, GlyphIdea, GlyphWarn,
 	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphTreeMid, GlyphTreeLast, GlyphCross,
 	GlyphSmallDot, GlyphSquare, GlyphEnDash, GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions,
+	GlyphMove, GlyphChallenge, GlyphCapsuleL,
 }

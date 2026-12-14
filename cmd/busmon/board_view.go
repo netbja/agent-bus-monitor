@@ -732,6 +732,7 @@ func (m *Model) fillBoard(width int) {
 		x += widths[i] + boardGap
 	}
 	m.boardV = v
+	m.motionBuild(v, cols[u.first:min(len(cols), u.first+k)])
 
 	l.SetHeader(nil)
 	l.SetTop(nil)
@@ -1094,4 +1095,32 @@ func boardLabelShort(cards, actions, marks int) string {
 		label += fmt.Sprintf(" %s %d %s", GlyphNone, marks, GlyphWarn)
 	}
 	return label
+}
+
+// motionBuild hands the Board to its motion model after each fill (§8): every
+// card of the whole board (its column and step line), drawn when a row of it
+// lies in its shown column's scroll window (a card below or above the window
+// is not drawn, so it never animates); the view is what a change of settles.
+func (m *Model) motionBuild(v boardView, cols []boardCol) {
+	u := &m.ui.now
+	drawn := map[string]bool{}
+	if m.ui.tab == PanelNow {
+		for _, cv := range v.cols {
+			for i := cv.top; i < min(len(cv.rows), cv.top+v.boardH-2); i++ {
+				if k := cv.rows[i].key; k != "" {
+					drawn[k] = true
+				}
+			}
+		}
+	}
+	var cards []motionCard
+	for c := range m.board.Cols {
+		for _, it := range m.board.Cols[c] {
+			for _, card := range it.Cards {
+				cards = append(cards, motionCard{Key: card.Row.Key, Col: card.Col, Line: strings.Join(cardText(card), "\n"), Visible: drawn[card.Row.Key]})
+			}
+		}
+	}
+	view := fmt.Sprintf("%d|%s|%v|%v", m.ui.tab, u.filter, u.done, cols)
+	m.motion.build(view, cards, m.motion.Now(), m.cfg.settings.Animations && th.Animated())
 }
