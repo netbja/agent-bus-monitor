@@ -421,6 +421,32 @@ func planForYouWho(mx planMatrix, d diagnosis) string {
 	return Preview(d.Agent)
 }
 
+// planIssueText is one plan issue in words (§6.2), labels as the strip
+// reads them from group: "on a cycle with 2", "waits on gone, not in the
+// plan".
+func planIssueText(mx planMatrix, from string, is planIssue) string {
+	if is.Kind == "cycle" {
+		return "on a cycle with " + planTaskLabel(mx, from, is.On)
+	}
+	return "waits on " + planTaskLabel(mx, from, is.On) + ", not in the plan"
+}
+
+// planIssuesLine is the header's plan issues line (§6.2): the count, then
+// each issue, its task named by group and step; nil with none.
+func planIssuesLine(mx planMatrix, width int) Line {
+	if len(mx.Issues) == 0 {
+		return nil
+	}
+	var parts []string
+	for _, is := range mx.Issues {
+		t := mx.Tasks[is.Task]
+		// "\x00" is no group's id: the task reads group:step.
+		parts = append(parts, planTaskLabel(mx, "\x00", is.Task)+" "+planIssueText(mx, t.Group, is))
+	}
+	return FitLine(Line{{Text: fmt.Sprintf("plan issues: %d", len(mx.Issues)), Role: RoleError, Bold: true},
+		{Text: " " + GlyphNone + " " + strings.Join(parts, " "+GlyphNone+" "), Role: RoleText}}, width)
+}
+
 // planHeaderBar is the header's first line (r7 §B10.1, §6.1): the
 // release's bar (a quarter of the width, 10 to 40 cells), the For you items
 // right after it in attention, merged/total bold, the read marks, then the
@@ -745,6 +771,11 @@ func (m *Model) planStripLines(mx planMatrix, ix planTabIndex, id string, width 
 	}
 	if why != "" {
 		second = append(second, sep, Seg{Text: why, Role: RoleText})
+	}
+	for _, is := range mx.Issues { // §6.2: the task's plan issues, listed in the strip
+		if is.Task == id {
+			second = append(second, sep, Seg{Text: "plan issue: " + planIssueText(mx, t.Group, is), Role: RoleError})
+		}
 	}
 	if t.Impact > 0 {
 		imp := fmt.Sprintf("Impact %d", t.Impact)

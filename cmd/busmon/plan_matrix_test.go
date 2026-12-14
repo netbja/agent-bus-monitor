@@ -324,6 +324,61 @@ func TestPlanColumnsKeepTheForYouMark(t *testing.T) {
 	}
 }
 
+// §6.2 on screen: a cycle and a missing prerequisite give the header's
+// plan issues line, and the selected task's strip lists its issue.
+func TestPlanIssuesDrawn(t *testing.T) {
+	pinLocal(t)
+	p := pmPlan([]plan.Group{{ID: "g", Title: "G"}}, []plan.Task{pmTask("a", "g", "b"), pmTask("b", "g", "a"), pmTask("c", "g", "gone"), pmTask("d", "g", "c")})
+	m := keys(t, planShellWith(t, p, 160, 45, nil), '2')
+	screen := m.grid().plain()
+	if want := "plan issues: 3 " + GlyphNone + " g:1 on a cycle with 2 " + GlyphNone + " g:2 on a cycle with 1 " + GlyphNone + " g:3 waits on gone, not in the plan"; !strings.Contains(screen, want) {
+		t.Fatalf("no %q in\n%s", want, screen)
+	}
+	for id, want := range map[string]string{"a": "plan issue: on a cycle with 2", "c": "plan issue: waits on gone, not in the plan"} {
+		s := planSelectByKeys(t, m, id)
+		if d := s.planTabDetail(s.layout.rect(PanelPlan).W - 2); !strings.Contains(d[2].text(), want) {
+			t.Errorf("%s's strip: %q", id, linesText(d))
+		}
+	}
+	if l := planIssuesLine(pmMatrix(t, p3()), 200); l != nil {
+		t.Errorf("a plan with no issue: %q", l.text())
+	}
+}
+
+// r7 §B10.2 on screen: a task in review with no gate open shows its
+// request's review age in the review cell.
+func TestPlanReviewAgeWithoutGate(t *testing.T) {
+	pinLocal(t)
+	p := pmPlan([]plan.Group{{ID: "g", Title: "G"}}, []plan.Task{{ID: "x", Title: "t x", Owner: "coder", Group: "g", Board: "x"}})
+	p.rows[0].State = plan.InReview
+	m := keys(t, planShellWith(t, p, 190, 48, func(st *shared) {
+		st.requests = []request{tracked("x", "review", "coder", shellNow.Add(-9*time.Hour))}
+	}), '2')
+	var row string
+	for _, l := range strings.Split(m.grid().plain(), "\n") {
+		if strings.Contains(l, GlyphDown+" G ") || strings.Contains(l, GlyphSelect+" G ") {
+			row = l
+		}
+	}
+	if !strings.Contains(row, "1  9h") {
+		t.Fatalf("the group row: %q", row)
+	}
+}
+
+// The review queue counts each of the task's reviewers: k1 held by
+// foureyes and reviewer-codex shares reviewer-codex's queue with k2 and k3.
+func TestPlanStripQueueEveryReviewer(t *testing.T) {
+	pinLocal(t)
+	m := keys(t, planShellWith(t, matrixPlan(), 160, 45, func(st *shared) {
+		matrixSet(st)
+		st.agents["foureyes"].gates = map[string]string{msID(shellNow.Add(-time.Hour)): bus.FormatGateMeta("coder", "k1", "review")}
+	}), '2')
+	m = planSelectByKeys(t, m, "k1")
+	if d := m.planTabDetail(m.layout.rect(PanelPlan).W - 2); !strings.Contains(d[2].text(), "waits for foureyes, reviewer-codex") || !strings.Contains(d[2].text(), "3 PRs in its queue") {
+		t.Errorf("k1's strip: %q", linesText(d))
+	}
+}
+
 // r7 §3's vocabulary: each stage's word, ? beside it in attention when the
 // task has an item.
 func TestPlanStageWord(t *testing.T) {

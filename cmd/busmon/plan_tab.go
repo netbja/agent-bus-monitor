@@ -264,6 +264,9 @@ func (m *Model) planTabItems(p planState, lower int) []ListItem {
 		items = append(items, ListItem{Line: d, Wide: true})
 	}
 	items = append(items, ListItem{Line: planForYouLine(mx, diag, planOutside(m.board, mx), wide), Wide: true})
+	if l := planIssuesLine(mx, wide); l != nil {
+		items = append(items, ListItem{Line: l, Wide: true})
+	}
 	if d := p.draft; d.has { // the draft's banner under the header (onboarding §12.2), enter its ask
 		items = append(items, ListItem{}, ListItem{Key: planTabDraftAsk, Line: draftOverBanner(d, lower), Selectable: true})
 	}
