@@ -114,6 +114,12 @@ func TestDecideFollow(t *testing.T) {
 		{name: "a followed id of another variant is ignored", tbl: gtable(floor), rec: fol("gemini-4.1-hydrogen-low", floor, floor), run: floor},
 		{name: "a followed id of a lower version is ignored", floor: "gemini-4.2-hydrogen-high", tbl: gtable("gemini-4.2-hydrogen-high", "gemini-4.1-hydrogen-high"), rec: fol("gemini-4.1-hydrogen-high", "gemini-4.2-hydrogen-high", "gemini-4.2-hydrogen-high"), run: "gemini-4.2-hydrogen-high"},
 		{name: "a followed id whose base is not today's is ignored", tbl: gtable(floor, "gemini-4-helium-high"), rec: FollowRecords{Yes: &ModelYes{ID: "gemini-4-helium-high", Floor: floor}, Follow: &ModelFollow{ID: "gemini-4.1-hydrogen-high", Floor: floor, Base: floor}}, run: "gemini-4-helium-high"},
+		{name: "stale: a followed id made from another base is ignored", tbl: nil, rec: FollowRecords{Yes: &ModelYes{ID: "gemini-4.1-hydrogen-high", Floor: floor}, Follow: &ModelFollow{ID: "gemini-4.2-hydrogen-high", Floor: floor, Base: floor}},
+			run: "gemini-4.1-hydrogen-high", outcome: FollowStale, detail: "stale: ran gemini-4.1-hydrogen-high"},
+		{name: "stale: a followed id made over another floor is ignored", tbl: nil, rec: fol("gemini-4.1-hydrogen-high", "gemini-3-hydrogen-high", floor),
+			run: floor, outcome: FollowStale, detail: "stale: ran " + floor},
+		{name: "a follow from a yes records the yes as its base", tbl: gtable(floor, "gemini-4-helium-high", "gemini-4.1-helium-high"), rec: yes("gemini-4-helium-high", floor),
+			run: "gemini-4.1-helium-high", outcome: FollowFollowed, detail: "gemini-4-helium-high → gemini-4.1-helium-high", record: &ModelFollow{ID: "gemini-4.1-helium-high", Floor: floor, Base: "gemini-4-helium-high"}},
 		{name: "a followed id with a dated tail is ignored", tbl: gtable(floor), rec: fol("gemini-4.1-hydrogen-high-20261210", floor, floor), run: floor},
 		{name: "a followed id of another generation is ignored", tbl: gtable(floor), rec: fol("gemini-5-hydrogen-high", floor, floor), run: floor},
 		{name: "gone, and c follows", tbl: gtable("gemini-4.1-hydrogen-high"), run: "gemini-4.1-hydrogen-high", outcome: FollowFollowed,
@@ -202,5 +208,27 @@ func TestLaunchFollowsTheGeneration(t *testing.T) {
 	table(nil, errors.New("no table"))
 	if out, _ := argv(m, "pinned"); !strings.HasPrefix(out, "kimi --model gemini-4-hydrogen-high ") || reads != 0 {
 		t.Fatalf("pinned: %q, %d table reads", out, reads)
+	}
+}
+
+// A tier profile's family reaches the table's resolution at launch.
+func TestLaunchTierFamily(t *testing.T) {
+	f := newLaunchFixture(t)
+	body := "schema_version = 2\n[defaults]\nprofile = \"main\"\n[profiles.main]\nclient = \"kimi-cli\"\nprovider = \"google\"\ntier = \"frontier\"\nfamily = \"gemini\"\n[roles.coder]\ntier = \"boot\"\nskills = [\"test-skill\"]\n"
+	must(t, os.WriteFile(f.manifest, []byte(body), 0o644))
+	m, err := Load(f.manifest)
+	must(t, err)
+	old := ResolveTier
+	t.Cleanup(func() { ResolveTier = old })
+	ResolveTier = func(provider, tier, family string) (string, error) {
+		if provider == "google" && tier == "frontier" && family == "gemini" {
+			return "gemini-4-hydrogen-high", nil
+		}
+		return "claude-opus-5-5", nil
+	}
+	out, _, err := f.launch(m, "coder", "AGENT_LAUNCH_DRYRUN=1")
+	must(t, err)
+	if !strings.HasPrefix(out, "kimi --model gemini-4-hydrogen-high ") {
+		t.Fatalf("dry run = %q", out)
 	}
 }

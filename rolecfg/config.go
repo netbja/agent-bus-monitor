@@ -305,7 +305,7 @@ func followKeys(profile map[string]interface{}, name, model, tier string) (follo
 		if follow, _ = v.(string); follow != "generation" {
 			return "", "", fmt.Errorf("profile %s: follow must be \"generation\"", name)
 		}
-		if tier != "" || model == "" {
+		if model == "" { // a tier with a model is refused before: set model or tier
 			return "", "", fmt.Errorf("profile %s: follow needs model (the floor), not tier", name)
 		}
 		if _, versioned := models.SplitID(model); !versioned {
