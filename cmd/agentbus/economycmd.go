@@ -11,6 +11,7 @@ import (
 	"strings"
 	"text/tabwriter"
 	"time"
+	"unicode"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/economy"
@@ -212,17 +213,19 @@ func economySources(ctx context.Context, d economyDeps, from, to time.Time) (eco
 		}
 		src.Windows = append(src.Windows, w)
 	}
-	entries, err := d.History(ctx, from)
+	entries, err := d.History(ctx, from.Add(-reviewLookback))
 	if err != nil {
 		return src, fmt.Errorf("history: %w", err)
 	}
 	for _, e := range entries {
 		at := history.At(e)
-		if at.Before(from) || at.After(to) {
+		if at.After(to) {
 			continue
 		}
-		src.Entries = append(src.Entries, economyEntry(e, at))
-		if e.Stream == "cmd" && e.F["type"] == bus.CmdChallenge { // a reviewer's window: to its verdict on this challenge
+		if !at.Before(from) {
+			src.Entries = append(src.Entries, economyEntry(e, at))
+		}
+		if e.Stream == "cmd" && e.F["type"] == bus.CmdChallenge { // a reviewer's window, to its verdict on this challenge: Measure clips it
 			v, ok := verdictOf[[2]string{e.F["target"], e.F["ref"]}]
 			if ok && bus.ValidName(v.Reviewer) {
 				src.Windows = append(src.Windows, economy.Window{Task: v.Subject, Agent: v.Reviewer, From: at, To: time.UnixMilli(v.TS), Reviewer: true, Rounds: 1})
@@ -231,6 +234,11 @@ func economySources(ctx context.Context, d economyDeps, from, to time.Time) (eco
 	}
 	return src, nil
 }
+
+// reviewLookback is how far before the measure a challenge is looked for:
+// a review challenged before --since whose verdict falls inside it
+// (reviewer-codex r1). Its hours are clipped to the measure.
+const reviewLookback = 7 * 24 * time.Hour
 
 func readLog(d economyDeps, path string) (economy.Log, error) {
 	f, err := d.Open(path)
@@ -274,6 +282,25 @@ func economyEntry(e history.Entry, at time.Time) economy.Entry {
 	return out
 }
 
+// economyCell is a text cell as the terminal may show it (§5.4, security
+// S1): line breaks as the brief drain escapes them, then every other control
+// or format rune (ESC, BEL, C1, a bidi override) as \xNN or \uNNNN. A
+// verdict subject is free text an agent chose.
+func economyCell(s string) string {
+	var b strings.Builder
+	for _, r := range briefEscaper.Replace(s) {
+		switch {
+		case r < 0x100 && unicode.IsControl(r):
+			fmt.Fprintf(&b, `\x%02x`, r)
+		case unicode.IsControl(r) || unicode.Is(unicode.Cf, r):
+			fmt.Fprintf(&b, `\u%04x`, r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
 // printEconomy prints §5.3's tables (one with --by) and the ranking. A task
 // id is printed through the brief drain's escaper (§5.4).
 func printEconomy(w io.Writer, rep economy.Report, by string) {
@@ -300,39 +327,39 @@ func printEconomy(w io.Writer, rep economy.Report, by string) {
 				fmt.Fprintf(tw, "%s\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-\t(Codex: step 1b)\n", r.Role)
 				continue
 			}
-			fmt.Fprintf(tw, "%s\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%d\t%.1f\t%d\n", r.Role, r.Sessions, r.Requests, k(float64(r.Boot)), k(float64(r.P50)),
+			fmt.Fprintf(tw, "%s\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%d\t%.1f\t%d\n", economyCell(r.Role), r.Sessions, r.Requests, k(float64(r.Boot)), k(float64(r.P50)),
 				k(float64(r.P90)), k(float64(r.Max)), k(float64(r.CacheRead)), r.Wakes, r.PerWake, r.Compactions)
 		}
 	}
 	if by == "" || by == "task" {
 		fmt.Fprintln(tw, "\nTASK\trole\thours\trequests\tcontext\toutput\tbus read\trounds")
 		for _, t := range rep.Tasks {
-			id := briefEscaper.Replace(t.Task)
+			id := economyCell(t.Task)
 			if t.Shared {
 				id += " ~"
 			}
 			if t.NotProved {
-				fmt.Fprintf(tw, "%s\t%s\tsession not proved\t\t\t\t\t\n", id, t.Role)
+				fmt.Fprintf(tw, "%s\t%s\tsession not proved\t\t\t\t\t\n", id, economyCell(t.Role))
 				continue
 			}
-			fmt.Fprintf(tw, "%s\t%s\t%.1f\t%s\t%s\t%s\t%s\t%d\n", id, t.Role, t.Hours, k(t.Requests), k(t.Context), k(t.Output), k(t.BusRead), t.Rounds)
+			fmt.Fprintf(tw, "%s\t%s\t%.1f\t%s\t%s\t%s\t%s\t%d\n", id, economyCell(t.Role), t.Hours, k(t.Requests), k(t.Context), k(t.Output), k(t.BusRead), t.Rounds)
 		}
 		for _, r := range rep.Roles {
 			if r.NoTask && r.Wakes > 0 {
-				fmt.Fprintf(tw, "per wake\t%s\t\t%.1f\t%s\t\t\t\n", r.Role, r.PerWake, k(float64(r.CacheRead)/float64(r.Wakes)))
+				fmt.Fprintf(tw, "per wake\t%s\t\t%.1f\t%s\t\t\t\n", economyCell(r.Role), r.PerWake, k(float64(r.CacheRead)/float64(r.Wakes)))
 			}
 		}
 	}
 	if by == "" || by == "type" {
 		fmt.Fprintln(tw, "\nTYPE\trole\twritten\tbytes\taddressed\tbytes\tread")
 		for _, t := range rep.Types {
-			fmt.Fprintf(tw, "%s\t%s\t%d\t%s\t%d\t%s\t%s\n", t.Type, t.Role, t.Written, k(float64(t.WrittenBytes)), t.Addressed, k(float64(t.AddressedBytes)), k(float64(t.ReadBytes)))
+			fmt.Fprintf(tw, "%s\t%s\t%d\t%s\t%d\t%s\t%s\n", economyCell(t.Type), economyCell(t.Role), t.Written, k(float64(t.WrittenBytes)), t.Addressed, k(float64(t.AddressedBytes)), k(float64(t.ReadBytes)))
 		}
 	}
 	if len(rep.Top) > 0 {
 		fmt.Fprintln(tw, "\nSOURCE\tcarried\tfresh bytes\tshare of cache read")
 		for _, s := range rep.Top {
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%.1f%%\n", s.Source, k(float64(s.Carried)), k(float64(s.Fresh)), 100*s.Share)
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%.1f%%\n", economyCell(s.Source), k(float64(s.Carried)), k(float64(s.Fresh)), 100*s.Share)
 		}
 	}
 	tw.Flush()

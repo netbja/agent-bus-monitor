@@ -195,7 +195,9 @@ func Measure(src Sources, from, to time.Time, top int) Report {
 			continue
 		}
 		row := task(w.Task, w.Agent)
-		row.Hours += w.To.Sub(w.From).Hours()
+		if lo, hi := maxTime(w.From, from), minTime(w.To, to); hi.After(lo) { // the hours inside the measure
+			row.Hours += hi.Sub(lo).Hours()
+		}
 		row.Rounds += w.Rounds
 		hasWindow[w.Agent] = true
 	}
@@ -205,6 +207,10 @@ func Measure(src Sources, from, to time.Time, top int) Report {
 	fresh := map[string]int64{}
 	readBytes := map[[2]string]int64{}
 	for _, s := range src.Sessions {
+		// a session's files come in any order: its requests in time order,
+		// so its boot is its earliest and the carry counts later ones (foureyes r1)
+		s.Log.Requests = slices.Clone(s.Log.Requests)
+		slices.SortStableFunc(s.Log.Requests, func(a, b Request) int { return a.At.Compare(b.At) })
 		r := role(s.Agent)
 		if s.Client == "codex" {
 			r.Codex = true
@@ -222,9 +228,9 @@ func Measure(src Sources, from, to time.Time, top int) Report {
 			if !in(q.At, from, to) {
 				continue
 			}
-			if !firstSeen {
+			if !firstSeen { // the boot is the session's first request, before the window too
 				firstSeen = true
-				boots[s.Agent] = append(boots[s.Agent], q.Context())
+				boots[s.Agent] = append(boots[s.Agent], s.Log.Requests[0].Context())
 				r.Sessions++
 			}
 			r.Requests++
@@ -296,18 +302,14 @@ func Measure(src Sources, from, to time.Time, top int) Report {
 				}
 			}
 		}
-		if firstSeen { // the boot is read by every request of the session (§2.5, rank 1)
-			n := int64(0)
-			var boot int64
-			for _, q := range s.Log.Requests {
+		if firstSeen { // the boot is read again by every later request of the session (§2.5, rank 1)
+			var n int64
+			for _, q := range s.Log.Requests[1:] {
 				if in(q.At, from, to) {
-					if n == 0 {
-						boot = q.Context()
-					}
 					n++
 				}
 			}
-			carried["boot floor"] += boot * n
+			carried["boot floor"] += s.Log.Requests[0].Context() * n
 		}
 	}
 	for name, r := range roles {
@@ -350,6 +352,20 @@ func Measure(src Sources, from, to time.Time, top int) Report {
 		rep.Top = rep.Top[:top]
 	}
 	return rep
+}
+
+func maxTime(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+func minTime(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
 }
 
 // laterRequests is the carry of a fresh byte read at t: the requests of the

@@ -147,9 +147,43 @@ func TestMeasureCarryStopsAtCompaction(t *testing.T) {
 		t.Errorf("role %+v", r)
 	}
 	for _, s := range rep.Top {
-		if s.Source == "boot floor" && s.Carried != 100*5 { // the boot is read by each of the session's 5 requests
+		if s.Source == "boot floor" && s.Carried != 100*4 { // the boot is read again by each of the 4 later requests
 			t.Errorf("boot floor %+v", s)
 		}
+	}
+}
+
+// A session begun before the window: its boot is its first request ever,
+// read again by the window's requests; a window begun before the measure's
+// counts only its hours inside it (reviewer-codex and foureyes r1).
+func TestMeasureBootBeforeWindow(t *testing.T) {
+	lg := (&tx{}).request(-120, "a", 1110, 0).request(5, "b", 2220, 0).request(6, "c", 2300, 0).log(t)
+	src := Sources{Sessions: []Session{{ID: "sess-0001", Agent: "coder", Client: "claude", Log: lg}},
+		Windows:  []Window{{Task: "t1", Agent: "coder", Session: "sess-0001", From: at(-600), To: at(30)}},
+		Recorded: map[string]string{"sess-0001": "coder"}}
+	rep := Measure(src, at(0), at(60), 10)
+	if r := roleRow(rep, "coder"); r.Boot != 1110 || r.Requests != 2 || r.Sessions != 1 {
+		t.Errorf("role %+v", r)
+	}
+	for _, s := range rep.Top {
+		if s.Source == "boot floor" && s.Carried != 1110*2 {
+			t.Errorf("boot floor %+v", s)
+		}
+	}
+	if r := task(rep, "t1", "coder"); r.Hours != 0.5 || r.Requests != 2 {
+		t.Errorf("t1 %+v, want 0.5 h inside the measure", r)
+	}
+}
+
+// A session's files may come in any order: its boot is its earliest request
+// (foureyes r1).
+func TestMeasureBootIsEarliest(t *testing.T) {
+	later := (&tx{}).request(5, "b", 2220, 0).log(t)
+	first := (&tx{}).request(1, "a", 1110, 0).log(t)
+	lg := Log{Requests: append(later.Requests, first.Requests...)}
+	src := Sources{Sessions: []Session{{ID: "sess-0001", Agent: "coder", Client: "claude", Log: lg}}, Recorded: map[string]string{"sess-0001": "coder"}}
+	if r := roleRow(Measure(src, at(0), at(60), 10), "coder"); r.Boot != 1110 {
+		t.Errorf("boot %d, want the earliest request's 1110", r.Boot)
 	}
 }
 

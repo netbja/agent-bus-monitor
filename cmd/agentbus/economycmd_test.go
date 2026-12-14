@@ -84,14 +84,24 @@ func TestEconomyCommand(t *testing.T) {
 				"t2": {Owner: "coder", Request: &bus.RequestInfo{Target: "coder", AcceptedAt: now.Add(-55 * time.Minute).UnixMilli(),
 					AcceptedBy: &bus.AcceptedBy{Session: "../" + coderS}}},
 			},
-			verdicts: []bus.Verdict{{Subject: "t1", Reviewer: "foureyes", Author: "coder", Ref: "ref1", Decision: "approve", TS: now.Add(-10 * time.Minute).UnixMilli()}},
+			verdicts: []bus.Verdict{{Subject: "t1", Reviewer: "foureyes", Author: "coder", Ref: "ref1", Decision: "approve", TS: now.Add(-10 * time.Minute).UnixMilli()},
+				// challenged 8 days ago, before --since, its verdict inside it (reviewer-codex r1)
+				{Subject: "t0", Reviewer: "foureyes", Author: "coder", Ref: "ref0", Decision: "approve", TS: now.Add(-6 * 24 * time.Hour).UnixMilli()}},
 		},
-		History: func(context.Context, time.Time) ([]history.Entry, error) {
+		History: func(_ context.Context, since time.Time) ([]history.Entry, error) {
 			id := func(t time.Time) string { return strconv.FormatInt(t.UnixMilli(), 10) + "-0" }
-			return []history.Entry{
+			all := []history.Entry{
+				{Stream: "cmd", ID: id(now.Add(-8 * 24 * time.Hour)), F: map[string]string{"type": "challenge", "from": "coder", "target": "foureyes", "ref": "ref0", "command": "review t0"}},
 				{Stream: "cmd", ID: id(now.Add(-25 * time.Minute)), F: map[string]string{"type": "challenge", "from": "coder", "target": "foureyes", "ref": "ref1", "command": "review t1 " + secret}},
 				{Stream: "report", ID: id(now.Add(-29 * time.Minute)), F: map[string]string{"agent": "coder", "to": "master", "message": "t1 done"}},
-			}, nil
+			}
+			var out []history.Entry // as the archive reads: from since on
+			for _, e := range all {
+				if !history.At(e).Before(since) {
+					out = append(out, e)
+				}
+			}
+			return out, nil
 		},
 		Now:        func() time.Time { return now },
 		ClaudeRoot: root,
@@ -134,6 +144,9 @@ func TestEconomyCommand(t *testing.T) {
 	if r := row("t1", "foureyes"); r.Requests != 1 || r.Context != 3000 || r.Rounds != 1 {
 		t.Errorf("t1 foureyes %+v", r)
 	}
+	if r := row("t0", "foureyes"); r.Rounds != 1 || r.Hours != 24 { // the review's day inside the 7-day measure
+		t.Errorf("t0's review challenged before --since %+v", r)
+	}
 	if r := row("t2", "coder"); !r.NotProved {
 		t.Errorf("t2's claim ../ %+v", r)
 	}
@@ -152,6 +165,16 @@ func TestEconomyCommand(t *testing.T) {
 	if code := runEconomy(context.Background(), []string{"--by", "task"}, d, &out, &errw); code != 0 || !strings.Contains(out.String(), `t3\nFAKE  row`) ||
 		strings.Contains(out.String(), "\nFAKE") {
 		t.Errorf("an escaped task id: %d %q", code, out.String())
+	}
+	// security S1: a verdict subject is free text; its terminal escapes (OSC,
+	// CSI, BEL) never reach the text output raw.
+	fb := d.Bus.(fakeEconomyBus)
+	fb.verdicts[0].Subject = "t1\x1b]0;owned\x07\x1b[2J\u202e"
+	d.Bus = fb
+	out.Reset()
+	if code := runEconomy(context.Background(), []string{"--by", "task"}, d, &out, &errw); code != 0 || strings.ContainsAny(out.String(), "\x1b\x07\u202e") ||
+		!strings.Contains(out.String(), `t1\x1b]0;owned\x07\x1b[2J`) {
+		t.Errorf("a subject's escapes: %d %q", code, out.String())
 	}
 	for _, bad := range [][]string{{"--by", "x"}, {"--since", "0d"}, {"--top", "-1"}, {"extra"}} {
 		if code := runEconomy(context.Background(), bad, d, &out, &errw); code != 64 {
