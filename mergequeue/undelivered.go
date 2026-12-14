@@ -34,7 +34,7 @@ func UndeliveredCandidates(in UndeliveredInput) []bus.MergeUndelivered {
 		}
 	}
 	var out []bus.MergeUndelivered
-	for head, a := range candidates(in.Verdicts) {
+	for head, a := range candidates(in.Verdicts, nil) {
 		if onOrigin[head] || in.Dropped[head] || in.Now.Sub(time.UnixMilli(a.at)) > in.Window {
 			continue
 		}
@@ -61,7 +61,7 @@ func UndeliveredCandidates(in UndeliveredInput) []bus.MergeUndelivered {
 // (run-budget §2), pushed, dropped or done alike.
 func RecentApprovedHeads(vs []bus.Verdict, now time.Time, window time.Duration) []string {
 	var out []string
-	for head, a := range candidates(vs) {
+	for head, a := range candidates(vs, nil) {
 		if now.Sub(time.UnixMilli(a.at)) <= window {
 			out = append(out, head)
 		}

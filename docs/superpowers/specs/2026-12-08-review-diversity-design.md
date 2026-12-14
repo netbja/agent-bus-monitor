@@ -86,8 +86,10 @@ verdicts already record it (§1). A model served by another provider (agy) uses 
   swaps one.
 - **Not a block** (the brief): no review is refused for being same-family.
 
-**Shown**: the merge queue row of a PR whose current approvers are all of the author's family
-carries `same-model review`, in `agentbus merge-queue` and busmon's Needs you merge row. It is
+**Shown**: the merge queue row of a PR with no current code approver (a role with
+`reviews = "code"`) of another family than the author's carries `same-model review`, in
+`agentbus merge-queue` and busmon's Needs you merge row. A security or design approve of another
+family does not clear it (the person, `1797237803355-0`); with `roles.toml` unread, none does. It is
 computed from the verdicts' `AuthorProvider`/`ReviewerProvider` at the head (no new record), as the
 7-day warning already does (`cmd/busmon/delivery.go:27-41`).
 
