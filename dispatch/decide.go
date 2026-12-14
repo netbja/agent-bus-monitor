@@ -83,6 +83,8 @@ const (
 	ActPrompt
 	ActDefer
 	ActEscalate
+	// ActStart starts a pop role of the team that is not running (auto-pop).
+	ActStart
 )
 
 func (a Action) String() string {
@@ -95,6 +97,8 @@ func (a Action) String() string {
 		return "defer"
 	case ActEscalate:
 		return "escalate"
+	case ActStart:
+		return "start"
 	}
 	return "action(" + strconv.Itoa(int(a)) + ")"
 }
@@ -144,6 +148,13 @@ type Input struct {
 	// (forgot); with no snapshot, its kept group waits for a respawn and what
 	// lands in it is no stall (retire-forget-roster).
 	Retired bool
+	// AutoPop: the agent is a pop role of the team the dispatcher may start
+	// (auto-pop §2; the holds, the budget and its auto_pop are judged at the
+	// begin). Trigger: the owed entry that may start it (§3), "" for none.
+	// With both, a role with no live terminal (retired, or its pane gone)
+	// is started, not waited on.
+	AutoPop bool
+	Trigger string
 }
 
 // workingFactor: an agent the host reports as working never escalates before
@@ -163,6 +174,12 @@ func Decide(p Policy, x Input) Decision {
 	}
 	if x.Armed {
 		return Decision{Action: ActNone, Rule: 2, Reason: "receiver lease present"}
+	}
+	// auto-pop §2: before rule 6's "retired and unregistered" and rule 7's
+	// "pane gone", and before rule 3: an escalation about the gone pane does
+	// not hold the start.
+	if x.AutoPop && x.Trigger != "" && (x.Snap == nil && x.Retired || x.Snap != nil && x.In.Gone) {
+		return Decision{Action: ActStart, Rule: 6, Reason: "pop not running: start it"}
 	}
 
 	var w bus.WakeRecord

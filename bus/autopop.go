@@ -31,8 +31,10 @@ func PopHoldKey(project string) string { return project + ":pophold" }
 
 // AutoPopKey is {p}:autopop, the dispatcher's: per role, starts:<role> (the
 // starts of the last day, Redis TIME ms, comma-separated), fails:<role> (the
-// failed starts in a row), end:<role> (the last pop end's entry id) and
-// rec:<role> (the last decision, for Needs you).
+// failed starts in a row), end:<role> (the last pop end's entry id),
+// rec:<role> (the last decision, for Needs you), and while a start runs
+// run:<role> (its nonce) and pend:<role> (its begin, Redis TIME ms: counted
+// toward the live limit until its end, or SwapTTL).
 func AutoPopKey(project string) string { return project + ":autopop" }
 
 // The budget (§4): one start per role per 10 minutes, 8 per 24 h; two failed
@@ -57,10 +59,15 @@ var ErrAutoPopDeclined = errors.New("auto-pop declined")
 
 // AutoPopBegin is what the dispatcher read before the begin.
 type AutoPopBegin struct {
-	Role        string
-	Profile     string // the profile the start uses: the role's recorded one, else the manifest's
-	AutoPop     string // the role's auto_pop from the installed manifest: "any" starts it
-	Live        int    // pop-tier agents live now, from the holder's terminal list
+	Role    string
+	Profile string // the profile the start uses: the role's recorded one, else the manifest's
+	AutoPop string // the role's auto_pop from the installed manifest: "any" starts it
+	// Live is the pop roles the holder lists live now. The begin adds the
+	// other roles' pending starts ({p}:autopop pend:<role>, any dispatcher's,
+	// younger than SwapTTL), each role once, before it compares with LiveMax:
+	// a start whose terminal is not listed yet still counts, across a lease
+	// handoff too (reviewer-codex r4).
+	Live        []string
 	LiveMax     int    // dispatch.auto_pop_live_max
 	TriggerID   string // the obligation's entry id (never its text)
 	TriggerType string
@@ -117,12 +124,22 @@ end
 if ARGV[15] == '1' then redis.call('HDEL', KEYS[5], 'fails:' .. role) end
 if ARGV[6] ~= 'any' then return no('auto_pop is off: master starts it') end
 if redis.call('HEXISTS', KEYS[2], role) == 1 then return no('held by the person') end
-if tonumber(ARGV[7]) >= tonumber(ARGV[8]) then return no(ARGV[7] .. ' pops live, the limit is ' .. ARGV[8]) end
+local t = redis.call('TIME')
+local nowms = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+local seen, n = {}, 0
+for r in string.gmatch(ARGV[7], '[^,]+') do
+  if not seen[r] then seen[r] = true; n = n + 1 end
+end
+local all = redis.call('HGETALL', KEYS[5])
+for i = 1, #all, 2 do
+  local r = string.match(all[i], '^pend:(.+)$')
+  local at = tonumber(all[i + 1])
+  if r and r ~= role and not seen[r] and at and nowms - at < tonumber(ARGV[4]) then seen[r] = true; n = n + 1 end
+end
+if n >= tonumber(ARGV[8]) then return no(n .. ' pops live, the limit is ' .. ARGV[8]) end
 local fails = tonumber(redis.call('HGET', KEYS[5], 'fails:' .. role) or '0')
 if not fails then return no('a corrupt failure count: master resets it') end
 if fails >= tonumber(ARGV[12]) then return no('did not start twice in a row: a start by hand resets it') end
-local t = redis.call('TIME')
-local nowms = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
 local keep, last = {}, 0
 local old = redis.call('HGET', KEYS[5], 'starts:' .. role)
 if old then
@@ -139,7 +156,7 @@ if last > 0 and nowms - last < tonumber(ARGV[9]) then return no('started within 
 if redis.call('SET', KEYS[3], ARGV[3], 'NX', 'PX', ARGV[4]) == false then return no('an intent holds the role (a swap, reload or repair)') end
 redis.call('XADD', KEYS[4], 'MAXLEN', '~', ARGV[5], '*', unpack(ARGV, 19))
 table.insert(keep, string.format('%d', nowms))
-redis.call('HSET', KEYS[5], 'starts:' .. role, table.concat(keep, ','), 'run:' .. role, ARGV[18])
+redis.call('HSET', KEYS[5], 'starts:' .. role, table.concat(keep, ','), 'run:' .. role, ARGV[18], 'pend:' .. role, string.format('%d', nowms))
 rec(KEYS[5], role, 'started', '', ARGV[13], ARGV[14])
 audit_try(KEYS[6], ARGV[16], {'auto-pop', 'dispatch', '', '', role, ARGV[13], 'started', ARGV[17]})
 return {1}`)
@@ -160,6 +177,11 @@ func (b *Bus) BeginAutoPop(ctx context.Context, token, nonce string, a AutoPopBe
 	if !ValidName(a.Profile) || !validStreamID(a.TriggerID) || !ValidName(a.TriggerType) || a.Waiting < 0 || a.LiveMax < 1 {
 		return fmt.Errorf("auto-pop: invalid begin for %s (profile %q, trigger %q %q)", a.Role, a.Profile, a.TriggerID, a.TriggerType)
 	}
+	for _, r := range a.Live {
+		if !ValidName(r) {
+			return fmt.Errorf("auto-pop: invalid live role %q", r)
+		}
+	}
 	v, err := json.Marshal(SwapIntent{By: "dispatch", Kind: SwapKindAutoPop, ToProfile: a.Profile, Nonce: nonce})
 	if err != nil {
 		return err
@@ -178,7 +200,7 @@ func (b *Bus) BeginAutoPop(ctx context.Context, token, nonce string, a AutoPopBe
 		reg = "1"
 	}
 	detail := "profile " + a.Profile + ", " + a.TriggerType + " from " + sender + " (unverified)"
-	args := append([]interface{}{token, a.Role, string(v), SwapTTL.Milliseconds(), streamMaxLen, a.AutoPop, a.Live, a.LiveMax,
+	args := append([]interface{}{token, a.Role, string(v), SwapTTL.Milliseconds(), streamMaxLen, a.AutoPop, strings.Join(a.Live, ","), a.LiveMax,
 		AutoPopSpacing.Milliseconds(), autoPopDay.Milliseconds(), AutoPopDayMax, AutoPopFailMax, a.TriggerID, a.Waiting, reg,
 		AuditRetention(os.Getenv).Milliseconds(), clip(detail, SwapReasonMax), nonce}, ev.fields()...)
 	out, err := beginAutoPop.Run(ctx, b.r, []string{DispatchKey(b.project), PopHoldKey(b.project), SwapKey(b.project, a.Role),
@@ -207,7 +229,7 @@ func (b *Bus) BeginAutoPop(ctx context.Context, token, nonce string, a AutoPopBe
 var endAutoPop = redis.NewScript(auditLua + apRecord + `
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
 if redis.call('HGET', KEYS[4], 'run:' .. ARGV[2]) ~= ARGV[3] then return 2 end
-redis.call('HDEL', KEYS[4], 'run:' .. ARGV[2])
+redis.call('HDEL', KEYS[4], 'run:' .. ARGV[2], 'pend:' .. ARGV[2])
 local v = redis.call('GET', KEYS[2])
 if v then
   local ok, d = pcall(cjson.decode, v)
@@ -306,4 +328,55 @@ func (b *Bus) AutoPop(ctx context.Context, role string) (AutoPopState, error) {
 		}
 	}
 	return st, nil
+}
+
+// autoPopDecline: KEYS lease, autopop; ARGV token, role, reason, trigger,
+// waiting.
+var autoPopDecline = redis.NewScript(apRecord + `
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
+rec(KEYS[2], ARGV[2], 'declined', ARGV[3], ARGV[4], ARGV[5])
+return 1`)
+
+// AutoPopDecline records a start the dispatcher declined before the begin
+// (a quota or login hold, the holder not answering: §4), for Needs you.
+// Fenced; the starts and the streak are left as they are.
+func (b *Bus) AutoPopDecline(ctx context.Context, token, role, reason, trigger string, waiting int) error {
+	if !ValidName(role) {
+		return fmt.Errorf("invalid role %q", role)
+	}
+	if !validStreamID(trigger) || waiting < 0 {
+		return fmt.Errorf("auto-pop: invalid decline for %s (trigger %q)", role, trigger)
+	}
+	n, err := autoPopDecline.Run(ctx, b.r, []string{DispatchKey(b.project), AutoPopKey(b.project)}, token, role,
+		clip(reason, SwapReasonMax), trigger, waiting).Int()
+	if err != nil {
+		return err
+	}
+	if n == -1 {
+		return ErrNotHolder
+	}
+	return nil
+}
+
+// autoPopRegistered: KEYS lease, autopop; ARGV token, role.
+var autoPopRegistered = redis.NewScript(`
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
+redis.call('HDEL', KEYS[2], 'fails:' .. ARGV[2])
+return 1`)
+
+// AutoPopRegistered resets role's failure stop (§3.3): the dispatcher saw
+// it registered, verified, with a live terminal in the holder's list (a
+// start by hand that worked). Fenced.
+func (b *Bus) AutoPopRegistered(ctx context.Context, token, role string) error {
+	if !ValidName(role) {
+		return fmt.Errorf("invalid role %q", role)
+	}
+	n, err := autoPopRegistered.Run(ctx, b.r, []string{DispatchKey(b.project), AutoPopKey(b.project)}, token, role).Int()
+	if err != nil {
+		return err
+	}
+	if n == -1 {
+		return ErrNotHolder
+	}
+	return nil
 }

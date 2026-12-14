@@ -72,6 +72,8 @@ func Config(d Deps, cfg *dispatch.Config) (*dispatch.HostRuntime, error) {
 	// A gone agent's untied queue drained (stale-queue-drain §3): its process
 	// proved ended, no terminal named for it on this holder.
 	cfg.Drain = dispatch.DrainConfig{ProcStart: dispatch.ProcStart, Terms: cfg.Relay.Terms}
+	// A pop role of the team started when work waits for it (auto-pop step 2).
+	cfg.AutoPop = serviceAutoPop(b, os.Getenv, h.Host)
 	// The agents' declared texts: a judgement source (background-work-visible §4b).
 	h.Declared = dispatch.DeclaredFrom(b)
 	// A skip that lasts, told once (§4a).
@@ -141,6 +143,9 @@ func ForegroundConfig(d Deps, cfg *dispatch.Config, rt dispatch.Runtime) {
 		// A gone agent's untied queue drained (stale-queue-drain §3); with no
 		// holder, no terminal list: case (b) never drains.
 		cfg.Drain = dispatch.DrainConfig{ProcStart: dispatch.ProcStart, Terms: cfg.Relay.Terms}
+		if b != nil { // auto-pop step 2, as the service
+			cfg.AutoPop = serviceAutoPop(b, os.Getenv, h.Host)
+		}
 	}
 	if paths, err := service.PathsFrom(os.Getenv); err == nil {
 		cfg.Health = realHealthConfig(b, rt, d.Manager, paths, cfg.Clear, &cfg.EscalateTo)

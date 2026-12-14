@@ -71,7 +71,7 @@ var applies = map[string]Applies{
 	"dispatch.focus_notice": AppliesService, "dispatch.quota": AppliesService, "dispatch.quota_long_hold": AppliesService,
 	"quota.claude.probe": AppliesService, "dispatch.tokens": AppliesService, "dispatch.auto_clear": AppliesService,
 	"dispatch.pop_retire": AppliesService, "dispatch.pop_retire_after": AppliesService, "dev": AppliesService,
-	"dispatch.self_repair": AppliesService, "dispatch.self_repair_every": AppliesService, "dispatch.self_repair_per_day": AppliesService,
+	"dispatch.self_repair": AppliesService, "dispatch.self_repair_every": AppliesService, "dispatch.self_repair_per_day": AppliesService, "dispatch.auto_pop_live_max": AppliesService,
 	"history.keep_days": AppliesService, "history.max_mb": AppliesService, "audit.retention": AppliesLive, // read at each append
 	"merge.approval_max": AppliesRun, // read by agentbus merge approved each time it runs
 	// the concierge reads its context bounds at each answer; the person stream's

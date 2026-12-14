@@ -1255,6 +1255,7 @@ var settingHelps = map[string]string{
 	"dispatch.pop_retire":          "a pop (security, docs...) that has finished, with nothing left for it, is ended by the dispatcher itself: its pane closed, unregistered, master told without waking; off: nobody does",
 	"dispatch.pop_retire_after":    "how long a pop stays idle or done, nothing left for it, before the dispatcher ends it; 0 is off",
 	"dispatch.self_repair_every":   "per agent: no second relaunch before this long; a duration above 0, such as 30m; counted from the relaunches on records",
+	"dispatch.auto_pop_live_max":   "the most pop roles running at once that the dispatcher may reach by starting one for waiting work; 0 turns that start off",
 	"dispatch.self_repair_per_day": "per agent: past this many relaunches in 24 h it is a crash loop, escalated, not relaunched until agentbus self-repair reset; counted from the relaunches on records",
 	"services.start_at_login":      "starts each project's services when you log in (systemd or launchd; no linger); applies at the next agentbus up, or at once with agentbus service login",
 	"dev":                          "development mode: unlocks extra values such as self-repair's shadow, never weakens a check; busmon's header says dev",

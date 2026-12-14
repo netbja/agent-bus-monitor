@@ -573,6 +573,12 @@ var Keys = append([]*Key{
 		env: envPositiveDuration, file: filePositiveDuration},
 	{Name: "dispatch.self_repair_per_day", Env: "AGENT_BUS_SELF_REPAIR_PER_DAY", Kind: Int, Default: 3, ReadBy: "dispatch",
 		env: envPositiveInt, file: filePositiveInt},
+	// auto-pop (spec 2026-12-08-auto-pop-design.md §4, the person's Q1): the
+	// most pop roles live at once in the project, counted from the holder's
+	// terminals, past which the dispatcher starts no pop for waiting work; 0
+	// turns the auto-pop off. The person's alone, read when the service starts.
+	{Name: "dispatch.auto_pop_live_max", Kind: Int, Default: 3, ReadBy: "dispatch", MachineOnly: true, PersonEdit: true,
+		file: fileInt(func(n int) bool { return n >= 0 }, "want a whole number, 0 turns the auto-pop off")},
 	// The holder (herdr exit, spec 2026-11-10-herdr-exit-design.md, 4.2, 4.4,
 	// 4.5): each terminal's scrollback; how long a submit waits for the pasted
 	// text to show at the input before it refuses the Enter; how long after the

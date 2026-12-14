@@ -74,7 +74,7 @@ var settingLabels = map[string]string{
 	"sound.file.decision": "Sound: a decision for you", "sound.file.prompt": "Sound: a pane on its prompt",
 	"waiting.bell": "Bell", "dispatch.focus_notice": "Focused pane notice after", "recap.auto_after": "Recap after away", "updates.check": "Update check", "updates.auto": "Automatic update", "updates.window": "Automatic update window", "updates.max_wait": "Tell master after waiting", "updates.drain": "Move agents after an update", "updates.drain_timeout": "Agent move time limit", "identity.as": "Your name on the bus", "person.name": "Your name", "person.language": "Your language", "start.team": "Default team",
 	"sentinel.reload":      "Auto-restart on update",
-	"dispatch.self_repair": "Self-repair", "dispatch.self_repair_every": "Self-repair at most once per", "dispatch.self_repair_per_day": "Self-repairs a day per agent",
+	"dispatch.self_repair": "Self-repair", "dispatch.self_repair_every": "Self-repair at most once per", "dispatch.self_repair_per_day": "Self-repairs a day per agent", "dispatch.auto_pop_live_max": "Auto-pop: pops running at most",
 	"services.start_at_login": "Start services at login", "dev": "Development mode",
 	"notify.on": "Send notifications", "notify.targets": "Targets", "notify.events": "Events", "notify.detail": "Detail",
 	"notify.delay": "Delay", "notify.max_per_hour": "At most per hour", "notify.quiet": "Quiet hours", "notify.quiet_exempt": "Sent in quiet hours",
@@ -102,7 +102,7 @@ func settingOnPage(k *config.Key) bool {
 // servicesOnPage are the Services keys the page shows: auto-reload's, and
 // self-repair's (the person: the mode, the budgets and the login option).
 var servicesOnPage = map[string]bool{"sentinel.reload": true, "dispatch.self_repair": true, "dispatch.self_repair_every": true,
-	"dispatch.self_repair_per_day": true, "services.start_at_login": true, "dev": true,
+	"dispatch.self_repair_per_day": true, "services.start_at_login": true, "dev": true, "dispatch.auto_pop_live_max": true,
 	"delivery.base":   true, // with the project's own above it (delivery-base-ui §2: projectBaseRows)
 	"board.wip_limit": true, // the person's alone, set here (wip-limit r2 §3.3)
 	// single-approval's, per project, shown read-only (step 3b: projectDeliveryRows)
