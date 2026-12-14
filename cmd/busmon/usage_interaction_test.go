@@ -51,6 +51,10 @@ func TestUsageChartInspection(t *testing.T) {
 	if rowWith(screenRows(m), bucketSpan(cur-95*900), "no reading") < 0 {
 		t.Fatal("the oldest bucket, a gap, does not read as no reading")
 	}
+	if m = keys(t, m, kRight); rowWith(screenRows(m), bucketSpan(cur-94*900), "no reading") < 0 { // the lefts past the oldest did not pile up
+		t.Fatal("right after the oldest bucket is not the next one")
+	}
+	m = keys(t, m, kLeft)
 	m = keys(t, m, kEsc)
 	if !m.rd.open() || m.rd.top().kind != ovTokens {
 		t.Fatal("esc closed the page before leaving the inspection")
