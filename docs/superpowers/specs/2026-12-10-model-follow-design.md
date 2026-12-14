@@ -1,7 +1,16 @@
 # Profiles follow their model family: resolved at launch, a generation jump confirmed by the person, an audit line, a fallback (model-follow)
 
-- Status: design note r3, not built. Subject `model-follow-spec`. Gate: foureyes, reviewer-codex,
-  security.
+- Status: design note r4; step 1 built (#1143). Subject `model-follow-spec`, r4 `model-follow-answers`.
+  Gate: foureyes, reviewer-codex, security.
+  - r4, the person's typed answers to §11 (ask `1797227424386-0`; entries `1797235632717-0` Q1,
+    `1797235768870-0` Q2, `1797235794822-0` Q3, `1797235814279-0` Q4, each `typed=yes`, from the
+    person, relayed by master as task `model-follow-answers`, directive `1797235843375-0`): Claude
+    aliases kept, a generation change announced, then judged on 7 days before and after (§6.1);
+    Gemini levels apart (§3); §8's table agreed (§8); `codex-review` on `gpt-6.2-astra` with
+    `follow` (§8, step 5). §10 says which step carries each; §6.1 says which data does not exist
+    yet. Claims tagged **[code]** below are read on origin/dev `e21eb880`. foureyes r1 (reject at
+    61c5a1f7): §3 places the Gemini rules after the flash rules, so flash rows keep their tiers,
+    with §9's test and Q2's condition (a check of fast and workhorse) in step 2.
   - r3, reviewer-codex r2 (reject at 0a5a200a): §1 says which change needs a typed yes (a table
     proposal) and which a floor PR (another family, a variant, a downgrade); §5's fallback runs on
     every launch until the person acts, and the card says so; with no fallback profile the card is
@@ -22,7 +31,7 @@
   `roles.toml` by itself.
 - Claims: **[code]** origin/dev `4ba18f0d`, file:line; **[probe]** this host's table read with
   `agentbus models --json` on 2026-12-10; **[inferred]** reasoning, no probe.
-- Questions for the person: §11, four, French-ready. Steps 1-2 do not wait on them.
+- Questions for the person: §11, four, **answered** (r4).
 
 ## 1. Goal
 
@@ -93,8 +102,11 @@ follow = "generation"              # move up inside this model's line and genera
   an optional **`family`** filter, so a google tier never resolves to a Claude row agy also serves
   (the rule `roles.toml:138-139` writes in a comment).
 - **Claude aliases** (`opus`…) are left to Claude Code; `follow` on an alias is refused (it
-  already follows). Q1 asks whether a Claude **generation** jump, seen after the fact as an
-  `alias` event, should become a confirmation too.
+  already follows). A Claude **generation** jump is **announced, not confirmed** (Q1, the person:
+  option 1, "keep aliases"): §6.1. A person who wants to freeze a role writes an exact id in
+  that profile's `model` (`model = "claude-opus-5-5"`), which pins it as today: `roles.toml:6`
+  already says so [code], so the "optional per-profile pin, off by default" needs no new key,
+  and no shipped profile changes.
 
 **The split** is `versionSplit` (`models/models.go:457`) on `BaseID`: `prefix`, `version`,
 `suffix`. For `gemini-4-hydrogen-high`: `gemini-`, `4`, `-hydrogen-high`; for `gpt-6.2-astra`:
@@ -133,8 +145,26 @@ carry checked ids, besides busmon's own `DetailText` on display.
   new codename). The highest line-newer id that does not follow is the **proposal**.
 - Ties (two ids of one version) go to the source's default, then source order, today's `Resolve`
   tiebreak (`models.go:389-430`).
-- **Gemini tiers**: `DefaultTiers` gains `^gemini-\d+(\.\d+)?-[a-z]+-(x?high|medium|low)$` as
-  frontier (Q2), so a gemini row has a tier for `models check`; `follow` itself does not need one.
+- **Gemini tiers** (Q2, the person: option 2, levels apart): `DefaultTiers` gains, in this
+  order (the first match wins, `models/models.go:330` [code]),
+  `^gemini-\d+(\.\d+)?-[a-z]+-low$` fast, `^gemini-\d+(\.\d+)?-[a-z]+-medium$` workhorse, and
+  `^gemini-\d+(\.\d+)?-[a-z]+-[a-z]+$` frontier (`-high`, `-xhigh` and any other level), so a gemini
+  row has a tier for `models check` and for a plain `tier` profile. **They go after the two
+  existing size rules**, `-fast$|flash-low$|-mini$` fast and `flash` workhorse
+  (`models/models.go:377-378` [code], "Gemini's sizes"), never before: the new patterns also match
+  a flash id (`gemini-3.8-flash-high`, listed on this host beside `gemini-4-hydrogen-*`
+  [probe, foureyes r1]), and Q2 asked only about the `gemini-4-hydrogen-*` levels (§11). So a
+  flash row keeps today's tier (`-low` fast, `-medium` and `-high` workhorse), and a google
+  `tier = "frontier"` profile never resolves to a flash row: `Resolve` takes the source's default
+  in the tier, else the tier's first row in source order, not the newest (`models.go:392-395`
+  [code]): were a flash row in frontier, it could be the one chosen. The person's answer adds a condition: check
+  that fast and workhorse match the capabilities expected ("nécessite de vérifier que les
+  catégories fast et workhorse correspondent bien aux capacités attendues"); step 2's PR lists
+  every google row of the live table with its tier, before and after, for that check. The tier classifies a row; it
+  never rewrites a profile's id: a follow profile keeps its suffix as its variant (`-high` stays
+  `-high`, never downgraded to `-low`), as above. A row whose own note or label names a tier keeps
+  that one (`tierFromText` runs first, `models/models.go:340-343` [code]). `follow` itself does
+  not need a tier.
 
 ## 4. Accepted model, and what the person confirms
 
@@ -165,7 +195,7 @@ At launch, with `c` the highest listed id that **follows** `a`, and `n` the prop
 | a proposal `n` (new generation or codename) | `a` (or `c` if one follows) | `held a (n: new generation)` | a For you card: typed `yes` |
 | a family never run on the bus | — | — | reached only by a floor PR (the person's reviewed change); neither comparison ever crosses a family |
 | `a` older than a listed id of another variant or family | `a` | none | — (never a candidate) |
-| **price or quota effect** | — | — | not detectable: the table has no price, and a quota bucket (`7d-fable`, `quota/claudeprobe_test.go:60`) is known only after use. A generation jump is the proxy; Q3 asks whether that is enough |
+| **price or quota effect** | — | — | not detectable: the table has no price, and a quota bucket (`7d-fable`, `quota/claudeprobe_test.go:60`) is known only after use. A generation jump is the proxy, and the person agreed (Q3) |
 
 - The For you card (busmon-kanban §3.2, a person record): `agy-review: gemini-4-hydrogen-high →
   gemini-5-helium-high, new generation (listed since <date>) · y confirm`. `y` opens a typed dialog
@@ -206,6 +236,49 @@ The client is the last judge: an id the client refuses fails as today, after the
   launch starts from it while the floor and base hold.
 - busmon's Audit list (History, `a`) shows it; `AGENT_BUS_MODEL` keeps recording the id run.
 
+### 6.1 A Claude generation change, announced, then judged (Q1)
+
+The person's answer (Q1, option 1): the aliases stay; busmon announces a change and judges it
+afterwards; pinning is suggested only on a clear regression.
+
+**Detection.** The resolved id per agent is the model the client reports. For Claude Code it is
+the transcript's last assistant `message.model` (`usage/transcript.go:166`, `usage/agents.go:44`
+[code]), which the dispatcher's usage chore writes every 15 minutes to `{p}:usage` as
+`UsageSnapshot.Model` (`internal/dispatchsvc/healthchores.go:24-33`, `dispatch/health.go:83`
+[code]). That record holds **the latest id only**: a change overwrites it, with no old id and no
+date [code: `bus/stream.go:233-252`; `FencedSetUsage`, `bus/stream.go:1246`, sets the agent's one field]. So a new
+record is needed: **`{p}:modelseen`**, `agent → {"id","since","prev","prev_since"}`, written by the
+same chore under the dispatch lease (fenced, Redis `TIME`) when the id it reads differs from the
+recorded one by **family or generation** (§3's split on `BaseID`; a dated tail or a `[1m]` alone is
+no change). A non-Claude agent's id comes from its launch (`AGENT_BUS_MODEL`, the snapshot's
+`Model` [code: `bus/stream.go:114-117`]); it changes only at a relaunch, where §6's audit line
+already says it. The `alias` events of the machine's table (`models/models.go:78-86`, `From` →
+`To`, `At` [code]) date an alias move machine-wide, not per agent: they confirm, they do not
+replace, the per-agent record.
+
+**The announcement.** On a recorded change: one **For you notice card**, a person record that
+stays until read (busmon-kanban §3.2), "`<agent>`: `<prev>` → `<id>`, new generation, since
+`<date>`", no key to press but read; and one **audit line** (Activity and the Audit list):
+`AuditActions` gains `model-seen`, actor the dispatcher, target the agent, detail
+`<prev> → <id> (<date>)`. The dispatcher writes it with `AuditAfter` as §6's line.
+
+**The comparison** (7 days before, 7 days after, per agent), shown on the card once the 7 days
+after have passed. Each measure and what exists to read it:
+
+| Measure | What exists today | Missing |
+|---|---|---|
+| reject rate: rejects of the agent's own heads over its verdicts | the ledger: every verdict has `Author`, `Decision`, `TS` (`bus/stream.go:183-190` [code]), capped at 10000 entries (`bus/bus.go:57-63`, `bus.verdict_max` [code]); the live ledger holds about 3,600 approves (foureyes' count, 2026-12-14), so 14 days fit [inferred] | nothing: computable from the ledger |
+| CI red: the agent's PRs whose CI went red | the merge queue's items carry `CI` and `CIRed`, but only for the PRs in the queue **now**: each successful pass replaces the items (`FencedPutMergeQueue`, `bus/mergequeue.go:315-318` [code]); the plan timeline reads that same current item (`plan/timeline.go:84-93` [code]) | **a CI history**: no record keeps a PR's red after it leaves the queue. A new one is needed (per head: author, red or green, at), written by the merge-queue pass |
+| tokens per task | `{p}:tokens`: `<day>\|<agent>\|<provider>` rows, the last 8 days (`bus/tokens.go:22-24`, `dispatch/tokens.go:34-35` [code]) | **per task**: no token is attributed to a task. And 8 days cannot hold the 7 before once the 7 after have passed. Needed: the before-window's totals frozen into `{p}:modelseen` at the change, and a task count per agent and window from the board's done requests (`AcceptedAt`, `RespondedAt`, `bus/requests.go:29-31` [code]) to divide by. Tokens per task is then an average per window, not a true attribution [inferred] |
+| quota per task | `{p}:quota:hist` (account-window readings, `bus/tokens.go:32-34` [code]): per provider and account, **not per agent** | **per agent**: an account window mixes every agent on it; it can be shown beside the others, never charged to one agent [inferred] |
+
+**A clear regression**, the only case where the card suggests pinning (the card's text names the
+exact id to write in the profile's `model`, the person's PR, §1; nothing writes `roles.toml`):
+the reject rate after exceeds before by at least 15 points with at least 10 verdicts on each
+side, or the CI red share by the same, or tokens per task rises by half with at least 5 tasks on
+each side. Below those counts the card says "too few to judge". These thresholds are this note's
+proposal [inferred], set once the data of steps 6-7 exists; the person can change them.
+
 ## 7. Authority
 
 Two grants: **(G1)** the launch may run a model the person did not name; **(G2)** a typed yes
@@ -241,13 +314,14 @@ can check with `agentbus models --refresh`. Requiring a live client read before 
 was weighed and not taken: the table *is* that read, cached, and a second read at every launch
 would cost each launch a client round trip for an effect the person already sees.
 
-Who matches G1: every profile with `follow` set; today none, step 4 proposes
-`agy-review` and, on Q4, `codex-review`.
+Who matches G1: every profile with `follow` set; today none, step 5 sets it on `agy-review` and
+on `codex-review` (Q4, the person: "passer à astra").
 
 ## 8. Adaptation "by need"
 
 "By need" is decided per role, in `roles.toml`, not per turn: which tier and which effort each role
-needs. Proposal (Q3), consistent with harness-audit Q4:
+needs. **Agreed by the person** (Q3: "D'accord"), with a new generation as the cost and quota alert,
+consistent with harness-audit Q4:
 
 | Role | Need | Model | `reasoning` |
 |---|---|---|---|
@@ -255,7 +329,7 @@ needs. Proposal (Q3), consistent with harness-audit Q4:
 | coder, coder2 | code, tests | frontier | medium |
 | master, docs, deploy | routing, prose | workhorse | medium (docs low) |
 | sentinel | a daily check | fast | low |
-| reviewer-codex | the second, independent review | openai frontier, `follow` | high |
+| reviewer-codex | the second, independent review | openai frontier: `codex-review` on `gpt-6.2-astra`, `follow` (Q4) | high |
 | ui-agy | a second maker's eye | google frontier `-high`, `follow` | default |
 
 A per-task bump (master pops a role on a higher tier for one hard task) is not in this note: it is
@@ -287,22 +361,63 @@ a swap (`agentbus swap`), already audited by the swap ledger.
   (`aclsync_contract_test.go`); the launch still runs when the audit write fails.
 - busmon: the For you card and its typed dialog write `modelyes:<profile>`; a wrong name cancels;
   under `AGENT_BUS_AGENT` refused (`agentcaller.Refuse`, `merge_keys.go:61-69`).
+- Gemini tiers (Q2): `gemini-4-hydrogen-low` fast, `-medium` workhorse, `-high` and `-xhigh`
+  frontier, a row whose note names a tier keeps it; a follow profile on `-high` never resolves to
+  `-low` or `-medium`. Flash rows keep today's tiers: `gemini-3.8-flash-high`, `-medium`, `-low`
+  stay workhorse, workhorse, fast; with flash and hydrogen rows in one source (flash first in
+  source order, no default), a google `tier = "frontier"` profile resolves to a hydrogen row, never
+  a flash one.
+- Q1 (§6.1), with the disposable broker: an agent whose usage id moves `claude-opus-5-5` →
+  `claude-opus-6-0` writes `{p}:modelseen` (prev, id, both dates), one notice card and one
+  `model-seen` audit line; a move within a generation (`claude-opus-5-5` → `claude-opus-5-6`), a
+  dated tail or a `[1m]` alone writes none; a second pass with the same id writes nothing again;
+  the card stays until read; the comparison says "too few to judge" under the counts, and suggests
+  pinning only past a threshold, naming the exact id; a profile pinned to an exact id (no alias)
+  is announced the same way and never told to pin again.
 - `TestNoProfileWriter` still passes: no step writes `roles.toml`.
 
 ## 10. Steps (small PRs into dev)
 
-1. `models`: the well-formed id check, `ProviderFamily`, generation, variant, codename, `follows`, `line-newer`, the proposal,
-   the gemini tier rule (pure).
+1. `models`: the well-formed id check, `ProviderFamily`, generation, variant, codename, `follows`, `line-newer`, the proposal
+   (pure). **Built** (#1143), the gemini tier rule left out while Q2 was open.
 2. `rolecfg`: `follow` and `family` keys and the accepted/candidate decision with fakes; the
-   stale-table fallback for follow profiles (§5 row 1).
+   stale-table fallback for follow profiles (§5 row 1). **Plus** the Gemini tier rules as Q2
+   answered (§3, in `models`, pure, after the flash rules), the §9 tests that flash rows keep
+   their tiers and that a google tier with a family never returns a `claude-*` row; its PR lists
+   the live table's google rows with their tier before and after (Q2's condition).
 3. Bus: `modelyes:*` person-only, `modelfollow:*`, `model-follow` audit action, written by
    `roles launch`. **Security on this step.**
 4. The `model-catalogue` check judges follow profiles; busmon's card and typed dialog (after
    busmon-kanban step 3, which owns For you's placement). **Security on this step.**
-5. `roles.toml`: `agy-review` (and per Q4 `codex-review`) set `follow`; the roles of §8 per Q3;
-   master and sentinel skills and an operator-notes fragment.
+5. `roles.toml`: `agy-review` sets `follow`; `codex-review` moves to `gpt-6.2-astra` with `follow`
+   (Q4); the roles of §8 per Q3; master and sentinel skills and an operator-notes fragment.
+6. Q1's announcement (§6.1): `{p}:modelseen` written by the usage chore on a family or generation
+   change, the `model-seen` audit action, busmon's notice card (after busmon-kanban step 3, as
+   step 4). **Security on this step** (a new dispatcher-written record and a person card).
+7. Q1's comparison (§6.1): the CI history record written by the merge-queue pass, the frozen
+   before-window in `{p}:modelseen`, the per-window task count, the card's measures and the
+   pin suggestion. Its thresholds are put to the person with the first real data.
+
+The optional exact-id pin (Q1) needs no step: `model = "<exact id>"` pins today (`roles.toml:6`).
 
 ## 11. Questions for the person
+
+**Answered** (r4), each typed in busmon (ask `1797227424386-0`):
+- **Q1** (`1797235632717-0`): option 1, announce only and keep the aliases; busmon detects the
+  resolved id per agent and, on a family or generation change, shows one For you card until read
+  and an Activity/audit line (agent, old → new id, date); then compares 7 days before and after
+  for that agent (reject rate, CI red, tokens/quota per task), and suggests pinning only on a
+  clear regression; an optional per-profile pin (`model` = exact id), off by default. §3, §6.1,
+  steps 6-7.
+- **Q2** (`1797235768870-0`): option 2, levels apart (`-low` fast, `-medium` workhorse, the others
+  frontier), the profile keeping its suffix, never downgraded, on the condition that fast and
+  workhorse are checked against the capabilities expected. §3 (flash rows unchanged), step 2.
+- **Q3** (`1797235794822-0`): "D'accord", option 1, §8's table and a new generation as the cost
+  alert. §8, step 5.
+- **Q4** (`1797235814279-0`): "Passer à astra", option 1, `codex-review` on `gpt-6.2-astra` with
+  `follow`. §8, step 5.
+
+The questions as they were asked:
 
 **Q1, les alias Claude.** `opus`, `sonnet` et `haiku` suivent déjà le dernier modèle, choisi par
 Claude Code lui-même ; busmon ne voit le changement qu'après coup. Un passage à une nouvelle
