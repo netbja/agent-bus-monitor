@@ -1,6 +1,6 @@
 # Context economy: fewer tokens read per task, nothing lost (context-economy)
 
-Status: spec r7, for review. Base: origin/dev `453f653f`.
+Status: spec r8, for review. Base: origin/dev `453f653f`.
 r2, reviewer-codex's reject of r1 (verdict on `dnked37wx2bo`): §8.2's cap per read and "the person's
 words are whole" could not both hold for one large `human` entry. The cap now bounds the entries
 that are not the person's, and the exception is stated with its own bound and test.
@@ -24,6 +24,10 @@ role's allow rule in the same PR (§8.1). Its three notes are taken in §5.4, §
 r7, reviewer-codex's reject of r6 (verdict on `dnkemi88jq4y`): no proof of a challenge's sender
 exists (`challenge` is not relayed), so r6's rule for challenges could never apply. Only a verdict
 is superseded, on the ledger's proof; a challenge never is.
+r8, reviewer-codex's reject of r7 (verdict on `dnkep2yx2qhl`): a forged cmd that copies the `ref`
+of a reviewer's older, real ledger entry would still collapse that reviewer's genuine newer
+verdict. No unforgeable binding exists between a cmd and its sender, so §8.2 collapses nothing.
+This leaves one part of the directive's item 3 unbuilt, said in §8.2 and asked in §15.
 
 Source: the person's typed directive, bus entry `1797244827064-0`, full text in
 `/data/projects/agent-bus-monitor-doc/directive-context-economy.md` (seven items; "measure first,
@@ -192,7 +196,7 @@ Three modules, each with one interface. Nothing else is new.
 |---|---|---|
 | `economy` (a new package) | `Measure(sources, window) Report`, pure over what it is given | task windows, attribution of a request to a task, the command classes, the ranking |
 | the message contract (in `bus/`) | `CheckBody(kind, body, person) error`, called by every sender | the caps, their stage (off, warn, enforce), the refusal text |
-| the read side (`subscribe --drain`, `show`) | the drain's lines; `agentbus show <id>` | clipping, collapsing, the per-read cap, what is acknowledged |
+| the read side (`subscribe --drain`, `show`) | the drain's lines; `agentbus show <id>` | clipping, the per-read cap, what is acknowledged |
 
 `economy` takes its sources as arguments (session logs as readers, the bus history as entries, the
 board's requests, the verdict ledger), so its tests run on fixtures with no broker and no home
@@ -291,7 +295,7 @@ path built); a task that names a session recorded for another agent (not attribu
 ## 6. The checkpoint
 
 Step 1 ends with one report to the person, from master: the four tables of §5.3 on 7 days, and
-one ask. Nothing in §7 to §12 that refuses, clips or collapses is switched on before the answers:
+one ask. Nothing in §7 to §12 that refuses or clips is switched on before the answers:
 
 1. the caps of §7, per type (the recommended values are §7's);
 2. which of §8's read rules go on;
@@ -400,23 +404,24 @@ name a head the reviewer never saw.
   `… (+1,480 bytes: agentbus show <id>)`. Today it prints the whole body
   (`cmd/agentbus/subscribe.go:109`).
 
-### 8.2 Superseded entries, and the cap per read
+### 8.2 The cap per read; no entry is superseded yet
 
-Only a verdict is superseded: when a newer verdict entry of the same drain is on the same
-subject, and each of the two matches its own ledger entry, the two ledger entries naming the same
-reviewer. A verdict cmd matches the ledger entry that carries its `ref`, the challenge's id
-(`verdictValues`, `bus/stream.go:711-716`: `subject`, `reviewer`, `decision`, `ref`, `full`), with
-the same decision. The ledger is the proof; a cmd's `from` is whatever its caller passes on the
-shared agent user, and proves nothing. Both print in full when either verdict has no matching
-ledger entry, and when two verdict cmds of the drain match the same ledger entry: a copy of a real
-verdict's `ref` then collapses nothing.
+The directive's item 3 asks that superseded revisions be collapsed and acknowledged. This spec
+does not build it, and says why. To collapse an older entry under a newer one, the drain must
+know that both come from the same sender. Nothing proves that today:
 
-A challenge is never superseded. Its sender is not proved today: `challenge` is not a relayed
-verb, and the entry is written with the `from` its caller gives. The author's own delta (§7.3) is
-what keeps a re-challenge short. Collapsing challenges waits for a proved sender, and is not a
-step of this spec.
+- a cmd's `from` is whatever its caller passes on the shared agent user;
+- `challenge` is not a relayed verb, so no owner is recorded for it;
+- a verdict cmd can be matched to a ledger entry by its `ref`, but any agent can write a cmd that
+  copies the `ref` and decision of a reviewer's older, real ledger entry, and so pass for that
+  reviewer's newer verdict.
 
-It prints as one line, `<id> superseded by <newer id>`, and is acknowledged.
+A collapse on any of these would let one agent hide another's unread entry behind a forged one.
+So every entry prints, and none is acknowledged as superseded. Collapsing waits for a cmd that is
+bound to its sender (a per-role broker user for every role, the kernel-fence and reviewer-acl-user
+work) and is a question for the checkpoint (§15, question 5), not a step here. The saving it
+defers is small: a verdict cmd is 942 bytes at the median (§2.4), and §8.1's clip already bounds
+each line.
 
 One brief drain prints at most `bus.read_max` bytes (proposed 8,192) of entries that are not the
 person's. Entries past it are neither printed nor acknowledged; the last line says `<n> more
@@ -426,7 +431,7 @@ drain's output is at most `bus.read_max`, plus the person's entries of that drai
 `CmdMaxRunes` (`bus/bus.go:232`), plus the two lines agentbus adds, named below.
 
 Everything in §8.1's clip and in this section applies to the brief output only. `subscribe
---drain` without `--brief` prints JSON as today: every entry whole, none collapsed, no cap per
+--drain` without `--brief` prints JSON as today: every entry whole, no cap per
 read. Its contract is untouched, and it carries no bound.
 
 In brief output the human entry is the bound's only exception. A line that is not the person's is
@@ -437,7 +442,7 @@ of a drain always fits under the cap, and a drain that has something to deliver 
 nothing. Two lines agentbus adds are outside the count, each under 512 bytes: the `<n> more
 waiting` line, and the trailer of §11.1, which that section bounds at 512 bytes whatever the
 number of obligations (test: 200 accepted requests, 200 gates and 200 asks give a line of at most
-512 bytes with three exact counts). A `superseded` line is inside it.
+512 bytes with three exact counts).
 
 Leaving the entries past the cap unacknowledged follows the drain's rule that an entry is
 acknowledged only after it is printed: `runDrain` writes each
@@ -449,11 +454,9 @@ unacknowledged, stays pending, and comes first in the next drain.
 | Guarantee | Depends on | Not covered, with its test |
 |---|---|---|
 | nothing is acknowledged unseen | each entry printing at least its id, sender, type and the `show` command | a clipped line whose write fails: the entry stays pending (test: a writer that fails after n bytes) |
-| a gate is never hidden | a challenge is never collapsed; collapsing a verdict changes the display only, the gate, the ledger and the board are not touched | two challenges on one subject, across two heads, both print whole (test) |
-| the person's words are whole | a `human` entry is never clipped, collapsed or counted in the cap | an entry "from the person" without the proof of typing is treated the same (test); one `human` entry larger than `bus.read_max` prints whole, and the agent entries after it still get the full `bus.read_max` (test) |
+| no entry hides another | nothing is collapsed: every entry of a drain prints its own line | two challenges on one subject across two heads, and two verdicts of one reviewer on one subject, all print (test) |
+| the person's words are whole | a `human` entry is never clipped or counted in the cap | an entry "from the person" without the proof of typing is treated the same (test); one `human` entry larger than `bus.read_max` prints whole, and the agent entries after it still get the full `bus.read_max` (test) |
 | a brief drain's output is bounded | `--brief`; `bus.read_max`, for the entries that are not the person's; the registry's floor on `bus.read_max` (test: a setting below the floor is refused, and one clipped line of the largest fixed parts fits) | the person's entries: bounded by `CmdMaxRunes` each, not by `bus.read_max` (test: the case above). The read side takes `human` as the drain reads it today (`bus/stream.go:349`); an entry that carries it unproven is printed whole too, within the same bound. The JSON drain: not bounded, by design (test: a body over `bus.read_max` prints whole in JSON, and clipped in brief) |
-| a forged sender hides nothing | each verdict cmd matching its own ledger entry, the same reviewer | a newer verdict cmd that only claims X in `from`, with no ledger entry of X: X's real verdict still prints whole (test); a newer cmd that copies the `ref` of X's real verdict: both print whole (test) |
-| a directive is never collapsed | only a `verdict` is superseded | two directives with one subject both print (test) |
 
 ### 8.3 `agentbus show <id>`
 
@@ -604,7 +607,7 @@ One PR per step, each from `origin/dev`, each small. Steps 1 and 1b come first; 
 | 6 | the wake line's `--brief`; the brief clip | §8.1 | before (the clip: after) |
 | 7 | the Budget block and the boot step, with the harness tasks | §10, §11.1 | before |
 | 8 | `bus.caps = enforce`; the revision header | §7.1, §7.3 | after |
-| 9 | superseded verdicts, the cap per read, the drain's trailer | §8.2, §11.1 | after |
+| 9 | the cap per read, the drain's trailer | §8.2, §11.1 | after |
 | 10 | `agentbus run --cap` long output | §9.2 | after |
 | 11 | master's and sentinel's session rule | §11.2, §11.3 | after |
 | 12 | `{p}:tokens:task` and busmon's headers | §12 | after |
@@ -620,3 +623,6 @@ Asked at the checkpoint, with step 1's numbers, not before:
 2. Master's session (§11.2). Recommended: A, with B.
 3. Sentinel cleared after each wake (§11.3). Recommended: yes.
 4. The budget per role (§12). Recommended: the measured median per task, plus half.
+5. Collapsing superseded revisions (§8.2), which this spec leaves out because no entry is bound
+   to its sender. Recommended: wait for a broker user per role, then specify it; the clip already
+   bounds each line.
