@@ -1,6 +1,6 @@
 # Context economy: fewer tokens read per task, nothing lost (context-economy)
 
-Status: spec r6, for review. Base: origin/dev `453f653f`.
+Status: spec r7, for review. Base: origin/dev `453f653f`.
 r2, reviewer-codex's reject of r1 (verdict on `dnked37wx2bo`): §8.2's cap per read and "the person's
 words are whole" could not both hold for one large `human` entry. The cap now bounds the entries
 that are not the person's, and the exception is stated with its own bound and test.
@@ -21,6 +21,9 @@ r6, security's reject of r5 (verdict on `dnkela7nnk5c`, report `1797246192441-0`
 session id is an agent's claim, validated and cross-checked with `{p}:sessions` (§5.2); S3, an
 entry is superseded on a proved owner only (§8.2); S5, the wake line's `--brief` moves every
 role's allow rule in the same PR (§8.1). Its three notes are taken in §5.4, §8.1 and §12.
+r7, reviewer-codex's reject of r6 (verdict on `dnkemi88jq4y`): no proof of a challenge's sender
+exists (`challenge` is not relayed), so r6's rule for challenges could never apply. Only a verdict
+is superseded, on the ledger's proof; a challenge never is.
 
 Source: the person's typed directive, bus entry `1797244827064-0`, full text in
 `/data/projects/agent-bus-monitor-doc/directive-context-economy.md` (seven items; "measure first,
@@ -399,13 +402,17 @@ name a head the reviewer never saw.
 
 ### 8.2 Superseded entries, and the cap per read
 
-An entry is superseded when a newer entry of the same drain has the same proved owner, the same
-type and the same subject, and the type is `challenge` (an older head) or `verdict`. A cmd's
-`from` is whatever its caller passes on the shared agent user, so it proves nothing here. The
-owner is proved in two ways only: a verdict by the ledger entry it matches (the same reviewer,
-subject and head, as `agentbus verdicts` reads it), a challenge by the owner the relay recorded for
-a relayed role (`bus/relay.go`, its head comment: a payload's `from` is never read). When either
-entry's owner is not proved, both print in full.
+Only a verdict is superseded: when a newer verdict entry of the same drain is on the same
+subject, and the ledger holds an entry for each of the two (the same reviewer, subject and head, as
+`agentbus verdicts` reads it) with the same reviewer. The ledger is the proof; a cmd's `from` is
+whatever its caller passes on the shared agent user, and proves nothing. When either verdict has
+no matching ledger entry, both print in full.
+
+A challenge is never superseded. Its sender is not proved today: `challenge` is not a relayed
+verb, and the entry is written with the `from` its caller gives. The author's own delta (§7.3) is
+what keeps a re-challenge short. Collapsing challenges waits for a proved sender, and is not a
+step of this spec.
+
 It prints as one line, `<id> superseded by <newer id>`, and is acknowledged.
 
 One brief drain prints at most `bus.read_max` bytes (proposed 8,192) of entries that are not the
@@ -439,11 +446,11 @@ unacknowledged, stays pending, and comes first in the next drain.
 | Guarantee | Depends on | Not covered, with its test |
 |---|---|---|
 | nothing is acknowledged unseen | each entry printing at least its id, sender, type and the `show` command | a clipped line whose write fails: the entry stays pending (test: a writer that fails after n bytes) |
-| a gate is never hidden | collapsing changes the display only; the gate, the ledger and the board are not touched | an older challenge whose gate is still open prints `superseded`, and `agentbus gate <self>` still lists it (test: two challenges, one subject, both gates open) |
+| a gate is never hidden | a challenge is never collapsed; collapsing a verdict changes the display only, the gate, the ledger and the board are not touched | two challenges on one subject, across two heads, both print whole (test) |
 | the person's words are whole | a `human` entry is never clipped, collapsed or counted in the cap | an entry "from the person" without the proof of typing is treated the same (test); one `human` entry larger than `bus.read_max` prints whole, and the agent entries after it still get the full `bus.read_max` (test) |
 | a brief drain's output is bounded | `--brief`; `bus.read_max`, for the entries that are not the person's; the registry's floor on `bus.read_max` (test: a setting below the floor is refused, and one clipped line of the largest fixed parts fits) | the person's entries: bounded by `CmdMaxRunes` each, not by `bus.read_max` (test: the case above). The read side takes `human` as the drain reads it today (`bus/stream.go:349`); an entry that carries it unproven is printed whole too, within the same bound. The JSON drain: not bounded, by design (test: a body over `bus.read_max` prints whole in JSON, and clipped in brief) |
-| a forged sender hides nothing | the proved owner of both entries | a newer verdict or challenge that only claims X in `from`: X's real entry still prints whole (test: a forged-`from` newer verdict on the same subject) |
-| a directive is never collapsed | only `challenge` and `verdict` supersede | two directives with one subject both print (test) |
+| a forged sender hides nothing | a ledger entry for both verdicts, the same reviewer | a newer verdict cmd that only claims X in `from`, with no ledger entry of X: X's real verdict still prints whole (test) |
+| a directive is never collapsed | only a `verdict` is superseded | two directives with one subject both print (test) |
 
 ### 8.3 `agentbus show <id>`
 
@@ -594,7 +601,7 @@ One PR per step, each from `origin/dev`, each small. Steps 1 and 1b come first; 
 | 6 | the wake line's `--brief`; the brief clip | §8.1 | before (the clip: after) |
 | 7 | the Budget block and the boot step, with the harness tasks | §10, §11.1 | before |
 | 8 | `bus.caps = enforce`; the revision header | §7.1, §7.3 | after |
-| 9 | superseded entries, the cap per read, the drain's trailer | §8.2, §11.1 | after |
+| 9 | superseded verdicts, the cap per read, the drain's trailer | §8.2, §11.1 | after |
 | 10 | `agentbus run --cap` long output | §9.2 | after |
 | 11 | master's and sentinel's session rule | §11.2, §11.3 | after |
 | 12 | `{p}:tokens:task` and busmon's headers | §12 | after |
