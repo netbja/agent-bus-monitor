@@ -1,6 +1,9 @@
 # Always-on agents: four items read against this bus (always-on-agents)
 
-Status: design note r1, for review. Base: origin/dev `99c5bc64`. Nothing here is built.
+Status: design note r2, for review. Base: origin/dev `99c5bc64`. Nothing here is built.
+r2, reviewer-codex's reject of r1 (verdict on `dnkp92cumym9`): §4.2 c said the `PreCompact` hook
+cannot slow a compaction. It runs before it, so it delays it by its own run time; the guarantee is
+now a bound (5 s), with what a timeout costs.
 
 Source: the person's typed directive, bus entry `1797275456769-0`, full text in
 `/data/projects/agent-bus-monitor-doc/directive-always-on-agents.md` (four items from Anthropic's
@@ -328,8 +331,9 @@ Proposed: the launch adds a `PreCompact` hook that runs `agentbus roles compact-
 prints, from the board and the bus and never from the session, the facts a summary must not lose:
 the accepted requests' ids, the open gates' refs, the branch and head of the worktree, the last
 drained id. This is the `owed:` line of context-economy §11.1 plus the cursor, built by the same
-function, within the same 512 bytes. The hook never blocks: the page says blocking a compaction
-that a context-limit error triggered fails the request.
+function, within the same 512 bytes. The hook never refuses the compaction (it never exits 2 and
+never returns `block`): the page says blocking a compaction that a context-limit error triggered
+fails the request. It does delay it, by its run time, bounded below.
 
 Shared memory is not written at a compaction and cannot be: a note is a reviewed Git change
 (`docs/memory/PROTOCOL.md`). What survives is the hand-off report on the bus and this line.
@@ -337,7 +341,7 @@ Shared memory is not written at a compaction and cannot be: a note is a reviewed
 | Guarantee | Depends on | Not covered, with its test |
 |---|---|---|
 | after a compaction the session still names what it owes | the client running the hook and using its output; Claude Code only | a client that ignores the output: the first brief drain after it prints the same `owed:` trailer (test on the trailer, context-economy step 9); the other four clients have no such hook (table of §2.5) |
-| the hook cannot stop or slow a compaction | it exits 0 always, and has a 5 s timeout | the broker down: it prints nothing and exits 0 (test) |
+| the hook cannot stop a compaction, and delays it by at most 5 s | the hook runs before the compaction and the client waits for it, so its run time is added, whatever it prints; it exits 0 always, and its `timeout` field is 5 s. A hook that reaches the timeout costs the full 5 s and gives the summary no instructions; the compaction then runs as it does today | the broker down or slow: the command gives up on its own after 2 s, prints nothing and exits 0 (test: a broker that never answers, the command returns within 3 s) |
 
 **d. Folded into the prompt audit.** The harness audit ran `/doctor prompt-audit` on the role
 files and skills (`docs/audits/harness-audit.md:45-69`); no finding of it concerns caching
