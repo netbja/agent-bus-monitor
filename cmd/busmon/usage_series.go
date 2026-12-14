@@ -32,6 +32,12 @@ type usageSeries struct {
 
 // quarterSeries is q's series for the 96 buckets ending at now's.
 func quarterSeries(q tokQuarters, now time.Time) usageSeries {
+	return quarterSeriesOf(q, now, func(string, string) bool { return true })
+}
+
+// quarterSeriesOf is quarterSeries over the rows of the (agent, provider)
+// pairs keep takes: their own gaps and measured zeros.
+func quarterSeriesOf(q tokQuarters, now time.Time, keep func(agent, provider string) bool) usageSeries {
 	const n, size = bus.TokenQuarters, 900
 	cur := now.Unix() - now.Unix()%size
 	s := usageSeries{start: cur - (n-1)*size, in: make([]float64, n), out: make([]float64, n), known: q.known, partial: q.meta.Partial}
@@ -43,7 +49,11 @@ func quarterSeries(q tokQuarters, now time.Time) usageSeries {
 		measured[i] = q.known && !q.meta.Partial && start >= q.meta.From && start <= read
 	}
 	for k, v := range q.rows {
-		head, _, _ := strings.Cut(k, "|")
+		head, rest, _ := strings.Cut(k, "|")
+		agent, provider, _ := strings.Cut(rest, "|")
+		if !keep(agent, provider) {
+			continue
+		}
 		start, err := strconv.ParseInt(head, 10, 64)
 		if err != nil || start < max(s.start, q.meta.From) || start > cur || (start-s.start)%size != 0 { // the writer keeps nothing before its coverage start
 			continue

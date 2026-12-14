@@ -115,7 +115,10 @@ func chartStyle(graphs string) string {
 
 // chartPanel is the 24h chart's body, w cells by h lines: the scale's labels
 // at the left (its top, half, 0), h-1 chart lines, the time ticks under them.
-func chartPanel(s usageSeries, graphs string, w, h int, now time.Time) []Line {
+// sel >= 0 is the inspected bucket: its column marked under the chart, in
+// place of the ticks, with its start and end and its exact input and output
+// (no reading for a gap).
+func chartPanel(s usageSeries, graphs string, w, h int, now time.Time, sel int) []Line {
 	high := 0.0
 	for i := range s.in {
 		for _, v := range []float64{s.in[i], s.out[i]} {
@@ -169,8 +172,36 @@ func chartPanel(s usageSeries, graphs string, w, h int, now time.Time) []Line {
 		}
 		out = append(out, l)
 	}
+	if sel >= 0 && sel < len(s.in) {
+		return append(out, inspectLine(s, sel, lw, cols, chartStyle(graphs)))
+	}
 	out = append(out, Line{S(RoleMuted, strings.Repeat(" ", lw)+chartTicks(s.start, len(s.in), cols))})
 	return out
+}
+
+// inspectLine is the line under the chart while bucket sel is inspected: a
+// mark under its cell, its span and its exact values beside it (after the
+// mark where they fit, else before it).
+func inspectLine(s usageSeries, sel, lw, cols int, style string) Line {
+	across := 1
+	if style == finedraw.StyleBraille {
+		across = 2
+	}
+	c := min(sel*cols*across/len(s.in)/across, cols-1)
+	start := s.start + int64(sel)*900
+	text := time.Unix(start, 0).In(time.Local).Format("15:04") + "–" + time.Unix(start+900, 0).In(time.Local).Format("15:04") + "  "
+	if math.IsNaN(s.in[sel]) {
+		text += "no reading"
+	} else {
+		text += "in " + groupDigits(int(s.in[sel])) + "  out " + groupDigits(int(s.out[sel]))
+	}
+	tw := Width(text)
+	l := Line{S(RoleMuted, strings.Repeat(" ", lw))}
+	if c+2+tw <= cols {
+		return append(l, S(RoleMuted, strings.Repeat(" ", c)), Seg{Text: GlyphUp, Role: RoleAccent, Bold: true}, S(RoleText, " "+text))
+	}
+	lead := max(0, c-tw-1)
+	return append(l, S(RoleMuted, strings.Repeat(" ", lead)), S(RoleText, Fit(text, max(0, c-lead-1))+" "), Seg{Text: GlyphUp, Role: RoleAccent, Bold: true})
 }
 
 // chartTicks is the line under a chart of cols cells spanning n buckets from
@@ -358,17 +389,40 @@ func agentsTitle(st tokState, agents map[string]*agentState, project string, now
 // An agent without a count reads ? with its reason; unless all, those fold
 // into one line per reason (a lists them).
 func agentsPanel(icons string, st tokState, agents map[string]*agentState, project string, now time.Time, w int, pending, all bool) []Line {
+	return agentsTable(icons, "", false, st, agents, project, now, w, pending, all)
+}
+
+// usageSparkCells is the 24h sparkline's width in the agents panel: 96
+// buckets, four a cell (block) or two (braille).
+const usageSparkCells = 24
+
+// agentsTable is agentsPanel, and with sparks each agent's last 24h
+// (input + output, the 15-minute buckets) as a one-row sparkline on its own
+// scale after the share, shape only, in the style graphs; where the panel
+// cannot hold it beside a 6-cell bar it is the first to go.
+func agentsTable(icons, graphs string, sparks bool, st tokState, agents map[string]*agentState, project string, now time.Time, w int, pending, all bool) []Line {
 	iconW := 0
 	if icons != iconsOff && icons != "" {
 		iconW = 2
 	}
 	rows, total := usageAgentRows(st, agents, project, now, pending)
 	fixed := 16 + 1 + iconW + 10 + 3*9 + 8 // name, provider, input/output/total, share
+	q := openProject(st, project).q15
+	sparkW := 0
+	if sparks && q.known && w-fixed-2-(usageSparkCells+2) >= 6 {
+		sparkW = usageSparkCells
+	}
 	barW := w - fixed - 2
+	if sparkW > 0 {
+		barW -= sparkW + 2
+	}
 	if barW < 6 {
 		barW = 0
 	}
 	head := Line{S(RoleMuted, pad("agent", 16)+" "+pad("provider", iconW+10)+fmt.Sprintf(" %8s %8s %8s %7s", "input", "output", "total", "share"))}
+	if sparkW > 0 {
+		head = append(head, S(RoleMuted, "  "+pad("24h", sparkW)))
+	}
 	out := []Line{head}
 	top := ""
 	if len(rows) > 0 && rows[0].In != nil && *rows[0].In+*rows[0].Out > 0 {
@@ -410,6 +464,15 @@ func agentsPanel(icons string, st tokState, agents map[string]*agentState, proje
 		l = append(l, S(RoleText, fmt.Sprintf(" %8s %8s", textfmt.TokCount(*r.In), textfmt.TokCount(*r.Out))),
 			Seg{Text: fmt.Sprintf(" %8s", textfmt.TokCount(sum)), Role: RoleText, Bold: r.Agent == top},
 			S(RoleMuted, fmt.Sprintf(" %6.1f%%", share)))
+		if sparkW > 0 {
+			agent, prov := r.Agent, r.Provider
+			s := quarterSeriesOf(q, now, func(a, p string) bool { return a == agent && p == prov })
+			vals := make([]float64, len(s.in))
+			for i := range vals {
+				vals[i] = s.in[i] + s.out[i] // NaN stays a gap
+			}
+			l = append(l, S(RoleMuted, "  "), S(usageInRole, agentSpark(vals, sparkW, chartStyle(graphs))))
+		}
 		if barW > 0 {
 			l = append(l, S(RoleText, "  "))
 			l = append(l, stackedBar(*r.In, *r.Out, total, barW)...)
@@ -420,6 +483,34 @@ func agentsPanel(icons string, st tokState, agents map[string]*agentState, proje
 		out = append(out, Line{S(RoleMuted, fmt.Sprintf("%d more %s %s  (a lists them)", foldedN[why], GlyphNone, why))})
 	}
 	return out
+}
+
+// agentSpark is vals over cells on their own highest value, shape only:
+// each point the highest of the buckets it spans (gaps ignored, a span of
+// gaps blank).
+func agentSpark(vals []float64, cells int, style string) string {
+	per := 1
+	if style == finedraw.StyleBraille {
+		per = 2
+	}
+	points := make([]float64, cells*per)
+	top := 0.0
+	for x := range points {
+		lo := x * len(vals) / len(points)
+		hi := max((x+1)*len(vals)/len(points), lo+1)
+		v := math.NaN()
+		for _, b := range vals[lo:min(hi, len(vals))] {
+			if !math.IsNaN(b) && (math.IsNaN(v) || b > v) {
+				v = b
+			}
+		}
+		if math.IsNaN(v) {
+			v = 0 // a span of gaps: blank (Level draws none for 0)
+		}
+		points[x] = v
+		top = max(top, v)
+	}
+	return string([]rune(finedraw.Spark(points, top, style))[:cells]) // braille pads to one cell a point: its first cells hold the line
 }
 
 // stackedBar is in + out as a share of total over w cells: input's cells,
@@ -564,7 +655,7 @@ func accountsPanel(icons string, budgets map[string]bus.BudgetSnapshot, holds ma
 // overview is the panels at width: the first row (or its stack), the
 // agents and the insights.
 func overview(icons, graphs string, st tokState, budgets map[string]bus.BudgetSnapshot, holds map[string]int64, agents map[string]*agentState,
-	project string, now time.Time, width int, pending bool, bars barView, all bool) []Line {
+	project string, now time.Time, width int, pending bool, bars barView, all bool, sel int) []Line {
 	open := openProject(st, project)
 	series := quarterSeries(open.q15, now)
 	hasChart := series.known
@@ -584,7 +675,9 @@ func overview(icons, graphs string, st tokState, budgets map[string]bus.BudgetSn
 		return titledBox(title, right, b, w, h)
 	}
 	accounts := func(inner int) []Line { return accountsPanel(icons, budgets, holds, agents, now, inner, bars) }
-	agentsBody := func(inner int) []Line { return agentsPanel(icons, st, agents, project, now, inner, pending, all) }
+	agentsBody := func(inner int) []Line {
+		return agentsTable(icons, graphs, true, st, agents, project, now, inner, pending, all)
+	}
 	insights := func(inner int) []Line { return insightsPanel(st, budgets, agents, project, now, inner) }
 	weekRows := usageChartRows
 	if !open.known {
@@ -614,7 +707,7 @@ func overview(icons, graphs string, st tokState, budgets map[string]bus.BudgetSn
 		h := max(usageChartRows, len(accounts(ws[0]-4)))
 		row := [][]Line{box(bold("Account limits"), nil, accounts, ws[0], h)}
 		if hasChart {
-			row = append(row, box(chartTitle(), usageLegend(), func(inner int) []Line { return chartPanel(series, graphs, inner, h, now) }, ws[1], h))
+			row = append(row, box(chartTitle(), usageLegend(), func(inner int) []Line { return chartPanel(series, graphs, inner, h, now, sel) }, ws[1], h))
 		}
 		wk := ws[len(ws)-1]
 		row = append(row, box(weekTitle(open, now), nil, week(h), wk, h))
@@ -628,7 +721,7 @@ func overview(icons, graphs string, st tokState, budgets map[string]bus.BudgetSn
 		if hasChart {
 			ws := split(width, 0.65, 0.35)
 			out = append(out, sideBySide(
-				box(chartTitle(), usageLegend(), func(inner int) []Line { return chartPanel(series, graphs, inner, usageChartRows, now) }, ws[0], usageChartRows),
+				box(chartTitle(), usageLegend(), func(inner int) []Line { return chartPanel(series, graphs, inner, usageChartRows, now, sel) }, ws[0], usageChartRows),
 				box(weekTitle(open, now), nil, week(usageChartRows), ws[1], usageChartRows))...)
 		} else {
 			out = append(out, box(weekTitle(open, now), nil, week(usageChartRows), width, weekRows)...)
@@ -639,7 +732,7 @@ func overview(icons, graphs string, st tokState, budgets map[string]bus.BudgetSn
 		out = append(out, box(bold("Account limits"), nil, accounts, width, 0)...)
 		if hasChart {
 			out = append(out, box(chartTitle(), nil, func(inner int) []Line {
-				return append([]Line{usageLegend()}, chartPanel(series, graphs, inner, usageChartRows-1, now)...)
+				return append([]Line{usageLegend()}, chartPanel(series, graphs, inner, usageChartRows-1, now, sel)...)
 			}, width, usageChartRows)...)
 		}
 		out = append(out, box(weekTitle(open, now), nil, week(usageChartRows), width, weekRows)...)

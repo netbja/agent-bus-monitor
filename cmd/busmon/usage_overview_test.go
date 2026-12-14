@@ -141,7 +141,7 @@ func TestUsageOverviewAt190x48(t *testing.T) {
 func TestUsageChartPanel(t *testing.T) {
 	pinLocal(t)
 	s := quarterSeries(usageShared(shellNow).tok.projects[0].q15, shellNow)
-	lines := chartPanel(s, graphsBraille, 90, 10, shellNow)
+	lines := chartPanel(s, graphsBraille, 90, 10, shellNow, -1)
 	text := linesText(lines)
 	if len(lines) != 10 {
 		t.Fatalf("the panel body is %d lines, want 10:\n%s", len(lines), text)

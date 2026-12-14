@@ -74,6 +74,8 @@ type page struct {
 	fromKeys []string // that list's selectable keys, in order, when the page was opened
 
 	health healthView   // ovHealth: its rows open in place and a (sel: the selected row)
+	tokInspect bool     // ovTokens: the 24h chart focused, tokBucket inspected (enter; esc leaves it first)
+	tokBucket  int      // ovTokens: the inspected bucket, 0 the oldest of the 96
 	hitems []healthItem // ovHealth: its selectable rows
 
 	ideas  ideasView    // ovIdeas: its filter and picker (sel: the selected row); ovIdea: its picker
@@ -688,7 +690,7 @@ func (m *Model) buildPage() bool {
 		if m.layout.Tier == TierNarrow { // the icon columns exist at 80 cells and wider (busmon-icons §4)
 			icons = iconsOff
 		}
-		p.body = tokensPage(icons, drawCaps().SparkStyle(), s.tok, s.budgets, s.holds, s.agents, m.cfg.project, now, width, m.tokensSkeleton(), m.barView(), p.health.all)
+		p.body = tokensPage(icons, drawCaps().SparkStyle(), s.tok, s.budgets, s.holds, s.agents, m.cfg.project, now, width, m.tokensSkeleton(), m.barView(), p.health.all, p.inspected())
 	case ovPlanTask:
 		p.title, p.body, p.plain = planTaskDetail(s.planState, p.key, now)
 	case ovServiceLog: // read once by serviceLogCmd; a and f redraw (services-restart-buttons §4)
@@ -1011,6 +1013,26 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 			return nil
 		}
 	}
+	if p.kind == ovTokens { // enter inspects the 24h chart, its arrows a bucket; esc leaves the inspection first
+		switch {
+		case act == ActInspect:
+			p.tokInspect, p.tokBucket, p.dirty = true, bus.TokenQuarters-1, true
+			m.refresh()
+			return nil
+		case act == ActInspectStep:
+			step := 1
+			if k.Code == keyLeft {
+				step = -1
+			}
+			p.tokBucket, p.dirty = min(max(0, p.tokBucket+step), bus.TokenQuarters-1), true
+			m.refresh()
+			return nil
+		case act == ActClose && p.tokInspect:
+			p.tokInspect, p.dirty = false, true
+			m.refresh()
+			return nil
+		}
+	}
 	if p.kind == ovTokens && act == ActShowAll { // a lists the agents folded by their reason
 		p.health.all, p.dirty = !p.health.all, true
 		m.refresh()
@@ -1187,6 +1209,10 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 			return m.openLink(p.links[p.link-1].ref)
 		case p.kind == ovPlan && k.Code == keyEnter:
 			return m.openPlanItem(p)
+		case p.kind == ovTokens && k.Code == keyEnter: // the U page: inspect its 24h chart (ActInspect's help)
+			if m.pageOffers(ActInspect) {
+				return m.readerKey(ActInspect, k)
+			}
 		case p.kind == ovPlanTask && k.Code == keyEnter: // the plan task's own action (busmon-plan-start-ux)
 			m.planStart(p)
 		case p.kind == ovAgent && m.snap.agents[p.key] != nil && m.snap.agents[p.key].openAsk > 0:
@@ -1494,6 +1520,15 @@ func (m Model) drawReader(g *grid) {
 	}
 }
 
+// inspected is the U page's inspected bucket, -1 when its chart is not
+// inspected.
+func (p *page) inspected() int {
+	if p.kind != ovTokens || !p.tokInspect {
+		return -1
+	}
+	return p.tokBucket
+}
+
 // readerStep is n/p (and right/left) on a page opened from a list (A5): it
 // shows the item after (or before) the page's own in that list's order, in
 // place of the page, without going back; at either end it stays and says so.
@@ -1658,6 +1693,10 @@ func (m Model) pageOffers(act Action) bool {
 		return p.kind == ovServices && p.svc != nil && p.sel < len(svcCardKinds)
 	case ActShowAll:
 		return p.kind == ovHealth || p.kind == ovTokens || p.kind == ovServiceLog
+	case ActInspect: // the U page's chart, when drawn
+		return p.kind == ovTokens && !p.tokInspect && openProject(m.snap.tok, m.cfg.project).q15.known
+	case ActInspectStep:
+		return p.kind == ovTokens && p.tokInspect
 	case ActIdeaAdd, ActIdeaFilter:
 		return p.kind == ovIdeas && p.ideas.pick == nil
 	case ActMemoryAdd, ActMemoryEdit:
@@ -1693,8 +1732,8 @@ func (m Model) pageOffers(act Action) bool {
 		return p.kind != ovIdeas && p.kind != ovIdea
 	case ActServiceLog:
 		return p.kind == ovServices
-	case ActNextItem: // n p, the list's next and previous item; a merge page alone gives their room to m and p (merge-ready §5)
-		return p.kind != ovMerge
+	case ActNextItem: // n p, the list's next and previous item; a merge page alone gives their room to m and p (merge-ready §5); the arrows step the U chart's buckets while it is inspected
+		return p.kind != ovMerge && !(p.kind == ovTokens && p.tokInspect)
 	case ActMergeYes, ActMergeProblem:
 		_, ok := m.mergeItemOf(p.key)
 		return p.kind == ovMerge && ok

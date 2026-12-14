@@ -74,10 +74,11 @@ func readTokens(ctx context.Context, b busReader, project string, now time.Time,
 // the legend. icons is display.icons, off below 80 cells (the caller's tier):
 // an account row's provider and an agent row's provider carry their icon
 // pair (busmon-icons §7.3). graphs is the charts' resolved style
-// (graphsStyle; "" draws blocks).
+// (graphsStyle; "" draws blocks). sel is the 24h chart's inspected bucket,
+// -1 none.
 func tokensPage(icons, graphs string, st tokState, budgets map[string]bus.BudgetSnapshot, holds map[string]int64, agents map[string]*agentState,
-	project string, now time.Time, width int, pending bool, bars barView, all bool) []Line {
-	lines := overview(icons, graphs, st, budgets, holds, agents, project, now, width, pending, bars, all)
+	project string, now time.Time, width int, pending bool, bars barView, all bool, sel int) []Line {
+	lines := overview(icons, graphs, st, budgets, holds, agents, project, now, width, pending, bars, all, sel)
 	legend := "in = input + cache writes " + GlyphNone + " out = output " + GlyphNone + " ~ still counting " + GlyphNone + " no cost, by rule"
 	if width < 100 {
 		legend = "in: input + cache writes " + GlyphNone + " ~ counting " + GlyphNone + " no cost"

@@ -122,6 +122,8 @@ const (
 	ActMergeProblem   // a merge page: a problem's kind, then the compose window (p)
 	ActPlanStart      // a plan task waiting for the person: write to master that they start it
 	ActTokens         // open the tokens page (U)
+	ActInspect        // the tokens page: inspect the 24h chart (enter)
+	ActInspectStep    // the tokens page, inspecting: the bucket before or after
 	ActReleases       // the Plan tab: show or hide its Releases column (V, plan-tab-r3 item 5)
 	ActSettings       // open the settings page (C)
 	ActHistory        // open the history page (H)
@@ -439,6 +441,7 @@ var (
 		// Before n p: on a merge page p is a problem (merge-ready §6).
 		{Keys: "m", Hint: "merge", Help: "a merge page (For you, enter): merge the PR, after you type yes; master checks your yes (agentbus merge approved) and merges. On a row that is not ready, the footer says why", Act: ActMergeYes, OnPage: true, match: runeIs('m')},
 		{Keys: "p", Hint: "problem", Help: "a merge page: say what is wrong (conflict, CI red, request changes, other), then write it in the compose window: to the PR's author with master's copy, or to master", Act: ActMergeProblem, OnPage: true, match: runeIs('p')},
+		{Keys: GlyphArrowL + GlyphArrowR, Hint: "bucket", Help: "tokens (U), inspecting the 24h chart: the 15-minute bucket before or after, its exact input and output and its start and end (esc leaves the inspection, then closes the page)", Act: ActInspectStep, OnPage: true, match: either(keyIs(keyLeft), keyIs(keyRight))},
 		{Keys: "n p " + GlyphArrowL + GlyphArrowR, Hint: "next/prev", Help: "the next or previous item of the list the page was opened from, as it was then (reopen to see newer lines)", Act: ActNextItem, OnPage: true, match: either(runeIs('n'), keyIs(keyRight))}, // every page but a merge page, whose footer keeps room for m and p (pageOffers)
 		// OnPage, offered by no page: lookupOn falls back to it wherever the
 		// merge page's p (above) is not offered.
@@ -468,6 +471,7 @@ var (
 		{Keys: "X", Hint: "restart", Help: "Services (F3): restart the selected service (dispatch, missions) with agentbus service restart, after you confirm; the person's act, never an agent's; holders and Redis are not restarted here", Act: ActServiceRestart, OnPage: true, match: runeIs('X')},
 		{Keys: "l", Help: "Services (F3): the selected service's log (enter too; " + arrows + " choose the card, " + GlyphArrowL + GlyphArrowR + " too when side by side)", Act: ActServiceLog, OnPage: true, match: runeIs('l')},
 		{Keys: "esc q", Hint: "close", Act: ActClose, match: either(keyIs(keyEscape), runeIs('q'))},
+		{Keys: "enter", Hint: "inspect", Help: "tokens (U): inspect the 24h chart, from its newest bucket; " + GlyphArrowL + GlyphArrowR + " then step a bucket", Act: ActInspect, OnPage: true, match: keyIs(keyEnter)}, // after ActAsk's row, which takes enter (readerKey inspects through it), and after close, whose hint comes first: the help and the hint (pageOffers)
 		// After close: on a narrow footer the way out stays (message-reply-key).
 		{Keys: "+ -", Hint: "priority", Help: "a tracked request's page, the plan drawer (p) or a plan task's page: raise or lower its priority (low, normal, high)", Act: ActPriorityUp, OnPage: true, match: runeIs('+')},
 		{Keys: "-", Act: ActPriorityDown, OnPage: true, match: runeIs('-')},
