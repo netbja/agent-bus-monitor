@@ -509,8 +509,17 @@ func TestPlanTabGoldens(t *testing.T) {
 		{"plan-tab-120x40.txt", 120, 40, nil},
 		{"plan-tab-160x45.txt", 160, 45, nil},
 		{"plan-tab-filter-120x40.txt", 120, 40, []any{'f', '@', 'c', 'o', 'd', 'e', 'r', '2', kEnter}},
+		// r7 §B10.8, §6.3: the matrix fixture at the package's sizes, every form.
+		{"plan-matrix-80x34.txt", 80, 34, nil},
+		{"plan-matrix-120x40.txt", 120, 40, nil},
+		{"plan-matrix-160x45.txt", 160, 45, nil},
+		{"plan-matrix-190x48.txt", 190, 48, nil},
+		{"plan-matrix-open-190x48.txt", 190, 48, []any{' '}},
 	} {
 		m := v6Shell(t, c.w, c.h, c.ks...)
+		if strings.HasPrefix(c.name, "plan-matrix-") {
+			m = matrixShell(t, c.w, c.h, c.ks...)
+		}
 		if m.ui.focus != PanelPlan {
 			t.Fatalf("%s: focus %v", c.name, m.ui.focus)
 		}
@@ -520,6 +529,9 @@ func TestPlanTabGoldens(t *testing.T) {
 	m := v6Shell(t, 120, 40)
 	m.paint = newPainter(th)
 	checkGolden(t, "plan-tab-nocolor-120x40.ansi", m.View().Content+"\n")
+	m = matrixShell(t, 120, 40) // the selection, the bottleneck, ready and waiting told apart without colour (r7 §B10.8)
+	m.paint = newPainter(th)
+	checkGolden(t, "plan-matrix-nocolor-120x40.ansi", m.View().Content+"\n")
 }
 
 // busmon-agy-p2-8: a task's priority is an arrow right after its state

@@ -12,19 +12,19 @@
 ╭─  1 Board   2 Plan   3 Activity · 7 new   · v0.29 ───────────────────────────────────────────────╮
 │  master ● "review lot 1?"                                                     1 question · c chat▲
 │                                                                                                  ┃
-│v0.29  ━━━━━━━━━━━━━━▍───────────────────────────────────────────────────────────────────────  1/6┃
-│       1 ready · 2 in progress · 1 for you · Next: requests → coder                               ┃
+│████▒▒▒▒░░░░········──── ?1  1/6 merged                                                           ┃
 │v0.29 · Waits on you · person needs a decision · enter                                            ┃
+│For you · 1 question: 1 asks title notes · enter opens it · 3 outside this plan                   ┃
 │                                                                                                  ┃
-│▼ NOW  2                                                                                          ┃
-│▶        title drawer                                                        coder  in progress   ┃
-│         title notes                                                         you    for you       ┃
-│▼ APPROVED  1                                                                                     ┃
-│         title strip                                                         coder  approved      ┃
-│▼ NEXT  1                                                                                         │
-│         title requests                                                      coder  ready         │
+│                                 merg… 1 merge 0 revi… 1 work… 1 for … 1 bloc… 0 ready 2 waits 1  ┃
+│▼ Other              ██▒▒░░···─  1       ·       1       1       1       ·       2       1        ┃
+│▶   2    title strip                                                            coder  review     ┃
+│    3    title drawer                                                           coder  in progress┃
+│    1    title notes                                                            you    ready ?    ┃
+│    4    title requests                                                         coder  ready      ┃
 │ ──────────────────────────────────────────────────────────────────────────────────────────────── │
-│ drawer · coder · in progress                                                                     ▼
+│ 2  title strip                                                                                   │
+│ coder · review · waits for no gate open                                                          ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   
- enter task   + - priority   ←→ tab   space fold all   d done   V releases   F1 help   F5 health    
+ enter task   + - priority   ←→ tab   space open all   d done   V releases   F1 help   F5 health    

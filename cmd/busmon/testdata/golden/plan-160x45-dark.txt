@@ -17,29 +17,29 @@
 ╭─  1 Board   2 Plan   3 Activity · 7 new   · v0.29 ───────────────────────────────────────────────────────────────────╮╭─ Releases ───────────────────────────╮
 │  master ● "review lot 1?"                                                                         1 question · c chat││▶ next  0 decided ideas               │
 │                                                                                                                      ││  ● v0.29  1/6  now                   │
-│v0.29  ━━━━━━━━━━━━━━━━━▋────────────────────────────────────────────────────────────────────────────────────────  1/6││  no checkout here                    │
-│       1 ready · 2 in progress · 1 for you · Next: requests → coder                                                   ││                                      │
+│█████▒▒▒▒▒░░░░░·········───── ?1  1/6 merged                                                                          ││  no checkout here                    │
 │v0.29 · Waits on you · person needs a decision · enter                                                                ││                                      │
+│For you · 1 question: 1 asks title notes · enter opens it · 3 outside this plan                                       ││                                      │
 │                                                                                                                      ││                                      │
-│    #    task                                                                                    agent  state         ││                                      │
-│▼ NOW  2                                                                                                              ││                                      │
-│▶        title drawer                                                                            coder  in progress   ││                                      │
-│         title notes                                                                             you    for you       ││                                      │
-│▼ APPROVED  1                                                                                                         ││                                      │
-│         title strip                                                                             coder  approved      ││                                      │
-│▼ NEXT  1                                                                                                             ││                                      │
-│         title requests                                                                          coder  ready         ││                                      │
-│▼ LATER  1                                                                                                            ││                                      │
-│         title tag                                                                               you    waits requests││                                      │
+│                                         merged 1 merge 0  review 1 worki… 1 for y… 1 block… 0 ready 2  waits 1       ││                                      │
+│▼ Other                      ██▒▒░░···─  6        ·        2        3        1        ·        1 4      5←4           ││                                      │
+│    #    task                                                                                       agent  state      ││                                      │
+│▶   2    title strip                                                                                coder  review     ││                                      │
+│    3    title drawer                                                                               coder  in progress││                                      │
+│    1    title notes                                                                                you    ready ?    ││                                      │
+│    4    title requests                                                                             coder  ready      ││                                      │
+│    5    └─ title tag                                                                               you    waits 4    ││                                      │
 │▶ DONE 1  d shows                                                                                                     ││                                      │
 │                                                                                                                      ││                                      │
 │                                                                                                                      ││                                      │
 │                                                                                                                      ││                                      │
+│                                                                                                                      ││                                      │
+│                                                                                                                      ││                                      │
+│                                                                                                                      ││                                      │
+│                                                                                                                      ││                                      │
 │ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ││                                      │
-│ drawer · coder · in progress                                                                                         ││                                      │
-│ no event yet                                                                                                         ││                                      │
-│                                                                                                                      ││                                      │
-│                                                                                                                      ││                                      │
+│ 2  title strip                                                                                                       ││                                      │
+│ coder · review · waits for no gate open                                                                              ││                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯╰─ enter plan · V hide ────────────────╯
 ›                                                                                                                                                               
- enter task   + - priority   ←→ tab   space fold all   d done   V releases   T triage   p P plan   tab frame   / ^P commands   1-3 tabs   F1 help   F5 health   
+ enter task   + - priority   ←→ tab   space open all   d done   V releases   T triage   p P plan   tab frame   / ^P commands   1-3 tabs   F1 help   F5 health   

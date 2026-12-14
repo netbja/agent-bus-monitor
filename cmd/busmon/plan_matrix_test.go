@@ -368,3 +368,107 @@ func TestPlanStripLines(t *testing.T) {
 		}
 	}
 }
+
+// matrixPlan is r7 §B10.8's fixture: the Kanban group's two title series,
+// a fan-out (3 → 5, 6, 7) and a two-level chain (7 → 9), a cross-group
+// dependency, a rebase-pending approved PR (merge queue), a mergeable one
+// (For you's overlay), the person's task, empty stage cells and a finished
+// group. matrixSet adds its requests, gates, merge queue and reviewers.
+func matrixPlan() planState {
+	type t struct {
+		id, group, title, owner string
+		st                      plan.State
+		after                   []string
+	}
+	ts := []t{
+		{"k1", "kanban", "Kanban step 1: header icons, hover and click labels, servicesLine removed", "coder", plan.InReview, nil},
+		{"k2", "kanban", "Kanban step 2: boardOf over nowOf, one column per card, one For you count", "coder", plan.InReview, nil},
+		{"k3", "kanban", "Kanban step 3: five columns, the strip below 184 cells, the drawer, keys", "coder", plan.InReview, nil},
+		{"k4", "kanban", "busmon-future step 4: the files overlay and the worktree Health line", "coder2", plan.Upcoming, nil},
+		{"k5", "kanban", "Kanban step 5: Triage removed; F2 is the Board with filter all", "coder", plan.Upcoming, []string{"k3"}},
+		{"k6", "kanban", "Kanban step 6: R becomes Activity since-left, Y copies it", "coder", plan.Upcoming, []string{"k3"}},
+		{"k7", "kanban", "Kanban step 7: the chat window, Enter sends (Q4)", "coder", plan.Upcoming, []string{"k3"}},
+		{"k8", "kanban", "busmon-future step 8: drain from busmon (holderdrain.HostDeps moved)", "coder2", plan.Upcoming, []string{"k4"}},
+		{"k9", "kanban", "Kanban step 9: master skill cross-project section", "docs", plan.Upcoming, []string{"k7"}},
+		{"m1", "merge", "Merge-ready step 1: stale and rewritten approvals", "coder2", plan.InReview, nil},
+		{"m2", "merge", "Merge-ready step 2: popup row and busmon detail", "coder2", plan.InReview, nil},
+		{"m3", "merge", "Merge-ready step 3: m and p, merge approved", "coder2", plan.Upcoming, []string{"m1"}},
+		{"f1", "follow", "Model follow step 1: well-formed ids, ProviderFamily", "coder2", plan.InProgress, nil},
+		{"f2", "follow", "Model follow step 2: the proposal", "coder2", plan.Upcoming, []string{"f1", "k4"}},
+		{"f3", "follow", "Pick the pin policy", plan.Person, plan.Waiting, nil},
+		{"r1", "limits", "Resource limits step 1: the caps", "coder", plan.Done, nil},
+		{"r2", "limits", "Resource limits step 2: the mutant caps", "coder2", plan.Done, nil},
+	}
+	f := plan.File{Plan: "v0.37", Groups: []plan.Group{{ID: "kanban", Title: "busmon Kanban board"}, {ID: "merge", Title: "Merge-ready"},
+		{ID: "follow", Title: "Model follow"}, {ID: "limits", Title: "Resource limits"}}}
+	state := map[string]plan.State{}
+	for _, x := range ts {
+		state[x.id] = x.st
+	}
+	var rows []plan.Row
+	for _, x := range ts {
+		task := plan.Task{ID: x.id, Title: x.title, Owner: x.owner, Group: x.group, After: x.after}
+		if x.st == plan.InReview || x.st == plan.InProgress {
+			task.Board = x.id
+		}
+		f.Tasks = append(f.Tasks, task)
+		r := plan.Row{Task: task, State: x.st}
+		for _, a := range x.after {
+			if state[a] != plan.Done {
+				r.WaitingOn = append(r.WaitingOn, a)
+			}
+		}
+		if x.st == plan.Done {
+			r.DoneAt = shellNow.Add(-48 * time.Hour).UnixMilli()
+		}
+		rows = append(rows, r)
+	}
+	return planState{loaded: true, file: f, rows: rows, in: plan.Inputs{Board: map[string]bus.BoardEntry{}},
+		rec: bus.PlanRecord{LoadedAt: shellNow.UnixMilli(), Commit: "abcdef0123"}}
+}
+
+func matrixSet(st *shared) {
+	ago := func(h float64) time.Time { return shellNow.Add(-time.Duration(h * float64(time.Hour))) }
+	head := func(c string) string { return c + strings.Repeat("0", 39) }
+	for _, id := range []string{"k1", "k2", "k3", "m1", "m2"} {
+		st.requests = append(st.requests, tracked(id, "review", map[bool]string{true: "coder", false: "coder2"}[id[0] == 'k'], ago(30)))
+	}
+	f1 := tracked("f1", "accepted", "coder2", ago(5))
+	f1.Accepted = ago(4)
+	st.requests = append(st.requests, f1)
+	st.agents["reviewer-codex"] = &agentState{state: "working", gates: map[string]string{
+		msID(ago(11)): bus.FormatGateMeta("coder", "k1", "review"), msID(ago(9)): bus.FormatGateMeta("coder", "k2", "review"),
+		msID(ago(2)): bus.FormatGateMeta("coder", "k3", "review")}}
+	st.agents["foureyes"] = &agentState{state: "idle"}
+	st.mergeQ = bus.MergeQueueRecord{ItemsAt: shellNow.UnixMilli(), Items: []bus.MergeItem{
+		{Head: head("a"), Subjects: []string{"m1"}, Reasons: []string{"rebase pending"}},
+		{Head: head("b"), Subjects: []string{"m2"}, Mergeable: true}}}
+	st.mergeQRead = true
+}
+
+// matrixShell is the Plan tab on matrixPlan at w x h.
+func matrixShell(t *testing.T, w, h int, ks ...any) Model {
+	t.Helper()
+	return keys(t, planShellWith(t, matrixPlan(), w, h, matrixSet), append([]any{'2'}, ks...)...)
+}
+
+// The fixture reads as r7 §B10.8 says: each stage where the Board puts it.
+func TestMatrixFixtureStages(t *testing.T) {
+	pinLocal(t)
+	m := matrixShell(t, 160, 45)
+	mx := planMatrixOf(m.snap.planState, boardCardsOf(m.board))
+	for id, want := range map[string]planStageOf{"k1": stageReview, "k4": stageReady, "k5": stageWaits, "m1": stageMerge, "m2": stageMerge,
+		"f1": stageWorking, "f3": stageReady, "r1": stageMerged} {
+		if got := mx.Tasks[id].Stage; got != want {
+			t.Errorf("%s: %v, want %v", id, got, want)
+		}
+	}
+	for id, want := range map[string]bool{"m2": true, "f3": true, "m1": false, "k1": false} {
+		if got := len(mx.Tasks[id].Attn) > 0; got != want {
+			t.Errorf("%s in For you's overlay: %v, want %v", id, got, want)
+		}
+	}
+	if got := mx.Tasks["k1"].Reviewers; !slices.Equal(got, []string{"reviewer-codex"}) {
+		t.Errorf("k1's reviewers %v", got)
+	}
+}

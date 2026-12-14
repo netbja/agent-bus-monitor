@@ -6,35 +6,35 @@
 │  no agent has published yet                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 [1m╭─[m[1m [m 1 Board [1m [m[1;7m 2 Plan [m[1m [m 3 Activity [1m [m · v0.36[1m [m[1m───────────────────────────────────────────────────────────────────────────╮[m
-[1m│[m  [1mmaster down[m                                                                                                   [1mc[m chat[1m▲[m
-[1m│[m                                                                                                                      [1m┃[m
-[1m│[m[1mv0.36[m  ━━━━━━━━━━━━━━━━━━━━━────────────────────────────────────────────────────────────────────────────────────  3/15[1m┃[m
-[1m│[m       3 ready · 2 in progress · 1 for you · Next: 1b → coder2                                                        [1m┃[m
-[1m│[m[1mv0.36 · Waits on you[m · person needs a decision · enter                                                                [1m┃[m
-[1m│[m                                                                                                                      [1m┃[m
-[1m│[m    #    task                                                                                   agent      state      [1m┃[m
-[1m│[m▼ [1mPlan lifecycle             [m  ━━──────        1/4  → for you: 5 a person task's command                              [1m┃[m
-[1m│[m[7m▶ [m[7m  3    release draft and internal load                                                        coder2     approved[m[7m   [m[1m┃[m
-[1m│[m    5    a person task's command                                                                you        for you    [1m┃[m
-[1m│[m    6    the Plan tab (rows, detail, releases, timeline)                                        coder      waits mq:3 [1m┃[m
-[1m│[m▼ [1mCleaning up agents         [m  ────            0/2  → 5 in progress (coder)                                           [1m┃[m
-[1m│[m    5    the park record                                                                        coder      in progress[1m┃[m
-[1m│[m    6    └─ the retire page                                                                     coder      waits 5 ↑  [1m┃[m
-[1m│[m▼ [1mMerge queue and merge-ready[m  ──────────      0/5  → 2 ready                                                         [1m┃[m
-[1m│[m    1b   stale and rewritten approvals, branch and subject                                      coder2     ready      [1m┃[m
-[1m│[m         output: sections, dropped summary, conflict (i30)                                      architect  ready      [1m┃[m
-[1m│[m    2    ├─ popup row and busmon detail, goldens 80/120                                         coder2     waits 1b   [1m┃[m
-[1m│[m    3    ├─ m and p, TypedMergeApproval, merge approved                                         coder2     waits 2    [1m┃[m
-[1m│[m    4    └─ the queue's notice line                                                             coder2     waits 1b   [1m┃[m
-[1m│[m▼ [1mConcierge                  [m  ────            0/2  → 1 ready (coder)                                                 [1m┃[m
-[1m│[m    1    role, skill, host project, ACL user, person kinds                                      coder      ready ↓    [1m┃[m
-[1m│[m    2    └─ busmon window (Ctrl+Space, conversation)                                            coder      waits 1 ↓  [1m┃[m
-[1m│[m▶ [1mResource limits            [m  ━━━━            2/2  → done 2026-10-24                                                 [1m┃[m
-[1m│[m▶ DONE 1  d shows                                                                                                     [1m┃[m
-[1m│[m                                                                                                                      [1m┃[m
+[1m│[m  [1mmaster down[m                                                                                                   [1mc[m chat[1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m██████▒▒░░········─────────── ?1[1m  3/15 merged                                                                         [m[1m│[m
+[1m│[m[1mv0.36 · Waits on you[m · person needs a decision · enter                                                                [1m│[m
+[1m│[mFor you · 1 question: pl 2 asks Plan lifecycle step 5: a person task's command · enter opens it                       [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                         merged 3 merge 0  review 1 worki… 1 [1mfor y…[m[1m 1[m block… 0 ready 4  waits 6       [1m│[m
+[1m│[m▼ [1mPlan lifecycle            [m ███▒▒▒··──  1        ·        4        ·        2        ·        2        3←mq:4        [1m│[m
+[1m│[m    #    task                                                                                   agent      state      [1m│[m
+[1m│[m[7m▶ [m[7m  4    release draft and internal load                                                        coder2     review[m[7m     [m[1m│[m
+[1m│[m    2    a person task's command                                                                you        ready ?    [1m│[m
+[1m│[m    3    the Plan tab (rows, detail, releases, timeline)                                        coder      waits mq:4 [1m│[m
+[1m│[m▶ [1mCleaning up agents        [m ░░░░░─────  ·        ·        ·        1        ·        ·        ·        2←1           [1m│[m
+[1m│[m▶ [1mMerge queue and merge-rea…[m ····──────  ·        ·        ·        ·        ·        ·        1 2      3 5←1 +1      [1m│[m
+[1m│[m▶ [1mConcierge                 [m ·····─────  ·        ·        ·        ·        ·        ·        1        2←1           [1m│[m
+[1m│[m▶ [1mResource limits           [m ██████████  1 2      ·        ·        ·        ·        ·        ·        ·             [1m│[m
+[1m│[m▶ DONE 3  d shows                                                                                                     [1m│[m
+[1m│[m                                                                                                                      [1m│[m
 [1m│[m[1mUNPLANNED[m  2 merged, not in the plan · 1 sorted, d shows                                                              [1m│[m
+[1m│[m  [1m  #840[m wip-limit (coder)                                                                                            [1m│[m
+[1m│[m  [1m  #835[m busmon: the Kanban's column rules  off-bus                                                                   [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
 [1m│[m ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────── [1m│[m
-[1m│[m [1m3[m · coder2 · approved                                                                                                [1m▼[m
+[1m│[m [1mpl · 4[m  Plan lifecycle step 3: release draft and internal load  (Plan lifecycle step 3)                              [1m│[m
+[1m│[m coder2 · review · waits for no gate open                                                                             [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                       
- [1menter[m task   [1m+ -[m priority   [1m←→[m tab   [1mspace[m fold all   [1md[m done   [1mV[m releases   [1mT[m triage   [1my[m copy   [1mF1[m help   [1mF5[m health    
+ [1menter[m task   [1m+ -[m priority   [1m←→[m tab   [1mspace[m open all   [1md[m done   [1mV[m releases   [1mT[m triage   [1my[m copy   [1mF1[m help   [1mF5[m health    
