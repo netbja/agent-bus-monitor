@@ -78,6 +78,9 @@ type Sources struct {
 	Windows  []Window
 	Entries  []Entry
 	Recorded map[string]string
+	// ReviewsWithoutStart counts the verdicts in range whose challenge is
+	// neither in the history nor dated by its ref: their reviews are not counted.
+	ReviewsWithoutStart int
 }
 
 // RoleRow is §5.3's first table, one role.
@@ -147,6 +150,8 @@ type Report struct {
 	Top           []SourceRow `json:"top"`
 	CacheRead     int64       `json:"cache_read"`
 	CodexSessions int         `json:"codex_sessions"` // recorded Codex sessions, not read before step 1b
+	// ReviewsWithoutStart: verdicts in range whose review could not be dated, not counted
+	ReviewsWithoutStart int `json:"reviews_without_start"`
 }
 
 // BetweenTasks is the task row of a role's requests in no window.
@@ -170,7 +175,7 @@ func (s Sources) proved(w Window) bool {
 
 // Measure is the report over [from, to], the top sources limited to top.
 func Measure(src Sources, from, to time.Time, top int) Report {
-	rep := Report{From: from, To: to}
+	rep := Report{From: from, To: to, ReviewsWithoutStart: src.ReviewsWithoutStart}
 	roles := map[string]*RoleRow{}
 	role := func(name string) *RoleRow {
 		r := roles[name]

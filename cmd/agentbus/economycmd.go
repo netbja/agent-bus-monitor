@@ -237,24 +237,36 @@ func economySources(ctx context.Context, d economyDeps, from, to time.Time) (eco
 		}
 		review(e, at)
 	}
-	if len(resolved) < len(verdictOf) { // a verdict in range whose challenge lies past the lookback: read once more, for it alone (reviewer-codex r2)
-		older, err := d.History(ctx, time.Time{})
-		if err != nil {
-			return src, fmt.Errorf("history: %w", err)
+	for k, v := range verdictOf { // a challenge gone from the history: its ref, when genRef made it, is its time (reviewer-codex r3)
+		if resolved[k] || !bus.ValidName(v.Reviewer) {
+			continue
 		}
-		for _, e := range older {
-			review(e, history.At(e))
+		if at, ok := refTime(v.Ref, time.UnixMilli(v.TS)); ok {
+			src.Windows = append(src.Windows, economy.Window{Task: v.Subject, Agent: v.Reviewer, From: at, To: time.UnixMilli(v.TS), Reviewer: true, Rounds: 1})
+			continue
 		}
+		src.ReviewsWithoutStart++
 	}
 	return src, nil
 }
 
-// reviewLookback is how far before the measure a challenge is looked for in
-// the one read: a review challenged before --since whose verdict falls
-// inside it (reviewer-codex r1). Its hours are clipped to the measure. A
-// verdict whose challenge is older still costs a second read of the whole
-// history, under the same byte cap.
+// reviewLookback is how far before the measure a challenge is looked for: a
+// review challenged before --since whose verdict falls inside it
+// (reviewer-codex r1). Its hours are clipped to the measure. An older
+// challenge, or one pruned from the history, is dated by its ref.
 const reviewLookback = 7 * 24 * time.Hour
+
+// refTime is a challenge's time from its ref, when genRef made it (the send
+// time in nanoseconds, base 36): within the year before its verdict, else
+// a ref the caller chose, which holds no time.
+func refTime(ref string, verdict time.Time) (time.Time, bool) {
+	ns, err := strconv.ParseInt(ref, 36, 64)
+	if err != nil {
+		return time.Time{}, false
+	}
+	at := time.Unix(0, ns)
+	return at, !at.After(verdict) && at.After(verdict.Add(-365*24*time.Hour))
+}
 
 func readLog(d economyDeps, path string) (economy.Log, error) {
 	f, err := d.Open(path)
@@ -332,6 +344,9 @@ func printEconomy(w io.Writer, rep economy.Report, by string) {
 		return fmt.Sprintf("%.0f", n)
 	}
 	fmt.Fprintf(w, "economy %s to %s · cache read %s\n", rep.From.Format("2006-01-02 15:04"), rep.To.Format("2006-01-02 15:04"), k(float64(rep.CacheRead)))
+	if rep.ReviewsWithoutStart > 0 {
+		fmt.Fprintf(w, "%d review(s) in range not counted: the challenge is gone from the history and its ref holds no time\n", rep.ReviewsWithoutStart)
+	}
 	if rep.CodexSessions > 0 {
 		fmt.Fprintf(w, "%d Codex session(s) not read: Codex rollouts come with step 1b\n", rep.CodexSessions)
 	}
