@@ -216,12 +216,16 @@ func DoctorRows(ctx context.Context, b *bus.Bus, d DoctorDeps) ([]DoctorRow, err
 		if allow, ask, err := m.SpawnRules(n); err == nil && (allow != nil || ask != nil) {
 			r.Pops = &DoctorPops{Allow: allow, Ask: ask}
 		}
-		if cur.Tier != "" { // the model the tier stands for now (§10.3)
-			r.Configured = "tier " + cur.Tier
-			if d.Table != nil {
-				if row, ok := d.Table.Resolve(cur.Provider, cur.Tier, d.Now()); ok {
-					r.Configured = row.ID
-				}
+		unresolved := ""
+		if cur.Tier != "" || cur.Follow != "" { // the model the launch runs now: a tier (§10.3) within its family, a follow profile's line (model-follow §4)
+			run, why := m.ConfiguredModel(n, cur, d.Table, d.Now())
+			switch {
+			case run.Model != "":
+				r.Configured, cur.Provider = run.Model, run.Provider // a fallback's own provider judges its model
+			case cur.Tier != "":
+				r.Configured = "tier " + cur.Tier
+			default:
+				r.Configured, unresolved = "follow "+cur.Model, why
 			}
 		}
 		// Launched: the bound identity's model, else the live process's own
@@ -261,6 +265,8 @@ func DoctorRows(ctx context.Context, b *bus.Bus, d DoctorDeps) ([]DoctorRow, err
 			r.Verdict, r.Why = "not reported", "no launched model recorded and none on the process command line"
 		case strings.HasPrefix(r.Configured, "tier "):
 			r.Verdict, r.Why = "not reported", "the model table cannot resolve this "+r.Configured+" (catalogue unavailable): agentbus models --refresh"
+		case unresolved != "":
+			r.Verdict, r.Why = "not reported", "its next launch runs no model ("+unresolved+"): confirm the listed one or change model in the profile"
 		case ClaudeAlias.MatchString(r.Configured) && strings.Contains(r.Launched, "-"+r.Configured+"-"):
 			r.Verdict = "ok" // an alias launched as the id of its family: never drift (§7.1)
 		case !sameModel(r.Launched, r.Configured):

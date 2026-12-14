@@ -16,6 +16,7 @@ type CheckRow struct {
 	Provider  string   `json:"provider"`
 	Model     string   `json:"model,omitempty"`
 	Tier      string   `json:"tier,omitempty"`
+	Family    string   `json:"family,omitempty"`   // a tier's family filter (model-follow §3)
 	Resolved  string   `json:"resolved,omitempty"` // the id a tier stands for now
 	UsedBy    []string `json:"used_by"`            // "coder", "fallback of coder", "alt of architect"; empty = unused
 	Verdict   string   `json:"verdict"`            // ok, gone, newer, newer?, not listed (partial), untiered, unknown
@@ -63,7 +64,7 @@ func ModelsCheckReport(tbl *models.Table, cfg models.Config, m *rolecfg.Manifest
 	if names := m.ProfileNames(); len(names) > 0 {
 		for _, name := range names {
 			provider, model, tier, _ := m.ProfileModel(name)
-			add(CheckRow{Profile: name, Provider: provider, Model: model, Tier: tier, UsedBy: usedBy[name]})
+			add(CheckRow{Profile: name, Provider: provider, Model: model, Tier: tier, Family: m.ProfileFamily(name), UsedBy: usedBy[name]})
 		}
 	} else { // schema 1: each role carries its model
 		for _, role := range m.RoleNames() {
@@ -112,11 +113,15 @@ func judgeTier(tbl *models.Table, cfg models.Config, r CheckRow, now time.Time) 
 				r.Verdict, r.Why = "unknown", why
 				return r
 			}
-			if row, ok := tbl.Resolve(r.Provider, r.Tier, now); ok {
+			if row, ok := tbl.ResolveFamily(r.Provider, r.Tier, r.Family, now); ok {
 				r.Verdict, r.Resolved = "ok", row.ID
 				return r
 			}
-			r.Verdict, r.Why = "untiered", fmt.Sprintf("%s has no %s row: the profile cannot resolve (models.toml [[tier]] rules)", r.Provider, r.Tier)
+			of := r.Provider
+			if r.Family != "" {
+				of = r.Provider + " (family " + r.Family + ")"
+			}
+			r.Verdict, r.Why = "untiered", fmt.Sprintf("%s has no %s row: the profile cannot resolve (models.toml [[tier]] rules)", of, r.Tier)
 			return r
 		}
 	}
