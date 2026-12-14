@@ -159,7 +159,7 @@ const (
 	ActMemoryEdit     // Memory (F7) or a topic's page: e, the topic file in $EDITOR, checked on save
 	ActMemoryForget   // a topic's page (F7, enter): x, forget the selected observation, after y
 	ActPlanDraft      // the Plan tab: D, the active plan or the draft over it (onboarding §12.2)
-	ActPlanFoldAll    // the Plan tab: c, every group folded, or all unfolded (plan-lifecycle §B3)
+	ActPlanFoldAll    // the Plan tab: space, every group open, or only the selected task's (plan-lifecycle r7 §B10.7)
 	ActPlanAttach     // the Plan tab: a, attach the selected UNPLANNED item to a task picked in the list (plan-lifecycle §A3)
 	ActPlanNext       // the Plan tab: n, add the selected UNPLANNED item to the next plan
 	ActPlanIgnore     // the Plan tab: x, mark the selected UNPLANNED item not plan work
@@ -289,7 +289,7 @@ var (
 		// The Board (busmon-kanban §5): space folds a group or a fold line, x
 		// closes an untracked thread; v (enter's alias) opens the card's page (modeKey).
 		{Keys: "space", Help: "Board: fold or unfold the selected group card or " + GlyphChoiceR + " queued line", Act: ActNowFold, Panels: []PanelID{PanelNow}, match: runeIs(' ')},
-		{Keys: "space", Hint: "fold all", Help: "Plan: on a group title, fold every group, or unfold them all when all are folded (enter on a group's title folds that one)", Act: ActPlanFoldAll, Panels: []PanelID{PanelPlan}, match: runeIs(' ')},
+		{Keys: "space", Hint: "open all", Help: "Plan: open every group, again only the selected task's (j k open the group they move into)", Act: ActPlanFoldAll, Panels: []PanelID{PanelPlan}, match: runeIs(' ')},
 		{Keys: "m", Help: "Board: on a card whose PR is ready to merge, merge it after you type yes (master checks your yes and merges); on another card it says why not", Act: ActNowMerge, Panels: []PanelID{PanelNow}, match: runeIs('m')},
 		{Keys: "x", Help: "Board: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)", Act: ActNowClose, Panels: []PanelID{PanelNow}, match: runeIs('x')},
 		{Keys: "enter", Hint: "detail", Alt: "v", Act: ActOpen, match: either(keyIs(keyEnter), runeIs('v'))},

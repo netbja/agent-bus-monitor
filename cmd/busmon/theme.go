@@ -406,6 +406,8 @@ const (
 	GlyphEnDash      = "–" // a count that does not exist (the Releases list, plan-lifecycle §B5), never 0
 	GlyphBarFull     = finedraw.Full
 	GlyphBarEmpty    = finedraw.Empty
+	GlyphShadeDark   = finedraw.Shade3 // the Plan's bars: merge queue (board-plan-refinements §6.1)
+	GlyphShadeMid    = finedraw.Shade2 // the Plan's bars: review
 	GlyphGauge       = finedraw.Gauge
 	// The lower blocks of a sparkline or a bar chart (the U page), with
 	// GlyphGauge and GlyphBarFull its two highest steps.
@@ -578,7 +580,7 @@ func serviceIcon(mode, svc string) string {
 var UIGlyphs = []string{
 	GlyphWorking, GlyphIdle, GlyphBlocked, GlyphDown, GlyphDone, GlyphNone,
 	GlyphSelect, GlyphArrowR, GlyphArrowL, GlyphUp, GlyphDownArrow, GlyphEllipsis,
-	GlyphDash, GlyphBarFull, GlyphBarEmpty, GlyphGauge, glyphVertical, glyphThumb,
+	GlyphDash, GlyphBarFull, GlyphBarEmpty, GlyphShadeDark, GlyphShadeMid, GlyphGauge, glyphVertical, glyphThumb,
 	glyphHorizontal, glyphTopLeft, glyphTopRight, glyphBottomLeft, glyphBottomRight, GlyphPrompt, GlyphHuman,
 	GlyphNotEqual, GlyphGate, GlyphReturn, GlyphTimes, GlyphSpark1, GlyphSpark2, GlyphSpark3, GlyphSpark4, GlyphSpark5, GlyphSpark6, GlyphUpperHalf,
 	GlyphEighth1, GlyphEighth2, GlyphEighth3, GlyphEighth4, GlyphEighth5, GlyphEighth6, GlyphEighth7, GlyphThinBar, GlyphThinMark, GlyphChoiceL, GlyphSet, GlyphOpenHere, GlyphIdea, GlyphWarn,

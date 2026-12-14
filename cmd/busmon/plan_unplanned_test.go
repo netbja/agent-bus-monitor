@@ -229,7 +229,7 @@ func TestPlanUnplannedKeys(t *testing.T) {
 	if txt := linesText(m.planTabDetail(120)); !strings.Contains(txt, "attach #835 to") || !strings.Contains(txt, "enter attaches") {
 		t.Fatalf("the picker says what enter does:\n%s", txt)
 	}
-	m.lists.plan.Select(planTabTask + "mr-2")
+	m = planSelectByKeys(t, m, "mr-2") // j and k reach it across groups (r7 §B10.2)
 	m = unplannedPress(t, m, tea.Key{Code: tea.KeyEnter})
 	if sent(fw) != "sort attach pr:835 mr-2 charlie person" || m.ui.plan.attach != "" || m.rd.top() != nil {
 		t.Fatalf("enter attaches, no page: %q attach %q page %v", sent(fw), m.ui.plan.attach, m.rd.top())

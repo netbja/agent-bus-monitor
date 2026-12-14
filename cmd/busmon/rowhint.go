@@ -72,8 +72,6 @@ func rowHint(p PanelID, it ListItem) (word string, known bool) {
 			return "task", true
 		case has(planTabFold):
 			return "unfold", true
-		case has(planTabGroupKey):
-			return "fold", true
 		}
 	}
 	return "", false
