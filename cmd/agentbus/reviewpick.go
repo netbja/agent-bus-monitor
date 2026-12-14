@@ -26,9 +26,13 @@ type reviewPickDeps struct {
 	Agents    func(context.Context) (map[string]bus.AgentSnapshot, error)
 	Marks     func(context.Context) (map[string]string, error)
 	Fallbacks func(context.Context) (map[string]bus.FallbackRecord, error)
-	Table     func() (*models.Table, error)
-	Env       func(string) string // the project template's launch (relaunch.OwnProfile); nil: the manifest's
-	Project   string
+	// Presence judges each registered agent as agentbus agents does
+	// (bus.Presence over the holder's live terminals, the park records,
+	// required); read reports whether the holder answered.
+	Presence func(context.Context, map[string]bus.AgentSnapshot) (p map[string]agentPresence, read bool)
+	Table    func() (*models.Table, error)
+	Env      func(string) string // the project template's launch (relaunch.OwnProfile); nil: the manifest's
+	Project  string
 }
 
 func realReviewPickDeps(b *bus.Bus, getenv func(string) string) reviewPickDeps {
@@ -43,9 +47,18 @@ func realReviewPickDeps(b *bus.Bus, getenv func(string) string) reviewPickDeps {
 		Agents:    b.Agents,
 		Marks:     b.QuotaMarks,
 		Fallbacks: b.Fallbacks,
-		Table:     func() (*models.Table, error) { return models.Load(models.CachePath()) },
-		Env:       getenv,
-		Project:   b.Project(),
+		Presence: func(ctx context.Context, snaps map[string]bus.AgentSnapshot) (map[string]agentPresence, bool) {
+			var man *rolecfg.Manifest
+			if path, err := rolecfg.ManifestPath(getenv); err == nil {
+				man, _ = rolecfg.Load(path) // nil: required unknown, fail closed (presences)
+			}
+			live := holderLive(ctx, b.Project())
+			parked, unread, _ := b.ParkedOf(ctx, snaps)
+			return presences(snaps, live, b.ReadOwes(ctx, snaps), parked, unread, man, selfRepairOn(getenv)), live != nil
+		},
+		Table:   func() (*models.Table, error) { return models.Load(models.CachePath()) },
+		Env:     getenv,
+		Project: b.Project(),
 	}
 }
 
@@ -90,6 +103,7 @@ func runReviewPick(ctx context.Context, d reviewPickDeps, args []string, out, er
 		return fail("reading the fallback records", err)
 	}
 	tbl, _ := d.Table() // advice: unread, a family is its provider (familyOf)
+	pres, holderRead := d.Presence(ctx, snaps)
 
 	authorFamily := ""
 	if s, ok := snaps[author]; ok && s.Provider != "" {
@@ -99,8 +113,20 @@ func runReviewPick(ctx context.Context, d reviewPickDeps, args []string, out, er
 	for _, role := range m.RolesReviewing("code") {
 		c := review.Candidate{Role: role, AutoPop: m.RoleAutoPop(role) == "any"}
 		provider := ""
-		if s, ok := snaps[role]; ok {
-			c.Running = true
+		s, registered := snaps[role]
+		if registered { // a snapshot outlives its pane: bus.Presence says whether it runs (cleaning-up-agents §3)
+			switch p := pres[role]; {
+			case p.State == bus.PresenceRunning:
+				c.Running, c.HolderUnread = true, !holderRead
+			case p.State == "":
+				c.Down = "presence unknown"
+			case p.Reason != "":
+				c.Down = p.State + " (no live terminal; " + p.Reason + ")"
+			default:
+				c.Down = p.State + " (no live terminal)"
+			}
+		}
+		if c.Running {
 			provider = s.Provider
 			c.Family = familyOf(tbl, s.Provider, s.Model)
 			if s.Provider == "" {

@@ -19,9 +19,16 @@ type Candidate struct {
 	// could not be read (FamilyErr says why).
 	Family    string
 	FamilyErr string
-	Running   bool   // registered on the bus now
-	AutoPop   bool   // auto_pop = "any": an obligation may start it
-	Held      string // bus.HeldReason for its provider and name: "quota", "login" or ""
+	// Running: bus.Presence judges it running (a live terminal, or the
+	// holder not read: HolderUnread, said in the line).
+	Running      bool
+	HolderUnread bool
+	// Down is a registered reviewer's presence when not running, with why:
+	// "lost (no live terminal; owns x)", "stopped", "parked"; "" for one
+	// never registered.
+	Down    string
+	AutoPop bool   // auto_pop = "any": an obligation may start it
+	Held    string // bus.HeldReason for its provider and name: "quota", "login" or ""
 }
 
 // Pick is the reviewer to challenge and why, on one line.
@@ -42,6 +49,8 @@ func unavailable(c Candidate) string {
 		return "its login expired"
 	case c.Held != "":
 		return "held (" + c.Held + ")"
+	case !c.Running && !c.AutoPop && c.Down != "":
+		return c.Down + ", auto_pop off"
 	case !c.Running && !c.AutoPop:
 		return "not running, auto_pop off"
 	}
@@ -49,7 +58,10 @@ func unavailable(c Candidate) string {
 }
 
 func state(c Candidate) string {
-	if c.Running {
+	switch {
+	case c.Running && c.HolderUnread:
+		return "running (the holder was not read: its declared state)"
+	case c.Running:
 		return "running"
 	}
 	return "startable by auto-pop"

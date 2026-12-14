@@ -25,8 +25,15 @@ func pickFake(t *testing.T, snaps map[string]bus.AgentSnapshot, marks map[string
 		Agents:    func(context.Context) (map[string]bus.AgentSnapshot, error) { return snaps, nil },
 		Marks:     func(context.Context) (map[string]string, error) { return marks, nil },
 		Fallbacks: func(context.Context) (map[string]bus.FallbackRecord, error) { return fbs, nil },
-		Table:     func() (*models.Table, error) { return &models.Table{}, nil },
-		Project:   "demo",
+		Presence: func(_ context.Context, s map[string]bus.AgentSnapshot) (map[string]agentPresence, bool) {
+			out := map[string]agentPresence{}
+			for n := range s {
+				out[n] = agentPresence{State: bus.PresenceRunning}
+			}
+			return out, true
+		},
+		Table:   func() (*models.Table, error) { return &models.Table{}, nil },
+		Project: "demo",
 	}
 }
 
@@ -91,6 +98,63 @@ func TestReviewPick(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// foureyes on r1: a snapshot outlives its pane. A registered reviewer that
+// bus.Presence judges lost (no live terminal), auto_pop off, is not picked and
+// says so, and its family is its current profile's, not the stale snapshot's;
+// the next one is picked. The holder not read: running on the declared state,
+// said in the line.
+func TestReviewPickPresence(t *testing.T) {
+	claude, codex := bus.AgentSnapshot{Provider: "anthropic"}, bus.AgentSnapshot{Provider: "openai"}
+	// foureyes' stale snapshot says openai (before a swap back): its profile is anthropic
+	d := pickFake(t, map[string]bus.AgentSnapshot{"coder": codex, "foureyes": codex, "reviewer-codex": codex}, nil, nil)
+	d.Presence = func(context.Context, map[string]bus.AgentSnapshot) (map[string]agentPresence, bool) {
+		return map[string]agentPresence{"coder": {State: bus.PresenceRunning}, "reviewer-codex": {State: bus.PresenceRunning},
+			"foureyes": {State: bus.PresenceLost, Reason: "required: self-repair relaunches it"}}, true
+	}
+	code, out, errs := runPick(t, d, "pick", "s", "--author", "coder")
+	if code != 0 || !strings.HasPrefix(out, "reviewer-codex\n") || !strings.Contains(out, "same-model review") {
+		t.Fatalf("lost foureyes: exit %d out %q err %q", code, out, errs)
+	}
+	if !strings.Contains(out, "foureyes: lost (no live terminal; required: self-repair relaunches it), auto_pop off") {
+		t.Errorf("the why lacks foureyes' presence: %q", out)
+	}
+	// a stopped one, no reason
+	d.Presence = func(context.Context, map[string]bus.AgentSnapshot) (map[string]agentPresence, bool) {
+		return map[string]agentPresence{"coder": {State: bus.PresenceRunning}, "reviewer-codex": {State: bus.PresenceRunning}, "foureyes": {State: bus.PresenceStopped}}, true
+	}
+	if _, out, _ := runPick(t, d, "pick", "s", "--author", "coder"); !strings.Contains(out, "foureyes: stopped (no live terminal), auto_pop off") {
+		t.Errorf("stopped foureyes: %q", out)
+	}
+	// no presence judged for a registered reviewer: never running
+	d.Presence = func(context.Context, map[string]bus.AgentSnapshot) (map[string]agentPresence, bool) {
+		return map[string]agentPresence{"coder": {State: bus.PresenceRunning}, "reviewer-codex": {State: bus.PresenceRunning}}, true
+	}
+	if _, out, _ := runPick(t, d, "pick", "s", "--author", "coder"); !strings.HasPrefix(out, "reviewer-codex\n") || !strings.Contains(out, "foureyes: presence unknown, auto_pop off") {
+		t.Errorf("unjudged foureyes: %q", out)
+	}
+	// lost but startable (reviewer-codex, auto_pop any): its family is its
+	// profile's (codex-review, openai), not its stale snapshot's (anthropic)
+	d = pickFake(t, map[string]bus.AgentSnapshot{"coder": claude, "foureyes": claude, "reviewer-codex": claude}, nil, nil)
+	d.Presence = func(context.Context, map[string]bus.AgentSnapshot) (map[string]agentPresence, bool) {
+		return map[string]agentPresence{"coder": {State: bus.PresenceRunning}, "foureyes": {State: bus.PresenceRunning}, "reviewer-codex": {State: bus.PresenceStopped}}, true
+	}
+	if code, out, _ := runPick(t, d, "pick", "s", "--author", "coder"); code != 0 || !strings.HasPrefix(out, "reviewer-codex\n") ||
+		!strings.Contains(out, "openai, another family than coder's anthropic; startable by auto-pop") {
+		t.Errorf("stopped reviewer-codex on a stale snapshot: %d %q", code, out)
+	}
+	// the holder not read: running on the declared state, and the line says so
+	d = pickFake(t, map[string]bus.AgentSnapshot{"coder": claude, "foureyes": claude, "reviewer-codex": codex}, nil, nil)
+	inner := d.Presence
+	d.Presence = func(ctx context.Context, s map[string]bus.AgentSnapshot) (map[string]agentPresence, bool) {
+		p, _ := inner(ctx, s)
+		return p, false
+	}
+	if code, out, _ := runPick(t, d, "pick", "s", "--author", "coder"); code != 0 || !strings.HasPrefix(out, "reviewer-codex\n") ||
+		!strings.Contains(out, "running (the holder was not read: its declared state)") {
+		t.Errorf("holder unread: %d %q", code, out)
 	}
 }
 

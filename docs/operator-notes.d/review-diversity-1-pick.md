@@ -5,7 +5,9 @@
   On the shipped manifest a Claude author gets reviewer-codex and a Codex author gets foureyes.
   When none is available, it names one of the author's family with `same-model review` and why
   each other one is not. "Available" means running, or startable by auto-pop, and not quota- or
-  login-held. It writes nothing, and master still sends the challenge. A role's `reviews` is
+  login-held. "Running" is what `agentbus agents` shows (`bus.Presence`): a reviewer with a
+  snapshot but no live terminal is stopped or lost, not running, and the line says so. When the
+  holder can't be read, the declared state counts as running, and the line says that too. It writes nothing, and master still sends the challenge. A role's `reviews` is
   `code`, `security` or `design`. The ui advisors are `design`, so they are never picked for a
   code PR. The defaults are compiled in: `roles.toml` takes a `reviews` key only once a release
   that reads it is installed (the installed loader refuses keys it does not know), as with
