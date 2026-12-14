@@ -11,6 +11,7 @@
                   │     Context chip key                ‹ ctrl+o ›
                   │     Date format                     ‹ relative ›
                   │     Activity auto-scroll            ● on
+                  │     Board animations                ● on
                   │     Back to auto-scroll after       off
                   │     Ask before q quits              ● on
                   │     Activity lines at start         25

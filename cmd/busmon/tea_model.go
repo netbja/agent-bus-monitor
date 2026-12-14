@@ -248,10 +248,11 @@ type Model struct {
 	snap    snapshot
 	feed    *activityFeed
 	forYou  []attentionItem
-	work    workModel  // who owes what: the one counter (work_model.go)
-	nowM    nowModel   // the Now tab's rows (now_model.go)
-	board   boardModel // the Board's columns over nowM (board_model.go): For you's count
-	boardV  boardView  // the Board as the fill laid it out: what View draws and a click hits
+	work    workModel    // who owes what: the one counter (work_model.go)
+	nowM    nowModel     // the Now tab's rows (now_model.go)
+	board   boardModel   // the Board's columns over nowM (board_model.go): For you's count
+	motion  *motionState // the Board's motion: each card's events, its transition, the frame (motion.go)
+	boardV  boardView    // the Board as the fill laid it out: what View draws and a click hits
 	ui      uiState
 	lists   *shellLists
 	layout  shellLayout
@@ -296,7 +297,7 @@ func newShell(cfg shellConfig) Model {
 	}
 	m := Model{cfg: cfg, feed: &activityFeed{unread: newUnreadState()}, lists: &shellLists{}, paint: newPainter(th),
 		ui: uiState{focus: PanelNow, tab: PanelNow, view: PanelNow, askDrafts: map[string]string{}},
-		rd: newReader(), cache: newViewCache(), sig: newSignals(cfg.cache), notice: &noticeState{}, ro: ro}
+		rd: newReader(), cache: newViewCache(), sig: newSignals(cfg.cache), notice: &noticeState{}, ro: ro, motion: newMotion()}
 	if c := cfg.cache; c != nil { // the person's read marks; nothing older than the last visit is marked
 		for _, id := range c.Read {
 			m.feed.unread.read[id] = true
@@ -364,6 +365,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		m.motion.settle()       // a flight never outlives the layout it was drawn in (§8)
 		m.ui.agentsOpen = false // a resize folds the Agents panel again under the Board (busmon-kanban §4.2)
 		m.refresh()
 		m.noteCut()
@@ -392,6 +394,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			m.sig.started = msg.at
 		}
 		return tea.Batch(tea.Tick(time.Second, func(t time.Time) tea.Msg { return tickMsg(t) }), m.afterPoll())
+	case motionTickMsg:
+		m.motion.tick(msg) // a stale frame is dropped; nothing arms one until PR H draws (tea_signals.go)
 	case tickMsg:
 		m.tick++
 		return m.pollCmd(m.tick + 1)
@@ -558,7 +562,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 				ingestEvent(m.cfg.st, e)
 			}
 			m.feed.add(e, m.cfg.self)
-			if n, ok := tailNotice(e); ok && !msg.backfill && !bus.IDTime(e.ID).Before(m.cfg.liveFrom) {
+			live := !msg.backfill && !bus.IDTime(e.ID).Before(m.cfg.liveFrom)
+			m.motion.event(e, live) // the card's history; a live event only may animate (§8)
+			if n, ok := tailNotice(e); ok && live {
 				m.notice.push(n)
 			}
 		}
