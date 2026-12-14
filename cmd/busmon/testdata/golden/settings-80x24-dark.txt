@@ -18,7 +18,7 @@
 │      Context chip key                ‹ ctrl+o ›                              │
 │      Date format                     ‹ relative ›                            │
 │      Activity auto-scroll            ● on                                    │
-│      Back to auto-scroll after       off                                     │
-│      Ask before q quits              ● on                                    ▼
+│      Board animations                ● on                                    │
+│      Back to auto-scroll after       off                                     ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ↑↓ j k move   ←→ panel   tab focus   enter edit   d reset   D reset group      

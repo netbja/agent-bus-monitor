@@ -12,14 +12,14 @@
 │    • Theme                           ‹ dark ›                                ┃
 │  ▶ • Icons                           ‹ nerd ›                                ┃
 │     off · nerd 󰬈 󰬖 󰬒 󰬟 󰬎 · agent-font                                   ┃
-│      Sparklines (old)                ‹ auto ›                                ┃
+│      Sparklines (old)                ‹ auto ›                                │
 │      Rendering                       ‹ auto ›                                │
 │      @ inserts paths as              ‹ absolute ›                            │
 │      Context chip key                ‹ ctrl+o ›                              │
 │      Date format                     ‹ relative ›                            │
 │      Activity auto-scroll            ● on                                    │
+│      Board animations                ● on                                    │
 │      Back to auto-scroll after       off                                     │
-│      Ask before q quits              ● on                                    │
-│      Activity lines at start         25                                      ▼
+│      Ask before q quits              ● on                                    ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ↑↓ j k move   ←→ panel   tab focus   enter edit   d reset   D reset group      

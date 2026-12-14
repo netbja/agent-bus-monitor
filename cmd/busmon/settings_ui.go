@@ -261,6 +261,12 @@ func (m *Model) applySettings(key string) string {
 	case "display.confirm_quit": // busmon-quit-confirm: the next q
 		cur.ConfirmQuit = ns.ConfirmQuit
 		return "applied and saved"
+	case "display.animations": // board-plan-refinements §8: off, every card at its end state at once
+		cur.Animations = ns.Animations
+		if !cur.Animations {
+			m.motion.settle()
+		}
+		return "applied and saved"
 	case "display.follow": // palette spec §8.3: Activity follows (or not) from now
 		cur.NoFollow = ns.NoFollow
 		m.lists.activity.SetFollow(!cur.NoFollow)
@@ -1214,6 +1220,7 @@ var settingHelps = map[string]string{
 	"compose.at_path":              "the path @ inserts in the compose window: absolute, or relative to the project; a home path is always absolute",
 	"compose.context_key":          "the compose window's key that attaches the selected row as a context chip: ctrl+o, or ctrl+g or ctrl+k where a terminal swallows ctrl+o",
 	"display.confirm_quit":         "q asks before busmon quits (y quits; n, enter or esc stay); off, q quits at once. Ctrl-C always quits at once",
+	"display.animations":           "a live event on a Board card slides its strip, inks the line that changed or flies the card to its new column; off, the end state at once (the strip stays); off too under NO_COLOR",
 	"display.follow":               "Activity scrolls with new lines (a wheel up or a selection above the newest lines pauses it); off, it never scrolls by itself and end or G jumps to the newest line once",
 	"attach.prefix":                "agentbus attach's way out: prefix then d detaches, prefix twice sends it to the agent; f1-f12 or ctrl+<letter>; refused unless verified free for every client the project's roles run on. Enter, then press the key (Esc cancels; e types its name, for SSH or tmux)",
 	"display.date_format":          dateFormatHelp(),

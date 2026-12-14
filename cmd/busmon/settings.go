@@ -16,6 +16,7 @@ type busmonSettings struct {
 	Snooze      time.Duration
 	Bell        bool
 	Fade        bool
+	Animations  bool // the Board's motion (display.animations, board-plan-refinements §8)
 	AutoAfter   time.Duration
 	Theme       string
 	Limit       int
@@ -107,6 +108,7 @@ func loadBusmonSettings(getenv func(string) string, flags settingsFlags) busmonS
 		ContextKey:  r.String("compose.context_key"),
 		DateFormat:  r.String("display.date_format"),
 		NoFollow:    !r.Bool("display.follow"),
+		Animations:  r.Bool("display.animations"),
 		ConfirmQuit: r.Bool("display.confirm_quit"),
 		DeleteFiles: r.Bool("projects.delete_files"), DeleteBackups: r.Bool("projects.delete_backups"),
 		Dev: r.Bool("dev"),

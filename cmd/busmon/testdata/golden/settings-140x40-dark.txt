@@ -16,6 +16,7 @@
 │                   │     Context chip key                ‹ ctrl+o ›                                                                       │
 │                   │     Date format                     ‹ relative ›                                                                     │
 │                   │     Activity auto-scroll            ● on                                                                             │
+│                   │     Board animations                ● on                                                                             │
 │                   │     Back to auto-scroll after       off                                                                              │
 │                   │     Ask before q quits              ● on                                                                             │
 │                   │     Activity lines at start         25                                                                               │
@@ -31,7 +32,6 @@
 │                   │ Icons · display.icons · from config.toml (default: off) · read by busmon · applies live                              │
 │                   │ off: none · nerd: a lettered box per provider · agent-font: the maker's logo                                         │
 │                   │                                                                                                                      │
-│                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │

@@ -155,7 +155,7 @@ func (m *Model) afterUpdate() tea.Cmd {
 	}
 	m.pruneReminder()
 	reminder := m.maybeReminder()
-	return tea.Batch(save, m.writeSeen(), reminder, m.mergeDue(), frames)
+	return tea.Batch(save, m.writeSeen(), reminder, m.mergeDue(), frames, m.motion.cmd(m.motion.Now()))
 }
 
 // seenWriter is the writer's read receipt (report-one-row §5 B), optional so
