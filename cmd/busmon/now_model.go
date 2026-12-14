@@ -422,9 +422,16 @@ func (b *nowBuilder) addMerges() {
 				if n := len(it.Approvers); n > 0 {
 					say += ", " + textfmt.Count(n, "approval")
 				}
+				if it.SameModel { // review-diversity §2: no approver of another family
+					say += ", same-model review"
+				}
+			}
+			note := it.Reasons
+			if it.SameModel {
+				note = append(slices.Clip(note), "same-model review")
 			}
 			row.Records = append(row.Records, nowRecord{Kind: "merge", ID: it.Head, Section: nowNeedsYou, Word: "merge",
-				Note: strings.Join(it.Reasons, ", "), At: msTime(it.ApprovedAt), rank: rankMerge, say: say, mergeable: it.Mergeable})
+				Note: strings.Join(note, ", "), At: msTime(it.ApprovedAt), rank: rankMerge, say: say, mergeable: it.Mergeable})
 		}
 	}
 }

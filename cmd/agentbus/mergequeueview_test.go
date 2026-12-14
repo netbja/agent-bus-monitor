@@ -411,3 +411,28 @@ func TestMergeQueueViewDroppedExit(t *testing.T) {
 		t.Errorf("unknown, --strict: code %d, want 2", code)
 	}
 }
+
+// review-diversity §2: a row whose current approvers are all of the author's
+// family says same-model review after its approvers; another row does not;
+// --json carries same_model.
+func TestMergeQueueSameModel(t *testing.T) {
+	v := mqView1()
+	v.Rec.Items[1].SameModel = true // #902
+	var out bytes.Buffer
+	renderMergeQueue(v, mqOpts{}, &out)
+	for _, l := range strings.Split(out.String(), "\n") {
+		switch {
+		case strings.HasPrefix(l, "  #902 "):
+			if !strings.Contains(l, "foureyes (same-model review)  ") {
+				t.Errorf("#902 lacks the mark after its approvers: %q", l)
+			}
+		case strings.Contains(l, "same-model"):
+			t.Errorf("another line marked: %q", l)
+		}
+	}
+	out.Reset()
+	renderMergeQueue(v, mqOpts{json: true}, &out)
+	if n := strings.Count(out.String(), `"same_model":true`); n != 1 {
+		t.Errorf("--json: %d same_model, want 1:\n%s", n, out.String())
+	}
+}

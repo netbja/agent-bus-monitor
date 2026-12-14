@@ -41,6 +41,11 @@ type MergeItem struct {
 	// repeated ones included, so its length is no count. Empty in a record
 	// written before them.
 	Approvers []string `json:"approvers,omitempty"`
+	// SameModel: no current approver is of another family than the author's
+	// (review-diversity §2), judged from the approves' AuthorProvider and
+	// ReviewerProvider at the head; an unknown provider is never another.
+	// Shown "same-model review"; it blocks nothing. Additive.
+	SameModel bool `json:"same_model,omitempty"`
 	// CIRed are the failing checks of the PR's head, sorted by name (the
 	// "CI red" mark, ci-loop §8 Q8): empty when none failed, and when the
 	// checks were not read (ci.loop off, a cut rollup, the git fallback).

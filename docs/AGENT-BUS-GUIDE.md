@@ -132,6 +132,7 @@ agentbus verdict --pr 25 --head "$(git rev-parse HEAD)" --ref k3f9q claude2 appr
 agentbus verdict --pr 25 --ref k3f9q --finding missed-reference,logic claude2 reject the second caller still passes nil   # a reject needs --finding: missed-reference, compile/type, test-failure, logic, design, style, other; refused on approve and inconclusive
 agentbus verdict --subject roles --head "$(git rev-parse HEAD)" coder approve read at this commit   # --head: the FULL sha you read; deliver needs it
 agentbus verdicts --pr 25                                          # roll-up 4-eyes state: APPROVED/REJECTED/PENDING (exit 0/3/2)
+agentbus review pick <subject> --author <agent>                    # who to challenge: the first available code reviewer of another model family than the author's, else one with "same-model review" (writes nothing)
 
 # ── AM I BLOCKED? (check before you proceed / mark done) ──────────────────────
 agentbus gate <agent>                                   # lists open challenges; EXIT CODE != 0 means GATED

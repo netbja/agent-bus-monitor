@@ -186,3 +186,40 @@ func TestDeriveInconclusiveKeepsTheApprovers(t *testing.T) {
 		t.Fatalf("items %+v, blocked %+v", got.Items, got.Blocked)
 	}
 }
+
+// review-diversity §2: a row whose current approvers are all of the author's
+// family carries same-model review, from the verdicts' AuthorProvider and
+// ReviewerProvider at the head (no new record). An unknown provider is never
+// another family (deliver's rule), an approve of an older head or a later
+// reject is no current approver, and a flagged (conflicting) PR's item
+// carries it too.
+func TestDeriveSameModel(t *testing.T) {
+	pv := func(id, subject, reviewer, decision, head, author, rev string) bus.Verdict {
+		x := v(id, subject, reviewer, decision, head)
+		x.AuthorProvider, x.ReviewerProvider = author, rev
+		return x
+	}
+	for _, c := range []struct {
+		name string
+		vs   []bus.Verdict
+		want bool
+	}{
+		{"another family approves", []bus.Verdict{pv("1-0", "s", "foureyes", "approve", hA, "anthropic", "anthropic"), pv("2-0", "s", "reviewer-codex", "approve", hA, "anthropic", "openai")}, false},
+		{"all of the author's family", []bus.Verdict{pv("1-0", "s", "foureyes", "approve", hA, "anthropic", "anthropic"), pv("2-0", "s", "security", "approve", hA, "anthropic", "anthropic")}, true},
+		{"an unknown provider is never another", []bus.Verdict{pv("1-0", "s", "foureyes", "approve", hA, "anthropic", "anthropic"), pv("2-0", "s", "x", "approve", hA, "anthropic", "")}, true},
+		{"an unknown author provider is never another", []bus.Verdict{pv("1-0", "s", "reviewer-codex", "approve", hA, "", "openai")}, true},
+		{"another family's approve of an older head does not count", []bus.Verdict{pv("1-0", "s", "reviewer-codex", "approve", hB, "anthropic", "openai"), pv("2-0", "s", "foureyes", "approve", hA, "anthropic", "anthropic")}, true},
+		{"another family on a second subject of the head", []bus.Verdict{pv("1-0", "s", "foureyes", "approve", hA, "anthropic", "anthropic"), pv("2-0", "pr-s", "reviewer-codex", "approve", hA, "anthropic", "openai")}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := Derive(Input{Verdicts: c.vs, PRs: []PR{{Number: 7, Branch: "coder/s", Head: hA}}})
+			if len(got.Items) != 1 || got.Items[0].SameModel != c.want {
+				t.Fatalf("items %+v, want same-model %v", got.Items, c.want)
+			}
+			flagged := Derive(Input{Verdicts: c.vs, PRs: []PR{{Number: 7, Branch: "coder/s", Head: hA, Conflicting: true}}})
+			if len(flagged.Flagged) != 1 || flagged.Flagged[0].SameModel != c.want {
+				t.Fatalf("flagged %+v, want same-model %v", flagged.Flagged, c.want)
+			}
+		})
+	}
+}
