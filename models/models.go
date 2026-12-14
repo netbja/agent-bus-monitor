@@ -465,7 +465,13 @@ func VersionNewer(from, to string) bool {
 	if ma == nil || mb == nil || ma[1] != mb[1] || ma[3] != mb[3] {
 		return false
 	}
-	va, vb := versionParts(ma[2]), versionParts(mb[2])
+	return versionCmp(ma[2], mb[2]) < 0
+}
+
+// versionCmp compares two versions as tuples of numbers, a missing
+// component 0: -1, 0 or 1 as a is lower, equal or higher.
+func versionCmp(a, b string) int {
+	va, vb := versionParts(a), versionParts(b)
 	for i := 0; i < max(len(va), len(vb)); i++ {
 		x, y := 0, 0
 		if i < len(va) {
@@ -475,10 +481,13 @@ func VersionNewer(from, to string) bool {
 			y = vb[i]
 		}
 		if x != y {
-			return y > x
+			if x < y {
+				return -1
+			}
+			return 1
 		}
 	}
-	return false
+	return 0
 }
 
 func versionParts(v string) []int {
