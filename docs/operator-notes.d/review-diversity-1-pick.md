@@ -11,7 +11,8 @@
   `code`, `security` or `design`. The ui advisors are `design`, so they are never picked for a
   code PR. The defaults are compiled in: `roles.toml` takes a `reviews` key only once a release
   that reads it is installed (the installed loader refuses keys it does not know), as with
-  `auto_pop`. A merge queue row whose current approvers are all of the author's family shows
-  `same-model review` in `agentbus merge-queue` and on busmon's merge card. The mark is computed
+  `auto_pop`. A merge queue row with no current approver that reviews code (`reviews = "code"`) of another
+  family than the author's shows `same-model review` in `agentbus merge-queue` and on busmon's merge
+  card: a security or design approve never clears it, and with `roles.toml` unread none does. The mark is computed
   from the verdicts' recorded providers, and an unknown provider never counts as another family.
   It blocks nothing. The family is declared by the agent, not proven, so it is advice only.

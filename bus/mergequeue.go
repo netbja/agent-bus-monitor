@@ -41,9 +41,12 @@ type MergeItem struct {
 	// repeated ones included, so its length is no count. Empty in a record
 	// written before them.
 	Approvers []string `json:"approvers,omitempty"`
-	// SameModel: no current approver is of another family than the author's
+	// SameModel: no current approver that reviews code (the manifest's
+	// reviews = "code"; a security or design approve never counts, the
+	// person 1797237803355-0) is of another family than the author's
 	// (review-diversity §2), judged from the approves' AuthorProvider and
-	// ReviewerProvider at the head; an unknown provider is never another.
+	// ReviewerProvider at the head; an unknown provider is never another,
+	// and with roles.toml unread no approver counts.
 	// Shown "same-model review"; it blocks nothing. Additive.
 	SameModel bool `json:"same_model,omitempty"`
 	// CIRed are the failing checks of the PR's head, sorted by name (the

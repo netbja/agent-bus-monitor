@@ -35,7 +35,7 @@ type OlderApproval struct {
 // by the request's branch AND subject on the board (Q3), never the branch
 // alone.
 func OlderApprovals(vs []bus.Verdict, prs []PR, board map[string]bus.BoardEntry) []OlderApproval {
-	cand := candidates(vs)
+	cand := candidates(vs, nil)
 	// Each subject's own deciding head and time (reviewer-codex on 1b r1:
 	// a head's time in candidates is the newest across every subject on it),
 	// and its own verdicts for its approvers.

@@ -19,6 +19,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/health"
 	"github.com/netbja/agent-bus-monitor/mergequeue"
 	"github.com/netbja/agent-bus-monitor/plan"
+	"github.com/netbja/agent-bus-monitor/rolecfg"
 	"github.com/netbja/agent-bus-monitor/service"
 )
 
@@ -106,6 +107,9 @@ type mergeQueueChore struct {
 	// host's, provedAlive).
 	holderNow func() (health.HolderEvidence, error)
 	alive     func(bus.AgentSnapshot) bool
+	// manifest is roles.toml, read at each pass for its reviews kinds (the
+	// same-model mark, review-diversity §2); nil reads none.
+	manifest func() (*rolecfg.Manifest, error)
 }
 
 // serviceMergeQueue is the dispatch service's chore, in its working
@@ -146,6 +150,13 @@ func serviceMergeQueueChore(b *bus.Bus, getenv func(string) string) *mergeQueueC
 		worktrees: mergequeue.Worktrees, porcelain: mergequeue.Porcelain, inWorkTree: mergequeue.InWorkTree,
 		delivered: delivery.Delivered, resolveCommit: mergequeue.ResolveCommit,
 		liveTerms: holderLiveTerms(b, getenv), prMerged: mergequeue.PRMerged,
+		manifest: func() (*rolecfg.Manifest, error) {
+			path, err := rolecfg.ManifestPath(getenv)
+			if err != nil {
+				return nil, err
+			}
+			return rolecfg.Load(path)
+		},
 		done: func(ctx context.Context, vs []bus.Verdict) (map[string]bool, error) {
 			return planDoneSubjects(ctx, b, vs)
 		},
@@ -312,6 +323,20 @@ type conflictPass struct {
 }
 
 // masterName is the escalation target the chore was given, else master.
+// codeReviewer is the manifest's "reviews code" test, read at each pass;
+// nil (no reader, or roles.toml unreadable) lets no approver clear the
+// same-model mark: an unknown kind is never a code reviewer.
+func (c *mergeQueueChore) codeReviewer() func(string) bool {
+	if c.manifest == nil {
+		return nil
+	}
+	m, err := c.manifest()
+	if err != nil || m == nil {
+		return nil
+	}
+	return func(role string) bool { return m.RoleReviews(role) == "code" }
+}
+
 func (c *mergeQueueChore) masterName() string {
 	if c.master != nil && *c.master != "" {
 		return *c.master
@@ -395,7 +420,7 @@ func (c *mergeQueueChore) deriveRun(ctx context.Context) (bus.MergeQueueRecord, 
 	if err != nil {
 		return fail("", "broker time unavailable")
 	}
-	in := mergequeue.Input{Verdicts: vs}
+	in := mergequeue.Input{Verdicts: vs, CodeReviewer: c.codeReviewer()}
 	ci := ciPass{on: settings.Bool("ci.loop"), cap: settings.Int("ci.max_handoffs"), env: env, vs: vs}
 	open := map[string]bool{} // the conflict hand-off's open PRs or live branches
 	cf := conflictPass{on: true, cap: settings.Int("conflict.max_handoffs"), after: settings.Duration("conflict.escalate_after")}
