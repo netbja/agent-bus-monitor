@@ -172,6 +172,9 @@ func Load(path string) (*Manifest, error) {
 		if err := checkAutoPop(role, info); err != nil {
 			return nil, err
 		}
+		if v, exists := info["reviews"]; exists && !ReviewKind(v) {
+			return nil, fmt.Errorf(`role %s: reviews must be "code", "security" or "design"`, role)
+		}
 		if skills, exists := info["skills"]; exists && !validNames(skills) {
 			return nil, fmt.Errorf("role %s: invalid skills", role)
 		}
@@ -492,7 +495,7 @@ func (m *Manifest) resolve(role, override string) (Profile, error) {
 		}
 		profile["options"] = options
 	} else {
-		if err := checkKeys(info, set("profile", "tier", "skills", "fallback_profiles", "alt_profiles", "pops", "approval", "delivers", "tool_rules", "required", "auto_pop", "auto_pop_on_approve"), "role "+role+" (move execution fields into a profile)"); err != nil {
+		if err := checkKeys(info, set("profile", "tier", "skills", "fallback_profiles", "alt_profiles", "pops", "approval", "delivers", "tool_rules", "required", "auto_pop", "auto_pop_on_approve", "reviews"), "role "+role+" (move execution fields into a profile)"); err != nil {
 			return Profile{}, err
 		}
 		profileNameValue, ok := info["profile"]
@@ -926,6 +929,49 @@ func checkAutoPop(role string, info map[string]any) error {
 		}
 	}
 	return nil
+}
+
+// ReviewsDefaults is each role's reviews when roles.toml names none
+// (review-diversity §2): compiled in, as AutoPopDefaults, because the
+// installed loader refuses a key it does not know, so roles.toml takes the
+// key only once a release that reads it is installed. foureyes and
+// reviewer-codex review code; security, security; the ui advisors design
+// (read-only, never picked for a code PR).
+var ReviewsDefaults = map[string]string{
+	"foureyes": "code", "reviewer-codex": "code", "security": "security",
+	"ui-grok": "design", "ui-kimi": "design", "ui-agy": "design",
+}
+
+// ReviewKind: v is a reviews value, "code", "security" or "design".
+func ReviewKind(v any) bool {
+	s, ok := v.(string)
+	return ok && (s == "code" || s == "security" || s == "design")
+}
+
+// RoleReviews is what role reviews: roles.toml's reviews (Load refused any
+// other value), else ReviewsDefaults; "" for a role that reviews nothing
+// and for one the manifest does not hold.
+func (m *Manifest) RoleReviews(role string) string {
+	info, ok := asTable(m.Roles[role])
+	if !ok {
+		return ""
+	}
+	if v, ok := info["reviews"].(string); ok {
+		return v
+	}
+	return ReviewsDefaults[role]
+}
+
+// RolesReviewing are the roles that review kind, in the manifest's order:
+// review pick's candidates, the first of another family first.
+func (m *Manifest) RolesReviewing(kind string) []string {
+	var out []string
+	for _, role := range m.roleOrder {
+		if m.RoleReviews(role) == kind {
+			out = append(out, role)
+		}
+	}
+	return out
 }
 
 // RolesByTier returns roles in their original manifest order.

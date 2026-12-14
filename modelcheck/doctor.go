@@ -157,6 +157,26 @@ func argModel(argv []string) string {
 	return ""
 }
 
+// CurrentProfile is the profile role runs now, as roles doctor judges it:
+// its own (the project template's launch, with env; the manifest's without),
+// or the fallback profile its record names when that resolves. review pick
+// reads a stopped reviewer's family from it (review-diversity §2).
+func CurrentProfile(m *rolecfg.Manifest, env func(string) string, project, role string, fbs map[string]bus.FallbackRecord) (rolecfg.Profile, error) {
+	own, err := m.Resolve(role)
+	if env != nil {
+		own, err = relaunch.OwnProfile(m, env, project, role)
+	}
+	if err != nil {
+		return own, err
+	}
+	if f, ok := fbs[role]; ok {
+		if p, err := m.ResolveWith(role, f.Profile); err == nil {
+			return p, nil
+		}
+	}
+	return own, nil
+}
+
 func DoctorRows(ctx context.Context, b *bus.Bus, d DoctorDeps) ([]DoctorRow, error) {
 	m, err := d.Manifest()
 	if err != nil {
@@ -181,20 +201,11 @@ func DoctorRows(ctx context.Context, b *bus.Bus, d DoctorDeps) ([]DoctorRow, err
 	for _, n := range names {
 		s := snaps[n]
 		r := DoctorRow{Agent: n, PID: s.PID, Required: m.RoleRequired(n)}
-		own, err := m.Resolve(n)
-		if d.Env != nil {
-			own, err = relaunch.OwnProfile(m, d.Env, b.Project(), n)
-		}
+		cur, err := CurrentProfile(m, d.Env, b.Project(), n, fbs)
 		if err != nil {
 			r.Verdict, r.Why = "not reported", err.Error()
 			rows = append(rows, r)
 			continue
-		}
-		cur := own
-		if f, ok := fbs[n]; ok {
-			if p, err := m.ResolveWith(n, f.Profile); err == nil {
-				cur = p
-			}
 		}
 		r.Profile, r.Configured = cur.Profile, cur.Model
 		if risk, err := d.launchRisk(m, n, b.Project(), cur.Profile); err != nil {

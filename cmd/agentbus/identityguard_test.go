@@ -37,6 +37,7 @@ func TestIdentityGuard(t *testing.T) {
 		{"gate", "coder"}, {"pilot", "status"}, {"plan", "show"}, {"plan"}, {"health"}, {"health", "list"}, {"health", "detail", "services"}, {"health", "log"}, {"health", "warns"}, {"health", "accept", "disk", "--as", "charlie", "x"},
 		{"asks"}, {"swaps"}, {"usage"}, {"budget"}, {"listen"}, {"subscribe", "--drain", "coder"}, {"pane", "coder"},
 		{"roles", "doctor", "--publish"}, {"roles", "adopt", "x", "--ask", "1"}, // no sender in what they write
+		{"review", "pick", "s", "--author", "coder"}, // writes nothing (review-diversity §2)
 	}
 	for _, r := range reads {
 		if err := identityGuard(env(pane), r[0], r[1:]); err != nil {

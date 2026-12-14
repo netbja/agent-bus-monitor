@@ -267,6 +267,15 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus -p demo verdicts -P 12", "agentbus -p demo verdicts"},
 	},
 	{
+		Name: "review", Usage: []string{"review pick <subject> --author <agent>"},
+		Brief:   "who reviews a change",
+		Summary: "the code reviewer to challenge for <subject> (review-diversity §2): the first available role with reviews = \"code\", in roles.toml's order, of another model family than the author's (its snapshot's provider; a stopped reviewer's current profile), else the first available one with \"same-model review\" and why each other one is not. Available: running (bus.Presence, as agentbus agents judges it: a live terminal in the holder; the holder unread, its declared state, said in the line), or startable by auto-pop, and not quota- or login-held; a stopped or lost reviewer's family is its current profile's. Prints the role on the first line, why on the second; writes nothing (master sends the challenge). Exit 0 a pick, 1 none (a read failed, the author's family unknown, no reviewer available), 2 a usage error",
+		Flags: []cli.Flag{
+			{Long: "author", Arg: "<agent>", Help: "the change's author, whose family the reviewer should not share"},
+		},
+		Examples: []string{"agentbus -p demo review pick review-diversity-1-pick --author coder"},
+	},
+	{
 		Name: "gate", Usage: []string{"gate <agent>", "gate close <agent> <ref> --note <text> [--as <person>]",
 			"gate close (--subject <s> | --mine | --by <name>) [--dry-run] [--note <text>] [--as <person>]"},
 		Brief:   "list or close open gates",

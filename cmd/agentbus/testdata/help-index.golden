@@ -26,6 +26,7 @@ REVIEW COMMANDS
   challenge:      open a 4-eyes gate
   verdict:        record a 4-eyes verdict
   verdicts:       show 4-eyes verdicts
+  review:         who reviews a change
   gate:           list or close open gates
   audit:          the audit trail
 

@@ -68,8 +68,12 @@ type approved struct {
 	subjects  []string
 	approvals []bus.MergeApproval
 	approvers []string // the head's current approvers, each once
+	other     bool     // a current approver's approve at the head is of another provider than its author's
 	at        int64
 }
+
+// sameModel: the head has current approvers, none of another family.
+func (a *approved) sameModel() bool { return len(a.approvers) > 0 && !a.other }
 
 // candidates are the approved deciding heads: per subject, bus.RollUp's
 // decider when APPROVED and naming a head (deliver's own rule).
@@ -107,6 +111,17 @@ func candidates(vs []bus.Verdict) map[string]*approved {
 			if !slices.Contains(a.approvers, r) {
 				a.approvers = append(a.approvers, r)
 			}
+			// its approves at h (CurrentApprovers: its latest is one). The
+			// providers are compared as recorded: the model table's Family
+			// (a provider serving another maker's model, agy) is not applied,
+			// so such an approver counts as another family; no code reviewer
+			// runs on agy today (foureyes on r1).
+			for _, v := range svs {
+				if v.Reviewer == r && v.Decision == "approve" && v.Head == h &&
+					v.AuthorProvider != "" && v.ReviewerProvider != "" && v.AuthorProvider != v.ReviewerProvider {
+					a.other = true
+				}
+			}
 		}
 	}
 	return out
@@ -124,7 +139,7 @@ func Derive(in Input) Result {
 			return
 		}
 		seen[it.Head] = true
-		it.Subjects, it.Approvals, it.Approvers, it.ApprovedAt = a.subjects, a.approvals, a.approvers, a.at
+		it.Subjects, it.Approvals, it.Approvers, it.ApprovedAt, it.SameModel = a.subjects, a.approvals, a.approvers, a.at, a.sameModel()
 		res.Items = append(res.Items, it)
 	}
 	for _, pr := range in.PRs {
@@ -146,7 +161,7 @@ func Derive(in Input) Result {
 		it.CI, it.CIWhy = ciState(pr, in.ChecksRead)
 		if pr.Conflicting {
 			res.Conflicting = append(res.Conflicting, bus.MergeConflict{Number: pr.Number, Base: pr.Base, Branch: pr.Branch, Head: pr.Head})
-			it.Subjects, it.Approvals, it.Approvers, it.ApprovedAt = a.subjects, a.approvals, a.approvers, a.at
+			it.Subjects, it.Approvals, it.Approvers, it.ApprovedAt, it.SameModel = a.subjects, a.approvals, a.approvers, a.at, a.sameModel()
 			res.Flagged = append(res.Flagged, it)
 			continue
 		}
