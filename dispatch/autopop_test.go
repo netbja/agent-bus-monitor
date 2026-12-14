@@ -181,6 +181,9 @@ func TestAutoPopStartsARetiredPopOnce(t *testing.T) {
 	retire(t, b, "architect")
 	id := send(t, b, "architect", "review the spec, start with --profile codex-gpt --resume abc")
 	f := newFakePops(t, b)
+	a := f.team["architect"]
+	a.Session = "0123456789abcdef" // a retired role starts fresh, as master's pop does (§2)
+	f.team["architect"] = a
 	cfg := fastConfig()
 	cfg.AutoPop = f.config()
 	rt := newFakeRT(alwaysReady)
@@ -301,10 +304,16 @@ func TestAutoPopRegistrationResetsTheStop(t *testing.T) {
 	r.HSet(ctx, bus.AutoPopKey(b.Project()), "fails:architect", "2")
 	register(t, b, "architect", "w2:p1")
 	f := newFakePops(t, b)
-	f.live["architect"] = true
 	cfg := fastConfig()
 	cfg.AutoPop = f.config()
 	run := start(t, b, newFakeRT(alwaysReady), cfg)
+	time.Sleep(300 * time.Millisecond) // registered, no live terminal in the holder's list: the stop stands
+	if st, _ := b.AutoPop(ctx, "architect"); st.Fails != 2 {
+		t.Fatalf("reset without a live terminal: %+v", st)
+	}
+	f.mu.Lock()
+	f.live["architect"] = true
+	f.mu.Unlock()
 	waitForRun(t, run, cfg.Log.(*syncBuf), 5*time.Second, "the reset", func() bool {
 		st, _ := b.AutoPop(ctx, "architect")
 		return st.Fails == 0
@@ -323,14 +332,19 @@ func TestAutoPopNeverStartsABootOrOffRole(t *testing.T) {
 	f := newFakePops(t, b)
 	cfg := fastConfig()
 	cfg.AutoPop = f.config()
+	cfg.AutoPop.Retry = time.Hour
 	run := start(t, b, newFakeRT(alwaysReady), cfg)
 	waitForRun(t, run, cfg.Log.(*syncBuf), 5*time.Second, "deploy's refusal", func() bool {
 		st, _ := b.AutoPop(ctx, "deploy")
 		return st.Record.State == bus.AutoPopDeclined && strings.Contains(st.Record.Reason, "auto_pop is off")
 	})
-	time.Sleep(200 * time.Millisecond)
+	first, _ := b.AutoPop(ctx, "deploy")
+	time.Sleep(300 * time.Millisecond)
 	if runs := f.Runs(); len(runs) != 0 {
 		t.Fatalf("started %q", runs)
+	}
+	if again, _ := b.AutoPop(ctx, "deploy"); again.Record.At != first.Record.At { // not judged again every pass
+		t.Fatalf("judged again within Retry: %+v then %+v", first.Record, again.Record)
 	}
 	if st, _ := b.AutoPop(ctx, "coder"); st.Record.State != "" {
 		t.Fatalf("coder judged: %+v", st.Record)
@@ -403,4 +417,71 @@ func TestAutoPopOffStartsNothing(t *testing.T) {
 	if runs := f.Runs(); len(runs) != 0 {
 		t.Fatalf("started %q", runs)
 	}
+	if log := cfg.Log.(*syncBuf).String(); strings.Contains(log, `"action":"start"`) || strings.Contains(log, "auto-pop") {
+		t.Fatalf("judged while off:\n%s", log)
+	}
+}
+
+// A registered pop whose pane is gone, started but never registering again:
+// its old registration proves nothing, the start fails and is counted.
+func TestAutoPopGonePaneOldRegistrationIsNoProof(t *testing.T) {
+	b, r := dialRun(t)
+	ctx := context.Background()
+	register(t, b, "docs", "w1:p1")
+	send(t, b, "docs", "notes")
+	f := newFakePops(t, b)
+	f.dead = true
+	cfg := fastConfig()
+	cfg.AutoPop = f.config()
+	cfg.AutoPop.Retry = time.Hour
+	rt := newFakeRT(func(string, int) Inspection { return Inspection{Gone: true} })
+	run := start(t, b, rt, cfg)
+	waitForRun(t, run, cfg.Log.(*syncBuf), 5*time.Second, "the failed start", func() bool {
+		st, _ := b.AutoPop(ctx, "docs")
+		return st.Fails == 1
+	})
+	if ns := autoPopNotices(t, r, b, "docs"); len(ns) != 1 || !strings.Contains(ns[0].Values["command"].(string), "did not start") {
+		t.Fatalf("notices %+v", ns)
+	}
+}
+
+// A retired role whose terminal the holder still lists is not started again.
+func TestAutoPopNotWhileItsTerminalRuns(t *testing.T) {
+	b, _ := dialRun(t)
+	ctx := context.Background()
+	retire(t, b, "architect")
+	send(t, b, "architect", "work")
+	f := newFakePops(t, b)
+	f.live["architect"] = true
+	cfg := fastConfig()
+	cfg.AutoPop = f.config()
+	run := start(t, b, newFakeRT(alwaysReady), cfg)
+	waitForRun(t, run, cfg.Log.(*syncBuf), 5*time.Second, "the refusal", func() bool {
+		st, _ := b.AutoPop(ctx, "architect")
+		return st.Record.State == bus.AutoPopDeclined && strings.Contains(st.Record.Reason, "still runs")
+	})
+	if runs := f.Runs(); len(runs) != 0 {
+		t.Fatalf("started %q", runs)
+	}
+}
+
+// An escalation already sent when its tries ran out (no pane cause) does not
+// hold the start once the pane is gone: the pane is read before rule 3.
+func TestAutoPopAfterAnEscalation(t *testing.T) {
+	b, r := dialRun(t)
+	register(t, b, "docs", "w1:p1")
+	id := send(t, b, "docs", "notes")
+	r.HSet(context.Background(), bus.WakeKey(b.Project(), "docs"), "state", "escalated", "escalated", "true", "tries", "3",
+		"pid", testPID, "pid_start", testStart, "high_id", id, "at", time.Now().UnixMilli())
+	f := newFakePops(t, b)
+	cfg := fastConfig()
+	cfg.AutoPop = f.config()
+	rt := newFakeRT(func(pane string, n int) Inspection {
+		if pane == "w1:p1" {
+			return Inspection{Gone: true}
+		}
+		return readyIn()
+	})
+	run := start(t, b, rt, cfg)
+	waitForRun(t, run, cfg.Log.(*syncBuf), 5*time.Second, "the start", func() bool { return len(f.Runs()) == 1 })
 }
