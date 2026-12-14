@@ -263,8 +263,12 @@ func TestSecurityDeniesAreTextNotABoundary(t *testing.T) {
 		text := strings.Join(strings.Fields(strings.ReplaceAll(string(b), "\n#", "\n")), " ")
 		for _, w := range []string{
 			"match command text, not effect",
-			"for example `sh -c`, `git -c`, `git merge`, `git cherry-pick`, `git checkout`, `git restore`, `nc`",
+			"examples and not a complete list",
+			"`sh -c`, `git -c`, `git merge`, `git cherry-pick`, `git checkout`, `git restore`, `nc`",
 			"this is not a sandbox",
+			// reviewer-codex r1: auto mode may still ask the person
+			// after repeated blocks (roles.toml's auto-mode comment).
+			"no ask rule matches it; auto mode classifies it and may still ask the person after repeated blocks",
 		} {
 			if f == "roles.toml" {
 				w = strings.ReplaceAll(w, "`", "")
@@ -273,7 +277,7 @@ func TestSecurityDeniesAreTextNotABoundary(t *testing.T) {
 				t.Errorf("%s lacks %q", f, w)
 			}
 		}
-		for _, gone := range []string{"The plain forms only: git -C", "The plain forms only: `git -C", "whatever auto mode decides.**"} {
+		for _, gone := range []string{"The plain forms only: git -C", "The plain forms only: `git -C", "whatever auto mode decides.**", "no person is asked", "and, for example"} {
 			if strings.Contains(text, gone) {
 				t.Errorf("%s still has %q", f, gone)
 			}
