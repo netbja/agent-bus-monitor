@@ -44,3 +44,26 @@ func TestBoardTableOwn(t *testing.T) {
 		t.Fatalf("%s", out)
 	}
 }
+
+// The default board (context-economy §9.1): the rows not done, and the
+// caller's own done rows of the last 24 hours; the rest counted, behind --all.
+func TestBoardShown(t *testing.T) {
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	at := func(d time.Duration) int64 { return now.Add(-d).Unix() }
+	m := map[string]bus.BoardEntry{
+		"open":         {Owner: "foureyes", State: "accepted", Updated: at(40 * 24 * time.Hour)},
+		"mine-recent":  {Owner: "coder", State: "done", Updated: at(2 * time.Hour)},
+		"mine-old":     {Owner: "coder", State: "done", Updated: at(25 * time.Hour)},
+		"other-recent": {Owner: "coder2", State: "done", Updated: at(time.Hour)},
+	}
+	shown, hidden := boardShown(m, "coder", now)
+	if len(shown) != 2 || shown["open"].Owner == "" || shown["mine-recent"].Owner == "" || hidden != 2 {
+		t.Errorf("shown %v, hidden %d", shown, hidden)
+	}
+	if out := boardText(m, "coder", now, false); !strings.Contains(out, "2 done row(s) not shown (--all)") || strings.Contains(out, "mine-old") {
+		t.Errorf("the default:\n%s", out)
+	}
+	if out := boardText(m, "coder", now, true); !strings.Contains(out, "mine-old") || !strings.Contains(out, "other-recent") || strings.Contains(out, "not shown") {
+		t.Errorf("--all:\n%s", out)
+	}
+}

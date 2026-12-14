@@ -347,11 +347,12 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus -p demo budget"},
 	},
 	{
-		Name: "board", Usage: []string{"board [--json]", "board claim <task> [--branch <b>]", "board state <task> <state> | board done <task> | board drop <task>", "board drift [--json]"},
+		Name: "board", Usage: []string{"board [--all] [--json]", "board claim <task> [--branch <b>]", "board state <task> <state> | board done <task> | board drop <task>", "board drift [--json]"},
 		Brief:   "the shared task board",
-		Summary: "the shared task board: who owns what",
+		Summary: "the shared task board: who owns what (by default the rows not done and your own done rows of the last 24 hours; --all: every row; --json: every row as JSON)",
 		Flags: []cli.Flag{
 			fJSON,
+			{Long: "all", Help: "the list: every row, done ones included; without it, the rows not done and your own done rows of the last 24 hours"},
 			{Long: "branch", Short: 'b', Arg: "<b>", Help: "the task's branch"},
 		},
 		Examples: []string{"agentbus -p demo board", "agentbus -p demo board claim parser -b coder/parser"},

@@ -922,7 +922,8 @@ func main() {
 	case "board":
 		rest, asJSON := extractBool(rest, "--json")
 		rest, branch := extractFlag(rest, "--branch")
-		if len(rest) == 0 { // list the whole board
+		rest, all := extractBool(rest, "--all")
+		if len(rest) == 0 { // the board: by default the rows not done and the caller's recent done ones (context-economy §9.1)
 			readArchive(b)
 			m, err := b.Board(ctx)
 			if err != nil {
@@ -933,7 +934,7 @@ func main() {
 				fmt.Println(string(out))
 				return
 			}
-			fmt.Print(boardTable(m, time.Now()))
+			fmt.Print(boardText(m, self, time.Now(), all))
 			return
 		}
 		switch rest[0] {
