@@ -74,8 +74,8 @@ type page struct {
 	fromKeys []string // that list's selectable keys, in order, when the page was opened
 
 	health healthView   // ovHealth: its rows open in place and a (sel: the selected row)
-	tokInspect bool     // ovTokens: the 24h chart focused, tokBucket inspected (enter; esc leaves it first)
-	tokBucket  int      // ovTokens: the inspected bucket, 0 the oldest of the 96
+	tokInspect bool     // ovTokens: the 24h chart focused, tokAt inspected (enter; esc leaves it first)
+	tokAt      int64    // ovTokens: the inspected bucket's start (Unix s): a time, so a sliding window keeps it
 	hitems []healthItem // ovHealth: its selectable rows
 
 	ideas  ideasView    // ovIdeas: its filter and picker (sel: the selected row); ovIdea: its picker
@@ -690,7 +690,7 @@ func (m *Model) buildPage() bool {
 		if m.layout.Tier == TierNarrow { // the icon columns exist at 80 cells and wider (busmon-icons §4)
 			icons = iconsOff
 		}
-		p.body = tokensPage(icons, drawCaps().SparkStyle(), s.tok, s.budgets, s.holds, s.agents, m.cfg.project, now, width, m.tokensSkeleton(), m.barView(), p.health.all, p.inspected())
+		p.body = tokensPage(icons, drawCaps().SparkStyle(), s.tok, s.budgets, s.holds, s.agents, m.cfg.project, now, width, m.tokensSkeleton(), m.barView(), p.health.all, p.inspected(now))
 	case ovPlanTask:
 		p.title, p.body, p.plain = planTaskDetail(s.planState, p.key, now)
 	case ovServiceLog: // read once by serviceLogCmd; a and f redraw (services-restart-buttons §4)
@@ -1016,7 +1016,7 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 	if p.kind == ovTokens { // enter inspects the 24h chart, its arrows a bucket; esc leaves the inspection first
 		switch {
 		case act == ActInspect:
-			p.tokInspect, p.tokBucket, p.dirty = true, bus.TokenQuarters-1, true
+			p.tokInspect, p.tokAt, p.dirty = true, quarterOf(m.now), true
 			m.refresh()
 			return nil
 		case act == ActInspectStep:
@@ -1024,7 +1024,8 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 			if k.Code == keyLeft {
 				step = -1
 			}
-			p.tokBucket, p.dirty = min(max(0, p.tokBucket+step), bus.TokenQuarters-1), true
+			cur := quarterOf(m.now)
+			p.tokAt, p.dirty = min(max(cur-(bus.TokenQuarters-1)*900, p.tokAt+int64(step)*900), cur), true
 			m.refresh()
 			return nil
 		case act == ActClose && p.tokInspect:
@@ -1520,14 +1521,19 @@ func (m Model) drawReader(g *grid) {
 	}
 }
 
-// inspected is the U page's inspected bucket, -1 when its chart is not
-// inspected.
-func (p *page) inspected() int {
+// inspected is the U page's inspected bucket in the 96 ending at now's (0
+// the oldest), -1 when its chart is not inspected; a bucket the window has
+// left is its oldest.
+func (p *page) inspected(now time.Time) int {
 	if p.kind != ovTokens || !p.tokInspect {
 		return -1
 	}
-	return p.tokBucket
+	cur := quarterOf(now)
+	return int(min(max(0, (p.tokAt-(cur-(bus.TokenQuarters-1)*900))/900), bus.TokenQuarters-1))
 }
+
+// quarterOf is the start (Unix s) of now's 15-minute bucket.
+func quarterOf(now time.Time) int64 { return now.Unix() - now.Unix()%900 }
 
 // readerStep is n/p (and right/left) on a page opened from a list (A5): it
 // shows the item after (or before) the page's own in that list's order, in

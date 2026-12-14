@@ -167,3 +167,58 @@ func TestUsageAgentSparkColumn(t *testing.T) {
 		t.Fatal("the 24h column at 80 cells")
 	}
 }
+
+// foureyes on r1: the inspection's mark sits under the cell that draws the
+// inspected bucket (finedraw.Chart's own mapping), at widths whose points
+// are fewer, as many as and more than the 96 buckets, block and braille.
+func TestInspectMarkUnderItsBucket(t *testing.T) {
+	plain := func(l Line) []rune {
+		var b strings.Builder
+		for _, s := range l {
+			b.WriteString(s.Text)
+		}
+		return []rune(b.String())
+	}
+	for _, style := range []string{graphsBlock, graphsBraille} {
+		for _, w := range []int{40, 54, 66, 100, 106, 150} {
+			for _, sel := range []int{0, 1, 2, 47, 94, 95} {
+				s := usageSeries{start: 0, in: make([]float64, 96), out: make([]float64, 96), known: true}
+				for i := range s.in {
+					s.in[i], s.out[i] = math.NaN(), math.NaN()
+				}
+				s.in[sel], s.out[sel] = 100, 100
+				lines := chartPanel(s, style, w, 6, shellNow, sel)
+				drawn := map[int]bool{}
+				for _, l := range lines[:len(lines)-1] {
+					for x, r := range plain(l) {
+						if x > 0 && r != ' ' && r != 0x2800 && (r < '0' || r > '9') && r != 'k' && r != 'M' && r != '.' {
+							drawn[x] = true
+						}
+					}
+				}
+				mark := -1
+				for x, r := range plain(lines[len(lines)-1]) {
+					if string(r) == GlyphUp {
+						mark = x
+					}
+				}
+				if !drawn[mark] {
+					t.Errorf("%s w=%d sel=%d: the mark at %d, the bucket drawn at %v", style, w, sel, mark, drawn)
+				}
+			}
+		}
+	}
+}
+
+// foureyes on r1 (a): the inspected bucket is a time, not an index: when
+// the window slides by a bucket, the readout stays on it.
+func TestUsageInspectionHoldsItsBucket(t *testing.T) {
+	st := usageShared(shellNow)
+	cur := shellNow.Unix() - shellNow.Unix()%900
+	m := keys(t, usageShell(t, st, 190, 48), kEnter, kLeft)
+	later := shellNow.Add(15 * time.Minute)
+	m = step(t, m, pollMsg{snap: takeSnapshot(st, later), at: later})
+	if rowWith(screenRows(m), bucketSpan(cur-900), "in 85 500") < 0 {
+		t.Fatalf("the window slid and the inspection moved\n%s", strings.Join(screenRows(m), "\n"))
+	}
+}

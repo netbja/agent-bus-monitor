@@ -187,7 +187,7 @@ func inspectLine(s usageSeries, sel, lw, cols int, style string) Line {
 	if style == finedraw.StyleBraille {
 		across = 2
 	}
-	c := min(sel*cols*across/len(s.in)/across, cols-1)
+	c := min(finedraw.ChartPoint(sel, len(s.in), cols*across)/across, cols-1) // the cell Chart draws it in
 	start := s.start + int64(sel)*900
 	text := time.Unix(start, 0).In(time.Local).Format("15:04") + "–" + time.Unix(start+900, 0).In(time.Local).Format("15:04") + "  "
 	if math.IsNaN(s.in[sel]) {

@@ -100,6 +100,21 @@ func Chart(a, b []float64, top float64, cols, rows int, style string) [][]ChartC
 	return out
 }
 
+// ChartPoint is the first of points whose span (spanMax's) holds sample i
+// of n: where Chart draws it.
+func ChartPoint(i, n, points int) int {
+	if n <= 0 || points <= 0 {
+		return 0
+	}
+	for x := max(0, i*points/n-1); x < points; x++ {
+		lo := x * n / points
+		if hi := max((x+1)*n/points, lo+1); lo <= i && i < hi {
+			return x
+		}
+	}
+	return points - 1
+}
+
 // spanMax is point x of points' value: the highest of the samples it spans
 // (at least one), NaN when they are all gaps.
 func spanMax(vals []float64, x, points int) float64 {

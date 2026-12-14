@@ -178,3 +178,26 @@ func TestNiceTopSubnormal(t *testing.T) {
 		}
 	}
 }
+
+// ChartPoint is where Chart draws a sample: the span of the point it gives
+// holds the sample, and no earlier point's does.
+func TestChartPoint(t *testing.T) {
+	for _, n := range []int{1, 7, 96} {
+		for points := 1; points <= 200; points++ {
+			for i := range n {
+				x := ChartPoint(i, n, points)
+				lo := x * n / points
+				hi := max((x+1)*n/points, lo+1)
+				if i < lo || i >= hi {
+					t.Fatalf("n=%d points=%d i=%d: point %d spans [%d,%d)", n, points, i, x, lo, hi)
+				}
+				if x > 0 {
+					plo := (x - 1) * n / points
+					if phi := max(x*n/points, plo+1); i >= plo && i < phi {
+						t.Fatalf("n=%d points=%d i=%d: point %d, but %d holds it too", n, points, i, x, x-1)
+					}
+				}
+			}
+		}
+	}
+}
