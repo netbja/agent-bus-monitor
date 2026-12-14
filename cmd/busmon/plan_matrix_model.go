@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/plan"
 )
@@ -40,6 +41,10 @@ func (s planStageOf) String() string {
 type planStaged struct {
 	Stage planStageOf
 	Attn  []attnItem
+	// Reviewers hold an open gate on its review cards (their gate records'
+	// To), sorted; ReviewSince the oldest of those gates (the review cell's age, r7 §B10.2).
+	Reviewers   []string
+	ReviewSince time.Time
 }
 
 // boardCardsOf indexes b's cards by row key: its columns, a group's members
@@ -86,7 +91,19 @@ func planStage(r plan.Row, p planState, cards map[string]boardCard) planStaged {
 		seen[k] = true
 		best = min(best, cd.Stage)
 		out.Attn = append(out.Attn, cd.Attn...)
+		for _, rec := range cd.Row.Records { // its open gates (r7 §B10.9: the gate records' To)
+			if rec.Kind != "gate" || cd.Stage != placeReview {
+				continue
+			}
+			if rec.To != "" && !slices.Contains(out.Reviewers, rec.To) {
+				out.Reviewers = append(out.Reviewers, rec.To)
+			}
+			if !rec.At.IsZero() && (out.ReviewSince.IsZero() || rec.At.Before(out.ReviewSince)) {
+				out.ReviewSince = rec.At
+			}
+		}
 	}
+	slices.Sort(out.Reviewers)
 	switch best {
 	case placeBlocked:
 		out.Stage = stageBlocked
