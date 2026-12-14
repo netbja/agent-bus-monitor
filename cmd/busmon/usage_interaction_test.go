@@ -27,9 +27,15 @@ func TestUsageChartInspection(t *testing.T) {
 	if rowWith(screenRows(m), "in 86 400") >= 0 {
 		t.Fatal("an arrow inspected before enter")
 	}
+	if rows := screenRows(m); !strings.Contains(rows[len(rows)-1], "enter inspect") {
+		t.Fatalf("the footer offers no inspection: %q", rows[len(rows)-1])
+	}
 	m = keys(t, m, kEnter) // the newest bucket: 9 agents x 9,600 in, 9 x 30 out
 	if rowWith(screenRows(m), bucketSpan(cur), "in 86 400", "out 270") < 0 {
 		t.Fatalf("enter: no readout of the newest bucket\n%s", strings.Join(screenRows(m), "\n"))
+	}
+	if rows := screenRows(m); !strings.Contains(rows[len(rows)-1], GlyphArrowL+GlyphArrowR+" bucket") || strings.Contains(rows[len(rows)-1], "next/prev") {
+		t.Fatalf("the footer while inspecting: %q", rows[len(rows)-1])
 	}
 	m = keys(t, m, kLeft)
 	if rowWith(screenRows(m), bucketSpan(cur-900), "in 85 500", "out 270") < 0 {
@@ -129,14 +135,28 @@ func TestAgentSpark(t *testing.T) {
 // The agents panel carries the 24h column where it fits and drops it first
 // on resize: the bar stays where the sparkline goes.
 func TestUsageAgentSparkColumn(t *testing.T) {
-	m := usageShell(t, usageShared(shellNow), 190, 48)
+	st := usageShared(shellNow)
+	for k := range st.tok.projects[0].q15.rows { // docs measured nothing all day: its own line is blank
+		if strings.Contains(k, "|docs|") {
+			delete(st.tok.projects[0].q15.rows, k)
+		}
+	}
+	m := usageShell(t, st, 190, 48)
 	rows := screenRows(m)
+	spark := func(row string) string { // the 24 cells after the share
+		_, after, _ := strings.Cut(row, "%  ")
+		return string([]rune(after + strings.Repeat(" ", 24))[:24])
+	}
+	isSpark := func(c rune) bool { return c > 0x2800 && c <= 0x28ff || c >= 0x2581 && c <= 0x2588 }
+	if d := rowWith(rows, "docs ", "%"); d < 0 || strings.ContainsFunc(spark(rows[d]), isSpark) {
+		t.Fatalf("docs's sparkline is not its own: %q", rows[max(d, 0)])
+	}
 	h := rowWith(rows, "agent", "provider", "share", "24h")
 	if h < 0 {
 		t.Fatalf("no 24h column at 190\n%s", strings.Join(rows, "\n"))
 	}
 	r := rowWith(rows, "coder2 ", "%")
-	if r < 0 || !strings.ContainsFunc(rows[r], func(c rune) bool { return c > 0x2800 && c <= 0x28ff || c >= 0x2581 && c <= 0x2588 }) {
+	if r < 0 || !strings.ContainsFunc(spark(rows[r]), isSpark) {
 		t.Fatalf("coder2's row has no sparkline: %q", rows[max(r, 0)])
 	}
 	m = usageShell(t, usageShared(shellNow), 80, 24)
