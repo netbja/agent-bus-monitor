@@ -24,8 +24,12 @@ func capWarnSink(w io.Writer) func(string) {
 }
 
 // relayedCapCheck measures a reviewer's relayed body as the relay will
-// (bus.planVerdict, planReply, planReport), here, where its stderr is.
-func relayedCapCheck(ctx context.Context, verb string, args map[string]string) error {
+// (bus.planVerdict, planReply, planReport), here, and prints the line on
+// errw, the command's own stderr (the relay runs in the dispatcher).
+func relayedCapCheck(ctx context.Context, verb string, args map[string]string, errw io.Writer) error {
+	old := bus.CapWarn
+	bus.CapWarn = capWarnSink(errw)
+	defer func() { bus.CapWarn = old }()
 	switch verb {
 	case "verdict":
 		msg := args["decision"]

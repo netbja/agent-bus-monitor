@@ -75,7 +75,7 @@ func runRelayed(ctx context.Context, b *bus.Bus, role, cmd string, rest []string
 			fmt.Fprintln(errw, note)
 		}
 	}
-	if err := relayedCapCheck(ctx, verb, args); err != nil {
+	if err := relayedCapCheck(ctx, verb, args, errw); err != nil {
 		fmt.Fprintf(errw, "agentbus: %s: %v\n", cmd, err)
 		return 1
 	}
