@@ -97,7 +97,8 @@ type fakePops struct {
 	team map[string]AutoPopRole
 	live map[string]string // role -> its live terminal's id
 	dead bool
-	runs []string // "role profile session"
+	slow time.Duration // a start's terminal appears this long after Start is called
+	runs []string      // "role profile session"
 }
 
 func (f *fakePops) config() AutoPopConfig {
@@ -126,6 +127,10 @@ func (f *fakePops) config() AutoPopConfig {
 			}
 			f.mu.Lock()
 			f.runs = append(f.runs, role+" "+profile+" "+session)
+			slow := f.slow
+			f.mu.Unlock()
+			time.Sleep(slow)
+			f.mu.Lock()
 			dead := f.dead
 			if !dead {
 				f.live[role] = "w9:" + role
@@ -547,5 +552,32 @@ func TestSameTerm(t *testing.T) {
 		if got := sameTerm(c.id, c.pane); got != c.want {
 			t.Errorf("sameTerm(%q, %q) = %v, want %v", c.id, c.pane, got, c.want)
 		}
+	}
+}
+
+// reviewer-codex r3: two roles in one pass both read the holder's list before
+// either started terminal appears; a start in flight counts as live, so the
+// limit holds.
+func TestAutoPopLiveLimitCountsStartsInFlight(t *testing.T) {
+	b, _ := dialRun(t)
+	ctx := context.Background()
+	retire(t, b, "architect")
+	retire(t, b, "docs")
+	send(t, b, "architect", "work")
+	send(t, b, "docs", "notes")
+	f := newFakePops(t, b)
+	f.slow = 500 * time.Millisecond
+	cfg := fastConfig()
+	cfg.AutoPop = f.config()
+	cfg.AutoPop.LiveMax = 1
+	cfg.AutoPop.Retry = time.Hour
+	run := start(t, b, newFakeRT(alwaysReady), cfg)
+	waitForRun(t, run, cfg.Log.(*syncBuf), 5*time.Second, "the second role's refusal", func() bool {
+		st, _ := b.AutoPop(ctx, "docs")
+		return st.Record.State == bus.AutoPopDeclined && strings.Contains(st.Record.Reason, "1 pops live, the limit is 1")
+	})
+	time.Sleep(700 * time.Millisecond)
+	if runs := f.Runs(); len(runs) != 1 || !strings.HasPrefix(runs[0], "architect ") {
+		t.Fatalf("starts %q, want architect's only", runs)
 	}
 }

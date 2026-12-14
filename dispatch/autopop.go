@@ -225,6 +225,17 @@ func (l *loop) autoPop(ctx context.Context, s *step, d Decision) error {
 			n++
 		}
 	}
+	// A start of this dispatcher still in flight counts as live: its terminal
+	// may not be listed yet, and two roles of one pass would both pass the
+	// limit (reviewer-codex r3). The begin runs under this dispatcher's lease
+	// alone, so its own count is the whole count.
+	l.apMu.Lock()
+	for name := range l.ap.running {
+		if len(live[name]) == 0 {
+			n++
+		}
+	}
+	l.apMu.Unlock()
 	session := ""
 	if s.snap != nil { // registered, its pane gone: resumed (§2); a retired role starts fresh
 		session = r.Session
