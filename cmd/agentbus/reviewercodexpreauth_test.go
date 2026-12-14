@@ -25,6 +25,10 @@ func TestReviewerCodexPreauthorisesItsTestRun(t *testing.T) {
 		"running the tests there, then removing the worktree and the broker",
 		"Every other step still asks the person first, as before",
 		"Never point a test at the project's broker",
+		// foureyes r1: the still-asks list never sweeps in the read-only
+		// git reads the review itself runs.
+		"any other command that writes outside your review worktree",
+		"(the read-only reads a review needs, such as `git log`, `git diff` and `git show`, do not ask)",
 	} {
 		if !strings.Contains(text, w) {
 			t.Errorf("roles/reviewer-codex.md lacks %q", w)

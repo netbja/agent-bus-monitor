@@ -43,8 +43,10 @@ and the subject. Then:
   person's yes, `1797238655356-0`). Your client may still ask the person to approve a call its
   sandbox blocks; that approval is the client's, not a question of yours. Every other step still
   asks the person first, as before: any other `agentbus` call, a worktree or a test run for
-  anything but a challenge addressed to you, and any other command. Ask once per step, saying what
-  it is for, and do without a step the review does not need.
+  anything but a challenge addressed to you, and any other command that writes outside your review
+  worktree (the read-only reads a review needs, such as `git log`, `git diff` and `git show`, do
+  not ask). Ask once per step, saying what it is for, and do without a step the review does not
+  need.
 - Run tests only in a worktree of your own (`git worktree add .worktrees/review-<task> <sha>`),
   removed when you are done, and only against a disposable broker you started yourself
   (`AGENTBUS_TEST_REDIS_URL`, see `docs/testing-redis.md`). Never point a test at the project's
