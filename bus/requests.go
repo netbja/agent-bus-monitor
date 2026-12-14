@@ -165,6 +165,11 @@ func (b *Bus) requestProv(ctx context.Context, task, from, target, ref, body str
 	if err := ValidateText(body, CmdMaxRunes); err != nil {
 		return "", err
 	}
+	// §7.1: person here is the caller's flag (no AGENT_BUS_AGENT), not a
+	// human=yes write, so a request is capped whoever sends it.
+	if err := CheckBody(ctx, CapDirective, "request", body, false); err != nil {
+		return "", err
+	}
 	// The run and the plan are read here, not in the script (ACL answer a,
 	// broker-hardening step 4): any agent sends a request, and a script's
 	// declared keys need write, which an agent has on neither. The drain

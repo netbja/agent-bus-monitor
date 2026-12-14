@@ -74,6 +74,7 @@ func main() {
 	// Short flags become long ones (the table in commands.go), so every
 	// parser below sees only the long forms it always read.
 	raw := expandArgs(os.Args[1:])
+	bus.CapWarn = capWarnSink(os.Stderr) // context-economy §7.1: a body past its cap, one line
 	args, host, project := globalArgs(raw)
 	// globalSeen: a global flag was given, anywhere and whatever its value
 	// ("--host ''" too): the notifications setup refuses one (reviewer-codex).

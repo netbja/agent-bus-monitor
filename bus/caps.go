@@ -67,3 +67,10 @@ func groupThousands(n int) string {
 	}
 	return s
 }
+
+// cmdCaps are the cmd types a cap applies to (§7.1). An escalation, a
+// blocked or complete notice and an ask are not: agentbus composes the
+// first three, and an ask's definition has its own limits.
+var cmdCaps = map[string]CapKind{
+	CmdChallenge: CapChallenge, CmdVerdict: CapVerdict, CmdDirective: CapDirective, CmdReply: CapDirective,
+}

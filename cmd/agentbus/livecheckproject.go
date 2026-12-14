@@ -290,7 +290,7 @@ func (p *liveProject) Wake(ctx context.Context, role string) (string, error) {
 	if role == from {
 		from = p.roles[1]
 	}
-	return p.b.Cmd(ctx, from, role, bus.CmdDirective, "", liveText)
+	return p.b.Cmd(bus.Composed(ctx), from, role, bus.CmdDirective, "", liveText)
 }
 
 // Drained: role's group read past id and acknowledged it.
