@@ -1,0 +1,153 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/economy"
+	"github.com/netbja/agent-bus-monitor/history"
+)
+
+type fakeEconomyBus struct {
+	sessions map[string]bus.SessionRecord
+	board    map[string]bus.BoardEntry
+	verdicts []bus.Verdict
+}
+
+func (f fakeEconomyBus) Sessions(context.Context) (map[string]bus.SessionRecord, error) {
+	return f.sessions, nil
+}
+func (f fakeEconomyBus) Board(context.Context) (map[string]bus.BoardEntry, error) {
+	return f.board, nil
+}
+func (f fakeEconomyBus) VerdictsSince(context.Context, int64, int64) ([]bus.Verdict, error) {
+	return f.verdicts, nil
+}
+
+// economyLine is one transcript line at t.
+func economyLine(t time.Time, v map[string]any) string {
+	v["timestamp"] = t.Format(time.RFC3339Nano)
+	b, _ := json.Marshal(v)
+	return string(b) + "\n"
+}
+
+func economyRequest(t time.Time, id string, ctx int64, uses ...any) string {
+	return economyLine(t, map[string]any{"type": "assistant", "requestId": id, "message": map[string]any{"id": "m" + id, "content": uses,
+		"usage": map[string]any{"input_tokens": 1, "cache_read_input_tokens": ctx - 1, "output_tokens": 3}}})
+}
+
+// The command reads the sessions {p}:sessions records under the client's
+// directory (main transcripts only, never a subagent's, never a path built
+// from a task's claim), the board's windows and the reviewers' windows from
+// the ledger and the challenges, and prints no body, result or command.
+func TestEconomyCommand(t *testing.T) {
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	root := t.TempDir()
+	const coderS, reviewS = "11111111-aaaa", "22222222-bbbb"
+	secret := "sk-" + strings.Repeat("Q", 30)
+	write := func(rel, body string) {
+		p := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("-proj/"+coderS+".jsonl", economyRequest(now.Add(-50*time.Minute), "a", 1000,
+		map[string]any{"type": "tool_use", "id": "u1", "name": "Bash", "input": map[string]any{"command": secret + " --x"}})+
+		economyLine(now.Add(-49*time.Minute), map[string]any{"type": "user", "message": map[string]any{"content": []any{
+			map[string]any{"type": "tool_result", "tool_use_id": "u1", "content": "BODY-" + secret}}}})+
+		economyRequest(now.Add(-48*time.Minute), "b", 2000))
+	write("-proj/"+coderS+"/subagents/agent-1.jsonl", economyRequest(now.Add(-48*time.Minute), "s", 999999))
+	write("-proj/"+reviewS+".jsonl", economyRequest(now.Add(-20*time.Minute), "r", 3000))
+	var opened []string
+	d := economyDeps{
+		Bus: fakeEconomyBus{
+			sessions: map[string]bus.SessionRecord{
+				coderS:                  {Agent: "coder", Client: "claude", Last: now.UnixMilli()},
+				reviewS:                 {Agent: "foureyes", Client: "claude", Last: now.UnixMilli()},
+				"33333333-cccc":         {Agent: "reviewer-codex", Client: "codex", Last: now.UnixMilli()},
+				"../../etc/passwd-abcd": {Agent: "coder", Client: "claude", Last: now.UnixMilli()},
+			},
+			board: map[string]bus.BoardEntry{
+				"t1": {Owner: "coder", Request: &bus.RequestInfo{Target: "coder", AcceptedAt: now.Add(-55 * time.Minute).UnixMilli(),
+					RespondedAt: now.Add(-30 * time.Minute).UnixMilli(), AcceptedBy: &bus.AcceptedBy{Session: coderS}}},
+				"t2": {Owner: "coder", Request: &bus.RequestInfo{Target: "coder", AcceptedAt: now.Add(-55 * time.Minute).UnixMilli(),
+					AcceptedBy: &bus.AcceptedBy{Session: "../" + coderS}}},
+			},
+			verdicts: []bus.Verdict{{Subject: "t1", Reviewer: "foureyes", Author: "coder", Ref: "ref1", Decision: "approve", TS: now.Add(-10 * time.Minute).UnixMilli()}},
+		},
+		History: func(context.Context, time.Time) ([]history.Entry, error) {
+			id := func(t time.Time) string { return strconv.FormatInt(t.UnixMilli(), 10) + "-0" }
+			return []history.Entry{
+				{Stream: "cmd", ID: id(now.Add(-25 * time.Minute)), F: map[string]string{"type": "challenge", "from": "coder", "target": "foureyes", "ref": "ref1", "command": "review t1 " + secret}},
+				{Stream: "report", ID: id(now.Add(-29 * time.Minute)), F: map[string]string{"agent": "coder", "to": "master", "message": "t1 done"}},
+			}, nil
+		},
+		Now:        func() time.Time { return now },
+		ClaudeRoot: root,
+		Open: func(p string) (io.ReadCloser, error) {
+			opened = append(opened, p)
+			return os.Open(p)
+		},
+	}
+	var out, errw strings.Builder
+	if code := runEconomy(context.Background(), []string{"--json"}, d, &out, &errw); code != 0 {
+		t.Fatalf("exit %d: %s", code, errw.String())
+	}
+	if strings.Contains(out.String(), secret) || strings.Contains(out.String(), "BODY") {
+		t.Fatalf("the output holds a body or a command: %s", out.String())
+	}
+	for _, p := range opened {
+		if strings.Contains(p, "subagents") || strings.Contains(p, "..") || !strings.HasPrefix(p, root) {
+			t.Errorf("opened %s", p)
+		}
+	}
+	if len(opened) != 2 {
+		t.Errorf("opened %v, want the two recorded Claude sessions' main transcripts", opened)
+	}
+	var rep economy.Report
+	if err := json.Unmarshal([]byte(out.String()), &rep); err != nil {
+		t.Fatal(err)
+	}
+	row := func(task, role string) economy.TaskRow {
+		for _, r := range rep.Tasks {
+			if r.Task == task && r.Role == role {
+				return r
+			}
+		}
+		t.Fatalf("no row %s %s in %+v", task, role, rep.Tasks)
+		return economy.TaskRow{}
+	}
+	if r := row("t1", "coder"); r.Requests != 2 || r.Context != 3000 || r.Rounds != 1 {
+		t.Errorf("t1 coder %+v", r)
+	}
+	if r := row("t1", "foureyes"); r.Requests != 1 || r.Context != 3000 || r.Rounds != 1 {
+		t.Errorf("t1 foureyes %+v", r)
+	}
+	if r := row("t2", "coder"); !r.NotProved {
+		t.Errorf("t2's claim ../ %+v", r)
+	}
+	if rep.CodexSessions != 1 {
+		t.Errorf("codex sessions %d", rep.CodexSessions)
+	}
+	out.Reset()
+	if code := runEconomy(context.Background(), nil, d, &out, &errw); code != 0 || strings.Contains(out.String(), secret) ||
+		!strings.Contains(out.String(), "1 Codex session(s) not read") || !strings.Contains(out.String(), "t2") || !strings.Contains(out.String(), "session not proved") {
+		t.Errorf("text: %d %s", code, out.String())
+	}
+	for _, bad := range [][]string{{"--by", "x"}, {"--since", "0d"}, {"--top", "-1"}, {"extra"}} {
+		if code := runEconomy(context.Background(), bad, d, &out, &errw); code != 64 {
+			t.Errorf("%v: exit %d", bad, code)
+		}
+	}
+}

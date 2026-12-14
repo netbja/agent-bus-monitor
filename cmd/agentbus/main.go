@@ -914,6 +914,8 @@ func main() {
 			die(err.Error())
 		}
 
+	case "economy":
+		os.Exit(runEconomy(ctx, rest, realEconomyDeps(b, host, project), os.Stdout, os.Stderr))
 	case "board":
 		rest, asJSON := extractBool(rest, "--json")
 		rest, branch := extractFlag(rest, "--branch")

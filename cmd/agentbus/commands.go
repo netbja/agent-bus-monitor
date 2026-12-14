@@ -781,6 +781,15 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus tokens", "agentbus tokens --project agent-bus-monitor --by agent", "agentbus tokens --unattributed"},
 	},
 	{
+		Name: "economy", Usage: []string{"economy [--since 7d] [--by role|task|type] [--top 10] [--json]"},
+		Brief:   "tokens read per task",
+		Summary: "the context measure (context-economy step 1): tokens read per role, per task and per message type, and the largest sources of carry; counts and sizes only, never a body, a tool result or a command line; read-only, for the person or master on this host",
+		Flags: []cli.Flag{{Long: "since", Arg: "<D>", Help: "the window: a duration or whole days, 7d by default"},
+			{Long: "by", Arg: "role|task|type", Help: "one table only"},
+			{Long: "top", Arg: "<N>", Help: "the sources ranked by carry (10 by default)"}, fJSON},
+		Examples: []string{"agentbus -p demo economy", "agentbus -p demo economy --since 1d --by task"},
+	},
+	{
 		Name: "backup", NoProject: true, Usage: []string{"backup [--project <p>]... [--dir <d>] [--secrets [--recipient <age1...>]] [--dry-run]", "backup list [--dir <d>]"},
 		Brief:   "archive this host's projects",
 		Summary: "one archive (.tar.zst) of every project of this host, or of the ones named with --project (repeatable; never narrowed by AGENT_BUS_PROJECT): Redis keys, settings, templates, roles, history; secrets left out and listed",

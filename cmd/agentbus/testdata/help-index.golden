@@ -79,6 +79,7 @@ USAGE COMMANDS
   usage:          per-agent model and context
   budget:         account usage windows
   tokens:         tokens spent
+  economy:        tokens read per task
   quota:          providers' usage windows
   models:         this machine's model table
   refresh:        publish agents' usage
