@@ -148,7 +148,12 @@ func TestBeginAutoPopCountsPendingStarts(t *testing.T) {
 	if err := b.BeginAutoPop(ctx, tok, "n3", one("security")); err != nil {
 		t.Fatalf("an abandoned start counted: %v", err)
 	}
-	if err := b.BeginAutoPop(ctx, tok, "n4", AutoPopBegin{Role: "ui-kimi", Profile: "claude-opus", AutoPop: "any", LiveMax: 3,
+	twice := one("ui-kimi", "docs", "docs") // a role listed twice is one role
+	twice.LiveMax = 3 // docs, and security still pending
+	if err := b.BeginAutoPop(ctx, tok, "n5", twice); err != nil {
+		t.Fatalf("a role counted twice: %v", err)
+	}
+	if err := b.BeginAutoPop(ctx, tok, "n4", AutoPopBegin{Role: "infra", Profile: "claude-opus", AutoPop: "any", LiveMax: 3,
 		Live: []string{"Bad Name"}, TriggerID: "1796000000000-0", TriggerType: "directive"}); err == nil || errors.Is(err, ErrAutoPopDeclined) {
 		t.Fatalf("an invalid live role was accepted: %v", err)
 	}
