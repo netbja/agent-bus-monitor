@@ -31,7 +31,10 @@ func TestWellFormed(t *testing.T) {
 		{"", "gemini-4", false},
 		{"g123456789012345678901234567890123456789012345678901234567890123", "g1", true},   // 64
 		{"g1234567890123456789012345678901234567890123456789012345678901234", "g1", false}, // 65
-		{"claude-fable-5-3[1m]", "claude-fable-5-2[toolongbr]", false},                     // a's bracket ill-formed
+		{"claude-fable-5-3[abcdefgh]", "claude-fable-5-2[abcdefgh]", true},                 // a bracket of 8
+		{"claude-fable-5-3[abcdefghi]", "claude-fable-5-2[abcdefghi]", false},              // of 9
+		{"claude-fable-5-3[1M]", "claude-fable-5-2[1M]", false},
+		{"claude-fable-5-3[]", "claude-fable-5-2[]", false},
 	}
 	for _, c := range cases {
 		if got := WellFormed(c.id, c.accepted); got != c.want {
@@ -138,6 +141,9 @@ func TestFollowsAndLineNewer(t *testing.T) {
 		{"gpt-4o", "gpt-4.1", cmp{false, false}},
 		{"gpt-4.1", "gpt-4o", cmp{false, false}},
 		{"gemini-3.8-flash-low", "gemini-3.8-flash-high", cmp{false, false}},
+		// an ill-formed accepted id moves nowhere
+		{"gemini-4-hydrogen-high-20261210", "gemini-4.1-hydrogen-high", cmp{false, false}},
+		{"Gemini-4-hydrogen-high", "Gemini-4.1-hydrogen-high", cmp{false, false}},
 		// never down, never the same
 		{"gemini-4.1-hydrogen-high", "gemini-4-hydrogen-high", cmp{false, false}},
 		{"gemini-5-helium-high", "gemini-4.1-helium-high", cmp{false, false}},
