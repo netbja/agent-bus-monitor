@@ -15,6 +15,7 @@ MESSAGE COMMANDS
   reply:          answer on a thread
   notify:         post a notice
   thread:         show one thread
+  show:           print one entry whole
   ask:            ask a person questions
   asks:           list asks and answers
   answer:         answer an ask's question
