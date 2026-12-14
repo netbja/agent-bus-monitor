@@ -8,7 +8,7 @@
     aliases kept, a generation change announced, then judged on 7 days before and after (§6.1);
     Gemini levels apart (§3); §8's table agreed (§8); `codex-review` on `gpt-6.2-astra` with
     `follow` (§8, step 5). §10 says which step carries each; §6.1 says which data does not exist
-    yet. Claims tagged **[code]** below are read on origin/dev `f4114455`.
+    yet. Claims tagged **[code]** below are read on origin/dev `e21eb880`.
   - r3, reviewer-codex r2 (reject at 0a5a200a): §1 says which change needs a typed yes (a table
     proposal) and which a floor PR (another family, a variant, a downgrade); §5's fallback runs on
     every launch until the person acts, and the card says so; with no fallback profile the card is
@@ -255,7 +255,7 @@ after have passed. Each measure and what exists to read it:
 | Measure | What exists today | Missing |
 |---|---|---|
 | reject rate: rejects of the agent's own heads over its verdicts | the ledger: every verdict has `Author`, `Decision`, `TS` (`bus/stream.go:183-190` [code]), capped at 10000 entries (`bus/bus.go:57-63`, `bus.verdict_max` [code]); the live ledger holds about 3,600 approves (foureyes' count, 2026-12-14), so 14 days fit [inferred] | nothing: computable from the ledger |
-| CI red: the agent's PRs whose CI went red | the merge queue's items carry `CI` and `CIRed`, but only for the PRs in the queue **now**: each successful pass replaces the items (`FencedPutMergeQueue`, `bus/mergequeue.go:310-313` [code]); the plan timeline reads that same current item (`plan/timeline.go:84-93` [code]) | **a CI history**: no record keeps a PR's red after it leaves the queue. A new one is needed (per head: author, red or green, at), written by the merge-queue pass |
+| CI red: the agent's PRs whose CI went red | the merge queue's items carry `CI` and `CIRed`, but only for the PRs in the queue **now**: each successful pass replaces the items (`FencedPutMergeQueue`, `bus/mergequeue.go:315-318` [code]); the plan timeline reads that same current item (`plan/timeline.go:84-93` [code]) | **a CI history**: no record keeps a PR's red after it leaves the queue. A new one is needed (per head: author, red or green, at), written by the merge-queue pass |
 | tokens per task | `{p}:tokens`: `<day>\|<agent>\|<provider>` rows, the last 8 days (`bus/tokens.go:22-24`, `dispatch/tokens.go:34-35` [code]) | **per task**: no token is attributed to a task. And 8 days cannot hold the 7 before once the 7 after have passed. Needed: the before-window's totals frozen into `{p}:modelseen` at the change, and a task count per agent and window from the board's done requests (`AcceptedAt`, `RespondedAt`, `bus/requests.go:29-31` [code]) to divide by. Tokens per task is then an average per window, not a true attribution [inferred] |
 | quota per task | `{p}:quota:hist` (account-window readings, `bus/tokens.go:32-34` [code]): per provider and account, **not per agent** | **per agent**: an account window mixes every agent on it; it can be shown beside the others, never charged to one agent [inferred] |
 
