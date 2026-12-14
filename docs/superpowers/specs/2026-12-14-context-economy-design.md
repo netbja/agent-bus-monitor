@@ -1,6 +1,6 @@
 # Context economy: fewer tokens read per task, nothing lost (context-economy)
 
-Status: spec r3, for review. Base: origin/dev `453f653f`.
+Status: spec r4, for review. Base: origin/dev `453f653f`.
 r2, reviewer-codex's reject of r1 (verdict on `dnked37wx2bo`): §8.2's cap per read and "the person's
 words are whole" could not both hold for one large `human` entry. The cap now bounds the entries
 that are not the person's, and the exception is stated with its own bound and test.
@@ -10,6 +10,10 @@ tables. Re-run with them an hour later, on logs that had grown, no share of §2.
 than 0.3 point (`sed` 18.5%, `agentbus subscribe` 15.1%, `grep` 9.2%), and 5.1% of the bytes fall
 under `Bash:other`; §2's tables keep the first run's figures. §7.1 says what sets `person` and counts 44 hits; §8.2 cites the
 drain's one-entry delivery.
+r4, reviewer-codex's reject of r3 (verdict on `dnkehovcasta`): the "first entry always prints"
+rule was a second exception to the bound. §8.2 now says the clip, the collapse and the cap are the
+brief output's only, the JSON drain carries no bound, and a floor on `bus.read_max` makes a
+clipped line always fit, so no first-entry exception is needed.
 
 Source: the person's typed directive, bus entry `1797244827064-0`, full text in
 `/data/projects/agent-bus-monitor-doc/directive-context-economy.md` (seven items; "measure first,
@@ -379,8 +383,18 @@ person's. Entries past it are neither printed nor acknowledged; the last line sa
 waiting: run the drain again`. The bound has one exception, stated here once: a `human` entry is
 always printed whole, in its place in the order, and its bytes are outside the count. So a drain's
 output is at most `bus.read_max` plus the person's entries of that drain, each of which is bounded
-by `CmdMaxRunes` (`bus/bus.go:232`). The first entry of a drain is always printed, whatever its
-size after clipping, so a drain that has something to deliver never prints nothing. This follows
+by `CmdMaxRunes` (`bus/bus.go:232`).
+
+Everything in §8.1's clip and in this section applies to the brief output only. `subscribe
+--drain` without `--brief` prints JSON as today: every entry whole, none collapsed, no cap per
+read. Its contract is untouched, and it carries no bound.
+
+In brief output the human entry is the bound's only exception. A line that is not the person's is
+at most `bus.read_clip` bytes of body plus its fixed parts (the id, the sender and target names of
+at most 32 bytes each, the type, the ref, and the `show` pointer: under 256 bytes), and the
+registry refuses a `bus.read_max` below four times `bus.read_clip` plus 1,024. So the first line
+of a drain always fits under the cap, and a drain that has something to deliver never prints
+nothing. This follows
 the drain's rule that an entry is acknowledged only after it is printed: `runDrain` writes each
 event inside `DrainCmd`'s callback (`cmd/agentbus/subscribe.go:228-231`), and `DrainCmd` delivers
 one entry at a time, pending first, acknowledging after the callback (`bus/delivery.go:296-377`).
@@ -392,7 +406,7 @@ unacknowledged, stays pending, and comes first in the next drain.
 | nothing is acknowledged unseen | each entry printing at least its id, sender, type and the `show` command | a clipped line whose write fails: the entry stays pending (test: a writer that fails after n bytes) |
 | a gate is never hidden | collapsing changes the display only; the gate, the ledger and the board are not touched | an older challenge whose gate is still open prints `superseded`, and `agentbus gate <self>` still lists it (test: two challenges, one subject, both gates open) |
 | the person's words are whole | a `human` entry is never clipped, collapsed or counted in the cap | an entry "from the person" without the proof of typing is treated the same (test); one `human` entry larger than `bus.read_max` prints whole, and the agent entries after it still get the full `bus.read_max` (test) |
-| a drain's output is bounded | `bus.read_max`, for the entries that are not the person's | the person's entries: bounded by `CmdMaxRunes` each, not by `bus.read_max` (test: the case above). The read side takes `human` as the drain reads it today (`bus/stream.go:349`); an entry that carries it unproven is printed whole too, within the same bound |
+| a brief drain's output is bounded | `--brief`; `bus.read_max`, for the entries that are not the person's; the registry's floor on `bus.read_max` (test: a setting below the floor is refused, and one clipped line of the largest fixed parts fits) | the person's entries: bounded by `CmdMaxRunes` each, not by `bus.read_max` (test: the case above). The read side takes `human` as the drain reads it today (`bus/stream.go:349`); an entry that carries it unproven is printed whole too, within the same bound. The JSON drain: not bounded, by design (test: a body over `bus.read_max` prints whole in JSON, and clipped in brief) |
 | a directive is never collapsed | only `challenge` and `verdict` supersede | two directives with one subject both print (test) |
 
 ### 8.3 `agentbus show <id>`
