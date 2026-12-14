@@ -86,7 +86,8 @@ func TestReadClaudeOneRequestOnce(t *testing.T) {
 	x := (&tx{}).request(1, "r1", 1000, 10).request(1, "r1", 1000, 10).request(2, "r2", 1200, 5)
 	x.add(map[string]any{"type": "assistant", "isSidechain": true, "timestamp": ts(3), "requestId": "sess-0001",
 		"message": map[string]any{"id": "ms1", "usage": map[string]any{"input_tokens": 9}}})
-	whole := strings.Join(x.lines, "\n") + "\n" + `{"type":"assistant","timestamp":"` + ts(4) + `","requestId":"r3","message":{"id":"m3","usage":{"input_tokens":`
+	// The last line is whole JSON with no newline yet: the log is being written, skipped.
+	whole := strings.Join(x.lines, "\n") + "\n" + `{"type":"assistant","timestamp":"` + ts(4) + `","requestId":"r3","message":{"id":"m3","usage":{"input_tokens":7}}}`
 	lg, err := ReadClaude(strings.NewReader(whole))
 	if err != nil {
 		t.Fatal(err)
@@ -145,6 +146,28 @@ func TestMeasureCarryStopsAtCompaction(t *testing.T) {
 	if r := roleRow(rep, "coder"); r.Compactions != 1 || r.Boot != 100 || r.Sessions != 1 || r.Requests != 5 {
 		t.Errorf("role %+v", r)
 	}
+	for _, s := range rep.Top {
+		if s.Source == "boot floor" && s.Carried != 100*5 { // the boot is read by each of the session's 5 requests
+			t.Errorf("boot floor %+v", s)
+		}
+	}
+}
+
+// An author's window holds the requests of the session it accepted in only:
+// the same agent's other session in that time is between tasks.
+func TestMeasureAuthorSessionOnly(t *testing.T) {
+	a := (&tx{}).request(5, "a", 100, 0).log(t)
+	b := (&tx{}).request(6, "b", 700, 0).log(t)
+	src := Sources{Sessions: []Session{{ID: "sess-0001", Agent: "coder", Client: "claude", Log: a}, {ID: "sess-0002", Agent: "coder", Client: "claude", Log: b}},
+		Windows:  []Window{{Task: "t1", Agent: "coder", Session: "sess-0001", From: at(0), To: at(10)}},
+		Recorded: map[string]string{"sess-0001": "coder", "sess-0002": "coder"}}
+	rep := Measure(src, at(0), at(60), 10)
+	if r := task(rep, "t1", "coder"); r.Requests != 1 || r.Context != 100 {
+		t.Errorf("t1 %+v", r)
+	}
+	if r := task(rep, BetweenTasks, "coder"); r.Requests != 1 || r.Context != 700 {
+		t.Errorf("between %+v", r)
+	}
 }
 
 // A reviewer's window holds the requests of any of its sessions between the
@@ -182,7 +205,7 @@ func TestMeasureSessionNotProved(t *testing.T) {
 	for _, c := range []struct{ name, session string }{{"traversal", "../x"}, {"another agent's", "sess-0002"}} {
 		src := Sources{Sessions: []Session{{ID: "sess-0002", Agent: "coder2", Client: "claude", Log: lg}},
 			Windows:  []Window{{Task: "t1", Agent: "coder", Session: c.session, From: at(0), To: at(10)}},
-			Recorded: map[string]string{"sess-0002": "coder2"}}
+			Recorded: map[string]string{"sess-0002": "coder2", "../x": "coder"}} // even recorded, an invalid id proves nothing
 		rep := Measure(src, at(0), at(60), 10)
 		if r := task(rep, "t1", "coder"); !r.NotProved || r.Requests != 0 || r.Hours != 0 {
 			t.Errorf("%s: %+v", c.name, r)
