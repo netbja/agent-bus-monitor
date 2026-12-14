@@ -95,7 +95,7 @@ type fakePops struct {
 	b    *bus.Bus
 	mu   sync.Mutex
 	team map[string]AutoPopRole
-	live map[string]bool
+	live map[string]string // role -> its live terminal's id
 	dead bool
 	runs []string // "role profile session"
 }
@@ -111,12 +111,12 @@ func (f *fakePops) config() AutoPopConfig {
 			}
 			return out, nil
 		},
-		Live: func(context.Context) (map[string]bool, error) {
+		Live: func(context.Context) (map[string][]string, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
-			out := map[string]bool{}
+			out := map[string][]string{}
 			for k, v := range f.live {
-				out[k] = v
+				out[k] = append(out[k], v)
 			}
 			return out, nil
 		},
@@ -128,7 +128,7 @@ func (f *fakePops) config() AutoPopConfig {
 			f.runs = append(f.runs, role+" "+profile+" "+session)
 			dead := f.dead
 			if !dead {
-				f.live[role] = true
+				f.live[role] = "w9:" + role
 			}
 			f.mu.Unlock()
 			if !dead {
@@ -147,7 +147,7 @@ func (f *fakePops) Runs() []string {
 }
 
 func newFakePops(t *testing.T, b *bus.Bus) *fakePops {
-	return &fakePops{t: t, b: b, live: map[string]bool{}, team: map[string]AutoPopRole{
+	return &fakePops{t: t, b: b, live: map[string]string{}, team: map[string]AutoPopRole{
 		"architect": {AutoPop: "any", Profile: "claude-opus", Provider: "anthropic"},
 		"docs":      {AutoPop: "any", OnApprove: true, Profile: "claude-sonnet", Provider: "anthropic"},
 		"deploy":    {AutoPop: "off", Profile: "claude-opus", Provider: "anthropic"},
@@ -312,7 +312,14 @@ func TestAutoPopRegistrationResetsTheStop(t *testing.T) {
 		t.Fatalf("reset without a live terminal: %+v", st)
 	}
 	f.mu.Lock()
-	f.live["architect"] = true
+	f.live["architect"] = "w9:architect" // another terminal of the role (a start hung at a login): not its registration's
+	f.mu.Unlock()
+	time.Sleep(300 * time.Millisecond)
+	if st, _ := b.AutoPop(ctx, "architect"); st.Fails != 2 {
+		t.Fatalf("reset by a terminal that is not the registration's: %+v", st)
+	}
+	f.mu.Lock()
+	f.live["architect"] = "w2:p1"
 	f.mu.Unlock()
 	waitForRun(t, run, cfg.Log.(*syncBuf), 5*time.Second, "the reset", func() bool {
 		st, _ := b.AutoPop(ctx, "architect")
@@ -321,7 +328,8 @@ func TestAutoPopRegistrationResetsTheStop(t *testing.T) {
 }
 
 // A boot role (not in the team), and a pop whose auto_pop is off, are never
-// started; the off one's refusal is recorded for Needs you.
+// started, nor judged by the rule: rule 6 stays quiet for them, as before
+// (foureyes r1 F1; step 3's Needs you reads auto_pop from the manifest).
 func TestAutoPopNeverStartsABootOrOffRole(t *testing.T) {
 	b, _ := dialRun(t)
 	ctx := context.Background()
@@ -332,19 +340,13 @@ func TestAutoPopNeverStartsABootOrOffRole(t *testing.T) {
 	f := newFakePops(t, b)
 	cfg := fastConfig()
 	cfg.AutoPop = f.config()
-	cfg.AutoPop.Retry = time.Hour
-	run := start(t, b, newFakeRT(alwaysReady), cfg)
-	waitForRun(t, run, cfg.Log.(*syncBuf), 5*time.Second, "deploy's refusal", func() bool {
-		st, _ := b.AutoPop(ctx, "deploy")
-		return st.Record.State == bus.AutoPopDeclined && strings.Contains(st.Record.Reason, "auto_pop is off")
-	})
-	first, _ := b.AutoPop(ctx, "deploy")
+	start(t, b, newFakeRT(alwaysReady), cfg)
 	time.Sleep(300 * time.Millisecond)
 	if runs := f.Runs(); len(runs) != 0 {
 		t.Fatalf("started %q", runs)
 	}
-	if again, _ := b.AutoPop(ctx, "deploy"); again.Record.At != first.Record.At { // not judged again every pass
-		t.Fatalf("judged again within Retry: %+v then %+v", first.Record, again.Record)
+	if st, _ := b.AutoPop(ctx, "deploy"); st.Record.State != "" {
+		t.Fatalf("deploy judged: %+v", st.Record)
 	}
 	if st, _ := b.AutoPop(ctx, "coder"); st.Record.State != "" {
 		t.Fatalf("coder judged: %+v", st.Record)
@@ -389,7 +391,7 @@ func TestAutoPopLiveLimit(t *testing.T) {
 	retire(t, b, "architect")
 	send(t, b, "architect", "work")
 	f := newFakePops(t, b)
-	f.live["docs"], f.live["deploy"], f.live["coder"] = true, true, true // coder: not a pop, not counted
+	f.live["docs"], f.live["deploy"], f.live["coder"] = "w9:docs", "w9:deploy", "w9:coder" // coder: not a pop, not counted
 	cfg := fastConfig()
 	cfg.AutoPop = f.config()
 	cfg.AutoPop.LiveMax = 2
@@ -452,7 +454,7 @@ func TestAutoPopNotWhileItsTerminalRuns(t *testing.T) {
 	retire(t, b, "architect")
 	send(t, b, "architect", "work")
 	f := newFakePops(t, b)
-	f.live["architect"] = true
+	f.live["architect"] = "w9:architect"
 	cfg := fastConfig()
 	cfg.AutoPop = f.config()
 	run := start(t, b, newFakeRT(alwaysReady), cfg)
@@ -484,4 +486,54 @@ func TestAutoPopAfterAnEscalation(t *testing.T) {
 	})
 	run := start(t, b, rt, cfg)
 	waitForRun(t, run, cfg.Log.(*syncBuf), 5*time.Second, "the start", func() bool { return len(f.Runs()) == 1 })
+}
+
+// foureyes r1 F1: a pop the rule cannot start keeps today's gone-pane
+// escalation: one whose auto_pop is off, and one the begin refused (here its
+// failure stop), while its retry waits.
+func TestAutoPopKeepsTheEscalation(t *testing.T) {
+	for _, c := range []struct{ role, why string }{{"deploy", "off"}, {"architect", "stopped"}} {
+		t.Run(c.why, func(t *testing.T) {
+			b, r := dialRun(t)
+			ctx := context.Background()
+			register(t, b, c.role, "w1:p1")
+			send(t, b, c.role, "work")
+			r.HSet(ctx, bus.AutoPopKey(b.Project()), "fails:architect", "2")
+			f := newFakePops(t, b)
+			cfg := fastConfig()
+			cfg.EscalateAfter = 100 * time.Millisecond
+			cfg.AutoPop = f.config()
+			cfg.AutoPop.Retry = time.Hour
+			rt := newFakeRT(func(string, int) Inspection { return Inspection{Gone: true} })
+			run := start(t, b, rt, cfg)
+			waitForRun(t, run, cfg.Log.(*syncBuf), 5*time.Second, "the escalation", func() bool { return len(escalations(t, r, b, c.role)) == 1 })
+			if runs := f.Runs(); len(runs) != 0 {
+				t.Fatalf("started %q", runs)
+			}
+		})
+	}
+}
+
+// Retry spacing: a refused role is not judged again (the record not
+// rewritten) before Retry.
+func TestAutoPopRetrySpacing(t *testing.T) {
+	b, r := dialRun(t)
+	ctx := context.Background()
+	retire(t, b, "architect")
+	send(t, b, "architect", "work")
+	r.HSet(ctx, bus.AutoPopKey(b.Project()), "fails:architect", "2")
+	f := newFakePops(t, b)
+	cfg := fastConfig()
+	cfg.AutoPop = f.config()
+	cfg.AutoPop.Retry = time.Hour
+	run := start(t, b, newFakeRT(alwaysReady), cfg)
+	waitForRun(t, run, cfg.Log.(*syncBuf), 5*time.Second, "the refusal", func() bool {
+		st, _ := b.AutoPop(ctx, "architect")
+		return st.Record.State == bus.AutoPopDeclined
+	})
+	first, _ := b.AutoPop(ctx, "architect")
+	time.Sleep(300 * time.Millisecond)
+	if again, _ := b.AutoPop(ctx, "architect"); again.Record.At != first.Record.At {
+		t.Fatalf("judged again within Retry: %+v then %+v", first.Record, again.Record)
+	}
 }

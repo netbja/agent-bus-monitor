@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
@@ -26,9 +27,9 @@ type AutoPopConfig struct {
 	// manifest: a role not in it (a boot role, a role of no manifest) is
 	// never started by this rule.
 	Team func(ctx context.Context) (map[string]AutoPopRole, error)
-	// Live is the holder's terminal list: each live terminal's role. Not
-	// {p}:agents, which agents write.
-	Live func(ctx context.Context) (map[string]bool, error)
+	// Live is the holder's terminal list: each role's live terminals, by
+	// id. Not {p}:agents, which agents write.
+	Live func(ctx context.Context) (map[string][]string, error)
 	// Start starts role on the holder (resume session when not ""), calling
 	// fence right before the start.
 	Start   func(ctx context.Context, role, profile, session string, fence func() error) error
@@ -120,12 +121,15 @@ func (l *loop) autoPopTeam(ctx context.Context) map[string]AutoPopRole {
 	return l.ap.team
 }
 
-// autoPopInput fills the step's auto-pop facts: whether the rule applies to
-// the agent, its trigger, and Retired widened to a role whose last ledger
-// entry is a failed auto-pop (still not running: rule 6 stays quiet).
+// autoPopInput fills the step's auto-pop facts: Retired widened to a role
+// whose last ledger entry is a failed auto-pop (still not running: rule 6
+// stays quiet), and, for a role the begin could start, the rule and its
+// trigger. A role whose auto_pop is not "any", or whose last try was refused
+// or failed and waits its retry, is judged by rules 3-7 as before: its gone
+// pane still escalates (foureyes r1 F1).
 func (l *loop) autoPopInput(ctx context.Context, s *step) error {
 	r, ok := l.autoPopTeam(ctx)[s.agent]
-	if !ok {
+	if !ok || r.AutoPop != "any" {
 		return nil
 	}
 	if s.snap == nil && !s.x.Retired {
@@ -140,6 +144,12 @@ func (l *loop) autoPopInput(ctx context.Context, s *step) error {
 			s.x.Retired = e.Kind == bus.SwapKindAutoPop && e.Event == bus.SwapFailed
 			break
 		}
+	}
+	l.apMu.Lock()
+	waits := time.Now().Before(l.ap.next[s.agent])
+	l.apMu.Unlock()
+	if waits {
+		return nil
 	}
 	st, err := l.b.AutoPop(ctx, s.agent)
 	if err != nil { // a corrupt record: the begin would refuse it too; master resets it
@@ -205,12 +215,12 @@ func (l *loop) autoPop(ctx context.Context, s *step, d Decision) error {
 	if err != nil {
 		return decline("the holder does not answer")
 	}
-	if live[role] {
+	if len(live[role]) > 0 {
 		return decline("a terminal of it still runs")
 	}
 	team, n := l.autoPopTeam(ctx), 0
-	for name, alive := range live {
-		if _, pop := team[name]; pop && alive {
+	for name, terms := range live {
+		if _, pop := team[name]; pop && len(terms) > 0 {
 			n++
 		}
 	}
@@ -333,11 +343,13 @@ func (l *loop) autoPopProve(ctx context.Context, role string, old *bus.AgentSnap
 }
 
 // autoPopRegisteredPass resets the failure stop of a pop role seen
-// registered, verified, with a live terminal in the holder's list (§3.3: a
-// start by hand that worked).
+// registered, verified, in a terminal the holder lists live for it (§3.3: a
+// start by hand that worked). The registration's own terminal: a start hung
+// at a login runs live under the role's name while the old snapshot names
+// the gone pane, and resets nothing (foureyes r1 F2).
 func (l *loop) autoPopRegisteredPass(ctx context.Context, snaps map[string]bus.AgentSnapshot) error {
 	team := l.autoPopTeam(ctx)
-	var live map[string]bool
+	var live map[string][]string
 	for role, s := range snaps {
 		if _, pop := team[role]; !pop || s.PID == 0 {
 			continue
@@ -351,11 +363,11 @@ func (l *loop) autoPopRegisteredPass(ctx context.Context, snaps map[string]bus.A
 				return nil // unknown: the stop stands
 			}
 		}
-		if live[role] {
+		if slices.Contains(live[role], s.Pane) {
 			if err := l.b.AutoPopRegistered(ctx, l.token, role); err != nil {
 				return err
 			}
-			l.log(map[string]any{"agent": role, "action": "auto-pop-reset", "reason": "registered with a live terminal"})
+			l.log(map[string]any{"agent": role, "action": "auto-pop-reset", "reason": "registered in its live terminal " + s.Pane})
 		}
 	}
 	return nil

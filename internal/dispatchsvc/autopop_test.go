@@ -66,14 +66,14 @@ func (f *fakeTermHost) Start(_ context.Context, s termhost.Spec) (termhost.Term,
 
 func TestServiceAutoPopHolder(t *testing.T) {
 	b := newHolderNoticeBus(t)
-	h := &fakeTermHost{terms: []termhost.Term{{Name: "docs", Alive: true}, {Name: "architect", Alive: false}}}
+	h := &fakeTermHost{terms: []termhost.Term{{ID: "k1/t1", Name: "docs", Alive: true}, {ID: "k1/t2", Name: "architect", Alive: false}}}
 	env := map[string]string{}
 	c := serviceAutoPop(b, func(k string) string { return env[k] }, h)
 	if c.LiveMax != 3 || c.Team == nil || c.Live == nil || c.Start == nil {
 		t.Fatalf("config %+v", c)
 	}
 	live, err := c.Live(context.Background())
-	if err != nil || !live["docs"] || live["architect"] {
+	if err != nil || len(live["docs"]) != 1 || live["docs"][0] != "k1/t1" || len(live["architect"]) != 0 {
 		t.Fatalf("live %v %v", live, err)
 	}
 	stop := errors.New("fenced")

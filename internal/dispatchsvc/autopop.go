@@ -41,15 +41,15 @@ func serviceAutoPop(b *bus.Bus, getenv func(string) string, host termhost.Host) 
 			}
 			return autoPopTeam(m, recs), nil
 		},
-		Live: func(ctx context.Context) (map[string]bool, error) {
+		Live: func(ctx context.Context) (map[string][]string, error) {
 			terms, err := host.List(ctx, project)
 			if err != nil {
 				return nil, err
 			}
-			live := map[string]bool{}
+			live := map[string][]string{}
 			for _, t := range terms {
 				if t.Alive {
-					live[t.Name] = true
+					live[t.Name] = append(live[t.Name], string(t.ID))
 				}
 			}
 			return live, nil
