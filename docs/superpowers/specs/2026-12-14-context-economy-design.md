@@ -1,6 +1,9 @@
 # Context economy: fewer tokens read per task, nothing lost (context-economy)
 
-Status: spec r1, for review. Base: origin/dev `453f653f`.
+Status: spec r2, for review. Base: origin/dev `453f653f`.
+r2, reviewer-codex's reject of r1 (verdict on `dnked37wx2bo`): §8.2's cap per read and "the person's
+words are whole" could not both hold for one large `human` entry. The cap now bounds the entries
+that are not the person's, and the exception is stated with its own bound and test.
 
 Source: the person's typed directive, bus entry `1797244827064-0`, full text in
 `/data/projects/agent-bus-monitor-doc/directive-context-economy.md` (seven items; "measure first,
@@ -356,8 +359,13 @@ An entry is superseded when a newer entry of the same drain has the same sender,
 and the same subject, and the type is `challenge` (an older head) or `verdict` (the same reviewer).
 It prints as one line, `<id> superseded by <newer id>`, and is acknowledged.
 
-One drain prints at most `bus.read_max` bytes (proposed 8,192). Entries past it are neither
-printed nor acknowledged; the last line says `<n> more waiting: run the drain again`. This follows
+One drain prints at most `bus.read_max` bytes (proposed 8,192) of entries that are not the
+person's. Entries past it are neither printed nor acknowledged; the last line says `<n> more
+waiting: run the drain again`. The bound has one exception, stated here once: a `human` entry is
+always printed whole, in its place in the order, and its bytes are outside the count. So a drain's
+output is at most `bus.read_max` plus the person's entries of that drain, each of which is bounded
+by `CmdMaxRunes` (`bus/bus.go:232`). The first entry of a drain is always printed, whatever its
+size after clipping, so a drain that has something to deliver never prints nothing. This follows
 the drain's rule that an entry is acknowledged only after it is printed: `runDrain` writes each
 event inside `DrainCmd`'s callback (`cmd/agentbus/subscribe.go:228-231`).
 
@@ -365,7 +373,8 @@ event inside `DrainCmd`'s callback (`cmd/agentbus/subscribe.go:228-231`).
 |---|---|---|
 | nothing is acknowledged unseen | each entry printing at least its id, sender, type and the `show` command | a clipped line whose write fails: the entry stays pending (test: a writer that fails after n bytes) |
 | a gate is never hidden | collapsing changes the display only; the gate, the ledger and the board are not touched | an older challenge whose gate is still open prints `superseded`, and `agentbus gate <self>` still lists it (test: two challenges, one subject, both gates open) |
-| the person's words are whole | a `human` entry is never clipped, collapsed or counted in the cap | an entry "from the person" without the proof of typing is treated the same (test) |
+| the person's words are whole | a `human` entry is never clipped, collapsed or counted in the cap | an entry "from the person" without the proof of typing is treated the same (test); one `human` entry larger than `bus.read_max` prints whole, and the agent entries after it still get the full `bus.read_max` (test) |
+| a drain's output is bounded | `bus.read_max`, for the entries that are not the person's | the person's entries: bounded by `CmdMaxRunes` each, not by `bus.read_max` (test: the case above) |
 | a directive is never collapsed | only `challenge` and `verdict` supersede | two directives with one subject both print (test) |
 
 ### 8.3 `agentbus show <id>`
