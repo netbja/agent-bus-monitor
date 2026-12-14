@@ -3,7 +3,12 @@
 Status: design note r2, for review. Base: origin/dev `99c5bc64`. Nothing here is built.
 r2, reviewer-codex's reject of r1 (verdict on `dnkp92cumym9`): §4.2 c said the `PreCompact` hook
 cannot slow a compaction. It runs before it, so it delays it by its own run time; the guarantee is
-now a bound (5 s), with what a timeout costs.
+now a bound (5 s), with what a timeout costs. foureyes' two notes on r1 (verdict on
+`dnkp928t8sna`) are in §1.5.
+Security's reject of r1 (verdict on `dnkp92fok20w`): S1, `internal/scrub` is a repository scan
+with no runtime code, so it cannot be the control on a posted tool input; §2.3 names the runtime
+redactor and what form A's post holds. S2, the `PreCompact` line is built from fields agents
+write; §4.2 c prints only fields that pass their format. Its note on the later spec is in §2.4.
 
 Source: the person's typed directive, bus entry `1797275456769-0`, full text in
 `/data/projects/agent-bus-monitor-doc/directive-always-on-agents.md` (four items from Anthropic's
@@ -153,13 +158,28 @@ set per hook; the page states no maximum. It cannot override a deny rule (same p
 
 | Form | What happens | Grants anything | Agent blocked |
 |---|---|---|---|
-| A. Tell | the hook posts what is asked (role, tool, clipped and scrubbed input) to For you and returns nothing; the person answers in the pane | no | yes, as today |
+| A. Tell | the hook posts what is asked (role, tool, and one redacted line of its input, below) to For you and returns nothing; the person answers in the pane | no | yes, as today |
 | B. Hold | the hook posts the same, waits for the person's yes or no up to its timeout, returns it; on timeout returns nothing and the terminal prompt appears | yes | yes, at the hook |
 | C. Deny and retry | the hook posts the same and denies with "asked the person, ask `<id>`: end your turn"; the answer wakes the agent, it retries, and the hook finds the yes for that exact call | yes | no: this is the article's deferral, in an interactive session |
 
 A changes what the person sees and nothing else. It also gives `Observation.Hook` its missing
-source (the step 2c that was never built), so the desktop ring can name the tool. It is safe to
-build now: a forged post shows a false line in For you and approves nothing.
+source (the step 2c that was never built), so the desktop ring can name the tool. It grants
+nothing: a forged post shows a false line in For you and approves nothing.
+
+It does publish, and that is its one risk. A tool input is a shell command or a file's content, so
+it can hold a token, and a project's streams are readable by every agent. So the post never holds
+the input. It holds the output of `notify.DetailText` on it (`notify/scrub.go:39-46`): the whole
+field replaced when `health.Redact` finds a secret's shape (`health/health.go:251`), then URLs,
+paths and email addresses replaced, on one line, cut to 120 runes. `internal/scrub` is not that
+control: it holds one file, `scrub_test.go`, a scan of the repository, and no runtime code. busmon
+shows the line with control and format runes escaped, by the rule context-economy's step 1 adds
+for an agent's text (its security finding S1; that code is not on `99c5bc64`). A pattern redactor
+is best effort: a secret of a shape it does not know passes.
+
+| Guarantee | Depends on | Not covered, with its test |
+|---|---|---|
+| form A's post holds no raw tool input | every byte of the input passing through `notify.DetailText` before the write | a secret whose shape the redactor does not know, cut only by the 120 runes (stated, no test can cover it); a token shape posts `[redacted]` (test) |
+| the line cannot move the person's screen | busmon's escape of control and format runes | an input with ESC, BEL and U+202E shows them escaped (test) |
 
 B and C are a grant of authority: a tool call runs without a key pressed in the pane.
 
@@ -180,7 +200,10 @@ nine `claude-code` profiles and the one `codex` profile; `kimi-cli`, `grok` and 
 | the launch's hook settings | the launch argv; a project `.claude/settings*.json` an agent could write is refused by the launch's config denies for Claude Code (`rolecfg/launch.go:592-598`) | best effort | best effort | yes, with the write fence |
 
 Read back: the only record B or C may honour is the person-only yes, bound to the ask id and the
-hash of the exact call, used once, with an expiry; never the reply entry, never `{p}:asks`.
+hash of the exact call, used once, with an expiry; never the reply entry, never `{p}:asks`. For
+the later spec (security, on r1): the yes is also keyed by the session the holder proves, and is
+consumed in the same script that reads it. A yes found by the call's hash alone could be spent by
+a second agent that issues the identical call.
 
 **Finding.** B and C can be built on the existing person-only proof. They are then exactly as
 strong as the merge yes is today: sound against the broker where `broker.acl` is on, and open to
@@ -207,8 +230,8 @@ So "Claude Code first" is right, and Codex is the only second candidate.
 
 ### 2.6 If the person wants it built
 
-1. Form A for Claude Code: the `PermissionRequest` hook, a display-only post, the scrub
-   (`internal/scrub`) and a clip on the input, `Observation.Hook` fed from it. No grant.
+1. Form A for Claude Code: the `PermissionRequest` hook, a display-only post that holds only
+   `notify.DetailText`'s output for the input (§2.3), `Observation.Hook` fed from it. No grant.
 2. Forms B or C behind a setting that refuses to turn on while `broker.acl` is off; the
    person-only `toolyes:*` kind; a spec of its own with the table above challenged by security.
 3. C needs nothing from cleaning-up-agents §5: the agent stays in its pane, idle. Parking it while
@@ -341,11 +364,21 @@ function, within the same 512 bytes. The hook never refuses the compaction (it n
 never returns `block`): the page says blocking a compaction that a context-limit error triggered
 fails the request. It does delay it, by its run time, bounded below.
 
+The line is an instruction channel: what the hook prints sits above anything the session drains.
+Its fields come from records other agents write. A gate's ref is not checked when a challenge is
+sent (`bus.ValidRef`, `bus/swap.go:157`; `grep -rn 'ValidRef(' --include='*.go' .` minus tests at
+`99c5bc64` gives one caller, `bus/swap.go:141`, the hand-off's gate check), and a branch name
+is free text. So `compact-note` prints a field only when it passes its format, and drops it
+otherwise, saying nothing of it: a task and an agent by `ValidName`, a ref by `ValidRef`
+(`^[A-Za-z0-9._:-]{1,64}$`), a head of 40 hex characters, a cursor in a stream id's form, a branch
+of the characters `[A-Za-z0-9._/-]`, at most 128. No field's text is ever printed as found.
+
 Shared memory is not written at a compaction and cannot be: a note is a reviewed Git change
 (`docs/memory/PROTOCOL.md`). What survives is the hand-off report on the bus and this line.
 
 | Guarantee | Depends on | Not covered, with its test |
 |---|---|---|
+| no agent can put text into another's compaction instructions | every printed field passing its format; the line's fixed words are agentbus's own | a gate ref and a branch that carry a sentence and a newline are dropped, and the line holds no byte of them (test); a dropped field leaves the counts whole (test) |
 | after a compaction the session still names what it owes | the client running the hook and using its output; Claude Code only | a client that ignores the output: the first brief drain after it prints the same `owed:` trailer (test on the trailer, context-economy step 9); the other four clients have no such hook (table of §2.5) |
 | the hook cannot stop a compaction, and delays it by at most 5 s | the hook runs before the compaction and the client waits for it, so its run time is added, whatever it prints; it exits 0 always, and its `timeout` field is 5 s. A hook that reaches the timeout costs the full 5 s and gives the summary no instructions; the compaction then runs as it does today | the broker down or slow: the command gives up on its own after 2 s, prints nothing and exits 0 (test: a broker that never answers, the command returns within 3 s) |
 
