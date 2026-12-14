@@ -120,6 +120,9 @@ type Config struct {
 	// Drain drains a gone agent's queue when nothing ties it, instead of
 	// escalating it (stale-queue-drain §3); its nil readers drain nothing.
 	Drain DrainConfig
+	// AutoPop starts a pop role of the team that is not running when work
+	// waits for it (autopop.go); off without its readers.
+	AutoPop AutoPopConfig
 }
 
 // DefaultConfig returns the spec's pinned values.
@@ -233,6 +236,7 @@ func Run(ctx context.Context, b *bus.Bus, rt Runtime, cfg Config) error {
 	defer func() {
 		cancel()
 		wg.Wait()
+		l.bg.Wait() // an auto-pop's start and proof (autopop.go)
 		rctx, rcancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer rcancel()
 		_ = b.ReleaseDispatch(rctx, token) // CAS: a no-op when the lease is gone
@@ -442,6 +446,10 @@ type loop struct {
 	loginHeld map[string]bool                  // agents with a login hold (hold-login:<agent>), as of the last login pass
 	mem       memState                         // the memory episodes' clocks (memory.go)
 	bgTasksAt time.Time                        // the last hook records' pass (local clock: a throttle, bgtaskspass.go)
+
+	ap   autoPopState   // the auto-pop's team, starts in flight and next tries (autopop.go)
+	apMu sync.Mutex     // guards ap.running and ap.next: a start runs beside the loop
+	bg   sync.WaitGroup // the starts running beside the loop, waited for when Run ends
 }
 
 // reconcile visits every agent the bus knows of: registered (snapshot), with a
@@ -454,6 +462,7 @@ func (l *loop) reconcile(ctx context.Context) error {
 		return err
 	}
 	l.snaps = snaps
+	l.ap.team, l.ap.teamRead = nil, false // read again, once, when a pass needs it
 	// Quota first: it may set or end a quota pause, and its holds must apply
 	// even when the pause cannot be read (paused() fails open).
 	if err := l.quotaPass(ctx, snaps); err != nil {
@@ -515,6 +524,13 @@ func (l *loop) reconcile(ctx context.Context) error {
 			return err
 		}
 		l.logError("", "pop retire", err)
+	}
+	// A pop role seen running resets its auto-pop stop (auto-pop §3.3).
+	if err := l.autoPopRegisteredPass(ctx, snaps); err != nil {
+		if errors.Is(err, bus.ErrNotHolder) {
+			return err
+		}
+		l.logError("", "auto-pop", err)
 	}
 	// Nor stops a parking agent (cleaning-up-agents §4.3).
 	if err := l.parkPass(ctx, snaps); err != nil {
@@ -628,6 +644,8 @@ type step struct {
 	w      bus.WakeRecord // stored record (zero when none)
 	exists bool
 	x      Input
+	// trigger is the owed entry that may start a pop of the team (auto-pop §3).
+	trigger bus.OwedEntry
 }
 
 // ages sets the step's times from now: since its wake, and the oldest owed
@@ -696,14 +714,17 @@ func (l *loop) agent(ctx context.Context, agent string, snap *bus.AgentSnapshot,
 		s.x.Wake = &s.w
 	}
 	s.ages(now)
+	if err := l.autoPopInput(ctx, s); err != nil {
+		return err
+	}
 
 	// Rules 1–6 never look at the pane; inspect only when Decide gets past them,
 	// or first when an escalation caused by the pane's state may have ended
 	// (rule 3 needs the inspection to re-arm it; a pending one is replayed
 	// without).
 	inspected := false
-	if exists && w.Escalated == "true" && EscCause(w) != "" {
-		s.x.In, inspected = l.inspect(ctx, snap), true
+	if exists && w.Escalated == "true" && EscCause(w) != "" || s.x.AutoPop && s.x.Trigger != "" && snap != nil {
+		s.x.In, inspected = l.inspect(ctx, snap), true // auto-pop: a gone pane starts the role before rule 3
 	}
 	d := Decide(l.policy, s.x)
 	if d.Rule >= 7 && !inspected {
@@ -778,6 +799,8 @@ func (l *loop) act(ctx context.Context, s *step, d Decision) error {
 		return l.escalate(ctx, s, d)
 	case ActPrompt:
 		return l.prompt(ctx, s, d)
+	case ActStart:
+		return l.autoPop(ctx, s, d)
 	}
 	return fmt.Errorf("unknown action %v", d.Action)
 }

@@ -213,6 +213,12 @@ func (l *loop) popEnd(ctx context.Context, a string, episode int64) error {
 		return nil
 	case r.Ended:
 		text, noWake = PopEndedText(a, episode, r.Detail), true
+		if err := l.autoPopEnded(ctx, a); err != nil { // auto-pop §3 loop 1
+			if errors.Is(err, bus.ErrNotHolder) {
+				return err
+			}
+			l.logError(a, "auto-pop end", err)
+		}
 	default:
 		text = PopEndFailedText(a, episode, r.Failed)
 	}

@@ -271,3 +271,34 @@ func TestPopRetireEndNeverABootRole(t *testing.T) {
 	}
 	w.pass()
 }
+
+// auto-pop §3 loop 1: the dispatcher's own end of a pop records, in
+// {p}:autopop, how far the role had read: an entry up to there was its
+// episode's and never starts it again. A wait records nothing.
+func TestPopEndRecordsTheLastEnd(t *testing.T) {
+	w := newPopWorld(t, "pop")
+	ctx := context.Background()
+	id, err := w.b.Cmd(ctx, "master", "security", bus.CmdDirective, "", "review")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.r.XGroupCreateMkStream(ctx, bus.StreamKey(w.b.Project(), "cmd"), "security", "0")
+	w.r.XReadGroup(ctx, &redis.XReadGroupArgs{Group: "security", Consumer: "security", Streams: []string{bus.StreamKey(w.b.Project(), "cmd"), ">"}})
+	w.r.XAck(ctx, bus.StreamKey(w.b.Project(), "cmd"), "security", id)
+	ended := false
+	w.l.cfg.PopRetire.End = func(context.Context, string, string, int64, string) PopEnd {
+		if !ended {
+			return PopEnd{Wait: "a turn runs"}
+		}
+		return PopEnd{Ended: true, Detail: "closed"}
+	}
+	w.pass()
+	if st, _ := w.b.AutoPop(ctx, "security"); st.LastEnd != "" {
+		t.Fatalf("a wait recorded an end: %+v", st)
+	}
+	ended = true
+	w.pass()
+	if st, _ := w.b.AutoPop(ctx, "security"); st.LastEnd != id {
+		t.Fatalf("last end %q, want %s", st.LastEnd, id)
+	}
+}
