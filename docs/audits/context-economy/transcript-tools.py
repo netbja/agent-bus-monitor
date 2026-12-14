@@ -4,21 +4,27 @@ tool=collections.Counter(); tooln=collections.Counter()
 role_tool=collections.defaultdict(collections.Counter)
 role_use=collections.defaultdict(lambda:collections.Counter())
 big=[]
+# Closed tables: a class is one of these names, or 'other'. No word of a command line is printed.
+TOOLS={'Bash','Read','Edit','Write','Grep','Glob','Agent','Skill','ToolSearch','WebSearch','WebFetch','NotebookEdit'}
+SHELL={'sed','grep','cat','ls','wc','head','tail','find','python3','for','cd','echo','awk','sort','diff','rg','jq','mkdir','cp','mv','rm','test','printf','env','export','sleep','tmux','redis-cli','curl','make'}
+GIT={'show','diff','fetch','log','worktree','grep','rev-parse','add','commit','status','branch','merge-base','rebase','stash','checkout','switch','push','pull','ls-files','blame','cat-file','reset','apply','merge'}
+GO={'test','build','vet','run','install','list','fmt','mod'}
+AGENTBUS={'status','report','reports','background','handoff','park','checkback','cmd','reply','notify','thread','ask','asks','answer','listen','subscribe','history','challenge','verdict','verdicts','gate','audit','summary','board','request','retro','init','plan','idea','merge-queue','merge','promote','deliver','ci','run','agents','pop','retire','reload','swap','swaps','pane','bind','screen','attach','pilot','dispatch','missions','mission','usage','budget','tokens','quota','models','refresh','limits','config','roles','health','mem','version','help','review','show','economy'}
 def cls(name,inp):
-    if name!='Bash': return name
+    if name!='Bash': return name if name in TOOLS else ('mcp' if name.startswith('mcp__') else 'other')
     c=inp.get('command','')
     c=re.sub(r'^(cd [^;&]+(&&|;)\s*)+','',c.strip())
     c=re.sub(r'^(export [^;&]+(&&|;)\s*)+','',c)
-    c=re.sub(r'^([A-Z_]+=\S+\s+)+','',c)
+    c=re.sub(r'^([A-Za-z_][A-Za-z0-9_]*=\S*\s+)+','',c)
     w=c.split()
-    if not w: return 'Bash:?'
+    if not w: return 'Bash:other'
     if w[0]=='agentbus':
-        w2=[x for x in w[1:] if not x.startswith('-') and x not in('agent-bus-monitor',)]
-        if w2[:2]==['run','--cap'] or (w2 and w2[0]=='run'): 
-            return 'Bash:agentbus run '+('go test' if 'test' in w else 'other')
-        return 'Bash:agentbus '+(w2[0] if w2 else '?')
-    if w[0] in('git','go','gh'): return 'Bash:'+' '.join(w[:2])
-    return 'Bash:'+w[0]
+        v=next((x for x in w[1:] if x in AGENTBUS),None)
+        if v=='run': return 'Bash:agentbus run '+('go test' if 'test' in w else 'other')
+        return 'Bash:agentbus '+(v or 'other')
+    if w[0]=='git': return 'Bash:git '+(w[1] if len(w)>1 and w[1] in GIT else 'other')
+    if w[0]=='go': return 'Bash:go '+(w[1] if len(w)>1 and w[1] in GO else 'other')
+    return 'Bash:'+(w[0] if w[0] in SHELL else 'other')
 for f in files:
     uses={}; role=collections.Counter(); seen=set(); u=collections.Counter(); per=collections.Counter(); pern=collections.Counter()
     try:

@@ -10,7 +10,6 @@ print('verdict ledger',over(lambda r:r['stream']=='verdicts','full',2048))
 print('report full',over(lambda r:r['stream']=='report','full',1024))
 print('directive',over(lambda r:r['stream']=='cmd' and r['f'].get('type')=='directive','command',1024))
 ch=[r for r in rows if r['stream']=='cmd' and r['f'].get('type')=='challenge']
-print('sample:',ch[-1]['f']['command'][:260].replace('\n','\\n'))
 # identical bodies sent to several reviewers
 b=collections.defaultdict(list)
 for r in ch: b[r['f']['command']].append(r['f']['target'])

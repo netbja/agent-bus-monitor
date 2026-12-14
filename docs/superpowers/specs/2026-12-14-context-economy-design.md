@@ -1,9 +1,15 @@
 # Context economy: fewer tokens read per task, nothing lost (context-economy)
 
-Status: spec r2, for review. Base: origin/dev `453f653f`.
+Status: spec r3, for review. Base: origin/dev `453f653f`.
 r2, reviewer-codex's reject of r1 (verdict on `dnked37wx2bo`): §8.2's cap per read and "the person's
 words are whole" could not both hold for one large `human` entry. The cap now bounds the entries
 that are not the person's, and the exception is stated with its own bound and test.
+r3, foureyes' reject of r1 (verdict on `dnked371tqy9`): the probe scripts broke §2's own rule.
+`bus-caps.py` no longer prints a sample body, and `transcript-tools.py` classes a call by closed
+tables. Re-run with them an hour later, on logs that had grown, no share of §2.3 moves by more
+than 0.3 point (`sed` 18.5%, `agentbus subscribe` 15.1%, `grep` 9.2%), and 5.1% of the bytes fall
+under `Bash:other`; §2's tables keep the first run's figures. §7.1 says what sets `person` and counts 44 hits; §8.2 cites the
+drain's one-entry delivery.
 
 Source: the person's typed directive, bus entry `1797244827064-0`, full text in
 `/data/projects/agent-bus-monitor-doc/directive-context-economy.md` (seven items; "measure first,
@@ -34,7 +40,8 @@ This spec does three things:
 ## 2. The numbers today (2026-12-14, the last 7 days)
 
 Four scripts in `docs/audits/context-economy/` produced every number below. They print counts and
-sizes only, never a body or a tool result.
+sizes only, never a body, a tool result or a word of a command line: a tool result's class comes
+from closed tables in `transcript-tools.py`, and anything else is `other`.
 
 | Script | Input | Command |
 |---|---|---|
@@ -302,11 +309,19 @@ a cap is below them.
 
 `CheckBody` is called where `ValidateText` is called today for these types, so no sender skips it.
 The list of those call sites is built by `grep -rn 'ValidateText(' --include=*.go .` at the step's
-base, tests excluded (45 hits at `453f653f`); the step's PR places each hit under a cap or
+base, tests excluded (44 hits at `453f653f`, the definition included); the step's PR places each hit under a cap or
 excludes it with its reason (a dispatcher or conductor notice, an ask, a pause reason).
 
-Never capped: an entry the person wrote (`human`), an ask's definition (it has its own limits),
-and what agentbus composes itself (a dispatcher notice, a conflict hand-off, a retro request).
+Never capped: an entry the person wrote, an ask's definition (it has its own limits), and what
+agentbus composes itself (a dispatcher notice, a conflict hand-off, a retro request).
+
+`CheckBody`'s `person` is decided by the code path that sends, never by a field or a name the
+caller passes: it is true only at the call sites that write `human=yes` today (busmon's sends, and
+the commands that record the person's act, for example `bus/intent.go:80`, `bus/reportactions.go:143`).
+The step's PR lists them by `grep -rn '"human"' bus cmd --include=*.go`, tests excluded, and every
+other site passes false. An agent's `from` set to the person's name is capped like any agent's.
+An agent that can already write `human=yes` on the broker gains nothing here: the exemption lifts
+a size limit below `CmdMaxRunes`, and grants no right.
 
 A cap is a refusal, not a grant: it gives no caller a right it lacked, so it needs no authority
 table. It can be walked around by splitting one body into several messages; the measure shows
@@ -367,14 +382,17 @@ output is at most `bus.read_max` plus the person's entries of that drain, each o
 by `CmdMaxRunes` (`bus/bus.go:232`). The first entry of a drain is always printed, whatever its
 size after clipping, so a drain that has something to deliver never prints nothing. This follows
 the drain's rule that an entry is acknowledged only after it is printed: `runDrain` writes each
-event inside `DrainCmd`'s callback (`cmd/agentbus/subscribe.go:228-231`).
+event inside `DrainCmd`'s callback (`cmd/agentbus/subscribe.go:228-231`), and `DrainCmd` delivers
+one entry at a time, pending first, acknowledging after the callback (`bus/delivery.go:296-377`).
+The cap is checked before an entry is printed; the entry that would pass it is returned
+unacknowledged, stays pending, and comes first in the next drain.
 
 | Guarantee | Depends on | Not covered, with its test |
 |---|---|---|
 | nothing is acknowledged unseen | each entry printing at least its id, sender, type and the `show` command | a clipped line whose write fails: the entry stays pending (test: a writer that fails after n bytes) |
 | a gate is never hidden | collapsing changes the display only; the gate, the ledger and the board are not touched | an older challenge whose gate is still open prints `superseded`, and `agentbus gate <self>` still lists it (test: two challenges, one subject, both gates open) |
 | the person's words are whole | a `human` entry is never clipped, collapsed or counted in the cap | an entry "from the person" without the proof of typing is treated the same (test); one `human` entry larger than `bus.read_max` prints whole, and the agent entries after it still get the full `bus.read_max` (test) |
-| a drain's output is bounded | `bus.read_max`, for the entries that are not the person's | the person's entries: bounded by `CmdMaxRunes` each, not by `bus.read_max` (test: the case above) |
+| a drain's output is bounded | `bus.read_max`, for the entries that are not the person's | the person's entries: bounded by `CmdMaxRunes` each, not by `bus.read_max` (test: the case above). The read side takes `human` as the drain reads it today (`bus/stream.go:349`); an entry that carries it unproven is printed whole too, within the same bound |
 | a directive is never collapsed | only `challenge` and `verdict` supersede | two directives with one subject both print (test) |
 
 ### 8.3 `agentbus show <id>`
