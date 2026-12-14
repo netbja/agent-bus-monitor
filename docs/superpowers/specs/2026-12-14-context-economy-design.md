@@ -301,6 +301,8 @@ one ask. Nothing in §7 to §12 that refuses or clips is switched on before the 
 2. which of §8's read rules go on;
 3. master's and sentinel's session rule (§11.2, §11.3);
 4. the budget per role (§12), from the measured median.
+5. whether to specify the collapsing of superseded revisions once a cmd is bound to its sender
+   (§8.2).
 
 What may merge before the checkpoint: the measure, `agentbus show`, the caps in `warn` stage, the
 default listings of §9.1, the wake line's `--brief`, and the role text. None of them refuses or
