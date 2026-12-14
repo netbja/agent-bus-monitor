@@ -127,9 +127,9 @@ func proposalWhy(a, n string) string {
 	return "new codename"
 }
 
-// FollowTable is the machine's model table for a follow profile's launch.
-// Tests replace it.
-var FollowTable = func() (*models.Table, error) {
+// ModelTable is the machine's model table, as a follow profile's launch and
+// swap read it. Tests replace it.
+var ModelTable = func() (*models.Table, error) {
 	return models.Load(models.CachePath())
 }
 
@@ -137,9 +137,51 @@ var FollowTable = func() (*models.Table, error) {
 // cannot be read is one that cannot say (stale). No record is read yet
 // (step 3 reads them from the bus).
 func ResolveFollow(p Profile, hasFallback bool) FollowDecision {
-	tbl, err := FollowTable()
+	tbl, err := ModelTable()
 	if err != nil {
 		tbl = nil
 	}
 	return DecideFollow(p.Model, FollowRecords{}, tbl, p.Provider, hasFallback, time.Now())
+}
+
+// ConfiguredModel is what a launch of role on p would run now, read from
+// tbl (nil: a table that cannot say), so doctor and swap judge what the
+// launch decides (foureyes r1 F1): the profile it runs, its Model the id:
+// a pinned model as declared; a tier resolved within its family; a follow
+// profile's decision (no record read yet, as the launch); on its fallback
+// outcome, the role's first fallback profile (its provider too), decided
+// with no fallback of its own. An empty Model with why when the launch
+// would run none (a tier the table cannot resolve, a refused follow).
+func (m *Manifest) ConfiguredModel(role string, p Profile, tbl *models.Table, now time.Time) (Profile, string) {
+	return m.configuredModel(role, p, tbl, now, true)
+}
+
+func (m *Manifest) configuredModel(role string, p Profile, tbl *models.Table, now time.Time, mayFall bool) (Profile, string) {
+	switch {
+	case p.Tier != "":
+		p.Model = ""
+		if tbl != nil {
+			if r, ok := tbl.ResolveFamily(p.Provider, p.Tier, p.Family, now); ok {
+				p.Model = r.ID
+				return p, ""
+			}
+		}
+		return p, "the model table cannot resolve tier " + p.Tier
+	case p.Follow != "":
+		fallbacks := m.Fallbacks(role)
+		d := DecideFollow(p.Model, FollowRecords{}, tbl, p.Provider, mayFall && len(fallbacks) > 0, now)
+		p.Model = d.Run
+		if d.Run != "" {
+			return p, ""
+		}
+		if d.Outcome == FollowFallback {
+			fb, err := m.ResolveWith(role, fallbacks[0])
+			if err != nil {
+				return p, err.Error()
+			}
+			return m.configuredModel(role, fb, tbl, now, false)
+		}
+		return p, d.Detail
+	}
+	return p, ""
 }

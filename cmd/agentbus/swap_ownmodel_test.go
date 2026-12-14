@@ -2,6 +2,8 @@ package main
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -9,45 +11,55 @@ import (
 	"github.com/netbja/agent-bus-monitor/rolecfg"
 )
 
-// swap --back compares the agent's model with its own profile's now: a
-// pinned model as declared; a tier as the table resolves it, with its
-// family, "" when it cannot; a follow profile as its launch would run it
-// (model-follow §4), "" when it would not run.
+// swap --back compares the agent's model with its own profile's now, as its
+// launch would run it (rolecfg.ConfiguredModel): a pinned model as declared;
+// a tier within its family, "" when the table cannot resolve it; a follow
+// profile's followed id, "" when its launch would run none; no table at
+// all leaves a pinned profile as declared.
 func TestSwapOwnModelNow(t *testing.T) {
-	oldTier, oldTable := rolecfg.ResolveTier, rolecfg.FollowTable
-	t.Cleanup(func() { rolecfg.ResolveTier, rolecfg.FollowTable = oldTier, oldTable })
-	rolecfg.ResolveTier = func(provider, tier, family string) (string, error) {
-		if provider == "google" && tier == "frontier" && family == "gemini" {
-			return "gemini-4-hydrogen-high", nil
-		}
-		return "", errors.New("no model")
+	path := filepath.Join(t.TempDir(), "roles.toml")
+	body := "schema_version = 2\n[defaults]\nprofile = \"pin\"\n" +
+		"[profiles.pin]\nclient = \"kimi-cli\"\nprovider = \"google\"\nmodel = \"gemini-4-hydrogen-high\"\n" +
+		"[profiles.fam]\nclient = \"kimi-cli\"\nprovider = \"google\"\ntier = \"frontier\"\nfamily = \"gemini\"\n" +
+		"[profiles.any]\nclient = \"kimi-cli\"\nprovider = \"google\"\ntier = \"workhorse\"\n" +
+		"[profiles.fol]\nclient = \"kimi-cli\"\nprovider = \"google\"\nmodel = \"gemini-4-hydrogen-high\"\nfollow = \"generation\"\n" +
+		"[roles.a]\ntier = \"boot\"\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	table := func(ids ...string) {
-		var rows []models.Row
-		for _, id := range ids {
-			rows = append(rows, models.Row{Provider: "google", ID: id})
+	m, err := rolecfg.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := rolecfg.ModelTable
+	t.Cleanup(func() { rolecfg.ModelTable = old })
+	table := func(rows ...models.Row) {
+		for i := range rows {
+			rows[i].Provider = "google"
 		}
 		tbl := &models.Table{Providers: map[string]*models.Provider{"google": {OK: true, ReadAt: time.Now().UnixMilli(), Rows: rows}}}
-		rolecfg.FollowTable = func() (*models.Table, error) { return tbl, nil }
+		rolecfg.ModelTable = func() (*models.Table, error) { return tbl, nil }
 	}
-	table("gemini-4-hydrogen-high", "gemini-4.1-hydrogen-high")
-	follow := rolecfg.Profile{Provider: "google", Model: "gemini-4-hydrogen-high", Follow: "generation"}
-	for _, c := range []struct {
-		name string
-		p    rolecfg.Profile
-		want string
-	}{
-		{"pinned", rolecfg.Profile{Provider: "google", Model: "gemini-4-hydrogen-high"}, "gemini-4-hydrogen-high"},
-		{"tier with family", rolecfg.Profile{Provider: "google", Tier: "frontier", Family: "gemini"}, "gemini-4-hydrogen-high"},
-		{"tier unresolved", rolecfg.Profile{Provider: "google", Tier: "frontier"}, ""},
-		{"follow", follow, "gemini-4.1-hydrogen-high"},
-	} {
-		if got := ownModelNow(c.p); got != c.want {
-			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+	own := func(profile string) string {
+		p, err := m.ResolveWith("a", profile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ownModelNow(m, "a", p)
+	}
+	table(models.Row{ID: "claude-opus-5-5", Family: "anthropic", Tier: models.Frontier, Default: true},
+		models.Row{ID: "gemini-4-hydrogen-high", Tier: models.Frontier}, models.Row{ID: "gemini-4.1-hydrogen-high", Tier: models.Frontier})
+	for profile, want := range map[string]string{"pin": "gemini-4-hydrogen-high", "fam": "gemini-4-hydrogen-high", "any": "", "fol": "gemini-4.1-hydrogen-high"} {
+		if got := own(profile); got != want {
+			t.Errorf("%s: %q, want %q", profile, got, want)
 		}
 	}
-	table("gemini-5-helium-high")
-	if got := ownModelNow(follow); got != "" {
-		t.Errorf("a follow profile that would not run: %q", got)
+	table(models.Row{ID: "gemini-5-helium-high"})
+	if got := own("fol"); got != "" {
+		t.Errorf("a follow profile whose launch would run none: %q", got)
+	}
+	rolecfg.ModelTable = func() (*models.Table, error) { return nil, errors.New("no table") }
+	if got := own("pin"); got != "gemini-4-hydrogen-high" {
+		t.Errorf("pinned without a table: %q", got)
 	}
 }

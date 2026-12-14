@@ -168,11 +168,11 @@ func TestLaunchFollowsTheGeneration(t *testing.T) {
 		must(t, err)
 		return m
 	}
-	oldTable := FollowTable
-	t.Cleanup(func() { FollowTable = oldTable })
+	oldTable := ModelTable
+	t.Cleanup(func() { ModelTable = oldTable })
 	reads := 0
 	table := func(tbl *models.Table, err error) {
-		FollowTable = func() (*models.Table, error) { reads++; return tbl, err }
+		ModelTable = func() (*models.Table, error) { reads++; return tbl, err }
 	}
 	argv := func(m *Manifest, profile string) (string, string) {
 		t.Helper()
@@ -230,5 +230,55 @@ func TestLaunchTierFamily(t *testing.T) {
 	must(t, err)
 	if !strings.HasPrefix(out, "kimi --model gemini-4-hydrogen-high ") {
 		t.Fatalf("dry run = %q", out)
+	}
+}
+
+// ConfiguredModel is the model a launch of the role on a profile runs now
+// (foureyes r1 F1: doctor and swap read it, as the launch decides): pinned,
+// as declared; a tier, resolved within its family; a follow profile, its
+// decision's id; on its fallback outcome, the fallback profile's model; ""
+// with why when the launch would run none.
+func TestConfiguredModel(t *testing.T) {
+	body := "schema_version = 2\n[defaults]\nprofile = \"pin\"\n" +
+		"[profiles.pin]\nclient = \"kimi-cli\"\nprovider = \"google\"\nmodel = \"gemini-4-hydrogen-high\"\n" +
+		"[profiles.fam]\nclient = \"kimi-cli\"\nprovider = \"google\"\ntier = \"frontier\"\nfamily = \"gemini\"\n" +
+		"[profiles.fol]\nclient = \"kimi-cli\"\nprovider = \"google\"\nmodel = \"gemini-4-hydrogen-high\"\nfollow = \"generation\"\n" +
+		"[profiles.gone]\nclient = \"kimi-cli\"\nprovider = \"google\"\nmodel = \"gemini-4-helium-high\"\nfollow = \"generation\"\n" +
+		"[profiles.fb]\nclient = \"kimi-cli\"\nprovider = \"other\"\nmodel = \"fb-model\"\n" +
+		"[profiles.fbgone]\nclient = \"kimi-cli\"\nprovider = \"xai\"\nmodel = \"grok-4.6\"\nfollow = \"generation\"\n" +
+		"[roles.a]\ntier = \"boot\"\n[roles.b]\ntier = \"boot\"\nfallback_profiles = [\"fb\"]\n" +
+		"[roles.c]\ntier = \"boot\"\nfallback_profiles = [\"fbgone\"]\n"
+	m, err := Load(writeConfig(t, body))
+	must(t, err)
+	tbl := gtable("claude-opus-5-5", "gemini-4-hydrogen-high", "gemini-4.1-hydrogen-high")
+	for i, tier := range []string{models.Frontier, models.Frontier, models.Frontier} {
+		tbl.Providers["google"].Rows[i].Tier = tier
+	}
+	tbl.Providers["google"].Rows[0].Family, tbl.Providers["google"].Rows[0].Default = "anthropic", true
+	tbl.Providers["xai"] = &models.Provider{OK: true, ReadAt: followNow.UnixMilli(), Rows: []models.Row{{Provider: "xai", ID: "grok-5"}}}
+	for _, c := range []struct {
+		role, profile string
+		tbl           *models.Table
+		want, why     string
+	}{
+		{"a", "pin", tbl, "gemini-4-hydrogen-high", ""},
+		{"a", "fam", tbl, "gemini-4-hydrogen-high", ""},
+		{"a", "fam", nil, "", "the model table cannot resolve tier frontier"},
+		{"a", "fol", tbl, "gemini-4.1-hydrogen-high", ""},
+		{"a", "fol", nil, "gemini-4-hydrogen-high", ""}, // stale: the floor, as the launch runs it
+		{"b", "gone", tbl, "fb-model", ""},
+		{"a", "gone", tbl, "", "refused: gemini-4-helium-high gone, only gemini-4.1-hydrogen-high listed"},
+		// a follow fallback decides with no fallback of its own: refused, never its own fallback again
+		{"c", "gone", tbl, "", "refused: grok-4.6 gone, only grok-5 listed"},
+	} {
+		p, err := m.ResolveWith(c.role, c.profile)
+		must(t, err)
+		run, why := m.ConfiguredModel(c.role, p, c.tbl, followNow)
+		if run.Model != c.want || why != c.why {
+			t.Errorf("%s on %s: %q %q, want %q %q", c.role, c.profile, run.Model, why, c.want, c.why)
+		}
+		if wantProv := map[bool]string{true: "other", false: "google"}[c.want == "fb-model"]; c.role != "c" && run.Provider != wantProv {
+			t.Errorf("%s on %s: provider %q, want %q", c.role, c.profile, run.Provider, wantProv)
+		}
 	}
 }

@@ -8,5 +8,7 @@
   or on a client alias (`opus` already follows). A `tier` profile may add `family = "gemini"` (one of
   claude, gemini, gpt, grok, kimi), so agy's google tier never resolves to a Claude row; `models check`
   judges it the same way. Gemini rows now have tiers: `-low` fast, `-medium` workhorse, the other levels
-  frontier; flash rows keep theirs. No shipped profile sets `follow` yet (step 5). The person's typed yes
-  and the audit line come with step 3.
+  frontier; flash rows keep theirs. `roles doctor` and `swap --back` read a `family` tier and a follow profile
+  as the launch runs them, a fallback launch on its fallback's model. The hourly `model-catalogue` check still
+  judges a follow profile as a pinned model (its `newer` when the line moves is expected) until step 4. No
+  shipped profile sets `follow` yet (step 5). The person's typed yes and the audit line come with step 3.
