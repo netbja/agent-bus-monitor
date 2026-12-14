@@ -58,7 +58,7 @@ func TestEconomyCommand(t *testing.T) {
 	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 	root := t.TempDir()
 	const coderS, reviewS = "11111111-aaaa", "22222222-bbbb"
-	reads := 0 // history reads: one per run
+	reads := 0 // history reads: once, twice when a verdict in range finds no challenge in the first
 	secret := "sk-" + strings.Repeat("Q", 30)
 	write := func(rel, body string) {
 		p := filepath.Join(root, rel)
@@ -94,16 +94,18 @@ func TestEconomyCommand(t *testing.T) {
 			verdicts: []bus.Verdict{{Subject: "t1", Reviewer: "foureyes", Author: "coder", Ref: "ref1", Decision: "approve", TS: now.Add(-10 * time.Minute).UnixMilli()},
 				// challenged 8 days ago, before --since, its verdict inside it (reviewer-codex r1)
 				{Subject: "t0", Reviewer: "foureyes", Author: "coder", Ref: "ref0", Decision: "approve", TS: now.Add(-6 * 24 * time.Hour).UnixMilli()},
-				// --since 30d: challenged 100 days ago, its entry pruned from the history, its
-				// verdict 25 days ago; the ref is the challenge's own (genRef: its time, base 36) (reviewer-codex r2, r3)
-				{Subject: "t9", Reviewer: "foureyes", Author: "coder", Ref: strconv.FormatInt(now.Add(-100*24*time.Hour).UnixNano(), 36), Decision: "approve", TS: now.Add(-25 * 24 * time.Hour).UnixMilli()},
-				// a ref the caller chose, its challenge pruned: no start to find, counted as such
+				// --since 30d: challenged 38 days ago, past the lookback but in the archive, its verdict 25 days ago (reviewer-codex r2)
+				{Subject: "t9", Reviewer: "foureyes", Author: "coder", Ref: "ref9", Decision: "approve", TS: now.Add(-25 * 24 * time.Hour).UnixMilli()},
+				// its challenge pruned from the history: no start to find, counted as such. A ref
+				// holds no proven time: --ref lets the caller choose a timestamp-shaped one (reviewer-codex r3, r4)
+				{Subject: "t7", Reviewer: "foureyes", Author: "coder", Ref: strconv.FormatInt(now.Add(-100*24*time.Hour).UnixNano(), 36), Decision: "approve", TS: now.Add(-24 * 24 * time.Hour).UnixMilli()},
 				{Subject: "t8", Reviewer: "security", Author: "coder", Ref: "ref8", Decision: "approve", TS: now.Add(-20 * 24 * time.Hour).UnixMilli()}}, // ref8 parses in base 36, as a time in 1970
 		},
 		History: func(_ context.Context, since time.Time) ([]history.Entry, error) {
 			reads++
 			id := func(t time.Time) string { return strconv.FormatInt(t.UnixMilli(), 10) + "-0" }
 			all := []history.Entry{
+				{Stream: "cmd", ID: id(now.Add(-38 * 24 * time.Hour)), F: map[string]string{"type": "challenge", "from": "coder", "target": "foureyes", "ref": "ref9", "command": "review t9"}},
 				{Stream: "cmd", ID: id(now.Add(-8 * 24 * time.Hour)), F: map[string]string{"type": "challenge", "from": "coder", "target": "foureyes", "ref": "ref0", "command": "review t0"}},
 				{Stream: "cmd", ID: id(now.Add(-25 * time.Minute)), F: map[string]string{"type": "challenge", "from": "coder", "target": "foureyes", "ref": "ref1", "command": "review t1 " + secret}},
 				{Stream: "report", ID: id(now.Add(-29 * time.Minute)), F: map[string]string{"agent": "coder", "to": "master", "message": "t1 done"}},
@@ -161,9 +163,9 @@ func TestEconomyCommand(t *testing.T) {
 		t.Errorf("t0's review challenged before --since %+v", r)
 	}
 	if reads != 1 || rep.ReviewsWithoutStart != 0 {
-		t.Errorf("history read %d times (want once), %d without start", reads, rep.ReviewsWithoutStart)
+		t.Errorf("history read %d times (want once when every verdict finds its challenge), %d without start", reads, rep.ReviewsWithoutStart)
 	}
-	// --since 30d: t9's challenge is gone from the history; its start is its ref's
+	// --since 30d: t9's challenge lies past the lookback (read once more); t7's and t8's are gone
 	var rep30 economy.Report
 	out.Reset()
 	if code := runEconomy(context.Background(), []string{"--since", "30d", "--json"}, d, &out, &errw); code != 0 || json.Unmarshal([]byte(out.String()), &rep30) != nil {
@@ -174,18 +176,18 @@ func TestEconomyCommand(t *testing.T) {
 		if r.Task == "t0" && r.Role == "foureyes" && r.Hours != 2*24 {
 			t.Errorf("t0 in the 30-day measure %+v", r)
 		}
-		if r.Task == "t8" {
+		if r.Task == "t8" || r.Task == "t7" {
 			t.Errorf("a review with no start counted %+v", r)
 		}
 		if r.Task == "t9" && r.Role == "foureyes" {
 			found = r.Hours == 5*24 // from --since (day -30) to the verdict (day -25)
 		}
 	}
-	if !found || reads != 2 || rep30.ReviewsWithoutStart != 1 {
-		t.Errorf("t9's pruned challenge: found %v, reads %d (want one per run), without start %d (want t8's)", found, reads, rep30.ReviewsWithoutStart)
+	if !found || reads != 3 || rep30.ReviewsWithoutStart != 2 {
+		t.Errorf("t9 past the lookback: found %v, reads %d (want 3: a second read for it), without start %d (want t7's and t8's)", found, reads, rep30.ReviewsWithoutStart)
 	}
 	out.Reset()
-	if code := runEconomy(context.Background(), []string{"--since", "30d"}, d, &out, &errw); code != 0 || !strings.Contains(out.String(), "1 review(s) in range not counted") {
+	if code := runEconomy(context.Background(), []string{"--since", "30d"}, d, &out, &errw); code != 0 || !strings.Contains(out.String(), "2 review(s) in range not counted") {
 		t.Errorf("the text names what it could not count: %d %s", code, out.String())
 	}
 	out.Reset()
@@ -221,23 +223,6 @@ func TestEconomyCommand(t *testing.T) {
 	for _, bad := range [][]string{{"--by", "x"}, {"--since", "0d"}, {"--top", "-1"}, {"extra"}} {
 		if code := runEconomy(context.Background(), bad, d, &out, &errw); code != 64 {
 			t.Errorf("%v: exit %d", bad, code)
-		}
-	}
-}
-
-// refTime dates only a ref genRef made: within the year before its verdict.
-func TestRefTime(t *testing.T) {
-	v := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
-	ref := func(at time.Time) string { return strconv.FormatInt(at.UnixNano(), 36) }
-	for _, c := range []struct {
-		ref  string
-		want bool
-	}{
-		{ref(v.Add(-time.Hour)), true}, {ref(v), true}, {ref(v.Add(-364 * 24 * time.Hour)), true},
-		{ref(v.Add(time.Minute)), false}, {ref(v.Add(-366 * 24 * time.Hour)), false}, {"ref8", false}, {"my-ref", false}, {"", false},
-	} {
-		if at, ok := refTime(c.ref, v); ok != c.want || ok && at.UnixNano() == 0 {
-			t.Errorf("refTime(%q) = %v %v, want %v", c.ref, at, ok, c.want)
 		}
 	}
 }
