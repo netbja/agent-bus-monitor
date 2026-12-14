@@ -403,10 +403,13 @@ name a head the reviewer never saw.
 ### 8.2 Superseded entries, and the cap per read
 
 Only a verdict is superseded: when a newer verdict entry of the same drain is on the same
-subject, and the ledger holds an entry for each of the two (the same reviewer, subject and head, as
-`agentbus verdicts` reads it) with the same reviewer. The ledger is the proof; a cmd's `from` is
-whatever its caller passes on the shared agent user, and proves nothing. When either verdict has
-no matching ledger entry, both print in full.
+subject, and each of the two matches its own ledger entry, the two ledger entries naming the same
+reviewer. A verdict cmd matches the ledger entry that carries its `ref`, the challenge's id
+(`verdictValues`, `bus/stream.go:711-716`: `subject`, `reviewer`, `decision`, `ref`, `full`), with
+the same decision. The ledger is the proof; a cmd's `from` is whatever its caller passes on the
+shared agent user, and proves nothing. Both print in full when either verdict has no matching
+ledger entry, and when two verdict cmds of the drain match the same ledger entry: a copy of a real
+verdict's `ref` then collapses nothing.
 
 A challenge is never superseded. Its sender is not proved today: `challenge` is not a relayed
 verb, and the entry is written with the `from` its caller gives. The author's own delta (§7.3) is
@@ -449,7 +452,7 @@ unacknowledged, stays pending, and comes first in the next drain.
 | a gate is never hidden | a challenge is never collapsed; collapsing a verdict changes the display only, the gate, the ledger and the board are not touched | two challenges on one subject, across two heads, both print whole (test) |
 | the person's words are whole | a `human` entry is never clipped, collapsed or counted in the cap | an entry "from the person" without the proof of typing is treated the same (test); one `human` entry larger than `bus.read_max` prints whole, and the agent entries after it still get the full `bus.read_max` (test) |
 | a brief drain's output is bounded | `--brief`; `bus.read_max`, for the entries that are not the person's; the registry's floor on `bus.read_max` (test: a setting below the floor is refused, and one clipped line of the largest fixed parts fits) | the person's entries: bounded by `CmdMaxRunes` each, not by `bus.read_max` (test: the case above). The read side takes `human` as the drain reads it today (`bus/stream.go:349`); an entry that carries it unproven is printed whole too, within the same bound. The JSON drain: not bounded, by design (test: a body over `bus.read_max` prints whole in JSON, and clipped in brief) |
-| a forged sender hides nothing | a ledger entry for both verdicts, the same reviewer | a newer verdict cmd that only claims X in `from`, with no ledger entry of X: X's real verdict still prints whole (test) |
+| a forged sender hides nothing | each verdict cmd matching its own ledger entry, the same reviewer | a newer verdict cmd that only claims X in `from`, with no ledger entry of X: X's real verdict still prints whole (test); a newer cmd that copies the `ref` of X's real verdict: both print whole (test) |
 | a directive is never collapsed | only a `verdict` is superseded | two directives with one subject both print (test) |
 
 ### 8.3 `agentbus show <id>`
