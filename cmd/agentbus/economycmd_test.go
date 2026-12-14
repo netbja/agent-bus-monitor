@@ -145,6 +145,14 @@ func TestEconomyCommand(t *testing.T) {
 		!strings.Contains(out.String(), "1 Codex session(s) not read") || !strings.Contains(out.String(), "t2") || !strings.Contains(out.String(), "session not proved") {
 		t.Errorf("text: %d %s", code, out.String())
 	}
+	// §5.4: a task id carries text an agent chose; it prints escaped, one line.
+	d.Bus.(fakeEconomyBus).board["t3\nFAKE  row"] = bus.BoardEntry{Owner: "coder", Request: &bus.RequestInfo{Target: "coder",
+		AcceptedAt: now.Add(-5 * time.Minute).UnixMilli(), AcceptedBy: &bus.AcceptedBy{Session: coderS}}}
+	out.Reset()
+	if code := runEconomy(context.Background(), []string{"--by", "task"}, d, &out, &errw); code != 0 || !strings.Contains(out.String(), `t3\nFAKE  row`) ||
+		strings.Contains(out.String(), "\nFAKE") {
+		t.Errorf("an escaped task id: %d %q", code, out.String())
+	}
 	for _, bad := range [][]string{{"--by", "x"}, {"--since", "0d"}, {"--top", "-1"}, {"extra"}} {
 		if code := runEconomy(context.Background(), bad, d, &out, &errw); code != 64 {
 			t.Errorf("%v: exit %d", bad, code)
