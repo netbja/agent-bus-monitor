@@ -1,6 +1,6 @@
 # Context economy: fewer tokens read per task, nothing lost (context-economy)
 
-Status: spec r5, for review. Base: origin/dev `453f653f`.
+Status: spec r6, for review. Base: origin/dev `453f653f`.
 r2, reviewer-codex's reject of r1 (verdict on `dnked37wx2bo`): §8.2's cap per read and "the person's
 words are whole" could not both hold for one large `human` entry. The cap now bounds the entries
 that are not the person's, and the exception is stated with its own bound and test.
@@ -17,6 +17,10 @@ clipped line always fit, so no first-entry exception is needed.
 r5, reviewer-codex's reject of r4 (verdict on `dnkek50lbjcw`): the trailer had no limit of its
 own. §11.1 makes it one line of at most 512 bytes: exact counts, ids while they fit, the rest by
 the existing commands.
+r6, security's reject of r5 (verdict on `dnkela7nnk5c`, report `1797246192441-0`): S2, a task's
+session id is an agent's claim, validated and cross-checked with `{p}:sessions` (§5.2); S3, an
+entry is superseded on a proved owner only (§8.2); S5, the wake line's `--brief` moves every
+role's allow rule in the same PR (§8.1). Its three notes are taken in §5.4, §8.1 and §12.
 
 Source: the person's typed directive, bus entry `1797244827064-0`, full text in
 `/data/projects/agent-bus-monitor-doc/directive-context-economy.md` (seven items; "measure first,
@@ -232,6 +236,13 @@ no tool table, and the output says so.
   task, the unit is the wake: requests and context tokens per wake, and the types of the entries
   addressed to the role in that wake's span.
 - A session's role is the board's and the session record's, never a guess from its commands.
+- `request.accepted_by.session` is written by the accepting agent, so it is a claim. It is used
+  only when (a) `tokens.ValidSessionID` accepts it, before any path is built from it, the files
+  then found by `tokens.SessionFiles` (`tokens/tokens.go:51-55`; prior art `dispatch/tokens.go:118`),
+  and (b) `{p}:sessions`, which only the dispatcher writes, fenced, from verified snapshots
+  (`bus/tokens.go:91`), records the same id for the same agent. A task whose session fails either
+  check is reported as `session not proved`, with no tokens. §12's pass applies the same two
+  checks.
 
 ### 5.3 Output
 
@@ -256,8 +267,9 @@ A session log holds everything an agent read, secrets included. The measure ther
 - prints only counts, sizes, role names, task ids, entry types and the classes of §5.3;
 - never prints, stores or sends a tool result, a prompt, a body or a command line;
 - reads only sessions the broker records for this project, under the client's own directories;
-- runs as the person or master on the host; it is not in any reviewer's or sandboxed role's
-  allowed commands, and no agent is asked to run it on another agent's log.
+- is meant for the person or master on the host, and no agent is asked to run it on another
+  agent's log. This is a rule of use, not a boundary: every role runs as the same Unix user and
+  can already read those logs.
 
 | Input it does not cover | Test |
 |---|---|
@@ -269,7 +281,8 @@ A session log holds everything an agent read, secrets included. The measure ther
 
 At the package's interface, on fixtures: one request counted once; a window's edges; two
 overlapping windows (the split and the `~`); a session with a compaction (carry stops there); a
-reviewer's window; a role with no task (per wake); an unknown command (`other`); a Codex session
+reviewer's window; a role with no task (per wake); a task whose session id is `../x` (skipped, no
+path built); a task that names a session recorded for another agent (not attributed); an unknown command (`other`); a Codex session
 (tokens, no tool table). Prior art: `tokens/tokens_test.go`, `tokens/quarters_test.go`.
 
 ## 6. The checkpoint
@@ -369,16 +382,29 @@ name a head the reviewer never saw.
   fixed text with the same marker; its readers are `termhost.WakeLine`'s three callers
   (`dispatch/loop.go:901`, `holder/host.go:308`, `holder/submit.go:172`) and the signature check
   (`agentstate/signature.go:136`), which reads the `agentbus#<nonce>` token only.
+- The roles' exact allow rules name the drain as the wake line gives it (for example
+  `roles.toml:338`, `Bash(agentbus subscribe --drain security)`; 11 such rules, `grep -c
+  'Bash(agentbus subscribe --drain' roles.toml` at `453f653f`). The step that changes the line
+  changes, in the same PR, every role's `tool_rules`, its template and its boot text, and keeps the
+  old form allowed for one release. A test holds it: for each role that has a drain rule, the
+  command the wake line names is allowed.
 - `subscribe --drain` without `--brief` keeps printing JSON. The JSON contract is untouched
   (`"v"`, additive only).
+- The clip cuts the raw body on a rune boundary, then `briefEscaper` is applied, so it never
+  splits an escape or a UTF-8 sequence.
 - A brief line clips its body at `bus.read_clip` bytes (proposed 600) and ends with
   `… (+1,480 bytes: agentbus show <id>)`. Today it prints the whole body
   (`cmd/agentbus/subscribe.go:109`).
 
 ### 8.2 Superseded entries, and the cap per read
 
-An entry is superseded when a newer entry of the same drain has the same sender, the same type
-and the same subject, and the type is `challenge` (an older head) or `verdict` (the same reviewer).
+An entry is superseded when a newer entry of the same drain has the same proved owner, the same
+type and the same subject, and the type is `challenge` (an older head) or `verdict`. A cmd's
+`from` is whatever its caller passes on the shared agent user, so it proves nothing here. The
+owner is proved in two ways only: a verdict by the ledger entry it matches (the same reviewer,
+subject and head, as `agentbus verdicts` reads it), a challenge by the owner the relay recorded for
+a relayed role (`bus/relay.go`, its head comment: a payload's `from` is never read). When either
+entry's owner is not proved, both print in full.
 It prints as one line, `<id> superseded by <newer id>`, and is acknowledged.
 
 One brief drain prints at most `bus.read_max` bytes (proposed 8,192) of entries that are not the
@@ -415,6 +441,7 @@ unacknowledged, stays pending, and comes first in the next drain.
 | a gate is never hidden | collapsing changes the display only; the gate, the ledger and the board are not touched | an older challenge whose gate is still open prints `superseded`, and `agentbus gate <self>` still lists it (test: two challenges, one subject, both gates open) |
 | the person's words are whole | a `human` entry is never clipped, collapsed or counted in the cap | an entry "from the person" without the proof of typing is treated the same (test); one `human` entry larger than `bus.read_max` prints whole, and the agent entries after it still get the full `bus.read_max` (test) |
 | a brief drain's output is bounded | `--brief`; `bus.read_max`, for the entries that are not the person's; the registry's floor on `bus.read_max` (test: a setting below the floor is refused, and one clipped line of the largest fixed parts fits) | the person's entries: bounded by `CmdMaxRunes` each, not by `bus.read_max` (test: the case above). The read side takes `human` as the drain reads it today (`bus/stream.go:349`); an entry that carries it unproven is printed whole too, within the same bound. The JSON drain: not bounded, by design (test: a body over `bus.read_max` prints whole in JSON, and clipped in brief) |
+| a forged sender hides nothing | the proved owner of both entries | a newer verdict or challenge that only claims X in `from`: X's real entry still prints whole (test: a forged-`from` newer verdict on the same subject) |
 | a directive is never collapsed | only `challenge` and `verdict` supersede | two directives with one subject both print (test) |
 
 ### 8.3 `agentbus show <id>`
@@ -528,7 +555,9 @@ the dispatcher's existing act.
   lease (`bus.FencedPutTokenQuarters`, `bus/tokens.go:256`; no agent may write them,
   `bus/acl.go:67`), also writes `{p}:tokens:task`: `<task>|<agent>` to requests, context tokens
   and output, computed by `economy` over the open and the last 7 days' tasks. Fenced, replaced
-  whole, runtime kind, the same ACL rule.
+  whole, runtime kind, the same ACL rule. It stays inside that pass's scan budget
+  (`tokens.Budget`), and a slow or failing computation never delays a wake: the pass gives up and
+  keeps the previous record.
 - busmon's Plan header and Activity header show, for the task under the cursor, each role's
   context per task; the Plan header shows the plan's median per role against the baseline (the
   step-1 report's figure, kept in the setting `economy.baseline`).
