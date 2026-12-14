@@ -466,3 +466,28 @@ func TestMotionClippedCardDoesNotAnimate(t *testing.T) {
 		t.Fatalf("the card %s inside the window does not animate", in)
 	}
 }
+
+// A running transition ends when its card leaves the view with no new
+// event (reviewer-codex r2): visible, then clipped, then visible again
+// before the end draws the end state, and the clipped card no longer counts
+// in alive or against the Board's limits.
+func TestMotionScrolledOutSettles(t *testing.T) {
+	s := newMotion()
+	card := func(vis bool) []motionCard {
+		return []motionCard{{Key: "task:a", Col: boardInProgress, Line: "x", Visible: vis}}
+	}
+	s.build("v", card(true), motionT0, true) // primes
+	s.record("task:a", mev("e1", motionStatus), true)
+	s.build("v", card(true), motionT0.Add(10*time.Millisecond), true)
+	if _, ok := s.Transition("task:a", motionT0.Add(20*time.Millisecond)); !ok {
+		t.Fatal("no transition while drawn")
+	}
+	s.build("v", card(false), motionT0.Add(30*time.Millisecond), true)
+	if _, ok := s.Transition("task:a", motionT0.Add(40*time.Millisecond)); ok || s.alive(motionT0.Add(40*time.Millisecond)) || len(s.trans) != 0 {
+		t.Fatalf("the clipped card's transition lives on: %+v", s.trans)
+	}
+	s.build("v", card(true), motionT0.Add(50*time.Millisecond), true)
+	if _, ok := s.Transition("task:a", motionT0.Add(60*time.Millisecond)); ok {
+		t.Fatal("back in view mid-transition")
+	}
+}

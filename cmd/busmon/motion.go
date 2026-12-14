@@ -236,8 +236,10 @@ func (s *motionState) running(p motionPrimary, now time.Time) int {
 // and asks a shuttle; a pending live event slides the strip and, when the
 // step line changed, asks the ink. on is the setting (and a palette with
 // the shades): off, the history moves and nothing animates. The first build
-// after startup or a settle records the cards only. A card past the global
-// limits, or not drawn, is its end state at once: never queued.
+// after startup or a settle records the cards only. A card not drawn now
+// (scrolled out, its column or group hidden) ends its transition, a new
+// event or not. A card past the global limits, or not drawn, is its end
+// state at once: never queued.
 func (s *motionState) build(view string, cards []motionCard, now time.Time, on bool) {
 	if view != s.view { // the tab, the filter or the columns shown changed: settle first
 		s.settle()
@@ -249,6 +251,9 @@ func (s *motionState) build(view string, cards []motionCard, now time.Time, on b
 		prev, seen := s.memo[c.Key]
 		s.memo[c.Key] = cardMemo{col: c.Col, line: c.Line}
 		id, has := s.pending[c.Key]
+		if !on || !c.Visible { // not drawn now: a running transition ends at once, event or not (reviewer-codex r2)
+			delete(s.trans, c.Key)
+		}
 		if !s.primed || !seen {
 			continue
 		}
@@ -266,8 +271,7 @@ func (s *motionState) build(view string, cards []motionCard, now time.Time, on b
 		default:
 			continue
 		}
-		if !on || !c.Visible {
-			delete(s.trans, c.Key)
+		if !on || !c.Visible { // its transition ended above
 			continue
 		}
 		delete(s.trans, c.Key) // a newer event settles the card's old transition first
