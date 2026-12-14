@@ -22,8 +22,11 @@ import (
 type historyDeps struct {
 	Dir  string
 	Live func(ctx context.Context) ([]history.Entry, error)
-	Now  func() time.Time
-	Loc  *time.Location
+	// ArchiveID reads the archive id the broker's dispatcher published
+	// (archive-isolation): the archive is read only beside that broker.
+	ArchiveID func(ctx context.Context) (string, error)
+	Now       func() time.Time
+	Loc       *time.Location
 	// Cap bounds the archive read when no --since narrows it (64 MiB when 0):
 	// the newest days first, so 200 lines never read 256 MiB (foureyes).
 	Cap int64
@@ -33,6 +36,20 @@ func realHistoryDeps(host, project string) historyDeps {
 	d := historyDeps{Now: time.Now, Loc: time.Local}
 	if paths, err := service.PathsFrom(os.Getenv); err == nil {
 		d.Dir = history.Dir(paths.StateDir(project))
+	}
+	d.ArchiveID = func(ctx context.Context) (string, error) {
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		client, err := bus.ConnectContext(ctx, host)
+		if err != nil {
+			return "", err
+		}
+		defer client.Close()
+		b, err := bus.Open(client, project)
+		if err != nil {
+			return "", err
+		}
+		return b.ArchiveID(ctx)
 	}
 	d.Live = func(ctx context.Context) ([]history.Entry, error) {
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -145,11 +162,21 @@ func runHistory(args []string, d historyDeps, stdout, stderr io.Writer) int {
 // historyRead is what history and show read (context-economy §8.3: show
 // adds no second lookup): the archive's days within [since, until] (capBytes
 // bounds it, 0 none) with every gap line, then the live streams, merged by
-// (stream, id). A missing archive or an unreachable broker is said on
-// stderr and the other is read alone.
+// (stream, id). The archive is read only beside the broker that names it
+// (history.BelongsTo, archive-isolation); a missing or foreign archive, or an
+// unreachable broker, is said on stderr.
 func historyRead(d historyDeps, since, until time.Time, capBytes int64, stderr io.Writer) []history.Entry {
 	var archive []history.Entry
-	if d.Dir != "" {
+	_, statErr := os.Stat(d.Dir)
+	noArchive := d.Dir == "" || errors.Is(statErr, os.ErrNotExist)
+	read := !noArchive
+	if read {
+		if ok, why := history.BelongsTo(context.Background(), d.Dir, d.ArchiveID); !ok {
+			fmt.Fprintf(stderr, "archive not read: %s: live streams only\n", why)
+			read = false
+		}
+	}
+	if read {
 		var err error
 		var cut bool
 		if archive, cut, err = history.ReadDays(d.Dir, since, until, capBytes); err != nil {
@@ -163,12 +190,14 @@ func historyRead(d historyDeps, since, until time.Time, capBytes int64, stderr i
 		}
 		archive = history.Merge(archive, gaps)
 	}
-	if _, err := os.Stat(d.Dir); d.Dir == "" || errors.Is(err, os.ErrNotExist) {
+	if noArchive {
 		fmt.Fprintln(stderr, "no archive on this host: live streams only")
 	}
 	live, err := d.Live(context.Background())
-	if err != nil {
+	if err != nil && read {
 		fmt.Fprintln(stderr, "broker unreachable: archive only")
+	} else if err != nil {
+		fmt.Fprintln(stderr, "broker unreachable: nothing to read")
 	}
 	return history.Merge(archive, live)
 }
