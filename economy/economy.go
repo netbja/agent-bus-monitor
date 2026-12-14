@@ -82,17 +82,21 @@ type Sources struct {
 
 // RoleRow is §5.3's first table, one role.
 type RoleRow struct {
-	Role               string
-	Sessions, Requests int
-	Boot               int64 // median context of a session's first request
-	P50, P90, Max      int64
-	CacheRead          int64
-	Wakes, Compactions int
-	PerWake            float64 // requests per wake
-	Codex              bool    // a Codex role: no numbers before step 1b
-	NoTask             bool    // no task window: the unit is the wake
-	WokenBy            map[string]int
-	ToolBytes          int64
+	Role        string         `json:"role"`
+	Sessions    int            `json:"sessions"`
+	Requests    int            `json:"requests"`
+	Boot        int64          `json:"boot"` // median context of a session's first request
+	P50         int64          `json:"context_p50"`
+	P90         int64          `json:"context_p90"`
+	Max         int64          `json:"context_max"`
+	CacheRead   int64          `json:"cache_read"`
+	Wakes       int            `json:"wakes"`
+	Compactions int            `json:"compactions"`
+	PerWake     float64        `json:"requests_per_wake"`
+	Codex       bool           `json:"codex,omitempty"`   // a Codex role: no numbers before step 1b
+	NoTask      bool           `json:"no_task,omitempty"` // no task window: the unit is the wake
+	WokenBy     map[string]int `json:"woken_by,omitempty"`
+	ToolBytes   int64          `json:"tool_bytes"`
 }
 
 // TaskRow is the second table: one task and role. Task "between tasks" holds
@@ -100,44 +104,49 @@ type RoleRow struct {
 // split between two overlapping windows (~). NotProved: the task's session
 // failed §5.2's checks, no tokens.
 type TaskRow struct {
-	Task, Role string
-	Hours      float64
-	Requests   float64
-	Context    float64
-	Output     float64
-	BusRead    float64
-	Rounds     int
-	Shared     bool
-	NotProved  bool
+	Task      string  `json:"task"`
+	Role      string  `json:"role"`
+	Hours     float64 `json:"hours"`
+	Requests  float64 `json:"requests"`
+	Context   float64 `json:"context"`
+	Output    float64 `json:"output"`
+	BusRead   float64 `json:"bus_read"`
+	Rounds    int     `json:"rounds"`
+	Shared    bool    `json:"shared,omitempty"`
+	NotProved bool    `json:"not_proved,omitempty"`
 }
 
 // TypeRow is the third table: one message type and role.
 type TypeRow struct {
-	Type, Role                string
-	Written, WrittenBytes     int
-	Addressed, AddressedBytes int
-	ReadBytes                 int64
+	Type           string `json:"type"`
+	Role           string `json:"role"`
+	Written        int    `json:"written"`
+	WrittenBytes   int    `json:"written_bytes"`
+	Addressed      int    `json:"addressed"`
+	AddressedBytes int    `json:"addressed_bytes"`
+	ReadBytes      int64  `json:"read_bytes"`
 }
 
 // SourceRow is one of the top sources: its carried tokens (a fresh byte, at
 // 4 bytes a token, counted once for each later request of its session
 // before the next compaction), its fresh bytes, its share of the cache read.
 type SourceRow struct {
-	Source  string
-	Carried int64
-	Fresh   int64
-	Share   float64
+	Source  string  `json:"source"`
+	Carried int64   `json:"carried"`
+	Fresh   int64   `json:"fresh_bytes"`
+	Share   float64 `json:"share"`
 }
 
 // Report is the measure over [From, To].
 type Report struct {
-	From, To      time.Time
-	Roles         []RoleRow
-	Tasks         []TaskRow
-	Types         []TypeRow
-	Top           []SourceRow
-	CacheRead     int64
-	CodexSessions int // recorded Codex sessions, not read before step 1b
+	From          time.Time   `json:"from"`
+	To            time.Time   `json:"to"`
+	Roles         []RoleRow   `json:"roles"`
+	Tasks         []TaskRow   `json:"tasks"`
+	Types         []TypeRow   `json:"types"`
+	Top           []SourceRow `json:"top"`
+	CacheRead     int64       `json:"cache_read"`
+	CodexSessions int         `json:"codex_sessions"` // recorded Codex sessions, not read before step 1b
 }
 
 // BetweenTasks is the task row of a role's requests in no window.
