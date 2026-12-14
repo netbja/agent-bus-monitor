@@ -8,15 +8,17 @@ import (
 	"testing"
 )
 
-// security-allow-rules (the person, typed): security stays on a manual
-// profile and gets precise allow rules for its review work, reading, running
+// security-auto (the person, bus 1797194747240-0: "oui sécurity en mode
+// auto"): security runs on the auto profile, claude-opus. Before it,
+// security-allow-rules (the person, typed) kept it on a manual
+// profile; its precise allow rules for its review work, reading, running
 // tests and a disposable Redis; no push, write, deliver or access to the
 // project broker. Exact commands only (master, after four bypasses of a broad
 // allow filtered by asks: --test.testlogfile, blame --contents, diff . ..,
 // show <(curl)): no wildcard, so no caller text reaches the shell, but for
 // its own status (status-allow-wildcard, master), whose text is free by
-// design and reaches no command; a command with free arguments prompts in
-// the manual pane. Each command below is
+// design and reaches no command; a command with free arguments has no
+// allow, and the client's auto mode decides it. Each command below is
 // decided as the client decides it: deny, then ask, then allow, else prompt.
 func TestSecurityAllowRules(t *testing.T) {
 	m, err := Load(repoPath(t, "roles.toml"))
@@ -27,8 +29,8 @@ func TestSecurityAllowRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Options["permission"] != "manual" || !slices.Contains(m.RolesByTier("pop"), "security") {
-		t.Fatalf("security: permission %q, pop %v; want manual, a pop role", p.Options["permission"], slices.Contains(m.RolesByTier("pop"), "security"))
+	if p.Options["permission"] != "auto" || !slices.Contains(m.RolesByTier("pop"), "security") {
+		t.Fatalf("security: permission %q, pop %v; want auto (security-auto), a pop role", p.Options["permission"], slices.Contains(m.RolesByTier("pop"), "security"))
 	}
 	own, err := m.LaunchRules("security")
 	if err != nil {

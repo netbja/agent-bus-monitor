@@ -801,7 +801,7 @@ chasing it means reading the feed and guessing. A **tracked request** records th
 
 ```bash
 agentbus request send <task> <target> (--ref <id> | --plan <task> | --own "<reason>") [--ttl 5m] <body>
-agentbus request                       # EVERY tracked request, done ones included (--json)
+agentbus request                       # the open tracked requests (--all adds the done ones; --json)
 agentbus request next <agent>          # what that agent takes next, before you send it more
 ```
 
