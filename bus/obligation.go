@@ -141,6 +141,29 @@ type Obligation struct {
 	HighID        string // newest wake-relevant id
 	LastDelivered string
 	PendingIDs    []string // every entry in the group's pending list (busmon's Requests: delivered, not acknowledged)
+	// Owed is each wake-relevant entry, oldest first: its id, type, sender
+	// as written (unverified) and, for a verdict, its decision; never its
+	// text. A pending entry whose body was trimmed has its id only. The
+	// dispatcher's auto-pop reads it (auto-pop §3).
+	Owed []OwedEntry
+}
+
+// OwedEntry is one entry an agent owes the bus, without its text.
+type OwedEntry struct {
+	ID, Type, From string
+	Decision       string // a verdict's approve or reject, read from its text's first word; else ""
+}
+
+// owedOf is the entry's OwedEntry.
+func owedOf(id string, f map[string]string) OwedEntry {
+	e := OwedEntry{ID: id, Type: f["type"], From: f["from"]}
+	if e.Type == CmdVerdict {
+		word, _, _ := strings.Cut(f["command"], ":")
+		if w := strings.TrimSpace(word); w == "approve" || w == "reject" {
+			e.Decision = w
+		}
+	}
+	return e
 }
 
 // Wakes reports whether anything is worth waking the agent for.
@@ -223,6 +246,7 @@ func (b *Bus) Obligation(ctx context.Context, agent string, horizon time.Duratio
 				} else {
 					o.Pending++
 					note(p.ID)
+					o.Owed = append(o.Owed, OwedEntry{ID: p.ID})
 				}
 				continue
 			}
@@ -235,6 +259,7 @@ func (b *Bus) Obligation(ctx context.Context, agent string, horizon time.Duratio
 			}
 			o.Pending++
 			note(p.ID)
+			o.Owed = append(o.Owed, owedOf(p.ID, toStringMap(msgs[0].Values)))
 		}
 	}
 
@@ -252,7 +277,9 @@ func (b *Bus) Obligation(ctx context.Context, agent string, horizon time.Duratio
 		}
 		o.Unread++
 		note(m.ID)
+		o.Owed = append(o.Owed, owedOf(m.ID, toStringMap(m.Values)))
 	}
+	sort.SliceStable(o.Owed, func(i, j int) bool { return idLess(o.Owed[i].ID, o.Owed[j].ID) })
 
 	if groupInfo != nil {
 		o.GapPossible = b.gapPossible(ctx, stream, groupInfo.LastDeliveredID)

@@ -307,3 +307,54 @@ func (b *Bus) AutoPop(ctx context.Context, role string) (AutoPopState, error) {
 	}
 	return st, nil
 }
+
+// autoPopDecline: KEYS lease, autopop; ARGV token, role, reason, trigger,
+// waiting.
+var autoPopDecline = redis.NewScript(apRecord + `
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
+rec(KEYS[2], ARGV[2], 'declined', ARGV[3], ARGV[4], ARGV[5])
+return 1`)
+
+// AutoPopDecline records a start the dispatcher declined before the begin
+// (a quota or login hold, the holder not answering: §4), for Needs you.
+// Fenced; the starts and the streak are left as they are.
+func (b *Bus) AutoPopDecline(ctx context.Context, token, role, reason, trigger string, waiting int) error {
+	if !ValidName(role) {
+		return fmt.Errorf("invalid role %q", role)
+	}
+	if !validStreamID(trigger) || waiting < 0 {
+		return fmt.Errorf("auto-pop: invalid decline for %s (trigger %q)", role, trigger)
+	}
+	n, err := autoPopDecline.Run(ctx, b.r, []string{DispatchKey(b.project), AutoPopKey(b.project)}, token, role,
+		clip(reason, SwapReasonMax), trigger, waiting).Int()
+	if err != nil {
+		return err
+	}
+	if n == -1 {
+		return ErrNotHolder
+	}
+	return nil
+}
+
+// autoPopRegistered: KEYS lease, autopop; ARGV token, role.
+var autoPopRegistered = redis.NewScript(`
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
+redis.call('HDEL', KEYS[2], 'fails:' .. ARGV[2])
+return 1`)
+
+// AutoPopRegistered resets role's failure stop (§3.3): the dispatcher saw
+// it registered, verified, with a live terminal in the holder's list (a
+// start by hand that worked). Fenced.
+func (b *Bus) AutoPopRegistered(ctx context.Context, token, role string) error {
+	if !ValidName(role) {
+		return fmt.Errorf("invalid role %q", role)
+	}
+	n, err := autoPopRegistered.Run(ctx, b.r, []string{DispatchKey(b.project), AutoPopKey(b.project)}, token, role).Int()
+	if err != nil {
+		return err
+	}
+	if n == -1 {
+		return ErrNotHolder
+	}
+	return nil
+}
