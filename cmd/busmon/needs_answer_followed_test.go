@@ -93,3 +93,42 @@ func TestNeedsAnswerFollowedByATypedDirective(t *testing.T) {
 		}
 	}
 }
+
+// reportShell: master's report to charlie sent with needs (none for a plain
+// report) and its notice, the reminder owed a minute after, nothing snoozed.
+func reportShell(t *testing.T, needs string) Model {
+	t.Helper()
+	st := &shared{agents: map[string]*agentState{"master": {registered: true, state: "idle"}}, person: "charlie"}
+	set := busmonSettings{PopupAfter: time.Minute, Snooze: 15 * time.Minute}
+	m := newShell(shellConfig{project: "demo", self: "charlie", st: st, settings: set, cache: &busmonCache{Project: "demo"}})
+	m = step(t, m, tea.WindowSizeMsg{Width: 140, Height: 40})
+	m = step(t, m, pollMsg{snap: takeSnapshot(st, shellNow), at: shellNow})
+	rep := needsRep(10, "master", needs, "#1174 is ready to merge\n\n## What is left for you\n- merge #1174")
+	n := noticeEv(11, 10, "master", "charlie")
+	n.Needs = needs
+	m = step(t, m, tailMsg{events: []bus.Event{rep, n}})
+	return pollFold(t, m, time.Hour)
+}
+
+// The person's second evidence (1797352101806-0): master's plain report, a
+// "What is left for you" section in it, raised an "answer master" reminder.
+// Only a --needs answer report is a decision the reminder raises; a report to
+// read stays in For you, marked read, and never pops.
+func TestOnlyANeedsAnswerReportRaisesTheReminder(t *testing.T) {
+	for _, needs := range []string{"", bus.NeedsRead} {
+		m := reportShell(t, needs)
+		i := slices.IndexFunc(m.forYou, func(it attentionItem) bool { return it.Key == "report:"+rid(10) })
+		if i < 0 || m.forYou[i].Needs != bus.NeedsRead {
+			t.Fatalf("needs %q: For you %+v, want its item to read", needs, m.forYou)
+		}
+		for _, s := range []time.Duration{time.Hour, 2 * time.Hour, 5 * time.Hour} {
+			if m = pollFold(t, m, s); m.ui.reminder != nil {
+				t.Fatalf("needs %q: reminder raised at +%v: %+v", needs, s, m.ui.reminder.items)
+			}
+		}
+	}
+	m := reportShell(t, bus.NeedsAnswer)
+	if m.ui.reminder == nil || len(m.ui.reminder.items) != 1 || m.ui.reminder.items[0].Key != "report:"+rid(10) {
+		t.Fatalf("--needs answer: reminder %+v, want its one item", m.ui.reminder)
+	}
+}

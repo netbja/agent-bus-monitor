@@ -415,11 +415,13 @@ func stallItems(records map[string]guardian.Record, now time.Time) []attentionIt
 
 // decisions are the items that wait on a person's decision: asks, waiting
 // agents and gates. The header's for-you badge counts them; the reminder lists
-// them; never an unread line.
+// them; never an unread line, nor a report that asks only to be read (a plain
+// report of master's or a --needs read one): only --needs answer is a decision
+// (busmon-needs-answer-popup, the person's 1797352101806-0).
 func decisions(items []attentionItem) []attentionItem {
 	var out []attentionItem
 	for _, it := range items {
-		if it.Rank != rankUnread && it.Key != mergeUnknownKey {
+		if it.Rank != rankUnread && it.Key != mergeUnknownKey && (it.Rank != rankReport || it.Needs == bus.NeedsAnswer) {
 			out = append(out, it)
 		}
 	}
