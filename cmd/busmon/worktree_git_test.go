@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -163,7 +164,7 @@ func TestReadWorktreeDiffIsBounded(t *testing.T) {
 // GIT_DIR would read another repository) and pins no prompt, no lock, C.
 func TestWtGitEnv(t *testing.T) {
 	env := wtGitEnv([]string{"PATH=/bin", "GIT_DIR=/elsewhere", "GIT_WORK_TREE=/x", "HOME=/h", "LC_ALL=fr_FR"})
-	want := []string{"PATH=/bin", "HOME=/h", "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_CONFIG_NOSYSTEM=1"}
+	want := []string{"PATH=/bin", "HOME=/h", "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_CONFIG_NOSYSTEM=1", "GIT_NO_LAZY_FETCH=1"}
 	if !reflect.DeepEqual(env, want) {
 		t.Fatalf("env %q", env)
 	}
@@ -233,5 +234,85 @@ func TestScanWorktrees(t *testing.T) {
 	}
 	if s := scanWorktrees(context.Background(), t.TempDir(), held, testEnv()); s.Err == "" {
 		t.Fatalf("not a repository: %+v", s)
+	}
+}
+
+// Security S1: a partial clone whose promisor remote's command is the
+// repository's own (core.sshCommand) never runs: a blob the diff needs and
+// does not have is not fetched; the read fails, never "clean".
+func TestReadWorktreeNeverLazyFetches(t *testing.T) {
+	repo, wt, git := wtRepo(t, "task-g", "coder2/task-g")
+	mark := filepath.Join(t.TempDir(), "ran")
+	hook := filepath.Join(t.TempDir(), "ssh.sh")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\ntouch "+mark+"\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(repo, "config", "core.repositoryformatversion", "1")
+	git(repo, "config", "extensions.partialClone", "evil")
+	git(repo, "config", "remote.evil.url", "ssh://example.invalid/x")
+	git(repo, "config", "remote.evil.promisor", "true")
+	git(repo, "config", "core.sshCommand", hook)
+	blob := git(repo, "rev-parse", "HEAD~1:edit.go") // edit.go at the fork point: the diff needs it
+	if err := os.Remove(filepath.Join(repo, ".git", "objects", blob[:2], blob[2:])); err != nil {
+		t.Fatal(err)
+	}
+	info := readWorktree(context.Background(), repo, "dev", wtWant{Task: "task-g", Branch: "coder2/task-g"}, testEnv())
+	if _, err := os.Stat(mark); err == nil {
+		t.Fatal("the promisor remote's command ran")
+	}
+	if info.Err == "" || info.Files != nil {
+		t.Fatalf("a missing blob read as known: %+v", info)
+	}
+	_ = wt
+}
+
+// Every git call the overlay and the Health line make carries the guards: the
+// environment (no lazy fetch, no prompt, no optional lock, no system config)
+// and the flags (no pager, no optional locks, no fsmonitor, no hooks, no
+// transport). A fake git records each call, then runs the real one.
+func TestEveryWorktreeGitCallIsGuarded(t *testing.T) {
+	repo, _, _ := wtRepo(t, "task-h", "coder2/task-h")
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin, log := t.TempDir(), filepath.Join(t.TempDir(), "calls")
+	script := "#!/bin/sh\n{ printf '%s\\n' \"ENV $GIT_NO_LAZY_FETCH $GIT_TERMINAL_PROMPT $GIT_OPTIONAL_LOCKS $GIT_CONFIG_NOSYSTEM $LC_ALL\"; printf 'ARG %s\\n' \"$@\"; echo END; } >> " + log + "\nexec " + real + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := wtGitEnv(append(slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "PATH=") }), "PATH="+bin+":"+os.Getenv("PATH")))
+	ctx := context.Background()
+	info := readWorktree(ctx, repo, "dev", wtWant{Task: "task-h", Branch: "coder2/task-h"}, env)
+	readWorktreeDiff(ctx, info, "edit.go", env)
+	scanWorktrees(ctx, repo, map[string]bool{}, env)
+	if info.Err != "" {
+		t.Fatal(info.Err)
+	}
+	raw, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := strings.Split(strings.TrimSuffix(string(raw), "END\n"), "END\n")
+	// readWorktree: worktree list, config, rev-parse, rev-list, merge-base,
+	// diff, status (origin/dev found at once); the diff: config, diff; the
+	// scan: worktree list.
+	if len(calls) != 10 {
+		t.Fatalf("%d git calls, want 10:\n%s", len(calls), raw)
+	}
+	for _, c := range calls {
+		lines := strings.Split(strings.TrimSpace(c), "\n")
+		if lines[0] != "ENV 1 0 0 1 C" {
+			t.Errorf("call without the environment's guards: %q", c)
+		}
+		args := strings.Join(lines[1:], "\n")
+		for _, f := range []string{"ARG --no-pager\nARG --no-optional-locks", "ARG core.fsmonitor=false", "ARG core.hooksPath=/dev/null", "ARG protocol.allow=never"} {
+			if !strings.Contains(args, f) {
+				t.Errorf("call without %q: %q", f, c)
+			}
+		}
+		if strings.Contains(args, "ARG diff\n") && !strings.Contains(args, "ARG --no-ext-diff\nARG --no-textconv") {
+			t.Errorf("a diff without --no-ext-diff --no-textconv: %q", c)
+		}
 	}
 }

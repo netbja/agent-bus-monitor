@@ -6,8 +6,10 @@
   untracked ones too. Enter shows one file's diff (an untracked file shows none), Esc goes back,
   then closes. Health (F5) gains a `worktrees` line: how many linked worktrees, their disk use, and
   the orphans whose branch no open board entry holds (detached ones included; `.release` never).
-  The git reads (`worktree_git.go`) run with no `GIT_*` variable, no prompt and no optional lock,
-  with `core.fsmonitor` off, `--no-ext-diff --no-textconv`, submodules ignored, and every filter
+  The git reads (`worktree_git.go`, the worktree list included) run with no `GIT_*` variable, no
+  prompt, no optional lock and no lazy fetch (`GIT_NO_LAZY_FETCH=1`: a promisor remote would run the
+  repository's `core.sshCommand`, security S1), with `core.fsmonitor` off, `core.hooksPath=/dev/null`,
+  `protocol.allow=never`, `--no-ext-diff --no-textconv`, submodules ignored, and every filter
   driver the repository's config defines made inert through `GIT_CONFIG_COUNT`. No program the
   repository names ever runs. Paths and diff lines are drawn through `Preview`/`DetailText`. A read
   that fails says why, never "clean".

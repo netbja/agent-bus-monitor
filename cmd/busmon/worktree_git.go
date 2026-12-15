@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/codeintel"
 	"github.com/netbja/agent-bus-monitor/mergequeue"
 )
 
@@ -68,18 +69,31 @@ type wtDiff struct {
 
 // wtGitEnv is environ without any GIT_* variable (a GIT_DIR would read another
 // repository), in the C locale, with no prompt, no optional lock and no system
-// config.
+// config, and no lazy fetch of a partial clone's missing object (a promisor
+// remote would run the repository's core.sshCommand; security S1).
 func wtGitEnv(environ []string) []string {
 	out := slices.DeleteFunc(slices.Clone(environ), func(kv string) bool {
 		k, _, _ := strings.Cut(kv, "=")
 		return strings.HasPrefix(k, "GIT_") || k == "LC_ALL"
 	})
-	return append(out, "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_CONFIG_NOSYSTEM=1")
+	return append(out, "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_CONFIG_NOSYSTEM=1", "GIT_NO_LAZY_FETCH=1")
 }
 
 // wtGitFlags come before every subcommand: no fsmonitor hook, no pager, no
-// colour, no optional lock.
-var wtGitFlags = []string{"--no-pager", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "color.ui=never", "-c", "core.quotePath=false"}
+// colour, no optional lock, no hook, and no transport at all (the backstop
+// for a git older than GIT_NO_LAZY_FETCH, 2.45).
+var wtGitFlags = []string{"--no-pager", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+	"-c", "protocol.allow=never", "-c", "color.ui=never", "-c", "core.quotePath=false"}
+
+// wtList is repo's worktrees (git worktree list --porcelain -z, through
+// wtGit's guards), the main one first; a bare or prunable entry is none.
+func wtList(ctx context.Context, repo string, env []string) ([]codeintel.Worktree, error) {
+	out, err := wtGit(ctx, repo, env, "worktree", "list", "--porcelain", "-z")
+	if err != nil {
+		return nil, err
+	}
+	return codeintel.ParseWorktrees(string(out)), nil
+}
 
 // wtGit runs git in dir, bounded by ctx and wtOutMax; its error never quotes
 // the output.
@@ -169,7 +183,7 @@ func readWorktree(ctx context.Context, repo, base string, want wtWant, env []str
 	}
 	ctx, cancel := context.WithTimeout(ctx, wtReadTimeout)
 	defer cancel()
-	wts, err := mergequeue.Worktrees(ctx, repo, env)
+	wts, err := wtList(ctx, repo, env)
 	if err != nil {
 		return fail("the worktrees could not be read: %v", err)
 	}
@@ -325,7 +339,7 @@ func scanWorktrees(ctx context.Context, repo string, held map[string]bool, env [
 	}
 	ctx, cancel := context.WithTimeout(ctx, wtScanTimeout)
 	defer cancel()
-	wts, err := mergequeue.Worktrees(ctx, repo, env)
+	wts, err := wtList(ctx, repo, env)
 	if err != nil {
 		s.Err = "the worktrees could not be read: " + err.Error()
 		return s
