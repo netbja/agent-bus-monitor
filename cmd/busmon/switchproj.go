@@ -114,17 +114,29 @@ func (m *Model) goBack() tea.Cmd {
 // run (serviceFact's words); "" is unknown, never stopped.
 var stoppedStates = map[string]bool{"down": true, "stopped": true, "failed": true, "gave-up": true}
 
+// servicesDown: the open project's dispatch does not run, however busmon
+// reached it; unknown ("") is never down.
+func (m Model) servicesDown() bool { return stoppedStates[m.snap.dispatch] }
+
 // stoppedBanner: the project was reached by a switch and its dispatch does
-// not run (project-switch-ux item 1).
-func (m Model) stoppedBanner() bool { return m.cfg.from != "" && stoppedStates[m.snap.dispatch] }
+// not run (project-switch-ux item 1): read-only (readonly.go).
+func (m Model) stoppedBanner() bool { return m.cfg.from != "" && m.servicesDown() }
 
 // bannerLine is the stopped project's row under the header: what it is,
 // then the keys out, the way back last.
 func (m Model) bannerLine(width int) Line { return FitLine(m.stoppedBannerSegs(), width) }
 
-// stoppedBannerSegs is bannerLine's words, unfitted (the alert line's).
+// stoppedBannerSegs is bannerLine's words, unfitted (the alert line's). A
+// project busmon opened on directly with its services down (busmon-start-
+// services, the person 2026-12-15) offers S the same way, neither read-only
+// nor a way back.
 func (m Model) stoppedBannerSegs() Line {
 	sep := Seg{Text: " · ", Role: RoleMuted}
+	if !m.stoppedBanner() {
+		return Line{{Text: " services down", Role: RoleAttention, Bold: true}, sep, {Text: "dispatch " + m.snap.dispatch, Role: RoleAttention},
+			sep, {Text: "S", Role: RoleAccent, Bold: true}, {Text: " start services", Role: RoleMuted},
+			sep, {Text: "M", Role: RoleAccent, Bold: true}, {Text: " projects", Role: RoleMuted}}
+	}
 	l := Line{{Text: " stopped project", Role: RoleAttention, Bold: true}, sep, {Text: "read-only", Role: RoleAttention},
 		sep, {Text: "S", Role: RoleAccent, Bold: true}, {Text: " start services", Role: RoleMuted},
 		sep, {Text: "M", Role: RoleAccent, Bold: true}, {Text: " projects", Role: RoleMuted},

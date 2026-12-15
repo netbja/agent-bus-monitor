@@ -46,7 +46,7 @@ func (m Model) alerts() []Line {
 	switch {
 	case m.snap.pause != nil:
 		out = append(out, m.pauseBannerSegs())
-	case m.stoppedBanner():
+	case m.servicesDown(): // reached by a switch (read-only) or opened directly: S either way
 		out = append(out, m.stoppedBannerSegs())
 	}
 	for _, r := range m.nowM.Rows {
