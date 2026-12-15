@@ -234,12 +234,17 @@ func (m *Model) chatAdd(ch *chatView, e bus.Event) {
 	if e.Kind == "report" {
 		ch.entries = slices.DeleteFunc(ch.entries, func(x chatEntry) bool { return x.stream == "cmd" && x.notice == e.ID })
 	}
+	chatInsert(ch, ce)
+	ch.dirty = true
+}
+
+// chatInsert puts ce in id order, before the pending lines (they go last).
+func chatInsert(ch *chatView, ce chatEntry) {
 	i := len(ch.entries)
 	for i > 0 && (ch.entries[i-1].pending || bus.IDLess(ce.id, ch.entries[i-1].id)) {
 		i--
 	}
 	ch.entries = slices.Insert(ch.entries, i, ce)
-	ch.dirty = true
 }
 
 // chatReplyRef is the id a send answers (§8.3): the newest line, when it is
@@ -311,12 +316,12 @@ func (m *Model) chatSent(seq int, id string, ok bool) {
 			continue
 		}
 		dup := slices.ContainsFunc(ch.entries, func(x chatEntry) bool { return ok && id != "" && x.stream == "cmd" && x.id == id })
-		if !ok || dup { // failed, or its entry came first from the tail: that line stays
-			ch.entries = slices.Delete(ch.entries, i, i+1)
-		} else {
-			ch.entries[i].pending, ch.entries[i].id, ch.entries[i].stream = false, id, "cmd"
-			ch.entries[i].at = bus.IDTime(id)
-		}
+		e := ch.entries[i]
+		ch.entries = slices.Delete(ch.entries, i, i+1)
+		if ok && !dup { // sent: in id order, as a newer line from the tail may be there already
+			e.pending, e.id, e.stream, e.at = false, id, "cmd", bus.IDTime(id)
+			chatInsert(ch, e)
+		} // failed, or its entry came first from the tail: that line stays
 		ch.dirty = true
 		break
 	}

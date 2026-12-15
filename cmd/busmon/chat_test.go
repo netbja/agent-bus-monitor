@@ -266,7 +266,7 @@ func TestChatRepliesToTheAgentsNewestMessage(t *testing.T) {
 		history.Entry{Stream: "cmd", ID: histID(now.Add(-2 * time.Minute)), F: map[string]string{"from": "charlie", "target": "architect", "type": "directive", "command": "status?", "human": "yes"}},
 		history.Entry{Stream: "cmd", ID: theirs, F: map[string]string{"from": "architect", "target": "charlie", "type": "reply", "command": "60 or 253?"}},
 	)
-	f := &fakeWriter{}
+	f := &fakeWriter{ids: []string{histID(now), histID(now.Add(time.Second))}} // a send is newer than what it answers
 	m := openChat(t, chatShell(t, 120, 40, f, dir), "architect")
 	m, cmd := pressCmd(t, typeText(t, m, "the 60"), kCtrlS)
 	m = chatRun(t, m, cmd)
@@ -393,5 +393,20 @@ func TestChatSameIDInTwoStreamsIsTwoLines(t *testing.T) {
 	pane := strings.Join(paneText(m), "\n")
 	if !strings.Contains(pane, "the cmd's text") || !strings.Contains(pane, "the report's text") {
 		t.Fatalf("one stream's line is hidden:\n%s", pane)
+	}
+}
+
+// codex r2: an agent's newer message that reaches the tail before the
+// send's id comes back is drawn after the send, in id order.
+func TestChatSendResolvedAfterANewerTailLineKeepsIDOrder(t *testing.T) {
+	f := &fakeWriter{}
+	m := openChat(t, chatShell(t, 120, 40, f, t.TempDir()), "coder")
+	m, cmd := pressCmd(t, typeText(t, m, "my question"), kCtrlS)
+	m = step(t, m, tailMsg{events: []bus.Event{{ID: histID(time.Now()), Kind: "cmd", Type: bus.CmdReply, From: "coder", Target: "charlie", Message: "the newer answer"}}})
+	m = chatRun(t, m, cmd) // the send's id, 1-0, is older than the answer's
+	pane := strings.Join(paneText(m), "\n")
+	q, a := strings.Index(pane, "my question"), strings.Index(pane, "the newer answer")
+	if q < 0 || a < 0 || q > a || strings.Contains(pane, "sending"+GlyphEllipsis) {
+		t.Fatalf("not in id order:\n%s", pane)
 	}
 }

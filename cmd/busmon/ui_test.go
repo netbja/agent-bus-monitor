@@ -28,6 +28,17 @@ type fakeWriter struct {
 	ideaReqs  []string        // each AddIdea's request id
 	// failAfterCommit: the next AddIdea stores the idea, then fails (a reply lost)
 	failAfterCommit bool
+	ids             []string // the ids the typed sends return, in order; then 1-0
+}
+
+// nextID is a typed send's id: the next of ids, else 1-0. Called locked.
+func (f *fakeWriter) nextID() string {
+	if len(f.ids) == 0 {
+		return "1-0"
+	}
+	id := f.ids[0]
+	f.ids = f.ids[1:]
+	return id
 }
 
 func (f *fakeWriter) Resume(_ context.Context, by, message string) (bool, error) {
@@ -44,7 +55,7 @@ func (f *fakeWriter) TypedCmd(_ context.Context, from, target, command string) (
 	if f.failFor[target] {
 		return "", errors.New("refused")
 	}
-	return "1-0", f.fail
+	return f.nextID(), f.fail
 }
 
 func (f *fakeWriter) TypedCmdIntent(_ context.Context, from, target, command, intent, context string) (string, error) {
@@ -54,7 +65,7 @@ func (f *fakeWriter) TypedCmdIntent(_ context.Context, from, target, command, in
 	if f.failFor[target] {
 		return "", errors.New("refused")
 	}
-	return "1-0", f.fail
+	return f.nextID(), f.fail
 }
 
 // DraftReply records a pressed reply action (status-summary §5.4).
@@ -586,5 +597,5 @@ func (f *fakeWriter) TypedReplyIntent(_ context.Context, from, target, command, 
 	if f.failFor[target] {
 		return "", errors.New("refused")
 	}
-	return "1-0", f.fail
+	return f.nextID(), f.fail
 }
