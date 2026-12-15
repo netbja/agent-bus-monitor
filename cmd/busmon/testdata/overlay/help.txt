@@ -1,6 +1,6 @@
 KEYS
   panels
-  tab                  the next frame: Agents, Board, Plan (its Releases column when shown), Activity, wrapping (shift-tab the previous)
+  tab                  the next frame: Agents, Board, Plan, Activity, wrapping (shift-tab the previous)
   shift-tab            the previous frame
   F5                   health
   F6                   ideas
@@ -41,7 +41,7 @@ KEYS
   esc                  back
   F3 s                 services
   R                    since you left: Activity lists what happened since your last visit, newest first (enter opens a line, Y copies them); R again: back to the normal filter
-  p P                  the batch's plan in a drawer: NOW, NEXT, LATER, DONE, the progress; enter opens a task, d shows done, esc closes
+  p P                  the Plan tab full screen: the same header, matrix and strip, taller; esc (or p again) returns to the tab you were on
   d                    Board and Plan: show or hide their done tasks (the Board's Done column)
   c                    chat with master: the compose window on @master, master's line marked read; on a Board card, with its owner, an unclosed review's suggested act written in (close it if merged, else challenge a reviewer), sent only when you send
   a                    Plan: attach the selected UNPLANNED item to a task: pick the task in the list, enter attaches, esc cancels (agentbus plan attach)
@@ -49,7 +49,7 @@ KEYS
   x                    Plan: mark the selected UNPLANNED item not plan work (agentbus plan ignore)
   z                    Plan: undo the selected UNPLANNED item's sort (d shows the sorted items); master never changes what you sorted
   D                    Plan: switch between the active plan and the draft that awaits your yes, when both exist (the draft alone is shown directly)
-  V                    Plan: show or hide the Releases column (past releases, the current one, the next one's decided ideas); shown by itself from 130 columns
+  V                    Plan: the release list in an overlay (the next release with its decided ideas, the current plan, the 5 latest, older ones by month); enter opens a release's plan, read only, esc or V again closes
   U                    tokens: account limits, the 24h chart and seven days, this project's agents
   C                    settings: display, attention and your name, changed in config.toml
   M                    projects: every project of this host, its state, agents, keys, services and holder; sleep, stop or back one up
@@ -111,12 +111,11 @@ KEYS
   s                    a report's page: unfold or fold its sources line (↳ N sources), one source a line, its ids links
   1-3                  a report's page with suggested actions (the bar under it): run the n-th; open opens its page, reply shows the text the sender drafted and sends it as your press after y, never as your typed words (enter never runs one)
   1-3                  an item's page (For you): open its n-th Context line, a message attached to it, in full (a click too; on a question's page, or a report's with actions, where the digits choose an option or an action, a click)
-  d                    the plan (p): show or fold the done tasks
   X                    Services (F3): restart the selected service (dispatch, missions) with agentbus service restart, after you confirm; the person's act, never an agent's; holders and Redis are not restarted here
   l                    Services (F3): the selected service's log (enter too; ↑↓ choose the card, ←→ too when side by side)
   esc q                close
   enter                tokens (U): inspect the 24h chart, from its newest bucket; ←→ then step a bucket
-  + -                  a tracked request's page, the plan drawer (p) or a plan task's page: raise or lower its priority (low, normal, high)
+  + -                  a tracked request's page or a plan task's page: raise or lower its priority (low, normal, high)
   r i I                reply in the compose window: on an agent's page to that agent; on a message, report or note page to its sender, an agent, prefilled with re: and its first line
   ^C                   quit (everywhere)
   answering questions

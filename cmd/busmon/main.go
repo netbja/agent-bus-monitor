@@ -687,7 +687,7 @@ type shared struct {
 	notes    []memory.Question
 	notesErr bool // the last read failed: IDEAS says so too
 	// releasesOf reads the release tags and plan files of the project's
-	// checkout on this machine (the Plan tab's Releases column, releases.go);
+	// checkout on this machine (V's release list over the Plan tab, releases.go);
 	// nil: no checkout here.
 	releasesOf func(context.Context) (releaseData, error)
 	// forge is the checkout's forge (delivery.forge and its origin), read

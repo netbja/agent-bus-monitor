@@ -18,8 +18,8 @@ var narrowPanels = []PanelID{PanelNow, PanelPlan, PanelActivity, PanelAgents}
 // tabbedPanels are the lower panel's lists: its tabs.
 var tabbedPanels = slices.Clone(lowerTabs)
 
-// shellPanels are every list the shell fills: the views and the Plan tab's
-// Releases column.
+// shellPanels are every list the shell fills: the views and V's release
+// list over the Plan tab.
 var shellPanels = append(slices.Clone(narrowPanels), PanelReleases)
 
 // shellCounts is what the shell's layout needs to know about the content.
@@ -39,13 +39,8 @@ type shellLayout struct {
 	ForYouRows, AgentRows int
 	Active                PanelID
 	Visible               []PanelID // focus order
-	// Drawer is the plan drawer's frame at the wide tier, sized to its
-	// content when the zone under it keeps room for the active tab (Lower
-	// then), zero otherwise (views-redesign §4.2: the free height goes to
-	// Activity or the Board).
-	Drawer Rect
-	// Side is the Releases column right of the Plan tab (plan-tab-r3 item
-	// 5), zero when hidden; Lower is then the Plan's part of the zone.
+	// Side is V's release list over the Plan tab (plan-lifecycle r7
+	// §B10.6), zero when closed.
 	Side Rect
 	// Banner is the row under the header for a stopped project reached by a
 	// switch (project-switch-ux item 1); zero otherwise.
@@ -59,7 +54,7 @@ func withBanner(l shellLayout) shellLayout {
 		return l
 	}
 	top := l.Header.Y + l.Header.H
-	for _, r := range []*Rect{&l.Tabs, &l.ForYou, &l.Agents, &l.Lower, &l.Input, &l.Footer, &l.Drawer, &l.Side} {
+	for _, r := range []*Rect{&l.Tabs, &l.ForYou, &l.Agents, &l.Lower, &l.Input, &l.Footer, &l.Side} {
 		if r.H > 0 && r.Y >= top {
 			r.Y++
 		}
@@ -68,26 +63,8 @@ func withBanner(l shellLayout) shellLayout {
 	return l
 }
 
-// fitDrawer sizes the wide drawer to its content, need rows with its
-// borders, when the zone under it keeps minShellLower rows for the active
-// tab (not the Plan tab itself, which would show the plan twice): Lower
-// is then that zone. Otherwise the drawer takes the zone down to the
-// footer, as before, and Lower is zero. need 0 (a page opened from the
-// drawer): the whole zone.
-func fitDrawer(l shellLayout, need int) shellLayout {
-	top := l.belowHeader()
-	l.Drawer = Rect{0, top, l.Header.W, l.Footer.Y - top}
-	if need > 0 && l.Active != PanelPlan && l.Input.Y-(top+need) >= minShellLower {
-		l.Drawer.H = need
-		l.Lower = Rect{0, top + need, l.Header.W, l.Input.Y - top - need}
-		return l
-	}
-	l.Lower = Rect{}
-	return l
-}
-
 // belowHeader is the first row under the header and the alert line: where
-// the plan drawer starts now that For you is gone (busmon-future §4.3).
+// the Plan full screen starts (P, plan-lifecycle r7 §B10.5).
 func (l shellLayout) belowHeader() int {
 	if l.Banner.H > 0 {
 		return l.Banner.Y + l.Banner.H
@@ -95,31 +72,24 @@ func (l shellLayout) belowHeader() int {
 	return l.Header.Y + l.Header.H
 }
 
-// releasesMinWidth is busmon's width from which the Plan tab shows its
-// Releases column by itself (plan-tab-r3 item 5).
-const releasesMinWidth = 130
+// releasesWidth is the release list's width over a zone w cells wide:
+// half of it, between 32 and 56 cells, inside its border.
+func releasesWidth(w int) int { return min(clamp(w/2, 32, 56), w-4) }
 
-// releasesWidth is the column's width at a zone w cells wide: a quarter,
-// between 32 and 44 cells.
-func releasesWidth(w int) int { return clamp(w/4, 32, 44) }
-
-// withReleases gives the Plan tab's zone a Releases column on its right,
-// after the Plan in the focus order; never at the narrow tier, nor when the
-// Plan would keep less than minPlanWidth cells.
+// withReleases lays V's release list over the Plan tab's zone, centred, one
+// row and two cells inside its frame, after the Plan in the focus order so
+// it draws over it and takes its clicks (plan-lifecycle r7 §B10.6); the
+// Plan keeps its whole zone. Too small a zone (under 36 x 7) shows none.
 func withReleases(l shellLayout) shellLayout {
-	sw := releasesWidth(l.Lower.W)
-	if l.Active != PanelPlan || l.Tier == TierNarrow || l.Lower.H == 0 || l.Lower.W-sw < minPlanWidth {
+	r := l.Lower
+	if l.Active != PanelPlan || r.W < 36 || r.H < 7 {
 		return l
 	}
-	l.Lower.W -= sw
-	l.Side = Rect{l.Lower.X + l.Lower.W, l.Lower.Y, sw, l.Lower.H}
-	i := slices.Index(l.Visible, PanelPlan)
-	l.Visible = slices.Insert(slices.Clone(l.Visible), i+1, PanelReleases)
+	w, h := releasesWidth(r.W), min(r.H-2, 20)
+	l.Side = Rect{r.X + (r.W-w)/2, r.Y + 1 + (r.H-2-h)/2, w, h}
+	l.Visible = append(slices.Clone(l.Visible), PanelReleases)
 	return l
 }
-
-// minPlanWidth is the least the Plan keeps beside the Releases column.
-const minPlanWidth = 60
 
 const (
 	minShellLower     = 8 // the tabbed panel at the wide tier

@@ -115,7 +115,7 @@ func TestPlanTaskStartAction(t *testing.T) {
 	}
 	// Outside a plan task page the keys start nothing, even on a page whose
 	// key is a startable task's id.
-	for _, pg := range []page{{kind: ovAgent, key: "release"}, {kind: ovAgent, key: "coder"}, {kind: ovHelp}, {kind: ovPlan}} {
+	for _, pg := range []page{{kind: ovAgent, key: "release"}, {kind: ovAgent, key: "coder"}, {kind: ovHelp}} {
 		n := m
 		n.rd = newReader()
 		run(t, n, n.push(pg))

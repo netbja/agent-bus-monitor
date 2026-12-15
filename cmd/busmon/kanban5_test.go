@@ -113,7 +113,6 @@ func TestTabCyclesTheFrames(t *testing.T) {
 	pinLocal(t)
 	for _, size := range [][2]int{{80, 30}, {120, 40}, {160, 45}} {
 		m := fixtureShell(t, size[0], size[1])
-		m.ui.releases = -1 // the Plan's Releases column hidden: TestTabThroughReleases has it
 		m.focusPanel(PanelAgents)
 		var got []PanelID
 		for range 5 {
@@ -136,21 +135,6 @@ func TestTabCyclesTheFrames(t *testing.T) {
 				t.Errorf("%v: %c focuses %v, want %v", size, d, n.ui.focus, want)
 			}
 		}
-	}
-}
-
-// The Plan tab's Releases column, when shown, is part of the Plan's frame:
-// Tab goes Plan › Releases › Activity (plan-tab-r3 item 5 keeps its focus).
-func TestTabThroughReleases(t *testing.T) {
-	m := keys(t, planShellWith(t, shortPlan(), 160, 40, releasesFixture), '2', kTab)
-	if m.ui.focus != PanelReleases {
-		t.Fatalf("tab from the Plan: %v, want Releases", m.ui.focus)
-	}
-	if m = keys(t, m, kTab); m.ui.focus != PanelActivity {
-		t.Fatalf("tab from Releases: %v, want Activity", m.ui.focus)
-	}
-	if m = keys(t, m, kBacktab, kBacktab); m.ui.focus != PanelPlan {
-		t.Fatalf("shift-tab twice from Activity: %v, want the Plan", m.ui.focus)
 	}
 }
 

@@ -90,7 +90,7 @@ const (
 	ActRecap          // R: Activity on the since-left filter, or back (busmon-kanban §6)
 	ActHealth         // open project health details
 	ActPickType       // the picker: a typed character or backspace edits the filter
-	ActPlan           // open the batch's plan: the drawer (p, P; home-inbox-drawer §4.4)
+	ActPlan           // the Plan tab full screen (p, P; plan-lifecycle r7 §B10.5)
 	ActShowDone       // the plan board: show or fold DONE (d)
 	ActTab5           // the shell's narrow tier: the fifth view
 	ActTab6           // the shell's narrow tier: the sixth view (Plan)
@@ -124,7 +124,7 @@ const (
 	ActTokens         // open the tokens page (U)
 	ActInspect        // the tokens page: inspect the 24h chart (enter)
 	ActInspectStep    // the tokens page, inspecting: the bucket before or after
-	ActReleases       // the Plan tab: show or hide its Releases column (V, plan-tab-r3 item 5)
+	ActReleases       // the Plan tab: the release list, an overlay (V, plan-lifecycle r7 §B10.6)
 	ActSettings       // open the settings page (C)
 	ActHistory        // open the history page (H)
 	ActAbout          // open About (A): the versions, a modal over the view
@@ -263,7 +263,7 @@ var (
 	activityOnly  = []PanelID{PanelActivity}
 	arrows        = GlyphUp + GlyphDownArrow
 	panelBindings = []binding{
-		{Keys: "tab", Hint: "frame", Help: "the next frame: Agents, Board, Plan (its Releases column when shown), Activity, wrapping (shift-tab the previous)", Act: ActNextPanel, match: keyIs(keyTab)},
+		{Keys: "tab", Hint: "frame", Help: "the next frame: Agents, Board, Plan, Activity, wrapping (shift-tab the previous)", Act: ActNextPanel, match: keyIs(keyTab)},
 		{Keys: "shift-tab", Help: "the previous frame", Act: ActPrevPanel, match: keyIs(keyBacktab)},
 		{Keys: "F5", Hint: "health", Act: ActHealth, match: keyIs(keyF5)},
 		{Keys: "F6", Hint: "ideas", Act: ActIdeas, match: keyIs(keyF6)},
@@ -315,7 +315,7 @@ var (
 		{Keys: "esc", Hint: "back", Act: ActEscape, match: keyIs(keyEscape)},
 		{Keys: "F3", Hint: "services", Alt: "s", Act: ActServices, match: either(keyIs(keyF3), runeIs('s'))},
 		{Keys: "R", Help: "since you left: Activity lists what happened since your last visit, newest first (enter opens a line, Y copies them); R again: back to the normal filter", Act: ActRecap, match: runeIs('R')},
-		{Keys: "p P", Hint: "plan", Help: "the batch's plan in a drawer: NOW, NEXT, LATER, DONE, the progress; enter opens a task, d shows done, esc closes", Act: ActPlan, match: runeIs('p', 'P')},
+		{Keys: "p P", Hint: "plan", Help: "the Plan tab full screen: the same header, matrix and strip, taller; esc (or p again) returns to the tab you were on", Act: ActPlan, match: runeIs('p', 'P')},
 		{Keys: "d", Hint: "done", Help: "Board and Plan: show or hide their done tasks (the Board's Done column)", Act: ActShowDone, Panels: []PanelID{PanelPlan, PanelNow}, match: runeIs('d')},
 		{Keys: "c", Help: "chat with master: the compose window on @master, master's line marked read; on a Board card, with its owner, an unclosed review's suggested act written in (close it if merged, else challenge a reviewer), sent only when you send", Act: ActChat, match: runeIs('c')},
 		{Keys: "a", Hint: "attach", Help: "Plan: attach the selected UNPLANNED item to a task: pick the task in the list, enter attaches, esc cancels (agentbus plan attach)", Act: ActPlanAttach, Panels: []PanelID{PanelPlan}, match: runeIs('a')},
@@ -323,7 +323,7 @@ var (
 		{Keys: "x", Hint: "not plan work", Help: "Plan: mark the selected UNPLANNED item not plan work (agentbus plan ignore)", Act: ActPlanIgnore, Panels: []PanelID{PanelPlan}, match: runeIs('x')},
 		{Keys: "z", Hint: "undo", Help: "Plan: undo the selected UNPLANNED item's sort (d shows the sorted items); master never changes what you sorted", Act: ActPlanUndo, Panels: []PanelID{PanelPlan}, match: runeIs('z')},
 		{Keys: "D", Hint: "draft", Help: "Plan: switch between the active plan and the draft that awaits your yes, when both exist (the draft alone is shown directly)", Act: ActPlanDraft, Panels: []PanelID{PanelPlan}, match: runeIs('D')},
-		{Keys: "V", Hint: "releases", Help: "Plan: show or hide the Releases column (past releases, the current one, the next one's decided ideas); shown by itself from 130 columns", Act: ActReleases, Panels: []PanelID{PanelPlan, PanelReleases}, match: runeIs('V')},
+		{Keys: "V", Hint: "releases", Help: "Plan: the release list in an overlay (the next release with its decided ideas, the current plan, the 5 latest, older ones by month); enter opens a release's plan, read only, esc or V again closes", Act: ActReleases, Panels: []PanelID{PanelPlan, PanelReleases}, match: runeIs('V')},
 		{Keys: "U", Help: "tokens: account limits, the 24h chart and seven days, this project's agents", Act: ActTokens, match: runeIs('U')},
 		{Keys: "C", Help: "settings: display, attention and your name, changed in config.toml", Act: ActSettings, match: runeIs('C')},
 		{Keys: "M", Help: "projects: every project of this host, its state, agents, keys, services and holder; sleep, stop or back one up", Act: ActProjects, match: runeIs('M')},
@@ -465,13 +465,12 @@ var (
 		{Keys: "s", Hint: "sources", Help: "a report's page: unfold or fold its sources line (" + sourcesMark + "N sources), one source a line, its ids links", Act: ActSources, OnPage: true, match: runeIs('s')},
 		{Keys: "1-3", Hint: "action", Help: "a report's page with suggested actions (the bar under it): run the n-th; open opens its page, reply shows the text the sender drafted and sends it as your press after y, never as your typed words (enter never runs one)", Act: ActRunAction, OnPage: true, match: runeIs('1', '2', '3')},
 		{Keys: "1-3", Hint: "context", Help: "an item's page (For you): open its n-th Context line, a message attached to it, in full (a click too; on a question's page, or a report's with actions, where the digits choose an option or an action, a click)", Act: ActContext, OnPage: true, match: runeIs('1', '2', '3')},
-		{Keys: "d", Hint: "done", Help: "the plan (p): show or fold the done tasks", Act: ActShowDone, OnPage: true, match: runeIs('d')},
 		{Keys: "X", Hint: "restart", Help: "Services (F3): restart the selected service (dispatch, missions) with agentbus service restart, after you confirm; the person's act, never an agent's; holders and Redis are not restarted here", Act: ActServiceRestart, OnPage: true, match: runeIs('X')},
 		{Keys: "l", Help: "Services (F3): the selected service's log (enter too; " + arrows + " choose the card, " + GlyphArrowL + GlyphArrowR + " too when side by side)", Act: ActServiceLog, OnPage: true, match: runeIs('l')},
 		{Keys: "esc q", Hint: "close", Act: ActClose, match: either(keyIs(keyEscape), runeIs('q'))},
 		{Keys: "enter", Hint: "inspect", Help: "tokens (U): inspect the 24h chart, from its newest bucket; " + GlyphArrowL + GlyphArrowR + " then step a bucket", Act: ActInspect, OnPage: true, match: keyIs(keyEnter)}, // after ActAsk's row, which takes enter (readerKey inspects through it), and after close, whose hint comes first: the help and the hint (pageOffers)
 		// After close: on a narrow footer the way out stays (message-reply-key).
-		{Keys: "+ -", Hint: "priority", Help: "a tracked request's page, the plan drawer (p) or a plan task's page: raise or lower its priority (low, normal, high)", Act: ActPriorityUp, OnPage: true, match: runeIs('+')},
+		{Keys: "+ -", Hint: "priority", Help: "a tracked request's page or a plan task's page: raise or lower its priority (low, normal, high)", Act: ActPriorityUp, OnPage: true, match: runeIs('+')},
 		{Keys: "-", Act: ActPriorityDown, OnPage: true, match: runeIs('-')},
 		{Keys: "r", Hint: "reply", Alt: "i I", Help: "reply in the compose window: on an agent's page to that agent; on a message, report or note page to its sender, an agent, prefilled with re: and its first line", Act: ActComposeOpen, OnPage: true, match: runeIs('r', 'i', 'I')},
 	}

@@ -8,7 +8,7 @@
 │───│   u      the next unread line for you                                │───│
 │▌re│   R      since you left: what happened since your last visit, in     │   │
 │▌ a│          Activity                                                    │   │
-│▌ !│   p P    the plan, in a drawer (d shows what is done)                │   │
+│▌ !│   p P    the Plan full screen (esc returns)                          │   │
 │   │   f      filter Activity                                             │   │
 │ ne│   + -    Board and Plan: a tracked request's priority; agents take   │   │
 │  w│          high first                                                  │   │

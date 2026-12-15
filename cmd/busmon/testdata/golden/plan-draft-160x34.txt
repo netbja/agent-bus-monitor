@@ -1,25 +1,25 @@
-╭─  1 Board   2 Plan   3 Activity    DRAFT v0 ─────────────────────────── 4 tasks · checks required · awaits your yes ─╮
-│  master down                                                                                      1 question · c chat│
-│                                                                                                                      │
-│▶ DRAFT · inactive · awaiting typed=yes   ♙ ask 1795901234567-0   enter answers                                       │
-│                                                                                                                      │
-│Notes API          0/2                                                                                                │
-│  ◇ api-schema    Schema and migrations for users and notes               coder  go test ./store/...                  │
-│  ◇ api-auth      Login and sessions                                      coder  scripts/check.sh auth                │
-│Your steps         0/2                                                                                                │
-│  ◇ host-account  Create the hosting account and give its token           ♙ you                                       │
-│  ◇ demo          Try the app on your phone                               ♙ you                                       │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
-│ question  Adopt plan v0 (docs/plans/v0.json, 4 tasks) as the active plan? id plan-5be0aa11bb22cc33                   │
-│ BUILD.md  Goal: A private notes app for one person, reachable from a phone. · Done when: 2 checks · Out of scope: s… │
-╰─ ↑↓ select  enter task  ·  proposed tasks cannot be prioritised or marked done ──────────────────────────────────────╯
+╭─  1 Board   2 Plan   3 Activity    DRAFT v0 ────────────────────────────────────── docs/plans/v0.json@3f9c2ab · 4 tasks · checks required · awaits your yes ─╮
+│  master down                                                                                                                              1 question · c chat│
+│                                                                                                                                                              │
+│▶ DRAFT · inactive · awaiting typed=yes   ♙ ask 1795901234567-0   enter answers                                                                               │
+│                                                                                                                                                              │
+│Notes API          0/2                                                                                                                                        │
+│  ◇ api-schema    Schema and migrations for users and notes                                                       coder  go test ./store/...                  │
+│  ◇ api-auth      Login and sessions                                                            coder  scripts/check.sh auth                 after api-schema │
+│Your steps         0/2                                                                                                                                        │
+│  ◇ host-account  Create the hosting account and give its token                                                   ♙ you                                       │
+│  ◇ demo          Try the app on your phone                                                       ♙ you                                        after api-auth │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
+│ question  Adopt plan v0 (docs/plans/v0.json, 4 tasks) as the active plan? id plan-5be0aa11bb22cc33                                                           │
+│ BUILD.md  Goal: A private notes app for one person, reachable from a phone. · Done when: 2 checks · Out of scope: sharing, offline mode · Run: scripts/chec… │
+╰─ ↑↓ select  enter task  ·  proposed tasks cannot be prioritised or marked done ──────────────────────────────────────────────────────────────────────────────╯

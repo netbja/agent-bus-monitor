@@ -66,8 +66,7 @@ func TestReleasesList(t *testing.T) {
 	// On the shell: enter on a month opens it, esc closes it, the
 	// selection staying on the month.
 	m := planShellWith(t, v6Plan(), 160, 45, func(st *shared) { st.releases = data })
-	m = keys(t, m, '2')
-	m.ui.focus = PanelReleases
+	m = keys(t, m, '2', 'V') // the list over the Plan (r7 §B10.6)
 	m.lists.releases.Select(releaseMonthKey + "2026-10")
 	m = keys(t, m, kEnter)
 	if m.ui.releaseMonth != "2026-10" || !strings.Contains(strings.Join(text(m.lists.releases.items), "\n"), "  v0.21.0  2026-10-20") {

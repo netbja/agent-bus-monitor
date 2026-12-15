@@ -65,7 +65,6 @@ const (
 	ovHealth
 	ovHelp
 	ovAsk
-	ovPlan          // the batch's plan (P)
 	ovPlanTask      // one task of the plan; Esc returns to the plan
 	ovNotices       // a Requests notice group: its notices, one line each
 	ovServiceLog    // a service's log tail, opened from its F3 card
@@ -81,7 +80,7 @@ const (
 	ovIdeas         // the Ideas page (F6): the project's ideas by state
 	ovMemory        // the Memory page (F7): the person's facts on this host (memory_page.go)
 	ovMemoryTopic   // one topic of the Memory page, its key the topic
-	ovRelease       // a release of the Plan tab's Releases column: its plan, read only (plan-tab-r3 item 5)
+	ovRelease       // a release of V's release list: its plan, read only (plan-tab-r3 item 5, r7 §B10.6)
 	ovAudit         // the Audit list (a on History): the last audit entries, read only (audit spec §4)
 	ovKinds         // keep last: the number of kinds (TestEveryViewPages has a row per kind)
 )

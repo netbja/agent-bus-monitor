@@ -206,16 +206,17 @@ func (m *Model) fillPlanTab(lower int) {
 	if l.Selected() == "" {
 		m.selectFirstPlanTask()
 	}
-	var label Line
-	if d := p.draft; d.has { // a draft waits over it (§12.2)
+	label := Line{{Text: Preview(p.file.Plan) + " " + GlyphDown, Role: RoleMuted}} // the release selector, V (r7 §B10.6)
+	if d := p.draft; d.has {                                                       // a draft waits over it (§12.2)
 		text, waiting := draftBanner(d)
 		if waiting {
 			text = "waiting"
 		}
-		label = Line{{Text: Preview(d.rec.Plan) + " draft " + text, Role: RoleMuted}}
-		if label.Width() > lower/3 {
-			label = Line{{Text: Preview(d.rec.Plan) + " draft", Role: RoleMuted}}
+		draft := Line{{Text: Preview(d.rec.Plan) + " draft " + text + "  ", Role: RoleMuted}}
+		if draft.Width()+label.Width() > lower/3 {
+			draft = Line{{Text: Preview(d.rec.Plan) + " draft  ", Role: RoleMuted}}
 		}
+		label = append(draft, label...)
 	}
 	l.SetFrame(m.lowerTitle(PanelPlan, title), label)
 	if _, strip := planTabWidths(lower, m.layout.Tier); strip {
@@ -267,6 +268,12 @@ func (m *Model) planTabItems(p planState, lower int) []ListItem {
 	if l := planIssuesLine(mx, wide); l != nil {
 		items = append(items, ListItem{Line: l, Wide: true})
 	}
+	// No read failed: the '?' rows wait for the ledger's first read
+	// (busmon-states-unknown; the drawer said it, the tab says it now, r7 §B10.5).
+	catching := p.catching && slices.ContainsFunc(p.rows, func(r plan.Row) bool { return r.State == plan.Unknown })
+	if catching {
+		items = append(items, ListItem{Line: Line{{Text: "reading the review ledger: states known in a moment", Role: RoleMuted}}, Wide: true})
+	}
 	if d := p.draft; d.has { // the draft's banner under the header (onboarding §12.2), enter its ask
 		items = append(items, ListItem{}, ListItem{Key: planTabDraftAsk, Line: draftOverBanner(d, lower), Selectable: true})
 	}
@@ -283,7 +290,9 @@ func (m *Model) planTabItems(p planState, lower int) []ListItem {
 	}
 	if secs, unknownOnly := planSections(p.rows); unknownOnly {
 		m.ui.plan.order = nil
-		items = append(items, ListItem{Line: Line{{Text: "a read failed: states unknown", Role: RoleMuted}}})
+		if !catching { // a catch-up is said above, never as a failed read
+			items = append(items, ListItem{Line: Line{{Text: "a read failed: states unknown", Role: RoleMuted}}})
+		}
 		cols := planTabColsOf(p, ix, m.planFull())
 		var unknown []plan.Row
 		done := 0
@@ -608,4 +617,44 @@ func (m *Model) planKey(act Action) (tea.Cmd, bool) {
 		}
 	}
 	return nil, false
+}
+
+// togglePlanFull is P (and p): the Plan tab's renderer over the whole body,
+// the Agents frame and the tabs gone, the tab it came from kept for esc;
+// again, or esc, returns there (plan-lifecycle r7 §B10.5, §B10.7). No plan
+// loaded: the flash says how to load one.
+func (m *Model) togglePlanFull() {
+	if m.ui.planFull {
+		m.ui.planFull = false
+		m.focusPanel(m.ui.planBack)
+		m.refresh()
+		return
+	}
+	if !m.snap.planState.loaded {
+		m.ui.flash, m.ui.flashErr = "no plan loaded (master: agentbus plan draft, the person's yes, then plan load)", false
+		return
+	}
+	m.ui.planBack = m.ui.focus
+	if m.ui.planBack == PanelReleases {
+		m.ui.planBack = PanelPlan
+	}
+	m.focusTab(PanelPlan)
+	m.ui.planFull = true
+	m.refresh()
+}
+
+// planFullLayout is l with the Plan in the whole body: from under the
+// header (and its banner) to the input line, or the footer when none.
+func planFullLayout(l shellLayout) shellLayout {
+	if l.Tier == TierTooSmall {
+		return l
+	}
+	top, bottom := l.belowHeader(), l.Footer.Y
+	if l.Input.H > 0 {
+		bottom = l.Input.Y
+	}
+	l.Tabs, l.Agents, l.ForYou, l.AgentRows, l.ForYouRows = Rect{}, Rect{}, Rect{}, 0, 0
+	l.Lower = Rect{0, top, l.Header.W, bottom - top}
+	l.Active, l.Visible = PanelPlan, []PanelID{PanelPlan}
+	return l
 }

@@ -33,10 +33,8 @@ type page struct {
 	threadPlain string // Y
 	top         int    // the first body line shown
 	built       pageStamp
-	dirty       bool   // its own state changed since the build (cursor, thread)
-	fixed       bool   // its body was given at open (services, a verdict): never rebuilt
-	drawer      bool   // ovPlan opened as the plan drawer (p, P): at the wide tier, under For you (views-redesign §4.1)
-	detail      []Line // ovPlan: the selected task's detail (wide tier), drawn under the body, inside the frame (views-redesign §4.1)
+	dirty       bool // its own state changed since the build (cursor, thread)
+	fixed       bool // its body was given at open (services, a verdict): never rebuilt
 
 	plainWhat, threadWhat string // what y and Y copy, as the frame and the footer name it ("" = text, thread)
 
@@ -63,10 +61,7 @@ type page struct {
 	infoOpen    bool // z: Info opened in a short terminal (folded otherwise, Q3)
 	infoLine    Line // folded Info's one line
 
-	sel       int        // ovPlan: the selected item
-	expanded  bool       // ovPlan: the done group is open
-	laterOpen bool       // ovPlan: LATER open below the wide tier (views-redesign §4)
-	items     []planItem // ovPlan
+	sel int // the selected item (the audit page)
 
 	from     PanelID // the list the page was opened from (A5: n/p move in it)
 	fromList bool
@@ -255,20 +250,8 @@ type answerMsg struct {
 
 // readerRect is the reader's zone: the tabbed panel and the input, or at the
 // narrow tier the view, down to the footer.
-//
-// The plan drawer, at the wide tier, is under For you (whose rows are its
-// own then: shellDrawer), the whole width, down to the footer; a page opened
-// from it is drawn there too: the bottom page's flag decides for the whole
-// stack (home-inbox-drawer §4.4, views-redesign §4.1 point 1).
 func (m *Model) readerRect() Rect {
 	l := m.layout
-	if l.Tier == TierWide && len(m.rd.pages) > 0 && m.rd.pages[0].drawer {
-		if l.Drawer.H > 0 { // sized to its content (fitDrawer, views-redesign §4.2)
-			return l.Drawer
-		}
-		y := l.belowHeader()
-		return Rect{0, y, m.width, l.Footer.Y - y}
-	}
 	switch l.Tier {
 	case TierWide, TierMedium:
 		return Rect{0, l.Lower.Y, m.width, l.Footer.Y - l.Lower.Y}
@@ -286,8 +269,8 @@ func (m *Model) readerWidth() int { return max(20, m.readerRect().W-4) }
 
 func (m *Model) readerRows() int { return max(0, m.readerRect().H-2) }
 
-// pageRows is the top page's body rows: the reader's, less the plan's
-// detail drawn under the body (views-redesign §4.1).
+// pageRows is the top page's body rows: the reader's, or the agent page's
+// Info frame's.
 func (m *Model) pageRows(p *page) int {
 	if p == nil {
 		return m.readerRows()
@@ -295,7 +278,7 @@ func (m *Model) pageRows(p *page) int {
 	if _, info, ok := m.agentFrames(p); ok { // the agent page: Info's rows
 		return max(0, info.H-2)
 	}
-	return max(0, m.readerRows()-len(p.detail))
+	return m.readerRows()
 }
 
 // push opens a page over the current one; a message page also reads its thread.
@@ -451,20 +434,6 @@ func (m *Model) pushAskOf(agent string) tea.Cmd {
 	}
 	m.ui.flash, m.ui.flashErr = "no open question", false
 	return nil
-}
-
-func (m *Model) pushPlan() tea.Cmd {
-	if !m.snap.planState.loaded {
-		m.ui.flash, m.ui.flashErr = "no plan loaded (master: agentbus plan draft, the person's yes, then plan load)", false
-		return nil
-	}
-	return m.push(page{kind: ovPlan, drawer: true})
-}
-
-// planDrawerWidths is the plan page's list width and whether the selected
-// task's detail goes under it (the wide tier, §4.1).
-func (m *Model) planDrawerWidths() (list int, side bool) {
-	return planTabWidths(m.readerWidth(), m.layout.Tier)
 }
 
 // buildPage (re)builds the top page's body when it is stale; it reports
@@ -639,18 +608,6 @@ func (m *Model) buildPage() bool {
 		}
 	case ovHelp:
 		p.title, p.body = helpTitle(), helpText()
-	case ovPlan:
-		lw, wide := m.planDrawerWidths()
-		v := planBoardOf(s.planState, p.sel, p.expanded, p.laterOpen, now, lw, m.layout.Tier, wide, s.requests)
-		if p.sel >= len(v.items) {
-			p.sel = max(0, len(v.items)-1)
-			v = planBoardOf(s.planState, p.sel, p.expanded, p.laterOpen, now, lw, m.layout.Tier, wide, s.requests)
-		}
-		p.body, p.plain, p.items, p.detail = v.lines, v.plain, v.items, v.detail
-		p.title = "Plan"
-		if s.plan != nil {
-			p.title += " " + GlyphNone + " " + strings.TrimPrefix(planSeg(*s.plan, now).text(), "plan ")
-		}
 	case ovHistory:
 		// The rows are built once per load, filter and width; a move or a
 		// poll re-marks the selected row (history-view-lag).
@@ -954,12 +911,6 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 			break
 		}
 		return m.notifySetupKey(act, k)
-	case ovPlan:
-		if act == ActShowDone { // d: show or fold DONE (home-inbox-drawer §4.4)
-			p.expanded, p.dirty = !p.expanded, true
-			m.refresh()
-			return nil
-		}
 	}
 	if act == ActInfoFold && p.kind == ovAgent && m.height < foldBelow && p.term != nil && p.term.found { // z: open or fold Info under its terminal (Q3)
 		p.infoOpen, p.dirty = !p.infoOpen, true
@@ -1083,7 +1034,7 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 			return nil
 		}
 	}
-	rows := m.pageRows(p) // the plan drawer's detail rows are not the body's (views-redesign §4.1)
+	rows := m.pageRows(p) // the agent page's Info rows, else the reader's
 	switch act {
 	case ActClose:
 		m.pop()
@@ -1205,8 +1156,6 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 		switch {
 		case k.Code == keyEnter && p.link > 0 && p.link <= len(p.links): // the link tab chose (status-summary §5.2)
 			return m.openLink(p.links[p.link-1].ref)
-		case p.kind == ovPlan && k.Code == keyEnter:
-			return m.openPlanItem(p)
 		case p.kind == ovTokens && k.Code == keyEnter: // the U page: inspect its 24h chart (ActInspect's help)
 			if m.pageOffers(ActInspect) {
 				return m.readerKey(ActInspect, k)
@@ -1223,10 +1172,6 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 		}
 		return nil
 	case ActUp, ActDown, ActPageUp, ActPageDown, ActFirst, ActLast:
-		if p.kind == ovPlan {
-			m.movePlan(p, act, rows)
-			return nil
-		}
 		if m.screenFocused(p) && m.screenRows(p) > 0 { // the screen frame: lines up from its tail
 			sr := m.screenRows(p)
 			switch act {
@@ -1313,17 +1258,6 @@ func (m *Model) askKey(act Action, k Key) tea.Cmd {
 	return nil
 }
 
-// movePlan moves the plan's selection and keeps it in view.
-func (m *Model) movePlan(p *page, act Action, rows int) {
-	m.moveSel(p, act, rows, func() []int {
-		lines := make([]int, len(p.items))
-		for i, it := range p.items {
-			lines[i] = it.line
-		}
-		return lines
-	})
-}
-
 // healthLines are the F5 rows' body lines, read from the page when called
 // (after a rebuild).
 func healthLines(p *page) func() []int {
@@ -1384,22 +1318,6 @@ func (m *Model) moveSel(p *page, act Action, rows int, lines func() []int) {
 	}
 }
 
-// openPlanItem expands the done group or opens a task of the plan.
-func (m *Model) openPlanItem(p *page) tea.Cmd {
-	if p.sel >= len(p.items) {
-		return nil
-	}
-	switch p.items[p.sel].fold { // a folded section's line opens it (views-redesign §4)
-	case "later":
-		p.laterOpen, p.dirty = true, true
-		return nil
-	case "done":
-		p.expanded, p.dirty = true, true
-		return nil
-	}
-	return m.push(page{kind: ovPlanTask, key: p.items[p.sel].task})
-}
-
 // copy puts s on the clipboard (OSC52: it reaches the local clipboard even
 // over SSH) and says so.
 func (m *Model) copy(s, what string) tea.Cmd {
@@ -1451,16 +1369,6 @@ func (m *Model) readerClick(x, y int) tea.Cmd {
 				return m.answer(i)
 			}
 		}
-	case ovPlan:
-		for i, it := range p.items {
-			if it.line == line {
-				if i == p.sel {
-					return m.openPlanItem(p)
-				}
-				p.sel, p.dirty = i, true
-				m.refresh()
-			}
-		}
 	case ovHealth:
 		for i, it := range p.hitems {
 			if it.line == line {
@@ -1506,9 +1414,6 @@ func (m Model) drawReader(g *grid) {
 		Label: Line{{Text: hints, Role: RoleMuted}}, Focused: true,
 		Scroll: ScrollState{Total: len(p.body), Top: p.top, Visible: rows}, Hue: RoleAccent})
 	bodyW := r.W - 4
-	if p.detail != nil { // the selected task's detail under the body, inside the frame (§4.1)
-		drawPlanDetail(g, r.X+2, r.Y+1+rows, bodyW, p.detail)
-	}
 	for i := 0; i < rows; i++ {
 		var l Line
 		if j := p.top + i; j < len(p.body) {
@@ -1727,8 +1632,6 @@ func (m Model) pageOffers(act Action) bool {
 		return len(p.links) > 0
 	case ActSources:
 		return p.kind == ovMessage && p.ev.Kind == "report" && hasSources(messageBody(p.ev))
-	case ActShowDone:
-		return p.kind == ovPlan
 	case ActCopy: // y is decided on the Ideas pages (ideas-triage): Y copies the idea there
 		return p.kind != ovIdeas && p.kind != ovIdea
 	case ActServiceLog:

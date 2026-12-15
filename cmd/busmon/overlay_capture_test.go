@@ -79,7 +79,10 @@ func overlayCaptures(t *testing.T) map[string]string {
 	_, reqBody, _ := requestDetail(reqs[0], capNow)
 
 	p := hostilePlan(capNow)
-	planBody := planBoard(p, 0, true, capNow, 100, TierWide, false, nil).lines
+	var planBody []Line // the Plan tab's rows, every group open: the drawer is gone (r7 §B10.5)
+	for _, it := range keys(t, planShellOf(t, p, 100, 40), '2', ' ').lists.plan.items {
+		planBody = append(planBody, it.Line)
+	}
 	_, planTask, _ := planTaskDetail(p, p.rows[0].Task.ID, capNow)
 
 	b := bus.BudgetSnapshot{Windows: []bus.BudgetWindow{

@@ -89,7 +89,7 @@ func rowsFixture(t *testing.T, unknownMerge, empty bool) Model {
 var enterOutcome = map[string][]overlayKind{
 	"answer": {ovAsk}, "agent": {ovAgent}, "thread": {ovMessage}, "task": {ovPlanTask, ovTask}, "PR": {ovMerge},
 	"health": {ovHealth}, "request": {ovRequest}, "notices": {ovNotices}, "full text": {ovMessage},
-	"where": {ovIdea}, "done": {ovPlan},
+	"where": {ovIdea},
 }
 
 // close is Now's open row: enter closes its drawer, v opens its page

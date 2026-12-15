@@ -69,11 +69,11 @@ func TestShellFocusCycle(t *testing.T) {
 		m = keys(t, m, kTab)
 	}
 	// Now first, the focus at start, then the frames in order (busmon-kanban,
-	// kanban-5): the Plan's Releases column is shown at 140 columns
-	if want := []PanelID{PanelNow, PanelPlan, PanelReleases, PanelActivity}; !slices.Equal(got, want) {
+	// kanban-5); never the release list, V's overlay (r7 §B10.6)
+	if want := []PanelID{PanelNow, PanelPlan, PanelActivity, PanelAgents}; !slices.Equal(got, want) {
 		t.Fatalf("wide tab order %v, want %v", got, want)
 	}
-	if m = keys(t, m, kBacktab); m.ui.focus != PanelActivity { // from Agents
+	if m = keys(t, m, kBacktab); m.ui.focus != PanelAgents { // from Now
 		t.Fatalf("shift-tab: focus %d", m.ui.focus)
 	}
 	// Narrow: Tab walks the four views from Now, the focus at start; the

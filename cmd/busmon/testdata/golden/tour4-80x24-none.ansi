@@ -8,7 +8,7 @@
 [1m│[m───[1m│[m   [1mu[m      the next unread line for you                                [1m│[m───[1m│[m
 [1m│[m[7m▌[m[1;7mre[m[1m│[m   [1mR[m      since you left: what happened since your last visit, in     [1m│[m   [1m│[m
 [1m│[m[7m▌[m[7m [m[7ma[m[1m│[m          Activity                                                    [1m│[m   [1m│[m
-[1m│[m[7m▌[m[7m [m[7m![m[1m│[m   [1mp P[m    the plan, in a drawer (d shows what is done)                [1m│[m   [1m│[m
+[1m│[m[7m▌[m[7m [m[7m![m[1m│[m   [1mp P[m    the Plan full screen (esc returns)                          [1m│[m   [1m│[m
 [1m│[m   [1m│[m   [1mf[m      filter Activity                                             [1m│[m   [1m│[m
 [1m│[m [1mne[m[1m│[m   [1m+ -[m    Board and Plan: a tracked request's priority; agents take   [1m│[m   [1m│[m
 [1m│[m  w[1m│[m          high first                                                  [1m│[m   [1m│[m

@@ -191,10 +191,14 @@ type uiState struct {
 	// activitySeen is the feed's seq when Activity was last shown: what came
 	// after is "N new" on its tab (plan-tab-r3 item 1).
 	activitySeen int
-	// releases is V's choice on the Plan tab's Releases column: 0 the width
-	// decides (releasesMinWidth), 1 shown, -1 hidden (plan-tab-r3 item 5).
-	releases int
-	// releaseMonth is the Releases column's month opened in place (YYYY-MM,
+	// releases: V's release list is open, an overlay over the Plan
+	// (plan-lifecycle r7 §B10.6).
+	releases bool
+	// planFull: P (or p) shows the Plan tab's renderer over the whole body,
+	// planBack the tab to return to on esc (r7 §B10.5, §B10.7).
+	planFull bool
+	planBack PanelID
+	// releaseMonth is the release list's month opened in place (YYYY-MM,
 	// "" none; plan-lifecycle §B5), per session.
 	releaseMonth string
 	// badgeUntil is when the launch's project badge ends (busmon-project-badge).
@@ -220,7 +224,7 @@ func projectFromLastUsed(flag, env string) bool { return flag == "" && env == ""
 // copied by value through Update, the lists' selection rules are listState's.
 type shellLists struct {
 	forYou, agents, activity, plan, now listState
-	releases                            listState // the Plan tab's Releases column (plan-tab-r3 item 5)
+	releases                            listState // V's release list over the Plan tab (r7 §B10.6)
 	reqView                             reqView   // the Requests view refresh computed: the layout, fillLists and the header read it
 }
 
@@ -645,28 +649,26 @@ func (m *Model) refresh() {
 	} else {
 		m.layout = shellLayoutFor(m.width, m.height, c, m.ui.view, m.ui.tab)
 	}
-	if m.releasesShown() { // the Plan tab's Releases column (plan-tab-r3 item 5)
+	if m.ui.planFull && m.ui.focus != PanelPlan && m.ui.focus != PanelReleases { // a digit or Tab left it
+		m.ui.planFull = false
+	}
+	if m.ui.planFull {
+		m.layout = planFullLayout(m.layout)
+	}
+	if m.ui.releases && !m.releasesShown() { // the focus went elsewhere: the list closes (r7 §B10.6)
+		m.ui.releases, m.ui.releaseMonth = false, ""
+	}
+	if m.releasesShown() { // V's release list over the Plan (r7 §B10.6)
 		m.layout = withReleases(m.layout)
 	}
-	if m.ui.focus == PanelReleases && m.layout.Side.W == 0 { // the column hidden under the focus: back to the Plan
-		m.ui.focus = PanelPlan
+	if m.ui.focus == PanelReleases && m.layout.Side.W == 0 { // no room for it: back to the Plan
+		m.ui.focus, m.ui.releases, m.ui.releaseMonth = PanelPlan, false, ""
 	}
 	m.fillLists()
 	for m.rd.open() && !m.buildPage() { // an ask answered elsewhere: its page goes
 		m.rd.pages = m.rd.pages[:len(m.rd.pages)-1]
 		if p := m.rd.top(); p != nil {
 			p.dirty = true
-		}
-	}
-	if m.layout.Tier == TierWide && m.rd.open() && m.rd.pages[0].drawer { // the drawer to its content, the active tab under it (views-redesign §4.2)
-		need := 0
-		if p := m.rd.top(); p.kind == ovPlan {
-			need = len(p.body) + len(p.detail) + 2
-		}
-		m.layout = fitDrawer(m.layout, need)
-		m.placeLists()
-		if p := m.rd.top(); p != nil {
-			m.clampPage(p)
 		}
 	}
 	if m.activityOnScreen() { // drawn: what it holds is seen (plan-tab-r3 item 1)
@@ -676,21 +678,14 @@ func (m *Model) refresh() {
 
 // activityOnScreen says whether Activity is drawn: its tab (or the narrow
 // tier's view) active, the dashboard shown (not the idle view) and no page
-// over it; the wide drawer sized to its content leaves the tab under it
-// (reviewer-codex).
+// over it.
 func (m *Model) activityOnScreen() bool {
 	l := m.layout
-	if m.ui.idle || l.Active != PanelActivity || l.Tier == TierTooSmall {
-		return false
-	}
-	if !m.rd.open() {
-		return true
-	}
-	return l.Tier == TierWide && m.rd.pages[0].drawer && l.Lower.H > 0
+	return !m.ui.idle && l.Active == PanelActivity && l.Tier != TierTooSmall && !m.rd.open()
 }
 
 // placeLists gives every list its frame again, after the layout moved
-// (fitDrawer, fitPlanTab): only places change, never the rows.
+// (fitPlanTab): only places change, never the rows.
 func (m *Model) placeLists() {
 	for _, p := range shellPanels {
 		m.lists.of(p).rect = m.layout.rect(p)

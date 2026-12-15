@@ -32,10 +32,10 @@ func TestPlanTabKeys(t *testing.T) {
 	if m.rd.open() || m.layout.Active != PanelPlan {
 		t.Fatalf("2 at narrow: reader %v active %v", m.rd.open(), m.layout.Active)
 	}
-	// p and P keep the drawer, from the tab too.
+	// p and P show the tab full screen, from the tab too (r7 §B10.5; the drawer is gone).
 	for _, k := range []rune{'p', 'P'} {
-		if p := keys(t, planShell(t, 140, 40), '2', k).rd.top(); p == nil || p.kind != ovPlan || !p.drawer {
-			t.Fatalf("%c on the tab: %+v, want the drawer", k, p)
+		if m := keys(t, planShell(t, 140, 40), '2', k); m.rd.open() || !m.ui.planFull || m.layout.Active != PanelPlan {
+			t.Fatalf("%c on the tab: page %v, full %v", k, m.rd.open(), m.ui.planFull)
 		}
 	}
 	// The arrows step the tabs from Plan and Activity (on the Board they
@@ -538,7 +538,7 @@ func TestPlanTabGoldens(t *testing.T) {
 // word (as Now's narrow prio), not a column of its own that sits empty
 // against the scrollbar when no row in view has one.
 func TestPlanPrioInlineArrow(t *testing.T) {
-	m := v6Shell(t, 160, 45, ' ') // every group open
+	m := v6Shell(t, 120, 45, ' ') // every group open; the Plan 120 wide, as at 160 beside the Releases column that went (r7 §B10.6)
 
 	for _, l := range planListText(m) {
 		if strings.HasSuffix(l, " prio") || strings.HasSuffix(l, " high") || strings.HasSuffix(l, " low") {

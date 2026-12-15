@@ -1,4 +1,4 @@
-╭─  1 Board   2 Plan   3 Activity   · v0.29 ──────────────── v1 draft waiting ─╮
+╭─  1 Board   2 Plan   3 Activity   · v0.29 ─────── v1 draft waiting  v0.29 ▼ ─╮
 │  master down                                              1 question · c chat│
 │                                                                              │
 │███████▒▒▒░░░······  2/6 merged                                               │
