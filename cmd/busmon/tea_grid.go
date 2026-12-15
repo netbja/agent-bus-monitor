@@ -36,6 +36,11 @@ func newGrid(w, h int) *grid {
 
 func (g *grid) Size() (int, int) { return g.w, g.h }
 
+// clone is a copy of g whose cells can be drawn over.
+func (g *grid) clone() *grid {
+	return &grid{w: g.w, h: g.h, cells: append([]gridCell(nil), g.cells...)}
+}
+
 func (g *grid) Put(x, y int, cluster string, st cellStyle) {
 	if x < 0 || y < 0 || x >= g.w || y >= g.h {
 		return
