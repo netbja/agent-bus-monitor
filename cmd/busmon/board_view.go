@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -158,6 +159,9 @@ type boardLine struct {
 	// detail row), part its wrapped piece, wrap the width and the pieces it
 	// was wrapped to: the ink wraps the old line the same way (board-plan I).
 	text, part, wrapW, wrapN int
+	// gone: a piece of the ink's old line that has no row now, kept while
+	// its strike runs (inkLost); the first motion frame after it refills.
+	gone bool
 }
 
 // boardColView is one shown column, laid out by the fill for View and the
@@ -353,6 +357,9 @@ func cardHead(title, right string, w int) Line {
 func (m *Model) cardRows(key, title, right string, text []string, keys []string, state Role, w int) []boardLine {
 	in := w - 1 // the bar's cell
 	rows := []boardLine{{line: cardHead(title, right, in), key: key, bar: true}}
+	if tr, _, _, ok := m.inkOf(key); ok && m.inkLaid != nil {
+		m.inkLaid[key] = tr.Start
+	}
 	type piece struct {
 		text           string
 		of, part, wrap int
@@ -378,6 +385,16 @@ func (m *Model) cardRows(key, title, right string, text []string, keys []string,
 		}
 		rows = append(rows, boardLine{line: append(Line{{Text: " "}}, cardDetailLine(d.text, role)...), key: key, bar: true,
 			text: d.of, part: d.part, wrapW: in - 1, wrapN: d.wrap})
+		if i == len(detail)-1 || detail[i+1].of != d.of {
+			rows = append(rows, m.inkLost(key, d.of-1, d.part+1, d.wrap, in-1)...)
+		}
+	}
+	if len(text) < 2 { // the ink's line itself gone from the card
+		gone, wrap := len(text), 1
+		if gone == 0 {
+			wrap = 2
+		}
+		rows = append(rows, m.inkLost(key, gone, 0, wrap, in-1)...)
 	}
 	if len(keys) > 0 {
 		ks := wrapWords(strings.Join(keys, " "+GlyphNone+" "), in-1, 1)
@@ -656,6 +673,7 @@ func boardItems(rows []boardLine, open func(key string) bool) []ListItem {
 // fillBoard lays the Board out (§4): width is the panel's row width (its
 // inside less the list's gutter, which the Board does not keep).
 func (m *Model) fillBoard(width int) {
+	m.inkLaid = map[string]time.Time{}
 	l := &m.lists.now
 	u := &m.ui.now
 	inner := width + listGutter
@@ -894,9 +912,7 @@ func (m Model) drawBoard(g cellSink, r Rect) {
 			if row.text > 0 { // fresh ink on the line that changed (board-plan I)
 				if l, b, ok := m.cardInk(row); ok {
 					line = l
-					if !on {
-						bar = Line{b}
-					}
+					bar = Line{b} // on the selected card too: the row keeps the selection (r1)
 				}
 			}
 			drawLine(g, x, r.Y+2+i, 1, bar, on)

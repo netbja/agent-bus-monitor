@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -113,6 +114,27 @@ func TestInkRecordsTheChangedLine(t *testing.T) {
 			tr, ok := s.Transition("task:a", later)
 			if got := ok && tr.Primary == primaryInk && tr.InkOld == "old words" && tr.EventID == "e1"; got != c.ink {
 				t.Fatalf("the event %v after its line: %+v %v, want ink %v", c.after, tr, ok, c.ink)
+			}
+		})
+	}
+	// r1 (foureyes): polls between the line and its event (same line, no
+	// event yet) keep the change: the event 1.5 s on inks, 2.5 s on not.
+	for _, c := range []struct {
+		name  string
+		event time.Duration
+		ink   bool
+	}{{"line first, a poll between", 1500 * time.Millisecond, true}, {"line first, past the join", inkJoin + 500*time.Millisecond, false}} {
+		t.Run(c.name, func(t *testing.T) {
+			s := newMotion()
+			s.build("v", []motionCard{{Key: "task:a", Col: boardInProgress, Line: "old words", Visible: true}}, motionT0, true)
+			s.build("v", []motionCard{{Key: "task:a", Col: boardInProgress, Line: "new words", Visible: true}}, now, true)
+			s.build("v", []motionCard{{Key: "task:a", Col: boardInProgress, Line: "new words", Visible: true}}, now.Add(time.Second), true)
+			at := now.Add(c.event)
+			s.record("task:a", mev("e1", motionDirective), true)
+			s.build("v", []motionCard{{Key: "task:a", Col: boardInProgress, Line: "new words", Visible: true}}, at, true)
+			tr, ok := s.Transition("task:a", at)
+			if got := ok && tr.Primary == primaryInk && tr.InkOld == "old words" && tr.EventID == "e1"; got != c.ink {
+				t.Fatalf("the event %v after its line, a poll between: %+v %v, want ink %v", c.event, tr, ok, c.ink)
 			}
 		})
 	}
@@ -287,5 +309,149 @@ func TestInkTintNeedsTrueColour(t *testing.T) {
 	th, _ := ResolveTheme("dark", "", "", false, 1<<24)
 	if th.Tinted(RoleError, 100) == th.Tinted(RoleError, 13) {
 		t.Error("the tint does not dry: the same colour at 100 and 13")
+	}
+}
+
+// r1 (reviewer-codex): a line that loses a row of its card is struck in that
+// row too, and the row goes once the strike is over. Through busmon: a
+// blocked card whose reason wraps over two rows gets a short reason with its
+// event; at p=0.06 the second row still shows the old piece being struck,
+// and after the strike the card has its new rows only. The card is selected
+// (finding 2): the ┃ takes the bar's cell on the changed row, the row keeping
+// the selection.
+func TestInkStrikesALostRow(t *testing.T) {
+	pinLocal(t)
+	key := "task:quota-fix"
+	long := "out of quota until the provider resets the weekly window for every model"
+	saved := th
+	t.Cleanup(func() { th = saved })
+	th, _ = ResolveTheme("dark", "", "", false, 1<<24)
+	m, _ := boardShell(t, 236, 60, func(s *snapshot) {
+		e := s.board["quota-fix"]
+		e.Request.BlockedReason = long
+		s.board["quota-fix"] = e
+		s.requests = boardRequests(s.board)
+	})
+	clock := shellNow
+	m.motion.clock = func() time.Time { return clock }
+	m.cfg.settings.Animations = true
+	for range 10 { // to Blocked, its one card selected
+		m = keys(t, m, kRight)
+	}
+	if m.ui.now.col != boardBlocked || m.lists.now.Selected() != key {
+		t.Fatalf("column %v selected %q, want Blocked's %q", m.ui.now.col, m.lists.now.Selected(), key)
+	}
+	rowsOf := func(m Model) []boardLine {
+		var out []boardLine
+		for _, cv := range m.boardV.cols {
+			for _, r := range cv.rows {
+				if r.key == key && r.text == 1 {
+					out = append(out, r)
+				}
+			}
+		}
+		return out
+	}
+	if n := len(rowsOf(m)); n != 2 {
+		t.Fatalf("the long reason is on %d rows, want 2", n)
+	}
+	snap := m.snap
+	snap.board = maps.Clone(m.snap.board)
+	e := snap.board["quota-fix"]
+	r := *e.Request
+	r.BlockedReason = "out of quota"
+	e.Request = &r
+	snap.board["quota-fix"] = e
+	snap.requests = boardRequests(snap.board)
+	id := fmt.Sprintf("%d-0", shellNow.UnixMilli())
+	mm, _ := m.Update(tailMsg{events: []bus.Event{{ID: id, Kind: "cmd", Type: "verdict", From: "foureyes", Target: "qa", Task: "quota-fix", Message: "reject: no"}}})
+	m = mm.(Model)
+	mm, _ = m.Update(pollMsg{snap: snap, at: shellNow})
+	m = mm.(Model)
+	at := func(d time.Duration) *grid {
+		clock = shellNow.Add(d)
+		mm, _ := m.Update(motionTickMsg{gen: m.motion.gen, at: clock})
+		m = mm.(Model)
+		return m.grid()
+	}
+	if tr, ok := m.motion.Transition(key, shellNow); !ok || tr.Primary != primaryInk || tr.InkRow != 0 {
+		t.Fatalf("no ink on the reason: %+v %v", tr, ok)
+	}
+	g := at(motionTimings.Ink * 6 / 100)
+	y, x := inkRowOnScreen(t, m, g, key, 0)
+	if c := g.at(x-1, y); c.text != "┃" || !c.st.Selected {
+		t.Errorf("selected, p=0.06: the bar's cell is %q selected=%v, want ┃ on the selection", c.text, c.st.Selected)
+	}
+	if c := g.at(x+1, y); !c.st.Selected {
+		t.Errorf("selected, p=0.06: the changed row lost the selection: %+v", c.st)
+	}
+	if rows := rowsOf(m); len(rows) != 2 {
+		t.Fatalf("p=0.06: the lost row is not kept: %d rows", len(rows))
+	}
+	if txt := g.rowText(y + 1); !strings.Contains(txt, "─") {
+		t.Errorf("p=0.06: the lost row is not being struck: %q", txt)
+	}
+	at(motionTimings.Ink / 2)
+	if rows := rowsOf(m); len(rows) != 1 {
+		t.Errorf("after the strike: %d rows of the reason, want 1", len(rows))
+	}
+}
+
+// r1 (foureyes): the ink is on the changed line's row only. A For you card
+// with two lines (its stage, the ask) changes its stage; the ask's row is
+// never struck, never tinted, and its bar cell never shows ┃.
+func TestInkOnlyOnTheChangedRow(t *testing.T) {
+	pinLocal(t)
+	key := "task:busmon-charm-b"
+	saved := th
+	t.Cleanup(func() { th = saved })
+	th, _ = ResolveTheme("dark", "", "", false, 1<<24)
+	m, _ := boardShell(t, 236, 60, func(s *snapshot) {
+		s.asks = append(s.asks, bus.Ask{ID: "a9", From: "master", Title: "go?", State: "open", Task: "busmon-charm-b", Questions: []bus.AskQuestionState{{}}})
+	})
+	clock := shellNow
+	m.motion.clock = func() time.Time { return clock }
+	m.cfg.settings.Animations = true
+	before := cardText(mustCard(t, m, key))
+	snap := m.snap
+	snap.board = maps.Clone(m.snap.board)
+	e := snap.board["busmon-charm-b"]
+	e.State = "review"
+	snap.board["busmon-charm-b"] = e
+	snap.requests = boardRequests(snap.board)
+	id := fmt.Sprintf("%d-0", shellNow.UnixMilli())
+	mm, _ := m.Update(tailMsg{events: []bus.Event{{ID: id, Kind: "cmd", Type: "verdict", From: "foureyes", Target: "coder", Task: "busmon-charm-b", Message: "reject: no"}}})
+	m = mm.(Model)
+	mm, _ = m.Update(pollMsg{snap: snap, at: shellNow})
+	m = mm.(Model)
+	after := cardText(mustCard(t, m, key))
+	if len(before) != 2 || len(after) < 2 || before[0] == after[0] || before[1] != after[1] { // two lines shown, the first changed
+		t.Fatalf("want two lines, the first changed: %q -> %q", before, after)
+	}
+	at := func(d time.Duration) *grid {
+		clock = shellNow.Add(d)
+		mm, _ := m.Update(motionTickMsg{gen: m.motion.gen, at: clock})
+		m = mm.(Model)
+		return m.grid()
+	}
+	if tr, ok := m.motion.Transition(key, shellNow); !ok || tr.Primary != primaryInk || tr.InkRow != 0 {
+		t.Fatalf("no ink on the stage: %+v %v", tr, ok)
+	}
+	for _, d := range []time.Duration{motionTimings.Ink * 6 / 100, motionTimings.Ink / 2} {
+		g := at(d)
+		y0, x := inkRowOnScreen(t, m, g, key, 0)
+		y1, _ := inkRowOnScreen(t, m, g, key, 1)
+		if c := g.at(x-1, y0); c.text != "┃" {
+			t.Errorf("%v: the changed row's bar cell is %q, want ┃", d, c.text)
+		}
+		if c := g.at(x-1, y1); c.text == "┃" {
+			t.Errorf("%v: the unchanged row's bar cell shows ┃", d)
+		}
+		for cx := x; cx < x+len([]rune(after[1]))+1; cx++ {
+			if c := g.at(cx, y1); c.st.Tint != 0 || c.text == "─" {
+				t.Errorf("%v: the unchanged row is inked at %d: %q %+v (%q)", d, cx, c.text, c.st, g.rowText(y1))
+				break
+			}
+		}
 	}
 }
