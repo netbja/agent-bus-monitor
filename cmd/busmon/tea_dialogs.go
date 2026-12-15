@@ -319,6 +319,7 @@ func (m *Model) overScreen() bool {
 		m.ui.del != nil || // the Projects page's delete confirmation
 		m.ui.dialog != nil || // a yes/no question (busmon-confirm-dialog)
 		m.ui.about != nil || // About (busmon-about-modal)
+		m.ui.wt != nil || // the worktree overlay (busmon-worktree-overlay)
 		m.ui.merge != nil || // m's confirm or p's picker
 		m.ui.promote != nil || // the typed promotion's confirm
 		m.ui.acl != nil || // the broker ACL's confirm
