@@ -25,6 +25,7 @@ type hookTask struct {
 	Status    string `json:"status"`
 	AgentType string `json:"agent_type"`
 	Command   string `json:"command"` // read for its program's basename only
+	Server    string `json:"server"`  // read for its presence only: an MCP server serves the task
 }
 
 type hookCron struct {
@@ -63,6 +64,9 @@ func bgReportOf(event, stopped string, tasks []hookTask, crons []hookCron) bgRep
 			continue
 		}
 		bt := bus.BgTask{IDHash: bus.BgIDHash(t.ID), Type: bus.BgLabel(bus.BgTaskTypes, t.Type), Status: bus.BgLabel(bus.BgTaskStatuses, t.Status), Program: bus.BgProgram(t.Command)}
+		// A process of the client (dispatch-bg-tasks): a shell, or a monitor
+		// no MCP server serves (Claude's Monitor runs a command).
+		bt.Proc = bt.Type == "shell" || bt.Type == "monitor" && t.Server == ""
 		if bt.Type == "subagent" {
 			bt.AgentType = bus.BgAgentType(t.AgentType)
 		}

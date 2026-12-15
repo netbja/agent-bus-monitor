@@ -1,0 +1,17 @@
+{
+ "session_id": "88df96ff-4c84-4f0a-bcfd-b131cb65fa22",
+ "transcript_path": "/home/user/.claude/projects/x/transcript.jsonl",
+ "cwd": "/home/user/proj",
+ "hook_event_name": "Stop",
+ "stop_hook_active": false,
+ "last_assistant_message": "ok",
+ "background_tasks": [
+  {"id": "bfxqkrpvo", "type": "shell", "status": "running", "description": "Sleep", "command": "sleep 120"},
+  {"id": "m1", "type": "monitor", "status": "running", "description": "wait for the PR"},
+  {"id": "m2", "type": "monitor", "status": "running", "description": "watch a log", "server": "logs", "tool": "tail"},
+  {"id": "t1", "type": "MCP task", "status": "running", "description": "index", "server": "codegraph", "tool": "index"},
+  {"id": "a59ba78e330701ca7", "type": "subagent", "status": "running", "description": "List files", "agent_type": "Explore"},
+  {"id": "w1", "type": "workflow", "status": "running", "description": "review", "name": "review"}
+ ],
+ "session_crons": []
+}

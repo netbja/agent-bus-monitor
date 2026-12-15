@@ -108,6 +108,11 @@ type ProcessFacts struct {
 type HookFacts struct {
 	Subagents int
 	Tasks     int // the other tasks in flight (shell, monitor…), from Claude's Stop list (background-work-visible step 1)
+	// ProcTasks: of Tasks, those that run as a process of the client (a
+	// shell, a command monitor; bus.BgTask.RunsProcess). Judge believes them
+	// only while the process source, read, sees a descendant
+	// (dispatch-bg-tasks).
+	ProcTasks int
 	FullyIdle *bool
 }
 
@@ -158,12 +163,13 @@ func (s BackgroundState) String() string {
 
 // Judgement is the background fact of one agent, with what runs.
 type Judgement struct {
-	State   BackgroundState
-	running []string
-	procs   int           // the process source's active non-helper descendants
-	oldest  time.Duration // the oldest of them's age (0: none, or no start known)
-	source  string        // the first source that said running
-	base    *Judgement    // the judgement without the declaration (set only when it counted)
+	State    BackgroundState
+	running  []string
+	procs    int           // the process source's active non-helper descendants
+	oldest   time.Duration // the oldest of them's age (0: none, or no start known)
+	source   string        // the first source that said running
+	procRead bool          // the process source was read (dispatch-bg-tasks)
+	base     *Judgement    // the judgement without the declaration (set only when it counted)
 	// What an unknown judgement checked (holder-drain-ux): no authoritative
 	// source at all, or the authoritative sources read and not read.
 	noSource     bool
@@ -219,6 +225,10 @@ func (j Judgement) WithoutDeclared() Judgement {
 	return j
 }
 
+// ProcessRead is whether the process source was read for this judgement
+// (dispatch-bg-tasks: Procs 0 is then a tree with none).
+func (j Judgement) ProcessRead() bool { return j.procRead }
+
 // Procs is how many active non-helper descendants the process source saw
 // (background-work-visible step 2: the observation's bg_procs).
 func (j Judgement) Procs() int { return j.procs }
@@ -245,20 +255,10 @@ func (b Background) Judge(f Facts, now time.Time) Judgement {
 		}
 		j.running = append(j.running, what)
 	}
-	if h := f.Hooks; h != nil {
-		read[SourceHooks] = true
-		if h.Subagents > 0 {
-			say(SourceHooks, fmt.Sprintf("subagent ×%d", h.Subagents))
-		}
-		if h.Tasks > 0 {
-			say(SourceHooks, fmt.Sprintf("background task ×%d", h.Tasks))
-		}
-		if h.FullyIdle != nil && !*h.FullyIdle {
-			say(SourceHooks, "background tasks")
-		}
-	}
+	var procWhat []string // the process source's, said after the hooks'
 	if p := f.Process; p != nil {
 		read[SourceProcess] = true
+		j.procRead = true
 		for _, pr := range p.Procs {
 			if slices.Contains(f.Ignore, pr.Name) { // dispatch.background_ignore: a client's helper by name
 				continue
@@ -283,8 +283,27 @@ func (b Background) Judge(f Facts, now time.Time) Judgement {
 			if pr.Listen != "" {
 				what += ", a test broker you can stop"
 			}
-			say(SourceProcess, what)
+			procWhat = append(procWhat, what)
 		}
+	}
+	if h := f.Hooks; h != nil {
+		read[SourceHooks] = true
+		if h.Subagents > 0 {
+			say(SourceHooks, fmt.Sprintf("subagent ×%d", h.Subagents))
+		}
+		tasks := h.Tasks
+		if f.Process != nil && j.procs == 0 { // the tree read, none under the client: its process tasks are gone (dispatch-bg-tasks)
+			tasks -= min(h.ProcTasks, tasks)
+		}
+		if tasks > 0 {
+			say(SourceHooks, fmt.Sprintf("background task ×%d", tasks))
+		}
+		if h.FullyIdle != nil && !*h.FullyIdle {
+			say(SourceHooks, "background tasks")
+		}
+	}
+	for _, w := range procWhat {
+		say(SourceProcess, w)
 	}
 	if f.Screen != nil { // parseProfile refuses an authoritative screen with no pattern
 		read[SourceScreen] = true

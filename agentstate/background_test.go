@@ -361,3 +361,36 @@ func TestRelayHelperOf(t *testing.T) {
 		t.Errorf("an argv alone passes: %v", got)
 	}
 }
+
+// dispatch-bg-tasks: a hooks task that runs as a process of the client (a
+// shell, a command monitor) is believed only while the process source, read,
+// sees a descendant: the Stop list of a resumed session can keep tasks whose
+// process is gone (master's two monitors, 2026-12-15). A task that runs in the
+// client (a workflow, a subagent) is never judged by the tree; an unread tree
+// judges nothing.
+func TestJudgeHookProcessTasksNeedTheTree(t *testing.T) {
+	now := time.Unix(1000000, 0)
+	claude := Background{Authoritative: []string{SourceHooks, SourceProcess}}
+	empty := &ProcessFacts{Window: 10 * time.Second}
+	cases := []struct {
+		name  string
+		f     Facts
+		state BackgroundState
+		what  string
+	}{
+		{"stale: the tree read, none", Facts{Hooks: &HookFacts{Tasks: 2, ProcTasks: 2}, Process: empty}, BackgroundNone, ""},
+		{"a task in the client stays", Facts{Hooks: &HookFacts{Tasks: 3, ProcTasks: 2}, Process: empty}, BackgroundRunning, "background task ×1"},
+		{"a descendant: all counted", Facts{Hooks: &HookFacts{Tasks: 2, ProcTasks: 2}, Process: &ProcessFacts{Window: 10 * time.Second,
+			Procs: []Proc{{Name: "sleep", Branch: "bash", Start: now.Add(-time.Minute)}}}}, BackgroundRunning, "background task ×2, process 'sleep' 1m"},
+		{"the tree unread: counted", Facts{Hooks: &HookFacts{Tasks: 2, ProcTasks: 2}}, BackgroundRunning, "background task ×2"},
+		{"a helper alone is no descendant", Facts{Hooks: &HookFacts{Tasks: 1, ProcTasks: 1}, Process: &ProcessFacts{Window: 10 * time.Second,
+			Procs: []Proc{{Name: "codebase-memory", Branch: "codebase-memory"}}}}, BackgroundNone, ""},
+	}
+	claude.DirectHelpers = true
+	for _, c := range cases {
+		j := claude.Judge(c.f, now)
+		if j.State != c.state || j.What() != c.what {
+			t.Errorf("%s: %v %q, want %v %q", c.name, j.State, j.What(), c.state, c.what)
+		}
+	}
+}

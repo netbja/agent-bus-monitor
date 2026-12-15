@@ -288,3 +288,60 @@ func TestAgentPageShowsTheBackgroundSection(t *testing.T) {
 		t.Fatalf("page after a live read:\n%s", got)
 	}
 }
+
+// dispatch-bg-tasks: a hooks task that runs as a process (a shell, a command
+// monitor) is not shown once a fresh observation of the agent's own process
+// read its tree and found none (bg_procs_read, bg_procs 0): master's two
+// monitors read bg2 with nothing under it. A task in the client (a
+// subagent) stays; a tree not read, or one with a descendant, keeps them all.
+// Through the poll, takeSnapshot and the Agents row.
+func TestBadgeDropsProcessTasksTheTreeDisproves(t *testing.T) {
+	pinLocal(t)
+	now := time.Now()
+	row := func(o bus.Observation) string {
+		t.Helper()
+		f := &fakeReader{calls: map[string]int{}, snaps: map[string]bus.AgentSnapshot{
+			"coder": {State: "idle", TS: now.UnixMilli(), Pane: "p2", PID: 7, PIDStart: 1797000000000123}},
+			bgTasks: map[string]bus.BgTasks{"coder": *hooksRecord(now)}, observed: map[string]bus.Observation{"coder": o}}
+		st := &shared{agents: map[string]*agentState{}, budgets: map[string]bus.BudgetSnapshot{}, board: map[string]bus.BoardEntry{}, health: health{ok: true}}
+		for i := 0; i < 5; i++ {
+			pollOnce(context.Background(), f, st, i)
+		}
+		m := fixtureShell(t, 140, 40)
+		m = unfoldAgents(step(t, m, pollMsg{snap: takeSnapshot(st, now), at: now}))
+		m.focusPanel(PanelAgents)
+		for _, l := range strings.Split(m.grid().plain(), "\n") {
+			if strings.HasPrefix(l, "│") && strings.Contains(l, " coder ") { // the Agents row, not the header's chip
+				return l
+			}
+		}
+		t.Fatalf("no coder row:\n%s", m.grid().plain())
+		return ""
+	}
+	obs := bus.Observation{At: now.UnixMilli(), PID: 7, State: "idle"}
+	read := obs
+	read.BgProcsRead = true
+	if l := row(read); !strings.Contains(l, "bg1") || strings.Contains(l, "bg3") {
+		t.Errorf("the tree read, none: want bg1 (the subagent): %q", l)
+	}
+	if l := row(obs); !strings.Contains(l, "bg3") {
+		t.Errorf("the tree not read: want bg3: %q", l)
+	}
+	busy := read
+	busy.BgProcs, busy.BgOldest = 1, now.Add(-time.Minute).UnixMilli()
+	if l := row(busy); !strings.Contains(l, "bg3") {
+		t.Errorf("a descendant: want bg3: %q", l)
+	}
+	other := read
+	other.PID = 9
+	if l := row(other); !strings.Contains(l, "bg3") {
+		t.Errorf("another process's observation: want bg3: %q", l)
+	}
+	// r1 (foureyes): an old observation (the dispatcher down, the agent no
+	// longer observed) disproves nothing: a task started since may be real.
+	old := read
+	old.At = now.Add(-observedFresh - time.Second).UnixMilli()
+	if l := row(old); !strings.Contains(l, "bg3") {
+		t.Errorf("an observation older than observedFresh: want bg3: %q", l)
+	}
+}

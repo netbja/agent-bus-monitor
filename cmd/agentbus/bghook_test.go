@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -199,5 +200,28 @@ func TestSendBgOnTheProcessKey(t *testing.T) {
 	keys, _ := b.BgTasksKeys(ctx)
 	if len(keys) != 1 {
 		t.Fatalf("keys %q", keys)
+	}
+}
+
+// dispatch-bg-tasks: the report marks each task that runs as a process of the
+// client: a shell, and a monitor that no MCP server serves (Claude's Monitor
+// runs a command; its Stop entry can come without it, master's 2026-12-15).
+// A monitor or an MCP task with a server, a subagent and a workflow run in
+// the client. The fixture's shape is the hook reference's (Stop input), the
+// monitor entries not recorded.
+func TestBgHookMarksProcessTasks(t *testing.T) {
+	_, got := runBgHook(t, []string{"end"}, "claude-stop-monitors.json")
+	if len(got) != 1 || len(got[0].r.tasks) != 6 {
+		t.Fatalf("reports %+v", got)
+	}
+	var proc []bool
+	for _, x := range got[0].r.tasks {
+		proc = append(proc, x.Proc)
+	}
+	if want := []bool{true, true, false, false, false, false}; !slices.Equal(proc, want) {
+		t.Fatalf("proc %v, want %v (%+v)", proc, want, got[0].r.tasks)
+	}
+	if strings.Contains(got[0].r.String(), "logs") || strings.Contains(got[0].r.String(), "codegraph") {
+		t.Fatal("a server's name reported")
 	}
 }

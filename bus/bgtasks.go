@@ -97,7 +97,16 @@ type BgTask struct {
 	Program   string `json:"program,omitempty"`    // argv[0]'s basename (BgProgram), "" when none
 	Status    string `json:"status"`
 	FirstSeen int64  `json:"first_seen"` // Redis TIME, Unix ms: when agentbus first saw it
+	// Proc (additive, dispatch-bg-tasks): the task runs as a process of the
+	// client, a monitor no MCP server serves; a shell is one without it
+	// (RunsProcess).
+	Proc bool `json:"proc,omitempty"`
 }
+
+// RunsProcess is whether the task runs as a process of the client, so the
+// process tree can disprove it (dispatch-bg-tasks): a shell, or a task its
+// hook marked (Proc). A record written before the mark knows only its shells.
+func (t BgTask) RunsProcess() bool { return t.Proc || t.Type == "shell" }
 
 // BgCron is one scheduled wakeup: never counted as running work.
 type BgCron struct {

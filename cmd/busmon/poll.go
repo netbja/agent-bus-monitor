@@ -559,12 +559,12 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 			ob := attention.Observe(o, ok, a.pid)
 			a.obsBusy, a.obsState, a.obsAt, a.obsSince = ok && o.Busy, ob.State, ob.At, ob.Since
 			a.obsPrompt, a.obsOwnPID = ob.Prompt, ob.OwnPID
-			a.obsBgProcs, a.obsBgOldest = 0, time.Time{}
+			a.obsBgProcs, a.obsBgOldest, a.obsBgRead = 0, time.Time{}, false
 			a.obsMem, a.obsTopMem, a.obsTopPID, a.obsCPU, a.obsCap = 0, 0, 0, nil, 0
 			a.obsLocal = pidsHere
 			if ok {
 				a.obsMem, a.obsTopMem, a.obsTopPID, a.obsCPU, a.obsCap = o.MemBytes, o.TopBytes, o.TopPID, o.CPUPct, o.MemCap
-				a.obsBgProcs = o.BgProcs
+				a.obsBgProcs, a.obsBgRead = o.BgProcs, o.BgProcsRead
 				if o.BgOldest > 0 {
 					a.obsBgOldest = time.UnixMilli(o.BgOldest)
 				}

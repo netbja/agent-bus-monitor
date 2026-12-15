@@ -49,6 +49,10 @@ type Observation struct {
 	// name or argument is ever published.
 	BgProcs  int   `json:"bg_procs,omitempty"`
 	BgOldest int64 `json:"bg_oldest,omitempty"`
+	// BgProcsRead (additive, dispatch-bg-tasks): the process source was read
+	// for this observation, so bg_procs 0 is a tree with none, not a tree
+	// unread: a hooks task that runs as a process is then not shown.
+	BgProcsRead bool `json:"bg_procs_read,omitempty"`
 	// MemBytes, TopBytes, TopPID and CPUPct (additive,
 	// agent-resource-limits §5): the agent's terminal tree's resident
 	// memory, its largest process's and that process's pid, and its CPU
