@@ -652,6 +652,7 @@ func main() {
 		os.Exit(runPromote(ctx, b, os.Getenv, promoteCount, rest, os.Stdout, os.Stderr))
 	case "verdicts":
 		rest, asJSON := extractBool(rest, "--json")
+		rest, full := extractBool(rest, "--full") // every verdict's text (context-economy §9.1)
 		if asJSON {
 			rest, pr := extractFlag(rest, "--pr")
 			_, subject := extractFlag(rest, "--subject")
@@ -688,7 +689,7 @@ func main() {
 		if err != nil {
 			die(err.Error())
 		}
-		out, code := verdictsReport(subject, vs, time.Now())
+		out, code := verdictsReport(subject, vs, time.Now(), full)
 		fmt.Print(out)
 		os.Exit(code)
 
@@ -923,7 +924,8 @@ func main() {
 	case "board":
 		rest, asJSON := extractBool(rest, "--json")
 		rest, branch := extractFlag(rest, "--branch")
-		if len(rest) == 0 { // list the whole board
+		rest, all := extractBool(rest, "--all")
+		if len(rest) == 0 { // the board: by default the rows not done and the caller's recent done ones (context-economy §9.1)
 			readArchive(b)
 			m, err := b.Board(ctx)
 			if err != nil {
@@ -934,7 +936,7 @@ func main() {
 				fmt.Println(string(out))
 				return
 			}
-			fmt.Print(boardTable(m, time.Now()))
+			fmt.Print(boardText(m, self, time.Now(), all))
 			return
 		}
 		switch rest[0] {

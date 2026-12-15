@@ -262,10 +262,11 @@ var commands = []cli.Command{
 			"agentbus -p demo verdict -s my-task -r dn9abc coder inconclusive \"bus-refused: the sandbox denied the disposable socket\""},
 	},
 	{
-		Name: "verdicts", Usage: []string{"verdicts [--json] [--pr <n> | --subject <s>]"},
+		Name: "verdicts", Usage: []string{"verdicts [--json] [--full] [--pr <n> | --subject <s>]"},
 		Brief:   "show 4-eyes verdicts",
-		Summary: "4-eyes state of a subject (exit 0 approved, 2 pending, 3 rejected), or recent verdicts",
+		Summary: "4-eyes state of a subject (exit 0 approved, 2 pending, 3 rejected): one line per verdict, the text on each reviewer's newest (--full: every text); or recent verdicts",
 		Flags: []cli.Flag{
+			{Long: "full", Help: "a subject's report: every verdict's text; without it, only each reviewer's newest"},
 			{Long: "pr", Short: 'P', Arg: "<n>", Help: "the pull request number"},
 			{Long: "subject", Short: 's', Arg: "<s>", Help: "any other subject"},
 			fJSON,
@@ -347,11 +348,12 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus -p demo budget"},
 	},
 	{
-		Name: "board", Usage: []string{"board [--json]", "board claim <task> [--branch <b>]", "board state <task> <state> | board done <task> | board drop <task>", "board drift [--json]"},
+		Name: "board", Usage: []string{"board [--all] [--json]", "board claim <task> [--branch <b>]", "board state <task> <state> | board done <task> | board drop <task>", "board drift [--json]"},
 		Brief:   "the shared task board",
-		Summary: "the shared task board: who owns what",
+		Summary: "the shared task board: who owns what (by default the rows not done and your own done rows of the last 24 hours; --all: every row; --json: every row as JSON)",
 		Flags: []cli.Flag{
 			fJSON,
+			{Long: "all", Help: "the list: every row, done ones included; without it, the rows not done and your own done rows of the last 24 hours"},
 			{Long: "branch", Short: 'b', Arg: "<b>", Help: "the task's branch"},
 		},
 		Examples: []string{"agentbus -p demo board", "agentbus -p demo board claim parser -b coder/parser"},
@@ -369,7 +371,7 @@ var commands = []cli.Command{
 			"request reopen <task> --reason <text> [--as <person>]",
 		},
 		Brief:   "tracked requests",
-		Summary: "tracked requests (the bare list: the open ones; --all: every one): sent, accepted, in review, blocked, done; the person's priority, the next to take; a first accept is refused at the project's board.wip_limit; one open step per request: a review of another branch, or done, is refused until the open step merges (its sender's parallel lifts it)",
+		Summary: "tracked requests (the bare list: the open ones, one line each: task, target, state, age, thread, the caller's first; --all: every one; --json: the whole record): sent, accepted, in review, blocked, done; the person's priority, the next to take; a first accept is refused at the project's board.wip_limit; one open step per request: a review of another branch, or done, is refused until the open step merges (its sender's parallel lifts it)",
 		Flags: []cli.Flag{
 			fJSON, fRef,
 			{Long: "all", Help: "the list: closed (done) requests too; without it, the open ones only"},

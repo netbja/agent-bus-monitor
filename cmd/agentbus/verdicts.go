@@ -49,8 +49,10 @@ func exitForState(state string) int {
 // verdictsReport renders the roll-up header plus one detail line per verdict
 // (oldest→newest), and returns the matching exit code. Entries older than the
 // deciding entry are marked "(superseded)"; self-approvals are marked
-// "(author=…, ignored)".
-func verdictsReport(subject string, vs []bus.Verdict, now time.Time) (string, int) {
+// "(author=…, ignored)". Without full (context-economy §9.1), a verdict's
+// text is printed only on each reviewer's newest line; an older line keeps
+// its decision, ref, head, notes and its findings' count.
+func verdictsReport(subject string, vs []bus.Verdict, now time.Time, full bool) (string, int) {
 	state, deciderIdx := rollUp(vs)
 	var sb strings.Builder
 	switch {
@@ -71,10 +73,19 @@ func verdictsReport(subject string, vs []bus.Verdict, now time.Time) (string, in
 	for _, v := range bus.Conclusive(vs) {
 		standing[v.Reviewer] = v
 	}
+	newest := map[string]int{} // each reviewer's newest line
+	for i, v := range vs {
+		newest[v.Reviewer] = i
+	}
 	for i := range vs {
 		v := vs[i]
 		fmt.Fprintf(&sb, "  %-9s %-7s %-12s", humanAge(now.Sub(time.UnixMilli(v.TS))), v.Decision, v.Reviewer)
-		if v.Message != "" || v.Full != "" || v.TextComplete != "yes" {
+		switch {
+		case !full && newest[v.Reviewer] != i:
+			if len(v.Findings) > 0 {
+				fmt.Fprintf(&sb, "  findings=%d", len(v.Findings))
+			}
+		case v.Message != "" || v.Full != "" || v.TextComplete != "yes":
 			fmt.Fprintf(&sb, "  %q", verdictText(v))
 		}
 		if v.Ref != "" {

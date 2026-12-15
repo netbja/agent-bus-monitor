@@ -39,3 +39,33 @@ func boardTable(m map[string]bus.BoardEntry, now time.Time) string {
 	}
 	return sb.String()
 }
+
+// boardShown is the default board (context-economy §9.1): every row not
+// done, and the caller's own done rows of the last 24 hours. hidden counts
+// the done rows left out, which --all shows.
+func boardShown(m map[string]bus.BoardEntry, self string, now time.Time) (shown map[string]bus.BoardEntry, hidden int) {
+	shown = make(map[string]bus.BoardEntry, len(m))
+	for t, e := range m {
+		age := now.Sub(time.Unix(e.Updated, 0)) // a future Updated is outside the window (reviewer-codex)
+		if e.State != "done" || e.Owner == self && age >= 0 && age < 24*time.Hour {
+			shown[t] = e
+			continue
+		}
+		hidden++
+	}
+	return shown, hidden
+}
+
+// boardText is the board as `agentbus board` prints it: the default rows, and
+// how many done ones it left out; all, every row.
+func boardText(m map[string]bus.BoardEntry, self string, now time.Time, all bool) string {
+	if all {
+		return boardTable(m, now)
+	}
+	shown, hidden := boardShown(m, self, now)
+	out := boardTable(shown, now)
+	if hidden > 0 {
+		out += fmt.Sprintf("%d done row(s) not shown (--all)\n", hidden)
+	}
+	return out
+}
