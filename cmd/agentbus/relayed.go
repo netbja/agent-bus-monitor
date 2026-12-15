@@ -75,6 +75,10 @@ func runRelayed(ctx context.Context, b *bus.Bus, role, cmd string, rest []string
 			fmt.Fprintln(errw, note)
 		}
 	}
+	if err := relayedCapCheck(ctx, verb, args, errw); err != nil {
+		fmt.Fprintf(errw, "agentbus: %s: %v\n", cmd, err)
+		return 1
+	}
 	id, err := b.SendOutbox(ctx, role, verb, args)
 	if err != nil {
 		fmt.Fprintf(errw, "agentbus: %s: writing the outbox of %s: %v\n", cmd, role, err)

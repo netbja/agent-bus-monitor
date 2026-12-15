@@ -507,6 +507,9 @@ func (b *Bus) report(ctx context.Context, agent, kind, message, to, needs, task 
 	if err := ValidateText(message, reportFullMax()); err != nil {
 		return "", err
 	}
+	if err := CheckBody(ctx, CapReport, "report", message, false); err != nil {
+		return "", err
+	}
 	preview := SanitizeReportMessage(message)
 	values := map[string]interface{}{"agent": agent, "kind": kind, "message": preview, "text_complete": "yes"}
 	if message != preview {
@@ -587,7 +590,8 @@ func (b *Bus) ReportNotice(ctx context.Context, from, target, reportID, text, ne
 	if needs != "" {
 		extra = map[string]interface{}{"needs": needs}
 	}
-	return b.cmd(ctx, from, target, CmdDirective, reportID, text, extra)
+	// composed from the report, which is capped itself (§7.1)
+	return b.cmd(Composed(ctx), from, target, CmdDirective, reportID, text, extra)
 }
 
 // Notify broadcasts a message on the {project}:notify stream. from is advisory
@@ -630,6 +634,15 @@ func (b *Bus) cmd(ctx context.Context, from, target, typ, ref, command string, e
 	if err := ValidateText(command, CmdMaxRunes); err != nil {
 		return "", err
 	}
+	// §7.1: a challenge, a verdict, a directive or a reply is capped; the
+	// person's entry is the one bus writes with human=yes (HumanCmd,
+	// TypedCmdIntent, HumanClose, the report actions, the merge yes), never
+	// a field a caller passes: extra is built inside bus only.
+	if kind, ok := cmdCaps[typ]; ok {
+		if err := CheckBody(ctx, kind, typ, command, extra["human"] == "yes"); err != nil {
+			return "", err
+		}
+	}
 	if !ValidName(target) {
 		return "", fmt.Errorf("invalid target %q", target)
 	}
@@ -651,6 +664,9 @@ func (b *Bus) cmd(ctx context.Context, from, target, typ, ref, command string, e
 // is enforced only at read time by the roll-up. The cap is verdictMaxLen().
 func (b *Bus) AppendVerdict(ctx context.Context, v Verdict) (string, error) {
 	if err := v.validate(); err != nil {
+		return "", err
+	}
+	if err := CheckBody(ctx, CapVerdict, "verdict", v.Message, false); err != nil {
 		return "", err
 	}
 	values := map[string]interface{}{}

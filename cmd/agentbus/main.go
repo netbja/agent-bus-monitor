@@ -74,6 +74,7 @@ func main() {
 	// Short flags become long ones (the table in commands.go), so every
 	// parser below sees only the long forms it always read.
 	raw := expandArgs(os.Args[1:])
+	bus.CapWarn = capWarnSink(os.Stderr) // context-economy §7.1: a body past its cap, one line
 	args, host, project := globalArgs(raw)
 	// globalSeen: a global flag was given, anywhere and whatever its value
 	// ("--host ''" too): the notifications setup refuses one (reviewer-codex).
@@ -919,7 +920,7 @@ func main() {
 		}
 
 	case "economy":
-		os.Exit(runEconomy(ctx, rest, realEconomyDeps(b, host, project), os.Stdout, os.Stderr))
+		os.Exit(runEconomy(ctx, rest, realEconomyDeps(b, host, project, os.Stderr), os.Stdout, os.Stderr))
 	case "board":
 		rest, asJSON := extractBool(rest, "--json")
 		rest, branch := extractFlag(rest, "--branch")
