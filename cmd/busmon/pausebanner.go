@@ -44,6 +44,8 @@ func (m Model) pauseBannerSegs() Line {
 		word, what = " SUSPENDED", "/resume brings it back"
 	case m.stoppedBanner(): // read-only, and resume is no way back for a pause: S is
 		what = "stopped project, read-only " + GlyphNone + " S start services"
+	case m.servicesDown(): // opened directly with the services down: S, not read-only
+		what = "services down " + GlyphNone + " S start services"
 	}
 	sep := " " + GlyphNone + " "
 	// the header's words without their own first word: "since 21:40 · by
