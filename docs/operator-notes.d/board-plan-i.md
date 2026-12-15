@@ -4,5 +4,5 @@
   a `┃` takes the card's left cell on that row and fades with it. The event's Activity row takes the same
   tint at the same pace (the Activity tab shares the lower panel with the Board, so it is seen only when a
   layout shows both). The ink also runs when the board's new line arrives after its event (the poll behind
-  the stream). True colour only: `display.animations` off, NO_COLOR, 256 or 16 colours draw the new line
+  the stream), or within 2 s before it. True colour only: `display.animations` off, NO_COLOR, 256 or 16 colours draw the new line
   at once, no strike, no tint. At most three inks run at a time; more are drawn at their end state.

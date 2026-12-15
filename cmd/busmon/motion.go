@@ -111,7 +111,15 @@ type motionTickMsg struct {
 type cardMemo struct {
 	col  boardCol
 	line string
+	// A line that changed with no event yet (the poll ahead of the stream):
+	// its old text and row, and when, so an event within inkJoin inks it.
+	old     string
+	oldRow  int
+	changed time.Time
 }
+
+// inkJoin is how long after a card's line changed its event may still ink it.
+const inkJoin = 2 * time.Second
 
 // motionState lives behind a pointer, like the lists: Model is copied.
 type motionState struct {
@@ -252,7 +260,11 @@ func (s *motionState) build(view string, cards []motionCard, now time.Time, on b
 	for _, c := range cards {
 		present[c.Key] = true
 		prev, seen := s.memo[c.Key]
-		s.memo[c.Key] = cardMemo{col: c.Col, line: c.Line}
+		memo := cardMemo{col: c.Col, line: c.Line}
+		if seen && prev.col == c.Col && prev.line == c.Line && now.Sub(prev.changed) < inkJoin {
+			memo.old, memo.oldRow, memo.changed = prev.old, prev.oldRow, prev.changed // still waiting for its event
+		}
+		s.memo[c.Key] = memo
 		id, has := s.pending[c.Key]
 		if !on || !c.Visible { // not drawn now: a running transition ends at once, event or not (reviewer-codex r2)
 			delete(s.trans, c.Key)
@@ -271,6 +283,10 @@ func (s *motionState) build(view string, cards []motionCard, now time.Time, on b
 			if prev.line != c.Line {
 				t.Primary = primaryInk
 				t.InkRow, t.InkOld = changedLine(prev.line, c.Line)
+			} else if !prev.changed.IsZero() && now.Sub(prev.changed) < inkJoin { // the line came first
+				t.Primary, t.InkRow, t.InkOld = primaryInk, prev.oldRow, prev.old
+				memo.changed = time.Time{}
+				s.memo[c.Key] = memo
 			}
 		case prev.line != c.Line && s.strippedOnly(c.Key, now):
 			// The board's new line after its event (the poll behind the
@@ -278,6 +294,11 @@ func (s *motionState) build(view string, cards []motionCard, now time.Time, on b
 			old := s.trans[c.Key]
 			t.EventID, t.Primary = old.EventID, primaryInk
 			t.InkRow, t.InkOld = changedLine(prev.line, c.Line)
+		case prev.line != c.Line: // no event yet: remembered for one that follows
+			memo.oldRow, memo.old = changedLine(prev.line, c.Line)
+			memo.changed = now
+			s.memo[c.Key] = memo
+			continue
 		default:
 			continue
 		}

@@ -95,6 +95,27 @@ func TestInkRecordsTheChangedLine(t *testing.T) {
 			t.Fatalf("the line after its event: %+v %v", tr, ok)
 		}
 	})
+	for _, c := range []struct {
+		name  string
+		after time.Duration
+		ink   bool
+	}{{"line first", time.Second, true}, {"line long before", inkJoin + time.Second, false}} {
+		t.Run(c.name, func(t *testing.T) {
+			s := newMotion()
+			s.build("v", []motionCard{{Key: "task:a", Col: boardInProgress, Line: "old words", Visible: true}}, motionT0, true)
+			s.build("v", []motionCard{{Key: "task:a", Col: boardInProgress, Line: "new words", Visible: true}}, now, true)
+			if _, ok := s.Transition("task:a", now); ok {
+				t.Fatal("the line alone animated")
+			}
+			later := now.Add(c.after)
+			s.record("task:a", mev("e1", motionDirective), true)
+			s.build("v", []motionCard{{Key: "task:a", Col: boardInProgress, Line: "new words", Visible: true}}, later, true)
+			tr, ok := s.Transition("task:a", later)
+			if got := ok && tr.Primary == primaryInk && tr.InkOld == "old words" && tr.EventID == "e1"; got != c.ink {
+				t.Fatalf("the event %v after its line: %+v %v, want ink %v", c.after, tr, ok, c.ink)
+			}
+		})
+	}
 	t.Run("no event", func(t *testing.T) {
 		s := primed("task:a")
 		s.build("v", []motionCard{{Key: "task:a", Col: boardInProgress, Line: "y", Visible: true}}, now, true)
