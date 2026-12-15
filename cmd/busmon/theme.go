@@ -556,9 +556,18 @@ func agentIcon(mode, client, provider string) string {
 // belongs to the subscription, not a client).
 func providerIcon(mode, provider string) string { return agentIcon(mode, "", provider) }
 
-// humanInk is the person's silhouette colour (soft cyan); a palette without
-// colour (NO_COLOR) draws no Ink.
+// humanInk is the person's silhouette colour (soft cyan), drawn by personInk.
 var humanInk = getColor("#55d6d0")
+
+// personInk is humanInk where the caps draw RGB, as a ramp's cell (fine, 256
+// colours up); otherwise none, so the role's colour: never a 24-bit escape
+// in 16 colours, nor any colour under NO_COLOR (foureyes r1).
+func personInk() Color {
+	if !drawCaps().Shade(finedraw.Ramp{{R: 0x55, G: 0xd6, B: 0xd0}}, 0, nil).UseRGB {
+		return colorDefault
+	}
+	return humanInk
+}
 
 // iconMode is display.icons for the rows that take no settings (the Activity
 // feed), set at start and when the setting changes, as renderMode is.
@@ -583,7 +592,7 @@ func decisionGlyph(mode string) string {
 
 // humanSegs is the person's glyph, its own run in humanInk, then the rest.
 func humanSegs(mode, rest string, role Role) Line {
-	return Line{{Text: humanGlyph(mode), Ink: humanInk, Role: role}, {Text: " " + rest, Role: role}}
+	return Line{{Text: humanGlyph(mode), Ink: personInk(), Role: role}, {Text: " " + rest, Role: role}}
 }
 
 // The header's services (busmon-kanban §7.1).

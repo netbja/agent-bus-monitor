@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/finedraw"
 )
 
 // busmon-human-bell-icons: in nerd mode the person is nf-fa-user in soft
@@ -93,5 +94,28 @@ func TestActivityHumanSilhouette(t *testing.T) {
 	}
 	if !found || !strings.Contains(row.text(), nfUser+" Charlie") {
 		t.Fatalf("activity row = %+v", row)
+	}
+}
+
+// foureyes r1: the silhouette's soft cyan is an RGB Ink, drawn only where the
+// caps draw RGB (as a ramp's); below 256 colours it keeps its role's colour.
+func TestHumanInkOnlyWhereRGBDraws(t *testing.T) {
+	defer func(m string) { iconMode = m }(iconMode)
+	iconMode = iconsNerd
+	withRendering(t, finedraw.ModeFine)
+	ev := bus.Event{Kind: "cmd", Type: "directive", From: "charlie", Target: "codex", Message: "x", Human: true}
+	for _, c := range []struct {
+		colors int
+		want   Color
+	}{{16, colorDefault}, {256, humanInk}, {1 << 24, humanInk}} {
+		withPalette(t, "dark", false, c.colors)
+		if g := humanLabel(iconsNerd, "charlie", "")[0]; g.Text != nfUser || g.Ink != c.want {
+			t.Errorf("%d colours: header glyph %+v, want Ink %v", c.colors, g, c.want)
+		}
+		for _, s := range activityRowAt(feedLine{ev: ev}, TierWide, 120, shellNow) {
+			if strings.HasPrefix(s.Text, nfUser) && s.Ink != c.want {
+				t.Errorf("%d colours: activity glyph %+v, want Ink %v", c.colors, s, c.want)
+			}
+		}
 	}
 }

@@ -228,7 +228,7 @@ func activityRowAt(fl feedLine, tier Tier, width int, today time.Time) Line {
 	c := colsFor(tier)
 	l := Line{markCell(fl.mark), col(fl.at.Format("15:04"), c.time, RoleMuted)}
 	if g := humanGlyph(iconMode); fl.ev.Human && c.from > 2 && strings.HasPrefix(look.From, g+" ") { // the silhouette in its own colour
-		l = append(l, Seg{Text: g + " ", Ink: humanInk, Role: RoleText}, col(Preview(strings.TrimPrefix(look.From, g+" ")), c.from-2, RoleText))
+		l = append(l, Seg{Text: g + " ", Ink: personInk(), Role: RoleText}, col(Preview(strings.TrimPrefix(look.From, g+" ")), c.from-2, RoleText))
 	} else {
 		l = append(l, col(Preview(look.From), c.from, RoleText))
 	}
