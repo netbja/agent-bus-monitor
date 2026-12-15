@@ -1220,7 +1220,7 @@ var settingHelps = map[string]string{
 	"compose.at_path":              "the path @ inserts in the compose window: absolute, or relative to the project; a home path is always absolute",
 	"compose.context_key":          "the compose window's key that attaches the selected row as a context chip: ctrl+o, or ctrl+g or ctrl+k where a terminal swallows ctrl+o",
 	"display.confirm_quit":         "q asks before busmon quits (y quits; n, enter or esc stay); off, q quits at once. Ctrl-C always quits at once",
-	"display.animations":           "the Board's motion: a live event on a card slides its strip (its last events on its bottom row); the ink of the line that changed and the flight to a new column come next. Off, the end state at once, the strip kept; off too under NO_COLOR and 16 colours",
+	"display.animations":           "the Board's motion: a live event on a card slides its strip (its last events on its bottom row) and, when it changed the card's line, inks it (the old text struck, the new one on the event's colour drying in 2.6 s, its Activity row with it); the flight to a new column comes next. Off, the end state at once, the strip kept; off too under NO_COLOR and 16 colours",
 	"display.follow":               "Activity scrolls with new lines (a wheel up or a selection above the newest lines pauses it); off, it never scrolls by itself and end or G jumps to the newest line once",
 	"attach.prefix":                "agentbus attach's way out: prefix then d detaches, prefix twice sends it to the agent; f1-f12 or ctrl+<letter>; refused unless verified free for every client the project's roles run on. Enter, then press the key (Esc cancels; e types its name, for SSH or tmux)",
 	"display.date_format":          dateFormatHelp(),

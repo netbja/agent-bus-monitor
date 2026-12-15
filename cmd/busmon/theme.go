@@ -221,6 +221,24 @@ func (t *Theme) Lifted(r Role, pct int) Color {
 	return newRGBColor(mix(r1, r2), mix(g1, g2), mix(b1, b2))
 }
 
+// Tinted is a background pct percent of the way from the painted background
+// (black on the dark palette, whose background is the terminal's own) to a
+// third of r's colour: fresh ink's tint, light enough for the text over it
+// to read. Without true colour the background stays the terminal's.
+func (t *Theme) Tinted(r Role, pct int) Color {
+	if !t.Animated() {
+		return colorDefault
+	}
+	pct = max(0, min(100, pct))
+	var r1, g1, b1 int32
+	if t.bg != colorDefault {
+		r1, g1, b1 = t.bg.RGB()
+	}
+	r2, g2, b2 := t.colors[themeRole(r)].RGB()
+	mix := func(a, b int32) int32 { return a + (b-a)*int32(pct)/300 }
+	return newRGBColor(mix(r1, r2), mix(g1, g2), mix(b1, b2))
+}
+
 // Hue is r's true colour in the dark or light palette (Theme.hues), faded
 // pct percent of the way from the line colour as Faded does (100 = whole).
 func (t *Theme) Hue(r Role, pct int) finedraw.RGB {
@@ -324,6 +342,9 @@ func (t *Theme) termStyle(c cellStyle) Style {
 	}
 	if c.Lift > 0 && t.Animated() {
 		style = style.Foreground(t.Lifted(c.Role, c.Lift))
+	}
+	if c.Tint > 0 && t.Animated() { // fresh ink: the line drying back to the background (board-plan I)
+		style = style.Background(t.Tinted(c.TintRole, c.Tint))
 	}
 	if c.Track && t.palette != PaletteNone { // a fine bar's track: from 256 colours up (finedraw.Caps.BarMode)
 		style = style.Background(t.colors[RoleLine])

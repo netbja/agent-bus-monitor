@@ -264,6 +264,7 @@ type Model struct {
 	board   boardModel   // the Board's columns over nowM (board_model.go): For you's count
 	motion  *motionState // the Board's motion: each card's events, its transition, the frame (motion.go)
 	boardV  boardView    // the Board as the fill laid it out: what View draws and a click hits
+	inkLaid map[string]time.Time // each card's ink (its start) the Board's last fill laid out (board-plan I r1)
 	ui      uiState
 	lists   *shellLists
 	layout  shellLayout
@@ -406,7 +407,12 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		}
 		return tea.Batch(tea.Tick(time.Second, func(t time.Time) tea.Msg { return tickMsg(t) }), m.afterPoll())
 	case motionTickMsg:
-		m.motion.tick(msg) // a stale frame is dropped; afterUpdate arms the next while a transition lives
+		if m.motion.tick(msg) { // a stale frame is dropped; afterUpdate arms the next while a transition lives
+			m.dryActivity() // the Activity row of an ink dries with its card (board-plan I)
+			if m.inkRelayout() { // an ink the layout has not, or a lost row struck (board-plan I r1)
+				m.fillLists()
+			}
+		}
 	case tickMsg:
 		m.tick++
 		return m.pollCmd(m.tick + 1)
