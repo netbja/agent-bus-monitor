@@ -1,6 +1,6 @@
 KEYS
   panels
-  tab                  the next frame: Agents, Board, Plan (its Releases column when shown), Activity, wrapping (shift-tab the previous)
+  tab                  the next frame: Agents, Board, Plan, Activity, wrapping (shift-tab the previous)
   shift-tab            the previous frame
   F5                   health
   F6                   ideas
