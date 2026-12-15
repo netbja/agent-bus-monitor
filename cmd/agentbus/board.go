@@ -46,7 +46,8 @@ func boardTable(m map[string]bus.BoardEntry, now time.Time) string {
 func boardShown(m map[string]bus.BoardEntry, self string, now time.Time) (shown map[string]bus.BoardEntry, hidden int) {
 	shown = make(map[string]bus.BoardEntry, len(m))
 	for t, e := range m {
-		if e.State != "done" || e.Owner == self && now.Sub(time.Unix(e.Updated, 0)) < 24*time.Hour {
+		age := now.Sub(time.Unix(e.Updated, 0)) // a future Updated is outside the window (reviewer-codex)
+		if e.State != "done" || e.Owner == self && age >= 0 && age < 24*time.Hour {
 			shown[t] = e
 			continue
 		}

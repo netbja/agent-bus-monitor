@@ -55,12 +55,13 @@ func TestBoardShown(t *testing.T) {
 		"mine-recent":  {Owner: "coder", State: "done", Updated: at(2 * time.Hour)},
 		"mine-old":     {Owner: "coder", State: "done", Updated: at(25 * time.Hour)},
 		"other-recent": {Owner: "coder2", State: "done", Updated: at(time.Hour)},
+		"mine-future":  {Owner: "coder", State: "done", Updated: at(-48 * time.Hour)}, // a clock ahead: outside [now-24h, now] (reviewer-codex)
 	}
 	shown, hidden := boardShown(m, "coder", now)
-	if len(shown) != 2 || shown["open"].Owner == "" || shown["mine-recent"].Owner == "" || hidden != 2 {
+	if len(shown) != 2 || shown["open"].Owner == "" || shown["mine-recent"].Owner == "" || hidden != 3 {
 		t.Errorf("shown %v, hidden %d", shown, hidden)
 	}
-	if out := boardText(m, "coder", now, false); !strings.Contains(out, "2 done row(s) not shown (--all)") || strings.Contains(out, "mine-old") {
+	if out := boardText(m, "coder", now, false); !strings.Contains(out, "3 done row(s) not shown (--all)") || strings.Contains(out, "mine-old") {
 		t.Errorf("the default:\n%s", out)
 	}
 	if out := boardText(m, "coder", now, true); !strings.Contains(out, "mine-old") || !strings.Contains(out, "other-recent") || strings.Contains(out, "not shown") {
