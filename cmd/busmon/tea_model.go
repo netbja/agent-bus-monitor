@@ -268,6 +268,7 @@ type Model struct {
 	motion  *motionState // the Board's motion: each card's events, its transition, the frame (motion.go)
 	boardV  boardView    // the Board as the fill laid it out: what View draws and a click hits
 	inkLaid map[string]time.Time // each card's ink (its start) the Board's last fill laid out (board-plan I r1)
+	flown   bool                 // the Board's last fill laid a shuttle's flight (board-plan J)
 	ui      uiState
 	lists   *shellLists
 	layout  shellLayout
@@ -421,7 +422,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case motionTickMsg:
 		if m.motion.tick(msg) { // a stale frame is dropped; afterUpdate arms the next while a transition lives
 			m.dryActivity() // the Activity row of an ink dries with its card (board-plan I)
-			if m.inkRelayout() { // an ink the layout has not, or a lost row struck (board-plan I r1)
+			if m.inkRelayout() || m.shuttleRelayout() { // an ink the layout has not, a lost row struck (board-plan I r1), a flight (J)
 				m.fillLists()
 			}
 		}

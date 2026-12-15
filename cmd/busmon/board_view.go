@@ -162,6 +162,9 @@ type boardLine struct {
 	// gone: a piece of the ink's old line that has no row now, kept while
 	// its strike runs (inkLost); the first motion frame after it refills.
 	gone bool
+	// ghost: the key of a card in flight whose folding rows these are, in
+	// the column it left (board-plan J); key is "" so nothing selects them.
+	ghost string
 }
 
 // boardColView is one shown column, laid out by the fill for View and the
@@ -765,8 +768,14 @@ func (m *Model) fillBoard(width int) {
 		v.cols = append(v.cols, cv)
 		x += widths[i] + boardGap
 	}
+	m.motionBuild(v, cols[u.first:min(len(cols), u.first+k)]) // on the real rows: a card in flight is still drawn
+	inFlight := 0
+	fl, flying := m.flightOf()
+	if flying { // the shuttle's frame over the rows and counts (board-plan J)
+		v, inFlight = m.flyBoard(v, fl)
+	}
+	m.flown = flying
 	m.boardV = v
-	m.motionBuild(v, cols[u.first:min(len(cols), u.first+k)])
 
 	l.SetHeader(nil)
 	l.SetTop(nil)
@@ -777,7 +786,7 @@ func (m *Model) fillBoard(width int) {
 	if u.filter != "" {
 		title = append(title, Seg{Text: " " + GlyphNone + " filter: " + Preview(u.filter), Role: RoleAccent})
 	}
-	cards := 0
+	cards := inFlight // the card on the rail, counted once
 	for _, c := range cols {
 		cards += counts[c]
 	}
@@ -922,6 +931,11 @@ func (m Model) drawBoard(g cellSink, r Rect) {
 				}
 			}
 			drawLine(g, x+1, r.Y+2+i, cv.w-1, line, on)
+		}
+	}
+	if f, ok := m.flightOf(); ok { // the capsule rides the headers' rule (board-plan J)
+		if x, l, ok := m.railLine(f, v.cols, boardColsOf(m.ui.now.done), r.W); ok {
+			drawLine(g, r.X+x, r.Y+1, min(l.Width(), r.W-x), l, false) // its own cells: the rules beside it stay
 		}
 	}
 	for i, dl := range v.drawer[:min(len(v.drawer), r.H-boardH)] {
@@ -1163,6 +1177,9 @@ func (m *Model) motionBuild(v boardView, cols []boardCol) {
 	for c := range m.board.Cols {
 		for _, it := range m.board.Cols[c] {
 			for _, card := range it.Cards {
+				if n := len(cards); n > 0 && cards[n-1].Col == card.Col {
+					cards[n-1].Next = card.Row.Key // the card a shuttle's ghost folds before
+				}
 				cards = append(cards, motionCard{Key: card.Row.Key, Col: card.Col, Line: strings.Join(cardText(card), "\n"), Visible: drawn[card.Row.Key]})
 			}
 		}

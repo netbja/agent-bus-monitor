@@ -68,6 +68,10 @@ type transition struct {
 	Primary motionPrimary
 	InkRow  int    // the ink's line: its index in the card's text (cardText)
 	InkOld  string // that line's text before the change: struck first (board-plan I)
+	// A shuttle's source: the column the card left and the card that
+	// followed it there ("" the last), where its ghost folds (board-plan J).
+	From boardCol
+	Next string
 }
 
 func (t transition) dur(p motionPrimary) time.Duration {
@@ -99,6 +103,7 @@ type motionCard struct {
 	Col     boardCol
 	Line    string
 	Visible bool
+	Next    string // the card after it in its column, "" the last
 }
 
 // motionTickMsg is a motion frame; a frame whose generation is old (after a
@@ -111,6 +116,7 @@ type motionTickMsg struct {
 type cardMemo struct {
 	col  boardCol
 	line string
+	next string
 	// A line that changed with no event yet (the poll ahead of the stream):
 	// its old text and row, and when, so an event within inkJoin inks it.
 	old     string
@@ -260,7 +266,7 @@ func (s *motionState) build(view string, cards []motionCard, now time.Time, on b
 	for _, c := range cards {
 		present[c.Key] = true
 		prev, seen := s.memo[c.Key]
-		memo := cardMemo{col: c.Col, line: c.Line}
+		memo := cardMemo{col: c.Col, line: c.Line, next: c.Next}
 		if seen && prev.col == c.Col && prev.line == c.Line && now.Sub(prev.changed) < inkJoin {
 			memo.old, memo.oldRow, memo.changed = prev.old, prev.oldRow, prev.changed // still waiting for its event
 		}
@@ -278,6 +284,7 @@ func (s *motionState) build(view string, cards []motionCard, now time.Time, on b
 			mv := motionEvent{ID: "move:" + c.Key + ":" + now.Format(time.RFC3339Nano), Kind: motionMove, At: now}
 			s.record(c.Key, mv, false)
 			t.EventID, t.Strip, t.Primary = mv.ID, true, primaryShuttle
+			t.From, t.Next = prev.col, prev.next
 		case has:
 			t.EventID, t.Strip = id, true
 			if prev.line != c.Line {
