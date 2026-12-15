@@ -57,7 +57,7 @@ var applies = map[string]Applies{
 	"recap.auto_after": AppliesLive, "display.theme": AppliesLive, "display.icons": AppliesLive, "display.graphs": AppliesLive, "display.rendering": AppliesLive,
 	"compose.at_path": AppliesLive, "compose.context_key": AppliesLive, "display.date_format": AppliesLive, "display.follow": AppliesLive, "display.animations": AppliesLive,
 	"display.idle_view_after": AppliesLive, "display.follow_resume_after": AppliesLive, "display.confirm_quit": AppliesLive, "board.no_accept_after": AppliesLive, "board.stall_after": AppliesLive, "board.no_reply_after": AppliesLive,
-	"projects.delete_files": AppliesLive, "projects.delete_backups": AppliesLive,
+	"projects.delete_files": AppliesLive, "projects.delete_backups": AppliesLive, "input.enter_sends": AppliesLive,
 	// busmon, read at its start
 	"display.limit": AppliesBusmon, "display.idle_hint_after": AppliesBusmon, "display.bg_warn_after": AppliesBusmon, "identity.as": AppliesBusmon, "person.name": AppliesBusmon,
 	"updates.check": AppliesBusmon, "updates.auto": AppliesBusmon, "updates.window": AppliesBusmon, "updates.max_wait": AppliesBusmon,
