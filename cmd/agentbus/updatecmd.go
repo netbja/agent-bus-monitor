@@ -400,9 +400,9 @@ func updateNotifyOne(ctx context.Context, busFor func(string) (*bus.Bus, error),
 		return err
 	}
 	if n.Wake {
-		_, err = b.Cmd(ctx, updaterAgent, to, bus.CmdDirective, id, reportNotice(id, n.Text))
+		_, err = b.Cmd(bus.Composed(ctx), updaterAgent, to, bus.CmdDirective, id, reportNotice(id, n.Text))
 	} else {
-		_, err = b.CmdNoWake(ctx, updaterAgent, to, bus.CmdDirective, id, reportNotice(id, n.Text))
+		_, err = b.CmdNoWake(bus.Composed(ctx), updaterAgent, to, bus.CmdDirective, id, reportNotice(id, n.Text))
 	}
 	return err
 }
