@@ -48,13 +48,9 @@ func (m Model) grid() *grid {
 		drawLine(g, 0, l.Tabs.Y, m.width, tabBarNotes(narrowPanels, l.Active, m.width, true, m.tabNotes()), false)
 	}
 	reading := m.rd.open()
-	drawer := reading && l.Tier == TierWide && m.rd.pages[0].drawer
 	for _, p := range l.Visible {
-		if reading && ((p == l.Active && !(drawer && l.Lower.H > 0)) || l.Tier == TierNarrow) {
-			continue // the reader has the lower zone (narrow: the view); a drawer sized to its content leaves it the active tab (§4.2)
-		}
-		if drawer && p == PanelAgents {
-			continue // the plan drawer is under For you, over Agents (views-redesign §4.1)
+		if reading && (p == l.Active || p == PanelReleases || l.Tier == TierNarrow) {
+			continue // the reader has the lower zone (narrow: the view)
 		}
 		if p == PanelAgents && l.agentsFolded() { // its one line under the header (busmon-kanban §4.2)
 			drawLine(g, l.Agents.X, l.Agents.Y, l.Agents.W, m.agentsFoldLine(l.Agents.W), false)
@@ -67,7 +63,7 @@ func (m Model) grid() *grid {
 		}
 		if p == PanelPlan {
 			if br := lst.BottomRect(); br.H > 0 { // the selected task's detail under the list (views-redesign §4.1)
-				drawPlanDetail(g, br.X+1, br.Y, br.W-2, m.planTabDetail(br.W-2)) // one cell each side, as the drawer's body
+				drawPlanDetail(g, br.X+1, br.Y, br.W-2, m.planTabDetail(br.W-2)) // one cell each side
 			}
 		}
 	}
@@ -322,7 +318,7 @@ func (m *Model) fillLists() {
 
 	m.fillBoard(lower)   // the Board, the first tab (busmon-kanban §4)
 	m.fillPlanTab(lower) // the roadmap, the second tab (views-redesign §4)
-	m.fillReleases()     // its Releases column (plan-tab-r3 item 5)
+	m.fillReleases()     // V's release list over it (r7 §B10.6)
 
 	m.keepInView()
 	for _, p := range shellPanels {

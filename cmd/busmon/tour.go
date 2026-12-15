@@ -207,12 +207,12 @@ var tourBook = []tourPage{
 			krow(cells(ky(ModeShellAsk, ActAskOther)), tx("Other: write your own answer in the compose window"))),
 		para(tx("Your answer wakes the agent; nothing else is needed.")),
 	}},
-	{title: "Useful keys", since: 7, blocks: []tourBlock{ // 2: request priority; 3: triage (busmon-queue-triage); 5: p, the plan drawer (home-inbox-drawer); 7: Now (busmon-three-tabs §9)
+	{title: "Useful keys", since: 7, blocks: []tourBlock{ // 2: request priority; 3: triage (busmon-queue-triage); 5: p, the plan drawer (home-inbox-drawer), now the Plan full screen (r7 §B10.5); 7: Now (busmon-three-tabs §9)
 		rows(krow(cells(ky(ModeShell, ActTriage)), tx("the first For you card: what waits for you, most urgent first")),
 			krow(cells(ky(ModeShell, ActOpen)), tx("open a line (once: in place; twice: the full text)")),
 			krow(cells(ky(ModeShell, ActNextUnread)), tx("the next unread line for you")),
 			krow(cells(ky(ModeShell, ActRecap)), tx("since you left: what happened since your last visit, in Activity")),
-			krow(cells(ky(ModeShell, ActPlan)), tx("the plan, in a drawer (d shows what is done)")),
+			krow(cells(ky(ModeShell, ActPlan)), tx("the Plan full screen (esc returns)")),
 			krow(cells(ky(ModeShell, ActFilter)), tx("filter Activity")),
 			krow(cells(ky(ModeShell, ActPriorityUp)), tx("Board and Plan: a tracked request's priority; agents take high first")),
 			krow(cells(kyAlt(ModeShell, ActHelp)), tx("help, every key")),

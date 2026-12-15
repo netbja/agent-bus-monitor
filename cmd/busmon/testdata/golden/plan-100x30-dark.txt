@@ -9,7 +9,7 @@
 │  ▲ docs           blocked  50m  —   armed            waiting for the PR                          │
 │  ▲ qa             blocked  11m  —   held             out of quota                                ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new   · v0.29 ───────────────────────────────────────────────╮
+╭─  1 Board   2 Plan   3 Activity · 7 new   · v0.29 ───────────────────────────────────── v0.29 ▼ ─╮
 │  master ● "review lot 1?"                                                     1 question · c chat▲
 │                                                                                                  ┃
 │████▒▒▒▒░░░░········──── ?1  1/6 merged                                                           ┃

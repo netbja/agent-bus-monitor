@@ -593,10 +593,11 @@ func TestShellPlanTaskPage(t *testing.T) {
 	// The poller's next fold appends in place: the snapshot must not see it.
 	st.plan.ledger["busmon-charm-b"] = append(st.plan.ledger["busmon-charm-b"], bus.Verdict{Reviewer: "ui-kimi", Decision: "reject"})
 	st.plan.in.Board["busmon-charm-b"] = bus.BoardEntry{State: "done"}
-	m = keys(t, m, 'P')
-	if p := m.rd.top(); p == nil || p.kind != ovPlan {
-		t.Fatalf("P: %+v", p)
+	m = keys(t, m, 'P') // the Plan full screen (r7 §B10.5), its task selected
+	if !m.ui.planFull || m.rd.open() {
+		t.Fatalf("P: full %v, page %v", m.ui.planFull, m.rd.open())
 	}
+	m.lists.plan.Select(planTabTask + "b3")
 	m = keys(t, m, kEnter)
 	p := m.rd.top()
 	if p == nil || p.kind != ovPlanTask || p.key != "b3" {
@@ -613,8 +614,8 @@ func TestShellPlanTaskPage(t *testing.T) {
 			t.Errorf("%q on the task page:\n%s", not, body)
 		}
 	}
-	if m = keys(t, m, kEsc); m.rd.top() == nil || m.rd.top().kind != ovPlan {
-		t.Fatal("Esc did not return to the plan")
+	if m = keys(t, m, kEsc); m.rd.open() || !m.ui.planFull || m.lists.plan.Selected() != planTabTask+"b3" {
+		t.Fatalf("Esc did not return to the plan: page %v, full %v, selected %q", m.rd.open(), m.ui.planFull, m.lists.plan.Selected())
 	}
 }
 

@@ -1,15 +1,15 @@
-v0.22-xxxxxxxxxxxxxxxxxxxx  ━━━━━▏─────────────────  2/9?   7 left · 2 for you · stale · read failed
-────────────────────────────────────────────────────────────────────────────────────────────────────
-▼ NOW  4
-▶ ▲ Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[…  coder   blocked
-  ○ Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]t…  coder   in review                     0s
-  ● Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]t…  coder   in progress                   2d
-  ○ Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[…  person  answered, master to record
-▼ NEXT  2
-  ♙ Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[…  person  decide
-    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[…  coder   upcoming
-▼ LATER  1
-  ? Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[…  coder   ?
-▼ DONE  2
-  ✓ Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[…  coder   done
-  ✓ Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[…  coder   done
+
+█████▒▒▒░░░░░░░░×××·····  2/9? merged   a read failed: values kept
+v0.22-xxxxxxxxxxxxxxxxxxxx · Blocked · blockwwwwwwwwwwwwwwwwwwwwwwwwwww Ti[red]tle Ti[red]tle Ti[…
+For you · nothing · no open question in this plan; it waits on coder, not you
+
+                                 merg… 2 merge 0 revi… 1 work… 3 for…* 0 bloc… 1 ready 2 waits 0
+▼ Other              ██▒░░░░×··  2       ·       1       3       ·       1       2       ·
+  3    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  coder  review
+  4    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  coder  in progress
+  9    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  you    in progress
+  1    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  you    in progress
+  2    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  coder  blocked
+  5    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  coder  ready
+  6    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  coder  ready
+▶ DONE 2  d shows

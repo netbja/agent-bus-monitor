@@ -93,9 +93,9 @@ func TestStuckLineClickUnderIt(t *testing.T) {
 // shorter than the rows the fill gave the columns, and nothing of the Board
 // is drawn on its bottom border or under it (foureyes, board-bottleneck r1).
 func TestBoardStaysInsideItsFrame(t *testing.T) {
-	for _, state := range []string{"plan", "plan-groups", "plan+drawer"} {
+	for _, state := range []string{"plan+drawer"} { // p no longer opens a drawer under the Board: the Plan full screen hides it (r7 §B10.5)
 		m := inState(t, fixtureShell(t, 140, 40), strings.TrimSuffix(state, "+drawer"))
-		if strings.HasSuffix(state, "+drawer") { // the Board's own drawer, sized from the fill's rect (foureyes r2): open, then the plan drawer
+		if strings.HasSuffix(state, "+drawer") { // the Board's own drawer, sized from the fill's rect (foureyes r2); the plan drawer that went over it is gone (r7 §B10.5)
 			snap := shellFixture(shellNow)
 			snap.planState = goldenPlan()
 			m = step(t, fixtureShell(t, 140, 40), pollMsg{snap: snap, at: shellNow})
@@ -106,9 +106,8 @@ func TestBoardStaysInsideItsFrame(t *testing.T) {
 			if m.ui.now.drawer == "" {
 				t.Fatalf("%s: enter opened no drawer", state)
 			}
-			m = keys(t, m, 'p')
 			if len(m.boardV.drawer) == 0 {
-				t.Fatalf("%s: the plan drawer closed the Board's", state)
+				t.Fatalf("%s: no Board drawer drawn", state)
 			}
 		}
 		fr := m.lists.now.rect

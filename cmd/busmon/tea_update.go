@@ -148,7 +148,11 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 			return cmd
 		}
 	}
-	if m.ui.focus == PanelReleases && m.releasesKey(act) { // esc closes its open month (plan-lifecycle §B5)
+	if m.ui.focus == PanelReleases && m.releasesKey(act) { // esc closes its open month (plan-lifecycle §B5), else the list
+		return nil
+	}
+	if m.ui.planFull && act == ActEscape { // the Plan full screen: back to the tab it came from (r7 §B10.7)
+		m.togglePlanFull()
 		return nil
 	}
 	if m.ui.focus == PanelPlan { // its folds and filter (plan-lifecycle §B9)
@@ -203,7 +207,7 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 	case ActHelp:
 		cmd = m.push(page{kind: ovHelp})
 	case ActPlan:
-		cmd = m.pushPlan()
+		m.togglePlanFull()
 	case ActPlanDraft:
 		m.togglePlanDraft()
 	case ActShowDone: // the Plan tab: its done tasks (views-redesign §4); Now's d is nowKey's
@@ -498,16 +502,13 @@ func (m *Model) focusTab(p PanelID) {
 }
 
 // frameOrder is Tab's cycle at every width (busmon-kanban, kanban-5): Agents,
-// Board, Plan, Activity, wrapping; the Plan tab's Releases column after the
-// Plan while it is shown (plan-tab-r3 item 5).
+// Board, Plan, Activity, wrapping; never the release list, an overlay V
+// opens and esc closes (plan-lifecycle r7 §B10.6).
 var frameOrder = []PanelID{PanelAgents, PanelNow, PanelPlan, PanelActivity}
 
 // cyclePanel is Tab and Shift-Tab: the next or previous frame of frameOrder.
 func (m *Model) cyclePanel(forward bool) {
 	order := frameOrder
-	if m.planHasReleases() {
-		order = []PanelID{PanelAgents, PanelNow, PanelPlan, PanelReleases, PanelActivity}
-	}
 	i := 0
 	for j, p := range order {
 		if p == m.ui.focus {
@@ -519,21 +520,7 @@ func (m *Model) cyclePanel(forward bool) {
 		step = len(order) - 1
 	}
 	next := order[(i+step)%len(order)]
-	if next == PanelReleases { // its column is the Plan tab's: that tab on screen first
-		m.focusTab(PanelPlan)
-	}
 	m.focusTab(next)
-}
-
-// planHasReleases says the Plan tab draws its Releases column (shown, and
-// room for it), whichever tab is on screen: Tab's cycle is the same both ways.
-func (m *Model) planHasReleases() bool {
-	if !m.releasesShown() {
-		return false
-	}
-	l := m.layout
-	l.Active = PanelPlan
-	return withReleases(l).Side.W > 0
 }
 
 // switchTab is a digit: the tabbed panel's tab, or the narrow tier's view.
@@ -786,9 +773,10 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 	return cmd
 }
 
-// panelAt is the visible panel whose frame holds (x, y).
+// panelAt is the visible panel whose frame holds (x, y); the last drawn
+// first, so the release list over the Plan takes its own clicks.
 func (m *Model) panelAt(x, y int) (PanelID, bool) {
-	for _, p := range m.layout.Visible {
+	for _, p := range slices.Backward(m.layout.Visible) {
 		r := m.layout.rect(p)
 		if x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H {
 			return p, true

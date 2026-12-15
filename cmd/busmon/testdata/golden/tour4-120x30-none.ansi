@@ -11,7 +11,7 @@
 [1m│[m[7m▌[m[7m [m[7m! answer · enter op[m[1m│[m   [1mu[m      the next unread line for you                                    [1m│[m                     [1m│[m
 [1m│[m                     [1m│[m   [1mR[m      since you left: what happened since your last visit, in         [1m│[m                     [1m│[m
 [1m│[m [1mneed a decision on t[m[1m│[m          Activity                                                        [1m│[m                     [1m│[m
-[1m│[m  wait               [1m│[m   [1mp P[m    the plan, in a drawer (d shows what is done)                    [1m│[m                     [1m│[m
+[1m│[m  wait               [1m│[m   [1mp P[m    the Plan full screen (esc returns)                              [1m│[m                     [1m│[m
 [1m│[m  c chat · enter open[1m│[m   [1mf[m      filter Activity                                                 [1m│[m                     [1m│[m
 [1m│[m                     [1m│[m   [1m+ -[m    Board and Plan: a tracked request's priority; agents take high  [1m│[m                     [1m│[m
 [1m│[m [1mblocked: waiting for[m[1m│[m          first                                                           [1m│[m                     [1m│[m

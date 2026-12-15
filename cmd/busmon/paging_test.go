@@ -87,7 +87,7 @@ func TestEveryViewPages(t *testing.T) {
 	}
 	for _, p := range shellPanels {
 		if p == PanelReleases {
-			continue // beside Plan, its own row below
+			continue // V's overlay over the Plan, its own row below
 		}
 		t.Run(cmp.Or(panelNames[p], "For you"), func(t *testing.T) { checkPaging(t, panel(p)) })
 	}
@@ -101,8 +101,7 @@ func TestEveryViewPages(t *testing.T) {
 			m.snap.releases = d
 			m = step(t, m, tea.WindowSizeMsg{Width: 160, Height: 30})
 			m.focusTab(PanelPlan)
-			m.focusPanel(PanelReleases)
-			m.refresh()
+			m.toggleReleases() // V: the list over the Plan, its focus (r7 §B10.6)
 			return m, func(m Model) view {
 				return view{m.lists.releases.Selected(), fmt.Sprint(m.lists.releases.top)}
 			}
@@ -163,7 +162,6 @@ func TestEveryViewPages(t *testing.T) {
 			}
 			p.plines = append(p.plines, line)
 		})),
-		ovPlan: pageOf(page{kind: ovPlan, drawer: true, expanded: true}, nil),
 		ovSettings: func(t *testing.T) (Model, func(Model) view) {
 			m := tallShell(t)
 			m.cfg.getenv = settingsEnv(t, "", "", map[string]string{"AGENT_BUS_NO_UPDATE_CHECK": "1"})

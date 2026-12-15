@@ -2,7 +2,7 @@
  paused · resumes in 1h52 (lunch)  ♙ Charlie  claude 5h 62% 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
  1 Board   2 Plan   3 Activity · 7 new   4 Agents           
-╭─ Plan · v0.29 ───────────────────────────────────────────╮
+╭─ Plan · v0.29 ───────────────────────────────── v0.29 ▼ ─╮
 │  master ● "review lot 1?"             1 question · c chat▲
 │                                                          ┃
 │█████▒▒░·····─ ?1  3/9 merged                             ┃

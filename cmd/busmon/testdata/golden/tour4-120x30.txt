@@ -11,7 +11,7 @@
 │▌ ! answer · enter op│   u      the next unread line for you                                    │                     │
 │                     │   R      since you left: what happened since your last visit, in         │                     │
 │ need a decision on t│          Activity                                                        │                     │
-│  wait               │   p P    the plan, in a drawer (d shows what is done)                    │                     │
+│  wait               │   p P    the Plan full screen (esc returns)                              │                     │
 │  c chat · enter open│   f      filter Activity                                                 │                     │
 │                     │   + -    Board and Plan: a tracked request's priority; agents take high  │                     │
 │ blocked: waiting for│          first                                                           │                     │

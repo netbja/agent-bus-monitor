@@ -42,34 +42,26 @@ func TestShellPlanPageKeys(t *testing.T) {
 	f.facts = map[string]bus.PlanFact{"roles": {Done: time.Now().Add(-time.Hour).UnixMilli()}}
 	st := newPlanShared()
 	pollOnce(context.Background(), f, st, 1)
-	m := keys(t, shellOf(t, st, 140, 40, nil), 'P')
-	p := m.rd.top()
-	if p == nil || p.kind != ovPlan || !strings.Contains(m.grid().plain(), "Client reload") {
-		t.Fatalf("P did not open the plan:\n%s", m.grid().plain())
+	m := keys(t, shellOf(t, st, 140, 40, nil), 'P') // the Plan tab full screen (r7 §B10.5)
+	if !m.ui.planFull || m.rd.open() || !strings.Contains(m.grid().plain(), "Client reload") {
+		t.Fatalf("P did not show the plan:\n%s", m.grid().plain())
 	}
-	first := p.items[p.sel].task
+	first := m.lists.plan.Selected()
 	m = keys(t, m, 'j')
-	second := m.rd.top().items[m.rd.top().sel].task
-	if first == second || second == "" {
+	second := m.lists.plan.Selected()
+	if first == second || !strings.HasPrefix(second, planTabTask) {
 		t.Fatalf("j did not move: %q %q", first, second)
 	}
 	m = keys(t, m, kEnter)
-	if p := m.rd.top(); p.kind != ovPlanTask || !strings.Contains(p.plain, "State:") {
-		t.Fatalf("enter did not open the task: %v %q", p.kind, p.plain)
+	if p := m.rd.top(); p == nil || p.kind != ovPlanTask || !strings.Contains(p.plain, "State:") {
+		t.Fatalf("enter did not open the task: %+v", p)
 	}
 	m = keys(t, m, kEsc)
-	if p := m.rd.top(); p.kind != ovPlan || p.items[p.sel].task != second {
+	if m.rd.open() || !m.ui.planFull || m.lists.plan.Selected() != second {
 		t.Fatal("esc from a task returns to the plan, selection kept")
 	}
-	if strings.Contains(m.rd.top().plain, "Specialist roles") {
-		t.Fatalf("a done task shown before d: %q", m.rd.top().plain)
-	}
-	m = keys(t, m, 'd') // DONE folded until d (home-inbox-drawer §4.4); how it ended is its strip's (§4.2)
-	if p := m.rd.top(); !p.expanded || !strings.Contains(p.plain, "Specialist roles") {
-		t.Fatalf("enter on done did not expand: %q", p.plain)
-	}
-	if m = keys(t, m, kEsc); m.rd.open() {
-		t.Fatal("esc did not close")
+	if m = keys(t, m, kEsc); m.ui.planFull || m.rd.open() {
+		t.Fatal("esc did not leave the full screen")
 	}
 	m2 := keys(t, shellOf(t, newPlanShared(), 140, 40, nil), 'P')
 	if m2.rd.open() || !strings.Contains(m2.ui.flash, "no plan") {

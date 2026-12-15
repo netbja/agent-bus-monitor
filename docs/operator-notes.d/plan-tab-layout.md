@@ -1,6 +1,5 @@
 - **busmon's Plan view, after the person's two reviews (views-redesign §4.1, §4.2).**
-  - **The drawer:** `p` and `P` open it under For you, which takes the whole width with only its
-    own rows (`shellDrawer`).
+  - **The drawer:** gone (board-plan F): `p` and `P` show the Plan tab full screen.
   - **The board:**
     - one header line (the plan, a bar, done/total, what is left and what is for the person), then a
       rule (`planHeader`);
@@ -23,9 +22,8 @@
       One blank row sits between the tab bar and the header line.
     - The drawer's free height goes to the active tab under it (`fitDrawer`, the layout's
       `Drawer`), but not when that tab is the Plan.
-  - **Releases column (plan-tab-r3 item 5):** from 130 columns the Plan tab has a column on its
-    right (`withReleases`, the layout's `Side`, a quarter of the zone between 32 and 44 cells,
-    after the Plan in the Tab order); `V` shows it below 130 and hides it from 130. Its rows: next
+  - **Releases list (plan-tab-r3 item 5; an overlay since board-plan F):** `V` opens it over the
+    Plan (`withReleases`, the layout's `Side`), never a column, never in the Tab order. Its rows: next
     with the decided ideas, the loaded plan highlighted, then the release tags newest first with
     their date and their plan's planned task count (a plan file holds no completion, so never
     "done"). Enter opens a release's plan read only (`ovRelease`). The source is the project's

@@ -1,25 +1,25 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
-─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─────────────
-╭─ Plan ─────────────────────────────────────────────────── y copy · esc back ─╮
-│ v0.29  ━━━━━─────────────────────────    1/6   5 left · 2 for you            │
+╭─  1 Board   2 Plan   3 Activity · 7 new   · v0.29 ───────────────── v0.29 ▼ ─╮
+│  master ● "review lot 1?"                                 1 question · c chat│
+│                                                                              │
+│███▒▒▒░░░·······─── ?1  1/6 merged                                            │
+│v0.29 · Waits on you · person needs a decision · enter                        │
+│For you · 1 question: 1 asks title notes · enter opens it · 3 outside this pl…│
+│                                                                              │
+│▼ Other  1/6 · 1 review · 1 working · 1 for you* · 2 ready · 1 waits          │
+│    2    title strip                                        coder  review     │
+│▶   3    title drawer                                       coder  in progress│
+│    1    title notes                                        you    ready ?    │
+│    4    title requests                                     coder  ready      │
+│    5    └─ title tag                                       you    waits 4    │
+│▶ DONE 1  d shows                                                             │
+│                                                                              │
+│                                                                              │
 │ ──────────────────────────────────────────────────────────────────────────── │
-│ ▼ NOW  1                                                                     │
-│   ● title drawer    coder   in progress                                      │
-│ ▼ APPROVED  1                                                                │
-│ ▶ ✓ title strip     coder   approved                                         │
-│ ▼ NEXT  2                                                                    │
-│   ♙ title notes     person  decide                                           │
-│     title requests  coder   upcoming                                         │
-│ ▶ LATER 1   (enter)                                                          │
-│ ▶ DONE · 1 task   (d shows)                                                  │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│ ──────────────────────────────────────────────────────────────────────────── │
-│ strip · in review · coder · approved · PR 338 · merge PR 338                 │
-│ for you: nothing        enter: task page   + - priority   d done             │
+│ 3  title drawer                                                              │
+│ coder · in progress                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- ↑↓ j k scroll   y copy   n p ←→ next/prev   d done   esc q close   F5 health   
+›                                                                               
+ enter task   + - priority   ←→ tab   space open all   F1 help   F5 health      
