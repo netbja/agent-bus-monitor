@@ -412,8 +412,9 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   window to its sender prefilled `re: <first line>` (cut at `replyFirstMax`, 72 runes; a report notice quotes its
   report, the retained one's text else the notice's subject, never the envelope: `replySource`), offered (`OnPage`, after close in
   the footer) only when the sender is a registered agent (`replyTarget`: never the dispatcher, the person or a non-agent,
-  each said when `r` or `i` is pressed), a draft opened as it was, never overwritten; `r` is shared with About's replay in the
-  page table and `lookupOn` takes the binding the top page offers, the last match when it offers none;
+  each said when `r` or `i` is pressed), a draft opened as it was, never overwritten; `r` was shared with About's replay until
+  About became a modal with no replay (busmon-about-modal); `lookupOn` still takes the binding the top page offers, the last
+  match when it offers none;
   `TestNoKeyCollisionPerMode` fails on a key two actions share in a mode unless both are `OnPage` and no page offers both), `keys.go` (one key table per mode drives the handler, the footer
   (its F-keys grouped last, ascending; on the main screen room is kept for F1 help and F5 health) and the help; `key.go`'s engine-neutral `Key`, `keyOfTea` its adapter), `poll.go` (`pollOnce`
   behind the `busReader` interface: the 1 s tick and its read inventory), `types.go` (`busWriter`,

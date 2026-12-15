@@ -318,6 +318,7 @@ func (m *Model) overScreen() bool {
 	return m.ui.compose != nil || m.ui.askChoose != nil || m.ui.pausePopup != nil || m.ui.reminder != nil || m.ui.tour != nil ||
 		m.ui.del != nil || // the Projects page's delete confirmation
 		m.ui.dialog != nil || // a yes/no question (busmon-confirm-dialog)
+		m.ui.about != nil || // About (busmon-about-modal)
 		m.ui.merge != nil || // m's confirm or p's picker
 		m.ui.promote != nil || // the typed promotion's confirm
 		m.ui.acl != nil || // the broker ACL's confirm

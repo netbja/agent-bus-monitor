@@ -93,12 +93,12 @@ func (m *Model) bell() tea.Cmd {
 }
 
 // animated: the waiting word fades, the U page shimmers, a gauge slides or
-// About's packet travels now.
+// a notice fades in now.
 func (m *Model) animated() bool {
 	if !m.cfg.settings.Fade || !th.Animated() {
 		return false
 	}
-	if len(asksFor(m.snap.agents)) > 0 || m.tokensSkeleton() || m.barView().moving() || m.notice.cur != nil || m.aboutPlaying() {
+	if len(asksFor(m.snap.agents)) > 0 || m.tokensSkeleton() || m.barView().moving() || m.notice.cur != nil {
 		return true
 	}
 	for _, a := range m.snap.agents {

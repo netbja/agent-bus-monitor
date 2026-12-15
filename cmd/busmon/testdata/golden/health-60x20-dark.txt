@@ -11,7 +11,7 @@
 │     │ Detail:      tracked private-key path:             ┃
 │     │              deploy/id_ed25519                     ┃
 │     │ What to do:  Remove the path from version control  ┃
-│     │              and rotate any credential that may    ┃
+│     │              and rotate any credential that may    │
 │     │              have been committed.                  │
 │   ▲ Service environme…  service environment file …    2h │
 │     agentbus up agent-bus-monitor                        │

@@ -165,6 +165,8 @@ type uiState struct {
 	palHidden      bool              // Esc hid the list; the next edit shows it again
 	sleepAsk       *sleepAsk         // a Z waiting for its y
 	dialog         *confirmDialog    // an open yes/no question (busmon-confirm-dialog)
+	about          *aboutModal       // About, open over the view (busmon-about-modal)
+	aboutSeq       int               // the last About's id: an earlier open's read is dropped
 	markAsk        []string          // the lines N asks about, as they were at the press (triage-unread §4)
 	markUndo       *markAct          // the last N or m, z's to undo once
 	sleepRun       *sleepRun         // agentbus suspend or resume running
@@ -403,7 +405,6 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.sig.fading = false
 		sliding := m.barView().moving() // its last frame draws the bar at rest
 		m.now = time.Time(msg)
-		m.aboutFrame(m.now)
 		if top := m.rd.top(); top != nil && top.kind == ovTokens && (sliding || m.tokensSkeleton()) { // the shimmer and the bars are in the page body
 			m.rd.top().dirty = true
 		}
@@ -439,6 +440,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.gotRedisPage(msg)
 	case aboutVersionsMsg:
 		m.gotAboutVersions(msg)
+	case buildHostMsg:
+		m.gotBuildHost(msg)
 	case answerMsg:
 		return m.gotAnswer(msg)
 	case draftReplyMsg:

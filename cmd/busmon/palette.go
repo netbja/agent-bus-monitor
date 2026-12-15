@@ -90,7 +90,7 @@ func init() {
 		a("settings", "the settings page", ActSettings, "C", "config"),
 		a("projects", "every project of this host", ActProjects, "M"),
 		a("history", "the archive and the streams, newest first", ActHistory, "H"),
-		a("about", "versions and the bus line", ActAbout, "A", "version"),
+		a("about", "busmon's versions", ActAbout, "A", "version"),
 		a("unread", "the next unread item for you", ActNextUnread, "u"),
 		a("mark-all", "mark all read: Activity's unread lines no For you card holds (asks first)", ActMarkAllRead, "N"),
 		a("mark", "mark the selected Activity line read or unread", ActMarkToggle, "m"),

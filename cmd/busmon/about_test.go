@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,185 +11,37 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/netbja/agent-bus-monitor/buildinfo"
+	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/finedraw"
 )
 
-// The packet's route: from master's node down onto the bus, along it to
-// coder's node, then back the same way; every frame one cell from the last.
-func TestAboutRoute(t *testing.T) {
-	r := aboutRoute()
-	if r[0] != (aboutPoint{aboutMasterX, 0}) || r[len(r)-1] != (aboutPoint{aboutMasterX, 0}) {
-		t.Fatalf("route starts %v, ends %v", r[0], r[len(r)-1])
-	}
-	reached := false
-	for i := 1; i < len(r); i++ {
-		dx, dy := r[i].x-r[i-1].x, r[i].y-r[i-1].y
-		if dx*dx+dy*dy != 1 {
-			t.Fatalf("frame %d jumps from %v to %v", i, r[i-1], r[i])
-		}
-		if r[i] == (aboutPoint{aboutCoderX, 0}) {
-			reached = true
-		}
-	}
-	if !reached {
-		t.Fatal("the packet never reaches coder")
-	}
-}
+// busmon-about-modal (the person's validated design, 2026-12-15): About is a
+// static modal centred over the active view, the view kept under it, dimmed;
+// the versions from runtime data, y copies them, Esc or q closes; no
+// animation, no replay. Update, Codex and holder facts move to Health (F5).
 
-// The drawing says where the run is: ready before, the packet on its way
-// (a directive out, a reply back), delivered once done, no packet then; a
-// still drawing has no packet whatever the step, and says why.
-func TestAboutBody(t *testing.T) {
-	a := aboutState{versions: aboutVersions{Project: "demo", Build: []aboutRow{{Label: "busmon", Value: "dev"}, agentbusRow("v0.26.1", "dev")}}, loaded: true}
-	text := func(step int, still bool) string { return tokLinesText(aboutBody(a, step, still, 80)) }
-	if b := text(0, false); !strings.Contains(b, "bus ready") || strings.Contains(b, GlyphWorking) || !strings.Contains(b, "v0.26.1") {
-		t.Fatalf("step 0:\n%s", b)
-	}
-	if b := text(3, false); !strings.Contains(b, "a directive") || !strings.Contains(b, GlyphWorking) {
-		t.Fatalf("on its way:\n%s", b)
-	}
-	if b := text(len(aboutRoute())-3, false); !strings.Contains(b, "a reply") {
-		t.Fatalf("coming back:\n%s", b)
-	}
-	b := text(len(aboutRoute()), false)
-	if !strings.Contains(b, "delivered") || strings.Contains(b, GlyphWorking) || !strings.Contains(b, "master") || !strings.Contains(b, "coder") {
-		t.Fatalf("done:\n%s", b)
-	}
-	if b := text(5, true); strings.Contains(b, GlyphWorking) || !strings.Contains(b, "bus ready") || !strings.Contains(b, "still:") {
-		t.Fatalf("still:\n%s", b)
-	}
-	for _, w := range []int{20, 36, 40, 80, 140} {
-		for _, l := range aboutBody(a, 5, false, w) {
-			if l.Width() > w {
-				t.Fatalf("a line is %d cells at %d", l.Width(), w)
-			}
-		}
-	}
-}
-
-// about-design: the wordmark first (the name in words when it does not
-// fit), then the versions in two sections whose values start in one column.
-func TestAboutLayout(t *testing.T) {
-	for _, row := range aboutLogo {
-		if Width(row) != aboutLogoW {
-			t.Fatalf("a wordmark row is %d cells, not %d", Width(row), aboutLogoW)
-		}
-	}
-	a := aboutState{loaded: true, versions: aboutVersions{Project: "ansible-devtools",
-		Build: []aboutRow{{Label: "busmon", Value: "v1.0.0"}, agentbusRow("v1.0.0", "v1.0.0"), {Label: "protocol", Value: "v1"}},
-		Host:  []aboutRow{{Label: "redis", Value: "8.10.2"}, {Label: "holder", Value: "3 terminals, build 5a1b2c3d"}}}}
-	lines := strings.Split(tokLinesText(aboutBody(a, 0, true, 100)), "\n")
-	logo := -1
-	for i, l := range lines {
-		if strings.Contains(l, aboutLogo[0]) {
-			logo = i
-			break
-		}
-	}
-	if logo < 0 || logo > 2 {
-		t.Fatalf("the wordmark is not at the top (line %d):\n%s", logo, strings.Join(lines, "\n"))
-	}
-	col := -1
-	for _, v := range []string{"ansible-devtools", "v1.0.0  ", "v1\n", "8.10.2", "0.9.5"} {
-		for _, l := range lines {
-			if i := strings.Index(l+"\n", v); i >= 0 {
-				switch c := Width(l[:i]); {
-				case col < 0:
-					col = c
-				case c != col:
-					t.Fatalf("%q starts at %d, not %d", v, c, col)
-				}
-				break
-			}
-		}
-	}
-	body := strings.Join(lines, "\n")
-	for _, s := range []string{"THIS BUILD", "THIS HOST", GlyphDone + " same build"} {
-		if !strings.Contains(body, s) {
-			t.Fatalf("no %q:\n%s", s, body)
-		}
-	}
-	if narrow := tokLinesText(aboutBody(a, 0, true, 30)); strings.Contains(narrow, aboutLogo[0]) || !strings.Contains(narrow, "agent-bus monitor") {
-		t.Fatalf("narrow:\n%s", narrow)
-	}
-}
-
-// about-credits, trimmed (about-trim): nothing between the subtitle and the
-// versions, neither the author nor the project; the licence and the
-// repository at the foot, and y copies them; only the pseudonym LICENSE names.
-func TestAboutCredits(t *testing.T) {
-	a := aboutState{loaded: true, versions: aboutVersions{Project: "demo"}}
-	lines := strings.Split(tokLinesText(aboutBody(a, 0, true, 100)), "\n")
-	sub := -1
-	for i, l := range lines {
-		switch {
-		case strings.Contains(l, "agents coordinating"):
-			sub = i
-		case strings.TrimSpace(l) == "by "+buildinfo.Author:
-			t.Fatalf("the author is still under the subtitle:\n%s", strings.Join(lines, "\n"))
-		case strings.Contains(l, "demo"):
-			t.Fatalf("the project is still on the page:\n%s", strings.Join(lines, "\n"))
-		}
-	}
-	if sub < 0 || sub+2 >= len(lines) || strings.TrimSpace(lines[sub+1]) != "" || !strings.Contains(lines[sub+2], "THIS BUILD") {
-		t.Fatalf("THIS BUILD does not follow the subtitle after one blank line (%d):\n%s", sub, strings.Join(lines, "\n"))
-	}
-	body := strings.Join(lines, "\n")
-	foot := buildinfo.License + " License " + GlyphNone + " " + buildinfo.Copyright()
-	if i, j := strings.Index(body, foot), strings.Index(body, "bus ready"); i < 0 || i < j || !strings.Contains(body[i:], buildinfo.Source) {
-		t.Fatalf("no licence and source at the foot:\n%s", body)
-	}
-	m, _ := openAboutIn(t, aboutShell(t, false))
-	for _, s := range []string{"license " + buildinfo.License, buildinfo.Copyright(), "source " + buildinfo.Source} {
-		if !strings.Contains(m.rd.top().plain, s) {
-			t.Errorf("y copies no %q", s)
-		}
-	}
-}
-
-// agentbus beside busmon is marked the same build or not; the update state is
-// marked up to date or newer, and muted otherwise.
-func TestAboutRowMarks(t *testing.T) {
-	if r := agentbusRow("v2", "v1"); !strings.Contains(r.Note, GlyphNotEqual) || r.NoteRole != RoleAttention {
-		t.Fatalf("differs: %+v", r)
-	}
-	if r := agentbusRow("agentbus ?", "v1"); r.Value != "?" || r.Note != "" {
-		t.Fatalf("unknown: %+v", r)
-	}
-	if r := updateRow("up to date (v1, checked Nov 3 18:37)"); r.Role != RoleOK || !strings.HasPrefix(r.Value, GlyphDone) {
-		t.Fatalf("up to date: %+v", r)
-	}
-	if r := updateRow("update v2 available (checked Nov 3 18:37)"); r.Role != RoleAttention || !strings.HasPrefix(r.Value, GlyphUp) {
-		t.Fatalf("newer: %+v", r)
-	}
-	if r := updateRow("update unknown (no check recorded)"); r.Role != RoleMuted {
-		t.Fatalf("unknown: %+v", r)
-	}
-}
-
-func aboutShell(t *testing.T, fade bool) Model {
+// aboutShell is the fixture shell with every source About reads faked.
+func aboutShell(t *testing.T, w, h int) Model {
 	t.Helper()
-	m := fixtureShell(t, 120, 40)
-	m.cfg.settings.Fade, m.cfg.settings.UpdateCheck = fade, true
+	m := fixtureShell(t, w, h)
+	m.cfg.reader = &fakeRedisInfo{fakeReader: &fakeReader{calls: map[string]int{}}, info: bus.RedisInfo{Version: "8.12.2"}}
+	m.cfg.settings.UpdateCheck = true
 	m.cfg.about = aboutSources{
-		agentbus: func() string { return "agentbus version v9.9.9" },
-		holder:   func(string) string { return "3 terminals, build 5a1b2c3d" },
-		update:   func() string { return "update v9.9.10 available" },
+		agentbus: func() string { return "agentbus version v0.36.0-125-g921b37d50" },
+		holder:   func(string) string { return "3 terminals, build 5a1b2c3d (+1 draining)" },
+		update:   func() string { return "update v9.9.10 available (checked Dec 15 09:00)" },
+		codex: func() string {
+			return "codex 0.171.0 available (installed 0.170.0): npm install -g @openai/codex@latest"
+		},
+		runtime: func() (string, string) { return "go1.26.0", "linux/amd64" },
 	}
 	return m
 }
 
-// openAboutIn presses A and feeds the versions read; it returns whether a
-// fade frame was scheduled.
-func openAboutIn(t *testing.T, m Model) (Model, bool) {
+// run feeds cmd's messages (batches walked) back into m; fade reports
+// whether a fade frame was asked for.
+func runAbout(t *testing.T, m Model, cmd tea.Cmd) (out Model, fade bool, clip string) {
 	t.Helper()
-	next, cmd := m.Update(tea.KeyPressMsg(tea.Key{Code: 'A', Text: "A"}))
-	m = next.(Model)
-	return feedAbout(t, m, cmd)
-}
-
-func feedAbout(t *testing.T, m Model, cmd tea.Cmd) (Model, bool) {
-	t.Helper()
-	fade := false
 	var walk func(tea.Cmd)
 	walk = func(c tea.Cmd) {
 		if c == nil {
@@ -201,107 +54,219 @@ func feedAbout(t *testing.T, m Model, cmd tea.Cmd) (Model, bool) {
 			}
 		case fadeMsg:
 			fade = true
-		case aboutVersionsMsg:
+		case aboutVersionsMsg, buildHostMsg:
 			next, more := m.Update(msg)
 			m = next.(Model)
 			walk(more)
+		default:
+			if s := fmt.Sprintf("%T", msg); strings.Contains(s, "setClipboard") {
+				clip = fmt.Sprint(msg)
+			}
 		}
 	}
 	walk(cmd)
-	return m, fade
+	return m, fade, clip
 }
 
-// A opens About with every version the plan names (y copies them), and in
-// true colour with fade on the packet rides the fade schedule: the run
-// starts at the first frame, moves with the frames' time, ends delivered and
-// stops asking for frames; r plays it again.
-func TestAboutPageRidesTheFadeSchedule(t *testing.T) {
-	withPalette(t, "dark", false, 1<<24)
-	calm := aboutShell(t, true)
-	calm.snap.agents, calm.notice.cur, calm.bars = map[string]*agentState{}, nil, nil // nothing else moves
-	if calm.animated() {
-		t.Fatal("the calm shell moves")
+// openAboutIn presses A and feeds the versions read.
+func openAboutIn(t *testing.T, m Model) Model {
+	t.Helper()
+	m, cmd := pressCmd(t, m, 'A')
+	m, fade, _ := runAbout(t, m, cmd)
+	if fade {
+		t.Fatal("About asked for a fade frame: it is static")
 	}
-	m, fade := openAboutIn(t, calm)
-	if !m.animated() {
-		t.Fatal("About does not count as a motion of the fade schedule")
-	}
-	p := m.rd.top()
-	if p == nil || p.kind != ovAbout {
-		t.Fatal("A opened no About page")
-	}
-	for _, s := range []string{"project agent-bus-monitor", "busmon ", "agentbus version v9.9.9", "protocol v", "redis ", "holder 3 terminals, build 5a1b2c3d", "update v9.9.10 available"} {
-		if !strings.Contains(p.plain, s) {
-			t.Errorf("y copies no %q:\n%s", s, p.plain)
-		}
-	}
-	if !fade || !m.pageOffers(ActReplay) {
-		t.Fatalf("no fade frame scheduled (%v) or r not offered", fade)
-	}
-	t0 := shellNow.Add(time.Second)
-	frame := func(at time.Time) tea.Cmd {
-		next, cmd := m.Update(fadeMsg(at))
-		m = next.(Model)
-		return cmd
-	}
-	frame(t0)
-	if a := m.rd.top().about; !a.start.Equal(t0) || a.step(m.now) != 0 {
-		t.Fatalf("the run did not start at the first frame: %+v", a)
-	}
-	frame(t0.Add(10 * aboutCell))
-	if body := tokLinesText(m.rd.top().body); !strings.Contains(body, GlyphWorking) || !strings.Contains(body, "a directive") {
-		t.Fatalf("mid-run:\n%s", body)
-	}
-	cmd := frame(t0.Add(time.Duration(len(aboutRoute())+1) * aboutCell))
-	if body := tokLinesText(m.rd.top().body); !strings.Contains(body, "delivered both ways") {
-		t.Fatalf("end:\n%s", body)
-	}
-	_ = cmd // the fixture's own motions (a waiting agent) may still ask for frames
-	if m.aboutPlaying() {
-		t.Fatal("a finished run still asks for frames")
-	}
-	next, cmd := m.Update(tea.KeyPressMsg(tea.Key{Code: 'r', Text: "r"}))
-	m = next.(Model)
-	if !m.rd.top().about.start.IsZero() || !m.aboutPlaying() {
-		t.Fatal("r did not restart the run")
-	}
-	switch { // the next fade frame starts it: one already scheduled, or r's
-	case cmd == nil && !m.sig.fading:
-		t.Fatal("r scheduled no fade frame")
-	case cmd != nil:
-		if _, isFade := cmd().(fadeMsg); !isFade {
-			t.Fatal("r's command is not a fade frame")
-		}
-	}
+	return m
 }
 
-// With fade off, in 16 colours or with no colour the drawing is still: no
-// fade frame is scheduled, a frame moves nothing, r says there is nothing
-// to replay.
-func TestAboutStillWithoutMotion(t *testing.T) {
-	for _, c := range []struct {
-		name          string
-		fade, noColor bool
-		colors        int
-	}{{"fade off", false, false, 1 << 24}, {"16 colours", true, false, 16}, {"no colour", true, true, 1 << 24}} {
-		t.Run(c.name, func(t *testing.T) {
-			withPalette(t, "dark", c.noColor, c.colors)
-			m, fade := openAboutIn(t, aboutShell(t, c.fade))
-			if fade || m.animated() && m.aboutMotion() {
-				t.Fatal("a fade frame was scheduled")
+// box finds the modal's frame on the plain screen: its corners' place.
+func aboutBox(t *testing.T, m Model) (x, y, w, h int) {
+	t.Helper()
+	rows := strings.Split(m.grid().plain(), "\n")
+	for yy, r := range rows {
+		if i := strings.Index(r, "About"); i > 0 && strings.Contains(r, "╭") {
+			x = len([]rune(r[:strings.LastIndex(r[:i], "╭")]))
+			y = yy
+			end := strings.Index(r[i:], "╮")
+			w = len([]rune(r[:i+end])) - x + 1
+			for yy2 := yy + 1; yy2 < len(rows); yy2++ {
+				if rr := []rune(rows[yy2]); x < len(rr) && rr[x] == '╰' {
+					return x, y, w, yy2 - y + 1
+				}
 			}
-			next, _ := m.Update(fadeMsg(shellNow.Add(2 * time.Second))) // another motion's frame
-			m = next.(Model)
-			body := tokLinesText(m.rd.top().body)
-			if strings.Contains(body, GlyphWorking) || !strings.Contains(body, "still:") || !m.rd.top().about.start.IsZero() {
-				t.Fatalf("moved:\n%s", body)
+		}
+	}
+	t.Fatalf("no About frame:\n%s", m.grid().plain())
+	return
+}
+
+// A opens the modal over the view: no page pushed, the frame centred, every
+// runtime value in it, the screen around it dimmed.
+func TestAboutModalOverTheView(t *testing.T) {
+	for _, size := range [][2]int{{80, 24}, {120, 40}, {160, 45}, {190, 48}} {
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			m := openAboutIn(t, aboutShell(t, size[0], size[1]))
+			if m.ui.about == nil || m.rd.open() {
+				t.Fatalf("modal %v, a page pushed %v", m.ui.about != nil, m.rd.open())
 			}
-			next, cmd := m.Update(tea.KeyPressMsg(tea.Key{Code: 'r', Text: "r"}))
-			m = next.(Model)
-			if cmd != nil || !strings.Contains(m.ui.flash, "nothing to replay") {
-				t.Fatalf("r: cmd %v, flash %q", cmd != nil, m.ui.flash)
+			x, y, w, h := aboutBox(t, m)
+			if lr := (size[0] - x - w) - x; lr < 0 || lr > 1 {
+				t.Errorf("not centred across: x %d w %d on %d", x, w, size[0])
+			}
+			if tb := (size[1] - y - h) - y; tb < 0 || tb > 1 {
+				t.Errorf("not centred down: y %d h %d on %d", y, h, size[1])
+			}
+			if size[0] >= 90 && (w < 76 || w > 84) || size[1] >= 30 && (h < 22 || h > 26) {
+				t.Errorf("box %dx%d, want 76-84 x 22-26", w, h)
+			}
+			plain := m.grid().plain()
+			for _, s := range []string{"busmon", buildinfo.Version, "agentbus", "v0.36.0-125-g921b37d50", "Protocol",
+				fmt.Sprintf("v%d", bus.ProtocolVersion), "Go", "go1.26.0", "Platform", "linux/amd64", "Redis", "8.12.2",
+				buildinfo.Source, "y  Copy versions", "Esc  Close"} {
+				if !strings.Contains(plain, s) {
+					t.Errorf("no %q in the modal", s)
+				}
+			}
+			for _, s := range []string{"update v9.9.10", "terminals", "draining", "codex 0.171", "replay", "packet", "master " + GlyphArrowR} {
+				if strings.Contains(plain[strings.Index(plain, "About"):], s) {
+					t.Errorf("%q still in About", s)
+				}
+			}
+			g := m.grid()
+			if c := g.at(0, size[1]-1); c.st.Fade != dimFade {
+				t.Errorf("the screen behind is not dimmed: fade %d", c.st.Fade)
+			}
+			if c := g.at(x+2, y+2); c.st.Fade != 0 || !c.st.Surface {
+				t.Errorf("the modal is not opaque: %+v", c.st)
 			}
 		})
+	}
+}
+
+// A narrow, short terminal still gets a drawn box inside the screen with the
+// versions, and a resize while it is open draws it again centred.
+func TestAboutModalSmallAndResize(t *testing.T) {
+	m := openAboutIn(t, aboutShell(t, 60, 20))
+	x, y, w, h := aboutBox(t, m)
+	if x < 0 || y < 0 || x+w > 60 || y+h > 20 {
+		t.Fatalf("box %d,%d %dx%d off a 60x20 screen", x, y, w, h)
+	}
+	for _, s := range []string{"busmon", "Redis", "8.12.2", "Esc  Close"} {
+		if !strings.Contains(m.grid().plain(), s) {
+			t.Errorf("60x20: no %q", s)
+		}
+	}
+	m = step(t, m, tea.WindowSizeMsg{Width: 160, Height: 45})
+	if m.ui.about == nil {
+		t.Fatal("a resize closed About")
+	}
+	x, y, w, h = aboutBox(t, m)
+	if lr := (160 - x - w) - x; lr < 0 || lr > 1 || (45-y-h)-y < 0 || (45-y-h)-y > 1 {
+		t.Fatalf("after the resize: %d,%d %dx%d", x, y, w, h)
+	}
+}
+
+// While it is open the keys and the mouse are About's: nothing reaches the
+// view; y copies the versions; Esc and q close it, the view as it was.
+func TestAboutModalKeys(t *testing.T) {
+	base := aboutShell(t, 140, 40)
+	base = keys(t, base, kTab, 'j', 'j')
+	before := base.View().Content
+	focus, sel := base.ui.focus, base.lists.of(base.ui.focus).sel
+	for _, closer := range []any{kEsc, 'q'} {
+		m := openAboutIn(t, base)
+		m = keys(t, m, 'j', 'k', kTab, kEnter, '1', '2', 'r', 'A', '/', 'f')
+		m = wheelAt(t, m, 5, 10, false)
+		m = clickAt(t, m, 5, 10)
+		if m.ui.about == nil || m.rd.open() || m.ui.focus != focus || m.lists.of(focus).sel != sel || m.ui.compose != nil || m.ui.line != lineNone {
+			t.Fatalf("a key leaked: about %v, page %v, focus %v→%v, sel %q→%q", m.ui.about != nil, m.rd.open(), focus, m.ui.focus, sel, m.lists.of(focus).sel)
+		}
+		m, cmd := pressCmd(t, m, 'y')
+		if cmd == nil || !strings.Contains(m.ui.flash, "versions copied") {
+			t.Fatalf("y: cmd %v, flash %q", cmd != nil, m.ui.flash)
+		}
+		m = keys(t, m, closer)
+		if m.ui.about != nil {
+			t.Fatalf("%v did not close About", closer)
+		}
+		m.ui.flash = base.ui.flash
+		if after := m.View().Content; after != before {
+			t.Errorf("%v: the view is not as it was", closer)
+		}
+	}
+}
+
+// What y copies: the six versions, one a line, from the same values.
+func TestAboutCopyText(t *testing.T) {
+	m := openAboutIn(t, aboutShell(t, 120, 40))
+	want := strings.Join([]string{"busmon " + buildinfo.Version, "agentbus v0.36.0-125-g921b37d50",
+		fmt.Sprintf("protocol v%d", bus.ProtocolVersion), "go go1.26.0", "platform linux/amd64", "redis 8.12.2"}, "\n")
+	if got := m.ui.about.versions.copyText(); got != want {
+		t.Fatalf("copy %q, want %q", got, want)
+	}
+	// unknown values say ? and are copied as ?
+	m = aboutShell(t, 120, 40)
+	m.cfg.reader = &fakeRedisInfo{fakeReader: &fakeReader{calls: map[string]int{}}, err: os.ErrDeadlineExceeded}
+	m.cfg.about.agentbus = func() string { return "agentbus ?" }
+	m = openAboutIn(t, m)
+	if got := m.ui.about.versions.copyText(); !strings.Contains(got, "agentbus ?") || !strings.Contains(got, "redis ?") {
+		t.Fatalf("unknowns: %q", got)
+	}
+}
+
+// agentbus beside busmon is marked when it is another build (a diagnostic
+// the old page had); the same build or an unknown says nothing.
+func TestAboutAgentbusMark(t *testing.T) {
+	if r := agentbusRow("v2", "v1"); !strings.Contains(r.Note, GlyphNotEqual) || r.NoteRole != RoleAttention {
+		t.Fatalf("differs: %+v", r)
+	}
+	for _, v := range []string{"v1", "agentbus ?"} {
+		if r := agentbusRow(v, "v1"); r.Note != "" {
+			t.Fatalf("%s: %+v", v, r)
+		}
+	}
+}
+
+// No animation is left: opening asks for no frame, a frame changes nothing,
+// and r is no key of About.
+func TestAboutIsStatic(t *testing.T) {
+	m := openAboutIn(t, aboutShell(t, 120, 40))
+	m.cfg.settings.Fade = true
+	a := m.View().Content
+	m = step(t, m, fadeMsg(m.now)) // the same time: only About could move
+	if m.View().Content != a {
+		t.Error("a fade frame moved something in About")
+	}
+	for _, b := range bindings(ModeOverlay) {
+		if b.Hint == "replay" || strings.Contains(b.Help, "replay") {
+			t.Errorf("a replay binding is left: %+v", b)
+		}
+	}
+}
+
+// Health (F5) keeps what About no longer shows: the update state, a newer
+// Codex and the holder's terminals, read once when the page opens.
+func TestHealthHostFacts(t *testing.T) {
+	m := aboutShell(t, 140, 40)
+	n := 0
+	src := m.cfg.about
+	m.cfg.about.holder = func(p string) string { n++; return src.holder(p) }
+	m, cmd := pressCmd(t, m, tea.Key{Code: tea.KeyF5})
+	m, _, _ = runAbout(t, m, cmd)
+	plain := tokLinesText(m.rd.top().body) // the page's whole body: the section may be below the fold
+	for _, s := range []string{"This build and host", "updates", "update v9.9.10 available", "codex", "0.171.0 available", "npm install -g @openai/codex@latest", "holder", "3 terminals, build 5a1b2c3d (+1 draining)"} {
+		if !strings.Contains(plain, s) {
+			t.Errorf("Health lacks %q", s)
+		}
+	}
+	if n != 1 {
+		t.Errorf("the holder read %d times, want once at the open", n)
+	}
+	for range 3 {
+		m = step(t, m, tickMsg(shellNow))
+	}
+	if n != 1 {
+		t.Errorf("the holder polled: %d reads", n)
 	}
 }
 
@@ -324,5 +289,79 @@ func TestAboutSources(t *testing.T) {
 	}
 	if s := updateState(cache, "dev"); !strings.Contains(s, "dev build") {
 		t.Fatalf("dev: %q", s)
+	}
+	if r := updateRow("up to date (v1, checked Nov 3 18:37)"); r.Role != RoleOK || !strings.HasPrefix(r.Value, GlyphDone) {
+		t.Fatalf("up to date: %+v", r)
+	}
+	if r := updateRow("update v2 available (checked Nov 3 18:37)"); r.Role != RoleAttention || !strings.HasPrefix(r.Value, GlyphUp) {
+		t.Fatalf("newer: %+v", r)
+	}
+	if r := updateRow("update unknown (no check recorded)"); r.Role != RoleMuted {
+		t.Fatalf("unknown: %+v", r)
+	}
+}
+
+// The validated sizes and NO_COLOR, as goldens.
+func TestAboutModalGoldens(t *testing.T) {
+	pinLocal(t)
+	for _, c := range []struct {
+		w, h    int
+		noColor bool
+	}{{80, 24, false}, {120, 40, false}, {160, 45, false}, {190, 48, false}, {120, 40, true}} {
+		name := fmt.Sprintf("about-modal-%dx%d.ansi", c.w, c.h)
+		if c.noColor {
+			name = fmt.Sprintf("about-modal-nocolor-%dx%d.ansi", c.w, c.h)
+		}
+		t.Run(name, func(t *testing.T) {
+			withRendering(t, finedraw.ModeFine)
+			if c.noColor {
+				withPalette(t, "dark", true, 0)
+			} else {
+				withPalette(t, "dark", false, 1<<24)
+			}
+			m := aboutShell(t, c.w, c.h)
+			m.paint = newPainter(th)
+			m = openAboutIn(t, m)
+			checkGolden(t, name, m.View().Content+"\n")
+		})
+	}
+}
+
+// foureyes r1: an open About holds off what opens by itself, as every modal
+// does (overScreen, busyForModal): the decisions reminder does not open nor
+// snooze under it, the idle view does not take the screen, and the tour and
+// the header labels (which read the same two) wait; once About closes, the
+// reminder opens and the view goes idle as before.
+func TestAboutHoldsOffWhatOpensItself(t *testing.T) {
+	// the reminder
+	m := shellWith(t, 140, 40, shellConfig{settings: busmonSettings{Snooze: 15 * time.Minute}}, false)
+	m.cfg.about = aboutShell(t, 140, 40).cfg.about
+	m = openAboutIn(t, m)
+	if m.ui.reminder != nil || m.ui.about == nil {
+		t.Fatalf("setup: reminder %v, about %v", m.ui.reminder != nil, m.ui.about != nil)
+	}
+	m.cfg.settings.PopupAfter = time.Minute // the fixture's ask is long due: from now on the reminder is owed
+	if !m.overScreen() || !m.busyForModal() {
+		t.Fatalf("About open: overScreen %v, busyForModal %v", m.overScreen(), m.busyForModal())
+	}
+	snoozed := len(m.sig.cache.Snoozes)
+	m = pollAt(t, m, time.Hour)
+	if m.ui.reminder != nil || len(m.sig.cache.Snoozes) != snoozed {
+		t.Fatalf("reminder under About: open %v, snoozes %d→%d", m.ui.reminder != nil, snoozed, len(m.sig.cache.Snoozes))
+	}
+	m = keys(t, m, kEsc)
+	if m = pollAt(t, m, time.Hour+time.Second); m.ui.reminder == nil {
+		t.Fatal("About closed: the due reminder did not open")
+	}
+	// the idle view
+	m = idleShell(t, 140, 40, time.Minute)
+	m.cfg.about = aboutShell(t, 140, 40).cfg.about
+	m = openAboutIn(t, m)
+	if m = pollAt(t, m, time.Hour); m.ui.idle || m.ui.about == nil {
+		t.Fatalf("idle view under About: idle %v, about %v", m.ui.idle, m.ui.about != nil)
+	}
+	m = keys(t, m, kEsc)
+	if m = pollAt(t, m, 3*time.Hour); !m.ui.idle {
+		t.Fatal("About closed: the view never went idle")
 	}
 }

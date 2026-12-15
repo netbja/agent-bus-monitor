@@ -143,7 +143,7 @@ func TestEveryViewPages(t *testing.T) {
 	kinds := map[overlayKind]func(t *testing.T) (Model, func(Model) view){
 		ovMessage: body(ovMessage), ovAgent: body(ovAgent), ovTask: body(ovTask), ovRequest: body(ovRequest),
 		ovServices: body(ovServices), ovHelp: body(ovHelp), ovPlanTask: body(ovPlanTask), ovNotices: body(ovNotices),
-		ovServiceLog: body(ovServiceLog), ovRedis: body(ovRedis), ovTokens: body(ovTokens), ovAbout: body(ovAbout),
+		ovServiceLog: body(ovServiceLog), ovRedis: body(ovRedis), ovTokens: body(ovTokens),
 		ovMerge: body(ovMerge), ovProjectDetail: body(ovProjectDetail), ovIdea: body(ovIdea), ovRelease: body(ovRelease),
 		ovHealth: pageOf(page{kind: ovHealth}, rowsOf(80, func(p *page, i, line int) {
 			p.hitems = append(p.hitems, healthItem{id: fmt.Sprint(i), line: line})

@@ -127,8 +127,8 @@ func TestCheckCodex(t *testing.T) {
 }
 
 // The header carries the whole line, its install command included (spec 4,
-// reviewer-codex), when it fits; the About page too, the command as the
-// row's note.
+// reviewer-codex), when it fits; Health's host section too, the command as
+// the row's note.
 func TestCodexLineInHeaderAndAbout(t *testing.T) {
 	line := codexNotice("0.170.0", "0.171.0")
 	now := time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
@@ -142,14 +142,9 @@ func TestCodexLineInHeaderAndAbout(t *testing.T) {
 	if !strings.Contains(text, GlyphUp+" "+line) {
 		t.Fatalf("header lacks the whole line with its command: %q", text)
 	}
-	v := withCodexRow(line, aboutVersions{Build: []aboutRow{{Label: "busmon"}}})
-	last := v.Build[len(v.Build)-1]
-	if last.Label != "codex" || last.Value != GlyphUp+" 0.171.0 available (installed 0.170.0)" || last.Note != "npm install -g @openai/codex@latest" ||
-		len(v.Lines) != 1 || v.Lines[0] != line {
-		t.Fatalf("about %+v", v)
-	}
-	if v := withCodexRow("", aboutVersions{Build: []aboutRow{{Label: "busmon"}}}); len(v.Build) != 1 || len(v.Lines) != 0 {
-		t.Fatalf("no line, about %+v", v)
+	r := codexRow(line) // Health's host section (busmon-about-modal); TestHealthHostFacts draws it
+	if r.Label != "codex" || r.Value != GlyphUp+" 0.171.0 available (installed 0.170.0)" || r.Note != "npm install -g @openai/codex@latest" {
+		t.Fatalf("codex row %+v", r)
 	}
 }
 

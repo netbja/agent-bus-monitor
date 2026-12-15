@@ -73,7 +73,6 @@ const (
 	ovTokens        // tokens (U): the Usage overview (account limits, 24h chart, seven days, agents, insights), the open project only
 	ovHistory       // history (H): the archive, then the live streams, newest first
 	ovSettings      // settings (C): the registry's keys by group, changed in place (settings_ui.go)
-	ovAbout         // about (A): the versions and the bus line (about.go)
 	ovMerge         // a change waiting for the person's merge (merge-queue), its key the head
 	ovNotifySetup   // the guided notifications setup (notify-guided-setup §5), or a target's page
 	ovProjects      // projects (M): every project of this host, read once (projects_admin.go)

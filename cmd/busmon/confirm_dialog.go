@@ -121,22 +121,7 @@ func drawConfirmDialog(g *grid, d *confirmDialog, w, h int) {
 	if !dialogDrawn(box) {
 		return
 	}
-	for y := 0; y < g.h; y++ { // dim what is behind
-		for x := 0; x < g.w; x++ {
-			if !box.contains(x, y) {
-				c := &g.cells[y*g.w+x]
-				if c.st.Fade == 0 || c.st.Fade > dimFade {
-					c.st.Fade = dimFade
-				}
-			}
-		}
-	}
-	for y := box.Y; y < box.Y+box.H; y++ { // the solid fill
-		for x := box.X; x < box.X+box.W; x++ {
-			g.Put(x, y, " ", cellStyle{Role: RoleText, Surface: true})
-		}
-	}
-	drawFrame(g, box.X, box.Y, box.W, box.H, Frame{Focused: true, Hue: d.Hue})
+	drawModalBox(g, box, Frame{Focused: true, Hue: d.Hue})
 	centred := func(y int, l Line) {
 		if y > box.Y && y < box.Y+box.H-1 {
 			lw := 0
@@ -162,7 +147,34 @@ func drawConfirmDialog(g *grid, d *confirmDialog, w, h int) {
 		button(no, d.No, !d.focusYes)
 		centred(yes.Y+1, Line{{Text: dialogHint, Role: RoleMuted}})
 	}
-	for y := box.Y + 1; y < box.Y+box.H-1; y++ { // the text drawn over the fill keeps its surface
+	keepSurface(g, box)
+}
+
+// drawModalBox is a modal's box over g (the confirm dialog's, About's): the
+// screen behind dimmed, the box filled solid, its frame f drawn.
+func drawModalBox(g *grid, box Rect, f Frame) {
+	for y := 0; y < g.h; y++ { // dim what is behind
+		for x := 0; x < g.w; x++ {
+			if !box.contains(x, y) {
+				c := &g.cells[y*g.w+x]
+				if c.st.Fade == 0 || c.st.Fade > dimFade {
+					c.st.Fade = dimFade
+				}
+			}
+		}
+	}
+	for y := box.Y; y < box.Y+box.H; y++ { // the solid fill
+		for x := box.X; x < box.X+box.W; x++ {
+			g.Put(x, y, " ", cellStyle{Role: RoleText, Surface: true})
+		}
+	}
+	drawFrame(g, box.X, box.Y, box.W, box.H, f)
+}
+
+// keepSurface: the text drawn over a modal's fill keeps its surface (a pill
+// keeps its own).
+func keepSurface(g *grid, box Rect) {
+	for y := box.Y + 1; y < box.Y+box.H-1; y++ {
 		for x := box.X + 1; x < box.X+box.W-1; x++ {
 			if c := &g.cells[y*g.w+x]; !c.st.Pill {
 				c.st.Surface = true
