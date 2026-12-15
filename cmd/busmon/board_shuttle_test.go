@@ -8,6 +8,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/netbja/agent-bus-monitor/internal/finedraw"
+
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
@@ -131,6 +133,7 @@ func TestShuttleInBusmon(t *testing.T) {
 			t.Errorf("p=0.5: the frame does not count the card in flight once (%d cards)", total)
 		}
 		x50 := x
+		mid := colRows(*mp, boardInProgress)
 		g = at(frac(0.6))
 		if _, x60 := railCapsule(g); x60 >= x50 {
 			t.Errorf("the capsule does not ride towards In progress (left of Review): x %d then %d", x50, x60)
@@ -152,8 +155,12 @@ func TestShuttleInBusmon(t *testing.T) {
 
 		// End: the layout at rest, counts as the board's, no ink ever.
 		g = at(motionTimings.Shuttle + motionTimings.Strip)
-		if n := len(rowsOf(*mp, boardInProgress, key)); n < u80 {
+		n := len(rowsOf(*mp, boardInProgress, key))
+		if n < u80 {
 			t.Errorf("after the flight: %d rows, fewer than mid-unfold", n)
+		}
+		if rest := colRows(*mp, boardInProgress); mid != rest-n { // the other cards closed up: no blank where it lands
+			t.Errorf("In progress had %d rows mid-flight, want %d (%d at rest less the card's %d)", mid, rest-n, rest, n)
 		}
 		for c, n := range final {
 			if mp.boardV.counts[c] != n {
@@ -182,6 +189,24 @@ func TestShuttleInBusmon(t *testing.T) {
 			}
 		})
 	}
+	// ASCII drawing: the capsule's ends are [ ] and its wake =.
+	t.Run("ascii", func(t *testing.T) {
+		withRendering(t, finedraw.ModeASCII)
+		_, _, _, at := run(t, true, false)
+		g := at(frac(0.5))
+		rail := -1
+		for y := 0; y < g.h; y++ {
+			if row := g.rowText(y); strings.Contains(row, "[ ") && strings.Contains(row, "=") {
+				rail = y
+			}
+			if row := g.rowText(y); strings.Contains(row, GlyphCapsuleL) || strings.Contains(row, GlyphFocusBar) {
+				t.Errorf("row %d draws a non-ASCII shuttle glyph: %q", y, row)
+			}
+		}
+		if rail < 0 {
+			t.Error("no ASCII capsule [ title ] with its = wake")
+		}
+	})
 	// A resize settles the flight: the next frame is the end state (§8).
 	t.Run("resize", func(t *testing.T) {
 		mp, _, _, _ := run(t, true, false)
@@ -210,6 +235,16 @@ func rowsOf(m Model, c boardCol, key string) []boardLine {
 		}
 	}
 	return out
+}
+
+// colRows is how many rows column c has in the fill's layout.
+func colRows(m Model, c boardCol) int {
+	for _, cv := range m.boardV.cols {
+		if cv.col == c {
+			return len(cv.rows)
+		}
+	}
+	return -1
 }
 
 // ghostRowsOf are the folding rows the card left in column c.
