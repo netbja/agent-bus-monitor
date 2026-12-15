@@ -165,3 +165,97 @@ func TestStripInBusmon(t *testing.T) {
 		})
 	}
 }
+
+// foureyes r1: the strip's place and colour as busmon draws them. Through
+// boardShell: an approval on a card in Merge and on one in Review; on the
+// screen each card's strip is the row right under its keys row, its title
+// row is still its title, and the ✓ is green in Merge only.
+func TestStripRowAndColourInBusmon(t *testing.T) {
+	pinLocal(t)
+	saved := th
+	t.Cleanup(func() { th = saved })
+	th, _ = ResolveTheme("dark", "", "", false, 1<<24)
+	withRendering(t, finedraw.ModeFine)
+	m, _ := boardShell(t, 236, 60, func(s *snapshot) { // spec-review's head approved and queued: its card is in Merge
+		s.mergeQ = bus.MergeQueueRecord{Items: []bus.MergeItem{{Subjects: []string{"spec-review"}}}}
+	})
+	m.motion.clock = func() time.Time { return shellNow }
+	merge := ""
+	for _, it := range m.board.Cols[boardMerge] {
+		for _, c := range it.Cards {
+			if strings.HasPrefix(c.Row.Key, "task:") && merge == "" {
+				merge = strings.TrimPrefix(c.Row.Key, "task:")
+			}
+		}
+	}
+	if merge == "" {
+		t.Fatal("no task card in Merge in the fixture")
+	}
+	var evs []bus.Event
+	for i, task := range []string{hostileTask, merge} {
+		evs = append(evs, bus.Event{ID: fmt.Sprintf("%d-0", shellNow.Add(time.Duration(i-5)*time.Second).UnixMilli()), Kind: "cmd", Type: "verdict",
+			From: "foureyes", Target: "coder", Task: task, Message: "approve: ok"})
+	}
+	mm, _ := m.Update(tailMsg{events: evs, backfill: true})
+	m = mm.(Model)
+	g := m.grid()
+	find := func(y int, s string) int { // the x where the row's cells spell s, -1 if none
+		cs := strings.Split(s, "")
+	row:
+		for x := 0; x+len(cs) <= g.w; x++ {
+			for i, c := range cs {
+				if g.at(x+i, y).text != c {
+					continue row
+				}
+			}
+			return x
+		}
+		return -1
+	}
+	for _, c := range []struct {
+		key  string
+		col  boardCol
+		role Role
+	}{{"task:" + hostileTask, boardReview, RoleText}, {"task:" + merge, boardMerge, RoleOK}} {
+		var cv boardColView
+		for _, v := range m.boardV.cols {
+			if v.col == c.col {
+				cv = v
+			}
+		}
+		title, strip, last := -1, -1, -1
+		for j, r := range cv.rows {
+			if r.key != c.key {
+				continue
+			}
+			if title < 0 {
+				title = j
+			}
+			if r.strip {
+				strip = j
+			}
+			last = j
+		}
+		if title < 0 || strip != last || strip == title || !cv.rows[strip-1].bar {
+			t.Fatalf("%s: title row %d, strip row %d, last row %d", c.key, title, strip, last)
+		}
+		hy, hx := -1, -1
+		for y := 0; y < g.h && hy < 0; y++ {
+			if x := find(y, c.col.String()); x >= 0 {
+				hy, hx = y, x
+			}
+		}
+		if hy < 0 {
+			t.Fatalf("no %v header on screen", c.col)
+		}
+		head := strings.Fields(cv.rows[title].line.text())[0]
+		if ty := hy + 2 + title - cv.top; find(ty, head) < hx {
+			t.Errorf("%s: its title row %q no longer reads %q", c.key, g.rowText(ty), head)
+		}
+		sy := hy + 2 + strip - cv.top
+		cell := g.at(hx+cv.w-2, sy)
+		if cell.text != GlyphDone || cell.st.Role != c.role {
+			t.Errorf("%s: the strip's ✓ at row %d is %q role %v, want role %v:\n%s", c.key, sy, cell.text, cell.st.Role, c.role, g.rowText(sy))
+		}
+	}
+}
