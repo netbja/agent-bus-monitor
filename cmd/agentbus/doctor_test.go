@@ -226,12 +226,13 @@ func TestDoctorNamesAgyRisks(t *testing.T) {
 	if code := runDoctor(ctx, b, d, nil, &out, &errw); code != 0 {
 		t.Fatalf("exit %d: %s", code, errw.String())
 	}
-	if !strings.Contains(out.String(), "\n             risk: "+want+"\n") || strings.Count(out.String(), "risk: ") != 1 {
+	if !strings.Contains(out.String(), "\nnotes:\n") || !strings.Contains(out.String(), "\n  foureyes  risk: "+want+"\n") || strings.Count(out.String(), "risk: ") != 1 {
 		t.Fatalf("text:\n%s", out.String())
 	}
-	// The host's cgroup line closes the text (resource-limits §12.7), never the JSON.
-	if lines := strings.Split(strings.TrimRight(out.String(), "\n"), "\n"); lines[len(lines)-1] != "cgroup mode: test" {
-		t.Fatalf("no host line last:\n%s", out.String())
+	// The host's cgroup line (resource-limits §12.7), then the conclusion
+	// (roles-doctor-readable) close the text, never the JSON.
+	if lines := strings.Split(strings.TrimRight(out.String(), "\n"), "\n"); lines[len(lines)-2] != "cgroup mode: test" || !strings.HasPrefix(lines[len(lines)-1], "conclusion: all 2 agents ok") {
+		t.Fatalf("no host line then conclusion last:\n%s", out.String())
 	}
 	out.Reset()
 	if runDoctor(ctx, b, d, []string{"--json"}, &out, &errw) != 0 || !strings.Contains(out.String(), `"risk": "`+want+`"`) {

@@ -211,7 +211,11 @@ func TestCodeIntelPinsRelayIgnoresPath(t *testing.T) {
 }
 
 // roles doctor's code-intel section (§8, step 3): per role, active or why
-// not; per pinned binary, ok, missing or wrong.
+// not; per pinned binary, ok, missing or wrong. roles-doctor-readable: what
+// the person chose (a role left out of code_intel.roles, a client it does
+// not serve, code-intel off) is optional, marked –, never ✗; off, the
+// section is one line, the binaries marked as needed once it is on; a
+// missing binary is an error (✗) only while code-intel is on.
 func TestDoctorCodeIntelSection(t *testing.T) {
 	home := t.TempDir()
 	cfg := filepath.Join(home, ".config", "agentbus")
@@ -223,21 +227,52 @@ func TestDoctorCodeIntelSection(t *testing.T) {
 		t.Fatal(err)
 	}
 	pins, _ := codeintel.LoadPins()
-	lines := doctorCodeIntelLines(m, getenv, "demo", "linux/amd64", "")
+	gopls := "gopls " + pins.Find("gopls").Tag + " missing"
+	lines, sum := doctorCodeIntelLines(m, getenv, "demo", "linux/amd64", "")
 	text := strings.Join(lines, "\n")
-	for _, want := range []string{"code-intel (demo):", "coder", "✓ active (claude-code)", "master", "✗ not in code_intel.roles", "✗ gopls " + pins.Find("gopls").Tag + " missing: run agentbus code-intel install"} {
+	for _, want := range []string{"code-intel (demo):", "coder", "✓ active (claude-code)", "master", "– not in code_intel.roles (optional)",
+		"– client agy not supported (Claude Code and Codex only; optional)", "✗ " + gopls + ": run agentbus code-intel install"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("lacks %q:\n%s", want, text)
 		}
 	}
-	// Not enabled: one line says so, the binaries still checked.
-	// roles doctor --agent master: that role alone.
-	if text := strings.Join(doctorCodeIntelLines(m, getenv, "demo", "linux/amd64", "master"), "\n"); !strings.Contains(text, "master") || strings.Contains(text, "coder") {
-		t.Errorf("filtered:\n%s", text)
+	if strings.Contains(text, "✗ not in") || strings.Contains(text, "✗ client") {
+		t.Errorf("an optional item marked ✗:\n%s", text)
 	}
-	lines = doctorCodeIntelLines(m, getenv, "other", "linux/amd64", "")
-	if text := strings.Join(lines, "\n"); !strings.Contains(text, "code_intel.enabled is off for other") || !strings.Contains(text, "gopls") {
+	if sum.Off || sum.Errors == 0 || sum.Optional == 0 {
+		t.Errorf("on: summary %+v", sum)
+	}
+	// The roles' names are one column wide: every mark in the same cell.
+	marks := map[int]bool{}
+	for _, l := range lines[1:] {
+		if strings.HasPrefix(l, "  ") && !strings.HasPrefix(l, "  ✗") && !strings.HasPrefix(l, "  ✓") && !strings.HasPrefix(l, "  –") {
+			for i, r := range []rune(l) {
+				if r == '✓' || r == '✗' || r == '–' {
+					marks[i] = true
+					break
+				}
+			}
+		}
+	}
+	if len(marks) != 1 {
+		t.Errorf("the role lines' marks in %d columns:\n%s", len(marks), text)
+	}
+	// roles doctor --agent master: that role alone.
+	if lines, _ := doctorCodeIntelLines(m, getenv, "demo", "linux/amd64", "master"); !strings.Contains(strings.Join(lines, "\n"), "master") || strings.Contains(strings.Join(lines, "\n"), "coder") {
+		t.Errorf("filtered:\n%s", strings.Join(lines, "\n"))
+	}
+	// Not enabled: one line says so, no role's, the binaries still checked
+	// and marked as needed once it is on.
+	lines, sum = doctorCodeIntelLines(m, getenv, "other", "linux/amd64", "")
+	text = strings.Join(lines, "\n")
+	if lines[0] != "code-intel (other): off, optional (code_intel.enabled is off for other)" {
+		t.Errorf("off header %q", lines[0])
+	}
+	if strings.Contains(text, "coder") || strings.Contains(text, "✗") || !strings.Contains(text, "– "+gopls+" (needed once code-intel is on: agentbus code-intel install)") {
 		t.Errorf("off:\n%s", text)
+	}
+	if !sum.Off || sum.Errors != 0 {
+		t.Errorf("off: summary %+v", sum)
 	}
 }
 

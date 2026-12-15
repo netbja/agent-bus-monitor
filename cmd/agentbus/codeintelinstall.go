@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/codeintel"
@@ -183,35 +184,94 @@ func pinLines(in *codeintel.Install) []string {
 	return lines
 }
 
+// codeIntelSummary is what roles doctor's code-intel section found, for its
+// conclusion: off for the project, roles without it by the person's choice
+// (optional), and errors (a role that does not resolve, a binary missing or
+// wrong while code-intel is on).
+type codeIntelSummary struct {
+	Off      bool
+	Optional int
+	Errors   int
+}
+
 // doctorCodeIntelLines are roles doctor's code-intel section (§8): per role
 // of the manifest, whether its launch in project declares the relay, or
 // why not (only only's, when set: roles doctor --agent); then each pinned
-// binary's state on platform.
-func doctorCodeIntelLines(m *rolecfg.Manifest, getenv func(string) string, project, platform, only string) []string {
-	lines := []string{"code-intel (" + project + "):"}
+// binary's state on platform. roles-doctor-readable: a role left out of
+// code_intel.roles or whose client the relay does not serve is optional (–),
+// never an error (✗); with code_intel.enabled off for project the section is
+// one line, and the binaries are what it will need once on.
+func doctorCodeIntelLines(m *rolecfg.Manifest, getenv func(string) string, project, platform, only string) ([]string, codeIntelSummary) {
+	var sum codeIntelSummary
+	sum.Off = len(rolecfg.CodeIntelRoles(getenv, project)) == 0
+	head := "code-intel (" + project + "):"
+	if sum.Off {
+		head = "code-intel (" + project + "): off, optional (code_intel.enabled is off for " + project + ")"
+	}
+	lines := []string{head}
+	var roles []string
 	for _, role := range m.RoleNames() {
-		if only != "" && role != only {
-			continue
+		if only == "" || role == only {
+			roles = append(roles, role)
 		}
+	}
+	w := 0
+	for _, r := range roles {
+		w = max(w, utf8.RuneCountInString(r))
+	}
+	row := func(role, text string) string {
+		return "  " + role + strings.Repeat(" ", w-utf8.RuneCountInString(role)+2) + text
+	}
+	for _, role := range roles {
 		p, err := m.Resolve(role)
 		if err != nil {
-			lines = append(lines, fmt.Sprintf("  %-14s ✗ %v", role, err))
+			lines = append(lines, row(role, fmt.Sprintf("✗ %v", err)))
+			sum.Errors++
 			continue
 		}
+		if sum.Off {
+			continue // the head says it for every role
+		}
 		if on, why := rolecfg.CodeIntelActive(getenv, p.Client, project, role); on {
-			lines = append(lines, fmt.Sprintf("  %-14s ✓ active (%s)", role, p.Client))
+			lines = append(lines, row(role, "✓ active ("+p.Client+")"))
 		} else {
-			lines = append(lines, fmt.Sprintf("  %-14s ✗ %s", role, why))
+			if strings.HasSuffix(why, ")") { // "client x not supported (Claude Code and Codex only)"
+				why = strings.TrimSuffix(why, ")") + "; optional)"
+			} else {
+				why += " (optional)"
+			}
+			lines = append(lines, row(role, "– "+why))
+			sum.Optional++
 		}
 	}
 	pins, err := codeintel.LoadPins()
 	if err != nil {
-		return append(lines, "  pins: "+err.Error())
+		sum.Errors++
+		return append(lines, "  ✗ pins: "+err.Error()), sum
 	}
-	for _, l := range pinLines(&codeintel.Install{Pins: pins, Dir: pins.BinDir(getenv), Platform: platform}) {
+	in := &codeintel.Install{Pins: pins, Dir: pins.BinDir(getenv), Platform: platform}
+	if !sum.Off {
+		for _, l := range pinLines(in) {
+			if strings.HasPrefix(l, "✗") {
+				sum.Errors++
+			}
+			lines = append(lines, "  "+l)
+		}
+		return lines, sum
+	}
+	for _, st := range in.Check() { // off: what it will need, never an error now
+		l := fmt.Sprintf("– %s %s %s", st.Name, st.Tag, st.State)
+		switch {
+		case st.State == codeintel.PinOK:
+			l = fmt.Sprintf("✓ %s %s %s %s", st.Name, st.Tag, st.State, st.Path)
+		case st.State == codeintel.PinMissing:
+			l += " (needed once code-intel is on: agentbus code-intel install)"
+		default:
+			l += ": " + st.Why + " (needed once code-intel is on: agentbus code-intel install)"
+		}
 		lines = append(lines, "  "+l)
 	}
-	return lines
+	return lines, sum
 }
 
 // installIdentity is the agent asking and its project: the registered agent
