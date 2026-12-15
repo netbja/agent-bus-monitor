@@ -872,6 +872,7 @@ func main() {
 	}
 	th = t
 	renderMode = settings.Rendering // tui-rendering §3 (graphs.go)
+	iconMode = settings.Icons       // the Activity feed's person glyph (busmon-human-bell-icons)
 
 	// Everything the background goroutines publish to the shell. Empty until
 	// the first tick: an unknown budget stays blank rather than implying 0%

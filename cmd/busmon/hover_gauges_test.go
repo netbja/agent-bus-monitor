@@ -245,7 +245,10 @@ func TestHoverGaugesGoldens(t *testing.T) {
 	}
 	var cases []golden
 	for _, size := range [][2]int{{80, 30}, {120, 40}, {160, 45}} {
-		if size[0] >= wideMinWidth { // a gauge carries its icon in the wide header only
+		// a gauge carries its icon in the wide header only, and at 120 the
+		// person's name, shorter without [human], takes the icons' room
+		// (busmon-icons §4: the pairs go first)
+		if size[0] >= 160 {
 			cases = append(cases, golden{fmt.Sprintf("gauge-hover-%dx%d.ansi", size[0], size[1]), size[0], size[1], gauge})
 		}
 		cases = append(cases, golden{fmt.Sprintf("flag-hover-%dx%d.ansi", size[0], size[1]), size[0], size[1], flag})

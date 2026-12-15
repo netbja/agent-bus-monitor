@@ -222,7 +222,7 @@ func (m *Model) applySettings(key string) string {
 		th, cur.Theme, m.paint = t, ns.Theme, newPainter(t)
 		return "theme applied and saved"
 	case "display.icons": // busmon-icons: drawn from the next frame on
-		cur.Icons = ns.Icons
+		cur.Icons, iconMode = ns.Icons, ns.Icons
 		return "icons applied and saved"
 	case "board.no_accept_after", "board.no_reply_after": // views-redesign §3: the next frame's alerts use them
 		cur.NoAcceptAfter, cur.NoReplyAfter = ns.NoAcceptAfter, ns.NoReplyAfter

@@ -131,18 +131,24 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 		}
 		add(pauseSeg(d.pause, d.now), 1, row)
 	}
+	decideItem := -1 // the decisions chip's wordless form ("♙4") when "N decisions" costs the project its name
+	var decideShort Line
 	if d.shell { // the strip is what the person acts on: admitted before anything it could lose to
-		for _, c := range stripChips(d.strip, width >= wideMinWidth) {
+		for _, c := range stripChips(d.strip, d.icons, width >= wideMinWidth) {
 			add(c.line, 0, 0).hit = c.hit
+			if c.hit == hitDecide && width >= wideMinWidth {
+				decideItem = len(items) - 1
+				decideShort = stripChips(queueStrip{decide: d.strip.decide}, d.icons, false)[0].line
+			}
 		}
 	} else if d.unread > 0 {
 		add(Line{{Text: fmt.Sprintf("%s %d unread", GlyphDotFull, d.unread), Role: RoleAttention}}, 3, 0)
 	}
 	if d.asks > 0 {
-		add(Line{{Text: fmt.Sprintf("%s %d waiting for you", GlyphHuman, d.asks), Role: RoleAttention}}, 2, 0)
+		add(Line{{Text: decisionGlyph(d.icons) + " " + decisionsWord(d.asks), Role: RoleAttention}}, 2, 0)
 	}
 	if d.self != "" {
-		add(Line{{Text: Preview(humanLabel(d.self, d.pilot)), Role: RoleText}}, 4, second)
+		add(humanLabel(d.icons, d.self, d.pilot), 4, second)
 	}
 	if d.pilot != "" && d.pilot != d.self {
 		add(Line{{Text: "pilot ", Role: RoleMuted}, {Text: Preview(d.pilot), Role: RoleText}}, 4, second)
@@ -220,6 +226,13 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 	if missionsItem >= 0 && (!admitted[0] || cut[0] > 0) {
 		short := slices.Clone(items)
 		short[missionsItem].line = missionsShort
+		if a, c := admitHeader(short, rows, width, gap); a[0] && (!admitted[0] || c[0] == 0 || c[0] > cut[0]) {
+			items, admitted, cut = short, a, c
+		}
+	}
+	if decideItem >= 0 && (!admitted[0] || cut[0] > 0) {
+		short := slices.Clone(items)
+		short[decideItem].line = decideShort
 		if a, c := admitHeader(short, rows, width, gap); a[0] && (!admitted[0] || c[0] == 0 || c[0] > cut[0]) {
 			items, admitted, cut = short, a, c
 		}

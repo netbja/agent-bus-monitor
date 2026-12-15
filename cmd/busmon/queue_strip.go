@@ -65,8 +65,9 @@ type stripChip struct {
 }
 
 // stripChips are the strip's chips in their fixed order, a chip at 0 left
-// out; below the wide tier a chip loses its word ("♙2").
-func stripChips(q queueStrip, wide bool) []stripChip {
+// out; below the wide tier a chip loses its word ("♙2"). The decisions' glyph
+// and word follow decisionGlyph and decisionsWord.
+func stripChips(q queueStrip, icons string, wide bool) []stripChip {
 	var out []stripChip
 	for _, c := range []struct {
 		n     int
@@ -75,7 +76,7 @@ func stripChips(q queueStrip, wide bool) []stripChip {
 		role  Role
 		hit   headerHit
 	}{
-		{q.decide, GlyphHuman, "decide", RoleAttention, hitDecide},
+		{q.decide, decisionGlyph(icons), "", RoleAttention, hitDecide},
 		{q.merge, GlyphGate, "merge", RoleDispatch, hitMerge},
 		{q.unread, GlyphDotFull, "unread", RoleAttention, hitUnread},
 	} {
@@ -83,7 +84,9 @@ func stripChips(q queueStrip, wide bool) []stripChip {
 			continue
 		}
 		text := fmt.Sprintf("%s%d", c.glyph, c.n)
-		if wide {
+		if wide && c.word == "" {
+			text = c.glyph + " " + decisionsWord(c.n)
+		} else if wide {
 			text = fmt.Sprintf("%s %d %s", c.glyph, c.n, c.word)
 		}
 		out = append(out, stripChip{Line{{Text: text, Role: c.role}}, c.hit})
@@ -91,10 +94,18 @@ func stripChips(q queueStrip, wide bool) []stripChip {
 	return out
 }
 
+// decisionsWord is "1 decision", "N decisions".
+func decisionsWord(n int) string {
+	if n == 1 {
+		return "1 decision"
+	}
+	return fmt.Sprintf("%d decisions", n)
+}
+
 // stripLine is the strip drawn alone (the tour's header page).
-func stripLine(q queueStrip, wide bool) Line {
+func stripLine(q queueStrip, icons string, wide bool) Line {
 	var l Line
-	for i, c := range stripChips(q, wide) {
+	for i, c := range stripChips(q, icons, wide) {
 		if i > 0 {
 			l = append(l, Seg{Text: "  "})
 		}

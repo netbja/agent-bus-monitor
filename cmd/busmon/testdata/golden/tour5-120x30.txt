@@ -1,5 +1,5 @@
- agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decide   ● 2 unread                  15:04:05 
- paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44             
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread               15:04:05 
+ paused · resumes in 1h52 (lunch)   ♙ Charlie   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 0 · Review 0 › Merge 0 · Blocked 0 ─ 4 · 4 act ─╮
@@ -7,15 +7,15 @@
 │For you                               4 In progress                           0 Review                               0│
 │─────────────────────╭─ The header ─────────────────────────────────────────────────────── 5/5 ─╮─────────────────────│
 │▌review lot 1?       │                                                                          │                     │
-│▌ ask · "Merge lot 1 │   ♙2  ◆1  ●3         what waits for you: ♙ to decide, ◆ to merge, ●      │                     │
-│▌ ! answer · enter op│                      unread; a click goes to the first                   │                     │
-│                     │   ● bus ok           busmon reads the bus                                │                     │
-│ need a decision on t│   ■ dispatch up      the service that wakes idle agents runs             │                     │
-│  wait               │   ■ missions armed   the conductor runs, armed: it starts the missions   │                     │
-│  c chat · enter open│                      it is given                                         │                     │
-│                     │   health ▲2          two checks only you can fix; F5 says which          │                     │
-│ blocked: waiting for│   claude 62%/40%     your account's windows, shared by every agent       │                     │
-│  wait               │   ♙ Charlie [human]  you, as the agents see you                          │                     │
+│▌ ask · "Merge lot 1 │   ♙2  ◆1  ●3        what waits for you: ♙ to decide, ◆ to merge, ●       │                     │
+│▌ ! answer · enter op│                     unread; a click goes to the first                    │                     │
+│                     │   ● bus ok          busmon reads the bus                                 │                     │
+│ need a decision on t│   ■ dispatch up     the service that wakes idle agents runs              │                     │
+│  wait               │   ■ missions armed  the conductor runs, armed: it starts the missions it │                     │
+│  c chat · enter open│                     is given                                             │                     │
+│                     │   health ▲2         two checks only you can fix; F5 says which           │                     │
+│ blocked: waiting for│   claude 62%/40%    your account's windows, shared by every agent        │                     │
+│  wait               │   ♙ Charlie         you, as the agents see you                           │                     │
 │  screen not readable│                                                                          │                     │
 │  t terminal · c chat│ That is all. F1 then t shows these pages again.                          │                     │
 │                     │                                                                          │                     │

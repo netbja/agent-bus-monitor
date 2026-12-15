@@ -54,11 +54,11 @@ func TestStripChipsOrderWordsAndRoles(t *testing.T) {
 	q := queueStrip{decide: 2, merge: 1, unread: 3}
 	wide := headerRows(stripHeader(q), 160, TierWide, 2)[0]
 	text := wide.text()
-	d, m, u := strings.Index(text, GlyphHuman+" 2 decide"), strings.Index(text, GlyphGate+" 1 merge"), strings.Index(text, GlyphDotFull+" 3 unread")
+	d, m, u := strings.Index(text, GlyphHuman+" 2 decisions"), strings.Index(text, GlyphGate+" 1 merge"), strings.Index(text, GlyphDotFull+" 3 unread")
 	if d < 0 || m < 0 || u < 0 || !(d < m && m < u) {
 		t.Fatalf("wide chips missing or out of order (decide, merge, unread): %q", text)
 	}
-	for s, want := range map[string]Role{"2 decide": RoleAttention, "1 merge": RoleDispatch, "3 unread": RoleAttention} {
+	for s, want := range map[string]Role{"2 decisions": RoleAttention, "1 merge": RoleDispatch, "3 unread": RoleAttention} {
 		if g, ok := segOf(wide, s); !ok || g.Role != want {
 			t.Fatalf("chip %q role = %v, want %v", s, g.Role, want)
 		}
@@ -74,7 +74,7 @@ func TestStripChipsOrderWordsAndRoles(t *testing.T) {
 		}
 	}
 	none := headerRows(stripHeader(queueStrip{decide: 2, unread: 3}), 160, TierWide, 2)[0].text()
-	if strings.Contains(none, GlyphGate) || !strings.Contains(none, GlyphHuman+" 2 decide   "+GlyphDotFull+" 3 unread") {
+	if strings.Contains(none, GlyphGate) || !strings.Contains(none, GlyphHuman+" 2 decisions   "+GlyphDotFull+" 3 unread") {
 		t.Fatalf("a chip at 0 is not drawn, the others keep their order: %q", none)
 	}
 }
@@ -186,7 +186,7 @@ func TestHeaderSpansCoverTheirChips(t *testing.T) {
 		m = step(t, m, pollMsg{snap: s, at: shellNow})
 		d := m.headerData()
 		chips := map[headerHit]string{}
-		for _, c := range stripChips(d.strip, w >= wideMinWidth) {
+		for _, c := range stripChips(d.strip, d.icons, w >= wideMinWidth) {
 			chips[c.hit] = c.line.text()
 		}
 		chips[hitHealth] = guardianSeg(d.guardian, w).text()

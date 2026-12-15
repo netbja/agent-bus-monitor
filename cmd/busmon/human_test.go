@@ -25,11 +25,11 @@ func TestHumanIdentity(t *testing.T) {
 
 func TestHumanLabel(t *testing.T) {
 	for _, c := range []struct{ self, pilot, want string }{
-		{"charlie", "charlie", GlyphHuman + " Charlie [human · pilot]"},
-		{"pilot", "", GlyphHuman + " Pilot [human]"},
-		{"charlie", "codex", GlyphHuman + " Charlie [human]"},
+		{"charlie", "charlie", GlyphHuman + " Charlie · pilot"},
+		{"pilot", "", GlyphHuman + " Pilot"},
+		{"charlie", "codex", GlyphHuman + " Charlie"},
 	} {
-		if got := humanLabel(c.self, c.pilot); got != c.want {
+		if got := humanLabel(iconsOff, c.self, c.pilot).text(); got != c.want {
 			t.Fatalf("humanLabel(%q, %q) = %q, want %q", c.self, c.pilot, got, c.want)
 		}
 	}
@@ -47,7 +47,7 @@ func TestLookEventShowsHumans(t *testing.T) {
 
 func TestHeaderShowsTheHuman(t *testing.T) {
 	now := time.Now()
-	for _, c := range []struct{ pilot, want string }{{"charlie", "[human · pilot]"}, {"", "Charlie [human]"}} {
+	for _, c := range []struct{ pilot, want string }{{"charlie", GlyphHuman + " Charlie · pilot"}, {"", GlyphHuman + " Charlie   autonomous"}} {
 		lines := headerLines(headerData{project: "demo", self: "charlie", pilot: c.pilot, now: now, health: health{ok: true, since: now}}, 160, TierWide)
 		text := ""
 		for _, l := range lines {
