@@ -28,10 +28,13 @@ import (
 const (
 	wtReadTimeout  = 5 * time.Second
 	wtScanTimeout  = 10 * time.Second
-	wtOutMax       = 4 << 20 // a git answer's bytes
 	wtDiffMaxLines = 5000
 	wtFilesMax     = 2000
 )
+
+// wtOutMax is a git answer's bytes; an answer longer is a failed read
+// (wtGit), or a diff marked cut (wtGitCut). A var: tests lower it.
+var wtOutMax = 4 << 20
 
 // wtWant is the task whose worktree is asked for: its branch as the board
 // records it ("" unknown), else the worktree named after the task.
@@ -95,39 +98,54 @@ func wtList(ctx context.Context, repo string, env []string) ([]codeintel.Worktre
 	return codeintel.ParseWorktrees(string(out)), nil
 }
 
-// wtGit runs git in dir, bounded by ctx and wtOutMax; its error never quotes
-// the output.
+// wtGit runs git in dir, bounded by ctx; an answer longer than wtOutMax is an
+// error, never taken as whole (a cut config listing would leave a filter
+// armed; reviewer-codex). Its error never quotes the output.
 func wtGit(ctx context.Context, dir string, env []string, args ...string) ([]byte, error) {
+	out, cut, err := wtGitCut(ctx, dir, env, args...)
+	if err == nil && cut {
+		return nil, fmt.Errorf("git %s: the answer is longer than %d bytes", args[0], wtOutMax)
+	}
+	return out, err
+}
+
+// wtGitCut is wtGit that keeps an answer cut at wtOutMax, and says so: for the
+// diff shown, never for a read another decision rests on.
+func wtGitCut(ctx context.Context, dir string, env []string, args ...string) ([]byte, bool, error) {
 	path, err := mergequeue.LookIn(env, "git")
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	cmd := exec.CommandContext(ctx, path, append(slices.Clone(wtGitFlags), args...)...)
 	var out, errb bytes.Buffer
-	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = dir, env, &capped{&out, wtOutMax}, &capped{&errb, 4096}, time.Second
+	stdout := &capped{b: &out, max: wtOutMax}
+	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = dir, env, stdout, &capped{b: &errb, max: 4096}, time.Second
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
-			return nil, fmt.Errorf("git %s timed out", args[0])
+			return nil, false, fmt.Errorf("git %s timed out", args[0])
 		}
 		msg := strings.TrimSpace(errb.String())
 		if i := strings.IndexByte(msg, '\n'); i >= 0 {
 			msg = msg[:i]
 		}
-		return nil, fmt.Errorf("git %s: %w: %s", args[0], err, msg)
+		return nil, false, fmt.Errorf("git %s: %w: %s", args[0], err, msg)
 	}
-	return out.Bytes(), nil
+	return out.Bytes(), stdout.over, nil
 }
 
 // capped keeps the first max bytes and drops the rest, never failing the
-// write (git would die of a broken pipe).
+// write (git would die of a broken pipe); over says something was dropped.
 type capped struct {
-	b   *bytes.Buffer
-	max int
+	b    *bytes.Buffer
+	max  int
+	over bool
 }
 
 func (c *capped) Write(p []byte) (int, error) {
-	if room := c.max - c.b.Len(); room > 0 {
-		c.b.Write(p[:min(len(p), room)])
+	room := max(0, c.max-c.b.Len())
+	c.b.Write(p[:min(len(p), room)])
+	if len(p) > room {
+		c.over = true
 	}
 	return len(p), nil
 }
@@ -301,7 +319,7 @@ func readWorktreeDiff(ctx context.Context, info wtInfo, path string, env []strin
 		d.Err = err.Error()
 		return d
 	}
-	out, err := wtGit(ctx, info.Path, env, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--ignore-submodules=all", "--no-color", info.MergeBase, "--", ":(literal)"+path)
+	out, cut, err := wtGitCut(ctx, info.Path, env, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--ignore-submodules=all", "--no-color", info.MergeBase, "--", ":(literal)"+path)
 	if err != nil {
 		d.Err = err.Error()
 		return d
@@ -312,7 +330,10 @@ func readWorktreeDiff(ctx context.Context, info wtInfo, path string, env []strin
 		return d
 	}
 	d.Lines = strings.Split(text, "\n")
-	if len(d.Lines) > wtDiffMaxLines || len(out) >= wtOutMax {
+	if cut { // the last line may be half a line: dropped
+		d.Lines = d.Lines[:max(1, len(d.Lines)-1)]
+	}
+	if len(d.Lines) > wtDiffMaxLines || cut {
 		d.Lines, d.Cut = d.Lines[:min(len(d.Lines), wtDiffMaxLines)], true
 	}
 	return d

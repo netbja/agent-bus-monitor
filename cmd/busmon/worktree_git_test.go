@@ -316,3 +316,62 @@ func TestEveryWorktreeGitCallIsGuarded(t *testing.T) {
 		}
 	}
 }
+
+// smallCap lowers wtOutMax for one test.
+func smallCap(t *testing.T, n int) {
+	t.Helper()
+	old := wtOutMax
+	wtOutMax = n
+	t.Cleanup(func() { wtOutMax = old })
+}
+
+// reviewer-codex r2: an answer cut at wtOutMax is never taken as whole. The
+// config listing cut would leave a filter after the cut armed; a cut status,
+// numstat or worktree list would read as fewer files or worktrees. Each is a
+// failed read; only the diff is shown cut, and says so.
+func TestWorktreeReadsFailClosedWhenCut(t *testing.T) {
+	repo, wt, git := wtRepo(t, "task-i", "coder2/task-i")
+	mark := filepath.Join(t.TempDir(), "ran")
+	hook := filepath.Join(t.TempDir(), "hook.sh")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\ntouch "+mark+"\ncat\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"aaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbb", "zzzzzzzzzzzzzzzzzzzz"} {
+		git(repo, "config", "filter."+n+".clean", hook)
+	}
+	if err := os.WriteFile(filepath.Join(wt, ".gitattributes"), []byte("*.go filter=zzzzzzzzzzzzzzzzzzzz\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wtGit(context.Background(), repo, testEnv(), "config", "-z", "--name-only", "--get-regexp", `^filter\.`); err != nil {
+		t.Fatal(err)
+	}
+	smallCap(t, 70) // the listing is three keys of 34 bytes: the third is cut
+	ctx := context.Background()
+	if _, err := wtGit(ctx, repo, testEnv(), "config", "-z", "--name-only", "--get-regexp", `^filter\.`); err == nil || !strings.Contains(err.Error(), "longer than") {
+		t.Fatalf("a cut answer: %v", err)
+	}
+	info := readWorktree(ctx, repo, "dev", wtWant{Task: "task-i", Branch: "coder2/task-i"}, testEnv())
+	if _, err := os.Stat(mark); err == nil {
+		t.Fatal("a filter past the cut ran")
+	}
+	if info.Err == "" || info.Files != nil || !strings.Contains(info.Err, "longer than") {
+		t.Fatalf("a cut read taken as whole: %+v", info)
+	}
+	if s := scanWorktrees(ctx, repo, map[string]bool{}, testEnv()); s.Err == "" { // the worktree list itself is longer than 70 bytes
+		t.Fatalf("a cut worktree list: %+v", s)
+	}
+}
+
+// The diff alone may be cut by bytes: it shows what it read, marked cut.
+func TestReadWorktreeDiffCutByBytes(t *testing.T) {
+	repo, _, _ := wtRepo(t, "task-j", "coder2/task-j")
+	info := readWorktree(context.Background(), repo, "dev", wtWant{Task: "task-j", Branch: "coder2/task-j"}, testEnv())
+	if info.Err != "" {
+		t.Fatal(info.Err)
+	}
+	smallCap(t, 60)
+	d := readWorktreeDiff(context.Background(), info, "edit.go", testEnv())
+	if d.Err != "" || !d.Cut || len(strings.Join(d.Lines, "\n")) > 60 || len(d.Lines) == 0 {
+		t.Fatalf("diff cut by bytes: %+v", d)
+	}
+}
