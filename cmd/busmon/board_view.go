@@ -154,6 +154,10 @@ type boardLine struct {
 	bar   bool
 	strip bool // a card's closing row: View draws its strip there (board_strip.go)
 	ready bool // its card is in Merge: the strip's approvals are green
+	// A detail row: text is its line's index in cardText plus one (0: not a
+	// detail row), part its wrapped piece, wrap the width and the pieces it
+	// was wrapped to: the ink wraps the old line the same way (board-plan I).
+	text, part, wrapW, wrapN int
 }
 
 // boardColView is one shown column, laid out by the fill for View and the
@@ -349,14 +353,22 @@ func cardHead(title, right string, w int) Line {
 func (m *Model) cardRows(key, title, right string, text []string, keys []string, state Role, w int) []boardLine {
 	in := w - 1 // the bar's cell
 	rows := []boardLine{{line: cardHead(title, right, in), key: key, bar: true}}
-	var detail []string
+	type piece struct {
+		text           string
+		of, part, wrap int
+	}
+	var detail []piece
 	switch len(text) {
 	case 0:
 	case 1:
-		detail = wrapWords(text[0], in-1, 2)
+		for j, d := range wrapWords(text[0], in-1, 2) {
+			detail = append(detail, piece{d, 1, j, 2})
+		}
 	default:
-		for _, t := range text[:2] {
-			detail = append(detail, wrapWords(t, in-1, 1)...)
+		for i, t := range text[:2] {
+			for j, d := range wrapWords(t, in-1, 1) {
+				detail = append(detail, piece{d, i + 1, j, 1})
+			}
 		}
 	}
 	for i, d := range detail {
@@ -364,7 +376,8 @@ func (m *Model) cardRows(key, title, right string, text []string, keys []string,
 		if i == 0 {
 			role = state
 		}
-		rows = append(rows, boardLine{line: append(Line{{Text: " "}}, cardDetailLine(d, role)...), key: key, bar: true})
+		rows = append(rows, boardLine{line: append(Line{{Text: " "}}, cardDetailLine(d.text, role)...), key: key, bar: true,
+			text: d.of, part: d.part, wrapW: in - 1, wrapN: d.wrap})
 	}
 	if len(keys) > 0 {
 		ks := wrapWords(strings.Join(keys, " "+GlyphNone+" "), in-1, 1)
@@ -877,8 +890,16 @@ func (m Model) drawBoard(g cellSink, r Rect) {
 			if on {
 				bar = Line{{Text: GlyphCardBar, Role: RoleAccent}}
 			}
-			drawLine(g, x, r.Y+2+i, 1, bar, on)
 			line := row.line
+			if row.text > 0 { // fresh ink on the line that changed (board-plan I)
+				if l, b, ok := m.cardInk(row); ok {
+					line = l
+					if !on {
+						bar = Line{b}
+					}
+				}
+			}
+			drawLine(g, x, r.Y+2+i, 1, bar, on)
 			if row.strip { // drawn now, not at the fill: the slide moves on each motion frame
 				if s := m.cardStrip(row, cv.w-1); s != nil {
 					line = s

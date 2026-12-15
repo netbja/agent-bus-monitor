@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -65,6 +66,8 @@ type transition struct {
 	Start   time.Time
 	Strip   bool
 	Primary motionPrimary
+	InkRow  int    // the ink's line: its index in the card's text (cardText)
+	InkOld  string // that line's text before the change: struck first (board-plan I)
 }
 
 func (t transition) dur(p motionPrimary) time.Duration {
@@ -267,7 +270,14 @@ func (s *motionState) build(view string, cards []motionCard, now time.Time, on b
 			t.EventID, t.Strip = id, true
 			if prev.line != c.Line {
 				t.Primary = primaryInk
+				t.InkRow, t.InkOld = changedLine(prev.line, c.Line)
 			}
+		case prev.line != c.Line && s.strippedOnly(c.Key, now):
+			// The board's new line after its event (the poll behind the
+			// stream): the event's transition becomes the ink from now.
+			old := s.trans[c.Key]
+			t.EventID, t.Primary = old.EventID, primaryInk
+			t.InkRow, t.InkOld = changedLine(prev.line, c.Line)
 		default:
 			continue
 		}
@@ -290,6 +300,39 @@ func (s *motionState) build(view string, cards []motionCard, now time.Time, on b
 	}
 	clear(s.pending)
 	s.primed = true
+}
+
+// inking reports a live ink on any card.
+func (s *motionState) inking() bool {
+	now := s.Now()
+	for _, t := range s.trans {
+		if t.Primary == primaryInk && t.live(now) {
+			return true
+		}
+	}
+	return false
+}
+
+// strippedOnly reports a live transition of key that only slides the strip:
+// its event came before the board's line changed.
+func (s *motionState) strippedOnly(key string, now time.Time) bool {
+	t, ok := s.trans[key]
+	return ok && t.live(now) && t.Primary == primaryNone
+}
+
+// changedLine is the first line of a card's text (lines joined by "\n")
+// that differs, and its old text ("" when the card had fewer lines).
+func changedLine(old, cur string) (int, string) {
+	o, c := strings.Split(old, "\n"), strings.Split(cur, "\n")
+	for i := range c {
+		if i >= len(o) {
+			return i, ""
+		}
+		if o[i] != c[i] {
+			return i, o[i]
+		}
+	}
+	return min(len(c), len(o)-1), o[min(len(c), len(o)-1)]
 }
 
 // settle ends every transition at once (their end state) and makes any

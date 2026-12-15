@@ -8,21 +8,23 @@ import (
 )
 
 type Seg struct {
-	Text    string
-	Role    Role
-	Bold    bool
-	Italic  bool  // a proposed task (onboarding §12.1)
-	Reverse bool  // the NO_COLOR stand-in for a highlight (active tab)
-	Fade    int   // 1-100: drawn at that intensity, between RoleLine and its colour (true colour only); 0 = full
-	Pill    bool  // drawn on its role's colour (a focused frame's title); with Fade, on that faded colour
-	Off     bool  // an inactive tab: muted text on the tab background (Theme.TabOff)
-	Tab     bool  // drawn by tabBar: frameTitle neither pills it nor borrows its spaces
-	Track   bool  // drawn on a gauge's track colour (true colour only): the bar's empty part
-	Lift    int   // 1-100: the colour that far towards the text colour (true colour only): a sliding bar's leading cell
-	Soft    bool  // a Pill only with true colour (its Fade then shows); otherwise plain bold text (an unfocused kanban heading)
-	QR      bool  // a QR code's cells: black on white whatever the theme (notify-guided-setup §5.3)
-	Ink     Color // a ramp's colour for this run (tui-rendering §2), over its role's; never without colour
-	Sel     bool  // a selected cell inside a line (the Quotas table): drawn as a selected row
+	Text     string
+	Role     Role
+	Bold     bool
+	Italic   bool  // a proposed task (onboarding §12.1)
+	Reverse  bool  // the NO_COLOR stand-in for a highlight (active tab)
+	Fade     int   // 1-100: drawn at that intensity, between RoleLine and its colour (true colour only); 0 = full
+	Pill     bool  // drawn on its role's colour (a focused frame's title); with Fade, on that faded colour
+	Off      bool  // an inactive tab: muted text on the tab background (Theme.TabOff)
+	Tab      bool  // drawn by tabBar: frameTitle neither pills it nor borrows its spaces
+	Track    bool  // drawn on a gauge's track colour (true colour only): the bar's empty part
+	Lift     int   // 1-100: the colour that far towards the text colour (true colour only): a sliding bar's leading cell
+	Soft     bool  // a Pill only with true colour (its Fade then shows); otherwise plain bold text (an unfocused kanban heading)
+	QR       bool  // a QR code's cells: black on white whatever the theme (notify-guided-setup §5.3)
+	Ink      Color // a ramp's colour for this run (tui-rendering §2), over its role's; never without colour
+	Sel      bool  // a selected cell inside a line (the Quotas table): drawn as a selected row
+	Tint     int   // 1-100: drawn on TintRole's colour at that strength over the background (true colour only): fresh ink (board-plan I)
+	TintRole Role
 
 	Link string // the page this run opens: "pr:<n>", "task:<name>", "id:<stream id>" (status-summary §5.2); "" none
 }
@@ -261,6 +263,8 @@ type cellStyle struct {
 	Focused  bool
 	Surface  bool  // a dialog's solid fill: Theme.Surface (busmon-confirm-dialog)
 	Ink      Color // Seg.Ink
+	Tint     int   // Seg.Tint
+	TintRole Role
 }
 
 // borderCell is the style of a frame line in hue, focused or not.
@@ -283,7 +287,7 @@ func drawLine(s cellSink, x, y, w int, l Line, selected bool) {
 	}
 	pos := x
 	lineClusters(FitLine(l, w), func(text string, width int, seg Seg) bool {
-		st := cellStyle{Role: seg.Role, Bold: seg.Bold, Italic: seg.Italic, Reverse: seg.Reverse, Fade: seg.Fade, Pill: seg.Pill, Off: seg.Off, Track: seg.Track, Lift: seg.Lift, Selected: selected || seg.Sel, QR: seg.QR, Soft: seg.Soft, Ink: seg.Ink}
+		st := cellStyle{Role: seg.Role, Bold: seg.Bold, Italic: seg.Italic, Reverse: seg.Reverse, Fade: seg.Fade, Pill: seg.Pill, Off: seg.Off, Track: seg.Track, Lift: seg.Lift, Selected: selected || seg.Sel, QR: seg.QR, Soft: seg.Soft, Ink: seg.Ink, Tint: seg.Tint, TintRole: seg.TintRole}
 		// A wide cluster's continuation cells first, then its head.
 		if width > 0 {
 			whole := pos >= 0 && pos+width <= sw
