@@ -620,9 +620,11 @@ func (m *Model) agentsFold() bool {
 func (m *Model) refresh() {
 	m.keepExpansion()
 	marks := m.feed.unread.marks(m.feed.feed, currentAsks)
+	followed := answeredByFollow(m.feed.feed, m.snap.person)
 	for i := range m.feed.feed {
 		m.feed.feed[i].mark = marks[m.feed.feed[i].ev.ID]
-		m.feed.feed[i].answered = m.feed.unread.answered[lineReportID(m.feed.feed[i])]
+		id := lineReportID(m.feed.feed[i])
+		m.feed.feed[i].answered = m.feed.unread.answered[id] || followed[id]
 	}
 	m.feed.classifyPilot(m.snap.pilot) // every refresh: a line the tail just added is stamped too
 	m.forYou = forYou(m.snap, m.feed.feed)
