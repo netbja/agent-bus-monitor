@@ -90,6 +90,7 @@ func TestOthersHeaderAndKey(t *testing.T) {
 	m := switchShell(t)
 	now := time.Now()
 	m.others = map[string]otherRead{"trading": {counts: workCounts{you: 3}, at: now}, "busdev": {counts: workCounts{you: 1}, at: now}}
+	m.snap.holds = nil // the counter is the first to go: the fixture's quota mark (busmon-quota-hold-mark) would take its room
 	m.refresh()
 	if !strings.Contains(m.grid().plain(), "other: 4 for you") {
 		t.Fatalf("header:\n%s", strings.Join(strings.Split(m.grid().plain(), "\n")[:2], "\n"))

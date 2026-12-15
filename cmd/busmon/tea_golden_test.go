@@ -281,7 +281,7 @@ func TestShellGoldensCarryEverySurvivingFlag(t *testing.T) {
 		"1 dormant (a shows)",
 		// header items
 		GlyphHuman + " Charlie", "agent-bus-monitor", "bus ok", "dispatch up", "missions disarmed", "resumes in 1h52",
-		"grok 5h", "100% held", "claude 5h", "2 unread", GlyphHuman + " 4 decisions", "15:04:05",
+		"grok 5h", GlyphPause + " held by quota grok 100%", "claude 5h", "2 unread", GlyphHuman + " 4 decisions", "15:04:05",
 		// Activity marks
 		GlyphDotFull + " 14:56", GlyphIdle + " 14:52", "(+197)",
 	} {

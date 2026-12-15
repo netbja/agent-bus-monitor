@@ -34,6 +34,7 @@ type headerData struct {
 	unread        int               // Activity entries for the person not opened yet (unread.go)
 	pause         *bus.PauseRecord  // the project pause, nil when not paused
 	holds         map[string]int64  // provider → quota hold reset
+	quotaDrain    string            // the provider whose quota drains the run, "" none
 	pace          map[string]string // provider → "~25m"
 	budgets       map[string]bus.BudgetSnapshot
 	bars          barView      // the gauges as they slide
@@ -201,6 +202,9 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 		if icon := providerIcon(d.icons, n); icon != "" && tier == TierWide {
 			pairs = append(pairs, iconAt{len(items) - 1, iconPair(icon, n), n})
 		}
+	}
+	for _, l := range quotaMarks(d.holds, d.quotaDrain, d.budgets, d.now) { // the team stopped by a quota: kept as the pause is
+		add(l, 1, second)
 	}
 	if why := unknownWhy(d.dispatch); unknownQuota && why != "" {
 		add(Line{{Text: "(" + why + ")", Role: RoleMuted}}, gaugePrio+len(names), second)
