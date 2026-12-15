@@ -274,6 +274,57 @@ func TestShuttleGhostPlace(t *testing.T) {
 	}
 }
 
+// A source column scrolled out of the Board enters from its own side: from
+// the right at the right edge, riding left with its wake to the right of the
+// capsule; from the left at 0, riding right with its wake to the left (r2,
+// foureyes). The destination, Review, is shown.
+func TestShuttleRailFromOffScreen(t *testing.T) {
+	pinLocal(t)
+	m, _ := boardShell(t, 236, 60, nil)
+	key := "task:" + hostileTask
+	if c, _ := m.boardColOfKey(key); c != boardReview {
+		t.Fatalf("the card is in %v, want Review", c)
+	}
+	const w = 80
+	shown := []boardColView{{col: boardInProgress, x: 0, w: 39}, {col: boardReview, x: 40, w: 39}}
+	all := boardColsOf(false)
+	l, r := shuttleEnds()
+	for _, c := range []struct {
+		name string
+		from boardCol
+		edge func(x, cw int) bool
+	}{
+		{"from the right", boardMerge, func(x, cw int) bool { return x == w-cw }},
+		{"from the left", boardForYou, func(x, cw int) bool { return x == 0 }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := flight{key: key, tr: transition{From: c.from}}
+			f.p = shuttleFold + 0.001 // the rail's first frame
+			x, line, ok := m.railLine(f, shown, all, w)
+			if !ok {
+				t.Fatal("no rail")
+			}
+			cw := Width(l) + Width(r) + 2 + Width(Truncate(Preview(nowScrub(mustCard(t, m, key).Row.Subject)), shuttleTitle))
+			if c.from == boardMerge {
+				if line[0].Text != l || !c.edge(x, cw) {
+					t.Errorf("enters at x %d (line %q), want the capsule first at %d", x, segText(line), w-cw)
+				}
+			} else if !c.edge(x, cw) {
+				t.Errorf("enters at x %d, want 0", x)
+			}
+			f.p = 0.5
+			x, line, _ = m.railLine(f, shown, all, w)
+			first, last := line[0].Text, line[len(line)-1].Text
+			if c.from == boardMerge && (first != l || last != GlyphFocusBar) {
+				t.Errorf("p=0.5 from the right: %q at %d, want the capsule then its wake (riding left)", segText(line), x)
+			}
+			if c.from == boardForYou && (first != GlyphFocusBar || last != r) {
+				t.Errorf("p=0.5 from the left: %q at %d, want the wake then the capsule (riding right)", segText(line), x)
+			}
+		})
+	}
+}
+
 // rowsOf are the card's own rows in column c as the fill laid them out.
 func rowsOf(m Model, c boardCol, key string) []boardLine {
 	var out []boardLine
