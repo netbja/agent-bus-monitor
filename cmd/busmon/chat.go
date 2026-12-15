@@ -1,0 +1,516 @@
+package main
+
+import (
+	"context"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/history"
+)
+
+// The chat (board-plan-k K1; board-plan-refinements §7, busmon-kanban §9,
+// busmon-future §8.1-§8.3): the compose window's message kind is a pane on
+// the right, over the tab, which keeps drawing behind it. Above the input,
+// the thread with the recipient: the person's messages to it and its
+// messages to the person, read from the archive (3 days) and the live
+// streams on open, then from the tail busmon already reads (no new polling).
+
+// chatDays is how far back the thread is read on open (§8.2).
+const chatDays = 3
+
+// chatSentKeep caps the ids busmon keeps as its own sends (the local file).
+const chatSentKeep = 500
+
+// chatEntry is one message of the thread.
+type chatEntry struct {
+	id       string
+	at       time.Time
+	person   bool   // a line that says it is the person's (you only for an id busmon sent)
+	text     string // as written: drawn through renderMarkdown only
+	pending  bool   // sent, its bus id not back yet
+	seq      int    // a pending line's number
+	toPerson bool   // the agent's message to the person: a reply goes on it (§8.3)
+	notice   string // a report notice's report id: dropped once the report is in the thread
+}
+
+// chatView is the thread with one agent and its scroll.
+type chatView struct {
+	agent   string
+	serial  int // its load: an older load's result is dropped
+	loaded  bool
+	err     string
+	entries []chatEntry
+	rows    []Line // the thread drawn at rowsW, built on the update path
+	rowsW   int
+	dirty   bool
+	back    int // rows scrolled up from the bottom; 0 sticks to the bottom
+	fresh   int // messages arrived while scrolled up
+	seq     int
+}
+
+// chatLoadMsg is a thread's read: the archive and the live streams.
+type chatLoadMsg struct {
+	serial int
+	agent  string
+	events []bus.Event
+	err    string
+}
+
+// chatOf is the open chat's thread, nil when the window is not the chat.
+func (m *Model) chatOf() *chatView {
+	if c := m.ui.compose; c != nil && c.kind == composeMessage {
+		return c.chat
+	}
+	return nil
+}
+
+// chatAgent is the agent the chat talks to: a registered name in the
+// recipient field once it is left; "" none (a broadcast, @all, a name being
+// typed).
+func (m *Model) chatAgent(c *composeState) string {
+	if c.onTo {
+		return ""
+	}
+	r := c.recipient()
+	if r == "" || r == "all" || !bus.ValidName(r) || m.snap.agents[r] == nil {
+		return ""
+	}
+	return r
+}
+
+// chatSync follows the recipient: a new one gets its thread, seeded from
+// the feed at once and read from the archive and the streams.
+func (m *Model) chatSync() tea.Cmd {
+	c := m.ui.compose
+	if c == nil || c.kind != composeMessage {
+		return nil
+	}
+	agent := m.chatAgent(c)
+	if c.chat != nil && c.chat.agent == agent {
+		return nil
+	}
+	if agent == "" {
+		c.chat = nil
+		return nil
+	}
+	m.ui.chatSerial++
+	ch := &chatView{agent: agent, serial: m.ui.chatSerial, dirty: true}
+	c.chat = ch
+	floor := m.chatFloor()
+	for _, l := range m.feed.feed {
+		if !l.sep && !bus.IDTime(l.ev.ID).Before(floor) {
+			m.chatAdd(ch, l.ev)
+		}
+	}
+	m.layoutCompose()
+	return m.chatLoadCmd(ch.serial, agent)
+}
+
+// chatFloor is the thread's start: chatDays before the model's clock.
+func (m *Model) chatFloor() time.Time {
+	now := m.now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	return now.AddDate(0, 0, -chatDays)
+}
+
+// chatLoadCmd reads the last chatDays of the archive and the live cmd and
+// report streams, as History does (history_page.go).
+func (m *Model) chatLoadCmd(serial int, agent string) tea.Cmd {
+	dir, ctx, project, readCap := m.cfg.histDir, m.cfg.ctx, m.cfg.project, m.historyCap()
+	live, _ := innerWriter(m.cfg.w).(liveStreamReader)
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return func() tea.Msg {
+		now := time.Now()
+		out := chatLoadMsg{serial: serial, agent: agent}
+		if _, err := os.Stat(dir); dir != "" && err == nil {
+			es, _, _, err := history.ReadBack(dir, now.AddDate(0, 0, -chatDays),
+				history.Cursor{Day: now.UTC().Format("2006-01-02"), Offset: -1}, readCap)
+			if err != nil {
+				out.err = err.Error()
+			}
+			for _, e := range es {
+				if e.Stream == "cmd" || e.Stream == "report" {
+					out.events = append(out.events, bus.ParseEntry(bus.StreamKey(project, e.Stream), e.ID, e.F))
+				}
+			}
+		}
+		if live != nil {
+			c, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			for _, s := range []string{"cmd", "report"} {
+				raw, err := live.StreamAfter(c, s, "", 20000)
+				if err != nil {
+					out.err = err.Error()
+					break
+				}
+				for _, r := range raw {
+					out.events = append(out.events, bus.ParseEntry(bus.StreamKey(project, s), r.ID, r.Fields))
+				}
+			}
+		}
+		return out
+	}
+}
+
+// gotChatLoad merges a read into the thread it was made for.
+func (m *Model) gotChatLoad(msg chatLoadMsg) {
+	ch := m.chatOf()
+	if ch == nil || ch.serial != msg.serial || ch.agent != msg.agent {
+		return
+	}
+	ch.loaded, ch.err = true, msg.err
+	floor := m.chatFloor()
+	for _, e := range msg.events {
+		if !bus.IDTime(e.ID).Before(floor) {
+			m.chatAdd(ch, e)
+		}
+	}
+	m.layoutCompose()
+}
+
+// chatTail takes the tail's events into the open thread.
+func (m *Model) chatTail(evs []bus.Event) {
+	ch := m.chatOf()
+	if ch == nil {
+		return
+	}
+	n := len(ch.entries)
+	for _, e := range evs {
+		m.chatAdd(ch, e)
+	}
+	if added := len(ch.entries) - n; added > 0 && ch.back > 0 {
+		ch.fresh += added
+	}
+	m.layoutCompose()
+}
+
+// chatEntryOf is e as a line of the thread with agent, for the person self
+// (§8.2): the person's directive or reply to the agent, the agent's
+// directive or reply to the person, its report addressed to the person.
+func chatEntryOf(e bus.Event, agent, self string) (chatEntry, bool) {
+	ce := chatEntry{id: e.ID, at: bus.IDTime(e.ID)}
+	switch {
+	case e.Kind == "cmd" && (e.Type == bus.CmdDirective || e.Type == bus.CmdReply) && e.From == self && e.Target == agent:
+		ce.person, ce.text = true, e.Message
+	case e.Kind == "cmd" && (e.Type == bus.CmdDirective || e.Type == bus.CmdReply) && e.From == agent && e.Target == self:
+		ce.text, ce.toPerson = e.Message, true
+		if id, ok := noticeOf(e); ok {
+			ce.notice = id
+		}
+	case e.Kind == "report" && e.Agent == agent && reportToPerson(e, self):
+		ce.text, ce.toPerson = e.Message, true
+		if e.Full != "" {
+			ce.text = e.Full
+		}
+	default:
+		return ce, false
+	}
+	return ce, true
+}
+
+// chatAdd puts e in the thread once, in id order; a report replaces its
+// notice, and a notice whose report is there is not added.
+func (m *Model) chatAdd(ch *chatView, e bus.Event) {
+	ce, ok := chatEntryOf(e, ch.agent, m.cfg.self)
+	if !ok {
+		return
+	}
+	for _, x := range ch.entries {
+		if x.id == ce.id || ce.notice != "" && x.id == ce.notice {
+			return
+		}
+	}
+	if e.Kind == "report" {
+		ch.entries = slices.DeleteFunc(ch.entries, func(x chatEntry) bool { return x.notice == e.ID })
+	}
+	i := len(ch.entries)
+	for i > 0 && (ch.entries[i-1].pending || bus.IDLess(ce.id, ch.entries[i-1].id)) {
+		i--
+	}
+	ch.entries = slices.Insert(ch.entries, i, ce)
+	ch.dirty = true
+}
+
+// chatReplyRef is the id a send answers (§8.3): the newest line, when it is
+// the agent's message to the person; "" for a directive.
+func chatReplyRef(ch *chatView) string {
+	for i := len(ch.entries) - 1; i >= 0; i-- {
+		if e := ch.entries[i]; !e.pending {
+			if e.toPerson {
+				return e.id
+			}
+			return ""
+		}
+	}
+	return ""
+}
+
+// chatPending shows body as sent at once, sending until its id is back,
+// and clears the input; the thread goes back to its bottom.
+func (m *Model) chatPending(c *composeState, body string) {
+	ch := c.chat
+	at := m.now
+	if at.IsZero() {
+		at = time.Now()
+	}
+	ch.seq++
+	ch.entries = append(ch.entries, chatEntry{person: true, text: body, pending: true, seq: ch.seq, at: at})
+	ch.dirty, ch.back, ch.fresh = true, 0, 0
+	m.ui.chatSend = ch.seq
+	c.area.set("")
+	m.layoutCompose()
+}
+
+// chatSendDone reads the outcome of the chat's send seq: sent, its line
+// gets its id and is busmon's own; failed, the line goes and the text comes
+// back to the input (or, the input written since, a kept draft).
+func (m *Model) chatSendDone(seq int, msg sendResultMsg, failed bool) {
+	if failed {
+		m.chatSent(seq, "", false)
+		if c := m.ui.compose; c != nil && c.kind == composeMessage && strings.TrimSpace(c.area.value()) == "" {
+			c.area.set(msg.plan.body)
+			m.layoutCompose()
+		} else {
+			m.keepMessageDraft(composeDraft{to: "@" + msg.plan.tgt, body: msg.plan.body})
+		}
+		return
+	}
+	id := ""
+	if len(msg.ids) > 0 && len(msg.errs) > 0 && msg.errs[0] == nil {
+		id = msg.ids[0]
+	}
+	m.keepSent(id)
+	m.chatSent(seq, id, true)
+	// The window's draft is spent, as sentCompose spends it; a held draft
+	// stays held while the chat is open and opens next once it closes empty.
+	m.ui.msgCompose = composeDraft{}
+}
+
+// chatSent marks the pending line seq as sent under id, or drops it.
+func (m *Model) chatSent(seq int, id string, ok bool) {
+	ch := m.chatOf()
+	if ch == nil {
+		return
+	}
+	for i := range ch.entries {
+		if ch.entries[i].seq != seq || !ch.entries[i].pending {
+			continue
+		}
+		if !ok {
+			ch.entries = slices.Delete(ch.entries, i, i+1)
+		} else {
+			ch.entries[i].pending, ch.entries[i].id = false, id
+			ch.entries[i].at = bus.IDTime(id)
+		}
+		ch.dirty = true
+		break
+	}
+	m.layoutCompose()
+}
+
+// keepSent records id as busmon's own send in the local file: its line is
+// you (busmon-future §8.2). The newest chatSentKeep only.
+func (m *Model) keepSent(id string) {
+	if id == "" {
+		return
+	}
+	c := m.cache_()
+	if !slices.Contains(c.Sent, id) {
+		c.Sent = append(c.Sent, id)
+	}
+	if n := len(c.Sent); n > chatSentKeep {
+		c.Sent = c.Sent[n-chatSentKeep:]
+	}
+	m.sig.readDirty = true
+	if ch := m.chatOf(); ch != nil {
+		ch.dirty = true
+	}
+}
+
+// chatRect is the pane: the right three fifths, from under the header to
+// the bottom (§7); a narrow screen's whole width.
+func chatRect(w, h, headerH int) Rect {
+	if w < mediumMinWidth {
+		return composeRect(w, h, headerH)
+	}
+	bw := w * 3 / 5
+	return Rect{w - bw, headerH, bw, h - headerH}
+}
+
+// chatZones are the pane's parts: the thread's rows, the rule under it, the
+// input (3 lines, growing to 6). Between the recipient row and the hints,
+// a pane too short for a thread row and its rule has the input alone (ruleY
+// -1, no thread).
+func (m *Model) chatZones(c *composeState) (f, thread Rect, ruleY int, input Rect) {
+	f = chatRect(m.width, m.height, m.layout.Header.H)
+	iw := max(1, f.W-4)
+	avail := max(1, f.H-4) // from under the recipient row to above the hints
+	inH := min(max(len(c.area.rowsAt(iw)), 3), 6)
+	if avail < inH+2 {
+		inH = min(inH, avail)
+		return f, Rect{f.X + 2, f.Y + 2, iw, 0}, -1, Rect{f.X + 2, f.Y + 2, iw, inH}
+	}
+	input = Rect{f.X + 2, f.Y + f.H - 2 - inH, iw, inH}
+	ruleY = input.Y - 1
+	thread = Rect{f.X + 2, f.Y + 2, iw, max(0, ruleY-(f.Y+2))}
+	return f, thread, ruleY, input
+}
+
+// chatLayout builds the thread's rows when they changed or the width did,
+// and keeps the scroll inside them. The update path only: View draws rows.
+func (m *Model) chatLayout(c *composeState) {
+	ch := c.chat
+	if ch == nil {
+		return
+	}
+	_, tr, _, _ := m.chatZones(c)
+	if ch.dirty || ch.rowsW != tr.W {
+		before := len(ch.rows)
+		ch.rows, ch.rowsW, ch.dirty = m.chatRows(ch, tr.W), tr.W, false
+		if ch.back > 0 { // scrolled up: what is shown stays put
+			ch.back += max(0, len(ch.rows)-before)
+		}
+	}
+	ch.back = min(ch.back, max(0, len(ch.rows)-tr.H))
+	if ch.back == 0 {
+		ch.fresh = 0
+	}
+}
+
+// chatRows draws the thread at width w: day separators, then each message
+// as its sender and time over its text, indented, a blank line between.
+func (m *Model) chatRows(ch *chatView, w int) []Line {
+	sent := map[string]bool{}
+	for _, id := range m.cache_().Sent {
+		sent[id] = true
+	}
+	role := RoleText
+	if st := m.snap.agents[ch.agent]; st != nil {
+		role = providerRole(st.provider, RoleText)
+	}
+	var out []Line
+	day := ""
+	for _, e := range ch.entries {
+		if d := e.at.Local().Format("Mon 01-02"); d != day {
+			day = d
+			if len(out) > 0 {
+				out = append(out, Line{})
+			}
+			label := " " + d + " "
+			pad := max(0, w-Width(label))
+			out = append(out, Line{{Text: strings.Repeat("─", pad/2) + label + strings.Repeat("─", pad-pad/2), Role: RoleDim}})
+		} else if len(out) > 0 {
+			out = append(out, Line{})
+		}
+		head := Line{{Text: e.at.Local().Format("15:04") + " ", Role: RoleMuted}}
+		switch {
+		case e.person && (e.pending || sent[e.id]):
+			head = append(head, Seg{Text: "you", Role: RoleAccent, Bold: true})
+		case e.person:
+			head = append(head, Seg{Text: "you? (unverified)", Role: RoleAttention})
+		default:
+			head = append(head, Seg{Text: ch.agent, Role: role, Bold: true}, Seg{Text: " (unverified)", Role: RoleDim})
+		}
+		if e.pending {
+			head = append(head, Seg{Text: "  sending" + GlyphEllipsis, Role: RoleDim})
+		}
+		out = append(out, FitLine(head, w))
+		var body []Line
+		if e.pending || e.id == "" {
+			body = renderMarkdown(e.text, max(1, w-2))
+		} else {
+			body = m.cache.markdown("chat:"+e.id, e.text, max(1, w-2))
+		}
+		for _, l := range body {
+			out = append(out, append(Line{{Text: "  "}}, l...))
+		}
+	}
+	return out
+}
+
+// chatScroll moves the thread a page up (dir -1) or down.
+func (m *Model) chatScroll(c *composeState, dir int) {
+	ch := c.chat
+	if ch == nil {
+		return
+	}
+	_, tr, _, _ := m.chatZones(c)
+	page := max(1, tr.H-1)
+	ch.back = max(0, min(ch.back-dir*page, max(0, len(ch.rows)-tr.H)))
+	if ch.back == 0 {
+		ch.fresh = 0
+	}
+}
+
+// drawChat draws the pane: the title, the recipient row, the thread, the
+// rule (new messages below, the agent at work), the input and its hints.
+func (m Model) drawChat(g *grid) {
+	c := m.ui.compose
+	f, tr, ruleY, in := m.chatZones(c)
+	if f.W < 12 || f.H < 5 {
+		return
+	}
+	for y := f.Y; y < f.Y+f.H; y++ {
+		drawLine(g, f.X, y, f.W, nil, false)
+	}
+	title := Line{{Text: "Chat", Role: RoleText}}
+	if r := c.recipient(); r != "" && !c.onTo {
+		title = append(title, Seg{Text: " " + GlyphNone + " ", Role: RoleMuted}, Seg{Text: "@" + Preview(r), Role: RoleAccent})
+	}
+	hue := panelHue[PanelActivity]
+	label := Line{{Text: modeWord(c.mode) + " " + GlyphDown, Role: RoleMuted}}
+	if c.mode != "" {
+		hue = RoleAttention
+		label = Line{{Text: modeWord(c.mode) + " " + GlyphDown, Role: RoleAttention, Bold: true}}
+	}
+	drawFrame(g, f.X, f.Y, f.W, f.H, Frame{Title: title, Label: label, Focused: true, Hue: hue})
+	style := borderCell(hue, true)
+	if ch := c.chat; ch != nil && tr.H > 0 { // the thread's and the input's scrollbars on the right border
+		drawScrollbar(g, f.X+f.W-1, tr.Y-1, tr.H+2, ScrollState{Total: len(ch.rows), Top: max(0, len(ch.rows)-ch.back-tr.H), Visible: tr.H}, style)
+	}
+	drawScrollbar(g, f.X+f.W-1, in.Y-1, in.H+2, ScrollState{Total: len(c.area.rowsAt(in.W)), Top: c.area.top, Visible: in.H}, style)
+	if ch := c.chat; ch != nil && tr.H > 0 {
+		rows := ch.rows
+		end := max(0, len(rows)-ch.back)
+		start := max(0, end-tr.H)
+		for i, l := range rows[start:end] {
+			drawLine(g, tr.X, tr.Y+i, tr.W, l, false)
+		}
+		if len(rows) == 0 {
+			note := "no message with " + ch.agent + " in the last 3 days"
+			if !ch.loaded {
+				note = "reading the thread" + GlyphEllipsis
+			}
+			drawLine(g, tr.X, tr.Y, tr.W, Line{{Text: note, Role: RoleDim}}, false)
+		}
+	}
+	rule := Line{}
+	if ch := c.chat; ch != nil {
+		if ch.fresh > 0 {
+			rule = append(rule, Seg{Text: " " + GlyphDownArrow + " " + strconv.Itoa(ch.fresh) + " new ", Role: RoleAccent, Bold: true})
+		}
+		if st := m.snap.agents[ch.agent]; st != nil && st.state == "working" {
+			rule = append(rule, Seg{Text: " " + ch.agent + " is working" + GlyphEllipsis + " ", Role: RoleMuted})
+		}
+		if ch.err != "" {
+			rule = append(rule, Seg{Text: " thread: " + Preview(ch.err) + " ", Role: RoleError})
+		}
+	}
+	m.drawComposeTo(g, c, f) // its completions over the thread's first row
+	if ruleY >= 0 {
+		line := Line{{Text: strings.Repeat("─", max(0, f.W-4-rule.Width())), Role: RoleLine}}
+		drawLine(g, f.X+2, ruleY, f.W-4, append(rule, line...), false)
+	}
+	m.drawComposeInput(g, c, in)
+	m.drawComposeFootRow(g, c, f)
+}

@@ -16,6 +16,7 @@ type busmonCache struct {
 	Snoozes   map[string]int64 `json:"snoozes,omitempty"`
 	Read      []string         `json:"read,omitempty"` // entries for the person that they opened (unread.go)
 	Answered  []string         `json:"answered,omitempty"` // --needs answer reports replied to from their page (triage-dedupe §3)
+	Sent      []string         `json:"sent,omitempty"`     // the ids of busmon's own chat sends: their lines are "you" (busmon-future §8.2)
 }
 
 func busmonCachePath(project string) string {

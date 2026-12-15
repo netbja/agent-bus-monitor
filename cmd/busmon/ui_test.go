@@ -576,3 +576,15 @@ func (f *fakeReader) ReadMissionHash(_ context.Context, key string) (map[string]
 	}
 	return f.missionHashes[strings.TrimPrefix(key, bus.MissionsKey("demo", ""))], nil
 }
+
+// TypedReplyIntent records the chat's reply on the agent's newest message
+// (busmon-future §8.3).
+func (f *fakeWriter) TypedReplyIntent(_ context.Context, from, target, command, ref, intent, context string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sent = append(f.sent, "reply "+target+" "+command+" ref="+ref+" intent="+intent+" context="+context)
+	if f.failFor[target] {
+		return "", errors.New("refused")
+	}
+	return "1-0", f.fail
+}
