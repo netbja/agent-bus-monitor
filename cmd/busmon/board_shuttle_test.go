@@ -1,0 +1,250 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/netbja/agent-bus-monitor/bus"
+)
+
+// A column change records where the card came from and the card that
+// followed it there: the shuttle folds it in place (board-plan J).
+func TestShuttleRecordsItsSource(t *testing.T) {
+	s := newMotion()
+	s.build("v", []motionCard{
+		{Key: "task:a", Col: boardReview, Line: "x", Visible: true, Next: "task:b"},
+		{Key: "task:b", Col: boardReview, Line: "y", Visible: true},
+	}, motionT0, true)
+	now := motionT0.Add(time.Second)
+	s.build("v", []motionCard{
+		{Key: "task:a", Col: boardInProgress, Line: "x", Visible: true},
+		{Key: "task:b", Col: boardReview, Line: "y", Visible: true},
+	}, now, true)
+	tr, ok := s.Transition("task:a", now)
+	if !ok || tr.Primary != primaryShuttle || tr.From != boardReview || tr.Next != "task:b" {
+		t.Fatalf("%+v %v, want a shuttle from Review before task:b", tr, ok)
+	}
+}
+
+// The shuttle's phases (directive §1 D): the card folds to one line where it
+// stood (0-25%), rides the rail under the headers as ▐ title ▌ with a ━ wake
+// (25-70%), then unfolds in its new column (70-100%). Counts follow what is
+// drawn, the card in flight counted once; other cards reflow; the list's
+// selection never moves; no ink runs during the flight.
+func TestShuttleInBusmon(t *testing.T) {
+	pinLocal(t)
+	key := "task:" + hostileTask
+	run := func(t *testing.T, on, noColor bool) (*Model, map[boardCol]int, int, func(time.Duration) *grid) {
+		saved := th
+		t.Cleanup(func() { th = saved })
+		th, _ = ResolveTheme("dark", "", "", noColor, 1<<24)
+		m, _ := boardShell(t, 236, 60, nil)
+		clock := shellNow
+		m.motion.clock = func() time.Time { return clock }
+		m.cfg.settings.Animations = on
+		if c, _ := m.boardColOfKey(key); c != boardReview {
+			t.Fatalf("the card starts in %v, want Review", c)
+		}
+		before := len(rowsOf(m, boardReview, key))
+		snap := m.snap
+		snap.board = map[string]bus.BoardEntry{}
+		for k, v := range m.snap.board {
+			snap.board[k] = v
+		}
+		e := snap.board[hostileTask]
+		e.State = "accepted" // Review -> In progress
+		snap.board[hostileTask] = e
+		snap.requests = boardRequests(snap.board)
+		mm, _ := m.Update(pollMsg{snap: snap, at: shellNow})
+		m = mm.(Model)
+		if c, _ := m.boardColOfKey(key); c != boardInProgress {
+			t.Fatalf("the card is in %v after the poll, want In progress (the move applies at once)", c)
+		}
+		final := map[boardCol]int{}
+		total := 0
+		for _, c := range boardColsOf(m.ui.now.done) {
+			final[c] = m.board.count(c)
+			total += final[c]
+		}
+		if before == 0 {
+			t.Fatal("the card had no rows in Review")
+		}
+		mp := &m // the frames move this model on: the subtests read it here
+		at := func(d time.Duration) *grid {
+			clock = shellNow.Add(d)
+			mm, _ := mp.Update(motionTickMsg{gen: mp.motion.gen, at: clock})
+			*mp = mm.(Model)
+			return mp.grid()
+		}
+		return mp, final, total, at
+	}
+	frac := func(p float64) time.Duration { return time.Duration(p * float64(motionTimings.Shuttle)) }
+
+	t.Run("on", func(t *testing.T) {
+		mp, final, total, at := run(t, true, false)
+		tr, ok := mp.motion.Transition(key, shellNow)
+		if !ok || tr.Primary != primaryShuttle || tr.From != boardReview {
+			t.Fatalf("no shuttle: %+v %v", tr, ok)
+		}
+		sel := mp.lists.now.Selected()
+
+		// Fold: a ghost in Review, nothing yet in In progress; Review still counts it.
+		g := at(frac(0.1))
+		if n := len(ghostRowsOf(*mp, boardReview, key)); n == 0 {
+			t.Errorf("p=0.1: no folding ghost in Review")
+		}
+		if n := len(rowsOf(*mp, boardInProgress, key)); n != 0 {
+			t.Errorf("p=0.1: %d rows already in In progress", n)
+		}
+		if mp.boardV.counts[boardReview] != final[boardReview]+1 || mp.boardV.counts[boardInProgress] != final[boardInProgress]-1 {
+			t.Errorf("p=0.1: counts %v, want Review %d and In progress %d (as drawn)", mp.boardV.counts, final[boardReview]+1, final[boardInProgress]-1)
+		}
+		g10 := len(ghostRowsOf(*mp, boardReview, key))
+		at(frac(0.2))
+		if g20 := len(ghostRowsOf(*mp, boardReview, key)); g20 > g10 || g20 < 1 {
+			t.Errorf("the ghost does not fold: %d rows at p=0.1, %d at p=0.2", g10, g20)
+		}
+
+		// Rail: the capsule on the rule line, in neither column; counted once.
+		g = at(frac(0.5))
+		if len(ghostRowsOf(*mp, boardReview, key)) != 0 || len(rowsOf(*mp, boardInProgress, key)) != 0 {
+			t.Errorf("p=0.5: the card is drawn in a column during its flight")
+		}
+		y, x := railCapsule(g)
+		if y < 0 {
+			t.Fatalf("p=0.5: no capsule ▐ on screen")
+		}
+		if c := g.at(x, y); c.st.Role != RoleAccent {
+			t.Errorf("p=0.5: the capsule's end is role %v, want the accent", c.st.Role)
+		}
+		if !strings.Contains(g.rowText(y), GlyphFocusBar) {
+			t.Errorf("p=0.5: no ━ wake on the rail: %q", g.rowText(y))
+		}
+		if mp.boardV.counts[boardReview] != final[boardReview] || mp.boardV.counts[boardInProgress] != final[boardInProgress]-1 {
+			t.Errorf("p=0.5: counts %v", mp.boardV.counts)
+		}
+		if !frameHas(g, fmt.Sprintf("%d card", total)) {
+			t.Errorf("p=0.5: the frame does not count the card in flight once (%d cards)", total)
+		}
+		x50 := x
+		g = at(frac(0.6))
+		if _, x60 := railCapsule(g); x60 >= x50 {
+			t.Errorf("the capsule does not ride towards In progress (left of Review): x %d then %d", x50, x60)
+		}
+
+		// Unfold: In progress grows its rows back, the ghost gone.
+		at(frac(0.8))
+		u80 := len(rowsOf(*mp, boardInProgress, key))
+		if u80 == 0 {
+			t.Errorf("p=0.8: the card does not unfold in In progress")
+		}
+		g = at(frac(0.95))
+		if u95 := len(rowsOf(*mp, boardInProgress, key)); u95 < u80 {
+			t.Errorf("the card folds back: %d rows at p=0.8, %d at p=0.95", u80, u95)
+		}
+		if y, _ := railCapsule(g); y >= 0 {
+			t.Errorf("p=0.95: the capsule still on the rail")
+		}
+
+		// End: the layout at rest, counts as the board's, no ink ever.
+		g = at(motionTimings.Shuttle + motionTimings.Strip)
+		if n := len(rowsOf(*mp, boardInProgress, key)); n < u80 {
+			t.Errorf("after the flight: %d rows, fewer than mid-unfold", n)
+		}
+		for c, n := range final {
+			if mp.boardV.counts[c] != n {
+				t.Errorf("after the flight: %v counts %d, want %d", c, mp.boardV.counts[c], n)
+			}
+		}
+		if anyTint(g) {
+			t.Error("an ink ran during the shuttle")
+		}
+		if mp.lists.now.Selected() != sel {
+			t.Errorf("the selection moved: %q then %q", sel, mp.lists.now.Selected())
+		}
+	})
+	for _, c := range []struct {
+		name        string
+		on, noColor bool
+	}{{"off", false, false}, {"NO_COLOR", true, true}} {
+		t.Run(c.name, func(t *testing.T) {
+			mp, _, _, at := run(t, c.on, c.noColor)
+			g := at(frac(0.5))
+			if y, _ := railCapsule(g); y >= 0 {
+				t.Error("a capsule on the rail")
+			}
+			if len(rowsOf(*mp, boardInProgress, key)) == 0 {
+				t.Error("the card is not at its end state at once")
+			}
+		})
+	}
+	// A resize settles the flight: the next frame is the end state (§8).
+	t.Run("resize", func(t *testing.T) {
+		mp, _, _, _ := run(t, true, false)
+		mm, _ := mp.Update(motionTickMsg{gen: mp.motion.gen, at: shellNow.Add(frac(0.5))})
+		m := step(t, mm.(Model), tea.WindowSizeMsg{Width: 230, Height: 58})
+		if y, _ := railCapsule(m.grid()); y >= 0 {
+			t.Error("a capsule after the resize")
+		}
+		if len(rowsOf(m, boardInProgress, key)) == 0 {
+			t.Error("the card not in In progress after the resize")
+		}
+	})
+}
+
+// rowsOf are the card's own rows in column c as the fill laid them out.
+func rowsOf(m Model, c boardCol, key string) []boardLine {
+	var out []boardLine
+	for _, cv := range m.boardV.cols {
+		if cv.col != c {
+			continue
+		}
+		for _, r := range cv.rows {
+			if r.key == key {
+				out = append(out, r)
+			}
+		}
+	}
+	return out
+}
+
+// ghostRowsOf are the folding rows the card left in column c.
+func ghostRowsOf(m Model, c boardCol, key string) []boardLine {
+	var out []boardLine
+	for _, cv := range m.boardV.cols {
+		if cv.col != c {
+			continue
+		}
+		for _, r := range cv.rows {
+			if r.ghost == key {
+				out = append(out, r)
+			}
+		}
+	}
+	return out
+}
+
+// railCapsule is the screen cell of the capsule's left end, -1 none.
+func railCapsule(g *grid) (int, int) {
+	for y := 0; y < g.h; y++ {
+		for x := 0; x < g.w; x++ {
+			if g.at(x, y).text == GlyphCapsuleL {
+				return y, x
+			}
+		}
+	}
+	return -1, -1
+}
+
+func frameHas(g *grid, s string) bool {
+	for y := 0; y < g.h; y++ {
+		if strings.Contains(g.rowText(y), s) {
+			return true
+		}
+	}
+	return false
+}
