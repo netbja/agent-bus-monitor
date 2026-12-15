@@ -642,6 +642,7 @@ type shared struct {
 	pause          *bus.PauseRecord              // the project pause (nil: not paused)
 	pauseFailed    bool                          // the last pause read failed: pause holds the kept value
 	holds          map[string]int64              // provider → reset (Unix s) of its quota hold
+	quotaDrain     string                        // the provider whose quota drains the run ({p}:run), "" none; a failed read keeps it
 	asks           []bus.Ask                     // agents' questions for people
 	personGates    map[string]string             // gates on the person (ref → meta), when the person is no agent
 	pace           paceTracker                   // per provider window: rate of use, display only

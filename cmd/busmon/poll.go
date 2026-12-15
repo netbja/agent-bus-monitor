@@ -52,6 +52,12 @@ type helpersReader interface {
 	Helpers(ctx context.Context) (map[string]bus.HelperRecord, error)
 }
 
+// runReader reads the run record, {p}:run (optional: *bus.Bus has it; a
+// reader without it shows no quota drain).
+type runReader interface {
+	Run(ctx context.Context) (*bus.RunRecord, error)
+}
+
 // swapLedgerReader reads the swap ledger forward from a cursor (optional:
 // *bus.Bus has it; a reader without it shows no reload or swap notice).
 type swapLedgerReader interface {
@@ -183,8 +189,13 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 	verdictsErr := errNotPolled
 	var helpers map[string]bus.HelperRecord
 	helpersErr := errNotPolled
+	var runRec *bus.RunRecord
+	runErr := errNotPolled
 	if wakePollDue(tick) {
 		marks, marksErr = b.QuotaMarks(pollCtx)
+		if rr, ok := b.(runReader); ok {
+			runRec, runErr = rr.Run(pollCtx)
+		}
 		observed, observedErr = b.Observed(pollCtx)
 		fills, fillsErr = b.Context(pollCtx)
 		if br, ok := b.(backgroundReader); ok {
@@ -367,6 +378,9 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 	}
 	if marksErr == nil {
 		st.holds = quotaHolds(marks)
+	}
+	if runErr == nil { // a failed read keeps what was known: never "not draining"
+		st.quotaDrain = quotaDrainOf(runRec)
 	}
 	if budgetErr == nil {
 		st.pace.observe(budgetSnaps, time.Now())

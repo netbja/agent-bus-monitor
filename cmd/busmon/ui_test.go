@@ -257,6 +257,8 @@ type fakeReader struct {
 	fallbacks  map[string]bus.FallbackRecord
 	helpers    map[string]bus.HelperRecord // {p}:helpers (code-intel §8)
 	helpersErr error
+	run        *bus.RunRecord // {p}:run (busmon-quota-hold-mark)
+	runErr     error
 	board      map[string]bus.BoardEntry // Board, when set
 	boardErr   error                     // Board fails with it, when set
 	verdicts   map[string]bus.ModelVerdict
@@ -453,6 +455,11 @@ func (f *fakeReader) Backgrounds(_ context.Context, agents []string) (map[string
 		}
 	}
 	return out, f.backgroundErr
+}
+
+func (f *fakeReader) Run(context.Context) (*bus.RunRecord, error) {
+	f.n("Run")
+	return f.run, f.runErr
 }
 
 func (f *fakeReader) Helpers(context.Context) (map[string]bus.HelperRecord, error) {

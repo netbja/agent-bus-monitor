@@ -26,6 +26,7 @@ type snapshot struct {
 	agents                            map[string]*agentState
 	budgets                           map[string]bus.BudgetSnapshot
 	holds                             map[string]int64
+	quotaDrain                        string // the provider whose quota drains the run, "" none
 	pace                              map[string]string
 	pause                             *bus.PauseRecord
 	pauseFailed                       bool // the last pause read failed: pause is the kept value
@@ -76,7 +77,7 @@ func takeSnapshot(st *shared, now time.Time) snapshot {
 		dispatch: st.dispatch, missions: st.missions, conductorArmed: st.conductorArmed, missionRun: st.missionRun, health: st.health,
 		guardian: summarizeGuardian(st.guardianHealth, guardNow),
 		agents:   make(map[string]*agentState, len(st.agents)),
-		budgets:  st.budgets, holds: st.holds, pace: maps.Clone(st.pace.last), pause: st.pause, pauseFailed: st.pauseFailed,
+		budgets:  st.budgets, holds: st.holds, quotaDrain: st.quotaDrain, pace: maps.Clone(st.pace.last), pause: st.pause, pauseFailed: st.pauseFailed,
 		asks: st.asks, personGates: st.personGates, board: st.board, requests: st.requests, mergeQ: st.mergeQ, mergeQRead: st.mergeQRead, mergeQErr: st.mergeQErr, delivery: st.delivery, requestsReadAt: st.requestsReadAt, threads: st.threads, cmdHistory: st.cmdHistory, tok: st.tok,
 		guardianHealth: st.guardianHealth, guardianNotes: st.guardianNotes, guardianNow: guardNow, acl: st.acl,
 		svcInst: st.svcInst, svcRecs: st.svcRecs, ideas: st.ideas, ideasErr: st.ideasErr, notes: st.notes, notesErr: st.notesErr, releases: st.releases, baseOffer: st.baseOffer, promote: st.promote,
