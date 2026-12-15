@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -323,5 +324,44 @@ func TestAboutModalGoldens(t *testing.T) {
 			m = openAboutIn(t, m)
 			checkGolden(t, name, m.View().Content+"\n")
 		})
+	}
+}
+
+// foureyes r1: an open About holds off what opens by itself, as every modal
+// does (overScreen, busyForModal): the decisions reminder does not open nor
+// snooze under it, the idle view does not take the screen, and the tour and
+// the header labels (which read the same two) wait; once About closes, the
+// reminder opens and the view goes idle as before.
+func TestAboutHoldsOffWhatOpensItself(t *testing.T) {
+	// the reminder
+	m := shellWith(t, 140, 40, shellConfig{settings: busmonSettings{Snooze: 15 * time.Minute}}, false)
+	m.cfg.about = aboutShell(t, 140, 40).cfg.about
+	m = openAboutIn(t, m)
+	if m.ui.reminder != nil || m.ui.about == nil {
+		t.Fatalf("setup: reminder %v, about %v", m.ui.reminder != nil, m.ui.about != nil)
+	}
+	m.cfg.settings.PopupAfter = time.Minute // the fixture's ask is long due: from now on the reminder is owed
+	if !m.overScreen() || !m.busyForModal() {
+		t.Fatalf("About open: overScreen %v, busyForModal %v", m.overScreen(), m.busyForModal())
+	}
+	snoozed := len(m.sig.cache.Snoozes)
+	m = pollAt(t, m, time.Hour)
+	if m.ui.reminder != nil || len(m.sig.cache.Snoozes) != snoozed {
+		t.Fatalf("reminder under About: open %v, snoozes %d→%d", m.ui.reminder != nil, snoozed, len(m.sig.cache.Snoozes))
+	}
+	m = keys(t, m, kEsc)
+	if m = pollAt(t, m, time.Hour+time.Second); m.ui.reminder == nil {
+		t.Fatal("About closed: the due reminder did not open")
+	}
+	// the idle view
+	m = idleShell(t, 140, 40, time.Minute)
+	m.cfg.about = aboutShell(t, 140, 40).cfg.about
+	m = openAboutIn(t, m)
+	if m = pollAt(t, m, time.Hour); m.ui.idle || m.ui.about == nil {
+		t.Fatalf("idle view under About: idle %v, about %v", m.ui.idle, m.ui.about != nil)
+	}
+	m = keys(t, m, kEsc)
+	if m = pollAt(t, m, 3*time.Hour); !m.ui.idle {
+		t.Fatal("About closed: the view never went idle")
 	}
 }
