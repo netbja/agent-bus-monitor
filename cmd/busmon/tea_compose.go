@@ -610,6 +610,10 @@ type composeState struct {
 	// attached row (§4.1), nil none.
 	mode string
 	chip *contextChip
+	// pend is the Enter or Tab not acted on yet, run says keys are arriving
+	// as a paste (compose_enter.go, input.enter_sends).
+	pend *pendingKey
+	run  bool
 	// copyTo: the send also gives this agent a copy, as a note that wakes
 	// nobody (busmon's p, merge-ready §6: master's copy of a problem sent
 	// to the PR's author); "" none. It lives as long as the window.
@@ -845,6 +849,14 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 			return nil
 		}
 	}
+	if m.defers(c) { // input.enter_sends: Enter and Tab wait 50 ms (compose_enter.go)
+		switch {
+		case k.Code == keyEnter && !k.Alt:
+			return m.deferKey(c, keyEnter)
+		case act == ActComposeField && k.Code == keyTab:
+			return m.deferKey(c, keyTab)
+		}
+	}
 	switch act {
 	case ActSend:
 		return m.composeSend()
@@ -930,10 +942,10 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 		field.endRun() // a move ends a run of typing or deleting
 	}
 	switch {
-	case k.Code == keyEnter && field == &c.to: // the recipient is done: to the text
+	case (k.Code == keyEnter || k.Code == keyCtrlJ) && field == &c.to: // the recipient is done: to the text
 		c.onTo = false
 		c.switchedField()
-	case k.Code == keyEnter, k.Code == keyRune: // a rune marked Alt too: a dead key's or AltGr's character (compose-dead-keys)
+	case k.Code == keyEnter, k.Code == keyCtrlJ, k.Code == keyRune: // a rune marked Alt too: a dead key's or AltGr's character (compose-dead-keys); Alt+Enter and Ctrl+J a new line (K4)
 		s, kind := "\n", "" // a line break is a step of its own
 		if k.Code == keyRune {
 			s, kind = string(k.Rune), "type"
@@ -1214,6 +1226,9 @@ func (m Model) drawCompose(g *grid) {
 		drawLine(g, f.X+2, f.Y+1, iw, Line{{Text: "Answer to ", Role: RoleMuted}, {Text: Preview(c.header), Role: RoleAccent}}, false)
 	}
 	placeholder := "Enter: new line " + GlyphNone + " Ctrl+S: send"
+	if m.defers(c) || c.kind == composeMessage && m.cfg.settings.EnterSends {
+		placeholder = "Enter: send " + GlyphNone + " Alt+Enter: new line"
+	}
 	switch c.kind {
 	case composeAnswer:
 		placeholder = "your answer " + GlyphNone + " Ctrl+S: send"
@@ -1269,6 +1284,9 @@ func (m Model) composeFoot(w int) (Line, []footHit) {
 			role = RoleError
 		}
 		return FitLine(Line{{Text: m.ui.flash, Role: role}}, w), nil
+	}
+	if h := c.footHint(); h != "" { // keys arriving as a paste (compose_enter.go)
+		return FitLine(Line{{Text: h, Role: RoleDim}}, w), nil
 	}
 	var foot Line
 	var hits []footHit

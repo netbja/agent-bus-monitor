@@ -154,6 +154,10 @@ type uiState struct {
 	msgCompose     composeDraft            // the window's message draft while it is closed
 	heldDrafts     []composeDraft          // message drafts kept after msgCompose, each opening in turn
 	askDrafts      map[string]string       // free answers being written, by ask|question
+	// The compose window's deferred keys (compose_enter.go): their numbers,
+	// a bracketed paste seen this session, the burst hint given once.
+	deferSeq, runSeq      int
+	sawPaste, burstHinted bool
 	ideaDraft      string                  // a new idea's text while its window is closed (a on F6)
 	ideaAdding     bool                    // an add is on its way: another waits for its result
 	memoryDraft    string                  // the Memory page's a: its text while the window is closed
@@ -577,7 +581,11 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		cmd := m.atListed(msg)
 		m.refresh()
 		return cmd
+	case tea.PasteStartMsg:
+		m.ui.sawPaste = true
 	case tea.PasteMsg:
+		m.ui.sawPaste = true
+		pre := m.composeInput() // a pending Enter or Tab becomes text first (compose_enter.go)
 		switch {
 		case m.rd.open() && m.rd.top().kind == ovNotifySetup:
 			m.notifyPaste(msg.Content)
@@ -587,6 +595,13 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			m.pasteLine(msg.Content)
 		}
 		m.refresh()
+		return pre
+	case deferTickMsg:
+		cmd := m.deferTick(msg.seq)
+		m.refresh()
+		return cmd
+	case runTickMsg:
+		m.runTick(msg.seq)
 	case tea.MouseClickMsg:
 		return m.click(msg.Mouse())
 	case tea.MouseWheelMsg:
