@@ -110,6 +110,9 @@ func (l *loop) observePass(ctx context.Context, snaps map[string]bus.AgentSnapsh
 				}
 			}
 		}
+		if j := in.Background; j != nil { // was the tree read (dispatch-bg-tasks)
+			o.BgProcsRead = j.ProcessRead()
+		}
 		if j := in.Background; j != nil && j.Procs() > 0 { // the process source (background-work-visible step 2)
 			o.BgProcs = j.Procs()
 			if age := j.OldestAge(); age > 0 {

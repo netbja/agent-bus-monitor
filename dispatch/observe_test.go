@@ -261,3 +261,41 @@ func TestObservePublishesTheUsage(t *testing.T) {
 		t.Fatalf("an unknown CPU published: %s", raw)
 	}
 }
+
+// dispatch-bg-tasks: the observation says the process source was read
+// (bg_procs_read), so a reader tells a tree read with none (bg_procs 0) from
+// one not read; a judgement without the tree says nothing.
+func TestObservePublishesTheTreeRead(t *testing.T) {
+	b, _ := dialRun(t)
+	ctx := context.Background()
+	register(t, b, "dev", "p1")
+	register(t, b, "doc", "p2")
+	now := time.Now()
+	claude := agentstate.Background{Authoritative: []string{agentstate.SourceHooks, agentstate.SourceProcess}}
+	read := claude.Judge(agentstate.Facts{Process: &agentstate.ProcessFacts{Window: 10 * time.Second}}, now)
+	unread := claude.Judge(agentstate.Facts{Hooks: &agentstate.HookFacts{}}, now)
+	rt := newFakeRT(func(pane string, _ int) Inspection {
+		in := readyIn()
+		if pane == "p1" {
+			in.Background = &read
+		} else {
+			in.Background = &unread
+		}
+		return in
+	})
+	cfg := fastConfig()
+	cfg.Observe = 50 * time.Millisecond
+	start(t, b, rt, cfg)
+	var obs map[string]bus.Observation
+	waitFor(t, 5*time.Second, "observations of dev and doc", func() bool {
+		var err error
+		obs, err = b.Observed(ctx)
+		return err == nil && obs["dev"].At != 0 && obs["doc"].At != 0
+	})
+	if o := obs["dev"]; !o.BgProcsRead || o.BgProcs != 0 {
+		t.Fatalf("the tree read, none: %+v", o)
+	}
+	if o := obs["doc"]; o.BgProcsRead {
+		t.Fatalf("the tree not read: %+v", o)
+	}
+}

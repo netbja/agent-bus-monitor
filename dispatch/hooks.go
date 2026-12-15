@@ -38,6 +38,9 @@ func HooksFrom(b *bus.Bus) func(agent string, p bus.ProcID) (agentstate.HookFact
 				h.Subagents++
 			} else {
 				h.Tasks++
+				if t.RunsProcess() { // the process tree can disprove it (dispatch-bg-tasks)
+					h.ProcTasks++
+				}
 			}
 		}
 		return h, true

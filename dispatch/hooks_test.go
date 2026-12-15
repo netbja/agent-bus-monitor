@@ -39,12 +39,15 @@ func TestHooksFromTheRecord(t *testing.T) {
 		t.Fatal("no record read as a reading")
 	}
 	tasks := []bus.BgTask{{IDHash: bus.BgIDHash("a"), Type: "shell", Status: "running"}, {IDHash: bus.BgIDHash("b"), Type: "shell", Status: "running"},
-		{IDHash: bus.BgIDHash("s"), Type: "subagent", Status: "running"}}
+		{IDHash: bus.BgIDHash("s"), Type: "subagent", Status: "running"},
+		// dispatch-bg-tasks: a command monitor is a process task (Proc, kept
+		// through the write); a monitor an MCP server serves is not.
+		{IDHash: bus.BgIDHash("m"), Type: "monitor", Status: "running", Proc: true}, {IDHash: bus.BgIDHash("n"), Type: "monitor", Status: "running"}}
 	if err := b.WriteBgTasks(ctx, "coder", me, bus.BgTasks{Event: "Stop", Tasks: tasks, Crons: []bus.BgCron{{IDHash: bus.BgIDHash("c"), Schedule: "*/30 * * * *"}}}); err != nil {
 		t.Fatal(err)
 	}
 	h, ok := hooks("coder", me)
-	if !ok || h.Subagents != 1 || h.Tasks != 2 { // a cron is no running work
+	if !ok || h.Subagents != 1 || h.Tasks != 4 || h.ProcTasks != 3 { // a cron is no running work
 		t.Fatalf("facts %+v %v", h, ok)
 	}
 	for _, other := range []bus.ProcID{{PID: 43, Start: me.Start}, {PID: 42, Start: me.Start + 1}, {PID: 42}, {Start: me.Start}} {
@@ -55,7 +58,7 @@ func TestHooksFromTheRecord(t *testing.T) {
 	if err := b.WriteBgTasks(ctx, "coder", me, bus.BgTasks{Event: "Stop"}); err != nil {
 		t.Fatal(err)
 	}
-	if h, ok := hooks("coder", me); !ok || h.Subagents != 0 || h.Tasks != 0 {
+	if h, ok := hooks("coder", me); !ok || h.Subagents != 0 || h.Tasks != 0 || h.ProcTasks != 0 {
 		t.Fatalf("an empty list is a reading of none: %+v %v", h, ok)
 	}
 	_ = r.Close() // a failed read is no reading, never none
