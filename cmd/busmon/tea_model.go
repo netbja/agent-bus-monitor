@@ -157,6 +157,7 @@ type uiState struct {
 	// The compose window's deferred keys (compose_enter.go): their numbers,
 	// a bracketed paste seen this session, the burst hint given once.
 	deferSeq, runSeq      int
+	inputAt               time.Time // the window's last input, by inputClock (compose_enter.go)
 	sawPaste, burstHinted bool
 	ideaDraft      string                  // a new idea's text while its window is closed (a on F6)
 	ideaAdding     bool                    // an add is on its way: another waits for its result

@@ -32,6 +32,9 @@ type pendingKey struct {
 type deferTickMsg struct{ seq int }
 type runTickMsg struct{ seq int }
 
+// inputClock is when an input reaches the window; tests step it.
+var inputClock = time.Now
+
 // enterSends: the setting, as busmon applies it (main, the settings page).
 var enterSends bool
 
@@ -81,8 +84,8 @@ func (m *Model) pendText(c *composeState, p *pendingKey) {
 }
 
 // composeInput is an input (a key, a paste) reaching the window: a pending
-// key becomes text and starts a run; while a run lasts, its quiet tick is
-// started again.
+// key becomes text and starts a run, as does an input close on the one
+// before; while a run lasts, its quiet tick is started again.
 func (m *Model) composeInput() tea.Cmd {
 	c := m.ui.compose
 	if c == nil {
@@ -93,6 +96,14 @@ func (m *Model) composeInput() tea.Cmd {
 		m.pendText(c, p)
 		c.run = true
 	}
+	// An input within deferDelay of the one before starts a run too: keys
+	// that arrive together are a paste, so an Enter that ends one (a copied
+	// line and its newline) is text (security r1).
+	at := inputClock()
+	if m.defers(c) && !m.ui.inputAt.IsZero() && at.Sub(m.ui.inputAt) < deferDelay {
+		c.run = true
+	}
+	m.ui.inputAt = at
 	if !c.run {
 		return nil
 	}
