@@ -118,3 +118,24 @@ func TestDraftRole(t *testing.T) {
 		}
 	}
 }
+
+// foureyes on context-economy-7 r1: the prompt a role is drafted from (and
+// adopted as roles/<role>.md) carries §10's Budget block once, before its
+// boot steps.
+func TestDraftRoleCarriesTheBudgetBlock(t *testing.T) {
+	m, err := Load(writeConfig(t, "[roles.master]\nmodel = \"sonnet\"\npermission = \"acceptEdits\"\ntier = \"boot\"\npops = true\nskills = [\"agent-bus-master\"]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, prompt, err := DraftRole(m, "payments", "Investigate the payment service.", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	flat := strings.Join(strings.Fields(prompt), " ")
+	if n := strings.Count(flat, BudgetBlock); n != 1 {
+		t.Fatalf("the drafted prompt holds the Budget block %d times:\n%s", n, prompt)
+	}
+	if strings.Index(prompt, "**Budget.**") > strings.Index(prompt, "On boot") {
+		t.Fatalf("the Budget block is after the boot steps:\n%s", prompt)
+	}
+}

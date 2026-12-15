@@ -6,15 +6,9 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-)
 
-// budgetBlock is context-economy §10's "Budget rules" block, the same text
-// in every role template that runs commands.
-const budgetBlock = "**Budget.** What you read stays in your context and is read again at every step. " +
-	"Read a file by the lines you need, a symbol through the code index when there is one. " +
-	"Never paste a list, a log or a diff into a message: put it in a report or a file and name it. " +
-	"A revision says what changed, and names the earlier message by its id. " +
-	"Read a long body with `agentbus show <id>` only when your task needs it."
+	"github.com/netbja/agent-bus-monitor/rolecfg"
+)
 
 // budgetExempt are the templates without the block: local is a read-only
 // model that runs no command, so it can neither report nor run agentbus show.
@@ -37,7 +31,7 @@ func TestRoleTemplatesCarryTheBudgetBlock(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := spaces.ReplaceAllString(string(b), " ")
-		n, name := strings.Count(text, budgetBlock), filepath.Base(p)
+		n, name := strings.Count(text, rolecfg.BudgetBlock), filepath.Base(p)
 		if budgetExempt[name] {
 			if strings.Contains(text, "**Budget.**") {
 				t.Errorf("%s is exempt but carries a Budget block", name)
@@ -49,7 +43,7 @@ func TestRoleTemplatesCarryTheBudgetBlock(t *testing.T) {
 			continue
 		}
 		boot := regexp.MustCompile(`(?m)^On boot`).FindStringIndex(string(b))
-		if boot == nil || strings.Index(text, budgetBlock) > len(spaces.ReplaceAllString(string(b)[:boot[0]], " ")) {
+		if boot == nil || strings.Index(text, rolecfg.BudgetBlock) > len(spaces.ReplaceAllString(string(b)[:boot[0]], " ")) {
 			t.Errorf("%s: the Budget block is not before its boot steps", name)
 		}
 		carried++
