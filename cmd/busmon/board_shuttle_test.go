@@ -40,7 +40,7 @@ func TestShuttleRecordsItsSource(t *testing.T) {
 func TestShuttleInBusmon(t *testing.T) {
 	pinLocal(t)
 	key := "task:" + hostileTask
-	stood := -1 // the card's first row in Review before it moved
+	stood, before := -1, 0 // the card's first row in Review before it moved, and its rows
 	run := func(t *testing.T, on, noColor bool) (*Model, map[boardCol]int, int, func(time.Duration) *grid) {
 		saved := th
 		t.Cleanup(func() { th = saved })
@@ -52,7 +52,7 @@ func TestShuttleInBusmon(t *testing.T) {
 		if c, _ := m.boardColOfKey(key); c != boardReview {
 			t.Fatalf("the card starts in %v, want Review", c)
 		}
-		before := len(rowsOf(m, boardReview, key))
+		before = len(rowsOf(m, boardReview, key))
 		stood = firstRow(m, boardReview, func(r boardLine) bool { return r.key == key })
 		snap := m.snap
 		snap.board = map[string]bus.BoardEntry{}
@@ -112,8 +112,11 @@ func TestShuttleInBusmon(t *testing.T) {
 			t.Errorf("p=0.1: the ghost folds at row %d of Review, the card stood at %d", at, stood)
 		}
 		at(frac(0.2))
-		if g20 := len(ghostRowsOf(*mp, boardReview, key)); g20 > g10 || g20 < 1 {
-			t.Errorf("the ghost does not fold: %d rows at p=0.1, %d at p=0.2", g10, g20)
+		if g20 := len(ghostRowsOf(*mp, boardReview, key)); g20 >= g10 || g20 < 1 || g10 >= before {
+			t.Errorf("the ghost does not fold: %d rows standing, %d at p=0.1, %d at p=0.2", before, g10, g20)
+		}
+		if n := len(rowsOf(*mp, boardReview, key)); n != 0 { // the ghost holds no key: no click or selection lands on it
+			t.Errorf("p=0.2: %d rows in Review carry the card's key", n)
 		}
 
 		// Rail: the capsule on the rule line, in neither column; counted once.
