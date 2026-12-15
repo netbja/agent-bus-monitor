@@ -613,6 +613,11 @@ type composeState struct {
 	// chat is the thread with the recipient (chat.go), nil while there is
 	// no agent to talk to; a message only.
 	chat *chatView
+	// direct: the window was opened for a purpose of its own (a merge
+	// problem, an answer whose question closed): its send is a directive,
+	// never a reply on the thread's newest line (busmon-future §8.3 is for
+	// what the person writes in the chat).
+	direct bool
 	// copyTo: the send also gives this agent a copy, as a note that wakes
 	// nobody (busmon's p, merge-ready §6: master's copy of a problem sent
 	// to the PR's author); "" none. It lives as long as the window.
@@ -1102,7 +1107,7 @@ func (m *Model) composeSend() tea.Cmd {
 		ctx = c.chip.ctx
 	}
 	ch := c.chat
-	if ch == nil || ch.agent != tgt {
+	if ch == nil || ch.agent != tgt || c.direct {
 		return m.sendCopy(tgt, body, tgt != "", true, c.mode, ctx, c.copyTo)
 	}
 	cmd := m.sendRef(tgt, body, true, true, c.mode, ctx, c.copyTo, chatReplyRef(ch))
@@ -1122,7 +1127,7 @@ func (m *Model) answerToMessage(c *composeState) {
 		m.ui.heldDrafts = append([]composeDraft{m.ui.msgCompose}, m.ui.heldDrafts...)
 		m.ui.msgCompose = composeDraft{}
 	}
-	m.ui.compose = &composeState{kind: composeMessage, to: newField("@"+c.agent, 64), area: newField(c.area.value(), bus.CmdMaxRunes)}
+	m.ui.compose = &composeState{kind: composeMessage, to: newField("@"+c.agent, 64), area: newField(c.area.value(), bus.CmdMaxRunes), direct: true}
 	m.ui.askDraft, m.ui.broadcastDraft = "", ""
 	m.layoutCompose()
 	m.ui.flash, m.ui.flashErr = "now a message to "+c.agent+": send it when ready", false

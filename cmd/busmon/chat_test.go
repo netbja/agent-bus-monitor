@@ -341,3 +341,23 @@ func TestChatInputGrowsFromThreeToSixLines(t *testing.T) {
 		t.Fatalf("8 lines: %d, want 6", tr.H)
 	}
 }
+
+// The tail may bring busmon's own entry before the send's result: it is one
+// line, busmon's (you), not a second line.
+func TestChatOwnEntryFromTheTailIsOneLine(t *testing.T) {
+	f := &fakeWriter{}
+	m := openChat(t, chatShell(t, 120, 40, f, t.TempDir()), "coder")
+	m, cmd := pressCmd(t, typeText(t, m, "only once"), kCtrlS)
+	m = step(t, m, tailMsg{events: []bus.Event{{ID: "1-0", Kind: "cmd", Type: bus.CmdDirective, From: "charlie", Target: "coder", Message: "only once", Human: true, Typed: true}}})
+	m = chatRun(t, m, cmd)
+	pane := strings.Join(paneText(m), "\n")
+	if n := strings.Count(pane, "only once"); n != 1 || strings.Contains(pane, "sending"+GlyphEllipsis) {
+		t.Fatalf("%d lines of the send:\n%s", n, pane)
+	}
+	lines := paneText(m)
+	for i, l := range lines {
+		if strings.Contains(l, "only once") && (i == 0 || !strings.Contains(lines[i-1], "you") || strings.Contains(lines[i-1], "unverified")) {
+			t.Fatalf("not drawn as you:\n%s", pane)
+		}
+	}
+}

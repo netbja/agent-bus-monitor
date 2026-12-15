@@ -306,7 +306,8 @@ func (m *Model) chatSent(seq int, id string, ok bool) {
 		if ch.entries[i].seq != seq || !ch.entries[i].pending {
 			continue
 		}
-		if !ok {
+		dup := slices.ContainsFunc(ch.entries, func(x chatEntry) bool { return ok && id != "" && x.id == id })
+		if !ok || dup { // failed, or its entry came first from the tail: that line stays
 			ch.entries = slices.Delete(ch.entries, i, i+1)
 		} else {
 			ch.entries[i].pending, ch.entries[i].id = false, id
