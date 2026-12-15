@@ -76,6 +76,24 @@ func TestEconomyCommand(t *testing.T) {
 		economyRequest(now.Add(-48*time.Minute), "b", 2000))
 	write("-proj/"+coderS+"/subagents/agent-1.jsonl", economyRequest(now.Add(-48*time.Minute), "s", 999999))
 	write("-proj/"+reviewS+".jsonl", economyRequest(now.Add(-20*time.Minute), "r", 3000))
+	codexRoot := t.TempDir()
+	rollout := func(t time.Time, total, input int64) string {
+		b, _ := json.Marshal(map[string]any{"timestamp": t.Format(time.RFC3339Nano), "type": "event_msg", "payload": map[string]any{"type": "token_count",
+			"info": map[string]any{"total_token_usage": map[string]any{"total_tokens": total}, "last_token_usage": map[string]any{"input_tokens": input, "cached_input_tokens": input - 1}}}})
+		return string(b) + "\n"
+	}
+	if err := os.MkdirAll(filepath.Join(codexRoot, "2026", "12", "14"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(codexRoot, "2026", "12", "14", "rollout-2026-12-14T10-00-00-33333333-cccc.jsonl"),
+		[]byte(rollout(now.Add(-15*time.Minute), 500, 400)+rollout(now.Add(-14*time.Minute), 1200, 650)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// resumed: the next file replays the last total first, then one new request
+	if err := os.WriteFile(filepath.Join(codexRoot, "2026", "12", "14", "rollout-2026-12-14T11-00-00-33333333-cccc.jsonl"),
+		[]byte(rollout(now.Add(-13*time.Minute), 1200, 650)+rollout(now.Add(-12*time.Minute), 1900, 700)), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	var opened []string
 	d := economyDeps{
 		Bus: fakeEconomyBus{
@@ -120,6 +138,7 @@ func TestEconomyCommand(t *testing.T) {
 		},
 		Now:        func() time.Time { return now },
 		ClaudeRoot: root,
+		CodexRoot:  codexRoot,
 		Open: func(p string) (io.ReadCloser, error) {
 			opened = append(opened, p)
 			return os.Open(p)
@@ -133,12 +152,12 @@ func TestEconomyCommand(t *testing.T) {
 		t.Fatalf("the output holds a body or a command: %s", out.String())
 	}
 	for _, p := range opened {
-		if strings.Contains(p, "subagents") || strings.Contains(p, "..") || !strings.HasPrefix(p, root) {
+		if strings.Contains(p, "subagents") || strings.Contains(p, "..") || !strings.HasPrefix(p, root) && !strings.HasPrefix(p, codexRoot) {
 			t.Errorf("opened %s", p)
 		}
 	}
-	if len(opened) != 2 {
-		t.Errorf("opened %v, want the two recorded Claude sessions' main transcripts", opened)
+	if len(opened) != 4 {
+		t.Errorf("opened %v, want the two recorded Claude sessions' main transcripts and the Codex session's two rollouts", opened)
 	}
 	var rep economy.Report
 	if err := json.Unmarshal([]byte(out.String()), &rep); err != nil {
@@ -194,12 +213,14 @@ func TestEconomyCommand(t *testing.T) {
 	if r := row("t2", "coder"); !r.NotProved {
 		t.Errorf("t2's claim ../ %+v", r)
 	}
-	if rep.CodexSessions != 1 {
-		t.Errorf("codex sessions %d", rep.CodexSessions)
+	for _, r := range rep.Roles {
+		if r.Role == "reviewer-codex" && (r.Requests != 3 || r.Boot != 400 || r.Max != 700) {
+			t.Errorf("the Codex session %+v", r)
+		}
 	}
 	out.Reset()
 	if code := runEconomy(context.Background(), nil, d, &out, &errw); code != 0 || strings.Contains(out.String(), secret) ||
-		!strings.Contains(out.String(), "1 Codex session(s) not read") || !strings.Contains(out.String(), "t2") || !strings.Contains(out.String(), "session not proved") {
+		!strings.Contains(out.String(), "reviewer-codex") || !strings.Contains(out.String(), "t2") || !strings.Contains(out.String(), "session not proved") {
 		t.Errorf("text: %d %s", code, out.String())
 	}
 	// §5.4: a task id carries text an agent chose; it prints escaped, one line.

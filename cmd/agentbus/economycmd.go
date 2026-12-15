@@ -23,7 +23,7 @@ import (
 // agentbus economy (context-economy §5): read-only, run on the project's
 // host by the person or master. It reads the sessions {p}:sessions records
 // for this project (Claude Code transcripts under the client's own
-// directory; Codex rollouts from step 1b), the board's requests, the verdict
+// directory, Codex rollouts under its own), the board's requests, the verdict
 // ledger and the bus history, and prints counts, sizes, role names, task ids,
 // entry types and command classes: never a body, a tool result, a prompt or
 // a command line (§5.4). It writes nothing to the broker or the repository.
@@ -42,6 +42,7 @@ type economyDeps struct {
 	History    func(ctx context.Context, since time.Time) ([]history.Entry, error)
 	Now        func() time.Time
 	ClaudeRoot string // ~/.claude/projects: "" reads no transcript
+	CodexRoot  string // $CODEX_HOME/sessions: "" reads no rollout
 	Open       func(path string) (io.ReadCloser, error)
 }
 
@@ -51,6 +52,7 @@ func realEconomyDeps(b *bus.Bus, host, project string, stderr io.Writer) economy
 		History:    economyHistory(realHistoryDeps(host, project), stderr),
 		Now:        time.Now,
 		ClaudeRoot: clientRoots().claude,
+		CodexRoot:  clientRoots().codex,
 		Open:       func(p string) (io.ReadCloser, error) { return os.Open(p) },
 	}
 }
@@ -161,6 +163,18 @@ func economySources(ctx context.Context, d economyDeps, from, to time.Time) (eco
 			continue
 		}
 		s := economy.Session{ID: id, Agent: rec.Agent, Client: rec.Client}
+		if rec.Client == "codex" && d.CodexRoot != "" {
+			files, err := tokens.CodexSessionFiles(d.CodexRoot, id) // by start date: the running total in order
+			if err != nil {
+				continue
+			}
+			var cs economy.CodexSession
+			for _, f := range files {
+				if lg, err := readLog(d, f, cs.Read); err == nil {
+					s.Log = appendLog(s.Log, lg)
+				}
+			}
+		}
 		if rec.Client != "codex" && d.ClaudeRoot != "" {
 			if s.Client == "" {
 				s.Client = "claude"
@@ -173,11 +187,8 @@ func economySources(ctx context.Context, d economyDeps, from, to time.Time) (eco
 				if strings.Contains(f, string(filepath.Separator)+"subagents"+string(filepath.Separator)) {
 					continue
 				}
-				if lg, err := readLog(d, f); err == nil {
-					s.Log.Requests = append(s.Log.Requests, lg.Requests...)
-					s.Log.Tools = append(s.Log.Tools, lg.Tools...)
-					s.Log.Compactions = append(s.Log.Compactions, lg.Compactions...)
-					s.Log.Wakes = append(s.Log.Wakes, lg.Wakes...)
+				if lg, err := readLog(d, f, economy.ReadClaude); err == nil {
+					s.Log = appendLog(s.Log, lg)
 				}
 			}
 		}
@@ -271,13 +282,22 @@ func economySources(ctx context.Context, d economyDeps, from, to time.Time) (eco
 // one pruned from it leaves its review uncounted, and said so.
 const reviewLookback = 7 * 24 * time.Hour
 
-func readLog(d economyDeps, path string) (economy.Log, error) {
+func readLog(d economyDeps, path string, read func(io.Reader) (economy.Log, error)) (economy.Log, error) {
 	f, err := d.Open(path)
 	if err != nil {
 		return economy.Log{}, err
 	}
 	defer f.Close()
-	return economy.ReadClaude(f)
+	return read(f)
+}
+
+// appendLog is a session's log with one more file's.
+func appendLog(a, b economy.Log) economy.Log {
+	a.Requests = append(a.Requests, b.Requests...)
+	a.Tools = append(a.Tools, b.Tools...)
+	a.Compactions = append(a.Compactions, b.Compactions...)
+	a.Wakes = append(a.Wakes, b.Wakes...)
+	return a
 }
 
 // economyEntry is a history entry as the measure counts it: its type, who
@@ -350,17 +370,10 @@ func printEconomy(w io.Writer, rep economy.Report, by string) {
 	if rep.ReviewsWithoutStart > 0 {
 		fmt.Fprintf(w, "%d review(s) in range not counted: the challenge is gone from the history and its ref holds no time\n", rep.ReviewsWithoutStart)
 	}
-	if rep.CodexSessions > 0 {
-		fmt.Fprintf(w, "%d Codex session(s) not read: Codex rollouts come with step 1b\n", rep.CodexSessions)
-	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	if by == "" || by == "role" {
 		fmt.Fprintln(tw, "\nROLE\tsessions\trequests\tboot\tctx p50\tctx p90\tctx max\tcache read\twakes\treq/wake\tcompactions")
 		for _, r := range rep.Roles {
-			if r.Codex {
-				fmt.Fprintf(tw, "%s\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-\t(Codex: step 1b)\n", r.Role)
-				continue
-			}
 			fmt.Fprintf(tw, "%s\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%d\t%.1f\t%d\n", economyCell(r.Role), r.Sessions, r.Requests, k(float64(r.Boot)), k(float64(r.P50)),
 				k(float64(r.P90)), k(float64(r.Max)), k(float64(r.CacheRead)), r.Wakes, r.PerWake, r.Compactions)
 		}
