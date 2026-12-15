@@ -141,6 +141,25 @@ func TestALinePastedAsKeysWithItsNewlineNeverSends(t *testing.T) {
 	}
 }
 
+// codex r1: a bracketed paste's start turns a pending Enter into text, even
+// when its body comes after the Enter's tick.
+func TestAPasteStartTurnsAPendingEnterIntoText(t *testing.T) {
+	m, fw := enterShell(t, true)
+	var cmds []tea.Cmd
+	m = burst(t, typeText(t, m, "before"), &cmds, kEnter)
+	next, cmd := m.Update(tea.PasteStartMsg{})
+	m, cmds = next.(Model), append(cmds, cmd)
+	m = fire(t, m, cmds) // the Enter's tick, before the body
+	if len(fw.sent) != 0 {
+		t.Fatalf("sent before the paste's body: %q", fw.sent)
+	}
+	next, cmd = m.Update(tea.PasteMsg{Content: "body"})
+	m = fire(t, next.(Model), []tea.Cmd{cmd})
+	if got := m.ui.compose.area.value(); got != "before\nbody" || len(fw.sent) != 0 {
+		t.Fatalf("text %q, sent %q", got, fw.sent)
+	}
+}
+
 // A Tab inside a run is four spaces, never the recipient; alone it moves to
 // the recipient as before.
 func TestTabInARunIsText(t *testing.T) {

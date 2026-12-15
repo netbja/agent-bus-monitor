@@ -586,6 +586,11 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return cmd
 	case tea.PasteStartMsg:
 		m.ui.sawPaste = true
+		// A pending Enter or Tab is text from the paste's start: its body may
+		// come after the key's tick (reviewer-codex r1).
+		cmd := m.composeInput()
+		m.refresh()
+		return cmd
 	case tea.PasteMsg:
 		m.ui.sawPaste = true
 		pre := m.composeInput() // a pending Enter or Tab becomes text first (compose_enter.go)
