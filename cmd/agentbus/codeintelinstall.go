@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -198,12 +199,13 @@ type codeIntelSummary struct {
 // of the manifest, whether its launch in project declares the relay, or
 // why not (only only's, when set: roles doctor --agent); then each pinned
 // binary's state on platform. roles-doctor-readable: a role left out of
-// code_intel.roles or whose client the relay does not serve is optional (–),
-// never an error (✗); with code_intel.enabled off for project the section is
+// code_intel.roles is optional (–), never an error (✗); one listed there
+// whose client the relay does not serve is an error; with code_intel.enabled off for project the section is
 // one line, and the binaries are what it will need once on.
 func doctorCodeIntelLines(m *rolecfg.Manifest, getenv func(string) string, project, platform, only string) ([]string, codeIntelSummary) {
 	var sum codeIntelSummary
-	sum.Off = len(rolecfg.CodeIntelRoles(getenv, project)) == 0
+	listed := rolecfg.CodeIntelRoles(getenv, project)
+	sum.Off = len(listed) == 0
 	head := "code-intel (" + project + "):"
 	if sum.Off {
 		head = "code-intel (" + project + "): off, optional (code_intel.enabled is off for " + project + ")"
@@ -234,6 +236,11 @@ func doctorCodeIntelLines(m *rolecfg.Manifest, getenv func(string) string, proje
 		}
 		if on, why := rolecfg.CodeIntelActive(getenv, p.Client, project, role); on {
 			lines = append(lines, row(role, "✓ active ("+p.Client+")"))
+		} else if slices.Contains(listed, role) {
+			// The person put it in code_intel.roles, its client is not
+			// served: a misconfiguration, never optional (r2).
+			lines = append(lines, row(role, "✗ "+why))
+			sum.Errors++
 		} else {
 			if strings.HasSuffix(why, ")") { // "client x not supported (Claude Code and Codex only)"
 				why = strings.TrimSuffix(why, ")") + "; optional)"

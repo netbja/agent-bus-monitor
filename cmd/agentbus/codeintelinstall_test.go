@@ -220,7 +220,7 @@ func TestDoctorCodeIntelSection(t *testing.T) {
 	home := t.TempDir()
 	cfg := filepath.Join(home, ".config", "agentbus")
 	os.MkdirAll(cfg, 0o700)
-	os.WriteFile(filepath.Join(cfg, "config.toml"), []byte("[project.demo.code_intel]\nenabled = true\nroles = [\"coder\", \"foureyes\"]\n"), 0o600)
+	os.WriteFile(filepath.Join(cfg, "config.toml"), []byte("[project.demo.code_intel]\nenabled = true\nroles = [\"coder\", \"foureyes\"]\n[project.listed.code_intel]\nenabled = true\nroles = [\"coder\", \"foureyes\", \"ui-agy\"]\n"), 0o600)
 	getenv := func(k string) string { return map[string]string{"HOME": home}[k] }
 	m, err := rolecfg.Load("../../roles.toml")
 	if err != nil {
@@ -241,6 +241,27 @@ func TestDoctorCodeIntelSection(t *testing.T) {
 	}
 	if sum.Off || sum.Errors == 0 || sum.Optional == 0 {
 		t.Errorf("on: summary %+v", sum)
+	}
+	// A role not in code_intel.roles on a client the relay does not serve
+	// is optional; one the person listed there is a misconfiguration: ✗,
+	// counted as an error (roles-doctor-readable r2).
+	agyRow := func(lines []string) string {
+		for _, l := range lines {
+			if strings.HasPrefix(l, "  ui-agy ") {
+				return l
+			}
+		}
+		return ""
+	}
+	if l := agyRow(lines); !strings.Contains(l, "– client agy not supported") {
+		t.Errorf("ui-agy not listed: %q, want –", l)
+	}
+	listed, lsum := doctorCodeIntelLines(m, getenv, "listed", "linux/amd64", "")
+	if l := agyRow(listed); !strings.Contains(l, "✗ client agy not supported (Claude Code and Codex only)") || strings.Contains(l, "optional") {
+		t.Errorf("ui-agy listed: %q, want ✗ without optional", l)
+	}
+	if lsum.Errors != sum.Errors+1 || lsum.Optional != sum.Optional-1 {
+		t.Errorf("listed: summary %+v, want one error more and one optional less than %+v", lsum, sum)
 	}
 	// The roles' names are one column wide: every mark in the same cell.
 	marks := map[int]bool{}

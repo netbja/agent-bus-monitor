@@ -172,7 +172,7 @@ func doctorConclusion(rows []modelcheck.DoctorRow, ci codeIntelSummary) string {
 	case len(rows) == 0 && n == 0:
 		parts = append(parts, "no agent to judge")
 	case n == 0 && len(check) == 0:
-		parts = append(parts, fmt.Sprintf("all %d agents ok", len(rows)))
+		parts = append(parts, "all "+textfmt.Count(len(rows), "agent")+" ok")
 	}
 	if n > 0 {
 		parts = append(parts, textfmt.Count(n, "problem")+" ("+strings.Join(problems, ", ")+")")
