@@ -19,20 +19,21 @@ func cellsText(rows [][]ChartCell) []string {
 
 // Braille (usage overview §Rendering): two columns by four rows of dots per
 // cell, left dots top to bottom bits 0,1,2,6, right 3,4,5,7. One point per
-// sample, its height on the shared zero-based scale: the top value on the
-// top dot, a zero on the bottom one (a measured zero shows), a gap no dot.
+// sample, its height on the shared zero-based scale, filled down to the
+// bottom (usage-curves-connected): the top value lights its whole column, a
+// zero the bottom dot (a measured zero shows), a gap no dot.
 func TestChartBrailleDots(t *testing.T) {
 	// 1 row, 2 cells: 4 x points, 4 levels (0..3) on top 3
 	rows := Chart([]float64{3, 0, gap, 2}, nil, 3, 2, 1, StyleBraille)
 	if len(rows) != 1 || len(rows[0]) != 2 {
 		t.Fatalf("shape %v", rows)
 	}
-	// cell 0: left at level 3 (top dot, bit 0), right at level 0 (bottom, bit 7)
-	if got := []rune(rows[0][0].Text)[0]; got != 0x2800|0x01|0x80 {
+	// cell 0: left at level 3 (its whole column, bits 0,1,2,6), right at level 0 (bottom, bit 7)
+	if got := []rune(rows[0][0].Text)[0]; got != 0x2800|0x01|0x02|0x04|0x40|0x80 {
 		t.Errorf("cell 0 %U", got)
 	}
-	// cell 1: left a gap (no dot), right level 2 (second from top on the right, bit 4)
-	if got := []rune(rows[0][1].Text)[0]; got != 0x2800|0x10 {
+	// cell 1: left a gap (no dot), right level 2 (bits 4, 5, 7: up from the bottom)
+	if got := []rune(rows[0][1].Text)[0]; got != 0x2800|0x10|0x20|0x80 {
 		t.Errorf("cell 1 %U", got)
 	}
 	if rows[0][0].Part != ChartA || rows[0][1].Part != ChartA {
@@ -41,32 +42,34 @@ func TestChartBrailleDots(t *testing.T) {
 }
 
 // Every bit position, from the spec's table: left column top to bottom
-// [0,1,2,6], right [3,4,5,7]; rows stack, top row first.
+// [0,1,2,6], right [3,4,5,7], each level lighting its dot and those under
+// it; rows stack, top row first.
 func TestChartBrailleBits(t *testing.T) {
-	want := map[int][2]rune{0: {0x40, 0x80}, 1: {0x04, 0x20}, 2: {0x02, 0x10}, 3: {0x01, 0x08}}
+	want := map[int][2]rune{0: {0x40, 0x80}, 1: {0x44, 0xA0}, 2: {0x46, 0xB0}, 3: {0x47, 0xB8}}
 	for lv, bits := range want {
 		rows := Chart([]float64{float64(lv), float64(lv)}, nil, 3, 1, 1, StyleBraille)
 		if got := []rune(rows[0][0].Text)[0]; got != 0x2800|bits[0]|bits[1] {
 			t.Errorf("level %d: %U, want %U", lv, got, 0x2800|bits[0]|bits[1])
 		}
 	}
-	// two rows: 8 levels; level 7 is the top row's top dot, level 0 the bottom row's bottom one
+	// two rows: 8 levels; level 7 fills the left column of both rows, level 0 the bottom row's bottom dot
 	rows := Chart([]float64{7, 0}, nil, 7, 1, 2, StyleBraille)
-	if top, bot := []rune(rows[0][0].Text)[0], []rune(rows[1][0].Text)[0]; top != 0x2800|0x01 || bot != 0x2800|0x80 {
+	if top, bot := []rune(rows[0][0].Text)[0], []rune(rows[1][0].Text)[0]; top != 0x2800|0x47 || bot != 0x2800|0x47|0x80 {
 		t.Errorf("two rows: top %U bottom %U", top, bot)
 	}
 }
 
-// One foreground per cell: a cell holding both series' dots is ChartBoth,
-// its mask the two combined; a cell of one series is that series'; an empty
-// cell is blank and keeps its width (U+2800).
+// One foreground per cell: a cell holding both series' dots is the front
+// series' (ChartBoth on a tie), its mask the two combined; a cell of one
+// series is that series'; an empty cell is blank and keeps its width
+// (U+2800).
 func TestChartOverlap(t *testing.T) {
 	rows := Chart([]float64{3, gap, 3, gap}, []float64{0, gap, gap, gap}, 3, 2, 1, StyleBraille)
 	c0, c1 := rows[0][0], rows[0][1]
-	if c0.Part != ChartBoth || []rune(c0.Text)[0] != 0x2800|0x01|0x40 {
+	if c0.Part != ChartB || []rune(c0.Text)[0] != 0x2800|0x47 { // B's zero in front of A's area: B's colour
 		t.Errorf("overlap %v %U", c0.Part, []rune(c0.Text)[0])
 	}
-	if c1.Part != ChartA || []rune(c1.Text)[0] != 0x2800|0x01 {
+	if c1.Part != ChartA || []rune(c1.Text)[0] != 0x2800|0x47 {
 		t.Errorf("A alone %v %U", c1.Part, []rune(c1.Text)[0])
 	}
 	b := Chart([]float64{gap, gap}, []float64{3, 3}, 3, 1, 1, StyleBraille)
@@ -94,32 +97,33 @@ func TestChartAllZero(t *testing.T) {
 // several points.
 func TestChartResample(t *testing.T) {
 	rows := Chart([]float64{0, 3, gap, gap, 1, gap, 0, 0}, nil, 3, 1, 1, StyleBraille) // 8 samples -> 2 points of 4
-	if got := []rune(rows[0][0].Text)[0]; got != 0x2800|0x01|0x20 {
+	if got := []rune(rows[0][0].Text)[0]; got != 0x2800|0x47|0xA0 {
 		t.Errorf("down-sampled %U", got)
 	}
 	up := Chart([]float64{3, 0}, nil, 3, 2, 1, StyleBraille) // 2 samples -> 4 points
-	if got := cellsText(up)[0]; got != string([]rune{0x2800 | 0x09, 0x2800 | 0xC0}) {
+	if got := cellsText(up)[0]; got != string([]rune{0x2800 | 0xFF, 0x2800 | 0xC0}) {
 		t.Errorf("up-sampled %q", got)
 	}
 }
 
-// The fallbacks keep the geometry: block draws one point per cell on two
-// half-cells (▀ ▄, █ for both halves), ascii one point per cell and row
-// (* series A, o series B, # both); a blank cell is a space.
+// The fallbacks keep the geometry, filled down too: block draws one point
+// per cell on two half-cells (▄ the lower, █ both), ascii one point per cell
+// and a mark per row (* series A, o series B, # both); a blank cell is a
+// space.
 func TestChartFallbacks(t *testing.T) {
 	blk := Chart([]float64{1, 0, gap}, []float64{gap, 0, gap}, 1, 3, 1, StyleBlock)
-	if got := cellsText(blk)[0]; got != "▀▄ " {
+	if got := cellsText(blk)[0]; got != "█▄ " {
 		t.Errorf("block %q", got)
 	}
 	if blk[0][1].Part != ChartBoth {
 		t.Errorf("block overlap %v", blk[0][1].Part)
 	}
 	both := Chart([]float64{1}, []float64{0}, 1, 1, 1, StyleBlock)
-	if both[0][0].Text != "█" || both[0][0].Part != ChartBoth {
+	if both[0][0].Text != "█" || both[0][0].Part != ChartB { // B's zero in front
 		t.Errorf("block both halves %+v", both[0][0])
 	}
 	asc := Chart([]float64{1, 0, gap}, []float64{gap, 0, 1}, 1, 3, 2, StyleASCII)
-	if got := cellsText(asc); got[0] != "* o" || got[1] != " # " {
+	if got := cellsText(asc); got[0] != "* o" || got[1] != "*#o" {
 		t.Errorf("ascii %q", got)
 	}
 }
@@ -135,11 +139,11 @@ func TestNiceTop(t *testing.T) {
 }
 
 // A value between two levels goes to the nearer one: 2.6 of 3 on four
-// levels is the top dot, 2.4 the one below.
+// levels reaches the top dot, 2.4 the one below.
 func TestChartRoundsToNearestLevel(t *testing.T) {
 	rows := Chart([]float64{2.6, 2.4}, nil, 3, 1, 1, StyleBraille)
-	if got := []rune(rows[0][0].Text)[0]; got != 0x2800|0x01|0x10 {
-		t.Errorf("%U, want left top dot and right second dot", got)
+	if got := []rune(rows[0][0].Text)[0]; got != 0x2800|0x47|0xB0 {
+		t.Errorf("%U, want the left column whole and the right up to its second dot", got)
 	}
 }
 
@@ -160,11 +164,11 @@ func TestNiceTopNeverBelow(t *testing.T) {
 // bottom, never outside the grid (foureyes r1), in braille and in block.
 func TestChartClampsOutOfScale(t *testing.T) {
 	br := Chart([]float64{9, -4}, nil, 3, 1, 2, StyleBraille)
-	if top, bot := []rune(br[0][0].Text)[0], []rune(br[1][0].Text)[0]; top != 0x2800|0x01 || bot != 0x2800|0x80 {
+	if top, bot := []rune(br[0][0].Text)[0], []rune(br[1][0].Text)[0]; top != 0x2800|0x47 || bot != 0x2800|0x47|0x80 {
 		t.Errorf("braille: top %U bottom %U", top, bot)
 	}
 	blk := Chart([]float64{9}, []float64{-4}, 3, 1, 2, StyleBlock)
-	if got := cellsText(blk); got[0] != Upper || got[1] != Spark4 {
+	if got := cellsText(blk); got[0] != Full || got[1] != Full || blk[1][0].Part != ChartB { // B on the bottom, in front
 		t.Errorf("block: %q", got)
 	}
 }
@@ -200,4 +204,125 @@ func TestChartPoint(t *testing.T) {
 			}
 		}
 	}
+}
+
+// usage-curves-connected (the person's choice, "Connected area"): each point
+// is filled from the bottom up to its height, so neighbouring points join
+// into one area and a measured zero is a continuous baseline; same scale, a
+// gap (no reading) still draws nothing.
+func TestChartConnectedArea(t *testing.T) {
+	// a single spike among zeros: the spike's column lit from the bottom dot
+	// to the top one, the zeros on the bottom dot
+	rows := Chart([]float64{0, 0, 3, 0}, nil, 3, 2, 1, StyleBraille)
+	if got := cellsText(rows)[0]; got != string([]rune{0x2800 | 0x40 | 0x80, 0x2800 | 0x01 | 0x02 | 0x04 | 0x40 | 0x80}) {
+		t.Errorf("spike %q", got)
+	}
+	// two rows, 8 levels: level 5 lights the bottom row whole and the top
+	// row's two lowest dots
+	rows = Chart([]float64{5, 5}, nil, 7, 1, 2, StyleBraille)
+	if top, bot := []rune(rows[0][0].Text)[0], []rune(rows[1][0].Text)[0]; top != 0x2800|0x44|0xA0 || bot != 0x28FF {
+		t.Errorf("two rows: top %U bottom %U", top, bot)
+	}
+	// the other series under it: a cell both reach is the front (lower) one's
+	ov := Chart([]float64{3, 3}, []float64{1, 1}, 3, 1, 1, StyleBraille)
+	if ov[0][0].Part != ChartB || []rune(ov[0][0].Text)[0] != 0x28FF {
+		t.Errorf("overlap %v %U", ov[0][0].Part, []rune(ov[0][0].Text)[0])
+	}
+	// block: one point a cell, two levels: a top value is █, a zero ▄
+	if got := cellsText(Chart([]float64{1, 0, gap}, nil, 1, 3, 1, StyleBlock))[0]; got != "█▄ " {
+		t.Errorf("block %q", got)
+	}
+	// ascii: one level a row, filled down
+	if got := cellsText(Chart([]float64{1, 0, gap}, nil, 1, 3, 2, StyleASCII)); got[0] != "*  " || got[1] != "** " {
+		t.Errorf("ascii %q", got)
+	}
+}
+
+// The smaller series' area is in front (usage-curves-connected): a dot both
+// areas reach is the lower one's, so output under input keeps its own colour
+// over several rows; a dot only the higher reaches is the higher's; a tie is
+// both's. Either way round.
+func TestChartSmallerAreaInFront(t *testing.T) {
+	for _, tc := range []struct {
+		a, b        float64
+		top, bottom ChartPart
+	}{
+		{7, 3, ChartA, ChartB},
+		{3, 7, ChartB, ChartA},
+		{7, 7, ChartBoth, ChartBoth},
+	} {
+		rows := Chart([]float64{tc.a, tc.a}, []float64{tc.b, tc.b}, 7, 1, 2, StyleBraille)
+		if rows[0][0].Part != tc.top || rows[1][0].Part != tc.bottom {
+			t.Errorf("a=%v b=%v: top %v bottom %v, want %v %v", tc.a, tc.b, rows[0][0].Part, rows[1][0].Part, tc.top, tc.bottom)
+		}
+		if []rune(rows[0][0].Text)[0] != 0x28FF || []rune(rows[1][0].Text)[0] != 0x28FF {
+			t.Errorf("a=%v b=%v: the glyphs %q, want both cells full", tc.a, tc.b, cellsText(rows))
+		}
+	}
+	// one cell holding the front series' dots and the higher one's above
+	// them: the front series' colour (a small output under input stays
+	// output's), either way round; a tie in one cell both's
+	for _, tc := range []struct {
+		a, b float64
+		want ChartPart
+	}{{3, 0, ChartB}, {0, 3, ChartA}, {2, 2, ChartBoth}} {
+		if c := Chart([]float64{tc.a}, []float64{tc.b}, 3, 1, 1, StyleBraille)[0][0]; c.Part != tc.want {
+			t.Errorf("one cell a=%v b=%v: %v, want %v", tc.a, tc.b, c.Part, tc.want)
+		}
+	}
+	// two points in one braille cell, each series in front at one: both's
+	if c := Chart([]float64{3, 0}, []float64{0, 3}, 3, 1, 1, StyleBraille)[0][0]; c.Part != ChartBoth {
+		t.Errorf("crossed fronts: %v", c.Part)
+	}
+	// a gap in one series: the other owns its whole column
+	rows := Chart([]float64{7, 7}, []float64{gap, gap}, 7, 1, 2, StyleBraille)
+	if rows[0][0].Part != ChartA || rows[1][0].Part != ChartA {
+		t.Errorf("B a gap: %v %v", rows[0][0].Part, rows[1][0].Part)
+	}
+}
+
+// The invariant, at every width and height: a point's lit levels are exactly
+// 0 up to its own (no hole in a column, none above it), a gap's none.
+func TestChartAreaHasNoHoles(t *testing.T) {
+	vals := []float64{0, 0, 0, 7, 0, 0, gap, gap, 2, 9, 9, 1, 0, 0, 0, 0, 4, gap, 0, 3}
+	for _, style := range []string{StyleBraille, StyleBlock, StyleASCII} {
+		across, sub := 1, 1
+		switch style {
+		case StyleBraille:
+			across, sub = 2, 4
+		case StyleBlock:
+			sub = 2
+		}
+		for cols := 1; cols <= 40; cols++ {
+			for rows := 1; rows <= 3; rows++ {
+				out := Chart(vals, nil, 10, cols, rows, style)
+				points, levels := cols*across, rows*sub
+				for x := range points {
+					v := spanMax(vals, x, points)
+					want := -1
+					if !math.IsNaN(v) {
+						want = clamp(int(math.Round(v/10*float64(levels-1))), 0, levels-1)
+					}
+					for lv := range levels {
+						fromTop := levels - 1 - lv
+						lit := litAt(out[fromTop/sub][x/across], style, fromTop%sub, x%across)
+						if lit != (lv <= want) {
+							t.Fatalf("%s %dx%d point %d (value %v): level %d lit %v, want up to %d", style, cols, rows, x, v, lv, lit, want)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// litAt reads one dot (braille), half (block) or mark (ascii) of a cell.
+func litAt(c ChartCell, style string, sub, across int) bool {
+	switch style {
+	case StyleBraille:
+		return []rune(c.Text)[0]&brailleTop[sub][across] != 0
+	case StyleBlock:
+		return c.Text == Full || sub == 0 && c.Text == Upper || sub == 1 && c.Text == Spark4
+	}
+	return c.Text != " "
 }
