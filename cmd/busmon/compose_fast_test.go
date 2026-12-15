@@ -85,9 +85,14 @@ func TestFieldEditSkipsTheRefresh(t *testing.T) {
 // stale base is never shown).
 func TestFieldEditFrameEqualsTheFullPath(t *testing.T) {
 	pinLocal(t)
-	fast := composeWith(t, "hello world")
-	full := fast
+	// Two models built apart: a copy of one would share its compose window,
+	// feed and caches, and the full twin's key would edit the fast one's
+	// text too, hiding a fast path that drops or changes an edit (r2).
+	fast, full := composeWith(t, "hello world"), composeWith(t, "hello world")
 	full.cfg.fullPath = true // the twin: every key through refresh and a fresh base
+	if fast.ui.compose == full.ui.compose || fast.feed == full.feed || fast.motion == full.motion {
+		t.Fatal("the twins share state")
+	}
 	fast.cache, full.cache = newViewCache(), newViewCache()
 	fast.ui.flash, full.ui.flash = "a flash the first key clears", "a flash the first key clears"
 	_, _ = fast.View(), full.View() // the base kept with the flash on screen
@@ -121,6 +126,9 @@ func TestFieldEditFrameEqualsTheFullPath(t *testing.T) {
 		if a, b := fast.View().Content, full.View().Content; a != b {
 			t.Fatalf("step %d (%T %v): the fast frame differs from the full path's\nfast:\n%s\nfull:\n%s", i, s, s, fast.grid().plain(), full.grid().plain())
 		}
+	}
+	if a, b := fast.ui.compose.area.value(), full.ui.compose.area.value(); a != b || a == "" {
+		t.Errorf("the twins' texts: fast %q, full %q", a, b)
 	}
 	if fast.cache.refreshes >= full.cache.refreshes {
 		t.Errorf("the fast twin refreshed %d times, the full %d", fast.cache.refreshes, full.cache.refreshes)
