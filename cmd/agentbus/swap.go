@@ -374,7 +374,7 @@ func runSwap(ctx context.Context, b *bus.Bus, d swapDeps, self string, args []st
 		sent, err = b.CmdOnce(ctx, "resumed:"+snap.Provider+":"+role, episode, self, role, text)
 	}
 	if err == nil && !sent {
-		_, err = b.Cmd(ctx, self, role, bus.CmdDirective, "", text)
+		_, err = b.Cmd(bus.Composed(ctx), self, role, bus.CmdDirective, "", text) // composed: the resume (§7.1)
 	}
 	if err != nil {
 		return warn("swapped, but the resume was not sent (%v); %s", err, retry)

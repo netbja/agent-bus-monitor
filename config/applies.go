@@ -103,6 +103,7 @@ var applies = map[string]Applies{
 	"limits.command_memory": AppliesRun, "limits.command_time": AppliesRun, "limits.command_cpu": AppliesRun,
 	// each writer, at each write
 	"bus.report_max": AppliesLive, "bus.report_full_max": AppliesLive, "bus.verdict_max": AppliesLive,
+	"bus.cap_challenge": AppliesLive, "bus.cap_verdict": AppliesLive, "bus.cap_report": AppliesLive, "bus.cap_directive": AppliesLive, "bus.caps": AppliesLive,
 	// commands, at each run
 	"services.manager": AppliesRun, "limits.holder_memory_max": AppliesRun, "limits.holder_memory_high": AppliesRun, "limits.holder_swap_max": AppliesRun, "limits.agent_memory_max": AppliesLive, "limits.holder_self_max": AppliesRun, "limits.agent_swap_max": AppliesLive, "attach.prefix": AppliesRun, "services.start_at_login": AppliesRun, "start.team": AppliesRun,
 	"sentinel.reload": AppliesLive, "suspend.wait": AppliesRun, "suspend.auto_resume": AppliesRun, "board.wip_limit": AppliesRun,

@@ -103,7 +103,7 @@ func (gitEnvRunner) LookPath(name string) (string, error) { return exec.LookPath
 // master with the command to run, never a write of the plan's facts.
 func planLinkByMaster(b *bus.Bus, self string) (func(context.Context, string, int) error, func(context.Context, string, string) error) {
 	ask := func(ctx context.Context, command string) error {
-		_, err := b.Cmd(ctx, self, "master", bus.CmdDirective, "", "record the delivery in the plan: agentbus "+command)
+		_, err := b.Cmd(bus.Composed(ctx), self, "master", bus.CmdDirective, "", "record the delivery in the plan: agentbus "+command)
 		return err
 	}
 	return func(ctx context.Context, task string, n int) error {
@@ -147,7 +147,7 @@ func realDeliverDeps(b *bus.Bus, self, dir string) deliverDeps {
 		d.Report = func(ctx context.Context, msg string) error {
 			id, err := b.Report(ctx, self, bus.ReportNote, msg)
 			if err == nil {
-				_, err = b.Cmd(ctx, self, "master", bus.CmdDirective, id, reportNotice(id, msg))
+				_, err = b.Cmd(bus.Composed(ctx), self, "master", bus.CmdDirective, id, reportNotice(id, msg))
 			}
 			return err
 		}

@@ -298,6 +298,9 @@ func (b *Bus) planVerdict(ctx context.Context, e OutboxEntry) (relayPlan, error)
 	if err := ValidateText(cmdMsg, CmdMaxRunes); err != nil {
 		return refuse("%v", err), nil
 	}
+	if err := CheckBody(ctx, CapVerdict, "verdict", cmdMsg, false); err != nil { // the reviewer's CLI warned before its outbox write
+		return refuse("%v", err), nil
+	}
 	if agents, err := b.Agents(ctx); err == nil {
 		v.AuthorProvider = ProviderFor(agents[v.Author].Client, agents[v.Author].Provider)
 		v.ReviewerProvider = ProviderFor(agents[e.Owner].Client, agents[e.Owner].Provider)
@@ -391,6 +394,9 @@ func (b *Bus) planReply(ctx context.Context, e OutboxEntry) (relayPlan, error) {
 	if err := ValidateText(msg, CmdMaxRunes); err != nil {
 		return refuse("%v", err), nil
 	}
+	if err := CheckBody(ctx, CapDirective, "reply", msg, false); err != nil {
+		return refuse("%v", err), nil
+	}
 	if !validStreamID(ref) {
 		return refuse("reply needs the ref of the entry it answers"), nil
 	}
@@ -470,6 +476,9 @@ func (b *Bus) planReport(e OutboxEntry) relayPlan {
 		return refuse("needs %q: answer or read", needs)
 	}
 	if err := ValidateText(msg, reportFullMax()); err != nil {
+		return refuse("%v", err)
+	}
+	if err := CheckBody(context.Background(), CapReport, "report", msg, false); err != nil {
 		return refuse("%v", err)
 	}
 	var to []string

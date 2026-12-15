@@ -921,6 +921,20 @@ var Keys = append([]*Key{
 	{Name: "bus.report_max", Env: "AGENT_BUS_REPORT_MAX", Kind: Int, Default: 500, ReadBy: "each writer (per writer)", env: envPositiveInt, file: filePositiveInt},
 	{Name: "bus.report_full_max", Env: "AGENT_BUS_REPORT_FULL_MAX", Kind: Int, Default: 8000, ReadBy: "each writer (per writer)", env: envPositiveInt, file: filePositiveInt},
 	{Name: "bus.verdict_max", Env: "AGENT_BUS_VERDICT_MAX", Kind: Int, Default: 10000, ReadBy: "each writer (per writer)", env: envPositiveInt, file: filePositiveInt},
+	// context-economy §7.1: a body's cap per type, in UTF-8 bytes, below the
+	// hard limits above; bus.caps = warn sends it and prints one line (enforce
+	// comes with step 8).
+	{Name: "bus.cap_challenge", Env: "AGENT_BUS_CAP_CHALLENGE", Kind: Int, Default: 4096, ReadBy: "each writer (per writer)", env: envPositiveInt, file: filePositiveInt},
+	{Name: "bus.cap_verdict", Env: "AGENT_BUS_CAP_VERDICT", Kind: Int, Default: 2048, ReadBy: "each writer (per writer)", env: envPositiveInt, file: filePositiveInt},
+	{Name: "bus.cap_report", Env: "AGENT_BUS_CAP_REPORT", Kind: Int, Default: 2048, ReadBy: "each writer (per writer)", env: envPositiveInt, file: filePositiveInt},
+	{Name: "bus.cap_directive", Env: "AGENT_BUS_CAP_DIRECTIVE", Kind: Int, Default: 2048, ReadBy: "each writer (per writer)", env: envPositiveInt, file: filePositiveInt},
+	{Name: "bus.caps", Env: "AGENT_BUS_CAPS", Kind: String, Default: "warn", ReadBy: "each writer (per writer)", Options: values("off", "warn"),
+		env: func(raw string) (any, envResult) {
+			if raw = strings.ToLower(strings.TrimSpace(raw)); raw == "off" || raw == "warn" {
+				return raw, envUse
+			}
+			return nil, envSkip
+		}},
 	// projects-admin §5.5 (the person, Q3, Q6, Q7): what a project's delete
 	// (busmon's M page, busmon --delete) also removes from disk, both off.
 	// delete_files: the template and the worktrees (never roles.toml, never
