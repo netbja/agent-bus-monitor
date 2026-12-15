@@ -2,9 +2,12 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/netbja/agent-bus-monitor/bus"
 )
 
 // context-economy §8.1: a brief line clips its body at bus.read_clip bytes,
@@ -55,5 +58,39 @@ func TestBriefWriterReadsTheClip(t *testing.T) {
 	}
 	if want := "2-0 x [report]: " + strings.Repeat("b", 50) + "… (+30 bytes: agentbus show 2-0)\n"; out.String() != want {
 		t.Fatalf("drain line %q, want %q", out.String(), want)
+	}
+}
+
+// foureyes r1: the clip in the command the wake line names. On the test
+// broker, subscribe --drain --brief (runDrain, brief) clips an agent's
+// 700-byte directive at the default 600 and prints a person's 700-byte
+// directive whole.
+func TestBriefDrainClips(t *testing.T) {
+	t.Setenv("AGENT_BUS_READ_CLIP", "")
+	b, r := dialMain(t)
+	ctx := context.Background()
+	t.Cleanup(func() { r.Del(context.Background(), bus.ReceiverKey(b.Project(), "dev")) })
+	agentBody, personBody := strings.Repeat("a", 700), strings.Repeat("p", 700)
+	a, err := b.Cmd(ctx, "master", "dev", "directive", "", agentBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := b.HumanCmd(ctx, "charlie", "dev", personBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if code := runDrain(ctx, b, "dev", "host-1", &out, true); code != 0 {
+		t.Fatalf("drain exit %d: %s", code, out.String())
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("%d lines: %q", len(lines), out.String())
+	}
+	if want := a + " master [directive]: " + strings.Repeat("a", 600) + "… (+100 bytes: agentbus show " + a + ")"; lines[0] != want {
+		t.Errorf("the agent's line %q, want %q", lines[0], want)
+	}
+	if !strings.HasPrefix(lines[1], p+" ") || !strings.HasSuffix(lines[1], personBody) || strings.Contains(lines[1], "agentbus show") {
+		t.Errorf("the person's line is not whole: %q", lines[1])
 	}
 }
