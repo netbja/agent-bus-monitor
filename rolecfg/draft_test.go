@@ -139,3 +139,31 @@ func TestDraftRoleCarriesTheBudgetBlock(t *testing.T) {
 		t.Fatalf("the Budget block is after the boot steps:\n%s", prompt)
 	}
 }
+
+// reviewer-codex on context-economy-7 r2: BudgetBlock is the spec's text, read
+// from §10 itself (its quoted block), so a constant cut short or reworded
+// fails here and not only where it is copied.
+func TestBudgetBlockIsTheSpecText(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "docs", "superpowers", "specs", "2026-12-14-context-economy-design.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var quoted []string
+	in := false
+	for _, l := range strings.Split(string(b), "\n") {
+		l = strings.TrimSpace(l)
+		if strings.HasPrefix(l, "> **Budget.**") {
+			in = true
+		}
+		if in {
+			if !strings.HasPrefix(l, ">") {
+				break
+			}
+			quoted = append(quoted, strings.TrimSpace(strings.TrimPrefix(l, ">")))
+		}
+	}
+	spec := strings.Join(strings.Fields(strings.Join(quoted, " ")), " ")
+	if len(quoted) < 5 || spec != BudgetBlock {
+		t.Fatalf("BudgetBlock is not §10's quoted block:\nspec  %q\nconst %q", spec, BudgetBlock)
+	}
+}
