@@ -361,3 +361,37 @@ func TestChatOwnEntryFromTheTailIsOneLine(t *testing.T) {
 		}
 	}
 }
+
+// foureyes r1: text written after a send and kept by Esc survives the send's
+// success; the spent draft is cleared only while the chat holds the input.
+func TestChatSendDoneAfterCloseKeepsTheFollowUp(t *testing.T) {
+	f := &fakeWriter{}
+	m := openChat(t, chatShell(t, 120, 40, f, t.TempDir()), "coder")
+	m, cmd := pressCmd(t, typeText(t, m, "first"), kCtrlS)
+	m = keys(t, typeText(t, m, "follow-up"), kEsc)
+	if m.ui.compose != nil {
+		t.Fatal("Esc did not close the chat")
+	}
+	m = chatRun(t, m, cmd)
+	if d := m.ui.msgCompose; d.to != "@coder" || d.body != "follow-up" {
+		t.Fatalf("the follow-up is lost: %+v", d)
+	}
+	if !slices.Equal(f.sent, []string{"cmd coder first"}) {
+		t.Fatalf("sent %q", f.sent)
+	}
+}
+
+// security L2: a cmd and a report may carry the same id in their two
+// streams; both are in the thread, each with its own text.
+func TestChatSameIDInTwoStreamsIsTwoLines(t *testing.T) {
+	m := openChat(t, chatShell(t, 140, 45, &fakeWriter{}, t.TempDir()), "coder")
+	id := histID(time.Now())
+	m = step(t, m, tailMsg{events: []bus.Event{
+		{ID: id, Kind: "cmd", Type: bus.CmdReply, From: "coder", Target: "charlie", Message: "the cmd's text"},
+		{ID: id, Kind: "report", Agent: "coder", To: "charlie", Message: "the report's text"},
+	}})
+	pane := strings.Join(paneText(m), "\n")
+	if !strings.Contains(pane, "the cmd's text") || !strings.Contains(pane, "the report's text") {
+		t.Fatalf("one stream's line is hidden:\n%s", pane)
+	}
+}

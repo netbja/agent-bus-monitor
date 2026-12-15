@@ -30,6 +30,7 @@ const chatSentKeep = 500
 // chatEntry is one message of the thread.
 type chatEntry struct {
 	id       string
+	stream   string // cmd or report: an id names an entry only with its stream
 	at       time.Time
 	person   bool   // a line that says it is the person's (you only for an id busmon sent)
 	text     string // as written: drawn through renderMarkdown only
@@ -198,7 +199,7 @@ func (m *Model) chatTail(evs []bus.Event) {
 // (§8.2): the person's directive or reply to the agent, the agent's
 // directive or reply to the person, its report addressed to the person.
 func chatEntryOf(e bus.Event, agent, self string) (chatEntry, bool) {
-	ce := chatEntry{id: e.ID, at: bus.IDTime(e.ID)}
+	ce := chatEntry{id: e.ID, stream: e.Kind, at: bus.IDTime(e.ID)}
 	switch {
 	case e.Kind == "cmd" && (e.Type == bus.CmdDirective || e.Type == bus.CmdReply) && e.From == self && e.Target == agent:
 		ce.person, ce.text = true, e.Message
@@ -226,12 +227,12 @@ func (m *Model) chatAdd(ch *chatView, e bus.Event) {
 		return
 	}
 	for _, x := range ch.entries {
-		if x.id == ce.id || ce.notice != "" && x.id == ce.notice {
+		if x.stream == ce.stream && x.id == ce.id || ce.notice != "" && x.stream == "report" && x.id == ce.notice {
 			return
 		}
 	}
 	if e.Kind == "report" {
-		ch.entries = slices.DeleteFunc(ch.entries, func(x chatEntry) bool { return x.notice == e.ID })
+		ch.entries = slices.DeleteFunc(ch.entries, func(x chatEntry) bool { return x.stream == "cmd" && x.notice == e.ID })
 	}
 	i := len(ch.entries)
 	for i > 0 && (ch.entries[i-1].pending || bus.IDLess(ce.id, ch.entries[i-1].id)) {
@@ -291,9 +292,12 @@ func (m *Model) chatSendDone(seq int, msg sendResultMsg, failed bool) {
 	}
 	m.keepSent(id)
 	m.chatSent(seq, id, true)
-	// The window's draft is spent, as sentCompose spends it; a held draft
-	// stays held while the chat is open and opens next once it closes empty.
-	m.ui.msgCompose = composeDraft{}
+	// The window's draft is spent, as sentCompose spends it, while the chat
+	// is open: its input holds what is written since. Closed, the saved draft
+	// is what was written after the send, and stays (keepMessageDraft's rule).
+	if c := m.ui.compose; c != nil && c.kind == composeMessage {
+		m.ui.msgCompose = composeDraft{}
+	}
 }
 
 // chatSent marks the pending line seq as sent under id, or drops it.
@@ -306,11 +310,11 @@ func (m *Model) chatSent(seq int, id string, ok bool) {
 		if ch.entries[i].seq != seq || !ch.entries[i].pending {
 			continue
 		}
-		dup := slices.ContainsFunc(ch.entries, func(x chatEntry) bool { return ok && id != "" && x.id == id })
+		dup := slices.ContainsFunc(ch.entries, func(x chatEntry) bool { return ok && id != "" && x.stream == "cmd" && x.id == id })
 		if !ok || dup { // failed, or its entry came first from the tail: that line stays
 			ch.entries = slices.Delete(ch.entries, i, i+1)
 		} else {
-			ch.entries[i].pending, ch.entries[i].id = false, id
+			ch.entries[i].pending, ch.entries[i].id, ch.entries[i].stream = false, id, "cmd"
 			ch.entries[i].at = bus.IDTime(id)
 		}
 		ch.dirty = true
@@ -415,7 +419,7 @@ func (m *Model) chatRows(ch *chatView, w int) []Line {
 		}
 		head := Line{{Text: e.at.Local().Format("15:04") + " ", Role: RoleMuted}}
 		switch {
-		case e.person && (e.pending || sent[e.id]):
+		case e.person && (e.pending || e.stream == "cmd" && sent[e.id]):
 			head = append(head, Seg{Text: "you", Role: RoleAccent, Bold: true})
 		case e.person:
 			head = append(head, Seg{Text: "you? (unverified)", Role: RoleAttention})
@@ -430,7 +434,7 @@ func (m *Model) chatRows(ch *chatView, w int) []Line {
 		if e.pending || e.id == "" {
 			body = renderMarkdown(e.text, max(1, w-2))
 		} else {
-			body = m.cache.markdown("chat:"+e.id, e.text, max(1, w-2))
+			body = m.cache.markdown("chat:"+e.stream+":"+e.id, e.text, max(1, w-2))
 		}
 		for _, l := range body {
 			out = append(out, append(Line{{Text: "  "}}, l...))

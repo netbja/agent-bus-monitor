@@ -14,9 +14,9 @@ type busmonCache struct {
 	Project   string           `json:"project"`
 	LastVisit int64            `json:"last_visit,omitempty"`
 	Snoozes   map[string]int64 `json:"snoozes,omitempty"`
-	Read      []string         `json:"read,omitempty"` // entries for the person that they opened (unread.go)
+	Read      []string         `json:"read,omitempty"`     // entries for the person that they opened (unread.go)
 	Answered  []string         `json:"answered,omitempty"` // --needs answer reports replied to from their page (triage-dedupe §3)
-	Sent      []string         `json:"sent,omitempty"`     // the ids of busmon's own chat sends: their lines are "you" (busmon-future §8.2)
+	Sent      []string         `json:"sent,omitempty"`     // the ids of busmon's own chat sends: their lines are "you" (busmon-future §8.2); display only, never a proof (agents share the uid and can write this file)
 }
 
 func busmonCachePath(project string) string {
