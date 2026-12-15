@@ -40,6 +40,7 @@ func TestShuttleRecordsItsSource(t *testing.T) {
 func TestShuttleInBusmon(t *testing.T) {
 	pinLocal(t)
 	key := "task:" + hostileTask
+	stood := -1 // the card's first row in Review before it moved
 	run := func(t *testing.T, on, noColor bool) (*Model, map[boardCol]int, int, func(time.Duration) *grid) {
 		saved := th
 		t.Cleanup(func() { th = saved })
@@ -52,6 +53,7 @@ func TestShuttleInBusmon(t *testing.T) {
 			t.Fatalf("the card starts in %v, want Review", c)
 		}
 		before := len(rowsOf(m, boardReview, key))
+		stood = firstRow(m, boardReview, func(r boardLine) bool { return r.key == key })
 		snap := m.snap
 		snap.board = map[string]bus.BoardEntry{}
 		for k, v := range m.snap.board {
@@ -106,6 +108,9 @@ func TestShuttleInBusmon(t *testing.T) {
 			t.Errorf("p=0.1: counts %v, want Review %d and In progress %d (as drawn)", mp.boardV.counts, final[boardReview]+1, final[boardInProgress]-1)
 		}
 		g10 := len(ghostRowsOf(*mp, boardReview, key))
+		if at := firstRow(*mp, boardReview, func(r boardLine) bool { return r.ghost == key }); at != stood {
+			t.Errorf("p=0.1: the ghost folds at row %d of Review, the card stood at %d", at, stood)
+		}
 		at(frac(0.2))
 		if g20 := len(ghostRowsOf(*mp, boardReview, key)); g20 > g10 || g20 < 1 {
 			t.Errorf("the ghost does not fold: %d rows at p=0.1, %d at p=0.2", g10, g20)
@@ -156,8 +161,8 @@ func TestShuttleInBusmon(t *testing.T) {
 		// End: the layout at rest, counts as the board's, no ink ever.
 		g = at(motionTimings.Shuttle + motionTimings.Strip)
 		n := len(rowsOf(*mp, boardInProgress, key))
-		if n < u80 {
-			t.Errorf("after the flight: %d rows, fewer than mid-unfold", n)
+		if n <= u80 {
+			t.Errorf("after the flight: %d rows, not more than at p=0.8 (%d): no unfold", n, u80)
 		}
 		if rest := colRows(*mp, boardInProgress); mid != rest-n { // the other cards closed up: no blank where it lands
 			t.Errorf("In progress had %d rows mid-flight, want %d (%d at rest less the card's %d)", mid, rest-n, rest, n)
@@ -235,6 +240,21 @@ func rowsOf(m Model, c boardCol, key string) []boardLine {
 		}
 	}
 	return out
+}
+
+// firstRow is the index of column c's first row that is, -1 none.
+func firstRow(m Model, c boardCol, is func(boardLine) bool) int {
+	for _, cv := range m.boardV.cols {
+		if cv.col != c {
+			continue
+		}
+		for i, r := range cv.rows {
+			if is(r) {
+				return i
+			}
+		}
+	}
+	return -1
 }
 
 // colRows is how many rows column c has in the fill's layout.
