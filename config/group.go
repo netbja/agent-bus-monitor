@@ -48,7 +48,7 @@ var groups = map[string]Group{
 	"notify.delay": GroupNotifications, "notify.max_per_hour": GroupNotifications, "notify.quiet": GroupNotifications, "notify.quiet_exempt": GroupNotifications,
 	"projects.delete_files": GroupProjects, "projects.delete_backups": GroupProjects,
 	"bus.report_max": GroupBusCaps, "bus.report_full_max": GroupBusCaps, "bus.verdict_max": GroupBusCaps,
-	"bus.cap_challenge": GroupBusCaps, "bus.cap_verdict": GroupBusCaps, "bus.cap_report": GroupBusCaps, "bus.cap_directive": GroupBusCaps, "bus.caps": GroupBusCaps,
+	"bus.cap_challenge": GroupBusCaps, "bus.cap_verdict": GroupBusCaps, "bus.cap_report": GroupBusCaps, "bus.cap_directive": GroupBusCaps, "bus.caps": GroupBusCaps, "bus.read_clip": GroupBusCaps,
 }
 
 // Group is k's group on the settings page; "" for a key not placed yet.

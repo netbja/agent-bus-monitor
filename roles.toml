@@ -336,6 +336,9 @@ allow = [
   # launch's project only. verdicts --subject <s> takes a free argument: no allow rule, so auto
   # mode decides it (a prompt before security-auto).
   "Bash(agentbus subscribe --drain security)", "Bash(agentbus gate security)",
+  # The wake line names the brief drain (context-economy §8.1); the drain above stays allowed
+  # for one release.
+  "Bash(agentbus subscribe --drain --brief security)",
   # Its own state, all day (status-allow-wildcard, master): the one prefix here. Only status,
   # only its own name: presence about itself, no secret, merge or deliver. The CLI joins every
   # word after the state into the text (no flag follows the verb), and the client refuses

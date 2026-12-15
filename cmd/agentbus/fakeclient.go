@@ -188,7 +188,7 @@ func runFakeClient(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 	ui.draw("", false, true)
 	ui.loop(stdin, func(line string) { f.hooks("UserPromptSubmit", line) }, func(line string) {
 		time.Sleep(300 * time.Millisecond)
-		if strings.Contains(line, "subscribe --drain "+agent) {
+		if strings.Contains(line, "subscribe --drain "+agent) || strings.Contains(line, "subscribe --drain --brief "+agent) {
 			out := f.agentbus("subscribe", "--drain", agent)
 			ui.history = append(ui.history, "drained "+strconv.Itoa(strings.Count(out, `"event":"cmd"`)))
 		}

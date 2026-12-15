@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const wakeText = "[agentbus#a1b2c3] demo: 2 message(s) waiting for fake. Run: agentbus --project demo subscribe --drain fake"
+const wakeText = "[agentbus#a1b2c3] demo: 2 message(s) waiting for fake. Run: agentbus --project demo subscribe --drain --brief fake"
 
 func submitHolder(t *testing.T, set ...func(*Config)) string {
 	t.Helper()

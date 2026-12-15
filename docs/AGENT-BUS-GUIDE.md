@@ -431,7 +431,7 @@ focused, and running the process the agent registered with its last `agentbus st
 start time, recorded only when `status` runs inside herdr) — and types one fixed line:
 
 ```
-[agentbus#3fa9c1] trading: 2 message(s) waiting for claude1. Run: agentbus --project trading subscribe --drain claude1
+[agentbus#3fa9c1] trading: 2 message(s) waiting for claude1. Run: agentbus --project trading subscribe --drain --brief claude1
 ```
 
 No message content is ever typed. At most one wake per agent per 60s, three per backlog;
@@ -440,6 +440,11 @@ agent in herdr state `working` gets 4× that), the dispatcher sends an `escalati
 `--escalate-to` (default `master`) and a `notify`. Entries older than `--horizon` (24h) never
 wake anyone on their own. An agent registered from an older binary or outside herdr (no pid
 in its snapshot) is never prompted. Only `{project}:cmd` wakes; `report` and `notify` never do.
+
+The line names the brief drain (context-economy §8.1): one line per entry, a body past
+`bus.read_clip` bytes (600 by default) cut on a character and ended `… (+N bytes: agentbus show
+<id>)`, a person's entry whole. Without `--brief` the drain prints the JSON below, every entry
+whole.
 
 **On a wake line, run `agentbus --project <p> subscribe --drain <self>` first — never a plain
 `subscribe`.** A plain `subscribe` floors at "now" and acknowledges every older entry unseen,

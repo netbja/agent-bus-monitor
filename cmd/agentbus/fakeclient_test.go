@@ -138,7 +138,7 @@ func TestFakeClaudeOnATerminal(t *testing.T) {
 		t.Fatalf("screen does not say the resume:\n%s", screen.String())
 	}
 	// The wake line, as the dispatcher types it: a bracketed paste, then Enter.
-	f.WriteString("\x1b[200~[agentbus#1] demo: 1 message(s) waiting for coder. Run: agentbus --project demo subscribe --drain coder\x1b[201~")
+	f.WriteString("\x1b[200~[agentbus#1] demo: 1 message(s) waiting for coder. Run: agentbus --project demo subscribe --drain --brief coder\x1b[201~")
 	time.Sleep(100 * time.Millisecond)
 	f.WriteString("\r")
 	if !until(10*time.Second, func() bool {
