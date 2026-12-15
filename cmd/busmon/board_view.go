@@ -935,7 +935,7 @@ func (m Model) drawBoard(g cellSink, r Rect) {
 	}
 	if f, ok := m.flightOf(); ok { // the capsule rides the headers' rule (board-plan J)
 		if x, l, ok := m.railLine(f, v.cols, boardColsOf(m.ui.now.done), r.W); ok {
-			drawLine(g, r.X+x, r.Y+1, r.W-x, l, false)
+			drawLine(g, r.X+x, r.Y+1, min(l.Width(), r.W-x), l, false) // its own cells: the rules beside it stay
 		}
 	}
 	for i, dl := range v.drawer[:min(len(v.drawer), r.H-boardH)] {

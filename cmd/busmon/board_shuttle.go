@@ -112,7 +112,7 @@ func unfoldRows(rows []boardLine, f flight) []boardLine {
 }
 
 // ghostRows are the column the card left with its ghost folding where it
-// stood: before the card that followed it, else last. The ghost's rows are
+// stood: before the card that followed it, else last above the tail folds. The ghost's rows are
 // the card's own, unselectable, from all of them down to one.
 func (m *Model) ghostRows(rows []boardLine, f flight, w int) []boardLine {
 	card, ok := m.boardCardOf(f.key)
@@ -129,7 +129,13 @@ func (m *Model) ghostRows(rows []boardLine, f flight, w int) []boardLine {
 	if len(rows) == 1 && rows[0].key == "" && rows[0].ghost == "" { // "nothing here": the ghost is the column
 		return ghost
 	}
-	at := len(rows)
+	at := len(rows) // last, but above the column's tail folds (queued, other open)
+	for i, r := range rows {
+		if r.key == boardFoldQueued || r.key == boardFoldOther {
+			at = i
+			break
+		}
+	}
 	if f.tr.Next != "" {
 		for i, r := range rows {
 			if r.key == f.tr.Next {

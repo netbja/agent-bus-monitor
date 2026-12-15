@@ -138,6 +138,14 @@ func TestShuttleInBusmon(t *testing.T) {
 			t.Errorf("p=0.5: the frame does not count the card in flight once (%d cards)", total)
 		}
 		x50 := x
+		railMid, railY := []rune(g.rowText(y)), y
+		capEnd := -1 // the capsule's right end
+		for i := x; i < len(railMid); i++ {
+			if string(railMid[i]) == GlyphEighth4 {
+				capEnd = i
+				break
+			}
+		}
 		mid := colRows(*mp, boardInProgress)
 		g = at(frac(0.6))
 		if _, x60 := railCapsule(g); x60 >= x50 {
@@ -163,6 +171,17 @@ func TestShuttleInBusmon(t *testing.T) {
 		n := len(rowsOf(*mp, boardInProgress, key))
 		if n <= u80 {
 			t.Errorf("after the flight: %d rows, not more than at p=0.8 (%d): no unfold", n, u80)
+		}
+		if capEnd < 0 {
+			t.Error("p=0.5: the capsule has no right end")
+		} else {
+			from := capEnd + 1
+			for from < len(railMid) && string(railMid[from]) == GlyphFocusBar { // its wake (the flight runs left)
+				from++
+			}
+			if rest := []rune(g.rowText(railY)); string(railMid[from:]) != string(rest[from:]) { // the rail draws its own cells only
+				t.Errorf("p=0.5: the rule right of the capsule is not the rule at rest:\n mid %q\nrest %q", string(railMid[from:]), string(rest[from:]))
+			}
 		}
 		if rest := colRows(*mp, boardInProgress); mid != rest-n { // the other cards closed up: no blank where it lands
 			t.Errorf("In progress had %d rows mid-flight, want %d (%d at rest less the card's %d)", mid, rest-n, rest, n)
@@ -224,6 +243,32 @@ func TestShuttleInBusmon(t *testing.T) {
 			t.Error("the card not in In progress after the resize")
 		}
 	})
+}
+
+// The ghost folds before the card that followed it; with none (the last
+// card, or one that stood in a group), before the column's tail folds
+// (queued, other open), never under them.
+func TestShuttleGhostPlace(t *testing.T) {
+	pinLocal(t)
+	m, _ := boardShell(t, 236, 60, nil)
+	key := "task:" + hostileTask
+	rows := []boardLine{{key: "task:x", bar: true}, {key: "task:y", bar: true}, {key: boardFoldQueued, bar: true}, {key: boardFoldOther, bar: true}}
+	for _, c := range []struct {
+		next string
+		at   int
+	}{{"task:y", 1}, {"", 2}, {"task:gone", 2}} {
+		out := m.ghostRows(rows, flight{key: key, tr: transition{Next: c.next}, p: 0.1}, 30)
+		at := -1
+		for i, r := range out {
+			if r.ghost == key {
+				at = i
+				break
+			}
+		}
+		if at != c.at {
+			t.Errorf("next %q: the ghost at row %d, want %d", c.next, at, c.at)
+		}
+	}
 }
 
 // rowsOf are the card's own rows in column c as the fill laid them out.
