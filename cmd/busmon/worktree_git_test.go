@@ -172,7 +172,7 @@ func TestWtGitEnv(t *testing.T) {
 // A repository's own config cannot run a program through the reads: an
 // fsmonitor hook and an external diff configured in it never run.
 func TestReadWorktreeRunsNoConfiguredProgram(t *testing.T) {
-	repo, _, git := wtRepo(t, "task-f", "coder2/task-f")
+	repo, wt, git := wtRepo(t, "task-f", "coder2/task-f")
 	mark := filepath.Join(t.TempDir(), "ran")
 	hook := filepath.Join(t.TempDir(), "hook.sh")
 	if err := os.WriteFile(hook, []byte("#!/bin/sh\ntouch "+mark+"\n"), 0o755); err != nil {
@@ -180,13 +180,21 @@ func TestReadWorktreeRunsNoConfiguredProgram(t *testing.T) {
 	}
 	git(repo, "config", "core.fsmonitor", hook)
 	git(repo, "config", "diff.external", hook)
+	git(repo, "config", "diff.x.textconv", hook)
+	git(repo, "config", "filter.x.clean", hook)
+	git(repo, "config", "filter.x.process", hook)
+	git(repo, "config", "filter.x.required", "true")
+	git(repo, "config", "filter.a=b.c.clean", hook) // a name holding = and dots
+	if err := os.WriteFile(filepath.Join(wt, ".gitattributes"), []byte("*.go filter=x diff=x\n*.txt filter=a=b.c\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	info := readWorktree(context.Background(), repo, "dev", wtWant{Task: "task-f", Branch: "coder2/task-f"}, testEnv())
-	readWorktreeDiff(context.Background(), info, "edit.go", testEnv())
+	d := readWorktreeDiff(context.Background(), info, "edit.go", testEnv())
 	if _, err := os.Stat(mark); err == nil {
 		t.Fatal("a program from the repository's config ran")
 	}
-	if info.Err != "" || len(info.Files) != 4 {
-		t.Fatalf("read: %+v", info)
+	if info.Err != "" || len(info.Files) != 5 || d.Err != "" || !strings.Contains(strings.Join(d.Lines, "\n"), "+var E = 3") {
+		t.Fatalf("read: %+v\ndiff: %+v", info, d)
 	}
 }
 

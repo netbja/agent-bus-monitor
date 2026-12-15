@@ -99,7 +99,7 @@ func wtGit(ctx context.Context, dir string, env []string, args ...string) ([]byt
 		if i := strings.IndexByte(msg, '\n'); i >= 0 {
 			msg = msg[:i]
 		}
-		return nil, fmt.Errorf("git %s: %v: %s", args[0], err, msg)
+		return nil, fmt.Errorf("git %s: %w: %s", args[0], err, msg)
 	}
 	return out.Bytes(), nil
 }
@@ -122,6 +122,40 @@ func (c *capped) Write(p []byte) (int, error) {
 // an option or a range.
 func wtBaseName(base string) bool {
 	return base != "" && !strings.HasPrefix(base, "-") && !strings.ContainsAny(base, " \t\n:^~?*[\\") && !strings.Contains(base, "..")
+}
+
+// wtSafeEnv is env for reads in dir with every filter driver dir's config
+// defines made inert (clean, smudge and process empty, not required): git
+// diff and status would run a clean filter .gitattributes assigns. The keys go
+// through GIT_CONFIG_COUNT, exact whatever the driver's name holds. A config
+// that cannot be read is an error: no read runs then.
+func wtSafeEnv(ctx context.Context, dir string, env []string) ([]string, error) {
+	out, err := wtGit(ctx, dir, env, "config", "-z", "--name-only", "--get-regexp", `^filter\.`)
+	var ee *exec.ExitError
+	if err != nil && !(errors.As(err, &ee) && ee.ExitCode() == 1) { // 1: no such key
+		return nil, fmt.Errorf("the repository's config could not be read: %w", err)
+	}
+	seen := map[string]bool{}
+	var kv []string
+	for _, key := range strings.Split(string(out), "\x00") {
+		i := strings.LastIndexByte(key, '.')
+		if !strings.HasPrefix(key, "filter.") || i <= len("filter.") {
+			continue
+		}
+		name := key[len("filter."):i]
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		for _, v := range [][2]string{{"clean", ""}, {"smudge", ""}, {"process", ""}, {"required", "false"}} {
+			n := len(kv) / 2
+			kv = append(kv, fmt.Sprintf("GIT_CONFIG_KEY_%d=filter.%s.%s", n, name, v[0]), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", n, v[1]))
+		}
+	}
+	if len(kv) == 0 {
+		return env, nil
+	}
+	return append(slices.Concat(env, kv), fmt.Sprintf("GIT_CONFIG_COUNT=%d", len(kv)/2)), nil
 }
 
 // readWorktree reads want's worktree in repo against base.
@@ -160,6 +194,9 @@ func readWorktree(ctx context.Context, repo, base string, want wtWant, env []str
 	if !wtBaseName(base) {
 		return fail("the delivery base %q is not a branch name", base)
 	}
+	if env, err = wtSafeEnv(ctx, info.Path, env); err != nil {
+		return fail("%v", err)
+	}
 	for _, ref := range []string{"refs/remotes/origin/" + base, "refs/heads/" + base} {
 		if _, err := wtGit(ctx, info.Path, env, "rev-parse", "--verify", "--quiet", ref+"^{commit}"); err == nil {
 			info.BaseRef = strings.TrimPrefix(strings.TrimPrefix(ref, "refs/remotes/"), "refs/heads/")
@@ -187,7 +224,7 @@ func readWorktree(ctx context.Context, repo, base string, want wtWant, env []str
 		return fail("the fork point from %s could not be read: %v", info.BaseRef, err)
 	}
 	info.MergeBase = strings.TrimSpace(string(out))
-	if out, err = wtGit(ctx, info.Path, env, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--numstat", "-z", info.MergeBase, "--"); err != nil {
+	if out, err = wtGit(ctx, info.Path, env, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--ignore-submodules=all", "--numstat", "-z", info.MergeBase, "--"); err != nil {
 		return fail("the changed files could not be read: %v", err)
 	}
 	idx := map[string]int{} // a path's index in files
@@ -205,7 +242,7 @@ func readWorktree(ctx context.Context, repo, base string, want wtWant, env []str
 		idx[parts[2]] = len(files)
 		files = append(files, wtFile{Path: parts[2], Add: a, Del: d})
 	}
-	if out, err = wtGit(ctx, info.Path, env, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=normal"); err != nil {
+	if out, err = wtGit(ctx, info.Path, env, "status", "--porcelain=v1", "-z", "--no-renames", "--ignore-submodules=all", "--untracked-files=normal"); err != nil {
 		return fail("git status could not be read: %v", err)
 	}
 	for _, rec := range strings.Split(string(out), "\x00") {
@@ -245,7 +282,12 @@ func readWorktreeDiff(ctx context.Context, info wtInfo, path string, env []strin
 	}
 	ctx, cancel := context.WithTimeout(ctx, wtReadTimeout)
 	defer cancel()
-	out, err := wtGit(ctx, info.Path, env, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", info.MergeBase, "--", ":(literal)"+path)
+	env, err := wtSafeEnv(ctx, info.Path, env)
+	if err != nil {
+		d.Err = err.Error()
+		return d
+	}
+	out, err := wtGit(ctx, info.Path, env, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--ignore-submodules=all", "--no-color", info.MergeBase, "--", ":(literal)"+path)
 	if err != nil {
 		d.Err = err.Error()
 		return d
