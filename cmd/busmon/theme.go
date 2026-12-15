@@ -518,12 +518,16 @@ const (
 	nfHeartPulse  = "\U000f05f6" // nf-md-heart_pulse
 	nfCallSplit   = "\U000f00fb" // nf-md-call_split (dispatch; Nerd Fonts v3.5.1 glyphnames.json, header-icons-swap)
 	nfCalendarClk = "\U000f00f0" // nf-md-calendar_clock (missions; the same)
+
+	// The person and their decisions in nerd mode (busmon-human-bell-icons, Font Awesome).
+	nfUser = "\uf007" // nf-fa-user: the person, in humanInk, no circle
+	nfBell = "\uf0f3" // nf-fa-bell: the header's decisions, in the attention colour
 )
 
 // IconGlyphs is every icon, beside UIGlyphs in the closed set.
 var IconGlyphs = []string{fontClaude, fontCodex, fontKimi, fontDeepSeek, fontGemini, fontGrok, fontAgy,
 	nfAlphaA, nfAlphaD, nfAlphaG, nfAlphaK, nfAlphaL, nfAlphaM, nfAlphaO, nfAlphaX,
-	nfBus, nfHeartPulse, nfCallSplit, nfCalendarClk}
+	nfBus, nfHeartPulse, nfCallSplit, nfCalendarClk, nfUser, nfBell}
 
 var (
 	fontByClient   = map[string]string{"claude-code": fontClaude, "codex": fontCodex, "kimi-cli": fontKimi, "grok": fontGrok, "agy": fontAgy}
@@ -551,6 +555,45 @@ func agentIcon(mode, client, provider string) string {
 // providerIcon is an account's icon: keyed by provider in every mode (a window
 // belongs to the subscription, not a client).
 func providerIcon(mode, provider string) string { return agentIcon(mode, "", provider) }
+
+// humanInk is the person's silhouette colour (soft cyan), drawn by personInk.
+var humanInk = getColor("#55d6d0")
+
+// personInk is humanInk where the caps draw RGB, as a ramp's cell (fine, 256
+// colours up); otherwise none, so the role's colour: never a 24-bit escape
+// in 16 colours, nor any colour under NO_COLOR (foureyes r1).
+func personInk() Color {
+	if !drawCaps().Shade(finedraw.Ramp{{R: 0x55, G: 0xd6, B: 0xd0}}, 0, nil).UseRGB {
+		return colorDefault
+	}
+	return humanInk
+}
+
+// iconMode is display.icons for the rows that take no settings (the Activity
+// feed), set at start and when the setting changes, as renderMode is.
+var iconMode = iconsOff
+
+// humanGlyph is the person: nerd's silhouette, else GlyphHuman.
+func humanGlyph(mode string) string {
+	if mode == iconsNerd {
+		return nfUser
+	}
+	return GlyphHuman
+}
+
+// decisionGlyph heads the header's count of decisions the person owes: nerd's
+// bell, else GlyphHuman as before.
+func decisionGlyph(mode string) string {
+	if mode == iconsNerd {
+		return nfBell
+	}
+	return GlyphHuman
+}
+
+// humanSegs is the person's glyph, its own run in humanInk, then the rest.
+func humanSegs(mode, rest string, role Role) Line {
+	return Line{{Text: humanGlyph(mode), Ink: personInk(), Role: role}, {Text: " " + rest, Role: role}}
+}
 
 // The header's services (busmon-kanban §7.1).
 const (

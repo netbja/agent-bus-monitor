@@ -24,7 +24,7 @@ type eventLook struct {
 func lookEvent(e bus.Event) eventLook {
 	l := lookEvent1(e)
 	if e.Human && l.From != "" { // a person wrote it (busmon): their glyph and name
-		l.From = GlyphHuman + " " + displayName(l.From)
+		l.From = humanGlyph(iconMode) + " " + displayName(l.From)
 	}
 	return l
 }
@@ -148,6 +148,7 @@ var activityRowCalls int
 // tier and width, and for a day separator the day it is judged on. Colours
 // are not in it: rows carry roles, painted at draw time.
 type activityKey struct {
+	icons string // iconMode: the person's glyph
 	ev    bus.Event
 	at    int64
 	sep   bool
@@ -167,7 +168,7 @@ type activityCache struct{ rows, next map[activityKey]Line }
 
 // row is activityRowAt, laid out only when one of its inputs changed.
 func (c *activityCache) row(fl feedLine, tier Tier, width int, today time.Time) Line {
-	k := activityKey{ev: fl.ev, at: fl.at.UnixNano(), sep: fl.sep, to: len(fl.to), mark: fl.mark, tier: tier, width: width, ask: askRowInput(fl.ev), to2: strings.Join(noticeTargets(fl), ",")}
+	k := activityKey{icons: iconMode, ev: fl.ev, at: fl.at.UnixNano(), sep: fl.sep, to: len(fl.to), mark: fl.mark, tier: tier, width: width, ask: askRowInput(fl.ev), to2: strings.Join(noticeTargets(fl), ",")}
 	if fl.sep {
 		k.day = today.Format("2006-01-02")
 	}
@@ -225,7 +226,12 @@ func activityRowAt(fl feedLine, tier Tier, width int, today time.Time) Line {
 		}
 	}
 	c := colsFor(tier)
-	l := Line{markCell(fl.mark), col(fl.at.Format("15:04"), c.time, RoleMuted), col(Preview(look.From), c.from, RoleText)}
+	l := Line{markCell(fl.mark), col(fl.at.Format("15:04"), c.time, RoleMuted)}
+	if g := humanGlyph(iconMode); fl.ev.Human && c.from > 2 && strings.HasPrefix(look.From, g+" ") { // the silhouette in its own colour
+		l = append(l, Seg{Text: g + " ", Ink: personInk(), Role: RoleText}, col(Preview(strings.TrimPrefix(look.From, g+" ")), c.from-2, RoleText))
+	} else {
+		l = append(l, col(Preview(look.From), c.from, RoleText))
+	}
 	msg := Preview(look.Text)
 	if tier == TierNarrow {
 		if look.To != "" {
