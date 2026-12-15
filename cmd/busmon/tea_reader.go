@@ -92,7 +92,7 @@ type page struct {
 	item *attentionItem // the For you item this page was opened as (openForYouItem): its Context outlives the item
 
 	svc        *svcFacts   // ovServices: the facts the cards show (sel: the card selected)
-	about      *aboutState // ovAbout: the versions and the packet's run
+	host       buildHost   // ovHealth: this build and host (health_host.go)
 	svcBusy    bool        // ovServices, ovRedis: a refresh read is in flight
 	lead       string      // ovMessage, ovRequest: a first muted line (the Requests section's sentence)
 
@@ -315,6 +315,9 @@ func (m *Model) push(p page) tea.Cmd {
 	}
 	if p.kind == ovAgent { // its terminal's preview, read while the page is open
 		return m.termRead(p.serial)
+	}
+	if p.kind == ovHealth { // this build and host, read once (health_host.go)
+		return m.buildHostCmd(p.serial)
 	}
 	return nil
 }
@@ -577,6 +580,7 @@ func (m *Model) buildPage() bool {
 			v.sel = p.sel
 			p.title, p.body, p.hitems, p.plain = healthPageACL(s.guardianHealth, s.guardianNotes, gnow, m.cfg.project, v, width, acl)
 		}
+		p.body = append(p.body, buildHostSection(p.host, width)...) // after the checks: their rows' lines stay where hitems says
 		if p.sel < len(p.hitems) {
 			p.health.selID = p.hitems[p.sel].id
 		}
@@ -681,9 +685,6 @@ func (m *Model) buildPage() bool {
 		p.body, p.plines = projectsBody(withLiveCounts(*p.proj, m.liveCounts()), p.sel, m.layout.Tier, width, now, m.runningProject())
 	case ovNotifySetup:
 		p.title, p.body = notifySetupTitle(p.ns), notifySetupBody(p.ns, width, m.readerRows(), m.layout.Tier, m.width, m.height)
-	case ovAbout:
-		p.title, p.body = "About", aboutBody(*p.about, p.about.step(now), !m.aboutMotion(), width)
-		p.plain, p.plainWhat = strings.Join(p.about.versions.Lines, "\n"), "versions"
 	case ovTokens:
 		p.title = tokensTitle(s.budgets, s.holds, now)
 		icons := m.cfg.settings.Icons
@@ -953,10 +954,6 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 			break
 		}
 		return m.notifySetupKey(act, k)
-	case ovAbout:
-		if act == ActReplay {
-			return m.aboutReplay(p)
-		}
 	case ovPlan:
 		if act == ActShowDone { // d: show or fold DONE (home-inbox-drawer §4.4)
 			p.expanded, p.dirty = !p.expanded, true
@@ -1730,8 +1727,6 @@ func (m Model) pageOffers(act Action) bool {
 		return len(p.links) > 0
 	case ActSources:
 		return p.kind == ovMessage && p.ev.Kind == "report" && hasSources(messageBody(p.ev))
-	case ActReplay:
-		return p.kind == ovAbout
 	case ActShowDone:
 		return p.kind == ovPlan
 	case ActCopy: // y is decided on the Ideas pages (ideas-triage): Y copies the idea there

@@ -19,7 +19,7 @@
 │   ? Model drift         no current measurement                               │
 │   ── fine · 38  (a shows them) ──                                            │
 │                                                                              │
-│                                                                              │
-│                                                                              │
+│   This build and host                                                        │
+│             reading…                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ↑↓ j k scroll   y copy   n p ←→ next/prev   a all   esc q close   F5 health    

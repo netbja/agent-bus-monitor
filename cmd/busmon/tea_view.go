@@ -128,6 +128,9 @@ func (m Model) grid() *grid {
 	if d := m.ui.pausePopup; d != nil {
 		drawPausePopup(g, m.pauseDialogRect(), d.rec, d.sel, m.now)
 	}
+	if m.ui.about != nil { // About over everything but a question (busmon-about-modal)
+		m.drawAbout(g)
+	}
 	if m.ui.dialog != nil { // last: it dims everything under it
 		drawConfirmDialog(g, m.ui.dialog, m.width, m.height)
 	}

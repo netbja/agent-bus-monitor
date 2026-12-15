@@ -160,19 +160,14 @@ func watchCodex(ctx context.Context, st *shared, on bool, agents func(context.Co
 	}
 }
 
-// withCodexRow adds the line to the About page: a line of its text, and a
-// row of THIS BUILD with the install command as its note.
-func withCodexRow(line string, v aboutVersions) aboutVersions {
-	if line == "" {
-		return v
-	}
-	v.Lines = append(v.Lines, line)
+// codexRow is a newer Codex as Health's host section says it: what is
+// available, the install command as its note.
+func codexRow(line string) aboutRow {
 	what, cmd, _ := strings.Cut(strings.TrimPrefix(line, "codex "), ": ")
-	v.Build = append(v.Build, aboutRow{Label: "codex", Value: GlyphUp + " " + what, Role: RoleAttention, Note: cmd, NoteRole: RoleMuted})
-	return v
+	return aboutRow{Label: "codex", Value: GlyphUp + " " + what, Role: RoleAttention, Note: cmd, NoteRole: RoleMuted}
 }
 
-// withCodexUpdate gives the About page the watch's current line.
+// withCodexUpdate gives Health's host section the watch's current line.
 func withCodexUpdate(src aboutSources, st *shared) aboutSources {
 	src.codex = func() string {
 		st.mu.Lock()

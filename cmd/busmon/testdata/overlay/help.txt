@@ -57,7 +57,7 @@ KEYS
   S                    start a stopped project's services (agentbus service start: dispatch, then missions; the agents stay down), after y; the person's act, never an agent's
   O                    open the other project with the most for you, as the header's other: counter shows (read every 2 min, running projects only)
   H                    history: re-read the past, the archive on this host then the live streams (enter opens an entry)
-  A                    about: busmon's, agentbus's and Redis's versions (y copies them), and the bus at work
+  A                    about: busmon's, agentbus's, the protocol's, Go's and Redis's versions over the view (y copies them, esc or q closes); updates, Codex and the holder are on Health (F5)
   F1 ?                 help
   q                    quit
   ^C                   quit (everywhere)
@@ -109,7 +109,6 @@ KEYS
   shift-tab            a report's page, or an agent's with its last report: the link before (tab the next)
   z                    an agent's page in a terminal under 30 rows: open its Info frame, folded to one line (the state, its flags, the status), or fold it again
   s                    a report's page: unfold or fold its sources line (↳ N sources), one source a line, its ids links
-  r                    About (A): play the packet's run again
   1-3                  a report's page with suggested actions (the bar under it): run the n-th; open opens its page, reply shows the text the sender drafted and sends it as your press after y, never as your typed words (enter never runs one)
   1-3                  an item's page (For you): open its n-th Context line, a message attached to it, in full (a click too; on a question's page, or a report's with actions, where the digits choose an option or an action, a click)
   d                    the plan (p): show or fold the done tasks
@@ -236,7 +235,7 @@ COMMANDS
   /settings                  the settings page (C); also /C, /config
   /projects                  every project of this host (M); also /M
   /history                   the archive and the streams, newest first (H); also /H
-  /about                     versions and the bus line (A); also /A, /version
+  /about                     busmon's versions (A); also /A, /version
   /unread                    the next unread item for you (u); also /u
   /mark-all                  mark all read: Activity's unread lines no For you card holds (asks first) (N); also /N
   /mark                      mark the selected Activity line read or unread (m); also /m

@@ -16,8 +16,8 @@
 │   ? Model drift                      no current measurement                                                                              │
 │   ── fine · 38  (a shows them) ──                                                                                                        │
 │                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
+│   This build and host                                                                                                                    │
+│             reading…                                                                                                                     │
 │                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │

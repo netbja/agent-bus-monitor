@@ -51,10 +51,6 @@ func TestReplyKeyRFooter(t *testing.T) {
 	if !hintsHave(m, "reply") || !footerHas(m, "r reply") || hintsHave(m, "replay") {
 		t.Fatalf("footer: %q", footerText(m))
 	}
-	a, _ := openAboutIn(t, fixtureShell(t, 140, 40))
-	if !footerHas(a, "r replay") || hintsHave(a, "reply") {
-		t.Fatalf("About footer: %q", footerText(a))
-	}
 }
 
 func footerText(m Model) string {
@@ -100,9 +96,10 @@ func TestNoKeyCollisionPerMode(t *testing.T) {
 			shared[fmt.Sprintf("%d:%c", mode, r)] = true
 		}
 	}
-	// r is the one page-resolved key: replay on About, reply elsewhere.
-	if !shared[fmt.Sprintf("%d:%c", ModeOverlay, 'r')] {
-		t.Fatal("r is not shared by reply and replay on pages")
+	// r was shared with About's replay until About became a modal with no
+	// replay (busmon-about-modal): it is reply alone now.
+	if shared[fmt.Sprintf("%d:%c", ModeOverlay, 'r')] {
+		t.Fatal("r is still shared on pages")
 	}
 	pages := map[string]Model{}
 	msg := fixtureShell(t, 140, 40)
@@ -111,7 +108,6 @@ func TestNoKeyCollisionPerMode(t *testing.T) {
 	ag := fixtureShell(t, 140, 40)
 	ag.pushAgent("coder")
 	pages["agent"] = ag
-	pages["about"], _ = openAboutIn(t, fixtureShell(t, 140, 40))
 	for name, m := range pages {
 		n := 0
 		for _, b := range bindings(ModeOverlay) {

@@ -127,8 +127,7 @@ const (
 	ActReleases       // the Plan tab: show or hide its Releases column (V, plan-tab-r3 item 5)
 	ActSettings       // open the settings page (C)
 	ActHistory        // open the history page (H)
-	ActAbout          // open About (A): the versions and the bus line
-	ActReplay         // About: play the packet's run again (r)
+	ActAbout          // open About (A): the versions, a modal over the view
 	ActOlder          // History: load the days before
 	ActLineEdit       // the line: move its cursor or delete at it (the field does it)
 	ActGroupNext      // settings (C): → into the keys (or the next tab on a narrow page)
@@ -332,7 +331,7 @@ var (
 		{Keys: "S", Help: "start a stopped project's services (agentbus service start: dispatch, then missions; the agents stay down), after y; the person's act, never an agent's", Act: ActStartServices, match: runeIs('S')},
 		{Keys: "O", Help: "open the other project with the most for you, as the header's other: counter shows (read every 2 min, running projects only)", Act: ActOtherProject, match: runeIs('O')},
 		{Keys: "H", Help: "history: re-read the past, the archive on this host then the live streams (enter opens an entry)", Act: ActHistory, match: runeIs('H')},
-		{Keys: "A", Help: "about: busmon's, agentbus's and Redis's versions (y copies them), and the bus at work", Act: ActAbout, match: runeIs('A')},
+		{Keys: "A", Help: "about: busmon's, agentbus's, the protocol's, Go's and Redis's versions over the view (y copies them, esc or q closes); updates, Codex and the holder are on Health (F5)", Act: ActAbout, match: runeIs('A')},
 		{Keys: "F1", Hint: "help", Alt: "?", Act: ActHelp, match: either(keyIs(keyF1), runeIs('?'))},
 		{Keys: "q", Hint: "quit", Act: ActQuit, match: runeIs('q')},
 	}
@@ -464,7 +463,6 @@ var (
 		{Keys: "shift-tab", Help: "a report's page, or an agent's with its last report: the link before (tab the next)", Act: ActLinkPrev, OnPage: true, match: keyIs(keyBacktab)},
 		{Keys: "z", Hint: "info", Help: "an agent's page in a terminal under 30 rows: open its Info frame, folded to one line (the state, its flags, the status), or fold it again", Act: ActInfoFold, OnPage: true, match: runeIs('z')},
 		{Keys: "s", Hint: "sources", Help: "a report's page: unfold or fold its sources line (" + sourcesMark + "N sources), one source a line, its ids links", Act: ActSources, OnPage: true, match: runeIs('s')},
-		{Keys: "r", Hint: "replay", Help: "About (A): play the packet's run again", Act: ActReplay, OnPage: true, match: runeIs('r')},
 		{Keys: "1-3", Hint: "action", Help: "a report's page with suggested actions (the bar under it): run the n-th; open opens its page, reply shows the text the sender drafted and sends it as your press after y, never as your typed words (enter never runs one)", Act: ActRunAction, OnPage: true, match: runeIs('1', '2', '3')},
 		{Keys: "1-3", Hint: "context", Help: "an item's page (For you): open its n-th Context line, a message attached to it, in full (a click too; on a question's page, or a report's with actions, where the digits choose an option or an action, a click)", Act: ActContext, OnPage: true, match: runeIs('1', '2', '3')},
 		{Keys: "d", Hint: "done", Help: "the plan (p): show or fold the done tasks", Act: ActShowDone, OnPage: true, match: runeIs('d')},
@@ -475,7 +473,6 @@ var (
 		// After close: on a narrow footer the way out stays (message-reply-key).
 		{Keys: "+ -", Hint: "priority", Help: "a tracked request's page, the plan drawer (p) or a plan task's page: raise or lower its priority (low, normal, high)", Act: ActPriorityUp, OnPage: true, match: runeIs('+')},
 		{Keys: "-", Act: ActPriorityDown, OnPage: true, match: runeIs('-')},
-		// r is shared with About's replay: lookupOn takes the one the page offers (reply-key-r).
 		{Keys: "r", Hint: "reply", Alt: "i I", Help: "reply in the compose window: on an agent's page to that agent; on a message, report or note page to its sender, an agent, prefilled with re: and its first line", Act: ActComposeOpen, OnPage: true, match: runeIs('r', 'i', 'I')},
 	}
 	// settingsBindings: the C page (settings-panels, settings-focus). The focus
@@ -643,8 +640,8 @@ func lookup(m Mode, p PanelID, t Tier, ev Key) Action {
 
 // lookupOn is lookup on a page: of the bindings that match ev, the first that
 // is not OnPage or that the page offers (offers); when the page offers none of
-// them, the last one, so a key shared by two pages' actions (r: About's replay,
-// a message's reply) still reaches the handler that says why.
+// them, the last one, so a key shared by two pages' actions still reaches the
+// handler that says why.
 func lookupOn(m Mode, p PanelID, t Tier, ev Key, offers func(Action) bool) Action {
 	last := ActNone
 	for _, b := range bindings(m) {

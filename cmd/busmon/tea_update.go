@@ -55,6 +55,8 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
 	case m.ui.dialog != nil: // a yes/no question: above everything it was opened over
 		cmd = m.dialogKey(k)
+	case m.ui.about != nil: // About owns the keys while open (busmon-about-modal)
+		cmd = m.aboutKey(k)
 	case m.ui.pausePopup != nil:
 		cmd = m.pauseKey(k)
 	case m.ui.tour != nil:
@@ -661,7 +663,7 @@ func (m *Model) wheel(ms tea.Mouse) {
 	if m.ui.pausePopup == nil && m.atWheel(ms.X, ms.Y, delta) {
 		return // the @ popup's list
 	}
-	if m.ui.compose != nil || m.ui.pausePopup != nil || m.ui.reminder != nil || m.ui.dialog != nil || m.ui.merge != nil || m.ui.promote != nil || m.ui.acl != nil {
+	if m.ui.compose != nil || m.ui.pausePopup != nil || m.ui.reminder != nil || m.ui.dialog != nil || m.ui.about != nil || m.ui.merge != nil || m.ui.promote != nil || m.ui.acl != nil {
 		return // a window or a dialog is over the screen
 	}
 	if m.rd.open() && m.readerRect().contains(ms.X, ms.Y) {
@@ -700,7 +702,7 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		cmd := m.tourClick(ms.X, ms.Y)
 		m.refresh()
 		return cmd
-	case m.ui.merge != nil, m.ui.promote != nil, m.ui.acl != nil: // modal: a click does nothing, the keys answer it
+	case m.ui.merge != nil, m.ui.promote != nil, m.ui.acl != nil, m.ui.about != nil: // modal: a click does nothing, the keys answer it
 		return nil
 	case m.ui.reminder != nil: // modal: a click on an item acts on it
 		cmd := m.reminderClick(ms.X, ms.Y)
