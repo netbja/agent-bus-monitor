@@ -173,6 +173,7 @@ const (
 	ActColPrev        // Board: ← h, the previous column (busmon-kanban §5)
 	ActColNext        // Board: → l, the next column
 	ActNowClose       // Now: x, close an untracked thread after y
+	ActWorktree       // F: the task's worktree over the view (busmon-worktree-overlay)
 )
 
 // binding is one row of a mode's key table. The same rows drive the handler
@@ -331,6 +332,7 @@ var (
 		{Keys: "S", Help: "start a stopped project's services (agentbus service start: dispatch, then missions; the agents stay down), after y; the person's act, never an agent's", Act: ActStartServices, match: runeIs('S')},
 		{Keys: "O", Help: "open the other project with the most for you, as the header's other: counter shows (read every 2 min, running projects only)", Act: ActOtherProject, match: runeIs('O')},
 		{Keys: "H", Help: "history: re-read the past, the archive on this host then the live streams (enter opens an entry)", Act: ActHistory, match: runeIs('H')},
+		{Keys: "F", Help: "Board: the selected task's worktree over the view: its path, branch, ahead and behind the delivery base, the changed files (enter: a file's diff, read only; esc back, then close)", Act: ActWorktree, Panels: []PanelID{PanelNow}, match: runeIs('F')},
 		{Keys: "A", Help: "about: busmon's, agentbus's, the protocol's, Go's and Redis's versions over the view (y copies them, esc or q closes); updates, Codex and the holder are on Health (F5)", Act: ActAbout, match: runeIs('A')},
 		{Keys: "F1", Hint: "help", Alt: "?", Act: ActHelp, match: either(keyIs(keyF1), runeIs('?'))},
 		{Keys: "q", Hint: "quit", Act: ActQuit, match: runeIs('q')},
@@ -449,6 +451,7 @@ var (
 		{Keys: "t", Help: "in the help: the first-launch tour again; in History (H): the selected entry's thread; on an agent's page: attach to its terminal", Act: ActTour, match: runeIs('t')},
 		{Keys: "f", Hint: "filter", Help: "History (H): filter by @agent, a thread id or words; the Audit list (H, a): show one action, then the next, then all; a service log (F3, enter): its lines holding a word (esc clears it); an agent's page with its terminal: the focus to the other frame (its terminal or Info), whose j k and ←→ then move it", Act: ActFilter, OnPage: true, match: runeIs('f')},
 		{Keys: "enter s", Hint: "start", Help: "on a plan task waiting for you: start the discussion with master (the compose window, prefilled)", Act: ActPlanStart, OnPage: true, match: runeIs('s')}, // enter: through ActAsk's row, on that page
+		{Keys: "F", Hint: "worktree", Help: "a task's, a request's or a plan task's page: its worktree over the page: path, branch, ahead and behind the delivery base, the changed files (enter: a file's diff, read only)", Act: ActWorktree, OnPage: true, match: runeIs('F')},
 		{Keys: "o", Hint: "older", Help: "History (H): load the three days before", Act: ActOlder, OnPage: true, match: runeIs('o')},
 		{Keys: "a", Hint: "all", Help: "Health (F5): show or hide the fine checks (enter opens a check in place, y copies the command of a check the alert line names); a service log: show or fold the routine none decisions", Act: ActShowAll, OnPage: true, match: runeIs('a')},
 		{Keys: "a", Hint: "audit", Help: "History (H): the Audit list, the project's last 200 audit entries (who approved, merged, pushed or forced what), read only; f shows one action, then the next, then all; enter opens an entry in place, its ref first", Act: ActAudit, OnPage: true, match: runeIs('a')},

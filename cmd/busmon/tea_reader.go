@@ -912,6 +912,9 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 		}
 		return m.notifySetupKey(act, k)
 	}
+	if act == ActWorktree && m.pageOffers(act) { // F: the task's worktree over its page (busmon-worktree-overlay)
+		return m.openWorktree()
+	}
 	if act == ActInfoFold && p.kind == ovAgent && m.height < foldBelow && p.term != nil && p.term.found { // z: open or fold Info under its terminal (Q3)
 		p.infoOpen, p.dirty = !p.infoOpen, true
 		m.refresh()
@@ -1617,6 +1620,8 @@ func (m Model) pageOffers(act Action) bool {
 		return (p.kind == ovIdeas || p.kind == ovIdea) && p.ideas.pick == nil
 	case ActOlder:
 		return p.kind == ovHistory
+	case ActWorktree:
+		return p.kind == ovTask || p.kind == ovRequest || p.kind == ovPlanTask
 	case ActAudit:
 		return p.kind == ovHistory
 	case ActFilter:

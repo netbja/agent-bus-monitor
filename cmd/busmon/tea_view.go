@@ -127,6 +127,9 @@ func (m Model) grid() *grid {
 	if m.ui.about != nil { // About over everything but a question (busmon-about-modal)
 		m.drawAbout(g)
 	}
+	if m.ui.wt != nil { // the worktree overlay, as About (busmon-worktree-overlay)
+		m.drawWorktree(g)
+	}
 	if m.ui.dialog != nil { // last: it dims everything under it
 		drawConfirmDialog(g, m.ui.dialog, m.width, m.height)
 	}

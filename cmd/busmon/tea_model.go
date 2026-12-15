@@ -46,8 +46,11 @@ type shellConfig struct {
 	badge, lastProject bool
 	// holders reads the project's holders on this host for the Services page
 	// (agent-screen-blocked §4); nil reads none.
-	holders       func(context.Context) ([]holderRow, error)
-	ctx           context.Context
+	holders func(context.Context) ([]holderRow, error)
+	ctx     context.Context
+	// worktrees is the project's checkout on this machine and its delivery
+	// base, for the worktree overlay (F); nil: none known.
+	worktrees     func() (repo, base string, err error)
 	reader        busReader
 	w             busWriter // sends, answers, thread reads, removals, resume
 	st            *shared
@@ -167,6 +170,8 @@ type uiState struct {
 	dialog         *confirmDialog    // an open yes/no question (busmon-confirm-dialog)
 	about          *aboutModal       // About, open over the view (busmon-about-modal)
 	aboutSeq       int               // the last About's id: an earlier open's read is dropped
+	wt             *wtOverlay        // the worktree overlay (F), open over the view (busmon-worktree-overlay)
+	wtSeq          int               // the last overlay's id: an earlier open's reads are dropped
 	markAsk        []string          // the lines N asks about, as they were at the press (triage-unread §4)
 	markUndo       *markAct          // the last N or m, z's to undo once
 	sleepRun       *sleepRun         // agentbus suspend or resume running
@@ -446,6 +451,10 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.gotAboutVersions(msg)
 	case buildHostMsg:
 		m.gotBuildHost(msg)
+	case wtInfoMsg:
+		m.gotWorktree(msg)
+	case wtDiffMsg:
+		m.gotWorktreeDiff(msg)
 	case answerMsg:
 		return m.gotAnswer(msg)
 	case draftReplyMsg:

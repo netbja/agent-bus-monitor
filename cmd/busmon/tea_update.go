@@ -57,6 +57,8 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 		cmd = m.dialogKey(k)
 	case m.ui.about != nil: // About owns the keys while open (busmon-about-modal)
 		cmd = m.aboutKey(k)
+	case m.ui.wt != nil: // the worktree overlay owns the keys while open (busmon-worktree-overlay)
+		cmd = m.worktreeKey(k)
 	case m.ui.pausePopup != nil:
 		cmd = m.pauseKey(k)
 	case m.ui.tour != nil:
@@ -238,6 +240,8 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 		cmd = m.openHistory()
 	case ActAbout:
 		cmd = m.openAbout()
+	case ActWorktree:
+		cmd = m.openWorktree()
 	case ActAsk:
 		agent := ""
 		if sel := m.lists.agents.Selected(); m.ui.focus == PanelAgents && m.snap.agents[sel] != nil && m.snap.agents[sel].openAsk > 0 {
@@ -650,7 +654,7 @@ func (m *Model) wheel(ms tea.Mouse) {
 	if m.ui.pausePopup == nil && m.atWheel(ms.X, ms.Y, delta) {
 		return // the @ popup's list
 	}
-	if m.ui.compose != nil || m.ui.pausePopup != nil || m.ui.reminder != nil || m.ui.dialog != nil || m.ui.about != nil || m.ui.merge != nil || m.ui.promote != nil || m.ui.acl != nil {
+	if m.ui.compose != nil || m.ui.pausePopup != nil || m.ui.reminder != nil || m.ui.dialog != nil || m.ui.about != nil || m.ui.wt != nil || m.ui.merge != nil || m.ui.promote != nil || m.ui.acl != nil {
 		return // a window or a dialog is over the screen
 	}
 	if m.rd.open() && m.readerRect().contains(ms.X, ms.Y) {
@@ -689,7 +693,7 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		cmd := m.tourClick(ms.X, ms.Y)
 		m.refresh()
 		return cmd
-	case m.ui.merge != nil, m.ui.promote != nil, m.ui.acl != nil, m.ui.about != nil: // modal: a click does nothing, the keys answer it
+	case m.ui.merge != nil, m.ui.promote != nil, m.ui.acl != nil, m.ui.about != nil, m.ui.wt != nil: // modal: a click does nothing, the keys answer it
 		return nil
 	case m.ui.reminder != nil: // modal: a click on an item acts on it
 		cmd := m.reminderClick(ms.X, ms.Y)
