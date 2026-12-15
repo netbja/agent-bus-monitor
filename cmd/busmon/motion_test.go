@@ -253,7 +253,7 @@ func TestMotionViewChangeSettles(t *testing.T) {
 }
 
 // Through busmon: a live tail event on a drawn card starts its transition
-// and arms no frame yet (nothing draws it before PR H); a backfilled one only joins the history; a resize
+// and arms the motion frame (PR H draws it); a backfilled one only joins the history; a resize
 // settles and the stale frame is dropped; the setting off draws the end
 // state; a column change on a poll flies the card.
 func TestMotionInBusmon(t *testing.T) {
@@ -284,8 +284,8 @@ func TestMotionInBusmon(t *testing.T) {
 		if !ok || !tr.Strip || tr.EventID != at(-time.Second) {
 			t.Fatalf("transition %+v %v", tr, ok)
 		}
-		if m.motion.armed { // nothing draws a transition before PR H: no frame, no redraw (foureyes r1)
-			t.Fatal("a motion frame armed while nothing draws it")
+		if !m.motion.armed { // PR H draws the strip's slide: the live transition arms the frame
+			t.Fatal("a live transition armed no motion frame")
 		}
 		gen := m.motion.gen
 		mm, _ := m.Update(tea.WindowSizeMsg{Width: 200, Height: 60})
