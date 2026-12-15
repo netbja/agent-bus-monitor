@@ -78,7 +78,10 @@ func TestNeedsAnswerFollowedByATypedDirective(t *testing.T) {
 	agentWrote.Human, agentWrote.Typed = false, false
 	notTyped := typedBy(12, "charlie", "master")
 	notTyped.Typed = false // composed by agentbus in the person's name
+	askAnswer := typedBy(12, "charlie", "master")
+	askAnswer.Type = bus.CmdReply // an ask's answer (bus.Answer: human, typed, type=reply) answers its ask, not this report (reviewer-codex)
 	for name, ev := range map[string]bus.Event{
+		"an ask's answer":           askAnswer,
 		"to another agent":          typedBy(12, "charlie", "coder"),
 		"before the report":         typedBy(5, "charlie", "master"),
 		"not the person's":          agentWrote,

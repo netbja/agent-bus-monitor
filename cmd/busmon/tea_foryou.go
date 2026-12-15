@@ -274,7 +274,8 @@ func lineReportID(fl feedLine) string {
 // answeredByFollow are the --needs answer reports, by report id, that the
 // person answered on the bus (busmon-needs-answer-popup): a directive they
 // typed (human=yes and typed=yes, from the person) to the report's sender,
-// after the report or its notice. It holds whichever busmon, window or chat
+// after the report or its notice. Only a directive: an ask's answer
+// (type=reply, human and typed too) answers its ask, never this report. It holds whichever busmon, window or chat
 // sent it; noteAnswered's mark held only a send from the report's open page,
 // which the reply key closes first, so the reminder raised the report again
 // after every snooze. A text agentbus composed in the person's name
@@ -289,7 +290,7 @@ func answeredByFollow(feed []feedLine, person string) map[string]bool {
 		if fl.sep {
 			continue
 		}
-		if e := fl.ev; e.Kind == "cmd" && e.Human && e.Typed && e.From == person {
+		if e := fl.ev; e.Kind == "cmd" && e.Type == bus.CmdDirective && e.Human && e.Typed && e.From == person {
 			for id, to := range open {
 				if e.Target == to {
 					out[id] = true
