@@ -337,4 +337,11 @@ func TestBadgeDropsProcessTasksTheTreeDisproves(t *testing.T) {
 	if l := row(other); !strings.Contains(l, "bg3") {
 		t.Errorf("another process's observation: want bg3: %q", l)
 	}
+	// r1 (foureyes): an old observation (the dispatcher down, the agent no
+	// longer observed) disproves nothing: a task started since may be real.
+	old := read
+	old.At = now.Add(-observedFresh - time.Second).UnixMilli()
+	if l := row(old); !strings.Contains(l, "bg3") {
+		t.Errorf("an observation older than observedFresh: want bg3: %q", l)
+	}
 }
