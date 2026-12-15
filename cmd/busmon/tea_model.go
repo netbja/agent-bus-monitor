@@ -397,7 +397,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		}
 		return tea.Batch(tea.Tick(time.Second, func(t time.Time) tea.Msg { return tickMsg(t) }), m.afterPoll())
 	case motionTickMsg:
-		m.motion.tick(msg) // a stale frame is dropped; nothing arms one until PR H draws (tea_signals.go)
+		m.motion.tick(msg) // a stale frame is dropped; afterUpdate arms the next while a transition lives
 	case tickMsg:
 		m.tick++
 		return m.pollCmd(m.tick + 1)

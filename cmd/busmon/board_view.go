@@ -149,9 +149,11 @@ func boardStrip(cols []boardCol, counts map[boardCol]int, first, k int) Line {
 // boardLine is one drawn line of a column: its entry's key, and whether the
 // entry's selection bar and background cover it (a card's blank line not).
 type boardLine struct {
-	line Line
-	key  string
-	bar  bool
+	line  Line
+	key   string
+	bar   bool
+	strip bool // a card's closing row: View draws its strip there (board_strip.go)
+	ready bool // its card is in Merge: the strip's approvals are green
 }
 
 // boardColView is one shown column, laid out by the fill for View and the
@@ -390,6 +392,7 @@ func (m *Model) cardOf(c boardCard, w int) []boardLine {
 		state = RoleAttention
 	}
 	rows := m.cardRows(c.Row.Key, Preview(nowScrub(c.Row.Subject)), m.cardAge(c.Owner, c.Row), cardText(c), cardKeys(c), state, w)
+	rows[len(rows)-1].strip, rows[len(rows)-1].ready = true, c.Col == boardMerge // its strip (board-plan H)
 	agent := cardWaitAgent(c)
 	if agent == "" {
 		return rows
@@ -875,7 +878,13 @@ func (m Model) drawBoard(g cellSink, r Rect) {
 				bar = Line{{Text: GlyphCardBar, Role: RoleAccent}}
 			}
 			drawLine(g, x, r.Y+2+i, 1, bar, on)
-			drawLine(g, x+1, r.Y+2+i, cv.w-1, row.line, on)
+			line := row.line
+			if row.strip { // drawn now, not at the fill: the slide moves on each motion frame
+				if s := m.cardStrip(row, cv.w-1); s != nil {
+					line = s
+				}
+			}
+			drawLine(g, x+1, r.Y+2+i, cv.w-1, line, on)
 		}
 	}
 	for i, dl := range v.drawer[:min(len(v.drawer), r.H-boardH)] {
