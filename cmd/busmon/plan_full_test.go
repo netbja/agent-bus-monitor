@@ -39,6 +39,14 @@ func TestPlanFullScreenIsTheTabsRenderer(t *testing.T) {
 			t.Errorf("%c then esc: full %v, focus %v, active %v", k, m.ui.planFull, m.ui.focus, m.layout.Active)
 		}
 	}
+	// Tab or a digit leaves the full screen (foureyes r1): the Agents frame
+	// and the tabs back, the focused panel one of those drawn.
+	for _, leave := range []any{kTab, '1', '3'} {
+		m := keys(t, matrixShell(t, 160, 60, '3', 'P'), leave)
+		if m.ui.planFull || m.layout.Agents.H == 0 || !slices.Contains(m.layout.Visible, m.ui.focus) || m.layout.rect(m.ui.focus).H == 0 {
+			t.Errorf("P then %v: full %v, agents %+v, focus %v, visible %v", leave, m.ui.planFull, m.layout.Agents, m.ui.focus, m.layout.Visible)
+		}
+	}
 	// From the Plan tab itself, esc returns to the tab.
 	m := keys(t, matrixShell(t, 160, 60, 'P'), kEsc)
 	if m.ui.planFull || m.ui.focus != PanelPlan || m.layout.Agents.H == 0 {
