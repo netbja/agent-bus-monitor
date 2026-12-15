@@ -118,7 +118,8 @@ func (m *Model) deferTick(seq int) tea.Cmd {
 		m.ui.flash, m.ui.flashErr = "", false
 		return m.composeSend()
 	}
-	return m.composeKey(ActComposeField, Key{Code: keyTab})
+	m.composeField(c)
+	return nil
 }
 
 // runTick ends the run when no input came since seq: the person's next

@@ -822,6 +822,21 @@ func (m *Model) toCompletionsOf(c *composeState) []string {
 	return toCompletions(c.to.value(), m.names(m.ui.showAll))
 }
 
+// composeField is Tab: the other field, or the text's @prefix taken as the
+// recipient. A deferred Tab's tick runs it directly (never through
+// composeKey, which would defer it again).
+func (m *Model) composeField(c *composeState) {
+	c.area.unmark() // a selection belongs to the field it was made in: leaving it ends it
+	c.to.unmark()
+	c.switchedField()
+	switch {
+	case c.kind != composeMessage:
+	case !c.onTo && m.prefixToRecipient(c):
+	default:
+		c.onTo = !c.onTo
+	}
+}
+
 // composeKey is a key in the window (ModeCompose).
 func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 	c := m.ui.compose
@@ -875,15 +890,7 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 		m.layoutCompose()
 		return nil
 	case ActComposeField:
-		c.area.unmark() // a selection belongs to the field it was made in: leaving it ends it
-		c.to.unmark()
-		c.switchedField()
-		switch {
-		case c.kind != composeMessage:
-		case !c.onTo && m.prefixToRecipient(c):
-		default:
-			c.onTo = !c.onTo
-		}
+		m.composeField(c)
 		return nil
 	case ActComposeAsk:
 		tgt, body := c.recipient(), normalizeCompose(c.area.value())
