@@ -98,7 +98,7 @@ type fakeRT struct {
 // wakeLinePattern is WakeText's format: the dispatchTypes invariant (lifecycle
 // part B) is that every Runtime write in every test of this package is a wake
 // line or exactly ClearText, and a clear only follows its reservation.
-var wakeLinePattern = regexp.MustCompile(`^\[agentbus#\S+\] \S+: \d+\+? message\(s\) waiting for \S+\. Run: agentbus --project \S+ subscribe --drain \S+$`)
+var wakeLinePattern = regexp.MustCompile(`^\[agentbus#\S+\] \S+: \d+\+? message\(s\) waiting for \S+\. Run: agentbus --project \S+ subscribe --drain --brief \S+$`)
 
 func newFakeRT(script func(pane string, n int) Inspection) *fakeRT {
 	return &fakeRT{script: script, calls: map[string]int{}, observed: true}

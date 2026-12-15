@@ -198,7 +198,7 @@ func e2eFakeClaude() {
 		hook("start", "UserPromptSubmit", line)
 	}, func(line string) {
 		time.Sleep(300 * time.Millisecond)
-		if strings.Contains(line, "subscribe --drain "+agent) {
+		if strings.Contains(line, "subscribe --drain --brief "+agent) {
 			var out bytes.Buffer
 			host, _ := os.Hostname()
 			runDrain(ctx, b, agent, host, &out, false)
