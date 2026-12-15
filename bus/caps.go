@@ -54,13 +54,13 @@ func CheckBody(ctx context.Context, kind CapKind, label, body string, person boo
 	limit := r.Int("bus.cap_" + string(kind))
 	if n := len(body); n > limit && CapWarn != nil {
 		CapWarn(fmt.Sprintf("%s: %s bytes, over the %s cap (bus.cap_%s). Put lists and logs in a report or a file and name it.",
-			label, groupThousands(n), groupThousands(limit), kind))
+			label, GroupThousands(n), GroupThousands(limit), kind))
 	}
 	return nil
 }
 
-// groupThousands writes n with a comma every three digits: 5,120.
-func groupThousands(n int) string {
+// GroupThousands writes n with a comma every three digits: 5,120.
+func GroupThousands(n int) string {
 	s := strconv.Itoa(n)
 	for i := len(s) - 3; i > 0; i -= 3 {
 		s = s[:i] + "," + s[i:]

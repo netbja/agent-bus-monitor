@@ -54,6 +54,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -198,11 +199,11 @@ func e2eFakeClaude() {
 		hook("start", "UserPromptSubmit", line)
 	}, func(line string) {
 		time.Sleep(300 * time.Millisecond)
-		if strings.Contains(line, "subscribe --drain "+agent) {
+		if strings.Contains(line, "subscribe --drain --brief "+agent) {
 			var out bytes.Buffer
 			host, _ := os.Hostname()
-			runDrain(ctx, b, agent, host, &out, false)
-			ui.history = append(ui.history, "drained "+strconv.Itoa(strings.Count(out.String(), "\"event\":\"cmd\"")))
+			runDrain(ctx, b, agent, host, &out, true) // the brief drain the wake line names
+			ui.history = append(ui.history, "drained "+strconv.Itoa(briefCmdLines(out.String())))
 		}
 		hook("end", "Stop", "")
 	})
@@ -579,7 +580,7 @@ func (w *e2eWorld) wake(t *testing.T, role, text string) {
 	ctx := context.Background()
 	b, project := w.b, w.project
 	sc, _ := w.screen(t, role)
-	subs, drains := strings.Count(sc, "SUBMITTED [agentbus#"), strings.Count(sc, "drained ")
+	subs, drains := strings.Count(sc, "SUBMITTED [agentbus#"), len(drainedSome.FindAllString(sc, -1))
 	from := "master"
 	if role == "master" {
 		from = "coder"
@@ -597,7 +598,7 @@ func (w *e2eWorld) wake(t *testing.T, role, text string) {
 	if !until(20*time.Second, func() bool {
 		sc, _ = w.screen(t, role)
 		pending, err := b.PendingFor(ctx, role, id)
-		return strings.Count(sc, "SUBMITTED [agentbus#") > subs && strings.Count(sc, "drained ") > drains && err == nil && !pending
+		return strings.Count(sc, "SUBMITTED [agentbus#") > subs && len(drainedSome.FindAllString(sc, -1)) > drains && err == nil && !pending
 	}) {
 		t.Fatalf("wake %q of %s never landed (a title on the input line reads the agent unknown):\n%s", text, role, sc)
 	}
@@ -612,3 +613,7 @@ func (w *e2eWorld) wake(t *testing.T, role, text string) {
 		t.Fatalf("wake %q: %s's turn never ended: state %q (%+v)", text, role, snaps[role].State, snaps[role])
 	}
 }
+
+// drainedSome is a fake's drain that printed at least one brief entry line:
+// "drained 0", a drain that printed JSON or nothing, does not count.
+var drainedSome = regexp.MustCompile(`drained [1-9]`)

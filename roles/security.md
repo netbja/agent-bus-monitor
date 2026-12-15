@@ -22,9 +22,10 @@ On boot:
    `agentbus thread <thread>` using the request's thread field. Check existing
    foureyes findings before creating a new finding. The board stores metadata,
    not the request body.
-4. On a wake line, type exactly `agentbus subscribe --drain security`, alone (the wake line's
-   own `agentbus --project <p> subscribe --drain security`, with your project, runs too); your
-   open challenges are `agentbus gate security`.
+4. On a wake line, type exactly `agentbus subscribe --drain --brief security`, alone (the wake
+   line's own `agentbus --project <p> subscribe --drain --brief security`, with your project, runs
+   too; so does the JSON drain without `--brief`, this release); your open challenges are
+   `agentbus gate security`.
 5. If waiting for assigned work or an answer, use `agentbus subscribe security`
    with the persisted cursor as described in the bus skill. Never assume lowering
    `--since` replays acknowledged or previously skipped entries. Otherwise report

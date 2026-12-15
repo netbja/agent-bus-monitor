@@ -400,9 +400,11 @@ func (m *Manifest) ProjectLaunchRules(role, project string) (ToolRules, error) {
 // what waits, the board, the drain of its own commands and its own open
 // challenges (security-boot-allow). A role whose rules allow one exactly also
 // gets, at launch, its "--project <p>" spelling (ProjectLaunchRules), the one
-// the dispatcher's wake line gives.
+// the dispatcher's wake line gives. The drain is there in both forms: the
+// wake line's --brief one (context-economy §8.1), and the JSON one, kept
+// allowed for one release.
 func BootReads(role string) []string {
-	return []string{"request", "board", "subscribe --drain " + role, "gate " + role}
+	return []string{"request", "board", "subscribe --drain " + role, "subscribe --drain --brief " + role, "gate " + role}
 }
 
 // StatusAllow is a role's allow for its own state (status-allow-wildcard,

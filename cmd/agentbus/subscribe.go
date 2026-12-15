@@ -6,10 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/config"
 )
 
 // subEvent is the single JSON object subscribe emits per fire. One parse gives
@@ -82,7 +85,14 @@ func emit(out io.Writer, ev subEvent) error {
 // line (\\ and every line breaker escaped), a person's entry, a possible
 // duplicate and a stale one marked; an error or fatal event
 // is 'id error: msg', its message escaped too. Never JSON: the agent needs no jq.
-func briefLine(ev subEvent) string {
+func briefLine(ev subEvent) string { return briefLineClip(ev, 0) }
+
+// briefLineClip is briefLine with the body clipped at clip bytes
+// (context-economy §8.1): cut raw on a rune boundary, then escaped, so no
+// escape or UTF-8 sequence is split, and the line ends with the bytes left and
+// the command that prints the entry whole. A person's entry is never clipped
+// (§8.2); clip 0 clips nothing.
+func briefLineClip(ev subEvent, clip int) string {
 	if ev.Event != "cmd" { // error and fatal alike: one escaped error line (reviewer-codex)
 		return strings.TrimSpace(ev.ID + " error: " + briefEscaper.Replace(ev.Msg))
 	}
@@ -106,12 +116,23 @@ func briefLine(ev subEvent) string {
 		kind += fmt.Sprintf(" attempt=%d", ev.Attempt)
 	}
 	pre, post := bus.IntentTags(ev.Intent, ev.Context, ev.DraftBy) // a question or a note never reads as an order
-	line := ev.ID + " " + from + " [" + kind + "]: " + pre + briefEscaper.Replace(ev.Body) + post
+	body, rest := ev.Body, 0
+	if clip > 0 && !ev.Human && len(body) > clip {
+		cut := clip
+		for cut > 0 && !utf8.RuneStart(body[cut]) {
+			cut--
+		}
+		body, rest = body[:cut], len(body)-cut
+	}
+	line := ev.ID + " " + from + " [" + kind + "]: " + pre + briefEscaper.Replace(body) + post
 	if ev.DuplicatePossible {
 		line += " (duplicate?)" // check agentbus request before redoing it
 	}
 	if ev.Stale {
 		line += " (stale)"
+	}
+	if rest > 0 {
+		line += "… (+" + bus.GroupThousands(rest) + " bytes: agentbus show " + ev.ID + ")"
 	}
 	return line
 }
@@ -119,11 +140,16 @@ func briefLine(ev subEvent) string {
 var briefEscaper = strings.NewReplacer(`\`, `\\`, "\r\n", `\n`, "\n", `\n`, "\r", `\n`, "\t", `\t`,
 	"\v", `\v`, "\f", `\f`, "\u0085", `\u0085`, "\u2028", `\u2028`, "\u2029", `\u2029`) // every line breaker
 
-// emitBrief writes ev as one briefLine.
-func emitBrief(out io.Writer, ev subEvent) error {
-	_, err := fmt.Fprintln(out, briefLine(ev))
-	return err
+// briefWriter writes each event as one briefLineClip at clip bytes.
+func briefWriter(clip int) func(io.Writer, subEvent) error {
+	return func(out io.Writer, ev subEvent) error {
+		_, err := fmt.Fprintln(out, briefLineClip(ev, clip))
+		return err
+	}
 }
+
+// readClip is bus.read_clip, as the reader's machine sets it.
+func readClip() int { return config.Machine(os.Getenv).Int("bus.read_clip") }
 
 // runSubscribe performs one subscribe tick (or a continuous --loop) and returns
 // the process exit code. floor is the stream-id floor passed to WatchCmd ("" or
@@ -218,7 +244,7 @@ func parseSubscribeArgs(rest []string) (subscribeArgs, error) {
 func runDrain(ctx context.Context, b *bus.Bus, agent, consumer string, out io.Writer, brief bool) int {
 	write := emit
 	if brief {
-		write = emitBrief
+		write = briefWriter(readClip())
 	}
 	if !bus.ValidName(agent) {
 		write(out, subEvent{Event: "fatal", Rearm: boolPtr(false), Msg: "invalid agent " + agent})

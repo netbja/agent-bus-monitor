@@ -87,7 +87,7 @@ busmon `dispatch ●`), it types one fixed line into your pane when an entry is 
 while you are **not armed** and your pane is idle:
 
 ```
-[agentbus#<nonce>] <project>: <n> message(s) waiting for <you>. Run: agentbus --project <project> subscribe --drain <you>
+[agentbus#<nonce>] <project>: <n> message(s) waiting for <you>. Run: agentbus --project <project> subscribe --drain --brief <you>
 ```
 
 The line carries only the command to run. It reaches only an agent the dispatcher can identify
@@ -97,7 +97,9 @@ On a line that starts with `[agentbus#`:
 
 1. **Run `agentbus --project <p> subscribe --drain --brief <self>` first.** It prints one line
    per waiting entry, `id from [type ref]: body` (pending, then unread; a person's entry
-   `(person)`, a stale one `(stale)`), acknowledges each only after printing it, and exits 0 if it
+   `(person)`, a stale one `(stale)`; a body past `bus.read_clip` bytes, 600 by default, ends
+   `… (+N bytes: agentbus show <id>)`, which prints it whole; a person's entry is never cut),
+   acknowledges each only after printing it, and exits 0 if it
    printed something, 64 if nothing was waiting. Without `--brief` it prints JSON objects. No
    `jq`, `grep` or `cut` is needed: `agentbus agents <name>...` and `agentbus health <check>...`
    show only what you ask about.

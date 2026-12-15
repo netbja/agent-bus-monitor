@@ -34,7 +34,9 @@ const (
 // wakeFormat is the wake line, the one the dispatcher has always typed:
 // nonce, project, count, agent, project, agent. It carries no message body:
 // peer content is never typed into a terminal (event-driven dispatch §3.3).
-const wakeFormat = "[agentbus#%s] %s: %s message(s) waiting for %s. Run: agentbus --project %s subscribe --drain %s"
+// The drain it names is the brief one (context-economy §8.1): one clipped
+// line per entry, not JSON.
+const wakeFormat = "[agentbus#%s] %s: %s message(s) waiting for %s. Run: agentbus --project %s subscribe --drain --brief %s"
 
 var nonceRE = regexp.MustCompile(`^[0-9a-f]{6,16}$`)
 

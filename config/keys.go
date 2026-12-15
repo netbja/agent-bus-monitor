@@ -928,6 +928,9 @@ var Keys = append([]*Key{
 	{Name: "bus.cap_verdict", Env: "AGENT_BUS_CAP_VERDICT", Kind: Int, Default: 2048, ReadBy: "each writer (per writer)", env: envPositiveInt, file: filePositiveInt},
 	{Name: "bus.cap_report", Env: "AGENT_BUS_CAP_REPORT", Kind: Int, Default: 2048, ReadBy: "each writer (per writer)", env: envPositiveInt, file: filePositiveInt},
 	{Name: "bus.cap_directive", Env: "AGENT_BUS_CAP_DIRECTIVE", Kind: Int, Default: 2048, ReadBy: "each writer (per writer)", env: envPositiveInt, file: filePositiveInt},
+	// context-economy §8.1: a brief drain line's body, in bytes, before the
+	// "… (+N bytes: agentbus show <id>)" pointer; a person's entry is whole.
+	{Name: "bus.read_clip", Env: "AGENT_BUS_READ_CLIP", Kind: Int, Default: 600, ReadBy: "agentbus subscribe --drain --brief (per reader)", env: envPositiveInt, file: filePositiveInt},
 	{Name: "bus.caps", Env: "AGENT_BUS_CAPS", Kind: String, Default: "warn", ReadBy: "each writer (per writer)", Options: values("off", "warn"),
 		env: func(raw string) (any, envResult) {
 			if raw = strings.ToLower(strings.TrimSpace(raw)); raw == "off" || raw == "warn" {

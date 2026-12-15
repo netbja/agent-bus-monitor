@@ -17,7 +17,7 @@ func TestWakeLineIsTodaysLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "[agentbus#a1b2c3] demo: 3 message(s) waiting for coder. Run: agentbus --project demo subscribe --drain coder"
+	want := "[agentbus#a1b2c3] demo: 3 message(s) waiting for coder. Run: agentbus --project demo subscribe --drain --brief coder" // context-economy §8.1
 	if l.Text() != want || l.Kind() != KindWake || l.Marker() != "[agentbus#a1b2c3]" || l.Nonce() != "a1b2c3" || l.Count() != 3 {
 		t.Fatalf("line %q kind %v marker %q", l.Text(), l.Kind(), l.Marker())
 	}

@@ -102,7 +102,7 @@ func (w *dispatchWorld) submitted(t *testing.T, d time.Duration) (bool, string) 
 			t.Fatal(err)
 		}
 		text = strings.Join(sc.Lines, "\n")
-		if strings.Contains(text, "SUBMITTED: [agentbus#") && strings.Contains(strings.ReplaceAll(text, "\n", ""), "subscribe --drain fake") {
+		if strings.Contains(text, "SUBMITTED: [agentbus#") && strings.Contains(strings.ReplaceAll(text, "\n", ""), "subscribe --drain --brief fake") {
 			return true, text
 		}
 	}

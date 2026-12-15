@@ -663,7 +663,7 @@ agentbus dispatch --status     # "dispatch up" (exit 0) or "dispatch down" (exit
 `agentbus dispatch` (the project's dispatch service) is a deterministic process — no
 LLM — that wakes **unarmed** agents when a `cmd` addressed to them is waiting. It types one
 fixed wake line into the agent's pane, never the message itself:
-`[agentbus#<nonce>] <project>: <n> message(s) waiting for <agent>. Run: agentbus --project <project> subscribe --drain <agent>`.
+`[agentbus#<nonce>] <project>: <n> message(s) waiting for <agent>. Run: agentbus --project <project> subscribe --drain --brief <agent>`.
 It types only into a pane that is idle, not busy by its client's signature, with an empty,
 visible input line, with no person attached to it, and whose foreground process matches the pid
 and start time the agent registered with its last `agentbus status`. Anything else is

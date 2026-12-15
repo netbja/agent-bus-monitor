@@ -49,6 +49,8 @@ func TestSecurityAllowRules(t *testing.T) {
 		"Bash(agentbus request)", "Bash(agentbus board)",
 		// security-boot-allow (master): a wake's drain and its open challenges, exact
 		"Bash(agentbus subscribe --drain security)", "Bash(agentbus gate security)",
+		// context-economy §8.1: the wake line's brief drain (the JSON one kept a release)
+		"Bash(agentbus subscribe --drain --brief security)",
 		// status-allow-wildcard: its own state, the one prefix (TestStatusAllowIsOwnStatusOnly)
 		StatusAllow("security"),
 	}
@@ -63,7 +65,8 @@ func TestSecurityAllowRules(t *testing.T) {
 	}
 	added := []string{
 		"Bash(agentbus --project agent-bus-monitor request)", "Bash(agentbus --project agent-bus-monitor board)",
-		"Bash(agentbus --project agent-bus-monitor subscribe --drain security)", "Bash(agentbus --project agent-bus-monitor gate security)",
+		"Bash(agentbus --project agent-bus-monitor subscribe --drain security)",
+		"Bash(agentbus --project agent-bus-monitor subscribe --drain --brief security)", "Bash(agentbus --project agent-bus-monitor gate security)",
 		StatusProjectAllow("security", "agent-bus-monitor"),
 	}
 	if want := append(slices.Clone(exact), added...); !slices.Equal(launched.Allow, want) {
@@ -104,6 +107,9 @@ func TestSecurityAllowRules(t *testing.T) {
 		{"agentbus --project agent-bus-monitor gate security", "allow"},
 		{"agentbus --project agent-bus-monitor request", "allow"}, {"agentbus --project agent-bus-monitor board", "allow"},
 		{"agentbus --project other subscribe --drain security", "prompt"}, {"agentbus --project other request", "prompt"},
+		{"agentbus subscribe --drain --brief security", "allow"},
+		{"agentbus --project agent-bus-monitor subscribe --drain --brief security", "allow"},
+		{"agentbus --project other subscribe --drain --brief security", "prompt"}, {"agentbus subscribe --drain --brief coder", "prompt"},
 		{"agentbus subscribe security", "prompt"}, {"agentbus subscribe --drain coder", "prompt"},
 		{"agentbus subscribe --drain security --since 0", "prompt"},
 		{"agentbus gate coder", "prompt"}, {"agentbus gate close security x --note y", "prompt"},
