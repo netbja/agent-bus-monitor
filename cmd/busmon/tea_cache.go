@@ -21,6 +21,13 @@ type viewCache struct {
 	frameRev int
 	framed   bool
 	renders  int // frames rendered
+	// The base under the window (compose-input-latency §4 A): drawn at
+	// baseGen, kept for a field edit, which draws the top over a copy.
+	base      *grid
+	baseGen   int
+	baseTop   bool // the top goes over it (not the too-small or the idle view)
+	bases     int  // bases drawn
+	refreshes int  // refresh runs (§7: R1 is held by this count)
 }
 
 func newViewCache() *viewCache { return &viewCache{md: map[mdKey][]Line{}} }
@@ -45,10 +52,33 @@ func (m Model) frame() string {
 	if c != nil && m.reuse && c.framed && c.frameRev == m.rev {
 		return c.frame
 	}
-	f := m.grid().render(m.paint)
+	f := m.frameGrid().render(m.paint)
 	if c != nil {
 		c.frame, c.frameRev, c.framed = f, m.rev, true
 		c.renders++
 	}
 	return f
+}
+
+// frameGrid is the screen for View: after a field edit, the base drawn at
+// this baseGen with the top over a copy of it; else a fresh base, kept, and
+// the top. The same cells as grid's (compose-input-latency §6).
+func (m Model) frameGrid() *grid {
+	c := m.cache
+	if c != nil && m.fieldEdited && c.base != nil && c.baseGen == m.baseGen { // a resize bumps baseGen too
+		g := c.base.clone()
+		if c.baseTop {
+			m.drawTop(g)
+		}
+		return g
+	}
+	g, top := m.baseGrid()
+	if c != nil {
+		c.base, c.baseGen, c.baseTop = g.clone(), m.baseGen, top
+		c.bases++
+	}
+	if top {
+		m.drawTop(g)
+	}
+	return g
 }

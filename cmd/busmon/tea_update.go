@@ -52,6 +52,7 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 		return tea.Quit
 	}
 	var cmd tea.Cmd
+	fast := false
 	switch {
 	case m.ui.dialog != nil: // a yes/no question: above everything it was opened over
 		cmd = m.dialogKey(k)
@@ -78,11 +79,54 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 	case m.settingsCapturing() != nil: // the raw press, read by its own name (settings-key-capture (2))
 		cmd = m.captureKey(msg)
 	default:
+		fast = m.fieldEdit(k) // read before the key changes the window
 		cmd = m.modeKey(k)
 	}
 	m.syncPause()
+	if fast { // nothing under the window changed: no refresh, the base kept (compose-input-latency §4 A)
+		m.fieldEdited = true
+		return cmd
+	}
 	m.refresh()
 	return cmd
+}
+
+// fieldEdit reports whether k, in the window's mode, only edits the focused
+// field (compose-input-latency §4 A): an allowlist, never a guess. It
+// inserts text (a rune but @, which opens its popup; Enter in the text),
+// deletes (Backspace, Del), moves the cursor or extends a selection (the
+// arrows, Home, End, PgUp, PgDn, with Shift or not), undoes or redoes. A key
+// bound to anything else (send, close, Tab, the mode, the chip, a paste),
+// Enter in the recipient field, and the recipient's completions' Tab, Enter
+// and arrows take the full path, as does every key in another mode.
+func (m *Model) fieldEdit(k Key) bool {
+	c := m.ui.compose
+	if m.cfg.fullPath || c == nil || m.mode() != ModeCompose {
+		return false
+	}
+	switch lookup(ModeCompose, m.ui.focus, m.layout.Tier, k) {
+	case ActUndo, ActRedo:
+		return true
+	case ActNone:
+	default:
+		return false
+	}
+	onTo := c.onTo && c.kind == composeMessage
+	if len(m.toCompletionsOf(c)) > 0 {
+		switch k.Code {
+		case keyTab, keyEnter, keyUp, keyDown:
+			return false
+		}
+	}
+	switch k.Code {
+	case keyRune:
+		return k.Rune != '@'
+	case keyEnter:
+		return !onTo
+	case keyBackspace, keyDelete, keyLeft, keyRight, keyUp, keyDown, keyHome, keyEnd, keyPgUp, keyPgDn:
+		return true
+	}
+	return false
 }
 
 // modeKey is a key for whoever owns the keyboard (mode).

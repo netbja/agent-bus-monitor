@@ -37,6 +37,9 @@ type fadeMsg time.Time
 
 // shellConfig is what the shell is started with.
 type shellConfig struct {
+	// fullPath sends every key through refresh and a fresh base: the twin
+	// the fast path's frames are compared with (compose-input-latency §7).
+	fullPath bool
 	// memoryLocal answers where the Memory page reads (tests); nil: the rule
 	// on this machine (memoryLocalOf).
 	memoryLocal func() (bool, string)
@@ -272,6 +275,12 @@ type Model struct {
 	// return the frame it drew at rev (busmon-kanban §7.2, "the cost").
 	rev    int
 	reuse  bool
+	// baseGen is bumped by every message but a field edit (compose-input-
+	// latency §4 A): the base under the window drawn at a baseGen is still
+	// what the full path would draw while it holds. fieldEdited says the
+	// last message was a field edit, so View may draw the top alone over it.
+	baseGen     int
+	fieldEdited bool
 	paint  *painter
 	rd     *reader             // the reader's pages
 	cache  *viewCache          // rendered markdown
@@ -349,11 +358,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.reuse = true
 			return m, nil
 		}
-		m.reuse, m.rev = false, m.rev+1
+		m.reuse, m.rev, m.baseGen, m.fieldEdited = false, m.rev+1, m.baseGen+1, false
 		return m, tea.Batch(cmd, m.afterUpdate())
 	}
-	m.reuse, m.rev = false, m.rev+1
+	m.reuse, m.rev, m.fieldEdited = false, m.rev+1, false
 	cmd := m.update(msg)
+	if !m.fieldEdited { // anything but a field edit may change what the base draws
+		m.baseGen++
+	}
 	return m, tea.Batch(cmd, m.afterUpdate())
 }
 
@@ -622,6 +634,9 @@ func (m *Model) agentsFold() bool {
 // refresh recomputes the marks, the For you list, the layout and every list's
 // rows from the model. Update calls it after every change; View only draws.
 func (m *Model) refresh() {
+	if m.cache != nil {
+		m.cache.refreshes++
+	}
 	m.keepExpansion()
 	marks := m.feed.unread.marks(m.feed.feed, currentAsks)
 	followed := answeredByFollow(m.feed.feed, m.snap.person)

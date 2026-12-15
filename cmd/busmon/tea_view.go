@@ -24,17 +24,29 @@ func (m Model) View() tea.View {
 	return v
 }
 
-// grid paints the screen onto cells with the layout's geometry.
+// grid paints the screen onto cells with the layout's geometry: the base,
+// then the top over it.
 func (m Model) grid() *grid {
+	g, top := m.baseGrid()
+	if top {
+		m.drawTop(g)
+	}
+	return g
+}
+
+// baseGrid is everything under the window, the dialogs and the footer row
+// (compose-input-latency §4 A); top is false for a screen that has none
+// over it (too small, the idle view).
+func (m Model) baseGrid() (*grid, bool) {
 	g := newGrid(m.width, m.height)
 	l := m.layout
 	if l.Tier == TierTooSmall || m.width == 0 {
 		msg := fmt.Sprintf("terminal too small (%dx%d)", m.width, m.height)
 		drawLine(g, 0, m.height/2, m.width, Line{{Text: strings.Repeat(" ", max(0, (m.width-Width(msg))/2)) + msg, Role: RoleAttention}}, false)
-		return g
+		return g, false
 	}
 	if m.ui.idle { // the idle view instead of the dashboard (idleview_draw.go)
-		return m.idleGrid()
+		return m.idleGrid(), false
 	}
 	hd := m.headerData()
 	header := headerRows(hd, m.width, l.Tier, l.Header.H)
@@ -80,6 +92,16 @@ func (m Model) grid() *grid {
 			drawLine(g, l.Input.X, l.Input.Y-len(rows)+i, l.Input.W, row, false)
 		}
 	}
+	// The header label over the panels and under every window and dialog
+	// drawn next, whatever overScreen lists (busmon-kanban §7.2, foureyes).
+	m.drawHover(g, hd)
+	return g, true
+}
+
+// drawTop draws over the base: the footer row (a typed key clears its
+// flash), then the window and the dialogs, the pause popup on top.
+func (m Model) drawTop(g *grid) {
+	l := m.layout
 	footer := footerHintsOn(m.mode(), m.ui.focus, l.Tier, m.width, m.pageOffers, m.pageHint)
 	if m.ui.flash != "" {
 		role := RoleOK
@@ -91,9 +113,6 @@ func (m Model) grid() *grid {
 		footer = m.footerWithNotice(n)
 	}
 	drawLine(g, 0, l.Footer.Y, m.width, footer, false)
-	// The header label over the panels and under every window and dialog
-	// drawn next, whatever overScreen lists (busmon-kanban §7.2, foureyes).
-	m.drawHover(g, hd)
 	// The window and the dialogs over everything, footer included; the
 	// pause popup on top.
 	if m.ui.compose != nil {
@@ -130,7 +149,6 @@ func (m Model) grid() *grid {
 	if m.ui.dialog != nil { // last: it dims everything under it
 		drawConfirmDialog(g, m.ui.dialog, m.width, m.height)
 	}
-	return g
 }
 
 // headerData is the header's facts from the snapshot. The shell's strip is a
