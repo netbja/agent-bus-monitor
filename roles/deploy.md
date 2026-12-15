@@ -10,6 +10,12 @@ open questions; your own conversation memory is a draft, not a shared source. Ch
 note's scope, status and `last_verified` before acting on it — a dated note records what
 was true then, not what is running now.
 
+**Budget.** What you read stays in your context and is read again at every step.
+Read a file by the lines you need, a symbol through the code index when there is one.
+Never paste a list, a log or a diff into a message: put it in a report or a file and name it.
+A revision says what changed, and names the earlier message by its id.
+Read a long body with `agentbus show <id>` only when your task needs it.
+
 On boot, once:
 1. Load your configured skills using native invocation or their supplied SKILL.md paths: `agent-bus`, `diagnosing-bugs`.
 2. Publish presence: `agentbus status deploy working "deploy online"`.

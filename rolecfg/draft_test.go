@@ -118,3 +118,52 @@ func TestDraftRole(t *testing.T) {
 		}
 	}
 }
+
+// foureyes on context-economy-7 r1: the prompt a role is drafted from (and
+// adopted as roles/<role>.md) carries §10's Budget block once, before its
+// boot steps.
+func TestDraftRoleCarriesTheBudgetBlock(t *testing.T) {
+	m, err := Load(writeConfig(t, "[roles.master]\nmodel = \"sonnet\"\npermission = \"acceptEdits\"\ntier = \"boot\"\npops = true\nskills = [\"agent-bus-master\"]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, prompt, err := DraftRole(m, "payments", "Investigate the payment service.", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	flat := strings.Join(strings.Fields(prompt), " ")
+	if n := strings.Count(flat, BudgetBlock); n != 1 {
+		t.Fatalf("the drafted prompt holds the Budget block %d times:\n%s", n, prompt)
+	}
+	if strings.Index(prompt, "**Budget.**") > strings.Index(prompt, "On boot") {
+		t.Fatalf("the Budget block is after the boot steps:\n%s", prompt)
+	}
+}
+
+// reviewer-codex on context-economy-7 r2: BudgetBlock is the spec's text, read
+// from §10 itself (its quoted block), so a constant cut short or reworded
+// fails here and not only where it is copied.
+func TestBudgetBlockIsTheSpecText(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "docs", "superpowers", "specs", "2026-12-14-context-economy-design.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var quoted []string
+	in := false
+	for _, l := range strings.Split(string(b), "\n") {
+		l = strings.TrimSpace(l)
+		if strings.HasPrefix(l, "> **Budget.**") {
+			in = true
+		}
+		if in {
+			if !strings.HasPrefix(l, ">") {
+				break
+			}
+			quoted = append(quoted, strings.TrimSpace(strings.TrimPrefix(l, ">")))
+		}
+	}
+	spec := strings.Join(strings.Fields(strings.Join(quoted, " ")), " ")
+	if len(quoted) < 5 || spec != BudgetBlock {
+		t.Fatalf("BudgetBlock is not §10's quoted block:\nspec  %q\nconst %q", spec, BudgetBlock)
+	}
+}

@@ -205,6 +205,8 @@ Before the work itself, read [the shared memory index](../docs/memory/INDEX.md) 
 the notes your task touches. Check a note's scope, status and `+"`last_verified`"+` before acting
 on it — a dated note records what was true then, not what is running now.
 
+%[4]s
+
 On boot, once:
 1. Load your configured skills using native invocation or their supplied SKILL.md paths: %[3]s.
 2. Publish presence: `+"`agentbus status %[1]s working \"%[1]s online\"`"+`.
@@ -230,5 +232,5 @@ Finish with `+"`agentbus request done <task> \"<summary>\"`"+`, then a report in
 summary line, `+"`## Done`"+`, `+"`## What remains for you`"+`) with
 `+"`agentbus report %[1]s --to master \"<report>\"`"+`, then `+"`agentbus status %[1]s idle \"<what you finished>\"`"+`
 and stop. You do not retire yourself: master does, once your work is reviewed.
-`, role, task, skills)
+`, role, task, skills, strings.ReplaceAll(BudgetBlock, ". ", ".\n")) // one sentence a line, as the templates wrap it
 }

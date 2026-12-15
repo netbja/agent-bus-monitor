@@ -7,6 +7,12 @@ and effective permissions come from the launch profile, not this briefing.
 Before work, read [the shared memory index](../docs/memory/INDEX.md) and the notes
 relevant to the review. Verify their scope and evidence against the revision examined.
 
+**Budget.** What you read stays in your context and is read again at every step.
+Read a file by the lines you need, a symbol through the code index when there is one.
+Never paste a list, a log or a diff into a message: put it in a report or a file and name it.
+A revision says what changed, and names the earlier message by its id.
+Read a long body with `agentbus show <id>` only when your task needs it.
+
 On boot:
 1. Load the `agent-bus` and `agent-bus-security` skills using your client's native
    mechanism, or read their supplied SKILL.md paths directly.
