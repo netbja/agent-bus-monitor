@@ -53,6 +53,24 @@ func groupCursor(t *testing.T, b *bus.Bus, r *redis.Client, agent string) string
 	return ""
 }
 
+// olderThanT waits, by Redis TIME, until id is older than drainConfig's T
+// (EscalateAfter): the drain refuses an entry younger than T by Redis TIME
+// (tie 11), while the dispatcher escalates at T by its own clock, so a queue
+// sent just before start could be escalated instead of drained, then never
+// drained ("already escalated"): dispatch-drain-wait, 1 in 20 runs.
+func olderThanT(t *testing.T, r *redis.Client, id string) {
+	t.Helper()
+	ms, err := strconv.ParseInt(strings.SplitN(id, "-", 2)[0], 10, 64)
+	if err != nil {
+		t.Fatalf("id %q: %v", id, err)
+	}
+	T := drainConfig().EscalateAfter
+	waitFor(t, 5*time.Second, "the queue older than T", func() bool {
+		now, err := r.Time(context.Background()).Result()
+		return err == nil && now.UnixMilli()-ms > T.Milliseconds()
+	})
+}
+
 // checkOneDrain: exactly one notice to master naming ids, no escalation, the
 // group's cursor at the last id, and still so after more passes.
 func checkOneDrain(t *testing.T, r *redis.Client, b *bus.Bus, agent, why string, ids ...string) {
@@ -96,6 +114,7 @@ func TestRunDrainsAnUnregisteredGoneQueue(t *testing.T) {
 	b, r := dialRun(t)
 	one := send(t, b, "ghost", "one")
 	two := send(t, b, "ghost", "two")
+	olderThanT(t, r, two)
 	start(t, b, newFakeRT(alwaysReady), drainConfig())
 	checkOneDrain(t, r, b, "ghost", "not registered", one, two)
 }
@@ -105,6 +124,7 @@ func TestRunDrainsAGonePanesQueue(t *testing.T) {
 	b, r := dialRun(t)
 	register(t, b, "sec", "p-sec")
 	one := send(t, b, "sec", "review")
+	olderThanT(t, r, one)
 	start(t, b, newFakeRT(func(string, int) Inspection { return Inspection{Gone: true} }), drainConfig())
 	checkOneDrain(t, r, b, "sec", "pane gone", one)
 }
@@ -116,6 +136,7 @@ func TestRunDrainResolvesTheCarriedEscalation(t *testing.T) {
 	one := send(t, b, "ghost", "one")
 	seedWake(t, b, "ghost", bus.WakeRecord{State: "deferred", At: 1, HighID: one, Escalated: "true", EscID: "1-1", Reason: "no snapshot, escalating"})
 	two := send(t, b, "ghost", "two")
+	olderThanT(t, r, two)
 	start(t, b, newFakeRT(alwaysReady), drainConfig())
 	checkOneDrain(t, r, b, "ghost", "not registered", one, two)
 	checkResolved(t, r, b, "ghost", "1-1")
@@ -179,6 +200,7 @@ func TestRunUnregisteredWithOthersTerminalsDrains(t *testing.T) {
 	one := send(t, b, "ghost", "one")
 	cfg := drainConfig()
 	cfg.Drain.Terms = func(context.Context) ([]termhost.Term, error) { return []termhost.Term{{ID: "t1", Name: "coder"}}, nil }
+	olderThanT(t, r, one)
 	start(t, b, newFakeRT(alwaysReady), cfg)
 	checkOneDrain(t, r, b, "ghost", "not registered", one)
 }
