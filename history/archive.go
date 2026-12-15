@@ -11,6 +11,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -75,7 +77,14 @@ type Writer struct {
 	restart bool              // no cursor and no day file: write the restart line
 	gaps    map[string]string // stream -> the oldest id a gap line was written for
 	turn    int               // the stream a pass's round starts at, moved on each pass
+	id      string            // the archive's id, kept in the cursor (archive-isolation)
 }
+
+// ID is the archive's id once a pass has started: random, kept in
+// cursor.json across restarts, a new one when the cursor is lost. The
+// dispatcher publishes it on the broker it archives, so a reader reads
+// this archive only beside that broker (archive-isolation).
+func (w *Writer) ID() string { return w.id }
 
 // Pass appends what the streams hold beyond each position, up to the budget
 // and ctx's deadline, then fsyncs and replaces the cursor. It returns the
@@ -198,18 +207,29 @@ func (w *Writer) Pass(ctx context.Context, src Source, nowMS int64) (int, error)
 // recover truncates a torn last line in every day file, then takes each
 // stream's position as max(cursor, the highest id in the files).
 func (w *Writer) recover() error {
-	w.pos, w.gaps = map[string]string{}, map[string]string{}
+	w.pos, w.gaps, w.id = map[string]string{}, map[string]string{}, ""
 	cursorOK := false
 	if b, err := os.ReadFile(filepath.Join(w.Dir, cursorFile)); err == nil {
 		var c map[string]string
 		if json.Unmarshal(b, &c) == nil {
 			cursorOK = true
 			for s, id := range c {
-				if validID(id) {
+				if s == archiveIDField {
+					if archiveIDForm.MatchString(id) {
+						w.id = id
+					}
+				} else if validID(id) {
 					w.pos[s] = id
 				}
 			}
 		}
+	}
+	if w.id == "" {
+		var raw [16]byte
+		if _, err := rand.Read(raw[:]); err != nil {
+			return err
+		}
+		w.id = hex.EncodeToString(raw[:])
 	}
 	days, err := dayFiles(w.Dir)
 	if err != nil {
@@ -286,7 +306,14 @@ func scanMax(path string, pos map[string]string) error {
 }
 
 func (w *Writer) saveCursor() error {
-	b, err := json.Marshal(w.pos)
+	c := make(map[string]string, len(w.pos)+1)
+	for s, id := range w.pos {
+		c[s] = id
+	}
+	if w.id != "" {
+		c[archiveIDField] = w.id
+	}
+	b, err := json.Marshal(c)
 	if err != nil {
 		return err
 	}
