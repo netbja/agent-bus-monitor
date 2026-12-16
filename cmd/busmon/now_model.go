@@ -62,6 +62,7 @@ type nowInput struct {
 	draft             *bus.PlanDraft       // the plan draft that waits the person's typed yes, nil none (busmon-future §4.2)
 	promote           *bus.PromoteRecord   // master's open promotion ({p}:promote:open), nil none (busmon-future §6)
 	baseOffer         string               // the delivery base offer's words, "" none: For you's row before (busmon-future §4.3)
+	chats             []chatReply          // master's replies the chat has not shown, each naming a card (board-plan-refinements §7)
 }
 
 // nowBaseKey is the delivery base offer's row.
@@ -182,6 +183,7 @@ func nowOf(in nowInput) nowModel {
 	b.addGates()
 	b.addEscalations()
 	b.addMaster()
+	b.addChats()
 	b.addACL()
 	if in.baseOffer != "" { // For you's row before: a Needs you row, enter opens its dialog (busmon-future §4.3)
 		row := b.row(nowBaseKey)
@@ -629,6 +631,36 @@ func (b *nowBuilder) ownsOpen(row *nowRow, agent string) bool {
 		}
 	}
 	return false
+}
+
+// addChats puts master's replies on the card their exchange names
+// (board-plan-refinements §7, §3.2 row 2): a c item, one per card, the
+// newest reply's; a context naming no row makes none, and no row.
+func (b *nowBuilder) addChats() {
+	byCtx := map[string]string{}
+	for _, k := range b.order {
+		if ch, ok := chipOf(PanelNow, k); ok {
+			byCtx[ch.ctx] = k
+		}
+	}
+	at := map[string]int{} // row key -> its chat record's index
+	for _, c := range b.in.chats {
+		key, ok := byCtx[c.Context]
+		if !ok {
+			continue
+		}
+		row := b.rows[key]
+		rec := nowRecord{Kind: "chat", ID: c.ID, Section: nowNeedsYou, Word: "reply", At: c.At,
+			From: cmp.Or(b.in.pilot, "master"), To: b.in.self, rank: rankUnread, say: "master replied: " + nowFirstLine(c.Text)}
+		if i, ok := at[key]; ok {
+			if bus.IDLess(row.Records[i].ID, c.ID) {
+				row.Records[i] = rec
+			}
+			continue
+		}
+		at[key] = len(row.Records)
+		row.Records = append(row.Records, rec)
+	}
 }
 
 // addMaster raises master's down alert. With no pilot lease held

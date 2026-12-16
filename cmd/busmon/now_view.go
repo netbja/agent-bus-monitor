@@ -44,6 +44,7 @@ func (m *Model) nowInput() nowInput {
 	in := nowInputOf(m.snap, m.cfg.self, m.now, nowSettings{noAccept: m.cfg.settings.NoAcceptAfter,
 		noReply: m.cfg.settings.NoReplyAfter, project: m.cfg.project})
 	in.workInput = m.workInput()
+	in.chats = m.chatReplies()
 	return in
 }
 

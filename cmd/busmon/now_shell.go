@@ -199,6 +199,11 @@ func cutOnWord(s string, n int) string {
 // window on master, master's line read; on a Board card, its owner, with
 // the card's suggested act written in (busmon-kanban §5, the person's Q2).
 func (m *Model) openChat() {
+	if r, ok := m.nowRowByKey(m.lists.now.Selected()); ok && slices.ContainsFunc(r.Records, func(rec nowRecord) bool { return rec.Kind == "chat" }) {
+		m.openMasterChat() // master replied on this card: its chat, the card's chip on (K3b)
+		m.attachCardChip(r.Key)
+		return
+	}
 	if owner := m.nowRowAgent(); owner != "" {
 		r, _ := m.nowRowByKey(m.lists.now.Selected())
 		if text := cardSuggest(r); text != "" {
