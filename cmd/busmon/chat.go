@@ -173,6 +173,60 @@ func (m Model) chatUnseen() int {
 	return n
 }
 
+// chatReply is master's message to the person the chat has not shown, and
+// the context its exchange names (a chip's <kind>:<id>): the card it puts a
+// c item on (board-plan-refinements §7, §3.2 row 2).
+type chatReply struct {
+	ID, Context, Text string
+	At                time.Time
+}
+
+// chatReplyHops bounds the walk up an exchange's refs.
+const chatReplyHops = 8
+
+// chatReplies are master's replies and directives to the person newer than
+// chat_seen whose exchange names a context: master's own message's, else
+// the first one met going up its refs, on the person's or master's messages
+// (a chip goes on the person's message, K2a). A report, and its notice, is
+// For you's own item (§3.2 row 1), never one of these. Placement only: a
+// message's from is not bound (§3.2), so this places an item, never grants
+// anything. An exchange whose message left the feed names nothing.
+func (m Model) chatReplies() []chatReply {
+	seen := m.cache_().ChatSeen
+	master, self := m.masterName(), m.cfg.self
+	if seen == "" || m.feed == nil {
+		return nil
+	}
+	cmds := map[string]bus.Event{}
+	for _, fl := range m.feed.feed {
+		if !fl.sep && fl.ev.Kind == "cmd" {
+			cmds[fl.ev.ID] = fl.ev
+		}
+	}
+	var out []chatReply
+	for _, fl := range m.feed.feed {
+		e := fl.ev
+		if fl.sep || e.Kind != "cmd" || !bus.IDLess(seen, e.ID) {
+			continue
+		}
+		if ce, ok := chatEntryOf(e, master, self); !ok || !ce.toPerson || ce.notice != "" {
+			continue
+		}
+		ctx := e.Context
+		for ref, hops := e.Ref, 0; ctx == "" && ref != "" && hops < chatReplyHops; hops++ {
+			r, ok := cmds[ref]
+			if !ok || r.From != self && r.From != master {
+				break
+			}
+			ctx, ref = r.Context, r.Ref
+		}
+		if ctx != "" {
+			out = append(out, chatReply{ID: e.ID, Context: ctx, Text: e.Message, At: bus.IDTime(e.ID)})
+		}
+	}
+	return out
+}
+
 // chatSeenAdvance moves chat_seen to the newest of master's messages to the
 // person the open chat on master shows, and saves it. With none yet (a
 // first run, a new file) it starts at busmon's start (chatSeenStart): what
@@ -199,6 +253,7 @@ func (m *Model) chatSeenAdvance() tea.Cmd {
 		return nil
 	}
 	c.ChatSeen = seen
+	m.refresh() // the Board's c items read chat_seen (K3b): they go at once
 	return m.saveCache("chat_seen not saved")
 }
 

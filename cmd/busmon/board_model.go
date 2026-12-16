@@ -72,7 +72,7 @@ func attnOf(rec nowRecord) attnItem {
 		jump = "!"
 	case "merge":
 		jump = "m"
-	case "thread":
+	case "thread", "chat":
 		jump = "c"
 	case "foryou":
 		if rec.Word == "wait" {
@@ -278,6 +278,8 @@ func (b *boardModel) place(r nowRow, in nowInput) (boardCard, boardPlace) {
 func recordPlace(rec nowRecord, ask bool) (boardPlace, *boardMark, bool) {
 	mark := func(note string) *boardMark { return &boardMark{Word: rec.Word, Note: note} }
 	switch rec.Kind {
+	case "chat": // master's reply on the card's exchange, unread in the chat (§7)
+		return placeForYou, nil, true
 	case "request":
 		switch rec.Word {
 		case "done":
