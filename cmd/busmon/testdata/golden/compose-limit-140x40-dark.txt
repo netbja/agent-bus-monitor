@@ -36,5 +36,5 @@
 │                                                       │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
 │                                                       │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ┃
 ╰───────────────────────────────────────────────────────│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx                   ▼
-›                                                       │ Ctrl+S send   tab recipient   esc keep draft   Ct… 3 120 lines · 59 004 / 65 536 │
- Ctrl+S send   tab recipient   esc keep draft   Ctrl+O c╰──────────────────────────────────────────────────────────────────────────────────╯
+›                                                       │ Ctrl+S send   tab next agent   esc keep draft   C… 3 120 lines · 59 004 / 65 536 │
+ Ctrl+S send   tab next agent   esc keep draft   Ctrl+O ╰──────────────────────────────────────────────────────────────────────────────────╯

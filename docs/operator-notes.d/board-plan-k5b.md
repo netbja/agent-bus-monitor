@@ -1,0 +1,1 @@
+- busmon's chat: `Tab` alone moves to the next agent (master first, then the roles in `roles.toml`'s order, then the other agents the panel lists, by name) and loads its thread; `@name` alone then `Tab` still reaches any agent by name; the recipient field moved to `Shift+Tab` (board-plan-k K5b, busmon-future §8.1).

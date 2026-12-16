@@ -164,7 +164,7 @@ func TestComposeUndoAClickEndsTheRun(t *testing.T) {
 
 // Going to the recipient field and back ends the text's run: typing on
 // return is a step of its own, by Tab or by the recipient's Enter
-// (reviewer-codex).
+// (reviewer-codex). Shift+Tab goes there (board-plan-k K5b: Tab is the next agent).
 func TestComposeUndoAFieldSwitchEndsTheRun(t *testing.T) {
 	for _, back := range []struct {
 		name string
@@ -173,9 +173,9 @@ func TestComposeUndoAFieldSwitchEndsTheRun(t *testing.T) {
 		t.Run(back.name, func(t *testing.T) {
 			m := composeWith(t, "")
 			m = typeText(t, m, "abc")
-			m = keys(t, m, kTab) // to the recipient
+			m = keys(t, m, kBacktab) // to the recipient
 			if !m.ui.compose.onTo {
-				t.Fatal("tab did not reach the recipient")
+				t.Fatal("shift-tab did not reach the recipient")
 			}
 			m = keys(t, m, kLeftPlain, back.key)
 			if m.ui.compose.onTo {

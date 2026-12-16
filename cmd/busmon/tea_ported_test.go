@@ -365,9 +365,9 @@ func TestShellComposeDraftAndFailure(t *testing.T) {
 	m.lists.agents.Select("coder")
 	m = typeText(t, keys(t, m, 'I'), "keep")
 	m = typeText(t, keys(t, m, kEnter), "me")
-	m = keys(t, m, kTab, kTab)
-	if c := m.ui.compose; strings.Contains(c.area.value(), "\t") || c.recipient() != "coder" {
-		t.Fatalf("Tab: text %q recipient %q", c.area.value(), c.recipient())
+	m = keys(t, m, kBacktab, kTab) // the recipient field and back (Tab alone is the next agent, chat_tab_test.go)
+	if c := m.ui.compose; strings.Contains(c.area.value(), "\t") || c.recipient() != "coder" || c.onTo {
+		t.Fatalf("Shift+Tab, Tab: text %q recipient %q onTo %v", c.area.value(), c.recipient(), c.onTo)
 	}
 	if m = keys(t, m, kEsc); m.ui.compose != nil || m.mode() != ModeShell {
 		t.Fatal("Esc did not close")
@@ -427,7 +427,7 @@ func TestShellComposeFromTheDetailAndToAQuestion(t *testing.T) {
 	if m, _ = pressCmd(t, m, kCtrlS); !strings.Contains(m.ui.flash, "Ctrl+T: answer") {
 		t.Fatalf("hint: flash %q", m.ui.flash)
 	}
-	m = keys(t, m, kLeft, kTab, kTab, kCtrlT) // moves keep the hint
+	m = keys(t, m, kLeft, kBacktab, kTab, kCtrlT) // moves keep the hint
 	if p := m.rd.top(); p == nil || p.kind != ovAsk || m.ui.compose == nil || m.ui.compose.kind != composeAnswer || m.ui.compose.area.value() != "yes, run" {
 		t.Fatalf("Ctrl+T: page %+v compose %+v", m.rd.top(), m.ui.compose)
 	}

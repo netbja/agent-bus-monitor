@@ -13,6 +13,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/internal/textfmt"
+	"github.com/netbja/agent-bus-monitor/rolecfg"
 )
 
 // The compose window (busmon Charm spec, "Input"; v0.16's window): a message
@@ -663,6 +664,14 @@ func (c *composeState) switchedField() {
 	c.to.endRun()
 }
 
+// leaveField ends what belongs to the field being left: its selection and
+// its undo run.
+func (c *composeState) leaveField() {
+	c.area.unmark()
+	c.to.unmark()
+	c.switchedField()
+}
+
 // recipient is the field read: "" (a broadcast), "all", or a name.
 func (c *composeState) recipient() string {
 	return strings.TrimPrefix(strings.TrimSpace(c.to.value()), "@")
@@ -839,19 +848,58 @@ func (m *Model) toCompletionsOf(c *composeState) []string {
 	return toCompletions(c.to.value(), m.names(m.ui.showAll))
 }
 
-// composeField is Tab: the other field, or the text's @prefix taken as the
-// recipient. A deferred Tab's tick runs it directly (never through
-// composeKey, which would defer it again).
+// composeField is Tab: from the recipient field, back to the text; from the
+// text, its @prefix taken as the recipient, else the chat's next agent
+// (busmon-future §8.1, board-plan-k K5b). A deferred Tab's tick runs it
+// directly (never through composeKey, which would defer it again).
 func (m *Model) composeField(c *composeState) {
-	c.area.unmark() // a selection belongs to the field it was made in: leaving it ends it
-	c.to.unmark()
-	c.switchedField()
+	c.leaveField()
 	switch {
 	case c.kind != composeMessage:
-	case !c.onTo && m.prefixToRecipient(c):
+	case c.onTo:
+		c.onTo = false
+	case m.prefixToRecipient(c):
 	default:
-		c.onTo = !c.onTo
+		if next := nextInTeam(m.chatTeam(), c.recipient()); next != "" {
+			c.to.set("@" + next)
+		}
 	}
+}
+
+// chatTeam is the order Tab walks in the chat: master first, then
+// roles.toml's roles in their order, then the panel's other agents by name.
+// Only the agents the panel lists (names) are in it; a roles.toml that is
+// missing or cannot be read leaves master then the names.
+func (m *Model) chatTeam() []string {
+	listed := m.names(m.ui.showAll)
+	var team []string
+	add := func(n string) {
+		if slices.Contains(listed, n) && !slices.Contains(team, n) {
+			team = append(team, n)
+		}
+	}
+	add(m.masterName())
+	if path, err := rolecfg.ManifestPath(m.env); err == nil && path != "" {
+		if man, err := rolecfg.Load(path); err == nil {
+			for _, r := range man.RoleNames() {
+				add(r)
+			}
+		}
+	}
+	for _, n := range listed {
+		add(n)
+	}
+	return team
+}
+
+// nextInTeam is the agent after cur in team, wrapping; the first when cur
+// is not in it (a broadcast, all, an agent the walk does not hold); ""
+// for an empty team.
+func nextInTeam(team []string, cur string) string {
+	if len(team) == 0 {
+		return ""
+	}
+	return team[(slices.Index(team, cur)+1)%len(team)]
 }
 
 // composeKey is a key in the window (ModeCompose).
@@ -908,6 +956,12 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 		return nil
 	case ActComposeField:
 		m.composeField(c)
+		return nil
+	case ActComposeTo:
+		if c.kind == composeMessage {
+			c.leaveField()
+			c.onTo = !c.onTo
+		}
 		return nil
 	case ActComposeAsk:
 		tgt, body := c.recipient(), normalizeCompose(c.area.value())
@@ -1355,7 +1409,7 @@ func (m Model) composeFoot(w int) (Line, []footHit) {
 		mode = ModeComposeFile
 	}
 	for _, b := range bindings(mode) {
-		if b.Hint == "" || (b.Act == ActComposeField && c.kind != composeMessage) {
+		if b.Hint == "" || ((b.Act == ActComposeField || b.Act == ActComposeTo) && c.kind != composeMessage) {
 			continue
 		}
 		if len(foot) > 0 {
