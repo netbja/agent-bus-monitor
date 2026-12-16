@@ -273,7 +273,7 @@ func TestConfiguredModel(t *testing.T) {
 	} {
 		p, err := m.ResolveWith(c.role, c.profile)
 		must(t, err)
-		run, why := m.ConfiguredModel(c.role, p, c.tbl, followNow)
+		run, why := m.ConfiguredModel(c.role, p, c.tbl, followNow, nil)
 		if run.Model != c.want || why != c.why {
 			t.Errorf("%s on %s: %q %q, want %q %q", c.role, c.profile, run.Model, why, c.want, c.why)
 		}

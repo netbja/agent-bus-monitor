@@ -444,3 +444,54 @@ func TestDoctorConfiguredAsTheLaunch(t *testing.T) {
 		}
 	}
 }
+
+// model-follow step 3: doctor reads the records the launch reads: the
+// person's yes to a new generation is the base, so the agent launched on it
+// is configured, not drift.
+func TestDoctorReadsTheModelYes(t *testing.T) {
+	b, r := dialMain(t)
+	ctx := context.Background()
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()) })
+	path := filepath.Join(t.TempDir(), "roles.toml")
+	manifest := "schema_version = 2\n[defaults]\nprofile = \"fol\"\n" +
+		"[profiles.fol]\nclient = \"kimi-cli\"\nprovider = \"google\"\nmodel = \"gemini-4-hydrogen-high\"\nfollow = \"generation\"\n" +
+		"[roles.foureyes]\ntier = \"boot\"\n"
+	if err := os.WriteFile(path, []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Status(ctx, "foureyes", "idle", "", bus.AgentIdent{Pane: "p-foureyes", PID: 1, PIDStart: 1, Model: "gemini-5-helium-high", Client: "kimi-cli", Provider: "google"}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	tbl := &models.Table{Providers: map[string]*models.Provider{"google": {OK: true, ReadAt: now.UnixMilli(), Rows: []models.Row{
+		{Provider: "google", ID: "gemini-4-hydrogen-high", Tier: models.Frontier},
+		{Provider: "google", ID: "gemini-5-helium-high", Tier: models.Frontier},
+	}}}}
+	d := modelcheck.DoctorDeps{
+		Manifest:   func() (*rolecfg.Manifest, error) { return rolecfg.Load(path) },
+		ProcStart:  func(int) (uint64, error) { return 1, nil },
+		Cmdline:    func(int) ([]string, error) { return nil, errors.New("none") },
+		Transcript: func(string) (usage.UsedModel, error) { return usage.UsedModel{}, errors.New("none") },
+		Now:        func() time.Time { return now },
+		Table:      tbl,
+		LaunchRisk: func(*rolecfg.Manifest, string, string, string) (string, error) { return "", nil },
+	}
+	configured := func() string {
+		t.Helper()
+		rows, err := modelcheck.DoctorRows(ctx, b, d)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("rows %+v %v", rows, err)
+		}
+		return rows[0].Configured
+	}
+	if got := configured(); got != "gemini-4-hydrogen-high" {
+		t.Fatalf("no yes: configured %q, want the floor held", got)
+	}
+	// The person's yes, as busmon's dialog writes it (step 4).
+	if err := r.HSet(ctx, bus.ModelYesKey(b.Project(), "fol"), "id", "gemini-5-helium-high", "floor", "gemini-4-hydrogen-high", "by", "charlie").Err(); err != nil {
+		t.Fatal(err)
+	}
+	if got := configured(); got != "gemini-5-helium-high" {
+		t.Fatalf("with the yes: configured %q", got)
+	}
+}

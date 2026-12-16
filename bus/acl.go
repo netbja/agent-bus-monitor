@@ -55,6 +55,7 @@ var aclPersonOnly = map[string]bool{"mergeyes:*": true, "mergequeue:said": true,
 	// auto-pop §5.2: the person's hold on a pop role, read in the fenced begin
 	"pophold":      true,
 	"promoteyes:*": true, // busmon-future §6.2: the proof of the person's typed promotion yes
+	"modelyes:*":   true, // model-follow §7: the person's typed yes to a new generation or codename
 }
 
 // aclDispatcherOnly are the leases and records the services' fenced scripts
