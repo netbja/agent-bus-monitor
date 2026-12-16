@@ -160,9 +160,17 @@ func (m Model) headerData() headerData {
 	s := m.snap
 	return headerData{icons: m.cfg.settings.Icons, dev: m.cfg.settings.Dev, project: m.cfg.project, badge: m.now.Before(m.ui.badgeUntil), health: s.health, guardian: s.guardian, dispatch: s.dispatch,
 		missions: s.missions, missionsArmed: s.conductorArmed || s.missionRun != nil, run: s.missionRun, pilot: s.pilot, self: m.cfg.self, update: s.update, codex: s.codexUpdate, note: s.configNote,
-		background: backgroundChip(s.agents, s.pilot, m.now), strip: m.board.strip(activityUnread(m.feed.feed)),
+		background: backgroundChip(s.agents, s.pilot, m.now), strip: m.stripOfShell(),
 		unread: activityUnread(m.feed.feed), pause: s.pause, holds: s.holds, quotaDrain: s.quotaDrain, pace: s.pace, budgets: s.budgets, bars: m.barView(),
 		plan: s.plan, now: m.now, shell: true, others: othersSummary(m.others, m.cfg.project, time.Now())}
+}
+
+// stripOfShell is the header's strip: For you's chips, and master's
+// messages the chat has not shown.
+func (m Model) stripOfShell() queueStrip {
+	q := m.board.strip(activityUnread(m.feed.feed))
+	q.chat, q.master = m.chatUnseen(), m.masterName()
+	return q
 }
 
 // tabNotes are the tab bar's notes after a tab's name: what came into

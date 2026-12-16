@@ -110,7 +110,65 @@ func (m *Model) chatSync() tea.Cmd {
 		}
 	}
 	m.layoutCompose()
-	return m.chatLoadCmd(ch.serial, agent)
+	return tea.Batch(m.chatLoadCmd(ch.serial, agent), m.chatSeenAdvance(false)) // the chat on master reads what it shows
+}
+
+// chatUnseen is the header's "master N new" (board-plan-refinements §7,
+// §3.2): master's messages to the person, as the chat shows them
+// (chatEntryOf), newer than chat_seen; a report and its notice once (the
+// feed folds a notice into its report's line, personNotices). None
+// before chat_seen is set (chatSeenAdvance); the open chat on master moves
+// chat_seen as it shows them.
+func (m Model) chatUnseen() int {
+	seen := m.cache_().ChatSeen
+	master := m.masterName()
+	if seen == "" || m.feed == nil {
+		return 0
+	}
+	n := 0
+	for _, fl := range m.feed.feed {
+		if ce, ok := chatEntryOf(fl.ev, master, m.cfg.self); !fl.sep && ok && ce.toPerson && bus.IDLess(seen, ce.id) {
+			n++
+		}
+	}
+	return n
+}
+
+// chatSeenAdvance moves chat_seen to the newest of master's messages to the
+// person the open chat on master shows, and saves it. With none yet, a tail
+// (tail true) sets it to the feed's newest entry, "0-0" for an empty feed:
+// what the first tail brings is history, not news; anything after counts.
+func (m *Model) chatSeenAdvance(tail bool) tea.Cmd {
+	c := m.cache_()
+	seen := c.ChatSeen
+	if seen == "" && !tail {
+		return nil // nothing is counted before the first tail sets it
+	}
+	if seen == "" {
+		seen = "0-0"
+		var lines []feedLine
+		if m.feed != nil {
+			lines = m.feed.feed
+		}
+		for i := len(lines) - 1; i >= 0; i-- {
+			if !lines[i].sep {
+				seen = lines[i].ev.ID
+				break
+			}
+		}
+	}
+	if ch := m.chatOf(); ch != nil && ch.agent == m.masterName() {
+		for _, e := range ch.entries {
+			if e.toPerson && !e.pending && (seen == "" || bus.IDLess(seen, e.id)) {
+				seen = e.id
+			}
+		}
+	}
+	if seen == c.ChatSeen {
+		return nil
+	}
+	c.ChatSeen = seen
+	return m.saveCache("chat_seen not saved")
 }
 
 // chatFloor is the thread's start: chatDays before the model's clock.

@@ -208,6 +208,12 @@ func (m *Model) openChat() {
 		m.openMessageCompose("", owner)
 		return
 	}
+	m.openMasterChat()
+}
+
+// openMasterChat is the chat on master, master's line read: c off a card,
+// and the header's "master N new" (board-plan-refinements §7).
+func (m *Model) openMasterChat() {
 	if fl, ok := m.masterLast(); ok {
 		m.markLineReadIDs(fl.ev.ID)
 	}
