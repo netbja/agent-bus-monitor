@@ -405,6 +405,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.gotOthers(msg)
 	case pollMsg:
 		m.applySnapshot(msg.snap, msg.at)
+		if c := m.ui.compose; c != nil { // a question asked or answered: the chat's rows (busmon-future §8.4)
+			m.chatLayout(c)
+		}
 		m.expireHover()                              // the timer's backstop, by the poll's clock
 		if m.cfg.badge && m.ui.badgeUntil.IsZero() { // the launch's badge, from the first poll (busmon-project-badge)
 			m.ui.badgeUntil = msg.at.Add(projectBadgeFor)

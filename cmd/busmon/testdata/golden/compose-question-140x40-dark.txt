@@ -6,8 +6,8 @@
 │Waits on you · foureyes needs you in its terminal · t  │ 14:52 master (unverified)                                                        │
 │For you                                      4 In progr│   please look at the plan                                                        │
 │────────────────────────────────────────────── ────────│                                                                                  │
-│▌review lot 1?                     master · 4m  › 1 oth│                                                                                  │
-│▌ ask · "Merge lot 1 now?"                             │                                                                                  │
+│▌review lot 1?                     master · 4m  › 1 oth│ 15:00 master (unverified)                                                        │
+│▌ ask · "Merge lot 1 now?"                             │   ⚠ pending question: "Merge lot 1 now?"                                         │
 │▌ ! answer · enter open                                │                                                                                  │
 │                                                       │                                                                                  │
 │ need a decision on the width r… foureyes · 6m         │                                                                                  │

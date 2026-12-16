@@ -53,6 +53,43 @@ type chatView struct {
 	back    int // rows scrolled up from the bottom; 0 sticks to the bottom
 	fresh   int // messages arrived while scrolled up
 	seq     int
+	askSig  string // the pending questions the rows were drawn with (chatAsks)
+}
+
+// chatQuestion is a pending question in the thread (busmon-future §8.4):
+// the first unanswered question of an open ask from the chat's agent.
+type chatQuestion struct {
+	at         time.Time
+	askID, qid string
+	text       string // agent-written: drawn through Preview
+}
+
+// chatAsks are the agent's pending questions, oldest first, from the
+// snapshot's asks (no read of their own).
+func (m *Model) chatAsks(agent string) []chatQuestion {
+	var out []chatQuestion
+	for _, a := range m.snap.asks {
+		if a.From != agent || a.Open() == 0 {
+			continue
+		}
+		for _, q := range a.Questions {
+			if q.Answer == nil {
+				out = append(out, chatQuestion{at: time.UnixMilli(a.CreatedAt), askID: a.ID, qid: q.ID, text: q.Question})
+				break
+			}
+		}
+	}
+	slices.SortStableFunc(out, func(x, y chatQuestion) int { return x.at.Compare(y.at) })
+	return out
+}
+
+// askSigOf names qs: the rows are drawn again when it changes.
+func askSigOf(qs []chatQuestion) string {
+	var b strings.Builder
+	for _, q := range qs {
+		b.WriteString(q.askID + "\x00" + q.qid + "\x00")
+	}
+	return b.String()
 }
 
 // chatLoadMsg is a thread's read: the archive and the live streams.
@@ -384,6 +421,9 @@ func (m *Model) chatLayout(c *composeState) {
 		return
 	}
 	_, tr, _, _ := m.chatZones(c)
+	if sig := askSigOf(m.chatAsks(ch.agent)); sig != ch.askSig { // a question asked or answered since the rows were drawn
+		ch.askSig, ch.dirty = sig, true
+	}
 	if ch.dirty || ch.rowsW != tr.W {
 		before := len(ch.rows)
 		ch.rows, ch.rowsW, ch.dirty = m.chatRows(ch, tr.W), tr.W, false
@@ -410,8 +450,8 @@ func (m *Model) chatRows(ch *chatView, w int) []Line {
 	}
 	var out []Line
 	day := ""
-	for _, e := range ch.entries {
-		if d := e.at.Local().Format("Mon 01-02"); d != day {
+	sep := func(at time.Time) { // the day's separator, or the blank line between two messages
+		if d := at.Local().Format("Mon 01-02"); d != day {
 			day = d
 			if len(out) > 0 {
 				out = append(out, Line{})
@@ -422,6 +462,23 @@ func (m *Model) chatRows(ch *chatView, w int) []Line {
 		} else if len(out) > 0 {
 			out = append(out, Line{})
 		}
+	}
+	agentHead := func(at time.Time) Line {
+		return Line{{Text: at.Local().Format("15:04") + " ", Role: RoleMuted}, {Text: ch.agent, Role: role, Bold: true}, {Text: " (unverified)", Role: RoleDim}}
+	}
+	qs := m.chatAsks(ch.agent)
+	question := func(q chatQuestion) { // §8.4: drawn at its time, as the agent's
+		sep(q.at)
+		out = append(out, FitLine(agentHead(q.at), w))
+		l := Line{{Text: "  "}, {Text: GlyphWarn + " pending question: ", Role: RoleAttention, Bold: true}, {Text: "\"" + Preview(q.text) + "\"", Role: RoleText}}
+		out = append(out, FitLine(l, w))
+	}
+	for _, e := range ch.entries {
+		for len(qs) > 0 && (e.pending || qs[0].at.Before(e.at)) { // the pending lines go last
+			question(qs[0])
+			qs = qs[1:]
+		}
+		sep(e.at)
 		head := Line{{Text: e.at.Local().Format("15:04") + " ", Role: RoleMuted}}
 		switch {
 		case e.person && (e.pending || e.stream == "cmd" && sent[e.id]):
@@ -429,7 +486,7 @@ func (m *Model) chatRows(ch *chatView, w int) []Line {
 		case e.person:
 			head = append(head, Seg{Text: "you? (unverified)", Role: RoleAttention})
 		default:
-			head = append(head, Seg{Text: ch.agent, Role: role, Bold: true}, Seg{Text: " (unverified)", Role: RoleDim})
+			head = agentHead(e.at)
 		}
 		if e.pending {
 			head = append(head, Seg{Text: "  sending" + GlyphEllipsis, Role: RoleDim})
@@ -444,6 +501,9 @@ func (m *Model) chatRows(ch *chatView, w int) []Line {
 		for _, l := range body {
 			out = append(out, append(Line{{Text: "  "}}, l...))
 		}
+	}
+	for _, q := range qs {
+		question(q)
 	}
 	return out
 }
