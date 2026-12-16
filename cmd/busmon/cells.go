@@ -171,10 +171,40 @@ func (l Line) text() string {
 
 func (l Line) Width() int { return Width(l.text()) }
 
-// lineClusters joins before segmentation: even a combining mark or a ZWJ
+// lineClusters visits l's grapheme clusters: text, width in cells, and the
+// segment that owns the cluster's first byte. A line of printable ASCII only
+// needs no segmentation: each byte is a cluster of width one, which is what
+// uniseg gives such a line (compose-input-latency §4 C); any other byte, a
+// control included, sends the whole line to uniseg.
+func lineClusters(l Line, visit func(string, int, Seg) bool) {
+	if !printableASCII(l) {
+		unisegClusters(l, visit)
+		return
+	}
+	for _, s := range l {
+		for i := 0; i < len(s.Text); i++ {
+			if !visit(s.Text[i:i+1], 1, s) {
+				return
+			}
+		}
+	}
+}
+
+func printableASCII(l Line) bool {
+	for _, s := range l {
+		for i := 0; i < len(s.Text); i++ {
+			if c := s.Text[i]; c < 0x20 || c > 0x7e {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// unisegClusters joins before segmentation: even a combining mark or a ZWJ
 // sequence split across segments stays indivisible. The cluster's first byte
 // owns its style. Byte offsets here locate styles; they never measure cells.
-func lineClusters(l Line, visit func(string, int, Seg) bool) {
+func unisegClusters(l Line, visit func(string, int, Seg) bool) {
 	g := uniseg.NewGraphemes(l.text())
 	idx, end := 0, 0
 	if len(l) > 0 {
