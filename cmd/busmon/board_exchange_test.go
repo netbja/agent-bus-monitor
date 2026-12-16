@@ -209,3 +209,22 @@ func TestDrawerExchangeKeepsTheCap(t *testing.T) {
 		t.Fatalf("drawer %d lines (exchange at %d, %d):\n%s", len(d), i, j, all)
 	}
 }
+
+// The feed keeps arrival order: an older exchange read after a newer one
+// (a backfill behind the live tail) is still the older; the drawer shows
+// the newest two by id.
+func TestDrawerExchangeIsByIDNotArrival(t *testing.T) {
+	pinLocal(t)
+	m, _ := boardShell(t, 160, 45, nil)
+	evs, _ := exchangeEvents()
+	for _, part := range [][]bus.Event{evs[3:5], evs[:2]} { // the newer pair, then the older one
+		mm, _ := m.Update(tailMsg{events: part, backfill: true})
+		m = mm.(Model)
+	}
+	m.selectCardKey("task:spec-review")
+	m = keys(t, m, kEnter)
+	all, i := exchangeOf(m, "is the review merged?")
+	if _, j := exchangeOf(m, "coder (unverified): yes"); i < 0 || j != i+1 || strings.Contains(all, "older") {
+		t.Fatalf("not the newest two by id (%d, %d):\n%s", i, j, all)
+	}
+}
