@@ -1,24 +1,24 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
- PAU╭─ Useful keys ────────────────────────────────────────────────── 4/5 ─╮    
-─ Ag│                                                                      │────
-╭─  │   T      the first For you card: what waits for you, most urgent     │t ─╮
-│Wai│          first                                                       │   │
-│For│   enter  open a line (once: in place; twice: the full text)          │  0│
-│───│   u      the next unread line for you                                │───│
-│▌re│   R      since you left: what happened since your last visit, in     │   │
-│▌ a│          Activity                                                    │   │
-│▌ !│   p P    the Plan full screen (esc returns)                          │   │
-│   │   f      filter Activity                                             │   │
-│ ne│   + -    Board and Plan: a tracked request's priority; agents take   │   │
-│  w│          high first                                                  │   │
-│  c│   F1 ?   help, every key                                             │   │
-│   │   F3     services                                                    │   │
-│ bl│   F5     project health                                              │   │
-│  w│   q      quit                                                        │   │
-│  s│                                                                      │   │
-│  t│ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   │
-│   ╰──────────────────────────────────────────────────────────────────────╯   │
+ PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
+─ Ag╭─ Useful keys ────────────────────────────────────────────────── 4/5 ─╮────
+╭─  │                                                                      │t ─╮
+│Wai│   T      the first For you card: what waits for you, most urgent     │   │
+│For│          first                                                       │  0│
+│───│   enter  open a line (once: in place; twice: the full text)          │───│
+│▌re│   u      the next unread line for you                                │   │
+│▌ a│   p P    the Plan full screen (esc returns)                          │   │
+│▌ !│   f      filter Activity                                             │   │
+│   │   + -    Board and Plan: a tracked request's priority; agents take   │   │
+│ ne│          high first                                                  │   │
+│  w│   F1 ?   help, every key                                             │   │
+│  c│   F3     services                                                    │   │
+│   │   F5     project health                                              │   │
+│ bl│   q      quit                                                        │   │
+│  w│                                                                      │   │
+│  s│ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   │
+│  t╰──────────────────────────────────────────────────────────────────────╯   │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

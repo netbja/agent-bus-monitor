@@ -17,7 +17,6 @@ type busmonSettings struct {
 	Bell        bool
 	Fade        bool
 	Animations  bool // the Board's motion (display.animations, board-plan-refinements §8)
-	AutoAfter   time.Duration
 	Theme       string
 	Limit       int
 	Identity    string
@@ -99,7 +98,7 @@ func loadBusmonSettings(getenv func(string) string, flags settingsFlags) busmonS
 	r := config.Resolver{Getenv: getenv, Files: []*config.File{cfg, legacy}}
 	s := busmonSettings{
 		PopupAfter: r.Duration("waiting.popup_after"), Snooze: r.Duration("waiting.snooze"),
-		Bell: r.Bool("waiting.bell"), Fade: r.Bool("waiting.fade"), AutoAfter: r.Duration("recap.auto_after"),
+		Bell: r.Bool("waiting.bell"), Fade: r.Bool("waiting.fade"),
 		Limit: r.Int("display.limit"), UpdateCheck: r.Bool("updates.check"), IdleHint: r.Duration("display.idle_hint_after"), BgWarn: r.Duration("display.bg_warn_after"), StuckAfter: r.Duration("dispatch.stuck_after"),
 		IdleView:      r.Duration("display.idle_view_after"),
 		FollowResume:  r.Duration("display.follow_resume_after"),

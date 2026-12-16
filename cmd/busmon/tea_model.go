@@ -68,7 +68,6 @@ type shellConfig struct {
 	sound      *soundOut
 	cache      *busmonCache // the local cache: snoozes, last visit
 	cachePath  string       // where it is saved ("" never saves)
-	priorVisit time.Time    // the last visit before this one (the recap's since)
 	tour       *tourMarker  // the machine's tour marker; nil = the tour never opens by itself
 	// docker runs the F3 pages' docker reads; nil = none at all (tests).
 	docker svcRunner
@@ -138,7 +137,6 @@ type uiState struct {
 	planDraft      bool      // D on the Plan tab: the draft over the active plan shown (onboarding §12.2)
 	plan           planTabUI // the Plan tab's folds and filter (plan-lifecycle §B3, §B7)
 	filter         feedFilter
-	since          *sinceLeft
 	line           lineKind // what the input line edits (tea_input.go)
 	edit           string   // its text
 	tail           int      // its cursor, as the bytes after it (0: at the end; lineedit.go)
@@ -192,7 +190,6 @@ type uiState struct {
 	promote        *promoteDialog    // the typed promotion's confirm (promote_keys.go), when open
 	base           *baseDialog       // the delivery base's diff and y (deliverybase.go), when open
 	acl            *aclDialog        // v's typed-yes confirm on Now's ACL row (aclsync_view.go), when open
-	summarySent    bool              // the summary request is in flight: its success closes the recap
 	tour           *tourState        // the first-launch tour, when open (tour.go)
 	pastedImages   map[string]string // an image pasted in compose: its hash -> the file saved (never saved twice)
 	atRecent       []string          // the @ popup's picks this session, most recent first (compose-at-file §4.2)
@@ -536,9 +533,6 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.refresh()
 	case ideaMsg:
 		m.gotIdea(msg)
-		m.refresh()
-	case sinceMsg:
-		m.gotSince(msg)
 		m.refresh()
 	case settingsMsg:
 		m.gotSettings(msg)

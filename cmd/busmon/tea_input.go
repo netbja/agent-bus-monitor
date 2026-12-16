@@ -251,15 +251,10 @@ func (m *Model) gotSend(msg sendResultMsg) tea.Cmd {
 		}
 		return nil
 	}
-	summary := m.ui.summarySent
-	m.ui.summarySent = false
 	if res == sendFailed {
 		return nil
 	}
 	m.ui.pauseAck = "" // the acknowledgement was for this one send
-	if summary { // the summary request went: no draft of the person's to clear
-		return nil
-	}
 	if msg.window {
 		m.sentCompose()
 	} else {

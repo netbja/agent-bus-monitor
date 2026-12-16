@@ -148,7 +148,6 @@ var Keys = append([]*Key{
 			}
 			return nil, "want HH:MM-HH:MM (local time), or \"\" for notify.quiet's"
 		}},
-	{Name: "recap.auto_after", Kind: Duration, Default: 8 * time.Hour, ReadBy: "busmon", Legacy: true, file: fileDuration(true)},
 	{Name: "display.theme", Env: "AGENT_BUS_BUSMON_THEME", Kind: String, Default: "auto", ReadBy: "busmon", Legacy: true,
 		Flag: "busmon --theme", Invalid: "busmon refuses to start", Options: values("auto", "dark", "light"),
 		env: func(raw string) (any, envResult) {
@@ -1055,6 +1054,16 @@ func fileEnvNames(v any) (any, string) {
 }
 
 // Lookup is the row of a file key.
+// retiredKeys were settings once: a file that still sets one loads quietly,
+// with no warning, and nothing reads it (a key never in the registry still
+// warns as unknown). Each says why it went.
+var retiredKeys = map[string]string{
+	"recap.auto_after": "busmon's since-left recap is removed (board-colours-no-request-mode, the person 2026-12-16)",
+}
+
+// Retired reports whether name was a setting once (retiredKeys).
+func Retired(name string) bool { _, ok := retiredKeys[name]; return ok }
+
 func Lookup(name string) (*Key, bool) {
 	for _, k := range Keys {
 		if k.Name == name {

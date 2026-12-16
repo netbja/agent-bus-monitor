@@ -890,10 +890,6 @@ func main() {
 	if tourErr != nil {
 		st.configNote = joinNote(st.configNote, "tour marker unreadable")
 	}
-	var prior time.Time
-	if cache != nil && cache.LastVisit > 0 {
-		prior = time.UnixMilli(cache.LastVisit)
-	}
 	if settings.UpdateCheck {
 		go checkForUpdate(ctx, st)             // at most once a day; silent offline (updates.check, AGENT_BUS_NO_UPDATE_CHECK=1 turns it off)
 		go watchCodex(ctx, st, true, b.Agents) // a newer Codex than its agents run (login-updates 4), same opt-out
@@ -906,7 +902,7 @@ func main() {
 	// The Elm shell (busmon Charm spec): Update drives everything, View draws
 	// the model; the poll runs in its commands, the tail is fed in below.
 	shell := newLaunchShell(opts, os.Getenv, shellConfig{ctx: ctx, liveFrom: time.Now(), sound: newSoundOut(os.Getenv), reader: b, w: b, st: st, project: project, self: self, attachDir: attachmentsDir(),
-		settings: settings, cache: cache, cachePath: cachePath, priorVisit: prior, tour: tour,
+		settings: settings, cache: cache, cachePath: cachePath, tour: tour,
 		docker: realSvcRunner, holders: realHolders(project), about: withCodexUpdate(realAboutSources(os.Getenv), st), worktrees: realWorktreeSource(project, os.Getenv), brokerHost: opts.host, histDir: historyDirOf(project),
 		getenv: os.Getenv, ancestor: agentcaller.Ancestor, flags: flags, retheme: func(name string) (*Theme, error) { // as at the start, with the page's choice
 			return ResolveTheme(name, "", os.Getenv("COLORFGBG"), noColor, terminalColors())

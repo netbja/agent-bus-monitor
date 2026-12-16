@@ -84,7 +84,6 @@ func init() {
 		a("health", "the project's measured checks", ActHealth, "f5"),
 		a("help", "every key, and these commands", ActHelp, "f1", "?"),
 		a("plan", "the plan's tasks", ActPlan, "p"),
-		a("recap", "what happened since you left (Activity, since-left)", ActRecap, "R"),
 		a("triage", "the first For you card: what waits for you", ActTriage, "T"),
 		a("tokens", "tokens per project and agent", ActTokens, "U"),
 		a("settings", "the settings page", ActSettings, "C", "config"),
@@ -121,7 +120,7 @@ func init() {
 }
 
 // paletteAliasMatch: a one-letter alias is exact and case-sensitive (busmon
-// pairs letters by case, R recap); any other ignores case.
+// pairs letters by case, T triage); any other ignores case.
 func paletteAliasMatch(alias, q string) bool {
 	if len([]rune(alias)) == 1 {
 		return alias == q
