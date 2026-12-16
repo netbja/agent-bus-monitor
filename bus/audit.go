@@ -47,7 +47,8 @@ var AuditActions = []string{"approve", "reject", "answer", "merge", "push", "del
 	"acl-sync",           // acl-sync §6: a broker user added, removed or re-ruled, or the sync refused
 	"merge-said",         // merge-popup-stale: the person said a PR the popup listed is already merged
 	"auto-pop",           // auto-pop §7: the dispatcher started a retired pop role, and how it ended
-	"promotion-approval"} // busmon-future §6.2: the person's typed yes to promote dev to main, written or used
+	"promotion-approval", // busmon-future §6.2: the person's typed yes to promote dev to main, written or used
+	"model-follow"}       // model-follow §6: a follow profile's launch moved, held, ran stale, fell back or was refused
 
 // DeliveryBaseAudit is the line of a project's base the person changed from
 // old to base ("" none) on a typed yes; actor is the person's name, "person"

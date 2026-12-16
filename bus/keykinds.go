@@ -78,6 +78,10 @@ var keyKinds = map[string]KeyClass{
 	// (busmon-future §6.2): master's and busmon's alone; a promotion is
 	// proposed again after a restore, never carried.
 	"promote:open": KeyRuntime, "promoteyes:*": KeyRuntime,
+	// a follow profile's records (model-follow §4, §7): the person's typed yes
+	// to a proposal (busmon's alone) and the id its launch last followed; a
+	// restore keeps both, so a profile does not fall back to its floor.
+	"modelyes:*": KeyRecord, "modelfollow:*": KeyRecord,
 	// the concierge's (concierge §5.3, §5.4): the person's typed lines, the
 	// remember proposals the person rejected, the entries pinned past the
 	// stream's trim; busmon's alone (aclPersonOnly), kept by a restore.
