@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -236,6 +237,7 @@ type shellLists struct {
 	forYou, agents, activity, plan, now listState
 	releases                            listState // V's release list over the Plan tab (r7 §B10.6)
 	reqView                             reqView   // the Requests view refresh computed: the layout, fillLists and the header read it
+	agentNames                          string    // the agents fillAgents listed, joined: a fade frame that would list others refreshes
 }
 
 func (ls *shellLists) of(p PanelID) *listState {
@@ -438,7 +440,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		if top := m.rd.top(); top != nil && top.kind == ovTokens && (sliding || m.tokensSkeleton()) { // the shimmer and the bars are in the page body
 			m.rd.top().dirty = true
 		}
-		m.refresh()
+		m.clockData()
 		return m.scheduleFade()
 	case threadMsg:
 		m.gotThread(msg)
@@ -654,6 +656,38 @@ func (m *Model) agentsFold() bool {
 
 // refresh recomputes the marks, the For you list, the layout and every list's
 // rows from the model. Update calls it after every change; View only draws.
+// buildPages builds the reader's top page when it needs it; an ask answered
+// elsewhere: its page goes, and the one under it is built.
+func (m *Model) buildPages() {
+	for m.rd.open() && !m.buildPage() {
+		m.rd.pages = m.rd.pages[:len(m.rd.pages)-1]
+		if p := m.rd.top(); p != nil {
+			p.dirty = true
+		}
+	}
+}
+
+// clockData is a fade frame's update (compose-input-latency R2): only time
+// moved, so no refresh; what the frame animates is rebuilt from m.now: the
+// agents' rows (the waiting word's and the pulse's fade) and a page marked
+// dirty (the Usage page's gauge and shimmer). Everything else the fade
+// draws (a notice, a gauge in the shell, the idle breath, the Board's ink)
+// reads m.now at draw time. A frame at which the agents listed would change
+// (one ages out of view) takes the full refresh, as does the twin the tests
+// compare it to (cfg.fullPath).
+func (m *Model) clockData() {
+	if m.cfg.fullPath || m.width == 0 {
+		m.refresh()
+		return
+	}
+	if names, _ := visibleAgents(m.snap.agents, m.snap.pilot, m.ui.showAll, m.now); strings.Join(names, "\x00") != m.lists.agentNames {
+		m.refresh()
+		return
+	}
+	m.fillAgents()
+	m.buildPages()
+}
+
 func (m *Model) refresh() {
 	if m.cache != nil {
 		m.cache.refreshes++
@@ -701,12 +735,7 @@ func (m *Model) refresh() {
 		m.ui.focus, m.ui.releases, m.ui.releaseMonth = PanelPlan, false, ""
 	}
 	m.fillLists()
-	for m.rd.open() && !m.buildPage() { // an ask answered elsewhere: its page goes
-		m.rd.pages = m.rd.pages[:len(m.rd.pages)-1]
-		if p := m.rd.top(); p != nil {
-			p.dirty = true
-		}
-	}
+	m.buildPages()
 	if m.activityOnScreen() { // drawn: what it holds is seen (plan-tab-r3 item 1)
 		m.ui.activitySeen = m.feed.seq
 	}

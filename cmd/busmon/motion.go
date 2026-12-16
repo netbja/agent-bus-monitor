@@ -384,15 +384,19 @@ func (s *motionState) alive(now time.Time) bool {
 	return false
 }
 
-// cmd arms the one motion frame while a transition lives and none is
-// outstanding; nil at rest.
-func (s *motionState) cmd(now time.Time) tea.Cmd {
+// motionTick arms a motion frame (tea.Tick; a test reads its delay).
+var motionTick = tea.Tick
+
+// cmd arms the one motion frame, frame from now, while a transition lives
+// and none is outstanding; nil at rest. frame is motionFrame, or a second
+// while a text field owns the keyboard (Model.clockFrame).
+func (s *motionState) cmd(now time.Time, frame time.Duration) tea.Cmd {
 	if s.armed || !s.alive(now) {
 		return nil
 	}
 	s.armed = true
 	gen := s.gen
-	return tea.Tick(motionFrame, func(t time.Time) tea.Msg { return motionTickMsg{gen: gen, at: t} })
+	return motionTick(frame, func(t time.Time) tea.Msg { return motionTickMsg{gen: gen, at: t} })
 }
 
 // tick takes a frame: false for a stale one (dropped, nothing re-armed);

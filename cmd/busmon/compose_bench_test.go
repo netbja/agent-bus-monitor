@@ -61,3 +61,31 @@ func BenchmarkComposeKeyLive(b *testing.B) {
 		})
 	}
 }
+
+// One fade frame (fadeMsg, then View) at the live sizes, the window closed:
+// the frame the team's animations send ten times a second (§2.4), the
+// figure step 2 quotes before and after (§7), never an assertion. full is
+// the path every fade frame took before step 2 (a refresh each).
+func BenchmarkFadeFrameLive(b *testing.B) {
+	for _, c := range []struct {
+		name string
+		full bool
+	}{{"full", true}, {"fast", false}} {
+		b.Run(c.name, func(b *testing.B) {
+			m := liveShell(b)
+			m.ui.compose = nil
+			m.cfg.fullPath = c.full
+			m = step(b, m, tea.WindowSizeMsg{Width: 220, Height: 60}) // the shell drawn without the window
+			_ = m.View()
+			at := m.now
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				at = at.Add(fadeFrame)
+				next, _ := m.Update(fadeMsg(at))
+				m = next.(Model)
+				_ = m.View()
+			}
+		})
+	}
+}
