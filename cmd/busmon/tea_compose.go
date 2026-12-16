@@ -610,6 +610,14 @@ type composeState struct {
 	// attached row (§4.1), nil none.
 	mode string
 	chip *contextChip
+	// chat is the thread with the recipient (chat.go), nil while there is
+	// no agent to talk to; a message only.
+	chat *chatView
+	// direct: the window was opened for a purpose of its own (a merge
+	// problem, an answer whose question closed): its send is a directive,
+	// never a reply on the thread's newest line (busmon-future §8.3 is for
+	// what the person writes in the chat).
+	direct bool
 	// pend is the Enter or Tab not acted on yet, run says keys are arriving
 	// as a paste (compose_enter.go, input.enter_sends).
 	pend *pendingKey
@@ -802,6 +810,10 @@ func (m *Model) composeHasDraft() bool {
 
 // composeRects are the window's frame and its text area on this screen.
 func (m *Model) composeRects() (frame, text Rect) {
+	if c := m.ui.compose; c != nil && c.kind == composeMessage { // the chat's pane (chat.go)
+		f, _, _, in := m.chatZones(c)
+		return f, in
+	}
 	f := composeRect(m.width, m.height, m.layout.Header.H)
 	return f, Rect{f.X + 2, f.Y + 2, max(1, f.W-4), max(1, f.H-4)}
 }
@@ -809,8 +821,12 @@ func (m *Model) composeRects() (frame, text Rect) {
 // layoutCompose keeps the cursor in view after a change or a resize.
 func (m *Model) layoutCompose() {
 	if c := m.ui.compose; c != nil {
+		if c.kind == composeMessage { // the input's height reads its rows: wrapped once, here
+			c.area.prepare(max(1, chatRect(m.width, m.height, m.layout.Header.H).W-4))
+		}
 		_, tr := m.composeRects()
 		c.area.keepCursor(tr.W, tr.H)
+		m.chatLayout(c)
 	}
 }
 
@@ -936,6 +952,14 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 			return nil
 		}
 		m.closeCompose()
+		return nil
+	}
+	if c.chat != nil && (k.Code == keyPgUp || k.Code == keyPgDn) { // the chat's PgUp and PgDn scroll its thread (busmon-future §8.1)
+		dir := 1
+		if k.Code == keyPgUp {
+			dir = -1
+		}
+		m.chatScroll(c, dir)
 		return nil
 	}
 	rs := field.prepare(width) // the rows the cursor moves on: wrapped once per change
@@ -1101,7 +1125,15 @@ func (m *Model) composeSend() tea.Cmd {
 	if c.chip != nil {
 		ctx = c.chip.ctx
 	}
-	return m.sendCopy(tgt, body, tgt != "", true, c.mode, ctx, c.copyTo)
+	ch := c.chat
+	if ch == nil || ch.agent != tgt || c.direct {
+		return m.sendCopy(tgt, body, tgt != "", true, c.mode, ctx, c.copyTo)
+	}
+	cmd := m.sendRef(tgt, body, true, true, c.mode, ctx, c.copyTo, chatReplyRef(ch))
+	if cmd != nil && m.ui.sending { // the chat stays open: the line shows at once, sending (busmon-kanban §9)
+		m.chatPending(c, body)
+	}
+	return cmd
 }
 
 // answerToMessage turns an answer whose question changed or closed into a
@@ -1114,7 +1146,7 @@ func (m *Model) answerToMessage(c *composeState) {
 		m.ui.heldDrafts = append([]composeDraft{m.ui.msgCompose}, m.ui.heldDrafts...)
 		m.ui.msgCompose = composeDraft{}
 	}
-	m.ui.compose = &composeState{kind: composeMessage, to: newField("@"+c.agent, 64), area: newField(c.area.value(), bus.CmdMaxRunes)}
+	m.ui.compose = &composeState{kind: composeMessage, to: newField("@"+c.agent, 64), area: newField(c.area.value(), bus.CmdMaxRunes), direct: true}
 	m.ui.askDraft, m.ui.broadcastDraft = "", ""
 	m.layoutCompose()
 	m.ui.flash, m.ui.flashErr = "now a message to "+c.agent+": send it when ready", false
@@ -1177,11 +1209,15 @@ func (m *Model) kindWord(c *composeState) (string, Role) {
 	}
 }
 
-// drawCompose draws the window over the screen: its frame, the recipient row
-// (a message) or the question (an answer), the text, and the flash or the
-// hints with the counter.
+// drawCompose draws the window over the screen: its frame, the question (an
+// answer) or the kind's note, the text, and the flash or the hints with the
+// counter. A message is the chat's pane (chat.go).
 func (m Model) drawCompose(g *grid) {
 	c := m.ui.compose
+	if c.kind == composeMessage {
+		m.drawChat(g)
+		return
+	}
 	f, tr := m.composeRects()
 	if f.W < 12 || f.H < 5 {
 		return
@@ -1199,39 +1235,51 @@ func (m Model) drawCompose(g *grid) {
 		title = "Remember " + GlyphNone + " your own words"
 	}
 	rows := c.area.rowsAt(tr.W)
-	hue, label := panelHue[PanelActivity], Line(nil)
-	if c.kind == composeMessage { // §4.2: the mode, top right ("directive ▼", the closed glyph set's ▼ for the spec's ▾); a question or a note in the For you hue, never read as an order
-		label = Line{{Text: modeWord(c.mode) + " " + GlyphDown, Role: RoleMuted}}
-		if c.mode != "" {
-			hue = RoleAttention
-			label = Line{{Text: modeWord(c.mode) + " " + GlyphDown, Role: RoleAttention, Bold: true}}
-		}
-	}
-	drawFrame(g, f.X, f.Y, f.W, f.H, Frame{Title: Line{{Text: title, Role: RoleText}}, Label: label, Focused: true, Hue: hue,
+	drawFrame(g, f.X, f.Y, f.W, f.H, Frame{Title: Line{{Text: title, Role: RoleText}}, Focused: true, Hue: panelHue[PanelActivity],
 		Scroll: ScrollState{Total: len(rows), Top: c.area.top, Visible: tr.H}})
 	iw := f.W - 4
-	if c.kind == composeMessage {
-		word, role := m.kindWord(c)
-		tail := Line{{Text: " " + GlyphNone + " ", Role: RoleMuted}, {Text: word, Role: role}}
-		fw := max(10, iw-tail.Width()-4)
-		to := Line{{Text: "to: ", Role: RoleMuted}}
-		switch {
-		case c.to.value() == "" && !c.onTo:
-			to = append(to, Seg{Text: "@agent, @all, or empty for a broadcast", Role: RoleMuted})
-		case c.onTo:
-			to = append(to, Seg{Text: Preview(c.to.value()), Role: RoleText}, Seg{Text: " ", Role: RoleText, Reverse: true})
-		default:
-			to = append(to, Seg{Text: Preview(c.to.value()), Role: RoleText})
-		}
-		drawLine(g, f.X+2, f.Y+1, fw+4, to, false)
-		drawLine(g, f.X+2+fw+4, f.Y+1, iw-fw-4, tail, false)
-	} else if c.kind == composeIdea {
+	switch c.kind {
+	case composeIdea:
 		drawLine(g, f.X+2, f.Y+1, iw, Line{{Text: "the first line is its title, the rest what it is", Role: RoleMuted}}, false)
-	} else if c.kind == composeMemory {
+	case composeMemory:
 		drawLine(g, f.X+2, f.Y+1, iw, Line{{Text: "first line: topic type importance (keep-both or supersedes=<id> for a second decision); then your words", Role: RoleMuted}}, false)
-	} else {
+	default:
 		drawLine(g, f.X+2, f.Y+1, iw, Line{{Text: "Answer to ", Role: RoleMuted}, {Text: Preview(c.header), Role: RoleAccent}}, false)
 	}
+	m.drawComposeInput(g, c, tr)
+	m.drawComposeFootRow(g, c, f)
+}
+
+// drawComposeTo draws a message's recipient row under the frame's top: the
+// field, then what the send is (directive, question, note, broadcast).
+func (m Model) drawComposeTo(g *grid, c *composeState, f Rect) {
+	iw := f.W - 4
+	word, role := m.kindWord(c)
+	tail := Line{{Text: " " + GlyphNone + " ", Role: RoleMuted}, {Text: word, Role: role}}
+	fw := max(10, iw-tail.Width()-4)
+	to := Line{{Text: "to: ", Role: RoleMuted}}
+	switch {
+	case c.to.value() == "" && !c.onTo:
+		to = append(to, Seg{Text: "@agent, @all, or empty for a broadcast", Role: RoleMuted})
+	case c.onTo:
+		to = append(to, Seg{Text: Preview(c.to.value()), Role: RoleText}, Seg{Text: " ", Role: RoleText, Reverse: true})
+	default:
+		to = append(to, Seg{Text: Preview(c.to.value()), Role: RoleText})
+	}
+	drawLine(g, f.X+2, f.Y+1, fw+4, to, false)
+	drawLine(g, f.X+2+fw+4, f.Y+1, iw-fw-4, tail, false)
+	if cands := m.toCompletionsOf(c); len(cands) > 0 { // under the recipient row
+		l := Line{}
+		for i, s := range cands {
+			l = append(l, Seg{Text: " " + strings.TrimSpace(s) + " ", Role: RoleAccent, Pill: i == c.pick}, Seg{Text: " "})
+		}
+		drawLine(g, f.X+2, f.Y+2, iw, l, false)
+	}
+}
+
+// drawComposeInput draws the text field in tr: its chip first, the
+// placeholder when empty, the @ popup over it.
+func (m Model) drawComposeInput(g *grid, c *composeState, tr Rect) {
 	placeholder := "Enter: new line " + GlyphNone + " Ctrl+S: send"
 	if m.defers(c) || c.kind == composeMessage && m.cfg.settings.EnterSends {
 		placeholder = "Enter: send " + GlyphNone + " Alt+Enter: new line"
@@ -1250,16 +1298,15 @@ func (m Model) drawCompose(g *grid) {
 		}
 		drawLine(g, tr.X, tr.Y+i, tr.W, l, false)
 	}
-	if cands := m.toCompletionsOf(c); len(cands) > 0 { // under the recipient row, over the text
-		l := Line{}
-		for i, s := range cands {
-			l = append(l, Seg{Text: " " + strings.TrimSpace(s) + " ", Role: RoleAccent, Pill: i == c.pick}, Seg{Text: " "})
-		}
-		drawLine(g, tr.X, tr.Y, tr.W, l, false)
-	}
 	if c.at != nil {
 		m.drawAtPopup(g)
 	}
+}
+
+// drawComposeFootRow draws the hints (or the flash) and the counter on the
+// frame's last inner row.
+func (m Model) drawComposeFootRow(g *grid, c *composeState, f Rect) {
+	iw := f.W - 4
 	counter, warn := composeCounter(c.area.value(), c.area.limit) // §4.4: lines; the runes only from 90 % of the limit
 	crole := RoleMuted
 	if warn {

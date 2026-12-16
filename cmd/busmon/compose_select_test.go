@@ -106,15 +106,17 @@ func TestComposeSelectionIsDrawn(t *testing.T) {
 }
 
 // PageUp/PageDown move the cursor a page of the window's rows, and extend a
-// selection with Shift.
+// selection with Shift, while the window has no thread to scroll (@all
+// here; with an agent they scroll its thread, TestChatSticksToTheBottom).
 func TestComposePageUpDown(t *testing.T) {
 	var lines []string
 	for i := 0; i < 60; i++ {
 		lines = append(lines, "line")
 	}
 	m := fixtureShell(t, 120, 40)
-	m.openMessageCompose("", "coder")
+	m.openMessageCompose("@all ", "")
 	m.ui.compose.area.set(strings.Join(lines, "\n")) // the text, typed: a paste would be one placeholder
+	m.layoutCompose()
 	_, tr := m.composeRects()
 	a := &m.ui.compose.area
 	last, _ := a.cursorAt(a.prepare(tr.W))

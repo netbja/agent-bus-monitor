@@ -217,7 +217,7 @@ func (m *Model) mergeProblemCompose(it bus.MergeItem, kind string) {
 		return
 	}
 	c.area.set(fmt.Sprintf("[problem: %s] PR %d (%s): ", kind, it.Number, it.Head))
-	c.onTo, c.copyTo = false, copyTo
+	c.onTo, c.copyTo, c.direct = false, copyTo, true
 	m.layoutCompose()
 }
 

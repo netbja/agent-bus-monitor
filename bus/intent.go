@@ -74,8 +74,32 @@ func IntentTags(intent, context, draftBy string) (prefix, suffix string) {
 // IntentNote (intent=note and wake=no: read at the next wake); context is
 // a chip's <kind>:<id>, "" none. Anything else writes nothing.
 func (b *Bus) TypedCmdIntent(ctx context.Context, from, target, command, intent, context string) (string, error) {
+	extra, err := typedFields(from, intent, context)
+	if err != nil {
+		return "", err
+	}
+	return b.cmd(ctx, from, target, CmdDirective, "", command, extra)
+}
+
+// TypedReplyIntent is TypedCmdIntent as a reply on ref, a stream id: the
+// chat's answer to the agent's newest message to the person (busmon-future
+// §8.3), so the recap counts it as the answer. Anything else writes nothing.
+func (b *Bus) TypedReplyIntent(ctx context.Context, from, target, command, ref, intent, context string) (string, error) {
+	extra, err := typedFields(from, intent, context)
+	if err != nil {
+		return "", err
+	}
+	if !validStreamID(ref) {
+		return "", fmt.Errorf("invalid reply ref %q (want a stream id)", ref)
+	}
+	return b.cmd(ctx, from, target, CmdReply, ref, command, extra)
+}
+
+// typedFields are a typed entry's fields: human and typed, the mode and the
+// chip; an error for a bad sender, mode or chip.
+func typedFields(from, intent, context string) (map[string]interface{}, error) {
 	if !ValidName(from) {
-		return "", fmt.Errorf("invalid sender %q", from)
+		return nil, fmt.Errorf("invalid sender %q", from)
 	}
 	extra := map[string]interface{}{"human": "yes", "typed": "yes"}
 	switch intent {
@@ -85,13 +109,13 @@ func (b *Bus) TypedCmdIntent(ctx context.Context, from, target, command, intent,
 	case IntentNote:
 		extra["intent"], extra["wake"] = intent, "no"
 	default:
-		return "", fmt.Errorf("invalid intent %q (want question or note)", intent)
+		return nil, fmt.Errorf("invalid intent %q (want question or note)", intent)
 	}
 	if context != "" {
 		if !ValidContext(context) {
-			return "", fmt.Errorf("invalid context %q (want <kind>:<id>)", context)
+			return nil, fmt.Errorf("invalid context %q (want <kind>:<id>)", context)
 		}
 		extra["context"] = context
 	}
-	return b.cmd(ctx, from, target, CmdDirective, "", command, extra)
+	return extra, nil
 }

@@ -199,3 +199,42 @@ func TestTypedReadOnlyThroughActionable(t *testing.T) {
 		t.Fatal("the walk found nothing: wrong root")
 	}
 }
+
+// TypedReplyIntent is the chat's answer to the agent's newest message
+// (busmon-future §8.3): a reply with the entry's id as ref, typed by the
+// person, with the mode and the chip as TypedCmdIntent writes them. A ref
+// that is no stream id, or a bad mode or chip, writes nothing.
+func TestTypedReplyIntent(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	id, err := b.TypedReplyIntent(ctx, "charlie", "master", "yes, the 60", "1797369753533-0", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	xs, err := b.r.XRange(ctx, StreamKey(b.project, "cmd"), id, id).Result()
+	if err != nil || len(xs) != 1 {
+		t.Fatalf("%s: %v %v", id, xs, err)
+	}
+	f := xs[0].Values
+	if f["type"] != CmdReply || f["ref"] != "1797369753533-0" || f["typed"] != "yes" || f["human"] != "yes" ||
+		f["target"] != "master" || f["from"] != "charlie" || f["command"] != "yes, the 60" || f["intent"] != nil || f["qid"] != nil {
+		t.Fatalf("reply: %v", f)
+	}
+	n, err := b.TypedReplyIntent(ctx, "charlie", "master", "fyi", "1797369753533-0", IntentNote, "pr:841")
+	if err != nil {
+		t.Fatal(err)
+	}
+	xs, _ = b.r.XRange(ctx, StreamKey(b.project, "cmd"), n, n).Result()
+	if f = xs[0].Values; f["type"] != CmdReply || f["intent"] != "note" || f["wake"] != "no" || f["context"] != "pr:841" {
+		t.Fatalf("note reply: %v", f)
+	}
+	before, _ := b.r.XLen(ctx, StreamKey(b.project, "cmd")).Result()
+	for _, bad := range [][3]string{{"", "", ""}, {"ask:1-0", "", ""}, {"1-0 x", "", ""}, {"1-0", "order", ""}, {"1-0", "", "PR 841"}} {
+		if _, err := b.TypedReplyIntent(ctx, "charlie", "master", "x", bad[0], bad[1], bad[2]); err == nil {
+			t.Errorf("%v accepted", bad)
+		}
+	}
+	if after, _ := b.r.XLen(ctx, StreamKey(b.project, "cmd")).Result(); after != before {
+		t.Fatal("a refused reply wrote")
+	}
+}

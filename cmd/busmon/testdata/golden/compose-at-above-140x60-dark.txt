@@ -1,60 +1,60 @@
  agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread                                   15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44 
- PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                        
-─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────────────────────────
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 0 · Review 0 › Merge 0 · Blocked 0 ─────────── 4 cards · 4 actions ─╮
-│Waits on you · foureyes needs you in its terminal · t                                                                                     │
-│For you                                      4 In progress                                 0 Review                                      0│
-│────────────────────────────────────────────── ───────────────────────────────────────────── ─────────────────────────────────────────────│
-│▌review lot 1?                     master · 4m  › 1 other open                                nothing here                                │
-│▌ ask · "Merge lot 1 now?"                                                                                                                │
-│▌ ! answer · enter open                                                                                                                   │
-│                                                                                                                                          │
-│ need a decision on the width r… foureyes · 6m                                                                                            │
-│  wait                                                                                                                                    │
-│  c chat · enter open                                                                                                                     │
-│                                                                                                                                          │
-│ blocked: waiting for an answer… sentinel · 1m                                                                                            │
-│  wait                                                                                                                                    │
-│  screen not readable here: no holder on this…                                                                                            │
-│  t terminal · c chat · enter open                                                                                                        │
-│                                                                                                                                          │
-│ look at b1                              coder                                                                                            │
-│  review · asks you╭─ Compose ────────────────────────────────────────────────────────────────────────── directive ▼ ─╮                   │
-│  c chat · enter op│ to: @coder                                                                           · directive │                   │
-│                   │ Please read                                                                                      │                   │
-│                   │╭────────────────────────────────────────────────────────────────────────────────────────────────╮│                   │
-│                   ││ cmd/                                                                                           ││                   │
-│                   ││ cmd/busmon/compose.go                                                                          ││                   │
-│                   ││ cmd/busmon/                                                                                    ││                   │
-│                   ││ cmd/busmon/tea_compose.go                                                                      ││                   │
-│                   ││ docs/                                                                                          ││                   │
-│                   ││ docs/my notes.md                                                                               ││                   │
-│                   ││                                                                                                ││                   │
-│                   ││                                                                                                ││                   │
-│                   │╰────────────────────────────────────────────────────────────────────────────────────────────────╯│                   │
-│                   │  @c                                                                                              │                   │
-│                   │ ↑↓ choose   enter insert   tab open folder   esc keep text                               6 files │                   │
-│                   ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯                   │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-›                                                                                                                                           
- ↑↓ choose   enter insert   tab open folder   esc keep text                                                                                 
+ PAUSED · /resume ends it now · resumes in 1h52 (lunch) ╭─ Chat · @coder ──────────────────────────────────────────────────── directive ▼ ─╮
+─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant│ to: @coder                                                           · directive │
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4│ ────────────────────────────────── Mon 10-26 ─────────────────────────────────── │
+│Waits on you · foureyes needs you in its terminal · t  │ 14:50 you? (unverified)                                                          │
+│For you                                      4 In progr│   review lot 1                                                                   │
+│────────────────────────────────────────────── ────────│                                                                                  │
+│▌review lot 1?                     master · 4m  › 1 oth│                                                                                  │
+│▌ ask · "Merge lot 1 now?"                             │                                                                                  │
+│▌ ! answer · enter open                                │                                                                                  │
+│                                                       │                                                                                  │
+│ need a decision on the width r… foureyes · 6m         │                                                                                  │
+│  wait                                                 │                                                                                  │
+│  c chat · enter open                                  │                                                                                  │
+│                                                       │                                                                                  │
+│ blocked: waiting for an answer… sentinel · 1m         │                                                                                  │
+│  wait                                                 │                                                                                  │
+│  screen not readable here: no holder on this…         │                                                                                  │
+│  t terminal · c chat · enter open                     │                                                                                  │
+│                                                       │                                                                                  │
+│ look at b1                              coder         │                                                                                  │
+│  review · asks your review                            │                                                                                  │
+│  c chat · enter open                                  │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │╭────────────────────────────────────────────────────────────────────────────────╮│
+│                                                       ││ cmd/                                                                           ││
+│                                                       ││ cmd/busmon/compose.go                                                          ││
+│                                                       ││ cmd/busmon/                                                                    ││
+│                                                       ││ cmd/busmon/tea_compose.go                                                      ││
+│                                                       ││ docs/                                                                          ││
+│                                                       ││ docs/my notes.md                                                               ││
+│                                                       ││                                                                                ││
+│                                                       ││                                                                                ││
+│                                                       │╰────────────────────────────────────────────────────────────────────────────────╯│
+╰───────────────────────────────────────────────────────│  @c                                                                              │
+›                                                       │ ↑↓ choose   enter insert   tab open folder   esc keep text               6 files │
+ ↑↓ choose   enter insert   tab open folder   esc keep t╰──────────────────────────────────────────────────────────────────────────────────╯

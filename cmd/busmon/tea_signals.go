@@ -149,6 +149,7 @@ func (m *Model) afterUpdate() tea.Cmd {
 		frames = m.scheduleFade()
 	}
 	var save tea.Cmd
+	chat := m.chatSync() // before the save: nothing it reads is saved
 	if m.sig.readDirty {
 		m.sig.readDirty = false
 		save = m.saveCache("local busmon cache not saved")
@@ -157,7 +158,7 @@ func (m *Model) afterUpdate() tea.Cmd {
 	reminder := m.maybeReminder()
 	// The Board's motion frame: armed while a transition lives and none is
 	// outstanding, never at rest (board-plan H draws the strip from it).
-	return tea.Batch(save, m.writeSeen(), reminder, m.mergeDue(), frames, m.motion.cmd(m.motion.Now()))
+	return tea.Batch(chat, save, m.writeSeen(), reminder, m.mergeDue(), frames, m.motion.cmd(m.motion.Now()))
 }
 
 // seenWriter is the writer's read receipt (report-one-row §5 B), optional so
