@@ -497,6 +497,8 @@ const (
 	GlyphMove        = "»"
 	GlyphChallenge   = "✕"
 	GlyphCapsuleL    = "▐"
+	GlyphChipCard    = "⌗"            // the chat's card chip (board-plan-refinements §7) leads with it
+	GlyphRemove      = GlyphChallenge // ✕ on the card chip removes it (§7)
 	GlyphChoiceR     = GlyphPrompt
 	GlyphSet         = "•"
 	glyphVertical    = "│"
@@ -652,5 +654,5 @@ var UIGlyphs = []string{
 	GlyphEighth1, GlyphEighth2, GlyphEighth3, GlyphEighth4, GlyphEighth5, GlyphEighth6, GlyphEighth7, GlyphThinBar, GlyphThinMark, GlyphChoiceL, GlyphSet, GlyphOpenHere, GlyphIdea, GlyphWarn,
 	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphTreeMid, GlyphTreeLast, GlyphCross,
 	GlyphSmallDot, GlyphSquare, GlyphEnDash, GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions,
-	GlyphMove, GlyphChallenge, GlyphCapsuleL,
+	GlyphMove, GlyphChallenge, GlyphCapsuleL, GlyphChipCard,
 }
