@@ -1,6 +1,6 @@
 # Board redesign: no For you column, three columns, a detail that follows the cursor, the chat as the inbox (board-redesign)
 
-- Status: design note r4, not built. Subject `board-redesign-spec`.
+- Status: design note r5, not built. Subject `board-redesign-spec`.
   - r2, foureyes r1 (reject at `eeede04b6`, verdict `1797461809821-0`): §4.1 lists every For you
     record kind `recordPlace` places, with today's action and proof (was 6 of 13; the "gate" row had
     the wrong source); §4.3 puts the ACL confirm in the chat; §3.2 keeps refinements' "never another
@@ -11,6 +11,8 @@
   - r4, reviewer-codex r1 (reject at `eeede04b6`, verdict `1797462407752-0`): §3.2's pane width;
     `clamp(w*35/100, 40, 64)` left 104 cells at 160, two columns, not the three claimed. Now
     `clamp(w*30/100, 40, 48)` plus a gap, with the worked counts.
+  - r5, reviewer-codex r4 (reject at `5574317d`, verdict `1797462951478-0`): `v` is not `enter`'s
+    alias on the Board; it opens the row's page today and keeps doing so (§3.2, §6).
   - r3, foureyes r2 and r2+decisions (reject at `122e97f1f` and `d0742af9c`, verdicts
     `1797461986399-0`, `1797462009300-0`): §7 and step 4 no longer remove `tea_foryou.go`; `forYou()`
     and the inputs of `openForYouItem` stay, only the view goes; step 4 tests every §4.1 row still
@@ -122,8 +124,10 @@ goes; Merge is the one whose cards are fewest and whose question Review already 
   messages, refinements §7); the health marks. The same fields the drawer draws today, moved.
 - **Narrow tier** (below 80): no side pane; `enter` opens the detail full width over the list, `esc`
   returns (the narrow tier's existing view switch).
-- `enter` (and its alias `v`, `keys.go:296`) on a card no longer toggles a drawer; it runs the
+- `enter` on a card no longer toggles a drawer; it runs the
   selected card's first item's `Jump` (an ask: `!`; a merge: `m`; a prompt: `t`), else does nothing.
+- `v` is unchanged: on the Board it opens the selected row's page (`ActOpen` remapped to
+  `ActNowPage`, `tea_update.go:151-153`, then `nowPage`, `now_keys.go:35-39`), today and after.
 
 ## 4. Where asks, merges and alerts go: the chat as the inbox
 
@@ -218,13 +222,15 @@ The person's complaint is that For you forgets. In the chat:
 
 ## 6. Keys
 
-Checked against `keys.go` at the base. `v` is `enter`'s alias (`keys.go:296`) and follows it in every row.
+Checked against `keys.go` at the base. `v` shares `enter`'s binding (`ActOpen`, `keys.go:296`), but on the
+Board it is remapped to the row's page (`tea_update.go:151-153`): the two keys differ there.
 
 | Key | Today | After |
 |---|---|---|
 | `T` triage | the Board's first For you card (`keys.go:304`) | opens the chat on master at the oldest open card; hint `inbox` |
 | `4` (narrow tier) | the For you view (`keys.go:346`) | removed; `4` becomes Agents, `5` goes |
-| `enter`, `v` on a card | toggles the drawer (`keys.go:296`) | runs the card's first item's `Jump`; nothing else |
+| `v` on a card | the row's page (`ActNowPage`, `tea_update.go:151-153`, `now_keys.go:35-39`) | unchanged |
+| `enter` on a card | toggles the drawer (`keys.go:296`) | runs the card's first item's `Jump`; nothing else |
 | `!`, `m`, `t`, `w`, `c` on a card | as today | as today (they act on the selected card's item) |
 | `Ctrl+T` in the chat (Q4) | after the open-question hint, answer in its question panel (`keys.go:391`) | focus the next open card; `enter` on an empty input acts on it |
 
