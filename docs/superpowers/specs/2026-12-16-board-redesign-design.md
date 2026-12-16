@@ -1,6 +1,6 @@
 # Board redesign: no For you column, three columns, a detail that follows the cursor, the chat as the inbox (board-redesign)
 
-- Status: design note r2 + decisions, not built. Subject `board-redesign-spec`.
+- Status: design note r3, not built. Subject `board-redesign-spec`.
   - r2, foureyes r1 (reject at `eeede04b6`, verdict `1797461809821-0`): §4.1 lists every For you
     record kind `recordPlace` places, with today's action and proof (was 6 of 13; the "gate" row had
     the wrong source); §4.3 puts the ACL confirm in the chat; §3.2 keeps refinements' "never another
@@ -8,6 +8,10 @@
     7 days from the stream trim, and names the merge outcome's source (none); §6 the `v` alias and
     the context-key note.
   - decisions: Q1-Q5 answered A by the person (§9); Q6 open.
+  - r3, foureyes r2 and r2+decisions (reject at `122e97f1f` and `d0742af9c`, verdicts
+    `1797461986399-0`, `1797462009300-0`): §7 and step 4 no longer remove `tea_foryou.go`; `forYou()`
+    and the inputs of `openForYouItem` stay, only the view goes; step 4 tests every §4.1 row still
+    opens its page.
 - Date: 2026-12-16. Author: architect. Base: origin/dev `466b127f1`. Every file:line below is at
   that sha.
 - Source: the person's directive `1797460580703-0` §2 (busmon UI/UX), their answers in thread
@@ -224,7 +228,18 @@ the tour (`tour.go:211`) and palette (`palette.go:88`) lines change with `T`.
 ## 7. What is removed
 
 - The `boardForYou` column, `placeForYou` in `placeCol`, `Col` computed from `Attn`.
-- `tea_foryou.go` and `PanelForYou` (13 non-test lines, §2), the narrow tier's For you view.
+- The For you **view** only: `PanelForYou` (13 non-test lines, §2), the narrow tier's For you
+  view, and its drawing. **`tea_foryou.go` stays as a source**: `forYou()` (`tea_foryou.go:38`) builds
+  the merge, wait, gate and report items (read by `workInput`, `board_model.go:388`, and
+  `projects_counts.go:42`; kept as `m.forYou`, `tea_model.go:733`), and `nowPage` reaches those kinds
+  only through `m.forYou` → `openForYouItem` (`now_keys.go:181-185`). Kept: `forYou`,
+  `attentionInputs`, `attnAgent`, `attnObs`, `fromAttention`, `foldLines` and its helpers,
+  `stallItems`, `decisions`, `unreadItems`, `m.forYou`, `openForYouItem` (`tea_update.go:428`). A function of that file is
+  removed only when the build finds no non-test caller of it left
+  (`git grep -nE '[^A-Za-z]<name>\(' -- 'cmd/busmon/*.go' | grep -v _test.go`); at `466b127f1` that
+  search already finds none for `forYouPanelItems`, `forYouLabel` and `forYouEmpty` (step 4 removes
+  them with their tests, and `forYouEmptyRows`, `planPointer`, `nextPlanTask` once only they call
+  each other).
 - The drawer's open/close state (`u.drawer`, `u.open[key]` for drawers); the drawer's rows move into
   the detail pane.
 - Plan's For you line becomes the header count; its overlay (refinements §6.1) waits for the Plan
@@ -245,8 +260,10 @@ the tour (`tour.go:211`) and palette (`palette.go:88`) lines change with `T`.
    table-driven test (every kind, the same `nowPage`); a cleared line per outcome source of §5; a prompt card holds no screen
    text (the A6 fixture of refinements §3.3, run on the chat); an answered ask whose cmd entry is trimmed is
    drawn whole from the hash.
-4. **Removals and keys.** `PanelForYou`, `tea_foryou.go`, `T`'s new target, narrow `4`, help, tour,
-   palette, the header count's click. Tests: the key tests above; `git grep PanelForYou` empty.
+4. **Removals and keys.** `PanelForYou` and the For you view (§7: the sources stay), `T`'s new target, narrow `4`, help, tour,
+   palette, the header count's click. Tests: the key tests above; `git grep PanelForYou` empty; §4.1's table-driven test still passes
+   after the removal: every row opens its page, the merge, wait, gate and report rows through
+   `m.forYou`.
 
 Steps 1 and 3 touch disjoint files and may run in parallel; 2 follows 1; 4 follows 1-3.
 
