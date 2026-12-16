@@ -1,6 +1,6 @@
 # Board redesign: no For you column, three columns, a detail that follows the cursor, the chat as the inbox (board-redesign)
 
-- Status: design note r3, not built. Subject `board-redesign-spec`.
+- Status: design note r4, not built. Subject `board-redesign-spec`.
   - r2, foureyes r1 (reject at `eeede04b6`, verdict `1797461809821-0`): §4.1 lists every For you
     record kind `recordPlace` places, with today's action and proof (was 6 of 13; the "gate" row had
     the wrong source); §4.3 puts the ACL confirm in the chat; §3.2 keeps refinements' "never another
@@ -8,6 +8,9 @@
     7 days from the stream trim, and names the merge outcome's source (none); §6 the `v` alias and
     the context-key note.
   - decisions: Q1-Q5 answered A by the person (§9); Q6 open.
+  - r4, reviewer-codex r1 (reject at `eeede04b6`, verdict `1797462407752-0`): §3.2's pane width;
+    `clamp(w*35/100, 40, 64)` left 104 cells at 160, two columns, not the three claimed. Now
+    `clamp(w*30/100, 40, 48)` plus a gap, with the worked counts.
   - r3, foureyes r2 and r2+decisions (reject at `122e97f1f` and `d0742af9c`, verdicts
     `1797461986399-0`, `1797462009300-0`): §7 and step 4 no longer remove `tea_foryou.go`; `forYou()`
     and the inputs of `openForYouItem` stay, only the view goes; step 4 tests every §4.1 row still
@@ -97,9 +100,12 @@ goes; Merge is the one whose cards are fewest and whose question Review already 
 
 ### 3.2 The detail pane
 
-- Always open on tab 1 at the right of the columns, the width `clamp(w*35/100, 40, 64)`; the columns
-  share the rest with today's rule (`boardShownCols`, `boardWindow`, unchanged). At 80 cells: one
-  column and the detail; at 120: two; at 160: three [inferred, from 37k-1 + the detail width].
+- Always open on tab 1 at the right of the columns, the width `P = clamp(w*30/100, 40, 48)`, one
+  gap cell between it and the columns; the columns share the rest, `w-P-1`, with today's rule
+  (`boardShownCols`: `k` columns need `37k-1` cells, `board_view.go:34-38`; `boardWindow`, unchanged).
+  Worked: w=80 → P=40, 39 cells, one column; w=120 → P=40, 79 cells, two (73); w=160 → P=48,
+  111 cells, three (110); wider, three (all there are). Step 2's goldens at 80×30, 120×40 and
+  160×45 pin these counts.
 - **It follows the cursor, no `enter`** [dir]: it shows the selected card (`u.selKey`), on every
   selection change and every poll; a card that moves column keeps the selection (refinements §4.1).
 - **When the selected card leaves the board** after a build (merged, closed, its item cleared and
