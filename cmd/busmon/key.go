@@ -52,4 +52,5 @@ const (
 	keyCtrlW
 	keyCtrlY
 	keyCtrlZ
+	keyCtrlJ // a raw LF: a new line in the compose window (board-plan-k K4)
 )

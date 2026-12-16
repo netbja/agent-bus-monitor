@@ -9,6 +9,7 @@
    Projects       │     Rendering                       ‹ auto ›
                   │     @ inserts paths as              ‹ absolute ›
                   │     Context chip key                ‹ ctrl+o ›
+                  │     Enter sends                     ● on
                   │     Date format                     ‹ relative ›
                   │     Activity auto-scroll            ● on
                   │     Board animations                ● on

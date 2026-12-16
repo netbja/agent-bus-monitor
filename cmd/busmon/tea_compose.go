@@ -618,6 +618,10 @@ type composeState struct {
 	// never a reply on the thread's newest line (busmon-future §8.3 is for
 	// what the person writes in the chat).
 	direct bool
+	// pend is the Enter or Tab not acted on yet, run says keys are arriving
+	// as a paste (compose_enter.go, input.enter_sends).
+	pend *pendingKey
+	run  bool
 	// copyTo: the send also gives this agent a copy, as a note that wakes
 	// nobody (busmon's p, merge-ready §6: master's copy of a problem sent
 	// to the PR's author); "" none. It lives as long as the window.
@@ -834,6 +838,21 @@ func (m *Model) toCompletionsOf(c *composeState) []string {
 	return toCompletions(c.to.value(), m.names(m.ui.showAll))
 }
 
+// composeField is Tab: the other field, or the text's @prefix taken as the
+// recipient. A deferred Tab's tick runs it directly (never through
+// composeKey, which would defer it again).
+func (m *Model) composeField(c *composeState) {
+	c.area.unmark() // a selection belongs to the field it was made in: leaving it ends it
+	c.to.unmark()
+	c.switchedField()
+	switch {
+	case c.kind != composeMessage:
+	case !c.onTo && m.prefixToRecipient(c):
+	default:
+		c.onTo = !c.onTo
+	}
+}
+
 // composeKey is a key in the window (ModeCompose).
 func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 	c := m.ui.compose
@@ -861,6 +880,14 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 			return nil
 		}
 	}
+	if m.defers(c) { // input.enter_sends: Enter and Tab wait 50 ms (compose_enter.go)
+		switch {
+		case k.Code == keyEnter && !k.Alt:
+			return m.deferKey(c, keyEnter)
+		case act == ActComposeField && k.Code == keyTab:
+			return m.deferKey(c, keyTab)
+		}
+	}
 	switch act {
 	case ActSend:
 		return m.composeSend()
@@ -879,15 +906,7 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 		m.layoutCompose()
 		return nil
 	case ActComposeField:
-		c.area.unmark() // a selection belongs to the field it was made in: leaving it ends it
-		c.to.unmark()
-		c.switchedField()
-		switch {
-		case c.kind != composeMessage:
-		case !c.onTo && m.prefixToRecipient(c):
-		default:
-			c.onTo = !c.onTo
-		}
+		m.composeField(c)
 		return nil
 	case ActComposeAsk:
 		tgt, body := c.recipient(), normalizeCompose(c.area.value())
@@ -954,10 +973,10 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 		field.endRun() // a move ends a run of typing or deleting
 	}
 	switch {
-	case k.Code == keyEnter && field == &c.to: // the recipient is done: to the text
+	case (k.Code == keyEnter || k.Code == keyCtrlJ) && field == &c.to: // the recipient is done: to the text
 		c.onTo = false
 		c.switchedField()
-	case k.Code == keyEnter, k.Code == keyRune: // a rune marked Alt too: a dead key's or AltGr's character (compose-dead-keys)
+	case k.Code == keyEnter, k.Code == keyCtrlJ, k.Code == keyRune: // a rune marked Alt too: a dead key's or AltGr's character (compose-dead-keys); Alt+Enter and Ctrl+J a new line (K4)
 		s, kind := "\n", "" // a line break is a step of its own
 		if k.Code == keyRune {
 			s, kind = string(k.Rune), "type"
@@ -1262,6 +1281,9 @@ func (m Model) drawComposeTo(g *grid, c *composeState, f Rect) {
 // placeholder when empty, the @ popup over it.
 func (m Model) drawComposeInput(g *grid, c *composeState, tr Rect) {
 	placeholder := "Enter: new line " + GlyphNone + " Ctrl+S: send"
+	if m.defers(c) || c.kind == composeMessage && m.cfg.settings.EnterSends {
+		placeholder = "Enter: send " + GlyphNone + " Alt+Enter: new line"
+	}
 	switch c.kind {
 	case composeAnswer:
 		placeholder = "your answer " + GlyphNone + " Ctrl+S: send"
@@ -1316,6 +1338,9 @@ func (m Model) composeFoot(w int) (Line, []footHit) {
 			role = RoleError
 		}
 		return FitLine(Line{{Text: m.ui.flash, Role: role}}, w), nil
+	}
+	if h := c.footHint(); h != "" { // keys arriving as a paste (compose_enter.go)
+		return FitLine(Line{{Text: h, Role: RoleDim}}, w), nil
 	}
 	var foot Line
 	var hits []footHit

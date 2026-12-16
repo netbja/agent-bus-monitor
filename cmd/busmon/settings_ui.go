@@ -254,6 +254,10 @@ func (m *Model) applySettings(key string) string {
 	case "compose.at_path": // compose-at-file §5: the next @ pick uses it
 		cur.AtPath = ns.AtPath
 		return "applied and saved"
+	case "input.enter_sends": // board-plan-k K4: the next Enter in the compose window
+		cur.EnterSends = ns.EnterSends
+		setEnterSends(cur.EnterSends)
+		return "applied and saved"
 	case "compose.context_key": // status-summary §4.1: the next key in the compose window
 		cur.ContextKey = ns.ContextKey
 		setContextKey(cur.ContextKey)

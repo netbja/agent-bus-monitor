@@ -38,6 +38,7 @@ type busmonSettings struct {
 	RenderingBy                 string        // what decided it (finedraw.By*), for the settings page
 	AtPath                      string        // compose.at_path: absolute or relative (compose-at-file §5)
 	ContextKey                  string        // compose.context_key: the chip's key (status-summary §4.1)
+	EnterSends                  bool          // input.enter_sends: Enter sends in the compose window (board-plan-k K4); the zero value, off, is the old Enter (a new line)
 	DateFormat                  string        // display.date_format: relative, iso or clock12 (quota settings §2.3)
 	NoFollow                    bool          // display.follow off: Activity never scrolls by itself (palette spec §8.3); the zero value is the default, on
 	// projects.delete_files and delete_backups: what a delete also removes
@@ -106,6 +107,7 @@ func loadBusmonSettings(getenv func(string) string, flags settingsFlags) busmonS
 		Icons:       r.String("display.icons"),
 		AtPath:      r.String("compose.at_path"),
 		ContextKey:  r.String("compose.context_key"),
+		EnterSends:  r.Bool("input.enter_sends"),
 		DateFormat:  r.String("display.date_format"),
 		NoFollow:    !r.Bool("display.follow"),
 		Animations:  r.Bool("display.animations"),

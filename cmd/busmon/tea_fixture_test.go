@@ -136,6 +136,7 @@ func shellWith(t testing.TB, w, h int, cfg shellConfig, paused bool) Model {
 	t.Helper()
 	withRendering(t, renderMode) // a settings change the test applies is its own
 	cfg.project, cfg.self = "agent-bus-monitor", "charlie"
+	setEnterSends(cfg.settings.EnterSends) // as main applies it at start: the hints follow this shell's setting
 	m := newShell(cfg)
 	m = step(t, m, tea.WindowSizeMsg{Width: w, Height: h})
 	m = step(t, m, tailMsg{events: shellEvents(shellNow)})

@@ -188,6 +188,11 @@ var Keys = append([]*Key{
 	// attaches the selected row as a context chip; Ctrl+O, or another for a
 	// terminal that swallows it.
 	{Name: "compose.context_key", Kind: String, Default: "ctrl+o", ReadBy: "busmon", Options: values("ctrl+o", "ctrl+g", "ctrl+k")},
+	// board-plan-k K4 (the person's Q4 on busmon-kanban §12, option 2): Enter
+	// sends in the compose window, keys that arrive as a paste never; off,
+	// Enter inserts a new line and Ctrl+S sends. Alt+Enter and Ctrl+J insert
+	// a new line and Ctrl+S sends either way.
+	{Name: "input.enter_sends", Kind: Bool, Default: true, ReadBy: "busmon", file: fileBool},
 	// quota settings spec §2.3: how a reset (and any time to come) is written,
 	// by busmon and by the dispatcher's messages. No environment variable: a
 	// service reads config.toml as it is at each message, never a start-time

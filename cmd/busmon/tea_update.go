@@ -51,6 +51,13 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 	if k.Code == keyCtrlC {
 		return tea.Quit
 	}
+	pre := m.composeInput() // a pending Enter or Tab becomes text first (compose_enter.go)
+	cmd := m.keyOn(k, msg)
+	return tea.Batch(pre, cmd)
+}
+
+// keyOn is key after the window's deferred keys were read.
+func (m *Model) keyOn(k Key, msg tea.KeyPressMsg) tea.Cmd {
 	var cmd tea.Cmd
 	fast := false
 	switch {
@@ -125,7 +132,7 @@ func (m *Model) fieldEdit(k Key) bool {
 		return k.Rune != '@'
 	case keyEnter:
 		return !onTo
-	case keyBackspace, keyDelete, keyLeft, keyRight, keyUp, keyDown, keyHome, keyEnd, keyPgUp, keyPgDn:
+	case keyBackspace, keyDelete, keyLeft, keyRight, keyUp, keyDown, keyHome, keyEnd, keyPgUp, keyPgDn, keyCtrlJ:
 		return true
 	}
 	return false

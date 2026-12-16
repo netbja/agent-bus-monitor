@@ -157,6 +157,10 @@ type uiState struct {
 	askDrafts      map[string]string       // free answers being written, by ask|question
 	chatSerial     int                     // the chat's thread loads, numbered: an older one's result is dropped
 	chatSend       int                     // the chat's pending line the send in progress fills, 0 none
+	// The compose window's deferred keys (compose_enter.go): their numbers,
+	// a bracketed paste seen this session, the burst hint given once.
+	deferSeq, runSeq      int
+	sawPaste, burstHinted bool
 	ideaDraft      string                  // a new idea's text while its window is closed (a on F6)
 	ideaAdding     bool                    // an add is on its way: another waits for its result
 	memoryDraft    string                  // the Memory page's a: its text while the window is closed
@@ -214,6 +218,9 @@ type uiState struct {
 	releaseMonth string
 	// badgeUntil is when the launch's project badge ends (busmon-project-badge).
 	badgeUntil time.Time
+
+	// inputAt is the compose window's last input, by inputClock (compose_enter.go).
+	inputAt time.Time
 }
 
 // projectBadgeFor is how long the project's name stays a badge at launch.
@@ -581,7 +588,16 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		cmd := m.atListed(msg)
 		m.refresh()
 		return cmd
+	case tea.PasteStartMsg:
+		m.ui.sawPaste = true
+		// A pending Enter or Tab is text from the paste's start: its body may
+		// come after the key's tick (reviewer-codex r1).
+		cmd := m.composeInput()
+		m.refresh()
+		return cmd
 	case tea.PasteMsg:
+		m.ui.sawPaste = true
+		pre := m.composeInput() // a pending Enter or Tab becomes text first (compose_enter.go)
 		switch {
 		case m.rd.open() && m.rd.top().kind == ovNotifySetup:
 			m.notifyPaste(msg.Content)
@@ -591,6 +607,13 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			m.pasteLine(msg.Content)
 		}
 		m.refresh()
+		return pre
+	case deferTickMsg:
+		cmd := m.deferTick(msg.seq)
+		m.refresh()
+		return cmd
+	case runTickMsg:
+		m.runTick(msg.seq)
 	case tea.MouseClickMsg:
 		return m.click(msg.Mouse())
 	case tea.MouseWheelMsg:
