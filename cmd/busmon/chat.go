@@ -47,7 +47,8 @@ type chatView struct {
 	loaded  bool
 	err     string
 	entries []chatEntry
-	rows    []Line // the thread drawn at rowsW, built on the update path
+	rows    []Line   // the thread drawn at rowsW, built on the update path
+	keys    []string // each row's message or question (chatRows)
 	rowsW   int
 	dirty   bool
 	back    int // rows scrolled up from the bottom; 0 sticks to the bottom
@@ -425,10 +426,24 @@ func (m *Model) chatLayout(c *composeState) {
 		ch.askSig, ch.dirty = sig, true
 	}
 	if ch.dirty || ch.rowsW != tr.W {
-		before := len(ch.rows)
-		ch.rows, ch.rowsW, ch.dirty = m.chatRows(ch, tr.W), tr.W, false
-		if ch.back > 0 { // scrolled up: what is shown stays put
-			ch.back += max(0, len(ch.rows)-before)
+		before, anchor, off := len(ch.rows), "", 0
+		if ch.back > 0 && ch.back < len(ch.keys) { // scrolled up: the last row shown, as its message and its row in it
+			i := len(ch.keys) - 1 - ch.back
+			anchor = ch.keys[i]
+			off = i - slices.Index(ch.keys, anchor)
+		}
+		ch.rows, ch.keys = m.chatRows(ch, tr.W)
+		ch.rowsW, ch.dirty = tr.W, false
+		if ch.back > 0 { // scrolled up: what is shown stays put, whatever came or went above or below it
+			if first := slices.Index(ch.keys, anchor); anchor != "" && first >= 0 {
+				n := 1
+				for first+n < len(ch.keys) && ch.keys[first+n] == anchor {
+					n++
+				}
+				ch.back = len(ch.keys) - 1 - (first + min(off, n-1))
+			} else {
+				ch.back += max(0, len(ch.rows)-before) // its message gone: as many rows up as were added
+			}
 		}
 	}
 	ch.back = min(ch.back, max(0, len(ch.rows)-tr.H))
@@ -439,7 +454,9 @@ func (m *Model) chatLayout(c *composeState) {
 
 // chatRows draws the thread at width w: day separators, then each message
 // as its sender and time over its text, indented, a blank line between.
-func (m *Model) chatRows(ch *chatView, w int) []Line {
+// keys name each row's message or question (a separator, the one after it):
+// what a scrolled-up view is anchored on (chatLayout).
+func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string) {
 	sent := map[string]bool{}
 	for _, id := range m.cache_().Sent {
 		sent[id] = true
@@ -448,19 +465,24 @@ func (m *Model) chatRows(ch *chatView, w int) []Line {
 	if st := m.snap.agents[ch.agent]; st != nil {
 		role = providerRole(st.provider, RoleText)
 	}
-	var out []Line
+	cur := ""
+	add := func(ls ...Line) {
+		for _, l := range ls {
+			out, keys = append(out, l), append(keys, cur)
+		}
+	}
 	day := ""
 	sep := func(at time.Time) { // the day's separator, or the blank line between two messages
 		if d := at.Local().Format("Mon 01-02"); d != day {
 			day = d
 			if len(out) > 0 {
-				out = append(out, Line{})
+				add(Line{})
 			}
 			label := " " + d + " "
 			pad := max(0, w-Width(label))
-			out = append(out, Line{{Text: strings.Repeat("─", pad/2) + label + strings.Repeat("─", pad-pad/2), Role: RoleDim}})
+			add(Line{{Text: strings.Repeat("─", pad/2) + label + strings.Repeat("─", pad-pad/2), Role: RoleDim}})
 		} else if len(out) > 0 {
-			out = append(out, Line{})
+			add(Line{})
 		}
 	}
 	agentHead := func(at time.Time) Line {
@@ -468,15 +490,20 @@ func (m *Model) chatRows(ch *chatView, w int) []Line {
 	}
 	qs := m.chatAsks(ch.agent)
 	question := func(q chatQuestion) { // §8.4: drawn at its time, as the agent's
+		cur = "q:" + q.askID + "\x00" + q.qid
 		sep(q.at)
-		out = append(out, FitLine(agentHead(q.at), w))
+		add(FitLine(agentHead(q.at), w))
 		l := Line{{Text: "  "}, {Text: GlyphWarn + " pending question: ", Role: RoleAttention, Bold: true}, {Text: "\"" + Preview(q.text) + "\"", Role: RoleText}}
-		out = append(out, FitLine(l, w))
+		add(FitLine(l, w))
 	}
 	for _, e := range ch.entries {
 		for len(qs) > 0 && (e.pending || qs[0].at.Before(e.at)) { // the pending lines go last
 			question(qs[0])
 			qs = qs[1:]
+		}
+		cur = "e:" + e.stream + ":" + e.id
+		if e.pending {
+			cur = "p:" + strconv.Itoa(e.seq)
 		}
 		sep(e.at)
 		head := Line{{Text: e.at.Local().Format("15:04") + " ", Role: RoleMuted}}
@@ -491,7 +518,7 @@ func (m *Model) chatRows(ch *chatView, w int) []Line {
 		if e.pending {
 			head = append(head, Seg{Text: "  sending" + GlyphEllipsis, Role: RoleDim})
 		}
-		out = append(out, FitLine(head, w))
+		add(FitLine(head, w))
 		var body []Line
 		if e.pending || e.id == "" {
 			body = renderMarkdown(e.text, max(1, w-2))
@@ -499,13 +526,13 @@ func (m *Model) chatRows(ch *chatView, w int) []Line {
 			body = m.cache.markdown("chat:"+e.stream+":"+e.id, e.text, max(1, w-2))
 		}
 		for _, l := range body {
-			out = append(out, append(Line{{Text: "  "}}, l...))
+			add(append(Line{{Text: "  "}}, l...))
 		}
 	}
 	for _, q := range qs {
 		question(q)
 	}
-	return out
+	return out, keys
 }
 
 // chatScroll moves the thread a page up (dir -1) or down.
