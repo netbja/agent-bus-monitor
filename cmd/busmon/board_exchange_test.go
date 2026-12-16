@@ -7,6 +7,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/internal/finedraw"
+	"github.com/netbja/agent-bus-monitor/plan"
 )
 
 // board-plan-k K2b (board-plan-refinements §7, §8): a message the person
@@ -172,5 +173,39 @@ func TestCardKeyOfContextReadsTheChipBack(t *testing.T) {
 		if k := cardKeyOfContext(ctx); k != "" {
 			t.Errorf("%q names card %q", ctx, k)
 		}
+	}
+}
+
+// The exchange counts in the drawer's lines: beside a long "needs you", a
+// merge item, a plan task and a long last message, the drawer stays at most
+// drawerMax lines, the exchange whole, the keys line last.
+func TestDrawerExchangeKeepsTheCap(t *testing.T) {
+	pinLocal(t)
+	long := strings.Repeat("a question that goes on and on about the width rule ", 12) + "QEND?"
+	m, _ := boardShell(t, 80, 45, func(s *snapshot) {
+		a := s.asks[0]
+		a.Task = "spec-review"
+		a.Questions = []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "q", Header: "q", Question: long,
+			Options: []bus.AskOption{{Label: "yes"}, {Label: "no"}}}}}
+		s.asks = []bus.Ask{a}
+		s.mergeQ = bus.MergeQueueRecord{Items: []bus.MergeItem{{Number: 9, Title: "t", Branch: "coder/x", Head: specHead,
+			Subjects: []string{"spec-review"}, CI: "green"}}}
+		s.planState = planState{loaded: true, file: plan.File{Plan: "v0.40"},
+			rows: []plan.Row{{Task: plan.Task{ID: "k2", Title: "t k2", Owner: "coder", Board: "spec-review"}, State: plan.InReview}}}
+		s.cmdHistory = append(s.cmdHistory, threadReply(time.Minute, strings.Repeat("a reply line ", 40)))
+	})
+	evs, mine := exchangeEvents()
+	m.cache_().Sent = []string{mine}
+	mm, _ := m.Update(tailMsg{events: evs, backfill: true})
+	m = mm.(Model)
+	if !m.selectCardKey("task:spec-review") {
+		t.Fatal("no spec-review card")
+	}
+	m = keys(t, m, kEnter)
+	d := drawerText(m)
+	all, i := exchangeOf(m, "you: is the review")
+	_, j := exchangeOf(m, "coder (unverified): yes")
+	if len(d) > drawerMax+1 || i < 0 || j != i+1 || !strings.Contains(d[len(d)-2], "enter close") {
+		t.Fatalf("drawer %d lines (exchange at %d, %d):\n%s", len(d), i, j, all)
 	}
 }
