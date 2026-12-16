@@ -68,7 +68,7 @@ func Chart(a, b []float64, top float64, cols, rows int, style string) [][]ChartC
 			if len(vals) == 0 {
 				continue
 			}
-			v := spanMax(vals, x, points)
+			v := chartValue(vals, x, points)
 			if math.IsNaN(v) {
 				continue
 			}
@@ -139,6 +139,27 @@ func ChartPoint(i, n, points int) int {
 		}
 	}
 	return points - 1
+}
+
+// chartValue is point x of points' value: with at least as many samples
+// as points, the highest of its span (spanMax, no peak lost); with fewer,
+// the line joining its sample and the next (usage-curves-connected r1):
+// each sample's first point (ChartPoint) holds its value exactly, the
+// points after it go toward the next sample's, and a gap is never bridged
+// (a gap's points NaN, the point before one its sample's value, as is a
+// point after the last sample).
+func chartValue(vals []float64, x, points int) float64 {
+	n := len(vals)
+	if points <= n {
+		return spanMax(vals, x, points)
+	}
+	i := x * n / points // the one sample x's span holds
+	v := vals[i]
+	if math.IsNaN(v) || i+1 >= n || math.IsNaN(vals[i+1]) {
+		return v
+	}
+	a, b := ChartPoint(i, n, points), ChartPoint(i+1, n, points)
+	return v + (vals[i+1]-v)*float64(x-a)/float64(b-a)
 }
 
 // spanMax is point x of points' value: the highest of the samples it spans

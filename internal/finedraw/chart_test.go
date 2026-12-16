@@ -1,6 +1,7 @@
 package finedraw
 
 import (
+	"fmt"
 	"math"
 	"testing"
 )
@@ -94,14 +95,15 @@ func TestChartAllZero(t *testing.T) {
 
 // More samples than points: each point is the highest sample of its span,
 // gaps ignored; a span of gaps only is a gap. Fewer: each sample spans
-// several points.
+// several points, the line joining it to the next (3, 2, then 0 at the
+// second sample's point).
 func TestChartResample(t *testing.T) {
 	rows := Chart([]float64{0, 3, gap, gap, 1, gap, 0, 0}, nil, 3, 1, 1, StyleBraille) // 8 samples -> 2 points of 4
 	if got := []rune(rows[0][0].Text)[0]; got != 0x2800|0x47|0xA0 {
 		t.Errorf("down-sampled %U", got)
 	}
 	up := Chart([]float64{3, 0}, nil, 3, 2, 1, StyleBraille) // 2 samples -> 4 points
-	if got := cellsText(up)[0]; got != string([]rune{0x2800 | 0xFF, 0x2800 | 0xC0}) {
+	if got := cellsText(up)[0]; got != string([]rune{0x2800 | 0x47 | 0xB0, 0x2800 | 0xC0}) {
 		t.Errorf("up-sampled %q", got)
 	}
 }
@@ -298,7 +300,7 @@ func TestChartAreaHasNoHoles(t *testing.T) {
 				out := Chart(vals, nil, 10, cols, rows, style)
 				points, levels := cols*across, rows*sub
 				for x := range points {
-					v := spanMax(vals, x, points)
+					v := chartValue(vals, x, points)
 					want := -1
 					if !math.IsNaN(v) {
 						want = clamp(int(math.Round(v/10*float64(levels-1))), 0, levels-1)
@@ -325,4 +327,155 @@ func litAt(c ChartCell, style string, sub, across int) bool {
 		return c.Text == Full || sub == 0 && c.Text == Upper || sub == 1 && c.Text == Spark4
 	}
 	return c.Text != " "
+}
+
+// pointLevels are the lit levels of each point of a one-series chart: -1 a
+// point with nothing lit.
+func pointLevels(out [][]ChartCell, style string, cols, rows int) []int {
+	across, sub := 1, 1
+	switch style {
+	case StyleBraille:
+		across, sub = 2, 4
+	case StyleBlock:
+		sub = 2
+	}
+	points, levels := cols*across, rows*sub
+	got := make([]int, points)
+	for x := range points {
+		got[x] = -1
+		for lv := range levels {
+			fromTop := levels - 1 - lv
+			if litAt(out[fromTop/sub][x/across], style, fromTop%sub, x%across) {
+				got[x] = lv
+			}
+		}
+	}
+	return got
+}
+
+// Connected (reviewer-codex r1 of usage-curves-connected): where samples
+// are fewer than points, the points between two samples follow the line
+// joining them; each sample's own first point (ChartPoint) holds its value,
+// so no peak is lowered; a gap is never bridged: the point next to one holds
+// its sample's value, a gap's points are blank.
+func TestChartInterpolatesBetweenSamples(t *testing.T) {
+	// a spike: 3 samples over 6 points, two rows (levels 0 to 7)
+	if got := pointLevels(Chart([]float64{0, 7, 0}, nil, 7, 3, 2, StyleBraille), StyleBraille, 3, 2); fmt.Sprint(got) != "[0 4 7 4 0 0]" {
+		t.Errorf("spike: %v, want the ramp [0 4 7 4 0 0]", got)
+	}
+	// a gap on each side of a value: no line into or out of it
+	if got := pointLevels(Chart([]float64{7, gap, 7, 0}, nil, 7, 4, 2, StyleBraille), StyleBraille, 4, 2); fmt.Sprint(got) != "[7 7 -1 -1 7 4 0 0]" {
+		t.Errorf("gaps: %v, want [7 7 -1 -1 7 4 0 0]", got)
+	}
+	// a non-integer ratio: every sample's anchor holds its exact level
+	vals := []float64{0, 7, 2, 7, 0, 5, 7}
+	for cols := 4; cols <= 23; cols++ {
+		got := pointLevels(Chart(vals, nil, 7, cols, 2, StyleBraille), StyleBraille, cols, 2)
+		for i, v := range vals {
+			if x := ChartPoint(i, len(vals), cols*2); cols*2 > len(vals) && got[x] != int(v) {
+				t.Errorf("%d cols: sample %d (%v) at its point %d is level %d", cols, i, v, x, got[x])
+			}
+		}
+	}
+	// as many points as samples, or fewer: unchanged, each the highest of its span
+	if got := pointLevels(Chart([]float64{0, 7, 0, 0, 7, 0}, nil, 7, 3, 2, StyleBraille), StyleBraille, 3, 2); fmt.Sprint(got) != "[0 7 0 0 7 0]" {
+		t.Errorf("one sample a point: %v", got)
+	}
+}
+
+// The connected-area invariant (usage-curves-connected r2), checked apart
+// from chartValue over every style, width (1 to 60 cells) and height (1 to
+// 3 rows), on series of steep steps, spikes, plateaus and gaps:
+//   - samples at least the points: each point is its span's highest sample;
+//   - fewer samples: each sample's own point (ChartPoint) is its exact
+//     level; every point between two finite neighbours lies within one
+//     level of the straight line joining their points (no step, no
+//     plateau, also inside a braille cell and across cells); a point
+//     before a gap or after the last sample is its sample's level; a gap's
+//     points are blank;
+//   - every lit point is lit from the bottom (pointLevels reads the top lit
+//     level; TestChartAreaHasNoHoles holds the column whole), so two
+//     neighbouring finite points always touch.
+func TestChartConnectedInvariant(t *testing.T) {
+	series := [][]float64{
+		{0, 10, 0},
+		{10, 0, 10, 0, 10},
+		{0, 0, 10, 10, 0, 0},
+		{10, gap, 10, 0, gap, gap, 0, 10},
+		{gap, 5, gap},
+		{3},
+		{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 10},
+	}
+	seed := uint32(7)
+	for range 4 { // pseudo-random series with gaps, the same each run
+		var s []float64
+		for range 13 {
+			seed = seed*1664525 + 1013904223
+			v := float64(seed>>24) / 255 * 10
+			if seed%7 == 0 {
+				v = gap
+			}
+			s = append(s, v)
+		}
+		series = append(series, s)
+	}
+	for _, vals := range series {
+		n := len(vals)
+		for _, style := range []string{StyleBraille, StyleBlock, StyleASCII} {
+			across, sub := 1, 1
+			switch style {
+			case StyleBraille:
+				across, sub = 2, 4
+			case StyleBlock:
+				sub = 2
+			}
+			for cols := 1; cols <= 60; cols++ {
+				for rows := 1; rows <= 3; rows++ {
+					points, levels := cols*across, rows*sub
+					lvl := func(v float64) float64 { return v / 10 * float64(levels-1) }
+					got := pointLevels(Chart(vals, nil, 10, cols, rows, style), style, cols, rows)
+					where := func(x int) string {
+						return fmt.Sprintf("%v %s %dx%d point %d: level %d", vals, style, cols, rows, x, got[x])
+					}
+					if points <= n {
+						for x := range points {
+							want := -1
+							if v := spanMax(vals, x, points); !math.IsNaN(v) {
+								want = int(math.Round(lvl(v)))
+							}
+							if got[x] != want {
+								t.Fatalf("%s, want its span's highest %d", where(x), want)
+							}
+						}
+						continue
+					}
+					for x := range points {
+						i := x * n / points
+						a := ChartPoint(i, n, points)
+						v := vals[i]
+						switch {
+						case math.IsNaN(v):
+							if got[x] != -1 {
+								t.Fatalf("%s, want a gap's blank", where(x))
+							}
+						case x == a:
+							if got[x] != int(math.Round(lvl(v))) {
+								t.Fatalf("%s, want sample %d's exact %v", where(x), i, math.Round(lvl(v)))
+							}
+						case i+1 >= n || math.IsNaN(vals[i+1]):
+							if got[x] != int(math.Round(lvl(v))) {
+								t.Fatalf("%s, want its sample's level (no line into a gap or past the end)", where(x))
+							}
+						default:
+							b := ChartPoint(i+1, n, points)
+							line := lvl(v) + (lvl(vals[i+1])-lvl(v))*float64(x-a)/float64(b-a)
+							if math.Abs(float64(got[x])-line) > 1 {
+								t.Fatalf("%s, want within one level of the line's %.2f (samples %d and %d)", where(x), line, i, i+1)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
 }
