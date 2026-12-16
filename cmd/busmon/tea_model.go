@@ -613,10 +613,10 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		}
 		m.gen++
 		m.refresh()
-		return m.chatSeenAdvance(true) // the first tail sets chat_seen; one read in the open chat on master moves it
+		return m.chatSeenAdvance() // chat_seen starts at busmon's start; one read in the open chat on master moves it
 	case chatLoadMsg:
 		m.gotChatLoad(msg)
-		return m.chatSeenAdvance(false)
+		return m.chatSeenAdvance()
 	}
 	return nil
 }

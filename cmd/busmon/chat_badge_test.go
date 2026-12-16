@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -95,36 +96,106 @@ func TestChatOpenOnMasterClearsTheBadge(t *testing.T) {
 func TestChatWithAnotherAgentKeepsTheBadge(t *testing.T) {
 	now := time.Now()
 	m := seenShell(t, idAt(now, -time.Hour))
-	m = step(t, m, tailMsg{events: []bus.Event{{ID: idAt(now, time.Minute), Kind: "cmd", Type: bus.CmdReply, From: m.masterName(), Target: "charlie", Message: "news"}}})
+	m = step(t, m, tailMsg{events: []bus.Event{
+		{ID: idAt(now, time.Minute), Kind: "cmd", Type: bus.CmdReply, From: m.masterName(), Target: "charlie", Message: "news"},
+		// coder's own message to the person, newer: its chat shows it, and
+		// must not move chat_seen past master's (foureyes r1)
+		{ID: idAt(now, 2*time.Minute), Kind: "cmd", Type: bus.CmdReply, From: "coder", Target: "charlie", Message: "coder's"},
+	}})
 	m = keys(t, openChat(t, m, "coder"), kEsc)
 	if m.chatUnseen() != 1 {
 		t.Fatalf("unseen %d after a chat with coder", m.chatUnseen())
 	}
 }
 
-// With no chat_seen yet (a first run, a new file), what the first tail
-// brings is history: chat_seen starts at its newest and nothing is counted;
-// a later message is.
-func TestChatSeenStartsAtTheFirstTail(t *testing.T) {
-	now := time.Now()
-	m := seenShell(t, "")
-	master := m.masterName()
-	m = keys(t, openMasterChatShell(t, m), kEsc) // a chat opened before any tail sets nothing
-	if m.cache_().ChatSeen != "" {
-		t.Fatalf("chat_seen %q before the first tail", m.cache_().ChatSeen)
+// The invariant (board-plan K3a r2, reviewer-codex r1): with no chat_seen
+// yet (a first run, a new file), what was sent before busmon started is
+// history, never news, however the replay brings it: one tail message per
+// event (--limit 0), one chunk (--limit N), in any order; what is sent from
+// busmon's start on counts. chat_seen starts at that line, which depends on
+// the start alone, not on what arrives first.
+func TestChatSeenFirstLaunchHistoryIsNeverNew(t *testing.T) {
+	start := time.Now()
+	ev := func(d time.Duration, from, msg string) bus.Event {
+		return bus.Event{ID: idAt(start, d), Kind: "cmd", Type: bus.CmdReply, From: from, Target: "charlie", Message: msg}
 	}
-	old := idAt(now, -time.Minute)
-	m, cmd := update(t, m, tailMsg{backfill: true, events: []bus.Event{{ID: old, Kind: "cmd", Type: bus.CmdReply, From: master, Target: "charlie", Message: "history"}}})
+	fresh := func() Model {
+		m := seenShell(t, "")
+		m.cfg.liveFrom = start
+		return m
+	}
+	master := fresh().masterName()
+	history := []bus.Event{
+		ev(-3*time.Hour, "coder", "an older reply from coder"),
+		ev(-2*time.Hour, master, "an older reply from master"),
+		ev(-time.Hour, master, "master's newest before the start"),
+	}
+	reversed := []bus.Event{history[2], history[1], history[0]}
+	for name, chunks := range map[string][][]bus.Event{
+		"--limit 0, one event per tail":  {{history[0]}, {history[1]}, {history[2]}},
+		"one event per tail, reversed":   {{reversed[0]}, {reversed[1]}, {reversed[2]}},
+		"--limit N, one chunk":           {history},
+		"two chunks, newest first":       {history[1:], history[:1]},
+		"a backfill chunk then the tail": {history[:2], {history[2]}},
+	} {
+		m := fresh()
+		for i, c := range chunks {
+			var cmd tea.Cmd
+			m, cmd = update(t, m, tailMsg{backfill: i == 0, events: c})
+			m = runSaves(t, m, cmd)
+			if got := m.chatUnseen(); got != 0 {
+				t.Fatalf("%s: after chunk %d, %d new (history counted)", name, i, got)
+			}
+		}
+		if c, err := loadBusmonCache(m.cfg.cachePath, "agent-bus-monitor"); err != nil || c.ChatSeen == "" {
+			t.Fatalf("%s: chat_seen not saved: %+v %v", name, c, err)
+		}
+		m = step(t, m, tailMsg{events: []bus.Event{ev(time.Second, master, "after the start")}})
+		if got := m.chatUnseen(); got != 1 {
+			t.Fatalf("%s: a message after the start: %d new, want 1", name, got)
+		}
+	}
+	// An empty history: no tail before master's first message, which counts.
+	m := fresh()
+	m.feed.feed = nil
+	m, cmd := update(t, m, tailMsg{backfill: true})
 	m = runSaves(t, m, cmd)
-	if m.chatUnseen() != 0 || m.cache_().ChatSeen != old {
-		t.Fatalf("first tail: unseen %d chat_seen %q", m.chatUnseen(), m.cache_().ChatSeen)
+	m = step(t, m, tailMsg{events: []bus.Event{ev(time.Second, master, "first")}})
+	if got := m.chatUnseen(); got != 1 {
+		t.Fatalf("empty history: master's first message: %d new, want 1", got)
 	}
-	if c, err := loadBusmonCache(m.cfg.cachePath, "agent-bus-monitor"); err != nil || c.ChatSeen != old {
-		t.Fatalf("the file: %+v %v", c, err)
+	// The line itself: a millisecond before the start is history, the
+	// start's millisecond is news (the tail's live rule).
+	m = fresh()
+	m = step(t, m, tailMsg{backfill: true, events: []bus.Event{{ID: strconv.FormatInt(start.UnixMilli()-1, 10) + "-3", Kind: "cmd", Type: bus.CmdReply, From: master, Target: "charlie", Message: "just before"}}})
+	m = step(t, m, tailMsg{events: []bus.Event{{ID: strconv.FormatInt(start.UnixMilli(), 10) + "-0", Kind: "cmd", Type: bus.CmdReply, From: master, Target: "charlie", Message: "at the start"}}})
+	if got := m.chatUnseen(); got != 1 {
+		t.Fatalf("the start line: %d new, want 1 (the message at the start only)", got)
 	}
-	m = step(t, m, tailMsg{events: []bus.Event{{ID: idAt(now, time.Minute), Kind: "cmd", Type: bus.CmdReply, From: master, Target: "charlie", Message: "new"}}})
-	if m.chatUnseen() != 1 {
-		t.Fatalf("a message after the first tail: unseen %d", m.chatUnseen())
+	// A chat opened before any tail: the same line, so history stays history.
+	m = keys(t, openMasterChatShell(t, fresh()), kEsc)
+	m = step(t, m, tailMsg{backfill: true, events: history})
+	if got := m.chatUnseen(); got != 0 {
+		t.Fatalf("a chat opened before the replay: %d new", got)
+	}
+}
+
+// A restart keeps chat_seen: what master sent while busmon was closed is
+// news, what was read before is not, in any replay order.
+func TestChatSeenRestartCountsWhatCameWhileClosed(t *testing.T) {
+	start := time.Now()
+	read := idAt(start, -2*time.Hour) // chat_seen from the previous run
+	m := seenShell(t, read)
+	m.cfg.liveFrom = start
+	master := m.masterName()
+	ev := func(d time.Duration, msg string) bus.Event {
+		return bus.Event{ID: idAt(start, d), Kind: "cmd", Type: bus.CmdReply, From: master, Target: "charlie", Message: msg}
+	}
+	for _, e := range []bus.Event{ev(-time.Hour, "while closed"), ev(-3*time.Hour, "read before"), ev(-2*time.Hour, "the one read")} {
+		m = step(t, m, tailMsg{backfill: true, events: []bus.Event{e}})
+	}
+	if got := m.chatUnseen(); got != 1 || m.cache_().ChatSeen != read {
+		t.Fatalf("after a restart: %d new, chat_seen %q; want 1 and %q kept", got, m.cache_().ChatSeen, read)
 	}
 }
 
@@ -169,20 +240,4 @@ func openMasterChatShell(t *testing.T, m Model) Model {
 		t.Fatalf("c: %+v", c)
 	}
 	return m
-}
-
-// An empty first tail (a project with no history yet) starts chat_seen
-// before anything: master's first message counts.
-func TestChatSeenEmptyFirstTailCountsTheFirstMessage(t *testing.T) {
-	m := seenShell(t, "")
-	m.feed.feed = nil // the precondition: a project whose streams hold nothing yet
-	m, cmd := update(t, m, tailMsg{backfill: true})
-	m = runSaves(t, m, cmd)
-	if m.cache_().ChatSeen == "" {
-		t.Fatal("an empty first tail left chat_seen unset")
-	}
-	m = step(t, m, tailMsg{events: []bus.Event{{ID: idAt(time.Now(), 0), Kind: "cmd", Type: bus.CmdReply, From: m.masterName(), Target: "charlie", Message: "first"}}})
-	if m.chatUnseen() != 1 {
-		t.Fatalf("master's first message: unseen %d", m.chatUnseen())
-	}
 }

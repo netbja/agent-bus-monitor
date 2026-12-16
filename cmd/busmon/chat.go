@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"math"
 	"os"
 	"slices"
 	"strconv"
@@ -110,15 +111,15 @@ func (m *Model) chatSync() tea.Cmd {
 		}
 	}
 	m.layoutCompose()
-	return tea.Batch(m.chatLoadCmd(ch.serial, agent), m.chatSeenAdvance(false)) // the chat on master reads what it shows
+	return tea.Batch(m.chatLoadCmd(ch.serial, agent), m.chatSeenAdvance()) // the chat on master reads what it shows
 }
 
 // chatUnseen is the header's "master N new" (board-plan-refinements §7,
 // §3.2): master's messages to the person, as the chat shows them
 // (chatEntryOf), newer than chat_seen; a report and its notice once (the
 // feed folds a notice into its report's line, personNotices). None
-// before chat_seen is set (chatSeenAdvance); the open chat on master moves
-// chat_seen as it shows them.
+// before chat_seen is set (chatSeenAdvance: at busmon's start, on the first
+// tail or chat); the open chat on master moves chat_seen as it shows them.
 func (m Model) chatUnseen() int {
 	seen := m.cache_().ChatSeen
 	master := m.masterName()
@@ -135,27 +136,19 @@ func (m Model) chatUnseen() int {
 }
 
 // chatSeenAdvance moves chat_seen to the newest of master's messages to the
-// person the open chat on master shows, and saves it. With none yet, a tail
-// (tail true) sets it to the feed's newest entry, "0-0" for an empty feed:
-// what the first tail brings is history, not news; anything after counts.
-func (m *Model) chatSeenAdvance(tail bool) tea.Cmd {
+// person the open chat on master shows, and saves it. With none yet (a
+// first run, a new file) it starts at busmon's start (chatSeenStart): what
+// was sent before it is history, never news, whatever order or chunks the
+// replay brings it in (board-plan K3a r2); anything sent from the start on
+// counts.
+func (m *Model) chatSeenAdvance() tea.Cmd {
 	c := m.cache_()
 	seen := c.ChatSeen
-	if seen == "" && !tail {
-		return nil // nothing is counted before the first tail sets it
-	}
 	if seen == "" {
-		seen = "0-0"
-		var lines []feedLine
-		if m.feed != nil {
-			lines = m.feed.feed
+		if m.cfg.liveFrom.IsZero() {
+			return nil // no start known: nothing is counted
 		}
-		for i := len(lines) - 1; i >= 0; i-- {
-			if !lines[i].sep {
-				seen = lines[i].ev.ID
-				break
-			}
-		}
+		seen = chatSeenStart(m.cfg.liveFrom)
 	}
 	if ch := m.chatOf(); ch != nil && ch.agent == m.masterName() {
 		for _, e := range ch.entries {
@@ -169,6 +162,13 @@ func (m *Model) chatSeenAdvance(tail bool) tea.Cmd {
 	}
 	c.ChatSeen = seen
 	return m.saveCache("chat_seen not saved")
+}
+
+// chatSeenStart is the stream id just below start: every id of an earlier
+// millisecond is at or below it, every id from start's millisecond on is
+// above it (the tail's own live rule, !IDTime(id).Before(liveFrom)).
+func chatSeenStart(start time.Time) string {
+	return strconv.FormatInt(start.UnixMilli()-1, 10) + "-" + strconv.FormatInt(math.MaxInt64, 10)
 }
 
 // chatFloor is the thread's start: chatDays before the model's clock.
