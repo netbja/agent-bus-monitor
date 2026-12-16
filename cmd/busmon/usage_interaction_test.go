@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/netbja/agent-bus-monitor/internal/finedraw"
 )
 
 // bucketSpan is the readout's span of the bucket starting at start: its
@@ -140,7 +142,7 @@ func TestAgentSpark(t *testing.T) {
 // on resize: the bar stays where the sparkline goes.
 func TestUsageAgentSparkColumn(t *testing.T) {
 	st := usageShared(shellNow)
-	for k := range st.tok.projects[0].q15.rows { // docs measured nothing all day: its own line is blank
+	for k := range st.tok.projects[0].q15.rows { // docs measured nothing all day: its own line is the baseline alone (usage-curves-connected), never another agent's curve
 		if strings.Contains(k, "|docs|") {
 			delete(st.tok.projects[0].q15.rows, k)
 		}
@@ -152,7 +154,8 @@ func TestUsageAgentSparkColumn(t *testing.T) {
 		return string([]rune(after + strings.Repeat(" ", 24))[:24])
 	}
 	isSpark := func(c rune) bool { return c > 0x2800 && c <= 0x28ff || c >= 0x2581 && c <= 0x2588 }
-	if d := rowWith(rows, "docs ", "%"); d < 0 || strings.ContainsFunc(spark(rows[d]), isSpark) {
+	risen := func(c rune) bool { return isSpark(c) && c != 0x2800|0xC0 && c != []rune(GlyphSpark1)[0] }
+	if d := rowWith(rows, "docs ", "%"); d < 0 || strings.ContainsFunc(spark(rows[d]), risen) || !strings.ContainsFunc(spark(rows[d]), isSpark) {
 		t.Fatalf("docs's sparkline is not its own: %q", rows[max(d, 0)])
 	}
 	h := rowWith(rows, "agent", "provider", "share", "24h")
@@ -224,5 +227,44 @@ func TestUsageInspectionHoldsItsBucket(t *testing.T) {
 	m = step(t, m, pollMsg{snap: takeSnapshot(st, later), at: later})
 	if rowWith(screenRows(m), bucketSpan(cur-900), "in 85 500") < 0 {
 		t.Fatalf("the window slid and the inspection moved\n%s", strings.Join(screenRows(m), "\n"))
+	}
+}
+
+// usage-curves-connected: an agent's 24h curve is one area: a measured zero
+// is the baseline (the lowest step, a braille bottom dot), never a blank
+// that cuts the curve; only a span of gaps is blank. A spike rises from it.
+func TestAgentSparkIsConnected(t *testing.T) {
+	vals := make([]float64, 96) // zeros, one spike, then gaps
+	vals[40] = 8
+	for i := 88; i < 96; i++ {
+		vals[i] = math.NaN()
+	}
+	for _, style := range []string{"block", "braille", "ascii"} {
+		s := []rune(agentSpark(vals, 24, style))
+		if len(s) != 24 {
+			t.Fatalf("%s: %d cells", style, len(s))
+		}
+		base := map[string]rune{"block": []rune(GlyphSpark1)[0], "braille": 0x2800 | 0x40 | 0x80, "ascii": []rune(finedraw.ASCIISteps[0])[0]}[style]
+		blank := map[string]rune{"block": ' ', "braille": finedraw.BrailleBlank, "ascii": ' '}[style]
+		for i, r := range s {
+			switch {
+			case i == 10: // the spike's cell: its highest step
+				if r == base || r == blank {
+					t.Errorf("%s: the spike's cell %q", style, string(r))
+				}
+			case i >= 22: // the gaps
+				if r != blank && r != ' ' {
+					t.Errorf("%s: gap cell %d %q", style, i, string(r))
+				}
+			default:
+				if r != base {
+					t.Errorf("%s: zero cell %d %q, want the baseline %q", style, i, string(r), string(base))
+				}
+			}
+		}
+	}
+	// all zero: one baseline across
+	if s := agentSpark(make([]float64, 96), 24, "braille"); s != strings.Repeat(string(rune(0x2800|0xC0)), 24) {
+		t.Errorf("all zero: %q", s)
 	}
 }

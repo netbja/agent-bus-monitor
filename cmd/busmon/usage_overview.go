@@ -485,9 +485,10 @@ func agentsTable(icons, graphs string, sparks bool, st tokState, agents map[stri
 	return out
 }
 
-// agentSpark is vals over cells on their own highest value, shape only:
-// each point the highest of the buckets it spans (gaps ignored, a span of
-// gaps blank).
+// agentSpark is vals over cells on their own highest value, shape only, as
+// one area (usage-curves-connected): each point the highest of the buckets
+// it spans (gaps ignored), filled from the bottom, a zero the baseline; a
+// span of gaps blank.
 func agentSpark(vals []float64, cells int, style string) string {
 	per := 1
 	if style == finedraw.StyleBraille {
@@ -504,13 +505,12 @@ func agentSpark(vals []float64, cells int, style string) string {
 				v = b
 			}
 		}
-		if math.IsNaN(v) {
-			v = 0 // a span of gaps: blank (Level draws none for 0)
+		points[x] = v // NaN, a span of gaps: blank
+		if !math.IsNaN(v) {
+			top = max(top, v)
 		}
-		points[x] = v
-		top = max(top, v)
 	}
-	return string([]rune(finedraw.Spark(points, top, style))[:cells]) // braille pads to one cell a point: its first cells hold the line
+	return finedraw.AreaSpark(points, top, style)
 }
 
 // stackedBar is in + out as a share of total over w cells: input's cells,
