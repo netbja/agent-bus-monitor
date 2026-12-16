@@ -1,12 +1,13 @@
 # Board redesign: no For you column, three columns, a detail that follows the cursor, the chat as the inbox (board-redesign)
 
-- Status: design note r2, not built. Subject `board-redesign-spec`.
+- Status: design note r2 + decisions, not built. Subject `board-redesign-spec`.
   - r2, foureyes r1 (reject at `eeede04b6`, verdict `1797461809821-0`): §4.1 lists every For you
     record kind `recordPlace` places, with today's action and proof (was 6 of 13; the "gate" row had
     the wrong source); §4.3 puts the ACL confirm in the chat; §3.2 keeps refinements' "never another
     task" and states the invariant, the choice put to the person (Q6); §5 separates the ask hash's
     7 days from the stream trim, and names the merge outcome's source (none); §6 the `v` alias and
     the context-key note.
+  - decisions: Q1-Q5 answered A by the person (§9); Q6 open.
 - Date: 2026-12-16. Author: architect. Base: origin/dev `466b127f1`. Every file:line below is at
   that sha.
 - Source: the person's directive `1797460580703-0` §2 (busmon UI/UX), their answers in thread
@@ -249,27 +250,32 @@ the tour (`tour.go:211`) and palette (`palette.go:88`) lines change with `T`.
 
 Steps 1 and 3 touch disjoint files and may run in parallel; 2 follows 1; 4 follows 1-3.
 
-## 9. Open questions (one recommendation each)
+## 9. Questions: Q1-Q5 decided, Q6 open
 
-1. **Columns.** A (recommended): three, In progress · Review (with merge) · Blocked, the detail pane
+Q1-Q5 were answered by the person with the recommendation, relayed by master in `1797461889525-0`
+(2026-12-16). They were asked at r1; r2 widened Q3 from prompts to every cleared line with no source
+(merge, dialogs without an ask): the answer, "not kept after a restart", is applied to all of them
+(A). Q6 was added at r2 and is open.
+
+1. **Decided: A.** **Columns.** A (recommended): three, In progress · Review (with merge) · Blocked, the detail pane
    at the right. B: four, Merge kept, the detail pane under the columns at 120 cells and less. C: one
    list grouped by stage with section headers, the detail at the right (the lazygit/k9s shape the
    directive cites; drops the column motion of board-plan J).
-2. **Where an agent's ask goes.** A (recommended): master's thread, every item, one inbox. B: the
+2. **Decided: A.** **Where an agent's ask goes.** A (recommended): master's thread, every item, one inbox. B: the
    asking agent's thread, master's showing only its own; `Tab` cycles with a per-agent badge.
-3. **Cleared lines with no source (wait, merge, dialogs without an ask) after a restart.** A
+3. **Decided: A.** **Cleared lines with no source (wait, merge, dialogs without an ask) after a restart.** A
    (recommended): not kept; they are current state, and their history line exists only while busmon
    runs. B: keep them in the local file (`~/.cache/agentbus`): kind, agent, subject and times only,
    never screen text.
-4. **The key that focuses the next open card in the chat.** Letters are text there; `Ctrl+N` is
+4. **Decided: A.** **The key that focuses the next open card in the chat.** Letters are text there; `Ctrl+N` is
    taken (the message mode, `keys.go:400`); `Ctrl+G` and `Ctrl+K` are the `compose.context_key` alternatives
    (`compose.go:124-130`), taken only when the person chooses one. A (recommended):
    `Ctrl+T`, whose meaning today (answer the open question in its panel, `keys.go:391`) widens to
    "the next open card", an ask's card opening that same panel. B: `Tab` on an empty input, which
    today moves to the next agent (board-plan-k K5b) and would change meaning.
-5. **The chat's width.** A (recommended): keep ~60 %, over the tab, as built. B: a fixed side pane
+5. **Decided: A.** **The chat's width.** A (recommended): keep ~60 %, over the tab, as built. B: a fixed side pane
    that never closes on tab 1, replacing the detail pane when open.
-6. **The selected card leaves the board.** A (recommended): refinements' rule holds; the selection
+6. **Open.** **The selected card leaves the board.** A (recommended): refinements' rule holds; the selection
    stays on the empty slot, the pane says the card left, every action key does nothing until the
    person moves (§3.2's invariant). B: the selection moves to the nearest card in the column, the
    pane follows it; action keys then act on a card the person did not pick, so B needs a one-poll
