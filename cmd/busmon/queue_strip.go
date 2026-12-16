@@ -13,7 +13,11 @@ import (
 // queueStrip is what waits, by chip: decide (asks, stall rows, waits,
 // gates; plan tasks are no rows, home-inbox-drawer §3.3), merge (merge rows that are a PR, never merge:unknown)
 // and unread (unreadItems, as the old badge).
-type queueStrip struct{ decide, merge, unread int }
+type queueStrip struct {
+	decide, merge, unread int
+	chat                  int    // master's messages to the person the chat has not shown (chatUnseen)
+	master                string // its name, the chip's word
+}
 
 func stripOf(items []attentionItem) queueStrip {
 	var q queueStrip
@@ -42,6 +46,7 @@ const (
 	hitDecide
 	hitMerge
 	hitUnread
+	hitChat   // "master N new": the chat on master (board-plan-refinements §7)
 	hitHealth // the health pill: F5, and its label (busmon-kanban §7.2)
 	// The services' icons: a click or a resting pointer shows their label.
 	hitBus
@@ -91,6 +96,13 @@ func stripChips(q queueStrip, icons string, wide bool) []stripChip {
 		}
 		out = append(out, stripChip{Line{{Text: text, Role: c.role}}, c.hit})
 	}
+	if q.chat > 0 { // §7: the orange "master N new", "master N" below the wide tier
+		text := fmt.Sprintf("%s %d", Preview(q.master), q.chat)
+		if wide {
+			text += " new"
+		}
+		out = append(out, stripChip{Line{{Text: text, Role: RoleAttention, Bold: true}}, hitChat})
+	}
 	return out
 }
 
@@ -129,6 +141,8 @@ func (m *Model) headerClick(x, row int) tea.Cmd {
 			m.selectNowRow(nowMerge)
 		case hitUnread:
 			m.goNextUnread()
+		case hitChat:
+			m.openMasterChat()
 		case hitHealth: // its label shows and F5 opens (busmon-kanban §7.2)
 			return tea.Batch(m.setHover(s.hit, s.x, s.row), m.push(page{kind: ovHealth}))
 		case hitBus, hitDispatch, hitMissions: // the label, for terminals without motion reports
