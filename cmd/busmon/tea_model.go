@@ -154,6 +154,8 @@ type uiState struct {
 	msgCompose     composeDraft            // the window's message draft while it is closed
 	heldDrafts     []composeDraft          // message drafts kept after msgCompose, each opening in turn
 	askDrafts      map[string]string       // free answers being written, by ask|question
+	chatSerial     int                     // the chat's thread loads, numbered: an older one's result is dropped
+	chatSend       int                     // the chat's pending line the send in progress fills, 0 none
 	ideaDraft      string                  // a new idea's text while its window is closed (a on F6)
 	ideaAdding     bool                    // an add is on its way: another waits for its result
 	memoryDraft    string                  // the Memory page's a: its text while the window is closed
@@ -603,11 +605,14 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 				m.notice.push(n)
 			}
 		}
+		m.chatTail(msg.events) // the open chat's thread, live (chat.go)
 		if m.cfg.st != nil {
 			m.snap = takeSnapshot(m.cfg.st, m.now)
 		}
 		m.gen++
 		m.refresh()
+	case chatLoadMsg:
+		m.gotChatLoad(msg)
 	}
 	return nil
 }

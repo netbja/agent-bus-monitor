@@ -1,24 +1,24 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
- PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
-─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
-╭─╭─ Compose ────────────────────────────────────────────────── directive ▼ ─╮─╮
-│W│ to: @master                                                  · directive ▲ │
-│F│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │0│
-│─│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │─│
-│▌│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│▌│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│▌│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│ │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│ │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│ │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│ │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│ │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│ │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│ │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx                   ┃ │
-│ │ Ctrl+S send   tab recipient   esc keep dr… 3 120 lines · 59 004 / 65 536 ▼ │
-│ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│                                                                              │
-╰──────────────────────────────────────────────────────────────────────────────╯
-›                                                                               
- Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   Ctrl+N mode    
+ PAUSED · /resume ends it now · ╭─ Chat · @master ─────────────── directive ▼ ─╮
+─ Agents ─ 10 agents · 1 working│ to: @master                      · directive │
+╭─  1 Board   2 Plan   3 Act    │ ──────────────── Mon 10-26 ───────────────── │
+│Waits on you · foureyes needs y│ 14:52 master (unverified)                    │
+│For you                        │   please look at the plan                    │
+│───────────────────────────────│                                              │
+│▌review lot 1?              mas│                                              │
+│▌ ask · "Merge lot 1 now?"     │                                              │
+│▌ ! answer · enter open        │                                              │
+│                               │                                              │
+│ need a decision on the … foure│                                              │
+│  wait                         │                                              │
+│  c chat · enter open          │                                              │
+│                               │ ──────────────────────────────────────────── │
+│ blocked: waiting for an… senti│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ▲
+│  wait                         │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│  screen not readable here: no │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│  t terminal · c chat · enter o│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│                               │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ┃
+╰───────────────────────────────│ xx                                           ▼
+›                               │ Ctrl+S send  … 3 120 lines · 59 004 / 65 536 │
+ Ctrl+S send   tab recipient   e╰──────────────────────────────────────────────╯

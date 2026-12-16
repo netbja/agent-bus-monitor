@@ -1,20 +1,20 @@
  agent-bus-monitor  ● bus  ■ disp  □ miss  ♙4  ●2  15:04:05 
  paused · resumes in 1h52 (lunch)  ♙ Charlie  claude 5h 62% 
-╭─ Compose ────────────────────────────────── directive ▼ ─╮
+╭─ Chat · @coder ──────────────────────────── directive ▼ ─╮
 │ to: @coder                                   · directive │
+│ ────────────────────── Mon 10-26 ─────────────────────── │
+│ 14:50 you? (unverified)                                  │
+│   review lot 1                                           │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│  coder is working… ───────────────────────────────────── │
 │ Review lot 1 please: the reader, the ask mode and the    │
 │ cache.                                                   │
 │ Thanks                                                   │
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
 │ Ctrl+S send   tab recipient   esc keep draft   … 2 lines │
 ╰──────────────────────────────────────────────────────────╯

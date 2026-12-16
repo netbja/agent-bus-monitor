@@ -94,6 +94,13 @@ func (w roWriter) TypedCmdIntent(ctx context.Context, from, target, command, int
 	return w.busWriter.TypedCmdIntent(ctx, from, target, command, intent, context)
 }
 
+func (w roWriter) TypedReplyIntent(ctx context.Context, from, target, command, ref, intent, context string) (string, error) {
+	if w.ro.on() {
+		return "", errReadOnly
+	}
+	return w.busWriter.TypedReplyIntent(ctx, from, target, command, ref, intent, context)
+}
+
 func (w roWriter) DraftReply(ctx context.Context, from, target, text, draftBy, ref string) (string, error) {
 	if w.ro.on() {
 		return "", errReadOnly

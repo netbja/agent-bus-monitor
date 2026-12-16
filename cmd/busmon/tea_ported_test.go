@@ -454,15 +454,16 @@ func TestShellLineToWindowWithAltEnter(t *testing.T) {
 	}
 }
 
-// From TestComposeScrollbar: the window's right border is a scrollbar once
-// its text overflows, plain while it fits.
+// From TestComposeScrollbar: the right border beside the input is a
+// scrollbar once its text overflows, plain while it fits (the chat's pane:
+// the input is its last rows, board-plan-k K1).
 func TestShellComposeScrollbar(t *testing.T) {
 	m := typeText(t, keys(t, shellOf(t, demoShared(time.Now()), 160, 45, nil), 'I', kTab), "short")
 	right := func(m Model) string {
-		f, _ := m.composeRects()
+		f, tr := m.composeRects()
 		g := m.grid()
 		var sb strings.Builder
-		for y := f.Y + 1; y < f.Y+f.H-1; y++ {
+		for y := tr.Y; y < tr.Y+tr.H; y++ {
 			sb.WriteString(g.at(f.X+f.W-1, y).text)
 		}
 		return sb.String()
@@ -587,7 +588,8 @@ func TestShellPausePopupNotShown(t *testing.T) {
 }
 
 // From TestPausePopupFromTheWindowAndTheAskPanel (the window's half; the
-// ask's is TestShellPausePopupOnAnAnswer): Send anyway sends and closes it.
+// ask's is TestShellPausePopupOnAnAnswer): Send anyway sends; the chat stays
+// open, its input cleared (board-plan-k K1).
 func TestShellPausePopupFromTheWindow(t *testing.T) {
 	fw := &fakeWriter{}
 	m := keys(t, shellOf(t, pausedShared(time.Now()), 160, 45, fw), kBacktab)
@@ -597,8 +599,8 @@ func TestShellPausePopupFromTheWindow(t *testing.T) {
 		t.Fatalf("window send while paused: popup %v sent %q", m.ui.pausePopup != nil, sentBy(fw))
 	}
 	m, cmd := pressCmd(t, m, 's')
-	if m = run(t, m, cmd); sentBy(fw) != "cmd coder long message" || m.ui.compose != nil {
-		t.Fatalf("window send anyway: %q open %v", sentBy(fw), m.ui.compose != nil)
+	if m = run(t, m, cmd); sentBy(fw) != "cmd coder long message" || m.ui.compose == nil || m.ui.compose.area.value() != "" {
+		t.Fatalf("window send anyway: %q window %+v", sentBy(fw), m.ui.compose)
 	}
 }
 

@@ -1,25 +1,25 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
- PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
-─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
-╭─╭─ Compose ────────────────────────────────────────────────── directive ▼ ─╮─╮
-│W│ to: @coder                                                   · directive │ │
-│F│ Review lot 1 please: the reader, the ask mode and the cache.             │0│
-│─│ Thanks                                                                   │─│
-│▌│                                                                          │ │
-│▌│                                                                          │ │
-│▌│                                                                          │ │
-│ │                                                                          │ │
-│ │                                                                          │ │
-│ │                                                                          │ │
-│ │                                                                          │ │
-│ │                                                                          │ │
-│ │                                                                          │ │
-│ │                                                                          │ │
-│ │ Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context  … 2 lines │ │
-│ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│                                                                              │
-│ look at b1                       coder                                       │
-╰──────────────────────────────────────────────────────────────────────────────╯
-›                                                                               
- Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   Ctrl+N mode    
+ PAUSED · /resume ends it now · ╭─ Chat · @coder ──────────────── directive ▼ ─╮
+─ Agents ─ 10 agents · 1 working│ to: @coder                       · directive │
+╭─  1 Board   2 Plan   3 Act    │ ──────────────── Mon 10-26 ───────────────── │
+│Waits on you · foureyes needs y│ 14:50 you? (unverified)                      │
+│For you                        │   review lot 1                               │
+│───────────────────────────────│                                              │
+│▌review lot 1?              mas│                                              │
+│▌ ask · "Merge lot 1 now?"     │                                              │
+│▌ ! answer · enter open        │                                              │
+│                               │                                              │
+│ need a decision on the … foure│                                              │
+│  wait                         │                                              │
+│  c chat · enter open          │                                              │
+│                               │                                              │
+│ blocked: waiting for an… senti│                                              │
+│  wait                         │                                              │
+│  screen not readable here: no │                                              │
+│  t terminal · c chat · enter o│  coder is working… ───────────────────────── │
+│                               │ Review lot 1 please: the reader, the ask     │
+│ look at b1                    │ mode and the cache.                          │
+╰───────────────────────────────│ Thanks                                       │
+›                               │ Ctrl+S send   tab recipient   esc k… 2 lines │
+ Ctrl+S send   tab recipient   e╰──────────────────────────────────────────────╯
