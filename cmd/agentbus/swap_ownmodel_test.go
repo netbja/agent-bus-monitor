@@ -45,7 +45,7 @@ func TestSwapOwnModelNow(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return ownModelNow(m, "a", p)
+		return ownModelNow(m, "a", p, nil)
 	}
 	table(models.Row{ID: "claude-opus-5-5", Family: "anthropic", Tier: models.Frontier, Default: true},
 		models.Row{ID: "gemini-4-hydrogen-high", Tier: models.Frontier}, models.Row{ID: "gemini-4.1-hydrogen-high", Tier: models.Frontier})

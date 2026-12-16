@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/clientfp"
 	"github.com/netbja/agent-bus-monitor/models"
 	"io"
@@ -554,7 +555,7 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 		return err
 	}
 	if p.Follow != "" { // model-follow §4, §5: the floor's line, from the table
-		if p, err = followLaunch(m, role, p, cfg.Stderr); err != nil {
+		if p, err = followLaunch(m, role, project, p, cfg.Stderr, newEnv(cfg.Env).or("AGENT_LAUNCH_DRYRUN", "") == "1"); err != nil {
 			return err
 		}
 	}
@@ -1144,14 +1145,47 @@ var ResolveTier = func(provider, tier, family string) (string, error) {
 	return r.ID, nil
 }
 
-// followLaunch is a follow profile's launch (model-follow §4, §5): the id the
-// decision runs, said on stderr when something moved; on fallback, the
-// role's first fallback profile, resolved as the launch would (a follow
-// profile there decides with no fallback of its own); refused, an error
-// that says what the person can do. The audit line is step 3's.
-func followLaunch(m *Manifest, role string, p Profile, stderr io.Writer) (Profile, error) {
+// followLaunch is a follow profile's launch (model-follow §4, §5, §6): the
+// id the decision runs, from the profile's records on project's bus, said on
+// stderr when something moved; on fallback, the role's first fallback
+// profile, resolved as the launch would (a follow profile there decides with
+// no fallback of its own); refused, an error that says what the person can
+// do. Each decision that moved, held, ran stale, fell back or was refused
+// writes its model-follow audit line, and a followed one its modelfollow
+// record, before anything runs; best effort (a launch never fails on its
+// trail), and none in a dry run. A bus it cannot reach, or records it cannot
+// read, decide from the floor, said on stderr.
+func followLaunch(m *Manifest, role, project string, p Profile, stderr io.Writer, dry bool) (Profile, error) {
+	st, done, err := OpenFollowStore(project)
+	if err != nil {
+		fmt.Fprintf(stderr, "note: model-follow: the bus is unreachable (%v): decided from the floor, no audit line\n", err)
+		st = nil
+	} else {
+		defer done()
+	}
+	decide := func(p Profile, hasFallback bool) FollowDecision {
+		rec, err := readRecords(context.Background(), st, p.Profile)
+		if err != nil {
+			fmt.Fprintf(stderr, "note: model-follow: records of %s unreadable (%v): decided from the floor\n", p.Profile, err)
+		}
+		d := ResolveFollow(p, rec, hasFallback)
+		if st == nil || dry {
+			return d
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), followTimeout)
+		defer cancel()
+		if d.Record != nil {
+			if err := st.PutModelFollow(ctx, p.Profile, *d.Record); err != nil {
+				fmt.Fprintf(stderr, "note: model-follow: modelfollow of %s not recorded (%v)\n", p.Profile, err)
+			}
+		}
+		if d.Outcome != "" {
+			st.AuditAfter(ctx, bus.ModelFollowAudit(role, p.Profile, string(d.Outcome), d.AuditDetail()))
+		}
+		return d
+	}
 	fallbacks := m.Fallbacks(role)
-	d := ResolveFollow(p, len(fallbacks) > 0)
+	d := decide(p, len(fallbacks) > 0)
 	if d.Outcome != "" {
 		fmt.Fprintf(stderr, "note: model-follow: %s", d.Detail)
 	}
@@ -1169,7 +1203,7 @@ func followLaunch(m *Manifest, role string, p Profile, stderr io.Writer) (Profil
 			return p, err
 		}
 		if fb.Follow != "" {
-			if d := ResolveFollow(fb, false); d.Run != "" {
+			if d := decide(fb, false); d.Run != "" {
 				fb.Model = d.Run
 			} else {
 				return p, fmt.Errorf("profile %s: fallback %s cannot run either: %s", p.Profile, fb.Profile, d.Detail)

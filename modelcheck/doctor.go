@@ -218,7 +218,7 @@ func DoctorRows(ctx context.Context, b *bus.Bus, d DoctorDeps) ([]DoctorRow, err
 		}
 		unresolved := ""
 		if cur.Tier != "" || cur.Follow != "" { // the model the launch runs now: a tier (§10.3) within its family, a follow profile's line (model-follow §4)
-			run, why := m.ConfiguredModel(n, cur, d.Table, d.Now())
+			run, why := m.ConfiguredModel(n, cur, d.Table, d.Now(), rolecfg.StoreRecords(ctx, b)) // the records the launch reads (model-follow step 3)
 			switch {
 			case run.Model != "":
 				r.Configured, cur.Provider = run.Model, run.Provider // a fallback's own provider judges its model
