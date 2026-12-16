@@ -853,6 +853,7 @@ func (m *Model) answerCmd(a bus.Ask, q bus.AskQuestionState, choice, text string
 // question; the last one closes it. A refusal says why and keeps the page.
 func (m *Model) gotAnswer(msg answerMsg) tea.Cmd {
 	delete(m.rd.sending, msg.key)
+	defer m.chatAnswered(msg) // after the local answer: the thread shows the next question
 	if msg.err != nil {
 		m.ui.flash, m.ui.flashErr = "answer not sent: "+Preview(msg.err.Error()), true
 		m.refresh()

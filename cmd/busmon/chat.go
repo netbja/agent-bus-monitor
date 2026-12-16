@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -56,6 +58,8 @@ type chatView struct {
 	fresh   int // messages arrived while scrolled up
 	seq     int
 	askSig  string // the pending questions the rows were drawn with (chatAsks)
+	unfold  string // the pending question whose options are shown (chatQuestion.key); "" none
+	answer  string // the answer sent from the input, "<ask>|<question>", until its result
 }
 
 // chatQuestion is a pending question in the thread (busmon-future §8.4):
@@ -64,7 +68,11 @@ type chatQuestion struct {
 	at         time.Time
 	askID, qid string
 	text       string // agent-written: drawn through Preview
+	options    []bus.AskOption
 }
+
+// key names the question in the view's unfold.
+func (q chatQuestion) key() string { return q.askID + "\x00" + q.qid }
 
 // chatAsks are the agent's pending questions, oldest first, from the
 // snapshot's asks (no read of their own).
@@ -74,15 +82,125 @@ func (m *Model) chatAsks(agent string) []chatQuestion {
 		if a.From != agent || a.Open() == 0 {
 			continue
 		}
-		for _, q := range a.Questions {
+		for _, q := range m.withLocalAnswers(a).Questions { // an answer sent from here: its next question
 			if q.Answer == nil {
-				out = append(out, chatQuestion{at: time.UnixMilli(a.CreatedAt), askID: a.ID, qid: q.ID, text: q.Question})
+				out = append(out, chatQuestion{at: time.UnixMilli(a.CreatedAt), askID: a.ID, qid: q.ID, text: q.Question, options: q.Options})
 				break
 			}
 		}
 	}
 	slices.SortStableFunc(out, func(x, y chatQuestion) int { return x.at.Compare(y.at) })
 	return out
+}
+
+// typedProofQuestion: an answer to q needs busmon's proof, written only by
+// the ask page (answerCmd's Typed*Approval) or the promotion's dialog; the
+// chat never answers it (busmon-future §8.4).
+func typedProofQuestion(a bus.Ask, qid string) bool {
+	return a.From == bus.UpdaterSender || a.From == bus.RetroSender || bus.InstallQuestion(qid) || bus.PromoteQuestion(qid)
+}
+
+// chatAnswer is the input's send on the chat agent's pending question
+// (busmon-future §8.4); handled false leaves it to the message path. With
+// the input empty it unfolds the newest question's options, or folds those
+// shown; a typed-proof question opens its ask page, the promotion its
+// dialog. With options shown, a digit answers with that option and any
+// other text is the free answer, through answerCmd as the ask panel does.
+func (m *Model) chatAnswer(c *composeState, body string) (tea.Cmd, bool) {
+	ch := c.chat
+	if ch == nil || m.chatAgent(c) != ch.agent {
+		return nil, false
+	}
+	unfold := func(key string) { // the rows drawn at once: Enter's tick runs no layout of its own
+		ch.unfold, ch.dirty = key, true
+		m.chatLayout(c)
+	}
+	qs := m.chatAsks(ch.agent)
+	i := slices.IndexFunc(qs, func(q chatQuestion) bool { return q.key() == ch.unfold })
+	if i < 0 && ch.unfold != "" { // answered or closed since: folded, a text is a message again
+		unfold("")
+	}
+	if body == "" {
+		switch {
+		case i >= 0:
+			unfold("")
+			return nil, true
+		case len(qs) == 0:
+			return nil, false
+		}
+		q := qs[len(qs)-1]
+		a, ok := findAsk(m.snap.asks, q.askID)
+		if !ok {
+			return nil, false
+		}
+		if typedProofQuestion(a, q.qid) {
+			if bus.PromoteQuestion(q.qid) {
+				cmd := m.promoteFromAsk(a, q.qid)
+				if m.ui.promote != nil { // the dialog opened: the chat's draft is kept for after
+					m.saveMessageCompose()
+					m.ui.compose = nil
+				}
+				return cmd, true
+			}
+			m.saveMessageCompose()
+			m.ui.compose = nil
+			return m.pushAsk(a.ID), true
+		}
+		unfold(q.key())
+		return nil, true
+	}
+	if i < 0 {
+		return nil, false
+	}
+	a, ok := findAsk(m.snap.asks, qs[i].askID)
+	if !ok || typedProofQuestion(a, qs[i].qid) {
+		return nil, false
+	}
+	a = m.withLocalAnswers(a)
+	qi := slices.IndexFunc(a.Questions, func(q bus.AskQuestionState) bool { return q.ID == qs[i].qid })
+	if qi < 0 || a.Questions[qi].Answer != nil {
+		return nil, false
+	}
+	q := a.Questions[qi]
+	choice, text := "", body
+	if len(body) == 1 && body[0] >= '1' && body[0] <= '9' {
+		n := int(body[0] - '0')
+		if n > len(q.Options) {
+			m.ui.flash, m.ui.flashErr = fmt.Sprintf("no option %d: %d-%d, or type your answer", n, min(1, len(q.Options)), len(q.Options)), true
+			return nil, true
+		}
+		choice, text = q.Options[n-1].Label, ""
+	} else if utf8.RuneCountInString(body) > answerMaxRunes {
+		m.ui.flash, m.ui.flashErr = fmt.Sprintf("an answer holds at most %d characters: %d here", answerMaxRunes, utf8.RuneCountInString(body)), true
+		return nil, true
+	}
+	key := a.ID + "|" + q.ID
+	if m.rd.sending[key] || m.cfg.w == nil {
+		return nil, true
+	}
+	if m.pauseGate("answer|"+key+"|"+choice+text, pauseRetry{kind: retryCompose}) {
+		return nil, true
+	}
+	m.rd.sending[key] = true
+	ch.answer = key
+	return m.answerCmd(a, q, choice, text), true
+}
+
+// chatAnswered: the answer sent from the chat's input is in; its text
+// leaves the input and the options fold. A refusal keeps both.
+func (m *Model) chatAnswered(msg answerMsg) {
+	c := m.ui.compose
+	if c == nil || c.kind != composeMessage || c.chat == nil || c.chat.answer != msg.key {
+		return
+	}
+	ch := c.chat
+	ch.answer = ""
+	if msg.err != nil {
+		return
+	}
+	c.area.set("")
+	ch.unfold, ch.dirty = "", true
+	m.layoutCompose()
 }
 
 // askSigOf names qs: the rows are drawn again when it changes.
@@ -586,12 +704,40 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string) {
 		return Line{{Text: at.Local().Format("15:04") + " ", Role: RoleMuted}, {Text: ch.agent, Role: role, Bold: true}, {Text: " (unverified)", Role: RoleDim}}
 	}
 	qs := m.chatAsks(ch.agent)
+	newest := "" // the question Enter on an empty input acts on (chatAnswer)
+	if len(qs) > 0 {
+		newest = qs[len(qs)-1].key()
+	}
 	question := func(q chatQuestion) { // §8.4: drawn at its time, as the agent's
 		cur = "q:" + q.askID + "\x00" + q.qid
 		sep(q.at)
 		add(FitLine(agentHead(q.at), w))
 		l := Line{{Text: "  "}, {Text: GlyphWarn + " pending question: ", Role: RoleAttention, Bold: true}, {Text: "\"" + Preview(q.text) + "\"", Role: RoleText}}
 		add(FitLine(l, w))
+		if q.key() != ch.unfold {
+			if q.key() == newest {
+				what := "its options"
+				if a, ok := findAsk(m.snap.asks, q.askID); ok && typedProofQuestion(a, q.qid) {
+					what = "its ask page"
+					if bus.PromoteQuestion(q.qid) {
+						what = "the promotion's dialog"
+					}
+				}
+				add(FitLine(Line{{Text: "    "}, {Text: "Enter on an empty input: " + what, Role: RoleMuted}}, w))
+			}
+			return
+		}
+		for i, o := range q.options { // as the ask panel numbers them (askPanelLayout)
+			add(FitLine(Line{{Text: "    "}, {Text: Preview(askOptionLine(i, o)), Role: RoleText}}, w))
+			if o.Description != "" {
+				add(FitLine(Line{{Text: "       "}, {Text: Preview(o.Description), Role: RoleMuted}}, w))
+			}
+		}
+		hint := "type its number then Enter · any other text is your answer · Enter on an empty input folds"
+		if len(q.options) > 0 {
+			hint = fmt.Sprintf("1-%d then Enter answers · any other text is your answer · Enter on an empty input folds", min(len(q.options), 9))
+		}
+		add(FitLine(Line{{Text: "    "}, {Text: hint, Role: RoleMuted}}, w))
 	}
 	for _, e := range ch.entries {
 		for len(qs) > 0 && (e.pending || qs[0].at.Before(e.at)) { // the pending lines go last
