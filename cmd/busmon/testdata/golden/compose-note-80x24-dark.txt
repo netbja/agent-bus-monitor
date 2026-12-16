@@ -8,7 +8,7 @@
 │───────────────────────────────│                                              │
 │▌review lot 1?              mas│ 15:00 master (unverified)                    │
 │▌ ask · "Merge lot 1 now?"     │   ⚠ pending question: "Merge lot 1 now?"     │
-│▌ ! answer · enter open        │                                              │
+│▌ ! answer · enter open        │     Enter on an empty input: its options     │
 │                               │                                              │
 │ need a decision on the … foure│                                              │
 │  wait                         │                                              │
