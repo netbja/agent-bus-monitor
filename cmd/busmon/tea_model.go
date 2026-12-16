@@ -155,6 +155,7 @@ type uiState struct {
 	msgCompose     composeDraft            // the window's message draft while it is closed
 	heldDrafts     []composeDraft          // message drafts kept after msgCompose, each opening in turn
 	askDrafts      map[string]string       // free answers being written, by ask|question
+	chatAnswers   map[string]chatAnswerSent // answers sent from the chat's input, by ask|question, until their result
 	chatSerial     int                     // the chat's thread loads, numbered: an older one's result is dropped
 	chatSend       int                     // the chat's pending line the send in progress fills, 0 none
 	// The compose window's deferred keys (compose_enter.go): their numbers,

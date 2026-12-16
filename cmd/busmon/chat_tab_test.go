@@ -172,3 +172,13 @@ func TestChatTabKeepsAtNameAndTheRecipientField(t *testing.T) {
 		t.Fatalf("Tab on the recipient field: onTo %v, recipient %q", c.onTo, c.recipient())
 	}
 }
+
+// Shift+Tab ends the selection of the field it leaves (foureyes K5b nit):
+// back in the text, a key types at the cursor, never over the old selection.
+func TestChatShiftTabEndsTheSelection(t *testing.T) {
+	m := openChat(t, chatShell(t, 120, 40, &fakeWriter{}, t.TempDir()), "coder")
+	m = keys(t, typeText(t, m, "hello"), kShiftLeft, kShiftLeft, kBacktab, kBacktab, 'X')
+	if c := m.ui.compose; c.onTo || c.area.value() != "helXlo" {
+		t.Fatalf("on the recipient %v, text %q: want helXlo", c.onTo, c.area.value())
+	}
+}

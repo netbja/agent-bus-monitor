@@ -163,11 +163,7 @@ func askPanelLayout(a bus.Ask, p askPanel, width int) ([]Line, []lineSpan) {
 		if i == p.opt {
 			mark, role = GlyphSelect+" ", RoleAccent
 		}
-		line := fmt.Sprintf("%s%d. %s", mark, i+1, o.Label)
-		if o.Recommended {
-			line += " (recommended)"
-		}
-		b.join(wrapPlain(line, width, role, false)).text("\n")
+		b.join(wrapPlain(mark+askOptionLine(i, o), width, role, false)).text("\n")
 		if o.Description != "" {
 			b.join(wrapIndented(o.Description, width, "      ")).text("\n")
 		}
@@ -183,6 +179,16 @@ func askPanelLayout(a bus.Ask, p askPanel, width int) ([]Line, []lineSpan) {
 	spans = append(spans, lineSpan{from, b.at()})
 	b.text("\n").seg(RoleMuted, GlyphUp+GlyphDownArrow+" or 1-9 choose · Enter answer · "+GlyphArrowL+GlyphArrowR+" question · Esc close").text("\n")
 	return b.Lines(), spans
+}
+
+// askOptionLine is option i as the panel and the chat number it:
+// "2. All 253 (recommended)", raw: each drawer makes it inert.
+func askOptionLine(i int, o bus.AskOption) string {
+	line := fmt.Sprintf("%d. %s", i+1, o.Label)
+	if o.Recommended {
+		line += " (recommended)"
+	}
+	return line
 }
 
 // wrapPlain wraps text (no Markdown) to width in one role.

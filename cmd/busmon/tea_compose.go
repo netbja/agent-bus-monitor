@@ -1171,6 +1171,9 @@ func (m *Model) composeSend() tea.Cmd {
 		m.ui.flash, m.ui.flashErr = "this question changed or closed: your text is kept; send again to make it a message to "+c.agent, true
 		return nil
 	}
+	if cmd, ok := m.chatAnswer(c, body); ok { // §8.4: the chat agent's pending question
+		return cmd
+	}
 	tgt := c.recipient()
 	if tgt == "" && c.mode != "" { // §4.2: a question or a note goes to master unless named
 		tgt = "master"
