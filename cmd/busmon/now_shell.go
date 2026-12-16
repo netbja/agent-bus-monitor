@@ -203,15 +203,33 @@ func (m *Model) openChat() {
 		r, _ := m.nowRowByKey(m.lists.now.Selected())
 		if text := cardSuggest(r); text != "" {
 			m.openMessageCompose("@"+owner+" "+text, "")
-			return
+		} else {
+			m.openMessageCompose("", owner)
 		}
-		m.openMessageCompose("", owner)
+		m.attachCardChip(r.Key)
 		return
 	}
 	if fl, ok := m.masterLast(); ok {
 		m.markLineReadIDs(fl.ev.ID)
 	}
 	m.openMessageCompose("", m.masterName())
+}
+
+// attachCardChip puts the Board card keyed key's chip on the open message
+// (board-plan-refinements §7), in place of any chip the draft held; a card
+// that names no valid context leaves the window without one.
+func (m *Model) attachCardChip(key string) {
+	c := m.ui.compose
+	card, ok := m.boardCardOf(key)
+	if c == nil || c.kind != composeMessage || !ok {
+		return
+	}
+	if ch, ok := cardChip(card); ok {
+		c.setChip(&ch)
+	} else {
+		c.setChip(nil)
+	}
+	m.layoutCompose()
 }
 
 // cardSuggest is the act c writes in for a card, "" none: an unclosed

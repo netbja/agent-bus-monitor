@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -161,8 +162,31 @@ func nextMode(mode string) string {
 }
 
 // contextChip is one attached row (§4.1): its <kind>:<id>, sent as the
-// field context, and its label, drawn in the text's first line.
-type contextChip struct{ ctx, label string }
+// field context, and its label, drawn in the text's first line. A Board
+// card's chip (board-plan-refinements §7) has card instead: its words,
+// "task · agent · column · last step", drawn on a row of its own above the
+// chat's input. Label and card stay local: only ctx is sent.
+type contextChip struct{ ctx, label, card string }
+
+// cardChip is the chip c on a Board card attaches, ok false when the card
+// names nothing ValidContext accepts. Its words are agent-written: each part
+// is scrubbed of ids and cut to one line, as the card draws them.
+func cardChip(c boardCard) (contextChip, bool) {
+	ch, ok := chipOf(PanelNow, c.Row.Key)
+	if !ok {
+		return contextChip{}, false
+	}
+	parts := []string{cardLine(Preview(nowScrub(c.Row.Subject)))}
+	if c.Owner != "" {
+		parts = append(parts, cardLine(Preview(c.Owner)))
+	}
+	parts = append(parts, c.Col.String())
+	if step := cmp.Or(nowDetail(c.Row.State, c.Row.Phrase), c.Row.State); step != "" {
+		parts = append(parts, cardLine(Preview(nowScrub(step))))
+	}
+	ch.card = strings.Join(parts, " "+GlyphNone+" ")
+	return ch, true
+}
 
 // chipOf is the chip for the row keyed key on panel p, ok false for a row
 // that names nothing to attach: a PR, a Now task (a request is its

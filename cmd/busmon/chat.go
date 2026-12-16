@@ -360,20 +360,59 @@ func chatRect(w, h, headerH int) Rect {
 // chatZones are the pane's parts: the thread's rows, the rule under it, the
 // input (3 lines, growing to 6). Between the recipient row and the hints,
 // a pane too short for a thread row and its rule has the input alone (ruleY
-// -1, no thread).
+// -1, no thread). A card's chip takes the row above the input (§7), when
+// the input keeps a row.
 func (m *Model) chatZones(c *composeState) (f, thread Rect, ruleY int, input Rect) {
 	f = chatRect(m.width, m.height, m.layout.Header.H)
 	iw := max(1, f.W-4)
 	avail := max(1, f.H-4) // from under the recipient row to above the hints
 	inH := min(max(len(c.area.rowsAt(iw)), 3), 6)
-	if avail < inH+2 {
-		inH = min(inH, avail)
-		return f, Rect{f.X + 2, f.Y + 2, iw, 0}, -1, Rect{f.X + 2, f.Y + 2, iw, inH}
+	chip := 0
+	if cardChipOn(c) && avail >= 2 {
+		chip = 1
+	}
+	if avail < inH+2+chip {
+		inH = min(inH, avail-chip)
+		return f, Rect{f.X + 2, f.Y + 2, iw, 0}, -1, Rect{f.X + 2, f.Y + 2 + chip, iw, inH}
 	}
 	input = Rect{f.X + 2, f.Y + f.H - 2 - inH, iw, inH}
-	ruleY = input.Y - 1
+	ruleY = input.Y - 1 - chip
 	thread = Rect{f.X + 2, f.Y + 2, iw, max(0, ruleY-(f.Y+2))}
 	return f, thread, ruleY, input
+}
+
+// cardChipOn: the message carries a card's chip (§7).
+func cardChipOn(c *composeState) bool { return c.chip != nil && c.chip.card != "" }
+
+// chatChipRow is the card chip's row, above the input; ok false when there
+// is none or no room for it (chatZones).
+func (m *Model) chatChipRow(c *composeState) (Rect, bool) {
+	f, _, _, in := m.chatZones(c)
+	if !cardChipOn(c) || in.Y-1 < f.Y+2 {
+		return Rect{}, false
+	}
+	return Rect{in.X, in.Y - 1, in.W, 1}, true
+}
+
+// chipLine is the card chip drawn in w cells, "⌗ <words>" filling the row
+// and ✕ at its end: the words cut so the ✕ always shows; x is the ✕'s first
+// cell.
+func chipLine(ch *contextChip, w int) (l Line, x int) {
+	lead := GlyphChipCard + " "
+	tail := " " + GlyphRemove
+	words := Fit(ch.card, max(1, w-Width(lead)-Width(tail)))
+	l = Line{{Text: lead + words, Role: RoleAccent, Bold: true}, {Text: tail, Role: RoleMuted}}
+	return l, Width(lead+words) + 1
+}
+
+// chipRemoveAt: (x, y) is the card chip's ✕.
+func (m *Model) chipRemoveAt(c *composeState, x, y int) bool {
+	r, ok := m.chatChipRow(c)
+	if !ok || y != r.Y {
+		return false
+	}
+	_, cx := chipLine(c.chip, r.W)
+	return x >= r.X+cx && x < r.X+cx+Width(GlyphRemove)
 }
 
 // chatLayout builds the thread's rows when they changed or the width did,
@@ -520,6 +559,10 @@ func (m Model) drawChat(g *grid) {
 	if ruleY >= 0 {
 		line := Line{{Text: strings.Repeat("─", max(0, f.W-4-rule.Width())), Role: RoleLine}}
 		drawLine(g, f.X+2, ruleY, f.W-4, append(rule, line...), false)
+	}
+	if r, ok := m.chatChipRow(c); ok {
+		l, _ := chipLine(c.chip, r.W)
+		drawLine(g, r.X, r.Y, r.W, l, false)
 	}
 	m.drawComposeInput(g, c, in)
 	m.drawComposeFootRow(g, c, f)

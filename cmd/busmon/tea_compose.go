@@ -639,10 +639,11 @@ type composeDraft struct {
 // is a draft too).
 func (d composeDraft) empty() bool { return strings.TrimSpace(d.body) == "" && d.chip == nil }
 
-// setChip attaches ch (nil detaches): the text's first row starts after it.
+// setChip attaches ch (nil detaches): the text's first row starts after
+// it, unless it is a card's, drawn on its own row above the input (§7).
 func (c *composeState) setChip(ch *contextChip) {
 	c.chip = ch
-	if ch == nil {
+	if ch == nil || ch.card != "" {
 		c.area.setLead(0)
 		return
 	}
@@ -990,7 +991,9 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 			m.ui.flash, m.ui.flashErr = fmt.Sprintf("limit %d characters", field.limit), true
 		}
 		c.pick = 0
-	case k.Code == keyBackspace && field == &c.area && c.chip != nil && field.cur == 0 && !field.mark: // §4.1: the chip goes
+	case k.Code == keyBackspace && field == &c.area && c.chip != nil && c.chip.card != "" && field.value() == "": // §7: a card's chip goes on an empty input
+		c.setChip(nil)
+	case k.Code == keyBackspace && field == &c.area && c.chip != nil && c.chip.card == "" && field.cur == 0 && !field.mark: // §4.1: the chip goes
 		c.setChip(nil)
 	case k.Code == keyBackspace:
 		field.edit(deleteKind(field), func() { field.backspace(rs) })
@@ -1179,6 +1182,9 @@ func (m *Model) composeClick(x, y int) tea.Cmd {
 				return m.composeKey(h.act, Key{})
 			}
 		}
+	case m.chipRemoveAt(c, x, y): // §7: the card chip's ✕
+		c.setChip(nil)
+		m.layoutCompose()
 	case y == f.Y+1 && c.kind == composeMessage:
 		c.onTo = true
 		c.area.unmark() // a focus-changing click ends a selection in either field (reviewer-codex)
@@ -1293,7 +1299,7 @@ func (m Model) drawComposeInput(g *grid, c *composeState, tr Rect) {
 		placeholder = "topic type importance, then your words " + GlyphNone + " Ctrl+S: remember"
 	}
 	for i, l := range c.area.lines(tr.W, tr.H, !c.onTo || c.kind != composeMessage, placeholder) {
-		if i == 0 && c.chip != nil && c.area.top == 0 { // §4.1: the chip leads the text's first line
+		if i == 0 && c.chip != nil && c.chip.card == "" && c.area.top == 0 { // §4.1: the chip leads the text's first line
 			l = append(Line{{Text: Preview(c.chip.label), Role: RoleAccent, Bold: true}, {Text: " ", Role: RoleText}}, l...)
 		}
 		drawLine(g, tr.X, tr.Y+i, tr.W, l, false)
