@@ -185,7 +185,8 @@ KEYS
   ^C                   quit (everywhere)
   the compose window
   Ctrl+S               send
-  tab                  recipient · text; a text that is only @prefix becomes the recipient (completed, or its list opens)
+  tab                  the next agent (master first, then roles.toml's order; its thread loaded); a text that is only @prefix makes that agent the recipient (completed, or its list opens); from the recipient field, back to the text
+  shift-tab            recipient · text: the recipient field, to type any name
   Ctrl+T               after the open-question hint: answer in its question panel
   Ctrl+V               paste the clipboard's image (saved 0600 under the cache's agentbus/attachments, its path inserted once; nothing uploaded), else its text (speech-to-text tools paste this way)
   Ctrl+Z               undo the last edit: a paste whole, a run of typing or of deleting (until the window closes)

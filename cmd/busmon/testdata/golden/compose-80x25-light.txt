@@ -21,5 +21,5 @@
 │                               │ Review lot 1 please: the reader, the ask     │
 │ look at b1                    │ mode and the cache.                          │
 ╰───────────────────────────────│ Thanks                                       │
-›                               │ Ctrl+S send   tab recipient   esc k… 2 lines │
- Ctrl+S send   tab recipient   e╰──────────────────────────────────────────────╯
+›                               │ Ctrl+S send   tab next agent   esc … 2 lines │
+ Ctrl+S send   tab next agent   ╰──────────────────────────────────────────────╯

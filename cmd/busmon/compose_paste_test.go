@@ -81,7 +81,7 @@ func TestComposeSameImageTwice(t *testing.T) {
 // The person: the footer writes Ctrl, never ^; a click on "Ctrl+S send" sends.
 func TestComposeFooterCtrlAndClick(t *testing.T) {
 	m := composeClip(t, &fakeClip{})
-	m.snap.agents = map[string]*agentState{"master": {state: "idle", registered: true}}
+	m.snap.agents = map[string]*agentState{"master": {state: "idle", registered: true}, "coder": {state: "idle", registered: true}}
 	m.ui.compose.to.set("@master")
 	m.ui.compose.area.set("hello")
 	plain := m.grid().plain()
@@ -93,11 +93,12 @@ func TestComposeFooterCtrlAndClick(t *testing.T) {
 	x := len([]rune(row[:strings.Index(row, "Ctrl+S send")]))
 	fw := &fakeWriter{}
 	m.cfg.w = fw
-	tab := len([]rune(row[:strings.Index(row, "tab recipient")]))
+	tab := len([]rune(row[:strings.Index(row, "tab next agent")]))
 	m.ui.compose.onTo = false
-	if cmd := m.composeClick(tab+1, f.Y+f.H-2); cmd != nil || len(fw.sent) != 0 || !m.ui.compose.onTo {
-		t.Fatalf("a click on tab recipient: sent %v, onTo %v", fw.sent, m.ui.compose.onTo)
+	if cmd := m.composeClick(tab+1, f.Y+f.H-2); cmd != nil || len(fw.sent) != 0 || m.ui.compose.onTo || m.ui.compose.recipient() != "coder" {
+		t.Fatalf("a click on tab next agent: sent %v, onTo %v, recipient %q", fw.sent, m.ui.compose.onTo, m.ui.compose.recipient())
 	}
+	m.ui.compose.to.set("@master")
 	cmd := m.composeClick(x+2, f.Y+f.H-2)
 	if cmd == nil {
 		t.Fatalf("a click on Ctrl+S send did nothing (flash %q)", m.ui.flash)

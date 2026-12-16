@@ -48,7 +48,7 @@ func TestFieldEditSkipsTheRefresh(t *testing.T) {
 	}
 	inTo := func(t *testing.T) Model { // the recipient field focused, its completions listed
 		m := composeWith(t, "hello world")
-		m = keys(t, m, kTab)
+		m = keys(t, m, kBacktab)
 		if c := m.ui.compose; !c.onTo || len(m.toCompletionsOf(c)) == 0 {
 			t.Fatalf("not in the recipient with its completions: onTo %v, %q", c.onTo, m.toCompletionsOf(c))
 		}

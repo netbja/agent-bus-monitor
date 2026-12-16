@@ -36,5 +36,5 @@
 │                                                       │ is anything left before I merge it?                                              │
 │                                                       │                                                                                  │
 ╰───────────────────────────────────────────────────────│                                                                                  │
-›                                                       │ Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   Ctrl+N m… 1 line │
- Ctrl+S send   tab recipient   esc keep draft   Ctrl+O c╰──────────────────────────────────────────────────────────────────────────────────╯
+›                                                       │ Ctrl+S send   tab next agent   esc keep draft   Ctrl+O context   Ctrl+N … 1 line │
+ Ctrl+S send   tab next agent   esc keep draft   Ctrl+O ╰──────────────────────────────────────────────────────────────────────────────────╯

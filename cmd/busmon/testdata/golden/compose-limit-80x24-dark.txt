@@ -21,4 +21,4 @@
 │                               │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ┃
 ╰───────────────────────────────│ xx                                           ▼
 ›                               │ Ctrl+S send  … 3 120 lines · 59 004 / 65 536 │
- Ctrl+S send   tab recipient   e╰──────────────────────────────────────────────╯
+ Ctrl+S send   tab next agent   ╰──────────────────────────────────────────────╯

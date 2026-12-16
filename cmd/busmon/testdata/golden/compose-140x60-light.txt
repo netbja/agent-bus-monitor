@@ -56,5 +56,5 @@
 │                                                       │ Review lot 1 please: the reader, the ask mode and the cache.                     │
 │                                                       │ Thanks                                                                           │
 ╰───────────────────────────────────────────────────────│                                                                                  │
-›                                                       │ Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   Ctrl+N … 2 lines │
- Ctrl+S send   tab recipient   esc keep draft   Ctrl+O c╰──────────────────────────────────────────────────────────────────────────────────╯
+›                                                       │ Ctrl+S send   tab next agent   esc keep draft   Ctrl+O context   Ctrl+N… 2 lines │
+ Ctrl+S send   tab next agent   esc keep draft   Ctrl+O ╰──────────────────────────────────────────────────────────────────────────────────╯

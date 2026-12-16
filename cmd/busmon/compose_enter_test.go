@@ -171,8 +171,8 @@ func TestTabInARunIsText(t *testing.T) {
 	}
 	cmds = nil
 	m = fire(t, burst(t, m, &cmds, kTab), cmds)
-	if !m.ui.compose.onTo {
-		t.Fatal("a Tab alone did not move to the recipient")
+	if c := m.ui.compose; c.onTo || c.recipient() == "coder" || c.area.value() != "x    y" {
+		t.Fatalf("a Tab alone did not move to the next agent: onTo %v, recipient %q, text %q", c.onTo, c.recipient(), c.area.value())
 	}
 }
 

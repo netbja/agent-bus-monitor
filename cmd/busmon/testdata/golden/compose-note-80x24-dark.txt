@@ -20,5 +20,5 @@
 │  t terminal · c chat · enter o│ back at three                                │
 │                               │                                              │
 ╰───────────────────────────────│                                              │
-›                               │ Ctrl+S send   tab recipient   esc ke… 1 line │
- Ctrl+S send   tab recipient   e╰──────────────────────────────────────────────╯
+›                               │ Ctrl+S send   tab next agent   esc k… 1 line │
+ Ctrl+S send   tab next agent   ╰──────────────────────────────────────────────╯
