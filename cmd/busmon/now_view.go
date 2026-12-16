@@ -237,11 +237,15 @@ func (m *Model) nowDrawer(r nowRow, width int) []Line {
 	case r.ReviewLine != "": // the model's words: the view never reads the count (§4.3, Q6)
 		tail = append(tail, plain(RoleText, r.ReviewLine))
 	}
-	if most := drawerMax - 2 - len(needs); len(tail) > most { // the rule and the keys line: the rest said, v reads it
+	var ex []Line // the card's last exchange (board-plan-refinements §7), a line each
+	for _, e := range m.drawerExchange(r) {
+		ex = append(ex, append(Line{{Text: indent}}, m.exchangeLine(e, in)...))
+	}
+	if most := drawerMax - 2 - len(needs) - len(ex); len(tail) > most { // the rule and the keys line: the rest said, v reads it
 		cut := len(tail) - (most - 1)
 		tail = append(tail[:most-1], plain(RoleDim, fmt.Sprintf("%s %d more lines: v reads them", GlyphEllipsis, cut)))
 	}
-	room := drawerMax - 2 - len(needs) - len(tail)
+	room := drawerMax - 2 - len(needs) - len(ex) - len(tail)
 	var msg []Line
 	if has && room >= 2 {
 		head := drawerFrom(cmp.Or(last.From, last.Agent), m.cfg.self) // a report's sender is its Agent
@@ -259,8 +263,63 @@ func (m *Model) nowDrawer(r nowRow, width int) []Line {
 			msg = append(msg, append(Line{{Text: indent}}, tl...))
 		}
 	}
-	out = append(append(append(out, needs...), msg...), tail...)
+	out = append(append(append(append(out, needs...), ex...), msg...), tail...)
 	return append(out, m.nowKeysLine(r, indent), nil)
+}
+
+// drawerExchange is the card's last exchange (board-plan-refinements §7):
+// the person's messages sent from it (its chip's context) and the replies
+// to them, the last two, oldest first; none for a card no chip names.
+func (m *Model) drawerExchange(r nowRow) []bus.Event {
+	ch, ok := chipOf(PanelNow, r.Key)
+	if !ok || cardKeyOfContext(ch.ctx) != r.Key {
+		return nil
+	}
+	var evs []bus.Event
+	for _, fl := range m.feed.feed {
+		if e := fl.ev; !fl.sep && e.Kind == "cmd" && (e.Type == bus.CmdDirective || e.Type == bus.CmdReply) {
+			evs = append(evs, e)
+		}
+	}
+	slices.SortStableFunc(evs, func(a, b bus.Event) int { // a reply after the message it answers
+		switch {
+		case bus.IDLess(a.ID, b.ID):
+			return -1
+		case bus.IDLess(b.ID, a.ID):
+			return 1
+		}
+		return 0
+	})
+	self := m.cfg.self
+	mine := map[string]bool{}
+	var ex []bus.Event
+	for _, e := range evs {
+		switch {
+		case e.From == self && e.Context == ch.ctx:
+			mine[e.ID] = true
+			ex = append(ex, e)
+		case e.Target == self && e.Ref != "" && mine[e.Ref]:
+			ex = append(ex, e)
+		}
+	}
+	return ex[max(0, len(ex)-2):]
+}
+
+// exchangeLine is one message of the exchange in w cells: its time, who
+// wrote it as the chat says it (you only for an id busmon sent, an agent
+// unverified), its text on one line.
+func (m *Model) exchangeLine(e bus.Event, w int) Line {
+	l := Line{{Text: bus.IDTime(e.ID).Local().Format("15:04") + " ", Role: RoleMuted}}
+	switch {
+	case e.From == m.cfg.self && slices.Contains(m.cache_().Sent, e.ID):
+		l = append(l, Seg{Text: "you", Role: RoleAccent, Bold: true})
+	case e.From == m.cfg.self:
+		l = append(l, Seg{Text: "you? (unverified)", Role: RoleAttention})
+	default:
+		l = append(l, Seg{Text: Preview(e.From), Role: RoleText, Bold: true}, Seg{Text: " (unverified)", Role: RoleDim})
+	}
+	l = append(l, Seg{Text: ": ", Role: RoleDim}, Seg{Text: Preview(nowScrub(e.Message)), Role: RoleText})
+	return FitLine(l, w)
 }
 
 // drawerNeeds is what the card asks of the person, in full: an ask's first

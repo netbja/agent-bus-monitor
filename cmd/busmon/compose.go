@@ -188,6 +188,27 @@ func cardChip(c boardCard) (contextChip, bool) {
 	return ch, true
 }
 
+// cardKeyOfContext is the Board card a chip's context names, chipOf read
+// back for the kinds a card is drawn for (a task, a PR, a request, a
+// thread); "" for any other context.
+func cardKeyOfContext(ctx string) string {
+	if !bus.ValidContext(ctx) {
+		return ""
+	}
+	kind, id, _ := strings.Cut(ctx, ":")
+	switch kind {
+	case "task":
+		return "task:" + id
+	case "pr":
+		return "merge:pr:" + id
+	case "board":
+		return "req:" + id
+	case "thread":
+		return "thr:" + id
+	}
+	return ""
+}
+
 // chipOf is the chip for the row keyed key on panel p, ok false for a row
 // that names nothing to attach: a PR, a Now task (a request is its
 // task), an ask, a plan task, a thread or a gate's challenge, an agent.

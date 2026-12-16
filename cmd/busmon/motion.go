@@ -39,6 +39,7 @@ const (
 	motionApprove                     // ✓
 	motionChallenge                   // ✕ (a challenge, or a reject)
 	motionMove                        // » a column change
+	motionMessage                     // ‹ the person's message sent from the card (its chip)
 )
 
 // motionEvent is one entry of a card's history.
@@ -160,6 +161,8 @@ func motionKeyOf(e bus.Event) string {
 	switch {
 	case e.Task != "":
 		return "task:" + e.Task
+	case personFromCard(e):
+		return cardKeyOfContext(e.Context)
 	case e.Kind == "cmd" && e.Ref != "":
 		return "thr:" + e.Ref
 	}
@@ -170,6 +173,9 @@ func motionKeyOf(e bus.Event) string {
 func motionKindOf(e bus.Event) motionKind {
 	if e.Kind != "cmd" {
 		return motionStatus
+	}
+	if personFromCard(e) {
+		return motionMessage
 	}
 	switch e.Type {
 	case "directive":
@@ -183,6 +189,13 @@ func motionKindOf(e bus.Event) motionKind {
 		return motionChallenge
 	}
 	return motionStatus
+}
+
+// personFromCard: e is a message the person sent from a card, its chip's
+// context naming one (board-plan-refinements §7: ‹ on the card's strip).
+// human=yes is the writer's word: the strip only draws it.
+func personFromCard(e bus.Event) bool {
+	return e.Kind == "cmd" && e.Human && cardKeyOfContext(e.Context) != ""
 }
 
 // verdictDecision is a verdict cmd's decision, its body's first word.
@@ -427,6 +440,8 @@ func motionGlyph(k motionKind) string {
 		return pick(ascii, "x", GlyphChallenge)
 	case motionMove:
 		return pick(ascii, "*", GlyphMove)
+	case motionMessage:
+		return pick(ascii, "<", GlyphChoiceL)
 	}
 	return pick(ascii, ".", GlyphNone)
 }
