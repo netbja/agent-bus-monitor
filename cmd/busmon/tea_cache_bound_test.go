@@ -139,3 +139,45 @@ func TestMarkdownCacheServesTheSameKeyOnce(t *testing.T) {
 		t.Fatalf("served %q", got)
 	}
 }
+
+// The width dropped is the least recently asked, not the first made: a width
+// asked again after a newer one outlives it.
+func TestMarkdownCacheDropsTheLeastRecentWidth(t *testing.T) {
+	c := newViewCache()
+	pass(c)
+	c.markdown("chat:cmd:1-0", "text", 80)
+	pass(c)
+	c.markdown("chat:cmd:1-0", "text", 81)
+	pass(c)
+	c.markdown("chat:cmd:1-0", "text", 80) // back to 80: held
+	pass(c)
+	c.markdown("chat:cmd:1-0", "text", 82) // a third: 81 goes
+	before := c.mdRenders
+	c.markdown("chat:cmd:1-0", "text", 80)
+	if c.mdRenders != before {
+		t.Fatal("80, asked after 81, was dropped")
+	}
+	c.markdown("chat:cmd:1-0", "text", 81)
+	if c.mdRenders != before+1 {
+		t.Fatal("81, the least recent, was kept")
+	}
+}
+
+// Another palette renders again: its colours are in the lines.
+func TestMarkdownCacheFollowsThePalette(t *testing.T) {
+	saved := th
+	t.Cleanup(func() { th = saved })
+	c := newViewCache()
+	th, _ = ResolveTheme("dark", "", "", false, 1<<24)
+	c.markdown("1-0", "**hello**", 60)
+	colour := th.Palette()
+	th, _ = ResolveTheme("dark", "", "", true, 1<<24) // no colour
+	if th.Palette() == colour {
+		t.Fatalf("the same palette %v: the test proves nothing", colour)
+	}
+	before := c.mdRenders
+	c.markdown("1-0", "**hello**", 60)
+	if c.mdRenders != before+1 {
+		t.Fatalf("a new palette rendered %d, want 1", c.mdRenders-before)
+	}
+}
