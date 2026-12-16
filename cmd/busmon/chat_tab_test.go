@@ -166,9 +166,9 @@ func TestChatTabKeepsAtNameAndTheRecipientField(t *testing.T) {
 	if c := m.ui.compose; !c.onTo || len(m.toCompletionsOf(c)) < 2 {
 		t.Fatalf("@ui- Tab: onTo %v, list %q", c.onTo, m.toCompletionsOf(c))
 	}
-	m.ui.compose.to.set("sentinel")
+	m.ui.compose.to.set("@nobody") // no completion: Tab is the field's own
 	m = keys(t, m, kTab)
-	if c := m.ui.compose; c.onTo || c.recipient() != "sentinel" {
+	if c := m.ui.compose; c.onTo || c.recipient() != "nobody" {
 		t.Fatalf("Tab on the recipient field: onTo %v, recipient %q", c.onTo, c.recipient())
 	}
 }
