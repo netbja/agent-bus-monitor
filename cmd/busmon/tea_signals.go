@@ -109,6 +109,35 @@ func (m *Model) animated() bool {
 	return false
 }
 
+// fadeTick arms a fade frame (tea.Tick; a test reads its delay).
+var fadeTick = tea.Tick
+
+// typing: a text field owns the keyboard (the message window or its file
+// field, the message line or a reply, a filter), no dialog or popup over it
+// (the owners Model.key serves first). The coming chat counts once built.
+func (m *Model) typing() bool {
+	u := &m.ui
+	if u.dialog != nil || u.about != nil || u.wt != nil || u.pausePopup != nil || u.merge != nil || u.promote != nil ||
+		u.acl != nil || u.base != nil || u.reminder != nil || u.askChoose != nil || u.del != nil || m.settingsCapturing() != nil {
+		return false
+	}
+	switch m.mode() {
+	case ModeCompose, ModeComposeFile, ModeFilter, ModeInput:
+		return true
+	}
+	return false
+}
+
+// clockFrame is a clock-driven frame's delay: d, or a second while the
+// person types (compose-input-latency R3), so a key never waits behind
+// frames that only move the clock.
+func (m *Model) clockFrame(d time.Duration) time.Duration {
+	if m.typing() && d < time.Second {
+		return time.Second
+	}
+	return d
+}
+
 // scheduleFade schedules the next fade frame while one is due and none is.
 func (m *Model) scheduleFade() tea.Cmd {
 	if m.ui.idle { // no fade frame under the idle view (§6), but the breath's own, when set under 1 s
@@ -116,13 +145,13 @@ func (m *Model) scheduleFade() tea.Cmd {
 			return nil
 		}
 		m.sig.fading = true
-		return tea.Tick(idleBreathFrame, func(t time.Time) tea.Msg { return fadeMsg(t) })
+		return fadeTick(idleBreathFrame, func(t time.Time) tea.Msg { return fadeMsg(t) })
 	}
 	if !m.animated() || m.sig.fading {
 		return nil
 	}
 	m.sig.fading = true
-	return tea.Tick(fadeFrame, func(t time.Time) tea.Msg { return fadeMsg(t) })
+	return fadeTick(m.clockFrame(fadeFrame), func(t time.Time) tea.Msg { return fadeMsg(t) })
 }
 
 // afterPoll are the signals of a new snapshot.
@@ -157,7 +186,7 @@ func (m *Model) afterUpdate() tea.Cmd {
 	reminder := m.maybeReminder()
 	// The Board's motion frame: armed while a transition lives and none is
 	// outstanding, never at rest (board-plan H draws the strip from it).
-	return tea.Batch(save, m.writeSeen(), reminder, m.mergeDue(), frames, m.motion.cmd(m.motion.Now()))
+	return tea.Batch(save, m.writeSeen(), reminder, m.mergeDue(), frames, m.motion.cmd(m.motion.Now(), m.clockFrame(motionFrame)))
 }
 
 // seenWriter is the writer's read receipt (report-one-row §5 B), optional so

@@ -205,16 +205,16 @@ func TestMotionNoTransitionWhenNotLive(t *testing.T) {
 // last frame after the end leaves the model at rest.
 func TestMotionTick(t *testing.T) {
 	s := primed("task:a")
-	if cmd := s.cmd(motionT0); cmd != nil {
+	if cmd := s.cmd(motionT0, motionFrame); cmd != nil {
 		t.Fatal("a frame at rest")
 	}
 	now := motionT0.Add(time.Second)
 	s.record("task:a", mev("e1", motionStatus), true)
 	s.build("v", []motionCard{{Key: "task:a", Col: boardInProgress, Line: "x", Visible: true}}, now, true)
-	if s.cmd(now) == nil || !s.armed {
+	if s.cmd(now, motionFrame) == nil || !s.armed {
 		t.Fatal("no frame while a transition lives")
 	}
-	if s.cmd(now) != nil {
+	if s.cmd(now, motionFrame) != nil {
 		t.Fatal("a second frame outstanding")
 	}
 	gen := s.gen
@@ -222,20 +222,20 @@ func TestMotionTick(t *testing.T) {
 	if s.tick(motionTickMsg{gen: gen, at: now.Add(motionFrame)}) || s.armed || s.ticks != 0 {
 		t.Fatalf("a stale frame was taken: armed %v ticks %d", s.armed, s.ticks)
 	}
-	if s.cmd(now) != nil {
+	if s.cmd(now, motionFrame) != nil {
 		t.Fatal("settled, yet a frame")
 	}
 	s.record("task:a", mev("e2", motionStatus), true)
 	s.build("v", []motionCard{{Key: "task:a", Col: boardInProgress, Line: "x", Visible: true}}, now, true) // re-primes after the settle
 	s.record("task:a", mev("e3", motionStatus), true)
 	s.build("v", []motionCard{{Key: "task:a", Col: boardInProgress, Line: "x", Visible: true}}, now, true)
-	if s.cmd(now) == nil {
+	if s.cmd(now, motionFrame) == nil {
 		t.Fatal("no frame for the new transition")
 	}
 	if !s.tick(motionTickMsg{gen: s.gen, at: now.Add(motionTimings.Strip)}) || s.ticks != 1 {
 		t.Fatal("the current frame was dropped")
 	}
-	if s.alive(now.Add(motionTimings.Strip)) || s.cmd(now.Add(motionTimings.Strip)) != nil {
+	if s.alive(now.Add(motionTimings.Strip)) || s.cmd(now.Add(motionTimings.Strip), motionFrame) != nil {
 		t.Fatal("a frame after the transition ended")
 	}
 }

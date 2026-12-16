@@ -255,18 +255,15 @@ func tabLabels(tabs []PanelID, active PanelID, width int, notes map[PanelID]stri
 	return out
 }
 
-// fillLists gives every list its place, focus, rows and frame.
-func (m *Model) fillLists() {
+// fillAgents gives the Agents list its rows, sort and frame: today's rows
+// at m.now. A fade frame runs it alone (compose-input-latency R2): the
+// rows carry the waiting word's and the pulse's fade level.
+func (m *Model) fillAgents() {
 	l, s, now := m.layout, m.snap, m.now
 	rowW := listRowW
-	for _, p := range shellPanels {
-		lst := m.lists.of(p)
-		lst.rect, lst.focused = l.rect(p), m.ui.focus == p
-	}
-
-	// Agents: today's rows and sort.
 	ag := &m.lists.agents
 	names, hidden := visibleAgents(s.agents, s.pilot, m.ui.showAll, now)
+	m.lists.agentNames = strings.Join(names, "\x00")
 	agentItems := make([]ListItem, 0, len(names))
 	working, blocked := 0, 0
 	for _, name := range names {
@@ -289,6 +286,18 @@ func (m *Model) fillLists() {
 	}
 	ag.viewport()
 	ag.SetFrame(Line{{Text: "Agents", Role: RoleText}}, Line{{Text: agentsLabel(len(names), working, blocked, hidden, m.ui.showAll, ag.Scroll()), Role: RoleMuted}})
+}
+
+// fillLists gives every list its place, focus, rows and frame.
+func (m *Model) fillLists() {
+	l, now := m.layout, m.now
+	rowW := listRowW
+	for _, p := range shellPanels {
+		lst := m.lists.of(p)
+		lst.rect, lst.focused = l.rect(p), m.ui.focus == p
+	}
+
+	m.fillAgents()
 
 	// Master's line over the Plan (Activity lists master's words already,
 	// busmon-agy-p2-6); the Board has none: master's question is a For you
