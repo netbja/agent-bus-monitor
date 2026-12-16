@@ -143,8 +143,16 @@ func TestPanelHuesDistinct(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// The Board is Agents' blue, one colour for the two (the person,
+		// 2026-12-16); every other panel keeps its own.
+		if a, b := th.tags[panelHue[PanelNow]], th.tags[panelHue[PanelAgents]]; a != b {
+			t.Errorf("%s/%d: the Board is %s, Agents %s: want one blue", c.name, c.colors, a, b)
+		}
 		seen := map[string]PanelID{}
 		for p, r := range panelHue {
+			if p == PanelNow {
+				continue
+			}
 			if q, ok := seen[th.tags[r]]; ok {
 				t.Errorf("%s/%d: %s and %s share %s", c.name, c.colors, panelNames[p], panelNames[q], th.tags[r])
 			}

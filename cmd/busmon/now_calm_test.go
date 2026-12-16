@@ -204,10 +204,10 @@ func TestPhraseRestates(t *testing.T) {
 	}
 }
 
-// §7: the frame is violet.
+// §7's violet frame is now Agents' blue (the person, 2026-12-16).
 func TestCalmColours(t *testing.T) {
-	if panelHue[PanelNow] != RoleDone {
-		t.Errorf("the Board frame is %v, want violet (RoleDone, Work's)", panelHue[PanelNow])
+	if panelHue[PanelNow] != RoleAccent {
+		t.Errorf("the Board frame is %v, want Agents' blue (RoleAccent)", panelHue[PanelNow])
 	}
 }
 
