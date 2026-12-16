@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -273,5 +274,73 @@ func TestChatNewestQuestionSaysWhatEnterDoes(t *testing.T) {
 	m := enter(t, answerChat(t, &fakeWriter{}, "coder", chatAsk("a2", "coder", now.Add(-2*time.Minute), "the newer one?")), "")
 	if pane := strings.Join(paneText(m), "\n"); strings.Contains(pane, "Enter on an empty input: its options") {
 		t.Fatalf("the hint stayed over the options:\n%s", pane)
+	}
+}
+
+// inFlight unfolds, types text and presses enter; it runs the deferred
+// key's tick but holds the answer it starts: the answer is in flight.
+func inFlight(t *testing.T, m Model, text string) (Model, []tea.Cmd) {
+	t.Helper()
+	m = typeText(t, enter(t, m, ""), text)
+	var cmds, held []tea.Cmd
+	m = burst(t, m, &cmds, kEnter)
+	for _, c := range cmds {
+		for _, msg := range runAll(t, c, 200*time.Millisecond) {
+			if _, ok := msg.(deferTickMsg); ok {
+				next, more := m.Update(msg)
+				m, held = next.(Model), append(held, more)
+			}
+		}
+	}
+	if len(held) == 0 {
+		t.Fatal("enter started no answer")
+	}
+	return m, held
+}
+
+// Text typed while the answer is in flight is the person's next text: the
+// answer's result never wipes it (foureyes r1).
+func TestChatAnswerKeepsTextTypedWhileInFlight(t *testing.T) {
+	fw := &fakeWriter{}
+	m := answerChat(t, fw, "coder", chatAsk("a1", "coder", time.Now().Add(-2*time.Minute), "Sample of 60 or all 253?"))
+	m, held := inFlight(t, m, "2")
+	if v := m.ui.compose.area.value(); v != "" {
+		t.Fatalf("the sent answer stayed in the input: %q", v)
+	}
+	m = fireAnswer(t, typeText(t, m, "x"), held)
+	if got := sentOf(fw); !slices.Equal(got, []string{"answer a1 qa All 253"}) {
+		t.Fatalf("sent %q", got)
+	}
+	if v := m.ui.compose.area.value(); v != "x" {
+		t.Fatalf("the input after the answer: %q, want the x typed since", v)
+	}
+}
+
+// A refused answer gives its text back: in the input when it is still
+// empty, else as a kept draft beside what was typed since.
+func TestChatAnswerRefusedKeepsItsText(t *testing.T) {
+	for _, c := range []struct{ name, since string }{{"input empty", ""}, {"text typed since", "x"}} {
+		t.Run(c.name, func(t *testing.T) {
+			fw := &fakeWriter{fail: errors.New("broker down")}
+			m := answerChat(t, fw, "coder", chatAsk("a1", "coder", time.Now().Add(-2*time.Minute), "Sample of 60 or all 253?"))
+			m, held := inFlight(t, m, "neither, wait")
+			m = fireAnswer(t, typeText(t, m, c.since), held)
+			if !strings.Contains(m.ui.flash, "answer not sent") {
+				t.Fatalf("flash %q", m.ui.flash)
+			}
+			if c.since == "" {
+				if v := m.ui.compose.area.value(); v != "neither, wait" {
+					t.Fatalf("the input after the refusal: %q", v)
+				}
+				if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "1. Sample of 60") {
+					t.Fatalf("the options folded on a refusal:\n%s", pane)
+				}
+				return
+			}
+			kept := m.ui.msgCompose.body == "neither, wait" || slices.ContainsFunc(m.ui.heldDrafts, func(d composeDraft) bool { return d.body == "neither, wait" })
+			if v := m.ui.compose.area.value(); v != "x" || !kept {
+				t.Fatalf("input %q, answer kept as a draft %v", v, kept)
+			}
+		})
 	}
 }

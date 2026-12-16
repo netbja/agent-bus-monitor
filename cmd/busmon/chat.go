@@ -59,8 +59,11 @@ type chatView struct {
 	seq     int
 	askSig  string // the pending questions the rows were drawn with (chatAsks)
 	unfold  string // the pending question whose options are shown (chatQuestion.key); "" none
-	answer  string // the answer sent from the input, "<ask>|<question>", until its result
 }
+
+// chatAnswerSent is an answer sent from the chat's input: its text left the
+// input at once, and comes back if the answer is refused.
+type chatAnswerSent struct{ agent, body string }
 
 // chatQuestion is a pending question in the thread (busmon-future §8.4):
 // the first unanswered question of an open ask from the chat's agent.
@@ -182,24 +185,38 @@ func (m *Model) chatAnswer(c *composeState, body string) (tea.Cmd, bool) {
 		return nil, true
 	}
 	m.rd.sending[key] = true
-	ch.answer = key
+	if m.ui.chatAnswers == nil {
+		m.ui.chatAnswers = map[string]chatAnswerSent{}
+	}
+	m.ui.chatAnswers[key] = chatAnswerSent{agent: ch.agent, body: body}
+	c.area.set("") // what is typed from now on is the next text: the result never touches it (foureyes r1)
+	m.layoutCompose()
 	return m.answerCmd(a, q, choice, text), true
 }
 
-// chatAnswered: the answer sent from the chat's input is in; its text
-// leaves the input and the options fold. A refusal keeps both.
+// chatAnswered is the result of an answer sent from the chat's input. In,
+// the options fold. Refused, its text comes back: in the input while it is
+// empty, else (text typed since, or the chat closed) as a kept message
+// draft to the agent, as a refused message's is (chatSendDone).
 func (m *Model) chatAnswered(msg answerMsg) {
+	s, ok := m.ui.chatAnswers[msg.key]
+	if !ok {
+		return
+	}
+	delete(m.ui.chatAnswers, msg.key)
 	c := m.ui.compose
-	if c == nil || c.kind != composeMessage || c.chat == nil || c.chat.answer != msg.key {
+	open := c != nil && c.kind == composeMessage && c.chat != nil && c.chat.agent == s.agent
+	switch {
+	case msg.err == nil && open:
+		c.chat.unfold, c.chat.dirty = "", true
+	case msg.err == nil:
+		return
+	case open && strings.TrimSpace(c.area.value()) == "":
+		c.area.set(s.body)
+	default:
+		m.keepMessageDraft(composeDraft{to: "@" + s.agent, body: s.body})
 		return
 	}
-	ch := c.chat
-	ch.answer = ""
-	if msg.err != nil {
-		return
-	}
-	c.area.set("")
-	ch.unfold, ch.dirty = "", true
 	m.layoutCompose()
 }
 
