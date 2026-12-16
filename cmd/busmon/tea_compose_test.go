@@ -47,7 +47,8 @@ func TestShellComposeRuneCap(t *testing.T) {
 
 // I opens the window on the recipient field; Tab takes its completion and
 // moves to the text; Enter is a new line; Ctrl+S sends recipient and body as
-// fields through the send path, in a command, and the window closes.
+// fields through the send path, in a command; the window, the chat, stays
+// open, its input cleared (board-plan-k K1, busmon-future §8.1).
 func TestShellComposeSends(t *testing.T) {
 	pinLocal(t)
 	fw := &fakeWriter{}
@@ -66,8 +67,8 @@ func TestShellComposeSends(t *testing.T) {
 		t.Fatalf("the window does not show its fields:\n%s", got)
 	}
 	m, cmd := pressCmd(t, m, kCtrlS)
-	if m = run(t, m, cmd); !slices.Equal(fw.sent, []string{"cmd coder line one\nline two"}) || m.ui.compose != nil {
-		t.Fatalf("sent %q, window open %v", fw.sent, m.ui.compose != nil)
+	if m = run(t, m, cmd); !slices.Equal(fw.sent, []string{"cmd coder line one\nline two"}) || m.ui.compose == nil || m.ui.compose.area.value() != "" {
+		t.Fatalf("sent %q, window %+v", fw.sent, m.ui.compose)
 	}
 	if m.composeHasDraft() {
 		t.Fatal("the sent text stayed as a draft")
@@ -422,6 +423,7 @@ func TestOrphanAnswerKeepsAnEarlierMessageDraft(t *testing.T) {
 			m, cmd = pressCmd(t, m, kCtrlS)
 			m = run(t, m, cmd)
 		}
+		m = escapeAll(t, m) // the chat stays open after a send: the earlier draft is next once it closes
 		if !slices.Equal(fw.sent, []string{"cmd " + from + " a long considered answer"}) || m.ui.msgCompose != earlier {
 			t.Fatalf("sent %q, draft %+v, flash %q, open %v", fw.sent, m.ui.msgCompose, m.ui.flash, m.ui.compose != nil)
 		}
@@ -456,7 +458,8 @@ func TestOrphanAnswerKeepsAnEarlierMessageDraft(t *testing.T) {
 		if !slices.Equal(fw.sent, []string{"cmd docs an earlier draft"}) {
 			t.Fatalf("sent %q", fw.sent)
 		}
-		m = keys(t, m, 'I')
+		m = keys(t, escapeAll(t, m), 'I') // the chat stays open after a send
+
 		if c := m.ui.compose; c == nil || c.recipient() != from || c.area.value() != "a long considered answer" {
 			t.Fatalf("the orphan's text does not open next: %+v", c)
 		}

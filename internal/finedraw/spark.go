@@ -1,6 +1,9 @@
 package finedraw
 
-import "strings"
+import (
+	"math"
+	"strings"
+)
 
 // The sparklines' styles (braille-sparklines, spec
 // docs/superpowers/specs/2026-11-18-braille-sparklines-design.md).
@@ -168,4 +171,41 @@ func SparkLines(vals []float64, top float64, cells, rows int, style string) ([]s
 		lines[r] = out[r].String()
 	}
 	return lines, share
+}
+
+// AreaSpark draws points as one area (usage-curves-connected, the person's
+// "Connected area"): one cell per point (block, ascii) or per two (braille),
+// on the scale of top, each point filled from the bottom; a measured zero is
+// the lowest step, so the curve stays one line through quiet hours; a NaN
+// point (no reading) is blank, a space or the blank braille cell.
+func AreaSpark(points []float64, top float64, style string) string {
+	level := func(v float64, n int) int {
+		if math.IsNaN(v) {
+			return 0
+		}
+		return max(1, Level(v, top, n))
+	}
+	var b strings.Builder
+	if style != StyleBraille {
+		steps := SparkSteps
+		if style == StyleASCII {
+			steps = ASCIISteps
+		}
+		for _, v := range points {
+			if l := level(v, len(steps)); l > 0 {
+				b.WriteString(steps[l-1])
+			} else {
+				b.WriteByte(' ')
+			}
+		}
+		return b.String()
+	}
+	for i := 0; i < len(points); i += 2 {
+		right := 0
+		if i+1 < len(points) {
+			right = level(points[i+1], 4)
+		}
+		b.WriteRune(BrailleCell(level(points[i], 4), right))
+	}
+	return b.String()
 }

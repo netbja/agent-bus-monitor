@@ -1,19 +1,19 @@
  agent-bus-monitor  ● bus  ■ disp  □ miss  ♙4  ●2  15:04:05 
  paused · resumes in 1h52 (lunch)  ♙ Charlie  claude 5h 62% 
-╭─ Compose ────────────────────────────────── directive ▼ ─╮
+╭─ Chat · @coder ──────────────────────────── directive ▼ ─╮
 │ to: @coder                                   · directive │
-│ Please read @                                            │
+│ ────────────────────── Mon 10-26 ─────────────────────── │
+│ 14:50 you? (unverified)                                  │
+│   review lot 1                                           │
+│                                                          │
+│                                                          │
 ╭──────────────────────────────────────────────────────────╮
 │ reading the file list…                                   │
 │                                                          │
 │                                                          │
 │                                                          │
 ╰──────────────────────────────────────────────────────────╯
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
+│ Please read @                                            │
 │                                                          │
 │                                                          │
 │ ↑↓ choose   enter insert   tab o… reading the file list… │

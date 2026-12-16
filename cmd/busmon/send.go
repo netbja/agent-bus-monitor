@@ -26,6 +26,9 @@ type sendInput struct {
 	// intent and context: the compose window's mode and chip
 	// (status-summary §4.2, §4.1), "" for a plain directive.
 	intent, context string
+	// ref: the chat's reply target, the agent's newest message to the
+	// person (busmon-future §8.3); "" a directive.
+	ref string
 	// copyTo also gets the text, as a note that wakes nobody, once the
 	// directive to tgt is sent (busmon's p, merge-ready §6: master's copy).
 	copyTo string
@@ -43,6 +46,7 @@ type sendPlan struct {
 	targets                  []string // one TypedCmd each; none with notify
 	notify                   bool     // a broadcast
 	intent, context          string   // sent with each target's entry (TypedCmdIntent)
+	ref                      string   // one named target: a reply on it (TypedReplyIntent); "" a directive
 	copyTo                   string   // a note copy after the directive (sendInput.copyTo); "" none
 }
 
@@ -51,6 +55,9 @@ func planSend(in sendInput) sendPlan {
 		intent: in.intent, context: in.context}
 	if in.directed && in.tgt != "all" && in.copyTo != in.tgt {
 		p.copyTo = in.copyTo
+	}
+	if in.directed && in.tgt != "all" {
+		p.ref = in.ref
 	}
 	p.body = normalizeCompose(in.body)
 	refuse := func(msg string) sendPlan {
@@ -104,23 +111,32 @@ func planSend(in sendInput) sendPlan {
 // exec makes the plan's calls: every target is tried; the errors are
 // index-aligned with the targets (one for a broadcast).
 func (p sendPlan) exec(ctx context.Context, w busWriter, self string) []error {
+	_, errs := p.execIDs(ctx, w, self)
+	return errs
+}
+
+// execIDs is exec with each call's entry id, index-aligned with the errors.
+func (p sendPlan) execIDs(ctx context.Context, w busWriter, self string) ([]string, []error) {
 	if p.notify {
-		_, err := w.TypedNotify(ctx, self, p.body)
-		return []error{err}
+		id, err := w.TypedNotify(ctx, self, p.body)
+		return []string{id}, []error{err}
 	}
-	errs := make([]error, len(p.targets))
+	ids, errs := make([]string, len(p.targets)), make([]error, len(p.targets))
 	for i, a := range p.targets {
-		if p.intent != "" || p.context != "" {
-			_, errs[i] = w.TypedCmdIntent(ctx, self, a, p.body, p.intent, p.context)
-			continue
+		switch {
+		case p.ref != "" && len(p.targets) == 1:
+			ids[i], errs[i] = w.TypedReplyIntent(ctx, self, a, p.body, p.ref, p.intent, p.context)
+		case p.intent != "" || p.context != "":
+			ids[i], errs[i] = w.TypedCmdIntent(ctx, self, a, p.body, p.intent, p.context)
+		default:
+			ids[i], errs[i] = w.TypedCmd(ctx, self, a, p.body)
 		}
-		_, errs[i] = w.TypedCmd(ctx, self, a, p.body)
 	}
 	if p.copyTo != "" && len(p.targets) == 1 && errs[0] == nil { // the copy only after the directive went
 		_, err := w.TypedCmdIntent(ctx, self, p.copyTo, p.body, bus.IntentNote, p.context)
 		errs = append(errs, err)
 	}
-	return errs
+	return ids, errs
 }
 
 // outcome reads the calls' errors. Nothing sent keeps the draft (a retry is

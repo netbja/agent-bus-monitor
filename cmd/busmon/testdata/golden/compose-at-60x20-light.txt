@@ -1,19 +1,19 @@
  agent-bus-monitor  ● bus  ■ disp  □ miss  ♙4  ●2  15:04:05 
  paused · resumes in 1h52 (lunch)  ♙ Charlie  claude 5h 62% 
-╭─ Compose ────────────────────────────────── directive ▼ ─╮
+╭─ Chat · @coder ──────────────────────────── directive ▼ ─╮
 │ to: @coder                                   · directive │
-│ Please read @c                                           │
+│ ────────────────────── Mon 10-26 ─────────────────────── │
+│ 14:50 you? (unverified)                                  │
+│   review lot 1                                           │
+│                                                          │
+│                                                          │
 ╭──────────────────────────────────────────────────────────╮
 │ cmd/                                                     ▲
 │ cmd/busmon/compose.go                                    ┃
 │ cmd/busmon/                                              │
 │ cmd/busmon/tea_compose.go                                ▼
 ╰──────────────────────────────────────────────────────────╯
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
+│ Please read @c                                           │
 │                                                          │
 │                                                          │
 │ ↑↓ choose   enter insert   tab open folder   es… 6 files │

@@ -2,13 +2,18 @@ package finedraw
 
 import "math"
 
-// The Usage overview's line chart (busmon-usage MASTER.md, Rendering): two
-// series on one zero-based scale, one point per sample, braille dots in
+// The Usage overview's area chart (busmon-usage MASTER.md, Rendering; the
+// person's "Connected area", usage-curves-connected): two series on one
+// zero-based scale, one point per sample filled from the bottom up to its
+// height, so neighbouring points join into one area, braille dots in
 // fine (two columns by four rows a cell), half blocks in basic, ascii
 // marks in ascii. A NaN sample is a gap (no coverage: no point); a zero is
-// a point on the bottom (measured inactivity). The caller colours each cell
-// by its Part: one foreground per cell, both series' points in one cell
-// being ChartBoth (its neutral colour), their marks combined.
+// a point on the bottom (measured inactivity). Where both areas reach a dot,
+// the smaller one is in front and owns it (a tie both own it), so output
+// under input keeps its colour. The caller colours each cell by its Part:
+// one foreground per cell, their marks combined; a cell holding both
+// series' dots takes the front series' colour, ChartBoth (its neutral
+// colour) when both are in front there (a tie, or crossed fronts).
 
 // ChartPart is a chart cell's colour.
 type ChartPart int
@@ -52,23 +57,32 @@ func Chart(a, b []float64, top float64, cols, rows int, style string) [][]ChartC
 	points, levels := cols*across, rows*sub
 	// masks[r][c][s]: series s's marks in cell (r, c)
 	masks := make([][][2]rune, rows)
+	front := make([][][2]bool, rows) // front[r][c][s]: s owns a dot in (r, c) the other's area also reaches
 	for r := range masks {
 		masks[r] = make([][2]rune, cols)
+		front[r] = make([][2]bool, cols)
 	}
-	for s, vals := range [2][]float64{a, b} {
-		if len(vals) == 0 {
-			continue
-		}
-		for x := range points {
-			v := spanMax(vals, x, points)
+	for x := range points {
+		lv := [2]int{-1, -1} // each series' level at x, -1 a gap or no series
+		for s, vals := range [2][]float64{a, b} {
+			if len(vals) == 0 {
+				continue
+			}
+			v := chartValue(vals, x, points)
 			if math.IsNaN(v) {
 				continue
 			}
-			lv := 0
+			lv[s] = 0
 			if top > 0 {
-				lv = clamp(int(math.Round(v/top*float64(levels-1))), 0, levels-1)
+				lv[s] = clamp(int(math.Round(v/top*float64(levels-1))), 0, levels-1)
 			}
-			fromTop := levels - 1 - lv
+		}
+		// the area: each point lit from the bottom up to its level
+		// (usage-curves-connected); a dot both areas reach is the lower
+		// one's (the smaller area in front, so each keeps its colour), a
+		// tie both's
+		for h := range max(lv[0], lv[1]) + 1 {
+			fromTop := levels - 1 - h
 			r, c := fromTop/sub, x/across
 			var bit rune
 			switch style {
@@ -77,7 +91,13 @@ func Chart(a, b []float64, top float64, cols, rows int, style string) [][]ChartC
 			default:
 				bit = 1 << (fromTop % sub) // block: 1 the upper half, 2 the lower; ascii: 1
 			}
-			masks[r][c][s] |= bit
+			for s := range 2 {
+				o := 1 - s
+				if lv[s] >= h && (lv[o] < h || lv[s] <= lv[o]) {
+					masks[r][c][s] |= bit
+					front[r][c][s] = front[r][c][s] || lv[o] >= h
+				}
+			}
 		}
 	}
 	out := make([][]ChartCell, rows)
@@ -86,7 +106,13 @@ func Chart(a, b []float64, top float64, cols, rows int, style string) [][]ChartC
 		for c := range out[r] {
 			m := masks[r][c]
 			part := ChartBlank
+			f := front[r][c]
 			switch {
+			case m[0] != 0 && m[1] != 0 && f[0] != f[1]: // the front series' colour
+				part = ChartA
+				if f[1] {
+					part = ChartB
+				}
 			case m[0] != 0 && m[1] != 0:
 				part = ChartBoth
 			case m[0] != 0:
@@ -113,6 +139,27 @@ func ChartPoint(i, n, points int) int {
 		}
 	}
 	return points - 1
+}
+
+// chartValue is point x of points' value: with at least as many samples
+// as points, the highest of its span (spanMax, no peak lost); with fewer,
+// the line joining its sample and the next (usage-curves-connected r1):
+// each sample's first point (ChartPoint) holds its value exactly, the
+// points after it go toward the next sample's, and a gap is never bridged
+// (a gap's points NaN, the point before one its sample's value, as is a
+// point after the last sample).
+func chartValue(vals []float64, x, points int) float64 {
+	n := len(vals)
+	if points <= n {
+		return spanMax(vals, x, points)
+	}
+	i := x * n / points // the one sample x's span holds
+	v := vals[i]
+	if math.IsNaN(v) || i+1 >= n || math.IsNaN(vals[i+1]) {
+		return v
+	}
+	a, b := ChartPoint(i, n, points), ChartPoint(i+1, n, points)
+	return v + (vals[i+1]-v)*float64(x-a)/float64(b-a)
 }
 
 // spanMax is point x of points' value: the highest of the samples it spans

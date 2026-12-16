@@ -1,25 +1,25 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
- PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
-─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
-╭─╭─ Compose ────────────────────────────────────────────────── directive ▼ ─╮─╮
-│W│ to: @coder                                                   · directive │ │
-│F│ Please read @c                                                           │0│
-│─│╭────────────────────────────────────────────────────────────────────────╮│─│
-│▌││ cmd/                                                                   ││ │
-│▌││ cmd/busmon/compose.go                                                  ││ │
-│▌││ cmd/busmon/                                                            ││ │
-│ ││ cmd/busmon/tea_compose.go                                              ││ │
-│ ││ docs/                                                                  ││ │
-│ ││ docs/my notes.md                                                       ││ │
-│ │╰────────────────────────────────────────────────────────────────────────╯│ │
-│ │                                                                          │ │
-│ │                                                                          │ │
-│ │                                                                          │ │
-│ │ ↑↓ choose   enter insert   tab open f… list incomplete (the 2s deadline) │ │
-│ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│                                                                              │
-│ look at b1                       coder                                       │
-╰──────────────────────────────────────────────────────────────────────────────╯
-›                                                                               
- ↑↓ choose   enter insert   tab open folder   esc keep text                     
+ PAUSED · /resume ends it now · ╭─ Chat · @coder ──────────────── directive ▼ ─╮
+─ Agents ─ 10 agents · 1 working│ to: @coder                       · directive │
+╭─  1 Board   2 Plan   3 Act    │ ──────────────── Mon 10-26 ───────────────── │
+│Waits on you · foureyes needs y│ 14:50 you? (unverified)                      │
+│For you                        │   review lot 1                               │
+│───────────────────────────────│                                              │
+│▌review lot 1?              mas│                                              │
+│▌ ask · "Merge lot 1 now?"     │                                              │
+│▌ ! answer · enter open        │                                              │
+│                               │                                              │
+│ need a decision on the … foure│╭────────────────────────────────────────────╮│
+│  wait                         ││ cmd/                                       ││
+│  c chat · enter open          ││ cmd/busmon/compose.go                      ││
+│                               ││ cmd/busmon/                                ││
+│ blocked: waiting for an… senti││ cmd/busmon/tea_compose.go                  ││
+│  wait                         ││ docs/                                      ││
+│  screen not readable here: no ││ docs/my notes.md                           ││
+│  t terminal · c chat · enter o│╰────────────────────────────────────────────╯│
+│                               │ Please read @c                               │
+│ look at b1                    │                                              │
+╰───────────────────────────────│                                              │
+›                               │ ↑↓ choose   enter in… list incomplete (the … │
+ ↑↓ choose   enter insert   tab ╰──────────────────────────────────────────────╯

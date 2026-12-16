@@ -23,6 +23,9 @@ type busWriter interface {
 	// (status-summary §4.2, §4.1): intent question or note, context <kind>:<id>.
 	TypedCmdIntent(ctx context.Context, from, target, command, intent, context string) (string, error)
 	TypedNotify(ctx context.Context, from, message string) (string, error)
+	// TypedReplyIntent is TypedCmdIntent as a reply on ref: the chat's
+	// answer to the agent's newest message to the person (busmon-future §8.3).
+	TypedReplyIntent(ctx context.Context, from, target, command, ref, intent, context string) (string, error)
 	// DraftReply sends a report's reply action the person pressed: the
 	// sender's drafted words, human=yes and draft_by, never typed (§5.4).
 	DraftReply(ctx context.Context, from, target, text, draftBy, ref string) (string, error)
