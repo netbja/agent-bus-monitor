@@ -443,10 +443,16 @@ func TestAutoPopGonePaneOldRegistrationIsNoProof(t *testing.T) {
 	cfg.AutoPop.Retry = time.Hour
 	rt := newFakeRT(func(string, int) Inspection { return Inspection{Gone: true} })
 	run := start(t, b, rt, cfg)
-	waitForRun(t, run, cfg.Log.(*syncBuf), 5*time.Second, "the failed start", func() bool {
+	// The run records the failure (EndAutoPop) before it sends master's
+	// notice: wait for both, or a loaded host reads the notices in between.
+	waitForRun(t, run, cfg.Log.(*syncBuf), 5*time.Second, "the failed start and its notice", func() bool {
 		st, _ := b.AutoPop(ctx, "docs")
-		return st.Fails == 1
+		return st.Fails == 1 && len(autoPopNotices(t, r, b, "docs")) > 0
 	})
+	time.Sleep(100 * time.Millisecond) // a second notice would land here
+	if st, _ := b.AutoPop(ctx, "docs"); st.Fails != 1 {
+		t.Fatalf("fails %d, want 1", st.Fails)
+	}
 	if ns := autoPopNotices(t, r, b, "docs"); len(ns) != 1 || !strings.Contains(ns[0].Values["command"].(string), "did not start") {
 		t.Fatalf("notices %+v", ns)
 	}
