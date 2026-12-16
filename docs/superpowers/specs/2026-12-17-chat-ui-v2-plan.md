@@ -1,6 +1,8 @@
 # Chat UI v2: build plan (chat-ui-v2-plan)
 
-- Status: plan r1, not built. Subject `chat-ui-v2-plan`.
+- Status: plan r2, not built. Subject `chat-ui-v2-plan`.
+  - r2, master `1797463058114-0`: the chat settings (§10, slice C0b); Q1 and Q2 decided by the
+    person (§9).
 - Date: 2026-12-17. Author: architect. Base: origin/dev `466b127f1`; every file:line is at that sha.
 - **The task is the reference**: `/data/projects/agent-bus-monitor-doc/chat-busmon-ui_v2.md` (cited
   "T§n") and the mock-up `/data/projects/agent-bus-monitor-doc/Go Bubble Tea Chat Terminal Mockup.png`.
@@ -14,7 +16,7 @@
 - **C0** (coder): the move-only split of `chat.go` (§2). It gates every coder and coder2 slice that
   touches the chat, so it goes first and alone; no behaviour change, the suite unchanged.
 - **S3** (coder2): bound the Markdown cache (`tea_cache.go` only). No chat file, so it starts now.
-- After C0 merges: **C1** and **S1** in parallel; then the rest of §3's order.
+- After C0 merges: **C0b** (the settings, §10), **C1** and **S1** in parallel; then the rest of §3's order.
 
 ## 1. What exists on dev
 
@@ -59,6 +61,7 @@ coder2 adds its fields (the spinner's generation, the scroll anchor) through cod
 | Slice | Owner | T§ | Files | Needs |
 |---|---|---|---|---|
 | C0 split | coder | — | `chat*.go` | — |
+| C0b settings | coder | §10 | `config/keys.go`, `settings.go`, `settings_page.go`, `settings_ui.go`, `chat.go` (history days) | C0 |
 | C1 header | coder | T§2 | `chat_frame.go` | C0 |
 | C2 messages + identity mark | coder | T§3, T§4, T§11 | `chat_rows.go`, `theme.go` | C0 |
 | C3 questionnaire block | coder | T§5 | `chat.go` (entry fields), `chat_rows.go` | C2 |
@@ -68,7 +71,7 @@ coder2 adds its fields (the spinner's generation, the scroll anchor) through cod
 | S3 cache bound | coder2 | T§6, T§12 | `tea_cache.go` | — |
 | C5 checklists | coder | T§6 | `markdown.go` | — (any time) |
 
-Coder's order: C0 → C1 → C2 → C3 → C4 (C5 slots anywhere). Coder2's: S3 now → S1 → S2.
+Coder's order: C0 → C0b → C1 → C2 → C3 → C4 (C5 slots anywhere). Coder2's: S3 now → S1 → S2.
 
 ## 4. T§5: questionnaire grouping, by ask id
 
@@ -158,15 +161,44 @@ test that a 500-message thread re-read at three widths holds at most 2 widths' w
 - **Ctrl+T** (board Q4, decided): C4's footer is built from the binding table, so the hint appears
   when board step 3 binds it; C4 does not add it early.
 
-## 9. Questions (one recommendation each)
+## 9. Questions: Q1, Q2 decided; Q3 open
 
-1. **The spinner while the person can type.** A (recommended): the spinner's tick is exempt from
+Q1 and Q2 answered by the person, relayed by master in `1797463058114-0` (2026-12-17).
+
+1. **Decided: A** (full speed while typing, the status line only, proven by the latency benchmark). **The spinner while the person can type.** A (recommended): the spinner's tick is exempt from
    `clockFrame` because it draws only the status line over the kept base (compose-input-latency
    §4 A's mechanism), so a key still never waits behind a full frame; S1 proves it with the compose
    latency benchmark (`compose_bench_test.go`). B: keep the rule, 1 s frames while the chat is
    open (the spinner steps once a second).
-2. **The person's block background (T§3).** A (recommended): one theme role with a background,
+2. **Decided: A** (the blue background plus the left bar). **The person's block background (T§3).** A (recommended): one theme role with a background,
    as the filled badges do (`theme.go:288-290`). B: the left bar only, no background.
-3. **Race detection (T§13).** `-race` exceeds the memory cap (agent-bus skill). A (recommended): no
+3. **Open.** **Race detection (T§13).** `-race` exceeds the memory cap (agent-bus skill). A (recommended): no
    `-race` run unless the person grants it for S1's tick tests. B: run it once, capped higher, on
    the person's yes.
+
+## 10. Chat settings (the settings page, `C`)
+
+The person asked for the settings a standard chat has, only those with a real use. Existing keys
+are reused where one already says it. Every **new** key is added in **one slice, C0b**: a setting
+touches four shared files (`config/keys.go`, `settings.go:103-114`, `settings_page.go:71`,
+`settings_ui.go:261`, `:1225`) and the registry's golden count, and two PRs adding one setting each
+have merged into a red `dev` before. C0b adds the keys and their page rows; each feature slice then
+only reads its key.
+
+| Key | Default | Values | Use | Read in |
+|---|---|---|---|---|
+| `chat.width` (new) | `60` | percent, 40-80 | a narrow terminal keeps the Board readable; a wide one gives the thread room | C1 (`chatRect`) |
+| `chat.timestamps` (new) | `clock` | `clock` (15:04), `relative` (follows `display.date_format`), `off` | the person reads times, or wants the room | C2 |
+| `chat.backgrounds` (new) | `on` | `on`, `off` | the person's blue block (Q2) off on a light or low-colour terminal; the left bar stays | C2 |
+| `chat.history_days` (new) | `3` | 1-7 | how far back a thread is read on open (today the constant `chatDays`, `chat.go:28`); 7 is the ask hash's life (`askRetention`) | C0b |
+| `display.animations` (exists, `config/keys.go:211`) | `true` | bool | the spinner follows it: off → a static `●` | S1 |
+| `input.enter_sends` (exists, `config/keys.go:195`) | `true` | bool | the composer and the chat footer honour it (`Enter send` or `Ctrl+S send`) | C4 |
+| `compose.context_key` (exists, `config/keys.go:190`) | `ctrl+o` | as today | the footer shows the chosen key | C4 |
+| `person.name` (exists, `config/keys.go:263`) | `""` | text | the name on the person's messages (§5); empty → `you` | C2 |
+
+Not proposed, each with its reason: hiding the identity mark (§5: a security-relevant mark is never
+hidden, T§4); grouped answers on/off (§4: no use for the ungrouped form, the lines stay one `enter`
+away); composer height (T§8 fixes 2 to 8 lines); a spinner style (one spinner, T§7).
+
+Tests (C0b): each new key's default, bounds and page row; `chat.width` at 40 and 80 keeps the
+Board's narrowest column legible at 120×35; `chat.history_days` past 7 refused by the registry.
