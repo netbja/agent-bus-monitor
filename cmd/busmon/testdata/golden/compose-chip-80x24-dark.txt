@@ -6,8 +6,8 @@
 │Waits on you · foureyes needs y│ 14:52 master (unverified)                    │
 │For you                        │   please look at the plan                    │
 │───────────────────────────────│                                              │
-│▌review lot 1?              mas│                                              │
-│▌ ask · "Merge lot 1 now?"     │                                              │
+│▌review lot 1?              mas│ 15:00 master (unverified)                    │
+│▌ ask · "Merge lot 1 now?"     │   ⚠ pending question: "Merge lot 1 now?"     │
 │▌ ! answer · enter open        │                                              │
 │                               │                                              │
 │ need a decision on the … foure│                                              │
