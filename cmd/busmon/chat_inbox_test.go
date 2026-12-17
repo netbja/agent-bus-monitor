@@ -460,3 +460,132 @@ func TestChatInboxAnsweredAskOfTheThreadOnce(t *testing.T) {
 		}
 	}
 }
+
+// A closed ask drawn from the hash says what became of it: one answer
+// quoted, several counted, none "closed" (§5).
+func TestChatInboxHashOutcomes(t *testing.T) {
+	q := func(id string, ans *bus.AskAnswer) bus.AskQuestionState {
+		return bus.AskQuestionState{AskQuestion: bus.AskQuestion{ID: id, Question: id + "?"}, Answer: ans}
+	}
+	answered := shellNow.Add(-4 * time.Hour)
+	const at = "\x00at" // the answer's time, read once chatShell pinned the zone
+	for _, c := range []struct {
+		name  string
+		state string
+		qs    []bus.AskQuestionState
+		want  string
+	}{
+		{"one of two answered", "expired", []bus.AskQuestionState{q("q1", &bus.AskAnswer{Choice: "Three", By: "charlie", At: answered.UnixMilli()}), q("q2", nil)},
+			"Columns for the Board · answered 1/2 by you " + at},
+		{"none answered", "closed", []bus.AskQuestionState{q("q1", nil)}, "Columns for the Board · closed"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
+			s := takeSnapshot(bnShared(t), shellNow)
+			s.asks = []bus.Ask{{ID: "1700000000700-0", From: "architect", Title: "Columns for the Board", State: c.state, CreatedAt: shellNow.Add(-5 * time.Hour).UnixMilli(), Questions: c.qs}}
+			m = openChat(t, step(t, m, pollMsg{snap: s, at: shellNow}), "master")
+			want := GlyphDone + " ask · architect · " + strings.ReplaceAll(c.want, at, answered.In(time.Local).Format("15:04"))
+			for _, l := range paneText(m) {
+				if strings.Contains(l, want) {
+					if rest := strings.TrimSpace(strings.Trim(l[strings.Index(l, want)+len(want):], "│ ")); rest != "" {
+						t.Fatalf("line %q goes on after %q", l, want)
+					}
+					return
+				}
+			}
+			t.Fatalf("want %q:\n%s", want, strings.Join(paneText(m), "\n"))
+		})
+	}
+}
+
+// doneLines are the pane's cleared lines.
+func doneLines(m Model) []string {
+	var out []string
+	for _, l := range paneText(m) {
+		if strings.Contains(l, GlyphDone+" ") {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// The plan draft's card, seen open, then its ask answered: one cleared line,
+// the hash's, not the seen card's beside it.
+func TestChatInboxDraftClearedOnce(t *testing.T) {
+	var draft inboxCase
+	for _, c := range inboxCases() {
+		if c.kind == "draft" {
+			draft = c
+		}
+	}
+	m := inboxShell(t, draft)
+	if _, ok := inboxCardOf(&m, "draft", ""); !ok {
+		t.Fatalf("no draft card: %+v", m.inboxOpen())
+	}
+	later := shellNow.Add(3 * time.Minute)
+	s := takeSnapshot(bnShared(t), later)
+	draft.build(t, &s, &m)
+	a := &s.asks[len(s.asks)-1]
+	a.State, a.Questions[0].Answer = "answered", &bus.AskAnswer{Choice: "yes", By: "charlie", At: shellNow.Add(2 * time.Minute).UnixMilli()}
+	s.planState.draft = draftView{}
+	m = step(t, m, pollMsg{snap: s, at: later})
+	var got []string // the fixture's own cards clear beside it: only the draft's lines count
+	for _, l := range doneLines(m) {
+		if strings.Contains(l, "plan v9") || strings.Contains(l, GlyphDone+" draft") {
+			got = append(got, l)
+		}
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "plan v9") {
+		t.Fatalf("want the draft's one cleared line, got %q:\n%s", got, strings.Join(paneText(m), "\n"))
+	}
+}
+
+// master's own ask, seen open as a card, then answered in the thread's
+// form: the answers' block only, its card not cleared beside it.
+func TestChatInboxAnsweredAskSeenOpenOnce(t *testing.T) {
+	now := time.Now().Add(-time.Hour).Truncate(time.Minute)
+	dir := t.TempDir()
+	es := fiveAnswers(now, "a1", 2)
+	for i := range es {
+		es[i].F["target"] = "master"
+	}
+	writeArchive(t, dir, es...)
+	open := formAsk("a1", now.Add(-time.Minute), 1, "Columns", "Asks")
+	open.From = "master"
+	m := withAsks(t, openChat(t, chatShell(t, 140, 45, &fakeWriter{}, dir), "master"), open)
+	if _, ok := inboxCardOf(&m, "ask", ""); !ok {
+		t.Fatalf("a1 not seen open: %+v", m.inboxOpen())
+	}
+	done := formAsk("a1", now.Add(-time.Minute), 2, "Columns", "Asks")
+	done.From = "master"
+	m = withAsks(t, m, done)
+	for _, l := range doneLines(m) {
+		if strings.Contains(l, "Chat configuration") {
+			t.Fatalf("the ask drawn twice, a cleared card beside its block:\n%s", strings.Join(paneText(m), "\n"))
+		}
+	}
+	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "Chat configuration · 2/2 answered") {
+		t.Fatalf("no answers' block:\n%s", pane)
+	}
+}
+
+// A card that comes while master's thread is open is drawn at the next poll:
+// the thread's rows are redrawn when the inbox changes, nothing else.
+func TestChatInboxCardArrivesWhileOpen(t *testing.T) {
+	var wait inboxCase
+	for _, c := range inboxCases() {
+		if c.name == "a wait on the person" {
+			wait = c
+		}
+	}
+	m := inboxShell(t, inboxCase{})
+	if pane := strings.Join(paneText(m), "\n"); strings.Contains(pane, "wait · coder") {
+		t.Fatalf("the clean fixture already has the card:\n%s", pane)
+	}
+	s := takeSnapshot(bnShared(t), shellNow)
+	wait.build(t, &s, &m)
+	m = step(t, m, pollMsg{snap: s, at: shellNow})
+	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "wait · coder") {
+		t.Fatalf("the card is not drawn while the thread is open:\n%s", pane)
+	}
+}
