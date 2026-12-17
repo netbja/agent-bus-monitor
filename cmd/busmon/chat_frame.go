@@ -123,7 +123,10 @@ func (m *Model) chatLayout(c *composeState) {
 	relaid := ch.dirty || ch.rowsW != tr.W
 	if relaid {
 		before, anchor, off := len(ch.rows), "", 0
-		if ch.back > 0 && ch.back < len(ch.keys) { // scrolled up: the last row shown, as its message and its row in it
+		clip := ch.back == 0 && ch.anchor != "" // at the bottom only because a relayout clipped the row the person left
+		if clip {
+			anchor, off = ch.anchor, ch.anchorOff
+		} else if ch.back > 0 && ch.back < len(ch.keys) { // scrolled up: the last row shown, as its message and its row in it
 			i := len(ch.keys) - 1 - ch.back
 			anchor = ch.keys[i]
 			off = i - slices.Index(ch.keys, anchor)
@@ -134,7 +137,7 @@ func (m *Model) chatLayout(c *composeState) {
 		}
 		ch.rows, ch.keys = m.chatRows(ch, tr.W)
 		ch.rowsW, ch.dirty = tr.W, false
-		if ch.back > 0 { // scrolled up: what is shown stays put, whatever came or went above or below it
+		if ch.back > 0 || clip { // scrolled up: what is shown stays put, whatever came or went above or below it
 			if first := slices.Index(ch.keys, anchor); anchor != "" && first >= 0 {
 				n := 1
 				for first+n < len(ch.keys) && ch.keys[first+n] == anchor {
@@ -148,9 +151,8 @@ func (m *Model) chatLayout(c *composeState) {
 	}
 	ch.back = min(ch.back, max(0, len(ch.rows)-tr.H))
 	switch {
-	case ch.back == 0:
+	case ch.back == 0: // the anchor stays: only the person's own move to the bottom drops it (chatBottom)
 		ch.fresh = 0
-		ch.anchor, ch.anchorOff = "", 0
 	case moved && !relaid && ch.back < len(ch.keys): // the row the person now reads is the one to keep
 		i := len(ch.keys) - 1 - ch.back
 		ch.anchor, ch.anchorOff = ch.keys[i], i-slices.Index(ch.keys, ch.keys[i])

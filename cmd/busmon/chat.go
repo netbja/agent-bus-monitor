@@ -489,7 +489,7 @@ func (m *Model) chatTail(evs []bus.Event) {
 	for _, e := range evs {
 		m.chatAdd(ch, e)
 	}
-	if added := len(ch.entries) - n; added > 0 && ch.back > 0 {
+	if added := len(ch.entries) - n; added > 0 && (ch.back > 0 || ch.anchor != "") { // scrolled up, or clipped to the bottom with the row kept
 		ch.fresh += added
 	}
 	m.layoutCompose()
@@ -571,7 +571,8 @@ func (m *Model) chatPending(c *composeState, body string) {
 	}
 	ch.seq++
 	ch.entries = append(ch.entries, chatEntry{person: true, text: body, pending: true, seq: ch.seq, at: at})
-	ch.dirty, ch.back, ch.fresh = true, 0, 0
+	ch.dirty = true
+	ch.bottom()
 	m.ui.chatSend = ch.seq
 	c.area.set("")
 	m.layoutCompose()

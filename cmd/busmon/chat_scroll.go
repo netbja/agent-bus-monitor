@@ -12,8 +12,16 @@ func (m *Model) chatScroll(c *composeState, dir int) {
 	page := max(1, tr.H-1)
 	ch.back = max(0, min(ch.back-dir*page, max(0, len(ch.rows)-tr.H)))
 	if ch.back == 0 {
-		ch.fresh = 0
+		ch.bottom()
 	}
+}
+
+// bottom is the person's own move to the newest message (End, PgDn, a sent
+// message): back 0, nothing new below, and no anchor kept, which a relayout
+// clipping back to 0 keeps (chatLayout).
+func (ch *chatView) bottom() {
+	ch.back, ch.fresh = 0, 0
+	ch.anchor, ch.anchorOff = "", 0
 }
 
 // chatLatest is End in the chat (T§10, decided A): the thread back to its
@@ -25,5 +33,5 @@ func (m *Model) chatLatest(c *composeState, k Key) {
 	if c.chat == nil || k.Code != keyEnd || k.Shift {
 		return
 	}
-	c.chat.back = 0
+	c.chat.bottom()
 }
