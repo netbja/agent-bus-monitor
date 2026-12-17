@@ -657,3 +657,31 @@ func TestChatInboxNothingClearedBeforeTheFirstPoll(t *testing.T) {
 		}
 	}
 }
+
+// A card whose row changes under the same key (a gate's subject) is redrawn
+// at the next poll: the thread's signature holds every field a card draws
+// (reviewer-codex on board-redesign-3). A card's agent and kind are in its
+// key for the kinds that have one, so only its subject and words change.
+func TestChatInboxCardRedrawnWhenItsRowChanges(t *testing.T) {
+	gate := func(from, subject string) inboxCase {
+		return inboxCase{build: func(t *testing.T, s *snapshot, m *Model) {
+			s.personGates = map[string]string{msID(shellNow.Add(-10 * time.Minute)): bus.FormatGateMeta(from, "", subject)}
+		}}
+	}
+	for _, c := range []struct{ name, from, subject, want string }{
+		{"its subject", "coder", "look at that instead", "gate · charlie · look at that instead"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := inboxShell(t, gate("coder", "look at this"))
+			if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "gate · charlie · look at this") {
+				t.Fatalf("no gate card:\n%s", pane)
+			}
+			s := takeSnapshot(bnShared(t), shellNow.Add(time.Second))
+			gate(c.from, c.subject).build(t, &s, &m)
+			m = step(t, m, pollMsg{snap: s, at: shellNow.Add(time.Second)})
+			if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, c.want) {
+				t.Fatalf("want %q, the card is not redrawn:\n%s", c.want, pane)
+			}
+		})
+	}
+}

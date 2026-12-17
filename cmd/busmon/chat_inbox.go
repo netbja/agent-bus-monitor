@@ -287,8 +287,10 @@ func (m *Model) askQuestion(id string) (chatQuestion, bool) {
 	return chatQuestion{}, false
 }
 
-// inboxSig names what master's thread draws of the inbox: each card, open
-// or with its outcome, and the focus.
+// inboxSig names what master's thread draws of the inbox: every field a
+// card's rows show (inboxRows: kind, agent, subject, words, outcome, cleared
+// time; its time places it), and the focus. An ask's unfolded options are
+// in askSigOf's part of the signature.
 func (m *Model) inboxSig(ch *chatView) string {
 	if !chatInbox(ch) {
 		return ""
@@ -297,7 +299,7 @@ func (m *Model) inboxSig(ch *chatView) string {
 	var b strings.Builder
 	b.WriteString("\x02" + inboxFocus(ch, cards))
 	for _, c := range cards {
-		fmt.Fprintf(&b, "\x01%s\x00%t\x00%s\x00%s\x00%d", c.key, c.open, c.say, c.outcome, c.at.UnixMilli())
+		fmt.Fprintf(&b, "\x01%s\x00%t\x00%s\x00%s\x00%s\x00%s\x00%s\x00%d\x00%d", c.key, c.open, c.kind, c.agent, c.subject, c.say, c.outcome, c.at.UnixMilli(), c.cleared.UnixMilli())
 	}
 	return b.String()
 }
