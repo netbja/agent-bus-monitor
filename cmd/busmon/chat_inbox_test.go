@@ -589,3 +589,20 @@ func TestChatInboxCardArrivesWhileOpen(t *testing.T) {
 		t.Fatalf("the card is not drawn while the thread is open:\n%s", pane)
 	}
 }
+
+// The first poll counts an agent's open ask: the agent is created in the
+// same poll, and its ask must be on it then. Counted only at the next poll,
+// a waiting agent's ask reads as a wait for one tick, and master's thread
+// keeps a "✓ wait · resumed" that never was (the live check, 2026-12-17).
+func TestPollFirstTickCountsAnOpenAsk(t *testing.T) {
+	f := &fakeReader{calls: map[string]int{}, snaps: map[string]bus.AgentSnapshot{
+		"coder": {State: "waiting", Message: "1 question(s): go?", TS: shellNow.UnixMilli()}},
+		asks: []bus.Ask{{ID: "1700000000500-0", From: "coder", Title: "go?", State: "open", CreatedAt: shellNow.UnixMilli(),
+			Questions: []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "q1", Question: "Ship it?"}}}}}}
+	st := &shared{agents: map[string]*agentState{}, budgets: map[string]bus.BudgetSnapshot{}, board: map[string]bus.BoardEntry{}, health: health{ok: true}}
+	pollOnce(context.Background(), f, st, 0)
+	a := st.agents["coder"]
+	if a == nil || a.openAsk != 1 || a.askID != "1700000000500-0" {
+		t.Fatalf("after the first poll coder is %+v, want its open ask counted", a)
+	}
+}

@@ -364,17 +364,6 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 	}
 	if asksErr == nil {
 		st.asks = asks
-		open := map[string]bus.Ask{}
-		for _, a := range openAsks(asks) {
-			open[a.From] = a
-		}
-		for n, a := range st.agents {
-			ask, ok := open[n]
-			a.openAsk, a.askID = 0, ""
-			if ok {
-				a.openAsk, a.askID = ask.Open(), ask.ID
-			}
-		}
 	}
 	if marksErr == nil {
 		st.holds = quotaHolds(marks)
@@ -456,6 +445,22 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 			_, still := snaps[n]
 			if _, listens := armed[n]; a.registered && !still && !listens {
 				delete(st.agents, n)
+			}
+		}
+	}
+	// Each agent's open ask, counted once the roster above holds every agent:
+	// counted before, an agent new to this poll would read its ask at the next
+	// one only, and a waiting agent's ask as a wait meanwhile.
+	if asksErr == nil {
+		open := map[string]bus.Ask{}
+		for _, a := range openAsks(asks) {
+			open[a.From] = a
+		}
+		for n, a := range st.agents {
+			ask, ok := open[n]
+			a.openAsk, a.askID = 0, ""
+			if ok {
+				a.openAsk, a.askID = ask.Open(), ask.ID
 			}
 		}
 	}
