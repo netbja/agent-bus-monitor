@@ -11,20 +11,20 @@
 ╰─────────────────────│ i opens the line at the bottom. Type @name then your text: that agent is │─────────────────────╯
 ╭─  1 Board   2 Plan  │ woken and reads it. @all reaches every agent; tab completes a name.      │4 cards · 4 actions ─╮
 │Waits on you · fourey│                                                                          │                     │
-│In progress          │   i     the line: @coder please rebase                                   │                    0│
-│─────────────────────│   I ^O  the compose window, several lines; Ctrl+S sends                  │─────────────────────│
+│In progress          │   i     the line: @coder please rebase                                   │aster · age 4m ──────│
+│─────────────────────│   I ^O  the compose window, several lines; Ctrl+S sends                  │e lot 1 now? (1      │
 │▌◆ ask review lot 1? │                                                                          │                     │
-│▌ ask · "Merge lot 1 │ Text without @name is a broadcast nobody reads: busmon asks for a second │                     │
-│▌ ! answer · enter op│ enter before it sends one.                                               │                     │
-│                     │                                                                          │                     │
+│▌ ask · "Merge lot 1 │ Text without @name is a broadcast nobody reads: busmon asks for a second │ · 4m                │
+│▌ ! answer · v page  │ enter before it sends one.                                               │                     │
+│                     │                                                                          │ge                   │
 │ ◆ prompt need a deci│ ○ ● ○ ○ ○   enter next · ← back · esc skip                               │                     │
 │  wait               ╰──────────────────────────────────────────────────────────────────────────╯                     │
-│  c chat · enter open                                                                                                 │
+│  c chat · v page                                                                                                     │
 │                                                                                                                      │
-│ ◆ prompt blocked: waiting for an answ…                                                                               │
+│ ◆ prompt blocked: waiting for an ans…                                                                                │
 │  wait                                                                                                                │
-│  screen not readable here: no holder …                                                                               │
-│  t terminal · c chat · enter open                                                                                    │
+│  screen not readable here: no holder…                                                                                │
+│  t terminal · c chat · v page                                                                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  enter next   ← back   esc skip                                                                                         

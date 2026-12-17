@@ -4,8 +4,8 @@
 ─ Ag╭─ Useful keys ────────────────────────────────────────────────── 4/5 ─╮────
 ╭─  │                                                                      │t ─╮
 │Wai│   T      the first For you card: what waits for you, most urgent     │   │
-│In │          first                                                       │  0│
-│───│   enter  open a line (once: in place; twice: the full text)          │───│
+│In │          first                                                       │───│
+│───│   enter  open a line (once: in place; twice: the full text)          │   │
 │▌◆ │   u      the next unread line for you                                │   │
 │▌ a│   p P    the Plan full screen (esc returns)                          │   │
 │▌ !│   f      filter Activity                                             │   │

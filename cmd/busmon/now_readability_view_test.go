@@ -147,7 +147,7 @@ func TestNowDrawerLastMessage(t *testing.T) {
 		lines = append(lines, l.text())
 	}
 	all := strings.Join(lines, "\n")
-	for _, want := range []string{"coder2 " + GlyphArrowR + " master", "approved by foureyes", "w nudge", "i reply here"} {
+	for _, want := range []string{"coder2 " + GlyphArrowR + " master", "approved by foureyes", "w nudge", "r reply here"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("the drawer lacks %q:\n%s", want, all)
 		}
@@ -161,8 +161,12 @@ func TestNowDrawerLastMessage(t *testing.T) {
 	if m = keys(t, m, kEnter); m.ui.now.selKey != "task:acl-sync-3" || m.rd.open() {
 		t.Fatalf("enter on a card with no item: selected %q page %v", m.ui.now.selKey, m.rd.open())
 	}
-	if m = keys(t, m, 'i'); m.ui.now.selKey != "task:acl-sync-3" || m.ui.line != lineNowReply {
-		t.Fatalf("i on the card: selected %q line %v", m.ui.now.selKey, m.ui.line)
+	if m = keys(t, m, 'r'); m.ui.now.selKey != "task:acl-sync-3" || m.ui.line != lineNowReply {
+		t.Fatalf("r on the card: selected %q line %v", m.ui.now.selKey, m.ui.line)
+	}
+	m = keys(t, m, kEsc)
+	if m = keys(t, m, 'i'); m.ui.now.selKey != "task:acl-sync-3" || m.ui.line != lineMessage {
+		t.Fatalf("i on the card stays the input line (board-redesign B): selected %q line %v", m.ui.now.selKey, m.ui.line)
 	}
 }
 

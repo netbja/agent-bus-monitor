@@ -12,26 +12,26 @@
 │  ▲ qa             blocked   11m     —        —        │                                                                                  │
 │  ○ ui-grok        quota     3m      —        —        │                                                                                  │
 ╰───────────────────────────────────────────────────────│                                                                                  │
-╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────│                                                                                  │
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progre│                                                                                  │
 │Waits on you · foureyes needs you in its terminal · t  │                                                                                  │
-│In progress                                  4 Review  │                                                                                  │
-│────────────────────────────────────────────── ────────│                                                                                  │
-│▌◆ ask review lot 1?               master · 4m  nothing│                                                                                  │
+│In progress                                    4 Review│                                                                                  │
+│──────────────────────────────────────────────── ──────│                                                                                  │
+│▌◆ ask review lot 1?                 master · 4m  nothi│                                                                                  │
 │▌ ask · "Merge lot 1 now?"                             │                                                                                  │
-│▌ ! answer · enter open                                │                                                                                  │
+│▌ ! answer · v page                                    │                                                                                  │
 │                                                       │                                                                                  │
-│ ◆ prompt need a decision on th… foureyes · 6m         │                                                                                  │
+│ ◆ prompt need a decision on the … foureyes · 6m       │                                                                                  │
 │  wait                                                 │                                                                                  │
-│  c chat · enter open                                  │    ╭──────────────────────────────────────────────────────────────────────────╮  │
+│  c chat · v page                                      │    ╭──────────────────────────────────────────────────────────────────────────╮  │
 │                                                       │    │ cmd/                                                                     │  │
-│ ◆ prompt blocked: waiting for … sentinel · 1m         │    │ cmd/busmon/compose.go                                                    │  │
+│ ◆ prompt blocked: waiting for an… sentinel · 1m       │    │ cmd/busmon/compose.go                                                    │  │
 │  wait                                                 │    │ cmd/busmon/                                                              │  │
-│  screen not readable here: no holder on this…         │    │ cmd/busmon/tea_compose.go                                                │  │
-│  t terminal · c chat · enter open                     │    │ docs/                                                                    │  │
+│  screen not readable here: no holder on this m…       │    │ cmd/busmon/tea_compose.go                                                │  │
+│  t terminal · c chat · v page                         │    │ docs/                                                                    │  │
 │                                                       │    │ docs/my notes.md                                                         │  │
-│ ◆ answer look at b1                     coder         │    │                                                                          │  │
+│ ◆ answer look at b1                       coder       │    │                                                                          │  │
 │  review · asks your review                            │  ● │                                                                          │─ │
-│  c chat · enter open                                  │ ╭──╰──────────────────────────────────────────────────────────────────────────╯╮ │
+│  c chat · v page                                      │ ╭──╰──────────────────────────────────────────────────────────────────────────╯╮ │
 │                                                       │ ▌ ❯ Please read @c                                                             │ │
 │ › 1 other open                                        │ ▌                                                                              │ │
 │                                                       │ ╰──────────────────────────────────────────────────────────────────────────────╯ │

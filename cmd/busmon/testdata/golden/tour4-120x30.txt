@@ -11,20 +11,20 @@
 ╰─────────────────────│   enter  open a line (once: in place; twice: the full text)              │─────────────────────╯
 ╭─  1 Board   2 Plan  │   u      the next unread line for you                                    │4 cards · 4 actions ─╮
 │Waits on you · fourey│   p P    the Plan full screen (esc returns)                              │                     │
-│In progress          │   f      filter Activity                                                 │                    0│
-│─────────────────────│   + -    Board and Plan: a tracked request's priority; agents take high  │─────────────────────│
+│In progress          │   f      filter Activity                                                 │aster · age 4m ──────│
+│─────────────────────│   + -    Board and Plan: a tracked request's priority; agents take high  │e lot 1 now? (1      │
 │▌◆ ask review lot 1? │          first                                                           │                     │
-│▌ ask · "Merge lot 1 │   F1 ?   help, every key                                                 │                     │
-│▌ ! answer · enter op│   F3     services                                                        │                     │
-│                     │   F5     project health                                                  │                     │
+│▌ ask · "Merge lot 1 │   F1 ?   help, every key                                                 │ · 4m                │
+│▌ ! answer · v page  │   F3     services                                                        │                     │
+│                     │   F5     project health                                                  │ge                   │
 │ ◆ prompt need a deci│   q      quit                                                            │                     │
 │  wait               │                                                                          │                     │
-│  c chat · enter open│ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │
+│  c chat · v page    │ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │
 │                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
-│ ◆ prompt blocked: waiting for an answ…                                                                               │
+│ ◆ prompt blocked: waiting for an ans…                                                                                │
 │  wait                                                                                                                │
-│  screen not readable here: no holder …                                                                               │
-│  t terminal · c chat · enter open                                                                                    │
+│  screen not readable here: no holder…                                                                                │
+│  t terminal · c chat · v page                                                                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  enter next   ← back   esc skip                                                                                         

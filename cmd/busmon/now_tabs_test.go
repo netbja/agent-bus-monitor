@@ -78,7 +78,7 @@ func TestNowDrawer(t *testing.T) {
 		t.Fatalf("selected: %q page %v, the pane:\n%s", m.ui.now.selKey, m.rd.top(), m.grid().plain())
 	}
 	plain := m.grid().plain()
-	for _, want := range []string{"c reply " + GlyphNone + " i reply here " + GlyphNone + " v page"} { // the keys line (step 1b §4), enter close gone
+	for _, want := range []string{"c reply " + GlyphNone + " r reply here " + GlyphNone + " v page"} { // the keys line (step 1b §4), enter close gone
 		if !strings.Contains(plain, want) {
 			t.Errorf("the drawer lacks %q:\n%s", want, plain)
 		}
@@ -93,7 +93,7 @@ func TestNowDrawer(t *testing.T) {
 	// typed text in it, never lost (reviewer-codex)
 	ask := m.snap.asks[0].ID
 	m.selectCardKey("ask:" + ask)
-	m = keys(t, m, 'i')
+	m = keys(t, m, 'r')
 	m = typeText(t, m, "dev")
 	if m = keys(t, m, kCtrlO); m.ui.compose == nil || m.ui.compose.kind != composeAnswer || m.ui.compose.askID != ask || string(m.ui.compose.area.text) != "dev" {
 		t.Fatalf("ctrl+o on an ask row: compose %+v", m.ui.compose)
@@ -186,7 +186,7 @@ func TestNowAnswerRecordsAsForYou(t *testing.T) {
 	viaNow := ask()
 	m := keys(t, shell(), '1')
 	m.selectCardKey("ask:" + viaNow)
-	m = keys(t, m, 'i')
+	m = keys(t, m, 'r')
 	m = typeText(t, m, "the dev branch")
 	m, cmd := pressCmd(t, m, kEnter)
 	run(t, m, cmd)

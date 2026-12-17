@@ -2,29 +2,29 @@
  paused · resumes in 1h52 (lunch)  claude 5h 62% │ 7d 41%  ‖ held by quota grok 100% · resets 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                
 ─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · enter or a click unfolds ──────
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 6 · Review 2 › Blocked 1 ─── 9 · 4 act ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new    In progress 6 · ‹ Review 2 › Blocked 1 ─── 9 · 4 act ─╮
 │Waits on you · foureyes needs you in its terminal · t                                             │
-│In progress                                     6 Review                                         2│
-│───────────────────────────────────────────────── ────────────────────────────────────────────────│
-│ ◆ ask review lot 1?                  master · 4m ▌spec-review                         coder · 25m│
-│  ask · "Merge lot 1 now?"                        ▌ review · waits foureyes 25m                   │
-│  ! answer · enter open                           ▌ c chat · enter open                           │
+│Review                                                  2 ─ spec-review · coder · age 3h ─────────│
+│─────────────────────────────────────────────────────────     c reply · r reply here · v page     │
+│▌spec-review                                  coder · 25m                                         │
+│▌ review · waits foureyes 25m                                                                     │
+│▌ c chat · v page                                                                                 │
 │                                                                                                  │
-│ ◆ prompt need a decision on the w… foureyes · 6m  strip title strip                         coder│
-│  wait                                              review                                        │
-│  c chat · enter open                               next up                                       │
-│                                                    c chat · enter open                           │
-│ ◆ answer look at b1                        coder                                                 │
-│  review · asks your review                                                                       │
-│  c chat · enter open                                                                             │
+│ strip title strip                                  coder                                         │
+│  review                                                                                          │
+│  next up                                                                                         │
+│  c chat · v page                                                                                 │
 │                                                                                                  │
-│ ◆ answer notes title notes                person                                                 │
-│  decide · your decision                                                                          │
-│  enter open                                                                                      │
 │                                                                                                  │
-│─ spec-review · coder · age 3h ───────────────────────────────────────────────────────────────────│
-│    c reply · i reply here · v page · enter close                                                 │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
 │                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   
- enter close   + - priority   ←→ h l column   d done   T triage   p P plan   F1 help   F5 health    
+ + - priority   ←→ h l column   d done   T triage   p P plan   tab frame   F1 help   F5 health      

@@ -24,7 +24,7 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 			l.setSel(l.nearestSelectable(i))
 			return nil, true
 		case ActOpen, ActNowPage, ActAsk, ActNowMerge, ActAttach, ActAskOrWrite, ActNowClose,
-			ActPriorityUp, ActPriorityDown, ActWorktree, ActChat:
+			ActPriorityUp, ActPriorityDown, ActWorktree, ActChat, ActNowReply:
 			m.ui.flash, m.ui.flashErr = "the selected card left the board", true
 			return nil, true
 		}
@@ -65,9 +65,9 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 		}
 		m.refresh()
 		return nil, true
-	case ActCompose: // i: on a card, the cursor into the detail pane's box; elsewhere the input line
+	case ActNowReply: // r: the cursor into the detail pane's box; i stays the input line (board-redesign B)
 		if !isRow {
-			return nil, false
+			return nil, true
 		}
 		if nowMerge(r) {
 			m.ui.flash, m.ui.flashErr = "a merge is not answered in the box: v opens it, the typed yes merges", true

@@ -14,27 +14,27 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 [1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m  [m[1m─────────────────────────────────────────────────────────────────────────────────────────────[m 4 cards · 4 actions [1m─╮[m
 [1m│[m[1mWaits on you[m · foureyes needs you in its terminal · t                                                                                                         [1m│[m
-[1m│[m[1mIn progress[m                                        4 [1mReview[m                                             0 [1mBlocked[m                                            0[1m│[m
-[1m│[m──────────────────────────────────────────────────── ──────────────────────────────────────────────────── ────────────────────────────────────────────────────[1m│[m
-[1m│[m[7m▌[m[1;7m◆ ask[m[7m [m[1;7mreview lot 1?                    [m[7m master · 4m[m  nothing here                                         nothing here                                       [1m│[m
-[1m│[m[7m▌[m[7m [m[7mask · "Merge lot 1 now?"                          [m                                                                                                          [1m│[m
-[1m│[m[7m▌[m[7m [m[7m! answer · enter open                             [m                                                                                                          [1m│[m
-[1m│[m                                                                                                                                                              [1m│[m
-[1m│[m [1m◆ prompt[m [1mneed a decision on the widt…[m foureyes · 6m                                                                                                          [1m│[m
+[1m│[m[1mIn progress[m                        4 [1mReview[m                             0 [1mBlocked[m                            0 ─ [1mreview lot 1?[m · master · age 4m ─────────────[1m│[m
+[1m│[m──────────────────────────────────── ──────────────────────────────────── ────────────────────────────────────     needs you: Merge lot 1 now? (1 more        [1m│[m
+[1m│[m[7m▌[m[1;7m◆ ask[m[7m [m[1;7mreview lot 1?    [m[7m master · 4m[m  nothing here                         nothing here                            questions)                                 [1m│[m
+[1m│[m[7m▌[m[7m [m[7mask · "Merge lot 1 now?"          [m                                                                               master → people · 4m                       [1m│[m
+[1m│[m[7m▌[m[7m [m[7m! answer · v page                 [m                                                                               review lot 1?                              [1m│[m
+[1m│[m                                                                                                                   ! answer · v page                          [1m│[m
+[1m│[m [1m◆ prompt[m [1mneed a decision on the wi…[m                                                                                                                          [1m│[m
 [1m│[m  wait                                                                                                                                                        [1m│[m
-[1m│[m  c chat · enter open                                                                                                                                         [1m│[m
+[1m│[m  c chat · v page                                                                                                                                             [1m│[m
 [1m│[m                                                                                                                                                              [1m│[m
-[1m│[m [1m◆ prompt[m [1mblocked: waiting for an ans…[m sentinel · 1m                                                                                                          [1m│[m
+[1m│[m [1m◆ prompt[m [1mblocked: waiting for an a…[m                                                                                                                          [1m│[m
 [1m│[m  wait                                                                                                                                                        [1m│[m
-[1m│[m  screen not readable here: no holder on this machi…                                                                                                          [1m│[m
-[1m│[m  t terminal · c chat · enter open                                                                                                                            [1m│[m
+[1m│[m  screen not readable here: no hold…                                                                                                                          [1m│[m
+[1m│[m  t terminal · c chat · v page                                                                                                                                [1m│[m
 [1m│[m                                                                                                                                                              [1m│[m
-[1m│[m [1m◆ answer[m [1mlook at b1                          [m coder                                                                                                          [1m│[m
+[1m│[m [1m◆ answer[m [1mlook at b1          [m coder                                                                                                                          [1m│[m
 [1m│[m  review · asks your review                                                                                                                                   [1m│[m
-[1m│[m  c chat · enter open                                                                                                                                         [1m│[m
+[1m│[m  c chat · v page                                                                                                                                             [1m│[m
 [1m│[m                                                                                                                                                              [1m│[m
 [1m│[m › 1 other open                                                                                                                                               [1m│[m
 [1m│[m                                                                                                                                                              [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                                                               
- [1menter[m expand   [1m←→ h l[m column   [1md[m done   [1mT[m triage   [1mp P[m plan   [1mtab[m frame   [1m/ ^P[m commands   [1m1-3[m tabs   [1m↑↓ j k[m select   [1my[m copy   [1mf[m filter   [1mF1[m help   [1mF5[m health   
+ [1menter[m answer   [1m←→ h l[m column   [1md[m done   [1mT[m triage   [1mp P[m plan   [1mtab[m frame   [1m/ ^P[m commands   [1m1-3[m tabs   [1m↑↓ j k[m select   [1my[m copy   [1mf[m filter   [1mF1[m help   [1mF5[m health   

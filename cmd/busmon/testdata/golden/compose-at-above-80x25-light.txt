@@ -2,22 +2,22 @@
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
 ─ Agents ─ 10 agents · 1 working│  Chat   @coder  │  ctx 85%       Directive ▼ │
-╭─  1 Board   2 Plan   3 Act    │ ──────────────────────────────────────────── │
-│Waits on you · foureyes needs y│ ? sender not verified: a bus name is not bo… │
-│In progress                    │                                              │
-│───────────────────────────────│ ──────────────── Mon 10-26 ───────────────── │
-│▌◆ ask review lot 1?        mas│ ▌ you  14:50 ?                               │
-│▌ ask · "Merge lot 1 now?"     │ ▌ review lot 1                               │
-│▌ ! answer · enter open        │                                              │
+╭─  1 Board   2 Plan   3 Activit│ ──────────────────────────────────────────── │
+│Waits on you · foureyes needs y│ ──────────────── Mon 10-26 ───────────────── │
+│In progress                    │ 14:50 you? (unverified)                      │
+│───────────────────────────────│   review lot 1                               │
+│▌◆ ask review lot 1?      maste│                                              │
+│▌ ask · "Merge lot 1 now?"     │                                              │
+│▌ ! answer · v page            │                                              │
 │                               │                                              │
 │ ◆ prompt need a decision on th│    ╭──────────────────────────────────────╮  │
 │  wait                         │    │ cmd/                                 │  │
-│  c chat · enter open          │    │ cmd/busmon/compose.go                │  │
+│  c chat · v page              │    │ cmd/busmon/compose.go                │  │
 │                               │    │ cmd/busmon/                          │  │
 │ ◆ prompt blocked: waiting for │    │ cmd/busmon/tea_compose.go            │  │
 │  wait                         │  ● │ docs/                                │─ │
 │  screen not readable here: no │ ╭──│ docs/my notes.md                     │╮ │
-│  t terminal · c chat · enter o│ ▌ ❯╰──────────────────────────────────────╯│ │
+│  t terminal · c chat · v page │ ▌ ❯╰──────────────────────────────────────╯│ │
 │                               │ ▌    @c                                    │ │
 │ ◆ answer look at b1           │ ╰──────────────────────────────────────────╯ │
 ╰───────────────────────────────│ ↑↓ choose   Enter insert   Tab open folder   │

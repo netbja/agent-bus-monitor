@@ -10,26 +10,26 @@
 │  ▲ docs           blocked   50m     —        —│ ▌ review lot 1                                                       │
 │  ▲ qa             blocked   11m     —        —│                                                                      │
 ╰───────────────────────────────────────────────│                                                                      │
-╭─  1 Board   2 Plan   3 Activity · 7 new   ────│                                                                      │
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ I│                                                                      │
 │Waits on you · foureyes needs you in its termin│                                                                      │
-│In progress                           4 Review │                                                                      │
-│─────────────────────────────────────── ───────│                                                                      │
-│▌◆ ask review lot 1?        master · 4m  nothin│                                                                      │
+│In progress                          4 Review  │                                                                      │
+│────────────────────────────────────── ────────│                                                                      │
+│▌◆ ask review lot 1?       master · 4m  nothing│                                                                      │
 │▌ ask · "Merge lot 1 now?"                     │                                                                      │
-│▌ ! answer · enter open                        │                                                                      │
+│▌ ! answer · v page                            │                                                                      │
 │                                               │                                                                      │
-│ ◆ prompt need a decision on the width…        │                                                                      │
+│ ◆ prompt need a decision on the widt…         │                                                                      │
 │  wait                                         │                                                                      │
-│  c chat · enter open                          │                                                                      │
+│  c chat · v page                              │                                                                      │
 │                                               │                                                                      │
-│ ◆ prompt blocked: waiting for an answ…        │                                                                      │
+│ ◆ prompt blocked: waiting for an ans…         │                                                                      │
 │  wait                                         │                                                                      │
-│  screen not readable here: no holder …        │  ● coder · working · 2m ──────────────────────────────────────────── │
-│  t terminal · c chat · enter open             │ ╭──────────────────────────────────────────────────────────────────╮ │
+│  screen not readable here: no holder…         │  ● coder · working · 2m ──────────────────────────────────────────── │
+│  t terminal · c chat · v page                 │ ╭──────────────────────────────────────────────────────────────────╮ │
 │                                               │ ▌ ❯ first line                                                     │ │
-│ ◆ answer look at b1              coder        │ ▌   second line                                                    │ │
+│ ◆ answer look at b1             coder         │ ▌   second line                                                    │ │
 │  review · asks your review                    │ ▌   third                                                          │ │
-│  c chat · enter open                          │ ╰──────────────────────────────────────────────────────────────────╯ │
+│  c chat · v page                              │ ╰──────────────────────────────────────────────────────────────────╯ │
 ╰───────────────────────────────────────────────│ Ctrl+S send   Enter new line   Tab agent   Esc draft                 │
 ›                                               │ Ctrl+O context   Ctrl+N mode                                 3 lines │
                                                 ╰──────────────────────────────────────────────────────────────────────╯

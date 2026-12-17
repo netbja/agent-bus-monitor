@@ -504,7 +504,7 @@ func (m *Model) nowKeysLine(r nowRow, indent string) Line {
 		if r.Section == nowAttention {
 			ks = append(ks, [2]string{"w", "nudge"})
 		}
-		ks = append(ks, [2]string{"c", "reply"}, [2]string{"i", "reply here"})
+		ks = append(ks, [2]string{"c", "reply"}, [2]string{"r", "reply here"})
 	}
 	if r.Key != aclNowKey && !nowPromote(r) && m.nowHasPage(r) {
 		ks = append(ks, [2]string{"v", "page"})

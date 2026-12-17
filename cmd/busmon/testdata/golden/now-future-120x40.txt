@@ -12,29 +12,29 @@
 │  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                │
 │  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok              ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────── 7 cards · 4 actions ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 4 · Review 2 › Blocked 1 ───────────── 7 cards · 4 actions ─╮
 │Waits on you · foureyes needs you in its terminal · t                                                                 │
-│In progress                           4 Review                                2 Blocked                              1│
-│─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────│
-│▌◆ ask review lot 1?        master · 4m  ◆ merge x                        coder  quota-fix                    qa · 40m│
-│▌ ask · "Merge lot 1 now?"                merge · x: ready to merge               ✗ blocked · out of quota            │
-│▌ ! answer · enter open                   m merge · enter open                    w nudge · c chat · enter open       │
+│In progress                          4 Review                               2 ─ review lot 1? · master · age 4m ──────│
+│────────────────────────────────────── ──────────────────────────────────────     needs you: Merge lot 1 now? (1      │
+│▌◆ ask review lot 1?       master · 4m  ◆ merge x                       coder     more questions)                     │
+│▌ ask · "Merge lot 1 now?"               merge · x: ready to merge                master → people · 4m                │
+│▌ ! answer · v page                      m merge · v page                         review lot 1?                       │
+│                                                                                  ! answer · v page                   │
+│ ◆ prompt need a decision on the widt…  spec-review               coder · 25m                                         │
+│  wait                                   review · waits foureyes 25m                                                  │
+│  c chat · v page                        c chat · v page                                                              │
 │                                                                                                                      │
-│ ◆ prompt need a decision on the width…  spec-review                coder · 25m                                       │
-│  wait                                    review · waits foureyes 25m                                                 │
-│  c chat · enter open                     c chat · enter open                                                         │
-│                                                                                                                      │
-│ ◆ answer look at b1              coder                                                                               │
+│ ◆ answer look at b1             coder                                                                                │
 │  review · asks your review                                                                                           │
-│  c chat · enter open                                                                                                 │
+│  c chat · v page                                                                                                     │
 │                                                                                                                      │
-│ busmon-charm-b              coder · 1h                                                                               │
+│ busmon-charm-b             coder · 1h                                                                                │
 │  accepted 20m ago                                                                                                    │
-│  c chat · enter open                                                                                                 │
+│  c chat · v page                                                                                                     │
 │                                                                                                                      │
 │ › 1 queued                                                                                                           │
 │                                                                                                                      │
 │                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- enter expand   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   F1 help   F5 health          
+ enter answer   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   F1 help   F5 health          

@@ -11,20 +11,20 @@
 ╰─────────────────────│   Agents      each agent, its state and how fresh it is                  │─────────────────────╯
 ╭─  1 Board   2 Plan  │   1 Board     one card per task in the column of its stage: For you, In  │4 cards · 4 actions ─╮
 │Waits on you · fourey│               progress, Review, Merge, Blocked; a warning is a mark on   │                     │
-│In progress          │               its card                                                   │                    0│
-│─────────────────────│   2 Plan      the plan's roadmap: now, next, later                       │─────────────────────│
+│In progress          │               its card                                                   │aster · age 4m ──────│
+│─────────────────────│   2 Plan      the plan's roadmap: now, next, later                       │e lot 1 now? (1      │
 │▌◆ ask review lot 1? │   3 Activity  everything said on the bus, live                           │                     │
-│▌ ask · "Merge lot 1 │                                                                          │                     │
-│▌ ! answer · enter op│ tab moves the focus between panels; 1-3 pick one of the tabs; ←→ h l     │                     │
-│                     │ move between the Board's columns.                                        │                     │
+│▌ ask · "Merge lot 1 │                                                                          │ · 4m                │
+│▌ ! answer · v page  │ tab moves the focus between panels; 1-3 pick one of the tabs; ←→ h l     │                     │
+│                     │ move between the Board's columns.                                        │ge                   │
 │ ◆ prompt need a deci│                                                                          │                     │
 │  wait               │ New project? Run agentbus init in your shell: it interviews you and      │                     │
-│  c chat · enter open│ drafts a plan.                                                           │                     │
+│  c chat · v page    │ drafts a plan.                                                           │                     │
 │                     │                                                                          │                     │
 │ ◆ prompt blocked: wa│ ● ○ ○ ○ ○   enter next · ← back · esc skip                               │                     │
 │  wait               ╰──────────────────────────────────────────────────────────────────────────╯                     │
-│  screen not readable here: no holder …                                                                               │
-│  t terminal · c chat · enter open                                                                                    │
+│  screen not readable here: no holder…                                                                                │
+│  t terminal · c chat · v page                                                                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  enter next   ← back   esc skip                                                                                         

@@ -372,7 +372,7 @@ func TestAuditPageACLDetail(t *testing.T) {
 
 // Enter on Now's ACL row: the drawer shows the escaped lines (now-tab-
 // readability: at most three, the first and how many more) and says v opens
-// the box; i writes no message.
+// the box; r writes no message.
 func TestNowACLDrawerAndNoReply(t *testing.T) {
 	f := &aclFake{answers: map[string][]aclAnswer{}}
 	m := aclShell(t, f, nil, "", nil)
@@ -386,7 +386,7 @@ func TestNowACLDrawerAndNoReply(t *testing.T) {
 			t.Errorf("no %q in the drawer:\n%s", want, screen)
 		}
 	}
-	m = keys(t, m, 'i')
+	m = keys(t, m, 'r')
 	if m.ui.line == lineNowReply || !m.ui.flashErr || !strings.Contains(m.ui.flash, "its own box") {
 		t.Fatalf("line %v flash %q", m.ui.line, m.ui.flash)
 	}

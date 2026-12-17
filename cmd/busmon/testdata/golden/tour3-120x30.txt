@@ -11,20 +11,20 @@
 ╰─────────────────────│ An agent that needs your decision asks a question. It shows in For you   │─────────────────────╯
 ╭─  1 Board   2 Plan  │ with ●, and the agent reads waiting.                                     │4 cards · 4 actions ─╮
 │Waits on you · fourey│                                                                          │                     │
-│In progress          │   ! F4  open its questions                                               │                    0│
-│─────────────────────│   1-9   pick an answer                                                   │─────────────────────│
+│In progress          │   ! F4  open its questions                                               │aster · age 4m ──────│
+│─────────────────────│   1-9   pick an answer                                                   │e lot 1 now? (1      │
 │▌◆ ask review lot 1? │   o     Other: write your own answer in the compose window               │                     │
-│▌ ask · "Merge lot 1 │                                                                          │                     │
-│▌ ! answer · enter op│ Your answer wakes the agent; nothing else is needed.                     │                     │
-│                     │                                                                          │                     │
+│▌ ask · "Merge lot 1 │                                                                          │ · 4m                │
+│▌ ! answer · v page  │ Your answer wakes the agent; nothing else is needed.                     │                     │
+│                     │                                                                          │ge                   │
 │ ◆ prompt need a deci│ ○ ○ ● ○ ○   enter next · ← back · esc skip                               │                     │
 │  wait               ╰──────────────────────────────────────────────────────────────────────────╯                     │
-│  c chat · enter open                                                                                                 │
+│  c chat · v page                                                                                                     │
 │                                                                                                                      │
-│ ◆ prompt blocked: waiting for an answ…                                                                               │
+│ ◆ prompt blocked: waiting for an ans…                                                                                │
 │  wait                                                                                                                │
-│  screen not readable here: no holder …                                                                               │
-│  t terminal · c chat · enter open                                                                                    │
+│  screen not readable here: no holder…                                                                                │
+│  t terminal · c chat · v page                                                                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  enter next   ← back   esc skip                                                                                         
