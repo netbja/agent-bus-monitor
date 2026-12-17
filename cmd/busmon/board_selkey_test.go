@@ -1,17 +1,16 @@
 package main
 
 import (
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
-// board-plan-refinements §4.1: the Board's selection and its drawer are
+// board-plan-refinements §4.1: the Board's selection and its detail pane are
 // bound to a card's key. A refresh that moves, adds or removes cards
-// keeps the selected card selected wherever it went, and the drawer on
-// it; the drawer closes when its card is gone and never shows another.
+// keeps the selected card selected wherever it went, and the detail pane on
+// it; the pane never shows another card (board-redesign §3.2).
 
 // selKeyShell is the Board with edit applied to its first snapshot, and a
 // poll that redraws it from another snapshot.
@@ -42,16 +41,11 @@ func reviewCard(s *snapshot, task string, ago time.Duration) {
 			CreatedAt: shellNow.Add(-ago).UnixMilli(), AcceptedAt: shellNow.Add(-ago).UnixMilli()}}
 }
 
-// drawerNames is the drawer's rule naming key's subject, as drawn.
+// drawerNames is the detail pane's rule naming key's subject, as drawn
+// (board-redesign §3.2: the drawer's lines, at the right).
 func drawerNames(t *testing.T, m Model, key string) bool {
 	t.Helper()
-	r, ok := m.nowRowByKey(key)
-	if !ok || len(m.boardV.drawer) == 0 {
-		return false
-	}
-	rows := strings.Split(m.grid().plain(), "\n")
-	y := m.layout.Lower.Y + 1 + m.boardV.y0() + m.boardV.boardH
-	return strings.Contains(rows[y], Preview(nowScrub(r.Subject)))
+	return paneNames(t, m, key)
 }
 
 // A refresh adds cards above the selected one: it stays selected, the
@@ -60,37 +54,19 @@ func drawerNames(t *testing.T, m Model, key string) bool {
 func TestBoardSelectionSurvivesAReorder(t *testing.T) {
 	m, poll := selKeyShell(t, nil)
 	m.selectCardKey("task:spec-review")
-	m = keys(t, m, kEnter)
 	m = poll(m, func(s *snapshot) {
 		reviewCard(s, "aaa-first", 4*time.Hour)
 		reviewCard(s, "aab-second", 5*time.Hour)
 	})
-	if sel := m.lists.now.Selected(); sel != "task:spec-review" || m.ui.now.drawer != "task:spec-review" || !drawerNames(t, m, "task:spec-review") {
-		t.Fatalf("after a reorder: selection %q, drawer %q", sel, m.ui.now.drawer)
+	if sel := m.lists.now.Selected(); sel != "task:spec-review" || !drawerNames(t, m, "task:spec-review") {
+		t.Fatalf("after a reorder: selection %q, the pane not on it", sel)
 	}
 }
 
-// The selected card is deleted by a refresh, another card left in its
-// column: the drawer closes and the neighbour's drawer is not drawn (the
-// list's nearest card is selected, the drawer never follows it).
-func TestBoardDrawerClosesWhenItsCardGoes(t *testing.T) {
-	other := func(s *snapshot) { reviewCard(s, "zzz-other", 5*time.Hour) }
-	m, poll := selKeyShell(t, other)
-	m.selectCardKey("task:spec-review")
-	m = keys(t, m, kEnter)
-	gone := func(s *snapshot) { other(s); delete(s.board, "spec-review") }
-	m = poll(m, gone)
-	if m.lists.now.Selected() != "task:zzz-other" {
-		t.Fatalf("fixture: the nearest card %q, want task:zzz-other", m.lists.now.Selected())
-	}
-	if m.ui.now.drawer != "" || len(m.boardV.drawer) != 0 {
-		t.Fatalf("the card is gone: drawer %q, %d lines drawn", m.ui.now.drawer, len(m.boardV.drawer))
-	}
-	// The next poll does not reopen it on whatever is selected now.
-	if m = poll(m, gone); m.ui.now.drawer != "" {
-		t.Fatalf("reopened on %q", m.ui.now.drawer)
-	}
-}
+// The selected card deleted by a refresh: board_detail_test.go's
+// TestBoardSelectedCardLeftStaysOnSlot (board-redesign §3.2, Q6) holds what
+// TestBoardDrawerClosesWhenItsCardGoes held, the neighbour never shown in its
+// place, and adds the empty slot.
 
 // A card moves Review -> Blocked (its request blocked): still selected, its
 // column now the active one, its drawer still open on it. An ask on it moved
@@ -104,15 +80,14 @@ func TestBoardSelectionFollowsAMovedCard(t *testing.T) {
 		t.Fatalf("fixture: spec-review with an ask in %v, want Review", c)
 	}
 	m.selectCardKey("task:spec-review")
-	m = keys(t, m, kEnter)
 	m = poll(m, func(s *snapshot) {
 		e := s.board["spec-review"]
 		e.State = "blocked"
 		s.board["spec-review"] = e
 		s.requests = boardRequests(s.board)
 	})
-	if m.ui.now.col != boardBlocked || m.lists.now.Selected() != "task:spec-review" || m.ui.now.drawer != "task:spec-review" || !drawerNames(t, m, "task:spec-review") {
-		t.Fatalf("moved to Blocked: column %v, selection %q, drawer %q", m.ui.now.col, m.lists.now.Selected(), m.ui.now.drawer)
+	if m.ui.now.col != boardBlocked || m.lists.now.Selected() != "task:spec-review" || !drawerNames(t, m, "task:spec-review") {
+		t.Fatalf("moved to Blocked: column %v, selection %q, the pane not on it", m.ui.now.col, m.lists.now.Selected())
 	}
 }
 
@@ -123,9 +98,9 @@ func TestBoardDrawerAcrossGolden(t *testing.T) {
 	m, _ := boardShell(t, 160, 45, nil)
 	m.selectCardKey("task:busmon-charm-b") // In progress keeps a card, not a fold line, for the return
 	m.selectCardKey("task:spec-review")
-	m = keys(t, m, kEnter, 'h')
-	if m.ui.now.col != boardInProgress || m.ui.now.drawer != m.lists.now.Selected() {
-		t.Fatalf("after h: column %v, drawer %q, selection %q", m.ui.now.col, m.ui.now.drawer, m.lists.now.Selected())
+	m = keys(t, m, 'h')
+	if m.ui.now.col != boardInProgress || !drawerNames(t, m, m.lists.now.Selected()) {
+		t.Fatalf("after h: column %v, selection %q, the pane not on it", m.ui.now.col, m.lists.now.Selected())
 	}
 	checkGolden(t, "board-drawer-across-160x45.txt", m.grid().plain()+"\n")
 }

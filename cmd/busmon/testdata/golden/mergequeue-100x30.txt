@@ -1,30 +1,30 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2                   15:04:05 
  ♙ Charlie  claude 5h 62% │ 7d 41%  grok 5h 100%  ‖ held by quota grok 100% · resets 15:44          
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 4 · Review 1 › Blocked 0 ─── 5 · 4 act ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new    In progress 4 · ‹ Review 1 › Blocked 0 ─── 5 · 4 act ─╮
 │Waits on you · foureyes needs you in its terminal · t                                             │
-│In progress                                     4 Review                                         1│
-│───────────────────────────────────────────────── ────────────────────────────────────────────────│
-│ ◆ ask review lot 1?                  master · 4m ▌request priority                      feat · 1h│
-│  ask · "Merge lot 1 now?"                        ▌ merge · ready                                 │
-│  ! answer · enter open                           ▌ enter open                                    │
+│Review                                                  1 ─ request priority · feat · age 1h ─────│
+│─────────────────────────────────────────────────────────     PR #309 request priority            │
+│▌request priority                               feat · 1h     m merge                             │
+│▌ merge · ready                                                                                   │
+│▌ v page                                                                                          │
 │                                                                                                  │
-│ ◆ prompt need a decision on the w… foureyes · 6m                                                 │
-│  wait                                                                                            │
-│  c chat · enter open                                                                             │
 │                                                                                                  │
-│ ◆ prompt blocked: waiting for an … sentinel · 1m                                                 │
-│  wait                                                                                            │
-│  screen not readable here: no holder on this ma…                                                 │
-│  t terminal · c chat · enter open                                                                │
 │                                                                                                  │
-│ ◆ answer look at b1                        coder                                                 │
-│  review · asks your review                                                                       │
-│  c chat · enter open                                                                             │
 │                                                                                                  │
-│ › 1 other open                                                                                   │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
 │                                                                                                  │
 │                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   
- enter expand   ←→ h l column   d done   T triage   p P plan   tab frame   F1 help   F5 health      
+ ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   F1 help   F5 health     

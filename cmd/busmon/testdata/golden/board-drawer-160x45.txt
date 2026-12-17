@@ -15,31 +15,31 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────── 7 cards · 3 actions · 1 ⚠ ─╮
 │Waits on you · foureyes needs you in its terminal · t                                                                                                         │
-│In progress                                        4 Review                                             2 Blocked                                            1│
-│──────────────────────────────────────────────────── ──────────────────────────────────────────────────── ────────────────────────────────────────────────────│
-│ ◆ ask review lot 1?                     master · 4m  evil name[2Jx                            coder · 3h  quota-fix                                  qa · 40m│
-│  ask · "Merge lot 1 now?"                             review                                               ✗ blocked · out of quota                          │
-│  ! answer · enter open                                ⚠ review with no gate open                           w nudge · c chat · enter open                     │
-│                                                       c close or challenge · enter open                                                                      │
-│ ◆ prompt need a decision on the widt… foureyes · 6m                                                                                                          │
-│  wait                                               ▌spec-review                             coder · 25m                                                     │
-│  c chat · enter open                                ▌ review · waits foureyes 25m                                                                            │
-│                                                     ▌ c chat · enter open                                                                                    │
-│ ◆ answer look at b1                           coder                                                                                                          │
+│In progress                        4 Review                             2 Blocked                            1 ─ spec-review · coder · age 3h ────────────────│
+│──────────────────────────────────── ──────────────────────────────────── ────────────────────────────────────     c reply · r reply here · v page            │
+│ ◆ ask review lot 1?     master · 4m  evil name[2Jx            coder · 3h  quota-fix                  qa · 40m                                                │
+│  ask · "Merge lot 1 now?"             review                               ✗ blocked · out of quota                                                          │
+│  ! answer · v page                    ⚠ review with no gate open           w nudge · c chat · v page                                                         │
+│                                       c close or challenge · v page                                                                                          │
+│ ◆ prompt need a decision on the wi…                                                                                                                          │
+│  wait                               ▌spec-review             coder · 25m                                                                                     │
+│  c chat · v page                    ▌ review · waits foureyes 25m                                                                                            │
+│                                     ▌ c chat · v page                                                                                                        │
+│ ◆ answer look at b1           coder                                                                                                                          │
 │  review · asks your review                                                                                                                                   │
-│  c chat · enter open                                                                                                                                         │
+│  c chat · v page                                                                                                                                             │
 │                                                                                                                                                              │
-│ busmon-charm-b                           coder · 1h                                                                                                          │
+│ busmon-charm-b           coder · 1h                                                                                                                          │
 │  accepted 20m ago                                                                                                                                            │
-│  c chat · enter open                                                                                                                                         │
+│  c chat · v page                                                                                                                                             │
 │                                                                                                                                                              │
 │ › 1 queued                                                                                                                                                   │
 │                                                                                                                                                              │
 │                                                                                                                                                              │
 │                                                                                                                                                              │
-│─ spec-review · coder · age 3h ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│    c reply · i reply here · v page · enter close                                                                                                             │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
 │                                                                                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                                               
- enter close   + - priority   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   1-3 tabs   ↑↓ j k select   F1 help   F5 health         
+ + - priority   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   1-3 tabs   ↑↓ j k select   y copy   f filter   F1 help   F5 health   

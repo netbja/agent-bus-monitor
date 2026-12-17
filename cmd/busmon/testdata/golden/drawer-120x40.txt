@@ -12,29 +12,29 @@
 │  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                │
 │  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok              ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────── 7 cards · 3 actions · 1 ⚠ ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 4 · Review 2 › Blocked 1 ─────── 7 cards · 3 actions · 1 ⚠ ─╮
 │Waits on you · foureyes needs you in its terminal · t                                                                 │
-│In progress                           4 Review                                2 Blocked                              1│
-│─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────│
-│ ◆ ask review lot 1?        master · 4m ▌spec-review                coder · 25m  quota-fix                    qa · 40m│
-│  ask · "Merge lot 1 now?"              ▌ merge · ready                           ✗ blocked · out of quota            │
-│  ! answer · enter open                 ▌ enter open                              w nudge · c chat · enter open       │
+│In progress                          4 Review                               2 ─ spec-review · coder · age 3h ─────────│
+│────────────────────────────────────── ──────────────────────────────────────     coder → master · 5m                 │
+│ ◆ ask review lot 1?       master · 4m ▌spec-review               coder · 25m     spec-review r2 fixed: the folded    │
+│  ask · "Merge lot 1 now?"             ▌ merge · ready                            group has its test, and the filter  │
+│  ! answer · v page                    ▌ v page                                   case starts off the first card.     │
+│                                                                                  Both reviewers re-challenged at     │
+│ ◆ prompt need a decision on the widt…  evil name[2Jx              coder · 3h     the new head.                       │
+│  wait                                   review                                   PR #1234 spec review fixes · CI     │
+│  c chat · v page                        ⚠ review with no gate open               green · 1 approval                  │
+│                                         c close or challenge · v page            review 1/1: approved by foureyes;   │
+│ ◆ answer look at b1             coder                                            asked foureyes                      │
+│  review · asks your review                                                       m merge · v page                    │
+│  c chat · v page                                                                                                     │
 │                                                                                                                      │
-│ ◆ prompt need a decision on the width…  evil name[2Jx               coder · 3h                                       │
-│  wait                                    review                                                                      │
-│  c chat · enter open                     ⚠ review with no gate open                                                  │
-│                                          c close or challenge · enter open                                           │
-│ ◆ answer look at b1              coder                                                                               │
-│  review · asks your review                                                                                           │
-│  c chat · enter open                                                                                                 │
-│─ spec-review · coder · age 3h ───────────────────────────────────────────────────────────────────────────────────────│
-│    coder → master · 5m                                                                                               │
-│    spec-review r2 fixed: the folded group has its test, and the filter case starts off the first card. Both          │
-│    reviewers re-challenged at the new head.                                                                          │
-│    PR #1234 spec review fixes · CI green · 1 approval                                                                │
-│    review 1/1: approved by foureyes; asked foureyes                                                                  │
-│    m merge · v page · enter close                                                                                    │
+│ busmon-charm-b             coder · 1h                                                                                │
+│  accepted 20m ago                                                                                                    │
+│  c chat · v page                                                                                                     │
+│                                                                                                                      │
+│ › 1 queued                                                                                                           │
+│                                                                                                                      │
 │                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- enter close   + - priority   ←→ h l column   d done   T triage   p P plan   tab frame   y copy   F1 help   F5 health   
+ + - priority   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   F1 help   F5 health          

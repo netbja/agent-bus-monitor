@@ -2,29 +2,29 @@
  claude 5h 62% │ 7d 41%  grok 5h 100%  ‖ held by quota grok 100% · resets 15:44 
  ⚠ master is down: no request can be cancelled or reassigned · +4 alerts (F5)   
 ─ Agents ─ 9 agents · 1 working · 2 blocked · 1 dormant (a shows) ──────────────
-╭─  1 Board   2 Plan   3 Act    ‹ In progress 4 · Review 2 › Blo… ─ 7 · 4 act ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 4 › R… ─ 7 · 4 act ─╮
 │Waits on you · foureyes needs you in its terminal · t                         │
-│In progress                           4 Review                               2│
-│─────────────────────────────────────── ──────────────────────────────────────│
-│▌◆ ask review lot 1?        master · 4m  ◆ merge x                       coder│
-│▌ ask · "Merge lot 1 now?"                merge · x: ready to merge           │
-│▌ ! answer · enter open                   m merge · enter open                │
+│In progress                         4 ─ review lot 1? · master · age 4m ──────│
+│─────────────────────────────────────     needs you: Merge lot 1 now? (1      │
+│▌◆ ask review lot 1?      master · 4m     more questions)                     │
+│▌ ask · "Merge lot 1 now?"                master → people · 4m                │
+│▌ ! answer · v page                       review lot 1?                       │
+│                                          ! answer · v page                   │
+│ ◆ prompt need a decision on the wid…                                         │
+│  wait                                                                        │
+│  c chat · v page                                                             │
 │                                                                              │
-│ ◆ prompt need a decision on the width…  spec-review               coder · 25m│
-│  wait                                    review · waits foureyes 25m         │
-│  c chat · enter open                     c chat · enter open                 │
-│                                                                              │
-│ ◆ answer look at b1              coder                                       │
+│ ◆ answer look at b1            coder                                         │
 │  review · asks your review                                                   │
-│  c chat · enter open                                                         │
+│  c chat · v page                                                             │
 │                                                                              │
-│ busmon-charm-b              coder · 1h                                       │
+│ busmon-charm-b            coder · 1h                                         │
 │  accepted 20m ago                                                            │
-│  c chat · enter open                                                         │
+│  c chat · v page                                                             │
 │                                                                              │
 │ › 1 queued                                                                   │
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- enter expand   ←→ h l column   d done   T triage   F1 help   F5 health         
+ enter answer   ←→ h l column   d done   T triage   F1 help   F5 health         

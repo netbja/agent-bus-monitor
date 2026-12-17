@@ -19,6 +19,7 @@ KEYS
   space                Board: fold or unfold the selected group card or › queued line
   space                Plan: open every group, again only the selected task's (j k open the group they move into)
   m                    Board: on a card whose PR is ready to merge, merge it after you type yes (master checks your yes and merges); on another card it says why not
+  r                    Board: reply to the selected card in the detail pane's box (i stays the input line)
   x                    Board: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)
   enter v              detail
   y                    copy

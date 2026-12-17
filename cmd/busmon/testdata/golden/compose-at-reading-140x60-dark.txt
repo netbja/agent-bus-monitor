@@ -14,26 +14,26 @@
 │  ● release        working   7m      —        —        │                                                                                  │
 │  ○ ui-kimi        paused    9m      —        —        │                                                                                  │
 ╰───────────────────────────────────────────────────────│                                                                                  │
-╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────│                                                                                  │
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progre│                                                                                  │
 │Waits on you · foureyes needs you in its terminal · t  │                                                                                  │
-│In progress                                  4 Review  │                                                                                  │
-│────────────────────────────────────────────── ────────│                                                                                  │
-│▌◆ ask review lot 1?               master · 4m  nothing│                                                                                  │
+│In progress                                    4 Review│                                                                                  │
+│──────────────────────────────────────────────── ──────│                                                                                  │
+│▌◆ ask review lot 1?                 master · 4m  nothi│                                                                                  │
 │▌ ask · "Merge lot 1 now?"                             │                                                                                  │
-│▌ ! answer · enter open                                │                                                                                  │
+│▌ ! answer · v page                                    │                                                                                  │
 │                                                       │                                                                                  │
-│ ◆ prompt need a decision on th… foureyes · 6m         │                                                                                  │
+│ ◆ prompt need a decision on the … foureyes · 6m       │                                                                                  │
 │  wait                                                 │                                                                                  │
-│  c chat · enter open                                  │                                                                                  │
+│  c chat · v page                                      │                                                                                  │
 │                                                       │                                                                                  │
-│ ◆ prompt blocked: waiting for … sentinel · 1m         │                                                                                  │
+│ ◆ prompt blocked: waiting for an… sentinel · 1m       │                                                                                  │
 │  wait                                                 │                                                                                  │
-│  screen not readable here: no holder on this…         │                                                                                  │
-│  t terminal · c chat · enter open                     │                                                                                  │
+│  screen not readable here: no holder on this m…       │                                                                                  │
+│  t terminal · c chat · v page                         │                                                                                  │
 │                                                       │                                                                                  │
-│ ◆ answer look at b1                     coder         │                                                                                  │
+│ ◆ answer look at b1                       coder       │                                                                                  │
 │  review · asks your review                            │                                                                                  │
-│  c chat · enter open                                  │                                                                                  │
+│  c chat · v page                                      │                                                                                  │
 │                                                       │                                                                                  │
 │ › 1 other open                                        │                                                                                  │
 │                                                       │                                                                                  │

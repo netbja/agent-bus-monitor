@@ -14,26 +14,26 @@
 │  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                                    │
 │  ○ ui-kimi        paused    9m      —        —           —     —     for you                  charlie: your call on the tabs             │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────────────────────────── 4 cards · 4 actions ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 4 · Review 0 › Blocked 0 ───────────────────────────────── 4 cards · 4 actions ─╮
 │Waits on you · foureyes needs you in its terminal · t                                                                                     │
-│In progress                                  4 Review                                      0 Blocked                                     0│
-│────────────────────────────────────────────── ───────────────────────────────────────────── ─────────────────────────────────────────────│
-│▌◆ ask review lot 1?               master · 4m  nothing here                                  nothing here                                │
-│▌ ask · "Merge lot 1 now?"                                                                                                                │
-│▌ ! answer · enter open                                                                                                                   │
-│                                                                                                                                          │
-│ ◆ prompt need a decision on th… foureyes · 6m                                                                                            │
+│In progress                                    4 Review                                        0 ─ review lot 1? · master · age 4m ───────│
+│──────────────────────────────────────────────── ───────────────────────────────────────────────     needs you: Merge lot 1 now? (1 more  │
+│▌◆ ask review lot 1?                 master · 4m  nothing here                                       questions)                           │
+│▌ ask · "Merge lot 1 now?"                                                                           master → people · 4m                 │
+│▌ ! answer · v page                                                                                  review lot 1?                        │
+│                                                                                                     ! answer · v page                    │
+│ ◆ prompt need a decision on the … foureyes · 6m                                                                                          │
 │  wait                                                                                                                                    │
-│  c chat · enter open                                                                                                                     │
+│  c chat · v page                                                                                                                         │
 │                                                                                                                                          │
-│ ◆ prompt blocked: waiting for … sentinel · 1m                                                                                            │
+│ ◆ prompt blocked: waiting for an… sentinel · 1m                                                                                          │
 │  wait                                                                                                                                    │
-│  screen not readable here: no holder on this…                                                                                            │
-│  t terminal · c chat · enter open                                                                                                        │
+│  screen not readable here: no holder on this m…                                                                                          │
+│  t terminal · c chat · v page                                                                                                            │
 │                                                                                                                                          │
-│ ◆ answer look at b1                     coder                                                                                            │
+│ ◆ answer look at b1                       coder                                                                                          │
 │  review · asks your review                                                                                                               │
-│  c chat · enter open                                                                                                                     │
+│  c chat · v page                                                                                                                         │
 │                                                                                                                                          │
 │ › 1 other open                                                                                                                           │
 │                                                                                                                                          │
@@ -57,4 +57,4 @@
 │                                                                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                           
- enter expand   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   1-3 tabs   ↑↓ j k select   F1 help   F5 health   
+ enter answer   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   1-3 tabs   ↑↓ j k select   F1 help   F5 health   

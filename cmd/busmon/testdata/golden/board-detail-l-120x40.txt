@@ -1,0 +1,40 @@
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 3 decisions   ● 2 unread               15:04:05 
+ ♙ Charlie   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44    
+╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-9 of 10 ─╮
+│    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
+│▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the…┃
+│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot · armed            see my ask             ┃
+│  ✓ architect      done      40m     —        —           —     —     escalating               spec merged            ┃
+│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 she…┃
+│  ▲ docs           blocked   50m     —        —           —     —     armed · stale 2          waiting for the PR     ┃
+│  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota           ┃
+│  ○ ui-grok        quota     3m      —        —           —     —     swapping                 reviewed               ┃
+│  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                │
+│  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok              ▼
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 4 · Review 2 › Blocked 1 ─────── 7 cards · 3 actions · 1 ⚠ ─╮
+│Waits on you · foureyes needs you in its terminal · t                                                                 │
+│In progress                          4 Review                               2 ─ evil name[2Jx · coder · age 3h ───────│
+│────────────────────────────────────── ──────────────────────────────────────     w nudge · c reply · r reply here · …│
+│ ◆ ask review lot 1?       master · 4m ▌evil name[2Jx              coder · 3h                                         │
+│  ask · "Merge lot 1 now?"             ▌ review                                                                       │
+│  ! answer · v page                    ▌ ⚠ review with no gate open                                                   │
+│                                       ▌ c close or challenge · v page                                                │
+│ ◆ prompt need a decision on the widt…                                                                                │
+│  wait                                  spec-review               coder · 25m                                         │
+│  c chat · v page                        review · waits foureyes 25m                                                  │
+│                                         c chat · v page                                                              │
+│ ◆ answer look at b1             coder                                                                                │
+│  review · asks your review                                                                                           │
+│  c chat · v page                                                                                                     │
+│                                                                                                                      │
+│ busmon-charm-b             coder · 1h                                                                                │
+│  accepted 20m ago                                                                                                    │
+│  c chat · v page                                                                                                     │
+│                                                                                                                      │
+│ › 1 queued                                                                                                           │
+│                                                                                                                      │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+›                                                                                                                       
+ + - priority   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   F1 help   F5 health          

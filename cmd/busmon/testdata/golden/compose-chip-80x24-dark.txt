@@ -2,22 +2,22 @@
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
 ─ Agents ─ 10 agents · 1 working│  Chat   @master  │  ctx 21%       Question ▼ │
-╭─  1 Board   2 Plan   3 Act    │ ──────────────────────────────────────────── │
+╭─  1 Board   2 Plan   3 Activit│ ──────────────────────────────────────────── │
 │Waits on you · foureyes needs y│ ? sender not verified: a bus name is not bo… │
 │In progress                    │                                              │
 │───────────────────────────────│ ──────────────── Mon 10-26 ───────────────── │
-│▌◆ ask review lot 1?        mas│ ▌ master  14:52 ?                            │
+│▌◆ ask review lot 1?      maste│ ▌ master  14:52 ?                            │
 │▌ ask · "Merge lot 1 now?"     │ ▌ please look at the plan                    │
-│▌ ! answer · enter open        │                                              │
+│▌ ! answer · v page            │                                              │
 │                               │ ▌ master  15:00 ?                            │
 │ ◆ prompt need a decision on th│ ▌ ⚠ pending question: "Merge lot 1 now?"     │
 │  wait                         │ ▌   Enter on an empty input: its options     │
-│  c chat · enter open          │                                              │
+│  c chat · v page              │                                              │
 │                               │  ◆ master · needs your decision ──────────── │
 │ ◆ prompt blocked: waiting for │ ╭──────────────────────────────────────────╮ │
 │  wait                         │ ▌ ❯ [PR #841] is anything left before I    │ │
 │  screen not readable here: no │ ▌   merge it?                              │ │
-│  t terminal · c chat · enter o│ ╰──────────────────────────────────────────╯ │
+│  t terminal · c chat · v page │ ╰──────────────────────────────────────────╯ │
 │                               │ Ctrl+S send   Enter new line   Tab agent     │
 ╰───────────────────────────────│ Esc draft   Ctrl+O context   Ctrl+N mode     │
 ›                               │                                       1 line │

@@ -67,20 +67,18 @@ func TestThreeTabsKeys(t *testing.T) {
 	}
 }
 
-// §4.4, §4.5: enter opens the row's drawer under it, v its full page, esc
-// closes the page, esc again the drawer; enter on the open row opens its
-// page too (now-tab-readability: "full history on Enter"); enter on a
-// heading folds its section; ! on an ask row opens that ask.
+// §4.4, §4.5: the selected row's drawer lines in the detail pane
+// (board-redesign §3.2), v its full page, esc closes the page, the row still
+// selected; i types in the pane's box; ! on an ask row opens that ask.
 func TestNowDrawer(t *testing.T) {
 	pinLocal(t)
 	m := keys(t, nowShell(t, 160, 45), '1')
 	m.selectCardKey("task:spec-review")
-	m = keys(t, m, kEnter)
-	if m.ui.now.drawer != "task:spec-review" || m.rd.open() {
-		t.Fatalf("enter: drawer %q page %v", m.ui.now.drawer, m.rd.top())
+	if m.ui.now.selKey != "task:spec-review" || m.rd.open() || !paneNames(t, m, "task:spec-review") {
+		t.Fatalf("selected: %q page %v, the pane:\n%s", m.ui.now.selKey, m.rd.top(), m.grid().plain())
 	}
 	plain := m.grid().plain()
-	for _, want := range []string{"c reply " + GlyphNone + " i reply here " + GlyphNone + " v page " + GlyphNone + " enter close"} { // the keys line (step 1b §4)
+	for _, want := range []string{"c reply " + GlyphNone + " r reply here " + GlyphNone + " v page"} { // the keys line (step 1b §4), enter close gone
 		if !strings.Contains(plain, want) {
 			t.Errorf("the drawer lacks %q:\n%s", want, plain)
 		}
@@ -88,21 +86,14 @@ func TestNowDrawer(t *testing.T) {
 	if m = keys(t, m, 'v'); m.rd.top() == nil || m.rd.top().kind != ovRequest || m.rd.top().key != "req:spec-review" {
 		t.Fatalf("v: page %+v", m.rd.top())
 	}
-	if m = keys(t, m, kEsc); m.rd.open() || m.ui.now.drawer != "task:spec-review" {
-		t.Fatalf("esc: page %v drawer %q", m.rd.top(), m.ui.now.drawer)
-	}
-	if m = keys(t, m, kEsc); m.ui.now.drawer != "" || m.lists.now.Selected() != "task:spec-review" {
-		t.Fatalf("esc again: drawer %q selected %q", m.ui.now.drawer, m.lists.now.Selected())
-	}
-	// enter twice: the drawer, then closed again (step 1b §4: v is the page)
-	if m = keys(t, m, kEnter, kEnter); m.rd.open() || m.ui.now.drawer != "" {
-		t.Fatalf("enter twice: drawer %q page %v", m.ui.now.drawer, m.rd.open())
+	if m = keys(t, m, kEsc); m.rd.open() || m.lists.now.Selected() != "task:spec-review" {
+		t.Fatalf("esc: page %v selected %q", m.rd.top(), m.lists.now.Selected())
 	}
 	// Ctrl+O in the box on an ask row: the answer's compose window, the
 	// typed text in it, never lost (reviewer-codex)
 	ask := m.snap.asks[0].ID
 	m.selectCardKey("ask:" + ask)
-	m = keys(t, m, kEnter, 'i')
+	m = keys(t, m, 'r')
 	m = typeText(t, m, "dev")
 	if m = keys(t, m, kCtrlO); m.ui.compose == nil || m.ui.compose.kind != composeAnswer || m.ui.compose.askID != ask || string(m.ui.compose.area.text) != "dev" {
 		t.Fatalf("ctrl+o on an ask row: compose %+v", m.ui.compose)
@@ -195,7 +186,7 @@ func TestNowAnswerRecordsAsForYou(t *testing.T) {
 	viaNow := ask()
 	m := keys(t, shell(), '1')
 	m.selectCardKey("ask:" + viaNow)
-	m = keys(t, m, kEnter, 'i')
+	m = keys(t, m, 'r')
 	m = typeText(t, m, "the dev branch")
 	m, cmd := pressCmd(t, m, kEnter)
 	run(t, m, cmd)
@@ -252,7 +243,7 @@ func TestNowDrawerOwnAndProgress(t *testing.T) {
 			t.Fatalf("no Now row for %s", task)
 		}
 		var b strings.Builder
-		for _, l := range m.nowDrawer(r, 140) {
+		for _, l := range m.nowDrawer(r, 140, 0) {
 			b.WriteString(l.text() + "\n")
 		}
 		return b.String()

@@ -84,8 +84,9 @@ func TestTriageJumpEmpty(t *testing.T) {
 	}
 }
 
-// The cursor's auto-advance: the selected For you card answered (gone from
-// the column), the cursor is on the card after it, never back at the top.
+// The selected card answered (gone from the Board): the selection stays on
+// its empty slot (board-redesign §3.2, Q6 "Stay on slot", which replaces the
+// cursor's auto-advance); j then selects the card after it, never the top.
 func TestForYouCursorMovesToTheNextCard(t *testing.T) {
 	m := rowsFixture(t, false, false)
 	m = keys(t, m, 'T', kDown)
@@ -104,8 +105,11 @@ func TestForYouCursorMovesToTheNextCard(t *testing.T) {
 	if slices.Contains(forYouKeys(m), gone) {
 		t.Fatalf("fixture: %q still in For you %v", gone, forYouKeys(m))
 	}
-	if got := m.lists.now.Selected(); got != cards[2] {
-		t.Fatalf("after %q left: selected %q, want the next card %q", gone, got, cards[2])
+	if got := m.lists.now.Selected(); got != "" {
+		t.Fatalf("after %q left: selected %q, want its empty slot", gone, got)
+	}
+	if m = keys(t, m, 'j'); m.lists.now.Selected() != cards[2] {
+		t.Fatalf("j from the slot: selected %q, want the next card %q", m.lists.now.Selected(), cards[2])
 	}
 }
 

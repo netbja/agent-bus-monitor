@@ -1,30 +1,30 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙3  ●2        
  claude 5h 62% │ 7d 41%  grok 5h 100%  ‖ held by quota grok 100% · resets 15:44 
 ─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─────────────
-╭─  1 Brd   2 Plan   3 Act    ‹ In progress 4 · Review 2 ›… ─ 7 · 3 act · 1 ⚠ ─╮
+╭─  1 Brd   2 Plan   3 Act    In progress 4 · ‹ Review 2 ›… ─ 7 · 3 act · 1 ⚠ ─╮
 │Waits on you · foureyes needs you in its terminal · t                         │
-│In progress                           4 Review                               2│
-│─────────────────────────────────────── ──────────────────────────────────────│
-│ ◆ ask review lot 1?        master · 4m ▌spec-review               coder · 25m│
-│  ask · "Merge lot 1 now?"              ▌ merge · ready                       │
-│  ! answer · enter open                 ▌ enter open                          │
+│Review                              2 ─ spec-review · coder · age 3h ─────────│
+│─────────────────────────────────────     coder → master · 5m                 │
+│▌spec-review              coder · 25m     spec-review r2 fixed: the folded    │
+│▌ merge · ready                           group has its test, and the filter  │
+│▌ v page                                  case starts off the first card.     │
+│                                          Both reviewers re-challenged at     │
+│ evil name[2Jx             coder · 3h     the new head.                       │
+│  review                                  PR #1234 spec review fixes · CI     │
+│  ⚠ review with no gate open              green · 1 approval                  │
+│  c close or challenge · v page           review 1/1: approved by foureyes;   │
+│                                          asked foureyes                      │
+│                                          m merge · v page                    │
 │                                                                              │
-│ ◆ prompt need a decision on the width…  evil name[2Jx              coder · 3h│
-│  wait                                    review                              │
-│  c chat · enter open                     ⚠ review with no gate open          │
-│                                          c close or challenge · enter open   │
-│ ◆ answer look at b1              coder                                       │
-│  review · asks your review                                                   │
-│  c chat · enter open                                                         │
 │                                                                              │
-│─ spec-review · coder · age 3h ───────────────────────────────────────────────│
-│    coder → master · 5m                                                       │
-│    spec-review r2 fixed: the folded group has its test, and the filter case  │
-│    starts off the first card. Both reviewers re-challenged at the new head.  │
-│    PR #1234 spec review fixes · CI green · 1 approval                        │
-│    review 1/1: approved by foureyes; asked foureyes                          │
-│    m merge · v page · enter close                                            │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- enter close   + - priority   ←→ h l column   d done   F1 help   F5 health      
+ + - priority   ←→ h l column   d done   T triage   F1 help   F5 health         

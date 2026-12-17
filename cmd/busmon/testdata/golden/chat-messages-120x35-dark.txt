@@ -10,26 +10,26 @@
 │  ▲ docs           blocked   50m     —        —│ ▌   Enter on an empty input: its options                             │
 │  ▲ qa             blocked   11m     —        —│                                                                      ┃
 ╰───────────────────────────────────────────────│ ▌ Charlie  15:05                                                     ┃
-╭─  1 Board   2 Plan   3 Activity · 10 new   ───│ ▌ Start with the Board. Keep the blue edge as in Agents.             ┃
+╭─  1 Board   2 Plan   3 Activity · 10 new    ‹ │ ▌ Start with the Board. Keep the blue edge as in Agents.             ┃
 │Waits on you · foureyes needs you in its termin│                                                                      ┃
-│In progress                           4 Review │ ▌ master  15:06 ?                                                    ┃
-│─────────────────────────────────────── ───────│ ▌ Planned                                                            ┃
-│▌◆ ask review lot 1?        master · 4m  nothin│ ▌                                                                    ┃
+│In progress                          4 Review  │ ▌ master  15:06 ?                                                    ┃
+│────────────────────────────────────── ────────│ ▌ Planned                                                            ┃
+│▌◆ ask review lot 1?       master · 4m  nothing│ ▌                                                                    ┃
 │▌ ask · "Merge lot 1 now?"                     │ ▌ · @coder: the Board in blue                                        ┃
-│▌ ! answer · enter open                        │ ▌ · @architect: the specs                                            ┃
+│▌ ! answer · v page                            │ ▌ · @architect: the specs                                            ┃
 │                                               │ ▌                                                                    ┃
-│ ◆ prompt need a decision on the width…        │ ▌ Five choices left for the chat.                                    ┃
+│ ◆ prompt need a decision on the widt…         │ ▌ Five choices left for the chat.                                    ┃
 │  wait                                         │                                                                      ┃
-│  c chat · enter open                          │ ▌ Charlie  15:07 ?                                                   ┃
+│  c chat · v page                              │ ▌ Charlie  15:07 ?                                                   ┃
 │                                               │ ▌ A long line that wraps: word word word word word word word word    ┃
-│ ◆ prompt blocked: waiting for an answ…        │ ▌ word word word word word word word word word word word word word   ┃
+│ ◆ prompt blocked: waiting for an ans…         │ ▌ word word word word word word word word word word word word word   ┃
 │  wait                                         │ ▌ word word word word word word word word word word word word word   ┃
-│  screen not readable here: no holder …        │ ▌ word word word word word word                                      ▼
-│  t terminal · c chat · enter open             │  ◆ master · needs your decision ──────────────────────────────────── │
+│  screen not readable here: no holder…         │ ▌ word word word word word word                                      ▼
+│  t terminal · c chat · v page                 │  ◆ master · needs your decision ──────────────────────────────────── │
 │                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
-│ ◆ answer look at b1              coder        │ ▌ ❯  Send a directive to @master…                                  │ │
+│ ◆ answer look at b1             coder         │ ▌ ❯  Send a directive to @master…                                  │ │
 │  review · asks your review                    │ ▌                                                                  │ │
-│  c chat · enter open                          │ ╰──────────────────────────────────────────────────────────────────╯ │
+│  c chat · v page                              │ ╰──────────────────────────────────────────────────────────────────╯ │
 ╰───────────────────────────────────────────────│ Ctrl+S send   Enter new line   Tab agent   Esc draft                 │
 ›                                               │ Ctrl+O context   Ctrl+N mode                                 0 lines │
                                                 ╰──────────────────────────────────────────────────────────────────────╯

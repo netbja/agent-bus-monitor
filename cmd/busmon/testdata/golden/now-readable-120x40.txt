@@ -12,29 +12,29 @@
 │  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                │
 │  ○ reviewer-codex idle      —       —        —           —     —                                                     ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────── 8 cards · 3 actions · 2 ⚠ ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 5 · Review 2 › Blocked 1 ─────── 8 cards · 3 actions · 2 ⚠ ─╮
 │Waits on you · foureyes needs you in its terminal · t                                                                 │
-│In progress                           5 Review                                2 Blocked                              1│
-│─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────│
-│                                         slow-review                 coder · 5d  quota-fix                    qa · 40m│
-│ ◆ prompt need a decision on the width…   ⚠ waits reviewer-codex 5d               ✗ blocked · out of quota            │
-│  wait                                    w nudge · c chat · enter open           w nudge · c chat · enter open       │
-│  c chat · enter open                                                                                                 │
-│                                         spec-review                coder · 25m                                       │
-│ ◆ answer look at b1              coder   review · waits foureyes 25m                                                 │
-│  review · asks your review               c chat · enter open                                                         │
-│  c chat · enter open                                                                                                 │
+│In progress                          5 Review                               2 ─ acl-sync-3 · coder2 · age 4h ─────────│
+│────────────────────────────────────── ──────────────────────────────────────     coder2 → master · 3h                │
+│                                        slow-review                coder · 5d     approved by foureyes                │
+│ ◆ prompt need a decision on the widt…   ⚠ waits reviewer-codex 5d                started 12:04  ·  no estimate yet   │
+│  wait                                   w nudge · c chat · v page                w nudge · c reply · r reply here · …│
+│  c chat · v page                                                                                                     │
+│                                        spec-review               coder · 25m                                         │
+│ ◆ answer look at b1             coder   review · waits foureyes 25m                                                  │
+│  review · asks your review              c chat · v page                                                              │
+│  c chat · v page                                                                                                     │
 │                                                                                                                      │
-│▌acl-sync-3                 coder2 · 4h                                                                               │
+│▌acl-sync-3                coder2 · 4h                                                                                │
 │▌ ⚠ no reply 3h since accept                                                                                          │
-│▌ w nudge · c chat · enter open                                                                                       │
+│▌ w nudge · c chat · v page                                                                                           │
 │                                                                                                                      │
-│ busmon-charm-b              coder · 1h                                                                               │
+│ busmon-charm-b             coder · 1h                                                                                │
 │  accepted 20m ago                                                                                                    │
-│  c chat · enter open                                                                                                 │
+│  c chat · v page                                                                                                     │
 │                                                                                                                      │
 │ ▼ 5 queued                                                                                                           │
 │                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- enter expand   + - priority   ←→ h l column   d done   T triage   p P plan   tab frame   F1 help   F5 health           
+ + - priority   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   F1 help   F5 health          

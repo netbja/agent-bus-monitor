@@ -9,22 +9,22 @@
 │  ✓ 󰬖 architect      done      40m     —        —           —     —     escalating · busy        spec merged          │
 │  ○ 󰬈 coder          paused    2m      —        ━━━━━━ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 s…▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────── 4 cards · 4 actions ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 4 · Review 0 › Blocked 0 ───────────── 4 cards · 4 actions ─╮
 │Waits on you · foureyes needs you in its terminal · t                                                                 │
-│In progress                           4 Review                                0 Blocked                              0│
-│─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────│
-│▌◆ ask review lot 1?        master · 4m  nothing here                            nothing here                         │
-│▌ ask · "Merge lot 1 now?"                                                                                            │
-│▌ ! answer · enter open                                                                                               │
-│                                                                                                                      │
-│ ◆ prompt need a decision on the width…                                                                               │
+│In progress                          4 Review                               0 ─ review lot 1? · master · age 4m ──────│
+│────────────────────────────────────── ──────────────────────────────────────     needs you: Merge lot 1 now? (1      │
+│▌◆ ask review lot 1?       master · 4m  nothing here                              more questions)                     │
+│▌ ask · "Merge lot 1 now?"                                                        master → people · 4m                │
+│▌ ! answer · v page                                                               review lot 1?                       │
+│                                                                                  ! answer · v page                   │
+│ ◆ prompt need a decision on the widt…                                                                                │
 │  wait                                                                                                                │
-│  c chat · enter open                                                                                                 │
+│  c chat · v page                                                                                                     │
 │                                                                                                                      │
-│ ◆ prompt blocked: waiting for an answ…                                                                               │
+│ ◆ prompt blocked: waiting for an ans…                                                                                │
 │  wait                                                                                                                │
-│  screen not readable here: no holder …                                                                               │
-│  t terminal · c chat · enter open                                                                                    │
+│  screen not readable here: no holder…                                                                                │
+│  t terminal · c chat · v page                                                                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- enter expand   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   F1 help   F5 health          
+ enter answer   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   F1 help   F5 health          

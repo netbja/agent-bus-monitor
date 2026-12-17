@@ -12,29 +12,29 @@
 │  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota           │
 │  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed               ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────── 9 cards · 4 actions · 1 ⚠ ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 7 · Review 1 › Blocked 1 ─────── 9 cards · 4 actions · 1 ⚠ ─╮
 │Waits on you · foureyes needs you in its terminal · t                                                                 │
-│In progress                           7 Review                                1 Blocked                              1│
-│─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────│
-│▌◆ ask review lot 1?        master · 4m  pr-42                       coder · 4h  held                       coder · 4h│
-│▌ ask · "Merge lot 1 now?"                review                                  ✗ blocked                           │
-│▌ ! answer · enter open                   ⚠ review with no gate open              w nudge · c chat · enter open       │
-│                                          c close or challenge · enter open                                           │
-│ ◆ prompt need a decision on the width…                                                                               │
+│In progress                          7 Review                               1 ─ review lot 1? · master · age 4m ──────│
+│────────────────────────────────────── ──────────────────────────────────────     needs you: Merge lot 1 now? (1      │
+│▌◆ ask review lot 1?       master · 4m  pr-42                      coder · 4h     more questions)                     │
+│▌ ask · "Merge lot 1 now?"               review                                   master → people · 4m                │
+│▌ ! answer · v page                      ⚠ review with no gate open               review lot 1?                       │
+│                                         c close or challenge · v page            ! answer · v page                   │
+│ ◆ prompt need a decision on the widt…                                                                                │
 │  wait                                                                                                                │
-│  c chat · enter open                                                                                                 │
+│  c chat · v page                                                                                                     │
 │                                                                                                                      │
-│ ◆ prompt blocked: waiting for an answ…                                                                               │
+│ ◆ prompt blocked: waiting for an ans…                                                                                │
 │  wait                                                                                                                │
-│  screen not readable here: no holder …                                                                               │
-│  t terminal · c chat · enter open                                                                                    │
+│  screen not readable here: no holder…                                                                                │
+│  t terminal · c chat · v page                                                                                        │
 │                                                                                                                      │
-│ ◆ answer look at b1              coder                                                                               │
+│ ◆ answer look at b1             coder                                                                                │
 │  review · asks your review                                                                                           │
-│  c chat · enter open                                                                                                 │
+│  c chat · v page                                                                                                     │
 │                                                                                                                      │
-│ docs-fix                   coder2 · 4h                                                                               │
+│ docs-fix                  coder2 · 4h                                                                                │
 │  accepted 1h ago                                                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- enter expand   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   F1 help   F5 health          
+ enter answer   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   F1 help   F5 health          

@@ -8,13 +8,13 @@
 │──────────────────────────────────────────────────────────│
 │▌◆ ask review lot 1?                           master · 4m│
 │▌ ask · "Merge lot 1 now?"                                │
-│▌ ! answer · enter open                                   │
+│▌ ! answer · v page                                       │
 │                                                          │
 │ ◆ prompt need a decision on the width rule  foureyes · 6m│
 │  wait                                                    │
-│  c chat · enter open                                     │
+│  c chat · v page                                         │
 │                                                          │
 │ ◆ prompt blocked: waiting for an answer in… sentinel · 1m│
 │  wait                                                    │
 ╰──────────────────────────────────────────────────────────╯
- enter expand   F1 help   F5 health        ✓ coder reloaded 
+ enter detail   F1 help   F5 health        ✓ coder reloaded 

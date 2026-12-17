@@ -127,8 +127,17 @@ func TestAboutModalOverTheView(t *testing.T) {
 					t.Errorf("no %q in the modal", s)
 				}
 			}
+			// Only the modal's own cells: the view around it (the Board's
+			// detail pane at the right, board-redesign) shows through, dimmed.
+			var rows []string
+			for i, line := range strings.Split(plain, "\n") {
+				if r := []rune(line); i >= y && i < y+h && len(r) >= x {
+					rows = append(rows, string(r[x:min(len(r), x+w)]))
+				}
+			}
+			box := strings.Join(rows, "\n")
 			for _, s := range []string{"update v9.9.10", "terminals", "draining", "codex 0.171", "replay", "packet", "master " + GlyphArrowR} {
-				if strings.Contains(plain[strings.Index(plain, "About"):], s) {
+				if strings.Contains(box, s) {
 					t.Errorf("%q still in About", s)
 				}
 			}

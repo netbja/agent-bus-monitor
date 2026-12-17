@@ -174,6 +174,7 @@ const (
 	ActColPrev        // Board: ← h, the previous column (busmon-kanban §5)
 	ActColNext        // Board: → l, the next column
 	ActNowClose       // Now: x, close an untracked thread after y
+	ActNowReply       // Board: r, the cursor into the detail pane's box (board-redesign §B)
 	ActWorktree       // F: the task's worktree over the view (busmon-worktree-overlay)
 )
 
@@ -292,6 +293,7 @@ var (
 		{Keys: "space", Help: "Board: fold or unfold the selected group card or " + GlyphChoiceR + " queued line", Act: ActNowFold, Panels: []PanelID{PanelNow}, match: runeIs(' ')},
 		{Keys: "space", Hint: "open all", Help: "Plan: open every group, again only the selected task's (j k open the group they move into)", Act: ActPlanFoldAll, Panels: []PanelID{PanelPlan}, match: runeIs(' ')},
 		{Keys: "m", Help: "Board: on a card whose PR is ready to merge, merge it after you type yes (master checks your yes and merges); on another card it says why not", Act: ActNowMerge, Panels: []PanelID{PanelNow}, match: runeIs('m')},
+		{Keys: "r", Help: "Board: reply to the selected card in the detail pane's box (i stays the input line)", Act: ActNowReply, Panels: []PanelID{PanelNow}, match: runeIs('r')},
 		{Keys: "x", Help: "Board: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)", Act: ActNowClose, Panels: []PanelID{PanelNow}, match: runeIs('x')},
 		{Keys: "enter", Hint: "detail", Alt: "v", Act: ActOpen, match: either(keyIs(keyEnter), runeIs('v'))},
 		{Keys: "y", Hint: "copy", Act: ActCopy, match: runeIs('y')},

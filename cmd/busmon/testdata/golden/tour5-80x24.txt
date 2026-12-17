@@ -4,8 +4,8 @@
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
 ╭─  ╭─ The header ─────────────────────────────────────────────────── 5/5 ─╮t ─╮
 │Wai│                                                                      │   │
-│In │   ♙2  ◆1  ●3        what waits for you: ♙ to decide, ◆ to merge, ●   │  0│
-│───│                     unread; a click goes to the first                │───│
+│In │   ♙2  ◆1  ●3        what waits for you: ♙ to decide, ◆ to merge, ●   │───│
+│───│                     unread; a click goes to the first                │   │
 │▌◆ │   ● bus ok          busmon reads the bus                             │   │
 │▌ a│   ■ dispatch up     the service that wakes idle agents runs          │   │
 │▌ !│   ■ missions armed  the conductor runs, armed: it starts the         │   │

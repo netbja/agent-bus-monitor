@@ -2,22 +2,22 @@
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
 ─ Agents ─ 10 agents · 1 working│  Chat   @coder  │  ctx 85%       Directive ▼ │
-╭─  1 Board   2 Plan   3 Act    │ ──────────────────────────────────────────── │
+╭─  1 Board   2 Plan   3 Activit│ ──────────────────────────────────────────── │
 │Waits on you · foureyes needs y│ ? sender not verified: a bus name is not bo… │
 │In progress                    │                                              │
 │───────────────────────────────│ ──────────────── Mon 10-26 ───────────────── │
-│▌◆ ask review lot 1?        mas│ ▌ you  14:50 ?                               │
+│▌◆ ask review lot 1?      maste│ ▌ you  14:50 ?                               │
 │▌ ask · "Merge lot 1 now?"     │ ▌ review lot 1                               │
-│▌ ! answer · enter open        │                                              │
+│▌ ! answer · v page            │                                              │
 │                               │    ╭──────────────────────────────────────╮  │
 │ ◆ prompt need a decision on th│    │ cmd/                                 │  │
 │  wait                         │    │ cmd/busmon/compose.go                │  │
-│  c chat · enter open          │    │ cmd/busmon/                          │  │
+│  c chat · v page              │    │ cmd/busmon/                          │  │
 │                               │    │ cmd/busmon/tea_compose.go            │  │
 │ ◆ prompt blocked: waiting for │    │ docs/                                │  │
 │  wait                         │  ● │ docs/my notes.md                     │─ │
 │  screen not readable here: no │ ╭──╰──────────────────────────────────────╯╮ │
-│  t terminal · c chat · enter o│ ▌ ❯ Please read @c                         │ │
+│  t terminal · c chat · v page │ ▌ ❯ Please read @c                         │ │
 │                               │ ▌                                          │ │
 │ ◆ answer look at b1           │ ╰──────────────────────────────────────────╯ │
 ╰───────────────────────────────│ ↑↓ choose   Enter insert   Tab open folder   │

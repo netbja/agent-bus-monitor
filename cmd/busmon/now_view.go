@@ -19,9 +19,8 @@ import (
 
 // nowUI is the Board's state (tab 1): none of it is a setting.
 type nowUI struct {
-	drawer string              // the row whose drawer is open, "" none: bound to its key, closed when the card goes (board-plan-refinements §4.1)
 	selKey string              // the selected card's key: after each build its column is the active one (§4.1)
-	moved  bool                // a movement key (j k h l, a click) since the last build: the drawer follows the selection
+	moved  bool                // a movement key (j k h l, a click) since the last build: the detail pane follows the selection
 	done   bool                // d: the Done column shown
 	filter string              // f: the Board's filter
 	col    boardCol            // the selected column
@@ -29,6 +28,13 @@ type nowUI struct {
 	sel    map[boardCol]string // each column's selection, kept for the return
 	top    map[boardCol]int    // each column's scroll
 	open   map[string]bool     // groups and fold lines unfolded (enter, space)
+	// The card the person last selected and its column (board-redesign
+	// §3.2): when a build loses it, gone is its key and the selection stays
+	// on its empty slot (Q6, "Stay on slot") until the person moves.
+	lastKey string
+	lastCol boardCol
+	gone    string
+	detail  bool // the narrow tier: the detail over the list, full width (enter; esc returns)
 }
 
 // setFilter is f's filter.
@@ -179,8 +185,11 @@ const drawerMax = 10
 // message in full (a dim header "from → to · age", the person "you"), its
 // linked PRs, its plan's done and remaining, what the row knows besides (its
 // own idea, its progress, its review), then the row's keys and a blank line.
-// The message gives way first: past drawerMax its rest is said, v reads it.
-func (m *Model) nowDrawer(r nowRow, width int) []Line {
+// The message gives way first: past most lines (drawerMax at least, the
+// detail pane's rows, board-redesign §3.2) its rest is said, v reads it. A
+// PR's, the plan's and the review's line wrap to two in the pane's width.
+func (m *Model) nowDrawer(r nowRow, width, most int) []Line {
+	most = max(most, drawerMax)
 	const indent = "    "
 	in := max(10, width-listGutter-Width(indent))
 	plain := func(role Role, s string) Line {
@@ -216,10 +225,10 @@ func (m *Model) nowDrawer(r nowRow, width int) []Line {
 	}
 	var tail []Line
 	for _, s := range m.drawerPRs(r) {
-		tail = append(tail, plain(RoleText, s))
+		tail = append(tail, wrapped(s, RoleText, 2)...)
 	}
 	if s := m.drawerPlan(r); s != "" {
-		tail = append(tail, plain(RoleText, s))
+		tail = append(tail, wrapped(s, RoleText, 2)...)
 	}
 	last, has := m.drawerLast(r)
 	switch {
@@ -236,17 +245,17 @@ func (m *Model) nowDrawer(r nowRow, width int) []Line {
 			tail = append(tail, append(Line{{Text: indent}}, l...))
 		}
 	case r.ReviewLine != "": // the model's words: the view never reads the count (§4.3, Q6)
-		tail = append(tail, plain(RoleText, r.ReviewLine))
+		tail = append(tail, wrapped(r.ReviewLine, RoleText, 2)...)
 	}
 	var ex []Line // the card's last exchange (board-plan-refinements §7), a line each
 	for _, e := range m.drawerExchange(r) {
 		ex = append(ex, append(Line{{Text: indent}}, m.exchangeLine(e, in)...))
 	}
-	if most := drawerMax - 2 - len(needs) - len(ex); len(tail) > most { // the rule and the keys line: the rest said, v reads it
+	if most := most - 2 - len(needs) - len(ex); len(tail) > most { // the rule and the keys line: the rest said, v reads it
 		cut := len(tail) - (most - 1)
 		tail = append(tail[:most-1], plain(RoleDim, fmt.Sprintf("%s %d more lines: v reads them", GlyphEllipsis, cut)))
 	}
-	room := drawerMax - 2 - len(needs) - len(ex) - len(tail)
+	room := most - 2 - len(needs) - len(ex) - len(tail)
 	var msg []Line
 	if has && room >= 2 {
 		head := drawerFrom(cmp.Or(last.From, last.Agent), m.cfg.self) // a report's sender is its Agent
@@ -473,10 +482,10 @@ func drawerFrom(name, self string) string {
 }
 
 // nowKeysLine is the drawer's last line: the keys that act on the row, the
-// key letters in the accent, the words dim, enter close last; while the
+// key letters in the accent, the words dim; while the
 // person types a reply (i), the box.
 func (m *Model) nowKeysLine(r nowRow, indent string) Line {
-	if m.ui.line == lineNowReply && m.ui.now.drawer == r.Key {
+	if m.ui.line == lineNowReply && m.ui.now.selKey == r.Key {
 		s, cur := m.ui.edit, m.lineCur()
 		return Line{{Text: indent + GlyphPrompt + " ", Role: RoleAccent}, {Text: s[:cur] + "▏" + s[cur:], Role: RoleText}}
 	}
@@ -495,12 +504,11 @@ func (m *Model) nowKeysLine(r nowRow, indent string) Line {
 		if r.Section == nowAttention {
 			ks = append(ks, [2]string{"w", "nudge"})
 		}
-		ks = append(ks, [2]string{"c", "reply"}, [2]string{"i", "reply here"})
+		ks = append(ks, [2]string{"c", "reply"}, [2]string{"r", "reply here"})
 	}
 	if r.Key != aclNowKey && !nowPromote(r) && m.nowHasPage(r) {
 		ks = append(ks, [2]string{"v", "page"})
 	}
-	ks = append(ks, [2]string{"enter", "close"})
 	l := Line{{Text: indent}}
 	for i, k := range ks {
 		if i > 0 {

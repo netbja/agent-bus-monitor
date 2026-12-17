@@ -149,10 +149,10 @@ func TestBoardStrip(t *testing.T) {
 // drawerLines are the open drawer's lines under the Board, its rule left
 // out.
 func drawerLines(m Model) []Line {
-	if len(m.boardV.drawer) == 0 {
+	if len(m.boardV.pane) == 0 {
 		return nil
 	}
-	return m.boardV.drawer[1:]
+	return m.boardV.pane[1:]
 }
 
 // allCards are every card the Board holds, its folds' included.

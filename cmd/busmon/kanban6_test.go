@@ -17,11 +17,27 @@ import (
 // drawerText is the open drawer's lines, as drawn.
 func drawerText(m Model) []string {
 	var out []string
-	for _, l := range m.boardV.drawer {
+	for _, l := range m.boardV.pane {
 		out = append(out, l.text())
 	}
 	return out
 }
+
+// drawerFlat is the drawer's words as one line: a wrapped line's words
+// joined again (the detail pane is 40 to 48 cells, board-redesign §3.2).
+func drawerFlat(m Model) string {
+	var out []string
+	for _, l := range drawerText(m) {
+		if l = strings.TrimSpace(l); l != "" {
+			out = append(out, l)
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+// paneMost is the most lines the pane's drawer takes, its blank last line
+// left out: the pane's rows, drawerMax at least (board-redesign §3.2).
+func paneMost(m Model) int { return max(drawerMax, m.boardV.boardH-1) }
 
 // specHead is spec-review's head in nowSnap.
 var specHead = "4a1c9e0b" + strings.Repeat("0", 32)
@@ -34,7 +50,7 @@ func drawerShell(t *testing.T, w, h int, edit func(*snapshot)) Model {
 	if !m.selectCardKey("task:spec-review") {
 		t.Fatal("no spec-review card")
 	}
-	return keys(t, m, kEnter)
+	return keys(t, m) // a build: the detail pane shows the selected card (board-redesign §3.2)
 }
 
 // threadReply is an entry of spec-review's thread (nowSnap's), from coder
@@ -71,13 +87,13 @@ func TestDrawerAtMostTenLines(t *testing.T) {
 	huge := strings.Repeat("a long report line that goes on; ", 200)
 	m := drawerShell(t, 120, 45, func(s *snapshot) { s.cmdHistory = append(s.cmdHistory, threadReply(time.Minute, huge)) })
 	d := drawerText(m)
-	if len(d) > drawerMax+1 || drawerMax != 10 { // the blank line under it
+	if len(d) > paneMost(m)+1 || drawerMax != 10 { // the blank line under it
 		t.Fatalf("drawer %d lines, want at most %d:\n%s", len(d), drawerMax, strings.Join(d, "\n"))
 	}
 	if !strings.Contains(strings.Join(d, "\n"), "more lines: v reads it") {
 		t.Fatalf("the cut is not said:\n%s", strings.Join(d, "\n"))
 	}
-	if !strings.Contains(d[len(d)-2], "enter close") {
+	if !strings.Contains(d[len(d)-2], "v page") {
 		t.Fatalf("the keys line is not last: %q", d[len(d)-2])
 	}
 }
@@ -100,7 +116,7 @@ func TestDrawerPRsAgeAndPlan(t *testing.T) {
 				{Task: task("o1", "", ""), State: plan.Done},
 			}}
 	})
-	d := strings.Join(drawerText(m), "\n")
+	d := drawerFlat(m) // a PR's line wraps in the pane
 	for _, want := range []string{
 		"age 3h",
 		"PR #1234 spec review fixes " + GlyphNone + " CI green " + GlyphNone + " conflict " + GlyphNone + " 2 approvals",
@@ -134,15 +150,15 @@ func TestDrawerNoRoomForTheMessage(t *testing.T) {
 	pinLocal(t)
 	m := drawerShell(t, 160, 45, func(s *snapshot) {
 		s.cmdHistory = append(s.cmdHistory, threadReply(time.Minute, "UNSEEN message"))
-		for i := range 12 { // more lines than the drawer: the last ones said, v reads them
+		for i := range 40 { // more lines than the pane: the last ones said, v reads them
 			s.mergeQ.Items = append(s.mergeQ.Items, bus.MergeItem{Number: 100 + i, Branch: "coder/spec-review", Head: fmt.Sprintf("%040d", i),
 				Subjects: []string{"spec-review"}})
 		}
 	})
 	d := drawerText(m)
 	all := strings.Join(d, "\n")
-	if len(d) > drawerMax+1 || strings.Contains(all, "UNSEEN") || strings.Contains(all, "coder "+GlyphArrowR+" master") ||
-		!strings.Contains(all, "more lines: v reads them") || !strings.Contains(d[len(d)-2], "enter close") {
+	if len(d) > paneMost(m)+1 || strings.Contains(all, "UNSEEN") || strings.Contains(all, "coder "+GlyphArrowR+" master") ||
+		!strings.Contains(all, "more lines: v reads them") || !strings.Contains(d[len(d)-2], "v page") {
 		t.Fatalf("drawer %d lines:\n%s", len(d), all)
 	}
 }
@@ -172,8 +188,8 @@ func TestDrawerSaysWhatTheCardNeeds(t *testing.T) {
 		if need == "" || !m.selectCardKey(key) {
 			t.Fatalf("fixture: card %s, need %q", key, need)
 		}
-		n := keys(t, m, kEnter)
-		if d := strings.Join(drawerText(n), "\n"); !strings.Contains(d, "needs you: "+need) {
+		n := keys(t, m) // the pane shows the selected card (board-redesign §3.2)
+		if d := drawerFlat(n); !strings.Contains(d, "needs you: "+need) {
 			t.Errorf("%s: no %q in the drawer:\n%s", key, "needs you: "+need, d)
 		}
 	}
@@ -213,7 +229,7 @@ func TestDrawerWaitShowsTheAgentsReport(t *testing.T) {
 	if !m.selectCardKey(key) {
 		t.Fatalf("not selected: %s", key)
 	}
-	m = keys(t, m, kEnter)
+	m = keys(t, m) // the pane shows the selected card (board-redesign §3.2)
 	d := strings.Join(drawerText(m), "\n")
 	if !strings.Contains(d, "REPORTEND.") || !strings.Contains(d, "foureyes "+GlyphArrowR+" master "+GlyphNone+" 2m") {
 		t.Fatalf("the agent's report is not the drawer's last message:\n%s", d)
@@ -244,8 +260,8 @@ func TestDrawerAskQuestions(t *testing.T) {
 		if !m.selectCardKey(key) {
 			t.Fatalf("%s: no card %s", c.name, key)
 		}
-		m = keys(t, m, kEnter)
-		d := strings.Join(drawerText(m), "\n")
+		m = keys(t, m) // the pane shows the selected card (board-redesign §3.2)
+		d := drawerFlat(m)
 		if !strings.Contains(d, c.want) || (c.answered && strings.Contains(d, "more questions")) {
 			t.Errorf("%s: no %q in the drawer:\n%s", c.name, c.want, d)
 		}
@@ -292,7 +308,7 @@ func TestDrawerLongNeedsKeepsTheCap(t *testing.T) {
 	if r, ok := m.nowRowByKey("task:spec-review"); !ok || nowAsk(r) == "" || !m.selectCardKey("task:spec-review") {
 		t.Fatal("fixture: the ask is not spec-review's card's")
 	}
-	m = keys(t, m, kEnter)
+	m = keys(t, m) // the pane shows the selected card (board-redesign §3.2)
 	d := drawerText(m)
 	all := strings.Join(d, "\n")
 	needs := 0
@@ -301,8 +317,8 @@ func TestDrawerLongNeedsKeepsTheCap(t *testing.T) {
 			needs++
 		}
 	}
-	if len(d) > drawerMax+1 || needs == 0 || needs > 3 || strings.Contains(all, "QEND?") || !strings.Contains(all, "PR #9") ||
-		!strings.Contains(all, "v0.40: 0 done") || !strings.Contains(d[len(d)-2], "enter close") {
+	if len(d) > paneMost(m)+1 || needs == 0 || needs > 3 || strings.Contains(all, "QEND?") || !strings.Contains(all, "PR #9") ||
+		!strings.Contains(all, "v0.40: 0 done") || !strings.Contains(d[len(d)-2], "v page") {
 		t.Fatalf("drawer %d lines, needs %d lines:\n%s", len(d), needs, all)
 	}
 }
@@ -355,7 +371,7 @@ func TestDrawerNits(t *testing.T) {
 		r.request.Tracked, r.request.Availability = true, "missing"
 	}
 	var lines []string
-	for _, l := range m.nowDrawer(r, 160) {
+	for _, l := range m.nowDrawer(r, 160, 0) {
 		lines = append(lines, l.text())
 	}
 	d := strings.Join(lines, "\n")
