@@ -146,7 +146,7 @@ func TestReportNoticeStaysUnread(t *testing.T) {
 }
 
 // Activity and For you show a report notice as its report's own first line,
-// never the envelope, as the recap does.
+// never the envelope.
 func TestReportNoticeRowShowsTheReport(t *testing.T) {
 	fl := line("notice", "cmd", "master", "charlie", bus.CmdDirective, time.Now())
 	fl.ev.Message = reportPrefix("1793628016492-0") + "Activity investigation: found"

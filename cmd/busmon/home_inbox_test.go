@@ -99,7 +99,7 @@ func TestPlanPointerIsNotADecision(t *testing.T) {
 	}
 }
 
-// §3.3 The empty state (the recap's since For you went, busmon-future §4.3):
+// §3.3 The empty state (forYouEmpty, since For you went, busmon-future §4.3):
 // what is owed or "Nothing expected", then the pointer; no plan task, no
 // pointer line.
 func TestForYouEmptyThenPointer(t *testing.T) {
