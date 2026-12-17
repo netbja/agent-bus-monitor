@@ -113,16 +113,19 @@ func TestNowDrawer(t *testing.T) {
 }
 
 // §4.4, the directive: answering from Now records the same as from For you.
-// The same ask answered in free text from the drawer's box and from For
-// you's compose window leaves the same fields on the bus: its reply (human,
-// typed, said, qid) and its audit line; ! on the row opens the ask whose
-// digits answer through answer(n), as For you's do.
+// The same ask answered in free text from its card in master's chat (an
+// ask with no task, board-redesign §3.1) and from the ask's compose window
+// leaves the same fields on the bus: its reply (human, typed, said, qid) and
+// its audit line.
 func TestNowAnswerRecordsAsForYou(t *testing.T) {
 	b, r := bustest.Open(t)
 	ctx := context.Background()
 	p := b.Project()
 	t.Cleanup(func() { bus.DeleteProject(ctx, r, p) })
 	const person = "charlie"
+	if _, err := b.Status(ctx, "master", "working", "", bus.AgentIdent{}); err != nil { // the chat opens on a known agent
+		t.Fatal(err)
+	}
 	ask := func() string {
 		id, _, err := b.Ask(ctx, bus.AskDef{From: "master", Title: "Which base?", Questions: []bus.AskQuestion{{
 			ID: "q1", Header: "Base", Question: "Which base?", Options: []bus.AskOption{{Label: "dev"}, {Label: "main"}}}}}, "")
@@ -188,13 +191,16 @@ func TestNowAnswerRecordsAsForYou(t *testing.T) {
 		}
 	}
 
-	// from Now: the drawer's box
+	// from master's chat (an ask with no task has no Board card, board-redesign
+	// §3.1): T focuses its card, the send key on an empty input unfolds its
+	// question, a typed answer and the send key answer it
 	viaNow := ask()
-	m := keys(t, shell(), '1')
-	m.selectCardKey("ask:" + viaNow)
-	m = keys(t, m, 'r')
+	m := keys(t, shell(), 'T', kCtrlS)
+	if c := m.ui.compose; c == nil || c.chat == nil || c.chat.unfold == "" {
+		t.Fatalf("the ask's question is not unfolded in master's chat: flash %q", m.ui.flash)
+	}
 	m = typeText(t, m, "the dev branch")
-	m, cmd := pressCmd(t, m, kEnter)
+	m, cmd := pressCmd(t, m, kCtrlS)
 	run(t, m, cmd)
 	// from For you: !, o (Other), the compose window, Ctrl+S
 	r.Del(ctx, bus.AsksKey(p)) // one open ask at a time: ! opens the oldest
