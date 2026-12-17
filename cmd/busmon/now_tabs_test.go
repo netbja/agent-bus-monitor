@@ -123,9 +123,6 @@ func TestNowAnswerRecordsAsForYou(t *testing.T) {
 	p := b.Project()
 	t.Cleanup(func() { bus.DeleteProject(ctx, r, p) })
 	const person = "charlie"
-	if _, err := b.Status(ctx, "master", "working", "", bus.AgentIdent{}); err != nil { // the chat opens on a known agent
-		t.Fatal(err)
-	}
 	ask := func() string {
 		id, _, err := b.Ask(ctx, bus.AskDef{From: "master", Title: "Which base?", Questions: []bus.AskQuestion{{
 			ID: "q1", Header: "Base", Question: "Which base?", Options: []bus.AskOption{{Label: "dev"}, {Label: "main"}}}}}, "")

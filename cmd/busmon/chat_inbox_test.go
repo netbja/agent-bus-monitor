@@ -760,3 +760,25 @@ func TestTriageNothingWaits(t *testing.T) {
 		t.Fatalf("compose %v flash %q", m.ui.compose != nil, m.ui.flash)
 	}
 }
+
+// Master not registered on the bus (no status yet): the header still counts
+// the open cards, and T still opens master's thread with them, focused on
+// the oldest; never a blank window (board-redesign-4 r1, reviewer-codex).
+func TestTriageOpensTheInboxWithNoMasterEntry(t *testing.T) {
+	cs := inboxCases()
+	m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
+	s := takeSnapshot(bnShared(t), shellNow)
+	cs[1].build(t, &s, &m)
+	delete(s.agents, "master")
+	m = step(t, m, pollMsg{snap: s, at: shellNow})
+	if q := m.inboxStrip(0); q.decide+q.merge != 1 {
+		t.Fatalf("fixture: %d open cards, want 1: %+v", q.decide+q.merge, m.inboxOpen())
+	}
+	m = keys(t, m, 'T')
+	if c := m.ui.compose; c == nil || c.chat == nil || c.chat.agent != "master" {
+		t.Fatalf("T with no master entry: not master's thread: %+v", c)
+	}
+	if l := focusedCard(m); l == "" {
+		t.Fatalf("T with no master entry: no card focused:\n%s", strings.Join(paneText(m), "\n"))
+	}
+}

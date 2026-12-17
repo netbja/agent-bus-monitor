@@ -271,14 +271,15 @@ func (m *Model) chatOf() *chatView {
 }
 
 // chatAgent is the agent the chat talks to: a registered name in the
-// recipient field once it is left; "" none (a broadcast, @all, a name being
-// typed).
+// recipient field once it is left, or master's even unregistered (its thread
+// holds the person's cards, board-redesign §4.1); "" none (a broadcast, @all,
+// a name being typed).
 func (m *Model) chatAgent(c *composeState) string {
 	if c.onTo {
 		return ""
 	}
 	r := c.recipient()
-	if r == "" || r == "all" || !bus.ValidName(r) || m.snap.agents[r] == nil {
+	if r == "" || r == "all" || !bus.ValidName(r) || (m.snap.agents[r] == nil && r != m.masterName()) {
 		return ""
 	}
 	return r
