@@ -120,7 +120,7 @@ func Usage(getenv func(string) string) string {
 
 Usage:
   ./setup.sh install   [options]
-  ./setup.sh update    [options]          git pull --ff-only, then install
+  ./setup.sh update    [options]          git fetch, fast-forward to the upstream, then install
   ./setup.sh uninstall [--yes] [--purge]  asks before every removal
   ./setup.sh status
 ` + RotateHelp + `

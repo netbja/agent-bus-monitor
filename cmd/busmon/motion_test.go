@@ -432,6 +432,7 @@ func TestMotionClippedCardDoesNotAnimate(t *testing.T) {
 		}
 	}
 	m.refresh()
+	m.selectCardKey("task:clip-00") // the window at the group's first card, the item cards above it out of the way
 	in, out := "", ""
 	for _, cv := range m.boardV.cols {
 		for i, r := range cv.rows {

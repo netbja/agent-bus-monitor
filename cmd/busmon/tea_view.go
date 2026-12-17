@@ -103,7 +103,12 @@ func (m Model) baseGrid() (*grid, bool) {
 func (m Model) drawTop(g *grid) {
 	l := m.layout
 	footer := footerHintsOn(m.mode(), m.ui.focus, l.Tier, m.width, m.pageOffers, m.pageHint)
-	if m.ui.flash != "" {
+	if c := m.ui.compose; c != nil && c.kind == composeMessage {
+		// chat-ui-v2-plan C4 (T§9): the chat's own footer has its keys, its
+		// flash and the notice's room; the shell's row stays blank under it,
+		// and is back when the chat closes.
+		footer = nil
+	} else if m.ui.flash != "" {
 		role := RoleOK
 		if m.ui.flashErr {
 			role = RoleError

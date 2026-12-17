@@ -13,8 +13,9 @@ import (
 
 // Board round 2 item 1, the person's answer to "Pas prêt": an agent whose
 // screen is not ready and unchanged (the stuck screen, attention.ScreenStuck)
-// is a For you card "may be waiting for you", with the last terminal lines
-// read live from this machine's holder (memory only), and t attaches.
+// is an item on the task its agent holds ("◆ prompt" on that card), with the
+// last terminal lines read live from this machine's holder (memory only), and
+// t attaches.
 
 // waitShared is a project where coder's screen has stood unrecognised for
 // 5 minutes, read just now.
@@ -25,11 +26,15 @@ func waitShared() *shared {
 	st.agents["master"] = &agentState{state: "working", stateAt: now, lastSeen: now, registered: true}
 	st.agents["coder"] = &agentState{state: "working", stateAt: now, lastSeen: now, registered: true, pid: 10,
 		obsState: "unknown", obsAt: now, obsSince: now.Add(-5 * time.Minute), obsScreenSince: now.Add(-5 * time.Minute), obsOwnPID: true}
+	// the task coder holds: its wait is that card's item, in In progress (board-redesign §3.1: a wait with
+	// no task is no card)
+	st.requests = []request{tracked("waits-here", "accepted", "coder", now.Add(-time.Hour))}
 	return st
 }
 
 // waitCard is the Board drawn from st with the fake holder h (nil: none on
-// this machine), its terminal reads done: the For you column's text.
+// this machine), its terminal reads done: In progress's text, where the held
+// task's card carries the wait.
 func waitCard(t *testing.T, st *shared, h *fake.Host) (Model, string) {
 	t.Helper()
 	m := fixtureShell(t, 200, 45)
@@ -45,7 +50,7 @@ func waitCard(t *testing.T, st *shared, h *fake.Host) (Model, string) {
 	m = keys(t, m, '1')
 	var col []string
 	for _, cv := range m.boardV.cols {
-		if cv.col == boardForYou {
+		if cv.col == boardInProgress {
 			for _, r := range cv.rows {
 				col = append(col, strings.TrimSpace(plainOf(r.line)))
 			}
@@ -60,7 +65,7 @@ func TestForYouWaitCardShowsTheTerminal(t *testing.T) {
 	tm := startTerm(t, h, "agent-bus-monitor", "coder")
 	h.SetScreen(tm.ID, "Allow this command?", "  rm -rf build", "", "  1. Yes  2. No", "\x1b[31m> \x1b[0m", "")
 	m, col := waitCard(t, waitShared(), h)
-	for _, want := range []string{"may be waiting for you", "rm -rf build", "1. Yes  2. No", "t terminal"} {
+	for _, want := range []string{GlyphGate + " prompt", "rm -rf build", "1. Yes  2. No", "t terminal"} { // the item's word on the head (board-redesign §3.1), its body the chat's
 		if !strings.Contains(col, want) {
 			t.Fatalf("the For you card lacks %q:\n%s", want, col)
 		}
@@ -81,7 +86,7 @@ func TestForYouWaitCardShowsTheTerminal(t *testing.T) {
 func TestForYouWaitCardWithoutAHolder(t *testing.T) {
 	pinLocal(t)
 	_, col := waitCard(t, waitShared(), nil)
-	if !strings.Contains(col, "may be waiting for you") || !strings.Contains(col, "screen not readable here") {
+	if !strings.Contains(col, GlyphGate+" prompt") || !strings.Contains(col, "screen not readable here") {
 		t.Fatalf("the card without a holder:\n%s", col)
 	}
 }
@@ -118,7 +123,7 @@ func TestForYouWaitCardTAttaches(t *testing.T) {
 	m.cfg.agentbusBin = "/nonexistent/agentbus"
 	key := ""
 	for _, cv := range m.boardV.cols {
-		if cv.col == boardForYou {
+		if cv.col == boardInProgress {
 			for _, r := range cv.rows {
 				if r.key != "" {
 					key = r.key

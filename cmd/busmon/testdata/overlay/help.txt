@@ -66,12 +66,12 @@ KEYS
   enter                send
   tab                  complete @agent
   esc                  back (draft kept)
-  ←→ home end          move the cursor by character or to either end (^A ^E too); del deletes at it, ^W back to a word, ^U to the start
+  ←→ home end          move the cursor by character or to either end (^A ^E too; in the chat, end also brings the thread to its newest message); del deletes at it, ^W back to a word, ^U to the start
   ^C                   quit (everywhere)
   editing the filter
   enter                apply
   esc                  cancel
-  ←→ home end          move the cursor by character or to either end (^A ^E too); del deletes at it, ^W back to a word, ^U to the start
+  ←→ home end          move the cursor by character or to either end (^A ^E too; in the chat, end also brings the thread to its newest message); del deletes at it, ^W back to a word, ^U to the start
   ^C                   quit (everywhere)
   an open detail
   F5                   health
@@ -184,6 +184,7 @@ KEYS
   ^C                   quit (everywhere)
   the compose window
   Ctrl+S               send
+  Enter                a new line: Alt+Enter and Ctrl+J always, Enter too while input.enter_sends is off
   tab                  the next agent (master first, then roles.toml's order; its thread loaded); a text that is only @prefix makes that agent the recipient (completed, or its list opens); from the recipient field, back to the text
   shift-tab            recipient · text: the recipient field, to type any name
   Ctrl+T               after the open-question hint: answer in its question panel

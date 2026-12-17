@@ -56,7 +56,7 @@ func bnScreen(t *testing.T, st *shared) (Model, string, string) {
 func TestStuckLineNone(t *testing.T) {
 	pinLocal(t)
 	m, first, _ := bnScreen(t, bnShared(t))
-	if s := m.grid().plain(); strings.Contains(s, "Blocked ·") || strings.Contains(s, "Moving ·") || !strings.HasPrefix(first, "For you") {
+	if s := m.grid().plain(); strings.Contains(s, "Blocked ·") || strings.Contains(s, "Moving ·") || !strings.HasPrefix(first, "In progress") {
 		t.Fatalf("a line drawn, or the headers lost: %q", first)
 	}
 	if m.boardV.head != nil {

@@ -246,13 +246,22 @@ func TestInkInBusmon(t *testing.T) {
 // detail line i (cardText's index), read through the Board's layout.
 func inkRowOnScreen(t *testing.T, m Model, g *grid, key string, i int) (int, int) {
 	t.Helper()
-	for _, cv := range m.boardV.cols {
-		hy, hx := -1, -1
-		for y := 0; y < g.h && hy < 0; y++ {
-			if x := strings.Index(g.rowText(y), cv.col.String()); x >= 0 {
-				hy, hx = y, len([]rune(g.rowText(y)[:x])) // the column's x: its bar cell
-			}
+	hy := -1 // the headers' row: the one naming every shown column (the diagnosis line above may name one)
+	for y := 0; y < g.h && hy < 0; y++ {
+		all := len(m.boardV.cols) > 0
+		for _, cv := range m.boardV.cols {
+			all = all && strings.Contains(g.rowText(y), cv.col.String())
 		}
+		if all {
+			hy = y
+		}
+	}
+	for _, cv := range m.boardV.cols {
+		if hy < 0 {
+			break
+		}
+		row := g.rowText(hy)
+		hx := len([]rune(row[:strings.Index(row, cv.col.String())])) // the column's x: its bar cell
 		for j, r := range cv.rows {
 			if r.key == key && r.text == i+1 && r.part == 0 {
 				return hy + 2 + j - cv.top, hx + 1 // the line's first cell, after the bar
@@ -397,9 +406,10 @@ func TestInkStrikesALostRow(t *testing.T) {
 	}
 }
 
-// r1 (foureyes): the ink is on the changed line's row only. A For you card
-// with two lines (its stage, the ask) changes its stage; the ask's row is
-// never struck, never tinted, and its bar cell never shows ┃.
+// r1 (foureyes): the ink is on the changed line's row only. A Review card
+// with two lines (its stage, its state: an ask on it) changes its stage,
+// review to merge · ready; the state's row is never struck, never tinted,
+// and its bar cell never shows ┃.
 func TestInkOnlyOnTheChangedRow(t *testing.T) {
 	pinLocal(t)
 	key := "task:busmon-charm-b"
@@ -408,24 +418,27 @@ func TestInkOnlyOnTheChangedRow(t *testing.T) {
 	th, _ = ResolveTheme("dark", "", "", false, 1<<24)
 	m, _ := boardShell(t, 236, 60, func(s *snapshot) {
 		s.asks = append(s.asks, bus.Ask{ID: "a9", From: "master", Title: "go?", State: "open", Task: "busmon-charm-b", Questions: []bus.AskQuestionState{{}}})
+		e := s.board["busmon-charm-b"]
+		e.State = "review"
+		s.board["busmon-charm-b"] = e
+		s.requests = boardRequests(s.board)
+		fe := *s.agents["foureyes"]
+		fe.gates = map[string]string{msID(shellNow.Add(-time.Hour)): bus.FormatGateMeta("coder", "busmon-charm-b", "review busmon-charm-b")}
+		s.agents["foureyes"] = &fe
 	})
 	clock := shellNow
 	m.motion.clock = func() time.Time { return clock }
 	m.cfg.settings.Animations = true
 	before := cardText(mustCard(t, m, key))
 	snap := m.snap
-	snap.board = maps.Clone(m.snap.board)
-	e := snap.board["busmon-charm-b"]
-	e.State = "review"
-	snap.board["busmon-charm-b"] = e
-	snap.requests = boardRequests(snap.board)
+	snap.mergeQ = bus.MergeQueueRecord{Items: []bus.MergeItem{{Subjects: []string{"busmon-charm-b"}, Head: "c" + strings.Repeat("0", 39), Mergeable: true}}}
 	id := fmt.Sprintf("%d-0", shellNow.UnixMilli())
-	mm, _ := m.Update(tailMsg{events: []bus.Event{{ID: id, Kind: "cmd", Type: "verdict", From: "foureyes", Target: "coder", Task: "busmon-charm-b", Message: "reject: no"}}})
+	mm, _ := m.Update(tailMsg{events: []bus.Event{{ID: id, Kind: "cmd", Type: "verdict", From: "foureyes", Target: "coder", Task: "busmon-charm-b", Message: "approve"}}})
 	m = mm.(Model)
 	mm, _ = m.Update(pollMsg{snap: snap, at: shellNow})
 	m = mm.(Model)
 	after := cardText(mustCard(t, m, key))
-	if len(before) != 2 || len(after) < 2 || before[0] == after[0] || before[1] != after[1] { // two lines shown, the first changed
+	if len(before) != 2 || len(after) != 2 || before[0] == after[0] || before[1] != after[1] { // two lines shown, the first changed
 		t.Fatalf("want two lines, the first changed: %q -> %q", before, after)
 	}
 	at := func(d time.Duration) *grid {

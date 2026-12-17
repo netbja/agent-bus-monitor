@@ -2,19 +2,19 @@
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
-╭─  1 Board   2 Plan   3 Act    ‹ For you 4 · In progress 0 › Re… ─ 4 · 4 act ─╮
+╭─  1 Board   2 Plan   3 Act    ‹ In progress 4 · Review 0 › Blo… ─ 4 · 4 act ─╮
 │Wai╭─ Answering a question ───────────────────────────────────────── 3/5 ─╮   │
-│For│                                                                      │  0│
+│In │                                                                      │  0│
 │───│ An agent that needs your decision asks a question. It shows in For   │───│
-│▌re│ you with ●, and the agent reads waiting.                             │   │
+│▌◆ │ you with ●, and the agent reads waiting.                             │   │
 │▌ a│                                                                      │   │
 │▌ !│   ! F4  open its questions                                           │   │
 │   │   1-9   pick an answer                                               │   │
-│ ne│   o     Other: write your own answer in the compose window           │   │
+│ ◆ │   o     Other: write your own answer in the compose window           │   │
 │  w│                                                                      │   │
 │  c│ Your answer wakes the agent; nothing else is needed.                 │   │
 │   │                                                                      │   │
-│ bl│ ○ ○ ● ○ ○   enter next · ← back · esc skip                           │   │
+│ ◆ │ ○ ○ ● ○ ○   enter next · ← back · esc skip                           │   │
 │  w╰──────────────────────────────────────────────────────────────────────╯   │
 │  screen not readable here: no holder …                                       │
 │  t terminal · c chat · enter open                                            │

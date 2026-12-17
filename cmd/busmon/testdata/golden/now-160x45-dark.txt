@@ -1,42 +1,42 @@
  agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread                                                       15:04:05 
  paused · resumes in 1h52 (lunch)   ♙ Charlie   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44         
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                                            
-─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────────────────────────────────────────────
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 2 · Review 2 · Merge 0 › Blocked 1 ─────────────────────────────── 9 cards · 4 actions ─╮
+╭─ Agents ─────────────────────────────────────────────────────────────────────────────────────────── 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─╮
+│    agent          state     updated queue    ctx         mem   cpu   flags                    message                                                        │
+│▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the width rule                              │
+│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot · armed            see my ask                                                     │
+│  ✓ architect      done      40m     —        —           —     —     escalating               spec merged                                                    │
+│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 shell                                       │
+│  ▲ docs           blocked   50m     —        —           —     —     armed · stale 2          waiting for the PR                                             │
+│  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota                                                   │
+│  ○ ui-grok        quota     3m      —        —           —     —     swapping                 reviewed                                                       │
+│  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                                                        │
+│  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok                                                      │
+│  ○ ui-kimi        paused    9m      —        —           —     —     for you                  charlie: your call on the tabs                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────────────────────────────────────────────── 9 cards · 4 actions ─╮
 │Waits on you · foureyes needs you in its terminal · t                                                                                                         │
-│For you                               4 In progress                           2 Review                                2 Merge                                0│
-│─────────────────────────────────────── ─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────│
-│ review lot 1?              master · 4m  busmon-charm-b              coder · 1h ▌spec-review                coder · 25m  nothing here                         │
-│  ask · "Merge lot 1 now?"                accepted 20m ago                      ▌ review · waits foureyes 25m                                                 │
-│  ! answer · enter open                   c chat · enter open                   ▌ c chat · enter open                                                         │
+│In progress                                        6 Review                                             2 Blocked                                            1│
+│──────────────────────────────────────────────────── ──────────────────────────────────────────────────── ────────────────────────────────────────────────────│
+│ ◆ ask review lot 1?                     master · 4m ▌spec-review                             coder · 25m  quota-fix                                  qa · 40m│
+│  ask · "Merge lot 1 now?"                           ▌ review · waits foureyes 25m                          ✗ blocked · out of quota                          │
+│  ! answer · enter open                              ▌ c chat · enter open                                  w nudge · c chat · enter open                     │
 │                                                                                                                                                              │
-│ need a decision on the … foureyes · 6m  drawer title drawer              coder  strip title strip                coder                                       │
-│  wait                                    accepted · in progress                  next up                                                                     │
-│  c chat · enter open                     c chat · enter open                     c chat · enter open                                                         │
-│                                                                                                                                                              │
-│ look at b1                       coder  › 2 queued                                                                                                           │
+│ ◆ prompt need a decision on the widt… foureyes · 6m  strip title strip                             coder                                                     │
+│  wait                                                 review                                                                                                 │
+│  c chat · enter open                                  next up                                                                                                │
+│                                                       c chat · enter open                                                                                    │
+│ ◆ answer look at b1                           coder                                                                                                          │
 │  review · asks your review                                                                                                                                   │
 │  c chat · enter open                                                                                                                                         │
 │                                                                                                                                                              │
-│ notes title notes               person                                                                                                                       │
+│ ◆ answer notes title notes                   person                                                                                                          │
 │  decide · your decision                                                                                                                                      │
 │  enter open                                                                                                                                                  │
 │                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
+│ busmon-charm-b                           coder · 1h                                                                                                          │
+│  accepted 20m ago                                                                                                                                            │
+│  c chat · enter open                                                                                                                                         │
 │─ spec-review · coder · age 3h ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
 │    c reply · i reply here · v page · enter close                                                                                                             │
 │                                                                                                                                                              │

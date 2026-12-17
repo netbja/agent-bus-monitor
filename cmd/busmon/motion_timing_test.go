@@ -27,7 +27,7 @@ func loadMotionCapture(t *testing.T) []capEvent {
 	}
 	defer f.Close()
 	kinds := map[string]motionKind{"status": motionStatus, "directive": motionDirective, "approve": motionApprove, "challenge": motionChallenge}
-	cols := map[string]boardCol{"progress": boardInProgress, "review": boardReview, "merge": boardMerge}
+	cols := map[string]boardCol{"progress": boardInProgress, "review": boardReview, "merge": boardReview} // Merge is drawn in Review (board-redesign §3.1)
 	var out []capEvent
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
@@ -152,7 +152,7 @@ func burstCapture() []capEvent {
 	for c := 1; c <= 10; c++ {
 		out = append(out, capEvent{card: c, kind: motionStatus, to: boardInProgress, move: true})
 	}
-	cols := []boardCol{boardReview, boardMerge}
+	cols := []boardCol{boardReview, boardBlocked}
 	for b := range 4 {
 		at := time.Minute + time.Duration(b)*time.Second
 		for c := 1; c <= 5; c++ {

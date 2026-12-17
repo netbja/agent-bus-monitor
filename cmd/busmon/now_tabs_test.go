@@ -42,11 +42,11 @@ func TestThreeTabsKeys(t *testing.T) {
 				t.Fatalf("%v: → focused %v, want %v", size, m.ui.focus, want)
 			}
 		}
-		if m = keys(t, m, kRight); m.ui.focus != PanelNow || m.ui.now.col != boardInProgress {
-			t.Fatalf("%v: → on the Board focused %v column %v, want the Board's In progress", size, m.ui.focus, m.ui.now.col)
+		if m = keys(t, m, kRight); m.ui.focus != PanelNow || m.ui.now.col != boardReview {
+			t.Fatalf("%v: → on the Board focused %v column %v, want the Board's Review", size, m.ui.focus, m.ui.now.col)
 		}
-		if m = keys(t, m, kLeft, kLeft); m.ui.focus != PanelNow || m.ui.now.col != boardForYou {
-			t.Fatalf("%v: ← ← on the Board focused %v column %v, want For you (nothing past the edge)", size, m.ui.focus, m.ui.now.col)
+		if m = keys(t, m, kLeft, kLeft); m.ui.focus != PanelNow || m.ui.now.col != boardInProgress {
+			t.Fatalf("%v: ← ← on the Board focused %v column %v, want In progress (nothing past the edge)", size, m.ui.focus, m.ui.now.col)
 		}
 		if m = keys(t, m, '2', kLeft); m.ui.focus != PanelNow {
 			t.Fatalf("%v: ← from Plan focused %v, want the Board", size, m.ui.focus)

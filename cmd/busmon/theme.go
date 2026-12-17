@@ -498,6 +498,8 @@ const (
 	GlyphChallenge   = "✕"
 	GlyphCapsuleL    = "▐"
 	GlyphChipCard    = "⌗"            // the chat's card chip (board-plan-refinements §7) leads with it
+	GlyphChatPrompt  = "❯"            // the chat composer's prompt (chat-ui-v2-plan C4, T§8); one cell, text presentation
+	GlyphChatBar     = GlyphEighth4   // the composer's left border while it has the focus (T§8)
 	GlyphRemove      = GlyphChallenge // ✕ on the card chip removes it (§7)
 	GlyphChoiceR     = GlyphPrompt
 	GlyphSet         = "•"
@@ -655,7 +657,7 @@ var UIGlyphs = append([]string{
 	GlyphDash, GlyphBarFull, GlyphBarEmpty, GlyphShadeDark, GlyphShadeMid, GlyphGauge, glyphVertical, glyphThumb,
 	glyphHorizontal, glyphTopLeft, glyphTopRight, glyphBottomLeft, glyphBottomRight, GlyphPrompt, GlyphHuman,
 	GlyphNotEqual, GlyphGate, GlyphReturn, GlyphTimes, GlyphSpark1, GlyphSpark2, GlyphSpark3, GlyphSpark4, GlyphSpark5, GlyphSpark6, GlyphUpperHalf, GlyphCopyright,
-	GlyphEighth1, GlyphEighth2, GlyphEighth3, GlyphEighth4, GlyphEighth5, GlyphEighth6, GlyphEighth7, GlyphThinBar, GlyphThinMark, GlyphChoiceL, GlyphSet, GlyphOpenHere, GlyphIdea, GlyphWarn,
+	GlyphEighth1, GlyphEighth2, GlyphEighth3, GlyphEighth4, GlyphEighth5, GlyphEighth6, GlyphEighth7, GlyphThinBar, GlyphThinMark, GlyphChoiceL, GlyphSet, GlyphOpenHere, GlyphIdea, GlyphWarn, GlyphChatPrompt,
 	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphTreeMid, GlyphTreeLast, GlyphCross,
 	GlyphSmallDot, GlyphSquare, GlyphEnDash, GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions,
 	GlyphMove, GlyphChallenge, GlyphCapsuleL, GlyphChipCard,

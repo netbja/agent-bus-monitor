@@ -6,15 +6,15 @@
 │ 14:50 you? (unverified)                                  │
 │   review lot 1                                           │
 │                                                          │
-│                                                          │
 ╭──────────────────────────────────────────────────────────╮
 │ reading the file list…                                   │
 │                                                          │
 │                                                          │
 │                                                          │
 ╰──────────────────────────────────────────────────────────╯
-│ Please read @                                            │
-│                                                          │
-│                                                          │
-│ ↑↓ choose   enter insert   tab o… reading the file list… │
+│ ▌ ❯ Please read @                                      │ │
+│ ▌                                                      │ │
+│ ╰──────────────────────────────────────────────────────╯ │
+│ ↑↓ choose   Enter insert   Tab open folder               │
+│ Esc keep text                     reading the file list… │
 ╰──────────────────────────────────────────────────────────╯

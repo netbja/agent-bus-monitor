@@ -382,13 +382,11 @@ func planOutside(b boardModel, mx planMatrix) int {
 		}
 	}
 	n := 0
-	for _, it := range b.Cols[boardForYou] {
-		for _, c := range it.Cards {
-			for _, a := range c.Attn {
-				if !in[a.Key] {
-					n++
-					in[a.Key] = true
-				}
+	for _, c := range b.You {
+		for _, a := range c.Attn {
+			if !in[a.Key] {
+				n++
+				in[a.Key] = true
 			}
 		}
 	}

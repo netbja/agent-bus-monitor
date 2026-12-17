@@ -7,15 +7,15 @@
 │  ▲  sentinel       blocked  30m  —   model≠           health ok             │
 │  ✓  architect      done     40m  —   escalating       spec merged           ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Act    ‹ For you 4 · In progress 0 › Re… ─ 4 · 4 act ─╮
+╭─  1 Board   2 Plan   3 Act    ‹ In progress 4 · Review 0 › Blo… ─ 4 · 4 act ─╮
 │Waits on you · foureyes needs you in its terminal · t                         │
-│For you                               4 In progress                          0│
+│In progress                           4 Review                               0│
 │─────────────────────────────────────── ──────────────────────────────────────│
-│▌review lot 1?              master · 4m  › 1 other open                       │
+│▌◆ ask review lot 1?        master · 4m  nothing here                         │
 │▌ ask · "Merge lot 1 now?"                                                    │
 │▌ ! answer · enter open                                                       │
 │                                                                              │
-│ need a decision on the … foureyes · 6m                                       │
+│ ◆ prompt need a decision on the width…                                       │
 │  wait                                                                        │
 │  c chat · enter open                                                         │
 │                                                                              │
