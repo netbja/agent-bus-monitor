@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/termhost/fake"
 )
 
 // board-redesign §3.2, step 2: the detail pane at the right of the columns.
@@ -103,7 +104,7 @@ func TestBoardSelectedCardLeftStaysOnSlot(t *testing.T) {
 	if m = poll(m, gone); m.lists.now.Selected() != "" {
 		t.Fatalf("a second poll selected %q", m.lists.now.Selected())
 	}
-	acts := []any{kEnter, 'v', '!', 'm', 't', 'w', 'x', '+', '-', 'F', 'c'}
+	acts := []any{kEnter, 'v', '!', 'm', 't', 'w', 'x', '+', '-', 'F', 'c', 'r'}
 	for _, k := range acts {
 		var key tea.Key
 		switch k := k.(type) {
@@ -134,30 +135,36 @@ func TestBoardSelectedCardLeftStaysOnSlot(t *testing.T) {
 	}
 }
 
-// k from the empty slot selects the card above it.
+// k from the empty slot selects the card above it, never the one now drawn
+// in the slot (j's): a card on each side.
 func TestBoardSelectedCardLeftKSelectsAbove(t *testing.T) {
-	m, poll := selKeyShell(t, func(s *snapshot) {
-		reviewCard(s, "aaa-first", 4*time.Hour)
-		reviewCard(s, "zzz-other", 5*time.Hour)
-	})
-	m.selectCardKey("task:spec-review")
-	m = keys(t, m, 'k', 'j')
-	if m.lists.now.Selected() != "task:spec-review" {
-		t.Fatalf("fixture: selection %q", m.lists.now.Selected())
+	tasks := []string{"aaa-first", "bbb-second", "yyy-before", "zzz-other"}
+	cards := func(s *snapshot, skip string) {
+		for i, task := range tasks {
+			if task == skip {
+				continue
+			}
+			reviewCard(s, task, time.Duration(5-i)*time.Hour)
+			e := s.board[task] // one card per agent: no group card folds them
+			e.Owner = []string{"coder2", "docs", "foureyes", "reviewer-codex"}[i]
+			e.Request.Target = e.Owner
+			s.board[task] = e
+		}
 	}
-	items := m.lists.now.items
-	i := m.lists.now.index("task:spec-review")
-	if i < 1 {
-		t.Fatalf("fixture: spec-review at %d, want a card above", i)
+	m, poll := selKeyShell(t, func(s *snapshot) { cards(s, "") })
+	m.selectCardKey("task:bbb-second")
+	m = keys(t, m, 'k', 'j') // selected by a movement
+	l := m.lists.now
+	i := l.index("task:bbb-second")
+	if l.Selected() != "task:bbb-second" || i != l.index("task:aaa-first")+1 || l.index("task:yyy-before") != i+1 {
+		t.Fatalf("fixture: selection %q at %d, want aaa-first above and yyy-before under", l.Selected(), i)
 	}
-	above := items[i-1].Key
-	m = poll(m, func(s *snapshot) {
-		reviewCard(s, "aaa-first", 4*time.Hour)
-		reviewCard(s, "zzz-other", 5*time.Hour)
-		delete(s.board, "spec-review")
-	})
-	if m = keys(t, m, 'k'); m.lists.now.Selected() != above {
-		t.Fatalf("k from the slot: %q, want %q", m.lists.now.Selected(), above)
+	m = poll(m, func(s *snapshot) { cards(s, "bbb-second") })
+	if m.lists.now.index("task:yyy-before") != i || m.lists.now.Selected() != "" {
+		t.Fatalf("fixture: yyy-before at %d, selected %q; want yyy-before in the empty slot %d", m.lists.now.index("task:yyy-before"), m.lists.now.Selected(), i)
+	}
+	if m = keys(t, m, 'k'); m.lists.now.Selected() != "task:aaa-first" {
+		t.Fatalf("k from the slot: %q, want the card above, task:aaa-first", m.lists.now.Selected())
 	}
 }
 
@@ -251,3 +258,52 @@ func TestBoardDetailGoldens(t *testing.T) {
 }
 
 func sizeName(s [2]int) string { return strconv.Itoa(s[0]) + "x" + strconv.Itoa(s[1]) }
+
+// enter on a wait card: its agent's terminal when an agent waits in one
+// (t), else the card's page (a wait record that names no terminal).
+func TestBoardEnterOnAWait(t *testing.T) {
+	pinLocal(t)
+	h := fake.New()
+	startTerm(t, h, "agent-bus-monitor", "coder")
+	m, _ := waitCard(t, waitShared(), h)
+	m.cfg.agentbusBin = "/nonexistent/agentbus"
+	key := ""
+	for _, cv := range m.boardV.cols {
+		for _, r := range cv.rows {
+			if cv.col == boardInProgress && r.key != "" && key == "" {
+				key = r.key
+			}
+		}
+	}
+	if !m.selectCardKey(key) {
+		t.Fatalf("no wait card to select (%q)", key)
+	}
+	if a, w, ok := m.boardEnter(key); !ok || a != ActAttach || w != "terminal" {
+		t.Fatalf("a wait in coder's terminal: %v %q %v, want t's attach", a, w, ok)
+	}
+	if _, cmd := m.Update(tea.KeyPressMsg(kEnter)); cmd == nil {
+		t.Fatal("enter on the wait card attached nothing")
+	}
+	// the same wait, its record naming no terminal (neither stuck: nor prompt:)
+	n := 0
+	for _, items := range m.board.Cols {
+		for _, it := range items {
+			for _, c := range it.Cards {
+				if c.Row.Key != key {
+					continue
+				}
+				for i := range c.Row.Records {
+					if r := &c.Row.Records[i]; r.Kind == "foryou" && r.Word == "wait" {
+						r.ID, n = "other:"+r.ID, n+1
+					}
+				}
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatal("fixture: no wait record on the card")
+	}
+	if a, w, ok := m.boardEnter(key); !ok || a != ActNowPage || w != "page" {
+		t.Fatalf("a wait in no terminal: %v %q %v, want the page", a, w, ok)
+	}
+}
