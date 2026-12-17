@@ -1,5 +1,6 @@
 # Historical checkpoints
 
+- [2026-12-17: retro board-redesign-1, a review reads the diff from the merge-base, and an invariant gets a test per path](../retros/2026-12-17-board-redesign-1.md)
 - [2026-12-17: retro board-colours-no-request-mode, a removal greps the whole repository uncut and names each remaining hit](../retros/2026-12-17-board-colours-no-request-mode.md)
 - [2026-12-12: retro code-intel-2, a spec step the coder cannot run goes to master before the first challenge](../retros/2026-12-12-code-intel-2.md)
 - [2026-12-12: retro busmon-kanban-spec, a safety guarantee names its condition and the inputs it does not cover](../retros/2026-12-12-busmon-kanban-spec.md)
