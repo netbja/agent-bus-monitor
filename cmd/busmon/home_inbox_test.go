@@ -43,9 +43,8 @@ func TestForYouHasNoPlanRows(t *testing.T) {
 	}
 }
 
-// §9 The pointer is not a decision: never in the reminder;
-// Enter opens its task page.
-func TestPlanPointerIsNotADecision(t *testing.T) {
+// §9 A plan task is not a decision: never in the reminder.
+func TestPlanTaskIsNotADecision(t *testing.T) {
 	m := rowsFixture(t, false, false)
 	for _, it := range decisions(m.forYou) {
 		if strings.HasPrefix(it.Key, "plan") {

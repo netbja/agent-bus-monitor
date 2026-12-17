@@ -151,7 +151,7 @@ func TestMigrationTable(t *testing.T) {
 			}
 		}},
 		{"Recap R", "R: no mode any more (board-colours-no-request-mode)", nil, nil}, // TestRInTheShellIsNoMode
-		{"1-4, 1-6 at narrow", "1-3, 1-5 at narrow", nil, nil}, // TestThreeTabsKeys
+		{"1-4, 1-6 at narrow", "1-3, 1-4 at narrow (5 For you went, board-redesign §6)", nil, nil}, // TestThreeTabsKeys
 	}
 	for _, r := range rows {
 		t.Run(r.was, func(t *testing.T) {

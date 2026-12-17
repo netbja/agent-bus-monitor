@@ -239,8 +239,8 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 		}
 	}
 	// Each row-key kind of each producer, so a word shared by two kinds
-	// (task: and plan-next:) cannot hide a kind never met. For you's panel is
-	// gone (busmon-future §4.3): its rows are Now's. A row whose only work is
+	// cannot hide a kind never met. For you's panel is gone (busmon-future
+	// §4.3): its rows are Now's. A row whose only work is
 	// an item (ask:, wait:, prompt:, thr:, plan:) has no stage and no Board
 	// card: it is a card in master's chat (board-redesign §3.1), whose action
 	// TestChatInboxEveryKindRunsItsPage checks.
