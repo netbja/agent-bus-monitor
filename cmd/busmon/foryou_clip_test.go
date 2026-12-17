@@ -8,7 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// The For you column's last card stays reachable when the Stuck line and a
+// In progress's last card (the other-open fold's, an item) stays reachable when the Stuck line and a
 // wait card's terminal lines fill an 80x25 Board (reviewer-codex on
 // foryou-inputs, dnjrwepza166): selecting it scrolls the column until its
 // detail line ("review · asks your review") is drawn inside the frame.
@@ -27,13 +27,13 @@ func TestForYouLastCardDetailReachable(t *testing.T) {
 	m.focusTab(PanelNow)
 	m.refresh()
 	const detail = "review · asks your review"
-	if !strings.Contains(m.grid().plain(), "look at b1") {
-		t.Fatalf("the fixture has no look at b1 card:\n%s", m.grid().plain())
+	if c, ok := m.boardColOfKey("thr:pr-122"); !ok || c != boardInProgress { // the last card of In progress's other-open fold (master's option B, until step 3)
+		t.Fatalf("the fixture has no look at b1 card in In progress (%v %v):\n%s", c, ok, m.grid().plain())
 	}
 	if strings.Contains(m.grid().plain(), detail) {
 		t.Fatal("the column fits: the test needs the overflow")
 	}
-	for i := 0; i < 8 && !strings.Contains(m.lists.now.Selected(), "pr-122"); i++ {
+	for i := 0; i < 12 && !strings.Contains(m.lists.now.Selected(), "pr-122"); i++ {
 		m = keys(t, m, tea.Key{Code: tea.KeyDown})
 	}
 	screen := m.grid().plain()

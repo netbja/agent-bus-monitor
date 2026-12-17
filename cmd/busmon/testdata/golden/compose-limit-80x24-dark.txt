@@ -4,17 +4,17 @@
 ─ Agents ─ 10 agents · 1 working│ to: @master                      · directive │
 ╭─  1 Board   2 Plan   3 Act    │ 14:52 master (unverified)                    ▲
 │Waits on you · foureyes needs y│   please look at the plan                    │
-│For you                        │                                              ┃
+│In progress                    │                                              ┃
 │───────────────────────────────│ 15:00 master (unverified)                    ┃
-│▌review lot 1?              mas│   ⚠ pending question: "Merge lot 1 now?"     ┃
+│▌◆ ask review lot 1?        mas│   ⚠ pending question: "Merge lot 1 now?"     ┃
 │▌ ask · "Merge lot 1 now?"     │     Enter on an empty input: its options     ▼
 │▌ ! answer · enter open        │ ──────────────────────────────────────────── │
 │                               │ ╭──────────────────────────────────────────╮ │
-│ need a decision on the … foure│ ▌ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
+│ ◆ prompt need a decision on th│ ▌ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
 │  wait                         │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
 │  c chat · enter open          │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
 │                               │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│ blocked: waiting for an… senti│ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
+│ ◆ prompt blocked: waiting for │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
 │  wait                         │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
 │  screen not readable here: no │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ┃
 │  t terminal · c chat · enter o│ ▌   xxxxxxxxxxxx                           │ ▼

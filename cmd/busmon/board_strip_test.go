@@ -176,14 +176,14 @@ func TestStripRowAndColourInBusmon(t *testing.T) {
 	t.Cleanup(func() { th = saved })
 	th, _ = ResolveTheme("dark", "", "", false, 1<<24)
 	withRendering(t, finedraw.ModeFine)
-	m, _ := boardShell(t, 236, 60, func(s *snapshot) { // spec-review's head approved and queued: its card is in Merge
+	m, _ := boardShell(t, 236, 60, func(s *snapshot) { // spec-review's head approved and queued: its card is Merge's, in Review
 		s.mergeQ = bus.MergeQueueRecord{Items: []bus.MergeItem{{Subjects: []string{"spec-review"}}}}
 	})
 	m.motion.clock = func() time.Time { return shellNow }
 	merge := ""
-	for _, it := range m.board.Cols[boardMerge] {
+	for _, it := range m.board.Cols[boardReview] {
 		for _, c := range it.Cards {
-			if strings.HasPrefix(c.Row.Key, "task:") && merge == "" {
+			if strings.HasPrefix(c.Row.Key, "task:") && c.Stage == placeMerge && merge == "" {
 				merge = strings.TrimPrefix(c.Row.Key, "task:")
 			}
 		}
@@ -216,7 +216,7 @@ func TestStripRowAndColourInBusmon(t *testing.T) {
 		key  string
 		col  boardCol
 		role Role
-	}{{"task:" + hostileTask, boardReview, RoleText}, {"task:" + merge, boardMerge, RoleOK}} {
+	}{{"task:" + hostileTask, boardReview, RoleText}, {"task:" + merge, boardReview, RoleOK}} {
 		var cv boardColView
 		for _, v := range m.boardV.cols {
 			if v.col == c.col {

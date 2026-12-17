@@ -24,7 +24,7 @@ func TestNeedsYouMergeRowSameModel(t *testing.T) {
 	st.mergeQRead = true
 	m := step(t, fixtureShell(t, 200, 45), pollMsg{snap: takeSnapshot(st, shellNow), at: shellNow})
 	screen := m.grid().plain()
-	// the For you column's width: its rule under the headers, up to the gap
+	// a column's width: its rule under the headers, up to the gap
 	width := 0
 	for _, l := range strings.Split(screen, "\n") {
 		if r := []rune(strings.TrimPrefix(l, "│")); len(r) > 0 && r[0] == '─' {
@@ -35,19 +35,23 @@ func TestNeedsYouMergeRowSameModel(t *testing.T) {
 	if width <= 0 {
 		t.Fatalf("no column rule:\n%s", screen)
 	}
-	card := func(title string) string { // the card in the first column: its header line to the next blank one
-		out, in := "", false
+	card := func(title string) string { // the card in its column (Review: merge's cards, board-redesign §3.1): its head to the next blank line
+		head := GlyphGate + " merge " + title // ◆ merge: the item on the card
+		out, x := "", -1
 		for _, l := range strings.Split(screen, "\n") {
-			r := []rune(strings.TrimPrefix(l, "│"))
-			text := strings.TrimSpace(strings.Trim(string(r[:min(width, len(r))]), "│▌ "))
-			if strings.HasPrefix(text, title) {
-				in = true
-			} else if in && text == "" {
+			r := []rune(l)
+			if x < 0 {
+				i := strings.Index(l, head)
+				if i < 0 {
+					continue
+				}
+				x = len([]rune(l[:i]))
+			}
+			text := strings.TrimSpace(strings.Trim(string(r[min(x, len(r)):min(x+width, len(r))]), "│▌ "))
+			if text == "" {
 				break
 			}
-			if in {
-				out += text + "\n"
-			}
+			out += text + " " // a detail wraps onto the next row: read as one line
 		}
 		return out
 	}

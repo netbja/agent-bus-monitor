@@ -286,18 +286,21 @@ func TestShuttleRailFromOffScreen(t *testing.T) {
 		t.Fatalf("the card is in %v, want Review", c)
 	}
 	const w = 80
-	shown := []boardColView{{col: boardInProgress, x: 0, w: 39}, {col: boardReview, x: 40, w: 39}}
 	all := boardColsOf(false)
 	l, r := shuttleEnds()
 	for _, c := range []struct {
-		name string
-		from boardCol
-		edge func(x, cw int) bool
+		name  string
+		from  boardCol
+		shown []boardColView
+		edge  func(x, cw int) bool
 	}{
-		{"from the right", boardMerge, func(x, cw int) bool { return x == w-cw }},
-		{"from the left", boardForYou, func(x, cw int) bool { return x == 0 }},
+		{"from the right", boardBlocked, []boardColView{{col: boardInProgress, x: 0, w: 39}, {col: boardReview, x: 40, w: 39}},
+			func(x, cw int) bool { return x == w-cw }},
+		{"from the left", boardInProgress, []boardColView{{col: boardReview, x: 0, w: 39}, {col: boardBlocked, x: 40, w: 39}},
+			func(x, cw int) bool { return x == 0 }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			shown := c.shown
 			f := flight{key: key, tr: transition{From: c.from}}
 			f.p = shuttleFold + 0.001 // the rail's first frame
 			x, line, ok := m.railLine(f, shown, all, w)
@@ -305,7 +308,7 @@ func TestShuttleRailFromOffScreen(t *testing.T) {
 				t.Fatal("no rail")
 			}
 			cw := Width(l) + Width(r) + 2 + Width(Truncate(Preview(nowScrub(mustCard(t, m, key).Row.Subject)), shuttleTitle))
-			if c.from == boardMerge {
+			if c.from == boardBlocked {
 				if line[0].Text != l || !c.edge(x, cw) {
 					t.Errorf("enters at x %d (line %q), want the capsule first at %d", x, segText(line), w-cw)
 				}
@@ -315,10 +318,10 @@ func TestShuttleRailFromOffScreen(t *testing.T) {
 			f.p = 0.5
 			x, line, _ = m.railLine(f, shown, all, w)
 			first, last := line[0].Text, line[len(line)-1].Text
-			if c.from == boardMerge && (first != l || last != GlyphFocusBar) {
+			if c.from == boardBlocked && (first != l || last != GlyphFocusBar) {
 				t.Errorf("p=0.5 from the right: %q at %d, want the capsule then its wake (riding left)", segText(line), x)
 			}
-			if c.from == boardForYou && (first != GlyphFocusBar || last != r) {
+			if c.from == boardInProgress && (first != GlyphFocusBar || last != r) {
 				t.Errorf("p=0.5 from the left: %q at %d, want the wake then the capsule (riding right)", segText(line), x)
 			}
 		})

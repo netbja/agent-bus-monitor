@@ -14,13 +14,24 @@ import (
 // you's rank, then age), and the cursor moves on to the next card by itself
 // when the one it is on leaves the column (an answer, a merge).
 
-// forYouKeys is the For you column's cards, in order, a group's members
-// included.
+// forYouKeys are the Board's cards with an item, in drawing order (each
+// column's cards, a group's members included, In progress's folds under its
+// cards), board-redesign §3.1: in their stage's columns.
 func forYouKeys(m Model) []string {
+	b := m.boardShown(parseBoardFilter(m.ui.now.filter))
 	var out []string
-	for _, it := range m.boardShown(parseBoardFilter(m.ui.now.filter)).Cols[boardForYou] {
-		for _, c := range it.Cards {
-			out = append(out, c.Row.Key)
+	for _, c := range boardColsOf(m.ui.now.done) {
+		var cards []boardCard
+		for _, it := range b.Cols[c] {
+			cards = append(cards, it.Cards...)
+		}
+		if c == boardInProgress {
+			cards = append(append(cards, b.Queued...), b.Other...)
+		}
+		for _, cd := range cards {
+			if len(cd.Attn) > 0 {
+				out = append(out, cd.Row.Key)
+			}
 		}
 	}
 	return out
@@ -42,8 +53,8 @@ func TestTriageJumpsToTheFirstForYouCard(t *testing.T) {
 		if m.rd.open() {
 			t.Fatalf("%s: a page opened: %v", name, m.rd.top().kind)
 		}
-		if m.ui.focus != PanelNow || m.ui.now.col != boardForYou || m.lists.now.Selected() != cards[0] {
-			t.Fatalf("%s: focus %v column %v selected %q, want the Board, For you, %q", name, m.ui.focus, m.ui.now.col, m.lists.now.Selected(), cards[0])
+		if col, _ := m.boardColOfKey(cards[0]); m.ui.focus != PanelNow || m.ui.now.col != col || m.lists.now.Selected() != cards[0] {
+			t.Fatalf("%s: focus %v column %v selected %q, want the Board, %v, %q", name, m.ui.focus, m.ui.now.col, m.lists.now.Selected(), col, cards[0])
 		}
 	}
 }
@@ -66,9 +77,9 @@ func TestTriageJumpEmpty(t *testing.T) {
 		t.Fatalf("fixture: %d For you cards", n)
 	}
 	m = keys(t, m, '3')
-	m.ui.now.col = boardInProgress // the cursor elsewhere: T still selects the empty column
+	m.boardSelect(boardReview, "") // the cursor elsewhere: T moves nothing
 	m = keys(t, m, 'T')
-	if m.rd.open() || m.ui.focus != PanelNow || m.ui.now.col != boardForYou || m.ui.flash != "nothing waits for you" {
+	if m.rd.open() || m.ui.focus != PanelNow || m.ui.now.col != boardReview || m.ui.flash != "nothing waits for you" {
 		t.Fatalf("reader %v focus %v column %v flash %q", m.rd.open(), m.ui.focus, m.ui.now.col, m.ui.flash)
 	}
 }
@@ -141,15 +152,41 @@ func TestTabCyclesTheFrames(t *testing.T) {
 // foureyes K2: For you's first item a group (two asks from one agent): T
 // selects its first member with the group unfolded, never the folded group.
 func TestTriageJumpUnfoldsAGroup(t *testing.T) {
-	ask := func(id string) bus.Ask {
-		return bus.Ask{ID: id, From: "coder", State: "open", CreatedAt: shellNow.Add(-time.Minute).UnixMilli(),
+	ask := func(id, task string) bus.Ask {
+		return bus.Ask{ID: id, From: "qa", State: "open", Task: task, CreatedAt: shellNow.Add(-time.Minute).UnixMilli(),
 			Questions: []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "q", Header: "go", Question: "Ship " + id + "?",
 				Options: []bus.AskOption{{Label: "yes"}, {Label: "no"}}}}}}
 	}
-	m, _ := boardShell(t, 160, 45, func(s *snapshot) { s.asks = []bus.Ask{ask("a1"), ask("a2")} })
-	items := m.boardShown(parseBoardFilter("")).Cols[boardForYou]
-	if len(items) == 0 || !items[0].group() {
-		t.Fatalf("fixture: For you's first item is no group: %+v", items)
+	// two of qa's tasks blocked for one reason, an ask on each: one group card in Blocked
+	m, _ := boardShell(t, 160, 45, func(s *snapshot) {
+		for _, task := range []string{"quota-a", "quota-b"} {
+			e := s.board["quota-fix"]
+			r := *e.Request
+			e.Request = &r
+			s.board[task] = e
+		}
+		s.asks = []bus.Ask{ask("1793026800001-0", "quota-a"), ask("1793026800002-0", "quota-b")}
+		fe := *s.agents["foureyes"] // the fixture's other items gone: the group holds the first
+		fe.state = "working"
+		s.agents["foureyes"] = &fe
+		co := *s.agents["coder"]
+		co.gates = nil
+		s.agents["coder"] = &co
+	})
+	if keys := forYouKeys(m); len(keys) == 0 || !strings.HasPrefix(keys[0], "task:quota-") {
+		t.Fatalf("fixture: the first card with an item %v, want the group's", keys)
+	}
+	b := m.boardShown(parseBoardFilter(""))
+	var items []boardItem
+	for _, col := range b.Cols {
+		for _, it := range col {
+			if it.group() && len(it.Cards[0].Attn) > 0 {
+				items = append(items, it)
+			}
+		}
+	}
+	if len(items) == 0 {
+		t.Fatalf("fixture: no group of cards with an item: %+v", b.You)
 	}
 	group, first := boardGroupKey(items[0]), items[0].Cards[0].Row.Key
 	m = keys(t, m, '3', 'T')

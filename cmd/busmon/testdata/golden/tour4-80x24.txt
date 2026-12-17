@@ -4,17 +4,17 @@
 ─ Ag╭─ Useful keys ────────────────────────────────────────────────── 4/5 ─╮────
 ╭─  │                                                                      │t ─╮
 │Wai│   T      the first For you card: what waits for you, most urgent     │   │
-│For│          first                                                       │  0│
+│In │          first                                                       │  0│
 │───│   enter  open a line (once: in place; twice: the full text)          │───│
-│▌re│   u      the next unread line for you                                │   │
+│▌◆ │   u      the next unread line for you                                │   │
 │▌ a│   p P    the Plan full screen (esc returns)                          │   │
 │▌ !│   f      filter Activity                                             │   │
 │   │   + -    Board and Plan: a tracked request's priority; agents take   │   │
-│ ne│          high first                                                  │   │
+│ ◆ │          high first                                                  │   │
 │  w│   F1 ?   help, every key                                             │   │
 │  c│   F3     services                                                    │   │
 │   │   F5     project health                                              │   │
-│ bl│   q      quit                                                        │   │
+│ ◆ │   q      quit                                                        │   │
 │  w│                                                                      │   │
 │  s│ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   │
 │  t╰──────────────────────────────────────────────────────────────────────╯   │

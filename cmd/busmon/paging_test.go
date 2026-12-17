@@ -76,7 +76,7 @@ func TestEveryViewPages(t *testing.T) {
 			m := tallShell(t)
 			m.focusPanel(p)
 			m.refresh()
-			if p == PanelActivity { // live at its newest line: from the oldest, end has somewhere to go
+			if p == PanelActivity || p == PanelNow { // live at its newest line, or the Board on its last entry (In progress's other-open fold, the items'): from the first, end has somewhere to go
 				m = keys(t, m, tea.Key{Code: tea.KeyHome})
 			}
 			return m, func(m Model) view {

@@ -126,9 +126,10 @@ func mustCard(t *testing.T, m Model, key string) boardCard {
 func TestBoardMoves(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 236, 60, nil)
-	if m.ui.now.col != boardForYou || m.lists.now.Selected() == "" {
+	if m.ui.now.col != boardInProgress || m.lists.now.Selected() == "" {
 		t.Fatalf("start: column %v, selected %q", m.ui.now.col, m.lists.now.Selected())
 	}
+	m.selectCardKey("task:busmon-charm-b") // In progress's first card: the start is its other-open fold (the items')
 	first := m.lists.now.Selected()
 	m = keys(t, m, kDown)
 	second := m.lists.now.Selected()
@@ -136,15 +137,15 @@ func TestBoardMoves(t *testing.T) {
 		t.Fatalf("↓ stayed on %q", first)
 	}
 	m = keys(t, m, 'l')
-	if m.ui.now.col != boardInProgress {
+	if m.ui.now.col != boardReview {
 		t.Fatalf("l: column %v", m.ui.now.col)
 	}
 	m = keys(t, m, 'h')
-	if m.ui.now.col != boardForYou || m.lists.now.Selected() != second {
-		t.Fatalf("h: column %v selected %q, want For you's %q again", m.ui.now.col, m.lists.now.Selected(), second)
+	if m.ui.now.col != boardInProgress || m.lists.now.Selected() != second {
+		t.Fatalf("h: column %v selected %q, want In progress's %q again", m.ui.now.col, m.lists.now.Selected(), second)
 	}
 	m = keys(t, m, kLeft)
-	if m.ui.now.col != boardForYou || m.ui.focus != PanelNow {
+	if m.ui.now.col != boardInProgress || m.ui.focus != PanelNow {
 		t.Fatalf("← at the edge: column %v focus %v", m.ui.now.col, m.ui.focus)
 	}
 	for range 10 {
@@ -153,7 +154,7 @@ func TestBoardMoves(t *testing.T) {
 	if m.ui.now.col != boardBlocked {
 		t.Fatalf("→ to the edge: column %v, want Blocked", m.ui.now.col)
 	}
-	m = keys(t, m, 'h', 'h')
+	m = keys(t, m, 'h') // Review: a card, never a fold
 	sel := m.lists.now.Selected()
 	if m = keys(t, m, kEnter); m.ui.now.drawer != sel || len(m.boardV.drawer) < 2 || m.rd.open() {
 		t.Fatalf("enter on %q: drawer %q (%d lines)", sel, m.ui.now.drawer, len(m.boardV.drawer))
@@ -316,15 +317,15 @@ func TestBoardClick(t *testing.T) {
 	}
 }
 
-// Below five columns Agents is its one line; enter on it or a click
-// unfolds it until the next resize; at five columns, or on another tab, it
-// is the panel (§4.2).
+// While the Board cannot show all its columns Agents is its one line; enter
+// on it or a click unfolds it until the next resize; with every column shown,
+// or on another tab, it is the panel (§4.2).
 func TestBoardFoldsAgents(t *testing.T) {
 	pinLocal(t)
 	for _, c := range []struct {
 		w, h int
 		fold bool
-	}{{80, 30, true}, {120, 40, true}, {160, 45, true}, {185, 50, true}, {186, 50, false}, {236, 60, false}} {
+	}{{80, 30, true}, {111, 40, true}, {112, 40, false}, {160, 45, false}, {236, 60, false}} { // three columns need 110 cells inside the frame
 		m, _ := boardShell(t, c.w, c.h, nil)
 		if got := m.layout.agentsFolded(); got != c.fold {
 			t.Errorf("%dx%d: Agents folded %v, want %v", c.w, c.h, got, c.fold)
@@ -334,7 +335,7 @@ func TestBoardFoldsAgents(t *testing.T) {
 			continue
 		}
 		line := strings.Split(m.grid().plain(), "\n")[m.layout.Agents.Y]
-		if !strings.Contains(line, "Agents") || !strings.Contains(line, "agents "+GlyphNone) || strings.Contains(line, GlyphEllipsis) || (c.w >= 120) != strings.Contains(line, "unfolds") {
+		if !strings.Contains(line, "Agents") || !strings.Contains(line, "agents "+GlyphNone) || strings.Contains(line, GlyphEllipsis) || (c.w > 80) != strings.Contains(line, "unfolds") {
 			t.Errorf("%dx%d: the folded line %q", c.w, c.h, line)
 		}
 		if n := keys(t, m, '2'); n.layout.agentsFolded() {
@@ -358,27 +359,28 @@ func TestBoardFoldsAgents(t *testing.T) {
 }
 
 // The strip names every column when not all are shown, the shown ones
-// between ‹ and ›, in the Board's title; none at five.
+// between ‹ and ›, in the Board's title; none with all three.
 func TestBoardStripInTheTitle(t *testing.T) {
 	pinLocal(t)
 	for _, c := range []struct {
 		w     int
 		shown int
-	}{{120, 3}, {160, 4}, {236, 5}} {
+	}{{80, 2}, {111, 2}, {112, 3}, {236, 3}} {
 		m, _ := boardShell(t, c.w, 45, nil)
 		if len(m.boardV.cols) != c.shown {
 			t.Errorf("%d cols: %d columns shown, want %d", c.w, len(m.boardV.cols), c.shown)
 		}
 		title := strings.Split(m.grid().plain(), "\n")[m.layout.Lower.Y]
-		has := strings.Contains(title, GlyphChoiceL+" For you")
-		if has != (c.shown < 5) {
+		has := strings.Contains(title, GlyphChoiceL+" In progress")
+		if has != (c.shown < 3) {
 			t.Errorf("%d cols: strip in the title %v:\n%s", c.w, has, title)
 		}
 	}
 }
 
 // The column headers count each column's cards, a group's members counted;
-// For you's is the header strip's count (§3.4, one source).
+// no header is For you's or Merge's, and the header strip counts the cards
+// with an item (§3.4, one source; board-redesign §3.1).
 func TestBoardHeadersCount(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 236, 60, nil)
@@ -389,9 +391,12 @@ func TestBoardHeadersCount(t *testing.T) {
 			t.Errorf("the headers %q lack %q", head, want)
 		}
 	}
+	if f := strings.Join(strings.Fields(head), " "); strings.Contains(f, "For you") || strings.Contains(f, "Merge") {
+		t.Errorf("a removed column's header: %q", head)
+	}
 	q := m.board.strip(0)
-	if q.decide+q.merge != m.boardV.counts[boardForYou] {
-		t.Errorf("strip %d+%d, For you's header %d", q.decide, q.merge, m.boardV.counts[boardForYou])
+	if q.decide+q.merge != len(m.board.You) || len(m.board.You) == 0 {
+		t.Errorf("strip %d+%d, %d cards with an item", q.decide, q.merge, len(m.board.You))
 	}
 }
 
@@ -416,7 +421,7 @@ func TestBoardGoldens(t *testing.T) {
 // board keeps its top rows (§4.3), the selected card in view above it.
 func TestBoardDrawerAtMostHalf(t *testing.T) {
 	pinLocal(t)
-	m := nowReadShell(t, 120, 18) // a short panel: the thread's drawer is longer than half of it
+	m := nowReadShell(t, 100, 18) // a short panel, Agents folded (two of three columns): the thread's drawer is longer than half of it
 	if !m.selectCardKey("task:acl-sync-3") {
 		t.Fatal("no acl-sync-3 card")
 	}
@@ -540,7 +545,11 @@ func TestBoardDrawerFollowsTheSelection(t *testing.T) {
 		t.Fatal("the drawer never followed a move")
 	}
 	// Within a column: k from Review's last card, the drawer on the card above.
-	m, _ = boardShell(t, 236, 60, nil)
+	m, _ = boardShell(t, 236, 60, func(s *snapshot) { // Blocked's one card gone: an empty column to step into
+		delete(s.board, "quota-fix")
+		s.requests = boardRequests(s.board)
+	})
+	m.selectCardKey("task:busmon-charm-b") // In progress keeps a card, not its other-open fold, for the return
 	m.selectCardKey("task:spec-review")
 	m = keys(t, m, kEnter, 'k')
 	if d := m.ui.now.drawer; d == "task:spec-review" || d != m.lists.now.Selected() {
@@ -557,8 +566,8 @@ func TestBoardDrawerFollowsTheSelection(t *testing.T) {
 		t.Fatalf("l back to Review: column %v drawer %q selection %q", m.ui.now.col, m.ui.now.drawer, m.lists.now.Selected())
 	}
 	m = keys(t, m, 'l')
-	if m.ui.now.col != boardMerge || m.ui.now.drawer != "" || len(m.boardV.drawer) != 0 {
-		t.Fatalf("l into the empty Merge: column %v drawer %q (%d lines)", m.ui.now.col, m.ui.now.drawer, len(m.boardV.drawer))
+	if m.ui.now.col != boardBlocked || m.ui.now.drawer != "" || len(m.boardV.drawer) != 0 {
+		t.Fatalf("l into the empty Blocked: column %v drawer %q (%d lines)", m.ui.now.col, m.ui.now.drawer, len(m.boardV.drawer))
 	}
 	if m = keys(t, m, 'h'); m.ui.now.drawer != "" {
 		t.Fatalf("back in Review the drawer reopened by itself: %q", m.ui.now.drawer)
