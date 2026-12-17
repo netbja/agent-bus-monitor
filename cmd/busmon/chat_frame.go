@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/netbja/agent-bus-monitor/bus"
 )
 
 // The chat pane's frame: its rect and zones, the card chip's row, the
@@ -208,12 +210,13 @@ func (m Model) chatHeader(c *composeState, w int) Line {
 	return l
 }
 
-// chatClientOf is the agent's client as people call it ("Claude"), else
-// its provider's; "" when neither is known.
+// chatClientOf is the agent's client as people call it, the name the
+// quota line uses ("claude-code" is "Claude"); its raw client when no
+// provider is known for it; "" when neither is known.
 func chatClientOf(a *agentState) string {
 	cl := a.client
-	if cl == "" && a.provider != "" {
-		cl = providerLabel(a.provider)
+	if p := bus.ProviderFor(a.client, a.provider); p != "" {
+		cl = providerLabel(p)
 	}
 	if cl == "" {
 		return ""

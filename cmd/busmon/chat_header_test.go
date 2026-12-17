@@ -23,7 +23,7 @@ func chatHeadRows(m Model) (top, header, rule string) {
 
 func TestChatHeaderIsOneRowWithAgentClientCtxAndMode(t *testing.T) {
 	m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
-	m.snap.agents["coder"].client = "claude"
+	m.snap.agents["coder"].client = "claude-code" // as the launcher writes it; people say Claude
 	m.snap.agents["coder"].ctxFill = freshFill(54)
 	m = openChat(t, m, "coder")
 	top, header, rule := chatHeadRows(m)
@@ -34,6 +34,9 @@ func TestChatHeaderIsOneRowWithAgentClientCtxAndMode(t *testing.T) {
 	}
 	if i, j, k := strings.Index(header, "@coder"), strings.Index(header, "Claude"), strings.Index(header, "ctx 54%"); !(i < j && j < k) {
 		t.Errorf("header %q: want @agent, client, ctx from left to right", header)
+	}
+	if !strings.Contains(header, glyphVertical+"  Claude  "+glyphVertical) {
+		t.Errorf("header %q: the client is not named as people call it (Claude)", header)
 	}
 	if strings.Count(header, glyphVertical) != 2 {
 		t.Errorf("header %q: want two separators between three groups", header)
