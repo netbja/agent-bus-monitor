@@ -128,14 +128,11 @@ type boardModel struct {
 func (b boardModel) forYouCount() int { return len(b.You) }
 
 // actions are the items of the Board's cards: a card with two asks is one
-// card, two actions (board-plan-refinements §2). An item with no card is
-// not the Board's (board-redesign §3.1).
+// card, two actions (board-plan-refinements §2).
 func (b boardModel) actions() int {
 	n := 0
 	for _, c := range b.You {
-		if c.onBoard() {
-			n += len(c.Attn)
-		}
+		n += len(c.Attn)
 	}
 	return n
 }
@@ -247,13 +244,10 @@ func cardMergeReady(c boardCard) bool {
 }
 
 // staged: the card has a workflow stage of its own (board-redesign §3.1).
-func (c boardCard) staged() bool { return c.Stage != placeNone && c.Stage != placeOff }
-
-// onBoard: the card is drawn, in a column or a fold. Until step 3 of
-// board-redesign §8 draws the unlinked items in master's chat, a card with
-// items and no stage is drawn too, in In progress's "other open" fold
+// One with items and none is drawn in In progress's "other open" fold until
+// step 3 of board-redesign §8 draws the unlinked items in master's chat
 // (master's option B); step 3 takes them off the Board.
-func (c boardCard) onBoard() bool { return c.staged() || len(c.Attn) > 0 }
+func (c boardCard) staged() bool { return c.Stage != placeNone && c.Stage != placeOff }
 
 // cardGroup is a card's group key (§3.3): its owner and cause, "" when it
 // folds with nothing.

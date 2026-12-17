@@ -14,13 +14,24 @@ import (
 // you's rank, then age), and the cursor moves on to the next card by itself
 // when the one it is on leaves the column (an answer, a merge).
 
-// forYouKeys are the Board's cards with an item, in Now's order, a group's
-// members included (board-redesign §3.1: in their stage's columns).
+// forYouKeys are the Board's cards with an item, in drawing order (each
+// column's cards, a group's members included, In progress's folds under its
+// cards), board-redesign §3.1: in their stage's columns.
 func forYouKeys(m Model) []string {
+	b := m.boardShown(parseBoardFilter(m.ui.now.filter))
 	var out []string
-	for _, c := range m.boardShown(parseBoardFilter(m.ui.now.filter)).You {
-		if c.onBoard() {
-			out = append(out, c.Row.Key)
+	for _, c := range boardColsOf(m.ui.now.done) {
+		var cards []boardCard
+		for _, it := range b.Cols[c] {
+			cards = append(cards, it.Cards...)
+		}
+		if c == boardInProgress {
+			cards = append(append(cards, b.Queued...), b.Other...)
+		}
+		for _, cd := range cards {
+			if len(cd.Attn) > 0 {
+				out = append(out, cd.Row.Key)
+			}
 		}
 	}
 	return out
@@ -155,7 +166,16 @@ func TestTriageJumpUnfoldsAGroup(t *testing.T) {
 			s.board[task] = e
 		}
 		s.asks = []bus.Ask{ask("1793026800001-0", "quota-a"), ask("1793026800002-0", "quota-b")}
+		fe := *s.agents["foureyes"] // the fixture's other items gone: the group holds the first
+		fe.state = "working"
+		s.agents["foureyes"] = &fe
+		co := *s.agents["coder"]
+		co.gates = nil
+		s.agents["coder"] = &co
 	})
+	if keys := forYouKeys(m); len(keys) == 0 || !strings.HasPrefix(keys[0], "task:quota-") {
+		t.Fatalf("fixture: the first card with an item %v, want the group's", keys)
+	}
 	b := m.boardShown(parseBoardFilter(""))
 	var items []boardItem
 	for _, col := range b.Cols {
