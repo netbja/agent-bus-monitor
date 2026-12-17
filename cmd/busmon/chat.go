@@ -642,3 +642,26 @@ func (m *Model) keepSent(id string) {
 		ch.dirty = true
 	}
 }
+
+// chatRecall: Up on the chat's empty text field brings back the person's
+// newest message in the thread, to edit and send again as a new message
+// (chat-recall-previous); the sent one stays in the thread. One undo step.
+// It reports whether it took the key: anywhere else, with text typed, or
+// with no message of the person's, Up keeps its move.
+func (m *Model) chatRecall(c *composeState, field *textArea, k Key) bool {
+	if c.chat == nil || field != &c.area || k.Code != keyUp || k.Shift || k.Alt || field.value() != "" {
+		return false
+	}
+	for i := len(c.chat.entries) - 1; i >= 0; i-- {
+		if e := c.chat.entries[i]; e.person && e.text != "" {
+			dropped := 0
+			field.edit("", func() { dropped = field.insert(e.text) })
+			if dropped > 0 {
+				m.ui.flash, m.ui.flashErr = fmt.Sprintf("limit %d characters", field.limit), true
+			}
+			c.pick = 0
+			return true
+		}
+	}
+	return false
+}
