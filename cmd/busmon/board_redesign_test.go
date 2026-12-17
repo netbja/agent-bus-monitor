@@ -59,3 +59,43 @@ func TestBoardMergeableReadsMergeReady(t *testing.T) {
 		}
 	}
 }
+
+// A card with two items reads its first item's word, then +1 (§3.1: one
+// mark, the count of the rest).
+func TestBoardCardCountsItsOtherItems(t *testing.T) {
+	pinLocal(t)
+	st := bnShared(t, "coder/accepted")
+	st.asks = askOn("ta", "1700000000000-0", "1700000000001-0")
+	m, _, _ := bnScreen(t, st)
+	text := boardColText(m, boardInProgress)
+	if !strings.Contains(text, GlyphGate+" ask +1 ta") {
+		t.Errorf("ta with two asks, want %q:\n%s", GlyphGate+" ask +1 ta", text)
+	}
+}
+
+// With a Board filter set, an item's card in the other-open fold is one the
+// filter shows: the diagnosis counts it, never as hidden.
+func TestBoardFilterShowsFoldCardsToTheDiagnosis(t *testing.T) {
+	pinLocal(t)
+	st := bnShared(t, "coder/accepted")
+	st.asks = askOn("nope", "1700000000000-0") // names no board task: its own card, folded
+	m, _, _ := bnScreen(t, st)
+	if len(m.board.Other) != 1 {
+		t.Fatalf("%d cards in the other-open fold, want 1", len(m.board.Other))
+	}
+	key := m.board.Other[0].Row.Key
+	m.ui.now.filter = "all"
+	ts, _ := diagTasksOf(m.diagInputOf())
+	found := 0
+	for _, d := range ts {
+		if d.ID == key {
+			found++
+			if d.Hidden {
+				t.Errorf("%s hidden under filter %q, which shows it", key, m.ui.now.filter)
+			}
+		}
+	}
+	if found != 1 {
+		t.Errorf("%s in the diagnosis %d times, want 1", key, found)
+	}
+}

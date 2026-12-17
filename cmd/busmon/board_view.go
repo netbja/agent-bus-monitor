@@ -612,7 +612,9 @@ func (m *Model) boardEntries(b boardModel, c boardCol, w int) []boardLine {
 	}
 	if c == boardInProgress && len(b.You) == 0 { // unknown readiness is never "nothing for you" (board-plan-refinements §3.2)
 		if un := m.unobserved(b); len(un) > 0 {
-			rows = append(rows, boardLine{line: Line{{Text: "nothing confirmed " + GlyphNone + " " + strings.Join(un, ", ") + " not observed", Role: RoleDim}}})
+			for _, l := range wrapWords("nothing confirmed "+GlyphNone+" "+strings.Join(un, ", ")+" not observed", w-1, 3) { // a column is narrower than the line
+				rows = append(rows, boardLine{line: Line{{Text: l, Role: RoleDim}}})
+			}
 		}
 	}
 	if len(rows) == 0 {

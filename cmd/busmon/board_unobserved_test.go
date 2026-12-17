@@ -21,6 +21,15 @@ func TestBoardNoItemNamesTheUnobserved(t *testing.T) {
 	if col := boardColText(m, boardInProgress); !strings.Contains(col, "nothing confirmed "+GlyphNone+" coder not observed") {
 		t.Fatalf("coder unobserved, In progress:\n%s", col)
 	}
+	// Five unobserved agents, wider than the column: the line wraps, never cut ("not …").
+	many := bnShared(t, "architect/accepted", "coder/accepted", "foureyes/accepted", "reviewer-codex/accepted", "sentinel/accepted")
+	for _, a := range []string{"architect", "coder", "foureyes", "reviewer-codex", "sentinel"} {
+		many.agents[a] = &agentState{state: "working", stateAt: shellNow, lastSeen: shellNow, registered: true}
+	}
+	m, _, _ = bnScreen(t, many)
+	if col := strings.Join(strings.Fields(boardColText(m, boardInProgress)), " "); !strings.Contains(col, "nothing confirmed "+GlyphNone+" architect, coder, foureyes, reviewer-codex, sentinel not observed") {
+		t.Fatalf("five unobserved, In progress:\n%s", boardColText(m, boardInProgress))
+	}
 	// Done's cards are left out: an unobserved agent with only done work is not named.
 	done := bnShared(t, "coder/done")
 	done.agents["coder"] = &agentState{state: "idle", stateAt: shellNow, lastSeen: shellNow, registered: true}
