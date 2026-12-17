@@ -84,7 +84,11 @@ func TestChatEndReturnsToTheLatestMessage(t *testing.T) {
 		t.Fatalf("shift+end: cur %d anchor %d mark %v, want the selection 0..3", a.cur, a.anchor, a.mark)
 	}
 
-	m = keys(t, m, kHome, kEnd)
+	m = keys(t, m, kHome)
+	if ch := m.ui.compose.chat; ch.back == 0 || ch.fresh != 1 {
+		t.Fatalf("home moved the thread: back %d fresh %d", ch.back, ch.fresh)
+	}
+	m = keys(t, m, kEnd)
 	ch = m.ui.compose.chat
 	pane := strings.Join(paneText(m), "\n")
 	if ch.back != 0 || ch.fresh != 0 || !strings.Contains(threadRows(m), "live one") || strings.Contains(pane, GlyphDownArrow+" 1 new") {
