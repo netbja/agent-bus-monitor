@@ -3,11 +3,11 @@
 ╭─ Agents ──────────────────────────────────────╭──────────────────────────────────────────────────────────────────────╮
 │    agent          state     updated queue    c│  Chat   @coder  │  ctx 85%                               Directive ▼ │
 │▶ ♙ foureyes       waiting   6m      —        —│ ──────────────────────────────────────────────────────────────────── │
-│  ♙ master         waiting   12m     —        ━│ ──────────────────────────── Mon 10-26 ───────────────────────────── │
-│  ▲ sentinel       blocked   30m     —        —│ 14:50 you? (unverified)                                              │
-│  ✓ architect      done      40m     —        —│   review lot 1                                                       │
-│  ○ coder          paused    2m      —        ━│                                                                      │
-│  ▲ docs           blocked   50m     —        —│                                                                      │
+│  ♙ master         waiting   12m     —        ━│ ? sender not verified: a bus name is not bound to who wrote it       │
+│  ▲ sentinel       blocked   30m     —        —│                                                                      │
+│  ✓ architect      done      40m     —        —│ ──────────────────────────── Mon 10-26 ───────────────────────────── │
+│  ○ coder          paused    2m      —        ━│ ▌ you  14:50 ?                                                       │
+│  ▲ docs           blocked   50m     —        —│ ▌ review lot 1                                                       │
 │  ▲ qa             blocked   11m     —        —│                                                                      │
 ╰───────────────────────────────────────────────│                                                                      │
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ────│                                                                      │

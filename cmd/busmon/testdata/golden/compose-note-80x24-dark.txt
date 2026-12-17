@@ -3,15 +3,15 @@
  PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
 ─ Agents ─ 10 agents · 1 working│  Chat   @master  │  ctx 21%           Note ▼ │
 ╭─  1 Board   2 Plan   3 Act    │ ──────────────────────────────────────────── │
-│Waits on you · foureyes needs y│ ──────────────── Mon 10-26 ───────────────── │
-│In progress                    │ 14:52 master (unverified)                    │
-│───────────────────────────────│   please look at the plan                    │
-│▌◆ ask review lot 1?        mas│                                              │
-│▌ ask · "Merge lot 1 now?"     │ 15:00 master (unverified)                    │
-│▌ ! answer · enter open        │   ⚠ pending question: "Merge lot 1 now?"     │
-│                               │     Enter on an empty input: its options     │
-│ ◆ prompt need a decision on th│                                              │
-│  wait                         │                                              │
+│Waits on you · foureyes needs y│ ? sender not verified: a bus name is not bo… │
+│In progress                    │                                              │
+│───────────────────────────────│ ──────────────── Mon 10-26 ───────────────── │
+│▌◆ ask review lot 1?        mas│ ▌ master  14:52 ?                            │
+│▌ ask · "Merge lot 1 now?"     │ ▌ please look at the plan                    │
+│▌ ! answer · enter open        │                                              │
+│                               │ ▌ master  15:00 ?                            │
+│ ◆ prompt need a decision on th│ ▌ ⚠ pending question: "Merge lot 1 now?"     │
+│  wait                         │ ▌   Enter on an empty input: its options     │
 │  c chat · enter open          │                                              │
 │                               │  ◆ master · needs your decision ──────────── │
 │ ◆ prompt blocked: waiting for │ ╭──────────────────────────────────────────╮ │

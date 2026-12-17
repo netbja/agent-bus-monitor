@@ -3,11 +3,11 @@
  PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
 ─ Agents ─ 10 agents · 1 working│  Chat   @coder  │  ctx 85%       Directive ▼ │
 ╭─  1 Board   2 Plan   3 Act    │ ──────────────────────────────────────────── │
-│Waits on you · foureyes needs y│ ──────────────── Mon 10-26 ───────────────── │
-│In progress                    │ 14:50 you? (unverified)                      │
-│───────────────────────────────│   review lot 1                               │
-│▌◆ ask review lot 1?        mas│                                              │
-│▌ ask · "Merge lot 1 now?"     │                                              │
+│Waits on you · foureyes needs y│ ? sender not verified: a bus name is not bo… │
+│In progress                    │                                              │
+│───────────────────────────────│ ──────────────── Mon 10-26 ───────────────── │
+│▌◆ ask review lot 1?        mas│ ▌ you  14:50 ?                               │
+│▌ ask · "Merge lot 1 now?"     │ ▌ review lot 1                               │
 │▌ ! answer · enter open        │                                              │
 │                               │                                              │
 │ ◆ prompt need a decision on th│                                              │

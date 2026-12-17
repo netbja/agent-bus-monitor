@@ -3,11 +3,11 @@
 ╭─ Agents ──────────────────────────────────────────────────────────────────╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │    agent          state     updated queue    ctx         mem   cpu   flags│  Chat   @coder  │  ctx 85%                                                                         Directive ▼ │
 │▶ ♙ foureyes       waiting   6m      —        —           —     —     escal│ ────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
-│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot│ ───────────────────────────────────────────────── Mon 10-26 ────────────────────────────────────────────────── │
-│  ▲ sentinel       blocked   30m     —        —           —     —     model│ 14:50 you? (unverified)                                                                                        │
-│  ✓ architect      done      40m     —        —           —     —     escal│   review lot 1                                                                                                 │
-│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate │                                                                                                                │
-│  ▲ docs           blocked   50m     —        —           —     —     armed│                                                                                                                │
+│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot│ ? sender not verified: a bus name is not bound to who wrote it                                                 │
+│  ▲ sentinel       blocked   30m     —        —           —     —     model│                                                                                                                │
+│  ✓ architect      done      40m     —        —           —     —     escal│ ───────────────────────────────────────────────── Mon 10-26 ────────────────────────────────────────────────── │
+│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate │ ▌ you  14:50 ?                                                                                                 │
+│  ▲ docs           blocked   50m     —        —           —     —     armed│ ▌ review lot 1                                                                                                 │
 │  ▲ qa             blocked   11m     —        —           —     —     held │                                                                                                                │
 │  ○ ui-grok        quota     3m      —        —           —     —     swapp│                                                                                                                │
 │  ● release        working   7m      —        —           —     —     fallb│                                                                                                                │

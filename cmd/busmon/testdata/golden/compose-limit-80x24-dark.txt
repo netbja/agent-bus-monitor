@@ -4,9 +4,9 @@
 ─ Agents ─ 10 agents · 1 working│  Chat   @master  │  ctx 21%      Directive ▼ │
 ╭─  1 Board   2 Plan   3 Act    │ ──────────────────────────────────────────── │
 │Waits on you · foureyes needs y│                                              ▲
-│In progress                    │ 15:00 master (unverified)                    │
-│───────────────────────────────│   ⚠ pending question: "Merge lot 1 now?"     ┃
-│▌◆ ask review lot 1?        mas│     Enter on an empty input: its options     ▼
+│In progress                    │ ▌ master  15:00 ?                            │
+│───────────────────────────────│ ▌ ⚠ pending question: "Merge lot 1 now?"     ┃
+│▌◆ ask review lot 1?        mas│ ▌   Enter on an empty input: its options     ▼
 │▌ ask · "Merge lot 1 now?"     │  ◆ master · needs your decision ──────────── │
 │▌ ! answer · enter open        │ ╭──────────────────────────────────────────╮ │
 │                               │ ▌ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲

@@ -292,6 +292,35 @@ func (t *Theme) Pill(r Role) Style {
 	return t.Style(r).Reverse(true).Bold(true)
 }
 
+// Block is a chat block's background (chat-ui-v2-plan C2, T§3, T§11): the
+// person's messages and the composer, one pair. It is a plain style, never
+// an animation: display.animations does not touch it (master's directive).
+type Block int
+
+const (
+	BlockNone Block = iota
+	BlockPerson
+	BlockComposer
+)
+
+// blockShades are the pair's true colours, dark and light: a shade of the
+// spec's #233247 and #22262E dark enough that every text and alert role keeps
+// its contrast on it (TestChatBlockBackgrounds; the muted grey at 4.5:1).
+var blockShades = map[Palette][3]Color{
+	PaletteDark:  {colorDefault, getColor("#182332"), getColor("#1d2128")},
+	PaletteLight: {colorDefault, getColor("#eef4fc"), getColor("#f3f4f6")},
+}
+
+// OnBlock is style on block b's background. Without true colour there is no
+// shade to draw: the style is kept, and the block's left bar marks it.
+func (t *Theme) OnBlock(style Style, b Block) Style {
+	shades, ok := blockShades[t.palette]
+	if !ok || b <= BlockNone || int(b) >= len(shades) {
+		return style
+	}
+	return style.Background(shades[b])
+}
+
 // Tab backgrounds: an inactive tab is a block a shade off the screen's
 // background, as a terminal draws its tabs.
 var (
@@ -333,6 +362,9 @@ func (t *Theme) termStyle(c cellStyle) Style {
 	style := t.Style(c.Role)
 	if c.Selected {
 		style = t.Selected(c.Role)
+	}
+	if c.Block != BlockNone && !c.Selected { // a chat block's background (C2): the selection's own wins
+		style = t.OnBlock(style, c.Block)
 	}
 	if c.Fade > 0 {
 		style = style.Foreground(t.Faded(c.Role, c.Fade))
