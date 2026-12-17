@@ -128,3 +128,49 @@ func TestChatWidthSettingSizesThePane(t *testing.T) {
 		}
 	}
 }
+
+// The mode never leaves the header (reviewer-codex, C1 r1): on a narrow
+// pane the optional groups give way first, ctx then the client, then the
+// agent's name is cut; the mode stays right-aligned and whole.
+func TestChatHeaderKeepsTheModeOnANarrowPane(t *testing.T) {
+	for w := 100; w <= 160; w += 4 {
+		m := chatShell(t, w, 35, &fakeWriter{}, t.TempDir())
+		m.cfg.settings.ChatWidth = 40
+		m.snap.agents["coder"].client = "claude-code"
+		m.snap.agents["coder"].ctxFill = freshFill(54)
+		m = openChat(t, m, "coder")
+		_, header, _ := chatHeadRows(m)
+		if !strings.HasSuffix(header, "Directive "+GlyphDown) || !strings.HasPrefix(header, "Chat") || !strings.Contains(header, "@") {
+			t.Errorf("%d columns at chat.width 40: header %q lost the badge, the agent or the mode", w, header)
+		}
+		if strings.Contains(header, "ctx") && !strings.Contains(header, "Claude") {
+			t.Errorf("%d columns: header %q dropped the client before ctx", w, header)
+		}
+	}
+}
+
+// Every width, down to the mode alone: the row never overflows w, ends with
+// the mode whenever the mode fits, and keeps the badge and "@" while they fit.
+func TestChatHeaderFitsEveryWidth(t *testing.T) {
+	m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
+	m.snap.agents["coder"].client = "claude-code"
+	m.snap.agents["coder"].ctxFill = freshFill(54)
+	m = openChat(t, m, "coder")
+	mode := "Directive " + GlyphDown
+	for w := 1; w <= 70; w++ {
+		l := m.chatHeader(m.ui.compose, w)
+		got := l.text()
+		if l.Width() > w {
+			t.Errorf("w %d: %q is %d cells wide", w, got, l.Width())
+		}
+		if w > Width(mode) && !strings.HasSuffix(got, mode) {
+			t.Errorf("w %d: %q lost the mode", w, got)
+		}
+		if w >= Width(mode)+1+len(" Chat ")+2+2 && !strings.Contains(got, "@") {
+			t.Errorf("w %d: %q lost the agent with room for its first letter", w, got)
+		}
+		if w >= Width(mode)+1+len(" Chat ") && !strings.HasPrefix(got, " Chat ") {
+			t.Errorf("w %d: %q lost the badge with room for it", w, got)
+		}
+	}
+}

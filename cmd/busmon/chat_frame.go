@@ -187,27 +187,47 @@ func (m Model) drawChat(g *grid) {
 
 // chatHeader is the pane's header row in w cells (chat-ui-v2-plan C1, T§2):
 // the mint "Chat" badge, @agent, its client and its context fill, split by
-// thin bars, and the mode on the right. What is not known is not drawn.
+// thin bars, and the mode on the right. What is not known is not drawn. The
+// mode always keeps its place: on a narrow pane ctx gives way first, then
+// the client, then the agent's name is cut, then it and the badge go.
 func (m Model) chatHeader(c *composeState, w int) Line {
 	r := c.recipient()
-	l := Line{{Text: " Chat ", Role: RoleOK, Pill: true}, {Text: "  "}, {Text: "@" + Preview(r), Role: RoleAccent, Bold: true}}
+	badge := Line{{Text: " Chat ", Role: RoleOK, Pill: true}}
+	agent := "@" + Preview(r)
 	sep := Seg{Text: "  " + glyphVertical + "  ", Role: RoleLine}
+	var groups []Line // the optional groups, the first to give way last
 	if a := m.snap.agents[r]; a != nil {
 		if cl := chatClientOf(a); cl != "" {
-			l = append(l, sep, Seg{Text: cl, Role: RoleAttention, Bold: true})
+			groups = append(groups, Line{sep, {Text: cl, Role: RoleAttention, Bold: true}})
 		}
 		if pct, alert, ok := knownFill(a); ok {
-			l = append(l, sep, Seg{Text: "ctx ", Role: RoleMuted}, Seg{Text: fmt.Sprintf("%.0f%%", pct), Role: ctxPctRole(pct, alert)})
+			groups = append(groups, Line{sep, {Text: "ctx ", Role: RoleMuted}, {Text: fmt.Sprintf("%.0f%%", pct), Role: ctxPctRole(pct, alert)}})
 		}
 	}
 	mode := Seg{Text: chatModeLabel(c.mode), Role: RoleMuted}
 	if c.mode != "" {
 		mode = Seg{Text: chatModeLabel(c.mode), Role: RoleAttention, Bold: true}
 	}
-	if gap := w - l.Width() - Width(mode.Text); gap >= 1 {
-		return append(l, Seg{Text: strings.Repeat(" ", gap)}, mode)
+	if Width(mode.Text) >= w {
+		return Line{{Text: Fit(mode.Text, w), Role: mode.Role, Bold: mode.Bold}}
 	}
-	return l
+	room := w - Width(mode.Text) - 1 // a space at least before the mode
+	left := Line{}
+	switch head := badge.Width() + 2; {
+	case room >= head+Width(agent):
+		left = append(append(left, badge...), Seg{Text: "  "}, Seg{Text: agent, Role: RoleAccent, Bold: true})
+		for _, g := range groups {
+			if left.Width()+g.Width() > room {
+				break // the rest (ctx after the client) gives way
+			}
+			left = append(left, g...)
+		}
+	case room >= head+2: // the agent's name cut: "@c…"
+		left = append(append(left, badge...), Seg{Text: "  "}, Seg{Text: Fit(agent, room-head), Role: RoleAccent, Bold: true})
+	case room >= badge.Width():
+		left = append(left, badge...)
+	}
+	return append(left, Seg{Text: strings.Repeat(" ", w-left.Width()-Width(mode.Text))}, mode)
 }
 
 // chatClientOf is the agent's client as people call it, the name the
