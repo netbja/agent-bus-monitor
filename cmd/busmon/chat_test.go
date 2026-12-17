@@ -180,13 +180,19 @@ func TestChatDrawsAgentTextAsUntrusted(t *testing.T) {
 	}
 }
 
+// The two days are noon of the two days before today in the zone the chat
+// draws in (pinLocal's, set first): never a minute either side of midnight,
+// and the separator's label read in that zone (a time.Now() taken before the
+// pin formats in the machine's zone: red from local midnight to 01:00 CET).
 func TestChatDaySeparator(t *testing.T) {
+	pinLocal(t)
 	dir := t.TempDir()
-	today := time.Now()
+	now := time.Now().In(time.Local)
+	today := time.Date(now.Year(), now.Month(), now.Day()-1, 12, 0, 0, 0, time.Local)
 	yesterday := today.AddDate(0, 0, -1)
 	writeArchive(t, dir,
 		history.Entry{Stream: "cmd", ID: histID(yesterday), F: map[string]string{"from": "coder", "target": "charlie", "type": "reply", "command": "from yesterday"}},
-		history.Entry{Stream: "cmd", ID: histID(today.Add(-time.Minute)), F: map[string]string{"from": "coder", "target": "charlie", "type": "reply", "command": "from today"}},
+		history.Entry{Stream: "cmd", ID: histID(today), F: map[string]string{"from": "coder", "target": "charlie", "type": "reply", "command": "from today"}},
 	)
 	m := openChat(t, chatShell(t, 120, 40, &fakeWriter{}, dir), "coder")
 	lines := paneText(m)
