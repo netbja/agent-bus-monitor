@@ -1482,7 +1482,8 @@ func keyCap(keys string) string {
 
 // chatFootRows is the chat's footer in w cells (chat-ui-v2-plan C4, T§9):
 // its hints, keys in bold accent and words muted, on one row or, when they
-// do not fit, on two rather than cut; the counter at the last row's end. A
+// do not fit, on as many as they need rather than cut (a narrow terminal
+// takes three); the counter at the last row's end. A
 // flash or a paste's hint takes one row.
 func (m Model) chatFootRows(w int) ([]Line, []footHit) {
 	c := m.ui.compose
@@ -1508,7 +1509,7 @@ func (m Model) chatFootRows(w int) ([]Line, []footHit) {
 	for _, h := range m.composeHints() {
 		hint := Line{{Text: keyCap(h.keys), Role: RoleAccent, Bold: true}, {Text: " " + h.word, Role: RoleMuted}}
 		cur := rows[len(rows)-1]
-		if len(cur) > 0 && cur.Width()+3+hint.Width() > w && len(rows) < 2 {
+		if len(cur) > 0 && cur.Width()+3+hint.Width() > w { // a new row: every hint stays whole (T§9)
 			rows, cur = append(rows, Line{}), Line{}
 		}
 		if len(cur) > 0 {
@@ -1521,7 +1522,7 @@ func (m Model) chatFootRows(w int) ([]Line, []footHit) {
 		}
 		rows[len(rows)-1] = cur
 	}
-	if last := rows[len(rows)-1]; last.Width()+1+Width(counter) > w && len(rows) < 2 {
+	if last := rows[len(rows)-1]; last.Width()+1+Width(counter) > w {
 		rows = append(rows, Line{})
 	}
 	for i := range rows[:len(rows)-1] {

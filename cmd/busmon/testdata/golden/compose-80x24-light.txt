@@ -12,13 +12,13 @@
 │                               │                                              │
 │ ◆ prompt need a decision on th│                                              │
 │  wait                         │                                              │
-│  c chat · enter open          │                                              │
-│                               │  coder is working… ───────────────────────── │
-│ ◆ prompt blocked: waiting for │ ╭──────────────────────────────────────────╮ │
-│  wait                         │ ▌ ❯ Review lot 1 please: the reader, the   │ │
-│  screen not readable here: no │ ▌   ask mode and the cache.                │ │
-│  t terminal · c chat · enter o│ ▌   Thanks                                 │ │
-│                               │ ╰──────────────────────────────────────────╯ │
-╰───────────────────────────────│ Ctrl+S send   Enter new line   Tab agent     │
-›                               │ Esc draft   Ctrl+O context   Ctrl+N… 2 lines │
+│  c chat · enter open          │  coder is working… ───────────────────────── │
+│                               │ ╭──────────────────────────────────────────╮ │
+│ ◆ prompt blocked: waiting for │ ▌ ❯ Review lot 1 please: the reader, the   │ │
+│  wait                         │ ▌   ask mode and the cache.                │ │
+│  screen not readable here: no │ ▌   Thanks                                 │ │
+│  t terminal · c chat · enter o│ ╰──────────────────────────────────────────╯ │
+│                               │ Ctrl+S send   Enter new line   Tab agent     │
+╰───────────────────────────────│ Esc draft   Ctrl+O context   Ctrl+N mode     │
+›                               │                                      2 lines │
                                 ╰──────────────────────────────────────────────╯

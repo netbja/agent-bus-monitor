@@ -48,8 +48,8 @@ func (m *Model) chatZones(c *composeState) (f, thread Rect, ruleY int, input Rec
 // less the box's borders, a space each side and the prompt "❯ ".
 func chatTextW(f Rect) int { return max(1, f.W-10) }
 
-// chatFootN is the chat footer's rows (chatFootRows): one, or two when its
-// hints do not fit on one.
+// chatFootN is the chat footer's rows (chatFootRows): one, or as many as
+// its hints need when they do not fit on one.
 func (m Model) chatFootN() int {
 	f := chatRect(m.width, m.height, m.layout.Header.H)
 	rows, _ := m.chatFootRows(max(1, f.W-4))

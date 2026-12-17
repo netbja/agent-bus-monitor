@@ -206,3 +206,34 @@ func TestChatComposerGoldens(t *testing.T) {
 		})
 	}
 }
+
+// T§9 "do not truncate essential shortcuts" (reviewer-codex, C4 merge r1):
+// on a narrow terminal the footer wraps to as many rows as its hints need,
+// every hint whole, and a click on a hint of its last row still does its
+// key.
+func TestChatFooterKeepsEveryHintOnANarrowScreen(t *testing.T) {
+	want := []string{"Ctrl+S send", "Enter new line", "Tab agent", "Esc draft", "Ctrl+O context", "Ctrl+N mode"}
+	for _, sz := range [][2]int{{40, 24}, {60, 20}, {80, 24}} {
+		m := openChat(t, chatShell(t, sz[0], sz[1], &fakeWriter{}, t.TempDir()), "coder")
+		foot := chatFoot(m)
+		all := strings.Join(foot, "\n")
+		for _, h := range want {
+			if !strings.Contains(all, h) {
+				t.Errorf("%dx%d: %q not whole in the footer %q", sz[0], sz[1], h, foot)
+			}
+		}
+		if sz[0] != 40 {
+			continue
+		}
+		f, in := m.composeRects()
+		last := len(foot) - 1
+		i := strings.Index(foot[last], "Ctrl+N mode")
+		if i < 0 {
+			t.Fatalf("40x24: Ctrl+N mode not on the last row %q", foot)
+		}
+		m.composeClick(f.X+1+len([]rune(foot[last][:i]))+1, in.Y+in.H+1+last)
+		if c := m.ui.compose; c == nil || c.mode != composeModes[1] {
+			t.Fatalf("40x24: a click on Ctrl+N mode on the footer's last row: %+v", c)
+		}
+	}
+}

@@ -2,23 +2,23 @@
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · ╭─ Chat · @master ─────────────── directive ▼ ─╮
 ─ Agents ─ 10 agents · 1 working│ to: @master                      · directive │
-╭─  1 Board   2 Plan   3 Act    │ 14:52 master (unverified)                    ▲
-│Waits on you · foureyes needs y│   please look at the plan                    │
-│In progress                    │                                              ┃
-│───────────────────────────────│ 15:00 master (unverified)                    ┃
-│▌◆ ask review lot 1?        mas│   ⚠ pending question: "Merge lot 1 now?"     ┃
-│▌ ask · "Merge lot 1 now?"     │     Enter on an empty input: its options     ▼
-│▌ ! answer · enter open        │ ──────────────────────────────────────────── │
-│                               │ ╭──────────────────────────────────────────╮ │
-│ ◆ prompt need a decision on th│ ▌ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
+╭─  1 Board   2 Plan   3 Act    │   please look at the plan                    ▲
+│Waits on you · foureyes needs y│                                              │
+│In progress                    │ 15:00 master (unverified)                    ┃
+│───────────────────────────────│   ⚠ pending question: "Merge lot 1 now?"     ┃
+│▌◆ ask review lot 1?        mas│     Enter on an empty input: its options     ▼
+│▌ ask · "Merge lot 1 now?"     │ ──────────────────────────────────────────── │
+│▌ ! answer · enter open        │ ╭──────────────────────────────────────────╮ │
+│                               │ ▌ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
+│ ◆ prompt need a decision on th│ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
 │  wait                         │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
 │  c chat · enter open          │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
 │                               │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
 │ ◆ prompt blocked: waiting for │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│  wait                         │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│  screen not readable here: no │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ┃
-│  t terminal · c chat · enter o│ ▌   xxxxxxxxxxxx                           │ ▼
-│                               │ ╰──────────────────────────────────────────╯ │
-╰───────────────────────────────│ Ctrl+S send   Enter new line   Tab agent     │
-›                               │ Esc draft   C… 3 120 lines · 59 004 / 65 536 │
+│  wait                         │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ┃
+│  screen not readable here: no │ ▌   xxxxxxxxxxxx                           │ ▼
+│  t terminal · c chat · enter o│ ╰──────────────────────────────────────────╯ │
+│                               │ Ctrl+S send   Enter new line   Tab agent     │
+╰───────────────────────────────│ Esc draft   Ctrl+O context   Ctrl+N mode     │
+›                               │                3 120 lines · 59 004 / 65 536 │
                                 ╰──────────────────────────────────────────────╯
