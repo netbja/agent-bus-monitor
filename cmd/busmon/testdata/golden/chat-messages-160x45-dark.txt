@@ -3,40 +3,40 @@
 ╭─ Agents ──────────────────────────────────────────────────────╭──────────────────────────────────────────────────────────────────────────────────────────────╮
 │    agent          state     updated queue    ctx         mem  │  Chat   @master  │  ctx 21%                                                      Directive ▼ │
 │▶ ♙ foureyes       waiting   6m      —        —           —    │ ──────────────────────────────────────────────────────────────────────────────────────────── │
-│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —    │ ? sender not verified: a bus name is not bound to who wrote it                               │
-│  ▲ sentinel       blocked   30m     —        —           —    │                                                                                              │
-│  ✓ architect      done      40m     —        —           —    │ ──────────────────────────────────────── Mon 10-26 ───────────────────────────────────────── │
-│  ○ coder          paused    2m      —        ━━━━━━ 85%  —    │ ▌ master  14:52 ?                                                                            │
-│  ▲ docs           blocked   50m     —        —           —    │ ▌ please look at the plan                                                                    │
-│  ▲ qa             blocked   11m     —        —           —    │                                                                                              │
-│  ○ ui-grok        quota     3m      —        —           —    │ ▌ master  15:00 ?                                                                            │
-│  ● release        working   7m      —        —           —    │ ▌ ⚠ pending question: "Merge lot 1 now?"                                                     │
-│  ○ ui-kimi        paused    9m      —        —           —    │ ▌   Enter on an empty input: its options                                                     │
-╰───────────────────────────────────────────────────────────────│                                                                                              │
-╭─  1 Board   2 Plan   3 Activity · 10 new   ───────────────────│ ▌ Charlie  15:05                                                                             │
-│Waits on you · foureyes needs you in its terminal · t          │ ▌ Start with the Board. Keep the blue edge as in Agents.                                     │
-│In progress                        4 Review                    │                                                                                              │
-│──────────────────────────────────── ──────────────────────────│ ▌ master  15:06 ?                                                                            │
-│▌◆ ask review lot 1?     master · 4m  nothing here             │ ▌ Planned                                                                                    │
-│▌ ask · "Merge lot 1 now?"                                     │ ▌                                                                                            │
-│▌ ! answer · v page                                            │ ▌ · @coder: the Board in blue                                                                │
-│                                                               │ ▌ · @architect: the specs                                                                    │
-│ ◆ prompt need a decision on the wi…                           │ ▌                                                                                            │
-│  wait                                                         │ ▌ Five choices left for the chat.                                                            │
-│  c chat · v page                                              │                                                                                              │
-│                                                               │ ▌ Charlie  15:07 ?                                                                           │
-│ ◆ prompt blocked: waiting for an a…                           │ ▌ A long line that wraps: word word word word word word word word word word word word word   │
-│  wait                                                         │ ▌ word word word word word word word word word word word word word word word word word word  │
-│  screen not readable here: no hold…                           │ ▌ word word word word word word word word word                                               │
-│  t terminal · c chat · v page                                 │                                                                                              │
-│                                                               │                                                                                              │
-│ ◆ answer look at b1           coder                           │                                                                                              │
-│  review · asks your review                                    │                                                                                              │
-│  c chat · v page                                              │                                                                                              │
-│                                                               │                                                                                              │
-│ › 1 other open                                                │                                                                                              │
-│                                                               │                                                                                              │
+│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —    │ ──────────────────────────────────────── Mon 10-26 ───────────────────────────────────────── ▲
+│  ▲ sentinel       blocked   30m     —        —           —    │ ▌ master  14:52 ?                                                                            │
+│  ✓ architect      done      40m     —        —           —    │ ▌ please look at the plan                                                                    │
+│  ○ coder          paused    2m      —        ━━━━━━ 85%  —    │                                                                                              ┃
+│  ▲ docs           blocked   50m     —        —           —    │ ▸ ◆ wait · foureyes                                                                          ┃
+│  ▲ qa             blocked   11m     —        —           —    │     foureyes waits on its terminal                                                           ┃
+│  ○ ui-grok        quota     3m      —        —           —    │     send on an empty input: its page · Ctrl+T the next card                                  ┃
+│  ● release        working   7m      —        —           —    │                                                                                              ┃
+│  ○ ui-kimi        paused    9m      —        —           —    │   ◆ ask · master · review lot 1?                                                             ┃
+╰───────────────────────────────────────────────────────────────│     asks you: "Merge lot 1 now?"                                                             ┃
+╭─  1 Board   2 Plan   3 Activity · 10 new   ───────────────────│                                                                                              ┃
+│Waits on you · foureyes needs you in its terminal · t          │   ◆ wait · sentinel                                                                          ┃
+│In progress                        4 Review                    │     sentinel waits on its terminal                                                           ┃
+│──────────────────────────────────── ──────────────────────────│                                                                                              ┃
+│▌◆ ask review lot 1?     master · 4m  nothing here             │   ◆ gate · coder · look at b1                                                                ┃
+│▌ ask · "Merge lot 1 now?"                                     │     asks your review                                                                         ┃
+│▌ ! answer · v page                                            │                                                                                              ┃
+│                                                               │ ▌ Charlie  15:05                                                                             ┃
+│ ◆ prompt need a decision on the wi…                           │ ▌ Start with the Board. Keep the blue edge as in Agents.                                     ┃
+│  wait                                                         │                                                                                              ┃
+│  c chat · v page                                              │ ▌ master  15:06 ?                                                                            ┃
+│                                                               │ ▌ Planned                                                                                    ┃
+│ ◆ prompt blocked: waiting for an a…                           │ ▌                                                                                            ┃
+│  wait                                                         │ ▌ · @coder: the Board in blue                                                                ┃
+│  screen not readable here: no hold…                           │ ▌ · @architect: the specs                                                                    ┃
+│  t terminal · c chat · v page                                 │ ▌                                                                                            ┃
+│                                                               │ ▌ Five choices left for the chat.                                                            ┃
+│ ◆ answer look at b1           coder                           │                                                                                              ┃
+│  review · asks your review                                    │ ▌ Charlie  15:07 ?                                                                           ┃
+│  c chat · v page                                              │ ▌ A long line that wraps: word word word word word word word word word word word word word   ┃
+│                                                               │ ▌ word word word word word word word word word word word word word word word word word word  ┃
+│ › 1 other open                                                │ ▌ word word word word word word word word word                                               ▼
 │                                                               │  ◆ master · needs your decision ──────────────────────────────────────────────────────────── │
+│                                                               │ 4 waiting: wait foureyes · ask master · wait sentinel · gate coder                           │
 │                                                               │ ╭──────────────────────────────────────────────────────────────────────────────────────────╮ │
 │                                                               │ ▌ ❯  Send a directive to @master…                                                          │ │
 │                                                               │ ▌                                                                                          │ │

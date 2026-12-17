@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -200,7 +201,7 @@ func (m *Model) nowPage(r nowRow) tea.Cmd {
 		return m.pushAsk(id)
 	}
 	for _, it := range m.forYou { // a merge, a wait, a gate, a report: the item's own page (For you is gone, busmon-future §4.3)
-		if it.Key == r.Key || nowJoins(r, it.Key) {
+		if nowJoinsItem(r, it) {
 			return m.openForYouItem(it)
 		}
 	}
@@ -235,7 +236,7 @@ func (m *Model) nowHasPage(r nowRow) bool {
 		return true
 	}
 	for _, it := range m.forYou {
-		if it.Key == r.Key || nowJoins(r, it.Key) {
+		if nowJoinsItem(r, it) {
 			return true
 		}
 	}
@@ -250,6 +251,17 @@ func nowJoins(r nowRow, key string) bool {
 		}
 	}
 	return false
+}
+
+// nowJoinsItem: For you's item it is r's, by key, by a record's id, or a
+// merge item by its head: the queue keys an item by its PR or its branch
+// (attention.MergeKey), the merge record by the head (board-redesign §4.1's
+// merge row: the merge item's page).
+func nowJoinsItem(r nowRow, it attentionItem) bool {
+	if it.Key == r.Key || nowJoins(r, it.Key) {
+		return true
+	}
+	return it.Rank == rankMerge && it.Head != "" && slices.ContainsFunc(r.Records, func(rec nowRecord) bool { return rec.Kind == "merge" && rec.ID == it.Head })
 }
 
 // nowReplyKey is a key while the drawer's box has the cursor (§4.4): enter

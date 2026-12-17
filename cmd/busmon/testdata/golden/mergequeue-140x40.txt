@@ -16,7 +16,7 @@
 │Waits on you · foureyes needs you in its terminal · t                                                                                     │
 │In progress                                    4 Review                                        1 ─ request priority · feat · age 1h ──────│
 │──────────────────────────────────────────────── ───────────────────────────────────────────────     PR #309 request priority             │
-│ ◆ ask review lot 1?                 master · 4m ▌request priority                     feat · 1h     m merge                              │
+│ ◆ ask review lot 1?                 master · 4m ▌request priority                     feat · 1h     m merge · v page                     │
 │  ask · "Merge lot 1 now?"                       ▌ merge · ready                                                                          │
 │  ! answer · v page                              ▌ v page                                                                                 │
 │                                                                                                                                          │

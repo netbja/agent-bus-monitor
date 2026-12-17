@@ -27,7 +27,7 @@ func TestForYouLastCardDetailReachable(t *testing.T) {
 	m.focusTab(PanelNow)
 	m.refresh()
 	const detail = "review · asks your review"
-	if c, ok := m.boardColOfKey("thr:pr-122"); !ok || c != boardInProgress { // the last card of In progress's other-open fold (master's option B, until step 3)
+	if c, ok := m.boardColOfKey("thr:pr-122"); !ok || c != boardInProgress { // the last card of In progress's other-open fold (master's option B, until step 4)
 		t.Fatalf("the fixture has no look at b1 card in In progress (%v %v):\n%s", c, ok, m.grid().plain())
 	}
 	if strings.Contains(m.grid().plain(), detail) {

@@ -45,6 +45,9 @@ func (m *Model) chatZones(c *composeState) (f, thread Rect, ruleY int, input Rec
 	if cardChipOn(c) && avail >= 2 {
 		chip = 1
 	}
+	if m.chatBandOn(c) && avail >= 2+chip { // the inbox's pending band, above the chip (board-redesign §4.1)
+		chip++
+	}
 	if avail < inH+4+chip { // the box's two borders, the rule, one thread row
 		inH = min(inH, avail-chip)
 		return f, Rect{f.X + 2, f.Y + chatTop, iw, 0}, -1, Rect{f.X + 6, f.Y + chatTop + chip, tw, inH}
@@ -87,6 +90,24 @@ func (m *Model) chatChipRow(c *composeState) (Rect, bool) {
 	return Rect{f.X + 2, y, max(1, f.W-4), 1}, true
 }
 
+// chatBandRow is the inbox's pending band's row (board-redesign §4.1): above
+// the card chip, else where the chip goes; ok false when there is none or no
+// room for it (chatZones).
+func (m *Model) chatBandRow(c *composeState) (Rect, bool) {
+	f, _, ruleY, in := m.chatZones(c)
+	y := in.Y - 1
+	if ruleY >= 0 { // above the box
+		y = in.Y - 2
+	}
+	if _, ok := m.chatChipRow(c); ok {
+		y--
+	}
+	if !m.chatBandOn(c) || y < f.Y+chatTop || ruleY >= 0 && y <= ruleY {
+		return Rect{}, false
+	}
+	return Rect{f.X + 2, y, max(1, f.W-4), 1}, true
+}
+
 // chipLine is the card chip drawn in w cells, "⌗ <words>" filling the row
 // and ✕ at its end: the words cut so the ✕ always shows; x is the ✕'s first
 // cell.
@@ -116,7 +137,7 @@ func (m *Model) chatLayout(c *composeState) {
 		return
 	}
 	_, tr, _, _ := m.chatZones(c)
-	if sig := askSigOf(m.chatAsks(ch.agent)) + m.chatFormSig(ch); sig != ch.askSig { // a question asked or answered since the rows were drawn, or an answers' block's ask
+	if sig := askSigOf(m.chatQuestions(ch)) + m.chatFormSig(ch) + m.inboxSig(ch); sig != ch.askSig { // a question asked or answered since the rows were drawn, an answers' block's ask, or an inbox card
 		ch.askSig, ch.dirty = sig, true
 	}
 	moved := ch.back != ch.laidBack // a key or a new message moved the thread since the last layout
@@ -210,6 +231,9 @@ func (m Model) drawChat(g *grid) {
 	if r, ok := m.chatChipRow(c); ok {
 		l, _ := chipLine(c.chip, r.W)
 		drawLine(g, r.X, r.Y, r.W, l, false)
+	}
+	if r, ok := m.chatBandRow(c); ok {
+		drawLine(g, r.X, r.Y, r.W, inboxBand(m.inboxOpen(), r.W), false)
 	}
 	m.drawComposerBox(g, c, f, in, ruleY >= 0)
 	m.drawComposeInput(g, c, in)

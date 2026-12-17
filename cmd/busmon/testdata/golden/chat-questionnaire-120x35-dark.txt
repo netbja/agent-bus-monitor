@@ -11,21 +11,21 @@
 │  ▲ qa             blocked   11m     —        —│                                                                      │
 │  ○ ui-grok        quota     3m      —        —│ ▌ ▶ Chat configuration · 5/5 answered · 15:06                        │
 ╰───────────────────────────────────────────────│                                                                      │
-╭─  1 Board   2 Plan   3 Activity · 15 new   ───│ ▌ coder  15:12 ?                                                     │
+╭─  1 Board   2 Plan   3 Activity · 15 new    ‹ │ ▌ coder  15:12 ?                                                     │
 │Waits on you · foureyes needs you in its termin│ ▌ Noted, five answers.                                               │
-│In progress                           3 Review │                                                                      │
-│─────────────────────────────────────── ───────│ ▌ coder  15:14 ?                                                     │
-│▌◆ ask Slice C3              coder · 0s  nothin│ ▌ ⚠ pending question: "Goldens?"                                     │
-│▌ ask · "Goldens?"                             │ ▌   Enter on an empty input: its options                             │
-│▌ ! answer · enter open                        │                                                                      │
+│In progress                          3 Review  │                                                                      │
+│────────────────────────────────────── ────────│ ▌ coder  15:14 ?                                                     │
+│ ◆ ask Slice C3             coder · 0s  nothing│ ▌ ⚠ pending question: "Goldens?"                                     │
+│  ask · "Goldens?"                             │ ▌   Enter on an empty input: its options                             │
+│  ! answer · v page                            │                                                                      │
 │                                               │ ▌ ▼ Slice C3                                            2/3 answered │
-│ ◆ prompt need a decision on the width…        │ ▌   ✓ Base       origin/dev                                          │
+│ ◆ prompt need a decision on the widt…         │ ▌   ✓ Base       origin/dev                                          │
 │  wait                                         │ ▌   ✓ Reviewers  foureyes and reviewer-codex                         │
-│  c chat · enter open                          │ ▌   · Goldens                                                        │
+│  c chat · v page                              │ ▌   · Goldens                                                        │
 │                                               │                                                                      │
-│ ◆ answer look at b1              coder        │                                                                      │
+│ ◆ answer look at b1             coder         │                                                                      │
 │  review · asks your review                    │                                                                      │
-│  c chat · enter open                          │  ● coder · working · 51d ─────────────────────────────────────────── │
+│  c chat · v page                              │  ● coder · working · 52d ─────────────────────────────────────────── │
 │                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
 │ › 1 other open                                │ ▌ ❯  Send a directive to @coder…                                   │ │
 │                                               │ ▌                                                                  │ │

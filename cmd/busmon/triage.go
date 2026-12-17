@@ -6,7 +6,7 @@ import tea "charm.land/bubbletea/v2"
 // /triage jump to the Board's first card with an item, in drawing order.
 // The For you column is gone (board-redesign §3.1): a card with an item
 // stays in its stage's column, and one with no stage is in In progress
-// itself, never in a fold, until step 3 (master's option B; step 4 points T
+// itself, never in a fold, until step 4 (master's option B; step 4 points T
 // at the chat).
 
 // forYouJump is T: the Board focused, its first card with an item the
