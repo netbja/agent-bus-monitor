@@ -1,30 +1,30 @@
  [1magent-bus-monitor[m   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread               15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│─ 62% │ 7d ━━━━──│─── 41%   [1m‖ held by quota grok 100% · resets 15:44  [m
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    [m
-─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────
-[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m   [m[1m‹ [m[1mFor you 4[m[1m · In progress 0 · Review 0 › Merge 0 · [m[1mBlocked 0[m[1m [m[1m─[m 4 · 4 act [1m─╮[m
-[1m│[m[1mWaits on you[m · foureyes needs you in its terminal · t                                                                 [1m│[m
-[1m│[m[1mFor you[m                               4 [1mIn progress[m                           0 [1mReview[m                               0[1m│[m
-[1m│[m─────────────────────[1m╭─[m[1;7m Useful keys [m[1m──────────────────────────────────────────────────────[m 4/5 [1m─╮[m─────────────────────[1m│[m
-[1m│[m[7m▌[m[1;7mreview lot 1?       [m[1m│[m                                                                          [1m│[m                     [1m│[m
-[1m│[m[7m▌[m[7m [m[7mask[m[7m · "Merge lot 1 [m[1m│[m   [1mT[m      the first For you card: what waits for you, most urgent first   [1m│[m                     [1m│[m
-[1m│[m[7m▌[m[7m [m[7m! answer · enter op[m[1m│[m   [1menter[m  open a line (once: in place; twice: the full text)              [1m│[m                     [1m│[m
-[1m│[m                     [1m│[m   [1mu[m      the next unread line for you                                    [1m│[m                     [1m│[m
-[1m│[m [1mneed a decision on t[m[1m│[m   [1mp P[m    the Plan full screen (esc returns)                              [1m│[m                     [1m│[m
-[1m│[m  wait               [1m│[m   [1mf[m      filter Activity                                                 [1m│[m                     [1m│[m
-[1m│[m  c chat · enter open[1m│[m   [1m+ -[m    Board and Plan: a tracked request's priority; agents take high  [1m│[m                     [1m│[m
-[1m│[m                     [1m│[m          first                                                           [1m│[m                     [1m│[m
-[1m│[m [1mblocked: waiting for[m[1m│[m   [1mF1 ?[m   help, every key                                                 [1m│[m                     [1m│[m
-[1m│[m  wait               [1m│[m   [1mF3[m     services                                                        [1m│[m                     [1m│[m
-[1m│[m  screen not readable[1m│[m   [1mF5[m     project health                                                  [1m│[m                     [1m│[m
-[1m│[m  t terminal · c chat[1m│[m   [1mq[m      quit                                                            [1m│[m                     [1m│[m
-[1m│[m                     [1m│[m                                                                          [1m│[m                     [1m│[m
-[1m│[m [1mlook at b1          [m[1m│[m ○ ○ ○ ● ○   [1menter[m next · [1m←[m back · [1mesc[m skip                               [1m│[m                     [1m│[m
-[1m│[m  review · asks your [1m╰──────────────────────────────────────────────────────────────────────────╯[m                     [1m│[m
-[1m│[m  c chat · enter open                                                                                                 [1m│[m
-[1m│[m                                                                                                                      [1m│[m
-[1m│[m                                                                                                                      [1m│[m
-[1m│[m                                                                                                                      [1m│[m
+╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
+│    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
+│[7m▶ [m[7m♙ [m[7mfoureyes       [m[7mwaiting   [m[7m6m     [m[7m [m[7m—       [m[7m [m[7m—          [m[7m [m[7m—    [m[7m [m[7m—    [m[7m [m[7mescalated          [m[7m      need a decision on the…[m┃
+│  ♙ master         waiting   12m     —        ━───── 21%  —     —     pilot · armed            see my ask             ┃
+│  ▲ sentinel       bl[1m╭─[m[1;7m Useful keys [m[1m──────────────────────────────────────────────────────[m 4/5 [1m─╮[malth ok              │
+│  ✓ architect      do[1m│[m                                                                          [1m│[mec merged            │
+│  ○ coder          pa[1m│[m   [1mT[m      the first For you card: what waits for you, most urgent first   [1m│[msmon-charm-b: b1 she…▼
+╰─────────────────────[1m│[m   [1menter[m  open a line (once: in place; twice: the full text)              [1m│[m─────────────────────╯
+[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m[1m│[m   [1mu[m      the next unread line for you                                    [1m│[m4 cards · 4 actions [1m─╮[m
+[1m│[m[1mWaits on you[m · fourey[1m│[m   [1mp P[m    the Plan full screen (esc returns)                              [1m│[m                     [1m│[m
+[1m│[m[1mIn progress[m          [1m│[m   [1mf[m      filter Activity                                                 [1m│[m                    0[1m│[m
+[1m│[m─────────────────────[1m│[m   [1m+ -[m    Board and Plan: a tracked request's priority; agents take high  [1m│[m─────────────────────[1m│[m
+[1m│[m[7m▌[m[1;7m◆ ask[m[7m [m[1;7mreview lot 1? [m[1m│[m          first                                                           [1m│[m                     [1m│[m
+[1m│[m[7m▌[m[7m [m[7mask · "Merge lot 1 [m[1m│[m   [1mF1 ?[m   help, every key                                                 [1m│[m                     [1m│[m
+[1m│[m[7m▌[m[7m [m[7m! answer · enter op[m[1m│[m   [1mF3[m     services                                                        [1m│[m                     [1m│[m
+[1m│[m                     [1m│[m   [1mF5[m     project health                                                  [1m│[m                     [1m│[m
+[1m│[m [1m◆ prompt[m [1mneed a deci[m[1m│[m   [1mq[m      quit                                                            [1m│[m                     [1m│[m
+[1m│[m  wait               [1m│[m                                                                          [1m│[m                     [1m│[m
+[1m│[m  c chat · enter open[1m│[m ○ ○ ○ ● ○   [1menter[m next · [1m←[m back · [1mesc[m skip                               [1m│[m                     [1m│[m
+[1m│[m                     [1m╰──────────────────────────────────────────────────────────────────────────╯[m                     [1m│[m
+[1m│[m [1m◆ prompt[m [1mblocked: waiting for an answ…[m                                                                               [1m│[m
+[1m│[m  wait                                                                                                                [1m│[m
+[1m│[m  screen not readable here: no holder …                                                                               [1m│[m
+[1m│[m  t terminal · c chat · enter open                                                                                    [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                       
  [1menter[m next   [1m←[m back   [1mesc[m skip                                                                                         

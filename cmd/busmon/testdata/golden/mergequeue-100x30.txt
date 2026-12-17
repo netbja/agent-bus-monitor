@@ -1,28 +1,28 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2                   15:04:05 
  ♙ Charlie  claude 5h 62% │ 7d 41%  grok 5h 100%  ‖ held by quota grok 100% · resets 15:44          
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────
-╭─  1 Board   2 Plan   3 Act    For you 4 · In progress 0 · ‹ Review 0 · Merge 1 › B… ─ 5 · 4 act ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 4 · Review 1 › Blocked 0 ─── 5 · 4 act ─╮
 │Waits on you · foureyes needs you in its terminal · t                                             │
-│Review                                          0 Merge                                          1│
+│In progress                                     4 Review                                         1│
 │───────────────────────────────────────────────── ────────────────────────────────────────────────│
-│ nothing here                                     ▌request priority                      feat · 1h│
-│                                                  ▌ merge · ready                                 │
-│                                                  ▌ enter open                                    │
+│ ◆ ask review lot 1?                  master · 4m ▌request priority                      feat · 1h│
+│  ask · "Merge lot 1 now?"                        ▌ merge · ready                                 │
+│  ! answer · enter open                           ▌ enter open                                    │
 │                                                                                                  │
+│ ◆ prompt need a decision on the w… foureyes · 6m                                                 │
+│  wait                                                                                            │
+│  c chat · enter open                                                                             │
 │                                                                                                  │
+│ ◆ prompt blocked: waiting for an … sentinel · 1m                                                 │
+│  wait                                                                                            │
+│  screen not readable here: no holder on this ma…                                                 │
+│  t terminal · c chat · enter open                                                                │
 │                                                                                                  │
+│ ◆ answer look at b1                        coder                                                 │
+│  review · asks your review                                                                       │
+│  c chat · enter open                                                                             │
 │                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
+│ › 1 other open                                                                                   │
 │                                                                                                  │
 │                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯

@@ -4,22 +4,22 @@
 ─ Agents ─ 10 agents · 1 working│ to: @coder                       · directive │
 ╭─  1 Board   2 Plan   3 Act    │ ──────────────── Mon 10-26 ───────────────── │
 │Waits on you · foureyes needs y│ 14:50 you? (unverified)                      │
-│For you                        │   review lot 1                               │
+│In progress                    │   review lot 1                               │
 │───────────────────────────────│                                              │
-│▌review lot 1?              mas│                                              │
+│▌◆ ask review lot 1?        mas│                                              │
 │▌ ask · "Merge lot 1 now?"     │                                              │
 │▌ ! answer · enter open        │                                              │
 │                               │                                              │
-│ need a decision on the … foure│                                              │
+│ ◆ prompt need a decision on th│                                              │
 │  wait                         │                                              │
 │  c chat · enter open          │                                              │
 │                               │                                              │
-│ blocked: waiting for an… senti│                                              │
+│ ◆ prompt blocked: waiting for │                                              │
 │  wait                         │                                              │
 │  screen not readable here: no │                                              │
 │  t terminal · c chat · enter o│  coder is working… ───────────────────────── │
 │                               │ Review lot 1 please: the reader, the ask     │
-│ look at b1                    │ mode and the cache.                          │
+│ ◆ answer look at b1           │ mode and the cache.                          │
 ╰───────────────────────────────│ Thanks                                       │
 ›                               │ Ctrl+S send   tab next agent   esc … 2 lines │
  Ctrl+S send   tab next agent   ╰──────────────────────────────────────────────╯

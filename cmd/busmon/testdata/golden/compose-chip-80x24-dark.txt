@@ -4,17 +4,17 @@
 ─ Agents ─ 10 agents · 1 working│ to: @master                       · question │
 ╭─  1 Board   2 Plan   3 Act    │ ──────────────── Mon 10-26 ───────────────── │
 │Waits on you · foureyes needs y│ 14:52 master (unverified)                    │
-│For you                        │   please look at the plan                    │
+│In progress                    │   please look at the plan                    │
 │───────────────────────────────│                                              │
-│▌review lot 1?              mas│ 15:00 master (unverified)                    │
+│▌◆ ask review lot 1?        mas│ 15:00 master (unverified)                    │
 │▌ ask · "Merge lot 1 now?"     │   ⚠ pending question: "Merge lot 1 now?"     │
 │▌ ! answer · enter open        │     Enter on an empty input: its options     │
 │                               │                                              │
-│ need a decision on the … foure│                                              │
+│ ◆ prompt need a decision on th│                                              │
 │  wait                         │                                              │
 │  c chat · enter open          │                                              │
 │                               │                                              │
-│ blocked: waiting for an… senti│                                              │
+│ ◆ prompt blocked: waiting for │                                              │
 │  wait                         │                                              │
 │  screen not readable here: no │ ──────────────────────────────────────────── │
 │  t terminal · c chat · enter o│ [PR #841] is anything left before I merge    │

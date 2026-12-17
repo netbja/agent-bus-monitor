@@ -3,7 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -108,13 +108,9 @@ func wrapWords(s string, w, n int) []string {
 	return lines
 }
 
-// boardColRole is a column's colour: For you orange, Blocked red, the
-// others dim (§4.1).
+// boardColRole is a column's colour: Blocked red, the others dim (§4.1).
 func boardColRole(c boardCol) Role {
-	switch c {
-	case boardForYou:
-		return RoleAttention
-	case boardBlocked:
+	if c == boardBlocked {
 		return RoleError
 	}
 	return RoleDim
@@ -198,7 +194,7 @@ func (v boardView) y0() int {
 
 // boardColsOf are the Board's columns in drawing order: Done last, with d.
 func boardColsOf(done bool) []boardCol {
-	cols := []boardCol{boardForYou, boardInProgress, boardReview, boardMerge, boardBlocked}
+	cols := []boardCol{boardInProgress, boardReview, boardBlocked}
 	if done {
 		cols = append(cols, boardDone)
 	}
@@ -245,16 +241,17 @@ func cardText(c boardCard) []string {
 	return out
 }
 
-// stageWord names a workflow stage on a For you card's sub-line.
+// stageWord names a workflow stage on a Review card's sub-line.
 var stageWord = map[boardPlace]string{placeBlocked: "blocked", placeMerge: "merge", placeReview: "review",
 	placeInProgress: "in progress", placeQueued: "queued", placeDone: "done"}
 
-// cardStage is a For you card's sub-line: its workflow stage, and who or
-// what it waits on there ("review · reviewer-codex", "merge · rebase
-// pending"); "" off For you or with no stage (board-plan-refinements §2).
+// cardStage is a Review card's sub-line: the step it is at, and who or
+// what it waits on there ("review · reviewer-codex", "merge · ready",
+// "merge · rebase pending"); "" in another column (board-redesign §3.1,
+// board-plan-refinements §2).
 func cardStage(c boardCard) string {
 	w := stageWord[c.Stage]
-	if c.Col != boardForYou || w == "" {
+	if c.Col != boardReview || w == "" {
 		return ""
 	}
 	if first, _, _ := strings.Cut(c.Row.State, " "); first == w || strings.HasPrefix(c.Row.State, w+" ") {
@@ -355,6 +352,42 @@ func cardHead(title, right string, w int) Line {
 	return Line{{Text: t, Role: RoleText, Bold: true}, {Text: " ", Role: RoleDim}, {Text: right, Role: RoleDim}}
 }
 
+// attnWord is an item's kind as one word on its card's head
+// (board-redesign §3.1): ask, prompt, merge, answer.
+func attnWord(a attnItem) string {
+	switch {
+	case a.Kind == "ask", a.Kind == "request":
+		return "ask"
+	case a.Kind == "merge":
+		return "merge"
+	case a.Kind == "foryou" && a.Need == "wait":
+		return "prompt"
+	}
+	return "answer"
+}
+
+// cardAttnMark is a card's head mark, "◆ ask", "+N" after it for more
+// items; "" with none.
+func cardAttnMark(c boardCard) string {
+	if len(c.Attn) == 0 {
+		return ""
+	}
+	s := GlyphGate + " " + attnWord(c.Attn[0])
+	if n := len(c.Attn) - 1; n > 0 {
+		s += " +" + strconv.Itoa(n)
+	}
+	return s
+}
+
+// cardHeadMarked is cardHead after the orange mark.
+func cardHeadMarked(mark, title, right string, w int) Line {
+	mw := Width(mark) + 1
+	if mw >= w {
+		return FitLine(Line{{Text: mark, Role: RoleAttention, Bold: true}}, w)
+	}
+	return append(Line{{Text: mark, Role: RoleAttention, Bold: true}, {Text: " "}}, cardHead(title, right, w-mw)...)
+}
+
 // cardRows is one card's rows in a column w cells wide: its head, at most
 // two detail lines, its keys, a blank line. Each row leaves the bar's cell.
 func (m *Model) cardRows(key, title, right string, text []string, keys []string, state Role, w int) []boardLine {
@@ -420,12 +453,12 @@ func (m *Model) cardAge(owner string, r nowRow) string {
 
 // cardOf is one card's rows.
 func (m *Model) cardOf(c boardCard, w int) []boardLine {
-	state := RoleDim
-	if c.Col == boardForYou {
-		state = RoleAttention
+	title, right := Preview(nowScrub(c.Row.Subject)), m.cardAge(c.Owner, c.Row)
+	rows := m.cardRows(c.Row.Key, title, right, cardText(c), cardKeys(c), RoleDim, w)
+	if mark := cardAttnMark(c); mark != "" { // what it asks of the person, on its head (board-redesign §3.1)
+		rows[0].line = cardHeadMarked(mark, title, right, w-1)
 	}
-	rows := m.cardRows(c.Row.Key, Preview(nowScrub(c.Row.Subject)), m.cardAge(c.Owner, c.Row), cardText(c), cardKeys(c), state, w)
-	rows[len(rows)-1].strip, rows[len(rows)-1].ready = true, c.Col == boardMerge // its strip (board-plan H)
+	rows[len(rows)-1].strip, rows[len(rows)-1].ready = true, c.Stage == placeMerge // its strip (board-plan H)
 	agent := cardWaitAgent(c)
 	if agent == "" {
 		return rows
@@ -576,20 +609,21 @@ func (m *Model) boardEntries(b boardModel, c boardCol, w int) []boardLine {
 			}
 		}
 	}
-	if len(rows) == 0 {
-		empty := "nothing here"
-		if c == boardForYou {
-			if u := m.unobserved(b); len(u) > 0 { // unknown readiness is never "nothing here" (board-plan-refinements §3.2)
-				empty = "nothing confirmed " + GlyphNone + " " + strings.Join(u, ", ") + " not observed"
+	if c == boardInProgress && len(b.You) == 0 { // unknown readiness is never "nothing for you" (board-plan-refinements §3.2)
+		if un := m.unobserved(b); len(un) > 0 {
+			for _, l := range wrapWords("nothing confirmed "+GlyphNone+" "+strings.Join(un, ", ")+" not observed", w-1, 3) { // a column is narrower than the line
+				rows = append(rows, boardLine{line: Line{{Text: l, Role: RoleDim}}})
 			}
 		}
-		rows = []boardLine{{line: Line{{Text: empty, Role: RoleDim}}}}
+	}
+	if len(rows) == 0 {
+		rows = []boardLine{{line: Line{{Text: "nothing here", Role: RoleDim}}}}
 	}
 	return rows
 }
 
 // unobserved are the agents owning a card on the board, Done's left out,
-// with no fresh observation of their terminal: For you cannot say nothing
+// with no fresh observation of their terminal: the Board cannot say nothing
 // waits for the person there. Sorted.
 func (m *Model) unobserved(b boardModel) []string {
 	seen := map[string]bool{}
@@ -615,7 +649,7 @@ func (m *Model) unobserved(b boardModel) []string {
 	for _, c := range append(append([]boardCard(nil), b.Queued...), b.Other...) {
 		note(c)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 

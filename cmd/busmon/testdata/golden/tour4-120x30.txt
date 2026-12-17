@@ -1,30 +1,30 @@
  agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread               15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   ‖ held by quota grok 100% · resets 15:44  
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
-─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 0 · Review 0 › Merge 0 · Blocked 0 ─ 4 · 4 act ─╮
-│Waits on you · foureyes needs you in its terminal · t                                                                 │
-│For you                               4 In progress                           0 Review                               0│
-│─────────────────────╭─ Useful keys ────────────────────────────────────────────────────── 4/5 ─╮─────────────────────│
-│▌review lot 1?       │                                                                          │                     │
-│▌ ask · "Merge lot 1 │   T      the first For you card: what waits for you, most urgent first   │                     │
-│▌ ! answer · enter op│   enter  open a line (once: in place; twice: the full text)              │                     │
-│                     │   u      the next unread line for you                                    │                     │
-│ need a decision on t│   p P    the Plan full screen (esc returns)                              │                     │
-│  wait               │   f      filter Activity                                                 │                     │
-│  c chat · enter open│   + -    Board and Plan: a tracked request's priority; agents take high  │                     │
-│                     │          first                                                           │                     │
-│ blocked: waiting for│   F1 ?   help, every key                                                 │                     │
-│  wait               │   F3     services                                                        │                     │
-│  screen not readable│   F5     project health                                                  │                     │
-│  t terminal · c chat│   q      quit                                                            │                     │
-│                     │                                                                          │                     │
-│ look at b1          │ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │
-│  review · asks your ╰──────────────────────────────────────────────────────────────────────────╯                     │
-│  c chat · enter open                                                                                                 │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
+╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
+│    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
+│▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the…┃
+│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot · armed            see my ask             ┃
+│  ▲ sentinel       bl╭─ Useful keys ────────────────────────────────────────────────────── 4/5 ─╮alth ok              │
+│  ✓ architect      do│                                                                          │ec merged            │
+│  ○ coder          pa│   T      the first For you card: what waits for you, most urgent first   │smon-charm-b: b1 she…▼
+╰─────────────────────│   enter  open a line (once: in place; twice: the full text)              │─────────────────────╯
+╭─  1 Board   2 Plan  │   u      the next unread line for you                                    │4 cards · 4 actions ─╮
+│Waits on you · fourey│   p P    the Plan full screen (esc returns)                              │                     │
+│In progress          │   f      filter Activity                                                 │                    0│
+│─────────────────────│   + -    Board and Plan: a tracked request's priority; agents take high  │─────────────────────│
+│▌◆ ask review lot 1? │          first                                                           │                     │
+│▌ ask · "Merge lot 1 │   F1 ?   help, every key                                                 │                     │
+│▌ ! answer · enter op│   F3     services                                                        │                     │
+│                     │   F5     project health                                                  │                     │
+│ ◆ prompt need a deci│   q      quit                                                            │                     │
+│  wait               │                                                                          │                     │
+│  c chat · enter open│ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │
+│                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
+│ ◆ prompt blocked: waiting for an answ…                                                                               │
+│  wait                                                                                                                │
+│  screen not readable here: no holder …                                                                               │
+│  t terminal · c chat · enter open                                                                                    │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  enter next   ← back   esc skip                                                                                         

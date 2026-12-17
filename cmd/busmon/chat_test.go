@@ -93,7 +93,13 @@ func TestChatIsARightPaneOverTheTab(t *testing.T) {
 	if !strings.Contains(rows[f.Y], "Chat") || !strings.Contains(rows[f.Y], "@coder") {
 		t.Fatalf("title row %q", rows[f.Y])
 	}
-	if left := string([]rune(rows[f.Y+2])[:f.X]); !strings.Contains(left, "For you") && !strings.Contains(screen(m), "review lot 1?") {
+	behind := false // the Board's first column header, left of the pane
+	for _, row := range rows {
+		if rs := []rune(row); len(rs) >= f.X && strings.Contains(string(rs[:f.X]), "In progress") {
+			behind = true
+		}
+	}
+	if !behind {
 		t.Fatalf("the tab is not drawn behind the pane:\n%s", screen(m))
 	}
 	// The other kinds keep the centred window.
