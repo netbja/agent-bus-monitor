@@ -111,8 +111,18 @@ func (m *Model) inboxOpen() []inboxCard {
 }
 
 // inboxSeeOpen records the poll's open cards; one seen before and gone is
-// cleared at now. A card back again is open again.
+// cleared at now. A card back again is open again. A wait gone because its
+// agent now asks is forgotten, not cleared: an agent that asks publishes
+// "waiting" with it, the tail brings that status before the poll reads the
+// ask, and the ask's card is the same wait, not a resumed one.
+//
+// Before the first poll lands nothing is recorded: busmon knows only the
+// tail's statuses then, not the asks or their answers, and a card drawn
+// from them was never open.
 func (m *Model) inboxSeeOpen(now time.Time) {
+	if !m.snap.polled {
+		return
+	}
 	open := m.inboxOpen()
 	if m.ui.inbox == nil {
 		m.ui.inbox = map[string]inboxSeen{}
@@ -127,6 +137,10 @@ func (m *Model) inboxSeeOpen(now time.Time) {
 	}
 	for k, s := range m.ui.inbox {
 		if !here[k] && s.cleared.IsZero() {
+			if a := m.snap.agents[s.card.agent]; s.card.kind == "wait" && a != nil && a.openAsk > 0 {
+				delete(m.ui.inbox, k)
+				continue
+			}
 			s.cleared = now
 			m.ui.inbox[k] = s
 		}

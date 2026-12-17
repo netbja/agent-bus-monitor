@@ -606,3 +606,54 @@ func TestPollFirstTickCountsAnOpenAsk(t *testing.T) {
 		t.Fatalf("after the first poll coder is %+v, want its open ask counted", a)
 	}
 }
+
+// An agent that asks publishes "waiting" with the ask: the tail brings the
+// status before the poll reads the ask, so a wait card shows, then the ask's
+// card takes its place. The wait was not resumed: no cleared line for it.
+func TestChatInboxWaitBecomingAnAskLeavesNoLine(t *testing.T) {
+	cases := map[string]inboxCase{}
+	for _, c := range inboxCases() {
+		cases[c.name] = c
+	}
+	m := inboxShell(t, cases["a wait on the person"])
+	if _, ok := inboxCardOf(&m, "foryou", "wait"); !ok {
+		t.Fatalf("no wait card: %+v", m.inboxOpen())
+	}
+	later := shellNow.Add(time.Second)
+	s := takeSnapshot(bnShared(t), later)
+	cases["a wait on the person"].build(t, &s, &m)
+	cases["an open ask"].build(t, &s, &m)
+	s.agents["coder"].openAsk, s.agents["coder"].askID = 1, s.asks[len(s.asks)-1].ID
+	m = step(t, m, pollMsg{snap: s, at: later})
+	if _, ok := inboxCardOf(&m, "ask", ""); !ok {
+		t.Fatalf("no ask card: %+v", m.inboxOpen())
+	}
+	for _, l := range doneLines(m) {
+		if strings.Contains(l, "wait · coder") {
+			t.Fatalf("a wait that became an ask is drawn resumed:\n%s", strings.Join(paneText(m), "\n"))
+		}
+	}
+}
+
+// Before the first poll lands, busmon knows only what the tail brought: an
+// agent's last status, not its ask or the answer to it. A card seen then
+// and gone at the first poll was never open: no cleared line (the live
+// check: coder's "waiting", answered long before, drawn "resumed" at start).
+func TestChatInboxNothingClearedBeforeTheFirstPoll(t *testing.T) {
+	m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
+	st := bnShared(t)
+	st.lastPollAt = time.Time{} // the tail only
+	st.agents["coder"] = &agentState{state: "waiting", message: "1 question(s): go?", stateAt: shellNow.Add(-time.Hour), lastSeen: shellNow.Add(-time.Hour), registered: true}
+	m = step(t, m, pollMsg{snap: takeSnapshot(st, shellNow), at: shellNow})
+	if _, ok := inboxCardOf(&m, "foryou", "wait"); !ok {
+		t.Fatalf("the tail's wait is not a card: %+v", m.inboxOpen())
+	}
+	st.lastPollAt = shellNow // the poll: the answer read
+	st.agents["coder"].answeredAt = shellNow.Add(-30 * time.Minute)
+	m = openChat(t, step(t, m, pollMsg{snap: takeSnapshot(st, shellNow.Add(time.Second)), at: shellNow.Add(time.Second)}), "master")
+	for _, l := range doneLines(m) {
+		if strings.Contains(l, "wait · coder") {
+			t.Fatalf("a wait seen before the first poll is drawn resumed:\n%s", strings.Join(paneText(m), "\n"))
+		}
+	}
+}
