@@ -16,7 +16,7 @@ import (
 // The Board on screen (busmon-kanban §4): boardOf's columns side by side,
 // one card per task, as many 36-cell columns as the panel holds (the
 // person's Q3, "as many as fit"), the strip beside the tabs naming the
-// others; the selected card's drawer under the board. The panel's list
+// others; the selected card's detail at their right (board-redesign §3.2). The panel's list
 // holds the selected column's entries, one per card, group or fold line:
 // the keys and the readers of its selection act on them.
 
@@ -173,12 +173,15 @@ type boardColView struct {
 }
 
 // boardView is what the fill lays out for the Board: the shown columns and
-// the drawer under them (§4.3).
+// the detail pane at their right (board-redesign §3.2), or over them at the
+// narrow tier.
 type boardView struct {
 	cols    []boardColView
 	counts  map[boardCol]int
 	active  boardCol
-	drawer  []Line
+	pane    []Line
+	paneX   int  // the pane's first cell inside the panel
+	paneW   int  // its width, 0 none
 	head    Line // the diagnosis over the columns (diagLine), nil none
 	boardH  int  // the rows the columns have, headers included
 	focused bool
@@ -306,7 +309,7 @@ func cardDetailLine(s string, state Role) Line {
 }
 
 // cardKeys are a card's own keys (§4.1 line 4, §5): answer, merge, nudge,
-// chat, open.
+// chat, its page (v: enter runs the first item's key, board-redesign §3.2).
 func cardKeys(c boardCard) []string {
 	var ks []string
 	switch {
@@ -327,7 +330,7 @@ func cardKeys(c boardCard) []string {
 			ks = append(ks, "c chat")
 		}
 	}
-	return append(ks, "enter open")
+	return append(ks, "v page")
 }
 
 // cardUnclosed: the card carries the unclosed review's mark.
@@ -693,7 +696,7 @@ func (m *Model) boardColOfKey(key string) (boardCol, bool) {
 }
 
 // boardItems are the list's entries of rows: one selectable item per key,
-// Expanded when open says its drawer or its fold is open.
+// Expanded when open says its fold is open.
 func boardItems(rows []boardLine, open func(key string) bool) []ListItem {
 	var items []ListItem
 	seen := map[string]bool{}
@@ -721,10 +724,12 @@ func (m *Model) fillBoard(width int) {
 	// selection is the list's; else the card is found again wherever the
 	// build put it, its column the active one.
 	if u.moved {
-		u.selKey = l.Selected()
+		u.selKey, u.gone = l.Selected(), ""
 	}
 	if c, ok := boardColOf(b, cols, u.selKey); ok {
-		u.col, l.sel = c, u.selKey
+		u.col, l.sel, u.gone = c, u.selKey, ""
+	} else if !u.moved && u.selKey != "" && u.selKey == u.lastKey { // the card the person selected left: its slot stays selected (Q6)
+		u.gone = u.selKey
 	}
 	ci := 0
 	for i, c := range cols {
@@ -733,9 +738,24 @@ func (m *Model) fillBoard(width int) {
 		}
 	}
 	u.col = cols[ci]
-	k := boardShownCols(inner, len(cols))
+	// The detail pane (§3.2): P cells at the right, a gap, the columns the
+	// rest; at the narrow tier none, or the detail over the list (enter).
+	narrow := m.layout.Tier == TierNarrow
+	if !narrow {
+		u.detail = false
+	}
+	paneW, colsW := clamp(inner*30/100, 40, 48), 0
+	switch {
+	case narrow && u.detail:
+		paneW = inner
+	case narrow:
+		paneW, colsW = 0, inner
+	default:
+		colsW = max(0, inner-paneW-boardGap)
+	}
+	k := boardShownCols(colsW, len(cols))
 	u.first = boardWindow(ci, u.first, k, len(cols))
-	widths := boardColWidths(inner, k)
+	widths := boardColWidths(colsW, k)
 
 	counts := map[boardCol]int{}
 	marks := 0
@@ -755,22 +775,17 @@ func (m *Model) fillBoard(width int) {
 	if u.sel == nil {
 		u.sel = map[boardCol]string{}
 	}
-	l.SetItems(boardItems(active, func(key string) bool { return u.open[key] || u.drawer == key }))
-	if l.Selected() == "" {
-		l.First()
-	}
-	u.selKey = l.Selected()
-	u.sel[u.col] = u.selKey
-	// The drawer holds its key (§4.1): it follows the selection on a
-	// movement key only, and closes when its card is gone, or on a line
-	// with none; it never takes the nearest card.
-	if u.drawer != "" {
-		if u.moved {
-			u.drawer = u.selKey
+	l.SetItems(boardItems(active, func(key string) bool { return u.open[key] }))
+	if u.gone != "" { // nothing selected in its place: the list's nearest card is not taken (Q6)
+		l.sel = ""
+	} else {
+		if l.Selected() == "" {
+			l.First()
 		}
-		_, onBoard := boardColOf(b, cols, u.drawer)
-		if _, ok := m.nowRowByKey(u.drawer); !ok || !onBoard {
-			u.drawer = ""
+		u.selKey = l.Selected()
+		u.sel[u.col] = u.selKey
+		if _, ok := m.nowRowByKey(u.selKey); ok {
+			u.lastKey, u.lastCol = u.selKey, u.col
 		}
 	}
 	u.moved = false
@@ -780,12 +795,16 @@ func (m *Model) fillBoard(width int) {
 	if h >= 4 { // the line, the headers, their rule and a card row; else the columns keep the panel
 		v.head = diagLine(boardDiagnosis(m.diagInputOf()), inner) // one diagnosis for the Board and the Plan (board-plan-refinements §5)
 	}
-	avail := h - v.y0() // the columns' and the drawer's
-	if r, ok := m.nowRowByKey(u.drawer); ok {
-		v.drawer = m.boardDrawer(r, inner)
-		v.drawer = v.drawer[:min(len(v.drawer), avail/2)]
+	avail := h - v.y0() // the columns' and the pane's
+	if paneW > 0 {
+		v.paneW, v.paneX = paneW, inner-paneW
+		v.pane = m.boardPane(paneW, avail)
+		v.pane = v.pane[:min(len(v.pane), avail)]
 	}
-	v.boardH = avail - len(v.drawer)
+	v.boardH = avail
+	if colsW == 0 {
+		k, v.boardH = 0, 0 // the narrow tier's detail: over the list, no column drawn
+	}
 	if u.top == nil {
 		u.top = map[boardCol]int{}
 	}
@@ -898,10 +917,26 @@ func boardScroll(rows []boardLine, sel string, top, h int) int {
 	return clamp(top, 0, max(0, len(rows)-h))
 }
 
+// boardPane is the detail pane's lines (§3.2): the selected card's drawer,
+// or, the card gone, that it left and the last stage it had.
+func (m *Model) boardPane(w, rows int) []Line {
+	u := m.ui.now
+	if u.gone != "" {
+		head := Line{{Text: glyphHorizontal + " ", Role: RoleDim}, {Text: "this card left the board", Role: RoleText, Bold: true}, {Text: " ", Role: RoleDim}}
+		head = append(head, Seg{Text: strings.Repeat(glyphHorizontal, max(0, w-head.Width())), Role: RoleDim})
+		return []Line{head, {{Text: "    last stage: " + u.lastCol.String(), Role: RoleDim}}, {{Text: "    j k h l or a click select a card", Role: RoleDim}}}
+	}
+	r, ok := m.nowRowByKey(u.selKey)
+	if !ok {
+		return nil
+	}
+	return m.boardDrawer(r, w, rows-1) // its blank last line inside the rows
+}
+
 // boardDrawer is the selected card's drawer (§4.3): a rule naming the task,
 // its owner and its age (since its oldest record, busmon-kanban PR2), then
 // Now's drawer lines.
-func (m *Model) boardDrawer(r nowRow, w int) []Line {
+func (m *Model) boardDrawer(r nowRow, w, rows int) []Line {
 	head := Line{{Text: glyphHorizontal + " ", Role: RoleDim}, {Text: Preview(nowScrub(r.Subject)), Role: RoleText, Bold: true}}
 	if r.Owner != "" {
 		head = append(head, Seg{Text: " " + GlyphNone + " " + Preview(r.Owner), Role: RoleDim})
@@ -911,7 +946,7 @@ func (m *Model) boardDrawer(r nowRow, w int) []Line {
 	}
 	head = append(head, Seg{Text: " ", Role: RoleDim})
 	head = append(head, Seg{Text: strings.Repeat(glyphHorizontal, max(0, w-head.Width())), Role: RoleDim})
-	return append([]Line{head}, m.nowDrawer(r, w)...)
+	return append([]Line{head}, m.nowDrawer(r, w, rows)...)
 }
 
 // drawBoard paints the fill's Board inside r, the panel's inside.
@@ -925,7 +960,8 @@ func (m Model) drawBoard(g cellSink, r Rect) {
 	r.H -= v.y0()
 	boardH := min(v.boardH, r.H) // the fill's rows, clipped to the frame it is drawn in
 	if boardH < 2 {
-		return // no room for the headers and their rule
+		drawBoardPane(g, r, v) // the narrow tier's detail, or no room for the headers and their rule
+		return
 	}
 	for _, cv := range v.cols {
 		x := r.X + cv.x
@@ -972,8 +1008,16 @@ func (m Model) drawBoard(g cellSink, r Rect) {
 			drawLine(g, r.X+x, r.Y+1, min(l.Width(), r.W-x), l, false) // its own cells: the rules beside it stay
 		}
 	}
-	for i, dl := range v.drawer[:min(len(v.drawer), r.H-boardH)] {
-		drawLine(g, r.X, r.Y+boardH+i, r.W, dl, false)
+	drawBoardPane(g, r, v)
+}
+
+// drawBoardPane draws the detail pane inside r (the columns' rows).
+func drawBoardPane(g cellSink, r Rect, v boardView) {
+	if v.paneW == 0 {
+		return
+	}
+	for i, dl := range v.pane[:min(len(v.pane), r.H)] {
+		drawLine(g, r.X+v.paneX, r.Y+i, min(v.paneW, r.W-v.paneX), dl, false)
 	}
 }
 
@@ -1013,7 +1057,7 @@ func (m *Model) boardClick(r Rect, x, y int) tea.Cmd {
 		cmd, _ := m.nowKey(ActOpen)
 		return cmd
 	}
-	m.ui.now.moved = true // a click moves the selection: the drawer follows (§4.1)
+	m.ui.now.moved = true // a click moves the selection: the pane follows (§4.1)
 	m.boardSelect(c, key)
 	return nil
 }
@@ -1087,7 +1131,7 @@ func (m *Model) selectCardKey(key string) bool {
 // boardStep moves the selection to the previous or next column, nothing at
 // the edge (§5).
 func (m *Model) boardStep(next bool) {
-	m.ui.now.moved = true // h l move the selection: the drawer follows (§4.1)
+	m.ui.now.moved = true // h l move the selection: the pane follows (§4.1)
 	cols := boardColsOf(m.ui.now.done)
 	for i, c := range cols {
 		if c != m.ui.now.col {

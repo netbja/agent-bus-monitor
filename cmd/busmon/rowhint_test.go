@@ -92,9 +92,11 @@ var enterOutcome = map[string][]overlayKind{
 	"where": {ovIdea},
 }
 
-// close is Now's open row: enter closes its drawer, v opens its page
-// (busmon-future step 1b §4).
-var inPlaceWords = map[string]bool{"expand": true, "fold": true, "unfold": true, "close": true}
+// A Board card's enter runs its first item's key (board-redesign §3.2):
+// those that open no page say so by what they leave: merge its typed-yes
+// dialog or why not, chat the compose window, terminal the attach command;
+// page any page.
+var inPlaceWords = map[string]bool{"expand": true, "fold": true, "unfold": true}
 
 // checkEnter holds the footer and Enter to word on the selected row of p in
 // m: the footer opens with "enter <word>" (no enter at all for rowNoPair),
@@ -103,7 +105,7 @@ var inPlaceWords = map[string]bool{"expand": true, "fold": true, "unfold": true,
 // ("" when the row is gone, as the Plan toggle is once used).
 func checkEnter(t *testing.T, m Model, p PanelID, key, what string) (Model, string, string) {
 	t.Helper()
-	word, known := rowHint(p, m.selectedItem(p))
+	word, known := m.enterWord(p)
 	if !known {
 		t.Errorf("%s: no word for this key", what)
 		return m, word, ""
@@ -116,10 +118,30 @@ func checkEnter(t *testing.T, m Model, p PanelID, key, what string) (Model, stri
 	} else if !strings.HasPrefix(strings.TrimSpace(foot), "enter "+word+" ") {
 		t.Errorf("%s: the footer does not open with enter %s: %q", what, word, foot)
 	}
-	m = keys(t, m, kEnter)
+	m, cmd := pressCmd(t, m, kEnter)
 	top := m.rd.top()
 	after := ""
 	switch {
+	case word == "merge":
+		if top != nil || (m.ui.merge == nil && m.ui.flash == "") {
+			t.Errorf("%s: Enter opened %v, merge dialog %v, flash %q", what, top, m.ui.merge != nil, m.ui.flash)
+		}
+	case word == "chat":
+		if top != nil || m.ui.compose == nil {
+			t.Errorf("%s: Enter opened %v, compose %v", what, top, m.ui.compose != nil)
+		}
+	case word == "terminal":
+		if top != nil || cmd == nil {
+			t.Errorf("%s: Enter opened %v, command %v", what, top, cmd != nil)
+		}
+	case word == "page":
+		if top == nil {
+			t.Errorf("%s: Enter opened no page", what)
+		}
+	case word == "detail":
+		if top != nil || !m.ui.now.detail {
+			t.Errorf("%s: Enter opened %v, detail %v", what, top, m.ui.now.detail)
+		}
 	case word == rowNoPair:
 		if top != nil {
 			t.Errorf("%s: Enter opened %v", what, top.kind)
@@ -130,7 +152,7 @@ func checkEnter(t *testing.T, m Model, p PanelID, key, what string) (Model, stri
 			break
 		}
 		if m.lists.of(p).Selected() == key {
-			after, _ = rowHint(p, m.selectedItem(p))
+			after, _ = m.enterWord(p)
 			if after == word {
 				t.Errorf("%s: nothing changed in place", what)
 			}
@@ -213,7 +235,7 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 		PanelAgents:   {"agent"},
 		PanelActivity: {"expand", "full text"},
 		PanelPlan:     {"task"},
-		PanelNow:      {"expand", "fold", "unfold", "close"}, // a card's drawer, a group or fold line (busmon-kanban §5), an open card's close (step 1b)
+		PanelNow:      {"fold", "unfold", "answer", "terminal", "page", rowNoPair}, // a group or fold line (busmon-kanban §5); a card's first item, none (board-redesign §3.2; merge and chat: TestBoardEnterRunsTheFirstJump)
 	} {
 		for _, w := range words {
 			want = append(want, fmt.Sprintf("%d %s", p, w))

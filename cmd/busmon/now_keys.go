@@ -14,20 +14,37 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 	l := &m.lists.now
 	key := l.Selected()
 	r, isRow := m.nowRowByKey(key)
+	if m.ui.now.gone != "" { // the selected card left the board (board-redesign §3.2, Q6)
+		switch act {
+		case ActDown, ActUp: // from its empty slot: the card now there, or the one above
+			i := l.selIdx
+			if act == ActUp {
+				i--
+			}
+			l.setSel(l.nearestSelectable(i))
+			return nil, true
+		case ActOpen, ActNowPage, ActAsk, ActNowMerge, ActAttach, ActAskOrWrite, ActNowClose,
+			ActPriorityUp, ActPriorityDown, ActWorktree, ActChat:
+			m.ui.flash, m.ui.flashErr = "the selected card left the board", true
+			return nil, true
+		}
+	}
 	switch act {
-	case ActOpen: // enter: a card's drawer opens or closes; a group or a fold line unfolds (busmon-kanban §5)
+	case ActOpen: // enter: a group or a fold line unfolds (busmon-kanban §5); a card's first item's Jump (board-redesign §3.2)
 		if m.boardToggle(key) {
 			return nil, true
 		}
 		if !isRow {
 			return nil, true
 		}
-		if m.ui.now.drawer == key { // enter closes the drawer; v opens the page (busmon-future step 1b §4)
-			m.ui.now.drawer = ""
-		} else {
-			m.ui.now.drawer = key
+		if m.layout.Tier == TierNarrow && !m.ui.now.detail { // the narrow tier: the detail over the list, esc returns
+			m.ui.now.detail = true
+			m.refresh()
+			return nil, true
 		}
-		m.refresh()
+		if a, _, ok := m.boardEnter(key); ok {
+			return m.panelKey(a), true
+		}
 		return nil, true
 	case ActColPrev, ActColNext: // ← → h l: the previous or next column, nothing at the edge (§5)
 		m.boardStep(act == ActColNext)
@@ -39,8 +56,8 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 		return m.nowPage(r), true
 	case ActEscape:
 		switch {
-		case m.ui.now.drawer != "":
-			m.ui.now.drawer = ""
+		case m.ui.now.detail:
+			m.ui.now.detail = false
 		case m.ui.now.filter != "":
 			m.ui.now.setFilter("")
 		default:
@@ -48,8 +65,8 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 		}
 		m.refresh()
 		return nil, true
-	case ActCompose: // i: with the drawer open, the cursor into its box; with none, the input line
-		if m.ui.now.drawer == "" || !isRow || m.ui.now.drawer != key {
+	case ActCompose: // i: on a card, the cursor into the detail pane's box; elsewhere the input line
+		if !isRow {
 			return nil, false
 		}
 		if nowMerge(r) {
@@ -239,7 +256,7 @@ func nowJoins(r nowRow, key string) bool {
 // sends on the For you path, Ctrl+O moves the text to the compose window,
 // esc takes the cursor out.
 func (m *Model) nowReplyKey(act Action, k Key) tea.Cmd {
-	r, ok := m.nowRowByKey(m.ui.now.drawer)
+	r, ok := m.nowRowByKey(m.ui.now.selKey)
 	switch {
 	case !ok:
 		m.leaveLine(false)
@@ -337,4 +354,29 @@ func (m *Model) nowAnswer(askID, body string) tea.Cmd {
 	}
 	m.ui.flash, m.ui.flashErr = "this question changed or closed: your text is kept", true
 	return nil
+}
+
+// boardEnter is what enter does on the card keyed key (board-redesign §3.2):
+// its first item's key, as an act and the footer's word: an ask's !, a
+// merge's m, a prompt's t (an agent waiting in its terminal), a thread's c;
+// any other item (one For you opened with enter, a wait not in a terminal)
+// its page, v. ok false: a card with no item, enter does nothing.
+func (m *Model) boardEnter(key string) (act Action, word string, ok bool) {
+	c, found := m.boardCardOf(key)
+	if !found || len(c.Attn) == 0 {
+		return ActNone, "", false
+	}
+	switch c.Attn[0].Jump {
+	case "!":
+		return ActAsk, "answer", true
+	case "m":
+		return ActNowMerge, "merge", true
+	case "t":
+		if cardWaitAgent(c) != "" {
+			return ActAttach, "terminal", true
+		}
+	case "c":
+		return ActChat, "chat", true
+	}
+	return ActNowPage, "page", true
 }

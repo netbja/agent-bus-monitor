@@ -102,11 +102,7 @@ func TestBoardStaysInsideItsFrame(t *testing.T) {
 			if !m.selectCardKey("plan:drawer") {
 				t.Fatal("no plan:drawer card")
 			}
-			m = keys(t, m, kEnter)
-			if m.ui.now.drawer == "" {
-				t.Fatalf("%s: enter opened no drawer", state)
-			}
-			if len(m.boardV.drawer) == 0 {
+			if len(m.boardV.pane) == 0 {
 				t.Fatalf("%s: no Board drawer drawn", state)
 			}
 		}
@@ -116,10 +112,10 @@ func TestBoardStaysInsideItsFrame(t *testing.T) {
 		if string(bottom[fr.X:fr.X+2]) != "╰─" {
 			t.Errorf("%s: the Board's bottom border is drawn over: %q", state, string(bottom))
 		}
-		if below := lines[fr.Y+fr.H]; strings.Contains(below, "enter open") {
+		if below := lines[fr.Y+fr.H]; strings.Contains(below, "v page") {
 			t.Errorf("%s: a card row under the Board's frame: %q", state, below)
 		}
-		for _, dl := range m.boardV.drawer { // a drawer line's words on the border or under it (its rule looks like the border)
+		for _, dl := range m.boardV.pane { // a drawer line's words on the border or under it (its rule looks like the border)
 			words := strings.Trim(dl.text(), "─ ")
 			for y := fr.Y + fr.H - 1; y < len(lines) && words != ""; y++ {
 				if strings.Contains(lines[y], words) {

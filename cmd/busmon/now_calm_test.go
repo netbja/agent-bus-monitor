@@ -70,20 +70,14 @@ func TestCalmAlertLine(t *testing.T) {
 	}
 }
 
-// §4: one line per task, the drawer only on enter: each entry a dim header
-// (from → to · age, the person "you") and at most 2 lines of text, at most 3
-// entries, then the row's keys, then a blank; enter again closes it.
+// §4: one line per task, the drawer's lines in the detail pane on the
+// selected card (board-redesign §3.2): each entry a dim header (from → to ·
+// age, the person "you") and at most 2 lines of text, at most 3 entries, then
+// the row's keys, then a blank; enter on a card with no item does nothing.
 func TestCalmDrawer(t *testing.T) {
 	pinLocal(t)
 	m := nowReadShell(t, 160, 45)
-	if m.ui.now.drawer != "" {
-		t.Fatal("a drawer opened by itself")
-	}
 	m.selectCardKey("task:acl-sync-3")
-	if m.ui.now.drawer != "" {
-		t.Fatal("selecting opened the drawer")
-	}
-	m = keys(t, m, kEnter)
 	lines := drawerLines(m)
 	if len(lines) < 4 {
 		t.Fatalf("the drawer: %d lines", len(lines))
@@ -101,11 +95,11 @@ func TestCalmDrawer(t *testing.T) {
 		t.Errorf("%d entry headers", headers)
 	}
 	keysLine, blank := lines[len(lines)-2].text(), lines[len(lines)-1].text()
-	if !strings.Contains(keysLine, "enter close") || strings.TrimSpace(blank) != "" {
+	if !strings.Contains(keysLine, "v page") || strings.Contains(keysLine, "enter") || strings.TrimSpace(blank) != "" {
 		t.Errorf("keys line %q, then %q", keysLine, blank)
 	}
-	if m = keys(t, m, kEnter); m.ui.now.drawer != "" || m.rd.open() {
-		t.Fatalf("enter on the open row: drawer %q page %v", m.ui.now.drawer, m.rd.open())
+	if m = keys(t, m, kEnter); m.ui.now.selKey != "task:acl-sync-3" || m.rd.open() {
+		t.Fatalf("enter on a card with no item: selected %q page %v", m.ui.now.selKey, m.rd.open())
 	}
 	m.selectCardKey("task:acl-sync-3")
 	if m = keys(t, m, 'v'); m.rd.top() == nil || m.rd.top().kind != ovRequest {
@@ -261,7 +255,6 @@ func TestCalmDrawerOnlyTheLastMessage(t *testing.T) {
 	}
 	m := keys(t, step(t, fixtureShell(t, 160, 45), pollMsg{snap: snap, at: shellNow}), '1')
 	m.selectCardKey("task:acl-sync-3")
-	m = keys(t, m, kEnter)
 	text := 0
 	for _, l := range drawerLines(m) {
 		if strings.Contains(l.text(), "a long directive") {

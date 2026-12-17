@@ -379,8 +379,7 @@ func TestNowACLDrawerAndNoReply(t *testing.T) {
 	snap := m.snap
 	snap.acl.Rep.Lines = append([]aclLine{{Kind: "?", User: "a\nb"}}, snap.acl.Rep.Lines...)
 	m = step(t, m, pollMsg{snap: snap, at: shellNow})
-	m.selectCardKey(aclNowKey)
-	m = keys(t, m, kEnterACL)
+	m.selectCardKey(aclNowKey) // its drawer's lines in the detail pane (board-redesign §3.2)
 	screen := m.grid().plain()
 	for _, want := range []string{`? "a\nb" ? (unknown)`, "more lines: v opens its box"} {
 		if !strings.Contains(screen, want) {

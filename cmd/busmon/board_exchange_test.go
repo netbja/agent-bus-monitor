@@ -88,7 +88,6 @@ func TestBoardDrawerShowsTheCardsLastExchange(t *testing.T) {
 	if !m.selectCardKey("task:spec-review") {
 		t.Fatal("no spec-review card")
 	}
-	m = keys(t, m, kEnter)
 	d, i := exchangeOf(m, "you: is the review merged?")
 	if _, j := exchangeOf(m, "coder (unverified): yes"); i < 1 || j != i+1 {
 		t.Fatalf("the drawer has not the last exchange, the person's then coder's (%d, %d):\n%s", i, j, d)
@@ -104,7 +103,7 @@ func TestBoardDrawerShowsTheCardsLastExchange(t *testing.T) {
 
 	// A line busmon did not send is the person's only as said: unverified.
 	m.cache_().Sent = nil
-	m = keys(t, m, kEsc, kEnter)
+	m.refresh() // the pane rebuilt on the selected card (board-redesign §3.2)
 	if d, i := exchangeOf(m, "you? (unverified): is the review"); i < 0 {
 		t.Fatalf("an unsent line drawn as you:\n%s", d)
 	}
@@ -115,7 +114,6 @@ func TestBoardDrawerShowsTheCardsLastExchange(t *testing.T) {
 		for _, it := range m.board.Cols[col] {
 			for _, c := range it.Cards {
 				if c.Row.Key != "task:spec-review" && m.selectCardKey(c.Row.Key) {
-					m = keys(t, m, kEnter)
 					if d, i := exchangeOf(m, "(unverified):"); i >= 0 || strings.Contains(d, "is the review") {
 						t.Fatalf("%s's drawer shows spec-review's exchange:\n%s", c.Row.Key, d)
 					}
@@ -135,7 +133,6 @@ func TestBoardDrawerExchangeOfOneMessage(t *testing.T) {
 		From: "charlie", Target: "coder", Human: true, Context: "task:spec-review", Message: "ping"}}, backfill: true})
 	m = mm.(Model)
 	m.selectCardKey("task:spec-review")
-	m = keys(t, m, kEnter)
 	if d, i := exchangeOf(m, "you? (unverified): ping"); i < 0 || strings.Contains(d, "coder (unverified):") {
 		t.Fatalf("drawer:\n%s", d)
 	}
@@ -203,11 +200,10 @@ func TestDrawerExchangeKeepsTheCap(t *testing.T) {
 	if !m.selectCardKey("task:spec-review") {
 		t.Fatal("no spec-review card")
 	}
-	m = keys(t, m, kEnter)
-	d := drawerText(m)
+	d := drawerText(m) // the detail pane on the selected card (board-redesign §3.2)
 	all, i := exchangeOf(m, "you: is the review")
 	_, j := exchangeOf(m, "coder (unverified): yes")
-	if len(d) > drawerMax+1 || i < 0 || j != i+1 || !strings.Contains(d[len(d)-2], "enter close") {
+	if len(d) > paneMost(m)+1 || i < 0 || j != i+1 || !strings.Contains(d[len(d)-2], "v page") {
 		t.Fatalf("drawer %d lines (exchange at %d, %d):\n%s", len(d), i, j, all)
 	}
 }
@@ -224,8 +220,7 @@ func TestDrawerExchangeIsByIDNotArrival(t *testing.T) {
 		m = mm.(Model)
 	}
 	m.selectCardKey("task:spec-review")
-	m = keys(t, m, kEnter)
-	all, i := exchangeOf(m, "is the review merged?")
+	all, i := exchangeOf(m, "is the review") // one line each, cut to the pane
 	if _, j := exchangeOf(m, "coder (unverified): yes"); i < 0 || j != i+1 || strings.Contains(all, "older") {
 		t.Fatalf("not the newest two by id (%d, %d):\n%s", i, j, all)
 	}

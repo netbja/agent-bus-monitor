@@ -137,7 +137,8 @@ func TestBoardLabelWholeBesideTheTitle(t *testing.T) {
 		{60, 24, short, "", true}, // the narrow tier: no tabs
 		{80, 30, short, "", true}, // the tabs are short names already at 80
 		{100, 30, short, "3 Activity " + GlyphNone + " 7 new", true},
-		{120, 40, long, "3 Activity " + GlyphNone + " 7 new", false},
+		{120, 40, long, "3 Activity " + GlyphNone + " 7 new", true}, // two columns beside the detail pane (board-redesign §3.2)
+		{160, 45, long, "3 Activity " + GlyphNone + " 7 new", false},
 	} {
 		m, _ := boardShell(t, c.w, c.h, nil)
 		top := m.grid().rowText(m.layout.Lower.Y)

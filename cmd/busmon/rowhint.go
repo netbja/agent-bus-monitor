@@ -63,9 +63,7 @@ func rowHint(p PanelID, it ListItem) (word string, known bool) {
 		if has(nowGroupKey) || key == boardFoldQueued || key == boardFoldOther {
 			return inPlace("fold", "unfold")
 		}
-		if key != "" { // its drawer open: enter closes it, v opens its page (busmon-future step 1b §4)
-			return inPlace("close", "expand")
-		}
+		// a card: its first item's act, the model's word (enterWord, board-redesign §3.2)
 	case PanelPlan: // a task's page, or a folded section opened in place (below the wide tier)
 		switch {
 		case has(planTabTask):
@@ -99,8 +97,29 @@ func (m Model) shellHint(act Action) string {
 	if act != ActOpen {
 		return m.planKeyHint(act)
 	}
-	w, _ := rowHint(m.ui.focus, m.selectedItem(m.ui.focus))
+	w, _ := m.enterWord(m.ui.focus)
 	return w
+}
+
+// enterWord is the footer's word for Enter on panel p's selected row: a
+// Board card's names what its first item's key does (board-redesign §3.2:
+// enter runs it; none, no pair), or at the narrow tier the detail it opens;
+// every other row's is rowHint's.
+func (m Model) enterWord(p PanelID) (string, bool) {
+	it := m.selectedItem(p)
+	if p != PanelNow || it.Key == "" {
+		return rowHint(p, it)
+	}
+	if _, ok := m.nowRowByKey(it.Key); !ok {
+		return rowHint(p, it)
+	}
+	if m.layout.Tier == TierNarrow && !m.ui.now.detail {
+		return "detail", true
+	}
+	if _, word, ok := m.boardEnter(it.Key); ok {
+		return word, true
+	}
+	return rowNoPair, true
 }
 
 // planKeyHint is the footer's word for a Plan key on the selected row

@@ -129,15 +129,15 @@ func onPromoteRow(t *testing.T, m Model) Model {
 	return m
 }
 
-// The dialog (§6.1): enter opens the drawer, v the dialog; it says the
+// The dialog (§6.1): the detail pane says v (board-redesign §3.2), v opens the dialog; it says the
 // question with the record's sha (never the ask's), master's check lines
 // under "master says:" (cleaned), the count; anything but yes writes
 // nothing; yes writes the person's yes to the record's ask and sha.
 func TestPromotionDialogWritesThePersonsYes(t *testing.T) {
 	m, f := pkShell(t, nil, "", nil)
-	m = pkKeys(t, onPromoteRow(t, m), kEnter)
+	m = onPromoteRow(t, m)
 	if m.ui.promote != nil {
-		t.Fatal("enter opened the dialog, not the drawer")
+		t.Fatal("selecting the row opened the dialog")
 	}
 	if !strings.Contains(m.grid().plain(), "v type yes to promote") {
 		t.Fatalf("the drawer does not say v:\n%s", m.grid().plain())

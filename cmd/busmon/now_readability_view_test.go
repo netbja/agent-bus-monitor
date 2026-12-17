@@ -136,18 +136,18 @@ func TestNowWaitingGroups(t *testing.T) {
 // The drawer (busmon-kanban PR2 replaces step 1b §4's three entries): the
 // thread's last message under its header, never the older directive; the
 // review; the keys with w nudge for a Needs attention row; no id; enter
-// closes it, i types a reply.
+// on a card with no item does nothing, i types a reply (the detail pane,
+// board-redesign §3.2).
 func TestNowDrawerLastMessage(t *testing.T) {
 	pinLocal(t)
 	m := nowReadShell(t, 160, 45)
 	m.selectCardKey("task:acl-sync-3")
-	m = keys(t, m, kEnter)
 	var lines []string
 	for _, l := range drawerLines(m) {
 		lines = append(lines, l.text())
 	}
 	all := strings.Join(lines, "\n")
-	for _, want := range []string{"coder2 " + GlyphArrowR + " master", "approved by foureyes", "w nudge", "enter close"} {
+	for _, want := range []string{"coder2 " + GlyphArrowR + " master", "approved by foureyes", "w nudge", "i reply here"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("the drawer lacks %q:\n%s", want, all)
 		}
@@ -158,12 +158,11 @@ func TestNowDrawerLastMessage(t *testing.T) {
 	if hasIDOrSHA(all) {
 		t.Errorf("the drawer shows ids:\n%s", all)
 	}
-	if m = keys(t, m, kEnter); m.ui.now.drawer != "" || m.rd.open() {
-		t.Fatalf("enter on the open row: drawer %q page %v", m.ui.now.drawer, m.rd.open())
+	if m = keys(t, m, kEnter); m.ui.now.selKey != "task:acl-sync-3" || m.rd.open() {
+		t.Fatalf("enter on a card with no item: selected %q page %v", m.ui.now.selKey, m.rd.open())
 	}
-	m.selectCardKey("task:acl-sync-3")
-	if m = keys(t, m, kEnter, 'i'); m.ui.now.drawer != "task:acl-sync-3" || m.ui.line != lineNowReply {
-		t.Fatalf("enter, i on the row: drawer %q line %v", m.ui.now.drawer, m.ui.line)
+	if m = keys(t, m, 'i'); m.ui.now.selKey != "task:acl-sync-3" || m.ui.line != lineNowReply {
+		t.Fatalf("i on the card: selected %q line %v", m.ui.now.selKey, m.ui.line)
 	}
 }
 
@@ -190,7 +189,6 @@ func TestNowDrawerShowsTheNewestChallenge(t *testing.T) {
 		From: "coder2", Target: "foureyes", Ref: msID(shellNow.Add(-4 * time.Hour)), Message: "review acl-sync-3 at fe6b306d"})
 	m := keys(t, step(t, fixtureShell(t, 160, 45), pollMsg{snap: snap, at: shellNow}), '1')
 	m.selectCardKey("task:acl-sync-3")
-	m = keys(t, m, kEnter)
 	var lines []string
 	for _, l := range drawerLines(m) {
 		lines = append(lines, l.text())

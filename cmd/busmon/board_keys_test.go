@@ -121,8 +121,8 @@ func mustCard(t *testing.T, m Model, key string) boardCard {
 }
 
 // ↑ ↓ move inside the column, ← → between columns (nothing at the edge),
-// each column keeps its selection for the return; enter opens the drawer
-// under the board and closes it again; esc closes it.
+// each column keeps its selection for the return; the detail pane on the
+// selected card, its keys on screen (board-redesign §3.2).
 func TestBoardMoves(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 236, 60, nil)
@@ -156,32 +156,27 @@ func TestBoardMoves(t *testing.T) {
 	}
 	m = keys(t, m, 'h') // Review: a card, never a fold
 	sel := m.lists.now.Selected()
-	if m = keys(t, m, kEnter); m.ui.now.drawer != sel || len(m.boardV.drawer) < 2 || m.rd.open() {
-		t.Fatalf("enter on %q: drawer %q (%d lines)", sel, m.ui.now.drawer, len(m.boardV.drawer))
+	if len(m.boardV.pane) < 2 || !drawerNames(t, m, sel) || m.rd.open() { // the detail pane on it, no enter (board-redesign §3.2)
+		t.Fatalf("%q selected: %d pane lines", sel, len(m.boardV.pane))
 	}
-	if plain := m.grid().plain(); !strings.Contains(plain, "enter close") {
-		t.Fatalf("the drawer's keys are not on screen:\n%s", plain)
-	}
-	if m = keys(t, m, kEsc); m.ui.now.drawer != "" || len(m.boardV.drawer) != 0 {
-		t.Fatalf("esc: drawer %q", m.ui.now.drawer)
+	if plain := m.grid().plain(); !strings.Contains(plain, "v page") {
+		t.Fatalf("the pane's keys are not on screen:\n%s", plain)
 	}
 }
 
-// A card's drawer stays under the board, at most half the panel; the
-// columns keep the rows above it (§4.3).
+// The detail pane is at the right of the columns, from their first row
+// (board-redesign §3.2, was the drawer under the board, §4.3): the columns
+// keep every row; its rule names the selected task.
 func TestBoardDrawerUnderTheBoard(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 160, 45, nil)
 	m.selectCardKey("task:spec-review")
-	m = keys(t, m, kEnter)
 	inner := m.layout.Lower.H - 2 - m.boardV.y0() // under the bottleneck line
-	if n := len(m.boardV.drawer); n == 0 || n > inner/2 || m.boardV.boardH != inner-n {
-		t.Fatalf("drawer %d lines, board %d rows, inside %d", n, m.boardV.boardH, inner)
+	if n := len(m.boardV.pane); n == 0 || n > inner || m.boardV.boardH != inner {
+		t.Fatalf("pane %d lines, board %d rows, inside %d", n, m.boardV.boardH, inner)
 	}
-	rows := strings.Split(m.grid().plain(), "\n")
-	y := m.layout.Lower.Y + 1 + m.boardV.y0() + m.boardV.boardH
-	if !strings.Contains(rows[y], "spec-review") {
-		t.Fatalf("the drawer's rule (row %d) does not name the task:\n%s", y, strings.Join(rows, "\n"))
+	if row := paneRow(m, 0); !strings.Contains(row, "spec-review") {
+		t.Fatalf("the pane's rule does not name the task: %q\n%s", row, m.grid().plain())
 	}
 }
 
@@ -312,8 +307,8 @@ func TestBoardClick(t *testing.T) {
 	if m = clickAt(t, m, x, y); m.ui.now.col != boardReview || m.lists.now.Selected() != key {
 		t.Fatalf("click: column %v selected %q, want Review's %q", m.ui.now.col, m.lists.now.Selected(), key)
 	}
-	if m = clickAt(t, m, x, y); m.ui.now.drawer != key {
-		t.Fatalf("click on the selected card: drawer %q", m.ui.now.drawer)
+	if m = clickAt(t, m, x, y); m.lists.now.Selected() != key || m.rd.open() || !drawerNames(t, m, key) { // enter's act: a card with no item, nothing
+		t.Fatalf("click on the selected card: selected %q page %v", m.lists.now.Selected(), m.rd.open())
 	}
 }
 
@@ -359,13 +354,15 @@ func TestBoardFoldsAgents(t *testing.T) {
 }
 
 // The strip names every column when not all are shown, the shown ones
-// between ‹ and ›, in the Board's title; none with all three.
+// between ‹ and ›, in the Board's title; none with all three. The columns
+// share what the detail pane leaves (board-redesign §3.2): one up to 115
+// cells, two from 116, three from 160.
 func TestBoardStripInTheTitle(t *testing.T) {
 	pinLocal(t)
 	for _, c := range []struct {
 		w     int
 		shown int
-	}{{80, 2}, {111, 2}, {112, 3}, {236, 3}} {
+	}{{80, 1}, {115, 1}, {116, 2}, {159, 2}, {160, 3}, {236, 3}} {
 		m, _ := boardShell(t, c.w, 45, nil)
 		if len(m.boardV.cols) != c.shown {
 			t.Errorf("%d cols: %d columns shown, want %d", c.w, len(m.boardV.cols), c.shown)
@@ -410,29 +407,24 @@ func TestBoardGoldens(t *testing.T) {
 	}
 	m, _ := boardShell(t, 160, 45, nil)
 	m.selectCardKey("task:spec-review")
-	m = keys(t, m, kEnter)
 	checkGolden(t, "board-drawer-160x45.txt", m.grid().plain()+"\n")
 	withPalette(t, "dark", false, 1<<24)
 	m.paint = newPainter(th)
 	checkGolden(t, "board-drawer-160x45.ansi", m.View().Content+"\n")
 }
 
-// foureyes r2 F1: a drawer longer than the panel is cut to half of it: the
-// board keeps its top rows (§4.3), the selected card in view above it.
+// foureyes r2 F1, now the detail pane (board-redesign §3.2): on a short
+// panel the drawer stays inside the pane's rows, at the right; the board
+// keeps all its rows, the selected card in view.
 func TestBoardDrawerAtMostHalf(t *testing.T) {
 	pinLocal(t)
-	m := nowReadShell(t, 100, 18) // a short panel, Agents folded (two of three columns): the thread's drawer is longer than half of it
+	m := nowReadShell(t, 100, 18) // a short panel, Agents folded: the thread's drawer is longer than the panel
 	if !m.selectCardKey("task:acl-sync-3") {
 		t.Fatal("no acl-sync-3 card")
 	}
-	m = keys(t, m, kEnter)
 	h := m.layout.Lower.H - 2 - m.boardV.y0() // under the bottleneck line
-	r, _ := m.nowRowByKey("task:acl-sync-3")
-	if full := len(m.boardDrawer(r, m.layout.Lower.W-2)); full <= h/2 {
-		t.Fatalf("the fixture's drawer (%d lines) fits half the panel (%d rows): nothing to cut", full, h)
-	}
-	if n := len(m.boardV.drawer); n > h/2 || m.boardV.boardH < h-h/2 {
-		t.Fatalf("drawer %d lines, board %d rows, inside %d: the board lost its top rows", n, m.boardV.boardH, h)
+	if n := len(m.boardV.pane); n == 0 || n > h || m.boardV.boardH != h {
+		t.Fatalf("pane %d lines, board %d rows, inside %d", n, m.boardV.boardH, h)
 	}
 	found := false
 	for _, cv := range m.boardV.cols {
@@ -498,79 +490,45 @@ func TestGroupNudgeKeyNeedsAnAgent(t *testing.T) {
 	}
 }
 
-// Board round 2 item 4: an open drawer is bound to the selected card. Moved
-// with j k h l (and the arrows), it follows the selection to the new card,
-// or closes on a line that has no drawer; it never shows another card.
+// Board round 2 item 4, now the detail pane (board-redesign §3.2): bound to
+// the selected card, moved with j k h l (and the arrows) it follows the
+// selection to the new card; on a column with no card it draws nothing; it
+// never shows another card.
 func TestBoardDrawerFollowsTheSelection(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 236, 60, nil)
 	m.selectCardKey("task:spec-review")
-	m = keys(t, m, kEnter)
-	if m.ui.now.drawer != "task:spec-review" {
-		t.Fatalf("enter: drawer %q", m.ui.now.drawer)
-	}
 	moves := []rune{'j', 'j', 'k', 'l', 'j', 'h', 'l', 'l', 'k', 'h', 'h'}
-	followed := 0
+	followed, before := 0, m.lists.now.Selected()
 	for i, k := range moves {
-		before := m.ui.now.drawer
 		m = keys(t, m, k)
-		sel, d := m.lists.now.Selected(), m.ui.now.drawer
-		if d != "" && d != sel {
-			t.Fatalf("move %d (%c): the drawer shows %q, the selection is %q", i, k, d, sel)
+		sel := m.lists.now.Selected()
+		if _, isRow := m.nowRowByKey(sel); !isRow {
+			continue // a fold line: no card
 		}
-		if d == "" {
-			if len(m.boardV.drawer) != 0 {
-				t.Fatalf("move %d (%c): closed but %d drawer lines drawn", i, k, len(m.boardV.drawer))
-			}
-			m = keys(t, m, kEnter) // reopen where it can, to keep testing the follow
-			if m.ui.now.drawer != "" && m.ui.now.drawer != m.lists.now.Selected() {
-				t.Fatalf("reopened on %q, selection %q", m.ui.now.drawer, m.lists.now.Selected())
-			}
-			continue
+		if !drawerNames(t, m, sel) {
+			t.Fatalf("move %d (%c): the pane does not name the selected %q:\n%s", i, k, sel, m.grid().plain())
 		}
-		if d != before {
+		if sel != before {
 			followed++
 		}
-		r, ok := m.nowRowByKey(d)
-		if !ok {
-			t.Fatalf("move %d: drawer %q is no row", i, d)
-		}
-		rows := strings.Split(m.grid().plain(), "\n")
-		y := m.layout.Lower.Y + 1 + m.boardV.y0() + m.boardV.boardH // under the Stuck line
-		if !strings.Contains(rows[y], Preview(nowScrub(r.Subject))) {
-			t.Fatalf("move %d (%c): the drawer's rule (row %d) does not name the selected %q:\n%s", i, k, y, r.Subject, strings.Join(rows, "\n"))
-		}
+		before = sel
 	}
 	if followed < 1 {
-		t.Fatal("the drawer never followed a move")
+		t.Fatal("the pane never followed a move")
 	}
-	// Within a column: k from Review's last card, the drawer on the card above.
+	// Into an empty column: nothing drawn; back, the pane on the card again.
 	m, _ = boardShell(t, 236, 60, func(s *snapshot) { // Blocked's one card gone: an empty column to step into
 		delete(s.board, "quota-fix")
 		s.requests = boardRequests(s.board)
 	})
-	m.selectCardKey("task:busmon-charm-b") // In progress keeps a card, not its other-open fold, for the return
 	m.selectCardKey("task:spec-review")
-	m = keys(t, m, kEnter, 'k')
-	if d := m.ui.now.drawer; d == "task:spec-review" || d != m.lists.now.Selected() {
-		t.Fatalf("k: drawer %q, selection %q", d, m.lists.now.Selected())
-	}
-	// Across into a column with cards: h from Review, the drawer on In progress's selection.
-	m = keys(t, m, 'h')
-	if m.ui.now.col != boardInProgress || m.ui.now.drawer == "" || m.ui.now.drawer != m.lists.now.Selected() {
-		t.Fatalf("h: column %v drawer %q selection %q", m.ui.now.col, m.ui.now.drawer, m.lists.now.Selected())
-	}
-	// Into an empty column: closed, nothing drawn; back, it stays closed.
-	m = keys(t, m, 'l') // the open drawer follows back to Review's selection
-	if m.ui.now.col != boardReview || m.ui.now.drawer == "" || m.ui.now.drawer != m.lists.now.Selected() {
-		t.Fatalf("l back to Review: column %v drawer %q selection %q", m.ui.now.col, m.ui.now.drawer, m.lists.now.Selected())
-	}
 	m = keys(t, m, 'l')
-	if m.ui.now.col != boardBlocked || m.ui.now.drawer != "" || len(m.boardV.drawer) != 0 {
-		t.Fatalf("l into the empty Blocked: column %v drawer %q (%d lines)", m.ui.now.col, m.ui.now.drawer, len(m.boardV.drawer))
+	if m.ui.now.col != boardBlocked || len(m.boardV.pane) != 0 {
+		t.Fatalf("l into the empty Blocked: column %v, %d pane lines", m.ui.now.col, len(m.boardV.pane))
 	}
-	if m = keys(t, m, 'h'); m.ui.now.drawer != "" {
-		t.Fatalf("back in Review the drawer reopened by itself: %q", m.ui.now.drawer)
+	if m = keys(t, m, 'h'); m.ui.now.col != boardReview || !drawerNames(t, m, m.lists.now.Selected()) {
+		t.Fatalf("back in Review: column %v, the pane not on %q", m.ui.now.col, m.lists.now.Selected())
 	}
 }
 
@@ -580,9 +538,9 @@ func TestBoardDrawerMovedGolden(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 160, 45, nil)
 	m.selectCardKey("task:spec-review")
-	m = keys(t, m, kEnter, 'k')
-	if m.ui.now.drawer != m.lists.now.Selected() || m.ui.now.drawer == "task:spec-review" {
-		t.Fatalf("after k: drawer %q, selection %q", m.ui.now.drawer, m.lists.now.Selected())
+	m = keys(t, m, 'k')
+	if sel := m.lists.now.Selected(); sel == "task:spec-review" || !drawerNames(t, m, sel) {
+		t.Fatalf("after k: selection %q, the pane not on it", sel)
 	}
 	checkGolden(t, "board-drawer-moved-160x45.txt", m.grid().plain()+"\n")
 }

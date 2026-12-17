@@ -45,10 +45,10 @@ func TestMigrationTable(t *testing.T) {
 				t.Fatal("d again: Done still shown")
 			}
 		}},
-		{"Board enter: diagnostics or the task page", "the drawer, then v", now, func(t *testing.T, w *world) {
+		{"Board enter: diagnostics or the task page", "the detail pane, then v", now, func(t *testing.T, w *world) {
 			sel(w, "task:spec-review")
-			if w.m = keys(t, w.m, kEnter); w.m.ui.now.drawer != "task:spec-review" {
-				t.Fatalf("enter: drawer %q", w.m.ui.now.drawer)
+			if w.m = keys(t, w.m); w.m.ui.now.selKey != "task:spec-review" || len(w.m.boardV.pane) == 0 {
+				t.Fatalf("selected: %q, %d pane lines", w.m.ui.now.selKey, len(w.m.boardV.pane))
 			}
 			if w.m = keys(t, w.m, 'v'); w.m.rd.top() == nil || w.m.rd.top().kind != ovRequest {
 				t.Fatalf("v: page %+v", w.m.rd.top())
@@ -126,8 +126,8 @@ func TestMigrationTable(t *testing.T) {
 			for _, k := range rowKeys(w.m) {
 				if r, ok := w.m.nowRowByKey(k); ok && r.Notice {
 					w.m.selectCardKey(k)
-					if w.m = keys(t, w.m, kEnter); w.m.ui.now.drawer != k {
-						t.Fatalf("enter on notice %s: drawer %q", k, w.m.ui.now.drawer)
+					if w.m = keys(t, w.m); w.m.ui.now.selKey != k || len(w.m.boardV.pane) == 0 { // the detail pane on it (board-redesign §3.2)
+						t.Fatalf("notice %s: selected %q, %d pane lines", k, w.m.ui.now.selKey, len(w.m.boardV.pane))
 					}
 					return
 				}
