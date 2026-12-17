@@ -24,7 +24,7 @@ func writeFile(t *testing.T, name, body string) string {
 // The registry is the spec's table: every row, once, with a default of its kind.
 func TestRegistryRows(t *testing.T) {
 	want := []string{
-		"waiting.popup_after", "waiting.snooze", "waiting.bell", "waiting.fade", "sound.mode", "sound.volume", "sound.events", "sound.quiet", "recap.auto_after",
+		"waiting.popup_after", "waiting.snooze", "waiting.bell", "waiting.fade", "sound.mode", "sound.volume", "sound.events", "sound.quiet",
 		"display.theme", "display.icons", "display.graphs", "display.rendering", "compose.at_path", "compose.context_key", "input.enter_sends", "display.date_format", "display.follow", "display.animations", "display.follow_resume_after", "display.confirm_quit", "display.limit", "display.idle_hint_after", "display.bg_warn_after", "display.idle_view_after", "board.no_accept_after", "board.no_reply_after", "board.stall_after", "identity.as", "person.name", "person.language", "updates.check", "updates.auto", "updates.window", "updates.max_wait", "updates.drain", "updates.drain_timeout", "merge.approval_max",
 		"dispatch.context_alert", "dispatch.context_urgent", "dispatch.background_ignore", "dispatch.background_notice_after", "dispatch.context_handoff_deadline", "dispatch.prompt_grace", "dispatch.stuck_after", "dispatch.focus_notice", "dispatch.quota", "dispatch.quota_warn", "dispatch.quota_drain",
 		"dispatch.quota_hold", "dispatch.quota_max_age", "dispatch.quota_long_hold", "quota.claude.probe", "dispatch.tokens",
@@ -402,5 +402,24 @@ func TestGraphsKey(t *testing.T) {
 	}
 	if got, why := k.file("dots"); got != nil || why != "want auto, block, braille or ascii" {
 		t.Errorf("dots accepted: %v %q", got, why)
+	}
+}
+
+// board-colours-no-request-mode: recap.auto_after is retired with busmon's
+// since-left recap. A file that still sets it loads with no warning (master:
+// not loud), and nothing reads it; config.toml and busmon.toml alike.
+func TestRecapAutoAfterRetiredQuietly(t *testing.T) {
+	if k, ok := Lookup("recap.auto_after"); ok {
+		t.Fatalf("recap.auto_after is still a key: %+v", k)
+	}
+	if f := Load(writeFile(t, "config.toml", "[recap]\nauto_after = \"8h\"\n"), "config.toml"); len(f.Warnings) != 0 {
+		t.Fatalf("config.toml warnings = %v", f.Warnings)
+	}
+	if f := LoadLegacy(writeFile(t, "busmon.toml", "[recap]\nauto_after = \"8h\"\n"), "busmon.toml"); len(f.Warnings) != 0 {
+		t.Fatalf("busmon.toml warnings = %v", f.Warnings)
+	}
+	// Retired is not unknown: a key never in the registry still warns.
+	if f := Load(writeFile(t, "config.toml", "[recap]\nauto_afterr = \"8h\"\n"), "config.toml"); len(f.Warnings) != 1 {
+		t.Fatalf("a typo's warnings = %v", f.Warnings)
 	}
 }

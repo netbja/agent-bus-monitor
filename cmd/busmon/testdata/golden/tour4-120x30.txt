@@ -4,24 +4,24 @@
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 0 · Review 0 › Merge 0 · Blocked 0 ─ 4 · 4 act ─╮
 │Waits on you · foureyes needs you in its terminal · t                                                                 │
-│For you              ╭─ Useful keys ────────────────────────────────────────────────────── 4/5 ─╮                    0│
-│─────────────────────│                                                                          │─────────────────────│
-│▌review lot 1?       │   T      the first For you card: what waits for you, most urgent first   │                     │
-│▌ ask · "Merge lot 1 │   enter  open a line (once: in place; twice: the full text)              │                     │
-│▌ ! answer · enter op│   u      the next unread line for you                                    │                     │
-│                     │   R      since you left: what happened since your last visit, in         │                     │
-│ need a decision on t│          Activity                                                        │                     │
-│  wait               │   p P    the Plan full screen (esc returns)                              │                     │
-│  c chat · enter open│   f      filter Activity                                                 │                     │
-│                     │   + -    Board and Plan: a tracked request's priority; agents take high  │                     │
-│ blocked: waiting for│          first                                                           │                     │
-│  wait               │   F1 ?   help, every key                                                 │                     │
-│  screen not readable│   F3     services                                                        │                     │
-│  t terminal · c chat│   F5     project health                                                  │                     │
-│                     │   q      quit                                                            │                     │
-│ look at b1          │                                                                          │                     │
-│  review · asks your │ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │
-│  c chat · enter open╰──────────────────────────────────────────────────────────────────────────╯                     │
+│For you                               4 In progress                           0 Review                               0│
+│─────────────────────╭─ Useful keys ────────────────────────────────────────────────────── 4/5 ─╮─────────────────────│
+│▌review lot 1?       │                                                                          │                     │
+│▌ ask · "Merge lot 1 │   T      the first For you card: what waits for you, most urgent first   │                     │
+│▌ ! answer · enter op│   enter  open a line (once: in place; twice: the full text)              │                     │
+│                     │   u      the next unread line for you                                    │                     │
+│ need a decision on t│   p P    the Plan full screen (esc returns)                              │                     │
+│  wait               │   f      filter Activity                                                 │                     │
+│  c chat · enter open│   + -    Board and Plan: a tracked request's priority; agents take high  │                     │
+│                     │          first                                                           │                     │
+│ blocked: waiting for│   F1 ?   help, every key                                                 │                     │
+│  wait               │   F3     services                                                        │                     │
+│  screen not readable│   F5     project health                                                  │                     │
+│  t terminal · c chat│   q      quit                                                            │                     │
+│                     │                                                                          │                     │
+│ look at b1          │ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │
+│  review · asks your ╰──────────────────────────────────────────────────────────────────────────╯                     │
+│  c chat · enter open                                                                                                 │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

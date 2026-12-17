@@ -204,11 +204,11 @@ func (m *Model) gotSettings(msg settingsMsg) {
 }
 
 // applySettings applies busmon's own settings read again (bell, fade, the
-// reminder and recap timings, the theme) and says when key applies.
+// reminder timings, the theme) and says when key applies.
 func (m *Model) applySettings(key string) string {
 	ns := loadBusmonSettings(m.settingsGetenv(), m.cfg.flags)
 	cur := &m.cfg.settings
-	cur.Bell, cur.Fade, cur.PopupAfter, cur.Snooze, cur.AutoAfter = ns.Bell, ns.Fade, ns.PopupAfter, ns.Snooze, ns.AutoAfter
+	cur.Bell, cur.Fade, cur.PopupAfter, cur.Snooze = ns.Bell, ns.Fade, ns.PopupAfter, ns.Snooze
 	cur.Sound = ns.Sound
 	switch key {
 	case "display.theme":
@@ -285,7 +285,7 @@ func (m *Model) applySettings(key string) string {
 	case "projects.delete_files", "projects.delete_backups": // the next delete panel reads them
 		cur.DeleteFiles, cur.DeleteBackups = ns.DeleteFiles, ns.DeleteBackups
 		return "applied and saved"
-	case "waiting.bell", "waiting.fade", "waiting.popup_after", "waiting.snooze", "recap.auto_after":
+	case "waiting.bell", "waiting.fade", "waiting.popup_after", "waiting.snooze":
 		return "applied and saved"
 	}
 	if strings.HasPrefix(key, "sound.") { // busmon-sounds: the next sound plays with it
@@ -1245,7 +1245,6 @@ var settingHelps = map[string]string{
 	"sound.volume":                 "the sounds' volume, 0 to 100",
 	"sound.events":                 "the events that sound: decision (a new decision for you) and prompt (a pane on its client's prompt)",
 	"sound.quiet":                  "no sound in these hours (HH:MM-HH:MM); empty: notify.quiet's",
-	"recap.auto_after":             "after you were away this long, busmon starts with Activity on the since-left filter (R)",
 	"dispatch.focus_notice":        "a wake never types into the pane you are in: after this long the desktop says so; leave the pane and it is woken; 0 is off (the dispatch service reads it at its start)",
 	"updates.check":                "asks GitHub (a newer release) and npm (a newer Codex than its agents run) once a day",
 	"updates.window":               "when updates.auto = install may install a release, local time HH:MM-HH:MM (03:00-05:00 by default; it may cross midnight); agents cannot change it. The updater's loop reads it: agentbus up starts it on a managed build (systemd or launchd)",

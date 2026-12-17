@@ -4,5 +4,4 @@
   One muted pointer row, `plan-next:<task>` from `nextPlanTask` (the first person task Waiting,
   else Blocked, else Upcoming), ends the panel and the empty state alike; it is no `forYou` item.
   The panel draws `forYouPanelItems` (`forYou` minus `rankUnread`); the model keeps the unread lines
-  for the strip, `u` and the walk, so For you expands nothing in place and `recapInPanel` no longer
-  drops `unread:` recap rows.
+  for the strip, `u` and the walk, so For you expands nothing in place.

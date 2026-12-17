@@ -33,7 +33,6 @@ func TestPaletteMatch(t *testing.T) {
 		"svc":      "services", // an alias, exact
 		"f3":       "services",
 		"s":        "services", // a one-letter alias, case-sensitive
-		"R":        "recap",
 		"t":        "tour",
 		"T":        "triage",
 		"u":        "unread",
@@ -71,7 +70,6 @@ func TestParseCommandLine(t *testing.T) {
 	}{
 		{"services", "services", nil, ""},
 		{"f3", "services", nil, ""},
-		{"R", "recap", nil, ""},
 		{"  svc  ", "services", nil, ""},
 		{"write coder hello there", "write", []string{"coder", "hello there"}, ""},
 		{"@ coder hi", "write", []string{"coder", "hi"}, ""},

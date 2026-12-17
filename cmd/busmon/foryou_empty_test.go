@@ -101,7 +101,7 @@ func TestForYouEmptyOwedIsNoPlanDecision(t *testing.T) {
 	if lbl := forYouLabel(m.work.strip(0)); lbl != "2 decide" {
 		t.Fatalf("label %q", lbl)
 	}
-	// The empty state the recap shows (For you's panel is gone, busmon-future §4.3).
+	// The empty state's lines (For you's panel is gone, busmon-future §4.3).
 	got := strings.Split(plainOf(forYouEmpty(m.snap, m.lists.reqView.count(secOwed), m.nowM.decideCount())), "\n")
 	want := []string{"Owed by you: 1 request (1 Board)", "1 decision in the plan (1 Board)", "Next for you: Decide: notifications order"}
 	if !slices.Equal(got, want) {

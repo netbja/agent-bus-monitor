@@ -509,7 +509,7 @@ type emptyRow struct {
 	line Line
 }
 
-// forYouEmpty is the empty state's lines (the recap and the layout read them).
+// forYouEmpty is the empty state's lines (the layout reads them).
 func forYouEmpty(s snapshot, owed, decide int) []Line {
 	var out []Line
 	for _, r := range forYouEmptyRows(s, owed, decide) {

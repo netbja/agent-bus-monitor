@@ -493,7 +493,7 @@ does a peer answering the person directly: only you write to the person in their
 ## The plan
 
 The person cannot see the plan in your conversation; busmon shows it (`P`, the header's
-`plan v0.22 3/9`, the recap) once it is published. Spec:
+`plan v0.22 3/9`) once it is published. Spec:
 `docs/superpowers/specs/2026-10-22-plan-view-design.md`.
 
 - Every plan is adopted through a draft and the person's typed yes (plan-lifecycle §A4, Q2): the

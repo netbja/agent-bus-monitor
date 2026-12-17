@@ -88,7 +88,7 @@ const (
 	ActPasteImage     // the window: paste the clipboard's image (saved locally, its path inserted)
 	ActUndo           // the window: take back the last edit (a paste, a run of typing)
 	ActRedo           // the window: do again what undo took back
-	ActRecap          // R: Activity on the since-left filter, or back (busmon-kanban §6)
+	ActRecap          // R on the projects page: read every project again
 	ActHealth         // open project health details
 	ActPickType       // the picker: a typed character or backspace edits the filter
 	ActPlan           // the Plan tab full screen (p, P; plan-lifecycle r7 §B10.5)
@@ -300,7 +300,7 @@ var (
 		{Keys: "N", Help: "Activity: mark all read, every unread line no For you card holds (asks first; z undoes it)", Act: ActMarkAllRead, Panels: activityOnly, match: runeIs('N')},
 		{Keys: "m", Help: "Activity: the selected line read or unread (a line a For you card holds: open its card, T)", Act: ActMarkToggle, Panels: activityOnly, match: runeIs('m')},
 		{Keys: "z", Help: "Activity: undo the last N or m, once", Act: ActMarkUndo, Panels: activityOnly, match: runeIs('z')},
-		{Keys: "Y", Help: "Activity: copy the list it shows as text (since you left, after R; else the filtered lines)", Act: ActCopyList, Panels: activityOnly, match: runeIs('Y')},
+		{Keys: "Y", Help: "Activity: copy the lines it shows, as filtered, as text", Act: ActCopyList, Panels: activityOnly, match: runeIs('Y')},
 		{Keys: "T", Hint: "triage", Help: "the Board's first For you card: what waits for you, most urgent first; once a card is answered or merged the cursor is on the next one; not t, the tour", Act: ActTriage, match: runeIs('T')},
 		{Keys: "!", Hint: "answer", Alt: "F4", Act: ActAsk, match: either(keyIs(keyF4), runeIs('!'))},
 		{Keys: "w", Help: "on a Board card with a warning or in Blocked: nudge its owner, the chat with \"nudge: <the warning>\" written in, sent only when you send; elsewhere answer the open question, or with none open write to master", Act: ActAskOrWrite, match: runeIs('w')},
@@ -316,7 +316,6 @@ var (
 		{Keys: "I", Help: "write in the compose window (several lines, Ctrl+S sends)", Act: ActComposeOpen, match: runeIs('I')},
 		{Keys: "esc", Hint: "back", Act: ActEscape, match: keyIs(keyEscape)},
 		{Keys: "F3", Hint: "services", Alt: "s", Act: ActServices, match: either(keyIs(keyF3), runeIs('s'))},
-		{Keys: "R", Help: "since you left: Activity lists what happened since your last visit, newest first (enter opens a line, Y copies them); R again: back to the normal filter", Act: ActRecap, match: runeIs('R')},
 		{Keys: "p P", Hint: "plan", Help: "the Plan tab full screen: the same header, matrix and strip, taller; esc (or p again) returns to the tab you were on", Act: ActPlan, match: runeIs('p', 'P')},
 		{Keys: "d", Hint: "done", Help: "Board and Plan: show or hide their done tasks (the Board's Done column)", Act: ActShowDone, Panels: []PanelID{PanelPlan, PanelNow}, match: runeIs('d')},
 		{Keys: "c", Help: "chat with master: the compose window on @master, master's line marked read; on a Board card, with its owner, an unclosed review's suggested act written in (close it if merged, else challenge a reviewer), sent only when you send", Act: ActChat, match: runeIs('c')},

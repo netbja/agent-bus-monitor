@@ -27,7 +27,7 @@ KEYS
   N                    Activity: mark all read, every unread line no For you card holds (asks first; z undoes it)
   m                    Activity: the selected line read or unread (a line a For you card holds: open its card, T)
   z                    Activity: undo the last N or m, once
-  Y                    Activity: copy the list it shows as text (since you left, after R; else the filtered lines)
+  Y                    Activity: copy the lines it shows, as filtered, as text
   T                    the Board's first For you card: what waits for you, most urgent first; once a card is answered or merged the cursor is on the next one; not t, the tour
   ! F4                 answer
   w                    on a Board card with a warning or in Blocked: nudge its owner, the chat with "nudge: <the warning>" written in, sent only when you send; elsewhere answer the open question, or with none open write to master
@@ -40,7 +40,6 @@ KEYS
   I                    write in the compose window (several lines, Ctrl+S sends)
   esc                  back
   F3 s                 services
-  R                    since you left: Activity lists what happened since your last visit, newest first (enter opens a line, Y copies them); R again: back to the normal filter
   p P                  the Plan tab full screen: the same header, matrix and strip, taller; esc (or p again) returns to the tab you were on
   d                    Board and Plan: show or hide their done tasks (the Board's Done column)
   c                    chat with master: the compose window on @master, master's line marked read; on a Board card, with its owner, an unclosed review's suggested act written in (close it if merged, else challenge a reviewer), sent only when you send
@@ -221,8 +220,6 @@ KEYS
   click / wheel        click selects, click on the selected row opens it; the wheel scrolls
                        a click outside an open detail closes it, like esc
   i : @                write: @agent text wakes that agent, @all text every agent; plain text is a broadcast nobody reads (Enter twice)
-  R since you left     what the history cannot show: pause history is limited to the current record and retained resume directives;
-                       service history is limited to each service's latest state; the cmd, report, verdict and swap histories keep about the last 1000 entries each
   ↑ vX.Y.Z             header: a newer release exists - run ./setup.sh update (checked once a day; AGENT_BUS_NO_UPDATE_CHECK=1 turns it off)
 
 COMMANDS
@@ -231,7 +228,6 @@ COMMANDS
   /health                    the project's measured checks (F5); also /f5
   /help                      every key, and these commands (F1 ?); also /f1, /?
   /plan                      the plan's tasks (p P); also /p
-  /recap                     what happened since you left (Activity, since-left) (R); also /R
   /triage                    the first For you card: what waits for you (T); also /T
   /tokens                    tokens per project and agent (U); also /U
   /settings                  the settings page (C); also /C, /config

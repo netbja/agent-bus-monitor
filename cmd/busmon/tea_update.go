@@ -355,8 +355,6 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 		m.askRemove()
 	case ActTriage:
 		cmd = m.forYouJump()
-	case ActRecap:
-		cmd = m.toggleSinceLeft()
 	case ActEscape:
 		m.escape()
 	}
@@ -373,20 +371,6 @@ func (m *Model) open(p PanelID) tea.Cmd {
 	}
 	switch p {
 	case PanelActivity:
-		if s := m.ui.since; s != nil { // a since-left line opens what it names (busmon-kanban §6)
-			if key == sinceSummaryKey {
-				if s.Summary.Row.Selectable {
-					m.askSummary(s.Summary.Row.Agent)
-				}
-				return nil
-			}
-			for i, l := range s.Lines {
-				if sinceKey(i) == key {
-					return m.openRecapRow(l.Row)
-				}
-			}
-			return nil
-		}
 		fl, ok := m.feedLine(key)
 		if !ok {
 			return nil
@@ -851,4 +835,13 @@ func tabAt(tabs []PanelID, active PanelID, width, x0, x int, notes map[PanelID]s
 		pos += w
 	}
 	return 0, false
+}
+
+// copyActivity is Y on Activity: the lines the filter shows, as text.
+func (m *Model) copyActivity() tea.Cmd {
+	var lines []Line
+	for _, it := range m.lists.activity.items {
+		lines = append(lines, it.Line)
+	}
+	return m.copy(linesPlain(lines), "Activity list")
 }

@@ -3,7 +3,7 @@
   a file value outside is refused, an env value skipped). `Model.ui.lastInput` is the poll time of the last input
   (`isInput`: key, paste, click, wheel, motion, focus; never a tick, a tail batch, a resize, a fade frame or a blur),
   the first poll's until then; `enterIdle` runs on each poll and never over `busyForModal()`, which also holds while
-  the view is shown, so a due reminder, recap or tour opens once it is left; notices wait (`noticeHeld`) and no fade
+  the view is shown, so a due reminder or tour opens once it is left; notices wait (`noticeHeld`) and no fade
   frame is scheduled. The waking input is dropped in `update` before any dispatch (`q` never quits).
   A terminal sends the current focus as soon as reports are on (Ghostty), so while shown a focus wakes
   only after a blur (`idleFocus`, `ui.idleBlurred`, reset on each entry). `View` asks

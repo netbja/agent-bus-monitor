@@ -219,8 +219,9 @@ func TestFoldRowReadsTheHeadline(t *testing.T) {
 	}
 }
 
-// §3: the recap reads a notice as its report's headline, old envelopes too.
-func TestRecapNoticeReadsTheHeadline(t *testing.T) {
+// §3: reportText reads a notice as its report's headline, old envelopes too
+// (the Now view's rows, now_shell.go).
+func TestNoticeReadsTheHeadline(t *testing.T) {
 	text, id := reportText(noticeEv(1, 0, "master", "bob").Message)
 	if text != "Done" || id != rid(0) {
 		t.Fatalf("reportText: %q %q", text, id)
