@@ -38,14 +38,16 @@ type chatSpin struct {
 }
 
 // chatSpinning: the chat is open on an agent that works, and the spinner may
-// move (animations on, a palette that animates, Braille drawable).
+// move: animations on (display.animations) and Braille drawn. The palette is
+// not asked: a frame changes a glyph, not a colour, so a 16-colour terminal
+// (tmux) spins as a true-colour one does.
 func (m *Model) chatSpinning() (string, bool) {
 	c := m.ui.compose
 	if c == nil || c.chat == nil {
 		return "", false
 	}
 	st := m.snap.agents[c.chat.agent]
-	if chatAgentWord(st) != "working" || !m.cfg.settings.Animations || !th.Animated() || drawCaps().Mode == finedraw.ModeASCII {
+	if chatAgentWord(st) != "working" || !m.cfg.settings.Animations || drawCaps().Mode == finedraw.ModeASCII {
 		return "", false
 	}
 	return c.chat.agent, true

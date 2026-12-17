@@ -232,3 +232,18 @@ func TestChatStatusGoldens(t *testing.T) {
 		})
 	}
 }
+
+// A 16-colour terminal (tmux reports 256 colours) still spins: a frame
+// changes a glyph, not a colour (live check on the demo bus, where the
+// palette is 16 colours).
+func TestChatSpinnerSpinsInSixteenColours(t *testing.T) {
+	withPalette(t, "dark", false, 256)
+	if th.Animated() {
+		t.Fatalf("the fixture's palette animates: the test needs one that does not")
+	}
+	arms := spinArms(t)
+	openChat(t, spinShell(t), "coder")
+	if len(*arms) != 1 {
+		t.Fatalf("%d frames armed under 16 colours, want 1", len(*arms))
+	}
+}
