@@ -180,3 +180,47 @@ func TestMarkdownWrapsCodeNeverCuts(t *testing.T) {
 		t.Fatalf("short line: %q", got)
 	}
 }
+
+// chat-ui-v2-plan C5 (T§6): a checklist item, "- [ ]" or "- [x]" (any
+// bullet, or numbered), draws an open ○ or a mint ✓ in the bullet's place,
+// with the list's hanging indent; nested items indent as lists do.
+func TestMarkdownChecklists(t *testing.T) {
+	src := "- [ ] write the header test first, long enough to wrap onto a second line\n- [x] merge C0b\n  * [X] nested and done\n1. [ ] numbered\n- [link](x) stays a bullet\n- [y] not a box\n- [ ]   \n- [x] \t\n```\n- [ ] code\n```"
+	var got []string // each line's own text: plainMD would strip "[x]" as a style tag
+	for _, l := range renderMarkdown(src, 40) {
+		got = append(got, l.text())
+	}
+	want := []string{
+		GlyphIdle + " write the header test first, long",
+		"  enough to wrap onto a second line",
+		GlyphDone + " merge C0b",
+		"  " + GlyphDone + " nested and done",
+		"1. " + GlyphIdle + " numbered",
+		GlyphNone + " [link](x) stays a bullet",
+		GlyphNone + " [y] not a box",
+		GlyphNone + " [ ]", // a box with nothing but blanks after it is no item (reviewer-codex, C5 r1)
+		GlyphNone + " [x]",
+		"  - [ ] code",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got:\n%s\n---\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestMarkdownChecklistMarks(t *testing.T) {
+	roleOf := func(l Line, glyph string) (Role, bool) {
+		for _, s := range l {
+			if strings.HasPrefix(strings.TrimLeft(s.Text, " "), glyph) {
+				return s.Role, true
+			}
+		}
+		return 0, false
+	}
+	ls := renderMarkdown("- [x] done\n- [ ] open", 40)
+	if r, ok := roleOf(ls[0], GlyphDone); !ok || r != RoleOK {
+		t.Errorf("a done item's mark: %v %v in %+v, want mint (RoleOK)", r, ok, ls[0])
+	}
+	if r, ok := roleOf(ls[1], GlyphIdle); !ok || r != RoleMuted {
+		t.Errorf("an open item's mark: %v %v in %+v, want muted", r, ok, ls[1])
+	}
+}
