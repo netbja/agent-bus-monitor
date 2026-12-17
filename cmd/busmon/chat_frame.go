@@ -195,20 +195,20 @@ func (m Model) drawChat(g *grid) {
 func (m Model) drawComposerBox(g *grid, c *composeState, f, in Rect, boxed bool) {
 	x, w := f.X+2, max(1, f.W-4)
 	if boxed {
-		mid := strings.Repeat("─", max(0, w-2))
-		drawLine(g, x, in.Y-1, w, Line{{Text: "╭" + mid + "╮", Role: RoleLine}}, false)
-		drawLine(g, x, in.Y+in.H, w, Line{{Text: "╰" + mid + "╯", Role: RoleLine}}, false)
+		mid := strings.Repeat(glyphHorizontal, max(0, w-2))
+		drawLine(g, x, in.Y-1, w, Line{{Text: glyphTopLeft + mid + glyphTopRight, Role: RoleLine}}, false)
+		drawLine(g, x, in.Y+in.H, w, Line{{Text: glyphBottomLeft + mid + glyphBottomRight, Role: RoleLine}}, false)
 	}
-	bar := Seg{Text: "│", Role: RoleLine}
+	bar := Seg{Text: glyphVertical, Role: RoleLine}
 	if !c.onTo {
-		bar = Seg{Text: "▌", Role: RoleOK}
+		bar = Seg{Text: GlyphChatBar, Role: RoleOK}
 	}
 	for y := in.Y; y < in.Y+in.H; y++ {
 		l := Line{bar, {Text: "   "}}
 		if y == in.Y {
-			l = Line{bar, {Text: " "}, {Text: "❯", Role: RoleOK, Bold: true}, {Text: " "}}
+			l = Line{bar, {Text: " "}, {Text: GlyphChatPrompt, Role: RoleOK, Bold: true}, {Text: " "}}
 		}
 		drawLine(g, x, y, 4, l, false)
-		drawLine(g, x+w-2, y, 2, Line{{Text: " "}, {Text: "│", Role: RoleLine}}, false)
+		drawLine(g, x+w-2, y, 2, Line{{Text: " "}, {Text: glyphVertical, Role: RoleLine}}, false)
 	}
 }
