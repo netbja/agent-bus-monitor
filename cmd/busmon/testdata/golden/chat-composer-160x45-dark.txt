@@ -1,0 +1,45 @@
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread                                                       15:04:05 
+ ♙ Charlie   pilot master   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44                             
+╭─ Agents ──────────────────────────────────────────────────────╭─ Chat · @coder ──────────────────────────────────────────────────────────────── directive ▼ ─╮
+│    agent          state     updated queue    ctx         mem  │ to: @coder                                                                       · directive │
+│▶ ♙ foureyes       waiting   6m      —        —           —    │ ──────────────────────────────────────── Mon 10-26 ───────────────────────────────────────── │
+│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —    │ 14:50 you? (unverified)                                                                      │
+│  ▲ sentinel       blocked   30m     —        —           —    │   review lot 1                                                                               │
+│  ✓ architect      done      40m     —        —           —    │                                                                                              │
+│  ○ coder          paused    2m      —        ━━━━━━ 85%  —    │                                                                                              │
+│  ▲ docs           blocked   50m     —        —           —    │                                                                                              │
+│  ▲ qa             blocked   11m     —        —           —    │                                                                                              │
+│  ○ ui-grok        quota     3m      —        —           —    │                                                                                              │
+│  ● release        working   7m      —        —           —    │                                                                                              │
+│  ○ ui-kimi        paused    9m      —        —           —    │                                                                                              │
+╰───────────────────────────────────────────────────────────────│                                                                                              │
+╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────────────│                                                                                              │
+│Waits on you · foureyes needs you in its terminal · t          │                                                                                              │
+│In progress                                        4 Review    │                                                                                              │
+│──────────────────────────────────────────────────── ──────────│                                                                                              │
+│▌◆ ask review lot 1?                     master · 4m  nothing h│                                                                                              │
+│▌ ask · "Merge lot 1 now?"                                     │                                                                                              │
+│▌ ! answer · enter open                                        │                                                                                              │
+│                                                               │                                                                                              │
+│ ◆ prompt need a decision on the widt… foureyes · 6m           │                                                                                              │
+│  wait                                                         │                                                                                              │
+│  c chat · enter open                                          │                                                                                              │
+│                                                               │                                                                                              │
+│ ◆ prompt blocked: waiting for an ans… sentinel · 1m           │                                                                                              │
+│  wait                                                         │                                                                                              │
+│  screen not readable here: no holder on this machi…           │                                                                                              │
+│  t terminal · c chat · enter open                             │                                                                                              │
+│                                                               │                                                                                              │
+│ ◆ answer look at b1                           coder           │                                                                                              │
+│  review · asks your review                                    │                                                                                              │
+│  c chat · enter open                                          │                                                                                              │
+│                                                               │                                                                                              │
+│ › 1 other open                                                │                                                                                              │
+│                                                               │  coder is working… ───────────────────────────────────────────────────────────────────────── │
+│                                                               │ ╭──────────────────────────────────────────────────────────────────────────────────────────╮ │
+│                                                               │ ▌ ❯ first line                                                                             │ │
+│                                                               │ ▌   second line                                                                            │ │
+│                                                               │ ▌   third                                                                                  │ │
+╰───────────────────────────────────────────────────────────────│ ╰──────────────────────────────────────────────────────────────────────────────────────────╯ │
+›                                                               │ Ctrl+S send   Enter new line   Tab agent   Esc draft   Ctrl+O context   Ctrl+N mode  3 lines │
+                                                                ╰──────────────────────────────────────────────────────────────────────────────────────────────╯

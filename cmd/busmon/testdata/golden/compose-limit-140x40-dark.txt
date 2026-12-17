@@ -24,17 +24,17 @@
 │  wait                                                 │                                                                                  │
 │  c chat · enter open                                  │                                                                                  │
 │                                                       │                                                                                  │
-│ ◆ prompt blocked: waiting for … sentinel · 1m         │                                                                                  │
-│  wait                                                 │                                                                                  │
-│  screen not readable here: no holder on this…         │                                                                                  │
-│  t terminal · c chat · enter open                     │                                                                                  │
-│                                                       │                                                                                  │
-│ ◆ answer look at b1                     coder         │ ──────────────────────────────────────────────────────────────────────────────── │
-│  review · asks your review                            │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ▲
-│  c chat · enter open                                  │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
-│                                                       │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
-│ › 1 other open                                        │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
-│                                                       │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ┃
-╰───────────────────────────────────────────────────────│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx                   ▼
-›                                                       │ Ctrl+S send   tab next agent   esc keep draft   C… 3 120 lines · 59 004 / 65 536 │
- Ctrl+S send   tab next agent   esc keep draft   Ctrl+O ╰──────────────────────────────────────────────────────────────────────────────────╯
+│ ◆ prompt blocked: waiting for … sentinel · 1m         │ ──────────────────────────────────────────────────────────────────────────────── │
+│  wait                                                 │ ╭──────────────────────────────────────────────────────────────────────────────╮ │
+│  screen not readable here: no holder on this…         │ ▌ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
+│  t terminal · c chat · enter open                     │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
+│                                                       │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
+│ ◆ answer look at b1                     coder         │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
+│  review · asks your review                            │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
+│  c chat · enter open                                  │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
+│                                                       │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ┃
+│ › 1 other open                                        │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx                         │ ▼
+│                                                       │ ╰──────────────────────────────────────────────────────────────────────────────╯ │
+╰───────────────────────────────────────────────────────│ Ctrl+S send   Enter new line   Tab agent   Esc draft   Ctrl+O context            │
+›                                                       │ Ctrl+N mode                                        3 120 lines · 59 004 / 65 536 │
+                                                        ╰──────────────────────────────────────────────────────────────────────────────────╯

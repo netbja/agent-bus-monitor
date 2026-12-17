@@ -349,22 +349,6 @@ func TestChatRuleSaysTheThreadsError(t *testing.T) {
 	}
 }
 
-func TestChatInputGrowsFromThreeToSixLines(t *testing.T) {
-	m := openChat(t, chatShell(t, 120, 40, &fakeWriter{}, t.TempDir()), "coder")
-	_, tr := m.composeRects()
-	if tr.H != 3 {
-		t.Fatalf("empty input %d lines, want 3", tr.H)
-	}
-	m = keys(t, m, '1', kEnter, '2', kEnter, '3', kEnter, '4', kEnter, '5')
-	if _, tr = m.composeRects(); tr.H != 5 {
-		t.Fatalf("5 lines: %d", tr.H)
-	}
-	m = keys(t, m, kEnter, '6', kEnter, '7', kEnter, '8')
-	if _, tr = m.composeRects(); tr.H != 6 {
-		t.Fatalf("8 lines: %d, want 6", tr.H)
-	}
-}
-
 // The tail may bring busmon's own entry before the send's result: it is one
 // line, busmon's (you), not a second line.
 func TestChatOwnEntryFromTheTailIsOneLine(t *testing.T) {

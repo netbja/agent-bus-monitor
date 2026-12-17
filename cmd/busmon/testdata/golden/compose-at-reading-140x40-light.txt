@@ -22,19 +22,19 @@
 │                                                       │                                                                                  │
 │ ◆ prompt need a decision on th… foureyes · 6m         │                                                                                  │
 │  wait                                                 │                                                                                  │
-│  c chat · enter open                                  │                                                                                  │
-│                                                       │╭────────────────────────────────────────────────────────────────────────────────╮│
-│ ◆ prompt blocked: waiting for … sentinel · 1m         ││ reading the file list…                                                         ││
-│  wait                                                 ││                                                                                ││
-│  screen not readable here: no holder on this…         ││                                                                                ││
-│  t terminal · c chat · enter open                     ││                                                                                ││
-│                                                       ││                                                                                ││
-│ ◆ answer look at b1                     coder         ││                                                                                ││
-│  review · asks your review                            ││                                                                                ││
-│  c chat · enter open                                  ││                                                                                ││
-│                                                       │╰────────────────────────────────────────────────────────────────────────────────╯│
-│ › 1 other open                                        │ Please read @                                                                    │
-│                                                       │                                                                                  │
-╰───────────────────────────────────────────────────────│                                                                                  │
-›                                                       │ ↑↓ choose   enter insert   tab open folder   esc keep te… reading the file list… │
- ↑↓ choose   enter insert   tab open folder   esc keep t╰──────────────────────────────────────────────────────────────────────────────────╯
+│  c chat · enter open                                  │    ╭──────────────────────────────────────────────────────────────────────────╮  │
+│                                                       │    │ reading the file list…                                                   │  │
+│ ◆ prompt blocked: waiting for … sentinel · 1m         │    │                                                                          │  │
+│  wait                                                 │    │                                                                          │  │
+│  screen not readable here: no holder on this…         │    │                                                                          │  │
+│  t terminal · c chat · enter open                     │    │                                                                          │  │
+│                                                       │    │                                                                          │  │
+│ ◆ answer look at b1                     coder         │    │                                                                          │  │
+│  review · asks your review                            │  co│                                                                          │─ │
+│  c chat · enter open                                  │ ╭──╰──────────────────────────────────────────────────────────────────────────╯╮ │
+│                                                       │ ▌ ❯ Please read @                                                              │ │
+│ › 1 other open                                        │ ▌                                                                              │ │
+│                                                       │ ╰──────────────────────────────────────────────────────────────────────────────╯ │
+╰───────────────────────────────────────────────────────│ ↑↓ choose   Enter insert   Tab open folder   Esc keep text                       │
+›                                                       │                                                           reading the file list… │
+                                                        ╰──────────────────────────────────────────────────────────────────────────────────╯

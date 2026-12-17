@@ -256,7 +256,7 @@ func TestBurstHintOnce(t *testing.T) {
 
 // The window's hints and the placeholder follow the setting.
 func TestEnterHintsFollowTheSetting(t *testing.T) {
-	for on, want := range map[bool]string{true: "enter send", false: "Ctrl+S send"} {
+	for on, want := range map[bool]string{true: "Enter send", false: "Ctrl+S send"} {
 		m, _ := enterShell(t, on)
 		if g := strings.Join(strings.Fields(m.grid().plain()), " "); !strings.Contains(g, want) {
 			t.Errorf("enter_sends %v: no %q in\n%s", on, want, m.grid().plain())

@@ -9,17 +9,17 @@
 │▌◆ ask review lot 1?        mas│                                              │
 │▌ ask · "Merge lot 1 now?"     │                                              │
 │▌ ! answer · enter open        │                                              │
-│                               │                                              │
-│ ◆ prompt need a decision on th│╭────────────────────────────────────────────╮│
-│  wait                         ││ cmd/                                       ││
-│  c chat · enter open          ││ cmd/busmon/compose.go                      ││
-│                               ││ cmd/busmon/                                ││
-│ ◆ prompt blocked: waiting for ││ cmd/busmon/tea_compose.go                  ││
-│  wait                         ││ docs/                                      ││
-│  screen not readable here: no ││ docs/my notes.md                           ││
-│  t terminal · c chat · enter o│╰────────────────────────────────────────────╯│
-│                               │ Please read @c                               │
-│ ◆ answer look at b1           │                                              │
-╰───────────────────────────────│                                              │
-›                               │ ↑↓ choose   enter insert   tab open… 6 files │
- ↑↓ choose   enter insert   tab ╰──────────────────────────────────────────────╯
+│                               │    ╭──────────────────────────────────────╮  │
+│ ◆ prompt need a decision on th│    │ cmd/                                 │  │
+│  wait                         │    │ cmd/busmon/compose.go                │  │
+│  c chat · enter open          │    │ cmd/busmon/                          │  │
+│                               │    │ cmd/busmon/tea_compose.go            │  │
+│ ◆ prompt blocked: waiting for │    │ docs/                                │  │
+│  wait                         │  co│ docs/my notes.md                     │─ │
+│  screen not readable here: no │ ╭──╰──────────────────────────────────────╯╮ │
+│  t terminal · c chat · enter o│ ▌ ❯ Please read @c                         │ │
+│                               │ ▌                                          │ │
+│ ◆ answer look at b1           │ ╰──────────────────────────────────────────╯ │
+╰───────────────────────────────│ ↑↓ choose   Enter insert   Tab open folder   │
+›                               │ Esc keep text                        6 files │
+                                ╰──────────────────────────────────────────────╯

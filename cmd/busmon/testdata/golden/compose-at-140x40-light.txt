@@ -23,18 +23,18 @@
 │ ◆ prompt need a decision on th… foureyes · 6m         │                                                                                  │
 │  wait                                                 │                                                                                  │
 │  c chat · enter open                                  │                                                                                  │
-│                                                       │╭────────────────────────────────────────────────────────────────────────────────╮│
-│ ◆ prompt blocked: waiting for … sentinel · 1m         ││ cmd/                                                                           ││
-│  wait                                                 ││ cmd/busmon/compose.go                                                          ││
-│  screen not readable here: no holder on this…         ││ cmd/busmon/                                                                    ││
-│  t terminal · c chat · enter open                     ││ cmd/busmon/tea_compose.go                                                      ││
-│                                                       ││ docs/                                                                          ││
-│ ◆ answer look at b1                     coder         ││ docs/my notes.md                                                               ││
-│  review · asks your review                            ││                                                                                ││
-│  c chat · enter open                                  ││                                                                                ││
-│                                                       │╰────────────────────────────────────────────────────────────────────────────────╯│
-│ › 1 other open                                        │ Please read @c                                                                   │
-│                                                       │                                                                                  │
-╰───────────────────────────────────────────────────────│                                                                                  │
-›                                                       │ ↑↓ choose   enter insert   tab open folder   esc keep text               6 files │
- ↑↓ choose   enter insert   tab open folder   esc keep t╰──────────────────────────────────────────────────────────────────────────────────╯
+│                                                       │    ╭──────────────────────────────────────────────────────────────────────────╮  │
+│ ◆ prompt blocked: waiting for … sentinel · 1m         │    │ cmd/                                                                     │  │
+│  wait                                                 │    │ cmd/busmon/compose.go                                                    │  │
+│  screen not readable here: no holder on this…         │    │ cmd/busmon/                                                              │  │
+│  t terminal · c chat · enter open                     │    │ cmd/busmon/tea_compose.go                                                │  │
+│                                                       │    │ docs/                                                                    │  │
+│ ◆ answer look at b1                     coder         │    │ docs/my notes.md                                                         │  │
+│  review · asks your review                            │    │                                                                          │  │
+│  c chat · enter open                                  │  co│                                                                          │─ │
+│                                                       │ ╭──╰──────────────────────────────────────────────────────────────────────────╯╮ │
+│ › 1 other open                                        │ ▌ ❯ Please read @c                                                             │ │
+│                                                       │ ▌                                                                              │ │
+╰───────────────────────────────────────────────────────│ ╰──────────────────────────────────────────────────────────────────────────────╯ │
+›                                                       │ ↑↓ choose   Enter insert   Tab open folder   Esc keep text               6 files │
+                                                        ╰──────────────────────────────────────────────────────────────────────────────────╯

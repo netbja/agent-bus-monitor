@@ -42,6 +42,12 @@ var enterSends bool
 func setEnterSends(on bool) {
 	enterSends = on
 	for i := range composeBindings {
+		if composeBindings[i].Hint == "new line" { // chat-ui-v2-plan C4: the footer's new line
+			composeBindings[i].Keys = "Enter"
+			if on {
+				composeBindings[i].Keys = "Alt+Enter"
+			}
+		}
 		if composeBindings[i].Act == ActSend {
 			composeBindings[i].Keys, composeBindings[i].Help = "Ctrl+S", ""
 			if on {
