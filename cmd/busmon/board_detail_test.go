@@ -307,3 +307,83 @@ func TestBoardEnterOnAWait(t *testing.T) {
 		t.Fatalf("a wait in no terminal: %v %q %v, want the page", a, w, ok)
 	}
 }
+
+// A filter that hides the selected card is not the card leaving the board
+// (foureyes r1): the list's first matching card is selected, as on dev, and
+// no action key flashes; the filter cleared, that card stays selected.
+func TestBoardFilterHidingTheCardIsNotGone(t *testing.T) {
+	m, poll := selKeyShell(t, func(s *snapshot) { reviewCard(s, "zzz-other", 5*time.Hour) })
+	m.selectCardKey("task:zzz-other")
+	m = keys(t, m, 'j', 'k') // selected by a movement
+	if m.lists.now.Selected() != "task:zzz-other" {
+		t.Fatalf("fixture: selection %q", m.lists.now.Selected())
+	}
+	m.ui.now.setFilter("spec-review")
+	m = poll(m, func(s *snapshot) { reviewCard(s, "zzz-other", 5*time.Hour) })
+	if sel := m.lists.now.Selected(); m.ui.now.gone != "" || sel != "task:spec-review" || !paneNames(t, m, sel) {
+		t.Fatalf("filter hides zzz-other: selected %q gone %q, want task:spec-review in the pane", sel, m.ui.now.gone)
+	}
+	if p := boardPaneRow(m, 0) + boardPaneRow(m, 1); strings.Contains(p, "left the board") {
+		t.Fatalf("filter hides zzz-other: the pane says %q", p)
+	}
+	if m = keys(t, m, 'm'); m.ui.flash == "the selected card left the board" {
+		t.Fatalf("m on the matching card: flash %q", m.ui.flash)
+	}
+	m.ui.flash, m.ui.flashErr = "", false
+	m.ui.now.setFilter("")
+	m = poll(m, func(s *snapshot) { reviewCard(s, "zzz-other", 5*time.Hour) })
+	if sel := m.lists.now.Selected(); m.ui.now.gone != "" || sel != "task:spec-review" {
+		t.Fatalf("filter cleared: selected %q gone %q, want task:spec-review still", sel, m.ui.now.gone)
+	}
+}
+
+// A card that moves to Done while Done is folded left the board as the
+// person sees it (merged, §3.2): its slot stays selected; Done shown, the
+// card is found there.
+func TestBoardCardIntoFoldedDoneIsGone(t *testing.T) {
+	m, poll := selKeyShell(t, func(s *snapshot) { reviewCard(s, "zzz-other", 5*time.Hour) })
+	m.selectCardKey("task:zzz-other")
+	m = keys(t, m, 'j', 'k')
+	if m.lists.now.Selected() != "task:zzz-other" || m.ui.now.done {
+		t.Fatalf("fixture: selection %q, Done shown %v", m.lists.now.Selected(), m.ui.now.done)
+	}
+	done := func(s *snapshot) {
+		reviewCard(s, "zzz-other", 5*time.Hour)
+		e := s.board["zzz-other"]
+		e.State = "done"
+		s.board["zzz-other"] = e
+	}
+	m = poll(m, done)
+	if !m.boardHolds("task:zzz-other", boardColsOf(true)) {
+		t.Fatal("fixture: the done card is not in Done")
+	}
+	if m.ui.now.gone != "task:zzz-other" || m.lists.now.Selected() != "" {
+		t.Fatalf("into a folded Done: selected %q gone %q, want its slot", m.lists.now.Selected(), m.ui.now.gone)
+	}
+}
+
+// boardHolds reads past every filter: a row only f all shows (Hidden) and
+// one only f notices shows (Notice) are on the Board, never gone.
+func TestBoardHoldsPastTheFilters(t *testing.T) {
+	m, _ := selKeyShell(t, nil)
+	base, ok := m.nowRowByKey("task:spec-review")
+	if !ok {
+		t.Fatal("fixture: no spec-review row")
+	}
+	hidden, notice := base, base
+	hidden.Key, hidden.Hidden = "task:hidden-one", true
+	notice.Key, notice.Notice = "task:notice-one", true
+	m.nowM.Rows = append(m.nowM.Rows, hidden, notice)
+	cols := boardColsOf(false)
+	for _, key := range []string{hidden.Key, notice.Key} {
+		if _, shown := boardColOf(m.boardShown(parseBoardFilter("")), cols, key); shown {
+			t.Fatalf("fixture: %s shown with no filter", key)
+		}
+		if !m.boardHolds(key, cols) {
+			t.Errorf("%s: not on the Board past the filters", key)
+		}
+	}
+	if m.boardHolds("task:never-there", cols) {
+		t.Error("a key on no card is on the Board")
+	}
+}

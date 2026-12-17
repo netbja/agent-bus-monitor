@@ -690,6 +690,15 @@ func boardColOf(b boardModel, cols []boardCol, key string) (boardCol, bool) {
 	return 0, false
 }
 
+// boardHolds: key is in one of cols whatever the filter hides (board-redesign
+// Q6 is a card that left the board, never one a filter hides; foureyes r1).
+// cols are the columns shown: a card gone into a folded Done left the board
+// as the person sees it (merged, §3.2).
+func (m *Model) boardHolds(key string, cols []boardCol) bool {
+	_, ok := boardColOf(m.boardShown(boardFilter{nowFilter: nowFilter{all: true, notices: true}}), cols, key)
+	return ok
+}
+
 // boardColOfKey is the shown Board's column holding key.
 func (m *Model) boardColOfKey(key string) (boardCol, bool) {
 	return boardColOf(m.boardShown(parseBoardFilter(m.ui.now.filter)), boardColsOf(m.ui.now.done), key)
@@ -728,7 +737,10 @@ func (m *Model) fillBoard(width int) {
 	}
 	if c, ok := boardColOf(b, cols, u.selKey); ok {
 		u.col, l.sel, u.gone = c, u.selKey, ""
-	} else if !u.moved && u.selKey != "" && u.selKey == u.lastKey { // the card the person selected left: its slot stays selected (Q6)
+	} else if !u.moved && u.selKey != "" && u.selKey == u.lastKey && !m.boardHolds(u.selKey, cols) {
+		// the card the person selected left the board: its slot stays
+		// selected (Q6); a filter that only hides it is not that (the list's
+		// first card, below)
 		u.gone = u.selKey
 	}
 	ci := 0
