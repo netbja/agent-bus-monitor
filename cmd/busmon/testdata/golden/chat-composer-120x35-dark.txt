@@ -24,7 +24,7 @@
 │                                               │                                                                      │
 │ ◆ prompt blocked: waiting for an answ…        │                                                                      │
 │  wait                                         │                                                                      │
-│  screen not readable here: no holder …        │  ⠋ coder · working · 2m ──────────────────────────────────────────── │
+│  screen not readable here: no holder …        │  ● coder · working · 2m ──────────────────────────────────────────── │
 │  t terminal · c chat · enter open             │ ╭──────────────────────────────────────────────────────────────────╮ │
 │                                               │ ▌ ❯ first line                                                     │ │
 │ ◆ answer look at b1              coder        │ ▌   second line                                                    │ │

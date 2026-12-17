@@ -150,11 +150,15 @@ func (m Model) chatAgentStatus(agent string) Line {
 	return append(l, Seg{Text: agent, Role: role, Bold: true}, Seg{Text: " " + GlyphNone + " " + Preview(text) + " ", Role: RoleMuted})
 }
 
-// chatSpinGlyph is the spinner's cell: its frame while it moves, the first
-// frame at rest, * where Braille is not drawn (T§7's static fallback).
+// chatSpinGlyph is the spinner's cell: its frame while it moves, * where
+// Braille is not drawn (T§7's static fallback), a static ● with
+// display.animations off (plan §10).
 func (m Model) chatSpinGlyph() string {
 	if drawCaps().Mode == finedraw.ModeASCII {
 		return "*"
+	}
+	if !m.cfg.settings.Animations {
+		return GlyphWorking
 	}
 	return chatSpinFrames[m.spin.frame%len(chatSpinFrames)]
 }

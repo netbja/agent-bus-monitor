@@ -31,7 +31,7 @@
 │                                                       │    │ docs/                                                                    │  │
 │ ◆ answer look at b1                     coder         │    │ docs/my notes.md                                                         │  │
 │  review · asks your review                            │    │                                                                          │  │
-│  c chat · enter open                                  │  ⠋ │                                                                          │─ │
+│  c chat · enter open                                  │  ● │                                                                          │─ │
 │                                                       │ ╭──╰──────────────────────────────────────────────────────────────────────────╯╮ │
 │ › 1 other open                                        │ ▌ ❯ Please read @c                                                             │ │
 │                                                       │ ▌                                                                              │ │

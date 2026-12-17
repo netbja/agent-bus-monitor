@@ -15,7 +15,7 @@
 │  c chat · enter open          │    │                                      │  │
 │                               │    │                                      │  │
 │ ◆ prompt blocked: waiting for │    │                                      │  │
-│  wait                         │  ⠋ │                                      │─ │
+│  wait                         │  ● │                                      │─ │
 │  screen not readable here: no │ ╭──╰──────────────────────────────────────╯╮ │
 │  t terminal · c chat · enter o│ ▌ ❯ Please read @                          │ │
 │                               │ ▌                                          │ │

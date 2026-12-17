@@ -189,7 +189,7 @@ func TestChatSpinnerFollowsTheAgentsState(t *testing.T) {
 }
 
 // T§7: a static spinner, no frame, where it must not move: Braille not drawn
-// (the * fallback), animations off.
+// (the * fallback), animations off (a static ●, plan §10).
 func TestChatSpinnerStaticWhereItMustNotMove(t *testing.T) {
 	for _, c := range []struct {
 		name  string
@@ -197,7 +197,7 @@ func TestChatSpinnerStaticWhereItMustNotMove(t *testing.T) {
 		glyph string
 	}{
 		{"ASCII", func(t *testing.T, m *Model) { withRendering(t, finedraw.ModeASCII) }, "*"},
-		{"animations off", func(t *testing.T, m *Model) { m.cfg.settings.Animations = false }, chatSpinFrames[0]},
+		{"animations off", func(t *testing.T, m *Model) { m.cfg.settings.Animations = false }, GlyphWorking}, // plan §10: a static ●, not a frame
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			arms := spinArms(t)
