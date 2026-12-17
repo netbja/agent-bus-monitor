@@ -33,8 +33,9 @@ var (
 	mdQuote   = regexp.MustCompile(`^\s*>\s?(.*)$`)
 	mdFence   = regexp.MustCompile("^\\s*(```|~~~)")
 	// mdCheck is a list item's checkbox, "[ ]" open, "[x]" done (GitHub's
-	// task lists, chat-ui-v2-plan C5).
-	mdCheck = regexp.MustCompile(`^\[([ xX])\]\s+(.*)$`)
+	// task lists, chat-ui-v2-plan C5), and some text after it: a box with
+	// only blanks after it is no item (reviewer-codex, C5 r1).
+	mdCheck = regexp.MustCompile(`^\[([ xX])\]\s+(\S.*)$`)
 
 	// flatLabel is an upper-case label opening a sentence of a one-line text:
 	// "DECISION 2 - ", "CE QUE FAIT L'OUVERTURE: ", "VERIFIED: ".

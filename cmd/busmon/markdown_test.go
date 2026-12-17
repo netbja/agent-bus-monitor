@@ -185,7 +185,7 @@ func TestMarkdownWrapsCodeNeverCuts(t *testing.T) {
 // bullet, or numbered), draws an open ○ or a mint ✓ in the bullet's place,
 // with the list's hanging indent; nested items indent as lists do.
 func TestMarkdownChecklists(t *testing.T) {
-	src := "- [ ] write the header test first, long enough to wrap onto a second line\n- [x] merge C0b\n  * [X] nested and done\n1. [ ] numbered\n- [link](x) stays a bullet\n- [y] not a box\n```\n- [ ] code\n```"
+	src := "- [ ] write the header test first, long enough to wrap onto a second line\n- [x] merge C0b\n  * [X] nested and done\n1. [ ] numbered\n- [link](x) stays a bullet\n- [y] not a box\n- [ ]   \n- [x] \t\n```\n- [ ] code\n```"
 	var got []string // each line's own text: plainMD would strip "[x]" as a style tag
 	for _, l := range renderMarkdown(src, 40) {
 		got = append(got, l.text())
@@ -198,6 +198,8 @@ func TestMarkdownChecklists(t *testing.T) {
 		"1. " + GlyphIdle + " numbered",
 		GlyphNone + " [link](x) stays a bullet",
 		GlyphNone + " [y] not a box",
+		GlyphNone + " [ ]", // a box with nothing but blanks after it is no item (reviewer-codex, C5 r1)
+		GlyphNone + " [x]",
 		"  - [ ] code",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
