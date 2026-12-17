@@ -33,12 +33,12 @@ func diagTasksOf(in diagInput) (tasks []diagTask, inPlan []bool) {
 	var cards []boardCard
 	for c := range in.board.Cols {
 		for _, it := range in.board.Cols[c] {
-			for _, card := range it.Cards {
-				cards = append(cards, card)
-				for _, a := range card.Attn {
-					awaiting[a.Agent] = true
-				}
-			}
+			cards = append(cards, it.Cards...)
+		}
+	}
+	for _, card := range in.board.You { // every item, on a Board card or master's chat's alone (board-redesign §4.1)
+		for _, a := range card.Attn {
+			awaiting[a.Agent] = true
 		}
 	}
 	cards = append(cards, in.board.Queued...)

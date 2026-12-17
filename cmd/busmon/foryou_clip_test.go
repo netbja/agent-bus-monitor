@@ -6,9 +6,11 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/netbja/agent-bus-monitor/bus"
 )
 
-// In progress's last card (the other-open fold's, an item) stays reachable when the Stuck line and a
+// In progress's last card (a task's, the person's gate its item) stays reachable when the Stuck line and a
 // wait card's terminal lines fill an 80x25 Board (reviewer-codex on
 // foryou-inputs, dnjrwepza166): selecting it scrolls the column until its
 // detail line ("review · asks your review") is drawn inside the frame.
@@ -24,17 +26,25 @@ func TestForYouLastCardDetailReachable(t *testing.T) {
 	inReview := inHandReq("park-cmd", "coder2", 2*time.Hour)
 	inReview.State, inReview.Updated = "review", shellNow.Add(-25*time.Minute)
 	m.snap.requests = append(m.snap.requests, inReview)
+	for i, task := range []string{"older-a", "older-b", "older-c"} { // In progress overflows without the cards step 3 took off it
+		m.snap.requests = append(m.snap.requests, inHandReq(task, "ui-grok", time.Duration(3+i)*time.Hour))
+	}
+	// The person's gate on coder names tag-release: its item is that task's card's, in In progress (a gate
+	// naming no task is master's chat's card, no Board card: board-redesign §3.1, step 3).
+	coder := *m.snap.agents["coder"]
+	coder.gates = map[string]string{"pr-122": bus.FormatGateMeta("charlie", "tag-release", "look at b1")}
+	m.snap.agents["coder"] = &coder
 	m.focusTab(PanelNow)
 	m.refresh()
 	const detail = "review · asks your review"
-	if c, ok := m.boardColOfKey("thr:pr-122"); !ok || c != boardInProgress { // the last card of In progress's other-open fold (master's option B, until step 4)
-		t.Fatalf("the fixture has no look at b1 card in In progress (%v %v):\n%s", c, ok, m.grid().plain())
+	if c, ok := m.boardColOfKey("task:tag-release"); !ok || c != boardInProgress {
+		t.Fatalf("the fixture has no tag-release card in In progress (%v %v):\n%s", c, ok, m.grid().plain())
 	}
 	if strings.Contains(m.grid().plain(), detail) {
 		t.Fatal("the column fits: the test needs the overflow")
 	}
-	for i := 0; i < 12 && !strings.Contains(m.lists.now.Selected(), "pr-122"); i++ {
-		m = keys(t, m, tea.Key{Code: tea.KeyDown})
+	for i := 0; i < 12 && !strings.Contains(m.lists.now.Selected(), "tag-release"); i++ { // from the column's bottom, its fold, up
+		m = keys(t, m, tea.Key{Code: tea.KeyUp})
 	}
 	screen := m.grid().plain()
 	lines := strings.Split(screen, "\n")
@@ -46,7 +56,7 @@ func TestForYouLastCardDetailReachable(t *testing.T) {
 	}
 	// The whole card is drawn: its head above the detail, its keys under it,
 	// all inside the frame (the frame's bottom border after them).
-	if at < 1 || at+2 >= len(lines) || !strings.Contains(lines[at-1], "look at b1") || !strings.Contains(lines[at+1], "c chat · v page") || !strings.Contains(strings.Join(lines[at+2:], "\n"), "╰") {
+	if at < 1 || at+2 >= len(lines) || !strings.Contains(lines[at-1], "tag-release") || !strings.Contains(lines[at+1], "c chat · v page") || !strings.Contains(strings.Join(lines[at+2:], "\n"), "╰") {
 		t.Errorf("selected %q, the card not drawn whole inside the frame:\n%s", m.lists.now.Selected(), screen)
 	}
 }

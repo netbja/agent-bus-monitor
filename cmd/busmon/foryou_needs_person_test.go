@@ -120,13 +120,13 @@ func TestTriageReadReportOpenedIsRead(t *testing.T) {
 	if !unreadLine(m, rep.ID) || !m.forYouHas(func(it attentionItem) bool { return it.Rank == rankReport }) {
 		t.Fatalf("not unread, or not in For you: %+v", m.forYou)
 	}
-	m = keys(t, m, kT) // the first For you card (busmon-kanban §2), then down to the report's: v opens its page
-	for i := 0; i < 20; i++ {
-		if m = keys(t, m, 'v'); m.rd.top() != nil && m.rd.top().kind == ovMessage && m.rd.top().ev.ID == rep.ID {
-			break
-		}
-		m = keys(t, m, kEsc, kDown) // another card's page: closed, the next card
+	// The report names no task: its card is master's chat's (board-redesign §4.1); the send key on an
+	// empty input opens its page.
+	card, ok := inboxCardOf(&m, "report", "")
+	if !ok {
+		t.Fatalf("no report card in master's chat: %+v", m.inboxOpen())
 	}
+	m = keys(t, inboxFocusOn(t, openChat(t, m, "master"), card.key), kCtrlS)
 	if top := m.rd.top(); top == nil || top.kind != ovMessage || top.ev.ID != rep.ID {
 		t.Fatalf("enter did not open the report: %+v", top)
 	}

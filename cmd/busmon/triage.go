@@ -19,6 +19,10 @@ func (m *Model) forYouJump() tea.Cmd {
 		you[c.Row.Key] = true
 	}
 	if !m.selectNowRow(func(r nowRow) bool { return you[r.Key] }) { // the drawing order, In progress's folds included
+		if len(m.inboxOpen()) > 0 { // items with no Board card: master's chat holds them, its oldest focused (board-redesign §4.1)
+			m.openMasterChat()
+			return nil
+		}
 		m.ui.flash, m.ui.flashErr = "nothing waits for you", false
 	}
 	return nil

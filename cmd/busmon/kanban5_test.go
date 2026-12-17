@@ -42,7 +42,7 @@ func TestTriageJumpsToTheFirstForYouCard(t *testing.T) {
 		"T":       func(m Model) Model { return keys(t, m, 'T') },
 		"/triage": func(m Model) Model { return palette(t, m, "/triage", kEnter) },
 	} {
-		m := rowsFixture(t, false, false)
+		m := linkedTriage(t)
 		cards := forYouKeys(m)
 		if len(cards) < 2 {
 			t.Fatalf("fixture: %d For you cards", len(cards))
@@ -61,7 +61,7 @@ func TestTriageJumpsToTheFirstForYouCard(t *testing.T) {
 
 // From a page (the reader open), /triage closes it and lands on the card.
 func TestTriageJumpLeavesThePage(t *testing.T) {
-	m := rowsFixture(t, false, false)
+	m := linkedTriage(t)
 	m = keys(t, m, '?')
 	if !m.rd.open() {
 		t.Fatal("fixture: no page")
@@ -88,22 +88,25 @@ func TestTriageJumpEmpty(t *testing.T) {
 // its empty slot (board-redesign §3.2, Q6 "Stay on slot", which replaces the
 // cursor's auto-advance); j then selects the card after it, never the top.
 func TestForYouCursorMovesToTheNextCard(t *testing.T) {
-	m := rowsFixture(t, false, false)
+	m := linkedTriage(t)
 	m = keys(t, m, 'T', kDown)
 	cards := forYouKeys(m)
 	if m.lists.now.Selected() != cards[1] {
 		t.Fatalf("fixture: selected %q, want %q", m.lists.now.Selected(), cards[1])
 	}
 	gone := cards[1]
-	if !strings.HasPrefix(gone, "wait:") {
-		t.Fatalf("fixture: the second card %q is no agent's wait", gone)
+	card, _ := m.boardCardOf(gone)
+	if len(card.Attn) != 1 || card.Attn[0].Need != "wait" {
+		t.Fatalf("fixture: the second card %q is no agent's wait alone: %+v", gone, card.Attn)
 	}
-	s := m.snap // the agent answered: it waits no more
-	agent := strings.Split(gone, ":")[1]
-	s.agents[agent].state, s.agents[agent].stateAt = "working", shellNow
+	s := m.snap // the agent answered and its task closed: the card leaves the Board
+	agent := card.Attn[0].Agent
+	s.agents[agent].state, s.agents[agent].stateAt, s.agents[agent].obsPrompt = "working", shellNow, false
+	task := strings.TrimPrefix(gone, "task:")
+	s.requests = slices.DeleteFunc(slices.Clone(s.requests), func(r request) bool { return r.Task == task })
 	m = step(t, m, pollMsg{snap: s, at: shellNow})
-	if slices.Contains(forYouKeys(m), gone) {
-		t.Fatalf("fixture: %q still in For you %v", gone, forYouKeys(m))
+	if _, on := m.boardCardOf(gone); on || slices.Contains(forYouKeys(m), gone) {
+		t.Fatalf("fixture: %q still on the Board %v", gone, forYouKeys(m))
 	}
 	if got := m.lists.now.Selected(); got != "" {
 		t.Fatalf("after %q left: selected %q, want its empty slot", gone, got)
@@ -115,7 +118,7 @@ func TestForYouCursorMovesToTheNextCard(t *testing.T) {
 
 // The Triage view and its walk are gone: no page, no place in a title.
 func TestNoTriagePage(t *testing.T) {
-	m := rowsFixture(t, false, false)
+	m := linkedTriage(t)
 	m = keys(t, m, 'T', kEnter)
 	if got := m.grid().plain(); strings.Contains(got, "Triage: ") || strings.Contains(got, "triage 1/") {
 		t.Fatalf("the triage view still shows:\n%s", got)
@@ -202,7 +205,7 @@ func TestTriageJumpUnfoldsAGroup(t *testing.T) {
 // foureyes K3: T reads the Board's filter: the first card it shows, not a
 // card the filter hides.
 func TestTriageJumpUnderAFilter(t *testing.T) {
-	m := rowsFixture(t, false, false)
+	m := linkedTriage(t)
 	all := forYouKeys(m)
 	m.ui.now.setFilter("wait")
 	shown := forYouKeys(m)
@@ -215,4 +218,19 @@ func TestTriageJumpUnderAFilter(t *testing.T) {
 	if got := m.lists.now.Selected(); got != shown[0] {
 		t.Fatalf("selected %q, want the first card the filter shows %q", got, shown[0])
 	}
+}
+
+// linkedTriage is rowsFixture with its items on Board tasks: each waiting
+// agent holds one, master's ask names one. An item with no task is master's
+// chat's card, no Board card (board-redesign §3.1, step 3); T walks the
+// Board's.
+func linkedTriage(t *testing.T) Model {
+	t.Helper()
+	m := rowsFixture(t, false, false)
+	s := m.snap
+	s.requests = append(slices.Clone(s.requests), tracked("fx-width", "accepted", "foureyes", shellNow.Add(-time.Hour)),
+		tracked("sc-scan", "accepted", "scout", shellNow.Add(-2*time.Hour)))
+	s.asks = slices.Clone(s.asks)
+	s.asks[0].Task = "busmon-charm-b"
+	return step(t, m, pollMsg{snap: s, at: shellNow})
 }
