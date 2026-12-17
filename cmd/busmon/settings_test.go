@@ -46,11 +46,11 @@ func TestBusmonSettingsPrecedence(t *testing.T) {
 		t.Fatalf("environment did not win over file: %+v", got)
 	}
 	got = loadBusmonSettings(settingsDir(t, "", busmonFile, nil), settingsFlags{})
-	if got.Limit != 12 || got.Theme != "light" || got.Identity != "fileperson" || got.PopupAfter != 2*time.Minute || got.Snooze != 3*time.Minute || got.AutoAfter != 4*time.Hour {
+	if got.Limit != 12 || got.Theme != "light" || got.Identity != "fileperson" || got.PopupAfter != 2*time.Minute || got.Snooze != 3*time.Minute {
 		t.Fatalf("file values not applied: %+v", got)
 	}
 	got = loadBusmonSettings(settingsDir(t, "", "", nil), settingsFlags{})
-	if got.Limit != 25 || got.Theme != "auto" || got.PopupAfter != 5*time.Minute || got.Snooze != 15*time.Minute || got.AutoAfter != 8*time.Hour || !got.Bell || !got.Fade || !got.UpdateCheck || got.Note != "" {
+	if got.Limit != 25 || got.Theme != "auto" || got.PopupAfter != 5*time.Minute || got.Snooze != 15*time.Minute || !got.Bell || !got.Fade || !got.UpdateCheck || got.Note != "" {
 		t.Fatalf("defaults changed: %+v", got)
 	}
 }

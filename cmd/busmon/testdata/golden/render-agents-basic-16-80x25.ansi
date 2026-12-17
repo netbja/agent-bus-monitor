@@ -2,24 +2,24 @@
  [38;5;3mpaused · resumes in 1h52 (lunch)[m  [1;38;5;9m‖ held by quota grok 100% · resets 15:44     [m
 [1;7;38;5;3m PAUSED[m[1;7;38;5;3m · /resume ends it now · resumes in 1h52 (lunch) · by charlie            [m
 [38;5;8m─ [m[38;5;6mAgents[m[38;5;8m ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────[m
-[38;5;12m╭─[m [1;7;38;5;12m 1 Board [m [38;5;7m 2 Plan [m [38;5;7m 3 Act [m   [38;5;8m‹ In progress 0 · Review 0 › [m[38;5;9mBlo…[m [38;5;12m─[m [38;5;7m0 · 4 act[m [38;5;12m─╮[m
-[38;5;12m│[m[1mWaits on you[m[38;5;7m · foureyes needs you in its terminal · t                         [m[38;5;12m│[m
-[38;5;12m│[m[1;38;5;8mIn progress[m                           [38;5;8m0[m [1;38;5;8mReview[m                               [38;5;8m0[m[38;5;12m│[m
-[38;5;12m│[m[38;5;6m───────────────────────────────────────[m [38;5;8m──────────────────────────────────────[m[38;5;12m│[m
-[38;5;12m│[m[7;38;5;6m▌[m[7;38;5;8m▼ 5 other open                        [m  [38;5;8mnothing here                         [m[38;5;12m│[m
-[38;5;12m│[m                                                                              [38;5;12m│[m
-[38;5;12m│[m [1;38;5;3m◆ ask[m [1mreview lot 1?       [m[38;5;8m master · 4m[m                                       [38;5;12m│[m
-[38;5;12m│[m  [38;5;8mask · "Merge lot 1 now?"             [m                                       [38;5;12m│[m
-[38;5;12m│[m  [38;5;8m! answer · enter open                [m                                       [38;5;12m│[m
-[38;5;12m│[m                                                                              [38;5;12m│[m
-[38;5;12m│[m [1;38;5;3m◆ prompt[m [1mneed a decision on the width…[m                                       [38;5;12m│[m
-[38;5;12m│[m  [38;5;8mwait                                 [m                                       [38;5;12m│[m
-[38;5;12m│[m  [38;5;8mc chat · enter open                  [m                                       [38;5;12m│[m
-[38;5;12m│[m                                                                              [38;5;12m│[m
-[38;5;12m│[m [1;38;5;3m◆ prompt[m [1mblocked: waiting for an answ…[m                                       [38;5;12m│[m
-[38;5;12m│[m  [38;5;8mwait                                 [m                                       [38;5;12m│[m
-[38;5;12m│[m  [38;5;8mscreen not readable here: no holder …[m                                       [38;5;12m│[m
-[38;5;12m│[m  [38;5;8mt terminal · c chat · enter open     [m                                       [38;5;12m│[m
-[38;5;12m╰──────────────────────────────────────────────────────────────────────────────╯[m
+[38;5;6m╭─[m [1;7;38;5;6m 1 Board [m [38;5;7m 2 Plan [m [38;5;7m 3 Act [m   [38;5;8m‹ In progress 0 · Review 0 › [m[38;5;9mBlo…[m [38;5;6m─[m [38;5;7m0 · 4 act[m [38;5;6m─╮[m
+[38;5;6m│[m[1mWaits on you[m[38;5;7m · foureyes needs you in its terminal · t                         [m[38;5;6m│[m
+[38;5;6m│[m[1;38;5;8mIn progress[m                           [38;5;8m0[m [1;38;5;8mReview[m                               [38;5;8m0[m[38;5;6m│[m
+[38;5;6m│[m[38;5;6m───────────────────────────────────────[m [38;5;8m──────────────────────────────────────[m[38;5;6m│[m
+[38;5;6m│[m[7;38;5;6m▌[m[7;38;5;8m▼ 5 other open                        [m  [38;5;8mnothing here                         [m[38;5;6m│[m
+[38;5;6m│[m                                                                              [38;5;6m│[m
+[38;5;6m│[m [1;38;5;3m◆ ask[m [1mreview lot 1?       [m[38;5;8m master · 4m[m                                       [38;5;6m│[m
+[38;5;6m│[m  [38;5;8mask · "Merge lot 1 now?"             [m                                       [38;5;6m│[m
+[38;5;6m│[m  [38;5;8m! answer · enter open                [m                                       [38;5;6m│[m
+[38;5;6m│[m                                                                              [38;5;6m│[m
+[38;5;6m│[m [1;38;5;3m◆ prompt[m [1mneed a decision on the width…[m                                       [38;5;6m│[m
+[38;5;6m│[m  [38;5;8mwait                                 [m                                       [38;5;6m│[m
+[38;5;6m│[m  [38;5;8mc chat · enter open                  [m                                       [38;5;6m│[m
+[38;5;6m│[m                                                                              [38;5;6m│[m
+[38;5;6m│[m [1;38;5;3m◆ prompt[m [1mblocked: waiting for an answ…[m                                       [38;5;6m│[m
+[38;5;6m│[m  [38;5;8mwait                                 [m                                       [38;5;6m│[m
+[38;5;6m│[m  [38;5;8mscreen not readable here: no holder …[m                                       [38;5;6m│[m
+[38;5;6m│[m  [38;5;8mt terminal · c chat · enter open     [m                                       [38;5;6m│[m
+[38;5;6m╰──────────────────────────────────────────────────────────────────────────────╯[m
 [38;5;6m›                                                                               [m
  [1;38;5;6menter[m[38;5;7m fold[m   [1;38;5;6m←→ h l[m[38;5;7m column[m   [1;38;5;6md[m[38;5;7m done[m   [1;38;5;6mT[m[38;5;7m triage[m   [1;38;5;6mF1[m[38;5;7m help[m   [1;38;5;6mF5[m[38;5;7m health           [m

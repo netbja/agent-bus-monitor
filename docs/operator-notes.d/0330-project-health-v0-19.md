@@ -104,8 +104,8 @@
   than an hour, makes the check unknown, never ok. Load the plan from a commit on main: from a
   branch, the merges of main since its fork point would warn as not in the plan. It wakes master once per drift (mark `plan-drift`, episode a hash of the drift). It writes
   nothing to the plan; a derived Done is a later step. `{p}:plan:ignore` (a set, a record key) is dropped by a new
-  `plan load` and by `plan clear`. busmon shows the health pill, F5
-  details and retained transitions in its R recap. Each check has a place per status (`Definition.Place`: `Person`
+  `plan load` and by `plan clear`. busmon shows the health pill and F5
+  details. Each check has a place per status (`Definition.Place`: `Person`
   statuses with their `Command` are for you, any other warn or fail is in hand by its `Handler`, ok is fine, unknown
   not measured; `PlaceOf` adds the evaluator's fixed `Outcome.Reason` code, stored as `Record.Reason` only when the check
   declares it in `Reasons` (code → the person's command, `CommandOf`): services' spent budget (per kind against

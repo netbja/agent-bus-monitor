@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -13,8 +12,7 @@ import (
 )
 
 // The shell's small dialogs (busmon Charm spec, "Reading": they stay dialogs
-// over the screen): the pause popup before a waking send, the reminder, the
-// recap summary's confirmation. The removal (d then y) keeps its form: a
+// over the screen): the pause popup before a waking send, the reminder. The removal (d then y) keeps its form: a
 // question in the flash, the next key answers it.
 
 // retryKind is the send a pause dialog replays once the person chooses.
@@ -305,8 +303,8 @@ type reminderDialog struct {
 	sel   int
 }
 
-// busyForModal: something the person is in the middle of; a reminder or an
-// automatic recap waits for it to end.
+// busyForModal: something the person is in the middle of; a reminder waits
+// for it to end.
 func (m *Model) busyForModal() bool {
 	return m.overScreen() || m.rd.open() || m.ui.line != lineNone || strings.TrimSpace(m.ui.msgDraft) != "" ||
 		m.ui.idle // the idle view: a due modal waits until it is left (foureyes)
@@ -330,7 +328,7 @@ func (m *Model) overScreen() bool {
 // the person is not busy; it snoozes what it shows.
 func (m *Model) maybeReminder() tea.Cmd {
 	s := m.cfg.settings
-	if s.PopupAfter <= 0 || m.sig.sinceLoading || m.busyForModal() {
+	if s.PopupAfter <= 0 || m.busyForModal() {
 		return nil
 	}
 	items := dueAttention(decisions(m.forYou), m.cache_(), m.now, s.PopupAfter)
@@ -596,22 +594,4 @@ func (m Model) drawReminder(g *grid) {
 		}
 		drawLine(g, r.X+2, r.Y+1+i, r.W-4, l, false)
 	}
-}
-
-// askSummary asks before the summary request, since-left's last line (the
-// confirm dialog, busmon-confirm-dialog): Send writes it through the send
-// path; Cancel returns to the list.
-func (m *Model) askSummary(target string) {
-	m.openConfirm(&confirmDialog{Title: "Send summary request?", Yes: "Send", No: "Cancel",
-		Body: []string{"This sends a message to " + Preview(target) + " and uses its tokens."},
-		OnYes: func(m *Model) tea.Cmd {
-			since := "the most recent available history"
-			if !m.cfg.priorVisit.IsZero() {
-				since = m.cfg.priorVisit.Local().Format(time.RFC3339)
-			}
-			body := "Summarise where the project stands for me: what was done since " + since +
-				", what is in progress, what you expect from me. Answer on the bus with agentbus reply."
-			m.ui.summarySent = true
-			return m.send(target, body, true, false)
-		}})
 }

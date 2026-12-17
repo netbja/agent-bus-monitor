@@ -211,7 +211,6 @@ var tourBook = []tourPage{
 		rows(krow(cells(ky(ModeShell, ActTriage)), tx("the first For you card: what waits for you, most urgent first")),
 			krow(cells(ky(ModeShell, ActOpen)), tx("open a line (once: in place; twice: the full text)")),
 			krow(cells(ky(ModeShell, ActNextUnread)), tx("the next unread line for you")),
-			krow(cells(ky(ModeShell, ActRecap)), tx("since you left: what happened since your last visit, in Activity")),
 			krow(cells(ky(ModeShell, ActPlan)), tx("the Plan full screen (esc returns)")),
 			krow(cells(ky(ModeShell, ActFilter)), tx("filter Activity")),
 			krow(cells(ky(ModeShell, ActPriorityUp)), tx("Board and Plan: a tracked request's priority; agents take high first")),

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"slices"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -15,8 +14,7 @@ import (
 // the snapshot and the tick, none by a draw. The bell rings once per new
 // waiting declaration, new ask id and new observed-prompt episode, unless
 // bell = false; the waiting fade is a fadeMsg scheduled only while an agent
-// waits, with fade on and a palette that has the shades; Activity goes on
-// the since-left filter by itself after AutoAfter away; the reminder after
+// waits, with fade on and a palette that has the shades; the reminder after
 // PopupAfter, never over the compose window or another dialog.
 
 // signalState is what the signals remember, behind a pointer like the lists.
@@ -29,8 +27,7 @@ type signalState struct {
 	tourHold      bool              // a bell rang on this update: the tour waits for the next
 	tourShown     bool              // the tour opened by itself this session
 	fading        bool              // a fadeMsg is scheduled
-	recapAutoDone bool              // the first poll's automatic check is done
-	sinceLoading  bool              // the since-left read is in flight
+	visitRecorded bool              // the first poll recorded this visit
 	cache         *busmonCache
 	readDirty     bool      // a read mark waits for the cache's save
 	seenPending   []string  // report notices the person opened, for {p}:seen
@@ -40,9 +37,6 @@ type signalState struct {
 func newSignals(c *busmonCache) *signalState {
 	return &signalState{rung: map[string]string{}, rungAsks: map[string]bool{}, cache: c}
 }
-
-// sinceMsg is the since-left read (busmon-kanban §6).
-type sinceMsg struct{ s sinceLeft }
 
 // ring decides the signals after a poll, as busmon always has: one per new
 // ask id (its waiting declaration covered), per new waiting declaration
@@ -163,7 +157,7 @@ func (m *Model) afterPoll() tea.Cmd {
 			cmds = append(cmds, cmd)
 		}
 	}
-	cmds = append(cmds, m.scheduleFade(), m.autoRecap(), m.readWaitScreens())
+	cmds = append(cmds, m.scheduleFade(), m.recordVisit(), m.readWaitScreens())
 	return tea.Batch(cmds...)
 }
 
@@ -216,69 +210,16 @@ func (m *Model) writeSeen() tea.Cmd {
 	}
 }
 
-// autoRecap, once, at the first poll: it records this visit and puts
-// Activity on since-left when the last one is AutoAfter old or more.
-func (m *Model) autoRecap() tea.Cmd {
+// recordVisit, once, at the first poll: it records this visit, the
+// floor of what reads unread next time.
+func (m *Model) recordVisit() tea.Cmd {
 	s := m.sig
-	if s.recapAutoDone {
+	if s.visitRecorded {
 		return nil
 	}
-	s.recapAutoDone = true
-	prior, after := m.cfg.priorVisit, m.cfg.settings.AutoAfter
+	s.visitRecorded = true
 	m.cache_().LastVisit = m.now.UnixMilli()
-	save := m.saveCache("last visit not saved")
-	if prior.IsZero() || after <= 0 || m.now.Sub(prior) < after {
-		return save
-	}
-	return tea.Batch(save, m.showSinceLeft()) // Activity on since-left, no window (busmon-kanban §6)
-}
-
-// toggleSinceLeft is R: Activity on the since-left filter, or back to the
-// normal filter when it is on (busmon-kanban §5, §6).
-func (m *Model) toggleSinceLeft() tea.Cmd {
-	if m.ui.since != nil {
-		m.ui.since = nil
-		m.lists.activity.Resume() // the feed, live again
-		m.refresh()
-		return nil
-	}
-	return m.showSinceLeft()
-}
-
-// showSinceLeft focuses Activity and reads what happened since the last
-// visit, in a command (it reads the bus); until it lands the header says so.
-func (m *Model) showSinceLeft() tea.Cmd {
-	m.focusPanel(PanelActivity)
-	m.ui.since = &sinceLeft{Since: m.cfg.priorVisit, Now: m.now, Empty: "reading since you left" + GlyphEllipsis}
-	m.refresh()
-	r, ok := innerWriter(m.cfg.w).(sinceReader)
-	if !ok || m.cfg.st == nil {
-		m.ui.since.Empty = "the bus history reader is unavailable"
-		return nil
-	}
-	if m.sig.sinceLoading {
-		return nil
-	}
-	m.sig.sinceLoading = true
-	ctx, st, since, now, human := m.cfg.ctx, m.cfg.st, m.cfg.priorVisit, m.now, m.cfg.self
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	return func() tea.Msg {
-		c, cancel := context.WithTimeout(ctx, 7*time.Second)
-		defer cancel()
-		return sinceMsg{s: readSinceLeft(c, r, st, since, now, human)}
-	}
-}
-
-// gotSince shows the read, unless R took the filter off meanwhile.
-func (m *Model) gotSince(msg sinceMsg) {
-	m.sig.sinceLoading = false
-	if m.ui.since != nil {
-		s := msg.s
-		m.ui.since = &s
-		m.lists.activity.ClearSelection() // the next fill selects its newest line
-	}
+	return m.saveCache("last visit not saved")
 }
 
 // unreadEvents are the Activity entries still unread for the person.
@@ -299,66 +240,4 @@ func (m *Model) unreadEvents() []bus.Event {
 		}
 	}
 	return out
-}
-
-// reportGone says why a report notice's report is not at hand: the read
-// failed, or the stream no longer keeps it (reviewer-codex).
-func reportGone(r recapRow) string {
-	if r.ReportUnread {
-		return "could not be read"
-	}
-	return "no longer retained"
-}
-
-// verdictRole is the role a verdict's decision is shown in: an inconclusive
-// one muted, since it is not the person's to act on (master fixes its cause,
-// verdict-inconclusive §5); else role.
-func verdictRole(decision string, role Role) Role {
-	if decision == bus.Inconclusive {
-		return RoleMuted
-	}
-	return role
-}
-
-// openRecapRow opens what a recap row, or a since-left line, names.
-func (m *Model) openRecapRow(r recapRow) tea.Cmd {
-	switch r.Kind {
-	case "ask":
-		return m.pushAskOf(r.Agent)
-	case "agent":
-		return m.pushAgent(r.Agent)
-	case "board":
-		if _, ok := m.snap.board[r.Task]; ok {
-			return m.push(page{kind: ovTask, key: r.Task})
-		}
-	case "thread":
-		if r.Report.ID != "" { // a report notice opens its report's full text
-			return m.pushMessage(r.Report, bus.IDTime(r.Report.ID))
-		}
-		if r.ReportID != "" { // its report is trimmed or unread: say so, keep the preview, never the envelope
-			var b body
-			why := "This report is no longer retained (the report stream keeps about the last 1000)."
-			if r.ReportUnread {
-				why = "This report could not be read (the report stream was unavailable); try again later."
-			}
-			b.seg(RoleMuted, why).text("\n\n").text(Preview(r.Text))
-			return m.push(page{kind: ovMessage, title: "Report " + r.ReportID, body: b.Lines(), fixed: true})
-		}
-		return m.pushMessage(r.Event, bus.IDTime(r.Event.ID))
-	case "verdict":
-		if v := r.Verdict; v != nil {
-			var b body
-			b.seg(verdictRole(v.Decision, RoleAttention), strings.ToUpper(v.Decision)).text("\n").seg(RoleMuted, v.Reviewer+" reviewed "+v.Author).text("\n\n").text(Preview(v.Message))
-			return m.push(page{kind: ovMessage, title: "Verdict " + GlyphNone + " " + v.Subject, body: b.Lines(), fixed: true})
-		}
-	case "swap":
-		if r.Swap != nil {
-			return m.push(page{kind: ovMessage, title: "Swap " + GlyphNone + " " + r.Swap.Role, body: []Line{{S(RoleText, Preview(swapDescription(*r.Swap)))}}, fixed: true})
-		}
-	case "services":
-		return m.servicesCmd(0)
-	case "pause":
-		return m.push(page{kind: ovMessage, title: "Project pause", body: []Line{{S(RoleText, Preview(r.Detail))}}, fixed: true})
-	}
-	return nil
 }

@@ -147,11 +147,7 @@ func TestMigrationTable(t *testing.T) {
 				t.Fatalf("T: reader %v focus %v column %v", w.m.rd.open(), w.m.ui.focus, w.m.ui.now.col)
 			}
 		}},
-		{"Recap R", "R: Activity on the since-left filter, no window (busmon-kanban §6)", now, func(t *testing.T, w *world) {
-			if w.m = keys(t, w.m, 'R'); w.m.rd.open() || !strings.Contains(w.m.grid().plain(), "filter: since-left") {
-				t.Fatalf("R: reader %v, screen:\n%s", w.m.rd.open(), w.m.grid().plain())
-			}
-		}},
+		{"Recap R", "R: no mode any more (board-colours-no-request-mode)", nil, nil}, // TestRInTheShellIsNoMode
 		{"1-4, 1-6 at narrow", "1-3, 1-5 at narrow", nil, nil}, // TestThreeTabsKeys
 	}
 	for _, r := range rows {
