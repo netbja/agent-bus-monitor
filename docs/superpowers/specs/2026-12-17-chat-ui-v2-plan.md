@@ -1,9 +1,13 @@
 # Chat UI v2: build plan (chat-ui-v2-plan)
 
-- Status: plan r2, not built. Subject `chat-ui-v2-plan`.
+- Status: plan r3; C0 and S3 merged, the rest not built. Subject `chat-ui-v2-plan`.
   - r2, master `1797463058114-0`: the chat settings (§10, slice C0b); Q1 and Q2 decided by the
     person (§9).
   - Q3 decided (§9): one capped `-race` pass of S1's tick tests.
+  - r3, reviewer-codex (reject at `3cf63f95`, verdict `1797486147623-0`; foureyes' nits in
+    `1797486025627-0`): the execution state brought to origin/dev `e58d6eb4b`. C0 merged as #1201
+    (`d4558add1`), S3 as #1200 (`9c11a0e6a`); §0, §3 and §7 say so and name the next slices; §8 records
+    board-redesign merged (#1199) and its Q6 decided.
 - Date: 2026-12-17. Author: architect. Base: origin/dev `466b127f1`; every file:line is at that sha.
 - **The task is the reference**: `/data/projects/agent-bus-monitor-doc/chat-busmon-ui_v2.md` (cited
   "T§n") and the mock-up `/data/projects/agent-bus-monitor-doc/Go Bubble Tea Chat Terminal Mockup.png`.
@@ -12,12 +16,13 @@
   board-redesign (`2026-12-16-board-redesign-design.md`).
 - Source: master's directive `1797462739733-0` (thread `1797462721631-0`); the person approved v2.
 
-## 0. Start at once
+## 0. Where it stands, and what starts next
 
-- **C0** (coder): the move-only split of `chat.go` (§2). It gates every coder and coder2 slice that
-  touches the chat, so it goes first and alone; no behaviour change, the suite unchanged.
-- **S3** (coder2): bound the Markdown cache (`tea_cache.go` only). No chat file, so it starts now.
-- After C0 merges: **C0b** (the settings, §10), **C1** and **S1** in parallel; then the rest of §3's order.
+- **Done: C0** (coder): the move-only split of `chat.go` (§2), merged as #1201 (`d4558add1`):
+  `chat_frame.go`, `chat_rows.go`, `chat_status.go`, `chat_scroll.go` exist on dev.
+- **Done: S3** (coder2): the Markdown cache bound, merged as #1200 (`9c11a0e6a`; §7 says what it built).
+- **Next, in parallel:** **C0b** (coder, the settings, §10) and **S1** (coder2, the status line and
+  spinner); then **C1**, and the rest of §3's order. Do not redo C0 or S3.
 
 ## 1. What exists on dev
 
@@ -61,7 +66,7 @@ coder2 adds its fields (the spinner's generation, the scroll anchor) through cod
 
 | Slice | Owner | T§ | Files | Needs |
 |---|---|---|---|---|
-| C0 split | coder | — | `chat*.go` | — |
+| C0 split (**done**, #1201) | coder | — | `chat*.go` | — |
 | C0b settings | coder | §10 | `config/keys.go`, `settings.go`, `settings_page.go`, `settings_ui.go`, `chat.go` (history days) | C0 |
 | C1 header | coder | T§2 | `chat_frame.go` | C0 |
 | C2 messages + identity mark | coder | T§3, T§4, T§11 | `chat_rows.go`, `theme.go` | C0 |
@@ -69,10 +74,10 @@ coder2 adds its fields (the spinner's generation, the scroll anchor) through cod
 | C4 composer + footer | coder | T§8, T§9 | `tea_compose.go`, `keys.go` | C0 |
 | S1 status line + spinner | coder2 | T§7 | `chat_status.go` | C0 |
 | S2 scroll | coder2 | T§10 | `chat_scroll.go` | C0 |
-| S3 cache bound | coder2 | T§6, T§12 | `tea_cache.go` | — |
+| S3 cache bound (**done**, #1200) | coder2 | T§6, T§12 | `tea_cache.go` | — |
 | C5 checklists | coder | T§6 | `markdown.go` | — (any time) |
 
-Coder's order: C0 → C0b → C1 → C2 → C3 → C4 (C5 slots anywhere). Coder2's: S3 now → S1 → S2.
+Coder's order: ~~C0~~ → C0b → C1 → C2 → C3 → C4 (C5 slots anywhere). Coder2's: ~~S3~~ → S1 → S2.
 
 ## 4. T§5: questionnaire grouping, by ask id
 
@@ -143,14 +148,16 @@ output would have to be parsed back into cells, and its colours would bypass the
 (`th.Palette()`, part of the cache key, `tea_cache.go:38`). It would add a dependency tree for one
 missing feature: the existing renderer already covers 7 of T§6's 8 items (§1); C5 adds checklists
 (`- [ ]`, `- [x]` → `☐`/`☑`) in `markdown.go`. Sanitizing already happens (`DetailText`, `Preview`
-drop controls). S3 adds the missing bound: the cache map never evicts (`tea_cache.go:37-46`); keep it
-to the entries of the open thread plus the reader pages (drop the rest when the thread changes), a
-test that a 500-message thread re-read at three widths holds at most 2 widths' worth.
+drop controls). S3 added the missing bound (the cache map never evicted, `tea_cache.go:37-46` at
+`466b127f1`). As built in #1200, which is the record: entries sit in buckets by id kind, width and
+palette; a kind keeps its two most recently asked buckets (the last two widths), a bucket the entries
+of its last two passes; a 500-message thread re-read at three widths holds two widths' worth.
 
 ## 8. Fit with board-redesign, and which lands first
 
-- **Chat v2 lands first.** The person approved it to proceed; the board spec is still in review
-  with Q6 open. Board-redesign's steps 1-2 (`board_*.go`) do not touch chat files and can follow
+- **Chat v2 lands first.** The person approved it to proceed. The board spec merged as #1199
+  (`3d9f09acb`); its Q6 is decided ("Stay on slot"), recorded by the follow-up `board-redesign-q6`.
+  Board-redesign's steps 1-2 (`board_*.go`) do not touch chat files and can follow
   whenever a coder is free.
 - **One block for asks.** Board-redesign §4.1's ask card (open) and §5's cleared line, and this
   plan's T§5 block, are the same object: the block of §4 here, open while questions are open, folded
