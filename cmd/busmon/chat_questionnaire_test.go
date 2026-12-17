@@ -237,7 +237,12 @@ func TestChatQuestionnaireGolden(t *testing.T) {
 			part.Title = "Slice C3"
 			m := chatShell(t, size[0], size[1], &fakeWriter{}, t.TempDir(), at(2), at(3), at(4), at(5), at(6), at(11), at(12))
 			m.cfg.settings.PersonName = "Charlie"
-			m = withAsks(t, openChat(t, m, "coder"), done, part)
+			s := shellFixture(shellNow)
+			s.asks = []bus.Ask{done, part}
+			for _, a := range s.agents { // judged at the poll, as takeSnapshot stamps it: the status line's age reads the fixture's clock, never today's
+				a.judgedAt = shellNow
+			}
+			m = step(t, openChat(t, m, "coder"), pollMsg{snap: s, at: shellNow})
 			m = step(t, m, tailMsg{events: []bus.Event{
 				answer(2, "a1", "qa", "Three columns"), answer(3, "a1", "qb", "Master thread"), answer(4, "a1", "qc", "Not kept"),
 				answer(5, "a1", "qd", "Ctrl+T"), answer(6, "a1", "qe", "Keep 60%"),
