@@ -354,7 +354,7 @@ func TestBoardCardIntoFoldedDoneIsGone(t *testing.T) {
 		s.board["zzz-other"] = e
 	}
 	m = poll(m, done)
-	if !m.boardHolds("task:zzz-other", boardColsOf(true)) {
+	if !m.boardHolds("task:zzz-other", boardColsOf(true), boardFilter{}) {
 		t.Fatal("fixture: the done card is not in Done")
 	}
 	if m.ui.now.gone != "task:zzz-other" || m.lists.now.Selected() != "" {
@@ -362,9 +362,10 @@ func TestBoardCardIntoFoldedDoneIsGone(t *testing.T) {
 	}
 }
 
-// boardHolds reads past every filter: a row only f all shows (Hidden) and
-// one only f notices shows (Notice) are on the Board, never gone.
-func TestBoardHoldsPastTheFilters(t *testing.T) {
+// boardHolds is the Board the person's filter widens, never narrows
+// (foureyes r2): a Hidden row is held only under all or between, a Notice
+// only under notices; a word or an @agent that hides a row never unholds it.
+func TestBoardHoldsUnderTheViewFlags(t *testing.T) {
 	m, _ := selKeyShell(t, nil)
 	base, ok := m.nowRowByKey("task:spec-review")
 	if !ok {
@@ -375,15 +376,68 @@ func TestBoardHoldsPastTheFilters(t *testing.T) {
 	notice.Key, notice.Notice = "task:notice-one", true
 	m.nowM.Rows = append(m.nowM.Rows, hidden, notice)
 	cols := boardColsOf(false)
-	for _, key := range []string{hidden.Key, notice.Key} {
-		if _, shown := boardColOf(m.boardShown(parseBoardFilter("")), cols, key); shown {
-			t.Fatalf("fixture: %s shown with no filter", key)
-		}
-		if !m.boardHolds(key, cols) {
-			t.Errorf("%s: not on the Board past the filters", key)
+	for _, c := range []struct {
+		key, filter string
+		held        bool
+	}{
+		{hidden.Key, "", false},
+		{notice.Key, "", false},
+		{hidden.Key, "all", true},
+		{hidden.Key, "between", true},
+		{hidden.Key, "notices", true}, // notices shows Hidden rows too (nowFilter.shows)
+		{notice.Key, "notices", true},
+		{notice.Key, "all", false},
+		{hidden.Key, "all nomatchword", true},
+		{hidden.Key, "all @nobody", true},
+		{base.Key, "nomatchword", true},
+		{base.Key, GlyphWarn, true},
+		{base.Key, "done", true},
+		{"task:never-there", "all notices", false},
+	} {
+		if got := m.boardHolds(c.key, cols, parseBoardFilter(c.filter)); got != c.held {
+			t.Errorf("%s under %q: held %v, want %v", c.key, c.filter, got, c.held)
 		}
 	}
-	if m.boardHolds("task:never-there", cols) {
-		t.Error("a key on no card is on the Board")
+}
+
+// The selected card turning Hidden (an answered thread, now_model.go) or a
+// Notice under the default view left the board: its slot stays selected
+// (foureyes r2); under f all with a word that hides it, it did not.
+func TestBoardCardTurningHiddenIsGone(t *testing.T) {
+	for _, c := range []struct {
+		name, filter string
+		edit         func(*nowRow)
+		gone         bool
+	}{
+		{"hidden", "", func(r *nowRow) { r.Hidden = true }, true},
+		{"notice", "", func(r *nowRow) { r.Notice = true }, true},
+		{"hidden under all and a word", "all nomatchword", func(r *nowRow) { r.Hidden = true }, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m, _ := selKeyShell(t, func(s *snapshot) { reviewCard(s, "zzz-other", 5*time.Hour) })
+			m.selectCardKey("task:zzz-other")
+			m = keys(t, m, 'j', 'k')
+			if m.lists.now.Selected() != "task:zzz-other" {
+				t.Fatalf("fixture: selection %q", m.lists.now.Selected())
+			}
+			n := 0
+			for i := range m.nowM.Rows {
+				if m.nowM.Rows[i].Key == "task:zzz-other" {
+					c.edit(&m.nowM.Rows[i])
+					n++
+				}
+			}
+			if n != 1 {
+				t.Fatalf("fixture: %d zzz-other rows", n)
+			}
+			m.ui.now.setFilter(c.filter)
+			m.fillBoard(200)
+			if gone := m.ui.now.gone == "task:zzz-other"; gone != c.gone {
+				t.Fatalf("selected %q gone %q, want gone %v", m.lists.now.Selected(), m.ui.now.gone, c.gone)
+			}
+			if c.gone && m.lists.now.Selected() != "" {
+				t.Fatalf("gone, yet %q selected", m.lists.now.Selected())
+			}
+		})
 	}
 }

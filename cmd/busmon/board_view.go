@@ -690,12 +690,18 @@ func boardColOf(b boardModel, cols []boardCol, key string) (boardCol, bool) {
 	return 0, false
 }
 
-// boardHolds: key is in one of cols whatever the filter hides (board-redesign
-// Q6 is a card that left the board, never one a filter hides; foureyes r1).
-// cols are the columns shown: a card gone into a folded Done left the board
-// as the person sees it (merged, §3.2).
-func (m *Model) boardHolds(key string, cols []boardCol) bool {
-	_, ok := boardColOf(m.boardShown(boardFilter{nowFilter: nowFilter{all: true, notices: true}}), cols, key)
+// boardHolds: key is in one of cols on the Board the person's filter f
+// widens but never narrows (board-redesign Q6 is a card that left the
+// board, never one a filter hides; foureyes r1, r2). Kept, the words that
+// add rows: all, notices, and between's Hidden rows (as all: a Between row
+// is a Hidden one, now_view.go shows); dropped, those that remove rows: the
+// words, @agents, the warn mark, between and done as narrowings. So a card
+// that turns Hidden or a Notice under the default view left the board, as
+// it does for the person. cols are the columns shown: a card merged into a
+// folded Done left it too (§3.2).
+func (m *Model) boardHolds(key string, cols []boardCol, f boardFilter) bool {
+	held := boardFilter{nowFilter: nowFilter{all: f.all || f.between, notices: f.notices}}
+	_, ok := boardColOf(m.boardShown(held), cols, key)
 	return ok
 }
 
@@ -737,7 +743,7 @@ func (m *Model) fillBoard(width int) {
 	}
 	if c, ok := boardColOf(b, cols, u.selKey); ok {
 		u.col, l.sel, u.gone = c, u.selKey, ""
-	} else if !u.moved && u.selKey != "" && u.selKey == u.lastKey && !m.boardHolds(u.selKey, cols) {
+	} else if !u.moved && u.selKey != "" && u.selKey == u.lastKey && !m.boardHolds(u.selKey, cols, f) {
 		// the card the person selected left the board: its slot stays
 		// selected (Q6); a filter that only hides it is not that (the list's
 		// first card, below)
