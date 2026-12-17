@@ -38,6 +38,9 @@ check it against the task's Definition of Done, and
 `challenge`/`verdict` gate for a genuine blocking risk (money-path, prod migration), not
 routine per-task review.
 
+The diff runs from the merge-base: `git diff <base>...<head>`, three dots. Two dots against a base
+that moved on show its newer commits reversed, as if the branch undid them.
+
 Every claim that a module reads a setting or a field (help text, the registry's `ReadBy`, a
 spec's "as built", a doc comment) needs a caller: grep the code outside tests for that read. A
 claim with no non-test caller is a finding: the person can change the setting and nothing

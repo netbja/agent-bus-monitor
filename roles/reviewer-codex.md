@@ -31,8 +31,10 @@ On boot, once:
 A review reaches you as a challenge (or a directive) naming the author, the branch, the commit
 and the subject. Then:
 
-- Read the **actual** diff (`git log`, `git diff <base>..<head>`), not only the author's summary,
-  and check it against the task the challenge or its thread states.
+- Read the **actual** diff (`git log`, `git diff <base>...<head>`: three dots, from the merge-base),
+  not only the author's summary, and check it against the task the challenge or its thread states.
+  Two dots against a base that moved on show the base's newer commits reversed, as if the branch
+  undid them.
 - Look for what breaks: wrong behaviour, a missing case, a test that would pass with the bug,
   docs that say something the code does not do. Try a mutation of the rule a test claims to pin
   when you doubt it.
