@@ -56,6 +56,7 @@ var applies = map[string]Applies{
 	"waiting.popup_after": AppliesLive, "waiting.snooze": AppliesLive, "waiting.bell": AppliesLive, "waiting.fade": AppliesLive,
 	"display.theme": AppliesLive, "display.icons": AppliesLive, "display.graphs": AppliesLive, "display.rendering": AppliesLive,
 	"compose.at_path": AppliesLive, "compose.context_key": AppliesLive, "display.date_format": AppliesLive, "display.follow": AppliesLive, "display.animations": AppliesLive,
+	"chat.width": AppliesLive, "chat.timestamps": AppliesLive, "chat.backgrounds": AppliesLive, "chat.history_days": AppliesLive, // chat-ui-v2-plan §10: the next frame, the next thread opened
 	"display.idle_view_after": AppliesLive, "display.follow_resume_after": AppliesLive, "display.confirm_quit": AppliesLive, "board.no_accept_after": AppliesLive, "board.stall_after": AppliesLive, "board.no_reply_after": AppliesLive,
 	"projects.delete_files": AppliesLive, "projects.delete_backups": AppliesLive, "input.enter_sends": AppliesLive,
 	// busmon, read at its start
