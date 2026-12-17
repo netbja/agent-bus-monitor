@@ -74,7 +74,7 @@ func TestReaderStepTagsOnlyItsOwnPage(t *testing.T) {
 	if help == nil || help.kind != ovHelp {
 		t.Fatalf("help: %+v", help)
 	}
-	walk := page{kind: ovMessage, from: PanelForYou, fromList: true, fromKey: "unread:a", fromKeys: []string{"unread:a", "unread:gone"}}
+	walk := page{kind: ovMessage, from: PanelActivity, fromList: true, fromKey: "unread:a", fromKeys: []string{"unread:a", "unread:gone"}}
 	m.push(walk)
 	m.readerStep(m.rd.top(), true) // unread:gone has no feed line: nothing opens
 	if top := m.rd.top(); top == nil || top.kind != ovHelp || top.fromList {

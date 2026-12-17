@@ -375,23 +375,6 @@ func (m *Model) open(p PanelID) tea.Cmd {
 			return m.pushMessage(fl.ev, fl.at)
 		}
 		m.expand(p, key)
-	case PanelForYou:
-		switch key { // the pause row: /resume, or S on a paused project reached stopped (pausebanner.go)
-		case forYouResumeKey:
-			return m.resumeRow()
-		case forYouStartKey:
-			return m.askServiceStart()
-		case forYouBaseKey: // the delivery base offer (deliverybase.go)
-			return m.openBaseOffer()
-		}
-		if task, ok := strings.CutPrefix(key, planNextPrefix); ok { // the plan pointer (home-inbox-drawer §3.3)
-			return m.push(page{kind: ovPlanTask, key: task})
-		}
-		i := slices.IndexFunc(m.forYou, func(it attentionItem) bool { return it.Key == key })
-		if i < 0 {
-			return nil
-		}
-		return m.openForYouItem(m.forYou[i]) // no unread row: the panel draws none (home-inbox-drawer §3.2)
 	case PanelAgents:
 		return m.pushAgent(key)
 	case PanelPlan:
@@ -465,12 +448,6 @@ func (m *Model) copySelected() tea.Cmd {
 	case PanelActivity:
 		if fl, ok := m.feedLine(key); ok {
 			return m.copy(fl.text, "line")
-		}
-	case PanelForYou:
-		for _, it := range m.forYou {
-			if it.Key == key {
-				return m.copy(CopyText(it.Text), "text")
-			}
 		}
 	case PanelNow:
 		if r, ok := m.nowRowByKey(key); ok {

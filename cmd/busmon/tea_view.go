@@ -200,7 +200,7 @@ func (m *Model) tabNotes() map[PanelID]string {
 // highlighted and a note after an inactive tab's name, " · 3 new"; the notes
 // go first when the bar is too wide, before any name shortens.
 func tabBarNotes(tabs []PanelID, active PanelID, width int, focused bool, notes map[PanelID]string) Line {
-	short := map[PanelID]string{PanelForYou: "You", PanelAgents: "Agt", PanelActivity: "Act", PanelPlan: "Pln", PanelNow: "Brd"}
+	short := map[PanelID]string{PanelAgents: "Agt", PanelActivity: "Act", PanelPlan: "Pln", PanelNow: "Brd"}
 	names := make([]string, len(tabs))
 	for i, p := range tabs {
 		names[i] = panelLabel(p)

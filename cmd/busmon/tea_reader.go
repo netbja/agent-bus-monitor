@@ -1543,10 +1543,6 @@ func (m *Model) openDirect(p PanelID) tea.Cmd {
 			return m.pushMessage(fl.ev, fl.at)
 		}
 		return nil
-	case PanelForYou:
-		if id, ok := lineKeyID(key); ok {
-			return m.openFeedLine(id)
-		}
 	}
 	return m.open(p)
 }

@@ -574,8 +574,6 @@ func shellPanelBindings() []binding {
 				out = append(out, shellTabs...)
 			}
 			continue
-		case ActLast:
-			b.Panels = append(append([]PanelID{}, b.Panels...), PanelForYou)
 		}
 		out = append(out, b)
 	}

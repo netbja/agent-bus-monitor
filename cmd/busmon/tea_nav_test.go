@@ -369,7 +369,7 @@ func TestShellClickSelectsOpensAndPages(t *testing.T) {
 	pinLocal(t)
 	m := hostileShell(t, 120, 30, false)
 	m = keys(t, m, '3') // Activity: many rows
-	m.ui.focus = PanelForYou
+	m.ui.focus = PanelAgents // the click moves the focus to Activity
 	m.refresh()
 	r := m.layout.Lower
 	act := &m.lists.activity

@@ -25,7 +25,7 @@ func TestPlanTabKeys(t *testing.T) {
 	if m.rd.open() || m.ui.focus != PanelPlan || m.layout.Active != PanelPlan {
 		t.Fatalf("2: reader %v focus %v active %v, want the Plan tab", m.rd.open(), m.ui.focus, m.layout.Active)
 	}
-	if nb := tabText(tabBarNotes(narrowPanels, PanelForYou, 200, true, nil)); !strings.Contains(nb, "2 Pln") && !strings.Contains(nb, "2 Plan") {
+	if nb := tabText(tabBarNotes(narrowPanels, PanelAgents, 200, true, nil)); !strings.Contains(nb, "2 Pln") && !strings.Contains(nb, "2 Plan") {
 		t.Fatalf("narrow bar %q lacks 2 Plan", nb)
 	}
 	m = keys(t, planShell(t, 60, 24), '2')

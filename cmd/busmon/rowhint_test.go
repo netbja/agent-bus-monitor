@@ -21,18 +21,9 @@ func TestRowHintTable(t *testing.T) {
 		expanded bool
 		want     string
 	}{
-		{PanelForYou, "ask:1-0", false, "answer"},
-		{PanelForYou, "wait:coder:1", false, "agent"},
-		{PanelForYou, "prompt:coder:1", false, "agent"},
-		{PanelForYou, "gate:coder:1-0", false, "thread"},
-		{PanelForYou, planNextPrefix + "t1", false, "task"},
-		{PanelForYou, "merge:" + mqH, false, "PR"},
-		{PanelForYou, mergeUnknownKey, false, rowNoPair},
-		{PanelForYou, "health:team-stall:1", false, "health"},
 		{PanelActivity, "1-0", false, "expand"},
 		{PanelActivity, "1-0", true, "full text"},
 		{PanelAgents, "coder", false, "agent"},
-		{PanelForYou, "", false, rowNoPair},
 		{PanelAgents, "", false, rowNoPair},
 	} {
 		got, known := rowHint(c.p, ListItem{Key: c.key, Expanded: c.expanded})
@@ -40,7 +31,7 @@ func TestRowHintTable(t *testing.T) {
 			t.Errorf("panel %d %q expanded=%v: %q (known %v), want %q", c.p, c.key, c.expanded, got, known, c.want)
 		}
 	}
-	if w, known := rowHint(PanelForYou, ListItem{Key: "new-kind:1"}); w != "" || known {
+	if w, known := rowHint(PanelReleases, ListItem{Key: "new-kind:1"}); w != "" || known {
 		t.Errorf("an unknown key: %q %v, want the binding's own word", w, known)
 	}
 }

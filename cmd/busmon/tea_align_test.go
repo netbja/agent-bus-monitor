@@ -71,7 +71,7 @@ func TestShellAlignmentSuite(t *testing.T) {
 					// build was 35 % of this suite, once per tab and view).
 					m := hostileShell(t, sz[0], sz[1], down)
 					for _, tab := range lowerTabs {
-						views := []PanelID{PanelForYou}
+						views := []PanelID{PanelNow} // wide and medium lay out no view: the narrow tier's default
 						if sz[0] < mediumMinWidth {
 							views = narrowPanels
 						}
