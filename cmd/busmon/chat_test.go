@@ -332,6 +332,17 @@ func TestChatSaysTheAgentIsWorking(t *testing.T) {
 	}
 }
 
+// TestChatRuleSaysTheThreadsError: a load that failed says so on the rule
+// above the input (chat-v2-c0 moved the rule into chatStatusLine).
+func TestChatRuleSaysTheThreadsError(t *testing.T) {
+	m := openChat(t, chatShell(t, 120, 40, &fakeWriter{}, t.TempDir()), "coder")
+	ch := m.ui.compose.chat
+	m = step(t, m, chatLoadMsg{serial: ch.serial, agent: "coder", err: "archive unreadable"})
+	if p := strings.Join(paneText(m), "\n"); !strings.Contains(p, "thread: archive unreadable") {
+		t.Fatalf("no thread error on the rule:\n%s", p)
+	}
+}
+
 func TestChatInputGrowsFromThreeToSixLines(t *testing.T) {
 	m := openChat(t, chatShell(t, 120, 40, &fakeWriter{}, t.TempDir()), "coder")
 	_, tr := m.composeRects()
