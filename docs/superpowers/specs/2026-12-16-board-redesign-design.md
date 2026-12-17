@@ -1,6 +1,6 @@
 # Board redesign: no For you column, three columns, a detail that follows the cursor, the chat as the inbox (board-redesign)
 
-- Status: design note r6, not built. Subject `board-redesign-spec`.
+- Status: design note r7, not built. Subject `board-redesign-spec`.
   - r2, foureyes r1 (reject at `eeede04b6`, verdict `1797461809821-0`): §4.1 lists every For you
     record kind `recordPlace` places, with today's action and proof (was 6 of 13; the "gate" row had
     the wrong source); §4.3 puts the ACL confirm in the chat; §3.2 keeps refinements' "never another
@@ -12,6 +12,10 @@
     `1797485167872-0`; two step-1 calls by master with coder2 (`1797466546000-0`) recorded in §3.1
     and §8 step 1: unlinked items stay ◆ cards in the other open fold until step 3; the
     "not observed" notice stays visible on the Board.
+  - r7, foureyes r6 (reject at `1b46b944`, verdict `1797485707464-0`): the other open fold is closed
+    by default (`board_view.go:570`, `foldOf` `:478` draws one dim count, no `◆`), so an unlinked item
+    sat hidden. §3.1 and §8 step 1 now lift a card with an item out of the fold into In progress,
+    the rule the code already applies to a marked queued card (`board_model.go:173-177`), with a test.
   - r4, reviewer-codex r1 (reject at `eeede04b6`, verdict `1797462407752-0`): §3.2's pane width;
     `clamp(w*35/100, 40, 64)` left 104 cells at 160, two columns, not the three claimed. Now
     `clamp(w*30/100, 40, 48)` plus a gap, with the worked counts.
@@ -101,8 +105,12 @@ After this note:
 - **Unlinked items** (a prompt, a wait, an ask with no task: refinements §2 "stage `none`") are no
   longer Board cards. They live in the chat only (§4). The Board shows work, not questions.
   *Until step 3 lands* (decided with coder2 on step 1, master `1797466546000-0`): they stay on the
-  Board as `◆` cards in In progress's `› N other open` fold (`placeOther`, `board_model.go:45`), so
-  nothing the person must answer is unseen before the chat draws it; step 3 takes them off.
+  Board as `◆` cards (`placeOther`, `board_model.go:45`). The `› N other open` fold is closed by
+  default and draws only a dim count (`board_view.go:570`, `foldOf` `:478`), so a card **with an item**
+  is never kept in it: like a marked queued card today ("a mark is never hidden in a fold",
+  `board_model.go:173-177`), it is drawn in In progress itself, with its `◆`; only cards with no
+  item stay in the fold. So nothing the person must answer is unseen before the chat draws it; step 3
+  takes them off the Board.
 - **The "not observed" notice stays visible** (same decision): the For you column's empty-state text
   `nothing confirmed · <agents> not observed` (`board_view.go:583` at `e58d6eb4b`, refinements §3.2: unknown
   readiness is never "nothing here") does not leave with the column; step 1 draws it on the Board.
@@ -270,15 +278,17 @@ the tour (`tour.go:211`) and palette (`palette.go:88`) lines change with `T`.
 ## 8. Build steps (each a small PR into dev, goldens at 80×30, 120×40, 160×45)
 
 1. **Columns.** For you and Merge removed from the drawn columns; `◆` on a card with items; unlinked
-   items kept as `◆` cards in the other open fold until step 3 (§3.1); the "not observed" notice kept
-   on the Board (§3.1); Merge's cards in Review with their sub-line. Tests: every record kind of
-   refinements §2's fixture lands in one of the three columns; a card with an ask stays in its stage
-   column with `◆ ask`; a mergeable card reads `merge · ready` in Review.
+   items kept as `◆` cards until step 3, drawn in In progress (not in the closed other open fold)
+   while they hold an item (§3.1); the "not observed" notice kept on the Board (§3.1); Merge's cards in
+   Review with their sub-line. Tests: every record kind of refinements §2's fixture lands in one of the
+   three columns; a card with an ask stays in its stage column with `◆ ask`; a mergeable card reads
+   `merge · ready` in Review; an unlinked prompt (no task) is drawn in In progress with `◆ prompt`
+   while the other open fold is closed, and a stageless thread with no item stays in the fold.
 2. **Detail pane.** The drawer's content at the right, following `selKey` on every move and poll;
    `enter` runs the first `Jump`. Tests: goldens over `j k h l`; a selected card removed by a poll
    (nothing selected in its place, the pane says it left; the invariant's test of §3.2); the
    narrow tier's full-width detail.
-3. **Inbox cards in the chat.** Unlinked items leave the other open fold (§3.1). Every record of §4.1's table drawn in master's thread at its time,
+3. **Inbox cards in the chat.** Unlinked items leave the Board (§3.1). Every record of §4.1's table drawn in master's thread at its time,
    the pending band, the actions, cleared cards folded with their outcome. Tests: §4.1's
    table-driven test (every kind, the same `nowPage`); a cleared line per outcome source of §5; a prompt card holds no screen
    text (the A6 fixture of refinements §3.3, run on the chat); an answered ask whose cmd entry is trimmed is
