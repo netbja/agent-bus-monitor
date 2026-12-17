@@ -13,7 +13,7 @@
 │ need a decision on the … foure│                                              │
 │  wait                         │                                              │
 │  c chat · enter open          │                                              │
-│                               │ ──────────────────────────────────────────── │
+│                               │  ◆ master · needs your decision ──────────── │
 │ blocked: waiting for an… senti│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ▲
 │  wait                         │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
 │  screen not readable here: no │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │

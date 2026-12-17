@@ -181,7 +181,7 @@ func (m *Model) afterUpdate() tea.Cmd {
 	reminder := m.maybeReminder()
 	// The Board's motion frame: armed while a transition lives and none is
 	// outstanding, never at rest (board-plan H draws the strip from it).
-	return tea.Batch(chat, save, m.writeSeen(), reminder, m.mergeDue(), frames, m.motion.cmd(m.motion.Now(), m.clockFrame(motionFrame)))
+	return tea.Batch(chat, save, m.writeSeen(), reminder, m.mergeDue(), frames, m.motion.cmd(m.motion.Now(), m.clockFrame(motionFrame)), m.chatSpinCmd())
 }
 
 // seenWriter is the writer's read receipt (report-one-row §5 B), optional so

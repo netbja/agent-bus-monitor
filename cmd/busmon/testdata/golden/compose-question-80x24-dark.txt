@@ -16,7 +16,7 @@
 │                               │                                              │
 │ blocked: waiting for an… senti│                                              │
 │  wait                         │                                              │
-│  screen not readable here: no │ ──────────────────────────────────────────── │
+│  screen not readable here: no │  ◆ master · needs your decision ──────────── │
 │  t terminal · c chat · enter o│ is anything left before I merge it?          │
 │                               │                                              │
 ╰───────────────────────────────│                                              │

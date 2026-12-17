@@ -29,7 +29,7 @@
 │                                                       │                                                                                  │
 │                                                       │                                                                                  │
 │                                                       │                                                                                  │
-│                                                       │ ──────────────────────────────────────────────────────────────────────────────── │
+│                                                       │  ◆ master · needs your decision ──────────────────────────────────────────────── │
 │                                                       │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ▲
 │                                                       │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
 │                                                       │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │

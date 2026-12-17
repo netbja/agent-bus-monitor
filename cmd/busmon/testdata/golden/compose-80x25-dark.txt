@@ -17,7 +17,7 @@
 │ blocked: waiting for an… senti│                                              │
 │  wait                         │                                              │
 │  screen not readable here: no │                                              │
-│  t terminal · c chat · enter o│  coder is working… ───────────────────────── │
+│  t terminal · c chat · enter o│  ⠋ coder · working · 2m ──────────────────── │
 │                               │ Review lot 1 please: the reader, the ask     │
 │ look at b1                    │ mode and the cache.                          │
 ╰───────────────────────────────│ Thanks                                       │

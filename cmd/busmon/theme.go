@@ -645,7 +645,11 @@ func serviceIcon(mode, svc string) string {
 	return ""
 }
 
-var UIGlyphs = []string{
+// chatSpinFrames are the chat's spinner frames (chat_status.go, T§7): one
+// cell each, drawn only where Braille is (* under ASCII).
+var chatSpinFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+
+var UIGlyphs = append([]string{
 	GlyphWorking, GlyphIdle, GlyphBlocked, GlyphDown, GlyphDone, GlyphNone,
 	GlyphSelect, GlyphArrowR, GlyphArrowL, GlyphUp, GlyphDownArrow, GlyphEllipsis,
 	GlyphDash, GlyphBarFull, GlyphBarEmpty, GlyphShadeDark, GlyphShadeMid, GlyphGauge, glyphVertical, glyphThumb,
@@ -655,4 +659,4 @@ var UIGlyphs = []string{
 	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphTreeMid, GlyphTreeLast, GlyphCross,
 	GlyphSmallDot, GlyphSquare, GlyphEnDash, GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions,
 	GlyphMove, GlyphChallenge, GlyphCapsuleL, GlyphChipCard,
-}
+}, chatSpinFrames...)
