@@ -10,7 +10,7 @@
 │▌ ask · "Merge lot 1 now?"     │   ◆ wait · sentinel                          │
 │▌ ! answer · v page            │     sentinel waits on its terminal           ┃
 │                               │                                              ┃
-│ ◆ prompt need a decision on th│   ◆ gate · charlie · look at b1              ┃
+│ ◆ prompt need a decision on th│   ◆ gate · coder · look at b1                ┃
 │  wait                         │     asks your review                         ▼
 │  c chat · v page              │  ◆ master · needs your decision ──────────── │
 │                               │ 4 waiting: wait foureyes · ask master · wai… │

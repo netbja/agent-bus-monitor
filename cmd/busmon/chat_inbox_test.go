@@ -454,7 +454,9 @@ func TestChatInboxAnsweredAskOfTheThreadOnce(t *testing.T) {
 	if !strings.Contains(pane, "Chat configuration · 2/2 answered") {
 		t.Fatalf("no answers' block:\n%s", pane)
 	}
-	if strings.Contains(pane, GlyphDone+" ask · master") {
-		t.Fatalf("the ask drawn twice, a cleared card beside its block:\n%s", pane)
+	for _, l := range strings.Split(pane, "\n") { // a1's own card; the fixture's other ask, gone from the hash, clears beside it
+		if strings.Contains(l, GlyphDone+" ask") && strings.Contains(l, "Chat configuration") {
+			t.Fatalf("the ask drawn twice, a cleared card beside its block:\n%s", pane)
+		}
 	}
 }

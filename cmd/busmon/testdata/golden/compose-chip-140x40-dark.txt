@@ -19,7 +19,7 @@
 │▌◆ ask review lot 1?                 master · 4m  nothi│   ◆ wait · sentinel                                                              │
 │▌ ask · "Merge lot 1 now?"                             │     sentinel waits on its terminal                                               │
 │▌ ! answer · v page                                    │                                                                                  │
-│                                                       │   ◆ gate · charlie · look at b1                                                  │
+│                                                       │   ◆ gate · coder · look at b1                                                    │
 │ ◆ prompt need a decision on the … foureyes · 6m       │     asks your review                                                             │
 │  wait                                                 │                                                                                  │
 │  c chat · v page                                      │                                                                                  │
@@ -30,7 +30,7 @@
 │  t terminal · c chat · v page                         │                                                                                  │
 │                                                       │                                                                                  │
 │ ◆ answer look at b1                       coder       │  ◆ master · needs your decision ──────────────────────────────────────────────── │
-│  review · asks your review                            │ 4 waiting: wait foureyes · ask master · wait sentinel · gate charlie             │
+│  review · asks your review                            │ 4 waiting: wait foureyes · ask master · wait sentinel · gate coder               │
 │  c chat · v page                                      │ ╭──────────────────────────────────────────────────────────────────────────────╮ │
 │                                                       │ ▌ ❯ [PR #841] is anything left before I merge it?                              │ │
 │ › 1 other open                                        │ ▌                                                                              │ │

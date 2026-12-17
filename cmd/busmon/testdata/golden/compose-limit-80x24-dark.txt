@@ -4,7 +4,7 @@
 ─ Agents ─ 10 agents · 1 working│  Chat   @master  │  ctx 21%      Directive ▼ │
 ╭─  1 Board   2 Plan   3 Activit│ ──────────────────────────────────────────── │
 │Waits on you · foureyes needs y│                                              ▲
-│In progress                    │   ◆ gate · charlie · look at b1              ┃
+│In progress                    │   ◆ gate · coder · look at b1                ┃
 │───────────────────────────────│     asks your review                         ▼
 │▌◆ ask review lot 1?      maste│  ◆ master · needs your decision ──────────── │
 │▌ ask · "Merge lot 1 now?"     │ 4 waiting: wait foureyes · ask master · wai… │
