@@ -68,7 +68,11 @@ type chatView struct {
 	unfold  string // the pending question whose options are shown (chatQuestion.key); "" none
 	// coder2's fields (chat-ui-v2-plan §2), empty until their slices:
 	spinGen int    // S1: the status line spinner's generation (chat_status.go)
-	anchor  string // S2: the scroll anchor kept across a resize (chat_scroll.go)
+	anchor  string // S2: the scroll anchor kept across a resize (chat_scroll.go): the message of the last row shown
+	// the anchor's row in its message as the person left it, kept while
+	// only relayouts move back (a narrower message clips it for a while);
+	// laidBack is back as the last relayout left it.
+	anchorOff, laidBack int
 }
 
 // chatAnswerSent is an answer sent from the chat's input: its text left the

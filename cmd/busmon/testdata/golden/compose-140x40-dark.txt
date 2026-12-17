@@ -1,11 +1,11 @@
  agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread                                   15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44 
- PAUSED · /resume ends it now · resumes in 1h52 (lunch) ╭─ Chat · @coder ──────────────────────────────────────────────────── directive ▼ ─╮
-╭─ Agents ──────────────────────────────────────────────│ to: @coder                                                           · directive │
-│    agent          state     updated queue    ctx      │ ────────────────────────────────── Mon 10-26 ─────────────────────────────────── │
-│▶ ♙ foureyes       waiting   6m      —        —        │ 14:50 you? (unverified)                                                          │
-│  ♙ master         waiting   12m     —        ━━━━━━ 21│   review lot 1                                                                   │
-│  ▲ sentinel       blocked   30m     —        —        │                                                                                  │
+ PAUSED · /resume ends it now · resumes in 1h52 (lunch) ╭──────────────────────────────────────────────────────────────────────────────────╮
+╭─ Agents ──────────────────────────────────────────────│  Chat   @coder  │  ctx 85%                                           Directive ▼ │
+│    agent          state     updated queue    ctx      │ ──────────────────────────────────────────────────────────────────────────────── │
+│▶ ♙ foureyes       waiting   6m      —        —        │ ────────────────────────────────── Mon 10-26 ─────────────────────────────────── │
+│  ♙ master         waiting   12m     —        ━━━━━━ 21│ 14:50 you? (unverified)                                                          │
+│  ▲ sentinel       blocked   30m     —        —        │   review lot 1                                                                   │
 │  ✓ architect      done      40m     —        —        │                                                                                  │
 │  ○ coder          paused    2m      —        ━━━━━━ 85│                                                                                  │
 │  ▲ docs           blocked   50m     —        —        │                                                                                  │

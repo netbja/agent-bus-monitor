@@ -832,7 +832,7 @@ func (m *Model) composeRects() (frame, text Rect) {
 func (m *Model) layoutCompose() {
 	if c := m.ui.compose; c != nil {
 		if c.kind == composeMessage { // the input's height reads its rows: wrapped once, here
-			c.area.prepare(chatTextW(chatRect(m.width, m.height, m.layout.Header.H)))
+			c.area.prepare(chatTextW(m.chatPane()))
 		}
 		_, tr := m.composeRects()
 		c.area.keepCursor(tr.W, tr.H)
@@ -1487,11 +1487,11 @@ func keyCap(keys string) string {
 // do not fit, on as many as they need rather than cut (a narrow terminal
 // takes three); the counter at the last row's end. A
 // flash or a paste's hint takes one row. The rows stop at the pane's room,
-// under its top border, the header's row and one text row (foureyes, C4
-// r2): what is left is folded into "…" on the last row; no room, no footer.
+// under its top border, the header's row and its rule and one text row
+// (foureyes, C4 r2; the rule since C1): what is left is folded into "…" on the last row; no room, no footer.
 func (m Model) chatFootRows(w int) ([]Line, []footHit) {
 	c := m.ui.compose
-	room := chatRect(m.width, m.height, m.layout.Header.H).H - 4 // the top and bottom borders, the header's row, one text row
+	room := m.chatPane().H - 5 // the top and bottom borders, the header's row and its rule, one text row
 	if room < 1 {
 		return nil, nil
 	}
