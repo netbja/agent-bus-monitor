@@ -65,6 +65,12 @@ func TestThreeTabsKeys(t *testing.T) {
 	if !strings.Contains(m.grid().plain(), "1 Board") {
 		t.Fatalf("the narrow tab bar:\n%s", m.grid().plain())
 	}
+	if m = keys(t, m, '5'); m.layout.Active != PanelAgents { // board-redesign §6: 5 goes
+		t.Fatalf("narrow 5 shows %v", m.layout.Active)
+	}
+	if f := footerHintsOn(ModeShell, PanelAgents, TierNarrow, 300, nil, nil).text(); !strings.Contains(f, "1-4 view") || strings.Contains(f, "1-5") {
+		t.Fatalf("the narrow footer's views: %q", f)
+	}
 }
 
 // §4.4, §4.5: the selected row's drawer lines in the detail pane

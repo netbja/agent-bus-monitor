@@ -185,6 +185,7 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 		{"merge unknown", func(t *testing.T) Model { return rowsFixture(t, true, false) }},
 		{"empty", func(t *testing.T) Model { return rowsFixture(t, false, true) }},
 		{"requests", func(t *testing.T) Model { return reqShell(t, 140, 40, nil) }}, // r: Now with every thread
+		{"linked", linkedTriage}, // the items on Board tasks: an item with no task is master's chat's card (board-redesign §3.1)
 	} {
 		base := unfoldAgents(fx.build(t))
 		for _, p := range shellPanels {
@@ -248,9 +249,12 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 	}
 	// Each row-key kind of each producer, so a word shared by two kinds
 	// (task: and plan-next:) cannot hide a kind never met. For you's panel is
-	// gone (busmon-future §4.3): its rows are Now's.
+	// gone (busmon-future §4.3): its rows are Now's. A row whose only work is
+	// an item (ask:, wait:, prompt:, thr:, plan:) has no stage and no Board
+	// card: it is a card in master's chat (board-redesign §3.1), whose action
+	// TestChatInboxEveryKindRunsItsPage checks.
 	for p, ks := range map[PanelID][]string{
-		PanelNow: {"fold", "ask", "wait", "prompt", "thr", "merge", "plan"}, // master down is the alert line's, no card (busmon-future §3)
+		PanelNow: {"fold", "grp", "merge", "task"}, // master down is the alert line's, no card (busmon-future §3)
 	} {
 		for _, k := range ks {
 			if !kinds[fmt.Sprintf("%d %s", p, k)] {

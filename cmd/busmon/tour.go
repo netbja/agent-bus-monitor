@@ -200,8 +200,8 @@ var tourBook = []tourPage{
 			krow(cells(ky(ModeShell, ActComposeOpen), ky(ModeInput, ActComposeOpen)), tx("the compose window, several lines;"), ky(ModeCompose, ActSend), tx("sends"))),
 		para(tx("Text without @name is a broadcast nobody reads: busmon asks for a second"), ky(ModeInput, ActSend), tx("before it sends one.")),
 	}},
-	{title: "Answering a question", since: 1, blocks: []tourBlock{
-		para(tx("An agent that needs your decision asks a question. It shows in For you with " + GlyphDotFull + ", and the agent reads waiting.")),
+	{title: "Answering a question", since: 9, blocks: []tourBlock{
+		para(tx("An agent that needs your decision asks a question. It is a card in master's chat (T opens it), and the agent reads waiting.")),
 		rows(krow(cells(kyAlt(ModeShell, ActAsk)), tx("open its questions")),
 			krow(cells(ky(ModeShellAsk, ActAskPick)), tx("pick an answer")),
 			krow(cells(ky(ModeShellAsk, ActAskOther)), tx("Other: write your own answer in the compose window"))),

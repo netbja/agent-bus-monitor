@@ -71,7 +71,7 @@ const (
 	ActShowAll
 	ActConfirm
 	ActNextUnread
-	ActMarkAllRead // N: Activity's unread lines no For you card holds, read (asks first; triage-unread §4)
+	ActMarkAllRead // N: Activity's unread lines no card in master's chat holds, read (asks first; triage-unread §4)
 	ActMarkToggle  // m: the selected Activity line read or unread
 	ActMarkUndo    // z: the last N or m undone, once
 	ActTriage      // T: walk what waits for the person (busmon-queue-triage §4)
@@ -93,8 +93,6 @@ const (
 	ActPickType       // the picker: a typed character or backspace edits the filter
 	ActPlan           // the Plan tab full screen (p, P; plan-lifecycle r7 §B10.5)
 	ActShowDone       // the plan board: show or fold DONE (d)
-	ActTab5           // the shell's narrow tier: the fifth view
-	ActTab6           // the shell's narrow tier: the sixth view (Plan)
 	ActTabNext        // the lower panel's next tab, wrapping (busmon-keys)
 	ActFieldNext      // the notifications setup: the next field (tab)
 	ActFieldPrev      // the notifications setup: the field before (shift-tab)
@@ -299,8 +297,8 @@ var (
 		{Keys: "y", Hint: "copy", Act: ActCopy, match: runeIs('y')},
 		{Keys: "f", Hint: "filter", Help: "filter: Activity by @agent or words; the Board by @agent and words, and f all shows every open thread, those between agents too", Act: ActFilter, match: runeIs('f')},
 		{Keys: "u", Help: "Activity: the next unread message for you (" + GlyphDotFull + "), wrapping", Act: ActNextUnread, match: runeIs('u')},
-		{Keys: "N", Help: "Activity: mark all read, every unread line no For you card holds (asks first; z undoes it)", Act: ActMarkAllRead, Panels: activityOnly, match: runeIs('N')},
-		{Keys: "m", Help: "Activity: the selected line read or unread (a line a For you card holds: open its card, T)", Act: ActMarkToggle, Panels: activityOnly, match: runeIs('m')},
+		{Keys: "N", Help: "Activity: mark all read, every unread line no card in master's chat holds (asks first; z undoes it)", Act: ActMarkAllRead, Panels: activityOnly, match: runeIs('N')},
+		{Keys: "m", Help: "Activity: the selected line read or unread (a line a card in master's chat holds: open its card, T)", Act: ActMarkToggle, Panels: activityOnly, match: runeIs('m')},
 		{Keys: "z", Help: "Activity: undo the last N or m, once", Act: ActMarkUndo, Panels: activityOnly, match: runeIs('z')},
 		{Keys: "Y", Help: "Activity: copy the lines it shows, as filtered, as text", Act: ActCopyList, Panels: activityOnly, match: runeIs('Y')},
 		{Keys: "T", Hint: "inbox", Help: "the chat on master at the oldest open card: what waits for you; Ctrl+T there walks the open cards; not t, the tour", Act: ActTriage, match: runeIs('T')},
@@ -340,11 +338,11 @@ var (
 		{Keys: "q", Hint: "quit", Act: ActQuit, match: runeIs('q')},
 	}
 	// shellTabs: in the shell, 1-3 pick the tabbed panel's tab, Now, Plan and
-	// Activity, at every tier; the narrow tier's 4 and 5 are For you and
-	// Agents (busmon-three-tabs §3, the person's Q5).
+	// Activity, at every tier; the narrow tier's 4 is Agents (busmon-three-tabs
+	// §3; For you's view is gone, board-redesign §6).
 	shellTabs = []binding{
 		{Keys: "1-3", Hint: "tabs", Help: "the tabs: 1 Board (one card per task, in its stage's column), 2 Plan, 3 Activity", Act: ActTab1, Tiers: []Tier{TierWide, TierMedium}, match: runeIs('1')},
-		{Keys: "1-5", Hint: "view", Help: "the views: 1 Board, 2 Plan, 3 Activity, 4 For you, 5 Agents", Act: ActTab1, Tiers: []Tier{TierNarrow}, match: runeIs('1')},
+		{Keys: "1-4", Hint: "view", Help: "the views: 1 Board, 2 Plan, 3 Activity, 4 Agents", Act: ActTab1, Tiers: []Tier{TierNarrow}, match: runeIs('1')},
 		{Keys: "2", Act: ActTab2, match: runeIs('2')},
 		{Keys: "3", Act: ActTab3, match: runeIs('3')},
 		{Keys: "4", Act: ActTab4, Tiers: []Tier{TierNarrow}, match: runeIs('4')},
@@ -447,7 +445,7 @@ var (
 		{Keys: "y", Hint: "copy", Act: ActCopy, OnPage: true, match: runeIs('y')}, // every page but the Ideas ones (pageOffers)
 		{Keys: "Y", Hint: "copy thread", Help: "copy the whole thread (a message's page) or the whole report (an agent's page)", Act: ActCopyThread, OnPage: true, match: runeIs('Y')},
 		// Before n p: on a merge page p is a problem (merge-ready §6).
-		{Keys: "m", Hint: "merge", Help: "a merge page (For you, enter): merge the PR, after you type yes; master checks your yes (agentbus merge approved) and merges. On a row that is not ready, the footer says why", Act: ActMergeYes, OnPage: true, match: runeIs('m')},
+		{Keys: "m", Hint: "merge", Help: "a merge page (its card in master's chat, enter): merge the PR, after you type yes; master checks your yes (agentbus merge approved) and merges. On a row that is not ready, the footer says why", Act: ActMergeYes, OnPage: true, match: runeIs('m')},
 		{Keys: "p", Hint: "problem", Help: "a merge page: say what is wrong (conflict, CI red, request changes, other), then write it in the compose window: to the PR's author with master's copy, or to master", Act: ActMergeProblem, OnPage: true, match: runeIs('p')},
 		{Keys: GlyphArrowL + GlyphArrowR, Hint: "bucket", Help: "tokens (U), inspecting the 24h chart: the 15-minute bucket before or after, its exact input and output and its start and end (esc leaves the inspection, then closes the page)", Act: ActInspectStep, OnPage: true, match: either(keyIs(keyLeft), keyIs(keyRight))},
 		{Keys: "n p " + GlyphArrowL + GlyphArrowR, Hint: "next/prev", Help: "the next or previous item of the list the page was opened from, as it was then (reopen to see newer lines)", Act: ActNextItem, OnPage: true, match: either(runeIs('n'), keyIs(keyRight))}, // every page but a merge page, whose footer keeps room for m and p (pageOffers)
@@ -463,7 +461,7 @@ var (
 		{Keys: "a", Hint: "all", Help: "Health (F5): show or hide the fine checks (enter opens a check in place, y copies the command of a check the alert line names); a service log: show or fold the routine none decisions", Act: ActShowAll, OnPage: true, match: runeIs('a')},
 		{Keys: "a", Hint: "audit", Help: "History (H): the Audit list, the project's last 200 audit entries (who approved, merged, pushed or forced what), read only; f shows one action, then the next, then all; enter opens an entry in place, its ref first", Act: ActAudit, OnPage: true, match: runeIs('a')},
 		{Keys: "a", Hint: "add", Help: "Ideas (F6): add an idea in the compose window, its first line the title (it starts at to discuss)", Act: ActIdeaAdd, OnPage: true, match: runeIs('a')},
-		{Keys: "N", Hint: "mark read", Help: "an agent's page: mark that agent's unread lines read, none a For you card holds (asks first; z in Activity undoes it)", Act: ActMarkAllRead, OnPage: true, match: runeIs('N')},
+		{Keys: "N", Hint: "mark read", Help: "an agent's page: mark that agent's unread lines read, none a card in master's chat holds (asks first; z in Activity undoes it)", Act: ActMarkAllRead, OnPage: true, match: runeIs('N')},
 		{Keys: "a", Hint: "remember", Help: "Memory (F7) or a topic's page: remember your own words, in the compose window: its first line topic type importance (keep-both or supersedes=<id> for a second decision), the rest your words", Act: ActMemoryAdd, OnPage: true, match: runeIs('a')},
 		{Keys: "e", Hint: "edit", Help: "Memory (F7) or a topic's page: open the topic's file in $VISUAL or $EDITOR; on save it is checked (agentbus mem person check) and committed when clean, else left as saved with what is wrong", Act: ActMemoryEdit, OnPage: true, match: runeIs('e')},
 		{Keys: "x", Hint: "forget", Help: "a topic's page (F7, enter): forget the selected observation, after y (git history keeps it until agentbus mem person purge)", Act: ActMemoryForget, OnPage: true, match: runeIs('x')},
@@ -474,7 +472,7 @@ var (
 		{Keys: "z", Hint: "info", Help: "an agent's page in a terminal under 30 rows: open its Info frame, folded to one line (the state, its flags, the status), or fold it again", Act: ActInfoFold, OnPage: true, match: runeIs('z')},
 		{Keys: "s", Hint: "sources", Help: "a report's page: unfold or fold its sources line (" + sourcesMark + "N sources), one source a line, its ids links", Act: ActSources, OnPage: true, match: runeIs('s')},
 		{Keys: "1-3", Hint: "action", Help: "a report's page with suggested actions (the bar under it): run the n-th; open opens its page, reply shows the text the sender drafted and sends it as your press after y, never as your typed words (enter never runs one)", Act: ActRunAction, OnPage: true, match: runeIs('1', '2', '3')},
-		{Keys: "1-3", Hint: "context", Help: "an item's page (For you): open its n-th Context line, a message attached to it, in full (a click too; on a question's page, or a report's with actions, where the digits choose an option or an action, a click)", Act: ActContext, OnPage: true, match: runeIs('1', '2', '3')},
+		{Keys: "1-3", Hint: "context", Help: "an item's page: open its n-th Context line, a message attached to it, in full (a click too; on a question's page, or a report's with actions, where the digits choose an option or an action, a click)", Act: ActContext, OnPage: true, match: runeIs('1', '2', '3')},
 		{Keys: "X", Hint: "restart", Help: "Services (F3): restart the selected service (dispatch, missions) with agentbus service restart, after you confirm; the person's act, never an agent's; holders and Redis are not restarted here", Act: ActServiceRestart, OnPage: true, match: runeIs('X')},
 		{Keys: "l", Help: "Services (F3): the selected service's log (enter too; " + arrows + " choose the card, " + GlyphArrowL + GlyphArrowR + " too when side by side)", Act: ActServiceLog, OnPage: true, match: runeIs('l')},
 		{Keys: "esc q", Hint: "close", Act: ActClose, match: either(keyIs(keyEscape), runeIs('q'))},

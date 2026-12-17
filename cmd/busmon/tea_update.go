@@ -220,10 +220,6 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 		cmd = m.switchTab(int(act - ActTab1))
 	case ActTabNext, ActTabPrev: // the Kanban's are workKanbanKey's
 		m.stepTab(act == ActTabNext)
-	case ActTab5:
-		cmd = m.switchTab(4)
-	case ActTab6:
-		cmd = m.switchTab(5)
 	case ActUp:
 		l.Move(-1)
 	case ActDown:
