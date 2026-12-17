@@ -1,15 +1,15 @@
  agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread                                   15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44 
- PAUSED · /resume ends it now · resumes in 1h52 (lunch) ╭─ Chat · @master ─────────────────────────────────────────────────── directive ▼ ─╮
-╭─ Agents ──────────────────────────────────────────────│ to: @master                                                          · directive │
-│    agent          state     updated queue    ctx      │ ────────────────────────────────── Mon 10-26 ─────────────────────────────────── │
-│▶ ♙ foureyes       waiting   6m      —        —        │ 14:52 master (unverified)                                                        │
-│  ♙ master         waiting   12m     —        ━━━━━━ 21│   please look at the plan                                                        │
-│  ▲ sentinel       blocked   30m     —        —        │                                                                                  │
-│  ✓ architect      done      40m     —        —        │ 15:00 master (unverified)                                                        │
-│  ○ coder          paused    2m      —        ━━━━━━ 85│   ⚠ pending question: "Merge lot 1 now?"                                         │
-│  ▲ docs           blocked   50m     —        —        │     Enter on an empty input: its options                                         │
-│  ▲ qa             blocked   11m     —        —        │                                                                                  │
+ PAUSED · /resume ends it now · resumes in 1h52 (lunch) ╭──────────────────────────────────────────────────────────────────────────────────╮
+╭─ Agents ──────────────────────────────────────────────│  Chat   @master  │  ctx 21%                                          Directive ▼ │
+│    agent          state     updated queue    ctx      │ ──────────────────────────────────────────────────────────────────────────────── │
+│▶ ♙ foureyes       waiting   6m      —        —        │ ────────────────────────────────── Mon 10-26 ─────────────────────────────────── │
+│  ♙ master         waiting   12m     —        ━━━━━━ 21│ 14:52 master (unverified)                                                        │
+│  ▲ sentinel       blocked   30m     —        —        │   please look at the plan                                                        │
+│  ✓ architect      done      40m     —        —        │                                                                                  │
+│  ○ coder          paused    2m      —        ━━━━━━ 85│ 15:00 master (unverified)                                                        │
+│  ▲ docs           blocked   50m     —        —        │   ⚠ pending question: "Merge lot 1 now?"                                         │
+│  ▲ qa             blocked   11m     —        —        │     Enter on an empty input: its options                                         │
 │  ○ ui-grok        quota     3m      —        —        │                                                                                  │
 ╰───────────────────────────────────────────────────────│                                                                                  │
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────│                                                                                  │

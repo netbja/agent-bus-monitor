@@ -4,31 +4,42 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/netbja/agent-bus-monitor/bus"
 )
 
 // The chat pane's frame: its rect and zones, the card chip's row, the
 // layout of the thread's rows, and drawing it (chat-ui-v2-plan §2).
 
-// chatRect is the pane: the right three fifths, from under the header to
-// the bottom (§7); a narrow screen's whole width.
-func chatRect(w, h, headerH int) Rect {
+// chatRect is the pane: the right pct percent (chat.width, 40 to 80; any
+// other value the default three fifths), from under the header to the
+// bottom (§7); a narrow screen's whole width.
+func chatRect(w, h, headerH, pct int) Rect {
 	if w < mediumMinWidth {
 		return composeRect(w, h, headerH)
 	}
-	bw := w * 3 / 5
+	if pct < 40 || pct > 80 {
+		pct = 60
+	}
+	bw := w * pct / 100
 	return Rect{w - bw, headerH, bw, h - headerH}
+}
+
+// chatPane is the pane on this screen, at the person's chat.width.
+func (m Model) chatPane() Rect {
+	return chatRect(m.width, m.height, m.layout.Header.H, m.cfg.settings.ChatWidth)
 }
 
 // chatZones are the pane's parts: the thread's rows, the rule under it, the
 // composer's box and its text (2 lines, growing to 8: chat-ui-v2-plan C4,
-// T§8), the footer's one or two rows under it. Between the recipient row
-// and the footer, a pane too short for a thread row, its rule and the box
-// has the text alone (ruleY -1, no thread, no box). A card's chip takes the
-// row above the box (§7), when the text keeps a row.
+// T§8), the footer's rows under it. Between the header's rule and the
+// footer, a pane too short for a thread row, its rule and the box has the
+// text alone (ruleY -1, no thread, no box). A card's chip takes the row
+// above the box (§7), when the text keeps a row.
 func (m *Model) chatZones(c *composeState) (f, thread Rect, ruleY int, input Rect) {
-	f = chatRect(m.width, m.height, m.layout.Header.H)
+	f = m.chatPane()
 	iw, tw := max(1, f.W-4), chatTextW(f)
-	avail := max(1, f.H-3-m.chatFootN()) // from under the recipient row to above the footer
+	avail := max(1, f.H-4-m.chatFootN()) // from under the header's rule to above the footer
 	inH := min(max(len(c.area.rowsAt(tw)), 2), 8)
 	chip := 0
 	if cardChipOn(c) && avail >= 2 {
@@ -36,13 +47,17 @@ func (m *Model) chatZones(c *composeState) (f, thread Rect, ruleY int, input Rec
 	}
 	if avail < inH+4+chip { // the box's two borders, the rule, one thread row
 		inH = min(inH, avail-chip)
-		return f, Rect{f.X + 2, f.Y + 2, iw, 0}, -1, Rect{f.X + 6, f.Y + 2 + chip, tw, inH}
+		return f, Rect{f.X + 2, f.Y + chatTop, iw, 0}, -1, Rect{f.X + 6, f.Y + chatTop + chip, tw, inH}
 	}
 	input = Rect{f.X + 6, f.Y + f.H - 2 - m.chatFootN() - inH, tw, inH}
 	ruleY = input.Y - 2 - chip
-	thread = Rect{f.X + 2, f.Y + 2, iw, max(0, ruleY-(f.Y+2))}
+	thread = Rect{f.X + 2, f.Y + chatTop, iw, max(0, ruleY-(f.Y+chatTop))}
 	return f, thread, ruleY, input
 }
+
+// chatTop is the thread's first row in the pane: under its top border, the
+// header and the header's rule (chat-ui-v2-plan C1, T§2).
+const chatTop = 3
 
 // chatTextW is the composer's text width in pane f: the pane's inner width
 // less the box's borders, a space each side and the prompt "❯ ".
@@ -51,8 +66,7 @@ func chatTextW(f Rect) int { return max(1, f.W-10) }
 // chatFootN is the chat footer's rows (chatFootRows): one, or as many as
 // its hints need when they do not fit on one.
 func (m Model) chatFootN() int {
-	f := chatRect(m.width, m.height, m.layout.Header.H)
-	rows, _ := m.chatFootRows(max(1, f.W-4))
+	rows, _ := m.chatFootRows(max(1, m.chatPane().W-4))
 	return len(rows)
 }
 
@@ -67,7 +81,7 @@ func (m *Model) chatChipRow(c *composeState) (Rect, bool) {
 	if ruleY >= 0 { // above the box
 		y = in.Y - 2
 	}
-	if !cardChipOn(c) || y < f.Y+2 {
+	if !cardChipOn(c) || y < f.Y+chatTop {
 		return Rect{}, false
 	}
 	return Rect{f.X + 2, y, max(1, f.W-4), 1}, true
@@ -105,12 +119,18 @@ func (m *Model) chatLayout(c *composeState) {
 	if sig := askSigOf(m.chatAsks(ch.agent)); sig != ch.askSig { // a question asked or answered since the rows were drawn
 		ch.askSig, ch.dirty = sig, true
 	}
-	if ch.dirty || ch.rowsW != tr.W {
+	moved := ch.back != ch.laidBack // a key or a new message moved the thread since the last layout
+	relaid := ch.dirty || ch.rowsW != tr.W
+	if relaid {
 		before, anchor, off := len(ch.rows), "", 0
 		if ch.back > 0 && ch.back < len(ch.keys) { // scrolled up: the last row shown, as its message and its row in it
 			i := len(ch.keys) - 1 - ch.back
 			anchor = ch.keys[i]
 			off = i - slices.Index(ch.keys, anchor)
+			if !moved && anchor == ch.anchor && ch.anchorOff > off { // only relayouts since: the row the person left, clipped by a narrower message
+				off = ch.anchorOff
+			}
+			ch.anchor, ch.anchorOff = anchor, off
 		}
 		ch.rows, ch.keys = m.chatRows(ch, tr.W)
 		ch.rowsW, ch.dirty = tr.W, false
@@ -127,13 +147,19 @@ func (m *Model) chatLayout(c *composeState) {
 		}
 	}
 	ch.back = min(ch.back, max(0, len(ch.rows)-tr.H))
-	if ch.back == 0 {
+	switch {
+	case ch.back == 0:
 		ch.fresh = 0
+		ch.anchor, ch.anchorOff = "", 0
+	case moved && !relaid && ch.back < len(ch.keys): // the row the person now reads is the one to keep
+		i := len(ch.keys) - 1 - ch.back
+		ch.anchor, ch.anchorOff = ch.keys[i], i-slices.Index(ch.keys, ch.keys[i])
 	}
+	ch.laidBack = ch.back
 }
 
-// drawChat draws the pane: the title, the recipient row, the thread, the
-// rule (new messages below, the agent at work), the input and its hints.
+// drawChat draws the pane: the header and its rule, the thread, the rule
+// (new messages below, the agent at work), the input and its hints.
 func (m Model) drawChat(g *grid) {
 	c := m.ui.compose
 	f, tr, ruleY, in := m.chatZones(c)
@@ -143,17 +169,12 @@ func (m Model) drawChat(g *grid) {
 	for y := f.Y; y < f.Y+f.H; y++ {
 		drawLine(g, f.X, y, f.W, nil, false)
 	}
-	title := Line{{Text: "Chat", Role: RoleText}}
-	if r := c.recipient(); r != "" && !c.onTo {
-		title = append(title, Seg{Text: " " + GlyphNone + " ", Role: RoleMuted}, Seg{Text: "@" + Preview(r), Role: RoleAccent})
-	}
 	hue := panelHue[PanelActivity]
-	label := Line{{Text: modeWord(c.mode) + " " + GlyphDown, Role: RoleMuted}}
 	if c.mode != "" {
 		hue = RoleAttention
-		label = Line{{Text: modeWord(c.mode) + " " + GlyphDown, Role: RoleAttention, Bold: true}}
 	}
-	drawFrame(g, f.X, f.Y, f.W, f.H, Frame{Title: title, Label: label, Focused: true, Hue: hue})
+	drawFrame(g, f.X, f.Y, f.W, f.H, Frame{Focused: true, Hue: hue})
+	drawLine(g, f.X+2, f.Y+2, f.W-4, Line{{Text: strings.Repeat(glyphHorizontal, max(0, f.W-4)), Role: RoleLine}}, false)
 	style := borderCell(hue, true)
 	if ch := c.chat; ch != nil && tr.H > 0 { // the thread's and the input's scrollbars on the right border
 		drawScrollbar(g, f.X+f.W-1, tr.Y-1, tr.H+2, ScrollState{Total: len(ch.rows), Top: max(0, len(ch.rows)-ch.back-tr.H), Visible: tr.H}, style)
@@ -175,7 +196,11 @@ func (m Model) drawChat(g *grid) {
 		}
 	}
 	rule := m.chatStatusLine(c.chat)
-	m.drawComposeTo(g, c, f) // its completions over the thread's first row
+	if c.onTo || c.recipient() == "" { // the recipient's field, while edited or empty, takes the header's row
+		m.drawComposeTo(g, c, f) // its completions over the header's rule
+	} else {
+		drawLine(g, f.X+2, f.Y+1, f.W-4, m.chatHeader(c, f.W-4), false)
+	}
 	if ruleY >= 0 {
 		line := Line{{Text: strings.Repeat("─", max(0, f.W-4-rule.Width())), Role: RoleLine}}
 		drawLine(g, f.X+2, ruleY, f.W-4, append(rule, line...), false)
@@ -187,6 +212,71 @@ func (m Model) drawChat(g *grid) {
 	m.drawComposerBox(g, c, f, in, ruleY >= 0)
 	m.drawComposeInput(g, c, in)
 	m.drawComposeFootRow(g, c, f)
+}
+
+// chatHeader is the pane's header row in w cells (chat-ui-v2-plan C1, T§2):
+// the mint "Chat" badge, @agent, its client and its context fill, split by
+// thin bars, and the mode on the right. What is not known is not drawn. The
+// mode always keeps its place: on a narrow pane ctx gives way first, then
+// the client, then the agent's name is cut, then it and the badge go.
+func (m Model) chatHeader(c *composeState, w int) Line {
+	r := c.recipient()
+	badge := Line{{Text: " Chat ", Role: RoleOK, Pill: true}}
+	agent := "@" + Preview(r)
+	sep := Seg{Text: "  " + glyphVertical + "  ", Role: RoleLine}
+	var groups []Line // the optional groups, the first to give way last
+	if a := m.snap.agents[r]; a != nil {
+		if cl := chatClientOf(a); cl != "" {
+			groups = append(groups, Line{sep, {Text: cl, Role: RoleAttention, Bold: true}})
+		}
+		if pct, alert, ok := knownFill(a); ok {
+			groups = append(groups, Line{sep, {Text: "ctx ", Role: RoleMuted}, {Text: fmt.Sprintf("%.0f%%", pct), Role: ctxPctRole(pct, alert)}})
+		}
+	}
+	mode := Seg{Text: chatModeLabel(c.mode), Role: RoleMuted}
+	if c.mode != "" {
+		mode = Seg{Text: chatModeLabel(c.mode), Role: RoleAttention, Bold: true}
+	}
+	if Width(mode.Text) >= w {
+		return Line{{Text: Fit(mode.Text, w), Role: mode.Role, Bold: mode.Bold}}
+	}
+	room := w - Width(mode.Text) - 1 // a space at least before the mode
+	left := Line{}
+	switch head := badge.Width() + 2; {
+	case room >= head+Width(agent):
+		left = append(append(left, badge...), Seg{Text: "  "}, Seg{Text: agent, Role: RoleAccent, Bold: true})
+		for _, g := range groups {
+			if left.Width()+g.Width() > room {
+				break // the rest (ctx after the client) gives way
+			}
+			left = append(left, g...)
+		}
+	case room >= head+2: // the agent's name cut: "@c…"
+		left = append(append(left, badge...), Seg{Text: "  "}, Seg{Text: Fit(agent, room-head), Role: RoleAccent, Bold: true})
+	case room >= badge.Width():
+		left = append(left, badge...)
+	}
+	return append(left, Seg{Text: strings.Repeat(" ", w-left.Width()-Width(mode.Text))}, mode)
+}
+
+// chatClientOf is the agent's client as people call it, the name the
+// quota line uses ("claude-code" is "Claude"); its raw client when no
+// provider is known for it; "" when neither is known.
+func chatClientOf(a *agentState) string {
+	cl := a.client
+	if p := bus.ProviderFor(a.client, a.provider); p != "" {
+		cl = providerLabel(p)
+	}
+	if cl == "" {
+		return ""
+	}
+	return strings.ToUpper(cl[:1]) + cl[1:]
+}
+
+// chatModeLabel is the mode as the header shows it: "Directive ▼".
+func chatModeLabel(mode string) string {
+	w := modeWord(mode)
+	return strings.ToUpper(w[:1]) + w[1:] + " " + GlyphDown
 }
 
 // drawComposerBox draws the composer's frame around in (chat-ui-v2-plan C4,

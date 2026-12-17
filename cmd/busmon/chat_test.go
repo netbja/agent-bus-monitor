@@ -90,8 +90,8 @@ func TestChatIsARightPaneOverTheTab(t *testing.T) {
 		t.Fatalf("pane %+v, want the right 72 of 120 columns, from the header to the bottom", f)
 	}
 	rows := strings.Split(screen(m), "\n")
-	if !strings.Contains(rows[f.Y], "Chat") || !strings.Contains(rows[f.Y], "@coder") {
-		t.Fatalf("title row %q", rows[f.Y])
+	if !strings.Contains(rows[f.Y+1], "Chat") || !strings.Contains(rows[f.Y+1], "@coder") { // the header, under the frame's top (C1)
+		t.Fatalf("header row %q", rows[f.Y+1])
 	}
 	behind := false // the Board's first column header, left of the pane
 	for _, row := range rows {

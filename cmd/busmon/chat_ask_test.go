@@ -153,7 +153,11 @@ func TestChatScrolledUpKeepsItsRowsWhenQuestionsComeAndGo(t *testing.T) {
 	if len(offsets) < 2 {
 		t.Fatalf("every view ended on the same row of a message %v: the offset is not tested", offsets)
 	}
-	m = keys(t, withAsks(t, m, old), kPgUp, kPgUp, kPgUp, kPgUp, kPgUp)
+	m = withAsks(t, m, old)
+	for prev := -1; m.ui.compose.chat.back != prev && !strings.Contains(threadRows(m), "older than the view?"); { // up to its time, however tall the thread is (C1's header rule took a row)
+		prev = m.ui.compose.chat.back
+		m = keys(t, m, kPgUp)
+	}
 	if !strings.Contains(threadRows(m), "older than the view?") {
 		t.Fatalf("the older question is not in the thread:\n%s", threadRows(m))
 	}
