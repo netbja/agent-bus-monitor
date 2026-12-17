@@ -170,10 +170,10 @@ func (m Model) headerData() headerData {
 		plan: s.plan, now: m.now, shell: true, others: othersSummary(m.others, m.cfg.project, time.Now())}
 }
 
-// stripOfShell is the header's strip: For you's chips, and master's
-// messages the chat has not shown.
+// stripOfShell is the header's strip: master's chat's open cards, and
+// master's messages the chat has not shown.
 func (m Model) stripOfShell() queueStrip {
-	q := m.board.strip(activityUnread(m.feed.feed))
+	q := m.inboxStrip(activityUnread(m.feed.feed))
 	q.chat, q.master = m.chatUnseen(), m.masterName()
 	return q
 }

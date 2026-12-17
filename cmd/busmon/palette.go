@@ -84,7 +84,7 @@ func init() {
 		a("health", "the project's measured checks", ActHealth, "f5"),
 		a("help", "every key, and these commands", ActHelp, "f1", "?"),
 		a("plan", "the plan's tasks", ActPlan, "p"),
-		a("triage", "the first For you card: what waits for you", ActTriage, "T"),
+		a("triage", "the chat on master at the oldest open card: what waits for you", ActTriage, "T"),
 		a("tokens", "tokens per project and agent", ActTokens, "U"),
 		a("settings", "the settings page", ActSettings, "C", "config"),
 		a("projects", "every project of this host", ActProjects, "M"),

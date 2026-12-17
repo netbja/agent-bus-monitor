@@ -508,29 +508,6 @@ func TestBoardUndeliveredMerge(t *testing.T) {
 	}
 }
 
-// foureyes' kanban-3 nit M1b: a ready merge sharing its card with another
-// For you record (a wait on the same task) is a decide in the strip, not a
-// merge; the total is For you's count either way.
-func TestBoardStripMergeOrDecide(t *testing.T) {
-	merge := nowRecord{Kind: "merge", ID: "a" + strings.Repeat("0", 39), Section: nowNeedsYou, Word: "merge", mergeable: true}
-	wait := nowRecord{Kind: "foryou", ID: "wait:coder:1", Section: nowNeedsYou, Word: "wait"}
-	for _, c := range []struct {
-		name          string
-		recs          []nowRecord
-		decide, merge int
-	}{
-		{"a ready merge alone", []nowRecord{merge}, 0, 1},
-		{"a ready merge and a wait", []nowRecord{merge, wait}, 1, 0},
-		{"a wait alone", []nowRecord{wait}, 1, 0},
-	} {
-		b := boardOf(nowModel{Rows: []nowRow{{Key: "task:x", Owner: "coder", Records: c.recs}}}, nowInput{}, false)
-		q := b.strip(0)
-		if q.decide != c.decide || q.merge != c.merge || q.decide+q.merge != b.forYouCount() {
-			t.Errorf("%s: strip %+v, For you %d", c.name, q, b.forYouCount())
-		}
-	}
-}
-
 // foureyes' kanban-3 nit M2: a notice thread is off the Board without the
 // filter all (or notices), in In progress's other fold with it.
 func TestBoardNoticeNeedsAll(t *testing.T) {

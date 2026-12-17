@@ -303,7 +303,7 @@ var (
 		{Keys: "m", Help: "Activity: the selected line read or unread (a line a For you card holds: open its card, T)", Act: ActMarkToggle, Panels: activityOnly, match: runeIs('m')},
 		{Keys: "z", Help: "Activity: undo the last N or m, once", Act: ActMarkUndo, Panels: activityOnly, match: runeIs('z')},
 		{Keys: "Y", Help: "Activity: copy the lines it shows, as filtered, as text", Act: ActCopyList, Panels: activityOnly, match: runeIs('Y')},
-		{Keys: "T", Hint: "triage", Help: "the Board's first For you card: what waits for you, most urgent first; once a card is answered or merged the cursor is on the next one; not t, the tour", Act: ActTriage, match: runeIs('T')},
+		{Keys: "T", Hint: "inbox", Help: "the chat on master at the oldest open card: what waits for you; Ctrl+T there walks the open cards; not t, the tour", Act: ActTriage, match: runeIs('T')},
 		{Keys: "!", Hint: "answer", Alt: "F4", Act: ActAsk, match: either(keyIs(keyF4), runeIs('!'))},
 		{Keys: "w", Help: "on a Board card with a warning or in Blocked: nudge its owner, the chat with \"nudge: <the warning>\" written in, sent only when you send; elsewhere answer the open question, or with none open write to master", Act: ActAskOrWrite, match: runeIs('w')},
 		{Keys: "Z", Help: "put the project to sleep (agentbus suspend), or, when it is suspended, bring it back (agentbus resume); asks first", Act: ActSleep, match: runeIs('Z')},

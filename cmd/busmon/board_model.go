@@ -145,19 +145,6 @@ func (b boardModel) count(c boardCol) int {
 	return n
 }
 
-// strip is the header's strip from the cards with an item: the merges the
-// person's m may do, the rest to decide; decide + merge is their count.
-func (b boardModel) strip(unread int) queueStrip {
-	q := queueStrip{unread: unread}
-	for _, c := range b.You {
-		if c.merge {
-			q.merge++
-		} else {
-			q.decide++
-		}
-	}
-	return q
-}
 
 // boardOf places nm's rows (§3.2). all is Now's filter all: the threads
 // between agents show too (§3.2, filter all).

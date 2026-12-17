@@ -23,7 +23,7 @@ import (
 
 // tourVersion is bumped by a release that changes a page's meaning (each
 // page carries the version it last changed in); a wording fix does not.
-const tourVersion = 8
+const tourVersion = 9
 
 // tourMarkerFile sits beside the per-project caches; its name is no valid
 // project name, so no project's cache can be read or written as it.
@@ -183,11 +183,11 @@ func tourGuardian() guardianSummary {
 }
 
 var tourBook = []tourPage{
-	{title: "Welcome to busmon", since: 8, blocks: []tourBlock{ // 4: For you is an inbox (home-inbox-drawer); 6: agentbus init (onboarding §12.7); 7: the tabs Now, Plan, Activity (busmon-three-tabs §9); 8: the Board (busmon-kanban §4)
+	{title: "Welcome to busmon", since: 9, blocks: []tourBlock{ // 4: For you is an inbox (home-inbox-drawer); 6: agentbus init (onboarding §12.7); 7: the tabs Now, Plan, Activity (busmon-three-tabs §9); 8: the Board (busmon-kanban §4); 9: three columns, the inbox in the chat (board-redesign §3.1, §4)
 		para(tx("busmon shows what your agents are doing and what waits for you. A few short pages;"),
 			ky(ModeTour, ActClose), tx("skips, and"), ky(ModeShell, ActHelp), tx("then"), ky(ModeOverlay, ActTour), tx("brings them back.")),
 		rows(panelRow(PanelAgents, "each agent, its state and how fresh it is"),
-			panelRow(PanelNow, "one card per task in the column of its stage: For you, In progress, Review, Merge, Blocked; a warning is a mark on its card"),
+			panelRow(PanelNow, "one card per task in the column of its stage: In progress, Review, Blocked; a warning is a mark on its card, what waits for you a card in master's chat"),
 			panelRow(PanelPlan, "the plan's roadmap: now, next, later"),
 			panelRow(PanelActivity, "everything said on the bus, live")),
 		para(ky(ModeShell, ActNextPanel), tx("moves the focus between panels;"), ky(ModeShell, ActTab1), tx("pick one of the tabs;"), ky(ModeShell, ActColNext), tx("move between the Board's columns.")),
@@ -207,8 +207,8 @@ var tourBook = []tourPage{
 			krow(cells(ky(ModeShellAsk, ActAskOther)), tx("Other: write your own answer in the compose window"))),
 		para(tx("Your answer wakes the agent; nothing else is needed.")),
 	}},
-	{title: "Useful keys", since: 7, blocks: []tourBlock{ // 2: request priority; 3: triage (busmon-queue-triage); 5: p, the plan drawer (home-inbox-drawer), now the Plan full screen (r7 §B10.5); 7: Now (busmon-three-tabs §9)
-		rows(krow(cells(ky(ModeShell, ActTriage)), tx("the first For you card: what waits for you, most urgent first")),
+	{title: "Useful keys", since: 9, blocks: []tourBlock{ // 2: request priority; 3: triage (busmon-queue-triage); 5: p, the plan drawer (home-inbox-drawer), now the Plan full screen (r7 §B10.5); 7: Now (busmon-three-tabs §9); 9: T, the inbox (board-redesign §6)
+		rows(krow(cells(ky(ModeShell, ActTriage)), tx("the chat on master at the oldest open card: what waits for you")),
 			krow(cells(ky(ModeShell, ActOpen)), tx("open a line (once: in place; twice: the full text)")),
 			krow(cells(ky(ModeShell, ActNextUnread)), tx("the next unread line for you")),
 			krow(cells(ky(ModeShell, ActPlan)), tx("the Plan full screen (esc returns)")),
@@ -219,9 +219,9 @@ var tourBook = []tourPage{
 			krow(cells(ky(ModeShell, ActHealth)), tx("project health")),
 			krow(cells(ky(ModeShell, ActQuit)), tx("quit"))),
 	}},
-	{title: "The header", since: 3, blocks: []tourBlock{ // 3: the queue strip (busmon-queue-triage)
+	{title: "The header", since: 9, blocks: []tourBlock{ // 3: the queue strip (busmon-queue-triage); 9: one for-you count (board-redesign §4.2)
 		rows(pillRow(func(string) Line { return stripLine(queueStrip{decide: 2, merge: 1, unread: 3}, "", false) },
-			tx("what waits for you: "+GlyphHuman+" to decide, "+GlyphGate+" to merge, "+GlyphDotFull+" unread; a click goes to the first")),
+			tx("what waits for you: "+GlyphGate+" the open cards in master's chat, "+GlyphDotFull+" unread; a click goes to the first")),
 			pillRow(func(string) Line { return healthSeg(health{ok: true}, time.Time{}, false) }, tx("busmon reads the bus")),
 			pillRow(func(string) Line { return dispatchSeg("up", false) }, tx("the service that wakes idle agents runs")),
 			pillRow(func(string) Line { return missionsSeg("up", true, false) }, tx("the conductor runs, armed: it starts the missions it is given")),

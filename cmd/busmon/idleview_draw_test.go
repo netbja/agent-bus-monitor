@@ -196,7 +196,7 @@ func TestIdleViewWideButShort(t *testing.T) {
 // merge counts when the person's m may do it (busmon-kanban §3.4).
 func TestIdleViewCountsMerges(t *testing.T) {
 	m := idleAt(t, 140, 40)
-	q := m.board.strip(0)
+	q := m.inboxStrip(0)
 	m.snap.mergeQ.Items = append(m.snap.mergeQ.Items, bus.MergeItem{Head: "abc123" + strings.Repeat("0", 34), Branch: "coder/x", Title: "merge PR 7", Mergeable: true})
 	m.refresh()
 	d := m.idleData()
