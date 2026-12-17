@@ -1,30 +1,30 @@
  agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread               15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   ‖ held by quota grok 100% · resets 15:44  
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
-─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 0 · Review 0 › Merge 0 · Blocked 0 ─ 4 · 4 act ─╮
-│Waits on you · foureyes needs you in its terminal · t                                                                 │
-│For you              ╭─ Useful keys ────────────────────────────────────────────────────── 4/5 ─╮                    0│
-│─────────────────────│                                                                          │─────────────────────│
-│▌review lot 1?       │   T      the first For you card: what waits for you, most urgent first   │                     │
-│▌ ask · "Merge lot 1 │   enter  open a line (once: in place; twice: the full text)              │                     │
-│▌ ! answer · enter op│   u      the next unread line for you                                    │                     │
-│                     │   R      since you left: what happened since your last visit, in         │                     │
-│ need a decision on t│          Activity                                                        │                     │
-│  wait               │   p P    the Plan full screen (esc returns)                              │                     │
-│  c chat · enter open│   f      filter Activity                                                 │                     │
-│                     │   + -    Board and Plan: a tracked request's priority; agents take high  │                     │
-│ blocked: waiting for│          first                                                           │                     │
-│  wait               │   F1 ?   help, every key                                                 │                     │
-│  screen not readable│   F3     services                                                        │                     │
-│  t terminal · c chat│   F5     project health                                                  │                     │
+╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
+│    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
+│▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the…┃
+│  ♙ master         wa╭─ Useful keys ────────────────────────────────────────────────────── 4/5 ─╮e my ask             ┃
+│  ▲ sentinel       bl│                                                                          │alth ok              │
+│  ✓ architect      do│   T      the first For you card: what waits for you, most urgent first   │ec merged            │
+│  ○ coder          pa│   enter  open a line (once: in place; twice: the full text)              │smon-charm-b: b1 she…▼
+╰─────────────────────│   u      the next unread line for you                                    │─────────────────────╯
+╭─  1 Board   2 Plan  │   R      since you left: what happened since your last visit, in         │0 cards · 4 actions ─╮
+│Waits on you · fourey│          Activity                                                        │                     │
+│In progress          │   p P    the Plan full screen (esc returns)                              │                    0│
+│─────────────────────│   f      filter Activity                                                 │─────────────────────│
+│▌▼ 5 other open      │   + -    Board and Plan: a tracked request's priority; agents take high  │                     │
+│                     │          first                                                           │                     │
+│ ◆ ask review lot 1? │   F1 ?   help, every key                                                 │                     │
+│  ask · "Merge lot 1 │   F3     services                                                        │                     │
+│  ! answer · enter op│   F5     project health                                                  │                     │
 │                     │   q      quit                                                            │                     │
-│ look at b1          │                                                                          │                     │
-│  review · asks your │ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │
+│ ◆ prompt need a deci│                                                                          │                     │
+│  wait               │ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │
 │  c chat · enter open╰──────────────────────────────────────────────────────────────────────────╯                     │
 │                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
+│ ◆ prompt blocked: waiting for an answ…                                                                               │
+│  wait                                                                                                                │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  enter next   ← back   esc skip                                                                                         

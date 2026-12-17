@@ -1,40 +1,40 @@
  agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 3 decisions   ● 2 unread               15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   ‖ held by quota grok 100% · resets 15:44  
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie · +2 alerts (F5)                                   
-─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 3 · In progress 2 · Review 2 › Merge 0 · Bl… ─ 8 · 3 act · 2 ⚠ ─╮
+╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-8 of 10 ─╮
+│    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
+│▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the…┃
+│  ✓ architect      done      40m     —        —           —     —     escalating               spec merged            ┃
+│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 she…┃
+│  ▲ docs           blocked   50m     —        —           —     —     armed · stale 2          waiting for the PR     ┃
+│  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota           ┃
+│  ○ ui-grok        quota     3m      —        —           —     —     swapping                 reviewed               │
+│  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                │
+│  ○ reviewer-codex idle      —       —        —           —     —                                                     ▼
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────── 5 cards · 3 actions · 2 ⚠ ─╮
 │Waits on you · foureyes needs you in its terminal · t                                                                 │
-│For you                               3 In progress                           2 Review                               2│
+│In progress                           2 Review                                2 Blocked                              1│
 │─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────│
-│ review lot 1?              master · 4m ▌acl-sync-3                 coder2 · 4h  slow-review                coder · 5d│
-│  ask · "Merge lot 1 now?"              ▌ ⚠ no reply 3h since accept              ⚠ waits reviewer-codex 5d           │
-│  ! answer · enter open                 ▌ w nudge · c chat · enter open           w nudge · c chat · enter open       │
+│▌acl-sync-3                 coder2 · 4h  slow-review                 coder · 5d  quota-fix                    qa · 40m│
+│▌ ⚠ no reply 3h since accept              ⚠ waits reviewer-codex 5d               ✗ blocked · out of quota            │
+│▌ w nudge · c chat · enter open           w nudge · c chat · enter open           w nudge · c chat · enter open       │
 │                                                                                                                      │
-│ need a decision on the … foureyes · 6m  busmon-charm-b              coder · 1h  spec-review               coder · 25m│
-│  wait                                    accepted 20m ago                        review · waits foureyes 25m         │
-│  c chat · enter open                     c chat · enter open                     c chat · enter open                 │
+│ busmon-charm-b              coder · 1h  spec-review                coder · 25m                                       │
+│  accepted 20m ago                        review · waits foureyes 25m                                                 │
+│  c chat · enter open                     c chat · enter open                                                         │
 │                                                                                                                      │
-│ look at b1                       coder  ▼ 5 queued                                                                   │
-│  review · asks your review                                                                                           │
-│  c chat · enter open                    cleaning-6-wake wake on demand,… coder                                       │
-│                                          waits · after cleaning-5                                                    │
-│                                          c chat · enter open                                                         │
+│ ▼ 5 queued                                                                                                           │
 │                                                                                                                      │
-│                                         cleaning-7-autopark auto-park a… coder                                       │
-│                                          waits · after cleaning-5                                                    │
-│                                          c chat · enter open                                                         │
+│ cleaning-6-wake wake on demand,… coder                                                                               │
+│  waits · after cleaning-5                                                                                            │
+│  c chat · enter open                                                                                                 │
 │                                                                                                                      │
-│                                         cleaning-8-retire retire by rul… coder                                       │
-│                                          waits · after cleaning-5                                                    │
-│                                          c chat · enter open                                                         │
+│ cleaning-7-autopark auto-park a… coder                                                                               │
+│  waits · after cleaning-5                                                                                            │
+│  c chat · enter open                                                                                                 │
 │                                                                                                                      │
-│                                         code-intel-3 install and doctor  coder                                       │
-│                                          waits · after code-intel-2                                                  │
-│                                          c chat · enter open                                                         │
-│                                                                                                                      │
-│                                         notes-tidy                   docs · 2m                                       │
-│                                          queued · for docs                                                           │
-│                                          c chat · enter open                                                         │
+│ cleaning-8-retire retire by rul… coder                                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  enter expand   + - priority   ←→ h l column   d done   T triage   p P plan   tab frame   F1 help   F5 health           

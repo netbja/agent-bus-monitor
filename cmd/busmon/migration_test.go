@@ -142,8 +142,8 @@ func TestMigrationTable(t *testing.T) {
 				t.Fatalf("V: releases shown %v, unchanged", before)
 			}
 		}},
-		{"Triage T", "T jumps to the first For you card (busmon-kanban §2)", now, func(t *testing.T, w *world) {
-			if w.m = keys(t, w.m, 'T'); w.m.rd.open() || w.m.ui.focus != PanelNow || w.m.ui.now.col != boardForYou {
+		{"Triage T", "T jumps to the Board's first card with an item (busmon-kanban §2, board-redesign §3.1)", now, func(t *testing.T, w *world) {
+			if w.m = keys(t, w.m, 'T'); w.m.rd.open() || w.m.ui.focus != PanelNow {
 				t.Fatalf("T: reader %v focus %v column %v", w.m.rd.open(), w.m.ui.focus, w.m.ui.now.col)
 			}
 		}},

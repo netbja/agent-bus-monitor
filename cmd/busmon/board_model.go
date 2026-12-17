@@ -1,34 +1,36 @@
 package main
 
 import (
+	"cmp"
+	"slices"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/plan"
 )
 
-// The Board's model (busmon-kanban §3): Now's rows (nowOf) placed in five
-// columns from their records, never from their section or their words. A
-// row goes to the first column whose rule holds, in placement precedence
-// For you > Blocked > Merge > Review > In progress (§3.1); the columns are
-// drawn in another order (boardCol). Health records place nothing: they
-// mark the card (§3.2). No renderer reads it yet (step 4).
+// The Board's model (busmon-kanban §3, board-redesign §3.1): Now's rows
+// (nowOf) placed in three columns from their records, never from their
+// section or their words. A row goes to its stage's column, the first whose
+// rule holds in placement precedence Blocked > Merge > Review > In progress;
+// Merge is drawn in Review. What a card asks of the person (its attention
+// items) never moves it: it marks its head ◆, and a row with items and no
+// stage is no card (board-redesign §3.1: the chat holds it). Health records
+// place nothing: they mark the card (§3.2).
 
 // boardCol is a column, in drawing order (§3.1).
 type boardCol int
 
 const (
-	boardForYou boardCol = iota
-	boardInProgress
-	boardReview
-	boardMerge
+	boardInProgress boardCol = iota
+	boardReview              // Merge's cards too, merge-ready first (board-redesign §3.1)
 	boardBlocked
 	boardDone // drawn with d only
 	boardCols
 )
 
 func (c boardCol) String() string {
-	return [...]string{"For you", "In progress", "Review", "Merge", "Blocked", "Done"}[c]
+	return [...]string{"In progress", "Review", "Blocked", "Done"}[c]
 }
 
 // boardPlace is what a record says of its row's place, in placement
@@ -48,7 +50,7 @@ const (
 	placeNone // places nothing: a health mark
 )
 
-var placeCol = map[boardPlace]boardCol{placeForYou: boardForYou, placeBlocked: boardBlocked, placeMerge: boardMerge,
+var placeCol = map[boardPlace]boardCol{placeBlocked: boardBlocked, placeMerge: boardReview,
 	placeReview: boardReview, placeInProgress: boardInProgress, placeDone: boardDone}
 
 // boardMark is a health mark on a card: an amber ⚠ and its note (§3.2).
@@ -83,17 +85,17 @@ func attnOf(rec nowRecord) attnItem {
 }
 
 // boardCard is one row on the board: its workflow stage, and the items it
-// asks of the person (board-plan-refinements §2). It is in For you while
-// it has an item, else in its stage's column; nothing stores the column.
+// asks of the person (board-plan-refinements §2). It is in its stage's
+// column whatever its items (board-redesign §3.1); nothing stores the column.
 type boardCard struct {
 	Row    nowRow
 	Col    boardCol
-	Stage  boardPlace  // the minimum place of its records, For you's left out; placeNone when it has none
-	Attn   []attnItem  // its For you records, each by its source key
+	Stage  boardPlace  // the minimum place of its records, items left out; placeNone when it has none
+	Attn   []attnItem  // its attention records, each by its source key: the head's ◆
 	Owner  string      // the row's, or master's for a plan answer master is to record
 	Marks  []boardMark // ⚠
 	Queued bool        // a queued row drawn as a card: its mark must not hide in the fold
-	merge  bool        // For you only for a merge the person's m may do (the strip's merge chip)
+	merge  bool        // its items are only a merge the person's m may do (the strip's merge chip)
 }
 
 // boardItem is a column's entry: one card, or a group of two or more with
@@ -112,21 +114,26 @@ type boardModel struct {
 	Cols   [boardCols][]boardItem
 	Queued []boardCard // requested, or a plan task waiting on another: "› N queued"
 	Other  []boardCard // a thread with no stage (filter all): "› N other open"
+	// You are the cards with an attention item, in Now's order: in their
+	// columns, or on no column when they have no stage. Not drawn as a
+	// column: the header's count, T and the Plan's count read it (§4.2).
+	You []boardCard
 	// Unplaced are the records no rule of §3.2 places, "kind/word": a
 	// kind added later must be placed by its PR (the step 3 test fails).
 	Unplaced []string
 }
 
-// forYouCount is For you's cards, a group's members counted: the one
-// "waits for you" every reader shows (§3.4).
-func (b boardModel) forYouCount() int { return b.count(boardForYou) }
+// forYouCount is the cards with an item: the one "waits for you" every
+// reader shows (§3.4).
+func (b boardModel) forYouCount() int { return len(b.You) }
 
-// actions are For you's items: a card with two asks is one card, two
-// actions (board-plan-refinements §2).
+// actions are the items of the Board's cards: a card with two asks is one
+// card, two actions (board-plan-refinements §2). An item with no card is
+// not the Board's (board-redesign §3.1).
 func (b boardModel) actions() int {
 	n := 0
-	for _, it := range b.Cols[boardForYou] {
-		for _, c := range it.Cards {
+	for _, c := range b.You {
+		if c.onBoard() {
 			n += len(c.Attn)
 		}
 	}
@@ -141,17 +148,15 @@ func (b boardModel) count(c boardCol) int {
 	return n
 }
 
-// strip is the header's strip from For you's cards: the merges the
-// person's m may do, the rest to decide; decide + merge is For you's count.
+// strip is the header's strip from the cards with an item: the merges the
+// person's m may do, the rest to decide; decide + merge is their count.
 func (b boardModel) strip(unread int) queueStrip {
 	q := queueStrip{unread: unread}
-	for _, it := range b.Cols[boardForYou] {
-		for _, c := range it.Cards {
-			if c.merge {
-				q.merge++
-			} else {
-				q.decide++
-			}
+	for _, c := range b.You {
+		if c.merge {
+			q.merge++
+		} else {
+			q.decide++
 		}
 	}
 	return q
@@ -167,11 +172,20 @@ func boardOf(nm nowModel, in nowInput, all bool) boardModel {
 			continue // the alert line's, or a thread between agents the filter hides
 		}
 		card, place := b.place(r, in)
+		if len(card.Attn) > 0 {
+			b.You = append(b.You, card)
+		}
 		switch place {
-		case placeOff:
-			continue
+		case placeOff, placeNone: // no stage: no card (board-redesign §3.1)...
+			if len(card.Attn) == 0 {
+				continue
+			}
+			// ...but its items stay reachable until step 3 draws them in master's chat: a ◆ card in
+			// In progress's "other open" fold (master's option B, board-redesign §8).
+			card.Col = boardInProgress
+			b.Other = append(b.Other, card)
 		case placeQueued:
-			if len(card.Marks) > 0 { // a mark is never hidden in a fold (§3.2)
+			if len(card.Marks) > 0 || len(card.Attn) > 0 { // a mark or an item is never hidden in a fold (§3.2)
 				card.Col, card.Queued = boardInProgress, true
 				cols[boardInProgress] = append(cols[boardInProgress], card)
 				continue
@@ -184,11 +198,62 @@ func boardOf(nm nowModel, in nowInput, all bool) boardModel {
 			cols[card.Col] = append(cols[card.Col], card)
 		}
 	}
+	// Review: merge-ready first, then as sortNow ordered them (board-redesign §3.1).
+	slices.SortStableFunc(cols[boardReview], func(x, y boardCard) int {
+		return cmp.Compare(boolRank(!cardMergeReady(x)), boolRank(!cardMergeReady(y)))
+	})
 	for c := range cols {
 		b.Cols[c] = groupCards(cols[c])
 	}
+	for i := range b.You { // the column its card was drawn in
+		b.You[i].Col = youCol(b, b.You[i].Row.Key, b.You[i].Col)
+	}
 	return b
 }
+
+// youCol is the column key's card is drawn in, else col.
+func youCol(b boardModel, key string, col boardCol) boardCol {
+	for c := range b.Cols {
+		for _, it := range b.Cols[c] {
+			for _, cd := range it.Cards {
+				if cd.Row.Key == key {
+					return boardCol(c)
+				}
+			}
+		}
+	}
+	return col
+}
+
+// boolRank orders false before true.
+func boolRank(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// cardMergeReady: the card's PR is in Merge and the person's m may merge it.
+func cardMergeReady(c boardCard) bool {
+	if c.Stage != placeMerge {
+		return false
+	}
+	for _, rec := range c.Row.Records {
+		if rec.Kind == "merge" && rec.mergeable {
+			return true
+		}
+	}
+	return false
+}
+
+// staged: the card has a workflow stage of its own (board-redesign §3.1).
+func (c boardCard) staged() bool { return c.Stage != placeNone && c.Stage != placeOff }
+
+// onBoard: the card is drawn, in a column or a fold. Until step 3 of
+// board-redesign §8 draws the unlinked items in master's chat, a card with
+// items and no stage is drawn too, in In progress's "other open" fold
+// (master's option B); step 3 takes them off the Board.
+func (c boardCard) onBoard() bool { return c.staged() || len(c.Attn) > 0 }
 
 // cardGroup is a card's group key (§3.3): its owner and cause, "" when it
 // folds with nothing.
@@ -264,10 +329,7 @@ func (b *boardModel) place(r nowRow, in nowInput) (boardCard, boardPlace) {
 	}
 	card.Stage = best
 	card.merge = len(card.Attn) > 0 && merge && !other
-	switch {
-	case len(card.Attn) > 0:
-		return card, placeForYou
-	case best == placeNone:
+	if best == placeNone {
 		return card, placeOff
 	}
 	return card, best
@@ -355,8 +417,8 @@ func planPlace(rec nowRecord, ask bool) (boardPlace, *boardMark, bool) {
 			return placeForYou, nil, true
 		case rec.plan == plan.Blocked: // another's, a mission's block included
 			return placeBlocked, nil, true
-		case ask: // the ask record places it in For you
-			return placeNone, nil, true
+		case ask: // waits on the person's answer to its ask: in progress, the ask its item
+			return placeInProgress, nil, true
 		}
 		return placeInProgress, &boardMark{Word: "waiting", Note: "waits for you, no question asked"}, true
 	case plan.Answered, plan.InProgress:

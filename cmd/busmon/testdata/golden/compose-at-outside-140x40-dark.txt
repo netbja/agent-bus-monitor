@@ -1,39 +1,39 @@
  agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread                                   15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) ╭─ Chat · @coder ──────────────────────────────────────────────────── directive ▼ ─╮
-─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant│ to: @coder                                                           · directive │
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4│ ────────────────────────────────── Mon 10-26 ─────────────────────────────────── │
-│Waits on you · foureyes needs you in its terminal · t  │ 14:50 you? (unverified)                                                          │
-│For you                                      4 In progr│   review lot 1                                                                   │
+╭─ Agents ──────────────────────────────────────────────│ to: @coder                                                           · directive │
+│    agent          state     updated queue    ctx      │ ────────────────────────────────── Mon 10-26 ─────────────────────────────────── │
+│▶ ♙ foureyes       waiting   6m      —        —        │ 14:50 you? (unverified)                                                          │
+│  ♙ master         waiting   12m     —        ━━━━━━ 21│   review lot 1                                                                   │
+│  ▲ sentinel       blocked   30m     —        —        │                                                                                  │
+│  ✓ architect      done      40m     —        —        │                                                                                  │
+│  ○ coder          paused    2m      —        ━━━━━━ 85│                                                                                  │
+│  ▲ docs           blocked   50m     —        —        │                                                                                  │
+│  ▲ qa             blocked   11m     —        —        │                                                                                  │
+│  ○ ui-grok        quota     3m      —        —        │                                                                                  │
+╰───────────────────────────────────────────────────────│                                                                                  │
+╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────│                                                                                  │
+│Waits on you · foureyes needs you in its terminal · t  │                                                                                  │
+│In progress                                  0 Review  │                                                                                  │
 │────────────────────────────────────────────── ────────│                                                                                  │
-│▌review lot 1?                     master · 4m  › 1 oth│                                                                                  │
-│▌ ask · "Merge lot 1 now?"                             │                                                                                  │
-│▌ ! answer · enter open                                │                                                                                  │
+│▌▼ 5 other open                                 nothing│                                                                                  │
 │                                                       │                                                                                  │
-│ need a decision on the width r… foureyes · 6m         │                                                                                  │
-│  wait                                                 │                                                                                  │
-│  c chat · enter open                                  │                                                                                  │
+│ ◆ ask review lot 1?               master · 4m         │                                                                                  │
+│  ask · "Merge lot 1 now?"                             │                                                                                  │
+│  ! answer · enter open                                │                                                                                  │
 │                                                       │                                                                                  │
-│ blocked: waiting for an answer… sentinel · 1m         │                                                                                  │
-│  wait                                                 │                                                                                  │
-│  screen not readable here: no holder on this…         │                                                                                  │
-│  t terminal · c chat · enter open                     │                                                                                  │
-│                                                       │                                                                                  │
-│ look at b1                              coder         │                                                                                  │
-│  review · asks your review                            │                                                                                  │
-│  c chat · enter open                                  │                                                                                  │
-│                                                       │                                                                                  │
-│                                                       │╭────────────────────────────────────────────────────────────────────────────────╮│
-│                                                       ││ outside the project: type the path yourself                                    ││
+│ ◆ prompt need a decision on th… foureyes · 6m         │                                                                                  │
+│  wait                                                 │╭────────────────────────────────────────────────────────────────────────────────╮│
+│  c chat · enter open                                  ││ outside the project: type the path yourself                                    ││
 │                                                       ││                                                                                ││
+│ ◆ prompt blocked: waiting for … sentinel · 1m         ││                                                                                ││
+│  wait                                                 ││                                                                                ││
+│  screen not readable here: no holder on this…         ││                                                                                ││
+│  t terminal · c chat · enter open                     ││                                                                                ││
 │                                                       ││                                                                                ││
-│                                                       ││                                                                                ││
-│                                                       ││                                                                                ││
-│                                                       ││                                                                                ││
-│                                                       ││                                                                                ││
-│                                                       ││                                                                                ││
-│                                                       │╰────────────────────────────────────────────────────────────────────────────────╯│
-│                                                       │ Please read @/etc                                                                │
+│ ◆ answer look at b1                     coder         ││                                                                                ││
+│  review · asks your review                            │╰────────────────────────────────────────────────────────────────────────────────╯│
+│  c chat · enter open                                  │ Please read @/etc                                                                │
 │                                                       │                                                                                  │
 ╰───────────────────────────────────────────────────────│                                                                                  │
 ›                                                       │ ↑↓ choose   enter insert   tab open fo… outside the project: type the path your… │

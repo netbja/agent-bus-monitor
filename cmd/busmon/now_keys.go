@@ -111,12 +111,17 @@ func (m *Model) selectNowNeedsYou() bool {
 func (m *Model) selectNowRow(ok func(nowRow) bool) bool {
 	b := m.boardShown(parseBoardFilter(m.ui.now.filter))
 	for _, c := range boardColsOf(m.ui.now.done) {
+		cards := []boardCard{}
 		for _, it := range b.Cols[c] {
-			for _, card := range it.Cards {
-				if ok(card.Row) {
-					m.focusTab(PanelNow)
-					return m.selectCardKey(card.Row.Key)
-				}
+			cards = append(cards, it.Cards...)
+		}
+		if c == boardInProgress { // its folds under its cards: the other-open one holds the unlinked items until step 3
+			cards = append(append(cards, b.Queued...), b.Other...)
+		}
+		for _, card := range cards {
+			if ok(card.Row) {
+				m.focusTab(PanelNow)
+				return m.selectCardKey(card.Row.Key)
 			}
 		}
 	}

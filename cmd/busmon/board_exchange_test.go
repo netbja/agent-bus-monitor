@@ -111,18 +111,20 @@ func TestBoardDrawerShowsTheCardsLastExchange(t *testing.T) {
 
 	// Another card's drawer, with no exchange, has none.
 	m = keys(t, m, kEsc)
-	for _, it := range m.board.Cols[boardForYou] {
-		for _, c := range it.Cards {
-			if c.Row.Key != "task:spec-review" && m.selectCardKey(c.Row.Key) {
-				m = keys(t, m, kEnter)
-				if d, i := exchangeOf(m, "(unverified):"); i >= 0 || strings.Contains(d, "is the review") {
-					t.Fatalf("%s's drawer shows spec-review's exchange:\n%s", c.Row.Key, d)
+	for col := range m.board.Cols {
+		for _, it := range m.board.Cols[col] {
+			for _, c := range it.Cards {
+				if c.Row.Key != "task:spec-review" && m.selectCardKey(c.Row.Key) {
+					m = keys(t, m, kEnter)
+					if d, i := exchangeOf(m, "(unverified):"); i >= 0 || strings.Contains(d, "is the review") {
+						t.Fatalf("%s's drawer shows spec-review's exchange:\n%s", c.Row.Key, d)
+					}
+					return
 				}
-				return
 			}
 		}
 	}
-	t.Fatal("no other card in For you")
+	t.Fatal("no other card on the Board")
 }
 
 // One message alone is the exchange: the drawer shows it, and no reply.

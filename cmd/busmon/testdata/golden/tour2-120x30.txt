@@ -1,30 +1,30 @@
  agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread               15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   ‖ held by quota grok 100% · resets 15:44  
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
-─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 0 · Review 0 › Merge 0 · Blocked 0 ─ 4 · 4 act ─╮
-│Waits on you · foureyes needs you in its terminal · t                                                                 │
-│For you                               4 In progress                           0 Review                               0│
-│─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────│
-│▌review lot 1?       ╭─ Writing to an agent ────────────────────────────────────────────── 2/5 ─╮                     │
-│▌ ask · "Merge lot 1 │                                                                          │                     │
-│▌ ! answer · enter op│ i opens the line at the bottom. Type @name then your text: that agent is │                     │
-│                     │ woken and reads it. @all reaches every agent; tab completes a name.      │                     │
-│ need a decision on t│                                                                          │                     │
-│  wait               │   i     the line: @coder please rebase                                   │                     │
-│  c chat · enter open│   I ^O  the compose window, several lines; Ctrl+S sends                  │                     │
-│                     │                                                                          │                     │
-│ blocked: waiting for│ Text without @name is a broadcast nobody reads: busmon asks for a second │                     │
-│  wait               │ enter before it sends one.                                               │                     │
-│  screen not readable│                                                                          │                     │
-│  t terminal · c chat│ ○ ● ○ ○ ○   enter next · ← back · esc skip                               │                     │
+╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
+│    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
+│▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the…┃
+│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot · armed            see my ask             ┃
+│  ▲ sentinel       blocked   30m     —        —           —     —     model≠                   health ok              │
+│  ✓ architect      do╭─ Writing to an agent ────────────────────────────────────────────── 2/5 ─╮ec merged            │
+│  ○ coder          pa│                                                                          │smon-charm-b: b1 she…▼
+╰─────────────────────│ i opens the line at the bottom. Type @name then your text: that agent is │─────────────────────╯
+╭─  1 Board   2 Plan  │ woken and reads it. @all reaches every agent; tab completes a name.      │0 cards · 4 actions ─╮
+│Waits on you · fourey│                                                                          │                     │
+│In progress          │   i     the line: @coder please rebase                                   │                    0│
+│─────────────────────│   I ^O  the compose window, several lines; Ctrl+S sends                  │─────────────────────│
+│▌▼ 5 other open      │                                                                          │                     │
+│                     │ Text without @name is a broadcast nobody reads: busmon asks for a second │                     │
+│ ◆ ask review lot 1? │ enter before it sends one.                                               │                     │
+│  ask · "Merge lot 1 │                                                                          │                     │
+│  ! answer · enter op│ ○ ● ○ ○ ○   enter next · ← back · esc skip                               │                     │
 │                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
-│ look at b1                       coder                                                                               │
-│  review · asks your review                                                                                           │
+│ ◆ prompt need a decision on the width…                                                                               │
+│  wait                                                                                                                │
 │  c chat · enter open                                                                                                 │
 │                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
+│ ◆ prompt blocked: waiting for an answ…                                                                               │
+│  wait                                                                                                                │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  enter next   ← back   esc skip                                                                                         

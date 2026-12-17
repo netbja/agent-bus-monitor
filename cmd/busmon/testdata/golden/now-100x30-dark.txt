@@ -2,7 +2,7 @@
  paused · resumes in 1h52 (lunch)  claude 5h 62% │ 7d 41%  ‖ held by quota grok 100% · resets 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                
 ─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · enter or a click unfolds ──────
-╭─  1 Board   2 Plan   3 Activity    For you 4 · ‹ In progress 2 · Review 2 › Merge … ─ 9 · 4 act ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 2 · Review 2 › Blocked 1 ─── 5 · 4 act ─╮
 │Waits on you · foureyes needs you in its terminal · t                                             │
 │In progress                                     2 Review                                         2│
 │───────────────────────────────────────────────── ────────────────────────────────────────────────│
@@ -11,16 +11,16 @@
 │  c chat · enter open                             ▌ c chat · enter open                           │
 │                                                                                                  │
 │ drawer title drawer                        coder  strip title strip                         coder│
-│  accepted · in progress                            next up                                       │
-│  c chat · enter open                               c chat · enter open                           │
-│                                                                                                  │
+│  accepted · in progress                            review                                        │
+│  c chat · enter open                               next up                                       │
+│                                                    c chat · enter open                           │
 │ › 2 queued                                                                                       │
 │                                                                                                  │
+│ ▼ 4 other open                                                                                   │
 │                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
+│ ◆ ask review lot 1?                  master · 4m                                                 │
+│  ask · "Merge lot 1 now?"                                                                        │
+│  ! answer · enter open                                                                           │
 │                                                                                                  │
 │─ spec-review · coder · age 3h ───────────────────────────────────────────────────────────────────│
 │    c reply · i reply here · v page · enter close                                                 │

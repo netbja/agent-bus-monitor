@@ -4,21 +4,21 @@
 ─ Ag[1m│[m                                                                      [1m│[m────
 [1m╭─[m[1m [m[1;7m [m[1m│[m   [1mT[m      the first For you card: what waits for you, most urgent     [1m│[mt [1m─╮[m
 [1m│[m[1mWai[m[1m│[m          first                                                       [1m│[m   [1m│[m
-[1m│[m[1mFor[m[1m│[m   [1menter[m  open a line (once: in place; twice: the full text)          [1m│[m  0[1m│[m
+[1m│[m[1mIn [m[1m│[m   [1menter[m  open a line (once: in place; twice: the full text)          [1m│[m  0[1m│[m
 [1m│[m───[1m│[m   [1mu[m      the next unread line for you                                [1m│[m───[1m│[m
-[1m│[m[7m▌[m[1;7mre[m[1m│[m   [1mR[m      since you left: what happened since your last visit, in     [1m│[m   [1m│[m
-[1m│[m[7m▌[m[7m [m[7ma[m[1m│[m          Activity                                                    [1m│[m   [1m│[m
-[1m│[m[7m▌[m[7m [m[7m![m[1m│[m   [1mp P[m    the Plan full screen (esc returns)                          [1m│[m   [1m│[m
-[1m│[m   [1m│[m   [1mf[m      filter Activity                                             [1m│[m   [1m│[m
-[1m│[m [1mne[m[1m│[m   [1m+ -[m    Board and Plan: a tracked request's priority; agents take   [1m│[m   [1m│[m
-[1m│[m  w[1m│[m          high first                                                  [1m│[m   [1m│[m
-[1m│[m  c[1m│[m   [1mF1 ?[m   help, every key                                             [1m│[m   [1m│[m
-[1m│[m   [1m│[m   [1mF3[m     services                                                    [1m│[m   [1m│[m
-[1m│[m [1mbl[m[1m│[m   [1mF5[m     project health                                              [1m│[m   [1m│[m
-[1m│[m  w[1m│[m   [1mq[m      quit                                                        [1m│[m   [1m│[m
-[1m│[m  s[1m│[m                                                                      [1m│[m   [1m│[m
-[1m│[m  t[1m│[m ○ ○ ○ ● ○   [1menter[m next · [1m←[m back · [1mesc[m skip                           [1m│[m   [1m│[m
-[1m│[m   [1m╰──────────────────────────────────────────────────────────────────────╯[m   [1m│[m
+[1m│[m[7m▌[m[7m▼ [m[1m│[m   [1mR[m      since you left: what happened since your last visit, in     [1m│[m   [1m│[m
+[1m│[m   [1m│[m          Activity                                                    [1m│[m   [1m│[m
+[1m│[m [1m◆ [m[1m│[m   [1mp P[m    the Plan full screen (esc returns)                          [1m│[m   [1m│[m
+[1m│[m  a[1m│[m   [1mf[m      filter Activity                                             [1m│[m   [1m│[m
+[1m│[m  ![1m│[m   [1m+ -[m    Board and Plan: a tracked request's priority; agents take   [1m│[m   [1m│[m
+[1m│[m   [1m│[m          high first                                                  [1m│[m   [1m│[m
+[1m│[m [1m◆ [m[1m│[m   [1mF1 ?[m   help, every key                                             [1m│[m   [1m│[m
+[1m│[m  w[1m│[m   [1mF3[m     services                                                    [1m│[m   [1m│[m
+[1m│[m  c[1m│[m   [1mF5[m     project health                                              [1m│[m   [1m│[m
+[1m│[m   [1m│[m   [1mq[m      quit                                                        [1m│[m   [1m│[m
+[1m│[m [1m◆ [m[1m│[m                                                                      [1m│[m   [1m│[m
+[1m│[m  w[1m│[m ○ ○ ○ ● ○   [1menter[m next · [1m←[m back · [1mesc[m skip                           [1m│[m   [1m│[m
+[1m│[m  s[1m╰──────────────────────────────────────────────────────────────────────╯[m   [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                               
  [1menter[m next   [1m←[m back   [1mesc[m skip                                                 

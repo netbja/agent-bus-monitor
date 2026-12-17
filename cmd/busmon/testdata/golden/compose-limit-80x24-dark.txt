@@ -4,21 +4,21 @@
 ─ Agents ─ 10 agents · 1 working│ to: @master                      · directive │
 ╭─  1 Board   2 Plan   3 Act    │ ──────────────── Mon 10-26 ───────────────── │
 │Waits on you · foureyes needs y│ 14:52 master (unverified)                    │
-│For you                        │   please look at the plan                    │
+│In progress                    │   please look at the plan                    │
 │───────────────────────────────│                                              │
-│▌review lot 1?              mas│ 15:00 master (unverified)                    │
-│▌ ask · "Merge lot 1 now?"     │   ⚠ pending question: "Merge lot 1 now?"     │
-│▌ ! answer · enter open        │     Enter on an empty input: its options     │
+│▌▼ 5 other open                │ 15:00 master (unverified)                    │
+│                               │   ⚠ pending question: "Merge lot 1 now?"     │
+│ ◆ ask review lot 1?        mas│     Enter on an empty input: its options     │
+│  ask · "Merge lot 1 now?"     │                                              │
+│  ! answer · enter open        │                                              │
 │                               │                                              │
-│ need a decision on the … foure│                                              │
-│  wait                         │                                              │
-│  c chat · enter open          │                                              │
-│                               │ ──────────────────────────────────────────── │
-│ blocked: waiting for an… senti│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ▲
+│ ◆ prompt need a decision on th│                                              │
+│  wait                         │ ──────────────────────────────────────────── │
+│  c chat · enter open          │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ▲
+│                               │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│ ◆ prompt blocked: waiting for │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
 │  wait                         │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
-│  screen not readable here: no │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
-│  t terminal · c chat · enter o│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
-│                               │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ┃
+│  screen not readable here: no │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ┃
 ╰───────────────────────────────│ xx                                           ▼
 ›                               │ Ctrl+S send  … 3 120 lines · 59 004 / 65 536 │
  Ctrl+S send   tab next agent   ╰──────────────────────────────────────────────╯

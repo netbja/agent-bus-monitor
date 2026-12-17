@@ -51,13 +51,12 @@ func chatItems(m Model) map[string][]attnItem {
 	return out
 }
 
-// inForYou says whether key's card stands in For you.
+// inForYou says whether key's card carries an item: it counts in the
+// header's "for you" (board-redesign §3.1: no column holds it).
 func inForYou(m Model, key string) bool {
-	for _, it := range m.board.Cols[boardForYou] {
-		for _, c := range it.Cards {
-			if c.Row.Key == key {
-				return true
-			}
+	for _, c := range m.board.You {
+		if c.Row.Key == key {
+			return true
 		}
 	}
 	return false

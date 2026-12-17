@@ -6,7 +6,8 @@ import (
 )
 
 // board-plan-refinements §2 (PR B): one task, one workflow stage, zero or
-// more attention items. For you is an overlay on the stage, never a stage.
+// more attention items. The items never place a card (board-redesign §3.1):
+// it stands in its stage's column, off the Board with no stage.
 
 // cardOfRow is the one card boardOf makes of a row with recs.
 func cardOfRow(t *testing.T, recs ...nowRecord) (string, boardCard) {
@@ -59,18 +60,21 @@ func TestBoardStageAndItemsPerKind(t *testing.T) {
 		if card.Stage != c.stage || attnKinds(card) != c.items {
 			t.Errorf("%s: stage %v items %q, want %v %q", c.name, card.Stage, attnKinds(card), c.stage, c.items)
 		}
-		if want := "For you"; (c.items != "") != (col == want) {
-			t.Errorf("%s: column %s with items %q", c.name, col, c.items)
+		want := map[boardPlace]string{placeNone: "other", // until step 3: the other-open fold (master's option B)
+			placeInProgress: "In progress", placeReview: "Review", placeMerge: "Review",
+			placeBlocked: "Blocked"}[c.stage]
+		if col != want {
+			t.Errorf("%s: column %s with items %q, want %s", c.name, col, c.items, want)
 		}
 	}
 }
 
-// An ask on a task in review: For you, its sub-line names the stage; once
-// the ask is answered (gone from the sources), the next build puts it back
-// in Review, from its stage.
+// An ask on a task in review: still in Review, its sub-line names the stage;
+// once the ask is answered (gone from the sources), the next build leaves
+// it there, the item gone.
 func TestBoardAskOverlaysTheStage(t *testing.T) {
 	col, card := cardOfRow(t, recReview, recAsk)
-	if col != "For you" || card.Stage != placeReview || attnKinds(card) != "ask" {
+	if col != "Review" || card.Stage != placeReview || attnKinds(card) != "ask" {
 		t.Fatalf("with the ask: %s, stage %v, items %q", col, card.Stage, attnKinds(card))
 	}
 	if txt := cardText(card); len(txt) == 0 || !strings.HasPrefix(txt[0], "review") {
@@ -80,7 +84,7 @@ func TestBoardAskOverlaysTheStage(t *testing.T) {
 		t.Errorf("answered: %s, items %q", col, attnKinds(card))
 	}
 	// A4: the PR moved to the merge queue while the ask stood.
-	if col, card := cardOfRow(t, recReview, recRebase, recAsk); col != "For you" || card.Stage != placeMerge {
+	if col, card := cardOfRow(t, recReview, recRebase, recAsk); col != "Review" || card.Stage != placeMerge {
 		t.Errorf("queued with the ask: %s, stage %v", col, card.Stage)
 	} else if txt := cardText(card); !strings.HasPrefix(txt[0], "merge "+GlyphNone+" rebase pending") {
 		t.Errorf("merge sub-line: %q", txt)
@@ -95,8 +99,8 @@ func TestBoardAskOverlaysTheStage(t *testing.T) {
 	if _, card := where(b, "task:x"); cardStage(card) != "" {
 		t.Errorf("merge said twice: %q", cardStage(card))
 	}
-	if col, _ := cardOfRow(t, recReview, recRebase); col != "Merge" {
-		t.Errorf("queued, ask answered: %s, want Merge", col)
+	if col, _ := cardOfRow(t, recReview, recRebase); col != "Review" {
+		t.Errorf("queued, ask answered: %s, want Review (Merge's)", col)
 	}
 }
 
@@ -123,16 +127,17 @@ func TestBoardCardsAndActions(t *testing.T) {
 // unread note and the strip's window stay too.
 func TestBoardLabelWholeBesideTheTitle(t *testing.T) {
 	pinLocal(t)
-	long := "7 cards " + GlyphNone + " 3 actions " + GlyphNone + " 1 " + GlyphWarn
-	short := "7 " + GlyphNone + " 3 act " + GlyphNone + " 1 " + GlyphWarn
+	long := "4 cards " + GlyphNone + " 3 actions " + GlyphNone + " 1 " + GlyphWarn // the columns' cards: the folds', items' too, count apart
+	short := "4 " + GlyphNone + " 3 act " + GlyphNone + " 1 " + GlyphWarn
 	for _, c := range []struct {
 		w, h        int
 		label, note string
+		strip       bool // fewer than the three columns shown
 	}{
-		{60, 24, short, ""}, // the narrow tier: no tabs
-		{80, 30, short, ""}, // the tabs are short names already at 80
-		{120, 40, short, "3 Activity " + GlyphNone + " 7 new"},
-		{160, 45, long, "3 Activity " + GlyphNone + " 7 new"},
+		{60, 24, short, "", true}, // the narrow tier: no tabs
+		{80, 30, short, "", true}, // the tabs are short names already at 80
+		{100, 30, short, "3 Activity " + GlyphNone + " 7 new", true},
+		{120, 40, long, "3 Activity " + GlyphNone + " 7 new", false},
 	} {
 		m, _ := boardShell(t, c.w, c.h, nil)
 		top := m.grid().rowText(m.layout.Lower.Y)
@@ -145,8 +150,8 @@ func TestBoardLabelWholeBesideTheTitle(t *testing.T) {
 		if !strings.Contains(top, c.note) {
 			t.Errorf("%dx%d: the tab's note %q is gone: %q", c.w, c.h, c.note, top)
 		}
-		if !strings.Contains(top, GlyphChoiceL+" For you 3") || !strings.Contains(top, GlyphChoiceR) {
-			t.Errorf("%dx%d: the strip lost its window: %q", c.w, c.h, top)
+		if has := strings.Contains(top, GlyphChoiceL+" In progress 1") && strings.Contains(top, GlyphChoiceR); has != c.strip {
+			t.Errorf("%dx%d: the strip's window %v, want %v: %q", c.w, c.h, has, c.strip, top)
 		}
 	}
 	if got := boardLabelShort(3, 0, 0); got != "3 cards" {

@@ -1,40 +1,40 @@
  agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread               15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   ‖ held by quota grok 100% · resets 15:44  
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
-─ Agents ─ 11 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 3 · Review 1 › Merge 0 · Bl… ─ 9 · 4 act · 1 ⚠ ─╮
+╭─ Agents ─────────────────────────────────────── 11 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-8 of 11 ─╮
+│    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
+│▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the…┃
+│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot · armed            see my ask             ┃
+│  ▲ sentinel       blocked   30m     —        —           —     —     model≠                   health ok              ┃
+│  ✓ architect      done      40m     —        —           —     —     escalating · busy        spec merged            ┃
+│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     wip 2/2 · gate 1         busmon-charm-b: b1 she…┃
+│  ▲ docs           blocked   50m     —        —           —     —     armed · stale 2          waiting for the PR     │
+│  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota           │
+│  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed               ▼
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────── 5 cards · 4 actions · 1 ⚠ ─╮
 │Waits on you · foureyes needs you in its terminal · t                                                                 │
-│For you                               4 In progress                           3 Review                               1│
+│In progress                           3 Review                                1 Blocked                              1│
 │─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────│
-│▌review lot 1?              master · 4m  docs-fix                   coder2 · 4h  pr-42                      coder · 4h│
-│▌ ask · "Merge lot 1 now?"                accepted 1h ago                         ⚠ review with no gate open          │
-│▌ ! answer · enter open                   c chat · enter open                     c close or challenge · enter open   │
-│                                                                                                                      │
-│ need a decision on the … foureyes · 6m  lexer                       coder · 4h                                       │
-│  wait                                    accepted 20m ago                                                            │
-│  c chat · enter open                     c chat · enter open                                                         │
-│                                                                                                                      │
-│ blocked: waiting for an… sentinel · 1m  parser                      coder · 4h                                       │
-│  wait                                    accepted 3h ago                                                             │
-│  screen not readable here: no holder …   c chat · enter open                                                         │
-│  t terminal · c chat · enter open                                                                                    │
-│                                         › 2 queued                                                                   │
-│ look at b1                       coder                                                                               │
-│  review · asks your review              › 1 other open                                                               │
+│ docs-fix                   coder2 · 4h  pr-42                       coder · 4h  held                       coder · 4h│
+│  accepted 1h ago                         review                                  ✗ blocked                           │
+│  c chat · enter open                     ⚠ review with no gate open              w nudge · c chat · enter open       │
+│                                          c close or challenge · enter open                                           │
+│ lexer                       coder · 4h                                                                               │
+│  accepted 20m ago                                                                                                    │
 │  c chat · enter open                                                                                                 │
 │                                                                                                                      │
+│ parser                      coder · 4h                                                                               │
+│  accepted 3h ago                                                                                                     │
+│  c chat · enter open                                                                                                 │
 │                                                                                                                      │
+│ › 2 queued                                                                                                           │
 │                                                                                                                      │
+│▌▼ 5 other open                                                                                                       │
 │                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
+│ ◆ ask review lot 1?        master · 4m                                                                               │
+│  ask · "Merge lot 1 now?"                                                                                            │
+│  ! answer · enter open                                                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- enter expand   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   F1 help   F5 health          
+ enter fold   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   y copy   F1 help   F5 health   

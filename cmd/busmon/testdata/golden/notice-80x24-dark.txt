@@ -2,23 +2,23 @@
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
-╭─  1 Board   2 Plan   3 Act    ‹ For you 4 · In progress 0 › Re… ─ 4 · 4 act ─╮
+╭─  1 Board   2 Plan   3 Act    ‹ In progress 0 · Review 0 › Blo… ─ 0 · 4 act ─╮
 │Waits on you · foureyes needs you in its terminal · t                         │
-│For you                               4 In progress                          0│
+│In progress                           0 Review                               0│
 │─────────────────────────────────────── ──────────────────────────────────────│
-│▌review lot 1?              master · 4m  › 1 other open                       │
-│▌ ask · "Merge lot 1 now?"                                                    │
-│▌ ! answer · enter open                                                       │
+│▌▼ 5 other open                          nothing here                         │
 │                                                                              │
-│ need a decision on the … foureyes · 6m                                       │
+│ ◆ ask review lot 1?        master · 4m                                       │
+│  ask · "Merge lot 1 now?"                                                    │
+│  ! answer · enter open                                                       │
+│                                                                              │
+│ ◆ prompt need a decision on the width…                                       │
 │  wait                                                                        │
 │  c chat · enter open                                                         │
 │                                                                              │
-│ blocked: waiting for an… sentinel · 1m                                       │
+│ ◆ prompt blocked: waiting for an answ…                                       │
 │  wait                                                                        │
 │  screen not readable here: no holder …                                       │
-│  t terminal · c chat · enter open                                            │
-│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- enter expand   ←→ h l column   F1 help   F5 health            ✓ coder reloaded 
+ enter fold   ←→ h l column   d done   F1 help   F5 health     ✓ coder reloaded 

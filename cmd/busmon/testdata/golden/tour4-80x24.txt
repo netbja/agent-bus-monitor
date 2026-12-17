@@ -4,21 +4,21 @@
 ─ Ag│                                                                      │────
 ╭─  │   T      the first For you card: what waits for you, most urgent     │t ─╮
 │Wai│          first                                                       │   │
-│For│   enter  open a line (once: in place; twice: the full text)          │  0│
+│In │   enter  open a line (once: in place; twice: the full text)          │  0│
 │───│   u      the next unread line for you                                │───│
-│▌re│   R      since you left: what happened since your last visit, in     │   │
-│▌ a│          Activity                                                    │   │
-│▌ !│   p P    the Plan full screen (esc returns)                          │   │
-│   │   f      filter Activity                                             │   │
-│ ne│   + -    Board and Plan: a tracked request's priority; agents take   │   │
-│  w│          high first                                                  │   │
-│  c│   F1 ?   help, every key                                             │   │
-│   │   F3     services                                                    │   │
-│ bl│   F5     project health                                              │   │
-│  w│   q      quit                                                        │   │
-│  s│                                                                      │   │
-│  t│ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   │
-│   ╰──────────────────────────────────────────────────────────────────────╯   │
+│▌▼ │   R      since you left: what happened since your last visit, in     │   │
+│   │          Activity                                                    │   │
+│ ◆ │   p P    the Plan full screen (esc returns)                          │   │
+│  a│   f      filter Activity                                             │   │
+│  !│   + -    Board and Plan: a tracked request's priority; agents take   │   │
+│   │          high first                                                  │   │
+│ ◆ │   F1 ?   help, every key                                             │   │
+│  w│   F3     services                                                    │   │
+│  c│   F5     project health                                              │   │
+│   │   q      quit                                                        │   │
+│ ◆ │                                                                      │   │
+│  w│ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   │
+│  s╰──────────────────────────────────────────────────────────────────────╯   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

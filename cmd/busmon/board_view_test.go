@@ -120,18 +120,18 @@ func TestCardText(t *testing.T) {
 }
 
 // §4.2's strip: every column with its count, the shown ones between ‹ and
-// ›, For you's in orange, Blocked's in red.
+// ›, Blocked's in red.
 func TestBoardStrip(t *testing.T) {
-	cols := []boardCol{boardForYou, boardInProgress, boardReview, boardMerge, boardBlocked}
-	counts := map[boardCol]int{boardForYou: 3, boardInProgress: 4, boardReview: 3, boardMerge: 2, boardBlocked: 2}
+	cols := []boardCol{boardInProgress, boardReview, boardBlocked, boardDone}
+	counts := map[boardCol]int{boardInProgress: 4, boardReview: 3, boardBlocked: 2, boardDone: 5}
 	for _, c := range []struct {
 		first, k int
 		want     string
 	}{
-		{0, 2, "‹ For you 3 · In progress 4 › Review 3 · Merge 2 · Blocked 2"},
-		{1, 2, "For you 3 · ‹ In progress 4 · Review 3 › Merge 2 · Blocked 2"},
-		{3, 2, "For you 3 · In progress 4 · Review 3 · ‹ Merge 2 · Blocked 2 ›"},
-		{0, 5, ""},
+		{0, 2, "‹ In progress 4 · Review 3 › Blocked 2 · Done 5"},
+		{1, 2, "In progress 4 · ‹ Review 3 · Blocked 2 › Done 5"},
+		{2, 2, "In progress 4 · Review 3 · ‹ Blocked 2 · Done 5 ›"},
+		{0, 4, ""},
 	} {
 		l := boardStrip(cols, counts, c.first, c.k)
 		if got := l.text(); got != c.want {
@@ -139,8 +139,6 @@ func TestBoardStrip(t *testing.T) {
 		}
 		for _, s := range l {
 			switch {
-			case strings.HasPrefix(s.Text, "For you") && s.Role != RoleAttention:
-				t.Errorf("For you's count is not orange: %+v", s)
 			case strings.HasPrefix(s.Text, "Blocked") && s.Role != RoleError:
 				t.Errorf("Blocked's count is not red: %+v", s)
 			}

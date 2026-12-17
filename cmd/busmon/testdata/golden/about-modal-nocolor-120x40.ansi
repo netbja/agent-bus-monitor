@@ -1,40 +1,40 @@
  [1magent-bus-monitor[m   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread               15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│─ 62% │ 7d ━━━━──│─── 41%   [1m‖ held by quota grok 100% · resets 15:44  [m
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    [m
-─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────
-[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m   [m[1m‹ [m[1mFor you 4[m[1m · In progress 0 · Review 0 › Merge 0 · [m[1mBlocked 0[m[1m [m[1m─[m 4 · 4 act [1m─╮[m
-[1m│[m[1mWaits on you[m · foureyes needs you in its terminal · t                                                                 [1m│[m
-[1m│[m[1mFor you[m                               4 [1mIn progress[m                           0 [1mReview[m                               0[1m│[m
-[1m│[m─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────[1m│[m
-[1m│[m[7m▌[m[1;7mreview lot 1?     [m[1m╭─[m[1;7m About [m[1m──────────────────────────────────────────────────────────────────────╮[m                   [1m│[m
-[1m│[m[7m▌[m[7m [m[7mask[m[7m · "Merge lot [m[1m│[m                                                                              [1m│[m                   [1m│[m
-[1m│[m[7m▌[m[7m [m[7m! answer · enter [m[1m│[m                      [1m▄▀█ █▀▀ █▀▀ █▄ █ ▀█▀ ▄▄ █▄▄ █ █ █▀[m                      [1m│[m                   [1m│[m
-[1m│[m                   [1m│[m                      [1m█▀█ █▄█ ██▄ █ ▀█  █     █▄█ █▄█ ▄█[m                      [1m│[m                   [1m│[m
-[1m│[m [1mneed a decision on[m[1m│[m                                m o n i t o r                                 [1m│[m                   [1m│[m
-[1m│[m  wait             [1m│[m                 Multi-agent coordination over Redis Streams                  [1m│[m                   [1m│[m
-[1m│[m  c chat · enter op[1m│[m                                                                              [1m│[m                   [1m│[m
-[1m│[m                   [1m│[m          ──────────────────────────────────────────────────────────          [1m│[m                   [1m│[m
-[1m│[m [1mblocked: waiting f[m[1m│[m                                                                              [1m│[m                   [1m│[m
-[1m│[m  wait             [1m│[m                 busmon      dev                                              [1m│[m                   [1m│[m
-[1m│[m  screen not readab[1m│[m                 agentbus    v0.36.0-125-g921b37d50  ≠ busmon                 [1m│[m                   [1m│[m
-[1m│[m  t terminal · c ch[1m│[m                 Protocol    v1                                               [1m│[m                   [1m│[m
-[1m│[m                   [1m│[m                 Go          go1.26.0                                         [1m│[m                   [1m│[m
-[1m│[m [1mlook at b1        [m[1m│[m                 Platform    linux/amd64                                      [1m│[m                   [1m│[m
-[1m│[m  review · asks you[1m│[m                 Redis       8.12.2                                           [1m│[m                   [1m│[m
-[1m│[m  c chat · enter op[1m│[m                                                                              [1m│[m                   [1m│[m
-[1m│[m                   [1m│[m                     github.com/netbja/agent-bus-monitor                      [1m│[m                   [1m│[m
+╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-8 of 10 ─╮
+│    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
+│[7m▶ [m[7m♙ [m[7mfoureyes       [m[7mwaiting   [m[7m6m     [m[7m [m[7m—       [m[7m [m[7m—          [m[7m [m[7m—    [m[7m [m[7m—    [m[7m [m[7mescalated          [m[7m      need a decision on the…[m┃
+│  ♙ master         waiting   12m     —        ━───── 21%  —     —     pilot · armed            see my ask             ┃
+│  ▲ sentinel       blocked   30m     —        —           —     —     model≠                   health ok              ┃
+│  ✓ architect      [1m╭─[m[1;7m About [m[1m──────────────────────────────────────────────────────────────────────╮[m merged            ┃
+│  ○ coder          [1m│[m                                                                              [1m│[mon-charm-b: b1 she…┃
+│  ▲ docs           [1m│[m                      [1m▄▀█ █▀▀ █▀▀ █▄ █ ▀█▀ ▄▄ █▄▄ █ █ █▀[m                      [1m│[ming for the PR     │
+│  ▲ qa             [1m│[m                      [1m█▀█ █▄█ ██▄ █ ▀█  █     █▄█ █▄█ ▄█[m                      [1m│[mof quota           │
+│  ○ ui-grok        [1m│[m                                m o n i t o r                                 [1m│[mewed               ▼
+╰───────────────────[1m│[m                 Multi-agent coordination over Redis Streams                  [1m│[m───────────────────╯
+[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan[1m│[m                                                                              [1m│[mcards · 4 actions [1m─╮[m
+[1m│[m[1mWaits on you[m · four[1m│[m          ──────────────────────────────────────────────────────────          [1m│[m                   [1m│[m
+[1m│[m[1mIn progress[m        [1m│[m                                                                              [1m│[m                  0[1m│[m
+[1m│[m───────────────────[1m│[m                 busmon      dev                                              [1m│[m───────────────────[1m│[m
+[1m│[m[7m▌[m[7m▼ 5 other open    [m[1m│[m                 agentbus    v0.36.0-125-g921b37d50  ≠ busmon                 [1m│[m                   [1m│[m
+[1m│[m                   [1m│[m                 Protocol    v1                                               [1m│[m                   [1m│[m
+[1m│[m [1m◆ ask[m [1mreview lot 1[m[1m│[m                 Go          go1.26.0                                         [1m│[m                   [1m│[m
+[1m│[m  ask · "Merge lot [1m│[m                 Platform    linux/amd64                                      [1m│[m                   [1m│[m
+[1m│[m  ! answer · enter [1m│[m                 Redis       8.12.2                                           [1m│[m                   [1m│[m
 [1m│[m                   [1m│[m                                                                              [1m│[m                   [1m│[m
-[1m│[m                   [1m│[m                         MIT License · © 2026 NetBJA                          [1m│[m                   [1m│[m
+[1m│[m [1m◆ prompt[m [1mneed a de[m[1m│[m                     github.com/netbja/agent-bus-monitor                      [1m│[m                   [1m│[m
+[1m│[m  wait             [1m│[m                                                                              [1m│[m                   [1m│[m
+[1m│[m  c chat · enter op[1m│[m                         MIT License · © 2026 NetBJA                          [1m│[m                   [1m│[m
 [1m│[m                   [1m│[m                                                                              [1m│[m                   [1m│[m
-[1m│[m                   [1m│[m ──────────────────────────────────────────────────────────────────────────── [1m│[m                   [1m│[m
-[1m│[m                   [1m│[m [1my[m  Copy versions                                                  [1mEsc[m  Close [1m│[m                   [1m│[m
-[1m│[m                   [1m╰──────────────────────────────────────────────────────────────────────────────╯[m                   [1m│[m
+[1m│[m [1m◆ prompt[m [1mblocked: [m[1m│[m ──────────────────────────────────────────────────────────────────────────── [1m│[m                   [1m│[m
+[1m│[m  wait             [1m│[m [1my[m  Copy versions                                                  [1mEsc[m  Close [1m│[m                   [1m│[m
+[1m│[m  screen not readab[1m╰──────────────────────────────────────────────────────────────────────────────╯[m                   [1m│[m
+[1m│[m  t terminal · c chat · enter open                                                                                    [1m│[m
 [1m│[m                                                                                                                      [1m│[m
-[1m│[m                                                                                                                      [1m│[m
-[1m│[m                                                                                                                      [1m│[m
-[1m│[m                                                                                                                      [1m│[m
-[1m│[m                                                                                                                      [1m│[m
+[1m│[m [1m◆ answer[m [1mlook at b1             [m coder                                                                               [1m│[m
+[1m│[m  review · asks your review                                                                                           [1m│[m
+[1m│[m  c chat · enter open                                                                                                 [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                       
- [1menter[m expand   [1m←→ h l[m column   [1md[m done   [1mT[m triage   [1mp P[m plan   [1mtab[m frame   [1m/ ^P[m commands   [1mF1[m help   [1mF5[m health          
+ [1menter[m fold   [1m←→ h l[m column   [1md[m done   [1mT[m triage   [1mp P[m plan   [1mtab[m frame   [1m/ ^P[m commands   [1my[m copy   [1mF1[m help   [1mF5[m health   

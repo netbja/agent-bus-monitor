@@ -1,30 +1,30 @@
  agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread               15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   ‖ held by quota grok 100% · resets 15:44  
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
-─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────────────────────────
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 0 · Review 0 › Merge 0 · Blocked 0 ─ 4 · 4 act ─╮
-│Waits on you · foureyes needs you in its terminal · t                                                                 │
-│For you                               4 In progress                           0 Review                               0│
-│─────────────────────╭─ The header ─────────────────────────────────────────────────────── 5/5 ─╮─────────────────────│
-│▌review lot 1?       │                                                                          │                     │
-│▌ ask · "Merge lot 1 │   ♙2  ◆1  ●3        what waits for you: ♙ to decide, ◆ to merge, ●       │                     │
-│▌ ! answer · enter op│                     unread; a click goes to the first                    │                     │
-│                     │   ● bus ok          busmon reads the bus                                 │                     │
-│ need a decision on t│   ■ dispatch up     the service that wakes idle agents runs              │                     │
-│  wait               │   ■ missions armed  the conductor runs, armed: it starts the missions it │                     │
-│  c chat · enter open│                     is given                                             │                     │
-│                     │   health ▲2         two checks only you can fix; F5 says which           │                     │
-│ blocked: waiting for│   claude 62%/40%    your account's windows, shared by every agent        │                     │
-│  wait               │   ♙ Charlie         you, as the agents see you                           │                     │
-│  screen not readable│                                                                          │                     │
-│  t terminal · c chat│ That is all. F1 then t shows these pages again.                          │                     │
+╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
+│    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
+│▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the…┃
+│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot · armed            see my ask             ┃
+│  ▲ sentinel       bl╭─ The header ─────────────────────────────────────────────────────── 5/5 ─╮alth ok              │
+│  ✓ architect      do│                                                                          │ec merged            │
+│  ○ coder          pa│   ♙2  ◆1  ●3        what waits for you: ♙ to decide, ◆ to merge, ●       │smon-charm-b: b1 she…▼
+╰─────────────────────│                     unread; a click goes to the first                    │─────────────────────╯
+╭─  1 Board   2 Plan  │   ● bus ok          busmon reads the bus                                 │0 cards · 4 actions ─╮
+│Waits on you · fourey│   ■ dispatch up     the service that wakes idle agents runs              │                     │
+│In progress          │   ■ missions armed  the conductor runs, armed: it starts the missions it │                    0│
+│─────────────────────│                     is given                                             │─────────────────────│
+│▌▼ 5 other open      │   health ▲2         two checks only you can fix; F5 says which           │                     │
+│                     │   claude 62%/40%    your account's windows, shared by every agent        │                     │
+│ ◆ ask review lot 1? │   ♙ Charlie         you, as the agents see you                           │                     │
+│  ask · "Merge lot 1 │                                                                          │                     │
+│  ! answer · enter op│ That is all. F1 then t shows these pages again.                          │                     │
 │                     │                                                                          │                     │
-│ look at b1          │ ○ ○ ○ ○ ●   enter next · ← back · esc skip                               │                     │
-│  review · asks your ╰──────────────────────────────────────────────────────────────────────────╯                     │
+│ ◆ prompt need a deci│ ○ ○ ○ ○ ●   enter next · ← back · esc skip                               │                     │
+│  wait               ╰──────────────────────────────────────────────────────────────────────────╯                     │
 │  c chat · enter open                                                                                                 │
 │                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
+│ ◆ prompt blocked: waiting for an answ…                                                                               │
+│  wait                                                                                                                │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  enter next   ← back   esc skip                                                                                         

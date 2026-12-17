@@ -4,21 +4,21 @@
 ─ Agents ─ 10 agents · 1 working│ to: @coder                       · directive │
 ╭─  1 Board   2 Plan   3 Act    │ ──────────────── Mon 10-26 ───────────────── │
 │Waits on you · foureyes needs y│ 14:50 you? (unverified)                      │
-│For you                        │   review lot 1                               │
+│In progress                    │   review lot 1                               │
 │───────────────────────────────│                                              │
-│▌review lot 1?              mas│                                              │
-│▌ ask · "Merge lot 1 now?"     │                                              │
-│▌ ! answer · enter open        │                                              │
+│▌▼ 5 other open                │                                              │
 │                               │                                              │
-│ need a decision on the … foure│                                              │
+│ ◆ ask review lot 1?        mas│                                              │
+│  ask · "Merge lot 1 now?"     │                                              │
+│  ! answer · enter open        │                                              │
+│                               │                                              │
+│ ◆ prompt need a decision on th│                                              │
 │  wait                         │                                              │
 │  c chat · enter open          │                                              │
 │                               │                                              │
-│ blocked: waiting for an… senti│                                              │
-│  wait                         │                                              │
-│  screen not readable here: no │  coder is working… ───────────────────────── │
-│  t terminal · c chat · enter o│ Review lot 1 please: the reader, the ask     │
-│                               │ mode and the cache.                          │
+│ ◆ prompt blocked: waiting for │  coder is working… ───────────────────────── │
+│  wait                         │ Review lot 1 please: the reader, the ask     │
+│  screen not readable here: no │ mode and the cache.                          │
 ╰───────────────────────────────│ Thanks                                       │
 ›                               │ Ctrl+S send   tab next agent   esc … 2 lines │
  Ctrl+S send   tab next agent   ╰──────────────────────────────────────────────╯
