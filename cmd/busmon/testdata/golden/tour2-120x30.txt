@@ -9,22 +9,22 @@
 │  ✓ architect      do╭─ Writing to an agent ────────────────────────────────────────────── 2/5 ─╮ec merged            │
 │  ○ coder          pa│                                                                          │smon-charm-b: b1 she…▼
 ╰─────────────────────│ i opens the line at the bottom. Type @name then your text: that agent is │─────────────────────╯
-╭─  1 Board   2 Plan  │ woken and reads it. @all reaches every agent; tab completes a name.      │0 cards · 4 actions ─╮
+╭─  1 Board   2 Plan  │ woken and reads it. @all reaches every agent; tab completes a name.      │4 cards · 4 actions ─╮
 │Waits on you · fourey│                                                                          │                     │
 │In progress          │   i     the line: @coder please rebase                                   │                    0│
 │─────────────────────│   I ^O  the compose window, several lines; Ctrl+S sends                  │─────────────────────│
-│▌▼ 5 other open      │                                                                          │                     │
-│                     │ Text without @name is a broadcast nobody reads: busmon asks for a second │                     │
-│ ◆ ask review lot 1? │ enter before it sends one.                                               │                     │
-│  ask · "Merge lot 1 │                                                                          │                     │
-│  ! answer · enter op│ ○ ● ○ ○ ○   enter next · ← back · esc skip                               │                     │
-│                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
-│ ◆ prompt need a decision on the width…                                                                               │
-│  wait                                                                                                                │
+│▌◆ ask review lot 1? │                                                                          │                     │
+│▌ ask · "Merge lot 1 │ Text without @name is a broadcast nobody reads: busmon asks for a second │                     │
+│▌ ! answer · enter op│ enter before it sends one.                                               │                     │
+│                     │                                                                          │                     │
+│ ◆ prompt need a deci│ ○ ● ○ ○ ○   enter next · ← back · esc skip                               │                     │
+│  wait               ╰──────────────────────────────────────────────────────────────────────────╯                     │
 │  c chat · enter open                                                                                                 │
 │                                                                                                                      │
 │ ◆ prompt blocked: waiting for an answ…                                                                               │
 │  wait                                                                                                                │
+│  screen not readable here: no holder …                                                                               │
+│  t terminal · c chat · enter open                                                                                    │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  enter next   ← back   esc skip                                                                                         

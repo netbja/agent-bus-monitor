@@ -9,22 +9,22 @@
 │  ✓ architect      do│                                                                          │ec merged            │
 │  ○ coder          pa│   ♙2  ◆1  ●3        what waits for you: ♙ to decide, ◆ to merge, ●       │smon-charm-b: b1 she…▼
 ╰─────────────────────│                     unread; a click goes to the first                    │─────────────────────╯
-╭─  1 Board   2 Plan  │   ● bus ok          busmon reads the bus                                 │0 cards · 4 actions ─╮
+╭─  1 Board   2 Plan  │   ● bus ok          busmon reads the bus                                 │4 cards · 4 actions ─╮
 │Waits on you · fourey│   ■ dispatch up     the service that wakes idle agents runs              │                     │
 │In progress          │   ■ missions armed  the conductor runs, armed: it starts the missions it │                    0│
 │─────────────────────│                     is given                                             │─────────────────────│
-│▌▼ 5 other open      │   health ▲2         two checks only you can fix; F5 says which           │                     │
-│                     │   claude 62%/40%    your account's windows, shared by every agent        │                     │
-│ ◆ ask review lot 1? │   ♙ Charlie         you, as the agents see you                           │                     │
-│  ask · "Merge lot 1 │                                                                          │                     │
-│  ! answer · enter op│ That is all. F1 then t shows these pages again.                          │                     │
+│▌◆ ask review lot 1? │   health ▲2         two checks only you can fix; F5 says which           │                     │
+│▌ ask · "Merge lot 1 │   claude 62%/40%    your account's windows, shared by every agent        │                     │
+│▌ ! answer · enter op│   ♙ Charlie         you, as the agents see you                           │                     │
 │                     │                                                                          │                     │
-│ ◆ prompt need a deci│ ○ ○ ○ ○ ●   enter next · ← back · esc skip                               │                     │
-│  wait               ╰──────────────────────────────────────────────────────────────────────────╯                     │
-│  c chat · enter open                                                                                                 │
-│                                                                                                                      │
+│ ◆ prompt need a deci│ That is all. F1 then t shows these pages again.                          │                     │
+│  wait               │                                                                          │                     │
+│  c chat · enter open│ ○ ○ ○ ○ ●   enter next · ← back · esc skip                               │                     │
+│                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
 │ ◆ prompt blocked: waiting for an answ…                                                                               │
 │  wait                                                                                                                │
+│  screen not readable here: no holder …                                                                               │
+│  t terminal · c chat · enter open                                                                                    │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  enter next   ← back   esc skip                                                                                         

@@ -9,22 +9,22 @@
 │  ✓ architect      do│ short pages; esc skips, and F1 then t brings them back.                  │ec merged            │
 │  ○ coder          pa│                                                                          │smon-charm-b: b1 she…▼
 ╰─────────────────────│   Agents      each agent, its state and how fresh it is                  │─────────────────────╯
-╭─  1 Board   2 Plan  │   1 Board     one card per task in the column of its stage: For you, In  │0 cards · 4 actions ─╮
+╭─  1 Board   2 Plan  │   1 Board     one card per task in the column of its stage: For you, In  │4 cards · 4 actions ─╮
 │Waits on you · fourey│               progress, Review, Merge, Blocked; a warning is a mark on   │                     │
 │In progress          │               its card                                                   │                    0│
 │─────────────────────│   2 Plan      the plan's roadmap: now, next, later                       │─────────────────────│
-│▌▼ 5 other open      │   3 Activity  everything said on the bus, live                           │                     │
+│▌◆ ask review lot 1? │   3 Activity  everything said on the bus, live                           │                     │
+│▌ ask · "Merge lot 1 │                                                                          │                     │
+│▌ ! answer · enter op│ tab moves the focus between panels; 1-3 pick one of the tabs; ←→ h l     │                     │
+│                     │ move between the Board's columns.                                        │                     │
+│ ◆ prompt need a deci│                                                                          │                     │
+│  wait               │ New project? Run agentbus init in your shell: it interviews you and      │                     │
+│  c chat · enter open│ drafts a plan.                                                           │                     │
 │                     │                                                                          │                     │
-│ ◆ ask review lot 1? │ tab moves the focus between panels; 1-3 pick one of the tabs; ←→ h l     │                     │
-│  ask · "Merge lot 1 │ move between the Board's columns.                                        │                     │
-│  ! answer · enter op│                                                                          │                     │
-│                     │ New project? Run agentbus init in your shell: it interviews you and      │                     │
-│ ◆ prompt need a deci│ drafts a plan.                                                           │                     │
-│  wait               │                                                                          │                     │
-│  c chat · enter open│ ● ○ ○ ○ ○   enter next · ← back · esc skip                               │                     │
-│                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
-│ ◆ prompt blocked: waiting for an answ…                                                                               │
-│  wait                                                                                                                │
+│ ◆ prompt blocked: wa│ ● ○ ○ ○ ○   enter next · ← back · esc skip                               │                     │
+│  wait               ╰──────────────────────────────────────────────────────────────────────────╯                     │
+│  screen not readable here: no holder …                                                                               │
+│  t terminal · c chat · enter open                                                                                    │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  enter next   ← back   esc skip                                                                                         

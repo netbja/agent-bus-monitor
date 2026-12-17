@@ -42,14 +42,6 @@ func diagTasksOf(in diagInput) (tasks []diagTask, inPlan []bool) {
 		}
 	}
 	cards = append(cards, in.board.Queued...)
-	for _, card := range in.board.You { // no stage, its items still the person's (board-redesign §3.1): In progress's other-open fold
-		if !card.staged() {
-			cards = append(cards, card)
-			for _, a := range card.Attn {
-				awaiting[a.Agent] = true
-			}
-		}
-	}
 	for _, card := range cards {
 		t := diagTaskOfCard(in, card, awaiting)
 		i := card.Row.planIdx
@@ -219,9 +211,6 @@ func (m *Model) diagInputOf() diagInput {
 			}
 		}
 		for _, card := range b.Queued {
-			in.shown[card.Row.Key] = true
-		}
-		for _, card := range b.You {
 			in.shown[card.Row.Key] = true
 		}
 	}

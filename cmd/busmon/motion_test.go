@@ -421,7 +421,6 @@ func TestMotionClippedCardDoesNotAnimate(t *testing.T) {
 	})
 	m.motion.clock = func() time.Time { return shellNow }
 	m.cfg.settings.Animations = true
-	m.selectCardKey("task:busmon-charm-b") // the window at In progress's top, not at its other-open fold under the cards
 	if m.ui.now.open == nil {
 		m.ui.now.open = map[string]bool{}
 	}
@@ -433,6 +432,7 @@ func TestMotionClippedCardDoesNotAnimate(t *testing.T) {
 		}
 	}
 	m.refresh()
+	m.selectCardKey("task:clip-00") // the window at the group's first card, the item cards above it out of the way
 	in, out := "", ""
 	for _, cv := range m.boardV.cols {
 		for i, r := range cv.rows {

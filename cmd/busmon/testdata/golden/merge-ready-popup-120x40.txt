@@ -16,25 +16,25 @@
 │Waits on you · feat│     request priority                                                         │                   │
 │In progress        │                                                                              │                  0│
 │───────────────────│                                                                              │───────────────────│
-│▌▼ 5 other open    │   PR 903  ▲ conflict with dev  3h                                            │                   │
-│                   │     busmon: the merge-ready popup row and the merge detail, one verdict for  │                   │
-│ ◆ ask review lot 1│     both, the title wrapped to two lines and the rest cut, so the person re… │                   │
-│  ask · "Merge lot │                                                                              │                   │
-│  ! answer · enter │   PR 904  ▲ stale approval: approved at f98091b, now e1e1e1e  30m            │                   │
-│                   │     older (1 approval)                                                       │                   │
-│ ◆ prompt need a de│                                                                              │                   │
-│  wait             │                                                                              │                   │
-│  c chat · enter op╰─ merge queue checked 0s ago ─────────────────────────────────────────────────╯                   │
-│                                                                                                                      │
-│ ◆ prompt blocked: waiting for an answ…  older                      coder · 30m                                       │
-│  wait                                    merge · stale approval: approved, now                                       │
-│  screen not readable here: no holder …   enter open                                                                  │
-│  t terminal · c chat · enter open                                                                                    │
-│                                                                                                                      │
+│▌◆ ask review lot 1│   PR 903  ▲ conflict with dev  3h                                            │                   │
+│▌ ask · "Merge lot │     busmon: the merge-ready popup row and the merge detail, one verdict for  │                   │
+│▌ ! answer · enter │     both, the title wrapped to two lines and the rest cut, so the person re… │                   │
+│                   │                                                                              │                   │
+│ ◆ prompt need a de│   PR 904  ▲ stale approval: approved at f98091b, now e1e1e1e  30m            │                   │
+│  wait             │     older (1 approval)                                                       │                   │
+│  c chat · enter op│                                                                              │                   │
+│                   │                                                                              │                   │
+│ ◆ prompt blocked: ╰─ merge queue checked 0s ago ─────────────────────────────────────────────────╯                   │
+│  wait                                                                                                                │
+│  screen not readable here: no holder …  older                      coder · 30m                                       │
+│  t terminal · c chat · enter open        merge · stale approval: approved, now                                       │
+│                                          enter open                                                                  │
 │ ◆ answer look at b1              coder                                                                               │
 │  review · asks your review                                                                                           │
 │  c chat · enter open                                                                                                 │
 │                                                                                                                      │
+│ › 1 other open                                                                                                       │
+│                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- enter fold   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   y copy   F1 help   F5 health   
+ enter expand   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   F1 help   F5 health          

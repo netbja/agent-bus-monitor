@@ -12,21 +12,21 @@
 │  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                │
 │  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok              ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────── 4 cards · 3 actions · 1 ⚠ ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────── 7 cards · 3 actions · 1 ⚠ ─╮
 │Waits on you · foureyes needs you in its terminal · t                                                                 │
-│In progress                           1 Review                                2 Blocked                              1│
+│In progress                           4 Review                                2 Blocked                              1│
 │─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────│
-│ busmon-charm-b              coder · 1h ▌spec-review                coder · 25m  quota-fix                    qa · 40m│
-│  accepted 20m ago                      ▌ merge · ready                           ✗ blocked · out of quota            │
-│  c chat · enter open                   ▌ enter open                              w nudge · c chat · enter open       │
+│ ◆ ask review lot 1?        master · 4m ▌spec-review                coder · 25m  quota-fix                    qa · 40m│
+│  ask · "Merge lot 1 now?"              ▌ merge · ready                           ✗ blocked · out of quota            │
+│  ! answer · enter open                 ▌ enter open                              w nudge · c chat · enter open       │
 │                                                                                                                      │
-│ › 1 queued                              evil name[2Jx               coder · 3h                                       │
-│                                          review                                                                      │
-│ ▼ 3 other open                           ⚠ review with no gate open                                                  │
+│ ◆ prompt need a decision on the width…  evil name[2Jx               coder · 3h                                       │
+│  wait                                    review                                                                      │
+│  c chat · enter open                     ⚠ review with no gate open                                                  │
 │                                          c close or challenge · enter open                                           │
-│ ◆ ask review lot 1?        master · 4m                                                                               │
-│  ask · "Merge lot 1 now?"                                                                                            │
-│  ! answer · enter open                                                                                               │
+│ ◆ answer look at b1              coder                                                                               │
+│  review · asks your review                                                                                           │
+│  c chat · enter open                                                                                                 │
 │─ spec-review · coder · age 3h ───────────────────────────────────────────────────────────────────────────────────────│
 │    coder → master · 5m                                                                                               │
 │    spec-review r2 fixed: the folded group has its test, and the filter case starts off the first card. Both          │

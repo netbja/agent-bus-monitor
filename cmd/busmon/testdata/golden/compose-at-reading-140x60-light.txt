@@ -16,13 +16,11 @@
 ╰───────────────────────────────────────────────────────│                                                                                  │
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────│                                                                                  │
 │Waits on you · foureyes needs you in its terminal · t  │                                                                                  │
-│In progress                                  0 Review  │                                                                                  │
+│In progress                                  4 Review  │                                                                                  │
 │────────────────────────────────────────────── ────────│                                                                                  │
-│▌▼ 5 other open                                 nothing│                                                                                  │
-│                                                       │                                                                                  │
-│ ◆ ask review lot 1?               master · 4m         │                                                                                  │
-│  ask · "Merge lot 1 now?"                             │                                                                                  │
-│  ! answer · enter open                                │                                                                                  │
+│▌◆ ask review lot 1?               master · 4m  nothing│                                                                                  │
+│▌ ask · "Merge lot 1 now?"                             │                                                                                  │
+│▌ ! answer · enter open                                │                                                                                  │
 │                                                       │                                                                                  │
 │ ◆ prompt need a decision on th… foureyes · 6m         │                                                                                  │
 │  wait                                                 │                                                                                  │
@@ -37,9 +35,11 @@
 │  review · asks your review                            │                                                                                  │
 │  c chat · enter open                                  │                                                                                  │
 │                                                       │                                                                                  │
-│ busmon-charm-b                    coder · 20m         │                                                                                  │
-│  accepted · accepted                                  │                                                                                  │
-│  c chat · enter open                                  │                                                                                  │
+│ › 1 other open                                        │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
 │                                                       │                                                                                  │
 │                                                       │                                                                                  │
 │                                                       │                                                                                  │

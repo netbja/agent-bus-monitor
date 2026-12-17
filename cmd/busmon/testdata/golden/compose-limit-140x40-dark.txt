@@ -14,13 +14,11 @@
 ╰───────────────────────────────────────────────────────│                                                                                  │
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────│                                                                                  │
 │Waits on you · foureyes needs you in its terminal · t  │                                                                                  │
-│In progress                                  0 Review  │                                                                                  │
+│In progress                                  4 Review  │                                                                                  │
 │────────────────────────────────────────────── ────────│                                                                                  │
-│▌▼ 5 other open                                 nothing│                                                                                  │
-│                                                       │                                                                                  │
-│ ◆ ask review lot 1?               master · 4m         │                                                                                  │
-│  ask · "Merge lot 1 now?"                             │                                                                                  │
-│  ! answer · enter open                                │                                                                                  │
+│▌◆ ask review lot 1?               master · 4m  nothing│                                                                                  │
+│▌ ask · "Merge lot 1 now?"                             │                                                                                  │
+│▌ ! answer · enter open                                │                                                                                  │
 │                                                       │                                                                                  │
 │ ◆ prompt need a decision on th… foureyes · 6m         │                                                                                  │
 │  wait                                                 │                                                                                  │
@@ -29,11 +27,13 @@
 │ ◆ prompt blocked: waiting for … sentinel · 1m         │                                                                                  │
 │  wait                                                 │                                                                                  │
 │  screen not readable here: no holder on this…         │                                                                                  │
-│  t terminal · c chat · enter open                     │ ──────────────────────────────────────────────────────────────────────────────── │
-│                                                       │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ▲
-│ ◆ answer look at b1                     coder         │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
-│  review · asks your review                            │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│  t terminal · c chat · enter open                     │                                                                                  │
+│                                                       │                                                                                  │
+│ ◆ answer look at b1                     coder         │ ──────────────────────────────────────────────────────────────────────────────── │
+│  review · asks your review                            │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ▲
 │  c chat · enter open                                  │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│                                                       │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│ › 1 other open                                        │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
 │                                                       │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ┃
 ╰───────────────────────────────────────────────────────│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx                   ▼
 ›                                                       │ Ctrl+S send   tab next agent   esc keep draft   C… 3 120 lines · 59 004 / 65 536 │

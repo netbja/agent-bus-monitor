@@ -14,31 +14,31 @@
 │  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok                                                      │
 │  ○ ui-kimi        paused    9m      —        —           —     —     for you                  charlie: your call on the tabs                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────── 5 cards · 3 actions · 2 ⚠ ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────── 8 cards · 3 actions · 2 ⚠ ─╮
 │Waits on you · foureyes needs you in its terminal · t                                                                                                         │
-│In progress                                        2 Review                                             2 Blocked                                            1│
+│In progress                                        5 Review                                             2 Blocked                                            1│
 │──────────────────────────────────────────────────── ──────────────────────────────────────────────────── ────────────────────────────────────────────────────│
-│▌acl-sync-3                              coder2 · 4h  slow-review                              coder · 5d  quota-fix                                  qa · 40m│
-│▌ ⚠ no reply 3h since accept                           ⚠ waits reviewer-codex 5d                            ✗ blocked · out of quota                          │
-│▌ w nudge · c chat · enter open                        w nudge · c chat · enter open                        w nudge · c chat · enter open                     │
+│ ◆ ask review lot 1?                     master · 4m  slow-review                              coder · 5d  quota-fix                                  qa · 40m│
+│  ask · "Merge lot 1 now?"                             ⚠ waits reviewer-codex 5d                            ✗ blocked · out of quota                          │
+│  ! answer · enter open                                w nudge · c chat · enter open                        w nudge · c chat · enter open                     │
 │                                                                                                                                                              │
-│ busmon-charm-b                           coder · 1h  spec-review                             coder · 25m                                                     │
-│  accepted 20m ago                                     review · waits foureyes 25m                                                                            │
+│ ◆ prompt need a decision on the widt… foureyes · 6m  spec-review                             coder · 25m                                                     │
+│  wait                                                 review · waits foureyes 25m                                                                            │
 │  c chat · enter open                                  c chat · enter open                                                                                    │
 │                                                                                                                                                              │
+│ ◆ answer look at b1                           coder                                                                                                          │
+│  review · asks your review                                                                                                                                   │
+│  c chat · enter open                                                                                                                                         │
+│                                                                                                                                                              │
+│▌acl-sync-3                              coder2 · 4h                                                                                                          │
+│▌ ⚠ no reply 3h since accept                                                                                                                                  │
+│▌ w nudge · c chat · enter open                                                                                                                               │
+│                                                                                                                                                              │
+│ busmon-charm-b                           coder · 1h                                                                                                          │
+│  accepted 20m ago                                                                                                                                            │
+│  c chat · enter open                                                                                                                                         │
+│                                                                                                                                                              │
 │ ▼ 5 queued                                                                                                                                                   │
-│                                                                                                                                                              │
-│ cleaning-6-wake wake on demand, as far as th… coder                                                                                                          │
-│  waits · after cleaning-5                                                                                                                                    │
-│  c chat · enter open                                                                                                                                         │
-│                                                                                                                                                              │
-│ cleaning-7-autopark auto-park and the holder… coder                                                                                                          │
-│  waits · after cleaning-5                                                                                                                                    │
-│  c chat · enter open                                                                                                                                         │
-│                                                                                                                                                              │
-│ cleaning-8-retire retire by rule (optional)   coder                                                                                                          │
-│  waits · after cleaning-5                                                                                                                                    │
-│  c chat · enter open                                                                                                                                         │
 │                                                                                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                                               

@@ -2,19 +2,19 @@
  paused · resumes in 1h52 (lunch)  ♙ Charlie  claude 5h 62% 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
  1 Board   2 Plan   3 Activity · 7 new   4 Agents           
-╭─ Board  ‹ In progress 0 › Review 0 · Block… ─ 0 · 4 act ─╮
+╭─ Board  ‹ In progress 4 › Review 0 · Block… ─ 4 · 4 act ─╮
 │Waits on you · foureyes needs you in its terminal · t     │
-│In progress      ╭──────────────────────╮                0│
+│In progress      ╭──────────────────────╮                4│
 │─────────────────│                      │─────────────────│
-│▌▼ 5 other open  │     Quit busmon?     │                 │
-│                 │                      │                 │
-│ ◆ ask review lot│  [ Quit ]  [ Stay ]  │      master · 4m│
-│  ask · "Merge lo│     y / n · esc      │                 │
-│  ! answer · ente│                      │                 │
-│                 ╰──────────────────────╯                 │
-│ ◆ prompt need a decision on the width rule  foureyes · 6m│
-│  wait                                                    │
+│▌◆ ask review lot│     Quit busmon?     │      master · 4m│
+│▌ ask · "Merge lo│                      │                 │
+│▌ ! answer · ente│  [ Quit ]  [ Stay ]  │                 │
+│                 │     y / n · esc      │                 │
+│ ◆ prompt need a │                      │le  foureyes · 6m│
+│  wait           ╰──────────────────────╯                 │
 │  c chat · enter open                                     │
 │                                                          │
+│ ◆ prompt blocked: waiting for an answer in… sentinel · 1m│
+│  wait                                                    │
 ╰──────────────────────────────────────────────────────────╯
- enter fold   ←→ h l column   F1 help   F5 health           
+ enter expand   ←→ h l column   F1 help   F5 health         

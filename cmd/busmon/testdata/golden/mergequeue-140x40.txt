@@ -12,15 +12,13 @@
 │  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed                                   │
 │  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                                    ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────────────────────────────────────────────────────────────────── 1 card · 4 actions ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────────────────────────── 5 cards · 4 actions ─╮
 │Waits on you · foureyes needs you in its terminal · t                                                                                     │
-│In progress                                  0 Review                                      1 Blocked                                     0│
+│In progress                                  4 Review                                      1 Blocked                                     0│
 │────────────────────────────────────────────── ───────────────────────────────────────────── ─────────────────────────────────────────────│
-│ ▼ 5 other open                                ▌request priority                   feat · 1h  nothing here                                │
-│                                               ▌ merge · ready                                                                            │
-│ ◆ ask review lot 1?               master · 4m ▌ enter open                                                                               │
-│  ask · "Merge lot 1 now?"                                                                                                                │
-│  ! answer · enter open                                                                                                                   │
+│ ◆ ask review lot 1?               master · 4m ▌request priority                   feat · 1h  nothing here                                │
+│  ask · "Merge lot 1 now?"                     ▌ merge · ready                                                                            │
+│  ! answer · enter open                        ▌ enter open                                                                               │
 │                                                                                                                                          │
 │ ◆ prompt need a decision on th… foureyes · 6m                                                                                            │
 │  wait                                                                                                                                    │
@@ -34,6 +32,8 @@
 │ ◆ answer look at b1                     coder                                                                                            │
 │  review · asks your review                                                                                                               │
 │  c chat · enter open                                                                                                                     │
+│                                                                                                                                          │
+│ › 1 other open                                                                                                                           │
 │                                                                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                           

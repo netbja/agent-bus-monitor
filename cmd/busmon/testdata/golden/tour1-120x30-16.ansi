@@ -9,22 +9,22 @@
 [38;5;8m│[m  [38;5;12m✓ [marchitect      [38;5;12mdo[m[38;5;6m│[m short pages;[1;38;5;6m esc[m skips, and[1;38;5;6m F1[m then[1;38;5;6m t[m brings them back.                  [38;5;6m│[mec merged            [38;5;8m│[m
 [38;5;8m│[m  [38;5;3m○ [mcoder          [38;5;3mpa[m[38;5;6m│[m                                                                          [38;5;6m│[msmon-charm-b: b1 she…[38;5;8m▼[m
 [38;5;8m╰─────────────────────[m[38;5;6m│[m   [38;5;6mAgents[m      each agent, its state and how fresh it is                  [38;5;6m│[m[38;5;8m─────────────────────╯[m
-[38;5;6m╭─[m [1;7;38;5;6m 1 Board [m [38;5;7m 2 Plan [m [38;5;6m│[m   [38;5;6m1 Board[m     one card per task in the column of its stage: For you, In  [38;5;6m│[m[38;5;7m0 cards · 4 actions[m [38;5;6m─╮[m
+[38;5;6m╭─[m [1;7;38;5;6m 1 Board [m [38;5;7m 2 Plan [m [38;5;6m│[m   [38;5;6m1 Board[m     one card per task in the column of its stage: For you, In  [38;5;6m│[m[38;5;7m4 cards · 4 actions[m [38;5;6m─╮[m
 [38;5;6m│[m[1mWaits on you[m[38;5;7m · fourey[m[38;5;6m│[m [38;5;7m              [mprogress, Review, Merge, Blocked; a warning is a mark on   [38;5;6m│[m[38;5;7m                     [m[38;5;6m│[m
 [38;5;6m│[m[1;38;5;8mIn progress[m          [38;5;6m│[m [38;5;7m              [mits card                                                   [38;5;6m│[m                    [38;5;9m0[m[38;5;6m│[m
 [38;5;6m│[m[38;5;6m─────────────────────[m[38;5;6m│[m   [38;5;13m2 Plan[m      the plan's roadmap: now, next, later                       [38;5;6m│[m[38;5;8m─────────────────────[m[38;5;6m│[m
-[38;5;6m│[m[7;38;5;6m▌[m[7;38;5;8m▼ 5 other open      [m[38;5;6m│[m   [38;5;2m3 Activity[m  everything said on the bus, live                           [38;5;6m│[m[38;5;8m                     [m[38;5;6m│[m
+[38;5;6m│[m[7;38;5;6m▌[m[1;7;38;5;3m◆ ask[m[7m [m[1;7mreview lot 1? [m[38;5;6m│[m   [38;5;2m3 Activity[m  everything said on the bus, live                           [38;5;6m│[m[38;5;8m                     [m[38;5;6m│[m
+[38;5;6m│[m[7;38;5;6m▌[m[7m [m[7;38;5;8mask · "Merge lot 1 [m[38;5;6m│[m                                                                          [38;5;6m│[m                     [38;5;6m│[m
+[38;5;6m│[m[7;38;5;6m▌[m[7m [m[7;38;5;8m! answer · enter op[m[38;5;6m│[m [1;38;5;6mtab[m moves the focus between panels;[1;38;5;6m 1-3[m pick one of the tabs;[1;38;5;6m ←→ h l    [m [38;5;6m│[m                     [38;5;6m│[m
+[38;5;6m│[m                     [38;5;6m│[m move between the Board's columns.                                        [38;5;6m│[m                     [38;5;6m│[m
+[38;5;6m│[m [1;38;5;3m◆ prompt[m [1mneed a deci[m[38;5;6m│[m                                                                          [38;5;6m│[m                     [38;5;6m│[m
+[38;5;6m│[m  [38;5;8mwait               [m[38;5;6m│[m New project? Run agentbus init in your shell: it interviews you and      [38;5;6m│[m                     [38;5;6m│[m
+[38;5;6m│[m  [38;5;8mc chat · enter open[m[38;5;6m│[m drafts a plan.                                                           [38;5;6m│[m                     [38;5;6m│[m
 [38;5;6m│[m                     [38;5;6m│[m                                                                          [38;5;6m│[m                     [38;5;6m│[m
-[38;5;6m│[m [1;38;5;3m◆ ask[m [1mreview lot 1? [m[38;5;6m│[m [1;38;5;6mtab[m moves the focus between panels;[1;38;5;6m 1-3[m pick one of the tabs;[1;38;5;6m ←→ h l    [m [38;5;6m│[m                     [38;5;6m│[m
-[38;5;6m│[m  [38;5;8mask · "Merge lot 1 [m[38;5;6m│[m move between the Board's columns.                                        [38;5;6m│[m                     [38;5;6m│[m
-[38;5;6m│[m  [38;5;8m! answer · enter op[m[38;5;6m│[m                                                                          [38;5;6m│[m                     [38;5;6m│[m
-[38;5;6m│[m                     [38;5;6m│[m New project? Run agentbus init in your shell: it interviews you and      [38;5;6m│[m                     [38;5;6m│[m
-[38;5;6m│[m [1;38;5;3m◆ prompt[m [1mneed a deci[m[38;5;6m│[m drafts a plan.                                                           [38;5;6m│[m                     [38;5;6m│[m
-[38;5;6m│[m  [38;5;8mwait               [m[38;5;6m│[m                                                                          [38;5;6m│[m                     [38;5;6m│[m
-[38;5;6m│[m  [38;5;8mc chat · enter open[m[38;5;6m│[m [38;5;6m● [m[38;5;7m○ ○ ○ ○ [m  [1;38;5;6menter[m[38;5;7m next · [m[1;38;5;6m←[m[38;5;7m back · [m[1;38;5;6mesc[m[38;5;7m skip                              [m [38;5;6m│[m                     [38;5;6m│[m
-[38;5;6m│[m                     [38;5;6m╰──────────────────────────────────────────────────────────────────────────╯[m                     [38;5;6m│[m
-[38;5;6m│[m [1;38;5;3m◆ prompt[m [1mblocked: waiting for an answ…[m                                                                               [38;5;6m│[m
-[38;5;6m│[m  [38;5;8mwait                                 [m                                                                               [38;5;6m│[m
+[38;5;6m│[m [1;38;5;3m◆ prompt[m [1mblocked: wa[m[38;5;6m│[m [38;5;6m● [m[38;5;7m○ ○ ○ ○ [m  [1;38;5;6menter[m[38;5;7m next · [m[1;38;5;6m←[m[38;5;7m back · [m[1;38;5;6mesc[m[38;5;7m skip                              [m [38;5;6m│[m                     [38;5;6m│[m
+[38;5;6m│[m  [38;5;8mwait               [m[38;5;6m╰──────────────────────────────────────────────────────────────────────────╯[m                     [38;5;6m│[m
+[38;5;6m│[m  [38;5;8mscreen not readable here: no holder …[m                                                                               [38;5;6m│[m
+[38;5;6m│[m  [38;5;8mt terminal · c chat · enter open     [m                                                                               [38;5;6m│[m
 [38;5;6m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 [38;5;6m›                                                                                                                       [m
  [1;38;5;6menter[m[38;5;7m next[m   [1;38;5;6m←[m[38;5;7m back[m   [1;38;5;6mesc[m[38;5;7m skip                                                                                         [m

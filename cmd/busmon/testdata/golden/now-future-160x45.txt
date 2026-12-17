@@ -13,33 +13,33 @@
 │  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok                                                      │
 │  ○ ui-kimi        paused    9m      —        —           —     —     for you                  charlie: your call on the tabs                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────────────────────────────────────────────── 4 cards · 4 actions ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────────────────────────────────────────────── 7 cards · 4 actions ─╮
 │Waits on you · foureyes needs you in its terminal · t                                                                                                         │
-│In progress                                        1 Review                                             2 Blocked                                            1│
+│In progress                                        4 Review                                             2 Blocked                                            1│
 │──────────────────────────────────────────────────── ──────────────────────────────────────────────────── ────────────────────────────────────────────────────│
-│ busmon-charm-b                           coder · 1h  ◆ merge x                                     coder  quota-fix                                  qa · 40m│
-│  accepted 20m ago                                     merge · x: ready to merge                            ✗ blocked · out of quota                          │
-│  c chat · enter open                                  m merge · enter open                                 w nudge · c chat · enter open                     │
+│▌◆ ask review lot 1?                     master · 4m  ◆ merge x                                     coder  quota-fix                                  qa · 40m│
+│▌ ask · "Merge lot 1 now?"                             merge · x: ready to merge                            ✗ blocked · out of quota                          │
+│▌ ! answer · enter open                                m merge · enter open                                 w nudge · c chat · enter open                     │
 │                                                                                                                                                              │
-│ › 1 queued                                           spec-review                             coder · 25m                                                     │
-│                                                       review · waits foureyes 25m                                                                            │
-│▌▼ 3 other open                                        c chat · enter open                                                                                    │
-│                                                                                                                                                              │
-│ ◆ ask review lot 1?                     master · 4m                                                                                                          │
-│  ask · "Merge lot 1 now?"                                                                                                                                    │
-│  ! answer · enter open                                                                                                                                       │
-│                                                                                                                                                              │
-│ ◆ prompt need a decision on the widt… foureyes · 6m                                                                                                          │
-│  wait                                                                                                                                                        │
-│  c chat · enter open                                                                                                                                         │
+│ ◆ prompt need a decision on the widt… foureyes · 6m  spec-review                             coder · 25m                                                     │
+│  wait                                                 review · waits foureyes 25m                                                                            │
+│  c chat · enter open                                  c chat · enter open                                                                                    │
 │                                                                                                                                                              │
 │ ◆ answer look at b1                           coder                                                                                                          │
 │  review · asks your review                                                                                                                                   │
 │  c chat · enter open                                                                                                                                         │
+│                                                                                                                                                              │
+│ busmon-charm-b                           coder · 1h                                                                                                          │
+│  accepted 20m ago                                                                                                                                            │
+│  c chat · enter open                                                                                                                                         │
+│                                                                                                                                                              │
+│ › 1 queued                                                                                                                                                   │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
 │                                                                                                                                                              │
 │                                                                                                                                                              │
 │                                                                                                                                                              │
 │                                                                                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                                               
- enter fold   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   1-3 tabs   ↑↓ j k select   y copy   f filter   F1 help   F5 health     
+ enter expand   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   1-3 tabs   ↑↓ j k select   y copy   f filter   F1 help   F5 health   

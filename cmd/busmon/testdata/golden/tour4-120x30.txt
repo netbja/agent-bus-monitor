@@ -9,22 +9,22 @@
 │  ✓ architect      do│                                                                          │ec merged            │
 │  ○ coder          pa│   T      the first For you card: what waits for you, most urgent first   │smon-charm-b: b1 she…▼
 ╰─────────────────────│   enter  open a line (once: in place; twice: the full text)              │─────────────────────╯
-╭─  1 Board   2 Plan  │   u      the next unread line for you                                    │0 cards · 4 actions ─╮
+╭─  1 Board   2 Plan  │   u      the next unread line for you                                    │4 cards · 4 actions ─╮
 │Waits on you · fourey│   p P    the Plan full screen (esc returns)                              │                     │
 │In progress          │   f      filter Activity                                                 │                    0│
 │─────────────────────│   + -    Board and Plan: a tracked request's priority; agents take high  │─────────────────────│
-│▌▼ 5 other open      │          first                                                           │                     │
-│                     │   F1 ?   help, every key                                                 │                     │
-│ ◆ ask review lot 1? │   F3     services                                                        │                     │
-│  ask · "Merge lot 1 │   F5     project health                                                  │                     │
-│  ! answer · enter op│   q      quit                                                            │                     │
-│                     │                                                                          │                     │
-│ ◆ prompt need a deci│ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │
-│  wait               ╰──────────────────────────────────────────────────────────────────────────╯                     │
-│  c chat · enter open                                                                                                 │
-│                                                                                                                      │
+│▌◆ ask review lot 1? │          first                                                           │                     │
+│▌ ask · "Merge lot 1 │   F1 ?   help, every key                                                 │                     │
+│▌ ! answer · enter op│   F3     services                                                        │                     │
+│                     │   F5     project health                                                  │                     │
+│ ◆ prompt need a deci│   q      quit                                                            │                     │
+│  wait               │                                                                          │                     │
+│  c chat · enter open│ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │
+│                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
 │ ◆ prompt blocked: waiting for an answ…                                                                               │
 │  wait                                                                                                                │
+│  screen not readable here: no holder …                                                                               │
+│  t terminal · c chat · enter open                                                                                    │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  enter next   ← back   esc skip                                                                                         

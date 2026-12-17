@@ -6,19 +6,19 @@
 │Wai│   T      the first For you card: what waits for you, most urgent     │   │
 │In │          first                                                       │  0│
 │───│   enter  open a line (once: in place; twice: the full text)          │───│
-│▌▼ │   u      the next unread line for you                                │   │
-│   │   p P    the Plan full screen (esc returns)                          │   │
-│ ◆ │   f      filter Activity                                             │   │
-│  a│   + -    Board and Plan: a tracked request's priority; agents take   │   │
-│  !│          high first                                                  │   │
-│   │   F1 ?   help, every key                                             │   │
-│ ◆ │   F3     services                                                    │   │
-│  w│   F5     project health                                              │   │
-│  c│   q      quit                                                        │   │
-│   │                                                                      │   │
-│ ◆ │ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   │
-│  w╰──────────────────────────────────────────────────────────────────────╯   │
-│  screen not readable here: no holder …                                       │
+│▌◆ │   u      the next unread line for you                                │   │
+│▌ a│   p P    the Plan full screen (esc returns)                          │   │
+│▌ !│   f      filter Activity                                             │   │
+│   │   + -    Board and Plan: a tracked request's priority; agents take   │   │
+│ ◆ │          high first                                                  │   │
+│  w│   F1 ?   help, every key                                             │   │
+│  c│   F3     services                                                    │   │
+│   │   F5     project health                                              │   │
+│ ◆ │   q      quit                                                        │   │
+│  w│                                                                      │   │
+│  s│ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   │
+│  t╰──────────────────────────────────────────────────────────────────────╯   │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

@@ -2,23 +2,23 @@
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
-╭─  1 Board   2 Plan   3 Act    ‹ In progress 0 · Review 0 › Blo… ─ 0 · 4 act ─╮
+╭─  1 Board   2 Plan   3 Act    ‹ In progress 4 · Review 0 › Blo… ─ 4 · 4 act ─╮
 │Waits on you · foureyes needs you in its terminal · t                         │
-│In progress                           0 Review                               0│
+│In progress                           4 Review                               0│
 │─────────────────────────────────────── ──────────────────────────────────────│
-│▌▼ 5 other open            ╭──────────────────────╮re                         │
+│▌◆ ask review lot 1?       ╭──────────────────────╮re                         │
+│▌ ask · "Merge lot 1 now?" │                      │                           │
+│▌ ! answer · enter open    │     Quit busmon?     │                           │
 │                           │                      │                           │
-│ ◆ ask review lot 1?       │     Quit busmon?     │                           │
-│  ask · "Merge lot 1 now?" │                      │                           │
-│  ! answer · enter open    │  [ Quit ]  [ Stay ]  │                           │
-│                           │     y / n · esc      │                           │
-│ ◆ prompt need a decision o│                      │                           │
-│  wait                     ╰──────────────────────╯                           │
-│  c chat · enter open                                                         │
-│                                                                              │
+│ ◆ prompt need a decision o│  [ Quit ]  [ Stay ]  │                           │
+│  wait                     │     y / n · esc      │                           │
+│  c chat · enter open      │                      │                           │
+│                           ╰──────────────────────╯                           │
 │ ◆ prompt blocked: waiting for an answ…                                       │
 │  wait                                                                        │
 │  screen not readable here: no holder …                                       │
+│  t terminal · c chat · enter open                                            │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- enter fold   ←→ h l column   d done   T triage   F1 help   F5 health           
+ enter expand   ←→ h l column   d done   T triage   F1 help   F5 health         

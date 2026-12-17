@@ -6,19 +6,19 @@
 │Wai│ few short pages; esc skips, and F1 then t brings them back.          │   │
 │In │                                                                      │  0│
 │───│   Agents      each agent, its state and how fresh it is              │───│
-│▌▼ │   1 Board     one card per task in the column of its stage: For you, │   │
-│   │               In progress, Review, Merge, Blocked; a warning is a    │   │
-│ ◆ │               mark on its card                                       │   │
-│  a│   2 Plan      the plan's roadmap: now, next, later                   │   │
-│  !│   3 Activity  everything said on the bus, live                       │   │
-│   │                                                                      │   │
-│ ◆ │ tab moves the focus between panels; 1-3 pick one of the tabs; ←→ h l │   │
-│  w│ move between the Board's columns.                                    │   │
-│  c│                                                                      │   │
-│   │ New project? Run agentbus init in your shell: it interviews you and  │   │
-│ ◆ │ drafts a plan.                                                       │   │
+│▌◆ │   1 Board     one card per task in the column of its stage: For you, │   │
+│▌ a│               In progress, Review, Merge, Blocked; a warning is a    │   │
+│▌ !│               mark on its card                                       │   │
+│   │   2 Plan      the plan's roadmap: now, next, later                   │   │
+│ ◆ │   3 Activity  everything said on the bus, live                       │   │
 │  w│                                                                      │   │
-│  s│ ● ○ ○ ○ ○   enter next · ← back · esc skip                           │   │
+│  c│ tab moves the focus between panels; 1-3 pick one of the tabs; ←→ h l │   │
+│   │ move between the Board's columns.                                    │   │
+│ ◆ │                                                                      │   │
+│  w│ New project? Run agentbus init in your shell: it interviews you and  │   │
+│  s│ drafts a plan.                                                       │   │
+│  t│                                                                      │   │
+│   │ ● ○ ○ ○ ○   enter next · ← back · esc skip                           │   │
 ╰───╰──────────────────────────────────────────────────────────────────────╯───╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

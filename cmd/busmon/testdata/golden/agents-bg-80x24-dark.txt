@@ -7,18 +7,18 @@
 │  ▲ sentinel       blocked  30m  —   model≠           health ok               │
 │  ✓ architect      done     40m  —   escalating       spec merged             ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Act    ‹ In progress 0 · Review 0 › Blo… ─ 0 · 4 act ─╮
+╭─  1 Board   2 Plan   3 Act    ‹ In progress 4 · Review 0 › Blo… ─ 4 · 4 act ─╮
 │Waits on you · foureyes needs you in its terminal · t                         │
-│In progress                           0 Review                               0│
+│In progress                           4 Review                               0│
 │─────────────────────────────────────── ──────────────────────────────────────│
-│▌▼ 5 other open                          nothing here                         │
-│                                                                              │
-│ ◆ ask review lot 1?        master · 4m                                       │
-│  ask · "Merge lot 1 now?"                                                    │
-│  ! answer · enter open                                                       │
+│▌◆ ask review lot 1?        master · 4m  nothing here                         │
+│▌ ask · "Merge lot 1 now?"                                                    │
+│▌ ! answer · enter open                                                       │
 │                                                                              │
 │ ◆ prompt need a decision on the width…                                       │
 │  wait                                                                        │
+│  c chat · enter open                                                         │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter agent   d del remove   T triage   p P plan   F1 help   F5 health         

@@ -178,9 +178,10 @@ func boardOf(nm nowModel, in nowInput, all bool) boardModel {
 				continue
 			}
 			// ...but its items stay reachable until step 3 draws them in master's chat: a ◆ card in
-			// In progress's "other open" fold (master's option B, board-redesign §8).
+			// In progress itself (master's option B, board-redesign §8), never in the "other open"
+			// fold, closed by default, where a prompt the person must answer would hide.
 			card.Col = boardInProgress
-			b.Other = append(b.Other, card)
+			cols[boardInProgress] = append(cols[boardInProgress], card)
 		case placeQueued:
 			if len(card.Marks) > 0 || len(card.Attn) > 0 { // a mark or an item is never hidden in a fold (§3.2)
 				card.Col, card.Queued = boardInProgress, true
@@ -189,6 +190,11 @@ func boardOf(nm nowModel, in nowInput, all bool) boardModel {
 			}
 			b.Queued = append(b.Queued, card)
 		case placeOther:
+			if len(card.Attn) > 0 { // an item is never hidden in a fold (§3.2)
+				card.Col = boardInProgress
+				cols[boardInProgress] = append(cols[boardInProgress], card)
+				continue
+			}
 			b.Other = append(b.Other, card)
 		default:
 			card.Col = placeCol[place]
@@ -244,7 +250,7 @@ func cardMergeReady(c boardCard) bool {
 }
 
 // staged: the card has a workflow stage of its own (board-redesign §3.1).
-// One with items and none is drawn in In progress's "other open" fold until
+// One with items and none is drawn in In progress, outside its folds, until
 // step 3 of board-redesign §8 draws the unlinked items in master's chat
 // (master's option B); step 3 takes them off the Board.
 func (c boardCard) staged() bool { return c.Stage != placeNone && c.Stage != placeOff }

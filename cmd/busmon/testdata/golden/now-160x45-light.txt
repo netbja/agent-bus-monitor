@@ -14,28 +14,28 @@
 │  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok                                                      │
 │  ○ ui-kimi        paused    9m      —        —           —     —     for you                  charlie: your call on the tabs                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────────────────────────────────────────────── 5 cards · 4 actions ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────────────────────────────────────────────── 9 cards · 4 actions ─╮
 │Waits on you · foureyes needs you in its terminal · t                                                                                                         │
-│In progress                                        2 Review                                             2 Blocked                                            1│
+│In progress                                        6 Review                                             2 Blocked                                            1│
 │──────────────────────────────────────────────────── ──────────────────────────────────────────────────── ────────────────────────────────────────────────────│
-│ busmon-charm-b                           coder · 1h ▌spec-review                             coder · 25m  quota-fix                                  qa · 40m│
-│  accepted 20m ago                                   ▌ review · waits foureyes 25m                          ✗ blocked · out of quota                          │
-│  c chat · enter open                                ▌ c chat · enter open                                  w nudge · c chat · enter open                     │
+│ ◆ ask review lot 1?                     master · 4m ▌spec-review                             coder · 25m  quota-fix                                  qa · 40m│
+│  ask · "Merge lot 1 now?"                           ▌ review · waits foureyes 25m                          ✗ blocked · out of quota                          │
+│  ! answer · enter open                              ▌ c chat · enter open                                  w nudge · c chat · enter open                     │
 │                                                                                                                                                              │
-│ drawer title drawer                           coder  strip title strip                             coder                                                     │
-│  accepted · in progress                               review                                                                                                 │
+│ ◆ prompt need a decision on the widt… foureyes · 6m  strip title strip                             coder                                                     │
+│  wait                                                 review                                                                                                 │
 │  c chat · enter open                                  next up                                                                                                │
 │                                                       c chat · enter open                                                                                    │
-│ › 2 queued                                                                                                                                                   │
+│ ◆ answer look at b1                           coder                                                                                                          │
+│  review · asks your review                                                                                                                                   │
+│  c chat · enter open                                                                                                                                         │
 │                                                                                                                                                              │
-│ ▼ 4 other open                                                                                                                                               │
+│ ◆ answer notes title notes                   person                                                                                                          │
+│  decide · your decision                                                                                                                                      │
+│  enter open                                                                                                                                                  │
 │                                                                                                                                                              │
-│ ◆ ask review lot 1?                     master · 4m                                                                                                          │
-│  ask · "Merge lot 1 now?"                                                                                                                                    │
-│  ! answer · enter open                                                                                                                                       │
-│                                                                                                                                                              │
-│ ◆ prompt need a decision on the widt… foureyes · 6m                                                                                                          │
-│  wait                                                                                                                                                        │
+│ busmon-charm-b                           coder · 1h                                                                                                          │
+│  accepted 20m ago                                                                                                                                            │
 │  c chat · enter open                                                                                                                                         │
 │─ spec-review · coder · age 3h ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
 │    c reply · i reply here · v page · enter close                                                                                                             │

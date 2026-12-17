@@ -79,7 +79,7 @@ func boardCases() []boardCase {
 		// For you
 		{"an open ask", func(in *nowInput) {
 			in.asks = []bus.Ask{{ID: "a9", From: "master", Title: "go?", State: "open", Questions: []bus.AskQuestionState{{}}}}
-		}, "ask:a9", "other", "", ""},
+		}, "ask:a9", "In progress", "", ""},
 		{"a request to the person still requested", func(in *nowInput) {
 			in.requests = []request{tracked("tp", "requested", nowSelf, ago(time.Minute))}
 		}, "task:tp", "In progress", "", ""},
@@ -87,31 +87,31 @@ func boardCases() []boardCase {
 			ref := msID(ago(10 * time.Minute))
 			in.personGates = map[string]string{ref: bus.FormatGateMeta("coder", "", "look at this")}
 			in.forYou = []attentionItem{{Rank: rankGate, Key: "gate:" + nowSelf + ":" + ref, Agent: nowSelf, By: "coder", Text: "look at this", At: ago(10 * time.Minute)}}
-		}, "thr:" + msID(ago(10*time.Minute)), "other", "", ""},
+		}, "thr:" + msID(ago(10*time.Minute)), "In progress", "", ""},
 		{"a wait on the person", func(in *nowInput) {
 			in.forYou = []attentionItem{{Rank: rankWait, Key: "wait:coder:5", Agent: "coder", Text: "which base?", At: ago(time.Minute)}}
-		}, "wait:coder:5", "other", "", ""},
+		}, "wait:coder:5", "In progress", "", ""},
 		{"a report --needs", func(in *nowInput) {
 			in.forYou = []attentionItem{{Rank: rankReport, Key: "report:r1", Agent: "coder", Text: "look", At: ago(time.Minute)}}
-		}, "report:r1", "other", "", ""},
+		}, "report:r1", "In progress", "", ""},
 		{"a thread owed", func(in *nowInput) {
 			in.cmds = []bus.Event{cmdAt(msID(ago(time.Hour)), bus.CmdDirective, "master", nowSelf, "", "please sign the release")}
-		}, "thr:" + msID(ago(time.Hour)), "other", "", ""},
+		}, "thr:" + msID(ago(time.Hour)), "In progress", "", ""},
 		{"a plan decision (the person's task waiting, no ask)", func(in *nowInput) {
 			in.plan = planState{loaded: true, rows: []plan.Row{planRow("t1", plan.Person, plan.Waiting)}}
-		}, "plan:t1", "other", "", ""},
+		}, "plan:t1", "In progress", "", ""},
 		{"the person's plan task blocked, no ask", func(in *nowInput) {
 			in.plan = planState{loaded: true, rows: []plan.Row{planRow("t2", plan.Person, plan.Blocked)}}
-		}, "plan:t2", "other", "", ""},
+		}, "plan:t2", "In progress", "", ""},
 		{"the plan draft", func(in *nowInput) {
 			in.asks = []bus.Ask{{ID: "ad", From: "master", Title: "draft", State: "open", Questions: []bus.AskQuestionState{{}}}}
 			in.draft = &bus.PlanDraft{Plan: "v9", Ask: "ad"}
-		}, "plan-draft:v9", "other", "", ""},
+		}, "plan-draft:v9", "In progress", "", ""},
 		{"the promotion", func(in *nowInput) {
 			in.asks = []bus.Ask{{ID: "ap", From: "master", Title: "promote", State: "open", Questions: []bus.AskQuestionState{{}}}}
 			in.promote = &bus.PromoteRecord{Sha: head("d"), Ask: "ap"}
-		}, nowPromoteKey + head("d"), "other", "", ""},
-		{"the delivery base offer", func(in *nowInput) { in.baseOffer = "set dev" }, nowBaseKey, "other", "", ""},
+		}, nowPromoteKey + head("d"), "In progress", "", ""},
+		{"the delivery base offer", func(in *nowInput) { in.baseOffer = "set dev" }, nowBaseKey, "In progress", "", ""},
 		{"a merge the person's m may do", func(in *nowInput) {
 			in.merge = bus.MergeQueueRecord{Items: []bus.MergeItem{{Head: head("e"), Subjects: []string{"nowhere"}, Mergeable: true}}}
 		}, "merge:" + head("e"), "Review", "", ""},
@@ -460,7 +460,7 @@ func TestBoardACL(t *testing.T) {
 		v    aclView
 		want string
 	}{
-		"the person's": {aclViewOf(t, aclJSONDrift), "other"},
+		"the person's": {aclViewOf(t, aclJSONDrift), "In progress"},
 		"blocked":      {aclViewOf(t, aclJSONBlocked), "Blocked"},
 	} {
 		in := nowIn(shellNow)
@@ -599,9 +599,9 @@ func TestBoardItemsNeverPlaceACard(t *testing.T) {
 			got, _ := where(b, c.key)
 			card := you[0]
 			switch {
-			case !card.staged(): // until step 3: In progress's other-open fold (master's option B)
-				if got != "other" {
-					t.Errorf("no stage, items: %s, want the other-open fold", got)
+			case !card.staged(): // until step 3: In progress itself, never a fold (master's option B)
+				if got != "In progress" {
+					t.Errorf("no stage, items: %s, want In progress", got)
 				}
 			case got != stageCol[card.Stage]:
 				t.Errorf("stage %v drawn in %s, want %s", card.Stage, got, stageCol[card.Stage])

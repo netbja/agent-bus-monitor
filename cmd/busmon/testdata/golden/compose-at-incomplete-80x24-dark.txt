@@ -6,19 +6,19 @@
 │Waits on you · foureyes needs y│ 14:50 you? (unverified)                      │
 │In progress                    │   review lot 1                               │
 │───────────────────────────────│                                              │
-│▌▼ 5 other open                │                                              │
+│▌◆ ask review lot 1?        mas│                                              │
+│▌ ask · "Merge lot 1 now?"     │                                              │
+│▌ ! answer · enter open        │                                              │
+│                               │╭────────────────────────────────────────────╮│
+│ ◆ prompt need a decision on th││ cmd/                                       ││
+│  wait                         ││ cmd/busmon/compose.go                      ││
+│  c chat · enter open          ││ cmd/busmon/                                ││
+│                               ││ cmd/busmon/tea_compose.go                  ││
+│ ◆ prompt blocked: waiting for ││ docs/                                      ││
+│  wait                         ││ docs/my notes.md                           ││
+│  screen not readable here: no │╰────────────────────────────────────────────╯│
+│  t terminal · c chat · enter o│ Please read @c                               │
 │                               │                                              │
-│ ◆ ask review lot 1?        mas│                                              │
-│  ask · "Merge lot 1 now?"     │╭────────────────────────────────────────────╮│
-│  ! answer · enter open        ││ cmd/                                       ││
-│                               ││ cmd/busmon/compose.go                      ││
-│ ◆ prompt need a decision on th││ cmd/busmon/                                ││
-│  wait                         ││ cmd/busmon/tea_compose.go                  ││
-│  c chat · enter open          ││ docs/                                      ││
-│                               ││ docs/my notes.md                           ││
-│ ◆ prompt blocked: waiting for │╰────────────────────────────────────────────╯│
-│  wait                         │ Please read @c                               │
-│  screen not readable here: no │                                              │
 ╰───────────────────────────────│                                              │
 ›                               │ ↑↓ choose   enter in… list incomplete (the … │
  ↑↓ choose   enter insert   tab ╰──────────────────────────────────────────────╯

@@ -600,9 +600,8 @@ func (m *Model) boardEntries(b boardModel, c boardCol, w int) []boardLine {
 			if len(f.cards) == 0 {
 				continue
 			}
-			open := u.foldOpen(f.key, b)
-			rows = append(rows, foldOf(f.key, f.word, len(f.cards), open)...)
-			if open {
+			rows = append(rows, foldOf(f.key, f.word, len(f.cards), u.open[f.key])...)
+			if u.open[f.key] {
 				for _, card := range f.cards {
 					card.Col = boardInProgress
 					rows = append(rows, m.cardOf(card, w)...)
@@ -756,7 +755,7 @@ func (m *Model) fillBoard(width int) {
 	if u.sel == nil {
 		u.sel = map[boardCol]string{}
 	}
-	l.SetItems(boardItems(active, func(key string) bool { return u.foldOpen(key, b) || u.drawer == key }))
+	l.SetItems(boardItems(active, func(key string) bool { return u.open[key] || u.drawer == key }))
 	if l.Selected() == "" {
 		l.First()
 	}
@@ -1146,24 +1145,12 @@ func (m *Model) boardToggle(key string) bool {
 	if !strings.HasPrefix(key, nowGroupKey) && key != boardFoldQueued && key != boardFoldOther {
 		return false
 	}
-	open := m.ui.now.foldOpen(key, m.boardShown(parseBoardFilter(m.ui.now.filter)))
 	if m.ui.now.open == nil {
 		m.ui.now.open = map[string]bool{}
 	}
-	m.ui.now.open[key] = !open
+	m.ui.now.open[key] = !m.ui.now.open[key]
 	m.refresh()
 	return true
-}
-
-// foldOpen: key's group or fold line is unfolded. The person's enter
-// decides; until it does, the other-open fold is open while it holds an
-// item, never hidden in a fold (§3.2): until step 3 the unlinked items are
-// its cards (master's option B, board-redesign §8).
-func (u *nowUI) foldOpen(key string, b boardModel) bool {
-	if open, set := u.open[key]; set {
-		return open
-	}
-	return key == boardFoldOther && slices.ContainsFunc(b.Other, func(c boardCard) bool { return len(c.Attn) > 0 })
 }
 
 // agentsFoldLine is the folded Agents panel's line: its name, its frame's

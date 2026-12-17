@@ -12,15 +12,13 @@
 │  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota                               │
 │  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed                                   ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────────────────────────── 0 cards · 4 actions ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────────────────────────── 4 cards · 4 actions ─╮
 │Waits on you · foureyes needs you in its terminal · t                                                                                     │
-│In progress                                  0 Review                                      0 Blocked                                     0│
+│In progress                                  4 Review                                      0 Blocked                                     0│
 │────────────────────────────────────────────── ───────────────────────────────────────────── ─────────────────────────────────────────────│
-│▌▼ 5 other open                                 nothing here                                  nothing here                                │
-│                                                                                                                                          │
-│ ◆ ask review lot 1?               master · 4m                                                                                            │
-│  ask · "Merge lot 1 now?"                                                                                                                │
-│  ! answer · enter open                                                                                                                   │
+│▌◆ ask review lot 1?               master · 4m  nothing here                                  nothing here                                │
+│▌ ask · "Merge lot 1 now?"                                                                                                                │
+│▌ ! answer · enter open                                                                                                                   │
 │                                                                                                                                          │
 │ ◆ prompt need a decision on th… foureyes · 6m                                                                                            │
 │  wait                                                                                                                                    │
@@ -35,6 +33,8 @@
 │  review · asks your review                                                                                                               │
 │  c chat · enter open                                                                                                                     │
 │                                                                                                                                          │
+│ › 1 other open                                                                                                                           │
+│                                                                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                           
- enter fold   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   1-3 tabs   ↑↓ j k select   F1 help   F5 health     
+ enter expand   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   1-3 tabs   ↑↓ j k select   F1 help   F5 health   

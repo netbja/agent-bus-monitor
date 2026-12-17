@@ -14,13 +14,11 @@
 ╰───────────────────────────────────────────────────────│                                                                                  │
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────│                                                                                  │
 │Waits on you · foureyes needs you in its terminal · t  │                                                                                  │
-│In progress                                  0 Review  │                                                                                  │
+│In progress                                  4 Review  │                                                                                  │
 │────────────────────────────────────────────── ────────│                                                                                  │
-│▌▼ 5 other open                                 nothing│                                                                                  │
-│                                                       │                                                                                  │
-│ ◆ ask review lot 1?               master · 4m         │                                                                                  │
-│  ask · "Merge lot 1 now?"                             │                                                                                  │
-│  ! answer · enter open                                │                                                                                  │
+│▌◆ ask review lot 1?               master · 4m  nothing│                                                                                  │
+│▌ ask · "Merge lot 1 now?"                             │                                                                                  │
+│▌ ! answer · enter open                                │                                                                                  │
 │                                                       │                                                                                  │
 │ ◆ prompt need a decision on th… foureyes · 6m         │                                                                                  │
 │  wait                                                 │                                                                                  │
@@ -32,8 +30,10 @@
 │  t terminal · c chat · enter open                     │                                                                                  │
 │                                                       │                                                                                  │
 │ ◆ answer look at b1                     coder         │                                                                                  │
-│  review · asks your review                            │  coder is working… ───────────────────────────────────────────────────────────── │
-│  c chat · enter open                                  │ Review lot 1 please: the reader, the ask mode and the cache.                     │
+│  review · asks your review                            │                                                                                  │
+│  c chat · enter open                                  │                                                                                  │
+│                                                       │  coder is working… ───────────────────────────────────────────────────────────── │
+│ › 1 other open                                        │ Review lot 1 please: the reader, the ask mode and the cache.                     │
 │                                                       │ Thanks                                                                           │
 ╰───────────────────────────────────────────────────────│                                                                                  │
 ›                                                       │ Ctrl+S send   tab next agent   esc keep draft   Ctrl+O context   Ctrl+N… 2 lines │

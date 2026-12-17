@@ -9,22 +9,22 @@
 │  ✓ architect      do╭─ Answering a question ───────────────────────────────────────────── 3/5 ─╮ec merged            │
 │  ○ coder          pa│                                                                          │smon-charm-b: b1 she…▼
 ╰─────────────────────│ An agent that needs your decision asks a question. It shows in For you   │─────────────────────╯
-╭─  1 Board   2 Plan  │ with ●, and the agent reads waiting.                                     │0 cards · 4 actions ─╮
+╭─  1 Board   2 Plan  │ with ●, and the agent reads waiting.                                     │4 cards · 4 actions ─╮
 │Waits on you · fourey│                                                                          │                     │
 │In progress          │   ! F4  open its questions                                               │                    0│
 │─────────────────────│   1-9   pick an answer                                                   │─────────────────────│
-│▌▼ 5 other open      │   o     Other: write your own answer in the compose window               │                     │
+│▌◆ ask review lot 1? │   o     Other: write your own answer in the compose window               │                     │
+│▌ ask · "Merge lot 1 │                                                                          │                     │
+│▌ ! answer · enter op│ Your answer wakes the agent; nothing else is needed.                     │                     │
 │                     │                                                                          │                     │
-│ ◆ ask review lot 1? │ Your answer wakes the agent; nothing else is needed.                     │                     │
-│  ask · "Merge lot 1 │                                                                          │                     │
-│  ! answer · enter op│ ○ ○ ● ○ ○   enter next · ← back · esc skip                               │                     │
-│                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
-│ ◆ prompt need a decision on the width…                                                                               │
-│  wait                                                                                                                │
+│ ◆ prompt need a deci│ ○ ○ ● ○ ○   enter next · ← back · esc skip                               │                     │
+│  wait               ╰──────────────────────────────────────────────────────────────────────────╯                     │
 │  c chat · enter open                                                                                                 │
 │                                                                                                                      │
 │ ◆ prompt blocked: waiting for an answ…                                                                               │
 │  wait                                                                                                                │
+│  screen not readable here: no holder …                                                                               │
+│  t terminal · c chat · enter open                                                                                    │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  enter next   ← back   esc skip                                                                                         

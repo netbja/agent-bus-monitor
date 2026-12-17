@@ -29,8 +29,8 @@ func TestBoardReportJoinsItsTask(t *testing.T) {
 		t.Errorf("the report is a card of its own too: %s", got)
 	}
 	in.forYou[0].Task = "nope"
-	if got := whereKey(boardFor(in, false), "report:1-0"); got != "other" {
-		t.Errorf("a report naming no board task: %s, want its own card in the other-open fold", got)
+	if got := whereKey(boardFor(in, false), "report:1-0"); got != "In progress" {
+		t.Errorf("a report naming no board task: %s, want its own card in In progress", got)
 	}
 }
 
@@ -53,21 +53,21 @@ func TestBoardWaitJoinsTheAgentsTask(t *testing.T) {
 	}
 	// Another agent's prompt: not on coder's task.
 	in.forYou[0] = attentionItem{Rank: rankWait, Key: "prompt:sentinel:5", Agent: "sentinel", At: shellNow}
-	if got := whereKey(boardFor(in, false), "prompt:sentinel:5"); got != "other" {
+	if got := whereKey(boardFor(in, false), "prompt:sentinel:5"); got != "In progress" {
 		t.Errorf("sentinel's prompt: %s, want its own item", got)
 	}
 	// A request in review is not one it holds: no join.
 	in = joinIn()
 	in.requests[0].State = "review"
 	in.forYou = []attentionItem{{Rank: rankWait, Key: "prompt:coder:5", Agent: "coder", At: shellNow}}
-	if got := whereKey(boardFor(in, false), "prompt:coder:5"); got != "other" {
+	if got := whereKey(boardFor(in, false), "prompt:coder:5"); got != "In progress" {
 		t.Errorf("a task in review: %s, want its own item", got)
 	}
 	// Two accepted requests: which one is unknown, so no join.
 	in = joinIn()
 	in.requests = append(in.requests, tracked("y", "accepted", "coder", shellNow.Add(-time.Hour)))
 	in.forYou = []attentionItem{{Rank: rankWait, Key: "prompt:coder:5", Agent: "coder", At: shellNow}}
-	if got := whereKey(boardFor(in, false), "prompt:coder:5"); got != "other" {
+	if got := whereKey(boardFor(in, false), "prompt:coder:5"); got != "In progress" {
 		t.Errorf("two tasks in hand: %s, want its own item", got)
 	}
 }

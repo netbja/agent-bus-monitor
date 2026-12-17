@@ -12,29 +12,29 @@
 │  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota           │
 │  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed               ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────── 5 cards · 4 actions · 1 ⚠ ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────── 9 cards · 4 actions · 1 ⚠ ─╮
 │Waits on you · foureyes needs you in its terminal · t                                                                 │
-│In progress                           3 Review                                1 Blocked                              1│
+│In progress                           7 Review                                1 Blocked                              1│
 │─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────│
-│ docs-fix                   coder2 · 4h  pr-42                       coder · 4h  held                       coder · 4h│
-│  accepted 1h ago                         review                                  ✗ blocked                           │
-│  c chat · enter open                     ⚠ review with no gate open              w nudge · c chat · enter open       │
+│▌◆ ask review lot 1?        master · 4m  pr-42                       coder · 4h  held                       coder · 4h│
+│▌ ask · "Merge lot 1 now?"                review                                  ✗ blocked                           │
+│▌ ! answer · enter open                   ⚠ review with no gate open              w nudge · c chat · enter open       │
 │                                          c close or challenge · enter open                                           │
-│ lexer                       coder · 4h                                                                               │
-│  accepted 20m ago                                                                                                    │
+│ ◆ prompt need a decision on the width…                                                                               │
+│  wait                                                                                                                │
 │  c chat · enter open                                                                                                 │
 │                                                                                                                      │
-│ parser                      coder · 4h                                                                               │
-│  accepted 3h ago                                                                                                     │
+│ ◆ prompt blocked: waiting for an answ…                                                                               │
+│  wait                                                                                                                │
+│  screen not readable here: no holder …                                                                               │
+│  t terminal · c chat · enter open                                                                                    │
+│                                                                                                                      │
+│ ◆ answer look at b1              coder                                                                               │
+│  review · asks your review                                                                                           │
 │  c chat · enter open                                                                                                 │
 │                                                                                                                      │
-│ › 2 queued                                                                                                           │
-│                                                                                                                      │
-│▌▼ 5 other open                                                                                                       │
-│                                                                                                                      │
-│ ◆ ask review lot 1?        master · 4m                                                                               │
-│  ask · "Merge lot 1 now?"                                                                                            │
-│  ! answer · enter open                                                                                               │
+│ docs-fix                   coder2 · 4h                                                                               │
+│  accepted 1h ago                                                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- enter fold   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   y copy   F1 help   F5 health   
+ enter expand   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   F1 help   F5 health          
