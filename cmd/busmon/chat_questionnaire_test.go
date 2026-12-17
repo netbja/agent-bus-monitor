@@ -251,3 +251,27 @@ func TestChatQuestionnaireGolden(t *testing.T) {
 		})
 	}
 }
+
+// An answer busmon did not send carries the ? mark on its block head;
+// answers it sent carry none (T§4).
+func TestChatQuestionnaireMark(t *testing.T) {
+	now := time.Now().Add(-time.Hour).Truncate(time.Minute)
+	asks := []bus.Ask{formAsk("a1", now.Add(-time.Minute), 5, formHeaders...)}
+	es := fiveAnswers(now, "a1", 5)
+	for _, sent := range []bool{false, true} {
+		dir := t.TempDir()
+		writeArchive(t, dir, es...)
+		var ids []string
+		if sent {
+			for _, e := range es {
+				ids = append(ids, e.ID)
+			}
+		}
+		m := withAsks(t, openChat(t, chatShell(t, 140, 45, &fakeWriter{}, dir, ids...), "coder"), asks...)
+		lines := paneText(m)
+		row := paneRow(lines, "5/5 answered")
+		if row < 0 || markedHead(lines[row]) == sent {
+			t.Fatalf("sent %v: the block's head %q", sent, lines[max(row, 0)])
+		}
+	}
+}
