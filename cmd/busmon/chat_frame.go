@@ -116,7 +116,7 @@ func (m *Model) chatLayout(c *composeState) {
 		return
 	}
 	_, tr, _, _ := m.chatZones(c)
-	if sig := askSigOf(m.chatAsks(ch.agent)); sig != ch.askSig { // a question asked or answered since the rows were drawn
+	if sig := askSigOf(m.chatAsks(ch.agent)) + m.chatFormSig(ch); sig != ch.askSig { // a question asked or answered since the rows were drawn, or an answers' block's ask
 		ch.askSig, ch.dirty = sig, true
 	}
 	moved := ch.back != ch.laidBack // a key or a new message moved the thread since the last layout

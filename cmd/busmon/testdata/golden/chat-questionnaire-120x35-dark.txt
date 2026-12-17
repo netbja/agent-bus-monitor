@@ -1,0 +1,35 @@
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 3 decisions   ● 3 unread               15:04:05 
+ paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   ‖ held by quota grok 100% · resets 15:44  
+ PAUSED · /resume ends it now · resumes in 1h52 ╭──────────────────────────────────────────────────────────────────────╮
+╭─ Agents ──────────────────────────────────────│  Chat   @coder  │  ctx 85%                               Directive ▼ │
+│    agent          state     updated queue    c│ ──────────────────────────────────────────────────────────────────── │
+│▶ ♙ foureyes       waiting   6m      —        —│ ? sender not verified: a bus name is not bound to who wrote it       │
+│  ♙ master         waiting   12m     —        ━│                                                                      │
+│  ✓ architect      done      40m     —        —│ ──────────────────────────── Mon 10-26 ───────────────────────────── │
+│  ○ coder          paused    2m      —        ━│ ▌ Charlie  14:50 ?                                                   │
+│  ▲ docs           blocked   50m     —        —│ ▌ review lot 1                                                       │
+│  ▲ qa             blocked   11m     —        —│                                                                      │
+│  ○ ui-grok        quota     3m      —        —│ ▌ ▶ Chat configuration · 5/5 answered · 15:06                        │
+╰───────────────────────────────────────────────│                                                                      │
+╭─  1 Board   2 Plan   3 Activity · 15 new   ───│ ▌ coder  15:12 ?                                                     │
+│Waits on you · foureyes needs you in its termin│ ▌ Noted, five answers.                                               │
+│In progress                           3 Review │                                                                      │
+│─────────────────────────────────────── ───────│ ▌ coder  15:14 ?                                                     │
+│▌◆ ask Slice C3              coder · 0s  nothin│ ▌ ⚠ pending question: "Goldens?"                                     │
+│▌ ask · "Goldens?"                             │ ▌   Enter on an empty input: its options                             │
+│▌ ! answer · enter open                        │                                                                      │
+│                                               │ ▌ ▼ Slice C3                                            2/3 answered │
+│ ◆ prompt need a decision on the width…        │ ▌   ✓ Base       origin/dev                                          │
+│  wait                                         │ ▌   ✓ Reviewers  foureyes and reviewer-codex                         │
+│  c chat · enter open                          │ ▌   · Goldens                                                        │
+│                                               │                                                                      │
+│ ◆ answer look at b1              coder        │                                                                      │
+│  review · asks your review                    │                                                                      │
+│  c chat · enter open                          │  ● coder · working · 51d ─────────────────────────────────────────── │
+│                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
+│ › 1 other open                                │ ▌ ❯  Send a directive to @coder…                                   │ │
+│                                               │ ▌                                                                  │ │
+│                                               │ ╰──────────────────────────────────────────────────────────────────╯ │
+╰───────────────────────────────────────────────│ Ctrl+S send   Enter new line   Tab agent   Esc draft                 │
+›                                               │ Ctrl+O context   Ctrl+N mode                                 0 lines │
+                                                ╰──────────────────────────────────────────────────────────────────────╯
