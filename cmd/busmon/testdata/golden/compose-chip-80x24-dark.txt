@@ -12,7 +12,7 @@
 │                               │                                              │
 │ ◆ prompt need a decision on th│                                              │
 │  wait                         │                                              │
-│  c chat · v page              │ ◆ 4 pending · foureyes · wait (1/4)          │
+│  c chat · v page              │ ◆ 4 pending …    Ctrl+S review · Ctrl+T next │
 │                               │  ◆ master · needs your decision ──────────── │
 │ ◆ prompt blocked: waiting for │ ╭──────────────────────────────────────────╮ │
 │  wait                         │ ▌ ❯ [PR #841] is anything left before I    │ │

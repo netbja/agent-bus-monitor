@@ -6,7 +6,7 @@
 │Waits on you · foureyes needs y│ ──────────────── Mon 10-26 ───────────────── ▲
 │In progress                    │ ▌ master  14:52 ?                            ┃
 │───────────────────────────────│ ▌ please look at the plan                    ▼
-│▌◆ ask review lot 1?      maste│ ◆ 4 pending · foureyes · wait (1/4)          │
+│▌◆ ask review lot 1?      maste│ ◆ 4 pending …    Ctrl+S review · Ctrl+T next │
 │▌ ask · "Merge lot 1 now?"     │  ◆ master · needs your decision ──────────── │
 │▌ ! answer · v page            │ ╭──────────────────────────────────────────╮ │
 │                               │ ▌ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲

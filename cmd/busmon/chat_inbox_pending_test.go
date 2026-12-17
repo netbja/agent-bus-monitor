@@ -126,19 +126,41 @@ func TestChatInboxPendingLineSeveralCards(t *testing.T) {
 	}
 }
 
-// A narrow pane keeps the line on one row: the keys go first, then the words
-// are cut; the count stays.
+// A narrow pane keeps the line on one row; what stays longest: the count,
+// the send key, Ctrl+T, then the card's words, cut first.
 func TestChatInboxPendingLineNarrow(t *testing.T) {
 	cs := inboxCases()
 	b := func(t *testing.T, s *snapshot, m *Model) { cs[0].build(t, s, m); cs[5].build(t, s, m) }
-	for _, w := range []int{30, 44, 200} {
-		l := inboxPendingLine([]inboxCard{{key: "a", kind: "ask", agent: "coder", subject: "go? " + strings.Repeat("x", 80), open: true},
-			{key: "b", kind: "merge", agent: "coder", subject: "x change", open: true}}, "a", nil, "its options", "Enter", w, nil)
-		if got := l.Width(); got > w {
-			t.Errorf("width %d: the line is %d cells", w, got)
+	cards := []inboxCard{{key: "a", kind: "ask", agent: "coder", subject: "go? " + strings.Repeat("x", 80), open: true},
+		{key: "b", kind: "merge", agent: "coder", subject: "x change", open: true}}
+	for _, c := range []struct {
+		w          int
+		want, gone []string
+	}{
+		{200, []string{"2 pending · coder · ask (1/2) · go? x", "x    Enter options · Ctrl+T next"}, nil}, // fits: no padding before the keys
+		{60, []string{"2 pending", "Enter options · Ctrl+T next"}, []string{"xxxxxxxxxx"}},
+		{40, []string{"2 pending", "Enter options · Ctrl+T next"}, []string{"coder"}},
+		{36, []string{"2 pending", "Enter options"}, []string{"Ctrl+T"}},
+		{30, []string{"2 pending", "Enter options"}, []string{"Ctrl+T"}},
+		{12, []string{"2 pending"}, []string{"Enter"}},
+	} {
+		l := inboxPendingLine(cards, "a", nil, "its options", "Enter", c.w, nil)
+		s := lineText(l)
+		if got := l.Width(); got > c.w {
+			t.Errorf("width %d: the line is %d cells: %q", c.w, got, s)
 		}
-		if s := lineText(l); !strings.HasPrefix(s, GlyphGate+" 2 pending") {
-			t.Errorf("width %d: %q lost its count", w, s)
+		if !strings.HasPrefix(s, GlyphGate+" 2 pending") {
+			t.Errorf("width %d: %q lost its count", c.w, s)
+		}
+		for _, want := range c.want {
+			if !strings.Contains(s, want) {
+				t.Errorf("width %d: %q lacks %q", c.w, s, want)
+			}
+		}
+		for _, gone := range c.gone {
+			if strings.Contains(s, gone) {
+				t.Errorf("width %d: %q still holds %q", c.w, s, gone)
+			}
 		}
 	}
 	m := inboxShell(t, inboxCase{build: b})

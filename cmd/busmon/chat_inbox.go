@@ -438,8 +438,9 @@ func (m *Model) chatAgentRole(name string) Role {
 // the focused card's; its subject in grey unless said (a message of the
 // thread says it); then the keys: send, the key that sends (composeSendKey),
 // and what it does on an empty input (inboxWhat: its page is "review"),
-// Ctrl+T next with several. Narrow: the keys go first,
-// then the words are cut, the count kept. nil with no open card.
+// Ctrl+T next with several. Narrow, what stays longest: the count, then
+// the send key, then Ctrl+T, then the card's words, cut first; under the
+// count and the send key, the line cut. nil with no open card.
 func inboxPendingLine(cards []inboxCard, focus string, said map[string]bool, what, send string, w int, role func(string) Role) Line {
 	var open []inboxCard
 	for _, c := range cards {
@@ -482,8 +483,16 @@ func inboxPendingLine(cards []inboxCard, focus string, said map[string]bool, wha
 	if len(open) > 1 {
 		keys = append(keys, dot, Seg{Text: "Ctrl+T", Role: RoleAccent, Bold: true}, Seg{Text: " next", Role: RoleMuted})
 	}
-	if gap := "    "; l.Width()+Width(gap)+keys.Width() <= w {
-		return append(append(l, Seg{Text: gap}), keys...)
+	count := Line{l[0], l[1]}
+	for _, k := range []Line{keys, keys[:2]} { // both keys, then the send key alone
+		for _, gap := range []string{"    ", " "} {
+			if room := w - Width(gap) - k.Width(); room >= count.Width() {
+				if l.Width() > room {
+					l = FitLine(l, room)
+				}
+				return append(append(l, Seg{Text: gap}), k...)
+			}
+		}
 	}
 	return FitLine(l, w)
 }
