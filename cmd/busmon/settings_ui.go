@@ -1140,6 +1140,20 @@ func settingsKeyRow(s *settingsPage, r settingRow, selected bool, labelW, width 
 	return FitLine(append(l, settingControl(s, r)...), width)
 }
 
+// durationUnitsHint is what a duration field takes, with examples, shown
+// while it is being edited (settings-duration-hint, the person): d only where
+// the key's rule takes days; "" for a key that is no duration.
+func durationUnitsHint(key string) string {
+	k, ok := config.Lookup(key)
+	if !ok || k.Kind != config.Duration {
+		return ""
+	}
+	if k.Valid("1d") {
+		return "s, m, h or d: 45s, 10m, 2h, 7d"
+	}
+	return "s, m or h: 45s, 10m, 2h"
+}
+
 // settingControl is a row's value as a control: on/off a dot (on in the ok
 // colour), a choice ‹ value ›, the rest plain; the value being edited its
 // editor; a value from a flag, the env or busmon.toml muted, a refused one in
@@ -1166,6 +1180,9 @@ func settingControl(s *settingsPage, r settingRow) Line {
 		}
 		if strings.HasPrefix(r.Key, "sound.file.") {
 			return Line{S(RoleAccent, "[ "+Preview(s.text)+" ]"), S(RoleMuted, "  the absolute path of a .wav, .ogg or .mp3")}
+		}
+		if h := durationUnitsHint(r.Key); h != "" { // settings-duration-hint: the units before any refusal
+			return Line{S(RoleAccent, "[ "+Preview(s.text)+" ]"), S(RoleMuted, "  "+h)}
 		}
 		return Line{S(RoleAccent, "[ "+Preview(s.text)+" ]")}
 	}
