@@ -1,8 +1,8 @@
- agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙3  ●2        
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ◆3  ●2        
  claude 5h 62% │ 7d 41%  grok 5h 100%  ‖ held by quota grok 100% · resets 15:44 
 ─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─────────────
-╭─  1 Brd   2 Plan   3 Act    In progress 4 · ‹ Review 2 ›… ─ 7 · 3 act · 1 ⚠ ─╮
-│Waits on you · foureyes needs you in its terminal · t                         │
+╭─  1 Brd   2 Plan   3 Act    In progress 1 · ‹ Review 2 ›… ─ 4 · 3 act · 1 ⚠ ─╮
+│Blocked · quota-fix: out of quota · w nudge qa                                │
 │Review                              2 ─ spec-review · coder · age 3h ─────────│
 │─────────────────────────────────────     coder → master · 5m                 │
 │▌spec-review              coder · 25m     spec-review r2 fixed: the folded    │
@@ -27,4 +27,4 @@
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- + - priority   ←→ h l column   d done   T triage   F1 help   F5 health         
+ + - priority   ←→ h l column   d done   T inbox   F1 help   F5 health          

@@ -1,4 +1,4 @@
- [1mdemo[m   ▲ bus down   health ?42   ? dispatch   ♙ 1 decision                                                    15:04:05 
+ [1mdemo[m   ▲ bus down   health ?42   ? dispatch   ◆ 1 for you                                                     15:04:05 
  ♙ Charlie   autonomous   plan v0.36 3/15 ♙ 1                                                                           
 [1m ⚠ master is down: no request can be cancelled or reassigned                                                            [m
 ╭─ Agents ────────────────────────────────────────────────────────────────────────── 0 agents · 0 working · 0 blocked ─╮
@@ -9,10 +9,10 @@
 [1m│[m  [1mmaster down[m                                                                                                   [1mc[m chat[1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m██████▒▒░░········─────────── ?1[1m  3/15 merged                                                                         [m[1m│[m
-[1m│[m[1mv0.36 · Waits on you[m · person needs a decision · enter                                                                [1m│[m
+[1m│[m[1mv0.36 · No eligible reviewer[m · plan-3 release draft and internal load: review asked, no reviewer dispatched · w nudge…[1m│[m
 [1m│[mFor you · 1 question: pl 2 asks Plan lifecycle step 5: a person task's command · enter opens it                       [1m│[m
 [1m│[m                                                                                                                      [1m│[m
-[1m│[m                                         merged 3 merge 0  review 1 worki… 1 [1mfor …*[m[1m 1[m block… 0 ready 4  waits 6       [1m│[m
+[1m│[m                                         merged 3 merge 0  review 1 worki… 1 for …* 1 block… 0 ready 4  waits 6       [1m│[m
 [1m│[m▼ [1mPlan lifecycle            [m ███▒▒▒··──  1        ·        4        ·        2        ·        2        3←mq:4        [1m│[m
 [1m│[m    #    task                                                                                   agent      state      [1m│[m
 [1m│[m[7m▶ [m[7m  4    release draft and internal load                                                        coder2     review[m[7m     [m[1m│[m
@@ -37,4 +37,4 @@
 [1m│[m coder2 · review · waits for no gate open                                                                             [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                       
- [1menter[m task   [1m+ -[m priority   [1m←→[m tab   [1mspace[m open all   [1md[m done   [1mV[m releases   [1mT[m triage   [1my[m copy   [1mF1[m help   [1mF5[m health    
+ [1menter[m task   [1m+ -[m priority   [1m←→[m tab   [1mspace[m open all   [1md[m done   [1mV[m releases   [1mT[m inbox   [1mp P[m plan   [1mF1[m help   [1mF5[m health   

@@ -1,23 +1,23 @@
- agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ◆4  ●2        
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Ag╭─ Useful keys ────────────────────────────────────────────────── 4/5 ─╮────
 ╭─  │                                                                      │t ─╮
-│Wai│   T      the first For you card: what waits for you, most urgent     │   │
-│In │          first                                                       │───│
+│Don│   T      the chat on master at the oldest open card: what waits for  │   │
+│In │          you                                                         │   │
 │───│   enter  open a line (once: in place; twice: the full text)          │   │
-│▌◆ │   u      the next unread line for you                                │   │
-│▌ a│   p P    the Plan full screen (esc returns)                          │   │
-│▌ !│   f      filter Activity                                             │   │
+│▌› │   u      the next unread line for you                                │   │
+│   │   p P    the Plan full screen (esc returns)                          │   │
+│   │   f      filter Activity                                             │   │
 │   │   + -    Board and Plan: a tracked request's priority; agents take   │   │
-│ ◆ │          high first                                                  │   │
-│  w│   F1 ?   help, every key                                             │   │
-│  c│   F3     services                                                    │   │
+│   │          high first                                                  │   │
+│   │   F1 ?   help, every key                                             │   │
+│   │   F3     services                                                    │   │
 │   │   F5     project health                                              │   │
-│ ◆ │   q      quit                                                        │   │
-│  w│                                                                      │   │
-│  s│ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   │
-│  t╰──────────────────────────────────────────────────────────────────────╯   │
+│   │   q      quit                                                        │   │
+│   │                                                                      │   │
+│   │ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   │
+│   ╰──────────────────────────────────────────────────────────────────────╯   │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               

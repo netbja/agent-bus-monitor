@@ -1,9 +1,9 @@
- agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2                   15:04:05 
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ◆4  ●2                   15:04:05 
  paused · resumes in 1h52 (lunch)  claude 5h 62% │ 7d 41%  ‖ held by quota grok 100% · resets 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                
 ─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · enter or a click unfolds ──────
-╭─  1 Board   2 Plan   3 Activity · 7 new    In progress 6 · ‹ Review 2 › Blocked 1 ─── 9 · 4 act ─╮
-│Waits on you · foureyes needs you in its terminal · t                                             │
+╭─  1 Board   2 Plan   3 Activity · 7 new    In progress 2 · ‹ Review 2 › Blocked 1 ─── 5 · 4 act ─╮
+│Blocked · quota-fix: out of quota · w nudge qa                                                    │
 │Review                                                  2 ─ spec-review · coder · age 3h ─────────│
 │─────────────────────────────────────────────────────────     c reply · r reply here · v page     │
 │▌spec-review                                  coder · 25m                                         │
@@ -27,4 +27,4 @@
 │                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   
- + - priority   ←→ h l column   d done   T triage   p P plan   tab frame   F1 help   F5 health      
+ + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   F1 help   F5 health       

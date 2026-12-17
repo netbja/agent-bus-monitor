@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ◆ 1 merge   ● 2 unread   15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 5 for you   ● 2 unread                 15:04:05 
  ♙ Charlie   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44    
 ╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-9 of 10 ─╮
 │    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
@@ -14,27 +14,27 @@
 ╰───────────────────╭─ Waiting for you · 3 ────── m merge · p problem · x merged · i master · esc ─╮───────────────────╯
 ╭─  1 Board   2 Plan│ ▶ PR 309  ● ready  1h                                                        │cards · 5 actions ─╮
 │Waits on you · feat│     request priority                                                         │                   │
-│In progress        │                                                                              │ter · age 4m ──────│
-│───────────────────│                                                                              │lot 1 now? (1      │
-│▌◆ ask review lot 1│   PR 903  ▲ conflict with dev  3h                                            │                   │
-│▌ ask · "Merge lot │     busmon: the merge-ready popup row and the merge detail, one verdict for  │ 4m                │
-│▌ ! answer · v page│     both, the title wrapped to two lines and the rest cut, so the person re… │                   │
+│In progress        │                                                                              │                   │
+│───────────────────│                                                                              │                   │
+│▌› 1 other open    │   PR 903  ▲ conflict with dev  3h                                            │                   │
+│                   │     busmon: the merge-ready popup row and the merge detail, one verdict for  │                   │
+│                   │     both, the title wrapped to two lines and the rest cut, so the person re… │                   │
 │                   │                                                                              │                   │
-│ ◆ prompt need a de│   PR 904  ▲ stale approval: approved at f98091b, now e1e1e1e  30m            │                   │
-│  wait             │     older (1 approval)                                                       │                   │
-│  c chat · v page  │                                                                              │                   │
+│                   │   PR 904  ▲ stale approval: approved at f98091b, now e1e1e1e  30m            │                   │
+│                   │     older (1 approval)                                                       │                   │
 │                   │                                                                              │                   │
-│ ◆ prompt blocked: ╰─ merge queue checked 0s ago ─────────────────────────────────────────────────╯                   │
-│  wait                                                                                                                │
-│  screen not readable here: no holder…  older                     coder · 30m                                         │
-│  t terminal · c chat · v page           merge · stale approval: approved,                                            │
-│                                         now                                                                          │
-│ ◆ answer look at b1             coder   v page                                                                       │
-│  review · asks your review                                                                                           │
-│  c chat · v page                                                                                                     │
+│                   │                                                                              │                   │
+│                   ╰─ merge queue checked 0s ago ─────────────────────────────────────────────────╯                   │
 │                                                                                                                      │
-│ › 1 other open                                                                                                       │
+│                                        older                     coder · 30m                                         │
+│                                         merge · stale approval: approved,                                            │
+│                                         now                                                                          │
+│                                         v page                                                                       │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
 │                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- enter answer   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   F1 help   F5 health          
+ enter unfold   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   F1 help   F5 health           
