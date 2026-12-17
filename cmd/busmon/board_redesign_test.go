@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 )
@@ -122,5 +123,27 @@ func TestBoardFilterShowsFoldCardsToTheDiagnosis(t *testing.T) {
 	}
 	if found != 1 {
 		t.Errorf("%s in the diagnosis %d times, want 1", key, found)
+	}
+}
+
+// A row the fold takes for its state (a request word no stage names, as Now's
+// Other open) with an item on it is lifted into In progress too: the
+// other-open fold, closed by default, keeps only cards without an item
+// (foureyes r1: the placeOther path, not only the no-stage one).
+func TestBoardOtherOpenRowWithAnItemLifted(t *testing.T) {
+	in := nowIn(shellNow)
+	in.requests = []request{tracked("rp", "replied", "coder", shellNow.Add(-time.Hour))}
+	b := boardFor(in, false)
+	if got, _ := where(b, "task:rp"); got != "other" {
+		t.Fatalf("fixture: task:rp without an item is %s, want the other-open fold", got)
+	}
+	in.asks = askOn("rp", "1700000000000-0")
+	b = boardFor(in, false)
+	got, card := where(b, "task:rp")
+	if got != "In progress" || card.Stage != placeOther || len(card.Attn) != 1 {
+		t.Errorf("task:rp with an ask: %s, stage %v, %d items; want In progress, its stage other open, 1 item", got, card.Stage, len(card.Attn))
+	}
+	if len(b.Other) != 0 {
+		t.Errorf("%d cards in the other-open fold, want 0", len(b.Other))
 	}
 }

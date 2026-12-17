@@ -115,7 +115,7 @@ func (m *Model) selectNowRow(ok func(nowRow) bool) bool {
 		for _, it := range b.Cols[c] {
 			cards = append(cards, it.Cards...)
 		}
-		if c == boardInProgress { // its folds under its cards: the other-open one holds the unlinked items until step 3
+		if c == boardInProgress { // its folds under its cards; a card with an item is never in one
 			cards = append(append(cards, b.Queued...), b.Other...)
 		}
 		for _, card := range cards {
