@@ -175,7 +175,7 @@ func TestBoardDrawerUnderTheBoard(t *testing.T) {
 	if n := len(m.boardV.pane); n == 0 || n > inner || m.boardV.boardH != inner {
 		t.Fatalf("pane %d lines, board %d rows, inside %d", n, m.boardV.boardH, inner)
 	}
-	if row := paneRow(m, 0); !strings.Contains(row, "spec-review") {
+	if row := boardPaneRow(m, 0); !strings.Contains(row, "spec-review") {
 		t.Fatalf("the pane's rule does not name the task: %q\n%s", row, m.grid().plain())
 	}
 }

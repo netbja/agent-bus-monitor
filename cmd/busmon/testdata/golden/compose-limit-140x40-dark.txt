@@ -3,15 +3,15 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) ╭──────────────────────────────────────────────────────────────────────────────────╮
 ╭─ Agents ──────────────────────────────────────────────│  Chat   @master  │  ctx 21%                                          Directive ▼ │
 │    agent          state     updated queue    ctx      │ ──────────────────────────────────────────────────────────────────────────────── │
-│▶ ♙ foureyes       waiting   6m      —        —        │ ────────────────────────────────── Mon 10-26 ─────────────────────────────────── │
-│  ♙ master         waiting   12m     —        ━━━━━━ 21│ 14:52 master (unverified)                                                        │
-│  ▲ sentinel       blocked   30m     —        —        │   please look at the plan                                                        │
-│  ✓ architect      done      40m     —        —        │                                                                                  │
-│  ○ coder          paused    2m      —        ━━━━━━ 85│ 15:00 master (unverified)                                                        │
-│  ▲ docs           blocked   50m     —        —        │   ⚠ pending question: "Merge lot 1 now?"                                         │
-│  ▲ qa             blocked   11m     —        —        │     Enter on an empty input: its options                                         │
-│  ○ ui-grok        quota     3m      —        —        │                                                                                  │
-╰───────────────────────────────────────────────────────│                                                                                  │
+│▶ ♙ foureyes       waiting   6m      —        —        │ ? sender not verified: a bus name is not bound to who wrote it                   │
+│  ♙ master         waiting   12m     —        ━━━━━━ 21│                                                                                  │
+│  ▲ sentinel       blocked   30m     —        —        │ ────────────────────────────────── Mon 10-26 ─────────────────────────────────── │
+│  ✓ architect      done      40m     —        —        │ ▌ master  14:52 ?                                                                │
+│  ○ coder          paused    2m      —        ━━━━━━ 85│ ▌ please look at the plan                                                        │
+│  ▲ docs           blocked   50m     —        —        │                                                                                  │
+│  ▲ qa             blocked   11m     —        —        │ ▌ master  15:00 ?                                                                │
+│  ○ ui-grok        quota     3m      —        —        │ ▌ ⚠ pending question: "Merge lot 1 now?"                                         │
+╰───────────────────────────────────────────────────────│ ▌   Enter on an empty input: its options                                         │
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progre│                                                                                  │
 │Waits on you · foureyes needs you in its terminal · t  │                                                                                  │
 │In progress                                    4 Review│                                                                                  │

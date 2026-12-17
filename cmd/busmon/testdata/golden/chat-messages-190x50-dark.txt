@@ -15,24 +15,24 @@
 ╰───────────────────────────────────────────────────────────────────────────│                                                                                                                │
 ╭─  1 Board   2 Plan   3 Activity · 10 new   ───────────────────────────────│ ▌ Charlie  15:05                                                                                               │
 │Waits on you · foureyes needs you in its terminal · t                      │ ▌ Start with the Board. Keep the blue edge as in Agents.                                                       │
-│In progress                                                  4 Review      │                                                                                                                │
-│────────────────────────────────────────────────────────────── ────────────│ ▌ master  15:06 ?                                                                                              │
-│▌◆ ask review lot 1?                               master · 4m  nothing her│ ▌ Planned                                                                                                      │
+│In progress                                  4 Review                      │                                                                                                                │
+│────────────────────────────────────────────── ────────────────────────────│ ▌ master  15:06 ?                                                                                              │
+│▌◆ ask review lot 1?               master · 4m  nothing here               │ ▌ Planned                                                                                                      │
 │▌ ask · "Merge lot 1 now?"                                                 │ ▌                                                                                                              │
-│▌ ! answer · enter open                                                    │ ▌ · @coder: the Board in blue                                                                                  │
+│▌ ! answer · v page                                                        │ ▌ · @coder: the Board in blue                                                                                  │
 │                                                                           │ ▌ · @architect: the specs                                                                                      │
-│ ◆ prompt need a decision on the width rule      foureyes · 6m             │ ▌                                                                                                              │
+│ ◆ prompt need a decision on th… foureyes · 6m                             │ ▌                                                                                                              │
 │  wait                                                                     │ ▌ Five choices left for the chat.                                                                              │
-│  c chat · enter open                                                      │                                                                                                                │
+│  c chat · v page                                                          │                                                                                                                │
 │                                                                           │ ▌ Charlie  15:07 ?                                                                                             │
-│ ◆ prompt blocked: waiting for an answer in its… sentinel · 1m             │ ▌ A long line that wraps: word word word word word word word word word word word word word word word word word │
+│ ◆ prompt blocked: waiting for … sentinel · 1m                             │ ▌ A long line that wraps: word word word word word word word word word word word word word word word word word │
 │  wait                                                                     │ ▌ word word word word word word word word word word word word word word word word word word word word word     │
-│  screen not readable here: no holder on this machine                      │ ▌ word word                                                                                                    │
-│  t terminal · c chat · enter open                                         │                                                                                                                │
+│  screen not readable here: no holder on this…                             │ ▌ word word                                                                                                    │
+│  t terminal · c chat · v page                                             │                                                                                                                │
 │                                                                           │                                                                                                                │
-│ ◆ answer look at b1                                     coder             │                                                                                                                │
+│ ◆ answer look at b1                     coder                             │                                                                                                                │
 │  review · asks your review                                                │                                                                                                                │
-│  c chat · enter open                                                      │                                                                                                                │
+│  c chat · v page                                                          │                                                                                                                │
 │                                                                           │                                                                                                                │
 │ › 1 other open                                                            │                                                                                                                │
 │                                                                           │                                                                                                                │

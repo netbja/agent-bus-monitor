@@ -21,11 +21,11 @@ func paneNames(t *testing.T, m Model, key string) bool {
 	if !ok || len(m.boardV.pane) == 0 {
 		return false
 	}
-	return strings.Contains(paneRow(m, 0), Preview(nowScrub(r.Subject)))
+	return strings.Contains(boardPaneRow(m, 0), Preview(nowScrub(r.Subject)))
 }
 
-// paneRow is the pane's row i as drawn: its cells only, the columns left out.
-func paneRow(m Model, i int) string {
+// boardPaneRow is the pane's row i as drawn: its cells only, the columns left out.
+func boardPaneRow(m Model, i int) string {
 	rows := strings.Split(m.grid().plain(), "\n")
 	y := m.layout.Lower.Y + 1 + m.boardV.y0() + i
 	x := m.layout.Lower.X + 1 + m.boardV.paneX
@@ -98,7 +98,7 @@ func TestBoardSelectedCardLeftStaysOnSlot(t *testing.T) {
 	if sel := m.lists.now.Selected(); sel != "" {
 		t.Fatalf("A left: %q selected in its place, want none", sel)
 	}
-	if p := paneRow(m, 0) + paneRow(m, 1); !strings.Contains(p, "this card left the board") || !strings.Contains(p, "Review") {
+	if p := boardPaneRow(m, 0) + boardPaneRow(m, 1); !strings.Contains(p, "this card left the board") || !strings.Contains(p, "Review") {
 		t.Fatalf("A left: the pane says %q, want it left and its last stage", p)
 	}
 	if m = poll(m, gone); m.lists.now.Selected() != "" {
