@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -106,7 +107,16 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string) {
 		}
 		add(FitLine(barred(role, Line{{Text: "  "}, {Text: hint, Role: RoleMuted}}), w))
 	}
+	forms := map[string][]chatEntry{} // ask id: the person's answers to it, in id order (T§5)
 	for _, e := range ch.entries {
+		if e.qid != "" {
+			forms[e.ref] = append(forms[e.ref], e)
+		}
+	}
+	for _, e := range ch.entries {
+		if e.qid != "" && forms[e.ref] == nil { // its ask's block is drawn, at its first answer
+			continue
+		}
 		for len(qs) > 0 && (e.pending || qs[0].at.Before(e.at)) { // the pending lines go last
 			question(qs[0])
 			qs = qs[1:]
@@ -116,6 +126,18 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string) {
 			cur = "p:" + strconv.Itoa(e.seq)
 		}
 		sep(e.at)
+		if e.qid != "" {
+			cur = chatFormKey + e.ref
+			for _, l := range m.chatForm(ch, e.ref, forms[e.ref], sent, w) {
+				if blocks {
+					l = onBlock(l, w, BlockPerson)
+				}
+				add(l)
+			}
+			marked = marked || slices.ContainsFunc(forms[e.ref], func(x chatEntry) bool { return !sent[x.id] })
+			forms[e.ref] = nil
+			continue
+		}
 		bar, block := role, BlockNone
 		var h Line
 		switch {
@@ -151,6 +173,86 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string) {
 		out, keys = append([]Line{legend, {}}, out...), append([]string{keys[0], keys[0]}, keys...)
 	}
 	return out, keys
+}
+
+// chatFormKey prefixes an answers' block's rows in chatView.keys.
+const chatFormKey = "f:"
+
+// chatForm is the block of the person's answers to ask (chat-ui-v2-plan §4,
+// T§5), under the person's bar: open, its title and "n/m answered", then a
+// row per question, ✓ with the person's words or · unanswered; folded, one
+// line "▶ title · n/m answered · time". The ask's record gives the title,
+// the questions and m; past it (7 days), the answers alone: "n answered".
+// The entries stay as read: only their drawing is grouped.
+func (m *Model) chatForm(ch *chatView, ask string, answers []chatEntry, sent map[string]bool, w int) []Line {
+	type row struct {
+		header, said string
+		done, closed bool
+	}
+	said := map[string]string{}
+	var rows []row
+	for _, e := range answers {
+		if _, ok := said[e.qid]; !ok {
+			rows = append(rows, row{header: e.qid, said: e.said, done: true})
+		}
+		said[e.qid] = e.said
+	}
+	title, n, count := "answers", len(rows), ""
+	if a, ok := findAsk(m.snap.asks, ask); ok {
+		a = m.withLocalAnswers(a)
+		title, rows, n = a.Title, nil, 0
+		for _, q := range a.Questions {
+			r := row{header: q.Header}
+			r.said, r.done = said[q.ID]
+			if !r.done && q.Answer != nil {
+				r.said, r.done, r.closed = q.Answer.Value(), !q.Answer.Withdrawn, q.Answer.Withdrawn
+			}
+			if r.done {
+				n++
+			}
+			rows = append(rows, r)
+		}
+		count = fmt.Sprintf("%d/%d answered", n, len(a.Questions))
+	} else {
+		count = fmt.Sprintf("%d answered", n)
+	}
+	var mark Line
+	if slices.ContainsFunc(answers, func(e chatEntry) bool { return !sent[e.id] }) { // an answer busmon did not send: the name is a claim (§5)
+		mark = Line{{Text: " ?", Role: RoleDim}}
+	}
+	lead := Line{{Text: GlyphChatBar, Role: RoleAccent}, {Text: " "}}
+	if !m.chatFormOpen(ch, ask) {
+		tail := Line{{Text: " · " + count, Role: RoleMuted}}
+		if t := m.chatTime(answers[0].at); t != "" {
+			tail = append(tail, Seg{Text: " · " + t, Role: RoleMuted})
+		}
+		tail = append(tail, mark...)
+		room := w - lead.Width() - Width("▶ ") - tail.Width()
+		l := append(lead, Seg{Text: "▶ " + Truncate(Preview(title), room), Role: RoleAccent, Bold: true})
+		return []Line{FitLine(append(l, tail...), w)}
+	}
+	tail := append(Line{{Text: count, Role: RoleMuted}}, mark...)
+	room := w - lead.Width() - Width("▼ ") - 2 - tail.Width()
+	head := append(slices.Clone(lead), Seg{Text: "▼ " + Truncate(Preview(title), room), Role: RoleAccent, Bold: true})
+	head = append(head, Seg{Text: strings.Repeat(" ", max(2, w-head.Width()-tail.Width()))})
+	out := []Line{FitLine(append(head, tail...), w)}
+	hw := 0
+	for _, r := range rows {
+		hw = max(hw, Width(Preview(r.header)))
+	}
+	for _, r := range rows {
+		l := slices.Clone(lead)
+		switch {
+		case r.done:
+			l = append(l, Seg{Text: "  ✓ ", Role: RoleOK}, Seg{Text: Fit(Preview(r.header), hw), Role: RoleMuted}, Seg{Text: "  "}, Seg{Text: Preview(r.said), Role: RoleText})
+		case r.closed:
+			l = append(l, Seg{Text: "  · ", Role: RoleDim}, Seg{Text: Fit(Preview(r.header), hw), Role: RoleMuted}, Seg{Text: "  closed", Role: RoleDim})
+		default:
+			l = append(l, Seg{Text: "  · ", Role: RoleDim}, Seg{Text: Preview(r.header), Role: RoleMuted})
+		}
+		out = append(out, FitLine(l, w))
+	}
+	return out
 }
 
 // onBlock is l padded to w with every run on block's background; l as it

@@ -47,6 +47,10 @@ type chatEntry struct {
 	seq      int    // a pending line's number
 	toPerson bool   // the agent's message to the person: a reply goes on it (§8.3)
 	notice   string // a report notice's report id: dropped once the report is in the thread
+	// The person's answer to an ask's question (bus/asks.go askAnswer): ref
+	// is the ask's id, qid the question, said the person's words. Answers
+	// to one ask are drawn as one block (chat-ui-v2-plan §4, T§5).
+	ref, qid, said string
 }
 
 // chatView is the thread with one agent and its scroll.
@@ -64,8 +68,9 @@ type chatView struct {
 	back    int // rows scrolled up from the bottom; 0 sticks to the bottom
 	fresh   int // messages arrived while scrolled up
 	seq     int
-	askSig  string // the pending questions the rows were drawn with (chatAsks)
-	unfold  string // the pending question whose options are shown (chatQuestion.key); "" none
+	askSig  string          // the pending questions the rows were drawn with (chatAsks), and their answers' asks (chatFormSig)
+	unfold  string          // the pending question whose options are shown (chatQuestion.key); "" none
+	forms   map[string]bool // ask id: its answers' block open (true) or folded, as the person set it (chatFormOpen)
 	// coder2's fields (chat-ui-v2-plan §2), empty until their slices:
 	spinGen int    // S1: the status line spinner's generation (chat_status.go)
 	anchor  string // S2: the scroll anchor kept across a resize (chat_scroll.go): the message of the last row shown
@@ -142,8 +147,8 @@ func (m *Model) chatAnswer(c *composeState, body string) (tea.Cmd, bool) {
 		case i >= 0:
 			unfold("")
 			return nil, true
-		case len(qs) == 0:
-			return nil, false
+		case len(qs) == 0: // no question waits: the answers' block the view shows opens or folds (T§5)
+			return nil, m.chatToggleForm(c)
 		}
 		q := qs[len(qs)-1]
 		a, ok := findAsk(m.snap.asks, q.askID)
@@ -503,6 +508,9 @@ func chatEntryOf(e bus.Event, agent, self string) (chatEntry, bool) {
 	switch {
 	case e.Kind == "cmd" && (e.Type == bus.CmdDirective || e.Type == bus.CmdReply) && e.From == self && e.Target == agent:
 		ce.person, ce.text = true, e.Message
+		if e.Type == bus.CmdReply && e.Ref != "" && e.QID != "" { // an ask's answer: its fields, never its text (T§5)
+			ce.ref, ce.qid, ce.said = e.Ref, e.QID, e.Said
+		}
 	case e.Kind == "cmd" && (e.Type == bus.CmdDirective || e.Type == bus.CmdReply) && e.From == agent && e.Target == self:
 		ce.text, ce.toPerson = e.Message, true
 		if id, ok := noticeOf(e); ok {
@@ -669,4 +677,57 @@ func (m *Model) chatRecall(c *composeState, field *textArea, k Key) bool {
 		}
 	}
 	return false
+}
+
+// chatFormOpen says whether the block of ask's answers is open: as the
+// person left it, else open while the ask still waits for an answer and
+// folded once it is answered, closed or past its record.
+func (m *Model) chatFormOpen(ch *chatView, ask string) bool {
+	if open, ok := ch.forms[ask]; ok {
+		return open
+	}
+	a, ok := findAsk(m.snap.asks, ask)
+	return ok && m.withLocalAnswers(a).Open() > 0
+}
+
+// chatToggleForm opens or folds the answers' block the view shows: the
+// last one at or above the thread's last row drawn. False when none is.
+func (m *Model) chatToggleForm(c *composeState) bool {
+	ch := c.chat
+	for i := min(len(ch.keys)-1-ch.back, len(ch.keys)-1); i >= 0; i-- {
+		if ask, ok := strings.CutPrefix(ch.keys[i], chatFormKey); ok {
+			if ch.forms == nil {
+				ch.forms = map[string]bool{}
+			}
+			ch.forms[ask], ch.dirty = !m.chatFormOpen(ch, ask), true
+			m.chatLayout(c)
+			return true
+		}
+	}
+	return false
+}
+
+// chatFormSig names the asks the thread's answers' blocks are drawn from:
+// each one's record, its state and how many questions it has answered.
+func (m *Model) chatFormSig(ch *chatView) string {
+	var b strings.Builder
+	seen := map[string]bool{}
+	for _, e := range ch.entries {
+		if e.qid == "" || seen[e.ref] {
+			continue
+		}
+		seen[e.ref] = true
+		b.WriteString("\x01" + e.ref)
+		if a, ok := findAsk(m.snap.asks, e.ref); ok {
+			a = m.withLocalAnswers(a)
+			n := 0
+			for _, q := range a.Questions {
+				if q.Answer != nil {
+					n++
+				}
+			}
+			fmt.Fprintf(&b, "\x00%s\x00%d/%d", a.State, n, len(a.Questions))
+		}
+	}
+	return b.String()
 }
