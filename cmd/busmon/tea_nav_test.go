@@ -338,6 +338,9 @@ func TestShellWheelScrollsEveryZone(t *testing.T) {
 				ps.rows = append(ps.rows, plan.Row{Task: task, State: plan.InProgress})
 			}
 			m.snap.planState = ps
+			for i := 0; i < 30; i++ { // tasks enough to scroll the Board: a gate alone is master's chat's card (board-redesign §3.1)
+				m.snap.requests = append(m.snap.requests, tracked(fmt.Sprintf("w%02d", i), "accepted", "coder", shellNow.Add(-time.Hour)))
+			}
 			for i := 0; i < 30; i++ {
 				m.snap.cmdHistory = append(m.snap.cmdHistory, bus.Event{Kind: "cmd", ID: fmt.Sprintf("%d-%d", shellNow.Add(-time.Minute).UnixMilli(), i),
 					Type: "directive", From: "a00", Target: fmt.Sprintf("t%02d", i), Message: "t"})

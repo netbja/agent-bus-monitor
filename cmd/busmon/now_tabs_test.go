@@ -78,7 +78,7 @@ func TestThreeTabsKeys(t *testing.T) {
 // selected; i types in the pane's box; ! on an ask row opens that ask.
 func TestNowDrawer(t *testing.T) {
 	pinLocal(t)
-	m := keys(t, nowShell(t, 160, 45), '1')
+	m, _ := boardShell(t, 160, 45, linkItems) // the ask on a Board task: an item alone is master's chat's card (board-redesign §3.1)
 	m.selectCardKey("task:spec-review")
 	if m.ui.now.selKey != "task:spec-review" || m.rd.open() || !paneNames(t, m, "task:spec-review") {
 		t.Fatalf("selected: %q page %v, the pane:\n%s", m.ui.now.selKey, m.rd.top(), m.grid().plain())
@@ -98,7 +98,7 @@ func TestNowDrawer(t *testing.T) {
 	// Ctrl+O in the box on an ask row: the answer's compose window, the
 	// typed text in it, never lost (reviewer-codex)
 	ask := m.snap.asks[0].ID
-	m.selectCardKey("ask:" + ask)
+	m.selectCardKey(cardOfItem(m, "ask:"+ask))
 	m = keys(t, m, 'r')
 	m = typeText(t, m, "dev")
 	if m = keys(t, m, kCtrlO); m.ui.compose == nil || m.ui.compose.kind != composeAnswer || m.ui.compose.askID != ask || string(m.ui.compose.area.text) != "dev" {
@@ -106,7 +106,7 @@ func TestNowDrawer(t *testing.T) {
 	}
 	m = keys(t, m, kEsc) // the window closes, its draft kept as For you's
 	// ! on an ask row: that ask's page
-	m.selectCardKey("ask:" + ask)
+	m.selectCardKey(cardOfItem(m, "ask:"+ask))
 	if m = keys(t, m, '!'); m.rd.top() == nil || m.rd.top().kind != ovAsk || m.rd.top().key != ask {
 		t.Fatalf("! on the ask row: page %+v", m.rd.top())
 	}
