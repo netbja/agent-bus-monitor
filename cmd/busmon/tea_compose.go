@@ -832,7 +832,7 @@ func (m *Model) composeRects() (frame, text Rect) {
 func (m *Model) layoutCompose() {
 	if c := m.ui.compose; c != nil {
 		if c.kind == composeMessage { // the input's height reads its rows: wrapped once, here
-			c.area.prepare(max(1, chatRect(m.width, m.height, m.layout.Header.H).W-4))
+			c.area.prepare(chatTextW(chatRect(m.width, m.height, m.layout.Header.H)))
 		}
 		_, tr := m.composeRects()
 		c.area.keepCursor(tr.W, tr.H)
@@ -1224,6 +1224,17 @@ func (m *Model) composeClick(x, y int) tea.Cmd {
 	switch {
 	case !f.contains(x, y):
 		m.closeCompose()
+	case c.kind == composeMessage && y >= f.Y+f.H-1-m.chatFootN() && y < f.Y+f.H-1: // the chat's footer rows: a hint is a button
+		_, hits := m.chatFootRows(f.W - 4)
+		row := y - (f.Y + f.H - 1 - m.chatFootN())
+		for _, h := range hits {
+			if h.row == row && x >= f.X+2+h.x && x < f.X+2+h.x+h.w {
+				if c.at != nil {
+					return m.composeFileKey(h.act, Key{})
+				}
+				return m.composeKey(h.act, Key{})
+			}
+		}
 	case y == f.Y+f.H-2: // the hint row: a hint is a button
 		counter := fmt.Sprintf("%d / %d", utf8.RuneCountInString(c.area.value()), c.area.limit)
 		if c.at != nil {
@@ -1348,6 +1359,12 @@ func (m Model) drawComposeInput(g *grid, c *composeState, tr Rect) {
 		placeholder = "Enter: send " + GlyphNone + " Alt+Enter: new line"
 	}
 	switch c.kind {
+	case composeMessage: // chat-ui-v2-plan C4 (T§8): the mode and the agent; the footer says the keys
+		placeholder = "Send a " + modeWord(c.mode)
+		if r := c.recipient(); r != "" {
+			placeholder += " to @" + Preview(r)
+		}
+		placeholder += GlyphEllipsis
 	case composeAnswer:
 		placeholder = "your answer " + GlyphNone + " Ctrl+S: send"
 	case composeIdea:
@@ -1370,6 +1387,13 @@ func (m Model) drawComposeInput(g *grid, c *composeState, tr Rect) {
 // frame's last inner row.
 func (m Model) drawComposeFootRow(g *grid, c *composeState, f Rect) {
 	iw := f.W - 4
+	if c.kind == composeMessage { // the chat's footer, one row or two (chat-ui-v2-plan C4)
+		rows, _ := m.chatFootRows(iw)
+		for i, l := range rows {
+			drawLine(g, f.X+2, f.Y+f.H-1-len(rows)+i, iw, l, false)
+		}
+		return
+	}
 	counter, warn := composeCounter(c.area.value(), c.area.limit) // §4.4: lines; the runes only from 90 % of the limit
 	crole := RoleMuted
 	if warn {
@@ -1389,6 +1413,7 @@ func (m Model) drawComposeFootRow(g *grid, c *composeState, f Rect) {
 type footHit struct {
 	x, w int // from the row's first cell
 	act  Action
+	row  int // the chat footer's row, from its first (chatFootRows)
 }
 
 // composeFoot is the window's hint row in w cells (or the flash), and where
@@ -1407,26 +1432,104 @@ func (m Model) composeFoot(w int) (Line, []footHit) {
 	}
 	var foot Line
 	var hits []footHit
-	mode := ModeCompose
-	if c.at != nil {
-		mode = ModeComposeFile
-	}
-	for _, b := range bindings(mode) {
-		if b.Hint == "" || ((b.Act == ActComposeField || b.Act == ActComposeTo) && c.kind != composeMessage) {
-			continue
-		}
+	for _, h := range m.composeHints() {
 		if len(foot) > 0 {
 			foot = append(foot, Seg{Text: "   "})
 		}
 		x := foot.Width()
+		foot = append(foot, Seg{Text: h.keys, Role: RoleAccent, Bold: true}, Seg{Text: " " + h.word, Role: RoleMuted})
+		if foot.Width() <= w && h.act != ActNone {
+			hits = append(hits, footHit{x: x, w: foot.Width() - x, act: h.act})
+		}
+	}
+	return FitLine(foot, w), hits
+}
+
+// composeHint is one hint of the window's footer: its keys, its word, what
+// a click on it does (ActNone: nothing, the text area's own key).
+type composeHint struct {
+	keys, word string
+	act        Action
+}
+
+// composeHints are the footer's hints, from the binding table: the @
+// popup's while it is open, the recipient's keys only in a message.
+func (m Model) composeHints() []composeHint {
+	c := m.ui.compose
+	mode := ModeCompose
+	if c.at != nil {
+		mode = ModeComposeFile
+	}
+	var hs []composeHint
+	for _, b := range bindings(mode) {
+		if b.Hint == "" || ((b.Act == ActComposeField || b.Act == ActComposeTo) && c.kind != composeMessage) {
+			continue
+		}
 		word := b.Hint
 		if w := m.atHint(b.Act); w != "" {
 			word = w
 		}
-		foot = append(foot, Seg{Text: b.Keys, Role: RoleAccent, Bold: true}, Seg{Text: " " + word, Role: RoleMuted})
-		if foot.Width() <= w {
-			hits = append(hits, footHit{x: x, w: foot.Width() - x, act: b.Act})
-		}
+		hs = append(hs, composeHint{keys: b.Keys, word: word, act: b.Act})
 	}
-	return FitLine(foot, w), hits
+	return hs
+}
+
+// keyCap is a key as the chat's footer writes it: its first letter upper
+// case (enter Enter, tab Tab, esc Esc; Ctrl+S as it is).
+func keyCap(keys string) string {
+	if keys == "" || keys[0] < 'a' || keys[0] > 'z' {
+		return keys
+	}
+	return strings.ToUpper(keys[:1]) + keys[1:]
+}
+
+// chatFootRows is the chat's footer in w cells (chat-ui-v2-plan C4, T§9):
+// its hints, keys in bold accent and words muted, on one row or, when they
+// do not fit, on two rather than cut; the counter at the last row's end. A
+// flash or a paste's hint takes one row.
+func (m Model) chatFootRows(w int) ([]Line, []footHit) {
+	c := m.ui.compose
+	counter, warn := composeCounter(c.area.value(), c.area.limit) // §4.4: lines; the runes only from 90 % of the limit
+	crole := RoleMuted
+	if warn {
+		crole = RoleAttention
+	}
+	if c.at != nil { // the popup's footer: its state or its count (§4.3)
+		counter, crole = c.at.atFootRight()
+		counter = atFit(counter, w/2)
+	}
+	end := func(l Line) Line {
+		l = FitLine(l, max(0, w-Width(counter)-1))
+		return append(l, Seg{Text: strings.Repeat(" ", max(1, w-l.Width()-Width(counter)))}, Seg{Text: counter, Role: crole})
+	}
+	if m.ui.flash != "" || c.footHint() != "" {
+		l, _ := m.composeFoot(max(0, w-Width(counter)-1))
+		return []Line{end(l)}, nil
+	}
+	rows := []Line{{}}
+	var hits []footHit
+	for _, h := range m.composeHints() {
+		hint := Line{{Text: keyCap(h.keys), Role: RoleAccent, Bold: true}, {Text: " " + h.word, Role: RoleMuted}}
+		cur := rows[len(rows)-1]
+		if len(cur) > 0 && cur.Width()+3+hint.Width() > w && len(rows) < 2 {
+			rows, cur = append(rows, Line{}), Line{}
+		}
+		if len(cur) > 0 {
+			cur = append(cur, Seg{Text: "   "})
+		}
+		x := cur.Width()
+		cur = append(cur, hint...)
+		if cur.Width() <= w && h.act != ActNone {
+			hits = append(hits, footHit{x: x, w: hint.Width(), act: h.act, row: len(rows) - 1})
+		}
+		rows[len(rows)-1] = cur
+	}
+	if last := rows[len(rows)-1]; last.Width()+1+Width(counter) > w && len(rows) < 2 {
+		rows = append(rows, Line{})
+	}
+	for i := range rows[:len(rows)-1] {
+		rows[i] = FitLine(rows[i], w)
+	}
+	rows[len(rows)-1] = end(rows[len(rows)-1])
+	return rows, hits
 }

@@ -385,13 +385,17 @@ var (
 	}
 	composeBindings = []binding{
 		{Keys: "Ctrl+S", Hint: "send", Act: ActSend, match: keyIs(keyCtrlS)},
-		{Keys: "tab", Hint: "next agent", Help: "the next agent (master first, then roles.toml's order; its thread loaded); a text that is only @prefix makes that agent the recipient (completed, or its list opens); from the recipient field, back to the text", Act: ActComposeField, match: keyIs(keyTab)},
+		// chat-ui-v2-plan C4 (T§9): the new line's key in the footer, Enter or
+		// Alt+Enter as input.enter_sends has it (setEnterSends); the text
+		// area handles it, never the table.
+		{Keys: "Enter", Hint: "new line", Help: "a new line (Alt+Enter and Ctrl+J too; with input.enter_sends on, Enter sends)", Act: ActNone, match: never},
+		{Keys: "tab", Hint: "agent", Help: "the next agent (master first, then roles.toml's order; its thread loaded); a text that is only @prefix makes that agent the recipient (completed, or its list opens); from the recipient field, back to the text", Act: ActComposeField, match: keyIs(keyTab)},
 		{Keys: "shift-tab", Help: "recipient " + GlyphNone + " text: the recipient field, to type any name", Act: ActComposeTo, match: keyIs(keyBacktab)},
 		{Keys: "Ctrl+T", Help: "after the open-question hint: answer in its question panel", Act: ActComposeAsk, match: keyIs(keyCtrlT)},
 		{Keys: "Ctrl+V", Help: "paste the clipboard's image (saved 0600 under the cache's agentbus/attachments, its path inserted once; nothing uploaded), else its text (speech-to-text tools paste this way)", Act: ActPasteImage, match: keyIs(keyCtrlV)},
 		{Keys: "Ctrl+Z", Help: "undo the last edit: a paste whole, a run of typing or of deleting (until the window closes)", Act: ActUndo, match: keyIs(keyCtrlZ)},
 		{Keys: "Ctrl+Y", Help: "redo what undo took back (also ctrl+shift+z where the terminal tells it apart)", Act: ActRedo, match: keyIs(keyCtrlY)},
-		{Keys: "esc", Hint: "keep draft", Help: "close the window, the draft kept", Act: ActClose, match: keyIs(keyEscape)},
+		{Keys: "esc", Hint: "draft", Help: "close the window, the draft kept", Act: ActClose, match: keyIs(keyEscape)},
 		// status-summary §4.1, §4.2: the context chip on the person's key
 		// (compose.context_key, setContextKey), the mode on Ctrl+N; after esc, so a narrow
 		// row cuts them first (the frame shows the mode).

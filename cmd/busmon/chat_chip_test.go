@@ -50,7 +50,7 @@ func TestBoardCPutsTheCardChipAboveTheInput(t *testing.T) {
 		t.Fatalf("the chip's row %q\n%s", row, screen(m))
 	}
 	_, _, _, in := m.chatZones(cm)
-	if y != in.Y-1 {
+	if y != in.Y-2 { // above the composer's box (chat-ui-v2-plan C4)
 		t.Fatalf("the chip at row %d, the input at %d:\n%s", y, in.Y, screen(m))
 	}
 	if rows := strings.Split(screen(m), "\n"); !strings.Contains(rows[y-1], "────") {
