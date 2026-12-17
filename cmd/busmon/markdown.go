@@ -32,6 +32,9 @@ var (
 	mdNumber  = regexp.MustCompile(`^(\s*)(\d{1,3})[.)]\s+(.*)$`)
 	mdQuote   = regexp.MustCompile(`^\s*>\s?(.*)$`)
 	mdFence   = regexp.MustCompile("^\\s*(```|~~~)")
+	// mdCheck is a list item's checkbox, "[ ]" open, "[x]" done (GitHub's
+	// task lists, chat-ui-v2-plan C5).
+	mdCheck = regexp.MustCompile(`^\[([ xX])\]\s+(.*)$`)
 
 	// flatLabel is an upper-case label opening a sentence of a one-line text:
 	// "DECISION 2 - ", "CE QUE FAIT L'OUVERTURE: ", "VERIFIED: ".
@@ -141,7 +144,19 @@ func renderMarkdown(src string, width int) []Line {
 			pad := strings.Repeat("  ", min(len(strings.ReplaceAll(indent, "\t", "  "))/2, 4))
 			first := pad + marker + " "
 			hang := pad + strings.Repeat(" ", Width(marker)+1)
-			out = append(out, wrapSpans(inlineSpans(body, RoleText), width, first, hang)...)
+			spans := inlineSpans(body, RoleText)
+			if c := mdCheck.FindStringSubmatch(body); c != nil { // a checklist item: its mark in the bullet's place, after a number
+				mark := mdSpan{text: GlyphIdle, role: RoleMuted}
+				if c[1] != " " {
+					mark = mdSpan{text: GlyphDone, role: RoleOK}
+				}
+				if marker == GlyphNone {
+					first, hang = pad, pad
+				}
+				hang += strings.Repeat(" ", Width(mark.text)+1)
+				spans = append([]mdSpan{mark}, inlineSpans(c[2], RoleText)...)
+			}
+			out = append(out, wrapSpans(spans, width, first, hang)...)
 		case mdQuote.MatchString(ln):
 			flush()
 			m := mdQuote.FindStringSubmatch(ln)
