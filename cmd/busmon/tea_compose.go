@@ -832,7 +832,7 @@ func (m *Model) composeRects() (frame, text Rect) {
 func (m *Model) layoutCompose() {
 	if c := m.ui.compose; c != nil {
 		if c.kind == composeMessage { // the input's height reads its rows: wrapped once, here
-			c.area.prepare(max(1, chatRect(m.width, m.height, m.layout.Header.H).W-4))
+			c.area.prepare(max(1, m.chatPane().W-4))
 		}
 		_, tr := m.composeRects()
 		c.area.keepCursor(tr.W, tr.H)

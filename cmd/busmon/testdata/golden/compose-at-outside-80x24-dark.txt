@@ -1,11 +1,11 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
- PAUSED · /resume ends it now · ╭─ Chat · @coder ──────────────── directive ▼ ─╮
-─ Agents ─ 10 agents · 1 working│ to: @coder                       · directive │
-╭─  1 Board   2 Plan   3 Act    │ ──────────────── Mon 10-26 ───────────────── │
-│Waits on you · foureyes needs y│ 14:50 you? (unverified)                      │
-│For you                        │   review lot 1                               │
-│───────────────────────────────│                                              │
+ PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
+─ Agents ─ 10 agents · 1 working│  Chat   @coder  │  ctx 85%       Directive ▼ │
+╭─  1 Board   2 Plan   3 Act    │ ──────────────────────────────────────────── │
+│Waits on you · foureyes needs y│ ──────────────── Mon 10-26 ───────────────── │
+│For you                        │ 14:50 you? (unverified)                      │
+│───────────────────────────────│   review lot 1                               │
 │▌review lot 1?              mas│                                              │
 │▌ ask · "Merge lot 1 now?"     │                                              │
 │▌ ! answer · enter open        │                                              │

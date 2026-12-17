@@ -1,15 +1,15 @@
  agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread                                   15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44 
- PAUSED · /resume ends it now · resumes in 1h52 (lunch) ╭─ Chat · @master ──────────────────────────────────────────────────────── note ▼ ─╮
-─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant│ to: @master                                                               · note │
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4│ ────────────────────────────────── Mon 10-26 ─────────────────────────────────── │
-│Waits on you · foureyes needs you in its terminal · t  │ 14:52 master (unverified)                                                        │
-│For you                                      4 In progr│   please look at the plan                                                        │
-│────────────────────────────────────────────── ────────│                                                                                  │
-│▌review lot 1?                     master · 4m  › 1 oth│ 15:00 master (unverified)                                                        │
-│▌ ask · "Merge lot 1 now?"                             │   ⚠ pending question: "Merge lot 1 now?"                                         │
-│▌ ! answer · enter open                                │     Enter on an empty input: its options                                         │
-│                                                       │                                                                                  │
+ PAUSED · /resume ends it now · resumes in 1h52 (lunch) ╭──────────────────────────────────────────────────────────────────────────────────╮
+─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant│  Chat   @master  │  ctx 21%                                               Note ▼ │
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4│ ──────────────────────────────────────────────────────────────────────────────── │
+│Waits on you · foureyes needs you in its terminal · t  │ ────────────────────────────────── Mon 10-26 ─────────────────────────────────── │
+│For you                                      4 In progr│ 14:52 master (unverified)                                                        │
+│────────────────────────────────────────────── ────────│   please look at the plan                                                        │
+│▌review lot 1?                     master · 4m  › 1 oth│                                                                                  │
+│▌ ask · "Merge lot 1 now?"                             │ 15:00 master (unverified)                                                        │
+│▌ ! answer · enter open                                │   ⚠ pending question: "Merge lot 1 now?"                                         │
+│                                                       │     Enter on an empty input: its options                                         │
 │ need a decision on the width r… foureyes · 6m         │                                                                                  │
 │  wait                                                 │                                                                                  │
 │  c chat · enter open                                  │                                                                                  │

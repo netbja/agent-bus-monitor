@@ -1,0 +1,127 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+// chat-ui-v2-plan C1 (T§2): one compact header row inside the pane, the
+// mint "Chat" badge, then @agent │ client │ ctx N%, the mode right-aligned;
+// a thin rule under it. The frame's title and the "to:" row no longer
+// repeat the agent or the mode. What is unknown is not drawn.
+
+// chatHeadRows are the pane's first three rows: its top border, then the
+// header and the rule under it inside the side borders, trimmed.
+func chatHeadRows(m Model) (top, header, rule string) {
+	p := paneText(m)
+	inner := func(s string) string {
+		rs := []rune(s)
+		return strings.TrimSpace(string(rs[1 : len(rs)-1]))
+	}
+	return p[0], inner(p[1]), inner(p[2])
+}
+
+func TestChatHeaderIsOneRowWithAgentClientCtxAndMode(t *testing.T) {
+	m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
+	m.snap.agents["coder"].client = "claude"
+	m.snap.agents["coder"].ctxFill = freshFill(54)
+	m = openChat(t, m, "coder")
+	top, header, rule := chatHeadRows(m)
+	for _, want := range []string{"Chat", "@coder", "Claude", "ctx 54%", "Directive " + GlyphDown} {
+		if !strings.Contains(header, want) {
+			t.Errorf("header %q lacks %q", header, want)
+		}
+	}
+	if i, j, k := strings.Index(header, "@coder"), strings.Index(header, "Claude"), strings.Index(header, "ctx 54%"); !(i < j && j < k) {
+		t.Errorf("header %q: want @agent, client, ctx from left to right", header)
+	}
+	if strings.Count(header, glyphVertical) != 2 {
+		t.Errorf("header %q: want two separators between three groups", header)
+	}
+	if !strings.HasSuffix(header, "Directive "+GlyphDown) {
+		t.Errorf("header %q: the mode is not right-aligned", header)
+	}
+	if strings.Contains(top, "@coder") || strings.Contains(top, "directive") || strings.Contains(top, "Chat") {
+		t.Errorf("the frame's top %q repeats the header", top)
+	}
+	if rule == "" || strings.Trim(rule, glyphHorizontal) != "" {
+		t.Errorf("the row under the header %q is not a thin rule", rule)
+	}
+	for _, l := range paneText(m) {
+		if strings.Contains(l, "to: ") {
+			t.Errorf("a redundant recipient row %q", l)
+		}
+	}
+	f, _ := m.composeRects()
+	g := m.grid()
+	x := f.X + len([]rune(paneText(m)[1][:strings.Index(paneText(m)[1], "Chat")]))
+	if c := g.at(x, f.Y+1); !c.st.Pill || c.st.Role != RoleOK {
+		t.Errorf("the Chat badge's cell %+v: want a mint pill", c.st)
+	}
+}
+
+func TestChatHeaderHidesWhatIsUnknown(t *testing.T) {
+	m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
+	a := m.snap.agents["coder"]
+	a.client, a.provider, a.ctxFill, a.ctxRaw = "", "", nil, ""
+	m = openChat(t, m, "coder")
+	_, header, _ := chatHeadRows(m)
+	if !strings.Contains(header, "@coder") || strings.Contains(header, "ctx") || strings.Contains(header, glyphVertical) {
+		t.Errorf("header %q: an unknown client or ctx is drawn, or a separator with nothing after it", header)
+	}
+}
+
+func TestChatHeaderModeFollowsCtrlN(t *testing.T) {
+	m := openChat(t, chatShell(t, 160, 45, &fakeWriter{}, t.TempDir()), "coder")
+	m = keys(t, m, kCtrlN)
+	_, header, _ := chatHeadRows(m)
+	if !strings.HasSuffix(header, "Question "+GlyphDown) {
+		t.Fatalf("header %q after Ctrl+N: want the question mode, right-aligned", header)
+	}
+}
+
+// A click on the header's row focuses the recipient, as a click on the old
+// "to:" row did: its field, editable, takes the row; a click in the text
+// gives the header back.
+func TestChatRecipientFieldReplacesTheHeaderWhileEdited(t *testing.T) {
+	m := openChat(t, chatShell(t, 160, 45, &fakeWriter{}, t.TempDir()), "coder")
+	f, _ := m.composeRects()
+	m = clickAt(t, m, f.X+4, f.Y+1)
+	if !m.ui.compose.onTo {
+		t.Fatal("a click on the header did not focus the recipient")
+	}
+	if _, header, _ := chatHeadRows(m); !strings.Contains(header, "to: @coder") {
+		t.Fatalf("the recipient row while edited: %q", header)
+	}
+	_, _, _, in := m.chatZones(m.ui.compose)
+	m = clickAt(t, m, in.X, in.Y)
+	if _, header, _ := chatHeadRows(m); m.ui.compose.onTo || strings.Contains(header, "to: ") || !strings.Contains(header, "Chat") {
+		t.Fatalf("the header after a click in the text: %q", header)
+	}
+}
+
+// chat.width (chat-ui-v2-plan §10, moved from C0b): the pane is that share
+// of the screen, and at 40 and 80 what is left of it at 120x35 is the
+// screen as drawn without the chat: the Board stays readable, untouched.
+func TestChatWidthSettingSizesThePane(t *testing.T) {
+	for _, pct := range []int{40, 60, 80} {
+		m := chatShell(t, 120, 35, &fakeWriter{}, t.TempDir())
+		m.cfg.settings.ChatWidth = pct
+		closed := strings.Split(screen(m), "\n")
+		m = openChat(t, m, "coder")
+		f, _ := m.composeRects()
+		if want := 120 * pct / 100; f.W != want || f.X+f.W != 120 {
+			t.Errorf("chat.width %d: pane %+v, want the right %d columns", pct, f, want)
+			continue
+		}
+		for y, row := range strings.Split(screen(m), "\n") {
+			if y < f.Y || y == 34 { // the screen's hint row says the chat's keys
+				continue
+			}
+			if got, want := string([]rune(row)[:f.X]), string([]rune(closed[y])[:f.X]); got != want {
+				t.Errorf("chat.width %d, row %d left of the pane: %q, without the chat %q", pct, y, got, want)
+				break
+			}
+		}
+	}
+}

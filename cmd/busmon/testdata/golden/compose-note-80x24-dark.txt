@@ -1,15 +1,15 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
- PAUSED · /resume ends it now · ╭─ Chat · @master ──────────────────── note ▼ ─╮
-─ Agents ─ 10 agents · 1 working│ to: @master                           · note │
-╭─  1 Board   2 Plan   3 Act    │ ──────────────── Mon 10-26 ───────────────── │
-│Waits on you · foureyes needs y│ 14:52 master (unverified)                    │
-│For you                        │   please look at the plan                    │
-│───────────────────────────────│                                              │
-│▌review lot 1?              mas│ 15:00 master (unverified)                    │
-│▌ ask · "Merge lot 1 now?"     │   ⚠ pending question: "Merge lot 1 now?"     │
-│▌ ! answer · enter open        │     Enter on an empty input: its options     │
-│                               │                                              │
+ PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
+─ Agents ─ 10 agents · 1 working│  Chat   @master  │  ctx 21%           Note ▼ │
+╭─  1 Board   2 Plan   3 Act    │ ──────────────────────────────────────────── │
+│Waits on you · foureyes needs y│ ──────────────── Mon 10-26 ───────────────── │
+│For you                        │ 14:52 master (unverified)                    │
+│───────────────────────────────│   please look at the plan                    │
+│▌review lot 1?              mas│                                              │
+│▌ ask · "Merge lot 1 now?"     │ 15:00 master (unverified)                    │
+│▌ ! answer · enter open        │   ⚠ pending question: "Merge lot 1 now?"     │
+│                               │     Enter on an empty input: its options     │
 │ need a decision on the … foure│                                              │
 │  wait                         │                                              │
 │  c chat · enter open          │                                              │

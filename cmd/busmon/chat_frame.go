@@ -9,25 +9,34 @@ import (
 // The chat pane's frame: its rect and zones, the card chip's row, the
 // layout of the thread's rows, and drawing it (chat-ui-v2-plan §2).
 
-// chatRect is the pane: the right three fifths, from under the header to
-// the bottom (§7); a narrow screen's whole width.
-func chatRect(w, h, headerH int) Rect {
+// chatRect is the pane: the right pct percent (chat.width, 40 to 80; any
+// other value the default three fifths), from under the header to the
+// bottom (§7); a narrow screen's whole width.
+func chatRect(w, h, headerH, pct int) Rect {
 	if w < mediumMinWidth {
 		return composeRect(w, h, headerH)
 	}
-	bw := w * 3 / 5
+	if pct < 40 || pct > 80 {
+		pct = 60
+	}
+	bw := w * pct / 100
 	return Rect{w - bw, headerH, bw, h - headerH}
 }
 
+// chatPane is the pane on this screen, at the person's chat.width.
+func (m Model) chatPane() Rect {
+	return chatRect(m.width, m.height, m.layout.Header.H, m.cfg.settings.ChatWidth)
+}
+
 // chatZones are the pane's parts: the thread's rows, the rule under it, the
-// input (3 lines, growing to 6). Between the recipient row and the hints,
+// input (3 lines, growing to 6). Between the header's rule and the hints,
 // a pane too short for a thread row and its rule has the input alone (ruleY
 // -1, no thread). A card's chip takes the row above the input (§7), when
 // the input keeps a row.
 func (m *Model) chatZones(c *composeState) (f, thread Rect, ruleY int, input Rect) {
-	f = chatRect(m.width, m.height, m.layout.Header.H)
+	f = m.chatPane()
 	iw := max(1, f.W-4)
-	avail := max(1, f.H-4) // from under the recipient row to above the hints
+	avail := max(1, f.H-5) // from under the header's rule to above the hints
 	inH := min(max(len(c.area.rowsAt(iw)), 3), 6)
 	chip := 0
 	if cardChipOn(c) && avail >= 2 {
@@ -35,13 +44,17 @@ func (m *Model) chatZones(c *composeState) (f, thread Rect, ruleY int, input Rec
 	}
 	if avail < inH+2+chip {
 		inH = min(inH, avail-chip)
-		return f, Rect{f.X + 2, f.Y + 2, iw, 0}, -1, Rect{f.X + 2, f.Y + 2 + chip, iw, inH}
+		return f, Rect{f.X + 2, f.Y + chatTop, iw, 0}, -1, Rect{f.X + 2, f.Y + chatTop + chip, iw, inH}
 	}
 	input = Rect{f.X + 2, f.Y + f.H - 2 - inH, iw, inH}
 	ruleY = input.Y - 1 - chip
-	thread = Rect{f.X + 2, f.Y + 2, iw, max(0, ruleY-(f.Y+2))}
+	thread = Rect{f.X + 2, f.Y + chatTop, iw, max(0, ruleY-(f.Y+chatTop))}
 	return f, thread, ruleY, input
 }
+
+// chatTop is the thread's first row in the pane: under its top border, the
+// header and the header's rule (chat-ui-v2-plan C1, T§2).
+const chatTop = 3
 
 // cardChipOn: the message carries a card's chip (§7).
 func cardChipOn(c *composeState) bool { return c.chip != nil && c.chip.card != "" }
@@ -50,7 +63,7 @@ func cardChipOn(c *composeState) bool { return c.chip != nil && c.chip.card != "
 // is none or no room for it (chatZones).
 func (m *Model) chatChipRow(c *composeState) (Rect, bool) {
 	f, _, _, in := m.chatZones(c)
-	if !cardChipOn(c) || in.Y-1 < f.Y+2 {
+	if !cardChipOn(c) || in.Y-1 < f.Y+chatTop {
 		return Rect{}, false
 	}
 	return Rect{in.X, in.Y - 1, in.W, 1}, true
@@ -115,8 +128,8 @@ func (m *Model) chatLayout(c *composeState) {
 	}
 }
 
-// drawChat draws the pane: the title, the recipient row, the thread, the
-// rule (new messages below, the agent at work), the input and its hints.
+// drawChat draws the pane: the header and its rule, the thread, the rule
+// (new messages below, the agent at work), the input and its hints.
 func (m Model) drawChat(g *grid) {
 	c := m.ui.compose
 	f, tr, ruleY, in := m.chatZones(c)
@@ -126,17 +139,12 @@ func (m Model) drawChat(g *grid) {
 	for y := f.Y; y < f.Y+f.H; y++ {
 		drawLine(g, f.X, y, f.W, nil, false)
 	}
-	title := Line{{Text: "Chat", Role: RoleText}}
-	if r := c.recipient(); r != "" && !c.onTo {
-		title = append(title, Seg{Text: " " + GlyphNone + " ", Role: RoleMuted}, Seg{Text: "@" + Preview(r), Role: RoleAccent})
-	}
 	hue := panelHue[PanelActivity]
-	label := Line{{Text: modeWord(c.mode) + " " + GlyphDown, Role: RoleMuted}}
 	if c.mode != "" {
 		hue = RoleAttention
-		label = Line{{Text: modeWord(c.mode) + " " + GlyphDown, Role: RoleAttention, Bold: true}}
 	}
-	drawFrame(g, f.X, f.Y, f.W, f.H, Frame{Title: title, Label: label, Focused: true, Hue: hue})
+	drawFrame(g, f.X, f.Y, f.W, f.H, Frame{Focused: true, Hue: hue})
+	drawLine(g, f.X+2, f.Y+2, f.W-4, Line{{Text: strings.Repeat(glyphHorizontal, max(0, f.W-4)), Role: RoleLine}}, false)
 	style := borderCell(hue, true)
 	if ch := c.chat; ch != nil && tr.H > 0 { // the thread's and the input's scrollbars on the right border
 		drawScrollbar(g, f.X+f.W-1, tr.Y-1, tr.H+2, ScrollState{Total: len(ch.rows), Top: max(0, len(ch.rows)-ch.back-tr.H), Visible: tr.H}, style)
@@ -158,7 +166,11 @@ func (m Model) drawChat(g *grid) {
 		}
 	}
 	rule := m.chatStatusLine(c.chat)
-	m.drawComposeTo(g, c, f) // its completions over the thread's first row
+	if c.onTo || c.recipient() == "" { // the recipient's field, while edited or empty, takes the header's row
+		m.drawComposeTo(g, c, f) // its completions over the header's rule
+	} else {
+		drawLine(g, f.X+2, f.Y+1, f.W-4, m.chatHeader(c, f.W-4), false)
+	}
 	if ruleY >= 0 {
 		line := Line{{Text: strings.Repeat("─", max(0, f.W-4-rule.Width())), Role: RoleLine}}
 		drawLine(g, f.X+2, ruleY, f.W-4, append(rule, line...), false)
@@ -169,4 +181,48 @@ func (m Model) drawChat(g *grid) {
 	}
 	m.drawComposeInput(g, c, in)
 	m.drawComposeFootRow(g, c, f)
+}
+
+// chatHeader is the pane's header row in w cells (chat-ui-v2-plan C1, T§2):
+// the mint "Chat" badge, @agent, its client and its context fill, split by
+// thin bars, and the mode on the right. What is not known is not drawn.
+func (m Model) chatHeader(c *composeState, w int) Line {
+	r := c.recipient()
+	l := Line{{Text: " Chat ", Role: RoleOK, Pill: true}, {Text: "  "}, {Text: "@" + Preview(r), Role: RoleAccent, Bold: true}}
+	sep := Seg{Text: "  " + glyphVertical + "  ", Role: RoleLine}
+	if a := m.snap.agents[r]; a != nil {
+		if cl := chatClientOf(a); cl != "" {
+			l = append(l, sep, Seg{Text: cl, Role: RoleAttention, Bold: true})
+		}
+		if pct, alert, ok := knownFill(a); ok {
+			l = append(l, sep, Seg{Text: "ctx ", Role: RoleMuted}, Seg{Text: fmt.Sprintf("%.0f%%", pct), Role: ctxPctRole(pct, alert)})
+		}
+	}
+	mode := Seg{Text: chatModeLabel(c.mode), Role: RoleMuted}
+	if c.mode != "" {
+		mode = Seg{Text: chatModeLabel(c.mode), Role: RoleAttention, Bold: true}
+	}
+	if gap := w - l.Width() - Width(mode.Text); gap >= 1 {
+		return append(l, Seg{Text: strings.Repeat(" ", gap)}, mode)
+	}
+	return l
+}
+
+// chatClientOf is the agent's client as people call it ("Claude"), else
+// its provider's; "" when neither is known.
+func chatClientOf(a *agentState) string {
+	cl := a.client
+	if cl == "" && a.provider != "" {
+		cl = providerLabel(a.provider)
+	}
+	if cl == "" {
+		return ""
+	}
+	return strings.ToUpper(cl[:1]) + cl[1:]
+}
+
+// chatModeLabel is the mode as the header shows it: "Directive ▼".
+func chatModeLabel(mode string) string {
+	w := modeWord(mode)
+	return strings.ToUpper(w[:1]) + w[1:] + " " + GlyphDown
 }
