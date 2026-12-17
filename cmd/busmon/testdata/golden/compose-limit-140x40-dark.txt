@@ -9,22 +9,22 @@
 │  ✓ architect      done      40m     —        —        │ ▌ master  14:52 ?                                                                │
 │  ○ coder          paused    2m      —        ━━━━━━ 85│ ▌ please look at the plan                                                        │
 │  ▲ docs           blocked   50m     —        —        │                                                                                  │
-│  ▲ qa             blocked   11m     —        —        │ ▌ master  15:00 ?                                                                │
-│  ○ ui-grok        quota     3m      —        —        │ ▌ ⚠ pending question: "Merge lot 1 now?"                                         │
-╰───────────────────────────────────────────────────────│ ▌   Enter on an empty input: its options                                         │
+│  ▲ qa             blocked   11m     —        —        │ ▸ ◆ wait · foureyes                                                              │
+│  ○ ui-grok        quota     3m      —        —        │     foureyes waits on its terminal                                               │
+╰───────────────────────────────────────────────────────│     send on an empty input: its page · Ctrl+T the next card                      │
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progre│                                                                                  │
-│Waits on you · foureyes needs you in its terminal · t  │                                                                                  │
-│In progress                                    4 Review│                                                                                  │
+│Waits on you · foureyes needs you in its terminal · t  │   ◆ ask · master · review lot 1?                                                 │
+│In progress                                    4 Review│     asks you: "Merge lot 1 now?"                                                 │
 │──────────────────────────────────────────────── ──────│                                                                                  │
-│▌◆ ask review lot 1?                 master · 4m  nothi│                                                                                  │
-│▌ ask · "Merge lot 1 now?"                             │                                                                                  │
+│▌◆ ask review lot 1?                 master · 4m  nothi│   ◆ wait · sentinel                                                              │
+│▌ ask · "Merge lot 1 now?"                             │     sentinel waits on its terminal                                               │
 │▌ ! answer · v page                                    │                                                                                  │
-│                                                       │                                                                                  │
-│ ◆ prompt need a decision on the … foureyes · 6m       │                                                                                  │
+│                                                       │   ◆ gate · coder · look at b1                                                    │
+│ ◆ prompt need a decision on the … foureyes · 6m       │     asks your review                                                             │
 │  wait                                                 │                                                                                  │
 │  c chat · v page                                      │                                                                                  │
-│                                                       │                                                                                  │
-│ ◆ prompt blocked: waiting for an… sentinel · 1m       │  ◆ master · needs your decision ──────────────────────────────────────────────── │
+│                                                       │  ◆ master · needs your decision ──────────────────────────────────────────────── │
+│ ◆ prompt blocked: waiting for an… sentinel · 1m       │ 4 waiting: wait foureyes · ask master · wait sentinel · gate coder               │
 │  wait                                                 │ ╭──────────────────────────────────────────────────────────────────────────────╮ │
 │  screen not readable here: no holder on this m…       │ ▌ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
 │  t terminal · c chat · v page                         │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │

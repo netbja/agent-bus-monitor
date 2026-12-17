@@ -177,7 +177,7 @@ func boardOf(nm nowModel, in nowInput, all bool) boardModel {
 			if len(card.Attn) == 0 {
 				continue
 			}
-			// ...but its items stay reachable until step 3 draws them in master's chat: a ◆ card in
+			// ...but its items stay on it until step 4 takes them off (master's chat draws them since step 3): a ◆ card in
 			// In progress itself (master's option B, board-redesign §8), never in the "other open"
 			// fold, closed by default, where a prompt the person must answer would hide.
 			card.Col = boardInProgress
@@ -251,8 +251,8 @@ func cardMergeReady(c boardCard) bool {
 
 // staged: the card has a workflow stage of its own (board-redesign §3.1).
 // One with items and none is drawn in In progress, outside its folds, until
-// step 3 of board-redesign §8 draws the unlinked items in master's chat
-// (master's option B); step 3 takes them off the Board.
+// step 4 of board-redesign §8 takes it off the Board (master's option B);
+// master's chat draws its items since step 3.
 func (c boardCard) staged() bool { return c.Stage != placeNone && c.Stage != placeOff }
 
 // cardGroup is a card's group key (§3.3): its owner and cause, "" when it

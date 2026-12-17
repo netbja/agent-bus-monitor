@@ -18,6 +18,7 @@ func bnShared(t *testing.T, reqs ...string) *shared {
 	t.Helper()
 	st := newShared("charlie", busmonSettings{})
 	st.pilot = "master"
+	st.lastPollAt = shellNow // polled: what the poll reads is read
 	st.agents["master"] = &agentState{state: "working", stateAt: shellNow, lastSeen: shellNow, registered: true}
 	st.board = map[string]bus.BoardEntry{}
 	for i, r := range reqs {

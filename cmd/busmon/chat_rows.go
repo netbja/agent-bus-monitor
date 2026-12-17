@@ -72,6 +72,17 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string) {
 	}
 	blocks := m.cfg.settings.ChatBackgrounds
 	qs := m.chatAsks(ch.agent)
+	var cards []inboxCard // master's thread: the inbox's cards, an ask's question among them (board-redesign §4.1)
+	focus := ""
+	if chatInbox(ch) {
+		qs, cards = nil, m.inboxCards(ch, chatFormAsks(ch))
+		focus = inboxFocus(ch, cards)
+	}
+	card := func(c inboxCard) { // drawn at its time, from its record: not a message
+		cur = inboxCardKey + c.key
+		sep(c.at)
+		add(m.inboxRows(ch, c, focus, w)...)
+	}
 	newest := "" // the question Enter on an empty input acts on (chatAnswer)
 	if len(qs) > 0 {
 		newest = qs[len(qs)-1].key()
@@ -121,6 +132,10 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string) {
 			question(qs[0])
 			qs = qs[1:]
 		}
+		for len(cards) > 0 && (e.pending || cards[0].at.Before(e.at)) {
+			card(cards[0])
+			cards = cards[1:]
+		}
 		cur = "e:" + e.stream + ":" + e.id
 		if e.pending {
 			cur = "p:" + strconv.Itoa(e.seq)
@@ -167,6 +182,9 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string) {
 	}
 	for _, q := range qs {
 		question(q)
+	}
+	for _, c := range cards {
+		card(c)
 	}
 	if marked { // T§4: the compact mark keeps its meaning on screen
 		legend := FitLine(Line{{Text: "? ", Role: RoleDim, Bold: true}, {Text: "sender not verified: a bus name is not bound to who wrote it", Role: RoleDim}}, w)

@@ -5,7 +5,7 @@
 │Waits on you · foureyes needs you in its terminal · t                                             │
 │Review                                                  1 ─ request priority · feat · age 1h ─────│
 │─────────────────────────────────────────────────────────     PR #309 request priority            │
-│▌request priority                               feat · 1h     m merge                             │
+│▌request priority                               feat · 1h     m merge · v page                    │
 │▌ merge · ready                                                                                   │
 │▌ v page                                                                                          │
 │                                                                                                  │

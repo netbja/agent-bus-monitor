@@ -76,7 +76,7 @@ func TestBoardCardCountsItsOtherItems(t *testing.T) {
 
 // An item with no stage is a ◆ card in In progress itself, never in the
 // other-open fold, which is closed by default: a prompt the person must answer
-// never hides (master's call on board-redesign-q6, option B until step 3).
+// never hides (master's call on board-redesign-q6, option B until step 4).
 func TestBoardItemCardNeverInTheFold(t *testing.T) {
 	pinLocal(t)
 	st := bnShared(t, "coder/accepted")

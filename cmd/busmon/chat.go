@@ -71,6 +71,7 @@ type chatView struct {
 	askSig  string          // the pending questions the rows were drawn with (chatAsks), and their answers' asks (chatFormSig)
 	unfold  string          // the pending question whose options are shown (chatQuestion.key); "" none
 	forms   map[string]bool // ask id: its answers' block open (true) or folded, as the person set it (chatFormOpen)
+	focus   string          // master's thread: the inbox card the person focused with Ctrl+T (inboxFocus)
 	// coder2's fields (chat-ui-v2-plan §2), empty until their slices:
 	spinGen int    // S1: the status line spinner's generation (chat_status.go)
 	anchor  string // S2: the scroll anchor kept across a resize (chat_scroll.go): the message of the last row shown
@@ -137,7 +138,7 @@ func (m *Model) chatAnswer(c *composeState, body string) (tea.Cmd, bool) {
 		ch.unfold, ch.dirty = key, true
 		m.chatLayout(c)
 	}
-	qs := m.chatAsks(ch.agent)
+	qs := m.chatQuestions(ch)
 	i := slices.IndexFunc(qs, func(q chatQuestion) bool { return q.key() == ch.unfold })
 	if i < 0 && ch.unfold != "" { // answered or closed since: folded, a text is a message again
 		unfold("")
@@ -147,6 +148,11 @@ func (m *Model) chatAnswer(c *composeState, body string) (tea.Cmd, bool) {
 		case i >= 0:
 			unfold("")
 			return nil, true
+		case chatInbox(ch): // master's thread: the focused card's action (board-redesign §4.1)
+			if cmd, ok := m.inboxAct(c); ok {
+				return cmd, true
+			}
+			return nil, m.chatToggleForm(c)
 		case len(qs) == 0: // no question waits: the answers' block the view shows opens or folds (T§5)
 			return nil, m.chatToggleForm(c)
 		}

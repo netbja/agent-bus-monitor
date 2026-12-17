@@ -231,6 +231,7 @@ func TestChatTypedProofAsksOpenTheirPage(t *testing.T) {
 		pr := chatAsk("ap", "master", now.Add(-time.Minute), "promote dev?")
 		pr.Questions[0].ID = bus.PromoteQID(strings.Repeat("b", 40))
 		m := answerChat(t, fw, "master", pr)
+		m = inboxFocusOn(t, m, "ask:ap") // master's thread: the send key acts on the focused card, the oldest first (board-redesign §4.1)
 		m = enter(t, m, "")
 		if len(sentOf(fw)) != 0 {
 			t.Fatalf("a promotion answered from the chat: %q", sentOf(fw))

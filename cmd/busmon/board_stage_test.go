@@ -60,7 +60,7 @@ func TestBoardStageAndItemsPerKind(t *testing.T) {
 		if card.Stage != c.stage || attnKinds(card) != c.items {
 			t.Errorf("%s: stage %v items %q, want %v %q", c.name, card.Stage, attnKinds(card), c.stage, c.items)
 		}
-		want := map[boardPlace]string{placeNone: "In progress", // until step 3: In progress, never a fold (master's option B)
+		want := map[boardPlace]string{placeNone: "In progress", // until step 4: In progress, never a fold (master's option B)
 			placeInProgress: "In progress", placeReview: "Review", placeMerge: "Review",
 			placeBlocked: "Blocked"}[c.stage]
 		if col != want {

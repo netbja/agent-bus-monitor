@@ -154,6 +154,7 @@ type uiState struct {
 	heldDrafts     []composeDraft          // message drafts kept after msgCompose, each opening in turn
 	askDrafts      map[string]string       // free answers being written, by ask|question
 	chatAnswers   map[string]chatAnswerSent // answers sent from the chat's input, by ask|question, until their result
+	inbox          map[string]inboxSeen      // the inbox's cards this busmon saw open, by key, while it runs (chat_inbox.go)
 	chatSerial     int                     // the chat's thread loads, numbered: an older one's result is dropped
 	chatSend       int                     // the chat's pending line the send in progress fills, 0 none
 	// The compose window's deferred keys (compose_enter.go): their numbers,
@@ -738,6 +739,7 @@ func (m *Model) refresh() {
 	in := m.nowInput()
 	m.nowM = nowOf(in)
 	m.board = boardOf(m.nowM, in, parseNowFilter(m.ui.now.filter).all) // the one For you count (busmon-kanban §3.4)
+	m.inboxSeeOpen(in.now)                                              // master's thread's cards, a cleared one's time (board-redesign §5)
 	c := m.counts()
 	m.ro.set(m.readOnly())
 	if m.bannerShown() { // the pause banner, else the stopped project's (pausebanner.go)

@@ -599,7 +599,7 @@ func TestBoardItemsNeverPlaceACard(t *testing.T) {
 			got, _ := where(b, c.key)
 			card := you[0]
 			switch {
-			case !card.staged(): // until step 3: In progress itself, never a fold (master's option B)
+			case !card.staged(): // until step 4: In progress itself, never a fold (master's option B)
 				if got != "In progress" {
 					t.Errorf("no stage, items: %s, want In progress", got)
 				}

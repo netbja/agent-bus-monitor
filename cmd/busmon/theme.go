@@ -437,6 +437,7 @@ const (
 	GlyphDone      = "✓"
 	GlyphNone      = "·"
 	GlyphSelect    = "▶"
+	GlyphCardFocus = "▸" // the chat's focused inbox card (board-redesign §4.1)
 	GlyphArrowR    = "→"
 	GlyphArrowL    = "←"
 	GlyphUp        = "↑"

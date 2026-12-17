@@ -974,6 +974,9 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 			}
 			return cmd
 		}
+		if c.kind == composeMessage { // master's thread: the next open card (board-redesign §4.1, Q4)
+			m.inboxNext(c)
+		}
 		return nil
 	case ActComposeMode: // §4.2: a message's mode; an answer, an idea or a memory has none
 		if c.kind == composeMessage {

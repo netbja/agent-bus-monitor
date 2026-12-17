@@ -3,17 +3,17 @@
  PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
 ─ Agents ─ 10 agents · 1 working│  Chat   @master  │  ctx 21%       Question ▼ │
 ╭─  1 Board   2 Plan   3 Activit│ ──────────────────────────────────────────── │
-│Waits on you · foureyes needs y│ ? sender not verified: a bus name is not bo… │
-│In progress                    │                                              │
-│───────────────────────────────│ ──────────────── Mon 10-26 ───────────────── │
-│▌◆ ask review lot 1?      maste│ ▌ master  14:52 ?                            │
-│▌ ask · "Merge lot 1 now?"     │ ▌ please look at the plan                    │
-│▌ ! answer · v page            │                                              │
-│                               │ ▌ master  15:00 ?                            │
-│ ◆ prompt need a decision on th│ ▌ ⚠ pending question: "Merge lot 1 now?"     │
-│  wait                         │ ▌   Enter on an empty input: its options     │
-│  c chat · v page              │                                              │
-│                               │  ◆ master · needs your decision ──────────── │
+│Waits on you · foureyes needs y│                                              ▲
+│In progress                    │   ◆ ask · master · review lot 1?             │
+│───────────────────────────────│     asks you: "Merge lot 1 now?"             │
+│▌◆ ask review lot 1?      maste│                                              │
+│▌ ask · "Merge lot 1 now?"     │   ◆ wait · sentinel                          │
+│▌ ! answer · v page            │     sentinel waits on its terminal           ┃
+│                               │                                              ┃
+│ ◆ prompt need a decision on th│   ◆ gate · coder · look at b1                ┃
+│  wait                         │     asks your review                         ▼
+│  c chat · v page              │  ◆ master · needs your decision ──────────── │
+│                               │ 4 waiting: wait foureyes · ask master · wai… │
 │ ◆ prompt blocked: waiting for │ ╭──────────────────────────────────────────╮ │
 │  wait                         │ ▌ ❯ is anything left before I merge it?    │ │
 │  screen not readable here: no │ ▌                                          │ │

@@ -29,7 +29,7 @@ func shellFixture(now time.Time) snapshot {
 			Options: []bus.AskOption{{Label: "yes"}, {Label: "no"}}}}
 	}
 	s := snapshot{
-		person: "charlie", pilot: "master", dispatch: "up", missions: "up",
+		person: "charlie", pilot: "master", dispatch: "up", missions: "up", polled: true,
 		health: health{ok: true, since: ago(time.Hour)},
 		pause:  &bus.PauseRecord{Until: now.Add(112 * time.Minute).UnixMilli(), By: "charlie", Reason: "lunch", At: ms(8 * time.Minute)},
 		budgets: map[string]bus.BudgetSnapshot{
