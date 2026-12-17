@@ -3,6 +3,7 @@
 - Status: plan r2, not built. Subject `chat-ui-v2-plan`.
   - r2, master `1797463058114-0`: the chat settings (§10, slice C0b); Q1 and Q2 decided by the
     person (§9).
+  - Q3 decided (§9): one capped `-race` pass of S1's tick tests.
 - Date: 2026-12-17. Author: architect. Base: origin/dev `466b127f1`; every file:line is at that sha.
 - **The task is the reference**: `/data/projects/agent-bus-monitor-doc/chat-busmon-ui_v2.md` (cited
   "T§n") and the mock-up `/data/projects/agent-bus-monitor-doc/Go Bubble Tea Chat Terminal Mockup.png`.
@@ -161,9 +162,10 @@ test that a 500-message thread re-read at three widths holds at most 2 widths' w
 - **Ctrl+T** (board Q4, decided): C4's footer is built from the binding table, so the hint appears
   when board step 3 binds it; C4 does not add it early.
 
-## 9. Questions: Q1, Q2 decided; Q3 open
+## 9. Questions: all decided
 
-Q1 and Q2 answered by the person, relayed by master in `1797463058114-0` (2026-12-17).
+Q1 and Q2 answered by the person, relayed by master in `1797463058114-0`; Q3 in `1797463188775-0`
+(the person's ask `1797462944856-0`, "Run once"), 2026-12-17.
 
 1. **Decided: A** (full speed while typing, the status line only, proven by the latency benchmark). **The spinner while the person can type.** A (recommended): the spinner's tick is exempt from
    `clockFrame` because it draws only the status line over the kept base (compose-input-latency
@@ -172,7 +174,8 @@ Q1 and Q2 answered by the person, relayed by master in `1797463058114-0` (2026-1
    open (the spinner steps once a second).
 2. **Decided: A** (the blue background plus the left bar). **The person's block background (T§3).** A (recommended): one theme role with a background,
    as the filled badges do (`theme.go:288-290`). B: the left bar only, no background.
-3. **Open.** **Race detection (T§13).** `-race` exceeds the memory cap (agent-bus skill). A (recommended): no
+3. **Decided: run once.** One `-race` pass of S1's tick tests, in S1 only, under `agentbus run --cap`
+   with a memory cap raised for that run; no other `-race` run in this plan. **Race detection (T§13).** `-race` exceeds the memory cap (agent-bus skill). A (recommended): no
    `-race` run unless the person grants it for S1's tick tests. B: run it once, capped higher, on
    the person's yes.
 
