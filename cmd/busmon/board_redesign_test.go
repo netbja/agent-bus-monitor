@@ -123,3 +123,25 @@ func TestBoardOtherOpenRowWithAnItemLifted(t *testing.T) {
 		t.Errorf("%d cards in the other-open fold, want 0", len(b.Other))
 	}
 }
+
+// §3.1, step 4 (moved from step 3, master's 1797526223144-0): an item with no stage is no Board card; it is counted, and
+// drawn in master's thread.
+func TestBoardUnlinkedItemLeavesTheBoard(t *testing.T) {
+	pinLocal(t)
+	st := bnShared(t, "coder/accepted")
+	st.asks = askOn("nope", "1700000000000-0") // names no board task
+	m, _, _ := bnScreen(t, st)
+	for c := range boardCols {
+		if strings.Contains(boardColText(m, boardCol(c)), GlyphGate+" ask q") {
+			t.Errorf("the unlinked ask is drawn in %v", boardCol(c))
+		}
+	}
+	if len(m.board.Other) != 0 || len(m.board.You) != 1 {
+		t.Errorf("other open %d, with an item %d: want 0 and 1", len(m.board.Other), len(m.board.You))
+	}
+	m = openChat(t, m, "master")
+	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, GlyphGate+" ask · coder · q 1700000000000-0") {
+		t.Errorf("the ask is not a card in master's thread:\n%s", pane)
+	}
+}
+
