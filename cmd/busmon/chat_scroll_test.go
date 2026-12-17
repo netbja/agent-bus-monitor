@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/history"
 )
 
@@ -58,5 +59,55 @@ func TestChatResizeKeepsTheReadingPosition(t *testing.T) {
 	}
 	if got := threadRows(m); got != before {
 		t.Fatalf("back at 120x35, the rows moved\nbefore:\n%s\nafter:\n%s", before, got)
+	}
+}
+
+// T§10, decided A by master (1797496759490-0): End does both. Scrolled up
+// with messages come since, End brings the thread to its newest message and
+// clears "↓ N new", and the cursor goes to the line's end as it always did.
+// Shift+End only extends the selection: the thread stays where it is.
+func TestChatEndReturnsToTheLatestMessage(t *testing.T) {
+	m := chatScrollThread(t)
+	m = keys(t, m, 'a', 'b', 'c', kHome)
+	m = keys(t, m, kPgUp, kPgUp)
+	m = step(t, m, tailMsg{events: []bus.Event{{ID: histID(time.Now()), Kind: "cmd", Type: bus.CmdReply, From: "coder", Target: "charlie", Message: "live one"}}})
+	ch := m.ui.compose.chat
+	if ch.back == 0 || ch.fresh != 1 {
+		t.Fatalf("setup: back %d fresh %d, want scrolled up with 1 new", ch.back, ch.fresh)
+	}
+
+	m = keys(t, m, kShiftEnd)
+	if ch := m.ui.compose.chat; ch.back == 0 || ch.fresh != 1 {
+		t.Fatalf("shift+end moved the thread: back %d fresh %d", ch.back, ch.fresh)
+	}
+	if a := m.ui.compose.area; !a.mark || a.cur != 3 || a.anchor != 0 {
+		t.Fatalf("shift+end: cur %d anchor %d mark %v, want the selection 0..3", a.cur, a.anchor, a.mark)
+	}
+
+	m = keys(t, m, kHome, kEnd)
+	ch = m.ui.compose.chat
+	pane := strings.Join(paneText(m), "\n")
+	if ch.back != 0 || ch.fresh != 0 || !strings.Contains(threadRows(m), "live one") || strings.Contains(pane, GlyphDownArrow+" 1 new") {
+		t.Fatalf("end: back %d fresh %d, not at the newest message:\n%s", ch.back, ch.fresh, pane)
+	}
+	if a := m.ui.compose.area; a.cur != 3 || a.mark || a.value() != "abc" {
+		t.Fatalf("end: cur %d mark %v text %q, want the cursor at the line's end, the text kept", a.cur, a.mark, a.value())
+	}
+}
+
+// End is a field edit (no refresh, the base kept): scrolled up, its frame is
+// cell for cell the full path's, and so is Shift+End's.
+func TestChatEndFrameEqualsTheFullPath(t *testing.T) {
+	pinLocal(t)
+	fast, full := chatScrollThread(t), chatScrollThread(t)
+	full.cfg.fullPath = true
+	for _, k := range []any{'a', 'b', kHome, kPgUp, kPgUp, kShiftEnd, kHome, kPgUp, kEnd} {
+		fast, full = keys(t, fast, k), keys(t, full, k)
+		if f, g := fast.View().Content, full.View().Content; f != g {
+			t.Fatalf("after %v the fast frame differs from the full path's\nfast:\n%s\nfull:\n%s", k, screen(fast), screen(full))
+		}
+	}
+	if fast.ui.compose.chat.back != 0 {
+		t.Fatal("end did not reach the bottom")
 	}
 }

@@ -366,7 +366,7 @@ var (
 	// lineEditBinding: both lines edit at their cursor (busmon-input-cursor);
 	// the help lists it, the footer does not.
 	lineEditBinding = binding{Keys: GlyphArrowL + GlyphArrowR + " home end",
-		Help: "move the cursor by character or to either end (^A ^E too); del deletes at it, ^W back to a word, ^U to the start",
+		Help: "move the cursor by character or to either end (^A ^E too; in the chat, end also brings the thread to its newest message); del deletes at it, ^W back to a word, ^U to the start",
 		Act:  ActLineEdit, match: keyIs(keyLeft, keyRight, keyHome, keyEnd, keyCtrlA, keyCtrlE, keyDelete, keyCtrlW, keyCtrlU)}
 	askBindings = []binding{
 		{Keys: arrows + " j k", Hint: "choose", Act: ActUp, match: either(keyIs(keyUp), runeIs('k'))},

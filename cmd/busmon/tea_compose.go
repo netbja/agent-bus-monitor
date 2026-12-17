@@ -1017,6 +1017,8 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 		m.chatScroll(c, dir)
 		return nil
 	}
+	// End: the thread to its newest message too (T§10); the cursor moves below
+	m.chatLatest(c, k)
 	rs := field.prepare(width) // the rows the cursor moves on: wrapped once per change
 	switch k.Code {            // a move with Shift extends the selection from where it began; without, it ends it
 	case keyLeft, keyRight, keyUp, keyDown, keyHome, keyEnd, keyPgUp, keyPgDn:
