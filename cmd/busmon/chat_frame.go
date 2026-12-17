@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 )
@@ -166,7 +167,7 @@ func (m Model) drawChat(g *grid) {
 			drawLine(g, tr.X, tr.Y+i, tr.W, l, false)
 		}
 		if len(rows) == 0 {
-			note := "no message with " + ch.agent + " in the last 3 days"
+			note := fmt.Sprintf("no message with %s in the last %d days", ch.agent, ch.days)
 			if !ch.loaded {
 				note = "reading the thread" + GlyphEllipsis
 			}
