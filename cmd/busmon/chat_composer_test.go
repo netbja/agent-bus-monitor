@@ -237,3 +237,33 @@ func TestChatFooterKeepsEveryHintOnANarrowScreen(t *testing.T) {
 		}
 	}
 }
+
+// The footer never takes the text's row (foureyes, C4 r2): on the smallest
+// panes busmon draws (layout's minWidth 30, minHeight 6) it keeps the rows
+// left under the top border, the header's row and one text row, folds what
+// does not fit into "…", and is never above the pane's third row.
+func TestChatFooterNeverCoversTheText(t *testing.T) {
+	for _, sz := range [][2]int{{30, 6}, {30, 8}, {40, 8}, {30, 12}} {
+		m := openChat(t, chatShell(t, sz[0], sz[1], &fakeWriter{}, t.TempDir()), "coder")
+		f, in := m.composeRects()
+		n := m.chatFootN()
+		top := f.Y + f.H - 1 - n
+		if n > 0 && in.Y+in.H > top {
+			t.Errorf("%dx%d: the text (rows %d to %d) runs under the footer from row %d", sz[0], sz[1], in.Y, in.Y+in.H-1, top)
+		}
+		if top < f.Y+2 {
+			t.Errorf("%dx%d: the footer starts at row %d, above the pane's third row %d", sz[0], sz[1], top, f.Y+2)
+		}
+		if in.H < 1 {
+			t.Errorf("%dx%d: no text row", sz[0], sz[1])
+		}
+		g := m.grid() // the footer's drawn rows: a pane this short has no box for chatFoot to skip
+		var foot string
+		for y := top; y < f.Y+f.H-1; y++ {
+			foot += g.rowText(y) + "\n"
+		}
+		if sz == [2]int{30, 6} && !strings.Contains(foot, GlyphEllipsis) {
+			t.Errorf("30x6: the footer %q does not say hints are hidden", foot)
+		}
+	}
+}

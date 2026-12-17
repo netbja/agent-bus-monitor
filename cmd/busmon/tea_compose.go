@@ -1484,9 +1484,15 @@ func keyCap(keys string) string {
 // its hints, keys in bold accent and words muted, on one row or, when they
 // do not fit, on as many as they need rather than cut (a narrow terminal
 // takes three); the counter at the last row's end. A
-// flash or a paste's hint takes one row.
+// flash or a paste's hint takes one row. The rows stop at the pane's room,
+// under its top border, the header's row and one text row (foureyes, C4
+// r2): what is left is folded into "…" on the last row; no room, no footer.
 func (m Model) chatFootRows(w int) ([]Line, []footHit) {
 	c := m.ui.compose
+	room := chatRect(m.width, m.height, m.layout.Header.H).H - 4 // the top and bottom borders, the header's row, one text row
+	if room < 1 {
+		return nil, nil
+	}
 	counter, warn := composeCounter(c.area.value(), c.area.limit) // §4.4: lines; the runes only from 90 % of the limit
 	crole := RoleMuted
 	if warn {
@@ -1525,9 +1531,19 @@ func (m Model) chatFootRows(w int) ([]Line, []footHit) {
 	if last := rows[len(rows)-1]; last.Width()+1+Width(counter) > w {
 		rows = append(rows, Line{})
 	}
+	if len(rows) > room { // no room for them all: the last row kept says more are hidden
+		rows = rows[:room]
+		rows[room-1] = append(rows[room-1], Seg{Text: " " + GlyphEllipsis, Role: RoleMuted})
+	}
 	for i := range rows[:len(rows)-1] {
 		rows[i] = FitLine(rows[i], w)
 	}
 	rows[len(rows)-1] = end(rows[len(rows)-1])
-	return rows, hits
+	kept := hits[:0] // a hint is clicked only where it is drawn whole
+	for _, h := range hits {
+		if h.row < len(rows)-1 || h.row == len(rows)-1 && h.x+h.w <= w-Width(counter)-1 {
+			kept = append(kept, h)
+		}
+	}
+	return rows, kept
 }
