@@ -3,15 +3,15 @@
 ╭─ Agents ──────────────────────────────────────╭──────────────────────────────────────────────────────────────────────╮
 │    agent          state     updated queue    c│  Chat   @master  │  ctx 21%                              Directive ▼ │
 │▶ ♙ foureyes       waiting   6m      —        —│ ──────────────────────────────────────────────────────────────────── │
-│  ♙ master         waiting   12m     —        ━│     sentinel waits on its terminal                                   ▲
-│  ▲ sentinel       blocked   30m     —        —│                                                                      │
-│  ✓ architect      done      40m     —        —│   ◆ gate · coder · look at b1                                        │
-│  ○ coder          paused    2m      —        ━│     asks your review                                                 │
-│  ▲ docs           blocked   50m     —        —│                                                                      │
-│  ▲ qa             blocked   11m     —        —│ ▌ Charlie  15:05                                                     │
-╰───────────────────────────────────────────────│ ▌ Start with the Board. Keep the blue edge as in Agents.             │
-╭─  1 Board   2 Plan   3 Activity · 10 new    ‹ │                                                                      │
-│Waits on you · foureyes needs you in its termin│ ▌ master  15:06 ?                                                    │
+│  ♙ master         waiting   12m     —        ━│                                                                      ▲
+│  ▲ sentinel       blocked   30m     —        —│ ──────────────────────────── Mon 10-26 ───────────────────────────── │
+│  ✓ architect      done      40m     —        —│ ▌ master  14:52 ?                                                    ┃
+│  ○ coder          paused    2m      —        ━│ ▌ please look at the plan                                            ┃
+│  ▲ docs           blocked   50m     —        —│                                                                      ┃
+│  ▲ qa             blocked   11m     —        —│ ▌ Charlie  15:05                                                     ┃
+╰───────────────────────────────────────────────│ ▌ Start with the Board. Keep the blue edge as in Agents.             ┃
+╭─  1 Board   2 Plan   3 Activity · 10 new    ‹ │                                                                      ┃
+│Waits on you · foureyes needs you in its termin│ ▌ master  15:06 ?                                                    ┃
 │In progress                          4 Review  │ ▌ Planned                                                            ┃
 │────────────────────────────────────── ────────│ ▌                                                                    ┃
 │▌◆ ask review lot 1?       master · 4m  nothing│ ▌ · @coder: the Board in blue                                        ┃
@@ -24,8 +24,8 @@
 │                                               │ ▌ word word word word word word word word word word word word word   ┃
 │ ◆ prompt blocked: waiting for an ans…         │ ▌ word word word word word word word word word word word word word   ┃
 │  wait                                         │ ▌ word word word word word word                                      ▼
-│  screen not readable here: no holder…         │  ◆ master · needs your decision ──────────────────────────────────── │
-│  t terminal · c chat · v page                 │ 4 waiting: wait foureyes · ask master · wait sentinel · gate coder   │
+│  screen not readable here: no holder…         │ ◆ 4 pending · foureyes · wait (1/4)    Ctrl+S review · Ctrl+T next   │
+│  t terminal · c chat · v page                 │  ◆ master · needs your decision ──────────────────────────────────── │
 │                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
 │ ◆ answer look at b1             coder         │ ▌ ❯  Send a directive to @master…                                  │ │
 │  review · asks your review                    │ ▌                                                                  │ │

@@ -9,39 +9,39 @@
 │  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate │ ▌ master  14:52 ?                                                                                              │
 │  ▲ docs           blocked   50m     —        —           —     —     armed│ ▌ please look at the plan                                                                                      │
 │  ▲ qa             blocked   11m     —        —           —     —     held │                                                                                                                │
-│  ○ ui-grok        quota     3m      —        —           —     —     swapp│ ▸ ◆ wait · foureyes                                                                                            │
-│  ● release        working   7m      —        —           —     —     fallb│     foureyes waits on its terminal                                                                             │
-│  ○ ui-kimi        paused    9m      —        —           —     —     for y│     send on an empty input: its page · Ctrl+T the next card                                                    │
-╰───────────────────────────────────────────────────────────────────────────│                                                                                                                │
-╭─  1 Board   2 Plan   3 Activity · 10 new   ───────────────────────────────│   ◆ ask · master · review lot 1?                                                                               │
-│Waits on you · foureyes needs you in its terminal · t                      │     asks you: "Merge lot 1 now?"                                                                               │
-│In progress                                  4 Review                      │                                                                                                                │
-│────────────────────────────────────────────── ────────────────────────────│   ◆ wait · sentinel                                                                                            │
-│▌◆ ask review lot 1?               master · 4m  nothing here               │     sentinel waits on its terminal                                                                             │
-│▌ ask · "Merge lot 1 now?"                                                 │                                                                                                                │
-│▌ ! answer · v page                                                        │   ◆ gate · coder · look at b1                                                                                  │
-│                                                                           │     asks your review                                                                                           │
-│ ◆ prompt need a decision on th… foureyes · 6m                             │                                                                                                                │
-│  wait                                                                     │ ▌ Charlie  15:05                                                                                               │
-│  c chat · v page                                                          │ ▌ Start with the Board. Keep the blue edge as in Agents.                                                       │
-│                                                                           │                                                                                                                │
-│ ◆ prompt blocked: waiting for … sentinel · 1m                             │ ▌ master  15:06 ?                                                                                              │
-│  wait                                                                     │ ▌ Planned                                                                                                      │
-│  screen not readable here: no holder on this…                             │ ▌                                                                                                              │
-│  t terminal · c chat · v page                                             │ ▌ · @coder: the Board in blue                                                                                  │
-│                                                                           │ ▌ · @architect: the specs                                                                                      │
-│ ◆ answer look at b1                     coder                             │ ▌                                                                                                              │
-│  review · asks your review                                                │ ▌ Five choices left for the chat.                                                                              │
-│  c chat · v page                                                          │                                                                                                                │
+│  ○ ui-grok        quota     3m      —        —           —     —     swapp│ ▌ Charlie  15:05                                                                                               │
+│  ● release        working   7m      —        —           —     —     fallb│ ▌ Start with the Board. Keep the blue edge as in Agents.                                                       │
+│  ○ ui-kimi        paused    9m      —        —           —     —     for y│                                                                                                                │
+╰───────────────────────────────────────────────────────────────────────────│ ▌ master  15:06 ?                                                                                              │
+╭─  1 Board   2 Plan   3 Activity · 10 new   ───────────────────────────────│ ▌ Planned                                                                                                      │
+│Waits on you · foureyes needs you in its terminal · t                      │ ▌                                                                                                              │
+│In progress                                  4 Review                      │ ▌ · @coder: the Board in blue                                                                                  │
+│────────────────────────────────────────────── ────────────────────────────│ ▌ · @architect: the specs                                                                                      │
+│▌◆ ask review lot 1?               master · 4m  nothing here               │ ▌                                                                                                              │
+│▌ ask · "Merge lot 1 now?"                                                 │ ▌ Five choices left for the chat.                                                                              │
+│▌ ! answer · v page                                                        │                                                                                                                │
 │                                                                           │ ▌ Charlie  15:07 ?                                                                                             │
-│ › 1 other open                                                            │ ▌ A long line that wraps: word word word word word word word word word word word word word word word word word │
-│                                                                           │ ▌ word word word word word word word word word word word word word word word word word word word word word     │
-│                                                                           │ ▌ word word                                                                                                    │
+│ ◆ prompt need a decision on th… foureyes · 6m                             │ ▌ A long line that wraps: word word word word word word word word word word word word word word word word word │
+│  wait                                                                     │ ▌ word word word word word word word word word word word word word word word word word word word word word     │
+│  c chat · v page                                                          │ ▌ word word                                                                                                    │
+│                                                                           │                                                                                                                │
+│ ◆ prompt blocked: waiting for … sentinel · 1m                             │                                                                                                                │
+│  wait                                                                     │                                                                                                                │
+│  screen not readable here: no holder on this…                             │                                                                                                                │
+│  t terminal · c chat · v page                                             │                                                                                                                │
+│                                                                           │                                                                                                                │
+│ ◆ answer look at b1                     coder                             │                                                                                                                │
+│  review · asks your review                                                │                                                                                                                │
+│  c chat · v page                                                          │                                                                                                                │
+│                                                                           │                                                                                                                │
+│ › 1 other open                                                            │                                                                                                                │
 │                                                                           │                                                                                                                │
 │                                                                           │                                                                                                                │
 │                                                                           │                                                                                                                │
+│                                                                           │                                                                                                                │
+│                                                                           │                                                                                                                │
+│                                                                           │ ◆ 4 pending · foureyes · wait (1/4)    Ctrl+S review · Ctrl+T next                                             │
 │                                                                           │  ◆ master · needs your decision ────────────────────────────────────────────────────────────────────────────── │
-│                                                                           │ 4 waiting: wait foureyes · ask master · wait sentinel · gate coder                                             │
 │                                                                           │ ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮ │
 │                                                                           │ ▌ ❯  Send a directive to @master…                                                                            │ │
 │                                                                           │ ▌                                                                                                            │ │
