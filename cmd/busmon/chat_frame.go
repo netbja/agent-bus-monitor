@@ -186,6 +186,16 @@ func (m Model) drawChat(g *grid) {
 	}
 	m.drawComposerBox(g, c, f, in, ruleY >= 0)
 	m.drawComposeInput(g, c, in)
+	if m.cfg.settings.ChatBackgrounds { // T§8, T§11: the composer's inside, the pair of the person's block
+		for y := in.Y; y < in.Y+in.H; y++ {
+			for x := f.X + 3; x < f.X+f.W-3; x++ { // between the box's left bar and its right border
+				if x >= 0 && x < g.w && y >= 0 && y < g.h {
+					g.cells[y*g.w+x].st.Block = BlockComposer
+				}
+			}
+		}
+	}
+	m.drawAtPopupOf(g, c)
 	m.drawComposeFootRow(g, c, f)
 }
 

@@ -2,11 +2,11 @@
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · ╭─ Chat · @coder ──────────────── directive ▼ ─╮
 ─ Agents ─ 10 agents · 1 working│ to: @coder                       · directive │
-╭─  1 Board   2 Plan   3 Act    │ ──────────────── Mon 10-26 ───────────────── │
-│Waits on you · foureyes needs y│ 14:50 you? (unverified)                      │
-│In progress                    │   review lot 1                               │
-│───────────────────────────────│                                              │
-│▌◆ ask review lot 1?        mas│                                              │
+╭─  1 Board   2 Plan   3 Act    │ ? sender not verified: a bus name is not bo… │
+│Waits on you · foureyes needs y│                                              │
+│In progress                    │ ──────────────── Mon 10-26 ───────────────── │
+│───────────────────────────────│ ▌ you  14:50 ?                               │
+│▌◆ ask review lot 1?        mas│ ▌ review lot 1                               │
 │▌ ask · "Merge lot 1 now?"     │                                              │
 │▌ ! answer · enter open        │    ╭──────────────────────────────────────╮  │
 │                               │    │ cmd/                                 │  │

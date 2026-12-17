@@ -1323,6 +1323,7 @@ func (m Model) drawCompose(g *grid) {
 		drawLine(g, f.X+2, f.Y+1, iw, Line{{Text: "Answer to ", Role: RoleMuted}, {Text: Preview(c.header), Role: RoleAccent}}, false)
 	}
 	m.drawComposeInput(g, c, tr)
+	m.drawAtPopupOf(g, c)
 	m.drawComposeFootRow(g, c, f)
 }
 
@@ -1377,6 +1378,12 @@ func (m Model) drawComposeInput(g *grid, c *composeState, tr Rect) {
 		}
 		drawLine(g, tr.X, tr.Y+i, tr.W, l, false)
 	}
+}
+
+// drawAtPopupOf draws c's @ completion popup, if open: after the input and
+// anything drawn over it (the chat composer's background), so nothing of
+// theirs lands on it.
+func (m Model) drawAtPopupOf(g *grid, c *composeState) {
 	if c.at != nil {
 		m.drawAtPopup(g)
 	}

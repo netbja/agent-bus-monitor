@@ -2,11 +2,11 @@
  paused · resumes in 1h52 (lunch)  ♙ Charlie  claude 5h 62% 
 ╭─ Chat · @coder ──────────────────────────── directive ▼ ─╮
 │ to: @coder                                   · directive │
+│ ? sender not verified: a bus name is not bound to who w… │
+│                                                          │
 │ ────────────────────── Mon 10-26 ─────────────────────── │
-│ 14:50 you? (unverified)                                  │
-│   review lot 1                                           │
-│                                                          │
-│                                                          │
+│ ▌ you  14:50 ?                                           │
+│ ▌ review lot 1                                           │
 ╭──────────────────────────────────────────────────────────╮
 │ cmd/                                                     ▲
 │ cmd/busmon/compose.go                                    ┃

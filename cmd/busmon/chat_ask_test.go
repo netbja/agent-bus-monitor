@@ -62,10 +62,10 @@ func TestChatShowsAPendingQuestionAtItsTime(t *testing.T) {
 			t.Errorf("%q is no pending question from coder:\n%s", s, pane)
 		}
 	}
-	// Its head is the agent's, unverified, like its messages.
+	// Its head is the agent's, unverified (the ? mark, C2), like its messages.
 	lines := paneText(m)
 	for i, l := range lines {
-		if strings.Contains(l, "pending question") && (i == 0 || !strings.Contains(lines[i-1], "coder (unverified)")) {
+		if strings.Contains(l, "pending question") && (i == 0 || !strings.Contains(lines[i-1], GlyphChatBar+" coder ") || !markedHead(lines[i-1])) {
 			t.Fatalf("the question's head: %q", lines[max(0, i-1)])
 		}
 	}

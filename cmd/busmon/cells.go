@@ -25,6 +25,7 @@ type Seg struct {
 	Sel      bool  // a selected cell inside a line (the Quotas table): drawn as a selected row
 	Tint     int   // 1-100: drawn on TintRole's colour at that strength over the background (true colour only): fresh ink (board-plan I)
 	TintRole Role
+	Block    Block // a chat block's background (Theme.OnBlock): the person's messages, the composer
 
 	Link string // the page this run opens: "pr:<n>", "task:<name>", "id:<stream id>" (status-summary §5.2); "" none
 }
@@ -295,6 +296,7 @@ type cellStyle struct {
 	Ink      Color // Seg.Ink
 	Tint     int   // Seg.Tint
 	TintRole Role
+	Block    Block // Seg.Block: Theme.OnBlock
 }
 
 // borderCell is the style of a frame line in hue, focused or not.
@@ -317,7 +319,7 @@ func drawLine(s cellSink, x, y, w int, l Line, selected bool) {
 	}
 	pos := x
 	lineClusters(FitLine(l, w), func(text string, width int, seg Seg) bool {
-		st := cellStyle{Role: seg.Role, Bold: seg.Bold, Italic: seg.Italic, Reverse: seg.Reverse, Fade: seg.Fade, Pill: seg.Pill, Off: seg.Off, Track: seg.Track, Lift: seg.Lift, Selected: selected || seg.Sel, QR: seg.QR, Soft: seg.Soft, Ink: seg.Ink, Tint: seg.Tint, TintRole: seg.TintRole}
+		st := cellStyle{Role: seg.Role, Bold: seg.Bold, Italic: seg.Italic, Reverse: seg.Reverse, Fade: seg.Fade, Pill: seg.Pill, Off: seg.Off, Track: seg.Track, Lift: seg.Lift, Selected: selected || seg.Sel, QR: seg.QR, Soft: seg.Soft, Ink: seg.Ink, Tint: seg.Tint, TintRole: seg.TintRole, Block: seg.Block}
 		// A wide cluster's continuation cells first, then its head.
 		if width > 0 {
 			whole := pos >= 0 && pos+width <= sw

@@ -2,11 +2,11 @@
  ♙ Charlie   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44    
 ╭─ Agents ──────────────────────────────────────╭─ Chat · @coder ──────────────────────────────────────── directive ▼ ─╮
 │    agent          state     updated queue    c│ to: @coder                                               · directive │
-│▶ ♙ foureyes       waiting   6m      —        —│ ──────────────────────────── Mon 10-26 ───────────────────────────── │
-│  ♙ master         waiting   12m     —        ━│ 14:50 you? (unverified)                                              │
-│  ▲ sentinel       blocked   30m     —        —│   review lot 1                                                       │
-│  ✓ architect      done      40m     —        —│                                                                      │
-│  ○ coder          paused    2m      —        ━│                                                                      │
+│▶ ♙ foureyes       waiting   6m      —        —│ ? sender not verified: a bus name is not bound to who wrote it       │
+│  ♙ master         waiting   12m     —        ━│                                                                      │
+│  ▲ sentinel       blocked   30m     —        —│ ──────────────────────────── Mon 10-26 ───────────────────────────── │
+│  ✓ architect      done      40m     —        —│ ▌ you  14:50 ?                                                       │
+│  ○ coder          paused    2m      —        ━│ ▌ review lot 1                                                       │
 │  ▲ docs           blocked   50m     —        —│                                                                      │
 │  ▲ qa             blocked   11m     —        —│                                                                      │
 ╰───────────────────────────────────────────────│                                                                      │

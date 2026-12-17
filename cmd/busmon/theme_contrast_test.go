@@ -110,3 +110,47 @@ func TestThemeContrast(t *testing.T) {
 		}
 	}
 }
+
+// chat-ui-v2-plan C2 (T§3, T§11, Q2 A): the person's block and the composer,
+// one pair of backgrounds, each a true-colour shade every text and alert
+// role keeps its contrast on (the providers' colours are never drawn on
+// them: an agent's block has none). Neither waits on display.animations:
+// the style alone carries it.
+func TestChatBlockBackgrounds(t *testing.T) {
+	for _, c := range []struct{ name, person, composer string }{{"dark", "#182332", "#1D2128"}, {"light", "#EEF4FC", "#F3F4F6"}} {
+		th, err := ResolveTheme(c.name, "", "", false, 1<<24)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, b := range []struct {
+			block Block
+			want  string
+		}{{BlockPerson, c.person}, {BlockComposer, c.composer}} {
+			want := getColor(strings.ToLower(b.want))
+			for r := RoleText; r < RoleProvAnthropic; r++ {
+				fg, bg, _ := th.termStyle(cellStyle{Role: r, Block: b.block}).Decompose()
+				if bg != want {
+					t.Fatalf("%s: block %d role %d background %v, want %s", c.name, b.block, r, bg, b.want)
+				}
+				if got := contrast(fg, bg); got < minContrast(r) {
+					t.Errorf("%s: role %d (%s) on %s: contrast %.2f, want %.1f", c.name, r, th.tags[r], b.want, got, minContrast(r))
+				}
+			}
+		}
+		if c.person == c.composer {
+			t.Errorf("%s: the pair is one colour", c.name)
+		}
+	}
+	// 16 colours and no colour: no shade to draw, the bar alone marks the block.
+	for _, p := range []struct {
+		colors  int
+		noColor bool
+	}{{256, false}, {1 << 24, true}} {
+		th, _ := ResolveTheme("dark", "", "", p.noColor, p.colors)
+		for _, b := range []Block{BlockPerson, BlockComposer} {
+			if _, bg, _ := th.termStyle(cellStyle{Role: RoleText, Block: b}).Decompose(); bg != colorDefault {
+				t.Errorf("colors=%d noColor=%v: block %d background %v, want the terminal's", p.colors, p.noColor, b, bg)
+			}
+		}
+	}
+}

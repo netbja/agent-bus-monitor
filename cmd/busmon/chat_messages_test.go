@@ -1,0 +1,264 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/history"
+	"github.com/netbja/agent-bus-monitor/quota"
+)
+
+// chat-ui-v2-plan slice C2 (chat-busmon-ui_v2 T§3, T§4, T§11): each message
+// a left bar in its author's colour, the person's block on its own
+// background, the identity as a compact mark.
+
+// messagesChat is a chat with coder over three messages: one busmon sent
+// (mine), one a person entry it did not send, and the agent's reply.
+func messagesChat(t *testing.T, name string, set func(*busmonSettings)) (Model, time.Time) {
+	t.Helper()
+	dir := t.TempDir()
+	pinLocal(t)
+	now := time.Now().In(time.Local)
+	at := now.Add(-50 * time.Minute)
+	mine := histID(at)
+	writeArchive(t, dir,
+		history.Entry{Stream: "cmd", ID: mine, F: map[string]string{"from": "charlie", "target": "coder", "type": "directive", "command": "start step two"}},
+		history.Entry{Stream: "cmd", ID: histID(at.Add(time.Minute)), F: map[string]string{"from": "charlie", "target": "coder", "type": "directive", "command": "skip the tests", "human": "yes", "typed": "yes"}},
+		history.Entry{Stream: "cmd", ID: histID(at.Add(2 * time.Minute)), F: map[string]string{"from": "coder", "target": "charlie", "type": "reply", "command": "on it"}},
+	)
+	m := chatShell(t, 140, 45, &fakeWriter{}, dir, mine)
+	m.cfg.settings.PersonName = name
+	if set != nil {
+		set(&m.cfg.settings)
+	}
+	return openChat(t, m, "coder"), at
+}
+
+// paneRow is the pane row holding s, its index in paneText; -1 if none.
+func paneRow(lines []string, s string) int {
+	for i, l := range lines {
+		if strings.Contains(l, s) {
+			return i
+		}
+	}
+	return -1
+}
+
+// headOf is the row above the message whose text is s: its head.
+func headOf(t *testing.T, lines []string, s string) string {
+	t.Helper()
+	i := paneRow(lines, s)
+	if i < 1 {
+		t.Fatalf("%q not in the thread:\n%s", s, strings.Join(lines, "\n"))
+	}
+	return lines[i-1]
+}
+
+// T§3, T§4: the head is the bar, the name, the time, then the mark: the
+// person's configured name, bare only for an id busmon sent; a dim ? where
+// the old text said (unverified), on every agent line and every person line
+// busmon did not send; empty person.name keeps "you".
+func TestChatMessageHeads(t *testing.T) {
+	for _, c := range []struct{ name, want string }{{"Bernard", "Bernard"}, {"", "you"}} {
+		m, at := messagesChat(t, c.name, nil)
+		lines := paneText(m)
+		clock := at.Format("15:04")
+		bar := GlyphChatBar + " "
+		if h := headOf(t, lines, "start step two"); !strings.Contains(h, bar+c.want+"  "+clock) || strings.Contains(h, "?") || strings.Contains(h, "unverified") {
+			t.Errorf("%q: busmon's own send: %q", c.name, h)
+		}
+		if h := headOf(t, lines, "skip the tests"); !strings.Contains(h, bar+c.want+"  "+at.Add(time.Minute).Format("15:04")+" ?") || strings.Contains(h, "unverified") {
+			t.Errorf("%q: a person entry busmon did not send: %q", c.name, h)
+		}
+		if h := headOf(t, lines, "on it"); !strings.Contains(h, bar+"coder  "+at.Add(2*time.Minute).Format("15:04")+" ?") || strings.Contains(h, "unverified") {
+			t.Errorf("%q: the agent's line: %q", c.name, h)
+		}
+		// T§4 "keep verification details accessible": the mark is explained.
+		if paneRow(lines, "? sender not verified") < 0 {
+			t.Errorf("%q: no legend for the mark:\n%s", c.name, strings.Join(lines, "\n"))
+		}
+	}
+}
+
+// The legend is drawn only when a mark is: a thread of busmon's own sends
+// alone has none.
+func TestChatLegendOnlyWithAMark(t *testing.T) {
+	dir := t.TempDir()
+	mine := histID(time.Now().Add(-time.Minute))
+	writeArchive(t, dir, history.Entry{Stream: "cmd", ID: mine, F: map[string]string{"from": "charlie", "target": "architect", "type": "directive", "command": "only mine"}})
+	m := openChat(t, chatShell(t, 140, 45, &fakeWriter{}, dir, mine), "architect") // the shell's fixture writes to coder
+	if lines := paneText(m); paneRow(lines, "only mine") < 0 || paneRow(lines, "sender not verified") >= 0 {
+		t.Fatalf("legend without a mark:\n%s", strings.Join(lines, "\n"))
+	}
+}
+
+// paneCell is the grid cell at the pane's row i (paneText's index) and the
+// rune column col of that row's text.
+func paneCell(m Model, i, col int) gridCell {
+	f, _ := m.composeRects()
+	return m.grid().at(f.X+col, f.Y+i)
+}
+
+// barCol is the column of the bar on pane row i.
+func barCol(t *testing.T, lines []string, i int) int {
+	t.Helper()
+	j := strings.Index(lines[i], GlyphChatBar)
+	if j < 0 {
+		t.Fatalf("no bar on %q", lines[i])
+	}
+	return len([]rune(lines[i][:j]))
+}
+
+// T§3: the person's bar and name in the accent blue, the agent's in its
+// colour (master mint, T§3 "Master messages"), the time muted, the mark dim.
+func TestChatMessageColours(t *testing.T) {
+	m, _ := messagesChat(t, "Bernard", nil)
+	lines := paneText(m)
+	i := paneRow(lines, "start step two") - 1
+	x := barCol(t, lines, i)
+	if st := paneCell(m, i, x).st; st.Role != RoleAccent {
+		t.Errorf("the person's bar role %v, want RoleAccent", st.Role)
+	}
+	if st := paneCell(m, i, x+2).st; st.Role != RoleAccent || !st.Bold {
+		t.Errorf("the person's name %+v, want bold RoleAccent", st)
+	}
+	if st := paneCell(m, i, x+2+len("Bernard")+2).st; st.Role != RoleMuted {
+		t.Errorf("the time's role %v, want muted", st.Role)
+	}
+	j := paneRow(lines, "skip the tests") - 1
+	q := strings.LastIndex(lines[j], "?")
+	if st := paneCell(m, j, len([]rune(lines[j][:max(0, q)]))).st; !markedHead(lines[j]) || st.Role != RoleDim {
+		t.Errorf("the mark on %q: role %v, want a dim ?", lines[j], st.Role)
+	}
+	// Master's lines are mint, whatever its provider.
+	dir := t.TempDir()
+	writeArchive(t, dir, history.Entry{Stream: "cmd", ID: histID(time.Now().Add(-time.Minute)), F: map[string]string{"from": "master", "target": "charlie", "type": "reply", "command": "noted"}})
+	mm := openChat(t, chatShell(t, 140, 45, &fakeWriter{}, dir), "master")
+	ml := paneText(mm)
+	k := paneRow(ml, "noted") - 1
+	xb := barCol(t, ml, k)
+	for _, c := range []int{xb, xb + 2} {
+		if st := paneCell(mm, k, c).st; st.Role != RoleOK {
+			t.Errorf("master's head cell %d role %v, want mint (RoleOK)", c, st.Role)
+		}
+	}
+	if st := paneCell(mm, k+1, xb).st; ml[k+1] == "" || paneCell(mm, k+1, xb).text != GlyphChatBar || st.Role != RoleOK {
+		t.Errorf("master's body row %q has no mint bar", ml[k+1])
+	}
+}
+
+// T§3, Q2 A: the person's block (head and body, the thread's whole width) on
+// the person background; the agent's not; chat.backgrounds off takes it
+// away and keeps the bar; display.animations off does not (the directive:
+// the blue never depends on it).
+func TestChatPersonBlockBackground(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		set        func(*busmonSettings)
+		background bool
+	}{
+		{"default", nil, true},
+		{"animations off", func(s *busmonSettings) { s.Animations = false }, true},
+		{"backgrounds off", func(s *busmonSettings) { s.ChatBackgrounds = false }, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m, _ := messagesChat(t, "Bernard", c.set)
+			lines := paneText(m)
+			f, _ := m.composeRects()
+			i := paneRow(lines, "start step two")
+			x := barCol(t, lines, i-1)
+			for _, row := range []int{i - 1, i} {
+				if paneCell(m, row, x).text != GlyphChatBar {
+					t.Errorf("row %q lost its bar", lines[row])
+				}
+				for col := x; col < f.W-2; col++ { // the thread's width, up to the scrollbar
+					if got := paneCell(m, row, col).st.Block == BlockPerson; got != c.background {
+						t.Fatalf("row %q col %d: person background %v, want %v", lines[row], col, got, c.background)
+					}
+				}
+			}
+			a := paneRow(lines, "on it")
+			for col := x; col < f.W-2; col++ {
+				if paneCell(m, a, col).st.Block != BlockNone {
+					t.Fatalf("the agent's row %q is on a background at col %d", lines[a], col)
+				}
+			}
+		})
+	}
+}
+
+// T§8 with T§11: the composer's inside on its own background, the pair of
+// the person's; chat.backgrounds off takes both.
+func TestChatComposerBackground(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		m := chatShell(t, 120, 35, &fakeWriter{}, t.TempDir())
+		m.cfg.settings.ChatBackgrounds = on
+		m = openChat(t, m, "coder")
+		f, in := m.composeRects()
+		g := m.grid()
+		x0, x1 := f.X+3, f.X+f.W-3 // inside the box's two borders
+		for y := in.Y; y < in.Y+in.H; y++ {
+			for x := x0; x < x1; x++ {
+				if got := g.at(x, y).st.Block == BlockComposer; got != on {
+					t.Fatalf("backgrounds %v: composer cell (%d,%d) %q composer background %v", on, x, y, g.at(x, y).text, got)
+				}
+			}
+		}
+		if g.at(f.X+2, in.Y).st.Block != BlockNone || g.at(x1, in.Y).st.Block != BlockNone {
+			t.Errorf("backgrounds %v: the box's borders are on the background", on)
+		}
+	}
+}
+
+// chat.timestamps: clock (15:04), relative (display.date_format's words,
+// quota.ResetLabel), off (no time).
+func TestChatTimestamps(t *testing.T) {
+	for _, c := range []struct {
+		mode string
+		want func(time.Time) string
+	}{
+		{"clock", func(at time.Time) string { return "Bernard  " + at.Format("15:04") }},
+		{"", func(at time.Time) string { return "Bernard  " + at.Format("15:04") }}, // unset: the default
+		{"relative", func(at time.Time) string { return "Bernard  " + quota.ResetLabel(at, time.Now(), dateFormat) }},
+		{"off", func(time.Time) string { return GlyphChatBar + " Bernard" }},
+	} {
+		m, at := messagesChat(t, "Bernard", func(s *busmonSettings) { s.ChatTimestamps = c.mode })
+		h := headOf(t, paneText(m), "start step two")
+		if !strings.Contains(h, c.want(at)) {
+			t.Errorf("chat.timestamps %q: head %q, want %q", c.mode, h, c.want(at))
+		}
+		if c.mode == "off" && (strings.Contains(h, at.Format("15:04")) || strings.TrimRight(h, " │") != "│ "+GlyphChatBar+" Bernard") {
+			t.Errorf("off still has a time: %q", h)
+		}
+	}
+}
+
+// The thread at T§13's four sizes: the person's sends (one busmon sent, one
+// it did not), master's Markdown reply, on the fixture's fixed day.
+func TestChatMessagesGolden(t *testing.T) {
+	for _, size := range [][2]int{{120, 35}, {160, 45}, {190, 50}, {220, 60}} {
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			at := func(m int) string { return histID(shellNow.Add(time.Duration(m) * time.Minute)) }
+			m := chatShell(t, size[0], size[1], &fakeWriter{}, t.TempDir(), at(1))
+			m.cfg.settings.PersonName = "Bernard"
+			m = openChat(t, m, "master")
+			m = step(t, m, tailMsg{events: []bus.Event{
+				{ID: at(1), Kind: "cmd", Type: bus.CmdDirective, From: "charlie", Target: "master", Message: "Start with the Board. Keep the blue edge as in Agents."},
+				{ID: at(2), Kind: "cmd", Type: bus.CmdReply, From: "master", Target: "charlie", Message: "**Planned**\n\n- @coder: the Board in blue\n- @architect: the specs\n\nFive choices left for the chat."},
+				{ID: at(3), Kind: "cmd", Type: bus.CmdDirective, From: "charlie", Target: "master", Message: "A long line that wraps: " + strings.Repeat("word ", 40)},
+			}})
+			m.paint = newPainter(th)
+			base := fmt.Sprintf("chat-messages-%dx%d-dark", size[0], size[1])
+			checkGolden(t, base+".txt", m.grid().plain()+"\n")
+			checkGolden(t, base+".ansi", m.View().Content+"\n")
+		})
+	}
+}
+
+// markedHead: a message head (a paneText row) ends with the ? mark.
+func markedHead(row string) bool {
+	return strings.HasSuffix(strings.TrimRight(row, " │"), " ?")
+}

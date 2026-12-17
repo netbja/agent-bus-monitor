@@ -2,15 +2,15 @@
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · ╭─ Chat · @master ──────────────────── note ▼ ─╮
 ─ Agents ─ 10 agents · 1 working│ to: @master                           · note │
-╭─  1 Board   2 Plan   3 Act    │ ──────────────── Mon 10-26 ───────────────── │
-│Waits on you · foureyes needs y│ 14:52 master (unverified)                    │
-│In progress                    │   please look at the plan                    │
-│───────────────────────────────│                                              │
-│▌◆ ask review lot 1?        mas│ 15:00 master (unverified)                    │
-│▌ ask · "Merge lot 1 now?"     │   ⚠ pending question: "Merge lot 1 now?"     │
-│▌ ! answer · enter open        │     Enter on an empty input: its options     │
-│                               │                                              │
-│ ◆ prompt need a decision on th│                                              │
+╭─  1 Board   2 Plan   3 Act    │ ? sender not verified: a bus name is not bo… │
+│Waits on you · foureyes needs y│                                              │
+│In progress                    │ ──────────────── Mon 10-26 ───────────────── │
+│───────────────────────────────│ ▌ master  14:52 ?                            │
+│▌◆ ask review lot 1?        mas│ ▌ please look at the plan                    │
+│▌ ask · "Merge lot 1 now?"     │                                              │
+│▌ ! answer · enter open        │ ▌ master  15:00 ?                            │
+│                               │ ▌ ⚠ pending question: "Merge lot 1 now?"     │
+│ ◆ prompt need a decision on th│ ▌   Enter on an empty input: its options     │
 │  wait                         │                                              │
 │  c chat · enter open          │                                              │
 │                               │ ──────────────────────────────────────────── │

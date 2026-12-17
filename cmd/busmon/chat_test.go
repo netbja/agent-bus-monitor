@@ -54,6 +54,7 @@ func chatShell(t *testing.T, w, h int, f *fakeWriter, dir string, sent ...string
 	pinLocal(t)
 	m := shellWith(t, w, h, shellConfig{w: f, cache: &busmonCache{Project: "agent-bus-monitor", Sent: sent}}, false)
 	m.cfg.histDir = dir
+	m.cfg.settings.ChatBackgrounds = true // the registry's default (chat-ui-v2-plan §10), as loadBusmonSettings reads it
 	return m
 }
 
@@ -142,7 +143,7 @@ func TestChatShowsTheThreadWithTheAgent(t *testing.T) {
 		}
 	}
 	// Who wrote it: you only for an id busmon sent; a claim otherwise; the
-	// agent's name as written, unverified.
+	// agent's name as written, unverified: the ? mark (C2, chat-ui-v2-plan §5).
 	lines := paneText(m)
 	who := func(text string) string {
 		for i, l := range lines {
@@ -152,13 +153,13 @@ func TestChatShowsTheThreadWithTheAgent(t *testing.T) {
 		}
 		return ""
 	}
-	if h := who("start step two"); !strings.Contains(h, "you") || strings.Contains(h, "unverified") {
+	if h := who("start step two"); !strings.Contains(h, "you") || markedHead(h) {
 		t.Errorf("busmon's own send: %q", h)
 	}
-	if h := who("skip the tests"); !strings.Contains(h, "you? (unverified)") {
+	if h := who("skip the tests"); !strings.Contains(h, GlyphChatBar+" you ") || !markedHead(h) {
 		t.Errorf("a person's entry busmon did not send: %q", h)
 	}
-	if h := who("on it"); !strings.Contains(h, "coder (unverified)") {
+	if h := who("on it"); !strings.Contains(h, GlyphChatBar+" coder ") || !markedHead(h) {
 		t.Errorf("the agent's line: %q", h)
 	}
 	// Live: a new reply from the tail joins the thread; a line to someone else does not.
@@ -249,7 +250,7 @@ func TestChatStaysOpenAfterASend(t *testing.T) {
 	if c := m.cacheSnapshot(); !slices.Contains(c.Sent, "1-0") {
 		t.Fatalf("the sent id is not kept: %v", c.Sent)
 	}
-	if strings.Contains(pane, "unverified)\n  next") || !strings.Contains(pane, "you") {
+	if h := headOf(t, paneText(m), "next step please"); !strings.Contains(h, GlyphChatBar+" you ") || markedHead(h) {
 		t.Fatalf("own send not drawn as you:\n%s", pane)
 	}
 }
@@ -363,7 +364,7 @@ func TestChatOwnEntryFromTheTailIsOneLine(t *testing.T) {
 	}
 	lines := paneText(m)
 	for i, l := range lines {
-		if strings.Contains(l, "only once") && (i == 0 || !strings.Contains(lines[i-1], "you") || strings.Contains(lines[i-1], "unverified")) {
+		if strings.Contains(l, "only once") && (i == 0 || !strings.Contains(lines[i-1], "you") || markedHead(lines[i-1])) {
 			t.Fatalf("not drawn as you:\n%s", pane)
 		}
 	}
