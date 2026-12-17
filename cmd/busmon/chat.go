@@ -68,7 +68,11 @@ type chatView struct {
 	unfold  string // the pending question whose options are shown (chatQuestion.key); "" none
 	// coder2's fields (chat-ui-v2-plan §2), empty until their slices:
 	spinGen int    // S1: the status line spinner's generation (chat_status.go)
-	anchor  string // S2: the scroll anchor kept across a resize (chat_scroll.go)
+	anchor  string // S2: the scroll anchor kept across a resize (chat_scroll.go): the message of the last row shown
+	// the anchor's row in its message as the person left it, kept while
+	// only relayouts move back (a narrower message clips it for a while);
+	// laidBack is back as the last relayout left it.
+	anchorOff, laidBack int
 }
 
 // chatAnswerSent is an answer sent from the chat's input: its text left the
@@ -641,4 +645,27 @@ func (m *Model) keepSent(id string) {
 	if ch := m.chatOf(); ch != nil {
 		ch.dirty = true
 	}
+}
+
+// chatRecall: Up on the chat's empty text field brings back the person's
+// newest message in the thread, to edit and send again as a new message
+// (chat-recall-previous); the sent one stays in the thread. One undo step.
+// It reports whether it took the key: anywhere else, with text typed, or
+// with no message of the person's, Up keeps its move.
+func (m *Model) chatRecall(c *composeState, field *textArea, k Key) bool {
+	if c.chat == nil || field != &c.area || k.Code != keyUp || k.Shift || k.Alt || field.value() != "" {
+		return false
+	}
+	for i := len(c.chat.entries) - 1; i >= 0; i-- {
+		if e := c.chat.entries[i]; e.person && e.text != "" {
+			dropped := 0
+			field.edit("", func() { dropped = field.insert(e.text) })
+			if dropped > 0 {
+				m.ui.flash, m.ui.flashErr = fmt.Sprintf("limit %d characters", field.limit), true
+			}
+			c.pick = 0
+			return true
+		}
+	}
+	return false
 }

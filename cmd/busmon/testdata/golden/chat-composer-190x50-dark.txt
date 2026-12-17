@@ -1,13 +1,13 @@
  agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread                                                                                     15:04:05 
  ♙ Charlie   pilot master   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44                                                           
-╭─ Agents ──────────────────────────────────────────────────────────────────╭─ Chat · @coder ────────────────────────────────────────────────────────────────────────────────── directive ▼ ─╮
-│    agent          state     updated queue    ctx         mem   cpu   flags│ to: @coder                                                                                         · directive │
-│▶ ♙ foureyes       waiting   6m      —        —           —     —     escal│ ? sender not verified: a bus name is not bound to who wrote it                                                 │
-│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot│                                                                                                                │
-│  ▲ sentinel       blocked   30m     —        —           —     —     model│ ───────────────────────────────────────────────── Mon 10-26 ────────────────────────────────────────────────── │
-│  ✓ architect      done      40m     —        —           —     —     escal│ ▌ you  14:50 ?                                                                                                 │
-│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate │ ▌ review lot 1                                                                                                 │
-│  ▲ docs           blocked   50m     —        —           —     —     armed│                                                                                                                │
+╭─ Agents ──────────────────────────────────────────────────────────────────╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│    agent          state     updated queue    ctx         mem   cpu   flags│  Chat   @coder  │  ctx 85%                                                                         Directive ▼ │
+│▶ ♙ foureyes       waiting   6m      —        —           —     —     escal│ ────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
+│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot│ ? sender not verified: a bus name is not bound to who wrote it                                                 │
+│  ▲ sentinel       blocked   30m     —        —           —     —     model│                                                                                                                │
+│  ✓ architect      done      40m     —        —           —     —     escal│ ───────────────────────────────────────────────── Mon 10-26 ────────────────────────────────────────────────── │
+│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate │ ▌ you  14:50 ?                                                                                                 │
+│  ▲ docs           blocked   50m     —        —           —     —     armed│ ▌ review lot 1                                                                                                 │
 │  ▲ qa             blocked   11m     —        —           —     —     held │                                                                                                                │
 │  ○ ui-grok        quota     3m      —        —           —     —     swapp│                                                                                                                │
 │  ● release        working   7m      —        —           —     —     fallb│                                                                                                                │
@@ -40,7 +40,7 @@
 │                                                                           │                                                                                                                │
 │                                                                           │                                                                                                                │
 │                                                                           │                                                                                                                │
-│                                                                           │  coder is working… ─────────────────────────────────────────────────────────────────────────────────────────── │
+│                                                                           │  ● coder · working · 2m ────────────────────────────────────────────────────────────────────────────────────── │
 │                                                                           │ ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮ │
 │                                                                           │ ▌ ❯ first line                                                                                               │ │
 │                                                                           │ ▌   second line                                                                                              │ │

@@ -1,33 +1,33 @@
  agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread                                                                                     15:04:05 
  ♙ Charlie   pilot master   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44                                                           
-╭─ Agents ──────────────────────────────────────────────────────────────────╭─ Chat · @master ───────────────────────────────────────────────────────────────────────────────── directive ▼ ─╮
-│    agent          state     updated queue    ctx         mem   cpu   flags│ to: @master                                                                                        · directive │
-│▶ ♙ foureyes       waiting   6m      —        —           —     —     escal│ ? sender not verified: a bus name is not bound to who wrote it                                                 │
-│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot│                                                                                                                │
-│  ▲ sentinel       blocked   30m     —        —           —     —     model│ ───────────────────────────────────────────────── Mon 10-26 ────────────────────────────────────────────────── │
-│  ✓ architect      done      40m     —        —           —     —     escal│ ▌ master  14:52 ?                                                                                              │
-│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate │ ▌ please look at the plan                                                                                      │
-│  ▲ docs           blocked   50m     —        —           —     —     armed│                                                                                                                │
-│  ▲ qa             blocked   11m     —        —           —     —     held │ ▌ master  15:00 ?                                                                                              │
-│  ○ ui-grok        quota     3m      —        —           —     —     swapp│ ▌ ⚠ pending question: "Merge lot 1 now?"                                                                       │
-│  ● release        working   7m      —        —           —     —     fallb│ ▌   Enter on an empty input: its options                                                                       │
-│  ○ ui-kimi        paused    9m      —        —           —     —     for y│                                                                                                                │
-╰───────────────────────────────────────────────────────────────────────────│ ▌ Charlie  15:05                                                                                               │
-╭─  1 Board   2 Plan   3 Activity · 10 new   ───────────────────────────────│ ▌ Start with the Board. Keep the blue edge as in Agents.                                                       │
-│Waits on you · foureyes needs you in its terminal · t                      │                                                                                                                │
-│In progress                                                  4 Review      │ ▌ master  15:06 ?                                                                                              │
-│────────────────────────────────────────────────────────────── ────────────│ ▌ Planned                                                                                                      │
-│▌◆ ask review lot 1?                               master · 4m  nothing her│ ▌                                                                                                              │
-│▌ ask · "Merge lot 1 now?"                                                 │ ▌ · @coder: the Board in blue                                                                                  │
-│▌ ! answer · enter open                                                    │ ▌ · @architect: the specs                                                                                      │
-│                                                                           │ ▌                                                                                                              │
-│ ◆ prompt need a decision on the width rule      foureyes · 6m             │ ▌ Five choices left for the chat.                                                                              │
-│  wait                                                                     │                                                                                                                │
-│  c chat · enter open                                                      │ ▌ Charlie  15:07 ?                                                                                             │
-│                                                                           │ ▌ A long line that wraps: word word word word word word word word word word word word word word word word word │
-│ ◆ prompt blocked: waiting for an answer in its… sentinel · 1m             │ ▌ word word word word word word word word word word word word word word word word word word word word word     │
-│  wait                                                                     │ ▌ word word                                                                                                    │
-│  screen not readable here: no holder on this machine                      │                                                                                                                │
+╭─ Agents ──────────────────────────────────────────────────────────────────╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│    agent          state     updated queue    ctx         mem   cpu   flags│  Chat   @master  │  ctx 21%                                                                        Directive ▼ │
+│▶ ♙ foureyes       waiting   6m      —        —           —     —     escal│ ────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
+│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot│ ? sender not verified: a bus name is not bound to who wrote it                                                 │
+│  ▲ sentinel       blocked   30m     —        —           —     —     model│                                                                                                                │
+│  ✓ architect      done      40m     —        —           —     —     escal│ ───────────────────────────────────────────────── Mon 10-26 ────────────────────────────────────────────────── │
+│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate │ ▌ master  14:52 ?                                                                                              │
+│  ▲ docs           blocked   50m     —        —           —     —     armed│ ▌ please look at the plan                                                                                      │
+│  ▲ qa             blocked   11m     —        —           —     —     held │                                                                                                                │
+│  ○ ui-grok        quota     3m      —        —           —     —     swapp│ ▌ master  15:00 ?                                                                                              │
+│  ● release        working   7m      —        —           —     —     fallb│ ▌ ⚠ pending question: "Merge lot 1 now?"                                                                       │
+│  ○ ui-kimi        paused    9m      —        —           —     —     for y│ ▌   Enter on an empty input: its options                                                                       │
+╰───────────────────────────────────────────────────────────────────────────│                                                                                                                │
+╭─  1 Board   2 Plan   3 Activity · 10 new   ───────────────────────────────│ ▌ Charlie  15:05                                                                                               │
+│Waits on you · foureyes needs you in its terminal · t                      │ ▌ Start with the Board. Keep the blue edge as in Agents.                                                       │
+│In progress                                                  4 Review      │                                                                                                                │
+│────────────────────────────────────────────────────────────── ────────────│ ▌ master  15:06 ?                                                                                              │
+│▌◆ ask review lot 1?                               master · 4m  nothing her│ ▌ Planned                                                                                                      │
+│▌ ask · "Merge lot 1 now?"                                                 │ ▌                                                                                                              │
+│▌ ! answer · enter open                                                    │ ▌ · @coder: the Board in blue                                                                                  │
+│                                                                           │ ▌ · @architect: the specs                                                                                      │
+│ ◆ prompt need a decision on the width rule      foureyes · 6m             │ ▌                                                                                                              │
+│  wait                                                                     │ ▌ Five choices left for the chat.                                                                              │
+│  c chat · enter open                                                      │                                                                                                                │
+│                                                                           │ ▌ Charlie  15:07 ?                                                                                             │
+│ ◆ prompt blocked: waiting for an answer in its… sentinel · 1m             │ ▌ A long line that wraps: word word word word word word word word word word word word word word word word word │
+│  wait                                                                     │ ▌ word word word word word word word word word word word word word word word word word word word word word     │
+│  screen not readable here: no holder on this machine                      │ ▌ word word                                                                                                    │
 │  t terminal · c chat · enter open                                         │                                                                                                                │
 │                                                                           │                                                                                                                │
 │ ◆ answer look at b1                                     coder             │                                                                                                                │
@@ -41,7 +41,7 @@
 │                                                                           │                                                                                                                │
 │                                                                           │                                                                                                                │
 │                                                                           │                                                                                                                │
-│                                                                           │ ────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
+│                                                                           │  ◆ master · needs your decision ────────────────────────────────────────────────────────────────────────────── │
 │                                                                           │ ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮ │
 │                                                                           │ ▌ ❯  Send a directive to @master…                                                                            │ │
 │                                                                           │ ▌                                                                                                            │ │

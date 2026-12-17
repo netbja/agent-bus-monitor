@@ -1,18 +1,18 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
- PAUSED · /resume ends it now · ╭─ Chat · @coder ──────────────── directive ▼ ─╮
-─ Agents ─ 10 agents · 1 working│ to: @coder                       · directive │
-╭─  1 Board   2 Plan   3 Act    │ ? sender not verified: a bus name is not bo… │
-│Waits on you · foureyes needs y│                                              │
-│In progress                    │ ──────────────── Mon 10-26 ───────────────── │
-│───────────────────────────────│ ▌ you  14:50 ?                               │
-│▌◆ ask review lot 1?        mas│ ▌ review lot 1                               │
-│▌ ask · "Merge lot 1 now?"     │                                              │
+ PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
+─ Agents ─ 10 agents · 1 working│  Chat   @coder  │  ctx 85%       Directive ▼ │
+╭─  1 Board   2 Plan   3 Act    │ ──────────────────────────────────────────── │
+│Waits on you · foureyes needs y│ ? sender not verified: a bus name is not bo… │
+│In progress                    │                                              │
+│───────────────────────────────│ ──────────────── Mon 10-26 ───────────────── │
+│▌◆ ask review lot 1?        mas│ ▌ you  14:50 ?                               │
+│▌ ask · "Merge lot 1 now?"     │ ▌ review lot 1                               │
 │▌ ! answer · enter open        │                                              │
 │                               │                                              │
 │ ◆ prompt need a decision on th│                                              │
 │  wait                         │                                              │
-│  c chat · enter open          │  coder is working… ───────────────────────── │
+│  c chat · enter open          │  ● coder · working · 2m ──────────────────── │
 │                               │ ╭──────────────────────────────────────────╮ │
 │ ◆ prompt blocked: waiting for │ ▌ ❯ Review lot 1 please: the reader, the   │ │
 │  wait                         │ ▌   ask mode and the cache.                │ │

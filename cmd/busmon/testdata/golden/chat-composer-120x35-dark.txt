@@ -1,13 +1,13 @@
  agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread               15:04:05 
  ♙ Charlie   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44    
-╭─ Agents ──────────────────────────────────────╭─ Chat · @coder ──────────────────────────────────────── directive ▼ ─╮
-│    agent          state     updated queue    c│ to: @coder                                               · directive │
-│▶ ♙ foureyes       waiting   6m      —        —│ ? sender not verified: a bus name is not bound to who wrote it       │
-│  ♙ master         waiting   12m     —        ━│                                                                      │
-│  ▲ sentinel       blocked   30m     —        —│ ──────────────────────────── Mon 10-26 ───────────────────────────── │
-│  ✓ architect      done      40m     —        —│ ▌ you  14:50 ?                                                       │
-│  ○ coder          paused    2m      —        ━│ ▌ review lot 1                                                       │
-│  ▲ docs           blocked   50m     —        —│                                                                      │
+╭─ Agents ──────────────────────────────────────╭──────────────────────────────────────────────────────────────────────╮
+│    agent          state     updated queue    c│  Chat   @coder  │  ctx 85%                               Directive ▼ │
+│▶ ♙ foureyes       waiting   6m      —        —│ ──────────────────────────────────────────────────────────────────── │
+│  ♙ master         waiting   12m     —        ━│ ? sender not verified: a bus name is not bound to who wrote it       │
+│  ▲ sentinel       blocked   30m     —        —│                                                                      │
+│  ✓ architect      done      40m     —        —│ ──────────────────────────── Mon 10-26 ───────────────────────────── │
+│  ○ coder          paused    2m      —        ━│ ▌ you  14:50 ?                                                       │
+│  ▲ docs           blocked   50m     —        —│ ▌ review lot 1                                                       │
 │  ▲ qa             blocked   11m     —        —│                                                                      │
 ╰───────────────────────────────────────────────│                                                                      │
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ────│                                                                      │
@@ -24,7 +24,7 @@
 │                                               │                                                                      │
 │ ◆ prompt blocked: waiting for an answ…        │                                                                      │
 │  wait                                         │                                                                      │
-│  screen not readable here: no holder …        │  coder is working… ───────────────────────────────────────────────── │
+│  screen not readable here: no holder …        │  ● coder · working · 2m ──────────────────────────────────────────── │
 │  t terminal · c chat · enter open             │ ╭──────────────────────────────────────────────────────────────────╮ │
 │                                               │ ▌ ❯ first line                                                     │ │
 │ ◆ answer look at b1              coder        │ ▌   second line                                                    │ │

@@ -1,11 +1,11 @@
  agent-bus-monitor  ● bus  ■ disp  □ miss  ♙4  ●2  15:04:05 
  paused · resumes in 1h52 (lunch)  ♙ Charlie  claude 5h 62% 
-╭─ Chat · @coder ──────────────────────────── directive ▼ ─╮
-│ to: @coder                                   · directive │
+╭──────────────────────────────────────────────────────────╮
+│  Chat   @coder  │  ctx 85%                   Directive ▼ │
+│ ──────────────────────────────────────────────────────── │
 │ ? sender not verified: a bus name is not bound to who w… │
 │                                                          │
 │ ────────────────────── Mon 10-26 ─────────────────────── │
-│ ▌ you  14:50 ?                                           │
 ╭──────────────────────────────────────────────────────────╮
 │ reading the file list…                                   │
 │                                                          │

@@ -115,3 +115,35 @@ func TestChatEndFrameEqualsTheFullPath(t *testing.T) {
 		t.Fatal("end did not reach the bottom")
 	}
 }
+
+// T§10 at every page (C1 merge): whichever row of its message the last row
+// shown is, a round trip through the widest size (where messages wrap to
+// fewer rows) gives back the rows it showed. Before the fix, the offset
+// clipped at 220 columns stayed clipped back at 120 (reviewer finding on
+// the C1 + S2 merge: the thread one row shorter landed on such a row).
+func TestChatResizeRoundTripAtEveryPage(t *testing.T) {
+	for pages := 1; pages <= 4; pages++ {
+		m := chatScrollThread(t)
+		for range pages {
+			m = keys(t, m, kPgUp)
+		}
+		before := threadRows(m)
+		for _, s := range [][2]int{{220, 60}, {120, 35}} {
+			m = step(t, m, tea.WindowSizeMsg{Width: s[0], Height: s[1]})
+		}
+		if got := threadRows(m); got != before {
+			t.Errorf("%d pages up: back at 120x35 the rows moved\nbefore:\n%s\nafter:\n%s", pages, before, got)
+		}
+		if pages == 1 {
+			continue
+		}
+		m = keys(t, m, kPgDn) // the person moves: the row kept is the new one, not the one before
+		before = threadRows(m)
+		for _, s := range [][2]int{{220, 60}, {120, 35}} {
+			m = step(t, m, tea.WindowSizeMsg{Width: s[0], Height: s[1]})
+		}
+		if got := threadRows(m); got != before {
+			t.Errorf("%d pages up then one down: back at 120x35 the rows moved\nbefore:\n%s\nafter:\n%s", pages, before, got)
+		}
+	}
+}

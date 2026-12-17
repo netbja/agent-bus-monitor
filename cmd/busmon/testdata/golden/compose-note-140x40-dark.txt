@@ -1,17 +1,17 @@
  agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread                                   15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44 
- PAUSED · /resume ends it now · resumes in 1h52 (lunch) ╭─ Chat · @master ──────────────────────────────────────────────────────── note ▼ ─╮
-╭─ Agents ──────────────────────────────────────────────│ to: @master                                                               · note │
-│    agent          state     updated queue    ctx      │ ? sender not verified: a bus name is not bound to who wrote it                   │
-│▶ ♙ foureyes       waiting   6m      —        —        │                                                                                  │
-│  ♙ master         waiting   12m     —        ━━━━━━ 21│ ────────────────────────────────── Mon 10-26 ─────────────────────────────────── │
-│  ▲ sentinel       blocked   30m     —        —        │ ▌ master  14:52 ?                                                                │
-│  ✓ architect      done      40m     —        —        │ ▌ please look at the plan                                                        │
-│  ○ coder          paused    2m      —        ━━━━━━ 85│                                                                                  │
-│  ▲ docs           blocked   50m     —        —        │ ▌ master  15:00 ?                                                                │
-│  ▲ qa             blocked   11m     —        —        │ ▌ ⚠ pending question: "Merge lot 1 now?"                                         │
-│  ○ ui-grok        quota     3m      —        —        │ ▌   Enter on an empty input: its options                                         │
-╰───────────────────────────────────────────────────────│                                                                                  │
+ PAUSED · /resume ends it now · resumes in 1h52 (lunch) ╭──────────────────────────────────────────────────────────────────────────────────╮
+╭─ Agents ──────────────────────────────────────────────│  Chat   @master  │  ctx 21%                                               Note ▼ │
+│    agent          state     updated queue    ctx      │ ──────────────────────────────────────────────────────────────────────────────── │
+│▶ ♙ foureyes       waiting   6m      —        —        │ ? sender not verified: a bus name is not bound to who wrote it                   │
+│  ♙ master         waiting   12m     —        ━━━━━━ 21│                                                                                  │
+│  ▲ sentinel       blocked   30m     —        —        │ ────────────────────────────────── Mon 10-26 ─────────────────────────────────── │
+│  ✓ architect      done      40m     —        —        │ ▌ master  14:52 ?                                                                │
+│  ○ coder          paused    2m      —        ━━━━━━ 85│ ▌ please look at the plan                                                        │
+│  ▲ docs           blocked   50m     —        —        │                                                                                  │
+│  ▲ qa             blocked   11m     —        —        │ ▌ master  15:00 ?                                                                │
+│  ○ ui-grok        quota     3m      —        —        │ ▌ ⚠ pending question: "Merge lot 1 now?"                                         │
+╰───────────────────────────────────────────────────────│ ▌   Enter on an empty input: its options                                         │
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────│                                                                                  │
 │Waits on you · foureyes needs you in its terminal · t  │                                                                                  │
 │In progress                                  4 Review  │                                                                                  │
@@ -30,7 +30,7 @@
 │  t terminal · c chat · enter open                     │                                                                                  │
 │                                                       │                                                                                  │
 │ ◆ answer look at b1                     coder         │                                                                                  │
-│  review · asks your review                            │ ──────────────────────────────────────────────────────────────────────────────── │
+│  review · asks your review                            │  ◆ master · needs your decision ──────────────────────────────────────────────── │
 │  c chat · enter open                                  │ ╭──────────────────────────────────────────────────────────────────────────────╮ │
 │                                                       │ ▌ ❯ back at three                                                              │ │
 │ › 1 other open                                        │ ▌                                                                              │ │

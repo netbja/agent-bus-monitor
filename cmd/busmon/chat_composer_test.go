@@ -240,8 +240,8 @@ func TestChatFooterKeepsEveryHintOnANarrowScreen(t *testing.T) {
 
 // The footer never takes the text's row (foureyes, C4 r2): on the smallest
 // panes busmon draws (layout's minWidth 30, minHeight 6) it keeps the rows
-// left under the top border, the header's row and one text row, folds what
-// does not fit into "…", and is never above the pane's third row.
+// left under the top border, the header's row and its rule and one text
+// row, folds what does not fit into "…", and never reaches the header.
 func TestChatFooterNeverCoversTheText(t *testing.T) {
 	for _, sz := range [][2]int{{30, 6}, {30, 8}, {40, 8}, {30, 12}} {
 		m := openChat(t, chatShell(t, sz[0], sz[1], &fakeWriter{}, t.TempDir()), "coder")
@@ -251,8 +251,8 @@ func TestChatFooterNeverCoversTheText(t *testing.T) {
 		if n > 0 && in.Y+in.H > top {
 			t.Errorf("%dx%d: the text (rows %d to %d) runs under the footer from row %d", sz[0], sz[1], in.Y, in.Y+in.H-1, top)
 		}
-		if top < f.Y+2 {
-			t.Errorf("%dx%d: the footer starts at row %d, above the pane's third row %d", sz[0], sz[1], top, f.Y+2)
+		if top < f.Y+chatTop {
+			t.Errorf("%dx%d: the footer starts at row %d, over the header or its rule (the thread's first row is %d)", sz[0], sz[1], top, f.Y+chatTop)
 		}
 		if in.H < 1 {
 			t.Errorf("%dx%d: no text row", sz[0], sz[1])
@@ -262,8 +262,8 @@ func TestChatFooterNeverCoversTheText(t *testing.T) {
 		for y := top; y < f.Y+f.H-1; y++ {
 			foot += g.rowText(y) + "\n"
 		}
-		if sz == [2]int{30, 6} && !strings.Contains(foot, GlyphEllipsis) {
-			t.Errorf("30x6: the footer %q does not say hints are hidden", foot)
+		if sz == [2]int{30, 8} && !strings.Contains(foot, GlyphEllipsis) { // at 30x6 C1's header rule leaves no footer row (busmon says the terminal is too small there)
+			t.Errorf("30x8: the footer %q does not say hints are hidden", foot)
 		}
 	}
 }

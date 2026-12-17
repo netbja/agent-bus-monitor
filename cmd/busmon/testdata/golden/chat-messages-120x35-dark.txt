@@ -1,13 +1,13 @@
  agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread               15:04:05 
  ♙ Charlie   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44    
-╭─ Agents ──────────────────────────────────────╭─ Chat · @master ─────────────────────────────────────── directive ▼ ─╮
-│    agent          state     updated queue    c│ to: @master                                              · directive │
-│▶ ♙ foureyes       waiting   6m      —        —│ ▌ master  14:52 ?                                                    ▲
-│  ♙ master         waiting   12m     —        ━│ ▌ please look at the plan                                            │
+╭─ Agents ──────────────────────────────────────╭──────────────────────────────────────────────────────────────────────╮
+│    agent          state     updated queue    c│  Chat   @master  │  ctx 21%                              Directive ▼ │
+│▶ ♙ foureyes       waiting   6m      —        —│ ──────────────────────────────────────────────────────────────────── │
+│  ♙ master         waiting   12m     —        ━│ ▌ please look at the plan                                            ▲
 │  ▲ sentinel       blocked   30m     —        —│                                                                      │
 │  ✓ architect      done      40m     —        —│ ▌ master  15:00 ?                                                    │
-│  ○ coder          paused    2m      —        ━│ ▌ ⚠ pending question: "Merge lot 1 now?"                             ┃
-│  ▲ docs           blocked   50m     —        —│ ▌   Enter on an empty input: its options                             ┃
+│  ○ coder          paused    2m      —        ━│ ▌ ⚠ pending question: "Merge lot 1 now?"                             │
+│  ▲ docs           blocked   50m     —        —│ ▌   Enter on an empty input: its options                             │
 │  ▲ qa             blocked   11m     —        —│                                                                      ┃
 ╰───────────────────────────────────────────────│ ▌ Charlie  15:05                                                     ┃
 ╭─  1 Board   2 Plan   3 Activity · 10 new   ───│ ▌ Start with the Board. Keep the blue edge as in Agents.             ┃
@@ -25,7 +25,7 @@
 │ ◆ prompt blocked: waiting for an answ…        │ ▌ word word word word word word word word word word word word word   ┃
 │  wait                                         │ ▌ word word word word word word word word word word word word word   ┃
 │  screen not readable here: no holder …        │ ▌ word word word word word word                                      ▼
-│  t terminal · c chat · enter open             │ ──────────────────────────────────────────────────────────────────── │
+│  t terminal · c chat · enter open             │  ◆ master · needs your decision ──────────────────────────────────── │
 │                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
 │ ◆ answer look at b1              coder        │ ▌ ❯  Send a directive to @master…                                  │ │
 │  review · asks your review                    │ ▌                                                                  │ │

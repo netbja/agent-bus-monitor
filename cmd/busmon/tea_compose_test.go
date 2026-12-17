@@ -63,7 +63,7 @@ func TestShellComposeSends(t *testing.T) {
 	m = typeText(t, m, "line one")
 	m = keys(t, m, kEnter)
 	m = typeText(t, m, "line two")
-	if got := m.grid().plain(); !strings.Contains(got, "line one") || !strings.Contains(got, "to: @coder") || !strings.Contains(got, "directive") {
+	if got := m.grid().plain(); !strings.Contains(got, "line one") || !strings.Contains(got, "@coder") || !strings.Contains(got, "Directive") { // the chat's header (chat-ui-v2-plan C1)
 		t.Fatalf("the window does not show its fields:\n%s", got)
 	}
 	m, cmd := pressCmd(t, m, kCtrlS)

@@ -1,19 +1,19 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
- PAUSED · /resume ends it now · ╭─ Chat · @master ──────────────── question ▼ ─╮
-─ Agents ─ 10 agents · 1 working│ to: @master                       · question │
-╭─  1 Board   2 Plan   3 Act    │ ? sender not verified: a bus name is not bo… │
-│Waits on you · foureyes needs y│                                              │
-│In progress                    │ ──────────────── Mon 10-26 ───────────────── │
-│───────────────────────────────│ ▌ master  14:52 ?                            │
-│▌◆ ask review lot 1?        mas│ ▌ please look at the plan                    │
-│▌ ask · "Merge lot 1 now?"     │                                              │
-│▌ ! answer · enter open        │ ▌ master  15:00 ?                            │
-│                               │ ▌ ⚠ pending question: "Merge lot 1 now?"     │
-│ ◆ prompt need a decision on th│ ▌   Enter on an empty input: its options     │
-│  wait                         │                                              │
+ PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
+─ Agents ─ 10 agents · 1 working│  Chat   @master  │  ctx 21%       Question ▼ │
+╭─  1 Board   2 Plan   3 Act    │ ──────────────────────────────────────────── │
+│Waits on you · foureyes needs y│ ? sender not verified: a bus name is not bo… │
+│In progress                    │                                              │
+│───────────────────────────────│ ──────────────── Mon 10-26 ───────────────── │
+│▌◆ ask review lot 1?        mas│ ▌ master  14:52 ?                            │
+│▌ ask · "Merge lot 1 now?"     │ ▌ please look at the plan                    │
+│▌ ! answer · enter open        │                                              │
+│                               │ ▌ master  15:00 ?                            │
+│ ◆ prompt need a decision on th│ ▌ ⚠ pending question: "Merge lot 1 now?"     │
+│  wait                         │ ▌   Enter on an empty input: its options     │
 │  c chat · enter open          │                                              │
-│                               │ ──────────────────────────────────────────── │
+│                               │  ◆ master · needs your decision ──────────── │
 │ ◆ prompt blocked: waiting for │ ╭──────────────────────────────────────────╮ │
 │  wait                         │ ▌ ❯ is anything left before I merge it?    │ │
 │  screen not readable here: no │ ▌                                          │ │
