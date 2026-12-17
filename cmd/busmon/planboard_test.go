@@ -50,14 +50,6 @@ func TestFooterKeepsPlanAfterTriage(t *testing.T) {
 	}
 }
 
-// foureyes on step 1 (home-inbox): the label with one decision reads
-// "1 decide".
-func TestForYouLabelOneDecide(t *testing.T) {
-	if got := forYouLabel(queueStrip{decide: 1, merge: 1}); got != "1 decide "+GlyphNone+" 1 merge" {
-		t.Errorf("label %q", got)
-	}
-}
-
 // §7 The tour's Useful keys page names p, and a person who saw version 4
 // sees it again.
 func TestTourUsefulKeysNamesThePlanDrawer(t *testing.T) {

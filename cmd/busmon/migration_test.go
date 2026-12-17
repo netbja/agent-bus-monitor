@@ -82,12 +82,15 @@ func TestMigrationTable(t *testing.T) {
 				t.Fatalf("+ -: %v", got)
 			}
 		}},
-		{"Work's decide chip click", "Now's first Needs you row", now, func(t *testing.T, w *world) {
+		{"Work's decide chip click", "the header's for-you count: master's chat (board-redesign §4.2)", now, func(t *testing.T, w *world) {
 			w.m = keys(t, w.m, '3')
-			w.m.selectNowNeedsYou()
-			r, ok := w.m.nowRowByKey(w.m.lists.now.Selected())
-			if w.m.ui.focus != PanelNow || !ok || r.Section != nowNeedsYou {
-				t.Fatalf("decide: focus %v row %+v", w.m.ui.focus, r)
+			if len(w.m.inboxOpen()) == 0 {
+				t.Fatal("fixture: no open card in master's chat")
+			}
+			x, y := chipX(t, w.m, hitInbox)
+			w.m = clickAt(t, w.m, x, y)
+			if c := w.m.ui.compose; c == nil || c.chat == nil || c.chat.agent != "master" {
+				t.Fatalf("for you: not the chat on master: %+v", c)
 			}
 		}},
 		{"Requests d, with y, closes untracked threads", "Now x, with y", reqs, func(t *testing.T, w *world) {

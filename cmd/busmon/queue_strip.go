@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"slices"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -18,25 +17,6 @@ type queueStrip struct {
 	chat                  int    // master's messages to the person the chat has not shown (chatUnseen)
 	master                string // its name, the chip's word
 }
-
-func stripOf(items []attentionItem) queueStrip {
-	var q queueStrip
-	for _, it := range items {
-		switch {
-		case isDecide(it):
-			q.decide++
-		case isMergePR(it):
-			q.merge++
-		}
-	}
-	q.unread = unreadItems(items)
-	return q
-}
-
-// isDecide and isMergePR are a decide or merge chip's rows: what it counts
-// and what its click selects.
-func isDecide(it attentionItem) bool  { return it.Rank < rankMerge }
-func isMergePR(it attentionItem) bool { return it.Rank == rankMerge && it.Key != mergeUnknownKey }
 
 // headerHit is what a click on a header item does (§3.2).
 type headerHit int
@@ -148,7 +128,3 @@ func (m *Model) headerClick(x, row int) tea.Cmd {
 	return nil
 }
 
-// forYouHas says For you lists a row ok accepts.
-func (m *Model) forYouHas(ok func(attentionItem) bool) bool {
-	return slices.ContainsFunc(m.forYou, ok)
-}

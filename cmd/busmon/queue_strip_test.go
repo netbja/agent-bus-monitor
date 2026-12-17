@@ -9,33 +9,6 @@ import (
 
 // busmon-queue-triage §3: the queue strip replaces the shell's two badges.
 
-func TestStripCountsPartitionForYou(t *testing.T) {
-	items := []attentionItem{
-		{Rank: rankAsk, Key: "ask:1", Unread: true},
-		{Rank: rankHealth, Key: "health:team-stall:1"},
-		{Rank: rankWait, Key: "wait:coder:1"},
-		{Rank: rankGate, Key: "gate:coder:1-0"},
-		{Rank: rankMerge, Key: "merge:abc"},
-		{Rank: rankMerge, Key: mergeUnknownKey},
-		{Rank: rankUnread, Key: "unread:9"},
-		{Rank: rankUnread, Key: "unread:10"},
-	}
-	q := stripOf(items)
-	if q != (queueStrip{decide: 4, merge: 1, unread: 3}) {
-		t.Fatalf("strip = %+v, want decide 4, merge 1 (never merge:unknown), unread 3", q)
-	}
-	if q.decide+q.merge != len(decisions(items)) {
-		t.Fatalf("decide+merge = %d, decisions = %d", q.decide+q.merge, len(decisions(items)))
-	}
-	if q.unread != unreadItems(items) {
-		t.Fatalf("unread %d != unreadItems %d", q.unread, unreadItems(items))
-	}
-	only := stripOf([]attentionItem{{Rank: rankMerge, Key: mergeUnknownKey}})
-	if only != (queueStrip{}) {
-		t.Fatalf("merge:unknown alone counts nothing: %+v", only)
-	}
-}
-
 func stripHeader(q queueStrip) headerData {
 	return headerData{project: "p", health: health{ok: true}, shell: true, strip: q, now: hdrNow}
 }
@@ -220,13 +193,6 @@ func TestHeaderSpansCoverTheirChips(t *testing.T) {
 				t.Fatalf("width %d: span %+v covers %q, want %q", w, sp, got, chips[sp.hit])
 			}
 		}
-	}
-}
-
-func TestStripMergeChipSkipsUnknown(t *testing.T) {
-	m := rowsFixture(t, true, false)
-	if q := stripOf(m.forYou); q.merge != 0 {
-		t.Fatalf("merge:unknown counted: %+v", q)
 	}
 }
 
