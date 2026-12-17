@@ -8,17 +8,17 @@
 │───────────────────────────────│                                              │
 │▌review lot 1?              mas│                                              │
 │▌ ask · "Merge lot 1 now?"     │                                              │
-│▌ ! answer · enter open        │                                              │
-│                               │╭────────────────────────────────────────────╮│
-│ need a decision on the … foure││ outside the project: type the path yourself││
-│  wait                         ││                                            ││
-│  c chat · enter open          ││                                            ││
-│                               ││                                            ││
-│ blocked: waiting for an… senti││                                            ││
-│  wait                         ││                                            ││
-│  screen not readable here: no │╰────────────────────────────────────────────╯│
-│  t terminal · c chat · enter o│ Please read @/etc                            │
-│                               │                                              │
-╰───────────────────────────────│                                              │
-›                               │ ↑↓ choose   enter in… outside the project: … │
- ↑↓ choose   enter insert   tab ╰──────────────────────────────────────────────╯
+│▌ ! answer · enter open        │    ╭──────────────────────────────────────╮  │
+│                               │    │ outside the project: type the path y…│  │
+│ need a decision on the … foure│    │                                      │  │
+│  wait                         │    │                                      │  │
+│  c chat · enter open          │    │                                      │  │
+│                               │    │                                      │  │
+│ blocked: waiting for an… senti│  co│                                      │─ │
+│  wait                         │ ╭──╰──────────────────────────────────────╯╮ │
+│  screen not readable here: no │ ▌ ❯ Please read @/etc                      │ │
+│  t terminal · c chat · enter o│ ▌                                          │ │
+│                               │ ╰──────────────────────────────────────────╯ │
+╰───────────────────────────────│ ↑↓ choose   Enter insert   Tab open folder   │
+›                               │ Esc keep text         outside the project: … │
+                                ╰──────────────────────────────────────────────╯

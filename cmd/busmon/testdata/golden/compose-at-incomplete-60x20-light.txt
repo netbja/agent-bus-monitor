@@ -6,15 +6,15 @@
 │ 14:50 you? (unverified)                                  │
 │   review lot 1                                           │
 │                                                          │
-│                                                          │
 ╭──────────────────────────────────────────────────────────╮
 │ cmd/                                                     ▲
 │ cmd/busmon/compose.go                                    ┃
 │ cmd/busmon/                                              │
 │ cmd/busmon/tea_compose.go                                ▼
 ╰──────────────────────────────────────────────────────────╯
-│ Please read @c                                           │
-│                                                          │
-│                                                          │
-│ ↑↓ choose   enter insert  … list incomplete (the 2s dea… │
+│ ▌ ❯ Please read @c                                     │ │
+│ ▌                                                      │ │
+│ ╰──────────────────────────────────────────────────────╯ │
+│ ↑↓ choose   Enter insert   Tab open folder               │
+│ Esc keep text               list incomplete (the 2s dea… │
 ╰──────────────────────────────────────────────────────────╯

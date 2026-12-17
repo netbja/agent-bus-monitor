@@ -8,17 +8,17 @@
 │───────────────────────────────│                                              │
 │▌review lot 1?              mas│                                              │
 │▌ ask · "Merge lot 1 now?"     │                                              │
-│▌ ! answer · enter open        │                                              │
-│                               │╭────────────────────────────────────────────╮│
-│ need a decision on the … foure││ reading the file list…                     ││
-│  wait                         ││                                            ││
-│  c chat · enter open          ││                                            ││
-│                               ││                                            ││
-│ blocked: waiting for an… senti││                                            ││
-│  wait                         ││                                            ││
-│  screen not readable here: no │╰────────────────────────────────────────────╯│
-│  t terminal · c chat · enter o│ Please read @                                │
-│                               │                                              │
-╰───────────────────────────────│                                              │
-›                               │ ↑↓ choose   enter in… reading the file list… │
- ↑↓ choose   enter insert   tab ╰──────────────────────────────────────────────╯
+│▌ ! answer · enter open        │    ╭──────────────────────────────────────╮  │
+│                               │    │ reading the file list…               │  │
+│ need a decision on the … foure│    │                                      │  │
+│  wait                         │    │                                      │  │
+│  c chat · enter open          │    │                                      │  │
+│                               │    │                                      │  │
+│ blocked: waiting for an… senti│  co│                                      │─ │
+│  wait                         │ ╭──╰──────────────────────────────────────╯╮ │
+│  screen not readable here: no │ ▌ ❯ Please read @                          │ │
+│  t terminal · c chat · enter o│ ▌                                          │ │
+│                               │ ╰──────────────────────────────────────────╯ │
+╰───────────────────────────────│ ↑↓ choose   Enter insert   Tab open folder   │
+›                               │ Esc keep text         reading the file list… │
+                                ╰──────────────────────────────────────────────╯

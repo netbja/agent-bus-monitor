@@ -9,16 +9,16 @@
 │▌review lot 1?              mas│                                              │
 │▌ ask · "Merge lot 1 now?"     │                                              │
 │▌ ! answer · enter open        │                                              │
-│                               │                                              │
-│ need a decision on the … foure│                                              │
-│  wait                         │╭────────────────────────────────────────────╮│
-│  c chat · enter open          ││ cmd/                                       ││
-│                               ││ cmd/busmon/compose.go                      ││
-│ blocked: waiting for an… senti││ cmd/busmon/                                ││
-│  wait                         ││ cmd/busmon/tea_compose.go                  ││
-│  screen not readable here: no ││ docs/                                      ││
-│  t terminal · c chat · enter o││ docs/my notes.md                           ││
-│                               │╰────────────────────────────────────────────╯│
-╰───────────────────────────────│  @c                                          │
-›                               │ ↑↓ choose   enter insert   tab open… 6 files │
- ↑↓ choose   enter insert   tab ╰──────────────────────────────────────────────╯
+│                               │    ╭──────────────────────────────────────╮  │
+│ need a decision on the … foure│    │ cmd/                                 │  │
+│  wait                         │    │ cmd/busmon/compose.go                │  │
+│  c chat · enter open          │    │ cmd/busmon/                          │  │
+│                               │    │ cmd/busmon/tea_compose.go            │  │
+│ blocked: waiting for an… senti│  co│ docs/                                │─ │
+│  wait                         │ ╭──│ docs/my notes.md                     │╮ │
+│  screen not readable here: no │ ▌ ❯╰──────────────────────────────────────╯│ │
+│  t terminal · c chat · enter o│ ▌    @c                                    │ │
+│                               │ ╰──────────────────────────────────────────╯ │
+╰───────────────────────────────│ ↑↓ choose   Enter insert   Tab open folder   │
+›                               │ Esc keep text                        6 files │
+                                ╰──────────────────────────────────────────────╯

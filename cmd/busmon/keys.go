@@ -388,7 +388,7 @@ var (
 		// chat-ui-v2-plan C4 (T§9): the new line's key in the footer, Enter or
 		// Alt+Enter as input.enter_sends has it (setEnterSends); the text
 		// area handles it, never the table.
-		{Keys: "Enter", Hint: "new line", Help: "a new line (Alt+Enter and Ctrl+J too; with input.enter_sends on, Enter sends)", Act: ActNone, match: never},
+		{Keys: "Enter", Hint: "new line", Help: "a new line: Alt+Enter and Ctrl+J always, Enter too while input.enter_sends is off", Act: ActNone, match: never},
 		{Keys: "tab", Hint: "agent", Help: "the next agent (master first, then roles.toml's order; its thread loaded); a text that is only @prefix makes that agent the recipient (completed, or its list opens); from the recipient field, back to the text", Act: ActComposeField, match: keyIs(keyTab)},
 		{Keys: "shift-tab", Help: "recipient " + GlyphNone + " text: the recipient field, to type any name", Act: ActComposeTo, match: keyIs(keyBacktab)},
 		{Keys: "Ctrl+T", Help: "after the open-question hint: answer in its question panel", Act: ActComposeAsk, match: keyIs(keyCtrlT)},

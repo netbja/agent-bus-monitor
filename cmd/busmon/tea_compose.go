@@ -1354,10 +1354,7 @@ func (m Model) drawComposeTo(g *grid, c *composeState, f Rect) {
 // drawComposeInput draws the text field in tr: its chip first, the
 // placeholder when empty, the @ popup over it.
 func (m Model) drawComposeInput(g *grid, c *composeState, tr Rect) {
-	placeholder := "Enter: new line " + GlyphNone + " Ctrl+S: send"
-	if m.defers(c) || c.kind == composeMessage && m.cfg.settings.EnterSends {
-		placeholder = "Enter: send " + GlyphNone + " Alt+Enter: new line"
-	}
+	var placeholder string // each kind's own; the chat's footer says its keys (chat-ui-v2-plan C4)
 	switch c.kind {
 	case composeMessage: // chat-ui-v2-plan C4 (T§8): the mode and the agent; the footer says the keys
 		placeholder = "Send a " + modeWord(c.mode)
