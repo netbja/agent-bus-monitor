@@ -7,7 +7,7 @@
 │In progress                    │ 15:00 master (unverified)                    │
 │───────────────────────────────│   ⚠ pending question: "Merge lot 1 now?"     ┃
 │▌◆ ask review lot 1?        mas│     Enter on an empty input: its options     ▼
-│▌ ask · "Merge lot 1 now?"     │ ──────────────────────────────────────────── │
+│▌ ask · "Merge lot 1 now?"     │  ◆ master · needs your decision ──────────── │
 │▌ ! answer · enter open        │ ╭──────────────────────────────────────────╮ │
 │                               │ ▌ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
 │ ◆ prompt need a decision on th│ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │

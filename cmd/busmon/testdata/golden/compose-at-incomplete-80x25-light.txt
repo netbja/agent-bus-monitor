@@ -15,7 +15,7 @@
 │  c chat · enter open          │    │ cmd/busmon/                          │  │
 │                               │    │ cmd/busmon/tea_compose.go            │  │
 │ ◆ prompt blocked: waiting for │    │ docs/                                │  │
-│  wait                         │  co│ docs/my notes.md                     │─ │
+│  wait                         │  ● │ docs/my notes.md                     │─ │
 │  screen not readable here: no │ ╭──╰──────────────────────────────────────╯╮ │
 │  t terminal · c chat · enter o│ ▌ ❯ Please read @c                         │ │
 │                               │ ▌                                          │ │

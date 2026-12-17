@@ -13,7 +13,7 @@
 │ ◆ prompt need a decision on th│                                              │
 │  wait                         │                                              │
 │  c chat · enter open          │                                              │
-│                               │  coder is working… ───────────────────────── │
+│                               │  ● coder · working · 2m ──────────────────── │
 │ ◆ prompt blocked: waiting for │ ╭──────────────────────────────────────────╮ │
 │  wait                         │ ▌ ❯ Review lot 1 please: the reader, the   │ │
 │  screen not readable here: no │ ▌   ask mode and the cache.                │ │

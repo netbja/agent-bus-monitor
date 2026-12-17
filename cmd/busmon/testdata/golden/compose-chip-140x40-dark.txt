@@ -30,7 +30,7 @@
 │  t terminal · c chat · enter open                     │                                                                                  │
 │                                                       │                                                                                  │
 │ ◆ answer look at b1                     coder         │                                                                                  │
-│  review · asks your review                            │ ──────────────────────────────────────────────────────────────────────────────── │
+│  review · asks your review                            │  ◆ master · needs your decision ──────────────────────────────────────────────── │
 │  c chat · enter open                                  │ ╭──────────────────────────────────────────────────────────────────────────────╮ │
 │                                                       │ ▌ ❯ [PR #841] is anything left before I merge it?                              │ │
 │ › 1 other open                                        │ ▌                                                                              │ │

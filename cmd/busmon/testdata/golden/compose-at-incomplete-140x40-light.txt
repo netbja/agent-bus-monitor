@@ -30,7 +30,7 @@
 │  t terminal · c chat · enter open                     │    │ docs/                                                                    │  │
 │                                                       │    │ docs/my notes.md                                                         │  │
 │ ◆ answer look at b1                     coder         │    │                                                                          │  │
-│  review · asks your review                            │  co│                                                                          │─ │
+│  review · asks your review                            │  ● │                                                                          │─ │
 │  c chat · enter open                                  │ ╭──╰──────────────────────────────────────────────────────────────────────────╯╮ │
 │                                                       │ ▌ ❯ Please read @c                                                             │ │
 │ › 1 other open                                        │ ▌                                                                              │ │

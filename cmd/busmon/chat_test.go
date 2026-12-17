@@ -328,13 +328,13 @@ func TestChatSticksToTheBottom(t *testing.T) {
 
 func TestChatSaysTheAgentIsWorking(t *testing.T) {
 	m := openChat(t, chatShell(t, 120, 40, &fakeWriter{}, t.TempDir()), "coder") // working in the fixture
-	if p := strings.Join(paneText(m), "\n"); !strings.Contains(p, "coder is working"+GlyphEllipsis) {
+	if p := strings.Join(paneText(m), "\n"); !strings.Contains(p, "coder "+GlyphNone+" working") {
 		t.Fatalf("no working line:\n%s", p)
 	}
 	m = keys(t, m, kEsc)
 	m = openChat(t, m, "architect") // done
-	if p := strings.Join(paneText(m), "\n"); strings.Contains(p, "is working") {
-		t.Fatalf("a done agent working:\n%s", p)
+	if p := strings.Join(paneText(m), "\n"); strings.Contains(p, "working") || !strings.Contains(p, GlyphDone+" architect "+GlyphNone+" done") {
+		t.Fatalf("a done agent working, or not said done:\n%s", p)
 	}
 }
 

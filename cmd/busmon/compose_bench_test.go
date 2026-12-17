@@ -89,3 +89,32 @@ func BenchmarkFadeFrameLive(b *testing.B) {
 		})
 	}
 }
+
+// One spinner frame (chatSpinMsg, then View) at the live sizes, the chat open
+// on a working agent: the frame T§7 sends every 120 ms while the person may
+// type. It redraws the top over the kept base, as a key's field edit does
+// (chat-ui-v2-plan §9 Q1): the figure S1 quotes beside BenchmarkComposeKeyLive's
+// fast path, never an assertion.
+func BenchmarkChatSpinFrameLive(b *testing.B) {
+	m := liveShell(b)
+	m.cfg.settings.Animations = true
+	m = step(b, m, tea.WindowSizeMsg{Width: 220, Height: 60}) // an update: the chat follows its recipient, the chain is armed
+	if c := m.ui.compose; c == nil || c.chat == nil || c.chat.agent != "coder" {
+		b.Fatalf("not a chat with coder: %+v", c)
+	}
+	if !m.spin.armed {
+		b.Fatalf("no spinner frame armed")
+	}
+	_ = m.View()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		next, _ := m.Update(chatSpinMsg{gen: m.spin.gen})
+		m = next.(Model)
+		_ = m.View()
+	}
+	b.StopTimer()
+	if m.spin.frames != b.N {
+		b.Fatalf("%d frames taken of %d", m.spin.frames, b.N)
+	}
+}

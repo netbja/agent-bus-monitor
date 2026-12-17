@@ -30,7 +30,7 @@
 │  t terminal · c chat · enter open                     │                                                                                  │
 │                                                       │                                                                                  │
 │ ◆ answer look at b1                     coder         │                                                                                  │
-│  review · asks your review                            │ ──────────────────────────────────────────────────────────────────────────────── │
+│  review · asks your review                            │  ◆ master · needs your decision ──────────────────────────────────────────────── │
 │  c chat · enter open                                  │ ╭──────────────────────────────────────────────────────────────────────────────╮ │
 │                                                       │ ▌ ❯ back at three                                                              │ │
 │ › 1 other open                                        │ ▌                                                                              │ │

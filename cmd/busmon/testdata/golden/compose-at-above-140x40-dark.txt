@@ -31,7 +31,7 @@
 │                                                       │    │ cmd/busmon/tea_compose.go                                                │  │
 │ ◆ answer look at b1                     coder         │    │ docs/                                                                    │  │
 │  review · asks your review                            │    │ docs/my notes.md                                                         │  │
-│  c chat · enter open                                  │  co│                                                                          │─ │
+│  c chat · enter open                                  │  ● │                                                                          │─ │
 │                                                       │ ╭──│                                                                          │╮ │
 │ › 1 other open                                        │ ▌ ❯╰──────────────────────────────────────────────────────────────────────────╯│ │
 │                                                       │ ▌    @c                                                                        │ │

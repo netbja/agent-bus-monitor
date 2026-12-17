@@ -24,7 +24,7 @@
 │  wait                                                 │                                                                                  │
 │  c chat · enter open                                  │                                                                                  │
 │                                                       │                                                                                  │
-│ ◆ prompt blocked: waiting for … sentinel · 1m         │ ──────────────────────────────────────────────────────────────────────────────── │
+│ ◆ prompt blocked: waiting for … sentinel · 1m         │  ◆ master · needs your decision ──────────────────────────────────────────────── │
 │  wait                                                 │ ╭──────────────────────────────────────────────────────────────────────────────╮ │
 │  screen not readable here: no holder on this…         │ ▌ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
 │  t terminal · c chat · enter open                     │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
