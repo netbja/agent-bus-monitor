@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -12,11 +13,15 @@ import (
 // The person (settings-duration-input): a number or duration field takes
 // only what can form its value; letters and other keys are not typed.
 func TestSettingFieldTakesOnlyItsValue(t *testing.T) {
-	junk := "----dfasdfad10e"
 	for _, k := range config.Keys {
 		if k.Kind != config.Duration && k.Kind != config.Int && k.Kind != config.Float {
 			continue
 		}
+		digits := "10" // a whole number whose rule refuses 10 (chat.width 40-80) types its default
+		if k.Kind == config.Int && !k.Valid(int64(10)) {
+			digits = strconv.Itoa(k.Default.(int))
+		}
+		junk := "----dfasdfad" + digits + "e"
 		text := ""
 		for _, r := range junk {
 			text, _ = settingFieldRune(k, text, r)
@@ -37,7 +42,7 @@ func TestSettingFieldTakesOnlyItsValue(t *testing.T) {
 				break
 			}
 		}
-		if !strings.Contains(text, "10") {
+		if !strings.Contains(text, digits) {
 			t.Errorf("%s: the digits were lost: %q", k.Name, text)
 		}
 	}

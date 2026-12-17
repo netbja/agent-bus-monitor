@@ -271,6 +271,12 @@ func (m *Model) applySettings(key string) string {
 			m.motion.settle()
 		}
 		return "applied and saved"
+	case "chat.width", "chat.timestamps", "chat.backgrounds": // chat-ui-v2-plan §10: the chat's next frame
+		cur.ChatWidth, cur.ChatTimestamps, cur.ChatBackgrounds = ns.ChatWidth, ns.ChatTimestamps, ns.ChatBackgrounds
+		return "applied and saved"
+	case "chat.history_days": // chat-ui-v2-plan §10: the next thread opened
+		cur.ChatHistoryDays = ns.ChatHistoryDays
+		return "applied and saved"
 	case "display.follow": // palette spec §8.3: Activity follows (or not) from now
 		cur.NoFollow = ns.NoFollow
 		m.lists.activity.SetFollow(!cur.NoFollow)
@@ -1225,6 +1231,10 @@ var settingHelps = map[string]string{
 	"compose.context_key":          "the compose window's key that attaches the selected row as a context chip: ctrl+o, or ctrl+g or ctrl+k where a terminal swallows ctrl+o",
 	"display.confirm_quit":         "q asks before busmon quits (y quits; n, enter or esc stay); off, q quits at once. Ctrl-C always quits at once",
 	"display.animations":           "the Board's motion: a live event on a card slides its strip (its last events on its bottom row) and, when it changed the card's line, inks it (the old text struck, the new one on the event's colour drying in 2.6 s, its Activity row with it); the flight to a new column comes next. Off, the end state at once, the strip kept; off too under NO_COLOR and 16 colours",
+	"chat.width":                   "the chat pane's width, in percent of the screen: 40 keeps the Board readable on a narrow terminal, 80 gives the thread room",
+	"chat.timestamps":              "a chat message's time: clock (15:04), relative (as display.date_format writes it), or off for the room",
+	"chat.backgrounds":             "your messages in the chat on their own background; off on a light or low-colour terminal, the left bar stays",
+	"chat.history_days":            "how many days back a chat thread is read when it opens, 1 to 7 (an ask is kept 7 days)",
 	"display.follow":               "Activity scrolls with new lines (a wheel up or a selection above the newest lines pauses it); off, it never scrolls by itself and end or G jumps to the newest line once",
 	"attach.prefix":                "agentbus attach's way out: prefix then d detaches, prefix twice sends it to the agent; f1-f12 or ctrl+<letter>; refused unless verified free for every client the project's roles run on. Enter, then press the key (Esc cancels; e types its name, for SSH or tmux)",
 	"display.date_format":          dateFormatHelp(),

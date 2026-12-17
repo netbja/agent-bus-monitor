@@ -12,7 +12,7 @@
 │  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota                               │
 │  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed                                   ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─ Settings · 2 set here · 1 elsewhere · 1 refused · 84 default ──────────────────────────────────────────────────────────────── esc back ─╮
+╭─ Settings · 2 set here · 1 elsewhere · 1 refused · 88 default ──────────────────────────────────────────────────────────────── esc back ─╮
 │                   │ focus: keys · ← or tab: the groups ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ ▲
 │  › Display        │ Display  how busmon looks; theme, icons and fade apply at once                                                       ┃
 │    Attention      │                                                                                                                      ┃
@@ -28,13 +28,13 @@
 │                   │     Date format                     ‹ relative ›                                                                     ┃
 │                   │     Activity auto-scroll            ● on                                                                             ┃
 │                   │     Board animations                ● on                                                                             ┃
-│                   │     Back to auto-scroll after       off                                                                              ┃
-│                   │     Ask before q quits              ● on                                                                             ┃
+│                   │     Chat width (% of the screen)    60                                                                               │
+│                   │     Chat times                      ‹ clock ›                                                                        │
+│                   │     Chat backgrounds                ● on                                                                             │
+│                   │     Chat history (days)             3                                                                                │
+│                   │     Back to auto-scroll after       off                                                                              │
+│                   │     Ask before q quits              ● on                                                                             │
 │                   │     Activity lines at start         25                                                                               │
-│                   │     Idle? hint after                10m                                                                              │
-│                   │     bgN badge warns after           30m                                                                              │
-│                   │     Screensaver (idle view) after   off                                                                              │
-│                   │     Alert: no acceptance after      30m                                                                              │
-│                   │     Alert: no reply after           2h                                                                               ▼
+│                   │     Idle? hint after                10m                                                                              ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
  ↑↓ j k move   ←→ panel   tab focus   enter edit   d reset   D reset group   p play   esc q back                                            

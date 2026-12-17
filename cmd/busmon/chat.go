@@ -21,11 +21,17 @@ import (
 // busmon-future §8.1-§8.3): the compose window's message kind is a pane on
 // the right, over the tab, which keeps drawing behind it. Above the input,
 // the thread with the recipient: the person's messages to it and its
-// messages to the person, read from the archive (3 days) and the live
+// messages to the person, read from the archive (chat.history_days) and the live
 // streams on open, then from the tail busmon already reads (no new polling).
 
-// chatDays is how far back the thread is read on open (§8.2).
-const chatDays = 3
+// chatDays is how far back a thread is read on open: chat.history_days
+// (chat-ui-v2-plan §10), its default 3 where the settings were never loaded.
+func (m *Model) chatDays() int {
+	if d := m.cfg.settings.ChatHistoryDays; d >= 1 && d <= 7 {
+		return d
+	}
+	return 3
+}
 
 // chatSentKeep caps the ids busmon keeps as its own sends (the local file).
 const chatSentKeep = 500
@@ -47,6 +53,7 @@ type chatEntry struct {
 type chatView struct {
 	agent   string
 	serial  int // its load: an older load's result is dropped
+	days    int // how far back it was read (chat.history_days at its open)
 	loaded  bool
 	err     string
 	entries []chatEntry
@@ -278,16 +285,16 @@ func (m *Model) chatSync() tea.Cmd {
 		return nil
 	}
 	m.ui.chatSerial++
-	ch := &chatView{agent: agent, serial: m.ui.chatSerial, dirty: true}
+	ch := &chatView{agent: agent, serial: m.ui.chatSerial, days: m.chatDays(), dirty: true}
 	c.chat = ch
-	floor := m.chatFloor()
+	floor := m.chatFloor(ch.days)
 	for _, l := range m.feed.feed {
 		if !l.sep && !bus.IDTime(l.ev.ID).Before(floor) {
 			m.chatAdd(ch, l.ev)
 		}
 	}
 	m.layoutCompose()
-	return tea.Batch(m.chatLoadCmd(ch.serial, agent), m.chatSeenAdvance()) // the chat on master reads what it shows
+	return tea.Batch(m.chatLoadCmd(ch.serial, agent, ch.days), m.chatSeenAdvance()) // the chat on master reads what it shows
 }
 
 // chatUnseen is the header's "master N new" (board-plan-refinements §7,
@@ -402,18 +409,18 @@ func chatSeenStart(start time.Time) string {
 	return strconv.FormatInt(start.UnixMilli()-1, 10) + "-" + strconv.FormatInt(math.MaxInt64, 10)
 }
 
-// chatFloor is the thread's start: chatDays before the model's clock.
-func (m *Model) chatFloor() time.Time {
+// chatFloor is the thread's start: days before the model's clock.
+func (m *Model) chatFloor(days int) time.Time {
 	now := m.now
 	if now.IsZero() {
 		now = time.Now()
 	}
-	return now.AddDate(0, 0, -chatDays)
+	return now.AddDate(0, 0, -days)
 }
 
-// chatLoadCmd reads the last chatDays of the archive and the live cmd and
+// chatLoadCmd reads the last days of the archive and the live cmd and
 // report streams, as History does (history_page.go).
-func (m *Model) chatLoadCmd(serial int, agent string) tea.Cmd {
+func (m *Model) chatLoadCmd(serial int, agent string, days int) tea.Cmd {
 	dir, ctx, project, readCap := m.cfg.histDir, m.cfg.ctx, m.cfg.project, m.historyCap()
 	live, _ := innerWriter(m.cfg.w).(liveStreamReader)
 	if ctx == nil {
@@ -423,7 +430,7 @@ func (m *Model) chatLoadCmd(serial int, agent string) tea.Cmd {
 		now := time.Now()
 		out := chatLoadMsg{serial: serial, agent: agent}
 		if _, err := os.Stat(dir); dir != "" && err == nil {
-			es, _, _, err := history.ReadBack(dir, now.AddDate(0, 0, -chatDays),
+			es, _, _, err := history.ReadBack(dir, now.AddDate(0, 0, -days),
 				history.Cursor{Day: now.UTC().Format("2006-01-02"), Offset: -1}, readCap)
 			if err != nil {
 				out.err = err.Error()
@@ -459,7 +466,7 @@ func (m *Model) gotChatLoad(msg chatLoadMsg) {
 		return
 	}
 	ch.loaded, ch.err = true, msg.err
-	floor := m.chatFloor()
+	floor := m.chatFloor(ch.days)
 	for _, e := range msg.events {
 		if !bus.IDTime(e.ID).Before(floor) {
 			m.chatAdd(ch, e)
