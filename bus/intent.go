@@ -83,7 +83,7 @@ func (b *Bus) TypedCmdIntent(ctx context.Context, from, target, command, intent,
 
 // TypedReplyIntent is TypedCmdIntent as a reply on ref, a stream id: the
 // chat's answer to the agent's newest message to the person (busmon-future
-// §8.3), so the recap counts it as the answer. Anything else writes nothing.
+// §8.3), so it counts as the answer to that message. Anything else writes nothing.
 func (b *Bus) TypedReplyIntent(ctx context.Context, from, target, command, ref, intent, context string) (string, error) {
 	extra, err := typedFields(from, intent, context)
 	if err != nil {

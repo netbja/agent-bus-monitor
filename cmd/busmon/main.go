@@ -17,7 +17,7 @@
 //	PLAN     the plan's roadmap (now, next, later).
 //	ACTIVITY the feed of status/report/notify/cmd events in columns,
 //	         with a day separator; live until the operator scrolls (then
-//	         "paused · N new"); R lists what happened since the last visit.
+//	         "paused · N new").
 //
 // Which of these are framed together at a given size is shellLayoutFor's
 // (tea_layout.go); the focus order is cyclePanel's (tea_update.go). Enter
