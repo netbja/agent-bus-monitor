@@ -208,6 +208,21 @@ var Keys = append([]*Key{
 	// end state at once (the strip stays); off too under NO_COLOR and on a
 	// palette without the shades.
 	{Name: "display.animations", Kind: Bool, Default: true, ReadBy: "busmon", file: fileBool},
+	// chat-ui-v2-plan §10: the chat pane's width, in percent of the screen;
+	// a narrow terminal keeps the Board readable, a wide one gives the thread
+	// room (read by chatRect, slice C1).
+	{Name: "chat.width", Kind: Int, Default: 60, ReadBy: "busmon",
+		file: fileInt(func(n int) bool { return n >= 40 && n <= 80 }, "want a whole number from 40 to 80")},
+	// chat-ui-v2-plan §10: a message's time in the chat, the clock (15:04),
+	// relative (following display.date_format), or none (slice C2).
+	{Name: "chat.timestamps", Kind: String, Default: "clock", ReadBy: "busmon", Options: values("clock", "relative", "off")},
+	// chat-ui-v2-plan §10: the person's messages on their blue block; off on
+	// a light or low-colour terminal, the left bar stays (slice C2).
+	{Name: "chat.backgrounds", Kind: Bool, Default: true, ReadBy: "busmon", file: fileBool},
+	// chat-ui-v2-plan §10: how many days back a thread is read on open; 7 is
+	// the ask hash's life (askRetention).
+	{Name: "chat.history_days", Kind: Int, Default: 3, ReadBy: "busmon",
+		file: fileInt(func(n int) bool { return n >= 1 && n <= 7 }, "want a whole number from 1 to 7")},
 	// busmon's way back to auto-scroll (follow-resume, the person's request):
 	// Activity scrolled away from its tail follows again once this long has
 	// passed without input; 0 (the default) is off.

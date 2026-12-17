@@ -47,6 +47,13 @@ type busmonSettings struct {
 	Sound                      soundSettings
 	Note                       string
 	StallAfter                 time.Duration // board.stall_after: the diagnosis's stall, no progress this long (board-plan-refinements §5.1; 0 off)
+
+	// chat.* (chat-ui-v2-plan §10): the chat pane's width in percent of the
+	// screen, its times (clock, relative or off), the person's message
+	// backgrounds, and how many days back a thread is read on open
+	ChatWidth, ChatHistoryDays int
+	ChatTimestamps             string
+	ChatBackgrounds            bool
 }
 
 // soundSettings are the sound.* keys (busmon-sounds), as sound.go plays them.
@@ -114,6 +121,8 @@ func loadBusmonSettings(getenv func(string) string, flags settingsFlags) busmonS
 		DeleteFiles: r.Bool("projects.delete_files"), DeleteBackups: r.Bool("projects.delete_backups"),
 		Dev: r.Bool("dev"),
 	}
+	s.ChatWidth, s.ChatTimestamps = r.Int("chat.width"), r.String("chat.timestamps")
+	s.ChatBackgrounds, s.ChatHistoryDays = r.Bool("chat.backgrounds"), r.Int("chat.history_days")
 	s.Rendering, s.RenderingBy = resolveRendering(r, getenv)
 	s.Sound = loadSoundSettings(r)
 	raw := func(name string) string { k, _ := config.Lookup(name); return getenv(k.Env) }
