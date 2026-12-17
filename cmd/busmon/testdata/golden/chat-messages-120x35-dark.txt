@@ -9,7 +9,7 @@
 │  ○ coder          paused    2m      —        ━│ ▌ ⚠ pending question: "Merge lot 1 now?"                             ┃
 │  ▲ docs           blocked   50m     —        —│ ▌   Enter on an empty input: its options                             ┃
 │  ▲ qa             blocked   11m     —        —│                                                                      ┃
-╰───────────────────────────────────────────────│ ▌ Bernard  15:05                                                     ┃
+╰───────────────────────────────────────────────│ ▌ Charlie  15:05                                                     ┃
 ╭─  1 Board   2 Plan   3 Activity · 10 new   ───│ ▌ Start with the Board. Keep the blue edge as in Agents.             ┃
 │Waits on you · foureyes needs you in its termin│                                                                      ┃
 │In progress                           4 Review │ ▌ master  15:06 ?                                                    ┃
@@ -20,7 +20,7 @@
 │                                               │ ▌                                                                    ┃
 │ ◆ prompt need a decision on the width…        │ ▌ Five choices left for the chat.                                    ┃
 │  wait                                         │                                                                      ┃
-│  c chat · enter open                          │ ▌ Bernard  15:07 ?                                                   ┃
+│  c chat · enter open                          │ ▌ Charlie  15:07 ?                                                   ┃
 │                                               │ ▌ A long line that wraps: word word word word word word word word    ┃
 │ ◆ prompt blocked: waiting for an answ…        │ ▌ word word word word word word word word word word word word word   ┃
 │  wait                                         │ ▌ word word word word word word word word word word word word word   ┃

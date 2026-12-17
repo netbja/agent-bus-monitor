@@ -62,7 +62,7 @@ func headOf(t *testing.T, lines []string, s string) string {
 // the old text said (unverified), on every agent line and every person line
 // busmon did not send; empty person.name keeps "you".
 func TestChatMessageHeads(t *testing.T) {
-	for _, c := range []struct{ name, want string }{{"Bernard", "Bernard"}, {"", "you"}} {
+	for _, c := range []struct{ name, want string }{{"Charlie", "Charlie"}, {"", "you"}} {
 		m, at := messagesChat(t, c.name, nil)
 		lines := paneText(m)
 		clock := at.Format("15:04")
@@ -115,7 +115,7 @@ func barCol(t *testing.T, lines []string, i int) int {
 // T§3: the person's bar and name in the accent blue, the agent's in its
 // colour (master mint, T§3 "Master messages"), the time muted, the mark dim.
 func TestChatMessageColours(t *testing.T) {
-	m, _ := messagesChat(t, "Bernard", nil)
+	m, _ := messagesChat(t, "Charlie", nil)
 	lines := paneText(m)
 	i := paneRow(lines, "start step two") - 1
 	x := barCol(t, lines, i)
@@ -125,7 +125,7 @@ func TestChatMessageColours(t *testing.T) {
 	if st := paneCell(m, i, x+2).st; st.Role != RoleAccent || !st.Bold {
 		t.Errorf("the person's name %+v, want bold RoleAccent", st)
 	}
-	if st := paneCell(m, i, x+2+len("Bernard")+2).st; st.Role != RoleMuted {
+	if st := paneCell(m, i, x+2+len("Charlie")+2).st; st.Role != RoleMuted {
 		t.Errorf("the time's role %v, want muted", st.Role)
 	}
 	j := paneRow(lines, "skip the tests") - 1
@@ -165,7 +165,7 @@ func TestChatPersonBlockBackground(t *testing.T) {
 		{"backgrounds off", func(s *busmonSettings) { s.ChatBackgrounds = false }, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			m, _ := messagesChat(t, "Bernard", c.set)
+			m, _ := messagesChat(t, "Charlie", c.set)
 			lines := paneText(m)
 			f, _ := m.composeRects()
 			i := paneRow(lines, "start step two")
@@ -220,17 +220,17 @@ func TestChatTimestamps(t *testing.T) {
 		mode string
 		want func(time.Time) string
 	}{
-		{"clock", func(at time.Time) string { return "Bernard  " + at.Format("15:04") }},
-		{"", func(at time.Time) string { return "Bernard  " + at.Format("15:04") }}, // unset: the default
-		{"relative", func(at time.Time) string { return "Bernard  " + quota.ResetLabel(at, time.Now(), dateFormat) }},
-		{"off", func(time.Time) string { return GlyphChatBar + " Bernard" }},
+		{"clock", func(at time.Time) string { return "Charlie  " + at.Format("15:04") }},
+		{"", func(at time.Time) string { return "Charlie  " + at.Format("15:04") }}, // unset: the default
+		{"relative", func(at time.Time) string { return "Charlie  " + quota.ResetLabel(at, time.Now(), dateFormat) }},
+		{"off", func(time.Time) string { return GlyphChatBar + " Charlie" }},
 	} {
-		m, at := messagesChat(t, "Bernard", func(s *busmonSettings) { s.ChatTimestamps = c.mode })
+		m, at := messagesChat(t, "Charlie", func(s *busmonSettings) { s.ChatTimestamps = c.mode })
 		h := headOf(t, paneText(m), "start step two")
 		if !strings.Contains(h, c.want(at)) {
 			t.Errorf("chat.timestamps %q: head %q, want %q", c.mode, h, c.want(at))
 		}
-		if c.mode == "off" && (strings.Contains(h, at.Format("15:04")) || strings.TrimRight(h, " │") != "│ "+GlyphChatBar+" Bernard") {
+		if c.mode == "off" && (strings.Contains(h, at.Format("15:04")) || strings.TrimRight(h, " │") != "│ "+GlyphChatBar+" Charlie") {
 			t.Errorf("off still has a time: %q", h)
 		}
 	}
@@ -243,7 +243,7 @@ func TestChatMessagesGolden(t *testing.T) {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
 			at := func(m int) string { return histID(shellNow.Add(time.Duration(m) * time.Minute)) }
 			m := chatShell(t, size[0], size[1], &fakeWriter{}, t.TempDir(), at(1))
-			m.cfg.settings.PersonName = "Bernard"
+			m.cfg.settings.PersonName = "Charlie"
 			m = openChat(t, m, "master")
 			m = step(t, m, tailMsg{events: []bus.Event{
 				{ID: at(1), Kind: "cmd", Type: bus.CmdDirective, From: "charlie", Target: "master", Message: "Start with the Board. Keep the blue edge as in Agents."},
