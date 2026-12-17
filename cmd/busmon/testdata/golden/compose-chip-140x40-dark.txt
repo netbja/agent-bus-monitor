@@ -1,40 +1,40 @@
  agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread                                   15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) ╭──────────────────────────────────────────────────────────────────────────────────╮
-─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant│  Chat   @master  │  ctx 21%                                           Question ▼ │
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4│ ──────────────────────────────────────────────────────────────────────────────── │
-│Waits on you · foureyes needs you in its terminal · t  │ ────────────────────────────────── Mon 10-26 ─────────────────────────────────── │
-│For you                                      4 In progr│ 14:52 master (unverified)                                                        │
-│────────────────────────────────────────────── ────────│   please look at the plan                                                        │
-│▌review lot 1?                     master · 4m  › 1 oth│                                                                                  │
-│▌ ask · "Merge lot 1 now?"                             │ 15:00 master (unverified)                                                        │
-│▌ ! answer · enter open                                │   ⚠ pending question: "Merge lot 1 now?"                                         │
-│                                                       │     Enter on an empty input: its options                                         │
-│ need a decision on the width r… foureyes · 6m         │                                                                                  │
+╭─ Agents ──────────────────────────────────────────────│  Chat   @master  │  ctx 21%                                           Question ▼ │
+│    agent          state     updated queue    ctx      │ ──────────────────────────────────────────────────────────────────────────────── │
+│▶ ♙ foureyes       waiting   6m      —        —        │ ────────────────────────────────── Mon 10-26 ─────────────────────────────────── │
+│  ♙ master         waiting   12m     —        ━━━━━━ 21│ 14:52 master (unverified)                                                        │
+│  ▲ sentinel       blocked   30m     —        —        │   please look at the plan                                                        │
+│  ✓ architect      done      40m     —        —        │                                                                                  │
+│  ○ coder          paused    2m      —        ━━━━━━ 85│ 15:00 master (unverified)                                                        │
+│  ▲ docs           blocked   50m     —        —        │   ⚠ pending question: "Merge lot 1 now?"                                         │
+│  ▲ qa             blocked   11m     —        —        │     Enter on an empty input: its options                                         │
+│  ○ ui-grok        quota     3m      —        —        │                                                                                  │
+╰───────────────────────────────────────────────────────│                                                                                  │
+╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────│                                                                                  │
+│Waits on you · foureyes needs you in its terminal · t  │                                                                                  │
+│In progress                                  4 Review  │                                                                                  │
+│────────────────────────────────────────────── ────────│                                                                                  │
+│▌◆ ask review lot 1?               master · 4m  nothing│                                                                                  │
+│▌ ask · "Merge lot 1 now?"                             │                                                                                  │
+│▌ ! answer · enter open                                │                                                                                  │
+│                                                       │                                                                                  │
+│ ◆ prompt need a decision on th… foureyes · 6m         │                                                                                  │
 │  wait                                                 │                                                                                  │
 │  c chat · enter open                                  │                                                                                  │
 │                                                       │                                                                                  │
-│ blocked: waiting for an answer… sentinel · 1m         │                                                                                  │
+│ ◆ prompt blocked: waiting for … sentinel · 1m         │                                                                                  │
 │  wait                                                 │                                                                                  │
 │  screen not readable here: no holder on this…         │                                                                                  │
 │  t terminal · c chat · enter open                     │                                                                                  │
 │                                                       │                                                                                  │
-│ look at b1                              coder         │                                                                                  │
-│  review · asks your review                            │                                                                                  │
-│  c chat · enter open                                  │                                                                                  │
-│                                                       │                                                                                  │
-│                                                       │                                                                                  │
-│                                                       │                                                                                  │
-│                                                       │                                                                                  │
-│                                                       │                                                                                  │
-│                                                       │                                                                                  │
-│                                                       │                                                                                  │
-│                                                       │                                                                                  │
-│                                                       │                                                                                  │
-│                                                       │                                                                                  │
-│                                                       │ ──────────────────────────────────────────────────────────────────────────────── │
-│                                                       │ [PR #841] is anything left before I merge it?                                    │
-│                                                       │                                                                                  │
-╰───────────────────────────────────────────────────────│                                                                                  │
-›                                                       │ Ctrl+S send   tab next agent   esc keep draft   Ctrl+O context   Ctrl+N … 1 line │
- Ctrl+S send   tab next agent   esc keep draft   Ctrl+O ╰──────────────────────────────────────────────────────────────────────────────────╯
+│ ◆ answer look at b1                     coder         │                                                                                  │
+│  review · asks your review                            │ ──────────────────────────────────────────────────────────────────────────────── │
+│  c chat · enter open                                  │ ╭──────────────────────────────────────────────────────────────────────────────╮ │
+│                                                       │ ▌ ❯ [PR #841] is anything left before I merge it?                              │ │
+│ › 1 other open                                        │ ▌                                                                              │ │
+│                                                       │ ╰──────────────────────────────────────────────────────────────────────────────╯ │
+╰───────────────────────────────────────────────────────│ Ctrl+S send   Enter new line   Tab agent   Esc draft   Ctrl+O context            │
+›                                                       │ Ctrl+N mode                                                               1 line │
+                                                        ╰──────────────────────────────────────────────────────────────────────────────────╯

@@ -80,7 +80,9 @@ export SKILLS_REPO="$src"
 
 # A copy of the repository: setup never runs against this checkout.
 mkdir -p "$T/repo" "$T/bin"
-git -C "$REPO" ls-files -z | (cd "$REPO" && xargs -0 tar cf -) | tar xf - -C "$T/repo"
+# One tar reads the whole list: xargs split it into two archives past its limit, and tar xf
+# stopped at the first one's end, leaving a copy that did not build.
+git -C "$REPO" ls-files -z | (cd "$REPO" && tar --null -T - -cf -) | tar xf - -C "$T/repo"
 cp "$REPO/setup.sh" "$T/repo/"
 git -C "$T/repo" init -q && git -C "$T/repo" add -A && git -C "$T/repo" -c user.email=t@t -c user.name=t commit -qm copy && git -C "$T/repo" tag v9.9.9
 SETUP="$T/repo/$SETUP_SCRIPT"
@@ -225,7 +227,7 @@ assert_exit 1 "update refuses uncommitted changes" -- "$SETUP" update --bin-dir 
 git -C "$T/repo" checkout -q README.md
 up_out="$("$SETUP" update --bin-dir "$T/bin" --no-docker --no-skills 2>&1)"; rc=$?
 assert_eq "$rc" "1" "update without an upstream fails clearly (no remote in the copy)"
-assert_contains "$up_out" "git pull --ff-only failed" "and says why"
+assert_contains "$up_out" "the branch has no upstream" "and says why"
 
 # update fast-forwards to a newer release and reinstalls it
 # mark_pulled_installer: the pulled tree's installer prints one more line, so the update must run it.

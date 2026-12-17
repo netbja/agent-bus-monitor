@@ -1,21 +1,21 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙3  ●2        
  claude 5h 62% │ 7d 41%  grok 5h 100%  ‖ held by quota grok 100% · resets 15:44 
 ─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─────────────
-╭─  1 Brd   2 Pln   3 Act    For you 3 · In progress 1 · ‹… ─ 7 · 3 act · 1 ⚠ ─╮
+╭─  1 Brd   2 Plan   3 Act    ‹ In progress 4 · Review 2 ›… ─ 7 · 3 act · 1 ⚠ ─╮
 │Waits on you · foureyes needs you in its terminal · t                         │
-│Review                                1 Merge                                1│
+│In progress                           4 Review                               2│
 │─────────────────────────────────────── ──────────────────────────────────────│
-│ evil name[2Jx               coder · 3h ▌spec-review               coder · 25m│
-│  ⚠ review with no gate open            ▌ merge · ready                       │
-│  c close or challenge · enter open     ▌ enter open                          │
+│ ◆ ask review lot 1?        master · 4m ▌spec-review               coder · 25m│
+│  ask · "Merge lot 1 now?"              ▌ merge · ready                       │
+│  ! answer · enter open                 ▌ enter open                          │
 │                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
+│ ◆ prompt need a decision on the width…  evil name[2Jx              coder · 3h│
+│  wait                                    review                              │
+│  c chat · enter open                     ⚠ review with no gate open          │
+│                                          c close or challenge · enter open   │
+│ ◆ answer look at b1              coder                                       │
+│  review · asks your review                                                   │
+│  c chat · enter open                                                         │
 │                                                                              │
 │─ spec-review · coder · age 3h ───────────────────────────────────────────────│
 │    coder → master · 5m                                                       │

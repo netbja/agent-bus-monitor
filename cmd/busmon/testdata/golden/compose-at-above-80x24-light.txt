@@ -4,21 +4,21 @@
 ─ Agents ─ 10 agents · 1 working│  Chat   @coder  │  ctx 85%       Directive ▼ │
 ╭─  1 Board   2 Plan   3 Act    │ ──────────────────────────────────────────── │
 │Waits on you · foureyes needs y│ ──────────────── Mon 10-26 ───────────────── │
-│For you                        │ 14:50 you? (unverified)                      │
+│In progress                    │ 14:50 you? (unverified)                      │
 │───────────────────────────────│   review lot 1                               │
-│▌review lot 1?              mas│                                              │
+│▌◆ ask review lot 1?        mas│                                              │
 │▌ ask · "Merge lot 1 now?"     │                                              │
 │▌ ! answer · enter open        │                                              │
-│                               │                                              │
-│ need a decision on the … foure│                                              │
-│  wait                         │╭────────────────────────────────────────────╮│
-│  c chat · enter open          ││ cmd/                                       ││
-│                               ││ cmd/busmon/compose.go                      ││
-│ blocked: waiting for an… senti││ cmd/busmon/                                ││
-│  wait                         ││ cmd/busmon/tea_compose.go                  ││
-│  screen not readable here: no ││ docs/                                      ││
-│  t terminal · c chat · enter o││ docs/my notes.md                           ││
-│                               │╰────────────────────────────────────────────╯│
-╰───────────────────────────────│  @c                                          │
-›                               │ ↑↓ choose   enter insert   tab open… 6 files │
- ↑↓ choose   enter insert   tab ╰──────────────────────────────────────────────╯
+│                               │    ╭──────────────────────────────────────╮  │
+│ ◆ prompt need a decision on th│    │ cmd/                                 │  │
+│  wait                         │    │ cmd/busmon/compose.go                │  │
+│  c chat · enter open          │    │ cmd/busmon/                          │  │
+│                               │    │ cmd/busmon/tea_compose.go            │  │
+│ ◆ prompt blocked: waiting for │  co│ docs/                                │─ │
+│  wait                         │ ╭──│ docs/my notes.md                     │╮ │
+│  screen not readable here: no │ ▌ ❯╰──────────────────────────────────────╯│ │
+│  t terminal · c chat · enter o│ ▌    @c                                    │ │
+│                               │ ╰──────────────────────────────────────────╯ │
+╰───────────────────────────────│ ↑↓ choose   Enter insert   Tab open folder   │
+›                               │ Esc keep text                        6 files │
+                                ╰──────────────────────────────────────────────╯

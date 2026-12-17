@@ -104,7 +104,7 @@ Other `setup.sh` commands:
 
 | Command | What it does |
 |---|---|
-| `./setup.sh update` | `git pull --ff-only`, then install. Afterwards it lists this machine's services still on the old build and restarts them on your yes |
+| `./setup.sh update` | `git fetch`, then `git merge --ff-only @{upstream}` (never `git pull`, which an agent's concurrent fetch in the checkout can break), then install. Afterwards it lists this machine's services still on the old build and restarts them on your yes |
 | `./setup.sh status` | what is installed |
 | `./setup.sh uninstall [--yes] [--purge]` | removes it, asking at each step; `--purge` also removes the broker and its data |
 | `./setup.sh rotate-redis-password [--dry-run] [--yes]` | replaces the broker's password; with `broker.acl` on, each ACL user's, `admin` last |

@@ -2,29 +2,29 @@
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie · +2 alert…
 ─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─────────────
-╭─  1 Brd   2 Pln   3 Act    ‹ For you 3 · In progress 2 ›… ─ 8 · 3 act · 2 ⚠ ─╮
+╭─  1 Brd   2 Plan   3 Act    ‹ In progress 5 · Review 2 ›… ─ 8 · 3 act · 2 ⚠ ─╮
 │Waits on you · foureyes needs you in its terminal · t                         │
-│For you                               3 In progress                          2│
+│In progress                           5 Review                               2│
 │─────────────────────────────────────── ──────────────────────────────────────│
-│ review lot 1?              master · 4m ▌acl-sync-3                coder2 · 4h│
-│  ask · "Merge lot 1 now?"              ▌ ⚠ no reply 3h since accept          │
-│  ! answer · enter open                 ▌ w nudge · c chat · enter open       │
+│                                         slow-review                coder · 5d│
+│ ◆ prompt need a decision on the width…   ⚠ waits reviewer-codex 5d           │
+│  wait                                    w nudge · c chat · enter open       │
+│  c chat · enter open                                                         │
+│                                         spec-review               coder · 25m│
+│ ◆ answer look at b1              coder   review · waits foureyes 25m         │
+│  review · asks your review               c chat · enter open                 │
+│  c chat · enter open                                                         │
 │                                                                              │
-│ need a decision on the … foureyes · 6m  busmon-charm-b             coder · 1h│
-│  wait                                    accepted 20m ago                    │
-│  c chat · enter open                     c chat · enter open                 │
+│▌acl-sync-3                 coder2 · 4h                                       │
+│▌ ⚠ no reply 3h since accept                                                  │
+│▌ w nudge · c chat · enter open                                               │
 │                                                                              │
-│ look at b1                       coder  ▼ 5 queued                           │
-│  review · asks your review                                                   │
-│  c chat · enter open                    cleaning-6-wake wake on demand… coder│
-│                                          waits · after cleaning-5            │
-│                                          c chat · enter open                 │
+│ busmon-charm-b              coder · 1h                                       │
+│  accepted 20m ago                                                            │
+│  c chat · enter open                                                         │
 │                                                                              │
-│                                         cleaning-7-autopark auto-park … coder│
-│                                          waits · after cleaning-5            │
-│                                          c chat · enter open                 │
+│ ▼ 5 queued                                                                   │
 │                                                                              │
-│                                         cleaning-8-retire retire by ru… coder│
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter expand   + - priority   ←→ h l column   d done   F1 help   F5 health     

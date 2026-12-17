@@ -92,21 +92,27 @@ func TestBoardDrawerClosesWhenItsCardGoes(t *testing.T) {
 	}
 }
 
-// A card moves For you -> Review (its ask answered): still selected, its
-// column now the active one, its drawer still open on it.
+// A card moves Review -> Blocked (its request blocked): still selected, its
+// column now the active one, its drawer still open on it. An ask on it moved
+// nothing (board-redesign §3.1).
 func TestBoardSelectionFollowsAMovedCard(t *testing.T) {
 	ask := func(s *snapshot) {
 		s.asks = append(s.asks, bus.Ask{ID: msID(shellNow.Add(-time.Minute)), From: "coder", Title: "which head?", Task: "spec-review", State: "open", Questions: []bus.AskQuestionState{{}}})
 	}
 	m, poll := selKeyShell(t, ask)
-	if c, _ := m.boardColOfKey("task:spec-review"); c != boardForYou {
-		t.Fatalf("fixture: spec-review in %v, want For you", c)
+	if c, _ := m.boardColOfKey("task:spec-review"); c != boardReview {
+		t.Fatalf("fixture: spec-review with an ask in %v, want Review", c)
 	}
 	m.selectCardKey("task:spec-review")
 	m = keys(t, m, kEnter)
-	m = poll(m, nil) // the ask answered: the card is back in Review
-	if m.ui.now.col != boardReview || m.lists.now.Selected() != "task:spec-review" || m.ui.now.drawer != "task:spec-review" || !drawerNames(t, m, "task:spec-review") {
-		t.Fatalf("moved to Review: column %v, selection %q, drawer %q", m.ui.now.col, m.lists.now.Selected(), m.ui.now.drawer)
+	m = poll(m, func(s *snapshot) {
+		e := s.board["spec-review"]
+		e.State = "blocked"
+		s.board["spec-review"] = e
+		s.requests = boardRequests(s.board)
+	})
+	if m.ui.now.col != boardBlocked || m.lists.now.Selected() != "task:spec-review" || m.ui.now.drawer != "task:spec-review" || !drawerNames(t, m, "task:spec-review") {
+		t.Fatalf("moved to Blocked: column %v, selection %q, drawer %q", m.ui.now.col, m.lists.now.Selected(), m.ui.now.drawer)
 	}
 }
 
@@ -115,6 +121,7 @@ func TestBoardSelectionFollowsAMovedCard(t *testing.T) {
 func TestBoardDrawerAcrossGolden(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 160, 45, nil)
+	m.selectCardKey("task:busmon-charm-b") // In progress keeps a card, not a fold line, for the return
 	m.selectCardKey("task:spec-review")
 	m = keys(t, m, kEnter, 'h')
 	if m.ui.now.col != boardInProgress || m.ui.now.drawer != m.lists.now.Selected() {

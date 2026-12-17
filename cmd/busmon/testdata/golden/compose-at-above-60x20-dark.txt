@@ -7,14 +7,14 @@
 │ 14:50 you? (unverified)                                  │
 │   review lot 1                                           │
 │                                                          │
-│                                                          │
-│                                                          │
 ╭──────────────────────────────────────────────────────────╮
 │ cmd/                                                     ▲
 │ cmd/busmon/compose.go                                    ┃
 │ cmd/busmon/                                              │
 │ cmd/busmon/tea_compose.go                                ▼
 ╰──────────────────────────────────────────────────────────╯
-│  @c                                                      │
-│ ↑↓ choose   enter insert   tab open folder   es… 6 files │
+│ ▌    @c                                                │ │
+│ ╰──────────────────────────────────────────────────────╯ │
+│ ↑↓ choose   Enter insert   Tab open folder               │
+│ Esc keep text                                    6 files │
 ╰──────────────────────────────────────────────────────────╯

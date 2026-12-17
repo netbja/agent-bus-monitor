@@ -3,6 +3,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 // chat-ui-v2-plan C1 (T§2): one compact header row inside the pane, the
@@ -171,6 +173,41 @@ func TestChatHeaderFitsEveryWidth(t *testing.T) {
 		}
 		if w >= Width(mode)+1+len(" Chat ") && !strings.HasPrefix(got, " Chat ") {
 			t.Errorf("w %d: %q lost the badge with room for it", w, got)
+		}
+	}
+}
+
+// An emptied recipient keeps its field in the header's row after the focus
+// goes back to the text: "Chat @" with no field would leave nowhere to type
+// one (foureyes, C1 nit).
+func TestChatEmptyRecipientKeepsItsField(t *testing.T) {
+	m := openChat(t, chatShell(t, 160, 45, &fakeWriter{}, t.TempDir()), "coder")
+	f, _ := m.composeRects()
+	m = clickAt(t, m, f.X+4, f.Y+1)
+	for range len("@coder") {
+		m = press(t, m, tea.Key{Code: tea.KeyBackspace})
+	}
+	if v := m.ui.compose.to.value(); v != "" {
+		t.Fatalf("the recipient after its backspaces: %q", v)
+	}
+	_, _, _, in := m.chatZones(m.ui.compose)
+	m = clickAt(t, m, in.X, in.Y)
+	if _, header, _ := chatHeadRows(m); m.ui.compose.onTo || !strings.HasPrefix(header, "to: ") {
+		t.Fatalf("an empty recipient, focus in the text: header row %q, want its to: field", header)
+	}
+}
+
+// ctx never shows without the client, even when the client's group is the
+// wider one (foureyes, C1 r1 nit: "Claude" was narrower than "ctx 54%").
+func TestChatHeaderDropsCtxBeforeAWiderClient(t *testing.T) {
+	m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
+	a := m.snap.agents["coder"]
+	a.client, a.provider, a.ctxFill = "verylongclient", "", freshFill(54) // no provider known: the raw client, wider than ctx
+	m = openChat(t, m, "coder")
+	for w := 20; w <= 70; w++ {
+		got := m.chatHeader(m.ui.compose, w).text()
+		if strings.Contains(got, "ctx") && !strings.Contains(got, "Verylongclient") {
+			t.Errorf("w %d: %q shows ctx without the client", w, got)
 		}
 	}
 }

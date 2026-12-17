@@ -31,25 +31,26 @@ func (m Model) chatPane() Rect {
 }
 
 // chatZones are the pane's parts: the thread's rows, the rule under it, the
-// input (3 lines, growing to 6). Between the header's rule and the hints,
-// a pane too short for a thread row and its rule has the input alone (ruleY
-// -1, no thread). A card's chip takes the row above the input (§7), when
-// the input keeps a row.
+// composer's box and its text (2 lines, growing to 8: chat-ui-v2-plan C4,
+// T§8), the footer's rows under it. Between the header's rule and the
+// footer, a pane too short for a thread row, its rule and the box has the
+// text alone (ruleY -1, no thread, no box). A card's chip takes the row
+// above the box (§7), when the text keeps a row.
 func (m *Model) chatZones(c *composeState) (f, thread Rect, ruleY int, input Rect) {
 	f = m.chatPane()
-	iw := max(1, f.W-4)
-	avail := max(1, f.H-5) // from under the header's rule to above the hints
-	inH := min(max(len(c.area.rowsAt(iw)), 3), 6)
+	iw, tw := max(1, f.W-4), chatTextW(f)
+	avail := max(1, f.H-4-m.chatFootN()) // from under the header's rule to above the footer
+	inH := min(max(len(c.area.rowsAt(tw)), 2), 8)
 	chip := 0
 	if cardChipOn(c) && avail >= 2 {
 		chip = 1
 	}
-	if avail < inH+2+chip {
+	if avail < inH+4+chip { // the box's two borders, the rule, one thread row
 		inH = min(inH, avail-chip)
-		return f, Rect{f.X + 2, f.Y + chatTop, iw, 0}, -1, Rect{f.X + 2, f.Y + chatTop + chip, iw, inH}
+		return f, Rect{f.X + 2, f.Y + chatTop, iw, 0}, -1, Rect{f.X + 6, f.Y + chatTop + chip, tw, inH}
 	}
-	input = Rect{f.X + 2, f.Y + f.H - 2 - inH, iw, inH}
-	ruleY = input.Y - 1 - chip
+	input = Rect{f.X + 6, f.Y + f.H - 2 - m.chatFootN() - inH, tw, inH}
+	ruleY = input.Y - 2 - chip
 	thread = Rect{f.X + 2, f.Y + chatTop, iw, max(0, ruleY-(f.Y+chatTop))}
 	return f, thread, ruleY, input
 }
@@ -58,17 +59,32 @@ func (m *Model) chatZones(c *composeState) (f, thread Rect, ruleY int, input Rec
 // header and the header's rule (chat-ui-v2-plan C1, T§2).
 const chatTop = 3
 
+// chatTextW is the composer's text width in pane f: the pane's inner width
+// less the box's borders, a space each side and the prompt "❯ ".
+func chatTextW(f Rect) int { return max(1, f.W-10) }
+
+// chatFootN is the chat footer's rows (chatFootRows): one, or as many as
+// its hints need when they do not fit on one.
+func (m Model) chatFootN() int {
+	rows, _ := m.chatFootRows(max(1, m.chatPane().W-4))
+	return len(rows)
+}
+
 // cardChipOn: the message carries a card's chip (§7).
 func cardChipOn(c *composeState) bool { return c.chip != nil && c.chip.card != "" }
 
 // chatChipRow is the card chip's row, above the input; ok false when there
 // is none or no room for it (chatZones).
 func (m *Model) chatChipRow(c *composeState) (Rect, bool) {
-	f, _, _, in := m.chatZones(c)
-	if !cardChipOn(c) || in.Y-1 < f.Y+chatTop {
+	f, _, ruleY, in := m.chatZones(c)
+	y := in.Y - 1
+	if ruleY >= 0 { // above the box
+		y = in.Y - 2
+	}
+	if !cardChipOn(c) || y < f.Y+chatTop {
 		return Rect{}, false
 	}
-	return Rect{in.X, in.Y - 1, in.W, 1}, true
+	return Rect{f.X + 2, y, max(1, f.W-4), 1}, true
 }
 
 // chipLine is the card chip drawn in w cells, "⌗ <words>" filling the row
@@ -103,12 +119,18 @@ func (m *Model) chatLayout(c *composeState) {
 	if sig := askSigOf(m.chatAsks(ch.agent)); sig != ch.askSig { // a question asked or answered since the rows were drawn
 		ch.askSig, ch.dirty = sig, true
 	}
-	if ch.dirty || ch.rowsW != tr.W {
+	moved := ch.back != ch.laidBack // a key or a new message moved the thread since the last layout
+	relaid := ch.dirty || ch.rowsW != tr.W
+	if relaid {
 		before, anchor, off := len(ch.rows), "", 0
 		if ch.back > 0 && ch.back < len(ch.keys) { // scrolled up: the last row shown, as its message and its row in it
 			i := len(ch.keys) - 1 - ch.back
 			anchor = ch.keys[i]
 			off = i - slices.Index(ch.keys, anchor)
+			if !moved && anchor == ch.anchor && ch.anchorOff > off { // only relayouts since: the row the person left, clipped by a narrower message
+				off = ch.anchorOff
+			}
+			ch.anchor, ch.anchorOff = anchor, off
 		}
 		ch.rows, ch.keys = m.chatRows(ch, tr.W)
 		ch.rowsW, ch.dirty = tr.W, false
@@ -125,9 +147,15 @@ func (m *Model) chatLayout(c *composeState) {
 		}
 	}
 	ch.back = min(ch.back, max(0, len(ch.rows)-tr.H))
-	if ch.back == 0 {
+	switch {
+	case ch.back == 0:
 		ch.fresh = 0
+		ch.anchor, ch.anchorOff = "", 0
+	case moved && !relaid && ch.back < len(ch.keys): // the row the person now reads is the one to keep
+		i := len(ch.keys) - 1 - ch.back
+		ch.anchor, ch.anchorOff = ch.keys[i], i-slices.Index(ch.keys, ch.keys[i])
 	}
+	ch.laidBack = ch.back
 }
 
 // drawChat draws the pane: the header and its rule, the thread, the rule
@@ -181,6 +209,7 @@ func (m Model) drawChat(g *grid) {
 		l, _ := chipLine(c.chip, r.W)
 		drawLine(g, r.X, r.Y, r.W, l, false)
 	}
+	m.drawComposerBox(g, c, f, in, ruleY >= 0)
 	m.drawComposeInput(g, c, in)
 	m.drawComposeFootRow(g, c, f)
 }
@@ -248,4 +277,29 @@ func chatClientOf(a *agentState) string {
 func chatModeLabel(mode string) string {
 	w := modeWord(mode)
 	return strings.ToUpper(w[:1]) + w[1:] + " " + GlyphDown
+}
+
+// drawComposerBox draws the composer's frame around in (chat-ui-v2-plan C4,
+// T§8): thin borders (the top and bottom only when boxed, the pane having
+// the room), the left one a mint bar while the text has the focus, and the
+// mint prompt ❯ on its first row.
+func (m Model) drawComposerBox(g *grid, c *composeState, f, in Rect, boxed bool) {
+	x, w := f.X+2, max(1, f.W-4)
+	if boxed {
+		mid := strings.Repeat(glyphHorizontal, max(0, w-2))
+		drawLine(g, x, in.Y-1, w, Line{{Text: glyphTopLeft + mid + glyphTopRight, Role: RoleLine}}, false)
+		drawLine(g, x, in.Y+in.H, w, Line{{Text: glyphBottomLeft + mid + glyphBottomRight, Role: RoleLine}}, false)
+	}
+	bar := Seg{Text: glyphVertical, Role: RoleLine}
+	if !c.onTo {
+		bar = Seg{Text: GlyphChatBar, Role: RoleOK}
+	}
+	for y := in.Y; y < in.Y+in.H; y++ {
+		l := Line{bar, {Text: "   "}}
+		if y == in.Y {
+			l = Line{bar, {Text: " "}, {Text: GlyphChatPrompt, Role: RoleOK, Bold: true}, {Text: " "}}
+		}
+		drawLine(g, x, y, 4, l, false)
+		drawLine(g, x+w-2, y, 2, Line{{Text: " "}, {Text: glyphVertical, Role: RoleLine}}, false)
+	}
 }

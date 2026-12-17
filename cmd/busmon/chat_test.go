@@ -93,7 +93,13 @@ func TestChatIsARightPaneOverTheTab(t *testing.T) {
 	if !strings.Contains(rows[f.Y+1], "Chat") || !strings.Contains(rows[f.Y+1], "@coder") { // the header, under the frame's top (C1)
 		t.Fatalf("header row %q", rows[f.Y+1])
 	}
-	if left := string([]rune(rows[f.Y+2])[:f.X]); !strings.Contains(left, "For you") && !strings.Contains(screen(m), "review lot 1?") {
+	behind := false // the Board's first column header, left of the pane
+	for _, row := range rows {
+		if rs := []rune(row); len(rs) >= f.X && strings.Contains(string(rs[:f.X]), "In progress") {
+			behind = true
+		}
+	}
+	if !behind {
 		t.Fatalf("the tab is not drawn behind the pane:\n%s", screen(m))
 	}
 	// The other kinds keep the centred window.
@@ -340,22 +346,6 @@ func TestChatRuleSaysTheThreadsError(t *testing.T) {
 	m = step(t, m, chatLoadMsg{serial: ch.serial, agent: "coder", err: "archive unreadable"})
 	if p := strings.Join(paneText(m), "\n"); !strings.Contains(p, "thread: archive unreadable") {
 		t.Fatalf("no thread error on the rule:\n%s", p)
-	}
-}
-
-func TestChatInputGrowsFromThreeToSixLines(t *testing.T) {
-	m := openChat(t, chatShell(t, 120, 40, &fakeWriter{}, t.TempDir()), "coder")
-	_, tr := m.composeRects()
-	if tr.H != 3 {
-		t.Fatalf("empty input %d lines, want 3", tr.H)
-	}
-	m = keys(t, m, '1', kEnter, '2', kEnter, '3', kEnter, '4', kEnter, '5')
-	if _, tr = m.composeRects(); tr.H != 5 {
-		t.Fatalf("5 lines: %d", tr.H)
-	}
-	m = keys(t, m, kEnter, '6', kEnter, '7', kEnter, '8')
-	if _, tr = m.composeRects(); tr.H != 6 {
-		t.Fatalf("8 lines: %d, want 6", tr.H)
 	}
 }
 

@@ -6,15 +6,15 @@
 │ ────────────────────── Mon 10-26 ─────────────────────── │
 │ 14:50 you? (unverified)                                  │
 │   review lot 1                                           │
-│                                                          │
 ╭──────────────────────────────────────────────────────────╮
 │ outside the project: type the path yourself              │
 │                                                          │
 │                                                          │
 │                                                          │
 ╰──────────────────────────────────────────────────────────╯
-│ Please read @/etc                                        │
-│                                                          │
-│                                                          │
-│ ↑↓ choose   enter insert  … outside the project: type t… │
+│ ▌ ❯ Please read @/etc                                  │ │
+│ ▌                                                      │ │
+│ ╰──────────────────────────────────────────────────────╯ │
+│ ↑↓ choose   Enter insert   Tab open folder               │
+│ Esc keep text               outside the project: type t… │
 ╰──────────────────────────────────────────────────────────╯
