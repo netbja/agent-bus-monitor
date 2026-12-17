@@ -1053,7 +1053,6 @@ func fileEnvNames(v any) (any, string) {
 	return strings.Join(names, ","), ""
 }
 
-// Lookup is the row of a file key.
 // retiredKeys were settings once: a file that still sets one loads quietly,
 // with no warning, and nothing reads it (a key never in the registry still
 // warns as unknown). Each says why it went.
@@ -1064,6 +1063,7 @@ var retiredKeys = map[string]string{
 // Retired reports whether name was a setting once (retiredKeys).
 func Retired(name string) bool { _, ok := retiredKeys[name]; return ok }
 
+// Lookup is the row of a file key.
 func Lookup(name string) (*Key, bool) {
 	for _, k := range Keys {
 		if k.Name == name {

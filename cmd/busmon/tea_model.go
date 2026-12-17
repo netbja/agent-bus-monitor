@@ -62,7 +62,7 @@ type shellConfig struct {
 	// codeIntelPins are the pins an install ask is checked against (code-intel
 	// 3b, security F1); nil: busmon's own embedded pins.
 	codeIntelPins func() (codeintel.Pins, error)
-	settings      busmonSettings // bell, fade, reminder and recap timings (config.toml, busmon.toml)
+	settings      busmonSettings // bell, fade and reminder timings (config.toml, busmon.toml)
 	// sound plays the events' sounds (sound.go); nil = the terminal bell
 	// alone, as before sounds (tests that inject none).
 	sound      *soundOut
@@ -300,7 +300,7 @@ type Model struct {
 	paint  *painter
 	rd     *reader             // the reader's pages
 	cache  *viewCache          // rendered markdown
-	sig    *signalState        // bells, fade, recap, reminder (tea_signals.go)
+	sig    *signalState        // bells, fade, reminder (tea_signals.go)
 	bars   map[string]barSlide // the account gauges' slides (bars.go)
 	notice *noticeState        // the quiet line for automatic actions (notice.go)
 	// exitNote is printed once busmon has left the screen (the open

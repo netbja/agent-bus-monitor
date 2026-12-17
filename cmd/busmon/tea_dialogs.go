@@ -12,8 +12,7 @@ import (
 )
 
 // The shell's small dialogs (busmon Charm spec, "Reading": they stay dialogs
-// over the screen): the pause popup before a waking send, the reminder, the
-// recap summary's confirmation. The removal (d then y) keeps its form: a
+// over the screen): the pause popup before a waking send, the reminder. The removal (d then y) keeps its form: a
 // question in the flash, the next key answers it.
 
 // retryKind is the send a pause dialog replays once the person chooses.
@@ -304,8 +303,8 @@ type reminderDialog struct {
 	sel   int
 }
 
-// busyForModal: something the person is in the middle of; a reminder or an
-// automatic recap waits for it to end.
+// busyForModal: something the person is in the middle of; a reminder waits
+// for it to end.
 func (m *Model) busyForModal() bool {
 	return m.overScreen() || m.rd.open() || m.ui.line != lineNone || strings.TrimSpace(m.ui.msgDraft) != "" ||
 		m.ui.idle // the idle view: a due modal waits until it is left (foureyes)

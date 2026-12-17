@@ -29,7 +29,7 @@ func TestNoSinceLeftAtStart(t *testing.T) {
 	if s := m.grid().plain(); strings.Contains(s, "since you left") || strings.Contains(s, "since-left") {
 		t.Fatalf("since-left at start after 30 h away:\n%s", s)
 	}
-	if cache.LastVisit != shellNow.UnixMilli() { // the visit is still recorded: the summary dialog reads it
+	if cache.LastVisit != shellNow.UnixMilli() { // the visit is still recorded: the next start's unread floor reads it
 		t.Fatalf("the visit was not recorded: %d", cache.LastVisit)
 	}
 }
