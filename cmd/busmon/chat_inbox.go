@@ -488,10 +488,8 @@ func (m *Model) openInbox() tea.Cmd {
 	if c == nil || !chatInbox(c.chat) {
 		return cmd
 	}
-	ch := c.chat
-	ch.focus, ch.unfold, ch.dirty = "", "", true
-	m.chatLayout(c)
-	if k := inboxFocus(ch, m.inboxOpen()); k != "" {
+	m.chatLayout(c) // a new window, a new thread (chatSync): no focus yet, the oldest card is the focus
+	if k := inboxFocus(c.chat, m.inboxOpen()); k != "" {
 		m.chatShow(c, inboxCardKey+k)
 	}
 	return cmd
