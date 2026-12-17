@@ -228,16 +228,6 @@ func TestHostilePlanHasEveryState(t *testing.T) {
 	}
 }
 
-func recapTitles(m recapModel, section string) []string {
-	var out []string
-	for _, r := range m.Rows {
-		if r.Section == section && r.Title != section {
-			out = append(out, r.Title+" | "+r.Detail)
-		}
-	}
-	return out
-}
-
 func TestPlanRowsFromKeptValuesAreMarked(t *testing.T) {
 	f := newPlanFake(true)
 	st := newPlanShared()

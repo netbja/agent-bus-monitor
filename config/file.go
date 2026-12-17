@@ -218,6 +218,9 @@ func parseInto(f *File, data []byte, legacy bool) *File {
 			f.Warnings = append(f.Warnings, Warning{File: label, Line: lines[name], Key: name, Msg: "set only per project, under [project.<name>]; ignored"})
 			continue
 		}
+		if !known && Retired(name) { // once a setting: ignored without a word
+			continue
+		}
 		if !known {
 			msg := "unknown key"
 			last := strings.ToLower(name[strings.LastIndex(name, ".")+1:])

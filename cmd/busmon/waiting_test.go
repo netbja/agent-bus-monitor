@@ -166,15 +166,6 @@ func TestPromptBeatsAnswered(t *testing.T) {
 	}
 }
 
-func recapHas(m recapModel, detail string) bool {
-	for _, r := range m.Rows {
-		if r.Section == "For you" && r.Detail == detail {
-			return true
-		}
-	}
-	return false
-}
-
 // stale-waiting §6: an ask answered after the declaration reads answered even
 // once its reply has left the retained cmd history (the asks keep 7 days).
 func TestAnsweredByAnAskOutOfHistory(t *testing.T) {

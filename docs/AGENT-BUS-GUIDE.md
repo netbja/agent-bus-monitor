@@ -532,7 +532,7 @@ agentbus verdict --pr 25 --head "$(git rev-parse HEAD)" --ref k3f9q claude2 appr
   by derived state (waiting for you, answered, blocked, in review, in progress, upcoming, `?`, done), `Enter`
   opens a task (board, request, verdicts per subject, ask, recorded facts) or expands done. The
   header shows `plan v0.22 3/9` (`?` after the count when a read failed and values are kept; `♙ N`
-  when tasks wait for the person); the recap (`R`) adds a Plan section.
+  when tasks wait for the person).
 - **INPUT** — type a message, `Enter` publishes it on `{project}:notify`; type `@` for agent
   autocomplete and an `@<agent> <text>` line sends a **directed cmd** to that agent.
   `Esc`/`Ctrl-C` (or `q` while the feed is focused) quits.

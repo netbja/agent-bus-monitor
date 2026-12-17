@@ -35,7 +35,7 @@ func palTop(m Model) (overlayKind, bool) {
 // /svc + Enter opens Services as F3 does (the same route, runPanelAct).
 func TestPaletteRunsAClassARowAsItsKey(t *testing.T) {
 	for line, key := range map[string]any{"/svc": tea.Key{Code: tea.KeyF3}, "/health": tea.Key{Code: tea.KeyF5},
-		"/f1": tea.Key{Code: tea.KeyF1}, "/history": 'H', "/about": 'A', "/tokens": 'U', "/R": 'R'} {
+		"/f1": tea.Key{Code: tea.KeyF1}, "/history": 'H', "/about": 'A', "/tokens": 'U'} {
 		m, _ := palShell(t)
 		viaKey, _ := palShell(t)
 		m = palette(t, m, line, kEnter)

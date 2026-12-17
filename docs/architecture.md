@@ -96,7 +96,7 @@ answered, nothing open, is `Answered` ("answered, master to record": not For you
 subject (default its board task) plus `pr:<n>`; asks match only by `AskDef.Task`; a never-read
 input reads `?`. busmon reads the plan every `requestPoll` tick through the optional
 `planReader` (the ledger incrementally, `VerdictsAfter` from the last seen id), derives in
-`pollOnce`, and shows the header item, the `P` overlay, a recap section and the lower panel's fourth tab, Plan (A11: `planTabItems`, key 4, the
+`pollOnce`, and shows the header item, the `P` overlay and the lower panel's fourth tab, Plan (A11: `planTabItems`, key 4, the
 narrow tier's sixth view; Enter opens a task or expands done). Spec:
 `docs/superpowers/specs/2026-10-22-plan-view-design.md`.
 
@@ -426,7 +426,7 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   `m.now`). `pollOnce` runs in a command rescheduled by `tea.Tick(1s)` and returns a `pollMsg`
   (`takeSnapshot` copies `shared` under its lock; the poller replaces maps whole, and the plan's
   ledger is copied); the tail goroutine `Program.Send`s `tailMsg`; every send, answer, thread read,
-  removal, resume, recap read and cache write is a command. Rows and page bodies are `Line` values
+  removal, resume and cache write is a command. Rows and page bodies are `Line` values
   (role-tagged segments, never markup), measured in cells (`Width`; `Preview`/`DetailText` make
   every cluster measure the same under uniseg, lipgloss's grapheme width and wcwidth:
   `agreeWidths`); `drawLine`/`drawFrame` write the `grid`, lipgloss only styles spans, so a frame
@@ -435,17 +435,7 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   counted in the title and badge, Enter opens its page with the Action row, also from the reminder; it stays a standing
   decision in the badge and the reminder until master records it done, even one with no `after`); with nothing for the person it says so, then
   the next decision as a selectable row (`forYouEmptyRows`, foryou-no-progress: no In progress rows, the Agents panel shows them; key
-  `empty:plan:<task>` opens the plan task; no store), and the
-  recap's For you section shows only when the For you panel is not on screen (`recapForScreen`), in the list format
-  (recap-foryou: `recapItemLine`, one line per item, the sender in its provider's colour, its text, the age at the
-  right edge, an unread one marked `●`; a report notice reads as its report's own preview, `reportText`, never the
-  envelope nor the id; what was sent to the person newest first (the unread rows with no item, asks, waits and blocked
-  agents keep their own order around them), identical items (sender and text) merged with `(N)` and the newest's report,
-  an unread entry that is such an item marked on it, never a second row; items older than a day folded behind
-  `+ N older` by `recapFold` until `o`; Enter reads every entry the item stands for (`recapRow.IDs`, a merged item's
-  members, `readRecapRow`: the notices, never only the report shown) and opens the report's full text, `Y` copies it; a
-  report not at hand keeps its preview, Enter and `Y` say why (`reportGone`: no longer retained, or could not be read when
-  the report stream's read failed, `ReportUnread`) and copy nothing, never the envelope); its keys are `ModeShell` (the panel table with the shell's tabs)
+  `empty:plan:<task>` opens the plan task; no store); its keys are `ModeShell` (the panel table with the shell's tabs)
   and its clicks hit-test `shellLayout` (`tea_update.go`); Enter expands an Activity or For you line
   in place (`tea_expand.go`; A12: `▼` in the gutter, the text under the message column behind a
   muted `│` guide, a last muted `↵ full text` line), then opens it in the reader, a stack of pages over the lower zone, one
@@ -468,9 +458,9 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   files older than 30 days pruned at each paste; never uploaded)
   send through `send.go` (`planSend` decides, `exec` makes the bus calls in a command, `outcome`
   reads them; recipient and body are fields, never an `@name body` line); the pause popup
-  (`drawPausePopup`), the reminder, the recap summary's confirmation and d/y are in
-  `tea_dialogs.go`; bells (`tea.Raw`), the fade's `fadeMsg` schedule, the reminder and the recap's
-  auto-open in `tea_signals.go`, after each poll or update. `--pick` runs `pickShell`
+  (`drawPausePopup`), the reminder and d/y are in
+  `tea_dialogs.go`; bells (`tea.Raw`), the fade's `fadeMsg` schedule and the reminder in
+  `tea_signals.go`, after each poll or update. `--pick` runs `pickShell`
   (`tea_pick.go`) over `pick.go`'s rules and drawing (`pickFill`, `drawPick`, `upRunner`,
   `dialBroker`). The first-launch tour (`tour.go`, spec
   `docs/superpowers/specs/2026-10-28-busmon-onboarding-design.md`) is a modal over the shell with its
@@ -566,7 +556,7 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   512 fields, only while the cmd stream exists; runtime; the person's decision, the one read fact on the bus: busmon never reads it
   back); opening the line reads it, saved in the
   local cache (`read`, only ids still retained), never on the bus; nothing older than `last_visit`
-  is marked; the header counts `● N unread`, `u` jumps to the next, `R` lists them first. The line
+  is marked; the header counts `● N unread`, `u` jumps to the next. The line
   and the compose window share one `@` completion (`recipientCompletions`, `completionNames`: the
   @all targets, plus dormant agents while `a` is on); in the compose window Tab on a text that is
   only `@prefix` makes it the recipient, but the text is never read as a recipient at send time.

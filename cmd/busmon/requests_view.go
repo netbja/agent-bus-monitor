@@ -175,6 +175,18 @@ func reportPrefix(id string) string {
 	return "Report " + id + " for you (full text: agentbus reports " + id + "): "
 }
 
+// reportText is what a For you line says for msg: a report notice's own
+// preview and its report id, never the notice's envelope; else msg, on one line.
+func reportText(msg string) (text, reportID string) {
+	if s, id, ok := reportSubject(msg); ok {
+		if h := bus.ReportHeadline(s); h != "" { // report-one-row §4: an old "## Done" reads "Done"
+			s = h
+		}
+		return textfmt.OneLine(s), id
+	}
+	return textfmt.OneLine(msg), ""
+}
+
 // reportSubject is a report notice's own first line and its report id; ok
 // only for the exact prefix reportNotice writes.
 func reportSubject(msg string) (subject, id string, ok bool) {

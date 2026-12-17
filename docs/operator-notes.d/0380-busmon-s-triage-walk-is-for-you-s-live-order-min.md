@@ -6,6 +6,6 @@
   replaces it. The terminal acts call `walkDone`: `gotAnswer` with no question left, and `gotSend`
   (now returning a command) for a send to the waiting agent (a plan task's act went with its row). `n`/`p`
   on the walk's page go to `walkStep`, never `readerStep`; on an ask page they are bound only for
-  that (`shellAskTable`). `busyForModal` counts `m.ui.walk`, so the reminder and the recap wait.
+  that (`shellAskTable`). `busyForModal` counts `m.ui.walk`, so the reminder waits.
   When `refresh` drops the walk's ask page (answered or closed elsewhere) it sets `walk.lost`, and
   `afterUpdate` (`walkLost`) moves the walk on, since `refresh` cannot return a command.
