@@ -218,3 +218,31 @@ func TestChatInboxUnfoldScrollsToTheAsk(t *testing.T) {
 		t.Fatalf("the unfolded ask is not in view:\n%s", pane)
 	}
 }
+
+// A pane too short for the thread (no status rule) still draws the pending
+// line, on the row above the input, the count kept.
+func TestChatInboxPendingLineInAShortPane(t *testing.T) {
+	cs := inboxCases()
+	m := inboxShell(t, inboxCase{build: func(t *testing.T, s *snapshot, m *Model) { cs[0].build(t, s, m) }})
+	for h := 24; h >= 6; h-- {
+		m = step(t, m, tea.WindowSizeMsg{Width: 140, Height: h})
+		_, _, ruleY, in := m.chatZones(m.ui.compose)
+		if ruleY >= 0 {
+			continue
+		}
+		r, ok := m.chatBandRow(m.ui.compose)
+		if !ok {
+			continue // no room left for it
+		}
+		if r.Y != in.Y-1 {
+			t.Fatalf("height %d: the pending line at %d, the input at %d", h, r.Y, in.Y)
+		}
+		pane := paneText(m)
+		f, _ := m.composeRects()
+		if at, n := pendingRow(pane); n != 1 || f.Y+at != r.Y || !strings.Contains(pane[at], GlyphGate+" 1 pending ask") {
+			t.Fatalf("height %d: want one pending line at %d:\n%s", h, r.Y, strings.Join(pane, "\n"))
+		}
+		return
+	}
+	t.Fatal("no height gave a pane with no rule and room for the pending line")
+}
