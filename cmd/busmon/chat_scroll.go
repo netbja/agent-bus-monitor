@@ -15,3 +15,15 @@ func (m *Model) chatScroll(c *composeState, dir int) {
 		ch.fresh = 0
 	}
 }
+
+// chatLatest is End in the chat (T§10, decided A): the thread back to its
+// newest message. The key still moves the cursor to the line's end; Shift+End,
+// a selection, leaves the thread where it is. End takes the full path (a
+// line edit, not a field edit), whose chatLayout clears "↓ N new" at the
+// bottom.
+func (m *Model) chatLatest(c *composeState, k Key) {
+	if c.chat == nil || k.Code != keyEnd || k.Shift {
+		return
+	}
+	c.chat.back = 0
+}
