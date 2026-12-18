@@ -154,3 +154,65 @@ func TestChatBlockBackgrounds(t *testing.T) {
 		}
 	}
 }
+
+// board-v3-plan §2.3 (Q2 A): a selected row stays readable. Every role's
+// text on the selection colour keeps the contrast rule, on the two true-colour
+// palettes (16 colours and no colour reverse the row instead).
+func TestThemeContrastOnTheSelection(t *testing.T) {
+	for _, name := range []string{"dark", "light"} {
+		th, err := ResolveTheme(name, "", "", false, 1<<24)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for r := RoleText; r < roleCount; r++ {
+			fg, sel, _ := th.Selected(r).Decompose()
+			if sel != th.selection {
+				t.Fatalf("%s: Selected(%d) background %v, want the selection %v", name, r, sel, th.selection)
+			}
+			if got := contrast(fg, sel); got < minContrast(r) {
+				t.Errorf("%s: role %d (%s) on the selection: contrast %.2f, want at least %.1f", name, r, th.tags[r], got, minContrast(r))
+			}
+		}
+	}
+}
+
+// board-v3-plan §2.3 (Q2 A): the brief's dark values (B§ global) are the dark
+// palette's roles; OK and Text were already equal. Plan turns violet, and
+// Review drawn inside Plan takes the blue-violet #9DA7F5.
+func TestBoardV3DarkValues(t *testing.T) {
+	th, err := ResolveTheme("dark", "", "", false, 1<<24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		role Role
+		want string
+	}{
+		{RoleText, "#e6edf3"}, {RoleOK, "#7ee2a8"},
+		{RoleAccent, "#61afef"}, {RoleAttention, "#e5c07b"}, {RoleError, "#e06c75"},
+		{RoleMuted, "#929aa5"}, {RoleLine, "#46505e"},
+		{RolePlan, "#a78bfa"}, {RolePlanReview, "#9da7f5"},
+	} {
+		if got := th.tags[c.role]; got != c.want {
+			t.Errorf("dark role %d = %s, want %s", c.role, got, c.want)
+		}
+	}
+}
+
+// board-v3-plan §2.3 (Q2 A): Review inside Plan never takes Plan's own colour,
+// on any palette with colour: a review row inside the violet frame stays
+// apart from it.
+func TestPlanReviewIsNotPlan(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		colors int
+	}{{"dark", 1 << 24}, {"light", 1 << 24}, {"dark", 16}, {"light", 16}} {
+		th, err := ResolveTheme(c.name, "", "", false, c.colors)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a, b := th.tags[RolePlanReview], th.tags[RolePlan]; a == b {
+			t.Errorf("%s/%d: Review in Plan is Plan's own %s", c.name, c.colors, a)
+		}
+	}
+}
