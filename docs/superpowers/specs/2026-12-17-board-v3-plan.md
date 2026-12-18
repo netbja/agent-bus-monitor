@@ -11,6 +11,9 @@
     row, P1's test takes codex's case; §5.2 the Plan's For you line is P1's (BR step 4 left it); §3.4
     the one count is `m.inboxStrip` on dev; §7 the Board steps are one chain B1→B2→B3→B4; §2.6 `o`
     in the ask panel stays Other. Claims on dev name `5313d147e`; the rest stay at the base.
+  - r4, reviewer-codex (reject at `4e1f2706`, verdict `1797621639427-0`) and foureyes' nit (approve,
+    `1797621418470-0`): §2.3 `#9DA7F5` is `RoleDone`, not `RoleDispatch`; Review in Plan is the
+    dedicated `RolePlanReview`, drawn by P1 and P2.
 - Date: 2026-12-17. Author: architect. Base: origin/dev `4bc7110e4`; every file:line is at that sha.
 - **The task is the reference**: `/data/projects/agent-bus-monitor-doc/Baord_Plan_refactor.md` (cited
   "B§n") and its five mock-ups in the same folder. This note does not restate them. It says what
@@ -89,9 +92,15 @@ information").
 - **Decided (Q2 A), the rules T1 builds** (master `1797619024078-0`):
   - the brief's dark values apply to every theme: the dark palette takes them as given; the light and
     16-colour palettes get equivalents T1 chooses, adjusted until `theme_contrast_test.go` passes;
-  - `RolePlan` is `#A78BFA` (dark); Review drawn inside Plan uses the role whose dark value is
-    `#9DA7F5` (`RoleDispatch` today, `theme.go:133`), never `RolePlan`. If `RoleDispatch` cannot be
-    shared, T1 adds one role (`RolePlanReview`), defined in `theme.go` only;
+  - `RolePlan` is `#A78BFA` (dark); Review drawn inside Plan uses **a dedicated role,
+    `RolePlanReview`** (dark `#9DA7F5`), added by T1 in `theme.go` only, never `RolePlan`. Not an
+    existing role (r4, reviewer-codex `1797621639427-0`): at the base `#9DA7F5` is `RoleDone` and
+    `#D7A6F5` is `RoleDispatch` (`theme.go:133`, the tags in role order), and the Plan already uses
+    `RoleDispatch` for a task in review and `RoleDone` for a done one (`plan.go:298`, `:302`).
+    Reusing either would recolour those; the dedicated role changes neither;
+  - **who draws with it** (r4, foureyes nit in `1797621418470-0`): P1 for the summary line's
+    `review` count and each group line's `review` count, P2 for the tree rows' `review` state word and
+    the Plan inspector's state; T1 only defines it. The Board's Review column keeps its own role;
   - **the theme is the only place a colour is written**: at the base no busmon file but `theme.go`
     holds a hex colour (`git grep -lE '#[0-9A-Fa-f]{6}' 4bc7110e4 -- 'cmd/busmon/*.go'`, tests left
     out, finds `theme.go` alone). T1 adds a test that holds it so (a hex literal in a non-test
@@ -366,7 +375,8 @@ Esc never jumps back across an unrelated move.
 ### Tests per step
 
 - T1: contrast test over the three palettes, each role's text on the selection colour included;
-  Review-in-Plan's role differs from `RolePlan` in every palette; the hex rule's test fails on a
+  `RolePlanReview` differs from `RolePlan` in every palette, and `RoleDone`'s and `RoleDispatch`'s
+  values are those the brief's table sets or unchanged, never moved to make room for it; the hex rule's test fails on a
   hex literal planted in a non-test busmon file (§2.3).
 - B1, B4, P2: each state's word or glyph found in a `PaletteNone` drawing (§2.3).
 - B1: goldens at the five sizes, Agents open and folded; a selected card's size equals an
@@ -387,7 +397,8 @@ Esc never jumps back across an unrelated move.
   non-merge task delivered and approved with no fact, `Done` with `Recorded` false and its card in
   Done (in N, not K: K is 0, correct, since the plan derived it); a fixture where one row is in K
   and another row is `Done` with no card in Done (totals equal, K still 1: the row-by-row rule);
-  merge-ready shown when not 0; the For you line's tests of §5.2.
+  merge-ready shown when not 0; the For you line's tests of §5.2. The summary's and the group lines' `review`
+  counts are drawn in `RolePlanReview` (P1); the tree's `review` word in it too (P2).
 - P2: an unplanned item to sort keeps the fold line in Attention; the inspector's successors equal
   `planUnblocks`; the 159/160 same-lines test and the resize test of §5.2; `L` hides and shows.
 - N1: every §6.1 case (no card, no task, several cards, several tasks, a read-only release); `o`
@@ -426,7 +437,7 @@ The questions as asked at r1:
    header count stays the only signal (the approved design). C: the banner and the header chip both.
 2. **Colours.** A (recommended): the brief's values become the dark theme's roles everywhere (Accent,
    Attention, Error, Muted, Line; Plan rose → violet), with light and 16-colour equivalents and the
-   contrast test; Review on the Plan tab takes the dispatch blue-violet `#9DA7F5` so it does not merge
+   contrast test; Review on the Plan tab takes the blue-violet `#9DA7F5` (a dedicated role, §2.3) so it does not merge
    with the violet frame. B: the brief's values exactly, Review and Plan both `#A78BFA`. C: Board and
    Plan only, other tabs unchanged.
 3. **The Plan's detail: at the right or under the list.** You chose the strip under the list
