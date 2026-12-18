@@ -21,6 +21,7 @@ r4 answers foureyes' r3 reject (`1797631110918-0`) on r3 `2fdc7123`:
 | F5 | risky wins over docs-only |
 | F6 | `doctorcmd.go` is in item 5's files, and 2/5 and 5/7 are serial |
 | F7 | the two unplaced hits are placed in §3.6 |
+| note | the new settings are named as guards in §1.2 |
 
 Source: the person's directive `/data/projects/agent-bus-monitor-doc/directive-master-claude-bp.md`
 (ideas from "Rethinking Claude Code best practices", claude.dev, 2026-12-16), routed by master as
@@ -160,7 +161,14 @@ Two consequences shape the whole plan:
 The gate runs inside the agent's own process. An agent set on cheating can skip it whatever it
 reads: it can edit the hook's binary path in its environment, or run `request done` after writing
 the record. So the first row guards against mistakes as well, and the base tip only closes the
-cheap path of a moved ref. This makes the second row a guard against mistakes, not a barrier against an agent that sets out to
+cheap path of a moved ref.
+
+The settings this plan adds are guards too, never barriers: `check.max_tries`, `check.timeout`
+(item 1) and `board.coder_cap` (item 5). They live in `config.toml`, which any agent process can
+write (§0). The setting that matters for weakening, `review.depth`, is safe at its strict value:
+`off` is the strict one (foureyes r3 note). The same goes for §2.5 and §5.
+
+This makes the second row a guard against mistakes, not a barrier against an agent that sets out to
 cheat. An agent could write `pass` itself with `redis-cli`. The barrier against cheating is the
 merge: CI (or the person) runs the base `check.sh` on the head (§1.5, Q2), and the approvals are
 bound to that head (`bus/approvers.go:9-25`). The spec says so in the help text of `request done`.
