@@ -54,6 +54,6 @@ func agentRowsFor(agents, avail, borders int) int {
 var panelHue = map[PanelID]Role{
 	PanelAgents:   RoleAccent,
 	PanelActivity: RoleOK,
-	PanelPlan:     RolePlan,   // its own rose, not Agents' blue (busmon-agy-p2-7)
+	PanelPlan:     RolePlan,   // its own violet, not Agents' blue (busmon-agy-p2-7; rose before board-v3-plan §2.3)
 	PanelNow:      RoleAccent, // Agents' blue, one colour for the two (the person, 2026-12-16; violet before)
 }

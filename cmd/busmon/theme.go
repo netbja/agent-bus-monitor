@@ -36,9 +36,13 @@ const (
 	// RoleIdea is the Work tab's Ideas column, a dim violet
 	// (work-view-polish §1); purple on 16 colours.
 	RoleIdea
-	// RolePlan is the Plan tab's frame, a rose (busmon-agy-p2-7): its own,
+	// RolePlan is the Plan tab's frame, a violet (busmon-agy-p2-7; rose until board-v3-plan §2.3): its own,
 	// so unfocused Agents (blue) and focused Plan no longer share a hue.
 	RolePlan
+	// RolePlanReview is Review drawn inside Plan (board-v3-plan §2.3, Q2 A):
+	// a blue-violet apart from Plan's violet frame, and its own role so Done,
+	// which Plan also draws, can move without moving it.
+	RolePlanReview
 	roleCount
 )
 
@@ -54,13 +58,13 @@ var providerHues = []struct {
 	role              Role
 	dark, light, ansi string
 }{
-	{"anthropic", RoleProvAnthropic, "#CC785C", "#CC785C", "yellow"},
+	{"anthropic", RoleProvAnthropic, "#CC785C", "#B9654A", "yellow"}, // light: a shade darker, 3:1 on the selection
 	{"openai", RoleProvOpenAI, "#E5E7EB", "#202123", "-"},
-	{"google", RoleProvGoogle, "#34A853", "#34A853", "green"},
+	{"google", RoleProvGoogle, "#34A853", "#2E9449", "green"}, // light: a shade darker, 3:1 on the selection
 	{"moonshot", RoleProvMoonshot, "#1677FF", "#1677FF", "blue"},
 	{"xai", RoleProvXAI, "#7B6FD6", "#7B6FD6", "fuchsia"},
-	{"deepseek", RoleProvDeepSeek, "#4D6BFE", "#4D6BFE", "aqua"},
-	{"xiaomi", RoleProvXiaomi, "#FF6900", "#E05A00", "lime"}, // light: a shade darker, 3:1 on white
+	{"deepseek", RoleProvDeepSeek, "#5B77FE", "#4D6BFE", "aqua"}, // dark: a shade lighter, 3:1 on the selection
+	{"xiaomi", RoleProvXiaomi, "#FF6900", "#E05A00", "lime"},     // light: a shade darker, 3:1 on white
 	// The local-llm peer's endpoint on this machine: no maker's colour; purple
 	// is the one 16-colour name left that reads on dark and light and is no
 	// forbidden role's (it is RoleDispatch's too, as blue is RoleDone's).
@@ -130,22 +134,24 @@ func ResolveTheme(flagVal, envVal, colorfgbg string, noColor bool, colors int) (
 		}
 	}
 	t := &Theme{palette: PaletteDark, selection: getColor("#22324A"), bg: colorDefault, depth: finedraw.DepthOf(colors, noColor)}
-	copy(t.tags[:], []string{"#E6EDF3", "#7D8A99", "#717B87", "#7CC4FA", "#7EE2A8", "#E8BC63", "#F08A8A", "#9DA7F5", "#D7A6F5", "#2E3A48", "#39C69E"})
+	copy(t.tags[:], []string{"#E6EDF3", "#929AA5", "#717B87", "#61AFEF", "#7EE2A8", "#E5C07B", "#E06C75", "#9DA7F5", "#D7A6F5", "#46505E", "#39C69E"})
 	for _, h := range providerHues {
 		t.tags[h.role] = h.dark
 	}
 	t.tags[RoleIdea] = "#8B7FC7"
-	t.tags[RolePlan] = "#F08FC0"
+	t.tags[RolePlan] = "#A78BFA"
+	t.tags[RolePlanReview] = "#9DA7F5"
 	if name == "light" {
 		t.palette = PaletteLight
 		t.selection = getColor("#DDF4FF")
 		t.bg = lightBG
-		copy(t.tags[:], []string{"#1F2328", "#5A6572", "#848D97", "#0969DA", "#1A7F37", "#9A6700", "#CF222E", "#5A4FCF", "#8250DF", "#D0D7DE", "#0B7D60"})
+		copy(t.tags[:], []string{"#1F2328", "#5A6572", "#808992", "#4078F2", "#1A7F37", "#986801", "#E45649", "#5A4FCF", "#8250DF", "#D0D7DE", "#0B7D60"})
 		for _, h := range providerHues {
 			t.tags[h.role] = h.light
 		}
 		t.tags[RoleIdea] = "#6D5BB5"
-		t.tags[RolePlan] = "#BF3989"
+		t.tags[RolePlan] = "#7C3AED"
+		t.tags[RolePlanReview] = "#5A4FCF"
 	}
 	for r, name := range t.tags {
 		t.hues[r] = getColor(strings.ToLower(name))
@@ -159,6 +165,7 @@ func ResolveTheme(flagVal, envVal, colorfgbg string, noColor bool, colors int) (
 		}
 		t.tags[RoleIdea] = "purple"
 		t.tags[RolePlan] = "fuchsia"
+		t.tags[RolePlanReview] = "blue"
 	}
 	if noColor {
 		t.palette = PaletteNone

@@ -101,7 +101,7 @@ func TestStyleRoles(t *testing.T) {
 		t.Fatal(fg, bg)
 	}
 	fg, _, _ = light.Style(RoleError).Decompose()
-	if fg != getColor("#CF222E") {
+	if fg != getColor("#E45649") { // board-v3-plan §2.3: One Light's red, the brief's Error on light
 		t.Fatal(fg)
 	}
 	fg, bg, _ = none.Style(RoleError).Decompose()
