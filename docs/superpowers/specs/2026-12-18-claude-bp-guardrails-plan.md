@@ -27,6 +27,10 @@ r5 answers reviewer-codex's r4 reject (`1797631814863-0`): with no verified base
 nothing and records `unverified`, never a pass (§1.1). There is no fallback to `origin/<base>`.
 Tests are in 1c.
 
+r6 answers foureyes' r5 reject (`1797632325807-0`), F8. `cmd/agentbus/commands.go` holds every
+verb's usage and flags, so it is added to the Files tables of items 1, 5, 6 and 7 (item 4 already
+had it, in §3.6). In §8, 6/7 becomes serial.
+
 Source: the person's directive `/data/projects/agent-bus-monitor-doc/directive-master-claude-bp.md`
 (ideas from "Rethinking Claude Code best practices", claude.dev, 2026-12-16), routed by master as
 `1797626837830-0` (task `claude-bp-plan`). Scope validated by the person on 2026-12-18:
@@ -311,7 +315,7 @@ Each path into "the agent may stop" or "done is accepted", with its test:
 
 | Area | Files |
 |---|---|
-| CLI | `cmd/agentbus/turnhook.go` (`turn stop`: gate, then turn end; `turn start` resets the episode), new `cmd/agentbus/checkgate.go` (+test), `cmd/agentbus/requests.go`, `cmd/agentbus/reports.go`, new `cmd/agentbus/doctorcmd.go` (+test), `cmd/agentbus/main.go`, `cmd/agentbus/help.go` |
+| CLI | `cmd/agentbus/turnhook.go` (`turn stop`: gate, then turn end; `turn start` resets the episode), new `cmd/agentbus/checkgate.go` (+test), `cmd/agentbus/requests.go`, `cmd/agentbus/reports.go`, new `cmd/agentbus/doctorcmd.go` (+test), `cmd/agentbus/main.go`, `cmd/agentbus/help.go`, `cmd/agentbus/commands.go` (the usage and flags of `doctor`, `turn stop`, `check`, and `request done --no-code`; every verb's entry lives in its table, e.g. `:277` review, `:920` roles doctor) |
 | bus | new `bus/checks.go` (+test; one Lua script), `bus/mergequeue.go` (`MergeQueueRecord.BaseTip`) |
 | dispatch | `internal/dispatchsvc/mergequeuechore.go` (writes `BaseTip`) |
 | onboard | `onboard/build.go` (+test), new `onboard/check.go` (render, +golden) |
@@ -758,7 +762,8 @@ atomic: two accepts at once cannot both pass (test).
 
 ### 5.2 Files
 
-`bus/requests.go` (Lua and send), `bus/requests_test.go`, `cmd/agentbus/requests.go` (`--paths`,
+`bus/requests.go` (Lua and send), `bus/requests_test.go`, `cmd/agentbus/commands.go` (`request send
+--paths`), `cmd/agentbus/requests.go` (`--paths`,
 and the gated agents' names passed to the Lua cap, read through item 1's `check_gate` accessor in
 `rolecfg`), `cmd/agentbus/doctorcmd.go` (the listing of accepted coder requests without paths),
 `plan/plan.go` (`Paths`), `plan/read.go` (parse it), `config/keys.go` (`board.coder_cap`),
@@ -804,7 +809,7 @@ and the gated agents' names passed to the Lua cap, read through item 1's `check_
 
 ### 6.2 Files
 
-`dispatch/health.go`, `bus/health.go`, new `bus/cihist.go` (+test), `mergequeue/ciloop.go` (write the
+`cmd/agentbus/commands.go` (`mine`), `dispatch/health.go`, `bus/health.go`, new `bus/cihist.go` (+test), `mergequeue/ciloop.go` (write the
 history), `internal/dispatchsvc/healthchecks.go`, new `cmd/agentbus/minecmd.go` (+test),
 `cmd/agentbus/main.go`, `cmd/agentbus/help.go`, `config/keys.go`, `roles/sentinel.md`,
 `skills/agent-bus-sentinel/SKILL.md`.
@@ -844,7 +849,7 @@ history), `internal/dispatchsvc/healthchecks.go`, new `cmd/agentbus/minecmd.go` 
 
 ### 7.2 Files
 
-`cmd/agentbus/doctorcmd.go`, `cmd/agentbus/codexallows.go`, new `rolecfg/dangerous.go`,
+`cmd/agentbus/doctorcmd.go`, `cmd/agentbus/commands.go` (`doctor permissions`, `--prune`), `cmd/agentbus/codexallows.go`, new `rolecfg/dangerous.go`,
 `rolecfg/launch.go`, `rolecfg/config.go`.
 
 ## 8. File conflicts between items
@@ -857,28 +862,28 @@ as parallel PRs.
 |---|---|---|
 | 1 / 2 | `cmd/agentbus/doctorcmd.go`, `rolecfg/launch.go`, `bus/mergequeue.go`, `internal/dispatchsvc/mergequeuechore.go` | serial |
 | 1 / 3 | `skills/agent-bus-onboard/SKILL.md`, `onboard/check.go` | serial |
-| 1 / 4 | `doctorcmd.go`, `config/keys.go`, `skills/agent-bus-onboard/SKILL.md`, `skills/agent-bus/SKILL.md` | serial |
-| 1 / 5 | `config/keys.go`, `cmd/agentbus/requests.go` | serial |
-| 1 / 6 | `config/keys.go`, `cmd/agentbus/main.go`, `cmd/agentbus/help.go` | serial |
-| 1 / 7 | `doctorcmd.go`, `rolecfg/config.go`, `rolecfg/launch.go` | serial |
+| 1 / 4 | `doctorcmd.go`, `commands.go`, `config/keys.go`, `skills/agent-bus-onboard/SKILL.md`, `skills/agent-bus/SKILL.md` | serial |
+| 1 / 5 | `config/keys.go`, `cmd/agentbus/requests.go`, `commands.go` | serial |
+| 1 / 6 | `config/keys.go`, `cmd/agentbus/main.go`, `cmd/agentbus/help.go`, `commands.go` | serial |
+| 1 / 7 | `doctorcmd.go`, `commands.go`, `rolecfg/config.go`, `rolecfg/launch.go` | serial |
 | 2 / 4 | `guardrail/`, `doctorcmd.go`, `cmd/agentbus/deliversmall.go`, `mergequeue/readiness.go` | serial |
 | 2 / 5 | `doctorcmd.go` | serial |
 | 2 / 7 | `doctorcmd.go`, `rolecfg/launch.go` | serial |
 | 3 / 4 | `skills/agent-bus-master/SKILL.md`, `skills/agent-bus-onboard/SKILL.md` | serial |
 | 3 / 5 | `skills/agent-bus-master/SKILL.md` | serial |
-| 4 / 5 | `config/keys.go`, `skills/agent-bus-master/SKILL.md` | serial |
-| 4 / 6 | `config/keys.go` | serial (a one-line conflict on a hot file, and a golden count of settings bumped twice) |
-| 4 / 7 | `doctorcmd.go` | serial |
-| 5 / 7 | `doctorcmd.go` (item 5's listing; foureyes r3 F6) | serial |
-| 5 / 6 | `config/keys.go` | serial (same reason) |
-| 2 / 3, 2 / 6, 3 / 6, 3 / 7, 6 / 7 | none | **may run in parallel** |
+| 4 / 5 | `config/keys.go`, `commands.go`, `skills/agent-bus-master/SKILL.md` | serial |
+| 4 / 6 | `config/keys.go`, `commands.go` | serial (a one-line conflict on a hot file, and a golden count of settings bumped twice) |
+| 4 / 7 | `doctorcmd.go`, `commands.go` | serial |
+| 5 / 7 | `doctorcmd.go` (item 5's listing; foureyes r3 F6), `commands.go` | serial |
+| 6 / 7 | `cmd/agentbus/commands.go` (`mine`, `doctor permissions`; foureyes r5 F8) | serial |
+| 5 / 6 | `config/keys.go`, `commands.go` | serial (same reason) |
+| 2 / 3, 2 / 6, 3 / 6, 3 / 7 | none | **may run in parallel** |
 | §9 (audit addendum) / any | none | may run at any time |
 
 The checkpoint after item 2 holds items 3 to 7 back, so the only parallel window this plan opens is
 after it:
 
-- item 3 beside item 6 or 7;
-- item 6 beside item 7.
+- item 3 beside item 6 or 7.
 
 Each still starts from `origin/dev`.
 
