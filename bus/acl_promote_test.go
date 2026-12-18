@@ -75,8 +75,8 @@ func TestACLPromotionApprovedAsMaster(t *testing.T) {
 	if rec.Sha != prSha || rec.Ask != id {
 		t.Fatalf("record %+v", rec)
 	}
-	if _, ok, _ := b.PromoteOpen(ctx); ok {
-		t.Fatal("the record is still open")
+	if n, _ := b.r.Exists(ctx, PromoteOpenKey(p)).Result(); n != 0 {
+		t.Fatal("the record is still there") // PromoteOpen alone hides an answered ask's record
 	}
 	if n, _ := b.r.Exists(ctx, PromoteYesKey(p, id)).Result(); n != 1 {
 		t.Fatal("the person's proof was removed by master")
