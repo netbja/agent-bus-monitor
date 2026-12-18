@@ -280,3 +280,30 @@ func TestBoardV3WaitScreenInTheInspector(t *testing.T) {
 		t.Errorf("a control byte reached the inspector:\n%q", p)
 	}
 }
+
+// board-v3-plan §3.1: the Board at B§'s 120×35, 160×45, 190×50 and 220×60,
+// and at 80×30, the narrow tier, Agents open and folded. Agents folds only
+// while the Board cannot show all its columns (busmon-kanban §4.2): at the
+// four wide sizes it is open, at 80×30 folded, and open again once enter
+// unfolds it.
+func TestBoardV3Goldens(t *testing.T) {
+	pinLocal(t)
+	for _, c := range []struct {
+		w, h       int
+		fold, open bool // folded at first; unfolded for a second golden
+	}{{120, 35, false, false}, {160, 45, false, false}, {190, 50, false, false}, {220, 60, false, false}, {80, 30, true, true}} {
+		m, _ := boardShell(t, c.w, c.h, nil)
+		if got := m.layout.agentsFolded(); got != c.fold {
+			t.Fatalf("%dx%d: Agents folded %v, want %v", c.w, c.h, got, c.fold)
+		}
+		state := map[bool]string{true: "folded", false: "open"}[c.fold]
+		checkGolden(t, fmt.Sprintf("board-v3-%dx%d-agents-%s.txt", c.w, c.h, state), m.grid().plain()+"\n")
+		if !c.open {
+			continue
+		}
+		if m = unfoldAgents(m); m.layout.agentsFolded() {
+			t.Fatalf("%dx%d: Agents still folded once unfolded", c.w, c.h)
+		}
+		checkGolden(t, fmt.Sprintf("board-v3-%dx%d-agents-open.txt", c.w, c.h), m.grid().plain()+"\n")
+	}
+}
