@@ -3,19 +3,19 @@
 ─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─────────────
 ╭─  1 Brd   2 Plan   3 Act    In progress 1 · ‹ Review 2 ›… ─ 4 · 3 act · 1 ⚠ ─╮
 │Blocked · quota-fix: out of quota · w nudge qa                                │
-│Review                              2 ─ spec-review · coder · age 3h ─────────│
-│─────────────────────────────────────     coder → master · 5m                 │
-│▌spec-review              coder · 25m     spec-review r2 fixed: the folded    │
-│▌ merge · ready                           group has its test, and the filter  │
-│▌ v page                                  case starts off the first card.     │
-│                                          Both reviewers re-challenged at     │
-│ evil name[2Jx             coder · 3h     the new head.                       │
-│  review                                  PR #1234 spec review fixes · CI     │
-│  ⚠ review with no gate open              green · 1 approval                  │
-│  c close or challenge · v page           review 1/1: approved by foureyes;   │
-│                                          asked foureyes                      │
-│                                          m merge · v page                    │
-│                                                                              │
+│Review                                  2 ─ spec-review · coder · age 3h ─────│
+│─────────────────────────────────────────   merge · ready                     │
+│╭───────────────────────────────────────╮     coder → master · 5m             │
+││ spec-review                       25m │     spec-review r2 fixed: the       │
+││ coder · merge · ready                 │     folded group has its test, and  │
+│╰───────────────────────────────────────╯     the filter case starts off the  │
+│                                              first card. Both reviewers      │
+│╭───────────────────────────────────────╮     re-challenged at the new head.  │
+││ evil name[2Jx                      3h │     PR #1234 spec review fixes ·    │
+││ coder · review                      ⚠ │     CI green · 1 approval           │
+│╰───────────────────────────────────────╯     review 1/1: approved by         │
+│                                              foureyes; asked foureyes        │
+│                                              m merge · v page                │
 │                                                                              │
 │                                                                              │
 │                                                                              │

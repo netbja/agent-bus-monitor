@@ -321,13 +321,15 @@ func TestInkTintNeedsTrueColour(t *testing.T) {
 	}
 }
 
-// r1 (reviewer-codex): a line that loses a row of its card is struck in that
-// row too, and the row goes once the strike is over. Through busmon: a
-// blocked card whose reason wraps over two rows gets a short reason with its
-// event; at p=0.06 the second row still shows the old piece being struck,
-// and after the strike the card has its new rows only. The card is selected
-// (finding 2): the ┃ takes the bar's cell on the changed row, the row keeping
-// the selection.
+// r1 (reviewer-codex): the line a card loses is struck where it was drawn.
+// board-v3-b1: a card is strictly two lines (title, body; master
+// 1797627124775-0), so the lost line is the body's old text, struck on the
+// body row, and the card never grows a row to keep it. Through busmon: a
+// blocked card with a long reason gets a short reason with its event; at
+// p=0.06 the body row shows the old text being struck, the card still on its
+// two lines, and after the strike the body row has the new text only. The
+// card is selected (finding 2): the ┃ takes the bar's cell on the changed
+// row, the row keeping the selection.
 func TestInkStrikesALostRow(t *testing.T) {
 	pinLocal(t)
 	key := "task:quota-fix"
@@ -350,19 +352,19 @@ func TestInkStrikesALostRow(t *testing.T) {
 	if m.ui.now.col != boardBlocked || m.lists.now.Selected() != key {
 		t.Fatalf("column %v selected %q, want Blocked's %q", m.ui.now.col, m.lists.now.Selected(), key)
 	}
-	rowsOf := func(m Model) []boardLine {
-		var out []boardLine
+	inside := func(m Model) int { // the card's rows between its borders
+		n := 0
 		for _, cv := range m.boardV.cols {
 			for _, r := range cv.rows {
-				if r.key == key && r.text == 1 {
-					out = append(out, r)
+				if r.key == key && r.boxed {
+					n++
 				}
 			}
 		}
-		return out
+		return n
 	}
-	if n := len(rowsOf(m)); n != 2 {
-		t.Fatalf("the long reason is on %d rows, want 2", n)
+	if n := inside(m); n != 2 {
+		t.Fatalf("the card has %d lines, want 2", n)
 	}
 	snap := m.snap
 	snap.board = maps.Clone(m.snap.board)
@@ -388,28 +390,35 @@ func TestInkStrikesALostRow(t *testing.T) {
 	}
 	g := at(motionTimings.Ink * 6 / 100)
 	y, x := inkRowOnScreen(t, m, g, key, 0)
-	if c := g.at(x-1, y); c.text != "┃" || !c.st.Selected {
-		t.Errorf("selected, p=0.06: the bar's cell is %q selected=%v, want ┃ on the selection", c.text, c.st.Selected)
+	// The bar's cell is the card's left side now: a border is never in the
+	// selection, which fills the inside alone (board-v3-plan §3.2).
+	if c := g.at(x-1, y); c.text != "┃" {
+		t.Errorf("selected, p=0.06: the bar's cell is %q, want ┃", c.text)
 	}
 	if c := g.at(x+1, y); !c.st.Selected {
 		t.Errorf("selected, p=0.06: the changed row lost the selection: %+v", c.st)
 	}
-	if rows := rowsOf(m); len(rows) != 2 {
-		t.Fatalf("p=0.06: the lost row is not kept: %d rows", len(rows))
+	if n := inside(m); n != 2 {
+		t.Fatalf("p=0.06: the card has %d lines, want 2", n)
 	}
-	if txt := g.rowText(y + 1); !strings.Contains(txt, "─") {
-		t.Errorf("p=0.06: the lost row is not being struck: %q", txt)
+	if txt := g.rowText(y); !strings.Contains(txt, "─") {
+		t.Errorf("p=0.06: the lost text is not being struck on the body row: %q", txt)
 	}
-	at(motionTimings.Ink / 2)
-	if rows := rowsOf(m); len(rows) != 1 {
-		t.Errorf("after the strike: %d rows of the reason, want 1", len(rows))
+	g = at(motionTimings.Ink / 2)
+	if n := inside(m); n != 2 {
+		t.Errorf("after the strike: the card has %d lines, want 2", n)
+	}
+	y, _ = inkRowOnScreen(t, m, g, key, 0)
+	if txt := g.rowText(y); strings.Contains(txt, "─") || strings.Contains(txt, "until") || !strings.Contains(txt, "out of quota") {
+		t.Errorf("after the strike: the body row is %q, want the new reason only", txt)
 	}
 }
 
 // r1 (foureyes): the ink is on the changed line's row only. A Review card
-// with two lines (its stage, its state: an ask on it) changes its stage,
-// review to merge · ready; the state's row is never struck, never tinted,
-// and its bar cell never shows ┃.
+// (its stage first: an ask on it) changes its stage, review to merge ·
+// ready. board-v3-b1: the card's two lines are its title and its body, the
+// stage on the body; the title's row is never struck, never tinted, and its
+// bar cell never shows ┃.
 func TestInkOnlyOnTheChangedRow(t *testing.T) {
 	pinLocal(t)
 	key := "task:busmon-charm-b"
@@ -453,14 +462,19 @@ func TestInkOnlyOnTheChangedRow(t *testing.T) {
 	for _, d := range []time.Duration{motionTimings.Ink * 6 / 100, motionTimings.Ink / 2} {
 		g := at(d)
 		y0, x := inkRowOnScreen(t, m, g, key, 0)
-		y1, _ := inkRowOnScreen(t, m, g, key, 1)
+		y1 := y0 - 1 // the title's row, just above the body
+		title := []rune(Preview(nowScrub(mustCard(t, m, key).Row.Subject)))
+		title = title[:min(8, len(title))] // its start: a long title is cut
+		if !strings.Contains(g.rowText(y1), string(title)) {
+			t.Fatalf("%v: the row above the body is %q, want the title %q", d, g.rowText(y1), string(title))
+		}
 		if c := g.at(x-1, y0); c.text != "┃" {
 			t.Errorf("%v: the changed row's bar cell is %q, want ┃", d, c.text)
 		}
 		if c := g.at(x-1, y1); c.text == "┃" {
 			t.Errorf("%v: the unchanged row's bar cell shows ┃", d)
 		}
-		for cx := x; cx < x+len([]rune(after[1]))+1; cx++ {
+		for cx := x; cx < x+len(title)+1; cx++ {
 			if c := g.at(cx, y1); c.st.Tint != 0 || c.text == "─" {
 				t.Errorf("%v: the unchanged row is inked at %d: %q %+v (%q)", d, cx, c.text, c.st, g.rowText(y1))
 				break

@@ -12,21 +12,21 @@
 │  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                │
 │  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok              ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 1 · Review 2 › Blocked 1 ─────── 4 cards · 3 actions · 1 ⚠ ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────── 4 cards · 3 actions · 1 ⚠ ─╮
 │Blocked · quota-fix: out of quota · w nudge qa                                                                        │
-│In progress                          1 Review                               2 ─ spec-review · coder · age 3h ─────────│
-│────────────────────────────────────── ──────────────────────────────────────     coder → master · 5m                 │
-│ busmon-charm-b             coder · 1h ▌spec-review               coder · 25m     spec-review r2 fixed: the folded    │
-│  accepted 20m ago                     ▌ merge · ready                            group has its test, and the filter  │
-│  c chat · v page                      ▌ v page                                   case starts off the first card.     │
-│                                                                                  Both reviewers re-challenged at     │
-│ › 1 queued                             evil name[2Jx              coder · 3h     the new head.                       │
-│                                         review                                   PR #1234 spec review fixes · CI     │
-│                                         ⚠ review with no gate open               green · 1 approval                  │
-│                                         c close or challenge · v page            review 1/1: approved by foureyes;   │
-│                                                                                  asked foureyes                      │
-│                                                                                  m merge · v page                    │
-│                                                                                                                      │
+│In progress               1 Review                   2 Blocked                  1 ─ spec-review · coder · age 3h ─────│
+│─────────────────────────── ────────────────────────── ──────────────────────────   merge · ready                     │
+│╭─────────────────────────╮ ╭────────────────────────╮ ╭────────────────────────╮     coder → master · 5m             │
+││ busmon-charm-b       1h │ │ spec-review        25m │ │ quota-fix          40m │     spec-review r2 fixed: the       │
+││ coder · accepted 20m a… │ │ coder · merge · ready  │ │ qa · ✗ blocked · out … │     folded group has its test, and  │
+│╰─────────────────────────╯ ╰────────────────────────╯ ╰────────────────────────╯     the filter case starts off the  │
+│                                                                                      first card. Both reviewers      │
+│ › 1 queued                 ╭────────────────────────╮                                re-challenged at the new head.  │
+│                            │ evil name[2Jx       3h │                                PR #1234 spec review fixes ·    │
+│                            │ coder · review       ⚠ │                                CI green · 1 approval           │
+│                            ╰────────────────────────╯                                review 1/1: approved by         │
+│                                                                                      foureyes; asked foureyes        │
+│                                                                                      m merge · v page                │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

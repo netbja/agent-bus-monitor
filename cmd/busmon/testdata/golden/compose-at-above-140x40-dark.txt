@@ -12,11 +12,11 @@
 │  ▲ qa             blocked   11m     —        —        │                                                                                  │
 │  ○ ui-grok        quota     3m      —        —        │                                                                                  │
 ╰───────────────────────────────────────────────────────│                                                                                  │
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progre│                                                                                  │
+╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────│                                                                                  │
 │Done                                                   │                                                                                  │
-│In progress                                    0 Review│                                                                                  │
-│──────────────────────────────────────────────── ──────│                                                                                  │
-│▌› 1 other open                                   nothi│                                                                                  │
+│In progress                     0 Review               │                                                                                  │
+│───────────────────────────────── ─────────────────────│                                                                                  │
+│▌› 1 other open                    nothing here        │                                                                                  │
 │                                                       │                                                                                  │
 │                                                       │                                                                                  │
 │                                                       │                                                                                  │

@@ -15,19 +15,19 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────── 4 cards · 3 actions · 1 ⚠ ─╮
 │Blocked · quota-fix: out of quota · w nudge qa                                                                                                                │
-│In progress                        1 Review                             2 Blocked                            1 ─ spec-review · coder · age 3h ────────────────│
-│──────────────────────────────────── ──────────────────────────────────── ────────────────────────────────────     coder → master · 5m                        │
-│ busmon-charm-b           coder · 1h ▌spec-review             coder · 25m  quota-fix                  qa · 40m     spec-review r2 fixed: the folded group     │
-│  accepted 20m ago                   ▌ merge · ready                        ✗ blocked · out of quota               has its test, and the filter case starts   │
-│  c chat · v page                    ▌ v page                               w nudge · c chat · v page              off the first card. Both reviewers         │
-│                                                                                                                   re-challenged at the new head.             │
-│ › 1 queued                           evil name[2Jx            coder · 3h                                          PR #1234 spec review fixes · CI green · 1  │
-│                                       review                                                                      approval                                   │
-│                                       ⚠ review with no gate open                                                  review 1/1: approved by foureyes; asked    │
-│                                       c close or challenge · v page                                               foureyes                                   │
-│                                                                                                                   m merge · v page                           │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
+│In progress                           1 Review                                2 Blocked                              1 ─ spec-review · coder · age 3h ────────│
+│─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────   merge · ready                        │
+│╭─────────────────────────────────────╮ ╭─────────────────────────────────────╮ ╭────────────────────────────────────╮     coder → master · 5m                │
+││ busmon-charm-b                   1h │ │ spec-review                     25m │ │ quota-fix                      40m │     spec-review r2 fixed: the folded   │
+││ coder · accepted 20m ago            │ │ coder · merge · ready               │ │ qa · ✗ blocked · out of quota      │     group has its test, and the        │
+│╰─────────────────────────────────────╯ ╰─────────────────────────────────────╯ ╰────────────────────────────────────╯     filter case starts off the first   │
+│                                                                                                                           card. Both reviewers               │
+│ › 1 queued                             ╭─────────────────────────────────────╮                                            re-challenged at the new head.     │
+│                                        │ evil name[2Jx                    3h │                                            PR #1234 spec review fixes · CI    │
+│                                        │ coder · review                    ⚠ │                                            green · 1 approval                 │
+│                                        ╰─────────────────────────────────────╯                                            review 1/1: approved by foureyes;  │
+│                                                                                                                           asked foureyes                     │
+│                                                                                                                           m merge · v page                   │
 │                                                                                                                                                              │
 │                                                                                                                                                              │
 │                                                                                                                                                              │

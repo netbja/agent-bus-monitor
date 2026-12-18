@@ -4,8 +4,8 @@
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 0 › R… ─ 0 · 4 act ─╮
 │Done                                                                          │
-│In progress                         0                                         │
-│─────────────────────────────────────                                         │
+│In progress                             0                                     │
+│─────────────────────────────────────────                                     │
 │▌› 1 other open                                                               │
 │                                                                              │
 │                                                                              │

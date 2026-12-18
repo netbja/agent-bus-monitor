@@ -1014,7 +1014,11 @@ func (m Model) drawBoard(g cellSink, r Rect) {
 					line = s
 				}
 			}
-			drawLine(g, x, r.Y+2+i, 1, Line{{Text: " "}}, on)
+			bar := Line{{Text: " "}}
+			if on { // a fold row: a card says its selection by its border (board-v3-plan §3.2)
+				bar = Line{{Text: GlyphCardBar, Role: RoleAccent}}
+			}
+			drawLine(g, x, r.Y+2+i, 1, bar, on)
 			drawLine(g, x+1, r.Y+2+i, cv.w-1, line, on)
 		}
 	}

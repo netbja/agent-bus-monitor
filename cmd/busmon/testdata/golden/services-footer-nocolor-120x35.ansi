@@ -11,11 +11,11 @@
 │  ▲ docs           blocked   50m     —        —           —     —     armed · stale 2          waiting for the PR     │
 │  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota           ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m   [m[1m‹ In progress 0 · Review 0 › [m[1mBlocked 0[m[1m [m[1m─────────────[m 0 cards · 4 actions [1m─╮[m
+[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m  [m[1m─────────────────────────────────────────────────────[m 0 cards · 4 actions [1m─╮[m
 [1m│[m[1mDone                                                                                                                  [m[1m│[m
-[1m│[m[1mIn progress[m                          0 [1mReview[m                               0                                         [1m│[m
-[1m│[m────────────────────────────────────── ──────────────────────────────────────                                         [1m│[m
-[1m│[m[7m▌[m[7m› 1 other open                       [m  nothing here                                                                  [1m│[m
+[1m│[m[1mIn progress[m               0 [1mReview[m                   0 [1mBlocked[m                  0                                     [1m│[m
+[1m│[m─────────────────────────── ────────────────────────── ──────────────────────────                                     [1m│[m
+[1m│[m[7m▌[m[7m› 1 other open            [m  nothing here               nothing here                                                  [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m

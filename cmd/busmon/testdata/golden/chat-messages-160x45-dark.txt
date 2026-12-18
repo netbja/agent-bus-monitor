@@ -15,9 +15,9 @@
 ╰───────────────────────────────────────────────────────────────│ │ master  15:06 ?                                                                            │
 ╭─  1 Board   2 Plan   3 Activity · 10 new   ───────────────────│ │ Planned                                                                                    │
 │Done                                                           │ │                                                                                            │
-│In progress                        0 Review                    │ │ · @coder: the Board in blue                                                                │
-│──────────────────────────────────── ──────────────────────────│ │ · @architect: the specs                                                                    │
-│▌› 1 other open                       nothing here             │ │                                                                                            │
+│In progress                           0 Review                 │ │ · @coder: the Board in blue                                                                │
+│─────────────────────────────────────── ───────────────────────│ │ · @architect: the specs                                                                    │
+│▌› 1 other open                          nothing here          │ │                                                                                            │
 │                                                               │ │ Five choices left for the chat.                                                            │
 │                                                               │                                                                                              │
 │                                                               │ │ Charlie  15:07 ?                                                                           │

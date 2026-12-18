@@ -26,10 +26,10 @@
 │                   │                                                                              │                   │
 │                   ╰─ merge queue checked 0s ago ─────────────────────────────────────────────────╯                   │
 │                                                                                                                      │
-│                                        older                     coder · 30m                                         │
-│                                         merge · stale approval: approved,                                            │
-│                                         now                                                                          │
-│                                         v page                                                                       │
+│                            ╭────────────────────────╮                                                                │
+│                            │ older              30m │                                                                │
+│                            │ coder · merge · stale… │                                                                │
+│                            ╰────────────────────────╯                                                                │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

@@ -12,28 +12,28 @@
 │  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota           │
 │  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed               ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 3 · Review 1 › Blocked 1 ─────── 5 cards · 4 actions · 1 ⚠ ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────── 5 cards · 4 actions · 1 ⚠ ─╮
 │Blocked · held · w nudge coder                                                                                        │
-│In progress                          3 Review                               1                                         │
-│────────────────────────────────────── ──────────────────────────────────────                                         │
-│ docs-fix                  coder2 · 4h  pr-42                      coder · 4h                                         │
-│  accepted 1h ago                        review                                                                       │
-│  c chat · v page                        ⚠ review with no gate open                                                   │
-│                                         c close or challenge · v page                                                │
-│ lexer                      coder · 4h                                                                                │
-│  accepted 20m ago                                                                                                    │
-│  c chat · v page                                                                                                     │
+│In progress               3 Review                   1 Blocked                  1                                     │
+│─────────────────────────── ────────────────────────── ──────────────────────────                                     │
+│╭─────────────────────────╮ ╭────────────────────────╮ ╭────────────────────────╮                                     │
+││ docs-fix             4h │ │ pr-42               4h │ │ held                4h │                                     │
+││ coder2 · accepted 1h a… │ │ coder · review       ⚠ │ │ coder · ✗ blocked      │                                     │
+│╰─────────────────────────╯ ╰────────────────────────╯ ╰────────────────────────╯                                     │
 │                                                                                                                      │
-│ parser                     coder · 4h                                                                                │
-│  accepted 3h ago                                                                                                     │
-│  c chat · v page                                                                                                     │
+│╭─────────────────────────╮                                                                                           │
+││ lexer                4h │                                                                                           │
+││ coder · accepted 20m a… │                                                                                           │
+│╰─────────────────────────╯                                                                                           │
+│                                                                                                                      │
+│╭─────────────────────────╮                                                                                           │
+││ parser               4h │                                                                                           │
+││ coder · accepted 3h ago │                                                                                           │
+│╰─────────────────────────╯                                                                                           │
 │                                                                                                                      │
 │ › 2 queued                                                                                                           │
 │                                                                                                                      │
 │▌› 1 other open                                                                                                       │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
 │                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       

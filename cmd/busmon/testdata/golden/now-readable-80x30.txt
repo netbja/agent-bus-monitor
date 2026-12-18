@@ -4,27 +4,27 @@
 ─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─────────────
 ╭─  1 Board   2 Plan   3 Activity    ‹ In progress 2 › Rev… ─ 5 · 3 act · 2 ⚠ ─╮
 │Blocked · quota-fix: out of quota · w nudge qa                                │
-│In progress                         2 ─ acl-sync-3 · coder2 · age 4h ─────────│
-│─────────────────────────────────────     coder2 → master · 3h                │
-│▌acl-sync-3               coder2 · 4h     approved by foureyes                │
-│▌ ⚠ no reply 3h since accept              started 12:04  ·  no estimate yet   │
-│▌ w nudge · c chat · v page               w nudge · c reply · r reply here · …│
+│In progress                             2 ─ acl-sync-3 · coder2 · age 4h ─────│
+│─────────────────────────────────────────   ⚠ no reply 3h since accept        │
+│╭───────────────────────────────────────╮     coder2 → master · 3h            │
+││ acl-sync-3                         4h │     approved by foureyes            │
+││ coder2 · ⚠ stale                      │     started 12:04  ·  no estimate y…│
+│╰───────────────────────────────────────╯     w nudge · c reply · r reply her…│
 │                                                                              │
-│ busmon-charm-b            coder · 1h                                         │
-│  accepted 20m ago                                                            │
-│  c chat · v page                                                             │
+│╭───────────────────────────────────────╮                                     │
+││ busmon-charm-b                     1h │                                     │
+││ coder · accepted 20m ago              │                                     │
+│╰───────────────────────────────────────╯                                     │
 │                                                                              │
 │ ▼ 5 queued                                                                   │
 │                                                                              │
-│ cleaning-6-wake wake on deman… coder                                         │
-│  waits · after cleaning-5                                                    │
-│  c chat · v page                                                             │
+│╭───────────────────────────────────────╮                                     │
+││ cleaning-6-wake wake on demand, as …  │                                     │
+││ coder · waits · after cleaning-5      │                                     │
+│╰───────────────────────────────────────╯                                     │
 │                                                                              │
-│ cleaning-7-autopark auto-park… coder                                         │
-│  waits · after cleaning-5                                                    │
-│  c chat · v page                                                             │
-│                                                                              │
-│ cleaning-8-retire retire by r… coder                                         │
+│╭───────────────────────────────────────╮                                     │
+││ cleaning-7-autopark auto-park and t…  │                                     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  + - priority   ←→ h l column   d done   T inbox   F1 help   F5 health          
