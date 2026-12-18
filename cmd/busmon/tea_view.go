@@ -170,10 +170,10 @@ func (m Model) headerData() headerData {
 		plan: s.plan, now: m.now, shell: true, others: othersSummary(m.others, m.cfg.project, time.Now())}
 }
 
-// stripOfShell is the header's strip: For you's chips, and master's
-// messages the chat has not shown.
+// stripOfShell is the header's strip: master's chat's open cards, and
+// master's messages the chat has not shown.
 func (m Model) stripOfShell() queueStrip {
-	q := m.board.strip(activityUnread(m.feed.feed))
+	q := m.inboxStrip(activityUnread(m.feed.feed))
 	q.chat, q.master = m.chatUnseen(), m.masterName()
 	return q
 }
@@ -200,7 +200,7 @@ func (m *Model) tabNotes() map[PanelID]string {
 // highlighted and a note after an inactive tab's name, " · 3 new"; the notes
 // go first when the bar is too wide, before any name shortens.
 func tabBarNotes(tabs []PanelID, active PanelID, width int, focused bool, notes map[PanelID]string) Line {
-	short := map[PanelID]string{PanelForYou: "You", PanelAgents: "Agt", PanelActivity: "Act", PanelPlan: "Pln", PanelNow: "Brd"}
+	short := map[PanelID]string{PanelAgents: "Agt", PanelActivity: "Act", PanelPlan: "Pln", PanelNow: "Brd"}
 	names := make([]string, len(tabs))
 	for i, p := range tabs {
 		names[i] = panelLabel(p)

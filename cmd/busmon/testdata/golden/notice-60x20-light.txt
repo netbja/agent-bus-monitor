@@ -1,20 +1,20 @@
- agent-bus-monitor  ● bus  ■ disp  □ miss  ♙4  ●2  15:04:05 
+ agent-bus-monitor  ● bus  ■ disp  □ miss  ◆4  ●2  15:04:05 
  paused · resumes in 1h52 (lunch)  ♙ Charlie  claude 5h 62% 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
  1 Board   2 Plan   3 Activity · 7 new   4 Agents           
-╭─ Board  ‹ In progress 4 › Review 0 · Block… ─ 4 · 4 act ─╮
-│Waits on you · foureyes needs you in its terminal · t     │
-│In progress                                              4│
+╭─ Board  ‹ In progress 0 › Review 0 · Block… ─ 0 · 4 act ─╮
+│Done                                                      │
+│In progress                                              0│
 │──────────────────────────────────────────────────────────│
-│▌◆ ask review lot 1?                           master · 4m│
-│▌ ask · "Merge lot 1 now?"                                │
-│▌ ! answer · v page                                       │
+│▌› 1 other open                                           │
 │                                                          │
-│ ◆ prompt need a decision on the width rule  foureyes · 6m│
-│  wait                                                    │
-│  c chat · v page                                         │
 │                                                          │
-│ ◆ prompt blocked: waiting for an answer in… sentinel · 1m│
-│  wait                                                    │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
 ╰──────────────────────────────────────────────────────────╯
- enter detail   F1 help   F5 health        ✓ coder reloaded 
+ enter unfold   F1 help   F5 health        ✓ coder reloaded 

@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread                                   15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 4 for you   ● 2 unread                                     15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) ╭──────────────────────────────────────────────────────────────────────────────────╮
 ╭─ Agents ──────────────────────────────────────────────│  Chat   @master  │  ctx 21%                                          Directive ▼ │
@@ -9,31 +9,31 @@
 │  ✓ architect      done      40m     —        —        │ │ master  14:52 ?                                                                │
 │  ○ coder          paused    2m      —        ━━━━━━ 85│ │ please look at the plan                                                        │
 │  ▲ docs           blocked   50m     —        —        │                                                                                  │
-│  ▲ qa             blocked   11m     —        —        │ ▸ ◆ wait · foureyes                                                              │
-│  ○ ui-grok        quota     3m      —        —        │     foureyes waits on its terminal                                               │
-╰───────────────────────────────────────────────────────│     send on an empty input: its page · Ctrl+T the next card                      │
+│  ▲ qa             blocked   11m     —        —        │                                                                                  │
+│  ○ ui-grok        quota     3m      —        —        │                                                                                  │
+╰───────────────────────────────────────────────────────│                                                                                  │
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progre│                                                                                  │
-│Waits on you · foureyes needs you in its terminal · t  │   ◆ ask · master · review lot 1?                                                 │
-│In progress                                    4 Review│     asks you: "Merge lot 1 now?"                                                 │
+│Done                                                   │                                                                                  │
+│In progress                                    0 Review│                                                                                  │
 │──────────────────────────────────────────────── ──────│                                                                                  │
-│▌◆ ask review lot 1?                 master · 4m  nothi│   ◆ wait · sentinel                                                              │
-│▌ ask · "Merge lot 1 now?"                             │     sentinel waits on its terminal                                               │
-│▌ ! answer · v page                                    │                                                                                  │
-│                                                       │   ◆ gate · coder · look at b1                                                    │
-│ ◆ prompt need a decision on the … foureyes · 6m       │     asks your review                                                             │
-│  wait                                                 │                                                                                  │
-│  c chat · v page                                      │                                                                                  │
+│▌› 1 other open                                   nothi│                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │ ◆ 4 pending · foureyes · wait (1/4)    Ctrl+S review · Ctrl+T next               │
 │                                                       │  ◆ master · needs your decision ──────────────────────────────────────────────── │
-│ ◆ prompt blocked: waiting for an… sentinel · 1m       │ 4 waiting: wait foureyes · ask master · wait sentinel · gate coder               │
-│  wait                                                 │ ╭──────────────────────────────────────────────────────────────────────────────╮ │
-│  screen not readable here: no holder on this m…       │ │ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
-│  t terminal · c chat · v page                         │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
+│                                                       │ ╭──────────────────────────────────────────────────────────────────────────────╮ │
+│                                                       │ │ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
 │                                                       │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│ ◆ answer look at b1                       coder       │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│  review · asks your review                            │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│  c chat · v page                                      │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
+│                                                       │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
+│                                                       │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
+│                                                       │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
+│                                                       │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
 │                                                       │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ┃
-│ › 1 other open                                        │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx                         │ ▼
+│                                                       │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx                         │ ▼
 │                                                       │ ╰──────────────────────────────────────────────────────────────────────────────╯ │
 ╰───────────────────────────────────────────────────────│ Ctrl+S send   Enter new line   Tab agent   Esc draft   Ctrl+O context            │
 ›                                                       │ Ctrl+N mode                                        3 120 lines · 59 004 / 65 536 │

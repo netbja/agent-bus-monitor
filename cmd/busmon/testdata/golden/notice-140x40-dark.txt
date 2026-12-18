@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread                                   15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 4 for you   ● 2 unread                                     15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                        
 ╭─ Agents ─────────────────────────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-8 of 10 ─╮
@@ -12,29 +12,29 @@
 │  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota                               │
 │  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed                                   ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 4 · Review 0 › Blocked 0 ───────────────────────────────── 4 cards · 4 actions ─╮
-│Waits on you · foureyes needs you in its terminal · t                                                                                     │
-│In progress                                    4 Review                                        0 ─ review lot 1? · master · age 4m ───────│
-│──────────────────────────────────────────────── ───────────────────────────────────────────────     needs you: Merge lot 1 now? (1 more  │
-│▌◆ ask review lot 1?                 master · 4m  nothing here                                       questions)                           │
-│▌ ask · "Merge lot 1 now?"                                                                           master → people · 4m                 │
-│▌ ! answer · v page                                                                                  review lot 1?                        │
-│                                                                                                     ! answer · v page                    │
-│ ◆ prompt need a decision on the … foureyes · 6m                                                                                          │
-│  wait                                                                                                                                    │
-│  c chat · v page                                                                                                                         │
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 0 · Review 0 › Blocked 0 ───────────────────────────────── 0 cards · 4 actions ─╮
+│Done                                                                                                                                      │
+│In progress                                    0 Review                                        0                                          │
+│──────────────────────────────────────────────── ───────────────────────────────────────────────                                          │
+│▌› 1 other open                                   nothing here                                                                            │
 │                                                                                                                                          │
-│ ◆ prompt blocked: waiting for an… sentinel · 1m                                                                                          │
-│  wait                                                                                                                                    │
-│  screen not readable here: no holder on this m…                                                                                          │
-│  t terminal · c chat · v page                                                                                                            │
 │                                                                                                                                          │
-│ ◆ answer look at b1                       coder                                                                                          │
-│  review · asks your review                                                                                                               │
-│  c chat · v page                                                                                                                         │
 │                                                                                                                                          │
-│ › 1 other open                                                                                                                           │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
 │                                                                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                           
- enter answer   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   F1 help   F5 health             ✓ coder reloaded 
+ enter unfold   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   y copy   F1 help   F5 health     ✓ coder reloaded 

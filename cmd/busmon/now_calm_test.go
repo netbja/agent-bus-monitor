@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -289,17 +288,8 @@ func TestCalmCOnARow(t *testing.T) {
 		t.Error("c to coder read master's line")
 	}
 	m = fresh()
-	other := ""
-	for _, r := range m.nowM.Rows {
-		if !r.System && !nowWithAgent(r) && slices.ContainsFunc(m.lists.now.items, func(it ListItem) bool { return it.Key == r.Key }) {
-			other = r.Key
-			break
-		}
-	}
-	if other == "" {
-		t.Fatal("the fixture has no row without an agent to write to")
-	}
-	m.selectCardKey(other)
+	m.lists.now.ClearSelection() // no card, so no agent to write to: every Board card of the fixture has one (board-redesign §3.1)
+	other := "no card"
 	m = press(t, m, 'c')
 	if c := m.ui.compose; c == nil || c.to.value() != "@master" {
 		t.Fatalf("c on %s (no agent): %+v", other, c)

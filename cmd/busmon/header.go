@@ -132,14 +132,14 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 		}
 		add(pauseSeg(d.pause, d.now), 1, row)
 	}
-	decideItem := -1 // the decisions chip's wordless form ("♙4") when "N decisions" costs the project its name
+	decideItem := -1 // the for-you chip's wordless form ("◆4") when "N for you" costs the project its name
 	var decideShort Line
 	if d.shell { // the strip is what the person acts on: admitted before anything it could lose to
 		for _, c := range stripChips(d.strip, d.icons, width >= wideMinWidth) {
 			add(c.line, 0, 0).hit = c.hit
-			if c.hit == hitDecide && width >= wideMinWidth {
+			if c.hit == hitInbox && width >= wideMinWidth {
 				decideItem = len(items) - 1
-				decideShort = stripChips(queueStrip{decide: d.strip.decide}, d.icons, false)[0].line
+				decideShort = stripChips(queueStrip{decide: d.strip.decide + d.strip.merge}, d.icons, false)[0].line
 			}
 		}
 	} else if d.unread > 0 {

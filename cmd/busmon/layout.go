@@ -17,7 +17,6 @@ type PanelID int
 const (
 	PanelAgents PanelID = iota
 	PanelActivity
-	PanelForYou   // the step-b shell's attention list (busmon Charm spec, decision 2)
 	PanelPlan     // the roadmap, the lower panel's second tab (views-redesign §4, busmon-three-tabs §3)
 	PanelReleases // the Plan tab's right column (plan-tab-r3 item 5): shown, never a tab
 	PanelNow      // what is open, one row per task: the first tab (busmon-three-tabs §3, §4)
@@ -55,7 +54,6 @@ func agentRowsFor(agents, avail, borders int) int {
 var panelHue = map[PanelID]Role{
 	PanelAgents:   RoleAccent,
 	PanelActivity: RoleOK,
-	PanelForYou:   RoleAttention,
 	PanelPlan:     RolePlan,   // its own rose, not Agents' blue (busmon-agy-p2-7)
 	PanelNow:      RoleAccent, // Agents' blue, one colour for the two (the person, 2026-12-16; violet before)
 }

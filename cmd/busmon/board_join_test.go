@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -29,8 +30,8 @@ func TestBoardReportJoinsItsTask(t *testing.T) {
 		t.Errorf("the report is a card of its own too: %s", got)
 	}
 	in.forYou[0].Task = "nope"
-	if got := whereKey(boardFor(in, false), "report:1-0"); got != "In progress" {
-		t.Errorf("a report naming no board task: %s, want its own card in In progress", got)
+	if b := boardFor(in, false); whereKey(b, "report:1-0") != "off" || !youHas(b, "report:1-0") {
+		t.Errorf("a report naming no board task: %s, want its own item, off the Board (master's chat, board-redesign §3.1)", whereKey(b, "report:1-0"))
 	}
 }
 
@@ -53,22 +54,22 @@ func TestBoardWaitJoinsTheAgentsTask(t *testing.T) {
 	}
 	// Another agent's prompt: not on coder's task.
 	in.forYou[0] = attentionItem{Rank: rankWait, Key: "prompt:sentinel:5", Agent: "sentinel", At: shellNow}
-	if got := whereKey(boardFor(in, false), "prompt:sentinel:5"); got != "In progress" {
-		t.Errorf("sentinel's prompt: %s, want its own item", got)
+	if b := boardFor(in, false); whereKey(b, "prompt:sentinel:5") != "off" || !youHas(b, "prompt:sentinel:5") {
+		t.Errorf("sentinel's prompt: %s, want its own item, off the Board", whereKey(b, "prompt:sentinel:5"))
 	}
 	// A request in review is not one it holds: no join.
 	in = joinIn()
 	in.requests[0].State = "review"
 	in.forYou = []attentionItem{{Rank: rankWait, Key: "prompt:coder:5", Agent: "coder", At: shellNow}}
-	if got := whereKey(boardFor(in, false), "prompt:coder:5"); got != "In progress" {
-		t.Errorf("a task in review: %s, want its own item", got)
+	if b := boardFor(in, false); whereKey(b, "prompt:coder:5") != "off" || !youHas(b, "prompt:coder:5") {
+		t.Errorf("a task in review: %s, want its own item, off the Board", whereKey(b, "prompt:coder:5"))
 	}
 	// Two accepted requests: which one is unknown, so no join.
 	in = joinIn()
 	in.requests = append(in.requests, tracked("y", "accepted", "coder", shellNow.Add(-time.Hour)))
 	in.forYou = []attentionItem{{Rank: rankWait, Key: "prompt:coder:5", Agent: "coder", At: shellNow}}
-	if got := whereKey(boardFor(in, false), "prompt:coder:5"); got != "In progress" {
-		t.Errorf("two tasks in hand: %s, want its own item", got)
+	if b := boardFor(in, false); whereKey(b, "prompt:coder:5") != "off" || !youHas(b, "prompt:coder:5") {
+		t.Errorf("two tasks in hand: %s, want its own item, off the Board", whereKey(b, "prompt:coder:5"))
 	}
 }
 
@@ -126,4 +127,10 @@ func TestForYouReportTaskSurvivesItsNotice(t *testing.T) {
 func whereKey(b boardModel, key string) string {
 	got, _ := where(b, key)
 	return got
+}
+
+// youHas: the board's cards with an item hold one keyed key (the chat's
+// inbox reads them, board-redesign §4.1).
+func youHas(b boardModel, key string) bool {
+	return slices.ContainsFunc(b.You, func(c boardCard) bool { return c.Row.Key == key })
 }

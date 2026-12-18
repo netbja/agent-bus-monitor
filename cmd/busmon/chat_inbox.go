@@ -319,16 +319,17 @@ func chatFormAsks(ch *chatView) map[string]bool {
 // inboxCardKey prefixes a card's rows in chatView.keys.
 const inboxCardKey = "k:"
 
-// inboxRows draws card c at width w. Open: "▸ ◆ kind · agent · subject" (▸
-// on the focused one), its words, and on the focused one what the send key
-// on an empty input does; an ask's unfolded options under it. Cleared: one
-// line, "✓ kind · agent · subject · outcome time".
+// inboxRows draws card c at width w. Open: nothing, the pending line above
+// the status rule says it (chat v2.1 §3), but the focused ask's while its
+// options are unfolded: "▸ ◆ kind · agent · subject", its words, its
+// options and their hint. Cleared: one line, "✓ kind · agent · subject ·
+// outcome time", the subject left out when a message of the thread says it.
 func (m *Model) inboxRows(ch *chatView, c inboxCard, focus string, w int) []Line {
 	head := []string{c.kind}
 	if c.agent != "" {
 		head = append(head, Preview(c.agent))
 	}
-	if c.subject != "" {
+	if c.subject != "" && (c.open || inboxMsgKey(ch, c) == "") {
 		head = append(head, Preview(nowFirstLine(c.subject)))
 	}
 	if !c.open {
@@ -338,36 +339,46 @@ func (m *Model) inboxRows(ch *chatView, c inboxCard, focus string, w int) []Line
 		}
 		return []Line{FitLine(Line{{Text: "  " + GlyphDone + " ", Role: RoleOK}, {Text: words, Role: RoleMuted}}, w)}
 	}
-	mark := "  "
-	if c.key == focus {
-		mark = GlyphCardFocus + " "
+	if c.key != focus || c.askID == "" {
+		return nil
+	}
+	q, ok := m.askQuestion(c.askID)
+	if !ok || q.key() != ch.unfold {
+		return nil
 	}
 	out := []Line{
-		FitLine(Line{{Text: mark, Role: RoleAccent, Bold: true}, {Text: GlyphGate + " ", Role: RoleAttention}, {Text: strings.Join(head, " · "), Role: RoleAttention, Bold: true}}, w),
+		FitLine(Line{{Text: GlyphCardFocus + " ", Role: RoleAccent, Bold: true}, {Text: GlyphGate + " ", Role: RoleAttention}, {Text: strings.Join(head, " · "), Role: RoleAttention, Bold: true}}, w),
 		FitLine(Line{{Text: "    "}, {Text: Preview(c.say), Role: RoleText}}, w),
 	}
-	if c.key != focus {
-		return out
-	}
 	hint := func(s string) { out = append(out, FitLine(Line{{Text: "    "}, {Text: s, Role: RoleMuted}}, w)) }
-	if c.askID != "" {
-		if q, ok := m.askQuestion(c.askID); ok && q.key() == ch.unfold {
-			for i, o := range q.options { // as the ask panel numbers them (askPanelLayout)
-				out = append(out, FitLine(Line{{Text: "    "}, {Text: Preview(askOptionLine(i, o)), Role: RoleText}}, w))
-				if o.Description != "" {
-					out = append(out, FitLine(Line{{Text: "       "}, {Text: Preview(o.Description), Role: RoleMuted}}, w))
-				}
-			}
-			if len(q.options) > 0 {
-				hint(fmt.Sprintf("1-%d then send answers · any other text is your answer · send on an empty input folds", min(len(q.options), 9)))
-			} else {
-				hint("type your answer then send · send on an empty input folds")
-			}
-			return out
+	for i, o := range q.options { // as the ask panel numbers them (askPanelLayout)
+		out = append(out, FitLine(Line{{Text: "    "}, {Text: Preview(askOptionLine(i, o)), Role: RoleText}}, w))
+		if o.Description != "" {
+			out = append(out, FitLine(Line{{Text: "       "}, {Text: Preview(o.Description), Role: RoleMuted}}, w))
 		}
 	}
-	hint("send on an empty input: " + m.inboxWhat(c) + " · Ctrl+T the next card")
+	if len(q.options) > 0 {
+		hint(fmt.Sprintf("1-%d then send answers · any other text is your answer · send on an empty input folds", min(len(q.options), 9)))
+	} else {
+		hint("type your answer then send · send on an empty input folds")
+	}
 	return out
+}
+
+// inboxMsgKey is the thread's row key of the message card c stands for: a
+// report's, when the thread draws it; "" none. The ids correlate, never the
+// text (chat v2.1 §3).
+func inboxMsgKey(ch *chatView, c inboxCard) string {
+	id, ok := strings.CutPrefix(c.key, "report:report:")
+	if !ok || ch == nil {
+		return ""
+	}
+	for _, e := range ch.entries {
+		if e.stream == "report" && e.id == id {
+			return "e:report:" + id
+		}
+	}
+	return ""
 }
 
 // inboxWhat names what the send key on an empty input does to open card c.
@@ -383,27 +394,111 @@ func (m *Model) inboxWhat(c inboxCard) string {
 	return "its page"
 }
 
-// inboxBand is the pending band's line (§4.1): the open cards, oldest
-// first, "2 waiting: ask coder · merge <PR>"; nil with none.
-func inboxBand(cards []inboxCard, w int) Line {
-	var words []string
+// inboxPending is master's thread's pending line (chat v2.1 §3): its open
+// cards in one line, the focused one named; nil with none.
+func (m *Model) inboxPending(ch *chatView, w int) Line {
+	cards := m.inboxOpen()
+	focus := inboxFocus(ch, cards)
+	said := map[string]bool{}
+	what := ""
 	for _, c := range cards {
-		if !c.open {
-			continue
+		said[c.key] = inboxMsgKey(ch, c) != ""
+		if c.key == focus {
+			what = m.inboxWhat(c)
 		}
-		who := c.agent
-		if c.kind == "merge" || who == "" {
-			who = nowFirstLine(c.subject)
-		}
-		words = append(words, strings.TrimSpace(c.kind+" "+Preview(who)))
 	}
-	if len(words) == 0 {
-		return nil
-	}
-	return FitLine(Line{{Text: fmt.Sprintf("%d waiting: ", len(words)), Role: RoleAttention, Bold: true}, {Text: strings.Join(words, " · "), Role: RoleText}}, w)
+	return inboxPendingLine(cards, focus, said, what, composeSendKey(), w, m.chatAgentRole)
 }
 
-// chatBandOn: master's thread has an open card, the band's row is drawn.
+// composeSendKey is the key that sends in the chat, as its footer names it:
+// Ctrl+S, or Enter while input.enter_sends is on (setEnterSends).
+func composeSendKey() string {
+	for _, b := range composeBindings {
+		if b.Act == ActSend {
+			return keyCap(b.Keys)
+		}
+	}
+	return "Ctrl+S"
+}
+
+// chatAgentRole is an agent's name colour in the chat: master's mint, else
+// its provider's (chatRows).
+func (m *Model) chatAgentRole(name string) Role {
+	if name == "master" {
+		return RoleOK
+	}
+	if st := m.snap.agents[name]; st != nil {
+		return providerRole(st.provider, RoleText)
+	}
+	return RoleText
+}
+
+// inboxPendingLine is the open cards as one line in w cells: "◆ 1 pending
+// report · master", or with several "◆ 3 pending · master · report (1/3)",
+// the focused card's; its subject in grey unless said (a message of the
+// thread says it); then the keys: send, the key that sends (composeSendKey),
+// and what it does on an empty input (inboxWhat: its page is "review"),
+// Ctrl+T next with several. Narrow, what stays longest: the count, then
+// the send key, then Ctrl+T, then the card's words, cut first; under the
+// count and the send key, the line cut. nil with no open card.
+func inboxPendingLine(cards []inboxCard, focus string, said map[string]bool, what, send string, w int, role func(string) Role) Line {
+	var open []inboxCard
+	for _, c := range cards {
+		if c.open {
+			open = append(open, c)
+		}
+	}
+	if len(open) == 0 {
+		return nil
+	}
+	i := max(0, slices.IndexFunc(open, func(c inboxCard) bool { return c.key == focus }))
+	c := open[i]
+	dot := Seg{Text: " · ", Role: RoleMuted}
+	l := Line{{Text: GlyphGate + " ", Role: RoleAttention}, {Text: fmt.Sprintf("%d pending", len(open)), Role: RoleAttention, Bold: true}}
+	agent := func() {
+		if c.agent == "" {
+			return
+		}
+		r := RoleText
+		if role != nil {
+			r = role(c.agent)
+		}
+		l = append(l, dot, Seg{Text: Preview(c.agent), Role: r, Bold: true})
+	}
+	if len(open) == 1 {
+		l = append(l, Seg{Text: " " + c.kind, Role: RoleAttention, Bold: true})
+		agent()
+	} else {
+		agent()
+		l = append(l, dot, Seg{Text: c.kind, Role: RoleText}, Seg{Text: fmt.Sprintf(" (%d/%d)", i+1, len(open)), Role: RoleMuted})
+	}
+	if c.subject != "" && !said[c.key] {
+		l = append(l, dot, Seg{Text: Preview(nowFirstLine(c.subject)), Role: RoleMuted})
+	}
+	verb := strings.TrimPrefix(what, "its ")
+	if verb == "page" {
+		verb = "review"
+	}
+	keys := Line{{Text: send, Role: RoleAccent, Bold: true}, {Text: " " + verb, Role: RoleMuted}}
+	if len(open) > 1 {
+		keys = append(keys, dot, Seg{Text: "Ctrl+T", Role: RoleAccent, Bold: true}, Seg{Text: " next", Role: RoleMuted})
+	}
+	count := Line{l[0], l[1]}
+	for _, k := range []Line{keys, keys[:2]} { // both keys, then the send key alone
+		for _, gap := range []string{"    ", " "} {
+			if room := w - Width(gap) - k.Width(); room >= count.Width() {
+				if l.Width() > room {
+					l = FitLine(l, room)
+				}
+				return append(append(l, Seg{Text: gap}), k...)
+			}
+		}
+	}
+	return FitLine(l, w)
+}
+
+// chatBandOn: master's thread has an open card, the pending line is drawn
+// (chat v2.1 §3).
 func (m *Model) chatBandOn(c *composeState) bool {
 	return chatInbox(c.chat) && len(m.inboxOpen()) > 0
 }
@@ -428,6 +523,7 @@ func (m *Model) inboxAct(c *composeState) (tea.Cmd, bool) {
 			if !typedProofQuestion(a, q.qid) {
 				ch.unfold, ch.dirty = q.key(), true
 				m.chatLayout(c)
+				m.chatShow(c, inboxCardKey+card.key)
 				return nil, true
 			}
 			if bus.PromoteQuestion(q.qid) {
@@ -464,10 +560,46 @@ func (m *Model) inboxNext(c *composeState) bool {
 	return true
 }
 
+// inboxStrip is the header's strip from master's chat's open cards
+// (board-redesign §4.2): the merges, the rest to decide; decide + merge is
+// the one count, "◆ N for you".
+func (m *Model) inboxStrip(unread int) queueStrip {
+	q := queueStrip{unread: unread}
+	for _, c := range m.inboxOpen() {
+		if c.kind == "merge" {
+			q.merge++
+		} else {
+			q.decide++
+		}
+	}
+	return q
+}
+
+// openInbox is the chat on master focused on its oldest open card and
+// scrolled to it (board-redesign §4.2, §6): T, and the header's count.
+func (m *Model) openInbox() tea.Cmd {
+	m.openMasterChat()
+	cmd := m.chatSync()
+	c := m.ui.compose
+	if c == nil || !chatInbox(c.chat) {
+		return cmd
+	}
+	m.chatLayout(c) // a new window, a new thread (chatSync): no focus yet, the oldest card is the focus
+	if k := inboxFocus(c.chat, m.inboxOpen()); k != "" {
+		m.chatShow(c, inboxCardKey+k)
+	}
+	return cmd
+}
+
 // chatShow scrolls the thread so key's first row is in view.
 func (m *Model) chatShow(c *composeState, key string) {
 	ch := c.chat
 	at := slices.Index(ch.keys, key)
+	if k, ok := strings.CutPrefix(key, inboxCardKey); ok && at < 0 { // a pending card has no row: its report's message has (chat v2.1 §3)
+		if mk := inboxMsgKey(ch, inboxCard{key: k}); mk != "" {
+			at = slices.Index(ch.keys, mk)
+		}
+	}
 	if at < 0 {
 		return
 	}

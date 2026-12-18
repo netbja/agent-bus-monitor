@@ -66,15 +66,6 @@ func TestHeaderDecisionsBell(t *testing.T) {
 		if !strings.Contains(text, c.want) || strings.Contains(text, "waiting for you") {
 			t.Fatalf("asks %d: %q, want %q", c.n, text, c.want)
 		}
-		// the shell's strip chip says the same
-		d = headerData{project: "p", icons: iconsNerd, shell: true, strip: queueStrip{decide: c.n}, health: health{ok: true}}
-		text = headerRows(d, 200, TierWide, 2)[0].text()
-		if !strings.Contains(text, c.want) {
-			t.Fatalf("strip %d: %q, want %q", c.n, text, c.want)
-		}
-	}
-	if got := stripLine(queueStrip{decide: 2}, iconsNerd, false).text(); got != nfBell+"2" {
-		t.Fatalf("narrow chip = %q", got)
 	}
 }
 

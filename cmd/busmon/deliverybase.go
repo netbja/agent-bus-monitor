@@ -26,9 +26,6 @@ import (
 // queue's record (baseoffer), and the dialog that shows the template's diff
 // and writes it on y (rolecfg.ApplyDeliveryBase), the person's act only.
 
-// forYouBaseKey is For you's offer row: never an item, never counted.
-const forYouBaseKey = "project:delivery-base"
-
 // baseOfferReader computes the open project's offer at now (the broker's
 // time) from rec (nil: not read); nil when there is none or it is dismissed.
 type baseOfferReader func(ctx context.Context, rec *bus.MergeQueueRecord, now time.Time) (*baseoffer.Offer, error)

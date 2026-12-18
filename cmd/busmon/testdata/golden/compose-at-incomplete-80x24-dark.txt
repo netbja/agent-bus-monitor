@@ -1,23 +1,23 @@
- agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ◆4  ●2        
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
 ─ Agents ─ 10 agents · 1 working│  Chat   @coder  │  ctx 85%       Directive ▼ │
 ╭─  1 Board   2 Plan   3 Activit│ ──────────────────────────────────────────── │
-│Waits on you · foureyes needs y│ ? sender not verified: a bus name is not bo… │
+│Done                           │ ? sender not verified: a bus name is not bo… │
 │In progress                    │                                              │
 │───────────────────────────────│ ──────────────── Mon 10-26 ───────────────── │
-│▌◆ ask review lot 1?      maste│ │ you  14:50 ?                               │
-│▌ ask · "Merge lot 1 now?"     │ │ review lot 1                               │
-│▌ ! answer · v page            │    ╭──────────────────────────────────────╮  │
+│▌› 1 other open                │ │ you  14:50 ?                               │
+│                               │ │ review lot 1                               │
+│                               │    ╭──────────────────────────────────────╮  │
 │                               │    │ cmd/                                 │  │
-│ ◆ prompt need a decision on th│    │ cmd/busmon/compose.go                │  │
-│  wait                         │    │ cmd/busmon/                          │  │
-│  c chat · v page              │    │ cmd/busmon/tea_compose.go            │  │
+│                               │    │ cmd/busmon/compose.go                │  │
+│                               │    │ cmd/busmon/                          │  │
+│                               │    │ cmd/busmon/tea_compose.go            │  │
 │                               │    │ docs/                                │  │
-│ ◆ prompt blocked: waiting for │  ● │ docs/my notes.md                     │─ │
-│  wait                         │ ╭──╰──────────────────────────────────────╯╮ │
-│  screen not readable here: no │ │ ❯ Please read @c                         │ │
-│  t terminal · c chat · v page │ │                                          │ │
+│                               │  ● │ docs/my notes.md                     │─ │
+│                               │ ╭──╰──────────────────────────────────────╯╮ │
+│                               │ │ ❯ Please read @c                         │ │
+│                               │ │                                          │ │
 │                               │ ╰──────────────────────────────────────────╯ │
 ╰───────────────────────────────│ ↑↓ choose   Enter insert   Tab open folder   │
 ›                               │ Esc keep text         list incomplete (the … │

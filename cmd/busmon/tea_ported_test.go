@@ -219,7 +219,6 @@ func TestLookupMatrix(t *testing.T) {
 		{"activity End is live", ModeShell, PanelActivity, TierWide, kc(keyEnd), ActLive},
 		{"activity G is live", ModeShell, PanelActivity, TierWide, rk('G'), ActLive},
 		{"agents End is last", ModeShell, PanelAgents, TierWide, kc(keyEnd), ActLast},
-		{"for you End is last", ModeShell, PanelForYou, TierWide, kc(keyEnd), ActLast},
 		{"now G is last", ModeShell, PanelNow, TierWide, rk('G'), ActLast},
 		{"input q is text", ModeInput, PanelAgents, TierWide, rk('q'), ActNone},
 		{"input Tab completes", ModeInput, PanelAgents, TierWide, kc(keyTab), ActComplete}, // named for the tour; the field still completes

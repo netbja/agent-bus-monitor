@@ -2,7 +2,7 @@
 │  master down                                                                                                   c chat│
 │                                                                                                                      │
 │████▓▓▓▒▒▒▒▒░░···──────────── ?2  2/17 merged                                                                         │
-│v0.37 · Waits on you · person needs a decision · enter                                                                │
+│v0.37 · Waits on you · coder2 needs a merge · m                                                                       │
 │For you · 2 questions: follow 3 asks Pick the pin policy · enter opens it                                             │
 │                                                                                                                      │
 │                                         merged 2 merge 2  review 3 worki… 1 for …* 2 block… 0 ready 2  waits 7       │

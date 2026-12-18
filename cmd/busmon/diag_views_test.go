@@ -147,7 +147,9 @@ func TestDiagnosisPlanScopeAndReviewerStates(t *testing.T) {
 	freshGate(st, "foureyes", "idle")
 	st.asks = append(st.asks, bus.Ask{ID: msID(shellNow.Add(-time.Minute)), From: "foureyes", Title: "which width?", Task: "outside", State: "open", Questions: []bus.AskQuestionState{{}}})
 	board, planLine := diagLines(t, st, shellNow, 0)
-	if !strings.HasPrefix(board, "Waits on you · foureyes needs an answer") {
+	// foureyes's ask names no Board task: master's chat's card, no Board card (board-redesign §3.1);
+	// the Board says what the Plan says, foureyes awaiting the person's answer.
+	if !strings.HasPrefix(board, "No eligible reviewer · ta title ta waits for foureyes (awaiting approval)") {
 		t.Fatalf("the Board: %q", board)
 	}
 	if !strings.HasPrefix(planLine, "v0.29 · No eligible reviewer · ta title ta waits for foureyes (awaiting approval)") {

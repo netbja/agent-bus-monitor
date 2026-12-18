@@ -1,23 +1,23 @@
- agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ◆4  ●2        
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 4 › R… ─ 4 · 4 act ─╮
-│Wai╭─ Writing to an agent ────────────────────────────────────────── 2/5 ─╮   │
-│In │                                                                      │───│
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 0 › R… ─ 0 · 4 act ─╮
+│Don╭─ Writing to an agent ────────────────────────────────────────── 2/5 ─╮   │
+│In │                                                                      │   │
 │───│ i opens the line at the bottom. Type @name then your text: that      │   │
-│▌◆ │ agent is woken and reads it. @all reaches every agent; tab completes │   │
-│▌ a│ a name.                                                              │   │
-│▌ !│                                                                      │   │
+│▌› │ agent is woken and reads it. @all reaches every agent; tab completes │   │
+│   │ a name.                                                              │   │
+│   │                                                                      │   │
 │   │   i     the line: @coder please rebase                               │   │
-│ ◆ │   I ^O  the compose window, several lines; Ctrl+S sends              │   │
-│  w│                                                                      │   │
-│  c│ Text without @name is a broadcast nobody reads: busmon asks for a    │   │
+│   │   I ^O  the compose window, several lines; Ctrl+S sends              │   │
+│   │                                                                      │   │
+│   │ Text without @name is a broadcast nobody reads: busmon asks for a    │   │
 │   │ second enter before it sends one.                                    │   │
-│ ◆ │                                                                      │   │
-│  w│ ○ ● ○ ○ ○   enter next · ← back · esc skip                           │   │
-│  s╰──────────────────────────────────────────────────────────────────────╯   │
-│  t terminal · c chat · v page                                                │
+│   │                                                                      │   │
+│   │ ○ ● ○ ○ ○   enter next · ← back · esc skip                           │   │
+│   ╰──────────────────────────────────────────────────────────────────────╯   │
+│                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               

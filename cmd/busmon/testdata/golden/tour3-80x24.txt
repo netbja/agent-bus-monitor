@@ -1,23 +1,23 @@
- agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ◆4  ●2        
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 4 › R… ─ 4 · 4 act ─╮
-│Wai╭─ Answering a question ───────────────────────────────────────── 3/5 ─╮   │
-│In │                                                                      │───│
-│───│ An agent that needs your decision asks a question. It shows in For   │   │
-│▌◆ │ you with ●, and the agent reads waiting.                             │   │
-│▌ a│                                                                      │   │
-│▌ !│   ! F4  open its questions                                           │   │
-│   │   1-9   pick an answer                                               │   │
-│ ◆ │   o     Other: write your own answer in the compose window           │   │
-│  w│                                                                      │   │
-│  c│ Your answer wakes the agent; nothing else is needed.                 │   │
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 0 › R… ─ 0 · 4 act ─╮
+│Don╭─ Answering a question ───────────────────────────────────────── 3/5 ─╮   │
+│In │                                                                      │   │
+│───│ An agent that needs your decision asks a question. It is a card in   │   │
+│▌› │ master's chat (T opens it), and the agent reads waiting.             │   │
 │   │                                                                      │   │
-│ ◆ │ ○ ○ ● ○ ○   enter next · ← back · esc skip                           │   │
-│  w╰──────────────────────────────────────────────────────────────────────╯   │
-│  screen not readable here: no holde…                                         │
-│  t terminal · c chat · v page                                                │
+│   │   ! F4  open its questions                                           │   │
+│   │   1-9   pick an answer                                               │   │
+│   │   o     Other: write your own answer in the compose window           │   │
+│   │                                                                      │   │
+│   │ Your answer wakes the agent; nothing else is needed.                 │   │
+│   │                                                                      │   │
+│   │ ○ ○ ● ○ ○   enter next · ← back · esc skip                           │   │
+│   ╰──────────────────────────────────────────────────────────────────────╯   │
+│                                                                              │
+│                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               

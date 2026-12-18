@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"slices"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -19,32 +18,12 @@ type queueStrip struct {
 	master                string // its name, the chip's word
 }
 
-func stripOf(items []attentionItem) queueStrip {
-	var q queueStrip
-	for _, it := range items {
-		switch {
-		case isDecide(it):
-			q.decide++
-		case isMergePR(it):
-			q.merge++
-		}
-	}
-	q.unread = unreadItems(items)
-	return q
-}
-
-// isDecide and isMergePR are a decide or merge chip's rows: what it counts
-// and what its click selects.
-func isDecide(it attentionItem) bool  { return it.Rank < rankMerge }
-func isMergePR(it attentionItem) bool { return it.Rank == rankMerge && it.Key != mergeUnknownKey }
-
 // headerHit is what a click on a header item does (§3.2).
 type headerHit int
 
 const (
 	hitNone headerHit = iota
-	hitDecide
-	hitMerge
+	hitInbox // "◆ N for you": the chat on master at its oldest open card (board-redesign §4.2)
 	hitUnread
 	hitChat   // "master N new": the chat on master (board-plan-refinements §7)
 	hitHealth // the health pill: F5, and its label (busmon-kanban §7.2)
@@ -70,8 +49,7 @@ type stripChip struct {
 }
 
 // stripChips are the strip's chips in their fixed order, a chip at 0 left
-// out; below the wide tier a chip loses its word ("♙2"). The decisions' glyph
-// and word follow decisionGlyph and decisionsWord.
+// out; below the wide tier a chip loses its word ("◆2").
 func stripChips(q queueStrip, icons string, wide bool) []stripChip {
 	var out []stripChip
 	for _, c := range []struct {
@@ -81,17 +59,14 @@ func stripChips(q queueStrip, icons string, wide bool) []stripChip {
 		role  Role
 		hit   headerHit
 	}{
-		{q.decide, decisionGlyph(icons), "", RoleAttention, hitDecide},
-		{q.merge, GlyphGate, "merge", RoleDispatch, hitMerge},
+		{q.decide + q.merge, GlyphGate, "for you", RoleAttention, hitInbox},
 		{q.unread, GlyphDotFull, "unread", RoleAttention, hitUnread},
 	} {
 		if c.n <= 0 {
 			continue
 		}
 		text := fmt.Sprintf("%s%d", c.glyph, c.n)
-		if wide && c.word == "" {
-			text = c.glyph + " " + decisionsWord(c.n)
-		} else if wide {
+		if wide {
 			text = fmt.Sprintf("%s %d %s", c.glyph, c.n, c.word)
 		}
 		out = append(out, stripChip{Line{{Text: text, Role: c.role}}, c.hit})
@@ -135,10 +110,8 @@ func (m *Model) headerClick(x, row int) tea.Cmd {
 			continue
 		}
 		switch s.hit {
-		case hitDecide: // Now's first Needs you row (For you is gone, busmon-future §4.3)
-			m.selectNowNeedsYou()
-		case hitMerge:
-			m.selectNowRow(nowMerge)
+		case hitInbox:
+			return m.openInbox()
 		case hitUnread:
 			m.goNextUnread()
 		case hitChat:
@@ -155,7 +128,3 @@ func (m *Model) headerClick(x, row int) tea.Cmd {
 	return nil
 }
 
-// forYouHas says For you lists a row ok accepts.
-func (m *Model) forYouHas(ok func(attentionItem) bool) bool {
-	return slices.ContainsFunc(m.forYou, ok)
-}
