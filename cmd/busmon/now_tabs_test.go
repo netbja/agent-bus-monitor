@@ -65,6 +65,12 @@ func TestThreeTabsKeys(t *testing.T) {
 	if !strings.Contains(m.grid().plain(), "1 Board") {
 		t.Fatalf("the narrow tab bar:\n%s", m.grid().plain())
 	}
+	if m = keys(t, m, '5'); m.layout.Active != PanelAgents { // board-redesign §6: 5 goes
+		t.Fatalf("narrow 5 shows %v", m.layout.Active)
+	}
+	if f := footerHintsOn(ModeShell, PanelAgents, TierNarrow, 300, nil, nil).text(); !strings.Contains(f, "1-4 view") || strings.Contains(f, "1-5") {
+		t.Fatalf("the narrow footer's views: %q", f)
+	}
 }
 
 // §4.4, §4.5: the selected row's drawer lines in the detail pane
@@ -72,7 +78,7 @@ func TestThreeTabsKeys(t *testing.T) {
 // selected; i types in the pane's box; ! on an ask row opens that ask.
 func TestNowDrawer(t *testing.T) {
 	pinLocal(t)
-	m := keys(t, nowShell(t, 160, 45), '1')
+	m, _ := boardShell(t, 160, 45, linkItems) // the ask on a Board task: an item alone is master's chat's card (board-redesign §3.1)
 	m.selectCardKey("task:spec-review")
 	if m.ui.now.selKey != "task:spec-review" || m.rd.open() || !paneNames(t, m, "task:spec-review") {
 		t.Fatalf("selected: %q page %v, the pane:\n%s", m.ui.now.selKey, m.rd.top(), m.grid().plain())
@@ -92,7 +98,7 @@ func TestNowDrawer(t *testing.T) {
 	// Ctrl+O in the box on an ask row: the answer's compose window, the
 	// typed text in it, never lost (reviewer-codex)
 	ask := m.snap.asks[0].ID
-	m.selectCardKey("ask:" + ask)
+	m.selectCardKey(cardOfItem(m, "ask:"+ask))
 	m = keys(t, m, 'r')
 	m = typeText(t, m, "dev")
 	if m = keys(t, m, kCtrlO); m.ui.compose == nil || m.ui.compose.kind != composeAnswer || m.ui.compose.askID != ask || string(m.ui.compose.area.text) != "dev" {
@@ -100,17 +106,17 @@ func TestNowDrawer(t *testing.T) {
 	}
 	m = keys(t, m, kEsc) // the window closes, its draft kept as For you's
 	// ! on an ask row: that ask's page
-	m.selectCardKey("ask:" + ask)
+	m.selectCardKey(cardOfItem(m, "ask:"+ask))
 	if m = keys(t, m, '!'); m.rd.top() == nil || m.rd.top().kind != ovAsk || m.rd.top().key != ask {
 		t.Fatalf("! on the ask row: page %+v", m.rd.top())
 	}
 }
 
 // §4.4, the directive: answering from Now records the same as from For you.
-// The same ask answered in free text from the drawer's box and from For
-// you's compose window leaves the same fields on the bus: its reply (human,
-// typed, said, qid) and its audit line; ! on the row opens the ask whose
-// digits answer through answer(n), as For you's do.
+// The same ask answered in free text from its card in master's chat (an
+// ask with no task, board-redesign §3.1) and from the ask's compose window
+// leaves the same fields on the bus: its reply (human, typed, said, qid) and
+// its audit line.
 func TestNowAnswerRecordsAsForYou(t *testing.T) {
 	b, r := bustest.Open(t)
 	ctx := context.Background()
@@ -182,13 +188,16 @@ func TestNowAnswerRecordsAsForYou(t *testing.T) {
 		}
 	}
 
-	// from Now: the drawer's box
+	// from master's chat (an ask with no task has no Board card, board-redesign
+	// §3.1): T focuses its card, the send key on an empty input unfolds its
+	// question, a typed answer and the send key answer it
 	viaNow := ask()
-	m := keys(t, shell(), '1')
-	m.selectCardKey("ask:" + viaNow)
-	m = keys(t, m, 'r')
+	m := keys(t, shell(), 'T', kCtrlS)
+	if c := m.ui.compose; c == nil || c.chat == nil || c.chat.unfold == "" {
+		t.Fatalf("the ask's question is not unfolded in master's chat: flash %q", m.ui.flash)
+	}
 	m = typeText(t, m, "the dev branch")
-	m, cmd := pressCmd(t, m, kEnter)
+	m, cmd := pressCmd(t, m, kCtrlS)
 	run(t, m, cmd)
 	// from For you: !, o (Other), the compose window, Ctrl+S
 	r.Del(ctx, bus.AsksKey(p)) // one open ask at a time: ! opens the oldest

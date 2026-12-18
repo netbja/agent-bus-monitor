@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread                                   15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 4 for you   ● 2 unread                                     15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) ╭──────────────────────────────────────────────────────────────────────────────────╮
 ╭─ Agents ──────────────────────────────────────────────│  Chat   @coder  │  ctx 85%                                           Directive ▼ │
@@ -13,27 +13,27 @@
 │  ○ ui-grok        quota     3m      —        —        │                                                                                  │
 ╰───────────────────────────────────────────────────────│                                                                                  │
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progre│                                                                                  │
-│Waits on you · foureyes needs you in its terminal · t  │                                                                                  │
-│In progress                                    4 Review│                                                                                  │
+│Done                                                   │                                                                                  │
+│In progress                                    0 Review│                                                                                  │
 │──────────────────────────────────────────────── ──────│                                                                                  │
-│▌◆ ask review lot 1?                 master · 4m  nothi│                                                                                  │
-│▌ ask · "Merge lot 1 now?"                             │                                                                                  │
-│▌ ! answer · v page                                    │                                                                                  │
+│▌› 1 other open                                   nothi│                                                                                  │
 │                                                       │                                                                                  │
-│ ◆ prompt need a decision on the … foureyes · 6m       │                                                                                  │
-│  wait                                                 │                                                                                  │
-│  c chat · v page                                      │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
 │                                                       │    ╭──────────────────────────────────────────────────────────────────────────╮  │
-│ ◆ prompt blocked: waiting for an… sentinel · 1m       │    │ cmd/                                                                     │  │
-│  wait                                                 │    │ cmd/busmon/compose.go                                                    │  │
-│  screen not readable here: no holder on this m…       │    │ cmd/busmon/                                                              │  │
-│  t terminal · c chat · v page                         │    │ cmd/busmon/tea_compose.go                                                │  │
+│                                                       │    │ cmd/                                                                     │  │
+│                                                       │    │ cmd/busmon/compose.go                                                    │  │
+│                                                       │    │ cmd/busmon/                                                              │  │
+│                                                       │    │ cmd/busmon/tea_compose.go                                                │  │
 │                                                       │    │ docs/                                                                    │  │
-│ ◆ answer look at b1                       coder       │    │ docs/my notes.md                                                         │  │
-│  review · asks your review                            │    │                                                                          │  │
-│  c chat · v page                                      │  ● │                                                                          │─ │
+│                                                       │    │ docs/my notes.md                                                         │  │
+│                                                       │    │                                                                          │  │
+│                                                       │  ● │                                                                          │─ │
 │                                                       │ ╭──╰──────────────────────────────────────────────────────────────────────────╯╮ │
-│ › 1 other open                                        │ ▌ ❯ Please read @c                                                             │ │
+│                                                       │ ▌ ❯ Please read @c                                                             │ │
 │                                                       │ ▌                                                                              │ │
 ╰───────────────────────────────────────────────────────│ ╰──────────────────────────────────────────────────────────────────────────────╯ │
 ›                                                       │ ↑↓ choose   Enter insert   Tab open folder   Esc keep text               6 files │

@@ -166,3 +166,21 @@ func TestCardChipBackspaceFrameEqualsTheFullPath(t *testing.T) {
 		t.Errorf("the fast twin refreshed %d times, the full %d: no fast path was tested", fast.cache.refreshes, full.cache.refreshes)
 	}
 }
+
+// Ctrl+O with a request's page open under the window attaches its board entry, by
+// the page's key alone (board-redesign-4: the For you panel that read it
+// went), not the Board card selected under the page.
+func TestComposeContextAttachesThePageUnderTheWindow(t *testing.T) {
+	pinLocal(t)
+	m, _ := boardShell(t, 160, 45, nil)
+	if !m.selectCardKey(chipCard) {
+		t.Fatalf("no card %s", chipCard)
+	}
+	const other = "fx-width"                           // another task's request
+	m.push(page{kind: ovRequest, key: "req:" + other}) // its page, as v opens it
+	m.openMessageCompose("", "coder")                  // the window over the page
+	m = keys(t, m, kCtrlO)
+	if c := m.ui.compose; c == nil || c.chip == nil || c.chip.ctx != "board:"+other {
+		t.Fatalf("Ctrl+O over %s's page: chip %+v", other, m.ui.compose.chip)
+	}
+}

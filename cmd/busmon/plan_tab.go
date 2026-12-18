@@ -651,7 +651,7 @@ func planFullLayout(l shellLayout) shellLayout {
 	if l.Input.H > 0 {
 		bottom = l.Input.Y
 	}
-	l.Tabs, l.Agents, l.ForYou, l.AgentRows, l.ForYouRows = Rect{}, Rect{}, Rect{}, 0, 0
+	l.Tabs, l.Agents, l.AgentRows = Rect{}, Rect{}, 0
 	l.Lower = Rect{0, top, l.Header.W, bottom - top}
 	l.Active, l.Visible = PanelPlan, []PanelID{PanelPlan}
 	return l

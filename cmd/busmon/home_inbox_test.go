@@ -41,73 +41,15 @@ func TestForYouHasNoPlanRows(t *testing.T) {
 	if n := len(decisions(items)); n != 0 {
 		t.Errorf("decisions count %d plan tasks", n)
 	}
-	if r, ok := nextPlanTask(s.planState); !ok || r.Task.ID != "a" {
-		t.Errorf("pointer %q %v, want a", r.Task.ID, ok)
-	}
 }
 
-func TestNextPlanTaskOrder(t *testing.T) {
-	for _, c := range []struct {
-		name string
-		s    snapshot
-		want string
-	}{
-		{"waiting first", planSnap(personTask("u", "u", plan.Upcoming), personTask("b", "b", plan.Blocked), personTask("w", "w", plan.Waiting)), "w"},
-		{"then blocked", planSnap(personTask("u", "u", plan.Upcoming), personTask("b", "b", plan.Blocked)), "b"},
-		{"then upcoming", planSnap(personTask("d", "d", plan.Done), personTask("u", "u", plan.Upcoming)), "u"},
-		{"an agent's task never", planSnap(plan.Row{Task: plan.Task{ID: "c", Owner: "coder"}, State: plan.Waiting}), ""},
-		{"none", planSnap(personTask("d", "d", plan.Done)), ""},
-		{"no plan", snapshot{}, ""},
-	} {
-		r, ok := nextPlanTask(c.s.planState)
-		if got := map[bool]string{true: r.Task.ID}[ok]; got != c.want {
-			t.Errorf("%s: pointer %q, want %q", c.name, got, c.want)
-		}
-	}
-}
-
-// §9 The panel: no unread row, the pointer last; its label equals the
-// strip's words for the same items.
-func TestForYouPanelRowsAndLabel(t *testing.T) {
-	m := rowsFixture(t, false, false)
-	if unreadItems(m.forYou) == 0 {
-		t.Fatal("fixture has no unread line")
-	}
-	// One counter (requests-plan-redesign, correction 3): the label is the
-	// Work model's, which also counts the person's unblocked plan task the
-	// pointer names.
-	q := m.work.strip(0)
-	if q.decide == 0 || q.merge == 0 || q.decide+q.merge != m.work.youCount() || q.decide != stripOf(m.forYou).decide+1 {
-		t.Fatalf("fixture strip %+v, YOU %d, For you %+v", q, m.work.youCount(), stripOf(m.forYou))
-	}
-	if lbl := forYouLabel(queueStrip{merge: 2, unread: 3}); lbl != "2 merge" {
-		t.Errorf("a part at 0 is left out: %q", lbl)
-	}
-	if lbl := forYouLabel(queueStrip{unread: 3}); lbl != "" {
-		t.Errorf("nothing to decide or merge: %q", lbl)
-	}
-}
-
-// §9 The pointer is not a decision: never in the reminder;
-// Enter opens its task page.
-func TestPlanPointerIsNotADecision(t *testing.T) {
+// §9 A plan task is not a decision: never in the reminder.
+func TestPlanTaskIsNotADecision(t *testing.T) {
 	m := rowsFixture(t, false, false)
 	for _, it := range decisions(m.forYou) {
 		if strings.HasPrefix(it.Key, "plan") {
 			t.Errorf("a decision %q", it.Key)
 		}
-	}
-}
-
-// §3.3 The empty state (forYouEmpty, since For you went, busmon-future §4.3):
-// what is owed or "Nothing expected", then the pointer; no plan task, no
-// pointer line.
-func TestForYouEmptyThenPointer(t *testing.T) {
-	if got := plainOf(forYouEmpty(planSnap(personTask("w", "pick the order", plan.Waiting)), 0, 0)); got != "Nothing expected from you.\nNext for you: pick the order" {
-		t.Errorf("a Waiting task is the pointer, not a reason to say something is owed:\n%s", got)
-	}
-	if got := plainOf(forYouEmpty(snapshot{}, 0, 0)); got != "Nothing expected from you." {
-		t.Errorf("no plan, no pointer:\n%s", got)
 	}
 }
 

@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread                                                       15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 4 for you   ● 2 unread                                                         15:04:05 
  ♙ Charlie   pilot master   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44                             
 ╭─ Agents ──────────────────────────────────────────────────────╭──────────────────────────────────────────────────────────────────────────────────────────────╮
 │    agent          state     updated queue    ctx         mem  │  Chat   @master  │  ctx 21%                                                      Directive ▼ │
@@ -14,27 +14,27 @@
 │  ○ ui-kimi        paused    9m      —        —           —    │   ◆ ask · master · review lot 1?                                                             ┃
 ╰───────────────────────────────────────────────────────────────│     asks you: "Merge lot 1 now?"                                                             ┃
 ╭─  1 Board   2 Plan   3 Activity · 10 new   ───────────────────│                                                                                              ┃
-│Waits on you · foureyes needs you in its terminal · t          │   ◆ wait · sentinel                                                                          ┃
-│In progress                        4 Review                    │     sentinel waits on its terminal                                                           ┃
+│Done                                                           │   ◆ wait · sentinel                                                                          ┃
+│In progress                        0 Review                    │     sentinel waits on its terminal                                                           ┃
 │──────────────────────────────────── ──────────────────────────│                                                                                              ┃
-│▌◆ ask review lot 1?     master · 4m  nothing here             │   ◆ gate · coder · look at b1                                                                ┃
-│▌ ask · "Merge lot 1 now?"                                     │     asks your review                                                                         ┃
-│▌ ! answer · v page                                            │                                                                                              ┃
+│▌› 1 other open                       nothing here             │   ◆ gate · coder · look at b1                                                                ┃
+│                                                               │     asks your review                                                                         ┃
+│                                                               │                                                                                              ┃
 │                                                               │ ▌ Charlie  15:05                                                                             ┃
-│ ◆ prompt need a decision on the wi…                           │ ▌ Start with the Board. Keep the blue edge as in Agents.                                     ┃
-│  wait                                                         │                                                                                              ┃
-│  c chat · v page                                              │ ▌ master  15:06 ?                                                                            ┃
+│                                                               │ ▌ Start with the Board. Keep the blue edge as in Agents.                                     ┃
+│                                                               │                                                                                              ┃
+│                                                               │ ▌ master  15:06 ?                                                                            ┃
 │                                                               │ ▌ Planned                                                                                    ┃
-│ ◆ prompt blocked: waiting for an a…                           │ ▌                                                                                            ┃
-│  wait                                                         │ ▌ · @coder: the Board in blue                                                                ┃
-│  screen not readable here: no hold…                           │ ▌ · @architect: the specs                                                                    ┃
-│  t terminal · c chat · v page                                 │ ▌                                                                                            ┃
+│                                                               │ ▌                                                                                            ┃
+│                                                               │ ▌ · @coder: the Board in blue                                                                ┃
+│                                                               │ ▌ · @architect: the specs                                                                    ┃
+│                                                               │ ▌                                                                                            ┃
 │                                                               │ ▌ Five choices left for the chat.                                                            ┃
-│ ◆ answer look at b1           coder                           │                                                                                              ┃
-│  review · asks your review                                    │ ▌ Charlie  15:07 ?                                                                           ┃
-│  c chat · v page                                              │ ▌ A long line that wraps: word word word word word word word word word word word word word   ┃
+│                                                               │                                                                                              ┃
+│                                                               │ ▌ Charlie  15:07 ?                                                                           ┃
+│                                                               │ ▌ A long line that wraps: word word word word word word word word word word word word word   ┃
 │                                                               │ ▌ word word word word word word word word word word word word word word word word word word  ┃
-│ › 1 other open                                                │ ▌ word word word word word word word word word                                               ▼
+│                                                               │ ▌ word word word word word word word word word                                               ▼
 │                                                               │  ◆ master · needs your decision ──────────────────────────────────────────────────────────── │
 │                                                               │ 4 waiting: wait foureyes · ask master · wait sentinel · gate coder                           │
 │                                                               │ ╭──────────────────────────────────────────────────────────────────────────────────────────╮ │

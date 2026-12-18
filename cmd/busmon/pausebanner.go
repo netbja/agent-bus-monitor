@@ -3,24 +3,13 @@ package main
 import (
 	"slices"
 	"strings"
-
-	tea "charm.land/bubbletea/v2"
 )
 
 // The pause banner (busmon-suspended-banner, the person 2026-11-22): a
 // suspended or paused project says so on a full-width row under the header,
-// on every page (the Projects page included), /resume named; For you's first
-// line says the same, Enter on it the /resume question. It takes the
+// on every page (the Projects page included), /resume named. It takes the
 // stopped-project banner's row: a suspended project reached by a switch is
 // suspended first, its way back still named.
-
-// forYouResumeKey is For you's pause row: never an item, never counted;
-// forYouStartKey the same row on a paused project reached stopped by a
-// switch, whose way back is S (resume lifts a pause, it starts nothing).
-const (
-	forYouResumeKey = "project:resume"
-	forYouStartKey  = "project:start"
-)
 
 // bannerShown: the row under the header holds an alert (busmon-future §3):
 // the pause's, the stopped project's, or a health alert.
@@ -69,16 +58,6 @@ func (m Model) resumeQuestion() (title, body string) {
 		body = "Services, missing agents, then the pause lifted."
 	}
 	return "Resume " + m.cfg.project + "?", body
-}
-
-// resumeRow is Enter on For you's pause row: the /resume command.
-func (m *Model) resumeRow() tea.Cmd {
-	for _, c := range classCRows() {
-		if c.Name == "resume" {
-			return m.palAgentbus(&c, nil)
-		}
-	}
-	return nil
 }
 
 // isResume is the open suspended project's resume run (Z's or /resume's):

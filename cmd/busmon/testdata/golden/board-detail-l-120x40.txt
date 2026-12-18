@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 3 decisions   ● 2 unread               15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 3 for you   ● 2 unread                 15:04:05 
  ♙ Charlie   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44    
 ╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-9 of 10 ─╮
 │    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
@@ -12,29 +12,29 @@
 │  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                │
 │  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok              ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 4 · Review 2 › Blocked 1 ─────── 7 cards · 3 actions · 1 ⚠ ─╮
-│Waits on you · foureyes needs you in its terminal · t                                                                 │
-│In progress                          4 Review                               2 ─ evil name[2Jx · coder · age 3h ───────│
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 1 · Review 2 › Blocked 1 ─────── 4 cards · 3 actions · 1 ⚠ ─╮
+│Blocked · quota-fix: out of quota · w nudge qa                                                                        │
+│In progress                          1 Review                               2 ─ evil name[2Jx · coder · age 3h ───────│
 │────────────────────────────────────── ──────────────────────────────────────     w nudge · c reply · r reply here · …│
-│ ◆ ask review lot 1?       master · 4m ▌evil name[2Jx              coder · 3h                                         │
-│  ask · "Merge lot 1 now?"             ▌ review                                                                       │
-│  ! answer · v page                    ▌ ⚠ review with no gate open                                                   │
+│ busmon-charm-b             coder · 1h ▌evil name[2Jx              coder · 3h                                         │
+│  accepted 20m ago                     ▌ review                                                                       │
+│  c chat · v page                      ▌ ⚠ review with no gate open                                                   │
 │                                       ▌ c close or challenge · v page                                                │
-│ ◆ prompt need a decision on the widt…                                                                                │
-│  wait                                  spec-review               coder · 25m                                         │
-│  c chat · v page                        review · waits foureyes 25m                                                  │
-│                                         c chat · v page                                                              │
-│ ◆ answer look at b1             coder                                                                                │
-│  review · asks your review                                                                                           │
-│  c chat · v page                                                                                                     │
-│                                                                                                                      │
-│ busmon-charm-b             coder · 1h                                                                                │
-│  accepted 20m ago                                                                                                    │
-│  c chat · v page                                                                                                     │
-│                                                                                                                      │
 │ › 1 queued                                                                                                           │
+│                                        spec-review               coder · 25m                                         │
+│                                         review · waits foureyes 25m                                                  │
+│                                         c chat · v page                                                              │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- + - priority   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   F1 help   F5 health          
+ + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   F1 help   F5 health           

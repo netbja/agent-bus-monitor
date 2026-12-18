@@ -74,32 +74,13 @@ func TestBoardCardCountsItsOtherItems(t *testing.T) {
 	}
 }
 
-// An item with no stage is a ◆ card in In progress itself, never in the
-// other-open fold, which is closed by default: a prompt the person must answer
-// never hides (master's call on board-redesign-q6, option B until step 4).
-func TestBoardItemCardNeverInTheFold(t *testing.T) {
-	pinLocal(t)
-	st := bnShared(t, "coder/accepted")
-	st.asks = askOn("nope", "1700000000000-0") // names no board task: its own card
-	m, _, _ := bnScreen(t, st)
-	if len(m.board.Other) != 0 {
-		t.Errorf("%d cards in the other-open fold, want 0", len(m.board.Other))
-	}
-	if m.ui.now.open[boardFoldOther] {
-		t.Fatalf("the other-open fold is open: the test needs it closed")
-	}
-	text := boardColText(m, boardInProgress)
-	if !strings.Contains(text, GlyphGate+" ask q") {
-		t.Errorf("the ask's card, want it drawn in In progress with the fold closed:\n%s", text)
-	}
-}
-
-// With a Board filter set, an item's card with no stage is one the filter
-// shows: the diagnosis counts it once, never as hidden.
+// An item with no stage is no Board card (board-redesign §3.1, step 3): the
+// diagnosis, which reads the Board's cards, neither counts it nor calls it
+// hidden, with a filter set or not; master's chat holds it.
 func TestBoardFilterShowsFoldCardsToTheDiagnosis(t *testing.T) {
 	pinLocal(t)
 	st := bnShared(t, "coder/accepted")
-	st.asks = askOn("nope", "1700000000000-0") // names no board task: its own card
+	st.asks = askOn("nope", "1700000000000-0") // names no board task
 	m, _, _ := bnScreen(t, st)
 	key := ""
 	for _, c := range m.board.You {
@@ -108,21 +89,16 @@ func TestBoardFilterShowsFoldCardsToTheDiagnosis(t *testing.T) {
 		}
 	}
 	if key == "" {
-		t.Fatalf("no item card without a stage: %+v", m.board.You)
+		t.Fatalf("no item without a stage: %+v", m.board.You)
 	}
-	m.ui.now.filter = "all"
-	ts, _ := diagTasksOf(m.diagInputOf())
-	found := 0
-	for _, d := range ts {
-		if d.ID == key {
-			found++
-			if d.Hidden {
-				t.Errorf("%s hidden under filter %q, which shows it", key, m.ui.now.filter)
+	for _, filter := range []string{"", "all"} {
+		m.ui.now.filter = filter
+		ts, _ := diagTasksOf(m.diagInputOf())
+		for _, d := range ts {
+			if d.ID == key {
+				t.Errorf("filter %q: %s in the diagnosis (hidden %v): it is no Board card", filter, key, d.Hidden)
 			}
 		}
-	}
-	if found != 1 {
-		t.Errorf("%s in the diagnosis %d times, want 1", key, found)
 	}
 }
 
@@ -147,3 +123,25 @@ func TestBoardOtherOpenRowWithAnItemLifted(t *testing.T) {
 		t.Errorf("%d cards in the other-open fold, want 0", len(b.Other))
 	}
 }
+
+// §3.1, step 4 (moved from step 3, master's 1797526223144-0): an item with no stage is no Board card; it is counted, and
+// drawn in master's thread.
+func TestBoardUnlinkedItemLeavesTheBoard(t *testing.T) {
+	pinLocal(t)
+	st := bnShared(t, "coder/accepted")
+	st.asks = askOn("nope", "1700000000000-0") // names no board task
+	m, _, _ := bnScreen(t, st)
+	for c := range boardCols {
+		if strings.Contains(boardColText(m, boardCol(c)), GlyphGate+" ask q") {
+			t.Errorf("the unlinked ask is drawn in %v", boardCol(c))
+		}
+	}
+	if len(m.board.Other) != 0 || len(m.board.You) != 1 {
+		t.Errorf("other open %d, with an item %d: want 0 and 1", len(m.board.Other), len(m.board.You))
+	}
+	m = openChat(t, m, "master")
+	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, GlyphGate+" ask · coder · q 1700000000000-0") {
+		t.Errorf("the ask is not a card in master's thread:\n%s", pane)
+	}
+}
+

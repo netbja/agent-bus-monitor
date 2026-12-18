@@ -1,23 +1,14 @@
- agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙3  ●2        
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ◆3  ●2        
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie · +2 alert…
 ─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─────────────
-╭─  1 Board   2 Plan   3 Activity    ‹ In progress 5 › Rev… ─ 8 · 3 act · 2 ⚠ ─╮
-│Waits on you · foureyes needs you in its terminal · t                         │
-│In progress                         5 ─ acl-sync-3 · coder2 · age 4h ─────────│
+╭─  1 Board   2 Plan   3 Activity    ‹ In progress 2 › Rev… ─ 5 · 3 act · 2 ⚠ ─╮
+│Blocked · quota-fix: out of quota · w nudge qa                                │
+│In progress                         2 ─ acl-sync-3 · coder2 · age 4h ─────────│
 │─────────────────────────────────────     coder2 → master · 3h                │
-│                                          approved by foureyes                │
-│ ◆ prompt need a decision on the wid…     started 12:04  ·  no estimate yet   │
-│  wait                                    w nudge · c reply · r reply here · …│
-│  c chat · v page                                                             │
-│                                                                              │
-│ ◆ answer look at b1            coder                                         │
-│  review · asks your review                                                   │
-│  c chat · v page                                                             │
-│                                                                              │
-│▌acl-sync-3               coder2 · 4h                                         │
-│▌ ⚠ no reply 3h since accept                                                  │
-│▌ w nudge · c chat · v page                                                   │
+│▌acl-sync-3               coder2 · 4h     approved by foureyes                │
+│▌ ⚠ no reply 3h since accept              started 12:04  ·  no estimate yet   │
+│▌ w nudge · c chat · v page               w nudge · c reply · r reply here · …│
 │                                                                              │
 │ busmon-charm-b            coder · 1h                                         │
 │  accepted 20m ago                                                            │
@@ -25,6 +16,15 @@
 │                                                                              │
 │ ▼ 5 queued                                                                   │
 │                                                                              │
+│ cleaning-6-wake wake on deman… coder                                         │
+│  waits · after cleaning-5                                                    │
+│  c chat · v page                                                             │
+│                                                                              │
+│ cleaning-7-autopark auto-park… coder                                         │
+│  waits · after cleaning-5                                                    │
+│  c chat · v page                                                             │
+│                                                                              │
+│ cleaning-8-retire retire by r… coder                                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- + - priority   ←→ h l column   d done   T triage   F1 help   F5 health         
+ + - priority   ←→ h l column   d done   T inbox   F1 help   F5 health          

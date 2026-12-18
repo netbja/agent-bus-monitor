@@ -39,22 +39,14 @@ func planShell(t *testing.T, w, h int) Model {
 // §9 Keys: the main screen's footer holds enter, T, p, F1 and F5 at the
 // narrow width before any other key; p follows T.
 func TestFooterKeepsPlanAfterTriage(t *testing.T) {
-	f := footerHintsOn(ModeShell, PanelForYou, TierNarrow, 60, nil, nil).text()
-	for _, w := range []string{"enter", "T triage", "p P plan", "F1", "F5"} {
+	f := footerHintsOn(ModeShell, PanelAgents, TierNarrow, 80, nil, nil).text() // For you's view is gone (board-redesign §6): a view with one key of its own
+	for _, w := range []string{"enter", "T inbox", "p P plan", "F1", "F5"} {
 		if !strings.Contains(f, w) {
 			t.Errorf("narrow footer lacks %q: %q", w, f)
 		}
 	}
-	if strings.Index(f, "p P plan") < strings.Index(f, "T triage") {
+	if strings.Index(f, "p P plan") < strings.Index(f, "T inbox") {
 		t.Errorf("p before T: %q", f)
-	}
-}
-
-// foureyes on step 1 (home-inbox): the label with one decision reads
-// "1 decide".
-func TestForYouLabelOneDecide(t *testing.T) {
-	if got := forYouLabel(queueStrip{decide: 1, merge: 1}); got != "1 decide "+GlyphNone+" 1 merge" {
-		t.Errorf("label %q", got)
 	}
 }
 

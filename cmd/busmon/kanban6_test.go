@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"testing"
@@ -51,6 +52,34 @@ func drawerShell(t *testing.T, w, h int, edit func(*snapshot)) Model {
 		t.Fatal("no spec-review card")
 	}
 	return keys(t, m) // a build: the detail pane shows the selected card (board-redesign §3.2)
+}
+
+// linkItems puts the fixture's first ask and foureyes's wait on Board tasks
+// of their own: an item with no task is a card in master's chat, not on the
+// Board (board-redesign §3.1), and the detail pane is a Board card's.
+func linkItems(s *snapshot) {
+	at := shellNow.Add(-time.Hour)
+	entry := func(owner string) bus.BoardEntry {
+		return bus.BoardEntry{Owner: owner, State: "accepted", Updated: at.Unix(), Request: &bus.RequestInfo{ID: msID(at), From: "master",
+			Target: owner, CreatedAt: at.UnixMilli(), AcceptedAt: at.UnixMilli()}}
+	}
+	s.board["fx-width"] = entry("foureyes")
+	s.asks = append([]bus.Ask(nil), s.asks...)
+	s.asks[0].Task = "lot-1"
+	s.board["lot-1"] = entry(cmp.Or(s.asks[0].From, "master"))
+}
+
+// cardOfItem is the Board card that holds the item keyed key (an ask's
+// "ask:<id>", a wait's "wait:<agent>:<ms>"), "" none.
+func cardOfItem(m Model, key string) string {
+	for _, c := range m.board.You {
+		for _, it := range c.Attn {
+			if it.Key == key || "ask:"+it.Key == key {
+				return c.Row.Key
+			}
+		}
+	}
+	return ""
 }
 
 // threadReply is an entry of spec-review's thread (nowSnap's), from coder
@@ -167,7 +196,7 @@ func TestDrawerNoRoomForTheMessage(t *testing.T) {
 // ask its open question, a waiting agent its words.
 func TestDrawerSaysWhatTheCardNeeds(t *testing.T) {
 	pinLocal(t)
-	m, _ := boardShell(t, 160, 45, nil)
+	m, _ := boardShell(t, 160, 45, linkItems)
 	want := map[string]string{}
 	for _, it := range m.forYou {
 		switch {
@@ -185,7 +214,7 @@ func TestDrawerSaysWhatTheCardNeeds(t *testing.T) {
 		t.Fatalf("fixture: want an ask and a wait in For you: %v", want)
 	}
 	for key, need := range want {
-		if need == "" || !m.selectCardKey(key) {
+		if need == "" || !m.selectCardKey(cardOfItem(m, key)) {
 			t.Fatalf("fixture: card %s, need %q", key, need)
 		}
 		n := keys(t, m) // the pane shows the selected card (board-redesign §3.2)
@@ -212,7 +241,7 @@ func TestDrawerGoldens(t *testing.T) {
 // newest report, the one its For you item holds, in full.
 func TestDrawerWaitShowsTheAgentsReport(t *testing.T) {
 	pinLocal(t)
-	m, _ := boardShell(t, 160, 45, nil)
+	m, _ := boardShell(t, 160, 45, linkItems)
 	var key string
 	for _, it := range m.forYou {
 		if strings.HasPrefix(it.Key, "wait:foureyes:") {
@@ -226,7 +255,7 @@ func TestDrawerWaitShowsTheAgentsReport(t *testing.T) {
 	id := fmt.Sprintf("%d-7", shellNow.Add(-2*time.Minute).UnixMilli()) // a report's Message is its headline, Full its text
 	m = step(t, m, tailMsg{events: []bus.Event{{Kind: "report", ID: id, Agent: "foureyes", Target: "master",
 		Message: "the width rule", Full: text}}})
-	if !m.selectCardKey(key) {
+	if !m.selectCardKey(cardOfItem(m, key)) {
 		t.Fatalf("not selected: %s", key)
 	}
 	m = keys(t, m) // the pane shows the selected card (board-redesign §3.2)
@@ -249,6 +278,7 @@ func TestDrawerAskQuestions(t *testing.T) {
 		{"first answered", true, "needs you: Tag a release?"},
 	} {
 		m, _ := boardShell(t, 160, 45, func(s *snapshot) {
+			linkItems(s)
 			if c.answered {
 				a := s.asks[0]
 				a.Questions = append([]bus.AskQuestionState(nil), a.Questions...)
@@ -257,7 +287,7 @@ func TestDrawerAskQuestions(t *testing.T) {
 			}
 		})
 		key := "ask:" + m.snap.asks[0].ID
-		if !m.selectCardKey(key) {
+		if !m.selectCardKey(cardOfItem(m, key)) {
 			t.Fatalf("%s: no card %s", c.name, key)
 		}
 		m = keys(t, m) // the pane shows the selected card (board-redesign §3.2)

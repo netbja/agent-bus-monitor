@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread               15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 4 for you   ● 2 unread                 15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   ‖ held by quota grok 100% · resets 15:44  
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
 ╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
@@ -7,24 +7,24 @@
 │  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot · armed            see my ask             ┃
 │  ▲ sentinel       bl╭─ Useful keys ────────────────────────────────────────────────────── 4/5 ─╮alth ok              │
 │  ✓ architect      do│                                                                          │ec merged            │
-│  ○ coder          pa│   T      the first For you card: what waits for you, most urgent first   │smon-charm-b: b1 she…▼
+│  ○ coder          pa│   T      the chat on master at the oldest open card: what waits for you  │smon-charm-b: b1 she…▼
 ╰─────────────────────│   enter  open a line (once: in place; twice: the full text)              │─────────────────────╯
-╭─  1 Board   2 Plan  │   u      the next unread line for you                                    │4 cards · 4 actions ─╮
-│Waits on you · fourey│   p P    the Plan full screen (esc returns)                              │                     │
-│In progress          │   f      filter Activity                                                 │aster · age 4m ──────│
-│─────────────────────│   + -    Board and Plan: a tracked request's priority; agents take high  │e lot 1 now? (1      │
-│▌◆ ask review lot 1? │          first                                                           │                     │
-│▌ ask · "Merge lot 1 │   F1 ?   help, every key                                                 │ · 4m                │
-│▌ ! answer · v page  │   F3     services                                                        │                     │
-│                     │   F5     project health                                                  │ge                   │
-│ ◆ prompt need a deci│   q      quit                                                            │                     │
-│  wait               │                                                                          │                     │
-│  c chat · v page    │ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │
+╭─  1 Board   2 Plan  │   u      the next unread line for you                                    │0 cards · 4 actions ─╮
+│Done                 │   p P    the Plan full screen (esc returns)                              │                     │
+│In progress          │   f      filter Activity                                                 │                     │
+│─────────────────────│   + -    Board and Plan: a tracked request's priority; agents take high  │                     │
+│▌› 1 other open      │          first                                                           │                     │
+│                     │   F1 ?   help, every key                                                 │                     │
+│                     │   F3     services                                                        │                     │
+│                     │   F5     project health                                                  │                     │
+│                     │   q      quit                                                            │                     │
+│                     │                                                                          │                     │
+│                     │ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │
 │                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
-│ ◆ prompt blocked: waiting for an ans…                                                                                │
-│  wait                                                                                                                │
-│  screen not readable here: no holder…                                                                                │
-│  t terminal · c chat · v page                                                                                        │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  enter next   ← back   esc skip                                                                                         

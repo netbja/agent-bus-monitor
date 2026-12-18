@@ -118,12 +118,6 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 	return nil, false
 }
 
-// selectNowNeedsYou selects the Board's first For you card that is no
-// merge (the decide chip's click); false when it has none.
-func (m *Model) selectNowNeedsYou() bool {
-	return m.selectNowRow(func(r nowRow) bool { return r.Section == nowNeedsYou && !nowMerge(r) })
-}
-
 // selectNowRow selects the Board's first card ok accepts that the filter
 // shows, in drawing order, its group unfolded; false when none.
 func (m *Model) selectNowRow(ok func(nowRow) bool) bool {

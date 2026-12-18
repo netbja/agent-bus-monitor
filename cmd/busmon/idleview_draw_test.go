@@ -28,8 +28,11 @@ func TestIdleViewLayoutA(t *testing.T) {
 	for _, size := range [][2]int{{140, 40}, {80, 24}, {60, 20}} {
 		m := idleAt(t, size[0], size[1])
 		got := m.grid().plain()
-		q := stripOf(m.forYou)
-		for _, want := range []string{" you ", " team ", " next ", "█", forYouLabel(q), "foureyes", "waiting", " idle",
+		q := m.inboxStrip(0)
+		if q.decide == 0 {
+			t.Fatalf("fixture: nothing to decide in master's chat")
+		}
+		for _, want := range []string{" you ", " team ", " next ", "█", strconv.Itoa(q.decide) + " decide", "foureyes", "waiting", " idle",
 			"claude 62% 5h", "grok held", "16:04"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("%dx%d: no %q:\n%s", size[0], size[1], want, got)
@@ -52,7 +55,7 @@ func TestIdleViewNarrow(t *testing.T) {
 	pinLocal(t)
 	m := idleAt(t, 40, 12)
 	got := m.grid().plain()
-	n := stripOf(m.forYou)
+	n := m.inboxStrip(0)
 	for _, want := range []string{strconv.Itoa(n.decide+n.merge) + " need you", "waiting", "idle", "next"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q:\n%s", want, got)
@@ -196,7 +199,7 @@ func TestIdleViewWideButShort(t *testing.T) {
 // merge counts when the person's m may do it (busmon-kanban §3.4).
 func TestIdleViewCountsMerges(t *testing.T) {
 	m := idleAt(t, 140, 40)
-	q := m.board.strip(0)
+	q := m.inboxStrip(0)
 	m.snap.mergeQ.Items = append(m.snap.mergeQ.Items, bus.MergeItem{Head: "abc123" + strings.Repeat("0", 34), Branch: "coder/x", Title: "merge PR 7", Mergeable: true})
 	m.refresh()
 	d := m.idleData()

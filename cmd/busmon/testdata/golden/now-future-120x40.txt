@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 3 decisions   ◆ 1 merge   ● 2 unread   15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 4 for you   ● 2 unread                 15:04:05 
  ♙ Charlie   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44    
  ⚠ master is down: no request can be cancelled or reassigned · +4 alerts (F5)                                           
 ╭─ Agents ───────────────────────────────────────── 9 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-8 of 9 ─╮
@@ -12,29 +12,29 @@
 │  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                │
 │  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok              ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 4 · Review 2 › Blocked 1 ───────────── 7 cards · 4 actions ─╮
-│Waits on you · foureyes needs you in its terminal · t                                                                 │
-│In progress                          4 Review                               2 ─ review lot 1? · master · age 4m ──────│
-│────────────────────────────────────── ──────────────────────────────────────     needs you: Merge lot 1 now? (1      │
-│▌◆ ask review lot 1?       master · 4m  ◆ merge x                       coder     more questions)                     │
-│▌ ask · "Merge lot 1 now?"               merge · x: ready to merge                master → people · 4m                │
-│▌ ! answer · v page                      m merge · v page                         review lot 1?                       │
-│                                                                                  ! answer · v page                   │
-│ ◆ prompt need a decision on the widt…  spec-review               coder · 25m                                         │
-│  wait                                   review · waits foureyes 25m                                                  │
-│  c chat · v page                        c chat · v page                                                              │
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 1 · Review 2 › Blocked 1 ───────────── 4 cards · 4 actions ─╮
+│Waits on you · coder needs a merge · m                                                                                │
+│In progress                          1 Review                               2 ─ busmon-charm-b · coder · age 1h ──────│
+│────────────────────────────────────── ──────────────────────────────────────     started 14:44  ·  no estimate yet   │
+│▌busmon-charm-b             coder · 1h  ◆ merge x                       coder     c reply · r reply here · v page     │
+│▌ accepted 20m ago                       merge · x: ready to merge                                                    │
+│▌ c chat · v page                        m merge · v page                                                             │
 │                                                                                                                      │
-│ ◆ answer look at b1             coder                                                                                │
-│  review · asks your review                                                                                           │
-│  c chat · v page                                                                                                     │
+│ › 1 queued                             spec-review               coder · 25m                                         │
+│                                         review · waits foureyes 25m                                                  │
+│                                         c chat · v page                                                              │
 │                                                                                                                      │
-│ busmon-charm-b             coder · 1h                                                                                │
-│  accepted 20m ago                                                                                                    │
-│  c chat · v page                                                                                                     │
 │                                                                                                                      │
-│ › 1 queued                                                                                                           │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- enter answer   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   F1 help   F5 health          
+ + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   F1 help   F5 health           

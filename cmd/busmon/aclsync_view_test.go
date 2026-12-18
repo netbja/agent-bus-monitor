@@ -164,11 +164,19 @@ func aclShell(t *testing.T, f *aclFake, env map[string]string, ancestor string, 
 	m = step(t, m, pollMsg{snap: snap, at: shellNow})
 	m.focusTab(PanelNow)
 	m.refresh()
-	m.selectCardKey(aclNowKey)
-	if m.lists.now.Selected() != aclNowKey {
-		t.Fatalf("no ACL row on Now: %q", m.lists.now.Selected())
-	}
 	return m
+}
+
+// aclV opens the box as the person does: the ACL card in master's chat, the
+// send key on an empty input (board-redesign §4.1, §4.3: no Board card).
+func aclV(t *testing.T, m Model) Model {
+	t.Helper()
+	m.refresh()
+	card, ok := inboxCardOf(&m, "acl", "")
+	if !ok {
+		t.Fatalf("no ACL card in master's chat: %+v", m.inboxOpen())
+	}
+	return keys(t, inboxFocusOn(t, openChat(t, m, "master"), card.key), kCtrlS)
 }
 
 var (
@@ -190,7 +198,7 @@ func TestACLConfirmRefusesAnAgent(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := &aclFake{answers: map[string][]aclAnswer{}}
-			m := keys(t, aclShell(t, f, c.env, c.ancestor, c.err), 'v')
+			m := aclV(t, aclShell(t, f, c.env, c.ancestor, c.err))
 			if m.ui.acl != nil || !m.ui.flashErr || len(f.verbs()) != 0 {
 				t.Fatalf("box %v, flash %q, calls %q", m.ui.acl != nil, m.ui.flash, f.verbs())
 			}
@@ -203,7 +211,7 @@ func TestACLConfirmRefusesAnAgent(t *testing.T) {
 // as the person; the result is said and the drift checked again.
 func TestACLConfirmRunsThePersonsYes(t *testing.T) {
 	f := &aclFake{answers: map[string][]aclAnswer{"all": {{out: `{"state":"in-sync","summary":"x","lines":[],"digest":"","applied":[{"kind":"-","user":"rev:old:reviewer-codex"},{"kind":"~","user":"agent"}]}`}}}}
-	m := keys(t, aclShell(t, f, nil, "", nil), 'v')
+	m := aclV(t, aclShell(t, f, nil, "", nil))
 	if m.ui.acl == nil || m.ui.acl.rep.Digest != "abcdef0123456789" {
 		t.Fatal("no box")
 	}
@@ -246,7 +254,7 @@ func TestACLConfirmRunsThePersonsYes(t *testing.T) {
 func TestACLConfirmChecksTheRefusalAgain(t *testing.T) {
 	f := &aclFake{answers: map[string][]aclAnswer{}}
 	env := map[string]string{}
-	m := keys(t, aclShell(t, f, env, "", nil), 'v')
+	m := aclV(t, aclShell(t, f, env, "", nil))
 	env["AGENT_BUS_AGENT"] = "coder"
 	m = keys(t, m, 'y', 'e', 's', kEnterACL)
 	if m.ui.acl != nil || !m.ui.flashErr || len(f.verbs()) != 0 {
@@ -260,7 +268,7 @@ func TestACLConfirmChecksTheRefusalAgain(t *testing.T) {
 func TestACLConfirmChangedAndFailed(t *testing.T) {
 	changed := `{"state":"drift","summary":"ACL out of sync: +0 to add, -2 to remove, ~0 rules to update","digest":"9999999999999999","lines":[{"kind":"-","user":"rev:a:b"},{"kind":"-","user":"rev:c:d"}],"applied":[],"error":"the drift changed since you confirmed: look again"}`
 	f := &aclFake{answers: map[string][]aclAnswer{"all": {{out: changed, code: 3}, {out: `{"state":"drift","summary":"x","lines":[],"digest":"","error":"users.acl not saved"}`, code: 1}}}}
-	m := keys(t, aclShell(t, f, nil, "", nil), 'v', 'y', 'e', 's')
+	m := keys(t, aclV(t, aclShell(t, f, nil, "", nil)), 'y', 'e', 's')
 	m, cmd := pressCmd(t, m, kEnterACL)
 	m = run(t, m, cmd)
 	if m.ui.acl == nil || m.ui.acl.rep.Digest != "9999999999999999" || m.ui.acl.typed != "" || m.ui.acl.busy || !strings.Contains(m.ui.acl.note, "changed") {
@@ -284,26 +292,24 @@ func TestACLConfirmChangedAndFailed(t *testing.T) {
 // Esc closes the box; a busy box ignores keys.
 func TestACLConfirmEdges(t *testing.T) {
 	f := &aclFake{answers: map[string][]aclAnswer{}}
-	m := aclShell(t, f, nil, "", nil)
-	m2 := m
+	m2 := aclShell(t, f, nil, "", nil)
 	m2.cfg.acl = nil
-	if m2 = keys(t, m2, 'v'); m2.ui.acl != nil || !m2.ui.flashErr {
+	if m2 = aclV(t, m2); m2.ui.acl != nil || !m2.ui.flashErr {
 		t.Errorf("no watcher: box %v flash %q", m2.ui.acl != nil, m2.ui.flash)
 	}
-	m2 = m
+	m2 = aclShell(t, f, nil, "", nil)
 	snap := m2.snap
 	snap.acl = aclViewOf(t, aclJSONGuarded)
-	m2.snap = snap
-	if m2 = keys(t, m2, 'v'); m2.ui.acl != nil {
-		t.Error("a box for a drift with nothing to confirm")
+	m2 = step(t, m2, pollMsg{snap: snap, at: shellNow})
+	if _, ok := inboxCardOf(&m2, "acl", ""); ok { // the guarded drift is the Board's Blocked card, nothing to confirm
+		t.Error("a card to confirm a drift with nothing to confirm")
 	}
-	m.refresh() // the lists are shared: m2's guarded drift moved the card to Blocked
-	m.selectCardKey(aclNowKey)
-	m = keys(t, m, 'v', kEscACL)
+	m := aclShell(t, f, nil, "", nil)
+	m = keys(t, aclV(t, m), kEscACL)
 	if m.ui.acl != nil {
 		t.Error("esc left the box open")
 	}
-	m = keys(t, m, 'v', 'y')
+	m = keys(t, aclV(t, m), 'y')
 	m.ui.acl.busy = true
 	if m = keys(t, m, kEscACL, 'x'); m.ui.acl == nil || m.ui.acl.typed != "y" {
 		t.Errorf("a busy box took keys: %+v", m.ui.acl)
@@ -322,7 +328,7 @@ func TestACLConfirmScrolls(t *testing.T) {
 	snap := m.snap
 	snap.acl = aclViewOf(t, js)
 	m.snap = snap
-	m = keys(t, m, 'v')
+	m = aclV(t, m)
 	if m.ui.acl == nil {
 		t.Fatal("no box")
 	}
@@ -377,9 +383,12 @@ func TestNowACLDrawerAndNoReply(t *testing.T) {
 	f := &aclFake{answers: map[string][]aclAnswer{}}
 	m := aclShell(t, f, nil, "", nil)
 	snap := m.snap
+	snap.acl = aclViewOf(t, aclJSONBlocked) // the Board's ACL card: a drift the yes cannot apply, in Blocked (the person's lines are master's chat's card, board-redesign §4.3)
 	snap.acl.Rep.Lines = append([]aclLine{{Kind: "?", User: "a\nb"}}, snap.acl.Rep.Lines...)
 	m = step(t, m, pollMsg{snap: snap, at: shellNow})
-	m.selectCardKey(aclNowKey) // its drawer's lines in the detail pane (board-redesign §3.2)
+	if !m.selectCardKey(aclNowKey) { // its drawer's lines in the detail pane (board-redesign §3.2)
+		t.Fatalf("no ACL card on the Board: %q", m.lists.now.Selected())
+	}
 	screen := m.grid().plain()
 	for _, want := range []string{`? "a\nb" ? (unknown)`, "more lines: v opens its box"} {
 		if !strings.Contains(screen, want) {
@@ -407,7 +416,7 @@ func TestNowACLDrawerAndNoReply(t *testing.T) {
 func TestACLConfirmRefusesWhatItCannotShow(t *testing.T) {
 	for _, size := range []tea.WindowSizeMsg{{Width: 21, Height: 40}, {Width: 140, Height: 5}, {Width: 40, Height: 40}, {Width: 140, Height: 7}} {
 		f := &aclFake{answers: map[string][]aclAnswer{"all": {{out: `{"state":"in-sync","summary":"x","lines":[],"digest":"","applied":[{"kind":"~","user":"agent"}]}`}}}}
-		m := keys(t, aclShell(t, f, nil, "", nil), 'v', 'y', 'e', 's')
+		m := keys(t, aclV(t, aclShell(t, f, nil, "", nil)), 'y', 'e', 's')
 		m = step(t, m, size)
 		if m.ui.acl == nil {
 			t.Fatalf("%v: the box closed on a resize", size)
@@ -450,7 +459,7 @@ func TestACLConfirmNeedsEveryLineShown(t *testing.T) {
 	snap := m.snap
 	snap.acl = aclViewOf(t, js)
 	m.snap = snap
-	m = keys(t, m, 'v', 'y', 'e', 's')
+	m = keys(t, aclV(t, m), 'y', 'e', 's')
 	m, cmd := pressCmd(t, m, kEnterACL)
 	if cmd != nil || len(f.verbs()) != 0 || !strings.Contains(m.ui.acl.note, "↓") {
 		t.Fatalf("applied with lines unseen: %q note %q", f.verbs(), m.ui.acl.note)
@@ -485,7 +494,7 @@ func TestACLConfirmShowsLongLinesWhole(t *testing.T) {
 	snap := m.snap
 	snap.acl = aclViewOf(t, js)
 	m.snap = snap
-	m = keys(t, m, 'v', 'y', 'e', 's')
+	m = keys(t, aclV(t, m), 'y', 'e', 's')
 	seen := map[string]bool{}
 	look := func() {
 		screen := m.grid().plain()

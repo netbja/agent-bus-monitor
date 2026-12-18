@@ -223,6 +223,16 @@ func chipOf(p PanelID, key string) (contextChip, bool) {
 	if p == PanelAgents && key != "" {
 		return mk("agent", key, "agent "+key)
 	}
+	return chipOfKey(key)
+}
+
+// chipOfKey is the chip a key names by its prefix alone: a page's key, or a
+// row of a panel whose rows need no panel to read (chipOf).
+func chipOfKey(key string) (contextChip, bool) {
+	mk := func(kind, id, label string) (contextChip, bool) {
+		c := contextChip{ctx: kind + ":" + id, label: "[" + label + "]"}
+		return c, bus.ValidContext(c.ctx)
+	}
 	switch {
 	case strings.HasPrefix(key, "merge:pr:"):
 		n := strings.TrimPrefix(key, "merge:pr:")

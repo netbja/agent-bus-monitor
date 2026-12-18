@@ -240,16 +240,14 @@ func projectFromLastUsed(flag, env string) bool { return flag == "" && env == ""
 // shellLists are the shell's lists. They live behind a pointer: the Model is
 // copied by value through Update, the lists' selection rules are listState's.
 type shellLists struct {
-	forYou, agents, activity, plan, now listState
-	releases                            listState // V's release list over the Plan tab (r7 §B10.6)
-	reqView                             reqView   // the Requests view refresh computed: the layout, fillLists and the header read it
-	agentNames                          string    // the agents fillAgents listed, joined: a fade frame that would list others refreshes
+	agents, activity, plan, now listState
+	releases                    listState // V's release list over the Plan tab (r7 §B10.6)
+	reqView                     reqView   // the Requests view refresh computed: the layout, fillLists and the header read it
+	agentNames                  string    // the agents fillAgents listed, joined: a fade frame that would list others refreshes
 }
 
 func (ls *shellLists) of(p PanelID) *listState {
 	switch p {
-	case PanelForYou:
-		return &ls.forYou
 	case PanelAgents:
 		return &ls.agents
 	case PanelActivity:

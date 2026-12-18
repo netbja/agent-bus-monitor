@@ -1,23 +1,23 @@
- agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ◆4  ●2        
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAU╭─ Welcome to busmon ──────────────────────────────────────────── 1/5 ─╮    
 ─ Ag│                                                                      │────
 ╭─  │ busmon shows what your agents are doing and what waits for you. A    │t ─╮
-│Wai│ few short pages; esc skips, and F1 then t brings them back.          │   │
-│In │                                                                      │───│
+│Don│ few short pages; esc skips, and F1 then t brings them back.          │   │
+│In │                                                                      │   │
 │───│   Agents      each agent, its state and how fresh it is              │   │
-│▌◆ │   1 Board     one card per task in the column of its stage: For you, │   │
-│▌ a│               In progress, Review, Merge, Blocked; a warning is a    │   │
-│▌ !│               mark on its card                                       │   │
+│▌› │   1 Board     one card per task in the column of its stage: In       │   │
+│   │               progress, Review, Blocked; a warning is a mark on its  │   │
+│   │               card, what waits for you a card in master's chat       │   │
 │   │   2 Plan      the plan's roadmap: now, next, later                   │   │
-│ ◆ │   3 Activity  everything said on the bus, live                       │   │
-│  w│                                                                      │   │
-│  c│ tab moves the focus between panels; 1-3 pick one of the tabs; ←→ h l │   │
+│   │   3 Activity  everything said on the bus, live                       │   │
+│   │                                                                      │   │
+│   │ tab moves the focus between panels; 1-3 pick one of the tabs; ←→ h l │   │
 │   │ move between the Board's columns.                                    │   │
-│ ◆ │                                                                      │   │
-│  w│ New project? Run agentbus init in your shell: it interviews you and  │   │
-│  s│ drafts a plan.                                                       │   │
-│  t│                                                                      │   │
+│   │                                                                      │   │
+│   │ New project? Run agentbus init in your shell: it interviews you and  │   │
+│   │ drafts a plan.                                                       │   │
+│   │                                                                      │   │
 │   │ ● ○ ○ ○ ○   enter next · ← back · esc skip                           │   │
 ╰───╰──────────────────────────────────────────────────────────────────────╯───╯
 ›                                                                               

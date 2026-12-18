@@ -317,7 +317,7 @@ func TestNowHidesOnlyUntrackedThreads(t *testing.T) {
 	}
 }
 
-// §4.1: youCount, strip(), forYouLabel and triage's count (decideCount) read
+// §4.1: youCount, strip() and triage's count (decideCount) read
 // from nowModel equal workOf's on every work fixture.
 func TestNowKeepsWorkCounters(t *testing.T) {
 	fixtures := map[string]workInput{"mock-ups": workFixture(shellNow)}
@@ -345,9 +345,6 @@ func TestNowKeepsWorkCounters(t *testing.T) {
 			if work.strip(unread) != now.strip(unread) {
 				t.Errorf("%s: strip(%d) %+v, now %+v", name, unread, work.strip(unread), now.strip(unread))
 			}
-		}
-		if forYouLabel(work.strip(0)) != forYouLabel(now.strip(0)) {
-			t.Errorf("%s: label %q, now %q", name, forYouLabel(work.strip(0)), forYouLabel(now.strip(0)))
 		}
 	}
 }

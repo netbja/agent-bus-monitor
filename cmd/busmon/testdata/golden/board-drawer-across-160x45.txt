@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 3 decisions   ● 2 unread                                                       15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 3 for you   ● 2 unread                                                         15:04:05 
  ♙ Charlie   pilot master   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44                             
 ╭─ Agents ─────────────────────────────────────────────────────────────────────────────────────────── 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─╮
 │    agent          state     updated queue    ctx         mem   cpu   flags                    message                                                        │
@@ -13,27 +13,27 @@
 │  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok                                                      │
 │  ○ ui-kimi        paused    9m      —        —           —     —     for you                  charlie: your call on the tabs                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────── 7 cards · 3 actions · 1 ⚠ ─╮
-│Waits on you · foureyes needs you in its terminal · t                                                                                                         │
-│In progress                        4 Review                             2 Blocked                            1 ─ busmon-charm-b · coder · age 1h ─────────────│
+╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────── 4 cards · 3 actions · 1 ⚠ ─╮
+│Blocked · quota-fix: out of quota · w nudge qa                                                                                                                │
+│In progress                        1 Review                             2 Blocked                            1 ─ busmon-charm-b · coder · age 1h ─────────────│
 │──────────────────────────────────── ──────────────────────────────────── ────────────────────────────────────     started 14:44  ·  no estimate yet          │
-│ ◆ ask review lot 1?     master · 4m  evil name[2Jx            coder · 3h  quota-fix                  qa · 40m     c reply · r reply here · v page            │
-│  ask · "Merge lot 1 now?"             review                               ✗ blocked · out of quota                                                          │
-│  ! answer · v page                    ⚠ review with no gate open           w nudge · c chat · v page                                                         │
+│▌busmon-charm-b           coder · 1h  evil name[2Jx            coder · 3h  quota-fix                  qa · 40m     c reply · r reply here · v page            │
+│▌ accepted 20m ago                     review                               ✗ blocked · out of quota                                                          │
+│▌ c chat · v page                      ⚠ review with no gate open           w nudge · c chat · v page                                                         │
 │                                       c close or challenge · v page                                                                                          │
-│ ◆ prompt need a decision on the wi…                                                                                                                          │
-│  wait                                spec-review             coder · 25m                                                                                     │
-│  c chat · v page                      review · waits foureyes 25m                                                                                            │
-│                                       c chat · v page                                                                                                        │
-│ ◆ answer look at b1           coder                                                                                                                          │
-│  review · asks your review                                                                                                                                   │
-│  c chat · v page                                                                                                                                             │
-│                                                                                                                                                              │
-│▌busmon-charm-b           coder · 1h                                                                                                                          │
-│▌ accepted 20m ago                                                                                                                                            │
-│▌ c chat · v page                                                                                                                                             │
-│                                                                                                                                                              │
 │ › 1 queued                                                                                                                                                   │
+│                                      spec-review             coder · 25m                                                                                     │
+│                                       review · waits foureyes 25m                                                                                            │
+│                                       c chat · v page                                                                                                        │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
 │                                                                                                                                                              │
 │                                                                                                                                                              │
 │                                                                                                                                                              │
@@ -42,4 +42,4 @@
 │                                                                                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                                               
- + - priority   ←→ h l column   d done   T triage   p P plan   tab frame   / ^P commands   1-3 tabs   ↑↓ j k select   y copy   f filter   F1 help   F5 health   
+ + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   1-3 tabs   ↑↓ j k select   y copy   f filter   F1 help   F5 health    

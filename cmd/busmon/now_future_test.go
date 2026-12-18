@@ -204,6 +204,7 @@ func TestNowFutureMasterLine(t *testing.T) {
 			t.Errorf("%s: master's line is not on screen", c.name)
 		}
 		m = keys(t, m, '1')
+		m.lists.now.ClearSelection() // c on a card writes to its owner (board-redesign §6); off a card, to master
 		m = press(t, m, 'c')
 		if m.ui.compose == nil || m.ui.compose.to.value() != "@master" {
 			t.Errorf("%s: c opened no chat to master: %+v", c.name, m.ui.compose)
@@ -250,11 +251,13 @@ func TestNowFutureMergeKey(t *testing.T) {
 	}
 	m = keys(t, m, kEsc)
 	m.ui.merge = nil
-	for _, r := range m.nowM.Rows {
-		if r.Key != "task:merge-me" && !r.System {
-			m.selectCardKey(r.Key)
+	for _, r := range m.nowM.Rows { // a row with a Board card: an item alone has none (board-redesign §3.1)
+		if r.Key != "task:merge-me" && !r.System && m.selectCardKey(r.Key) {
 			break
 		}
+	}
+	if m.lists.now.Selected() == "task:merge-me" {
+		t.Fatal("fixture: no other card on the Board")
 	}
 	m = press(t, m, 'm')
 	if m.ui.merge != nil || !strings.Contains(m.ui.flash, "m:") {

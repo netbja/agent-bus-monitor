@@ -145,19 +145,6 @@ func (b boardModel) count(c boardCol) int {
 	return n
 }
 
-// strip is the header's strip from the cards with an item: the merges the
-// person's m may do, the rest to decide; decide + merge is their count.
-func (b boardModel) strip(unread int) queueStrip {
-	q := queueStrip{unread: unread}
-	for _, c := range b.You {
-		if c.merge {
-			q.merge++
-		} else {
-			q.decide++
-		}
-	}
-	return q
-}
 
 // boardOf places nm's rows (§3.2). all is Now's filter all: the threads
 // between agents show too (§3.2, filter all).
@@ -173,15 +160,8 @@ func boardOf(nm nowModel, in nowInput, all bool) boardModel {
 			b.You = append(b.You, card)
 		}
 		switch place {
-		case placeOff, placeNone: // no stage: no card (board-redesign §3.1)...
-			if len(card.Attn) == 0 {
-				continue
-			}
-			// ...but its items stay on it until step 4 takes them off (master's chat draws them since step 3): a ◆ card in
-			// In progress itself (master's option B, board-redesign §8), never in the "other open"
-			// fold, closed by default, where a prompt the person must answer would hide.
-			card.Col = boardInProgress
-			cols[boardInProgress] = append(cols[boardInProgress], card)
+		case placeOff, placeNone: // no stage: no card; its items are cards in master's chat (board-redesign §3.1, §4.1)
+			continue
 		case placeQueued:
 			if len(card.Marks) > 0 || len(card.Attn) > 0 { // a mark or an item is never hidden in a fold (§3.2)
 				card.Col, card.Queued = boardInProgress, true
@@ -250,9 +230,8 @@ func cardMergeReady(c boardCard) bool {
 }
 
 // staged: the card has a workflow stage of its own (board-redesign §3.1).
-// One with items and none is drawn in In progress, outside its folds, until
-// step 4 of board-redesign §8 takes it off the Board (master's option B);
-// master's chat draws its items since step 3.
+// One with items and none is no Board card: its items are master's chat's
+// cards (§4.1).
 func (c boardCard) staged() bool { return c.Stage != placeNone && c.Stage != placeOff }
 
 // cardGroup is a card's group key (§3.3): its owner and cause, "" when it

@@ -1,25 +1,25 @@
- [1magent-bus-monitor[m  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
+ [1magent-bus-monitor[m  ● bus ok  ■ dispatch up  □ missions disarmed  ◆4  ●2        
  paused · resumes in 1h52 (lunch)  [1m‖ held by quota grok 100% · resets 15:44     [m
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie            [m
 ─ Agents ─ 11 agents · 2 working · 3 blocked · 1 dormant (a shows) ─────────────
-[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity [1m   [m[1m‹ In progress 5 › Rev…[m[1m [m[1m─[m 6 · 4 act · 1 ⚠ [1m─╮[m
-[1m│[m[1mWaits on you[m · foureyes needs you in its terminal · t                         [1m│[m
-[1m│[m[1mIn progress[m                         5 ─ [1mreview lot 1?[m · master · age 4m ──────[1m│[m
-[1m│[m─────────────────────────────────────     needs you: Merge lot 1 now? (1      [1m│[m
-[1m│[m[7m▌[m[1;7m◆ ask[m[7m [m[1;7mreview lot 1?     [m[7m master · 4m[m     more questions)                     [1m│[m
-[1m│[m[7m▌[m[7m [m[7mask · "Merge lot 1 now?"           [m     master → people · 4m                [1m│[m
-[1m│[m[7m▌[m[7m [m[7m! answer · v page                  [m     review lot 1?                       [1m│[m
-[1m│[m                                          ! answer · v page                   [1m│[m
-[1m│[m [1m◆ prompt[m [1mneed a decision on the wid…[m                                         [1m│[m
-[1m│[m  wait                                                                        [1m│[m
+[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity [1m   [m[1m‹ In progress 1 › Rev…[m[1m [m[1m─[m 2 · 4 act · 1 ⚠ [1m─╮[m
+[1m│[m[1mNo eligible reviewer[m · park-cmd: review asked, no reviewer dispatched · w nud…[1m│[m
+[1m│[m[1mIn progress[m                         1                                         [1m│[m
+[1m│[m─────────────────────────────────────                                         [1m│[m
+[1m│[m [1mtag-release           [m release · 30m                                         [1m│[m
+[1m│[m  accepted 30m ago                                                            [1m│[m
 [1m│[m  c chat · v page                                                             [1m│[m
 [1m│[m                                                                              [1m│[m
-[1m│[m [1m◆ prompt[m [1mblocked: waiting for an an…[m                                         [1m│[m
-[1m│[m  wait                                                                        [1m│[m
-[1m│[m  screen not readable here: no holde…                                         [1m│[m
-[1m│[m  t terminal · c chat · v page                                                [1m│[m
+[1m│[m[7m▌[m[7m› 1 other open                      [m                                         [1m│[m
 [1m│[m                                                                              [1m│[m
-[1m│[m [1m◆ answer[m [1mlook at b1           [m coder                                         [1m│[m
+[1m│[m                                                                              [1m│[m
+[1m│[m                                                                              [1m│[m
+[1m│[m                                                                              [1m│[m
+[1m│[m                                                                              [1m│[m
+[1m│[m                                                                              [1m│[m
+[1m│[m                                                                              [1m│[m
+[1m│[m                                                                              [1m│[m
+[1m│[m                                                                              [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                               
- [1menter[m answer   [1m←→ h l[m column   [1md[m done   [1mT[m triage   [1mF1[m help   [1mF5[m health         
+ [1menter[m unfold   [1m←→ h l[m column   [1md[m done   [1mT[m inbox   [1mF1[m help   [1mF5[m health          
