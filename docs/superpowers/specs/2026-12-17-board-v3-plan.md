@@ -6,6 +6,11 @@
     colours for every palette and Review on Plan (§2.3), the Plan inspector hideable and kept across
     resizes (§5.2), the queue's counts and its Plan link (§4), Left/Right as filter keys while the
     Queue has focus and `o` from the Queue (§2.6, §6). The steps and their split are unchanged.
+  - r3, foureyes (reject at `474d0c003`, verdict `1797620043828-0`) and reviewer-codex (reject at
+    `474d0c003`, verdict `1797620332221-0`): §2.5 `Done` is not only recorded, the counts are row by
+    row, P1's test takes codex's case; §5.2 the Plan's For you line is P1's (BR step 4 left it); §3.4
+    the one count is `m.inboxStrip` on dev; §7 the Board steps are one chain B1→B2→B3→B4; §2.6 `o`
+    in the ask panel stays Other. Claims on dev name `5313d147e`; the rest stay at the base.
 - Date: 2026-12-17. Author: architect. Base: origin/dev `4bc7110e4`; every file:line is at that sha.
 - **The task is the reference**: `/data/projects/agent-bus-monitor-doc/Baord_Plan_refactor.md` (cited
   "B§n") and its five mock-ups in the same folder. This note does not restate them. It says what
@@ -50,7 +55,7 @@ line** (a description: a task has none on the board), the Plan's **"Dependency f
 BR§1 gives each place one question: the Board "where does each piece of work stand?", the chat
 "what waits for me?", the header count "is anything waiting right now?". B§1.6 puts the third back on
 the Board. The two are reconcilable only if the banner is **the header count, moved, not a second
-inbox**: one line, drawn only when the count is not 0, the same number (`stripOf`, the BR§4.2 rule
+inbox**: one line, drawn only when the count is not 0, the same number (`m.inboxStrip`, §3.4; the BR§4.2 rule
 "its count equals the open cards"), naming the oldest open card (`◆ 1 action · master needs your
 answer`), and acting by opening master's chat at that card, the act of `T` (BR§6) and of the
 header chip's click. It must not take `enter`: on the Board `enter` runs the selected card's first
@@ -108,16 +113,27 @@ CLAUDE.md rule) and a separate PR.
 
 ### 2.5 Plan's three counters (B§3.4)
 
-They are two metrics, both called "merged":
+They are two metrics, both called "merged" on screen:
 - the header item and the release overlay count `plan.Count`: rows whose derived state is `Done`
-  (`plan/read.go:201-208`, header `plan.go:261`, overlay `releases.go:171`); `Done` comes from a
-  recorded fact (`plan/derive.go:123-139`);
+  (`plan/read.go:201-208`, header `plan.go:261`, overlay `releases.go:171`). `Done` has several
+  sources in `derive` (r3, reviewer-codex `1797620332221-0`): a recorded fact (`r.Recorded` true,
+  `plan/derive.go:123-139`, `:165-166`), and with no fact, a person's task delivered
+  (`:176`) or a non-merge task delivered with an approved review (`:180-181`), `Recorded` false.
+  So the plan's `Done` is not always a merge, and not always recorded;
 - the Plan's bar counts `stageMerged` (`plan_matrix.go:460`), which also takes a task whose best card
   is in the Board's Done (`placeDone` → `stageMerged`, `plan_matrix_model.go:122-123`): a request
-  `done` or a board entry `done`, which is not a merge.
-So `2/34 merged` against `0/34` means two tasks are done on the bus and not yet recorded as merged by
-the plan. Step P1 keeps both, named: `0/34 merged` (the plan's, same as the header) and, only when
-not 0, `2 done, not recorded`. No meaning changes; the label stops claiming a merge it has not seen.
+  `done` or a board entry `done`, which the plan has not derived as `Done`.
+
+So `2/34 merged` against `0/34` means two tasks are done on the Board and not `Done` in the plan.
+Step P1 keeps both, counted **row by row, never as the difference of the two totals** (two errors of
+opposite sign cancel in a difference):
+- `N/M done` is `plan.Count`, the header's number, labelled `done` (not `merged`, which `Done` does
+  not always mean);
+- `K done on the Board, not in the plan` counts the rows whose stage is `stageMerged` and whose
+  `State` is not `Done`, drawn only when K is not 0.
+A row the plan derives `Done` without a record (`Recorded` false) is in N and not in K: the plan
+has derived it, and the inspector (P2) shows `Recorded` as today's strip does. No meaning changes;
+the labels stop claiming a merge nobody has seen.
 
 ### 2.6 Keys (B§2.6, B§4)
 
@@ -145,11 +161,12 @@ New keys and what they meet in `keys.go` at the base, for the key tests:
 | `Q` | none (`q` quits, `:340`) | the drawer | none | text |
 | `[` `]` | none | the filter, Queue drawn | none | text |
 | `←` `→` | none | columns; the filter while the Queue has focus | the lower panel's tab (`:282-283`), unchanged | cursor |
-| `o` | none | the jump | the jump | text |
+| `o` | none | the jump | the jump | text; in the ask panel (`shellAskTable`, `keys.go:589` on dev `5313d147e`) `o` stays "Other: a free answer" (`ActAskOther`) |
 | `L` | none | none | hide or show the inspector (§5.2) | text |
 
 Tests: `TestFooterMatchesBindings`, `TestHelpListsEveryBinding`, and one per row above: the key
-acts in its panel, does nothing in the other, and types its letter in an active input.
+acts in its panel, does nothing in the other, and types its letter in an active input; with the
+ask panel open on the Board, `o` still runs `ActAskOther` and no jump (N1).
 
 ## 3. Board (phase 1)
 
@@ -194,8 +211,12 @@ The pane of BR§3.2, in a rounded border, labelled lines, each drawn only when i
 Decided (Q1 A). Under the tab row, one line in the Attention role (amber), drawn only when the
 header's count is not 0: `◆ N action(s) · <the oldest open card's say line>    T review`.
 
-- **One count**: the number is the header chip's, computed once (`stripOf`, BR§4.2), passed to
-  both; the banner adds no counter and reads no source of its own. Test: on one fixture the
+- **One count**: the number is the header chip's, computed once and passed to both. On dev
+  `5313d147e` that is `m.inboxStrip` (`chat_inbox.go:566`, master's chat's open cards, `decide +
+  merge`), read by the header (`tea_view.go:176`) and the idle view (`idleview_draw.go:69`); at the
+  base it was `m.board.strip`, and `stripOf` had no non-test caller (r3, foureyes
+  `1797620043828-0`). B3 calls `m.inboxStrip` and edits no `chat*.go` file; the banner adds no
+  counter and reads no source of its own. Test: on one fixture the
   banner's number equals the chip's, and 0 draws neither.
 - **The chip**: hidden while the Board tab shows the banner, drawn on every other tab (Plan,
   Activity, the narrow tier's views). Test: the same model drawn on tab 1 and on tab 2.
@@ -267,9 +288,20 @@ opens the overlay (unchanged).
   - No new tab, no animation.
 - Unplanned: one line `▸ Unplanned · 33 merged outside plan · N to sort`, the to-sort count in
   Attention when not 0, so the person's open sort is never hidden by the fold.
-- The For you line (`planForYouLine`, `plan_matrix.go:361`) is retargeted by BR step 4; after it,
-  the Plan's banner shows only a stalled task or the issues line (`planIssuesLine`, `:436`), and
-  nothing when none.
+- **The Plan's For you line goes, in P1** (r3, foureyes `1797620043828-0`: BR step 4 merged as
+  `9d2e77b08` without touching it, and BR§7 hands it to the Plan redesign, this note). On dev
+  `5313d147e` the tab still draws `For you · N questions: … enter opens it` (`planForYouLine`,
+  `plan_matrix.go:361`, added by `plan_tab.go:267`). What replaces it:
+  - the count: the header chip, drawn on Plan (Q1: hidden on the Board only), read from
+    `m.inboxStrip` (§3.4); `T` opens master's chat at the oldest open card;
+  - the unplanned count it carried (`planOutside`, `plan_tab.go:377`) moves to the Unplanned fold
+    line above;
+  - the attention banner (B§3.5): one amber line only for a stalled task or the issues line
+    (`planIssuesLine`, `plan_matrix.go:436`), nothing when none; it never says that nothing needs
+    the person.
+  Tests (P1): a fixture with an open ask draws no For you line on Plan and the chip's count there
+  equals `m.inboxStrip`'s; a stalled task draws the banner; neither draws nothing; the unplanned
+  count is on the fold line.
 
 ## 6. Board ⇄ Plan (phase 4)
 
@@ -316,13 +348,15 @@ Esc never jumps back across an unrelated move.
 | **T1** palette | coder | `theme.go`, `theme_test.go`, `theme_contrast_test.go`, one new test file for the hex rule | now (Q2 decided) |
 | **B1** cards + widths | coder | `board_view.go` (`cardRows`, `cardOf`, `groupOf`, `foldOf`, `drawBoard`, widths), `board_ink.go`, `board_shuttle.go`, board goldens | BR step 4 merged, T1 |
 | **B2** inspector | coder | `board_view.go` (`boardPane`, `boardDrawer`), `now_view.go` (`nowDrawer` callers only if a field moves) | B1 |
-| **B3** banner | coder | `board_view.go` (head), `board_strip.go`, the header's chip drawing (where `stripOf`'s line is drawn) | B1 |
-| **B4** queue drawer | coder | `board_view.go` (`fillBoard` layout), `board_model.go` (counts only, no placement change), `keys.go`, `keys_test.go`, `palette.go`, `tour.go` | B2 |
-| **P1** Plan header + counters + overlay | coder2 | `plan_matrix.go` (`planHeaderBar`, `planColumnsLine`, `planGroupRow`), `plan_matrix_model.go` (the label only), `releases.go` | T1, BR step 4, chat v2.1 done |
+| **B3** banner | coder | `board_view.go` (head), `board_strip.go`, `tea_view.go` (the chip hidden on tab 1, `:176`) | B2 |
+| **B4** queue drawer | coder | `board_view.go` (`fillBoard` layout), `board_model.go` (counts only, no placement change), `keys.go`, `keys_test.go`, `palette.go`, `tour.go` | B3 |
+| **P1** Plan header + counters + overlay | coder2 | `plan_matrix.go` (`planHeaderBar`, `planColumnsLine`, `planGroupRow`), `plan_matrix_model.go` (the label only), `releases.go`, `plan_tab.go` (the For you line's call, `:267`, §5.2) | T1, BR step 4 and chat v2.1 (both merged on dev `5313d147e`) |
 | **P2** Plan tree + inspector + unplanned | coder2 | `plan_tab.go`, `plan_rows.go`, `plan_unplanned.go`, `plan_matrix.go` (`planTaskRow`), `keys.go` (`L`, one line) | P1, and B4 merged (`keys.go`) |
 | **N1** navigation | coder | new `board_plan_link.go`, `plan_matrix_model.go` (extract `planCardKeys`), `keys.go`, `tea_update.go`, `tea_model.go` (the saved context) | B4, P2 |
 
-- Board steps are sequential: they share `board_view.go`. Plan steps run beside them on coder2 once
+- Board steps are one chain, B1 → B2 → B3 → B4, each after the previous merges: they share
+  `board_view.go` (r3, foureyes and reviewer-codex: r2 let B2 and B3, and B3 and B4, overlap).
+  P1 → P2 is a chain too (`plan_tab.go`, `plan_matrix.go`). Plan steps run beside them on coder2 once
   chat v2.1 is done: they share no file with the Board steps except `plan_matrix_model.go` (P1 edits a
   label, N1 extracts a function: N1 last).
 - `keys.go` is written by B4, P2 (one line) and N1, one open PR at a time, never beside BR step 4.
@@ -347,8 +381,13 @@ Esc never jumps back across an unrelated move.
   test of §4 (each card once); `Q` cycles the three modes; `[` `]` and, with the Queue focused,
   `←` `→` change the filter, while with a column focused `←` `→` still move columns; the drawer's
   modes keep the columns' minimum rows at 120×35.
-- P1: `0/34 merged` equals the header item's count on the same fixture; `2 done, not recorded` drawn
-  only when the matrix and `plan.Count` differ; merge-ready shown when not 0.
+- P1: `N/M done` equals the header item's count on the same fixture; K (§2.5) counts each row whose
+  stage is merged and whose `State` is not `Done`, and is not drawn at 0; three rows: a task done on
+  the Board only (in K), a task with a recorded fact (in N, not K), and reviewer-codex's case, a
+  non-merge task delivered and approved with no fact, `Done` with `Recorded` false and its card in
+  Done (in N, not K: K is 0, correct, since the plan derived it); a fixture where one row is in K
+  and another row is `Done` with no card in Done (totals equal, K still 1: the row-by-row rule);
+  merge-ready shown when not 0; the For you line's tests of §5.2.
 - P2: an unplanned item to sort keeps the fold line in Attention; the inspector's successors equal
   `planUnblocks`; the 159/160 same-lines test and the resize test of §5.2; `L` hides and shows.
 - N1: every §6.1 case (no card, no task, several cards, several tasks, a read-only release); `o`
