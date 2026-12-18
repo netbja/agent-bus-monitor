@@ -6,8 +6,8 @@
 │Waits on you · foureyes needs y│ ? sender not verified: a bus name is not bo… │
 │In progress                    │                                              │
 │───────────────────────────────│ ──────────────── Mon 10-26 ───────────────── │
-│▌◆ ask review lot 1?      maste│ ▌ you  14:50 ?                               │
-│▌ ask · "Merge lot 1 now?"     │ ▌ review lot 1                               │
+│▌◆ ask review lot 1?      maste│ │ you  14:50 ?                               │
+│▌ ask · "Merge lot 1 now?"     │ │ review lot 1                               │
 │▌ ! answer · v page            │                                              │
 │                               │    ╭──────────────────────────────────────╮  │
 │ ◆ prompt need a decision on th│    │ cmd/                                 │  │
@@ -17,8 +17,8 @@
 │ ◆ prompt blocked: waiting for │    │ docs/                                │  │
 │  wait                         │  ● │ docs/my notes.md                     │─ │
 │  screen not readable here: no │ ╭──╰──────────────────────────────────────╯╮ │
-│  t terminal · c chat · v page │ ▌ ❯ Please read @c                         │ │
-│                               │ ▌                                          │ │
+│  t terminal · c chat · v page │ │ ❯ Please read @c                         │ │
+│                               │ │                                          │ │
 │ ◆ answer look at b1           │ ╰──────────────────────────────────────────╯ │
 ╰───────────────────────────────│ ↑↓ choose   Enter insert   Tab open folder   │
 ›                               │ Esc keep text                        6 files │

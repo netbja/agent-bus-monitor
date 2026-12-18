@@ -6,8 +6,8 @@
 │Waits on you · foureyes needs y│ ? sender not verified: a bus name is not bo… │
 │In progress                    │                                              │
 │───────────────────────────────│ ──────────────── Mon 10-26 ───────────────── │
-│▌◆ ask review lot 1?      maste│ ▌ you  14:50 ?                               │
-│▌ ask · "Merge lot 1 now?"     │ ▌ review lot 1                               │
+│▌◆ ask review lot 1?      maste│ │ you  14:50 ?                               │
+│▌ ask · "Merge lot 1 now?"     │ │ review lot 1                               │
 │▌ ! answer · v page            │                                              │
 │                               │    ╭──────────────────────────────────────╮  │
 │ ◆ prompt need a decision on th│    │ cmd/                                 │  │
@@ -16,8 +16,8 @@
 │                               │    │ cmd/busmon/tea_compose.go            │  │
 │ ◆ prompt blocked: waiting for │  ● │ docs/                                │─ │
 │  wait                         │ ╭──│ docs/my notes.md                     │╮ │
-│  screen not readable here: no │ ▌ ❯╰──────────────────────────────────────╯│ │
-│  t terminal · c chat · v page │ ▌    @c                                    │ │
+│  screen not readable here: no │ │ ❯╰──────────────────────────────────────╯│ │
+│  t terminal · c chat · v page │ │    @c                                    │ │
 │                               │ ╰──────────────────────────────────────────╯ │
 ╰───────────────────────────────│ ↑↓ choose   Enter insert   Tab open folder   │
 ›                               │ Esc keep text                        6 files │

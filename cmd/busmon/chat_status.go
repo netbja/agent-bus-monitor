@@ -13,10 +13,10 @@ import (
 // §6; the task's T§7): the agent's state, from the states the model has, and
 // the chat's one animation, a spinner while the agent works.
 
-// chatSpinFrame is the spinner's step (T§7: 120 ms). It is not stretched
+// chatSpinFrame is the spinner's step (chat v2.1 §2: 140 ms, 1.12 s a turn). It is not stretched
 // while the person types (Model.clockFrame): a tick redraws the top over the
 // kept base, as a field edit does (plan §9 Q1, decided A).
-const chatSpinFrame = 120 * time.Millisecond
+const chatSpinFrame = 140 * time.Millisecond
 
 // chatSpinTick arms a spinner frame (tea.Tick; a test reads its delay).
 var chatSpinTick = tea.Tick
@@ -38,7 +38,7 @@ type chatSpin struct {
 }
 
 // chatSpinning: the chat is open on an agent that works, and the spinner may
-// move: animations on (display.animations) and Braille drawn. The palette is
+// move: animations on (display.animations) and the blocks drawn. The palette is
 // not asked: a frame changes a glyph, not a colour, so a 16-colour terminal
 // (tmux) spins as a true-colour one does.
 func (m *Model) chatSpinning() (string, bool) {
@@ -145,14 +145,18 @@ func (m Model) chatAgentStatus(agent string) Line {
 	}
 	l := Line{{Text: " "}}
 	if mark != "" {
-		l = append(l, Seg{Text: mark + " ", Role: role})
+		gap := " "
+		if word == "working" && Width(mark) > 1 { // the wave, two spaces, the agent (chat v2.1 §2)
+			gap = "  "
+		}
+		l = append(l, Seg{Text: mark + gap, Role: role})
 	}
 	return append(l, Seg{Text: agent, Role: role, Bold: true}, Seg{Text: " " + GlyphNone + " " + Preview(text) + " ", Role: RoleMuted})
 }
 
-// chatSpinGlyph is the spinner's cell: its frame while it moves, * where
-// Braille is not drawn (T§7's static fallback), a static ● with
-// display.animations off (plan §10).
+// chatSpinGlyph is the spinner's cells: the wave's frame while it moves, *
+// where the blocks are not drawn (ASCII, the static fallback), a static ●
+// with display.animations off (plan §10).
 func (m Model) chatSpinGlyph() string {
 	if drawCaps().Mode == finedraw.ModeASCII {
 		return "*"

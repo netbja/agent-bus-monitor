@@ -4,8 +4,8 @@
 │    agent          state     updated queue    ctx         mem  │  Chat   @master  │  ctx 21%                                                      Directive ▼ │
 │▶ ♙ foureyes       waiting   6m      —        —           —    │ ──────────────────────────────────────────────────────────────────────────────────────────── │
 │  ♙ master         waiting   12m     —        ━━━━━━ 21%  —    │ ──────────────────────────────────────── Mon 10-26 ───────────────────────────────────────── ▲
-│  ▲ sentinel       blocked   30m     —        —           —    │ ▌ master  14:52 ?                                                                            │
-│  ✓ architect      done      40m     —        —           —    │ ▌ please look at the plan                                                                    │
+│  ▲ sentinel       blocked   30m     —        —           —    │ │ master  14:52 ?                                                                            │
+│  ✓ architect      done      40m     —        —           —    │ │ please look at the plan                                                                    │
 │  ○ coder          paused    2m      —        ━━━━━━ 85%  —    │                                                                                              ┃
 │  ▲ docs           blocked   50m     —        —           —    │ ▸ ◆ wait · foureyes                                                                          ┃
 │  ▲ qa             blocked   11m     —        —           —    │     foureyes waits on its terminal                                                           ┃
@@ -20,26 +20,26 @@
 │▌◆ ask review lot 1?     master · 4m  nothing here             │   ◆ gate · coder · look at b1                                                                ┃
 │▌ ask · "Merge lot 1 now?"                                     │     asks your review                                                                         ┃
 │▌ ! answer · v page                                            │                                                                                              ┃
-│                                                               │ ▌ Charlie  15:05                                                                             ┃
-│ ◆ prompt need a decision on the wi…                           │ ▌ Start with the Board. Keep the blue edge as in Agents.                                     ┃
+│                                                               │ │ Charlie  15:05                                                                             ┃
+│ ◆ prompt need a decision on the wi…                           │ │ Start with the Board. Keep the blue edge as in Agents.                                     ┃
 │  wait                                                         │                                                                                              ┃
-│  c chat · v page                                              │ ▌ master  15:06 ?                                                                            ┃
-│                                                               │ ▌ Planned                                                                                    ┃
-│ ◆ prompt blocked: waiting for an a…                           │ ▌                                                                                            ┃
-│  wait                                                         │ ▌ · @coder: the Board in blue                                                                ┃
-│  screen not readable here: no hold…                           │ ▌ · @architect: the specs                                                                    ┃
-│  t terminal · c chat · v page                                 │ ▌                                                                                            ┃
-│                                                               │ ▌ Five choices left for the chat.                                                            ┃
+│  c chat · v page                                              │ │ master  15:06 ?                                                                            ┃
+│                                                               │ │ Planned                                                                                    ┃
+│ ◆ prompt blocked: waiting for an a…                           │ │                                                                                            ┃
+│  wait                                                         │ │ · @coder: the Board in blue                                                                ┃
+│  screen not readable here: no hold…                           │ │ · @architect: the specs                                                                    ┃
+│  t terminal · c chat · v page                                 │ │                                                                                            ┃
+│                                                               │ │ Five choices left for the chat.                                                            ┃
 │ ◆ answer look at b1           coder                           │                                                                                              ┃
-│  review · asks your review                                    │ ▌ Charlie  15:07 ?                                                                           ┃
-│  c chat · v page                                              │ ▌ A long line that wraps: word word word word word word word word word word word word word   ┃
-│                                                               │ ▌ word word word word word word word word word word word word word word word word word word  ┃
-│ › 1 other open                                                │ ▌ word word word word word word word word word                                               ▼
+│  review · asks your review                                    │ │ Charlie  15:07 ?                                                                           ┃
+│  c chat · v page                                              │ │ A long line that wraps: word word word word word word word word word word word word word   ┃
+│                                                               │ │ word word word word word word word word word word word word word word word word word word  ┃
+│ › 1 other open                                                │ │ word word word word word word word word word                                               ▼
 │                                                               │  ◆ master · needs your decision ──────────────────────────────────────────────────────────── │
 │                                                               │ 4 waiting: wait foureyes · ask master · wait sentinel · gate coder                           │
 │                                                               │ ╭──────────────────────────────────────────────────────────────────────────────────────────╮ │
-│                                                               │ ▌ ❯  Send a directive to @master…                                                          │ │
-│                                                               │ ▌                                                                                          │ │
+│                                                               │ │ ❯  Send a directive to @master…                                                          │ │
+│                                                               │ │                                                                                          │ │
 ╰───────────────────────────────────────────────────────────────│ ╰──────────────────────────────────────────────────────────────────────────────────────────╯ │
 ›                                                               │ Ctrl+S send   Enter new line   Tab agent   Esc draft   Ctrl+O context   Ctrl+N mode  0 lines │
                                                                 ╰──────────────────────────────────────────────────────────────────────────────────────────────╯

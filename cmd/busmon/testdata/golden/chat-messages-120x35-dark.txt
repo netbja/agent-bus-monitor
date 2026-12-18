@@ -8,27 +8,27 @@
 │  ✓ architect      done      40m     —        —│   ◆ gate · coder · look at b1                                        │
 │  ○ coder          paused    2m      —        ━│     asks your review                                                 │
 │  ▲ docs           blocked   50m     —        —│                                                                      │
-│  ▲ qa             blocked   11m     —        —│ ▌ Charlie  15:05                                                     │
-╰───────────────────────────────────────────────│ ▌ Start with the Board. Keep the blue edge as in Agents.             │
+│  ▲ qa             blocked   11m     —        —│ │ Charlie  15:05                                                     │
+╰───────────────────────────────────────────────│ │ Start with the Board. Keep the blue edge as in Agents.             │
 ╭─  1 Board   2 Plan   3 Activity · 10 new    ‹ │                                                                      │
-│Waits on you · foureyes needs you in its termin│ ▌ master  15:06 ?                                                    │
-│In progress                          4 Review  │ ▌ Planned                                                            ┃
-│────────────────────────────────────── ────────│ ▌                                                                    ┃
-│▌◆ ask review lot 1?       master · 4m  nothing│ ▌ · @coder: the Board in blue                                        ┃
-│▌ ask · "Merge lot 1 now?"                     │ ▌ · @architect: the specs                                            ┃
-│▌ ! answer · v page                            │ ▌                                                                    ┃
-│                                               │ ▌ Five choices left for the chat.                                    ┃
+│Waits on you · foureyes needs you in its termin│ │ master  15:06 ?                                                    │
+│In progress                          4 Review  │ │ Planned                                                            ┃
+│────────────────────────────────────── ────────│ │                                                                    ┃
+│▌◆ ask review lot 1?       master · 4m  nothing│ │ · @coder: the Board in blue                                        ┃
+│▌ ask · "Merge lot 1 now?"                     │ │ · @architect: the specs                                            ┃
+│▌ ! answer · v page                            │ │                                                                    ┃
+│                                               │ │ Five choices left for the chat.                                    ┃
 │ ◆ prompt need a decision on the widt…         │                                                                      ┃
-│  wait                                         │ ▌ Charlie  15:07 ?                                                   ┃
-│  c chat · v page                              │ ▌ A long line that wraps: word word word word word word word word    ┃
-│                                               │ ▌ word word word word word word word word word word word word word   ┃
-│ ◆ prompt blocked: waiting for an ans…         │ ▌ word word word word word word word word word word word word word   ┃
-│  wait                                         │ ▌ word word word word word word                                      ▼
+│  wait                                         │ │ Charlie  15:07 ?                                                   ┃
+│  c chat · v page                              │ │ A long line that wraps: word word word word word word word word    ┃
+│                                               │ │ word word word word word word word word word word word word word   ┃
+│ ◆ prompt blocked: waiting for an ans…         │ │ word word word word word word word word word word word word word   ┃
+│  wait                                         │ │ word word word word word word                                      ▼
 │  screen not readable here: no holder…         │  ◆ master · needs your decision ──────────────────────────────────── │
 │  t terminal · c chat · v page                 │ 4 waiting: wait foureyes · ask master · wait sentinel · gate coder   │
 │                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
-│ ◆ answer look at b1             coder         │ ▌ ❯  Send a directive to @master…                                  │ │
-│  review · asks your review                    │ ▌                                                                  │ │
+│ ◆ answer look at b1             coder         │ │ ❯  Send a directive to @master…                                  │ │
+│  review · asks your review                    │ │                                                                  │ │
 │  c chat · v page                              │ ╰──────────────────────────────────────────────────────────────────╯ │
 ╰───────────────────────────────────────────────│ Ctrl+S send   Enter new line   Tab agent   Esc draft                 │
 ›                                               │ Ctrl+O context   Ctrl+N mode                                 0 lines │

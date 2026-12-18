@@ -6,8 +6,8 @@
 │▶ ♙ foureyes       waiting   6m      —        —        │ ? sender not verified: a bus name is not bound to who wrote it                   │
 │  ♙ master         waiting   12m     —        ━━━━━━ 21│                                                                                  │
 │  ▲ sentinel       blocked   30m     —        —        │ ────────────────────────────────── Mon 10-26 ─────────────────────────────────── │
-│  ✓ architect      done      40m     —        —        │ ▌ master  14:52 ?                                                                │
-│  ○ coder          paused    2m      —        ━━━━━━ 85│ ▌ please look at the plan                                                        │
+│  ✓ architect      done      40m     —        —        │ │ master  14:52 ?                                                                │
+│  ○ coder          paused    2m      —        ━━━━━━ 85│ │ please look at the plan                                                        │
 │  ▲ docs           blocked   50m     —        —        │                                                                                  │
 │  ▲ qa             blocked   11m     —        —        │ ▸ ◆ wait · foureyes                                                              │
 │  ○ ui-grok        quota     3m      —        —        │     foureyes waits on its terminal                                               │
@@ -26,14 +26,14 @@
 │                                                       │  ◆ master · needs your decision ──────────────────────────────────────────────── │
 │ ◆ prompt blocked: waiting for an… sentinel · 1m       │ 4 waiting: wait foureyes · ask master · wait sentinel · gate coder               │
 │  wait                                                 │ ╭──────────────────────────────────────────────────────────────────────────────╮ │
-│  screen not readable here: no holder on this m…       │ ▌ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
-│  t terminal · c chat · v page                         │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│                                                       │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│ ◆ answer look at b1                       coder       │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│  review · asks your review                            │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│  c chat · v page                                      │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│                                                       │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ┃
-│ › 1 other open                                        │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx                         │ ▼
+│  screen not readable here: no holder on this m…       │ │ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
+│  t terminal · c chat · v page                         │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
+│                                                       │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
+│ ◆ answer look at b1                       coder       │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
+│  review · asks your review                            │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
+│  c chat · v page                                      │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
+│                                                       │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ┃
+│ › 1 other open                                        │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx                         │ ▼
 │                                                       │ ╰──────────────────────────────────────────────────────────────────────────────╯ │
 ╰───────────────────────────────────────────────────────│ Ctrl+S send   Enter new line   Tab agent   Esc draft   Ctrl+O context            │
 ›                                                       │ Ctrl+N mode                                        3 120 lines · 59 004 / 65 536 │

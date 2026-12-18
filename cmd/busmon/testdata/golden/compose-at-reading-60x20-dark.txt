@@ -12,8 +12,8 @@
 │                                                          │
 │                                                          │
 ╰──────────────────────────────────────────────────────────╯
-│ ▌ ❯ Please read @                                      │ │
-│ ▌                                                      │ │
+│ │ ❯ Please read @                                      │ │
+│ │                                                      │ │
 │ ╰──────────────────────────────────────────────────────╯ │
 │ ↑↓ choose   Enter insert   Tab open folder               │
 │ Esc keep text                     reading the file list… │

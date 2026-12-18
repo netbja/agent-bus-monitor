@@ -9,14 +9,14 @@
 │▌◆ ask review lot 1?      maste│  ◆ master · needs your decision ──────────── │
 │▌ ask · "Merge lot 1 now?"     │ 4 waiting: wait foureyes · ask master · wai… │
 │▌ ! answer · v page            │ ╭──────────────────────────────────────────╮ │
-│                               │ ▌ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
-│ ◆ prompt need a decision on th│ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│  wait                         │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│  c chat · v page              │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│                               │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│ ◆ prompt blocked: waiting for │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│  wait                         │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ┃
-│  screen not readable here: no │ ▌   xxxxxxxxxxxx                           │ ▼
+│                               │ │ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
+│ ◆ prompt need a decision on th│ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
+│  wait                         │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
+│  c chat · v page              │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
+│                               │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
+│ ◆ prompt blocked: waiting for │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
+│  wait                         │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ┃
+│  screen not readable here: no │ │   xxxxxxxxxxxx                           │ ▼
 │  t terminal · c chat · v page │ ╰──────────────────────────────────────────╯ │
 │                               │ Ctrl+S send   Enter new line   Tab agent     │
 ╰───────────────────────────────│ Esc draft   Ctrl+O context   Ctrl+N mode     │

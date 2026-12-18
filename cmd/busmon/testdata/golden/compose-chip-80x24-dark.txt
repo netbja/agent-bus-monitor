@@ -15,8 +15,8 @@
 │  c chat · v page              │  ◆ master · needs your decision ──────────── │
 │                               │ 4 waiting: wait foureyes · ask master · wai… │
 │ ◆ prompt blocked: waiting for │ ╭──────────────────────────────────────────╮ │
-│  wait                         │ ▌ ❯ [PR #841] is anything left before I    │ │
-│  screen not readable here: no │ ▌   merge it?                              │ │
+│  wait                         │ │ ❯ [PR #841] is anything left before I    │ │
+│  screen not readable here: no │ │   merge it?                              │ │
 │  t terminal · c chat · v page │ ╰──────────────────────────────────────────╯ │
 │                               │ Ctrl+S send   Enter new line   Tab agent     │
 ╰───────────────────────────────│ Esc draft   Ctrl+O context   Ctrl+N mode     │

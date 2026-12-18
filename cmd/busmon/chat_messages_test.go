@@ -105,11 +105,14 @@ func paneCell(m Model, i, col int) gridCell {
 // barCol is the column of the bar on pane row i.
 func barCol(t *testing.T, lines []string, i int) int {
 	t.Helper()
-	j := strings.Index(lines[i], GlyphChatBar)
-	if j < 0 {
-		t.Fatalf("no bar on %q", lines[i])
+	rs := []rune(lines[i])
+	for x := 1; x < len(rs); x++ { // past the pane's own left border, a │ too since chat v2.1 §1
+		if string(rs[x]) == GlyphChatBar {
+			return x
+		}
 	}
-	return len([]rune(lines[i][:j]))
+	t.Fatalf("no bar on %q", lines[i])
+	return -1
 }
 
 // T§3: the person's bar and name in the accent blue, the agent's in its

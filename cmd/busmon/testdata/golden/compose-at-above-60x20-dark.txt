@@ -6,14 +6,14 @@
 │ ? sender not verified: a bus name is not bound to who w… │
 │                                                          │
 │ ────────────────────── Mon 10-26 ─────────────────────── │
-│ ▌ you  14:50 ?                                           │
+│ │ you  14:50 ?                                           │
 ╭──────────────────────────────────────────────────────────╮
 │ cmd/                                                     ▲
 │ cmd/busmon/compose.go                                    ┃
 │ cmd/busmon/                                              │
 │ cmd/busmon/tea_compose.go                                ▼
 ╰──────────────────────────────────────────────────────────╯
-│ ▌    @c                                                │ │
+│ │    @c                                                │ │
 │ ╰──────────────────────────────────────────────────────╯ │
 │ ↑↓ choose   Enter insert   Tab open folder               │
 │ Esc keep text                                    6 files │

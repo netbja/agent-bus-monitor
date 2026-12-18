@@ -12,8 +12,8 @@
 │                                                          │
 │                                                          │
 ╰──────────────────────────────────────────────────────────╯
-│ ▌ ❯ Please read @/etc                                  │ │
-│ ▌                                                      │ │
+│ │ ❯ Please read @/etc                                  │ │
+│ │                                                      │ │
 │ ╰──────────────────────────────────────────────────────╯ │
 │ ↑↓ choose   Enter insert   Tab open folder               │
 │ Esc keep text               outside the project: type t… │

@@ -6,8 +6,8 @@
 │Waits on you · foureyes needs y│ ? sender not verified: a bus name is not bo… │
 │In progress                    │                                              │
 │───────────────────────────────│ ──────────────── Mon 10-26 ───────────────── │
-│▌◆ ask review lot 1?      maste│ ▌ you  14:50 ?                               │
-│▌ ask · "Merge lot 1 now?"     │ ▌ review lot 1                               │
+│▌◆ ask review lot 1?      maste│ │ you  14:50 ?                               │
+│▌ ask · "Merge lot 1 now?"     │ │ review lot 1                               │
 │▌ ! answer · v page            │    ╭──────────────────────────────────────╮  │
 │                               │    │ outside the project: type the path y…│  │
 │ ◆ prompt need a decision on th│    │                                      │  │
@@ -16,8 +16,8 @@
 │                               │    │                                      │  │
 │ ◆ prompt blocked: waiting for │  ● │                                      │─ │
 │  wait                         │ ╭──╰──────────────────────────────────────╯╮ │
-│  screen not readable here: no │ ▌ ❯ Please read @/etc                      │ │
-│  t terminal · c chat · v page │ ▌                                          │ │
+│  screen not readable here: no │ │ ❯ Please read @/etc                      │ │
+│  t terminal · c chat · v page │ │                                          │ │
 │                               │ ╰──────────────────────────────────────────╯ │
 ╰───────────────────────────────│ ↑↓ choose   Enter insert   Tab open folder   │
 ›                               │ Esc keep text         outside the project: … │
