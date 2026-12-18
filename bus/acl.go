@@ -43,6 +43,9 @@ var aclMasterOnly = map[string]bool{
 	// busmon-future §6.2: master's open promotion, the only source of what
 	// the person's promotion dialog shows and binds ({p}:asks is agent-writable)
 	"promote:open": true,
+	// promote-noperm: the asks whose promotion yes was used, so master
+	// consumes a yes without deleting the person's proof
+	"promote:used": true,
 }
 
 // aclPersonOnly are the kinds only busmon (the person) and admin write: no
