@@ -23,6 +23,10 @@ r4 answers foureyes' r3 reject (`1797631110918-0`) on r3 `2fdc7123`:
 | F7 | the two unplaced hits are placed in §3.6 |
 | note | the new settings are named as guards in §1.2 |
 
+r5 answers reviewer-codex's r4 reject (`1797631814863-0`): with no verified base tip, the gate runs
+nothing and records `unverified`, never a pass (§1.1). There is no fallback to `origin/<base>`.
+Tests are in 1c.
+
 Source: the person's directive `/data/projects/agent-bus-monitor-doc/directive-master-claude-bp.md`
 (ideas from "Rethinking Claude Code best practices", claude.dev, 2026-12-16), routed by master as
 `1797626837830-0` (task `claude-bp-plan`). Scope validated by the person on 2026-12-18:
@@ -91,8 +95,16 @@ Two consequences shape the whole plan:
   field is new.
   - **Not `origin/<base>`:** the agent can move that ref in its own worktree (`git update-ref`, a
     fetch from a local path; foureyes r3 F3).
-  - **The tip's commit is missing from the worktree:** the gate runs `git fetch origin <tip>`. If
-    that fails, the gate falls back to `origin/<base>` and prints `base tip unverified`.
+  - **The tip's commit is missing from the worktree:** the gate runs `git fetch origin <tip>`.
+  - **Fail closed when there is no verified tip** (reviewer-codex r4 `1797631814863-0`). If no
+    `BaseTip` is recorded, or its commit cannot be fetched, the gate **runs no script** and never
+    falls back to `origin/<base>`.
+    - It records `result=unverified`, which is never a pass.
+    - The Stop exits 0 with the line `check gate: base tip unavailable, no check run; request done
+      will refuse until agentbus check passes`. It is not an exit 2: an infrastructure failure
+      must not loop the agent.
+    - `request done` refuses, because there is no pass at the head. The agent runs `agentbus
+      check` once the tip is available.
   - **The base copy changes only through a merge,** which the merge queue flags as a guardrail
     change (item 2), and every merge needs the person's yes. A coder who edits `scripts/check.sh`
     on its branch changes nothing until that branch merges.
@@ -155,7 +167,7 @@ Two consequences shape the whole plan:
 
 | Grant | Who matches | Input naming the caller | Who can write that input | Holds under ACL / sandbox |
 |---|---|---|---|---|
-| The gate passes | any gated agent whose base `check.sh` exits 0 on its tree | the `check.sh` blob at the dispatcher's recorded `BaseTip` | the tip: the dispatcher only (dispatcher-only key). The blob at it: **a merge only**, on the person's typed yes, flagged as a guardrail change by item 2. A direct push to the base is the uncovered input (§2.5). The fallback to `origin/<base>` (tip not fetchable) is agent-movable and is printed as `base tip unverified` | yes / yes: it reads git objects only |
+| The gate passes | any gated agent whose base `check.sh` exits 0 on its tree | the `check.sh` blob at the dispatcher's recorded `BaseTip` | the tip: the dispatcher only (dispatcher-only key). The blob at it: **a merge only**, on the person's typed yes, flagged as a guardrail change by item 2. A direct push to the base is the uncovered input (§2.5). There is no fallback: with no verified tip, nothing runs and no pass is recorded (fail-closed) | yes / yes: it reads git objects only |
 | `request done` accepted | the request's target (`bus/requests.go:738`) | `{p}:checks[<agent>]` | **the agent itself**: agent ACL user (`bus/acl.go:102`) | the record is self-reported |
 
 The gate runs inside the agent's own process. An agent set on cheating can skip it whatever it
@@ -250,8 +262,14 @@ Each path into "the agent may stop" or "done is accepted", with its test:
     SubagentStop's `turn end` gives exit 0 on both and runs no `check.sh`. The launch's settings
     golden shows `turn stop` on Stop only (F1).
 1b. **A moved ref:** the worktree's `origin/<base>` is moved (`update-ref`) to a commit whose
-    `check.sh` exits 0, while the recorded `BaseTip`'s copy fails: the gate still fails. With the
-    tip not fetchable, the gate falls back and prints `base tip unverified` (F3).
+    `check.sh` exits 0, while the recorded `BaseTip`'s copy fails: the gate still fails (F3).
+1c. **Fail-closed, one test per path into "no verified tip"** (reviewer-codex r4). Each runs with
+    `origin/<base>` moved to a commit whose `check.sh` exits 0:
+    - no `BaseTip` recorded;
+    - a `BaseTip` whose commit cannot be fetched.
+    On each: no script runs (a marker file the passing script would create is absent), the record
+    is `unverified`, the Stop exits 0 with the line, and `request done --commit <head>` is
+    refused.
 2. **Gate passes:** turn end is recorded, and the record shows `pass` at the head.
 3. **Unchanged tree:** the second Stop does not run `check.sh` (a counter file in the scratch
    script).
