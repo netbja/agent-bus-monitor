@@ -1,6 +1,11 @@
 # Board v3, Queue drawer, Plan v2: build plan (board-v3-plan)
 
-- Status: plan r1, not built. Subject `board-v3-plan`. Five questions open (§9).
+- Status: plan r2, not built. Subject `board-v3-plan`. All five questions decided (§9).
+  - r2, master `1797619024078-0`: the person answered Q1-Q5 with the recommendation (A each, ask
+    `1797547922864-0`), with precisions folded in: the banner's label and click (§2.1, §3.4), the
+    colours for every palette and Review on Plan (§2.3), the Plan inspector hideable and kept across
+    resizes (§5.2), the queue's counts and its Plan link (§4), Left/Right as filter keys while the
+    Queue has focus and `o` from the Queue (§2.6, §6). The steps and their split are unchanged.
 - Date: 2026-12-17. Author: architect. Base: origin/dev `4bc7110e4`; every file:line is at that sha.
 - **The task is the reference**: `/data/projects/agent-bus-monitor-doc/Baord_Plan_refactor.md` (cited
   "B§n") and its five mock-ups in the same folder. This note does not restate them. It says what
@@ -52,7 +57,8 @@ header chip's click. It must not take `enter`: on the Board `enter` runs the sel
 item (BR§3.2), and two meanings for one key on one screen is the bug the invariant of BR§3.2 guards.
 B§1.6's "never acknowledge or resolve automatically" holds: the banner only opens the chat.
 Duplicate: the header chip and the banner say the same thing; B§ "avoid duplicated information"
-says one of them goes on the Board tab. Q1.
+says one of them goes on the Board tab. **Decided (Q1 A)**: the banner, and the header chip hidden
+while the Board shows it, kept on every other tab; §3.4.
 
 ### 2.2 The detail pane is the Task Inspector
 
@@ -72,9 +78,24 @@ information").
   16-colour value.
 - **Review is violet and so is Plan** (B§ global: Review `#A78BFA`, Plan accent `#A78BFA`). The brief
   asks semantic colours independent of tab colours; equal hues contradict that on the Plan tab, where
-  review rows sit inside a violet frame. Q2.
+  review rows sit inside a violet frame. **Decided (Q2 A)**: Review inside Plan is `#9DA7F5`.
 - The Board's frame is Agents' blue, the person's choice merged in #1202 (`e58d6eb4b`); B§'s Board
   accent `#61AFEF` keeps that, only the hue's value moves.
+- **Decided (Q2 A), the rules T1 builds** (master `1797619024078-0`):
+  - the brief's dark values apply to every theme: the dark palette takes them as given; the light and
+    16-colour palettes get equivalents T1 chooses, adjusted until `theme_contrast_test.go` passes;
+  - `RolePlan` is `#A78BFA` (dark); Review drawn inside Plan uses the role whose dark value is
+    `#9DA7F5` (`RoleDispatch` today, `theme.go:133`), never `RolePlan`. If `RoleDispatch` cannot be
+    shared, T1 adds one role (`RolePlanReview`), defined in `theme.go` only;
+  - **the theme is the only place a colour is written**: at the base no busmon file but `theme.go`
+    holds a hex colour (`git grep -lE '#[0-9A-Fa-f]{6}' 4bc7110e4 -- 'cmd/busmon/*.go'`, tests left
+    out, finds `theme.go` alone). T1 adds a test that holds it so (a hex literal in a non-test
+    busmon file other than `theme.go` fails), and renderers name roles only;
+  - a selected row stays readable: each role's text on the selection colour (`selection`,
+    `theme.go:132`, and the light one `:146`) is in the contrast test;
+  - **never colour alone for a task's state**: every state drawn has its word or glyph (`review`,
+    `✗ blocked`, `waiting`), checked by drawing the Board, the Queue and Plan with the no-colour
+    palette (`PaletteNone`) and finding each state's word.
 
 ### 2.4 Animations
 
@@ -102,17 +123,33 @@ not 0, `2 done, not recorded`. No meaning changes; the label stops claiming a me
 
 | Brief | Bound today | Proposal |
 |---|---|---|
-| `Tab` cycle queue filters | `tab` is the frame cycle everywhere (`keys.go:269`) | `[` `]` previous / next filter, Board only (free on the main view at the base) |
-| `Space` maximize queue | `space` folds a group / the queued line on the Board (`:293`), opens all groups on Plan (`:294`) | `space` on the Queue line toggles it, as on today's fold line; `Z` is taken (`:309`); maximize = `Q` twice (collapsed → open → maximized → collapsed) |
-| `Q` toggle queue | free; `q` quits (`:340`) | `Q`, with the fold line also reachable by `j` past the columns' bottom |
-| `B` show in Board | `B` is "back to the project you switched from", global (`:333`) | `o` ("the other view"), both directions; free on the main view (`o` is bound only on pages and the projects screen, `:462`, `:541`) |
-| `P` show in Plan | `p`/`P` open the drawer/page (`runeIs('p','P')`) | the same `o` |
-| `Esc` back | Esc already closes overlays first | Esc after an `o` returns, once, if no overlay is open (§6.3) |
+| `Tab` cycle queue filters | `tab` is the frame cycle everywhere (`keys.go:269`) | `[` `]` previous / next filter, Board only (free on the main view at the base); **also `←` `→` while the Queue has focus** (AZERTY: `[` `]` need AltGr). Elsewhere on the Board `←` `→` keep moving columns (`ActColPrev`/`ActColNext`, `:280-281`) |
+| `Space` maximize queue | `space` folds a group / the queued line on the Board (`:293`), opens all groups on Plan (`:294`) | `space` unchanged; `Z` is taken (`:309`) |
+| `Q` toggle queue | free; `q` quits (`:340`) | `Q` cycles the drawer: collapsed → open (focus in it) → maximized → collapsed; the drawer's line is also reachable by `j` past the columns' bottom |
+| `B` show in Board | `B` is "back to the project you switched from", global (`:333`) | `o` ("the other view"): Board → Plan, Queue → Plan, Plan → Board or Queue; free on the main view (`o` is bound only on pages and the projects screen, `:462`, `:541`) |
+| `P` show in Plan | `p`/`P` open the Plan full screen (`ActPlan`, `togglePlanFull`, `tea_update.go:262-263`, `plan_tab.go:624`) | unchanged; `o` jumps |
+| `Esc` back | Esc already closes overlays first; Esc leaves the Plan full screen (`tea_update.go:207-209`) | Esc after an `o` restores the saved context, once, when nothing before it in that order takes Esc (§6.3) |
 | `R` releases | `R` is the projects page's re-read (`:545`); releases are `V` on Plan (`:329`) | keep `V` |
 | `C`, `V`, `W` in the footer | lowercase `c`, `v`, `w` (`:323`, `:298`, `:308`) | the footer shows the real keys, lowercase |
 
 Every new key: a line in `keys.go`'s table, `TestFooterMatchesBindings` and `TestHelpListsEveryBinding`
-(`keys_test.go`), the palette and the tour where they list Board keys. Q5.
+(`keys_test.go`), the palette and the tour where they list Board keys. **Decided (Q5 A)**; no existing
+key is reassigned (`Tab`, `space`, `B`, `P` and every global key keep their meaning). The footer shows
+`o` only when the selection has a reliable association (§6.1), through `footerHintsOn`'s `offers`
+(`keys.go:682`); without one, `o` flashes why and changes nothing.
+
+New keys and what they meet in `keys.go` at the base, for the key tests:
+
+| Key | Global binding | Board (`PanelNow`) | Plan | An input active (compose, chat, filter) |
+|---|---|---|---|---|
+| `Q` | none (`q` quits, `:340`) | the drawer | none | text |
+| `[` `]` | none | the filter, Queue drawn | none | text |
+| `←` `→` | none | columns; the filter while the Queue has focus | the lower panel's tab (`:282-283`), unchanged | cursor |
+| `o` | none | the jump | the jump | text |
+| `L` | none | none | hide or show the inspector (§5.2) | text |
+
+Tests: `TestFooterMatchesBindings`, `TestHelpListsEveryBinding`, and one per row above: the key
+acts in its panel, does nothing in the other, and types its letter in an active input.
 
 ## 3. Board (phase 1)
 
@@ -154,7 +191,19 @@ The pane of BR§3.2, in a rounded border, labelled lines, each drawn only when i
 
 ### 3.4 Banner
 
-Per Q1. Under the tab row, one line, Attention role, only when the BR§4.2 count is not 0.
+Decided (Q1 A). Under the tab row, one line in the Attention role (amber), drawn only when the
+header's count is not 0: `◆ N action(s) · <the oldest open card's say line>    T review`.
+
+- **One count**: the number is the header chip's, computed once (`stripOf`, BR§4.2), passed to
+  both; the banner adds no counter and reads no source of its own. Test: on one fixture the
+  banner's number equals the chip's, and 0 draws neither.
+- **The chip**: hidden while the Board tab shows the banner, drawn on every other tab (Plan,
+  Activity, the narrow tier's views). Test: the same model drawn on tab 1 and on tab 2.
+- **Its act**: `T` (BR§6, built by BR step 4: master's chat at the oldest open card), and a click on
+  the banner runs the same action. `enter` is not the banner's: it acts on the selected card
+  (BR§3.2). Test: with the banner shown, `enter` on a card runs that card's first item, and a click on
+  the banner opens the chat at the oldest open card.
+- Nothing is acknowledged by drawing, clicking or `T` (B§1.6).
 
 ## 4. Queue drawer (phase 2)
 
@@ -167,8 +216,17 @@ Per Q1. Under the tab row, one line, Attention role, only when the BR§4.2 count
   task with `WaitingOn` not empty, its "Waiting for" column the first id of `r.WaitingOn`
   (`plan/group.go:50` defines `Ready` as the opposite). **No `Paused`**: a pause is the project's,
   not a task's (`bus/pause.go:18`; `git grep -n -i paused -- plan/ cmd/busmon/` finds no task
-  state). **No `Ready`** unless Q4 says otherwise: a ready plan task is not on the Board today
-  (`placeOff`, `board_model.go:431`, "next: Plan's").
+  state). **No `Ready`** (Q4 A, decided): a ready plan task stays Plan's (`placeOff`,
+  `board_model.go:431`, "next: Plan's"); the classification is unchanged and no backend changes.
+  *Requested* is a request row in `b.Queued`, *Waiting* a plan row in it, *Other open* `b.Other`;
+  the three partition *All*.
+- **Counts, each card once**: a card is counted where it is drawn. A queued or other card lifted
+  into In progress (the lift rule above) counts in In progress's header and not in the drawer's; the
+  drawer's line names them so none seems lost: `▸ Queue · 17 queued · 3 other open · 1 in In
+  progress`. Test: on one fixture, the three columns' counts plus the drawer's rows equal the number
+  of distinct card keys the build placed, and each filter's count equals its rows.
+- **Queue → Plan**: `o` on a drawer row whose card a plan task claims (§6.1) jumps to that task; a
+  requested request no plan task claims flashes `not in the plan`.
 - **Layout**: collapsed, one line `▸ Queue · 17 queued · 3 other open` under the columns; open, 40 %
   of the Board's rows, the columns above keep at least 8 rows (two cards); maximized, the columns
   shrink to their header and one card row. The inspector spans the full height and follows the
@@ -191,9 +249,22 @@ opens the overlay (unchanged).
 
 - Tree rows as today (`planTaskRow`, `plan_matrix.go:602`, its connectors `planConnectors` `:488`,
   Needs and Impact columns), the long title cut to one line, whole in the inspector.
-- Inspector per Q3, the fields of today's strip (`planTabDetail`, `plan_tab.go:475`) plus depends
-  on, direct and indirect successors (`planUnblocks`, `plan_tab.go:107`), and "Board: <column>"
-  from §6.1. A group selected: its counts and its blocked tasks.
+- **Inspector, decided (Q3 A)**: the fields of today's strip (`planTabDetail`, `plan_tab.go:475`)
+  plus depends on, direct and indirect successors (`planUnblocks`, `plan_tab.go:107`), and
+  "Board: <column>" from §6.1. A group selected: its counts and its blocked tasks.
+  - **Where**: at the right when the Plan's row width is ≥ 160 cells, the tree ~70 % and the
+    inspector ~30 % (`I = clamp(w*30/100, 40, 64)`, a gap, the tree the rest: w=160 → 48 and 111;
+    w=220 → 64 and 155); under the tree below 160, where today's strip is (`planStripRows`,
+    `plan_tab.go:510`). The narrow tier keeps today's behaviour (`planTabWidths`, `:172`).
+  - **One model, two layouts**: one function builds the inspector's lines for a width; the layout
+    only places them. Test: the same selection at 159 and at 160 cells gives the same lines, cut to
+    the width.
+  - **Hideable**: `L` hides or shows it (Plan only, free at the base: no `runeIs('L')` in
+    `keys.go`); hidden, the tree takes the whole width; the choice is in `ui`, memory only.
+  - **On resize** across 160: selection (by task id), scroll, open groups and the hidden flag are
+    kept; only the layout changes. Test: select a task in an open group, resize 200 → 140 → 200,
+    the same task is selected and visible and the group stays open.
+  - No new tab, no animation.
 - Unplanned: one line `▸ Unplanned · 33 merged outside plan · N to sort`, the to-sort count in
   Attention when not 0, so the person's open sort is never hidden by the fold.
 - The For you line (`planForYouLine`, `plan_matrix.go:361`) is retargeted by BR step 4; after it,
@@ -210,8 +281,9 @@ The forward map exists: a plan task's cards are `plan:<id>`, `task:<Task.Board>`
 build (card key → plan task ids), in the build, not in `Update` (B§ "no blocking I/O in Update").
 No title, agent or position matching (B§4.1): only these keys.
 
-- A plan task with no card: `o` flashes `no Board card for #<n>` and stays.
-- A card no plan task claims: `o` flashes `not in the plan`.
+- A plan task with no card: `o` flashes `no Board card for #<n>` and stays. The footer does not
+  offer `o` there (§2.6).
+- A card or a Queue row no plan task claims: `o` flashes `not in the plan`, nothing moves.
 - Several cards for one task: the one `planStage` ranks first (the lowest `boardPlace`); the others
   are named in the inspector.
 - Several plan tasks for one card: the first in plan order; the inspector names all.
@@ -220,65 +292,93 @@ No title, agent or position matching (B§4.1): only these keys.
 
 ### 6.2 The jump
 
-Plan → Board: switch tab, open the group if folded, open the drawer and pick its filter if the card
-is queued or other, select by key (`selectCardKey`, `board_view.go:1104`, which `now_keys.go:142`
+Plan → Board or Queue: switch tab, open the group if folded, open the drawer (focus in it) and pick
+the filter that shows the row if the card is queued or other (*Requested*, *Waiting* or *Other open*,
+§4), select by key (`selectCardKey`, `board_view.go:1104`, which `now_keys.go:142`
 already calls), scroll. Board → Plan: switch tab, keep the shown release if it holds the task, else
 the current plan (never an unrelated one), open the group, select, scroll.
 
 ### 6.3 Back
 
 One saved context (tab, release, selected key, drawer mode and filter, folds, scroll), written by
-`o`, consumed by Esc when no overlay, page or input holds Esc. No stack: a second `o` replaces it.
-Nothing is written to Redis (B§4.4).
+`o`, consumed by Esc. No stack: a second `o` replaces it. Nothing is written to Redis (B§4.4).
+
+Esc's order, first taker wins: an input, a page or overlay (the release list included,
+`tea_update.go:204`), the Plan full screen (`:207-209`), then the saved context, then today's
+behaviour. A selected key that has since left restores as BR Q6 says (the slot stays, the pane says
+it left). The context is dropped when the person changes tab or project by any other key, so a late
+Esc never jumps back across an unrelated move.
 
 ## 7. Steps (one PR each into dev)
 
 | Step | Owner (proposed) | Files | After |
 |---|---|---|---|
-| **T1** palette | coder | `theme.go`, `theme_test.go`, `theme_contrast_test.go` | Q2 |
+| **T1** palette | coder | `theme.go`, `theme_test.go`, `theme_contrast_test.go`, one new test file for the hex rule | now (Q2 decided) |
 | **B1** cards + widths | coder | `board_view.go` (`cardRows`, `cardOf`, `groupOf`, `foldOf`, `drawBoard`, widths), `board_ink.go`, `board_shuttle.go`, board goldens | BR step 4 merged, T1 |
 | **B2** inspector | coder | `board_view.go` (`boardPane`, `boardDrawer`), `now_view.go` (`nowDrawer` callers only if a field moves) | B1 |
-| **B3** banner | coder | `board_view.go` (head), `board_strip.go` | B1, Q1 |
-| **B4** queue drawer | coder | `board_view.go` (`fillBoard` layout), `board_model.go` (no placement change unless Q4 B), `keys.go`, `keys_test.go`, `palette.go`, `tour.go` | B2 |
+| **B3** banner | coder | `board_view.go` (head), `board_strip.go`, the header's chip drawing (where `stripOf`'s line is drawn) | B1 |
+| **B4** queue drawer | coder | `board_view.go` (`fillBoard` layout), `board_model.go` (counts only, no placement change), `keys.go`, `keys_test.go`, `palette.go`, `tour.go` | B2 |
 | **P1** Plan header + counters + overlay | coder2 | `plan_matrix.go` (`planHeaderBar`, `planColumnsLine`, `planGroupRow`), `plan_matrix_model.go` (the label only), `releases.go` | T1, BR step 4, chat v2.1 done |
-| **P2** Plan tree + inspector + unplanned | coder2 | `plan_tab.go`, `plan_rows.go`, `plan_unplanned.go`, `plan_matrix.go` (`planTaskRow`) | P1, Q3 |
-| **N1** navigation | coder | new `board_plan_link.go`, `plan_matrix_model.go` (extract `planCardKeys`), `keys.go`, `tea_update.go`, `tea_model.go` (the saved context) | B4, P2, Q5 |
+| **P2** Plan tree + inspector + unplanned | coder2 | `plan_tab.go`, `plan_rows.go`, `plan_unplanned.go`, `plan_matrix.go` (`planTaskRow`), `keys.go` (`L`, one line) | P1, and B4 merged (`keys.go`) |
+| **N1** navigation | coder | new `board_plan_link.go`, `plan_matrix_model.go` (extract `planCardKeys`), `keys.go`, `tea_update.go`, `tea_model.go` (the saved context) | B4, P2 |
 
 - Board steps are sequential: they share `board_view.go`. Plan steps run beside them on coder2 once
   chat v2.1 is done: they share no file with the Board steps except `plan_matrix_model.go` (P1 edits a
   label, N1 extracts a function: N1 last).
-- `keys.go` is written by B4 and N1 only, never at the same time as BR step 4.
+- `keys.go` is written by B4, P2 (one line) and N1, one open PR at a time, never beside BR step 4.
 - Not touched by any step: `chat*.go`, `tea_compose.go`, `markdown.go`, `motion.go`, `tea_signals.go`
   (chat v2.1's files).
 
 ### Tests per step
 
-- T1: contrast test over the three palettes; `RolePlan` differs from `RoleDone`/review's role (Q2).
+- T1: contrast test over the three palettes, each role's text on the selection colour included;
+  Review-in-Plan's role differs from `RolePlan` in every palette; the hex rule's test fails on a
+  hex literal planted in a non-test busmon file (§2.3).
+- B1, B4, P2: each state's word or glyph found in a `PaletteNone` drawing (§2.3).
 - B1: goldens at the five sizes, Agents open and folded; a selected card's size equals an
   unselected one's (B§1.3, "no layout shift"); a title of 40 cells ends in `…` inside its border; the
   ink and the strip still land on the changed line (the existing `board_ink_test.go`,
   `board_shuttle_test.go`, unchanged).
 - B2: a field with no source draws no line (a card with no request record has no "requested by");
   BR§3.2's left-the-board invariant test still passes.
-- B3: the banner's count equals `stripOf`'s; 0 draws nothing; its key opens master's chat at the
-  oldest open card; `enter` on a card still runs the card's first item with the banner shown.
+- B3: the three tests of §3.4 (one count; the chip on tab 1 and tab 2; `T`, the click and `enter`).
 - B4: a queued card with an ask is drawn in In progress with the drawer collapsed (the lift rule); a
-  poll that adds a queued row does not move the cursor; each filter shows only its rows; the drawer's
+  poll that adds a queued row does not move the cursor; each filter shows only its rows; the count
+  test of §4 (each card once); `Q` cycles the three modes; `[` `]` and, with the Queue focused,
+  `←` `→` change the filter, while with a column focused `←` `→` still move columns; the drawer's
   modes keep the columns' minimum rows at 120×35.
 - P1: `0/34 merged` equals the header item's count on the same fixture; `2 done, not recorded` drawn
   only when the matrix and `plan.Count` differ; merge-ready shown when not 0.
 - P2: an unplanned item to sort keeps the fold line in Attention; the inspector's successors equal
-  `planUnblocks`.
-- N1: every §6.1 case (no card, no task, several cards, several tasks, a read-only release); a round
-  trip `o`, `o`, Esc, Esc returns to the first selection; a poll between `o` and Esc that removes the
-  card leaves the slot selected (BR Q6); no Redis write (the fake client records none).
+  `planUnblocks`; the 159/160 same-lines test and the resize test of §5.2; `L` hides and shows.
+- N1: every §6.1 case (no card, no task, several cards, several tasks, a read-only release); `o`
+  from a Queue row reaches its plan task, and from a plan task whose card is queued opens the drawer
+  on the right filter; a round trip `o`, `o`, Esc, Esc returns to the first selection; Esc with the
+  release list or the Plan full screen open closes that first (§6.3); a tab change by another key
+  drops the context; a poll between `o` and Esc that removes the card leaves the slot selected (BR
+  Q6); the footer offers `o` only with an association; no Redis write (the fake client records none).
 
 ## 8. What this plan does not do
 
 No progress estimate, no description line, no dependency-focus mode, no change to task lifecycle,
-placement (unless Q4 B) or the chat. No new animation.
+placement or the chat. No new animation, no new tab, no backend change.
 
-## 9. Questions for the person
+## 9. Questions: all decided
+
+The person chose A (the recommendation) on all five, relayed by master in `1797619024078-0`
+(2026-12-18; the full answers in ask `1797547922864-0`). Where the relay added precision, the
+section it changed is named.
+
+1. **Decided: A.** Banner (§2.1, §3.4: label `T review`, the chip hidden on the Board only, a click is `T`).
+2. **Decided: A.** Colours (§2.3: every palette, Review in Plan `#9DA7F5`, colours in the theme only,
+   selection readable, never colour alone).
+3. **Decided: A.** Plan inspector (§5.2: right from 160, ~70/30, under the tree below, hideable with
+   `L`, one model, kept across resizes).
+4. **Decided: A.** Queue (§4: four filters, no Paused, no Ready, each card counted once, `o` to Plan).
+5. **Decided: A.** Keys (§2.6: `Q`, `[` `]`, `←` `→` with the Queue focused, `o`, Esc; no key
+   reassigned).
+
+The questions as asked at r1:
 
 1. **The human-action banner on the Board (B§1.6) against the chat inbox (decided 2026-12-16).**
    A (recommended): a one-line banner, drawn only when something waits, the same count as the header,
