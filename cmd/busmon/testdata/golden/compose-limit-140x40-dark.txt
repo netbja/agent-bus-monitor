@@ -9,22 +9,22 @@
 │  ✓ architect      done      40m     —        —        │ ▌ master  14:52 ?                                                                │
 │  ○ coder          paused    2m      —        ━━━━━━ 85│ ▌ please look at the plan                                                        │
 │  ▲ docs           blocked   50m     —        —        │                                                                                  │
-│  ▲ qa             blocked   11m     —        —        │ ▸ ◆ wait · foureyes                                                              │
-│  ○ ui-grok        quota     3m      —        —        │     foureyes waits on its terminal                                               │
-╰───────────────────────────────────────────────────────│     send on an empty input: its page · Ctrl+T the next card                      │
+│  ▲ qa             blocked   11m     —        —        │                                                                                  │
+│  ○ ui-grok        quota     3m      —        —        │                                                                                  │
+╰───────────────────────────────────────────────────────│                                                                                  │
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progre│                                                                                  │
-│Done                                                   │   ◆ ask · master · review lot 1?                                                 │
-│In progress                                    0 Review│     asks you: "Merge lot 1 now?"                                                 │
+│Done                                                   │                                                                                  │
+│In progress                                    0 Review│                                                                                  │
 │──────────────────────────────────────────────── ──────│                                                                                  │
-│▌› 1 other open                                   nothi│   ◆ wait · sentinel                                                              │
-│                                                       │     sentinel waits on its terminal                                               │
-│                                                       │                                                                                  │
-│                                                       │   ◆ gate · coder · look at b1                                                    │
-│                                                       │     asks your review                                                             │
+│▌› 1 other open                                   nothi│                                                                                  │
 │                                                       │                                                                                  │
 │                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │ ◆ 4 pending · foureyes · wait (1/4)    Ctrl+S review · Ctrl+T next               │
 │                                                       │  ◆ master · needs your decision ──────────────────────────────────────────────── │
-│                                                       │ 4 waiting: wait foureyes · ask master · wait sentinel · gate coder               │
 │                                                       │ ╭──────────────────────────────────────────────────────────────────────────────╮ │
 │                                                       │ ▌ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
 │                                                       │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │

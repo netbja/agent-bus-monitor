@@ -66,7 +66,7 @@ func TestHeaderCountIsTheInbox(t *testing.T) {
 	if c := m.ui.compose; c == nil || c.chat == nil || c.chat.agent != "master" {
 		t.Fatalf("the click is not the chat on master: %+v", c)
 	}
-	if l := focusedCard(m); !strings.Contains(l, GlyphGate+" request · master") {
+	if l := focusedCard(m); !strings.Contains(l, "master · request (1/") {
 		t.Fatalf("focused card in view %q, want the oldest", l)
 	}
 }

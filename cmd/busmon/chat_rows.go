@@ -78,10 +78,14 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string) {
 		qs, cards = nil, m.inboxCards(ch, chatFormAsks(ch))
 		focus = inboxFocus(ch, cards)
 	}
-	card := func(c inboxCard) { // drawn at its time, from its record: not a message
+	card := func(c inboxCard) { // drawn at its time, from its record: not a message; an open one only expanded (chat v2.1 §3)
+		rows := m.inboxRows(ch, c, focus, w)
+		if len(rows) == 0 {
+			return
+		}
 		cur = inboxCardKey + c.key
 		sep(c.at)
-		add(m.inboxRows(ch, c, focus, w)...)
+		add(rows...)
 	}
 	newest := "" // the question Enter on an empty input acts on (chatAnswer)
 	if len(qs) > 0 {

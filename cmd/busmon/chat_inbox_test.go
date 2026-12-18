@@ -173,8 +173,8 @@ func TestChatInboxEveryKindRunsItsPage(t *testing.T) {
 			if !ok {
 				t.Fatalf("not one open %s card: %+v", c.kind, m.inboxOpen())
 			}
-			if !strings.Contains(strings.Join(paneText(m), "\n"), GlyphGate+" "+card.kind) {
-				t.Fatalf("the %s card is not drawn in master's thread:\n%s", card.kind, strings.Join(paneText(m), "\n"))
+			if !strings.Contains(strings.Join(paneText(m), "\n"), GlyphGate+" 1 pending "+card.kind) { // chat v2.1 §3: the pending line
+				t.Fatalf("no pending line for the %s card in master's chat:\n%s", card.kind, strings.Join(paneText(m), "\n"))
 			}
 			m = inboxFocusOn(t, m, card.key)
 			if card.askID != "" { // its options unfold in the chat, as chatAnswer unfolds a question
@@ -269,66 +269,6 @@ func inboxForYouKinds(t *testing.T) []string {
 	return out
 }
 
-// The pending band lists the open cards above the input, oldest first; Ctrl+T
-// focuses the next one, ▸ on it, wrapping (§4.1, Q4).
-func TestChatInboxBandAndCtrlT(t *testing.T) {
-	cs := inboxCases()
-	m := inboxShell(t, inboxCase{build: func(t *testing.T, s *snapshot, m *Model) {
-		cs[0].build(t, s, m) // coder's ask, a minute ago
-		cs[5].build(t, s, m) // the merge, a minute ago too
-		s.asks[len(s.asks)-1].CreatedAt = shellNow.Add(-2 * time.Minute).UnixMilli()
-	}})
-	pane := paneText(m)
-	band := paneRow(pane, "2 waiting: ")
-	if band < 0 || !strings.Contains(pane[band], "2 waiting: ask coder · merge x change") {
-		t.Fatalf("the band, want the ask then the merge:\n%s", strings.Join(pane, "\n"))
-	}
-	_, _, ruleY, in := m.chatZones(m.ui.compose)
-	f, _ := m.composeRects()
-	if y := f.Y + band; y >= in.Y || y > ruleY+1 && y < in.Y-1 {
-		t.Fatalf("the band at row %d, the input at %d, the rule at %d", y, in.Y, ruleY)
-	}
-	focused := func(m Model) string {
-		for _, l := range paneText(m) {
-			if strings.Contains(l, "▸ "+GlyphGate) {
-				return l
-			}
-		}
-		return ""
-	}
-	if l := focused(m); !strings.Contains(l, "ask · coder · go?") {
-		t.Fatalf("the oldest card is not the focused one: %q", l)
-	}
-	if m = keys(t, m, kCtrlT); !strings.Contains(focused(m), "merge") {
-		t.Fatalf("Ctrl+T: %q, want the merge's card", focused(m))
-	}
-	if m = keys(t, m, kCtrlT); !strings.Contains(focused(m), "ask · coder") {
-		t.Fatalf("Ctrl+T again: %q, want back to the ask's", focused(m))
-	}
-}
-
-// A card scrolled out of view is reached by Ctrl+T: the thread scrolls to it.
-func TestChatInboxCtrlTScrollsToTheCard(t *testing.T) {
-	cs := inboxCases()
-	m := inboxShell(t, inboxCase{build: func(t *testing.T, s *snapshot, m *Model) {
-		cs[5].build(t, s, m) // the merge, a minute ago
-		cs[0].build(t, s, m) // coder's ask, a minute ago too
-	}})
-	var evs []bus.Event
-	for i := range 40 { // master's messages after the cards: they are far above the bottom
-		evs = append(evs, bus.Event{Kind: "cmd", ID: msID(shellNow.Add(time.Duration(i-50) * time.Second)), Type: bus.CmdReply,
-			From: "master", Target: "charlie", Message: "line " + strconv.Itoa(i)})
-	}
-	m = step(t, m, tailMsg{events: evs})
-	if pane := strings.Join(paneText(m), "\n"); strings.Contains(pane, "▸ "+GlyphGate) || !strings.Contains(pane, "line 39") {
-		t.Fatalf("the fixture's card is in view, or the messages are not:\n%s", pane)
-	}
-	m = keys(t, m, kCtrlT)
-	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "▸ "+GlyphGate+" merge") {
-		t.Fatalf("Ctrl+T did not scroll to the focused card:\n%s", pane)
-	}
-}
-
 // A cleared card stays in the thread, one line with its outcome, per source
 // of §5: the ask's from the hash, the merge, the wait and a dialog from
 // when busmon saw them go.
@@ -370,8 +310,8 @@ func TestChatInboxClearedLines(t *testing.T) {
 			t.Errorf("no cleared line %q:\n%s", want, pane)
 		}
 	}
-	if strings.Contains(pane, "waiting: ") {
-		t.Errorf("the band is drawn with no open card:\n%s", pane)
+	if _, n := pendingRow(paneText(m)); n != 0 {
+		t.Errorf("the pending line is drawn with no open card:\n%s", pane)
 	}
 }
 
@@ -408,8 +348,8 @@ func TestChatInboxPromptCardHoldsNoScreenText(t *testing.T) {
 	}
 	m = openChat(t, m, "master")
 	pane := strings.Join(paneText(m), "\n")
-	if !strings.Contains(pane, "wait · coder") || !strings.Contains(pane, "coder waits on its terminal") {
-		t.Fatalf("the prompt's card is not drawn:\n%s", pane)
+	if !strings.Contains(pane, GlyphGate+" 1 pending wait · coder") { // chat v2.1 §3: the pending line
+		t.Fatalf("no pending line for the prompt's card:\n%s", pane)
 	}
 	for _, bad := range []string{"older output", "copied", "right", "[redacted]", "ghp_", "\x1b", "\u202e"} {
 		if strings.Contains(pane, bad) {
@@ -723,10 +663,9 @@ func focusedCard(m Model) string {
 	if m.ui.compose == nil {
 		return ""
 	}
-	for _, l := range paneText(m) {
-		if strings.Contains(l, "▸ "+GlyphGate) {
-			return l
-		}
+	pane := paneText(m)
+	if at, _ := pendingRow(pane); at >= 0 { // the pending line names the focused card (chat v2.1 §3)
+		return pane[at]
 	}
 	return ""
 }
@@ -746,7 +685,7 @@ func TestTriageOpensTheInboxAtTheOldestCard(t *testing.T) {
 		if c := m.ui.compose; c == nil || c.chat == nil || c.chat.agent != "master" {
 			t.Fatalf("%s: not the chat on master: %+v", name, c)
 		}
-		if l := focusedCard(m); !strings.Contains(l, GlyphGate+" request · master") {
+		if l := focusedCard(m); !strings.Contains(l, "master · request (1/") {
 			t.Fatalf("%s: focused card in view %q, want the oldest, the request:\n%s", name, l, strings.Join(paneText(m), "\n"))
 		}
 	}

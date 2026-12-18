@@ -9,28 +9,15 @@
 │  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate │ ▌ master  14:52 ?                                                                                              │
 │  ▲ docs           blocked   50m     —        —           —     —     armed│ ▌ please look at the plan                                                                                      │
 │  ▲ qa             blocked   11m     —        —           —     —     held │                                                                                                                │
-│  ○ ui-grok        quota     3m      —        —           —     —     swapp│ ▸ ◆ wait · foureyes                                                                                            │
-│  ● release        working   7m      —        —           —     —     fallb│     foureyes waits on its terminal                                                                             │
-│  ○ ui-kimi        paused    9m      —        —           —     —     for y│     send on an empty input: its page · Ctrl+T the next card                                                    │
-╰───────────────────────────────────────────────────────────────────────────│                                                                                                                │
-╭─  1 Board   2 Plan   3 Activity · 10 new   ───────────────────────────────│   ◆ ask · master · review lot 1?                                                                               │
-│Done                                                                       │     asks you: "Merge lot 1 now?"                                                                               │
-│In progress                                  0 Review                      │                                                                                                                │
-│────────────────────────────────────────────── ────────────────────────────│   ◆ wait · sentinel                                                                                            │
-│▌› 1 other open                                 nothing here               │     sentinel waits on its terminal                                                                             │
-│                                                                           │                                                                                                                │
-│                                                                           │   ◆ gate · coder · look at b1                                                                                  │
-│                                                                           │     asks your review                                                                                           │
-│                                                                           │                                                                                                                │
-│                                                                           │ ▌ Charlie  15:05                                                                                               │
-│                                                                           │ ▌ Start with the Board. Keep the blue edge as in Agents.                                                       │
-│                                                                           │                                                                                                                │
-│                                                                           │ ▌ master  15:06 ?                                                                                              │
-│                                                                           │ ▌ Planned                                                                                                      │
-│                                                                           │ ▌                                                                                                              │
-│                                                                           │ ▌ · @coder: the Board in blue                                                                                  │
-│                                                                           │ ▌ · @architect: the specs                                                                                      │
-│                                                                           │ ▌                                                                                                              │
+│  ○ ui-grok        quota     3m      —        —           —     —     swapp│ ▌ Charlie  15:05                                                                                               │
+│  ● release        working   7m      —        —           —     —     fallb│ ▌ Start with the Board. Keep the blue edge as in Agents.                                                       │
+│  ○ ui-kimi        paused    9m      —        —           —     —     for y│                                                                                                                │
+╰───────────────────────────────────────────────────────────────────────────│ ▌ master  15:06 ?                                                                                              │
+╭─  1 Board   2 Plan   3 Activity · 10 new   ───────────────────────────────│ ▌ Planned                                                                                                      │
+│Done                                                                       │ ▌                                                                                                              │
+│In progress                                  0 Review                      │ ▌ · @coder: the Board in blue                                                                                  │
+│────────────────────────────────────────────── ────────────────────────────│ ▌ · @architect: the specs                                                                                      │
+│▌› 1 other open                                 nothing here               │ ▌                                                                                                              │
 │                                                                           │ ▌ Five choices left for the chat.                                                                              │
 │                                                                           │                                                                                                                │
 │                                                                           │ ▌ Charlie  15:07 ?                                                                                             │
@@ -40,8 +27,21 @@
 │                                                                           │                                                                                                                │
 │                                                                           │                                                                                                                │
 │                                                                           │                                                                                                                │
+│                                                                           │                                                                                                                │
+│                                                                           │                                                                                                                │
+│                                                                           │                                                                                                                │
+│                                                                           │                                                                                                                │
+│                                                                           │                                                                                                                │
+│                                                                           │                                                                                                                │
+│                                                                           │                                                                                                                │
+│                                                                           │                                                                                                                │
+│                                                                           │                                                                                                                │
+│                                                                           │                                                                                                                │
+│                                                                           │                                                                                                                │
+│                                                                           │                                                                                                                │
+│                                                                           │                                                                                                                │
+│                                                                           │ ◆ 4 pending · foureyes · wait (1/4)    Ctrl+S review · Ctrl+T next                                             │
 │                                                                           │  ◆ master · needs your decision ────────────────────────────────────────────────────────────────────────────── │
-│                                                                           │ 4 waiting: wait foureyes · ask master · wait sentinel · gate coder                                             │
 │                                                                           │ ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮ │
 │                                                                           │ ▌ ❯  Send a directive to @master…                                                                            │ │
 │                                                                           │ ▌                                                                                                            │ │

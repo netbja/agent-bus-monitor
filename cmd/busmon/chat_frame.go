@@ -35,7 +35,9 @@ func (m Model) chatPane() Rect {
 // T§8), the footer's rows under it. Between the header's rule and the
 // footer, a pane too short for a thread row, its rule and the box has the
 // text alone (ruleY -1, no thread, no box). A card's chip takes the row
-// above the box (§7), when the text keeps a row.
+// above the box (§7), when the text keeps a row. Master's pending line takes
+// the thread's last row, above the status rule (chat v2.1 §3); in a pane
+// too short for the thread, the row above the chip.
 func (m *Model) chatZones(c *composeState) (f, thread Rect, ruleY int, input Rect) {
 	f = m.chatPane()
 	iw, tw := max(1, f.W-4), chatTextW(f)
@@ -45,16 +47,20 @@ func (m *Model) chatZones(c *composeState) (f, thread Rect, ruleY int, input Rec
 	if cardChipOn(c) && avail >= 2 {
 		chip = 1
 	}
-	if m.chatBandOn(c) && avail >= 2+chip { // the inbox's pending band, above the chip (board-redesign §4.1)
-		chip++
+	band := 0
+	if m.chatBandOn(c) {
+		band = 1
 	}
-	if avail < inH+4+chip { // the box's two borders, the rule, one thread row
+	if avail < inH+4+chip+band { // the box's two borders, the rule, one thread row
+		if band == 1 && avail >= 2+chip { // the pending line, above the chip
+			chip++
+		}
 		inH = min(inH, avail-chip)
 		return f, Rect{f.X + 2, f.Y + chatTop, iw, 0}, -1, Rect{f.X + 6, f.Y + chatTop + chip, tw, inH}
 	}
 	input = Rect{f.X + 6, f.Y + f.H - 2 - m.chatFootN() - inH, tw, inH}
 	ruleY = input.Y - 2 - chip
-	thread = Rect{f.X + 2, f.Y + chatTop, iw, max(0, ruleY-(f.Y+chatTop))}
+	thread = Rect{f.X + 2, f.Y + chatTop, iw, max(0, ruleY-band-(f.Y+chatTop))}
 	return f, thread, ruleY, input
 }
 
@@ -90,19 +96,23 @@ func (m *Model) chatChipRow(c *composeState) (Rect, bool) {
 	return Rect{f.X + 2, y, max(1, f.W-4), 1}, true
 }
 
-// chatBandRow is the inbox's pending band's row (board-redesign §4.1): above
-// the card chip, else where the chip goes; ok false when there is none or no
-// room for it (chatZones).
+// chatBandRow is master's pending line's row (chat v2.1 §3): right above
+// the status rule, under the thread; in a pane too short for the thread,
+// above the card chip, else where the chip goes; ok false when there is none
+// or no room for it (chatZones).
 func (m *Model) chatBandRow(c *composeState) (Rect, bool) {
 	f, _, ruleY, in := m.chatZones(c)
-	y := in.Y - 1
-	if ruleY >= 0 { // above the box
-		y = in.Y - 2
+	if !m.chatBandOn(c) {
+		return Rect{}, false
 	}
+	if ruleY >= 0 {
+		return Rect{f.X + 2, ruleY - 1, max(1, f.W-4), 1}, true
+	}
+	y := in.Y - 1
 	if _, ok := m.chatChipRow(c); ok {
 		y--
 	}
-	if !m.chatBandOn(c) || y < f.Y+chatTop || ruleY >= 0 && y <= ruleY {
+	if y < f.Y+chatTop {
 		return Rect{}, false
 	}
 	return Rect{f.X + 2, y, max(1, f.W-4), 1}, true
@@ -233,7 +243,7 @@ func (m Model) drawChat(g *grid) {
 		drawLine(g, r.X, r.Y, r.W, l, false)
 	}
 	if r, ok := m.chatBandRow(c); ok {
-		drawLine(g, r.X, r.Y, r.W, inboxBand(m.inboxOpen(), r.W), false)
+		drawLine(g, r.X, r.Y, r.W, m.inboxPending(c.chat, r.W), false)
 	}
 	m.drawComposerBox(g, c, f, in, ruleY >= 0)
 	m.drawComposeInput(g, c, in)

@@ -3,11 +3,11 @@
  PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
 ─ Agents ─ 10 agents · 1 working│  Chat   @master  │  ctx 21%      Directive ▼ │
 ╭─  1 Board   2 Plan   3 Activit│ ──────────────────────────────────────────── │
-│Done                           │                                              ▲
-│In progress                    │   ◆ gate · coder · look at b1                ┃
-│───────────────────────────────│     asks your review                         ▼
-│▌› 1 other open                │  ◆ master · needs your decision ──────────── │
-│                               │ 4 waiting: wait foureyes · ask master · wai… │
+│Done                           │ ──────────────── Mon 10-26 ───────────────── ▲
+│In progress                    │ ▌ master  14:52 ?                            ┃
+│───────────────────────────────│ ▌ please look at the plan                    ▼
+│▌› 1 other open                │ ◆ 4 pending …    Ctrl+S review · Ctrl+T next │
+│                               │  ◆ master · needs your decision ──────────── │
 │                               │ ╭──────────────────────────────────────────╮ │
 │                               │ ▌ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
 │                               │ ▌   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │

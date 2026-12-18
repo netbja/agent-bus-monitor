@@ -140,8 +140,8 @@ func TestBoardUnlinkedItemLeavesTheBoard(t *testing.T) {
 		t.Errorf("other open %d, with an item %d: want 0 and 1", len(m.board.Other), len(m.board.You))
 	}
 	m = openChat(t, m, "master")
-	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, GlyphGate+" ask · coder · q 1700000000000-0") {
-		t.Errorf("the ask is not a card in master's thread:\n%s", pane)
+	if l := focusedCard(m); !strings.Contains(l, "pending ask · coder") {
+		t.Errorf("the ask is not the pending card in master's thread: %q\n%s", l, strings.Join(paneText(m), "\n"))
 	}
 }
 
