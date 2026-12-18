@@ -10,6 +10,18 @@ r1 was `434153b99`.
 
 r3: Q1 = A, the person's answer (`1797627969325-0`); r2 was `5314f45a`.
 
+r4 answers foureyes' r3 reject (`1797631110918-0`) on r3 `2fdc7123`:
+
+| Finding | Where it is answered |
+|---|---|
+| F1 | the gate is a Stop-only command, `turn stop` |
+| F2 | the cap counts failing stops per episode, not per tree |
+| F3 | the base tip is the dispatcher's recorded `BaseTip` |
+| F4 | unclassified paths fail closed, as guardrail and risky |
+| F5 | risky wins over docs-only |
+| F6 | `doctorcmd.go` is in item 5's files, and 2/5 and 5/7 are serial |
+| F7 | the two unplaced hits are placed in §3.6 |
+
 Source: the person's directive `/data/projects/agent-bus-monitor-doc/directive-master-claude-bp.md`
 (ideas from "Rethinking Claude Code best practices", claude.dev, 2026-12-16), routed by master as
 `1797626837830-0` (task `claude-bp-plan`). Scope validated by the person on 2026-12-18:
@@ -71,41 +83,63 @@ Two consequences shape the whole plan:
 - **The check.** `scripts/check.sh` is the project's fast check: build, vet or lint, and the unit and
   acceptance tests. It exits non-zero on failure and runs from a fresh clone. It is generated from
   BUILD.md (§1.3), never from Go defaults.
-- **The gate runs the base branch's `check.sh`, never the worktree's.** The script it runs is
-  `git show origin/<base>:scripts/check.sh`. That copy can change only through a merge that the
-  merge queue flags as a guardrail change (item 2), and every merge needs the person's yes. A coder
-  who edits `scripts/check.sh` on its branch changes nothing until that branch merges.
-  - **No `check.sh` on the base branch:** the gate prints `no scripts/check.sh on origin/<base>:
-    run agentbus doctor setup` and lets the stop happen (exit 0). The gate is then off for the
-    project, and `doctor hooks` (§1.4) lists that.
-- **Stop hook (Claude Code).** No new hook entry. The existing Stop command, `agentbus roles turn
-  end` (`rolecfg/launch.go:781`), runs the gate first, **inside the same command**:
+- **The gate runs the base's `check.sh`, never the worktree's.** It runs the blob of
+  `scripts/check.sh` at the **base tip the dispatcher recorded**. `MergeQueueRecord` gains
+  `BaseTip`, written by the merge-queue pass. The record is dispatcher-only (`bus/acl.go`,
+  aclDispatcherOnly). Today a base tip is kept only per conflict (`bus/mergequeue.go:88`), so this
+  field is new.
+  - **Not `origin/<base>`:** the agent can move that ref in its own worktree (`git update-ref`, a
+    fetch from a local path; foureyes r3 F3).
+  - **The tip's commit is missing from the worktree:** the gate runs `git fetch origin <tip>`. If
+    that fails, the gate falls back to `origin/<base>` and prints `base tip unverified`.
+  - **The base copy changes only through a merge,** which the merge queue flags as a guardrail
+    change (item 2), and every merge needs the person's yes. A coder who edits `scripts/check.sh`
+    on its branch changes nothing until that branch merges.
+  - **No `check.sh` at the base tip:** the gate prints `no scripts/check.sh on the base: run
+    agentbus doctor setup` and lets the stop happen (exit 0). The gate is then off for the project,
+    and `doctor hooks` (§1.4) lists that.
+- **Stop hook (Claude Code): its own command, `agentbus roles turn stop`.** The launch's Stop
+  matcher (`rolecfg/launch.go:781`) runs `turn stop` instead of `turn end`. `claudeHooks` gains a
+  `Stop` field (`rolecfg/resume.go:39-50`).
+  - **Why its own command (foureyes r3 F1).** `h.TurnEnd` also runs on SessionStart and
+    SubagentStop (`rolecfg/launch.go:779,784`). A gate inside `turn end` would return exit 2 on a
+    sub-agent's stop and keep the sub-agent going.
+  - **The other hooks are unchanged.** SessionStart and SubagentStop keep `turn end`, unchanged.
+  - **What `turn stop` does.** It runs the gate first, then the turn end, **inside the same
+    command**:
   - **Pass:** exit 0, then the turn end as today.
   - **Fail:** exit 2 with the distilled failure on stderr: the first failing step, its last 40
     lines, and capped at 4 KiB. The turn end is **not** recorded, so the agent stays `working`
     while Claude Code continues.
   - **Broken gate or an error of agentbus itself:** exit 0 and a warning line. It must not stop the
     agent with exit 1, which would end the turn with no retry.
-  - **Why the same command:** two commands under one Stop matcher would run independently. The turn
-    end would mark the agent idle while exit 2 makes it continue.
+  - **Why one command for gate and turn end:** two commands under one Stop matcher would run
+    independently. The turn end would mark the agent idle while exit 2 makes it continue.
+  - **A role without `check_gate`:** `turn stop` is exactly `turn end`.
 - **Which agents.** A new profile field `check_gate = true|false` (rolecfg). Its default is true for
   the roles that write code (`coder`, `coder2`) and false for all others. A role without it runs
   `turn end` exactly as today.
-- **When it runs.** Only when the worktree differs from the last pass: the HEAD sha plus a hash of
-  `git status --porcelain=v2 -z` and the diff of tracked files. A turn that changed nothing reuses
-  the recorded result and costs nothing.
-- **Cap: 3 tries per (agent, head, tree)**, the same count as `ci.max_handoffs` (`config/keys.go:553`),
-  as a new key `check.max_tries`, default 3. After the third failure:
-  - the gate exits 0, so the agent may stop;
-  - it records `stopped`;
-  - it sends a problem report to master: `report <agent> --to master --task <t> "check gate: 3
-    failures on <head>: <first failing step>"`.
+- **When it runs.** `check.sh` runs only when the worktree differs from the last run: the HEAD sha
+  plus a hash of `git status --porcelain=v2 -z` and of the diff of tracked files. On an unchanged
+  tree it does not run again: the recorded result is reused, and a reused failure still counts as a
+  try.
+- **Cap: 3 failing stops per episode**, the same count as `ci.max_handoffs` (`config/keys.go:553`),
+  as a new key `check.max_tries`, default 3.
+  - **Episode:** from the last pass or the last `turn start` (UserPromptSubmit), whichever is later.
+  - **Counted whatever the tree.** The cap is not per (head, tree), because each fix changes the
+    tree and would reset the count, so the cap would never trip (foureyes r3 F2).
+  - **Reset:** `turn start` and a pass reset the count.
+  - **After the third failure:**
+    - the gate exits 0, so the agent may stop;
+    - it records `stopped`;
+    - it sends a problem report to master: `report <agent> --to master --task <t> "check gate: 3
+      failures on <head>: <first failing step>"`.
 - **Time.** The script runs under `agentbus run --cap --time <check.timeout>`, default 8m, below
   Claude Code's 10-minute hook cancel (the directive's figure). A run killed at the cap counts as a
   failure, with the text `timed out after 8m`. The final echo line of `check.sh` is printed as
   today.
-- **The record.** `{p}:checks`, hash, field `<agent>`, value `{head, tree, result, tries, at,
-  base_sha_of_check}`. `at` comes from Redis `TIME`. It is written by the agent's own gate, through
+- **The record.** `{p}:checks`, hash, field `<agent>`, value `{head, tree, result, tries,
+  episode_at, at, base_tip}`. `at` comes from Redis `TIME`. It is written by the agent's own gate, through
   one Lua script that compares the stored `tries`.
 - **`request done` refuses (every client).** It refuses `request done <t> --commit <sha>` from a
   gated role unless `{p}:checks[<agent>]` holds `result=pass` and `head=<sha>`, with a clean tree.
@@ -120,10 +154,13 @@ Two consequences shape the whole plan:
 
 | Grant | Who matches | Input naming the caller | Who can write that input | Holds under ACL / sandbox |
 |---|---|---|---|---|
-| The gate passes | any gated agent whose base `check.sh` exits 0 on its tree | the `check.sh` blob at `origin/<base>` | **a merge only**: master merges on the person's typed yes, and item 2 flags it as a guardrail change. A direct push to the base is the uncovered input (§2.5) | yes / yes: it reads git objects only |
+| The gate passes | any gated agent whose base `check.sh` exits 0 on its tree | the `check.sh` blob at the dispatcher's recorded `BaseTip` | the tip: the dispatcher only (dispatcher-only key). The blob at it: **a merge only**, on the person's typed yes, flagged as a guardrail change by item 2. A direct push to the base is the uncovered input (§2.5). The fallback to `origin/<base>` (tip not fetchable) is agent-movable and is printed as `base tip unverified` | yes / yes: it reads git objects only |
 | `request done` accepted | the request's target (`bus/requests.go:738`) | `{p}:checks[<agent>]` | **the agent itself**: agent ACL user (`bus/acl.go:102`) | the record is self-reported |
 
-This makes the second row a guard against mistakes, not a barrier against an agent that sets out to
+The gate runs inside the agent's own process. An agent set on cheating can skip it whatever it
+reads: it can edit the hook's binary path in its environment, or run `request done` after writing
+the record. So the first row guards against mistakes as well, and the base tip only closes the
+cheap path of a moved ref. This makes the second row a guard against mistakes, not a barrier against an agent that sets out to
 cheat. An agent could write `pass` itself with `redis-cli`. The barrier against cheating is the
 merge: CI (or the person) runs the base `check.sh` on the head (§1.5, Q2), and the approvals are
 bound to that head (`bus/approvers.go:9-25`). The spec says so in the help text of `request done`.
@@ -201,6 +238,12 @@ Each path into "the agent may stop" or "done is accepted", with its test:
 
 1. **Gate fails:** a scratch repo whose base `check.sh` fails exits 2, prints the failing step, and
    writes no turn end. The agent's snapshot state stays `working`.
+1a. **Hooks other than Stop:** a failing base `check.sh` with SessionStart's `turn end` and
+    SubagentStop's `turn end` gives exit 0 on both and runs no `check.sh`. The launch's settings
+    golden shows `turn stop` on Stop only (F1).
+1b. **A moved ref:** the worktree's `origin/<base>` is moved (`update-ref`) to a commit whose
+    `check.sh` exits 0, while the recorded `BaseTip`'s copy fails: the gate still fails. With the
+    tip not fetchable, the gate falls back and prints `base tip unverified` (F3).
 2. **Gate passes:** turn end is recorded, and the record shows `pass` at the head.
 3. **Unchanged tree:** the second Stop does not run `check.sh` (a counter file in the scratch
    script).
@@ -208,6 +251,8 @@ Each path into "the agent may stop" or "done is accepted", with its test:
    This is the invariant of §1.1.
 5. **Third failure:** exit 0, `stopped`, and one report to master. A fourth Stop sends no second
    report.
+5a. **Three failing stops on three different trees** (each a fix attempt): the third trips the cap
+    (F2). A `turn start` between failures resets the count. A pass resets it.
 6. **`check.sh` sleeps past `check.timeout`:** killed, counted as a failure, with the text `timed
    out`.
 7. **No `check.sh` on the base:** exit 0 and the warning line.
@@ -240,10 +285,11 @@ Each path into "the agent may stop" or "done is accepted", with its test:
 
 | Area | Files |
 |---|---|
-| CLI | `cmd/agentbus/turnhook.go` (gate before turn end), new `cmd/agentbus/checkgate.go` (+test), `cmd/agentbus/requests.go`, `cmd/agentbus/reports.go`, new `cmd/agentbus/doctorcmd.go` (+test), `cmd/agentbus/main.go`, `cmd/agentbus/help.go` |
-| bus | new `bus/checks.go` (+test; one Lua script) |
+| CLI | `cmd/agentbus/turnhook.go` (`turn stop`: gate, then turn end; `turn start` resets the episode), new `cmd/agentbus/checkgate.go` (+test), `cmd/agentbus/requests.go`, `cmd/agentbus/reports.go`, new `cmd/agentbus/doctorcmd.go` (+test), `cmd/agentbus/main.go`, `cmd/agentbus/help.go` |
+| bus | new `bus/checks.go` (+test; one Lua script), `bus/mergequeue.go` (`MergeQueueRecord.BaseTip`) |
+| dispatch | `internal/dispatchsvc/mergequeuechore.go` (writes `BaseTip`) |
 | onboard | `onboard/build.go` (+test), new `onboard/check.go` (render, +golden) |
-| rolecfg | `rolecfg/config.go` (`check_gate`), `rolecfg/config_test.go` |
+| rolecfg | `rolecfg/config.go` (`check_gate`, its accessor), `rolecfg/resume.go` (`claudeHooks.Stop`), `rolecfg/launch.go` (Stop → `turn stop`), tests and the settings golden |
 | config | `config/keys.go`: `check.max_tries`, `check.timeout` |
 | skill, docs | `skills/agent-bus-onboard/SKILL.md`, `skills/agent-bus/SKILL.md` (done needs a pass), a fragment `docs/operator-notes.d/claude-bp-1.md` |
 
@@ -314,14 +360,22 @@ a mode change are listed as well.
 - **`MergeItem` gains `Guardrail []string`:** the changed paths that match, sorted, at most 20 plus
   `+N`. It is written by the dispatcher's pass (`internal/dispatchsvc/mergequeuechore.go`) after the
   conflict check, on the same isolated repository.
-- **Readiness is unchanged.** A guardrail PR is ready under the same rules, but its row is labelled
-  `guardrail change`.
+- **A computed marker, fail-closed (foureyes r3 F4).** `MergeItem` gains `Classified bool`, set
+  only when the diff-tree **and** the base's list were both read without error.
+  - **When it is false:** an older dispatcher's row with no field, a diff-tree error, or an
+    unreadable list. The row is then treated as **a guardrail change and risky**: the busmon word is
+    required, `merge approved` asks for the `guardyes` proof, and item 4 needs 2 approvals with
+    foureyes.
+  - **Shown to the person:** the row reads `paths not classified: treated as guardrail`.
+- **Readiness is otherwise unchanged.** A guardrail PR is ready under the same rules, and its row is
+  labelled `guardrail change`.
 - **busmon's merge dialog:**
   - on a guardrail row it lists the paths;
   - it asks the person to type the word `guardrail` instead of `yes` (Q4 = A, the person's answer);
   - it writes `{p}:guardyes:<pr>:<head>` as well as the merge proof.
   The row goes to For you as today (`cmd/busmon/now_model.go:400-437`) with the label.
-- **`agentbus merge approved` refuses a guardrail row without a `guardyes` proof for that head**
+- **`agentbus merge approved` refuses a guardrail or unclassified row without a `guardyes` proof
+  for that head**
   (`bus/mergeapproval.go:233-293` gains one check, after the head check). This is the barrier against
   a habitual `yes`.
 - **`deliver` refuses `single_approval=small` for a guardrail change.** It adds the guardrail list
@@ -378,6 +432,11 @@ without the person's typed guardrail confirmation for that head."** It depends o
   - a PR that edits `.agentbus/guardrails` is itself flagged (floor).
 - **`merge approved`:** a guardrail row with `mergeyes` but no `guardyes` is refused; with both it
   is accepted; `guardyes` at an older head is refused; with the ACL off it is refused.
+- **Fail-closed, one test per path into "unclassified" (F4):**
+  - a row JSON without `classified` (an older dispatcher);
+  - a diff-tree that exits non-zero;
+  - a list blob that cannot be read.
+  Each one needs the guardrail word and `guardyes`, and in item 4 needs 2 approvals with foureyes.
 - **busmon:** typing `yes` on a guardrail row sends nothing and shows the hint, and typing
   `guardrail` sends both proofs (keys test). On an ordinary row, `yes` works as today.
 - **deliver:** small with a guardrail path is refused.
@@ -441,11 +500,17 @@ Items 4 to 7 start after the answer.
 
 ### 3.2 Depth decided by paths
 
-`guardrail.Classify(paths)` gives one class:
+`guardrail.Classify(paths)` gives one class, checked **in this order**:
 
-- **docs-only:** every path matches the docs globs, `docs/**` and `*.md` (`cmd/agentbus/deliversmall.go:47`);
-- **risky:** any path is on the guardrail list or on ABM's `neverSmall`, for ABM;
-- **normal:** everything else.
+1. **risky:** any path is on the guardrail list or on ABM's `neverSmall`, for ABM; or the paths
+   were not classified (§2.3, fail-closed);
+2. **docs-only:** every path matches the docs globs, `docs/**` and `*.md`
+   (`cmd/agentbus/deliversmall.go:47`);
+3. **normal:** everything else.
+
+Risky wins over docs-only (foureyes r3 F5): a PR of only `REVIEW.md` or `BUILD.md` matches `*.md`
+**and** the floor, and it is risky. In `deliver`, an error while reading the diff gives risky as
+well, never "normal".
 
 | Class | Reviewers needed (in `deliver` and in readiness) |
 |---|---|
@@ -473,6 +538,9 @@ Items 4 to 7 start after the answer.
 
 - **Classify:** docs-only, normal, risky (guardrail path), risky (ABM `neverSmall`), and a mixed PR
   of docs and risky files, which is risky.
+- **Precedence:** a PR of only `REVIEW.md` is risky, as is one of only `BUILD.md`; a PR of only
+  `docs/a.md` is docs-only (F5).
+- **Unclassified:** risky through both callers. In `deliver`, a diff read error gives risky (F4).
 - **`review.Needed`:** each class times 0, 1 and 2 approvals, through `deliver` and through
   `Readiness`. These are two paths into one rule, so each gets its own test.
 - **`review.depth=off`:** both callers need 2, as today (the existing tests stay green unchanged).
@@ -535,8 +603,8 @@ Not gates, checked:
 - `cmd/busmon/planboard.go:29` and `cmd/busmon/work_model.go:24` (comments; APPROVED is derived
   from `RollUp`, so its behaviour is unchanged).
 
-`cmd/agentbus/reviewers.go:18,24,60` ("second reviewer" as a role tier) is kept: it names a model
-tier, not a count.
+`cmd/agentbus/reviewers.go:18,24,60` and `skills/agent-bus-master/SKILL.md:223,227` ("second
+reviewer" as a role tier) are kept: they name a model tier, not a count.
 
 **Rule files (prose that tells agents how many reviewers to challenge):**
 
@@ -560,7 +628,10 @@ other.
 The index line changes through `agentbus mem sync`. CLAUDE.md's rule list names no count, so it is
 unchanged.
 
-**Operator notes:** a new fragment `docs/operator-notes.d/claude-bp-4.md`. The fragments
+**Operator notes:** a new fragment `docs/operator-notes.d/claude-bp-4.md`, and
+`docs/operator-notes.d/views-redesign-4.md:5`. Its APPROVED section is described as "both reviewers
+approved"; it becomes "the needed approvals". It is an unreleased fragment, so editing the bullet
+it holds is allowed. The fragments
 `merge-popup-setting.md:1-2` and `single-approval-2.md:18-19` record past releases and are kept, as
 history.
 
@@ -661,7 +732,9 @@ atomic: two accepts at once cannot both pass (test).
 
 ### 5.2 Files
 
-`bus/requests.go` (Lua and send), `bus/requests_test.go`, `cmd/agentbus/requests.go` (`--paths`),
+`bus/requests.go` (Lua and send), `bus/requests_test.go`, `cmd/agentbus/requests.go` (`--paths`,
+and the gated agents' names passed to the Lua cap, read through item 1's `check_gate` accessor in
+`rolecfg`), `cmd/agentbus/doctorcmd.go` (the listing of accepted coder requests without paths),
 `plan/plan.go` (`Paths`), `plan/read.go` (parse it), `config/keys.go` (`board.coder_cap`),
 `skills/agent-bus-master/SKILL.md`, `cmd/busmon` request detail (show the paths; one view file).
 
@@ -756,28 +829,29 @@ as parallel PRs.
 
 | Pair | Shared files (from each item's Files table) | Rule |
 |---|---|---|
-| 1 / 2 | `cmd/agentbus/doctorcmd.go` | serial |
+| 1 / 2 | `cmd/agentbus/doctorcmd.go`, `rolecfg/launch.go`, `bus/mergequeue.go`, `internal/dispatchsvc/mergequeuechore.go` | serial |
 | 1 / 3 | `skills/agent-bus-onboard/SKILL.md`, `onboard/check.go` | serial |
 | 1 / 4 | `doctorcmd.go`, `config/keys.go`, `skills/agent-bus-onboard/SKILL.md`, `skills/agent-bus/SKILL.md` | serial |
 | 1 / 5 | `config/keys.go`, `cmd/agentbus/requests.go` | serial |
 | 1 / 6 | `config/keys.go`, `cmd/agentbus/main.go`, `cmd/agentbus/help.go` | serial |
-| 1 / 7 | `doctorcmd.go`, `rolecfg/config.go` | serial |
+| 1 / 7 | `doctorcmd.go`, `rolecfg/config.go`, `rolecfg/launch.go` | serial |
 | 2 / 4 | `guardrail/`, `doctorcmd.go`, `cmd/agentbus/deliversmall.go`, `mergequeue/readiness.go` | serial |
+| 2 / 5 | `doctorcmd.go` | serial |
 | 2 / 7 | `doctorcmd.go`, `rolecfg/launch.go` | serial |
 | 3 / 4 | `skills/agent-bus-master/SKILL.md`, `skills/agent-bus-onboard/SKILL.md` | serial |
 | 3 / 5 | `skills/agent-bus-master/SKILL.md` | serial |
 | 4 / 5 | `config/keys.go`, `skills/agent-bus-master/SKILL.md` | serial |
 | 4 / 6 | `config/keys.go` | serial (a one-line conflict on a hot file, and a golden count of settings bumped twice) |
 | 4 / 7 | `doctorcmd.go` | serial |
+| 5 / 7 | `doctorcmd.go` (item 5's listing; foureyes r3 F6) | serial |
 | 5 / 6 | `config/keys.go` | serial (same reason) |
-| 2 / 3, 2 / 5, 2 / 6, 3 / 6, 3 / 7, 5 / 7, 6 / 7 | none | **may run in parallel** |
+| 2 / 3, 2 / 6, 3 / 6, 3 / 7, 6 / 7 | none | **may run in parallel** |
 | §9 (audit addendum) / any | none | may run at any time |
 
 The checkpoint after item 2 holds items 3 to 7 back, so the only parallel window this plan opens is
 after it:
 
 - item 3 beside item 6 or 7;
-- item 5 beside item 7;
 - item 6 beside item 7.
 
 Each still starts from `origin/dev`.
