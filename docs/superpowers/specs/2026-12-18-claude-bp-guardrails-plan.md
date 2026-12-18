@@ -3,10 +3,12 @@
 r2 (2026-12-18): folds in the person's answers to §10, relayed by master as `1797627872836-0`:
 
 - Q2, Q4 and Q5 = A, Q3 = B. Q3 = B adds §3.6.
-- Q1 is pending, and r2 assumes A.
+- Q1 was pending in r2.
 - §8 is rebuilt from each item's Files table.
 
 r1 was `434153b99`.
+
+r3: Q1 = A, the person's answer (`1797627969325-0`); r2 was `5314f45a`.
 
 Source: the person's directive `/data/projects/agent-bus-monitor-doc/directive-master-claude-bp.md`
 (ideas from "Rethinking Claude Code best practices", claude.dev, 2026-12-16), routed by master as
@@ -339,9 +341,8 @@ a mode change are listed as well.
   repository. No deny on it exists today (`grep -n 'Edit(' roles.toml` at the base lists only
   secret files and `config.toml`, `:159-181`), so the launch adds `Edit` of the manifest's own path
   (`rolecfg.ManifestPath`) for a gated role. A shell can still write it, as for any deny. A committed `.claude/settings.json` would also bind the
-  person's own sessions in that repository. **Q1 is pending:** master re-asked the person. r2 assumes
-  A (built at launch), as master directed. If the answer is B or C, only this subsection and
-  `doctor setup`'s file list change.
+  person's own sessions in that repository. **Q1 = A,** the person's answer (`1797627969325-0`):
+  the rules are built at launch, and no `.claude/` file is committed.
 - **Probe before code.** Claude Code's path form under `--settings` (absolute `//` versus relative)
   is a premise about an external system. The PR carries a throwaway-session probe: an `Edit` of a
   denied path is refused, and an `Edit` beside it is not.
@@ -813,9 +814,8 @@ The addendum adds:
 
 ## 10. The person's answers (relayed by master, `1797627872836-0`)
 
-- **Q1, where the deny rules for coders live: pending.** Master re-asked the person. r2 assumes **A,
-  built at each launch** (§2.4). The other options were B (a committed `.claude/settings.json`,
-  which also binds the person's own sessions) and C (both).
+- **Q1 = A** (`1797627969325-0`). The deny rules are built at each launch (§2.4), and no
+  `.claude/` file is committed in a managed repository.
 - **Q2 = A.** A project whose `check.sh` exists but whose PR has no CI result: amber `check.sh never
   ran on this head`, mergeable with the person's yes (§1.5, built in item 2).
 - **Q3 = B.** Review depth by paths in agent-bus-monitor too: 1 reviewer for normal PRs, 2 for
