@@ -1,5 +1,13 @@
 # Mechanical guardrails for every managed project (claude-bp): plan, one PR per item
 
+r2 (2026-12-18): folds in the person's answers to §10, relayed by master as `1797627872836-0`:
+
+- Q2, Q4 and Q5 = A, Q3 = B. Q3 = B adds §3.6.
+- Q1 is pending, and r2 assumes A.
+- §8 is rebuilt from each item's Files table.
+
+r1 was `434153b99`.
+
 Source: the person's directive `/data/projects/agent-bus-monitor-doc/directive-master-claude-bp.md`
 (ideas from "Rethinking Claude Code best practices", claude.dev, 2026-12-16), routed by master as
 `1797626837830-0` (task `claude-bp-plan`). Scope validated by the person on 2026-12-18:
@@ -169,8 +177,21 @@ The Stop gate and the `done` gate run on the agent's host and are self-reported 
 proves at merge is the forge CI: readiness reads it (`mergequeue/readiness.go:82-93`, where red
 blocks and absent passes). `doctor setup` also proposes `.github/workflows/check.yml`: one job that
 runs `scripts/check.sh` on the PR head, as fetched from the base. For GitLab and Bitbucket it
-proposes the matching file. A project whose `check.sh` exists on the base but has no CI result is
-covered by Q2.
+proposes the matching file.
+
+**A project with `check.sh` on the base but no CI result on the head** (Q2 = A, the person's answer).
+The merge row shows amber with the text `check.sh never ran on this head`, and it stays mergeable
+with the person's yes. This is built in item 2, which already reads the base's blobs in the
+dispatcher's isolated repository (§2.2):
+
+- `MergeItem` gains `NoCheckRun bool`: `scripts/check.sh` exists at `baseTip`, and the forge
+  rollup has no check on the head.
+- `Readiness` (`mergequeue/readiness.go:82-93`) adds the amber reason, never a block.
+- Tests:
+  - `check.sh` on the base and no CI: amber, ready;
+  - no `check.sh` on the base: no amber;
+  - CI green: no amber;
+  - CI red: blocked, as today.
 
 ### 1.6 Tests (the disposable broker for every Redis case)
 
@@ -295,7 +316,7 @@ a mode change are listed as well.
   `guardrail change`.
 - **busmon's merge dialog:**
   - on a guardrail row it lists the paths;
-  - it asks the person to type the word `guardrail` instead of `yes` (Q4);
+  - it asks the person to type the word `guardrail` instead of `yes` (Q4 = A, the person's answer);
   - it writes `{p}:guardyes:<pr>:<head>` as well as the merge proof.
   The row goes to For you as today (`cmd/busmon/now_model.go:400-437`) with the label.
 - **`agentbus merge approved` refuses a guardrail row without a `guardyes` proof for that head**
@@ -318,7 +339,9 @@ a mode change are listed as well.
   repository. No deny on it exists today (`grep -n 'Edit(' roles.toml` at the base lists only
   secret files and `config.toml`, `:159-181`), so the launch adds `Edit` of the manifest's own path
   (`rolecfg.ManifestPath`) for a gated role. A shell can still write it, as for any deny. A committed `.claude/settings.json` would also bind the
-  person's own sessions in that repository. Q1 asks the person.
+  person's own sessions in that repository. **Q1 is pending:** master re-asked the person. r2 assumes
+  A (built at launch), as master directed. If the answer is B or C, only this subsection and
+  `doctor setup`'s file list change.
 - **Probe before code.** Claude Code's path form under `--settings` (absolute `//` versus relative)
   is a premise about an external system. The PR carries a throwaway-session probe: an `Edit` of a
   denied path is refused, and an `Edit` beside it is not.
@@ -367,7 +390,7 @@ without the person's typed guardrail confirmation for that head."** It depends o
 | Area | Files |
 |---|---|
 | bus | `bus/mergequeue.go` (field), `bus/mergeapproval.go` (check), `bus/acl.go` (`guardyes` person-only), new `bus/guardyes.go` (+test) |
-| mergequeue | new `mergequeue/guardrail.go` (+test), `mergequeue/conflict.go` (paths from the same iso repo) |
+| mergequeue | new `mergequeue/guardrail.go` (+test), `mergequeue/conflict.go` (paths from the same iso repo), `mergequeue/readiness.go` (the amber of §1.5, Q2) |
 | dispatch | `internal/dispatchsvc/mergequeuechore.go` |
 | busmon | `cmd/busmon/merge_keys.go`, `cmd/busmon/now_model.go`, the merge dialog view, keys test |
 | CLI | `cmd/agentbus/deliversmall.go`, `cmd/agentbus/doctorcmd.go` (setup lists the file and the forge settings) |
@@ -434,9 +457,14 @@ Items 4 to 7 start after the answer.
 - **Shared rule.** `deliver.go:388-402` and `readiness.go:96-97` both call one function,
   `review.Needed(class, approvers)`, so they cannot disagree. Test: a table run through both
   callers.
-- **Setting.** `review.depth = paths|off`, `PersonOnly`, per project. Its default is `paths` for a
-  project that `agentbus init` creates, and **`off` (2 approvals everywhere, today's rule) for
-  agent-bus-monitor** (Q3).
+- **Setting.** `review.depth = paths|off`, `PersonOnly`, per project, default `paths` **for every
+  project, agent-bus-monitor included** (Q3 = B, the person's answer: one reviewer for normal PRs
+  here too, two for risky ones). `off` keeps today's rule, 2 approvals everywhere, for a person who
+  wants it back.
+- **ABM's risky set** is its `.agentbus/guardrails` (added by item 2's `doctor setup` run on this
+  repository) plus `neverSmall` (`cmd/agentbus/deliversmall.go:21-42`), which stays in Go. Every
+  file that decides the class is itself risky: `deliversmall.go`, `mergequeue/**`, `config/**` are
+  in `neverSmall`. Item 4 adds `review/**`, `guardrail/**` and `cmd/agentbus/deliver*.go` to it.
 - **Existing delivery settings.** `delivery.single_approval` stays as it is. With `review.depth =
   paths`, its `small` rule is ignored, and `doctor` says so.
 
@@ -449,6 +477,8 @@ Items 4 to 7 start after the answer.
 - **`review.depth=off`:** both callers need 2, as today (the existing tests stay green unchanged).
 - **Risky with 2 approvals and no foureyes:** refused.
 - **The author's verdict never counts:** the existing test stays.
+- **ABM:** a PR touching only `cmd/busmon/x.go` needs 1; one touching `bus/x.go` needs 2 with
+  foureyes; one touching `review/needed.go` needs 2 (the rule protects its own file).
 - **`RenderReview` golden.**
 - **`doctor setup`:** drafts REVIEW.md when missing, and proposes a diff when present.
 
@@ -457,17 +487,95 @@ Items 4 to 7 start after the answer.
 | Area | Files |
 |---|---|
 | Classification | `guardrail/` (Classify), new `review/needed.go` (+test) |
-| Gates | `cmd/agentbus/deliver.go`, `cmd/agentbus/deliversingle.go`, `mergequeue/readiness.go` |
+| Gates | `cmd/agentbus/deliver.go`, `cmd/agentbus/deliversingle.go`, `cmd/agentbus/deliversmall.go` (`neverSmall` gains `review/**`, `guardrail/**`, `cmd/agentbus/deliver*.go`), `mergequeue/readiness.go` |
 | Template | `onboard/review.go` (render, +golden), `cmd/agentbus/doctorcmd.go` |
 | Settings | `config/keys.go` (`review.depth`) |
 | Roles, skills | `roles/foureyes.md`, `roles/reviewer-codex.md`, `roles/security.md`, `skills/agent-bus/references/gating.md`, `skills/agent-bus-master/SKILL.md`, `skills/agent-bus-onboard/SKILL.md` |
 
 ### 3.5 Risks
 
-- **Fewer reviewers on normal PRs in managed projects.** This is the directive's intent. ABM keeps
-  2 by default (Q3).
+- **Fewer reviewers on normal PRs, ABM included.** This is the directive's intent and the person's
+  answer to Q3. What bounds it: the risky set of §3.2, and the class computed from the head by
+  the dispatcher, never by the author.
 - **A mis-listed path makes a risky change "normal".** The floor and ABM's `neverSmall` bound this
   for ABM. For another project, the list is the person's at onboarding.
+
+### 3.6 What Q3 = B changes in agent-bus-monitor: the gates and the rule files
+
+Search for every statement of the two-reviewer rule. The command, at base `9c42b4d29`:
+
+```
+git grep -n -i -E "two approv|both approv|2 approv|both reviewers|two reviewers|two approving|second reviewer|two verdicts" origin/dev -- . ':!docs/superpowers' ':!docs/audits' ':!docs/memory/journal' ':!CHANGELOG.md' ':!docs/operator-notes.md'
+```
+
+It gives 83 hits. The count gates were found with `grep -rn -E "n < 2|n >= 2|< 2 \{|>= 2 \{"` over
+`bus plan mergequeue internal/dispatchsvc cmd/agentbus cmd/busmon` (non-test). Every hit is placed
+below or excluded with its reason.
+
+**Reviewer-count gates (code; the only two):**
+
+| Gate | Today | After item 4 |
+|---|---|---|
+| `cmd/agentbus/deliver.go:391`, `len(reviewers) < 2` (message `:400`, "both reviewers must approve the head") | 2, or single-approval small | `review.Needed(class, reviewers)`; the message names the class and the count |
+| `mergequeue/readiness.go:96`, `n < 2` | 2 | the same `review.Needed`, with the class on the `MergeItem` |
+
+Not gates, checked:
+
+- `bus/verdicts.go:28` (`RollUp`) decides a state from the latest verdicts and counts no
+  approvers.
+- `bus/requests.go:539` counts request fields.
+- The other `< 2` hits are argv counts.
+
+**Code that only says "both" (text, changed to "the needed approvals"):**
+
+- `cmd/agentbus/deliver.go:73,383,440,524`;
+- `cmd/agentbus/deliversingle.go:54`;
+- `cmd/agentbus/commands.go:641` (the `--single-approval` help);
+- `cmd/busmon/planboard.go:29` and `cmd/busmon/work_model.go:24` (comments; APPROVED is derived
+  from `RollUp`, so its behaviour is unchanged).
+
+`cmd/agentbus/reviewers.go:18,24,60` ("second reviewer" as a role tier) is kept: it names a model
+tier, not a count.
+
+**Rule files (prose that tells agents how many reviewers to challenge):**
+
+- `skills/agent-bus/SKILL.md:236`;
+- `skills/agent-bus/references/gating.md:15`;
+- `skills/agent-bus-master/SKILL.md:235,965`;
+- `roles/coder2.md:41,58`. `roles/coder.md` states no count: `grep -n -i 'both\|two'
+  roles/coder.md` finds nothing, and its review lines `:64,74` are kept;
+- `README.md:39,185`;
+- `CONTRIBUTING.md:107`;
+- `docs/OPERATIONAL-GUIDE.md:126,129,255`.
+
+Each says instead: challenge the reviewers that `agentbus review class` names. It is a new subcommand
+beside the existing `review pick` (`cmd/agentbus/main.go:647-648` routes `review` to
+`runReviewPick`, `cmd/agentbus/reviewpick.go:79-81`, which accepts only `pick`). It prints §3.2's
+class and its count for the current branch against its base. For a risky change that is foureyes and one
+other.
+
+**Shared memory:** the decision note `docs/memory/decisions/2026-11-02-forge-delivery.md` (the
+4-eyes proof) gets a new decision note, "review depth by paths (2026-12-18)", which it links to.
+The index line changes through `agentbus mem sync`. CLAUDE.md's rule list names no count, so it is
+unchanged.
+
+**Operator notes:** a new fragment `docs/operator-notes.d/claude-bp-4.md`. The fragments
+`merge-popup-setting.md:1-2` and `single-approval-2.md:18-19` record past releases and are kept, as
+history.
+
+**Kept on purpose, with the reason:**
+
+- tests and goldens (`*_test.go`, `testdata/`, `tests/skills_test.sh`): they change with the code
+  they test, in the same PR, where `review.depth=off` keeps them as they are;
+- `docs/releases/*`, `docs/evaluations/*`, `docs/memory/retros/*`: dated records;
+- `docs/AGENT-BUS-GUIDE.md:131,504-505`: examples of one verdict, still true;
+- `cmd/agentbus/initcmd.go:123`: a comment crediting a past review;
+- `skills/agent-bus-security/SKILL.md:24`: two reviewers finding one cause, still possible.
+
+**Files added to §3.4 by this:** the rule files above, `cmd/agentbus/commands.go`, `cmd/busmon/planboard.go`,
+`cmd/busmon/work_model.go`, `cmd/agentbus/reviewpick.go` (the `class` route), a new `cmd/agentbus/reviewclass.go` (+test),
+and the decision note. `skills/agent-bus/SKILL.md` is also touched by item 1 (the `done` rule),
+which is why 1/4 stays serial (§8).
 
 ## 4. Item 3: acceptance tests before code
 
@@ -583,7 +691,7 @@ atomic: two accepts at once cannot both pass (test).
   retro propose`, `cmd/agentbus/retropropose.go:227`). Each proposal is a test, a lint rule or a
   REVIEW.md line.
 - **Approval.** Peer auto-approval is not built (§0), so every row goes to the person until
-  retro-peer step 4 is built (Q5). REVIEW.md rows are guardrail changes (item 2) in any case.
+  retro-peer step 4 is built (Q5 = A, the person's answer). REVIEW.md rows are guardrail changes (item 2) in any case.
 
 ### 6.1 Tests
 
@@ -645,22 +753,33 @@ Every pair of items with at least one file in common. Items run in the order 1, 
 one PR each from `origin/dev` after the previous one merges. A pair marked **serial** must never run
 as parallel PRs.
 
-| Pair | Shared files | Rule |
+| Pair | Shared files (from each item's Files table) | Rule |
 |---|---|---|
-| 1 / 2 | `cmd/agentbus/doctorcmd.go`, `rolecfg/launch.go`, `rolecfg/config.go` | serial |
-| 1 / 4 | `doctorcmd.go`, `skills/agent-bus-onboard/SKILL.md`, `config/keys.go` | serial |
-| 1 / 5, 1 / 6, 1 / 7 | `config/keys.go`, `main.go`, `help.go`, `doctorcmd.go` (7), `rolecfg/config.go` (7) | serial |
-| 2 / 4 | `guardrail/`, `doctorcmd.go`, `deliversingle.go`, `mergequeue/` | serial |
-| 2 / 7 | `rolecfg/launch.go`, `doctorcmd.go` | serial |
+| 1 / 2 | `cmd/agentbus/doctorcmd.go` | serial |
+| 1 / 3 | `skills/agent-bus-onboard/SKILL.md`, `onboard/check.go` | serial |
+| 1 / 4 | `doctorcmd.go`, `config/keys.go`, `skills/agent-bus-onboard/SKILL.md`, `skills/agent-bus/SKILL.md` | serial |
+| 1 / 5 | `config/keys.go`, `cmd/agentbus/requests.go` | serial |
+| 1 / 6 | `config/keys.go`, `cmd/agentbus/main.go`, `cmd/agentbus/help.go` | serial |
+| 1 / 7 | `doctorcmd.go`, `rolecfg/config.go` | serial |
+| 2 / 4 | `guardrail/`, `doctorcmd.go`, `cmd/agentbus/deliversmall.go`, `mergequeue/readiness.go` | serial |
+| 2 / 7 | `doctorcmd.go`, `rolecfg/launch.go` | serial |
 | 3 / 4 | `skills/agent-bus-master/SKILL.md`, `skills/agent-bus-onboard/SKILL.md` | serial |
 | 3 / 5 | `skills/agent-bus-master/SKILL.md` | serial |
-| 5 / 6 | `config/keys.go` | serial (one-line conflict on a hot file; a golden count bumped twice: see the memory note on parallel golden counts) |
-| 6 / 7 | `main.go`, `help.go` | serial |
-| 3 / 6, 3 / 7, 5 / 7 | none | **may run in parallel** |
+| 4 / 5 | `config/keys.go`, `skills/agent-bus-master/SKILL.md` | serial |
+| 4 / 6 | `config/keys.go` | serial (a one-line conflict on a hot file, and a golden count of settings bumped twice) |
+| 4 / 7 | `doctorcmd.go` | serial |
+| 5 / 6 | `config/keys.go` | serial (same reason) |
+| 2 / 3, 2 / 5, 2 / 6, 3 / 6, 3 / 7, 5 / 7, 6 / 7 | none | **may run in parallel** |
 | §9 (audit addendum) / any | none | may run at any time |
 
-`config/keys.go` is shared by every Go item except 3, so in practice the items run one after the
-other. Item 3 can overlap with item 6 or 7.
+The checkpoint after item 2 holds items 3 to 7 back, so the only parallel window this plan opens is
+after it:
+
+- item 3 beside item 6 or 7;
+- item 5 beside item 7;
+- item 6 beside item 7.
+
+Each still starts from `origin/dev`.
 
 **Collisions outside this plan:**
 
@@ -692,28 +811,14 @@ The addendum adds:
 **Files:** `docs/audits/harness-audit.md` (§3 row P16, §5) and `docs/audits/harness-audit/hashes.txt`
 (a model column). This is docs only, with no other item's files.
 
-## 10. Questions for the person (one decision each, one recommended)
+## 10. The person's answers (relayed by master, `1797627872836-0`)
 
-- **Q1: where the deny rules for coders live.**
-  - **A (recommended):** built at each launch from the base's guardrail list. No `.claude/` file is
-    committed in the managed repository, so the person's own sessions there are not restricted.
-  - **B:** committed `.claude/settings.json` in each managed repository, as the directive wrote,
-    which also binds the person's sessions.
-  - **C:** both.
-- **Q2: a project whose `check.sh` exists but whose PRs have no CI result.**
-  - **A (recommended):** `doctor setup` proposes the CI workflow that runs `check.sh`, and until it
-    is merged the merge row shows amber `check.sh never ran on this head` (still mergeable with the
-    person's yes).
-  - **B:** such a row is not ready until CI exists.
-  - **C:** nothing changes.
-- **Q3: review depth for agent-bus-monitor itself.**
-  - **A (recommended):** `review.depth = off` here, so 2 approvals everywhere as today, and `paths`
-    for projects created by `agentbus init`.
-  - **B:** `paths` here too: 1 reviewer for normal PRs.
-- **Q4: the confirmation for a guardrail merge.**
-  - **A (recommended):** type the word `guardrail` instead of `yes`, so a habitual yes cannot pass
-    it.
-  - **B:** the same `yes`, with the paths shown and the label.
-- **Q5: PR-mining proposals while retro peer approval (2026-12-05 spec, step 4) is not built.**
-  - **A (recommended):** they go to the person like any retro row until step 4 is built separately.
-  - **B:** build retro-peer step 4 inside item 6.
+- **Q1, where the deny rules for coders live: pending.** Master re-asked the person. r2 assumes **A,
+  built at each launch** (§2.4). The other options were B (a committed `.claude/settings.json`,
+  which also binds the person's own sessions) and C (both).
+- **Q2 = A.** A project whose `check.sh` exists but whose PR has no CI result: amber `check.sh never
+  ran on this head`, mergeable with the person's yes (§1.5, built in item 2).
+- **Q3 = B.** Review depth by paths in agent-bus-monitor too: 1 reviewer for normal PRs, 2 for
+  risky paths (§3.2, and §3.6 for the gates and rule files that change).
+- **Q4 = A.** The person types the word `guardrail` for a guardrail merge (§2.3).
+- **Q5 = A.** PR-mining rows go to the person until retro-peer step 4 is built separately (§6).
