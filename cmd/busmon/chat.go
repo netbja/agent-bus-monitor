@@ -73,8 +73,7 @@ type chatView struct {
 	forms   map[string]bool // ask id: its answers' block open (true) or folded, as the person set it (chatFormOpen)
 	focus   string          // master's thread: the inbox card the person focused with Ctrl+T (inboxFocus)
 	// coder2's fields (chat-ui-v2-plan §2), empty until their slices:
-	spinGen int    // S1: the status line spinner's generation (chat_status.go)
-	anchor  string // S2: the scroll anchor kept across a resize (chat_scroll.go): the message of the last row shown
+	anchor string // S2: the scroll anchor kept across a resize (chat_scroll.go): the message of the last row shown
 	// the anchor's row in its message as the person left it, kept while
 	// only relayouts move back (a narrower message clips it for a while);
 	// laidBack is back as the last relayout left it.

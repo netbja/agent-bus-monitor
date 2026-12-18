@@ -274,7 +274,6 @@ type Model struct {
 	nowM    nowModel     // the Now tab's rows (now_model.go)
 	board   boardModel   // the Board's columns over nowM (board_model.go): For you's count
 	motion  *motionState // the Board's motion: each card's events, its transition, the frame (motion.go)
-	spin    chatSpin     // the chat's spinner: its one tick chain (chat_status.go)
 	boardV  boardView    // the Board as the fill laid it out: what View draws and a click hits
 	inkLaid map[string]time.Time // each card's ink (its start) the Board's last fill laid out (board-plan I r1)
 	flown   bool                 // the Board's last fill laid a shuttle's flight (board-plan J)
@@ -431,8 +430,6 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			m.sig.started = msg.at
 		}
 		return tea.Batch(tea.Tick(time.Second, func(t time.Time) tea.Msg { return tickMsg(t) }), m.afterPoll())
-	case chatSpinMsg: // the chat's spinner: the status line moves, the base under the window is kept (chat_status.go)
-		m.fieldEdited = m.chatSpinStep(msg)
 	case motionTickMsg:
 		if m.motion.tick(msg) { // a stale frame is dropped; afterUpdate arms the next while a transition lives
 			m.dryActivity() // the Activity row of an ink dries with its card (board-plan I)
