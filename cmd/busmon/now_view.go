@@ -214,8 +214,8 @@ func (m *Model) nowDrawer(r nowRow, width, most int) []Line {
 		if len(t) > 2 {
 			t = []string{t[0], fmt.Sprintf("%s %d more lines: v opens its box", GlyphEllipsis, len(t)-1)}
 		}
-		for _, l := range t {
-			out = append(out, Line{{Text: indent}, {Text: Fit(Preview(l), in), Role: RoleText}})
+		for _, l := range t { // each on two lines at most: the pane is a quarter (board-v3-plan §3.1)
+			out = append(out, wrapped(Preview(l), RoleText, 2)...)
 		}
 		return append(out, m.nowKeysLine(r, indent), nil)
 	}

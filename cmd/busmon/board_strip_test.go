@@ -228,7 +228,7 @@ func TestStripRowAndColourInBusmon(t *testing.T) {
 			if r.key != c.key {
 				continue
 			}
-			if title < 0 {
+			if title < 0 && r.edge != edgeTop { // the first row inside its box: the top border is no title (board-v3-plan §3.2)
 				title = j
 			}
 			if r.strip {
