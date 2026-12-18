@@ -39,6 +39,16 @@ func PromoteOpenKey(project string) string { return project + ":promote:open" }
 // once, and master learns it from the reply's ref.
 func PromoteYesKey(project, askID string) string { return project + ":promoteyes:" + askID }
 
+// PromoteUsedKey is {p}:promote:used, the asks whose yes a promotion used,
+// scored by Redis TIME (promote-noperm): master's, so master never deletes
+// the person's proof (busmon's alone) and a yes still promotes once.
+func PromoteUsedKey(project string) string { return project + ":promote:used" }
+
+// PromoteUsedKeep is how long a used ask stays in PromoteUsedKey: the
+// proof's own life (the ask's retention, its PEXPIRE in the answer script),
+// so a proof never outlives the record that it was used.
+const PromoteUsedKeep = askRetention
+
 // PromoteCheckMax and PromoteLineMax bound the check's lines master gives
 // (§6.2: at most 12 lines of 200 runes).
 const (
@@ -204,26 +214,36 @@ func (b *Bus) TypedPromotionApproval(ctx context.Context, person, askID, sha str
 	return id, nil
 }
 
-// promoteConsume: KEYS {p}:promote:open, the proof; ARGV sha, ask id. The
-// record must name the ask and the sha, the proof hold that sha and a yes;
-// then both are deleted: one yes promotes once. Returns the record's count
-// and check, or an error code.
+// promoteConsume: KEYS {p}:promote:open, {p}:promote:used; ARGV sha, ask
+// id, PromoteUsedKeep in ms, the proof's key. The record must name the ask
+// and the sha, the proof hold that sha and a yes, and the ask not be used
+// yet; then the ask is recorded used (by Redis TIME) and the record
+// deleted: one yes promotes once. The proof is the person's (busmon's alone
+// under the ACL) and only read: it is named in ARGV, not KEYS, because the
+// broker checks a script's KEYS for read and write, which master's user has
+// not on it; its HMGET is checked as the read it is (promote-noperm).
+// Returns the record's count, check and time, or an error code.
 var promoteConsume = redis.NewScript(`
 local o = redis.call('HMGET', KEYS[1], 'ask', 'sha', 'count', 'check', 'at')
 if not o[1] then return redis.error_reply('PROMOTE_NONE no promotion is open') end
 if o[1] ~= ARGV[2] then return redis.error_reply('PROMOTE_ASK the open promotion is another ask') end
 if o[2] ~= ARGV[1] then return redis.error_reply('PROMOTE_SHA the open promotion is another sha') end
-local p = redis.call('HMGET', KEYS[2], 'sha', 'choice')
+local p = redis.call('HMGET', ARGV[4], 'sha', 'choice')
 if not p[1] then return redis.error_reply('PROMOTE_PROOF busmon wrote no proof (a reply alone is not the person yes)') end
 if p[1] ~= ARGV[1] or p[2] ~= 'yes' then return redis.error_reply('PROMOTE_PROOF the proof is not a yes to this sha') end
-redis.call('DEL', KEYS[1], KEYS[2])
+local t = redis.call('TIME')
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', now - tonumber(ARGV[3]))
+if redis.call('ZADD', KEYS[2], 'NX', now, ARGV[2]) == 0 then return redis.error_reply('PROMOTE_USED this yes was already used') end
+redis.call('DEL', KEYS[1])
 return {o[3] or '', o[4] or '', o[5] or ''}`)
 
 // PromotionApproved is master's check before pushing sha to main on the
 // person's yes ref (the ask id, the reply's ref; §6.2 step 3): the
 // argument's sha, the open record's and the proof's are one full sha and
-// the proof is the record's ask's; then the record and the proof are
-// deleted, so one yes promotes once. It returns the record. Refusals wrap
+// the proof is the record's ask's and the ask not used yet; then the ask is
+// recorded used (PromoteUsedKey) and the record deleted, so one yes promotes
+// once; the person's proof is left to its own expiry (promote-noperm). It returns the record. Refusals wrap
 // ErrPromoteNoApproval (ErrMergeACLOff with the ACL off) and consume
 // nothing.
 func (b *Bus) PromotionApproved(ctx context.Context, actor, sha, ref string) (PromoteRecord, error) {
@@ -233,7 +253,7 @@ func (b *Bus) PromotionApproved(ctx context.Context, actor, sha, ref string) (Pr
 	if !ValidHead(sha) || ref == "" {
 		return PromoteRecord{}, fmt.Errorf("%w: a full sha and the yes's ref (the ask id) are needed", ErrPromoteNoApproval)
 	}
-	res, err := promoteConsume.Run(ctx, b.r, []string{PromoteOpenKey(b.project), PromoteYesKey(b.project, ref)}, sha, ref).StringSlice()
+	res, err := promoteConsume.Run(ctx, b.r, []string{PromoteOpenKey(b.project), PromoteUsedKey(b.project)}, sha, ref, PromoteUsedKeep.Milliseconds(), PromoteYesKey(b.project, ref)).StringSlice()
 	if err != nil {
 		if msg := err.Error(); strings.HasPrefix(msg, "PROMOTE_") {
 			_, why, _ := strings.Cut(msg, " ")

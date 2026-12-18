@@ -234,7 +234,8 @@ func TestTypedPromotionApprovalACLOff(t *testing.T) {
 }
 
 // Approved passes once: the argument's sha, the record's and the proof's are
-// one, the proof's ask the record's; then the record and the proof are gone.
+// one, the proof's ask the record's; then the record is gone and the ask is
+// used (promote-noperm: the person's proof stays, master never deletes it).
 func TestPromotionApprovedPassesOnce(t *testing.T) {
 	b := dialMerge(t)
 	ctx := context.Background()
@@ -257,8 +258,8 @@ func TestPromotionApprovedPassesOnce(t *testing.T) {
 	if _, ok, _ := b.PromoteOpen(ctx); ok {
 		t.Fatal("the record is still open")
 	}
-	if n, _ := b.r.Exists(ctx, PromoteYesKey(b.project, id)).Result(); n != 0 {
-		t.Fatal("the proof is still there")
+	if _, err := b.r.ZScore(ctx, PromoteUsedKey(b.project), id).Result(); err != nil {
+		t.Fatalf("the ask is not recorded used: %v", err)
 	}
 	if _, err := b.PromotionApproved(ctx, "master", prSha, id); !errors.Is(err, ErrPromoteNoApproval) {
 		t.Fatalf("a second use: %v", err)
@@ -310,6 +311,9 @@ func TestPromoteACL(t *testing.T) {
 	if !aclMasterOnly["promote:open"] || keyKinds["promote:open"] != KeyRuntime {
 		t.Error("promote:open is not a master-only runtime kind")
 	}
+	if !aclMasterOnly["promote:used"] || keyKinds["promote:used"] != KeyRuntime {
+		t.Error("promote:used is not a master-only runtime kind")
+	}
 	if !aclPersonOnly["promoteyes:*"] || keyKinds["promoteyes:*"] != KeyRuntime {
 		t.Error("promoteyes:* is not a person-only runtime kind")
 	}
@@ -325,14 +329,17 @@ func TestPromoteACL(t *testing.T) {
 		if has(role, "~*:promote:open") {
 			t.Errorf("%s writes promote:open", role)
 		}
+		if has(role, "~*:promote:used") {
+			t.Errorf("%s writes promote:used", role)
+		}
 	}
 	for _, role := range []string{ACLAgent, ACLMaster, ACLDispatcher} {
 		if has(role, "~*:promoteyes:*") {
 			t.Errorf("%s writes promoteyes:*", role)
 		}
 	}
-	if !has(ACLMaster, "~*:promote:open") {
-		t.Error("master cannot write promote:open")
+	if !has(ACLMaster, "~*:promote:open") || !has(ACLMaster, "~*:promote:used") {
+		t.Error("master cannot write promote:open and promote:used")
 	}
 }
 

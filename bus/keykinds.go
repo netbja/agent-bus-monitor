@@ -78,6 +78,9 @@ var keyKinds = map[string]KeyClass{
 	// (busmon-future §6.2): master's and busmon's alone; a promotion is
 	// proposed again after a restore, never carried.
 	"promote:open": KeyRuntime, "promoteyes:*": KeyRuntime,
+	// the asks whose promotion yes was used (promote-noperm): master's alone,
+	// kept as long as the proof lives; runtime like the proof it stands for.
+	"promote:used": KeyRuntime,
 	// a follow profile's records (model-follow §4, §7): the person's typed yes
 	// to a proposal (busmon's alone) and the id its launch last followed; a
 	// restore keeps both, so a profile does not fall back to its floor.
