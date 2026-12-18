@@ -6,8 +6,8 @@
 │Done                           │ ? sender not verified: a bus name is not bo… │
 │In progress                    │                                              │
 │───────────────────────────────│ ──────────────── Mon 10-26 ───────────────── │
-│▌› 1 other open                │ ▌ you  14:50 ?                               │
-│                               │ ▌ review lot 1                               │
+│▌› 1 other open                │ │ you  14:50 ?                               │
+│                               │ │ review lot 1                               │
 │                               │                                              │
 │                               │    ╭──────────────────────────────────────╮  │
 │                               │    │ outside the project: type the path y…│  │
@@ -17,8 +17,8 @@
 │                               │    │                                      │  │
 │                               │  ● │                                      │─ │
 │                               │ ╭──╰──────────────────────────────────────╯╮ │
-│                               │ ▌ ❯ Please read @/etc                      │ │
-│                               │ ▌                                          │ │
+│                               │ │ ❯ Please read @/etc                      │ │
+│                               │ │                                          │ │
 │                               │ ╰──────────────────────────────────────────╯ │
 ╰───────────────────────────────│ ↑↓ choose   Enter insert   Tab open folder   │
 ›                               │ Esc keep text         outside the project: … │

@@ -5,30 +5,30 @@
 │▶ ♙ foureyes       waiting   6m      —        —│ ──────────────────────────────────────────────────────────────────── │
 │  ♙ master         waiting   12m     —        ━│                                                                      ▲
 │  ▲ sentinel       blocked   30m     —        —│ ──────────────────────────── Mon 10-26 ───────────────────────────── │
-│  ✓ architect      done      40m     —        —│ ▌ master  14:52 ?                                                    ┃
-│  ○ coder          paused    2m      —        ━│ ▌ please look at the plan                                            ┃
+│  ✓ architect      done      40m     —        —│ │ master  14:52 ?                                                    ┃
+│  ○ coder          paused    2m      —        ━│ │ please look at the plan                                            ┃
 │  ▲ docs           blocked   50m     —        —│                                                                      ┃
-│  ▲ qa             blocked   11m     —        —│ ▌ Charlie  15:05                                                     ┃
-╰───────────────────────────────────────────────│ ▌ Start with the Board. Keep the blue edge as in Agents.             ┃
+│  ▲ qa             blocked   11m     —        —│ │ Charlie  15:05                                                     ┃
+╰───────────────────────────────────────────────│ │ Start with the Board. Keep the blue edge as in Agents.             ┃
 ╭─  1 Board   2 Plan   3 Activity · 10 new    ‹ │                                                                      ┃
-│Done                                           │ ▌ master  15:06 ?                                                    ┃
-│In progress                          0 Review  │ ▌ Planned                                                            ┃
-│────────────────────────────────────── ────────│ ▌                                                                    ┃
-│▌› 1 other open                         nothing│ ▌ · @coder: the Board in blue                                        ┃
-│                                               │ ▌ · @architect: the specs                                            ┃
-│                                               │ ▌                                                                    ┃
-│                                               │ ▌ Five choices left for the chat.                                    ┃
+│Done                                           │ │ master  15:06 ?                                                    ┃
+│In progress                          0 Review  │ │ Planned                                                            ┃
+│────────────────────────────────────── ────────│ │                                                                    ┃
+│▌› 1 other open                         nothing│ │ · @coder: the Board in blue                                        ┃
+│                                               │ │ · @architect: the specs                                            ┃
+│                                               │ │                                                                    ┃
+│                                               │ │ Five choices left for the chat.                                    ┃
 │                                               │                                                                      ┃
-│                                               │ ▌ Charlie  15:07 ?                                                   ┃
-│                                               │ ▌ A long line that wraps: word word word word word word word word    ┃
-│                                               │ ▌ word word word word word word word word word word word word word   ┃
-│                                               │ ▌ word word word word word word word word word word word word word   ┃
-│                                               │ ▌ word word word word word word                                      ▼
+│                                               │ │ Charlie  15:07 ?                                                   ┃
+│                                               │ │ A long line that wraps: word word word word word word word word    ┃
+│                                               │ │ word word word word word word word word word word word word word   ┃
+│                                               │ │ word word word word word word word word word word word word word   ┃
+│                                               │ │ word word word word word word                                      ▼
 │                                               │ ◆ 4 pending · foureyes · wait (1/4)    Ctrl+S review · Ctrl+T next   │
 │                                               │  ◆ master · needs your decision ──────────────────────────────────── │
 │                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
-│                                               │ ▌ ❯  Send a directive to @master…                                  │ │
-│                                               │ ▌                                                                  │ │
+│                                               │ │ ❯  Send a directive to @master…                                  │ │
+│                                               │ │                                                                  │ │
 │                                               │ ╰──────────────────────────────────────────────────────────────────╯ │
 ╰───────────────────────────────────────────────│ Ctrl+S send   Enter new line   Tab agent   Esc draft                 │
 ›                                               │ Ctrl+O context   Ctrl+N mode                                 0 lines │

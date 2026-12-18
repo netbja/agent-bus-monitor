@@ -6,14 +6,14 @@
 │ ? sender not verified: a bus name is not bound to who w… │
 │                                                          │
 │ ────────────────────── Mon 10-26 ─────────────────────── │
-│ ▌ you  14:50 ?                                           │
-│ ▌ review lot 1                                           │
+│ │ you  14:50 ?                                           │
+│ │ review lot 1                                           │
 │                                                          │
 │  ● coder · working · 2m ──────────────────────────────── │
 │ ╭──────────────────────────────────────────────────────╮ │
-│ ▌ ❯ Review lot 1 please: the reader, the ask mode and  │ │
-│ ▌   the cache.                                         │ │
-│ ▌   Thanks                                             │ │
+│ │ ❯ Review lot 1 please: the reader, the ask mode and  │ │
+│ │   the cache.                                         │ │
+│ │   Thanks                                             │ │
 │ ╰──────────────────────────────────────────────────────╯ │
 │ Ctrl+S send   Enter new line   Tab agent   Esc draft     │
 │ Ctrl+O context   Ctrl+N mode                     2 lines │

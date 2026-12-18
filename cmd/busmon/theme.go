@@ -532,7 +532,7 @@ const (
 	GlyphCapsuleL    = "▐"
 	GlyphChipCard    = "⌗"            // the chat's card chip (board-plan-refinements §7) leads with it
 	GlyphChatPrompt  = "❯"            // the chat composer's prompt (chat-ui-v2-plan C4, T§8); one cell, text presentation
-	GlyphChatBar     = GlyphEighth4   // the composer's left border while it has the focus (T§8)
+	GlyphChatBar     = glyphVertical  // a message's bar and the composer's left accent: U+2502, thin (chat v2.1 §1)
 	GlyphRemove      = GlyphChallenge // ✕ on the card chip removes it (§7)
 	GlyphChoiceR     = GlyphPrompt
 	GlyphSet         = "•"
@@ -680,11 +680,20 @@ func serviceIcon(mode, svc string) string {
 	return ""
 }
 
-// chatSpinFrames are the chat's spinner frames (chat_status.go, T§7): one
-// cell each, drawn only where Braille is (* under ASCII).
-var chatSpinFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+// chatSpinFrames are the chat's Neural Wave (chat_status.go, chat v2.1 §2):
+// five cells each, from the sparkline's blocks (* under ASCII).
+var chatSpinFrames = []string{
+	GlyphSpark1 + GlyphSpark2 + GlyphSpark4 + GlyphSpark2 + GlyphSpark1, // ▁▂▄▂▁
+	GlyphSpark2 + GlyphSpark4 + GlyphSpark6 + GlyphSpark4 + GlyphSpark2, // ▂▄▆▄▂
+	GlyphSpark4 + GlyphSpark6 + GlyphBarFull + GlyphSpark6 + GlyphSpark4,
+	GlyphSpark6 + GlyphBarFull + GlyphSpark6 + GlyphSpark4 + GlyphSpark2,
+	GlyphBarFull + GlyphSpark6 + GlyphSpark4 + GlyphSpark2 + GlyphSpark1,
+	GlyphSpark6 + GlyphSpark4 + GlyphSpark2 + GlyphSpark1 + GlyphSpark2,
+	GlyphSpark4 + GlyphSpark2 + GlyphSpark1 + GlyphSpark2 + GlyphSpark4,
+	GlyphSpark2 + GlyphSpark1 + GlyphSpark2 + GlyphSpark4 + GlyphSpark6,
+}
 
-var UIGlyphs = append([]string{
+var UIGlyphs = []string{
 	GlyphWorking, GlyphIdle, GlyphBlocked, GlyphDown, GlyphDone, GlyphNone,
 	GlyphSelect, GlyphArrowR, GlyphArrowL, GlyphUp, GlyphDownArrow, GlyphEllipsis,
 	GlyphDash, GlyphBarFull, GlyphBarEmpty, GlyphShadeDark, GlyphShadeMid, GlyphGauge, glyphVertical, glyphThumb,
@@ -694,4 +703,4 @@ var UIGlyphs = append([]string{
 	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphTreeMid, GlyphTreeLast, GlyphCross,
 	GlyphSmallDot, GlyphSquare, GlyphEnDash, GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions,
 	GlyphMove, GlyphChallenge, GlyphCapsuleL, GlyphChipCard,
-}, chatSpinFrames...)
+} // the chat's wave is made of GlyphSpark1-6 and GlyphBarFull, listed above

@@ -73,7 +73,7 @@ func TestChatStatusLineSaysTheAgentsState(t *testing.T) {
 		edit func(a *agentState)
 		want string
 	}{
-		{"working, since its declaration", func(a *agentState) { a.state, a.stateAt = "working", shellNow.Add(-12*time.Second) }, chatSpinFrames[0] + " coder " + GlyphNone + " working " + GlyphNone + " 12s"},
+		{"working, since its declaration", func(a *agentState) { a.state, a.stateAt = "working", shellNow.Add(-12*time.Second) }, chatSpinFrames[0] + "  coder " + GlyphNone + " working " + GlyphNone + " 12s"}, // the wave, two spaces (chat v2.1 §2)
 		{"a decision the person owes", func(a *agentState) { a.state = "waiting" }, GlyphGate + " coder " + GlyphNone + " needs your decision"},
 		{"a wait the person answered", func(a *agentState) {
 			a.state, a.stateAt, a.answeredAt = "waiting", shellNow.Add(-time.Hour), shellNow.Add(-time.Minute)
@@ -96,7 +96,7 @@ func TestChatStatusLineSaysTheAgentsState(t *testing.T) {
 }
 
 // T§7: one chain. Opening the chat on a working agent arms one frame, at
-// 120 ms though the chat's input owns the keyboard (plan §9 Q1, A); a frame
+// 140 ms (chat v2.1 §2) though the chat's input owns the keyboard (plan §9 Q1, A); a frame
 // moves the spinner and arms the next; a frame redraws the top over the kept
 // base, never the thread's rows nor the markdown, and refreshes nothing.
 func TestChatSpinnerOneChainAndOnlyTheTop(t *testing.T) {
@@ -131,7 +131,7 @@ func TestChatSpinnerOneChainAndOnlyTheTop(t *testing.T) {
 	if m.spin.frames != n || m.spin.frame != n%len(chatSpinFrames) {
 		t.Errorf("%d frames taken, frame %d; want %d and %d", m.spin.frames, m.spin.frame, n, n%len(chatSpinFrames))
 	}
-	if after := chatStatusText(t, m); after == before || !strings.Contains(after, chatSpinFrames[m.spin.frame]+" coder") {
+	if after := chatStatusText(t, m); after == before || !strings.Contains(after, chatSpinFrames[m.spin.frame]+"  coder") {
 		t.Errorf("the spinner did not move: %q then %q", before, after)
 	}
 }
@@ -188,7 +188,7 @@ func TestChatSpinnerFollowsTheAgentsState(t *testing.T) {
 	}
 }
 
-// T§7: a static spinner, no frame, where it must not move: Braille not drawn
+// T§7: a static spinner, no frame, where it must not move: the blocks not drawn
 // (the * fallback), animations off (a static ●, plan §10).
 func TestChatSpinnerStaticWhereItMustNotMove(t *testing.T) {
 	for _, c := range []struct {

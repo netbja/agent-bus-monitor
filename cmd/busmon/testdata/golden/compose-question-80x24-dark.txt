@@ -6,8 +6,8 @@
 │Done                           │ ? sender not verified: a bus name is not bo… │
 │In progress                    │                                              │
 │───────────────────────────────│ ──────────────── Mon 10-26 ───────────────── │
-│▌› 1 other open                │ ▌ master  14:52 ?                            │
-│                               │ ▌ please look at the plan                    │
+│▌› 1 other open                │ │ master  14:52 ?                            │
+│                               │ │ please look at the plan                    │
 │                               │                                              │
 │                               │                                              │
 │                               │                                              │
@@ -15,8 +15,8 @@
 │                               │ ◆ 4 pending …    Ctrl+S review · Ctrl+T next │
 │                               │  ◆ master · needs your decision ──────────── │
 │                               │ ╭──────────────────────────────────────────╮ │
-│                               │ ▌ ❯ is anything left before I merge it?    │ │
-│                               │ ▌                                          │ │
+│                               │ │ ❯ is anything left before I merge it?    │ │
+│                               │ │                                          │ │
 │                               │ ╰──────────────────────────────────────────╯ │
 │                               │ Ctrl+S send   Enter new line   Tab agent     │
 ╰───────────────────────────────│ Esc draft   Ctrl+O context   Ctrl+N mode     │

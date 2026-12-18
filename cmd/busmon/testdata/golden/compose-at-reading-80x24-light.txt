@@ -6,8 +6,8 @@
 │Done                           │ ? sender not verified: a bus name is not bo… │
 │In progress                    │                                              │
 │───────────────────────────────│ ──────────────── Mon 10-26 ───────────────── │
-│▌› 1 other open                │ ▌ you  14:50 ?                               │
-│                               │ ▌ review lot 1                               │
+│▌› 1 other open                │ │ you  14:50 ?                               │
+│                               │ │ review lot 1                               │
 │                               │    ╭──────────────────────────────────────╮  │
 │                               │    │ reading the file list…               │  │
 │                               │    │                                      │  │
@@ -16,8 +16,8 @@
 │                               │    │                                      │  │
 │                               │  ● │                                      │─ │
 │                               │ ╭──╰──────────────────────────────────────╯╮ │
-│                               │ ▌ ❯ Please read @                          │ │
-│                               │ ▌                                          │ │
+│                               │ │ ❯ Please read @                          │ │
+│                               │ │                                          │ │
 │                               │ ╰──────────────────────────────────────────╯ │
 ╰───────────────────────────────│ ↑↓ choose   Enter insert   Tab open folder   │
 ›                               │ Esc keep text         reading the file list… │

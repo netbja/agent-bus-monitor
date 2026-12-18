@@ -6,24 +6,24 @@
 │  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot│ ? sender not verified: a bus name is not bound to who wrote it                                                 │
 │  ▲ sentinel       blocked   30m     —        —           —     —     model│                                                                                                                │
 │  ✓ architect      done      40m     —        —           —     —     escal│ ───────────────────────────────────────────────── Mon 10-26 ────────────────────────────────────────────────── │
-│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate │ ▌ master  14:52 ?                                                                                              │
-│  ▲ docs           blocked   50m     —        —           —     —     armed│ ▌ please look at the plan                                                                                      │
+│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate │ │ master  14:52 ?                                                                                              │
+│  ▲ docs           blocked   50m     —        —           —     —     armed│ │ please look at the plan                                                                                      │
 │  ▲ qa             blocked   11m     —        —           —     —     held │                                                                                                                │
-│  ○ ui-grok        quota     3m      —        —           —     —     swapp│ ▌ Charlie  15:05                                                                                               │
-│  ● release        working   7m      —        —           —     —     fallb│ ▌ Start with the Board. Keep the blue edge as in Agents.                                                       │
+│  ○ ui-grok        quota     3m      —        —           —     —     swapp│ │ Charlie  15:05                                                                                               │
+│  ● release        working   7m      —        —           —     —     fallb│ │ Start with the Board. Keep the blue edge as in Agents.                                                       │
 │  ○ ui-kimi        paused    9m      —        —           —     —     for y│                                                                                                                │
-╰───────────────────────────────────────────────────────────────────────────│ ▌ master  15:06 ?                                                                                              │
-╭─  1 Board   2 Plan   3 Activity · 10 new   ───────────────────────────────│ ▌ Planned                                                                                                      │
-│Done                                                                       │ ▌                                                                                                              │
-│In progress                                  0 Review                      │ ▌ · @coder: the Board in blue                                                                                  │
-│────────────────────────────────────────────── ────────────────────────────│ ▌ · @architect: the specs                                                                                      │
-│▌› 1 other open                                 nothing here               │ ▌                                                                                                              │
-│                                                                           │ ▌ Five choices left for the chat.                                                                              │
+╰───────────────────────────────────────────────────────────────────────────│ │ master  15:06 ?                                                                                              │
+╭─  1 Board   2 Plan   3 Activity · 10 new   ───────────────────────────────│ │ Planned                                                                                                      │
+│Done                                                                       │ │                                                                                                              │
+│In progress                                  0 Review                      │ │ · @coder: the Board in blue                                                                                  │
+│────────────────────────────────────────────── ────────────────────────────│ │ · @architect: the specs                                                                                      │
+│▌› 1 other open                                 nothing here               │ │                                                                                                              │
+│                                                                           │ │ Five choices left for the chat.                                                                              │
 │                                                                           │                                                                                                                │
-│                                                                           │ ▌ Charlie  15:07 ?                                                                                             │
-│                                                                           │ ▌ A long line that wraps: word word word word word word word word word word word word word word word word word │
-│                                                                           │ ▌ word word word word word word word word word word word word word word word word word word word word word     │
-│                                                                           │ ▌ word word                                                                                                    │
+│                                                                           │ │ Charlie  15:07 ?                                                                                             │
+│                                                                           │ │ A long line that wraps: word word word word word word word word word word word word word word word word word │
+│                                                                           │ │ word word word word word word word word word word word word word word word word word word word word word     │
+│                                                                           │ │ word word                                                                                                    │
 │                                                                           │                                                                                                                │
 │                                                                           │                                                                                                                │
 │                                                                           │                                                                                                                │
@@ -43,8 +43,8 @@
 │                                                                           │ ◆ 4 pending · foureyes · wait (1/4)    Ctrl+S review · Ctrl+T next                                             │
 │                                                                           │  ◆ master · needs your decision ────────────────────────────────────────────────────────────────────────────── │
 │                                                                           │ ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮ │
-│                                                                           │ ▌ ❯  Send a directive to @master…                                                                            │ │
-│                                                                           │ ▌                                                                                                            │ │
+│                                                                           │ │ ❯  Send a directive to @master…                                                                            │ │
+│                                                                           │ │                                                                                                            │ │
 ╰───────────────────────────────────────────────────────────────────────────│ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ │
 ›                                                                           │ Ctrl+S send   Enter new line   Tab agent   Esc draft   Ctrl+O context   Ctrl+N mode                    0 lines │
                                                                             ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

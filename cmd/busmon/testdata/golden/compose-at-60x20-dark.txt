@@ -12,8 +12,8 @@
 │ cmd/busmon/                                              │
 │ cmd/busmon/tea_compose.go                                ▼
 ╰──────────────────────────────────────────────────────────╯
-│ ▌ ❯ Please read @c                                     │ │
-│ ▌                                                      │ │
+│ │ ❯ Please read @c                                     │ │
+│ │                                                      │ │
 │ ╰──────────────────────────────────────────────────────╯ │
 │ ↑↓ choose   Enter insert   Tab open folder               │
 │ Esc keep text                                    6 files │

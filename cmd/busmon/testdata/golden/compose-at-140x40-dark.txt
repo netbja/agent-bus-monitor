@@ -6,8 +6,8 @@
 │▶ ♙ foureyes       waiting   6m      —        —        │ ? sender not verified: a bus name is not bound to who wrote it                   │
 │  ♙ master         waiting   12m     —        ━━━━━━ 21│                                                                                  │
 │  ▲ sentinel       blocked   30m     —        —        │ ────────────────────────────────── Mon 10-26 ─────────────────────────────────── │
-│  ✓ architect      done      40m     —        —        │ ▌ you  14:50 ?                                                                   │
-│  ○ coder          paused    2m      —        ━━━━━━ 85│ ▌ review lot 1                                                                   │
+│  ✓ architect      done      40m     —        —        │ │ you  14:50 ?                                                                   │
+│  ○ coder          paused    2m      —        ━━━━━━ 85│ │ review lot 1                                                                   │
 │  ▲ docs           blocked   50m     —        —        │                                                                                  │
 │  ▲ qa             blocked   11m     —        —        │                                                                                  │
 │  ○ ui-grok        quota     3m      —        —        │                                                                                  │
@@ -33,8 +33,8 @@
 │                                                       │    │                                                                          │  │
 │                                                       │  ● │                                                                          │─ │
 │                                                       │ ╭──╰──────────────────────────────────────────────────────────────────────────╯╮ │
-│                                                       │ ▌ ❯ Please read @c                                                             │ │
-│                                                       │ ▌                                                                              │ │
+│                                                       │ │ ❯ Please read @c                                                             │ │
+│                                                       │ │                                                                              │ │
 ╰───────────────────────────────────────────────────────│ ╰──────────────────────────────────────────────────────────────────────────────╯ │
 ›                                                       │ ↑↓ choose   Enter insert   Tab open folder   Esc keep text               6 files │
                                                         ╰──────────────────────────────────────────────────────────────────────────────────╯

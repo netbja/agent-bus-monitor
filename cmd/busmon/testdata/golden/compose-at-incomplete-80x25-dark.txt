@@ -6,8 +6,8 @@
 │Done                           │ ? sender not verified: a bus name is not bo… │
 │In progress                    │                                              │
 │───────────────────────────────│ ──────────────── Mon 10-26 ───────────────── │
-│▌› 1 other open                │ ▌ you  14:50 ?                               │
-│                               │ ▌ review lot 1                               │
+│▌› 1 other open                │ │ you  14:50 ?                               │
+│                               │ │ review lot 1                               │
 │                               │                                              │
 │                               │    ╭──────────────────────────────────────╮  │
 │                               │    │ cmd/                                 │  │
@@ -17,8 +17,8 @@
 │                               │    │ docs/                                │  │
 │                               │  ● │ docs/my notes.md                     │─ │
 │                               │ ╭──╰──────────────────────────────────────╯╮ │
-│                               │ ▌ ❯ Please read @c                         │ │
-│                               │ ▌                                          │ │
+│                               │ │ ❯ Please read @c                         │ │
+│                               │ │                                          │ │
 │                               │ ╰──────────────────────────────────────────╯ │
 ╰───────────────────────────────│ ↑↓ choose   Enter insert   Tab open folder   │
 ›                               │ Esc keep text         list incomplete (the … │
