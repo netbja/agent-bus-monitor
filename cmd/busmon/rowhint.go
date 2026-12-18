@@ -28,29 +28,6 @@ func rowHint(p PanelID, it ListItem) (word string, known bool) {
 	}
 	has := func(prefix string) bool { return strings.HasPrefix(key, prefix) }
 	switch p {
-	case PanelForYou:
-		switch {
-		case has("ask:"):
-			return "answer", true
-		case has("wait:"), has("prompt:"):
-			return "agent", true
-		case has("gate:"):
-			return "thread", true
-		case has(planNextPrefix):
-			return "task", true
-		case key == forYouResumeKey:
-			return "resume", true
-		case key == forYouStartKey:
-			return "start", true
-		case key == forYouBaseKey:
-			return "delivery base", true
-		case key == mergeUnknownKey:
-			return rowNoPair, true
-		case has("merge:"):
-			return "PR", true
-		case has("health:"):
-			return "health", true
-		}
 	case PanelActivity:
 		if key != "" {
 			return inPlace("full text", "expand")

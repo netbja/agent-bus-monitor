@@ -48,7 +48,8 @@ type planStaged struct {
 }
 
 // boardCardsOf indexes b's cards by row key: its columns, a group's members
-// included, and In progress's two folds. A row placed off the board has no
+// included, In progress's two folds, and the cards with an item that have
+// no stage. A row placed off the board with no item has no
 // card, and its task reads from its plan row.
 func boardCardsOf(b boardModel) map[string]boardCard {
 	out := map[string]boardCard{}
@@ -61,6 +62,11 @@ func boardCardsOf(b boardModel) map[string]boardCard {
 	}
 	for _, cd := range append(slices.Clone(b.Queued), b.Other...) {
 		out[cd.Row.Key] = cd
+	}
+	for _, cd := range b.You { // an item with no stage has no Board card (board-redesign §3.1): the overlay still reads it (§7)
+		if _, ok := out[cd.Row.Key]; !ok {
+			out[cd.Row.Key] = cd
+		}
 	}
 	return out
 }

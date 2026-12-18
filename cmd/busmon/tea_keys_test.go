@@ -33,10 +33,10 @@ func TestArrowsStepTheLowerTabs(t *testing.T) {
 }
 
 // Outside the lower panel the arrows move nothing, and the key table offers them there neither
-// (so the footer and help do not advertise them on Agents or For you).
+// (so the footer and help do not advertise them on Agents).
 func TestArrowsLeaveTheOtherPanelsAlone(t *testing.T) {
 	pinLocal(t)
-	for _, p := range []PanelID{PanelAgents, PanelForYou} {
+	for _, p := range []PanelID{PanelAgents} {
 		for _, k := range []Key{{Code: keyRight}, {Code: keyLeft}} {
 			if act := lookup(ModeShell, p, TierWide, k); act == ActTabNext || act == ActTabPrev {
 				t.Fatalf("on %v the arrow is bound to %v", p, act)

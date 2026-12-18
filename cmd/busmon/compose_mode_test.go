@@ -201,15 +201,15 @@ func TestChipOf(t *testing.T) {
 		label    string
 		ok       bool
 	}{
-		{PanelForYou, "merge:pr:841", "pr:841", "[PR #841]", true},
+		{PanelActivity, "merge:pr:841", "pr:841", "[PR #841]", true},
 		{PanelNow, "task:concierge-amend", "task:concierge-amend", "[task: concierge-amend]", true},
 		{PanelNow, "ask:1795808071208-0:q1", "ask:1795808071208-0", "[ask 1795808071208-0]", true},
 		{PanelNow, "req:parser", "board:parser", "[board: parser]", true},
 		{PanelPlan, "plan:t-3", "plan:t-3", "[plan t-3]", true},
 		{PanelNow, "thr:1-0", "thread:1-0", "[thread 1-0]", true},
-		{PanelForYou, "gate:foureyes:dn6", "challenge:dn6", "[challenge dn6]", true},
+		{PanelActivity, "gate:foureyes:dn6", "challenge:dn6", "[challenge dn6]", true},
 		{PanelAgents, "coder", "agent:coder", "[agent coder]", true},
-		{PanelForYou, "health:disk", "", "", false},
+		{PanelActivity, "health:disk", "", "", false},
 		{PanelNow, "", "", "", false},
 		{PanelNow, "task:Not A Task", "", "", false},
 	} {

@@ -1,23 +1,23 @@
- agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ♙4  ●2        
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ◆4  ●2        
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
 ─ Agents ─ 10 agents · 1 working│  Chat   @master  │  ctx 21%           Note ▼ │
 ╭─  1 Board   2 Plan   3 Activit│ ──────────────────────────────────────────── │
-│Waits on you · foureyes needs y│ ? sender not verified: a bus name is not bo… │
+│Done                           │ ? sender not verified: a bus name is not bo… │
 │In progress                    │                                              │
 │───────────────────────────────│ ──────────────── Mon 10-26 ───────────────── │
-│▌◆ ask review lot 1?      maste│ ▌ master  14:52 ?                            │
-│▌ ask · "Merge lot 1 now?"     │ ▌ please look at the plan                    │
-│▌ ! answer · v page            │                                              │
+│▌› 1 other open                │ ▌ master  14:52 ?                            │
+│                               │ ▌ please look at the plan                    │
 │                               │                                              │
-│ ◆ prompt need a decision on th│                                              │
-│  wait                         │                                              │
-│  c chat · v page              │ ◆ 4 pending …    Ctrl+S review · Ctrl+T next │
+│                               │                                              │
+│                               │                                              │
+│                               │                                              │
+│                               │ ◆ 4 pending …    Ctrl+S review · Ctrl+T next │
 │                               │  ◆ master · needs your decision ──────────── │
-│ ◆ prompt blocked: waiting for │ ╭──────────────────────────────────────────╮ │
-│  wait                         │ ▌ ❯ back at three                          │ │
-│  screen not readable here: no │ ▌                                          │ │
-│  t terminal · c chat · v page │ ╰──────────────────────────────────────────╯ │
+│                               │ ╭──────────────────────────────────────────╮ │
+│                               │ ▌ ❯ back at three                          │ │
+│                               │ ▌                                          │ │
+│                               │ ╰──────────────────────────────────────────╯ │
 │                               │ Ctrl+S send   Enter new line   Tab agent     │
 ╰───────────────────────────────│ Esc draft   Ctrl+O context   Ctrl+N mode     │
 ›                               │                                       1 line │

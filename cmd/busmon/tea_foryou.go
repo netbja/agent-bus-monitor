@@ -9,11 +9,9 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/attention"
-	"github.com/netbja/agent-bus-monitor/plan"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	guardian "github.com/netbja/agent-bus-monitor/health"
-	"github.com/netbja/agent-bus-monitor/internal/textfmt"
 )
 
 // For you (busmon Charm spec, decision 2): one list of what waits on the
@@ -440,108 +438,3 @@ func unreadItems(items []attentionItem) int {
 	return n
 }
 
-// planNextPrefix is the plan pointer's key: plan-next:<task> (home-inbox-drawer
-// §3.3). Enter opens the task page.
-const planNextPrefix = "plan-next:"
-
-// nextPlanTask is the plan pointer's task (§3.3): the first person task, in
-// the plan file's order, that is Waiting; with none, the first Blocked, then
-// Upcoming. False with none at all, or no plan loaded.
-//
-// Plan tasks are no For you rows any more (the person's choice, 2026-11-07,
-// home-inbox-drawer): a task waiting for the person is counted in the
-// header's plan item (planSeg's ♙), not in decide, and this one pointer
-// says which comes next. It supersedes "a decision like any other, counted
-// in the title and the badge": no "Waiting for you" line remains in For you.
-func nextPlanTask(p planState) (plan.Row, bool) {
-	if !p.loaded {
-		return plan.Row{}, false
-	}
-	for _, st := range []plan.State{plan.Waiting, plan.Blocked, plan.Upcoming} {
-		for _, r := range p.rows {
-			if r.Task.Owner == plan.Person && r.State == st {
-				return r, true
-			}
-		}
-	}
-	return plan.Row{}, false
-}
-
-// planPointer is the pointer's row: muted, never counted (§3.3).
-func planPointer(s snapshot) (emptyRow, bool) {
-	r, ok := nextPlanTask(s.planState)
-	if !ok {
-		return emptyRow{}, false
-	}
-	return emptyRow{key: planNextPrefix + r.Task.ID, line: Line{{Text: "Next for you: ", Role: RoleMuted}, {Text: Preview(r.Task.Title), Role: RoleMuted}}}, true
-}
-
-// forYouPanelItems is what the For you panel draws: the list minus its
-// unread lines (§3.2). They stay in the model: the strip's unread chip and u
-// reach them; an ask's own unread mark stays on its row.
-func forYouPanelItems(items []attentionItem) []attentionItem {
-	var out []attentionItem
-	for _, it := range items {
-		if it.Rank != rankUnread {
-			out = append(out, it)
-		}
-	}
-	return out
-}
-
-// forYouLabel is the panel's frame label: the strip's words, decide and
-// merge, each at 0 left out (§3.2), so the panel and the strip never disagree.
-func forYouLabel(q queueStrip) string {
-	var parts []string
-	if q.decide > 0 {
-		parts = append(parts, fmt.Sprintf("%d decide", q.decide))
-	}
-	if q.merge > 0 {
-		parts = append(parts, fmt.Sprintf("%d merge", q.merge))
-	}
-	return strings.Join(parts, " "+GlyphNone+" ")
-}
-
-// emptyRow is one line of the empty state, selectable when it has a key:
-// plan-next:<task> opens the plan task.
-type emptyRow struct {
-	key  string
-	line Line
-}
-
-// forYouEmpty is the empty state's lines (the layout reads them).
-func forYouEmpty(s snapshot, owed, decide int) []Line {
-	var out []Line
-	for _, r := range forYouEmptyRows(s, owed, decide) {
-		out = append(out, r.line)
-	}
-	return out
-}
-
-// forYouEmptyRows: what is owed, then the plan's decisions the strip counts
-// (decide: Work's decide rows, workModel.decideCount; views-redesign §6),
-// else "Nothing expected", then the plan pointer (planPointer, the one
-// producer), if any. "Nothing expected from you." only when the strip counts
-// nothing. What is in progress is the Agents panel's: never repeated here
-// (foryou-no-progress, the person's answer). A plan task waiting for the
-// person is the pointer, not something owed (home-inbox-drawer §3.3).
-func forYouEmptyRows(s snapshot, owed, decide int) []emptyRow {
-	var rows []emptyRow
-	if owed > 0 {
-		word := "requests"
-		if owed == 1 {
-			word = "request"
-		}
-		rows = append(rows, emptyRow{line: Line{{Text: fmt.Sprintf("Owed by you: %d %s (1 Board)", owed, word), Role: RoleAttention}}})
-	}
-	if decide > 0 {
-		rows = append(rows, emptyRow{line: Line{{Text: textfmt.Count(decide, "decision") + " in the plan (1 Board)", Role: RoleAttention}}})
-	}
-	if owed == 0 && decide == 0 {
-		rows = append(rows, emptyRow{line: Line{{Text: "Nothing expected from you.", Role: RoleOK}}})
-	}
-	if p, ok := planPointer(s); ok {
-		rows = append(rows, p)
-	}
-	return rows
-}

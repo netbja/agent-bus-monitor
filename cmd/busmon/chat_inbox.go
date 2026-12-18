@@ -560,6 +560,37 @@ func (m *Model) inboxNext(c *composeState) bool {
 	return true
 }
 
+// inboxStrip is the header's strip from master's chat's open cards
+// (board-redesign §4.2): the merges, the rest to decide; decide + merge is
+// the one count, "◆ N for you".
+func (m *Model) inboxStrip(unread int) queueStrip {
+	q := queueStrip{unread: unread}
+	for _, c := range m.inboxOpen() {
+		if c.kind == "merge" {
+			q.merge++
+		} else {
+			q.decide++
+		}
+	}
+	return q
+}
+
+// openInbox is the chat on master focused on its oldest open card and
+// scrolled to it (board-redesign §4.2, §6): T, and the header's count.
+func (m *Model) openInbox() tea.Cmd {
+	m.openMasterChat()
+	cmd := m.chatSync()
+	c := m.ui.compose
+	if c == nil || !chatInbox(c.chat) {
+		return cmd
+	}
+	m.chatLayout(c) // a new window, a new thread (chatSync): no focus yet, the oldest card is the focus
+	if k := inboxFocus(c.chat, m.inboxOpen()); k != "" {
+		m.chatShow(c, inboxCardKey+k)
+	}
+	return cmd
+}
+
 // chatShow scrolls the thread so key's first row is in view.
 func (m *Model) chatShow(c *composeState, key string) {
 	ch := c.chat

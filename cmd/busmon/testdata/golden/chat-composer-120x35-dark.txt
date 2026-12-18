@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ♙ 4 decisions   ● 2 unread               15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 4 for you   ● 2 unread                 15:04:05 
  ♙ Charlie   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44    
 ╭─ Agents ──────────────────────────────────────╭──────────────────────────────────────────────────────────────────────╮
 │    agent          state     updated queue    c│  Chat   @coder  │  ctx 85%                               Directive ▼ │
@@ -11,25 +11,25 @@
 │  ▲ qa             blocked   11m     —        —│                                                                      │
 ╰───────────────────────────────────────────────│                                                                      │
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ I│                                                                      │
-│Waits on you · foureyes needs you in its termin│                                                                      │
-│In progress                          4 Review  │                                                                      │
+│Done                                           │                                                                      │
+│In progress                          0 Review  │                                                                      │
 │────────────────────────────────────── ────────│                                                                      │
-│▌◆ ask review lot 1?       master · 4m  nothing│                                                                      │
-│▌ ask · "Merge lot 1 now?"                     │                                                                      │
-│▌ ! answer · v page                            │                                                                      │
+│▌› 1 other open                         nothing│                                                                      │
 │                                               │                                                                      │
-│ ◆ prompt need a decision on the widt…         │                                                                      │
-│  wait                                         │                                                                      │
-│  c chat · v page                              │                                                                      │
 │                                               │                                                                      │
-│ ◆ prompt blocked: waiting for an ans…         │                                                                      │
-│  wait                                         │                                                                      │
-│  screen not readable here: no holder…         │  ● coder · working · 2m ──────────────────────────────────────────── │
-│  t terminal · c chat · v page                 │ ╭──────────────────────────────────────────────────────────────────╮ │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │  ● coder · working · 2m ──────────────────────────────────────────── │
+│                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
 │                                               │ ▌ ❯ first line                                                     │ │
-│ ◆ answer look at b1             coder         │ ▌   second line                                                    │ │
-│  review · asks your review                    │ ▌   third                                                          │ │
-│  c chat · v page                              │ ╰──────────────────────────────────────────────────────────────────╯ │
+│                                               │ ▌   second line                                                    │ │
+│                                               │ ▌   third                                                          │ │
+│                                               │ ╰──────────────────────────────────────────────────────────────────╯ │
 ╰───────────────────────────────────────────────│ Ctrl+S send   Enter new line   Tab agent   Esc draft                 │
 ›                                               │ Ctrl+O context   Ctrl+N mode                                 3 lines │
                                                 ╰──────────────────────────────────────────────────────────────────────╯

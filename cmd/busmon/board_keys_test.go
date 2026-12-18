@@ -391,9 +391,9 @@ func TestBoardHeadersCount(t *testing.T) {
 	if f := strings.Join(strings.Fields(head), " "); strings.Contains(f, "For you") || strings.Contains(f, "Merge") {
 		t.Errorf("a removed column's header: %q", head)
 	}
-	q := m.board.strip(0)
-	if q.decide+q.merge != len(m.board.You) || len(m.board.You) == 0 {
-		t.Errorf("strip %d+%d, %d cards with an item", q.decide, q.merge, len(m.board.You))
+	q := m.inboxStrip(0) // board-redesign §4.2: the header counts master's chat's open cards
+	if q.decide+q.merge != len(m.inboxOpen()) || len(m.inboxOpen()) == 0 {
+		t.Errorf("strip %d+%d, %d open cards", q.decide, q.merge, len(m.inboxOpen()))
 	}
 }
 

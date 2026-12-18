@@ -1,7 +1,6 @@
 package main
 
 import (
-	"slices"
 	"testing"
 )
 
@@ -15,7 +14,7 @@ func TestShellLayoutTiles(t *testing.T) {
 				if l.Tier == TierTooSmall {
 					t.Fatalf("%v: too small", size)
 				}
-				zones := []Rect{l.Header, l.Tabs, l.ForYou, l.Agents, l.Lower, l.Input, l.Footer}
+				zones := []Rect{l.Header, l.Tabs, l.Agents, l.Lower, l.Input, l.Footer}
 				cover := make([][]bool, size[1])
 				for y := range cover {
 					cover[y] = make([]bool, size[0])
@@ -50,7 +49,7 @@ func TestShellLayoutTiers(t *testing.T) {
 		w, h int
 		tier Tier
 	}{{60, 20, TierNarrow}, {80, 24, TierMedium}, {120, 30, TierWide}, {140, 40, TierWide}} {
-		l := shellLayoutFor(tc.w, tc.h, c, PanelForYou, PanelActivity)
+		l := shellLayoutFor(tc.w, tc.h, c, PanelNow, PanelActivity)
 		if l.Tier != tc.tier {
 			t.Errorf("%dx%d: tier %d, want %d", tc.w, tc.h, l.Tier, tc.tier)
 		}
@@ -62,13 +61,12 @@ func TestShellLayoutTiers(t *testing.T) {
 	// width, the tabbed panel keeps its rows.
 	for _, size := range [][2]int{{140, 30}, {80, 24}} {
 		l := shellLayoutFor(size[0], size[1], c, PanelNow, PanelNow)
-		if l.ForYou != (Rect{}) || l.Agents.X != 0 || l.Agents.W != size[0] || l.Active != PanelNow || slices.Contains(l.Visible, PanelForYou) {
+		if l.Agents.X != 0 || l.Agents.W != size[0] || l.Active != PanelNow {
 			t.Errorf("%v: %+v", size, l)
 		}
 	}
-	// Narrow: one view at a time, Now first; an unknown view, or For you,
-	// falls back to it.
-	for _, v := range []PanelID{PanelID(99), PanelForYou} {
+	// Narrow: one view at a time, Now first; an unknown view falls back to it.
+	for _, v := range []PanelID{PanelID(99)} {
 		if l := shellLayoutFor(60, 20, c, v, PanelActivity); l.Active != PanelNow || l.Lower.H == 0 {
 			t.Errorf("narrow default view from %d: %+v", v, l)
 		}

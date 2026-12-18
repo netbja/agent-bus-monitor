@@ -342,14 +342,9 @@ func TestAnswerDraftFollowsAReplacedAsk(t *testing.T) {
 		m = keys(t, m, kEsc)
 	}
 	m, _ = replaceAsk(m, "900-0", nil)
-	// The selected ask card left the board: ! acts on nothing until the
-	// person moves (board-redesign §3.2, Q6 "Stay on slot"); j selects the
-	// new ask's card, drawn in its slot.
-	m = keys(t, m, kEsc, kEsc, '!')
-	if m.ui.compose != nil || m.ui.flash != "the selected card left the board" {
-		t.Fatalf("! on the empty slot: compose %+v flash %q", m.ui.compose, m.ui.flash)
-	}
-	m = keys(t, m, 'j', '!', 'o')
+	// The ask names no task: no Board card holds it (board-redesign §3.1),
+	// and ! opens the open question, the new ask's.
+	m = keys(t, m, kEsc, kEsc, '!', 'o')
 	if c := m.ui.compose; c == nil || c.askID != "900-0" || c.area.value() != "half written" {
 		t.Fatalf("the draft did not follow: %+v", c)
 	}

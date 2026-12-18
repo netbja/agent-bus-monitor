@@ -61,39 +61,3 @@ func workShellOf(t *testing.T, st *shared, w, h int) Model {
 	return step(t, m, pollMsg{snap: takeSnapshot(st, shellNow), at: shellNow})
 }
 
-// foureyes: the decide chip counts the person's plan tasks too; with no
-// For you row to select, its click selects Now's first Needs you row
-// (busmon-three-tabs §9).
-func TestDecideChipSelectsNow(t *testing.T) {
-	pinLocal(t)
-	m := workShell(t, 140, 40)
-	if m.forYouHas(isDecide) {
-		t.Fatal("fixture: For you has a decide row")
-	}
-	m.headerClick(0, 0) // ensure no panic off a chip
-	var x int
-	_, spans := headerLayout(m.headerData(), m.width, m.layout.Tier, m.layout.Header.H)
-	found := false
-	for _, s := range spans {
-		if s.hit == hitDecide {
-			x, found = s.x, true
-		}
-	}
-	if !found {
-		t.Fatal("no decide chip")
-	}
-	m.headerClick(x, 0)
-	// Now's first Needs you row that is no merge (busmon-three-tabs §9: Work's YOU is Needs you)
-	r, ok := m.nowRowByKey(m.lists.now.Selected())
-	if m.ui.focus != PanelNow || !ok || r.Section != nowNeedsYou || nowMerge(r) {
-		t.Fatalf("decide chip: focus %v selected %q", m.ui.focus, m.lists.now.Selected())
-	}
-	for _, o := range m.nowM.Rows { // the first such row
-		if o.Section == nowNeedsYou && !nowMerge(o) {
-			if o.Key != r.Key {
-				t.Fatalf("decide chip selected %q, the first is %q", r.Key, o.Key)
-			}
-			break
-		}
-	}
-}

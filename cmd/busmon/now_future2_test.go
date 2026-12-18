@@ -22,9 +22,6 @@ func TestForYouGone(t *testing.T) {
 	for _, size := range [][2]int{{160, 45}, {120, 40}, {70, 30}} {
 		m := nowShell(t, size[0], size[1])
 		l := m.layout
-		if l.ForYou.H != 0 || slicesContains(l.Visible, PanelForYou) || m.ui.focus == PanelForYou {
-			t.Errorf("%v: For you is laid out: %+v, visible %v, focus %v", size, l.ForYou, l.Visible, m.ui.focus)
-		}
 		if strings.Contains(m.grid().plain(), glyphHorizontal+" For you") { // the Board's column header is no frame
 			t.Errorf("%v: a For you frame on screen:\n%s", size, m.grid().plain())
 		}
@@ -42,24 +39,13 @@ func TestForYouGone(t *testing.T) {
 	if m = keys(t, m, '5'); m.layout.Active != PanelAgents {
 		t.Fatalf("narrow 5 moved to %v: there is no fifth view", m.layout.Active)
 	}
-	if slicesContains(narrowPanels, PanelForYou) {
-		t.Fatalf("narrowPanels still holds For you: %v", narrowPanels)
-	}
-}
-
-func slicesContains(ps []PanelID, p PanelID) bool {
-	for _, x := range ps {
-		if x == p {
-			return true
-		}
-	}
-	return false
 }
 
 // §4.3's migration table, walked: every rank For you had is in the fixture,
 // and each item is somewhere else now: a Needs you row, the alert line, or
 // an unread mark. The pause and the delivery base offer, For you's own
-// rows, are the alert line and a Needs you row.
+// rows, are the alert line and a Needs you row, the offer's a card in
+// master's chat.
 func TestForYouMigration(t *testing.T) {
 	pinLocal(t)
 	snap := futureSnap(shellNow) // nowSnap's items and the stall guard's two
@@ -129,10 +115,10 @@ func TestForYouMigration(t *testing.T) {
 	if r := nowRowOf(t, m.nowM, nowBaseKey); r.Section != nowNeedsYou || !strings.Contains(r.Phrase, "delivery base") {
 		t.Errorf("the base offer row: %v %q", r.Section, r.Phrase)
 	}
-	m = keys(t, m, '1')
-	m.selectCardKey(nowBaseKey)
-	if m = keys(t, m, kEnter, 'v'); m.ui.base == nil { // the drawer, then v its page (enter on an open drawer closes it, busmon-future-1b)
-		t.Errorf("enter on the base offer row opened no dialog")
+	// No task: a card in master's chat (board-redesign §3.1, §4.1), whose
+	// action TestChatInboxEveryKindRunsItsPage runs.
+	if _, ok := inboxCardOf(&m, "base", ""); !ok {
+		t.Errorf("no base offer card in master's chat: %+v", m.inboxOpen())
 	}
 }
 

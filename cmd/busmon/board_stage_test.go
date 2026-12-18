@@ -13,7 +13,15 @@ import (
 func cardOfRow(t *testing.T, recs ...nowRecord) (string, boardCard) {
 	t.Helper()
 	b := boardOf(nowModel{Rows: []nowRow{{Key: "task:x", Owner: "coder", Records: recs}}}, nowInput{}, false)
-	return where(b, "task:x")
+	if col, card := where(b, "task:x"); col != "off" {
+		return col, card
+	}
+	for _, c := range b.You { // no stage: no card, its items master's chat's (board-redesign §3.1)
+		if c.Row.Key == "task:x" {
+			return "off", c
+		}
+	}
+	return "off", boardCard{}
 }
 
 func attnKinds(c boardCard) string {
@@ -60,7 +68,7 @@ func TestBoardStageAndItemsPerKind(t *testing.T) {
 		if card.Stage != c.stage || attnKinds(card) != c.items {
 			t.Errorf("%s: stage %v items %q, want %v %q", c.name, card.Stage, attnKinds(card), c.stage, c.items)
 		}
-		want := map[boardPlace]string{placeNone: "In progress", // until step 4: In progress, never a fold (master's option B)
+		want := map[boardPlace]string{placeNone: "off", // no card: master's chat holds its items (board-redesign §3.1, §4.1)
 			placeInProgress: "In progress", placeReview: "Review", placeMerge: "Review",
 			placeBlocked: "Blocked"}[c.stage]
 		if col != want {
@@ -127,8 +135,8 @@ func TestBoardCardsAndActions(t *testing.T) {
 // unread note and the strip's window stay too.
 func TestBoardLabelWholeBesideTheTitle(t *testing.T) {
 	pinLocal(t)
-	long := "7 cards " + GlyphNone + " 3 actions " + GlyphNone + " 1 " + GlyphWarn // the columns' cards, the item cards with no stage among them: the folds' count apart
-	short := "7 " + GlyphNone + " 3 act " + GlyphNone + " 1 " + GlyphWarn
+	long := "4 cards " + GlyphNone + " 3 actions " + GlyphNone + " 1 " + GlyphWarn // the columns' cards (an item with no stage is master's chat's card, board-redesign §3.1), the folds' count apart
+	short := "4 " + GlyphNone + " 3 act " + GlyphNone + " 1 " + GlyphWarn
 	for _, c := range []struct {
 		w, h        int
 		label, note string
@@ -151,7 +159,7 @@ func TestBoardLabelWholeBesideTheTitle(t *testing.T) {
 		if !strings.Contains(top, c.note) {
 			t.Errorf("%dx%d: the tab's note %q is gone: %q", c.w, c.h, c.note, top)
 		}
-		if has := strings.Contains(top, GlyphChoiceL+" In progress 4") && strings.Contains(top, GlyphChoiceR); has != c.strip {
+		if has := strings.Contains(top, GlyphChoiceL+" In progress 1") && strings.Contains(top, GlyphChoiceR); has != c.strip {
 			t.Errorf("%dx%d: the strip's window %v, want %v: %q", c.w, c.h, has, c.strip, top)
 		}
 	}

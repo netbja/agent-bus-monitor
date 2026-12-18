@@ -32,13 +32,13 @@ type shellCounts struct {
 // shellLayout is every zone of one screen size. Lower is the tabbed panel's
 // frame (wide, medium) or the one view (narrow); Active is the panel in it.
 type shellLayout struct {
-	Tier                  Tier
-	Header, Tabs          Rect // Tabs: narrow only
-	ForYou, Agents, Lower Rect
-	Input, Footer         Rect
-	ForYouRows, AgentRows int
-	Active                PanelID
-	Visible               []PanelID // focus order
+	Tier          Tier
+	Header, Tabs  Rect // Tabs: narrow only
+	Agents, Lower Rect
+	Input, Footer Rect
+	AgentRows     int
+	Active        PanelID
+	Visible       []PanelID // focus order
 	// Side is V's release list over the Plan tab (plan-lifecycle r7
 	// §B10.6), zero when closed.
 	Side Rect
@@ -54,7 +54,7 @@ func withBanner(l shellLayout) shellLayout {
 		return l
 	}
 	top := l.Header.Y + l.Header.H
-	for _, r := range []*Rect{&l.Tabs, &l.ForYou, &l.Agents, &l.Lower, &l.Input, &l.Footer, &l.Side} {
+	for _, r := range []*Rect{&l.Tabs, &l.Agents, &l.Lower, &l.Input, &l.Footer, &l.Side} {
 		if r.H > 0 && r.Y >= top {
 			r.Y++
 		}
@@ -185,7 +185,7 @@ func shellNarrow(w, h int, c shellCounts, view PanelID) shellLayout {
 	for _, p := range shellPanels { // Requests too: Work's sub-view
 		known = known || p == view
 	}
-	if !known || view == PanelForYou {
+	if !known {
 		view = PanelNow
 	}
 	l := shellLayout{Tier: TierNarrow, Header: Rect{0, 0, w, headerH}, Footer: Rect{0, h - 1, w, 1}, Active: view}
@@ -217,8 +217,6 @@ func (l shellLayout) agentsFolded() bool { return l.Agents.H == 1 && l.Tier != T
 // rect is the frame of a panel on this layout (zero when hidden).
 func (l shellLayout) rect(p PanelID) Rect {
 	switch {
-	case p == PanelForYou:
-		return l.ForYou
 	case p == PanelAgents:
 		return l.Agents
 	case p == l.Active:

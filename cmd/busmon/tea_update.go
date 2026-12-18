@@ -220,10 +220,6 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 		cmd = m.switchTab(int(act - ActTab1))
 	case ActTabNext, ActTabPrev: // the Kanban's are workKanbanKey's
 		m.stepTab(act == ActTabNext)
-	case ActTab5:
-		cmd = m.switchTab(4)
-	case ActTab6:
-		cmd = m.switchTab(5)
 	case ActUp:
 		l.Move(-1)
 	case ActDown:
@@ -379,23 +375,6 @@ func (m *Model) open(p PanelID) tea.Cmd {
 			return m.pushMessage(fl.ev, fl.at)
 		}
 		m.expand(p, key)
-	case PanelForYou:
-		switch key { // the pause row: /resume, or S on a paused project reached stopped (pausebanner.go)
-		case forYouResumeKey:
-			return m.resumeRow()
-		case forYouStartKey:
-			return m.askServiceStart()
-		case forYouBaseKey: // the delivery base offer (deliverybase.go)
-			return m.openBaseOffer()
-		}
-		if task, ok := strings.CutPrefix(key, planNextPrefix); ok { // the plan pointer (home-inbox-drawer §3.3)
-			return m.push(page{kind: ovPlanTask, key: task})
-		}
-		i := slices.IndexFunc(m.forYou, func(it attentionItem) bool { return it.Key == key })
-		if i < 0 {
-			return nil
-		}
-		return m.openForYouItem(m.forYou[i]) // no unread row: the panel draws none (home-inbox-drawer §3.2)
 	case PanelAgents:
 		return m.pushAgent(key)
 	case PanelPlan:
@@ -469,12 +448,6 @@ func (m *Model) copySelected() tea.Cmd {
 	case PanelActivity:
 		if fl, ok := m.feedLine(key); ok {
 			return m.copy(fl.text, "line")
-		}
-	case PanelForYou:
-		for _, it := range m.forYou {
-			if it.Key == key {
-				return m.copy(CopyText(it.Text), "text")
-			}
 		}
 	case PanelNow:
 		if r, ok := m.nowRowByKey(key); ok {

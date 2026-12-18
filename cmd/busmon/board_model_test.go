@@ -76,10 +76,10 @@ func boardCases() []boardCase {
 		in.agents["foureyes"].gates = map[string]string{msID(ago(time.Minute)): bus.FormatGateMeta("coder", task, "review")}
 	}
 	return []boardCase{
-		// For you
+		// For you: an item with no stage is no card, master's chat holds it (board-redesign §3.1, §4.1)
 		{"an open ask", func(in *nowInput) {
 			in.asks = []bus.Ask{{ID: "a9", From: "master", Title: "go?", State: "open", Questions: []bus.AskQuestionState{{}}}}
-		}, "ask:a9", "In progress", "", ""},
+		}, "ask:a9", "off", "", ""},
 		{"a request to the person still requested", func(in *nowInput) {
 			in.requests = []request{tracked("tp", "requested", nowSelf, ago(time.Minute))}
 		}, "task:tp", "In progress", "", ""},
@@ -87,31 +87,31 @@ func boardCases() []boardCase {
 			ref := msID(ago(10 * time.Minute))
 			in.personGates = map[string]string{ref: bus.FormatGateMeta("coder", "", "look at this")}
 			in.forYou = []attentionItem{{Rank: rankGate, Key: "gate:" + nowSelf + ":" + ref, Agent: nowSelf, By: "coder", Text: "look at this", At: ago(10 * time.Minute)}}
-		}, "thr:" + msID(ago(10*time.Minute)), "In progress", "", ""},
+		}, "thr:" + msID(ago(10*time.Minute)), "off", "", ""},
 		{"a wait on the person", func(in *nowInput) {
 			in.forYou = []attentionItem{{Rank: rankWait, Key: "wait:coder:5", Agent: "coder", Text: "which base?", At: ago(time.Minute)}}
-		}, "wait:coder:5", "In progress", "", ""},
+		}, "wait:coder:5", "off", "", ""},
 		{"a report --needs", func(in *nowInput) {
 			in.forYou = []attentionItem{{Rank: rankReport, Key: "report:r1", Agent: "coder", Text: "look", At: ago(time.Minute)}}
-		}, "report:r1", "In progress", "", ""},
+		}, "report:r1", "off", "", ""},
 		{"a thread owed", func(in *nowInput) {
 			in.cmds = []bus.Event{cmdAt(msID(ago(time.Hour)), bus.CmdDirective, "master", nowSelf, "", "please sign the release")}
-		}, "thr:" + msID(ago(time.Hour)), "In progress", "", ""},
+		}, "thr:" + msID(ago(time.Hour)), "off", "", ""},
 		{"a plan decision (the person's task waiting, no ask)", func(in *nowInput) {
 			in.plan = planState{loaded: true, rows: []plan.Row{planRow("t1", plan.Person, plan.Waiting)}}
-		}, "plan:t1", "In progress", "", ""},
+		}, "plan:t1", "off", "", ""},
 		{"the person's plan task blocked, no ask", func(in *nowInput) {
 			in.plan = planState{loaded: true, rows: []plan.Row{planRow("t2", plan.Person, plan.Blocked)}}
-		}, "plan:t2", "In progress", "", ""},
+		}, "plan:t2", "off", "", ""},
 		{"the plan draft", func(in *nowInput) {
 			in.asks = []bus.Ask{{ID: "ad", From: "master", Title: "draft", State: "open", Questions: []bus.AskQuestionState{{}}}}
 			in.draft = &bus.PlanDraft{Plan: "v9", Ask: "ad"}
-		}, "plan-draft:v9", "In progress", "", ""},
+		}, "plan-draft:v9", "off", "", ""},
 		{"the promotion", func(in *nowInput) {
 			in.asks = []bus.Ask{{ID: "ap", From: "master", Title: "promote", State: "open", Questions: []bus.AskQuestionState{{}}}}
 			in.promote = &bus.PromoteRecord{Sha: head("d"), Ask: "ap"}
-		}, nowPromoteKey + head("d"), "In progress", "", ""},
-		{"the delivery base offer", func(in *nowInput) { in.baseOffer = "set dev" }, nowBaseKey, "In progress", "", ""},
+		}, nowPromoteKey + head("d"), "off", "", ""},
+		{"the delivery base offer", func(in *nowInput) { in.baseOffer = "set dev" }, nowBaseKey, "off", "", ""},
 		{"a merge the person's m may do", func(in *nowInput) {
 			in.merge = bus.MergeQueueRecord{Items: []bus.MergeItem{{Head: head("e"), Subjects: []string{"nowhere"}, Mergeable: true}}}
 		}, "merge:" + head("e"), "Review", "", ""},
@@ -460,7 +460,7 @@ func TestBoardACL(t *testing.T) {
 		v    aclView
 		want string
 	}{
-		"the person's": {aclViewOf(t, aclJSONDrift), "In progress"},
+		"the person's": {aclViewOf(t, aclJSONDrift), "off"}, // a chat card, no Board card (board-redesign §4.3)
 		"blocked":      {aclViewOf(t, aclJSONBlocked), "Blocked"},
 	} {
 		in := nowIn(shellNow)
@@ -505,29 +505,6 @@ func TestBoardUndeliveredMerge(t *testing.T) {
 	in.requests[0].State = "done"
 	if got, _ := where(boardFor(in, false), "task:und"); got != "Done" {
 		t.Errorf("done, approval undelivered: %s, want Done", got)
-	}
-}
-
-// foureyes' kanban-3 nit M1b: a ready merge sharing its card with another
-// For you record (a wait on the same task) is a decide in the strip, not a
-// merge; the total is For you's count either way.
-func TestBoardStripMergeOrDecide(t *testing.T) {
-	merge := nowRecord{Kind: "merge", ID: "a" + strings.Repeat("0", 39), Section: nowNeedsYou, Word: "merge", mergeable: true}
-	wait := nowRecord{Kind: "foryou", ID: "wait:coder:1", Section: nowNeedsYou, Word: "wait"}
-	for _, c := range []struct {
-		name          string
-		recs          []nowRecord
-		decide, merge int
-	}{
-		{"a ready merge alone", []nowRecord{merge}, 0, 1},
-		{"a ready merge and a wait", []nowRecord{merge, wait}, 1, 0},
-		{"a wait alone", []nowRecord{wait}, 1, 0},
-	} {
-		b := boardOf(nowModel{Rows: []nowRow{{Key: "task:x", Owner: "coder", Records: c.recs}}}, nowInput{}, false)
-		q := b.strip(0)
-		if q.decide != c.decide || q.merge != c.merge || q.decide+q.merge != b.forYouCount() {
-			t.Errorf("%s: strip %+v, For you %d", c.name, q, b.forYouCount())
-		}
 	}
 }
 
@@ -599,9 +576,9 @@ func TestBoardItemsNeverPlaceACard(t *testing.T) {
 			got, _ := where(b, c.key)
 			card := you[0]
 			switch {
-			case !card.staged(): // until step 4: In progress itself, never a fold (master's option B)
-				if got != "In progress" {
-					t.Errorf("no stage, items: %s, want In progress", got)
+			case !card.staged(): // no card: master's chat holds its items (board-redesign §3.1, §4.1)
+				if got != "off" {
+					t.Errorf("no stage, items: %s, want off the Board", got)
 				}
 			case got != stageCol[card.Stage]:
 				t.Errorf("stage %v drawn in %s, want %s", card.Stage, got, stageCol[card.Stage])
