@@ -78,6 +78,7 @@ var guardModuleImports = []string{
 	"plan",
 	"quota", // a configured usage reader through sh -c (generic.go), the Claude and Codex probes (claudeprobe.go, codex.go, config.go)
 	"relaunch",
+	"review",  // runs nothing: the class by paths and its approvals (claude-bp-4), a config read and glob matches
 	"rolecfg", // the launch and Grok hooks (launch.go, grokhooks.go)
 	"selfrepair",
 	"service", // systemctl / launchctl (manager.go, supervise.go)
