@@ -108,6 +108,12 @@ func isLowerHex(s string) bool {
 // the entry id, and writes the approval's audit line. busmon only (guard test
 // above).
 func (b *Bus) TypedMergeApproval(ctx context.Context, person string, n int, head string) (ref, id string, err error) {
+	return b.typedMergeApproval(ctx, person, n, head, false)
+}
+
+// typedMergeApproval is the one writer of both: guard also writes the
+// guardrail proof (GuardYesKey) before the merge proof.
+func (b *Bus) typedMergeApproval(ctx context.Context, person string, n int, head string, guard bool) (ref, id string, err error) {
 	if !ValidName(person) {
 		return "", "", fmt.Errorf("invalid person %q", person)
 	}
@@ -126,6 +132,11 @@ func (b *Bus) TypedMergeApproval(ctx context.Context, person string, n int, head
 	}
 	nonce := hex.EncodeToString(raw[:])
 	ref = mergeRefPrefix + strconv.Itoa(n) + ":" + nonce
+	if guard {
+		if err := guardYesWrite.Run(ctx, b.r, []string{GuardYesKey(b.project, n, nonce)}, head, person, MergeUsedKeep.Milliseconds()).Err(); err != nil {
+			return "", "", err
+		}
+	}
 	if err := mergeYesWrite.Run(ctx, b.r, []string{MergeYesKey(b.project, n, nonce)}, head, person, MergeUsedKeep.Milliseconds()).Err(); err != nil {
 		return "", "", err
 	}
@@ -136,7 +147,11 @@ func (b *Bus) TypedMergeApproval(ctx context.Context, person string, n int, head
 	if err != nil {
 		return "", "", err
 	}
-	b.AuditAfter(ctx, mergeApprovalAudit(person, n, id, AuditOK, "merge yes written at "+head+" ("+ref+")"))
+	detail := "merge yes written at " + head + " (" + ref + ")"
+	if guard {
+		detail = "merge yes with the guardrail word written at " + head + " (" + ref + ")"
+	}
+	b.AuditAfter(ctx, mergeApprovalAudit(person, n, id, AuditOK, detail))
 	return ref, id, nil
 }
 
@@ -280,6 +295,11 @@ func (b *Bus) MergeApproved(ctx context.Context, actor string, n int, head, ref 
 	}
 	if !mergeableAt(rec, n, head) {
 		return "", fmt.Errorf("%w: PR %d is not listed mergeable at %s in the last pass", ErrMergeNotMergeable, n, head[:12])
+	}
+	if guardrailAt(rec, n, head) { // claude-bp §2.3: a guardrail or unclassified row needs the person's word
+		if err := b.checkGuardYes(ctx, n, nonce, head, proof["by"]); err != nil {
+			return "", err
+		}
 	}
 	res, err := mergeConsume.Run(ctx, b.r, []string{MergeUsedKey(b.project)}, ref, at, max.Milliseconds(), MergeUsedKeep.Milliseconds()).Int()
 	if err != nil {

@@ -624,8 +624,9 @@ func (c *mergeQueueChore) checkConflicts(ctx context.Context, env []string, res 
 		case j.Conflict:
 			cf.BaseTip, cf.Files = baseTip, j.Files
 			conflicting = append(conflicting, cf)
-			blocked = append(blocked, foundConflict([]bus.MergeItem{cd.it})...)
+			blocked = append(blocked, foundConflict([]bus.MergeItem{j.Apply(cd.it)})...)
 		default:
+			cd.it = j.Apply(cd.it) // claude-bp §2.3: the paths from the same isolated repository
 			cd.it.Conflict = mergequeue.ConflictClean
 			items = append(items, cd.it)
 			res.Clean = append(res.Clean, cd.it)

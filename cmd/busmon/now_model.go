@@ -432,6 +432,9 @@ func (b *nowBuilder) addMerges() {
 			if it.SameModel {
 				note = append(slices.Clip(note), "same-model review")
 			}
+			if l := guardrailLabel(it); l != "" { // claude-bp §2.3: the merge needs the word guardrail
+				note = append(slices.Clip(note), l)
+			}
 			row.Records = append(row.Records, nowRecord{Kind: "merge", ID: it.Head, Section: nowNeedsYou, Word: "merge",
 				Note: strings.Join(note, ", "), At: msTime(it.ApprovedAt), rank: rankMerge, say: say, mergeable: it.Mergeable})
 		}

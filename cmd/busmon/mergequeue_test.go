@@ -17,7 +17,7 @@ func mqRecord(at time.Time) bus.MergeQueueRecord {
 		Items: []bus.MergeItem{{Number: 309, Title: "request priority", URL: "https://github.com/o/r/pull/309", Branch: "feat/request-priority",
 			Head: mqH, Subjects: []string{"request-priority"}, ApprovedAt: at.Add(-time.Hour).UnixMilli(),
 			Approvals: []bus.MergeApproval{{Reviewer: "foureyes", At: at.Add(-time.Hour).UnixMilli(), Message: "full suite and Redis suite pass"},
-				{Reviewer: "reviewer-codex", At: at.Add(-2 * time.Hour).UnixMilli(), Message: "no findings"}}}}}
+				{Reviewer: "reviewer-codex", At: at.Add(-2 * time.Hour).UnixMilli(), Message: "no findings"}}, Classified: true}}}
 }
 
 func TestMergeItemsForYou(t *testing.T) {

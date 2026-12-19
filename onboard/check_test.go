@@ -151,3 +151,14 @@ func TestRenderedCheckRuns(t *testing.T) {
 		}
 	}
 }
+
+func TestManifestsFromVerifyTools(t *testing.T) {
+	got := Manifests([]string{"go vet ./...", "go test ./...", "npm test", "FOO=1 cargo test", "echo hi"})
+	want := []string{"go.mod", "go.sum", "package.json", "package-lock.json", "npm-shrinkwrap.json", "Cargo.toml", "Cargo.lock"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("Manifests = %q, want %q", got, want)
+	}
+	if got := Manifests(nil); len(got) != 0 {
+		t.Errorf("no Verify block: %q", got)
+	}
+}

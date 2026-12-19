@@ -59,6 +59,10 @@ func TestOnlyBusmonWritesMergeApprovals(t *testing.T) {
 	if got := mergeApprovalCallers(t, ".."); len(got) != 0 {
 		t.Fatalf("only busmon writes the person's merge yes; called from %v", got)
 	}
+	// claude-bp §2.2: the guardrail yes has the same one writer
+	if got := busmonOnlyCallers(t, "..", "TypedGuardrailMergeApproval"); len(got) != 0 {
+		t.Fatalf("only busmon writes the person's guardrail yes; called from %v", got)
+	}
 	// The walk finds a planted caller, and lets busmon's own through.
 	root := t.TempDir()
 	plant := func(rel, src string) {

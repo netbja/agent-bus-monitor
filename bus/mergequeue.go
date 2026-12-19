@@ -53,6 +53,17 @@ type MergeItem struct {
 	// "CI red" mark, ci-loop §8 Q8): empty when none failed, and when the
 	// checks were not read (ci.loop off, a cut rollup, the git fallback).
 	CIRed []string `json:"ci_red,omitempty"`
+	// The guardrail classification (claude-bp-guardrails-plan §2.3), written
+	// by the dispatcher's pass from the approved head's changed paths and the
+	// base's .agentbus/guardrails, additive. Guardrail: the changed paths the
+	// list matches, sorted, at most 20 then "+N". Classified: both were read
+	// without error; false (an older dispatcher's row, a failed read) is
+	// treated as a guardrail change (GuardrailChange), fail-closed.
+	Guardrail  []string `json:"guardrail,omitempty"`
+	Classified bool     `json:"classified,omitempty"`
+	// NoCheckRun: scripts/check.sh is at the base's tip and the forge lists
+	// no check on the head (§1.5, Q2 = A): an amber reason, never a block.
+	NoCheckRun bool `json:"no_check_run,omitempty"`
 	// The merge-ready verdict (spec docs/superpowers/specs/2026-11-29-merge-ready-design.md
 	// §3, §4), all additive, computed once by the dispatcher's pass (mergequeue.Judge) and
 	// only read by busmon. A record written before them has no CI and no Conflict state, and
@@ -373,3 +384,8 @@ func (b *Bus) FencedPutMergeQueue(ctx context.Context, token string, rec MergeQu
 	return notHolder(mergeQueuePut.Run(ctx, b.r, []string{DispatchKey(b.project), MergeQueueKey(b.project), MergeQueueDroppedKey(b.project)},
 		token, ok, rec.Source, rec.Reason, string(js), rec.Unapproved, MergeQueueTTL.Milliseconds(), rec.Forge, rec.Base, string(cjs), string(ujs), MergeDropKeep.Milliseconds(), rec.CI, rec.ConflictCheck, string(bjs), string(pjs), rec.BaseTip).Err())
 }
+
+// GuardrailChange: the row changes a guardrail path, or its paths were not
+// classified (§2.3, fail-closed): busmon asks for the typed word guardrail,
+// and agentbus merge approved for the person's guardrail proof.
+func (it MergeItem) GuardrailChange() bool { return len(it.Guardrail) > 0 || !it.Classified }

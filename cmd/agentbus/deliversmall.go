@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/netbja/agent-bus-monitor/filepick"
+	"github.com/netbja/agent-bus-monitor/guardrail"
 )
 
 // The small-change classifier (spec 2026-11-21-single-approval-design §3.2,
@@ -171,5 +172,13 @@ func sizeOf(git func(args ...string) (string, error), baseRef, h string, p small
 	if err != nil {
 		return c, "the diff against the merge-base could not be read"
 	}
-	return classify(ns, p.Never, p.MaxLines, p.MaxFiles), ""
+	// claude-bp §2.3: a guardrail path is never small. The list is the
+	// base's (never the head's, which the change itself may edit); one that
+	// cannot be read leaves the size unknown, so nothing is delivered on one
+	// approval.
+	guards, err := guardrail.Read(git, baseRef)
+	if err != nil {
+		return c, "the guardrail list could not be read: " + err.Error()
+	}
+	return classify(ns, append(append([]string(nil), p.Never...), guards...), p.MaxLines, p.MaxFiles), ""
 }

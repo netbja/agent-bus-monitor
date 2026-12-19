@@ -430,7 +430,8 @@ busmon shows them as a bar under the report and runs one only on its number key,
 <head>`, ref `merge:<n>:<nonce>`. Before you push anything, run `agentbus merge approved <n> <head>
 <ref>`. It passes once: the yes is consumed. Merge only on exit 0, then report the merge. On exit 1
 (a new head, a used or expired yes, a queue not current, not mergeable, the broker ACL not
-enforced) push nothing and tell the person the reason it printed; a new `m` is a new yes.
+enforced, a guardrail change confirmed with `yes` rather than the typed word `guardrail`) push
+nothing and tell the person the reason it printed; a new `m` is a new yes.
 
 ## "Where are we": answer from `agentbus summary`
 

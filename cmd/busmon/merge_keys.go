@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -20,6 +21,12 @@ import (
 // (bus.TypedMergeApproval, busmon's alone), which master checks and consumes
 // with agentbus merge approved before merging. p picks a problem's kind, then
 // opens the compose window to whom it concerns.
+//
+// A guardrail row (claude-bp §2.3, Q4 = A: it changes a guardrail path, or its
+// paths were not classified) lists the paths and asks the person to type the
+// word guardrail instead of yes: busmon then writes the guardrail proof beside
+// the merge yes (bus.TypedGuardrailMergeApproval), without which master's
+// agentbus merge approved refuses the merge.
 
 // mergeDialog is m's confirm or p's picker, over the screen.
 type mergeDialog struct {
@@ -34,12 +41,25 @@ type mergeDialog struct {
 // mergeProblemKinds are p's kinds (Q2), in the picker's order.
 var mergeProblemKinds = []string{"conflict", "CI red", "request changes", "other"}
 
-// mergeTypedMax bounds the confirm's field.
-const mergeTypedMax = 8
+// mergeTypedMax bounds the confirm's field: room for the word guardrail.
+const mergeTypedMax = 12
 
-// mergeApprovalWriter writes the person's merge yes: *bus.Bus.
+// guardrailWord is what the person types on a guardrail row (Q4 = A).
+const guardrailWord = "guardrail"
+
+// mergeApprovalWriter writes the person's merge yes, and on a guardrail row
+// the guardrail proof with it: *bus.Bus.
 type mergeApprovalWriter interface {
 	TypedMergeApproval(ctx context.Context, person string, n int, head string) (ref, id string, err error)
+	TypedGuardrailMergeApproval(ctx context.Context, person string, n int, head string) (ref, id string, err error)
+}
+
+// mergeWord is the word the confirm of it takes.
+func mergeWord(it bus.MergeItem) string {
+	if it.GuardrailChange() {
+		return guardrailWord
+	}
+	return "yes"
 }
 
 // mergeYesMsg is the write's outcome.
@@ -153,11 +173,16 @@ func (m *Model) mergeDialogKey(k Key) tea.Cmd {
 }
 
 // mergeYes writes the person's yes, after the refusal is checked again: the
-// dialog may have been open a while. Anything but "yes" sends nothing.
+// dialog may have been open a while. Anything but the row's word (yes, or
+// guardrail on a guardrail row) sends nothing.
 func (m *Model) mergeYes() tea.Cmd {
 	d := m.ui.merge
-	if strings.TrimSpace(d.typed) != "yes" {
-		d.note = "type yes to merge, esc to cancel"
+	word := mergeWord(d.it)
+	if strings.TrimSpace(d.typed) != word {
+		d.note = "type " + word + " to merge, esc to cancel"
+		if word == guardrailWord {
+			d.note = "type guardrail to merge (yes is not enough), esc to cancel"
+		}
 		return nil
 	}
 	if why := m.mergeRefusal(); why != "" {
@@ -173,10 +198,14 @@ func (m *Model) mergeYes() tea.Cmd {
 	}
 	d.busy = true
 	ctx, person, n, head := cmp.Or(m.cfg.ctx, context.Background()), m.cfg.self, d.it.Number, d.it.Head
+	write := w.TypedMergeApproval
+	if word == guardrailWord {
+		write = w.TypedGuardrailMergeApproval
+	}
 	return func() tea.Msg {
 		c, cancel := context.WithTimeout(ctx, pollBudget)
 		defer cancel()
-		ref, id, err := w.TypedMergeApproval(c, person, n, head)
+		ref, id, err := write(c, person, n, head)
 		return mergeYesMsg{n: n, ref: ref, id: id, err: err}
 	}
 }
@@ -226,6 +255,8 @@ func (m *Model) mergeDialogRect() Rect {
 	w, h := min(72, m.width-2), 7
 	if m.ui.merge != nil && m.ui.merge.problem {
 		h = len(mergeProblemKinds) + 4
+	} else if m.ui.merge != nil {
+		h += len(guardrailLines(m.ui.merge.it))
 	}
 	h = min(h, m.height)
 	return Rect{(m.width - w) / 2, max(0, (m.height-h)/2), w, h}
@@ -240,7 +271,7 @@ func (m Model) drawMergeDialog(g *grid) {
 		drawLine(g, r.X, y, r.W, nil, false)
 	}
 	var lines []Line
-	title, hint := fmt.Sprintf("Merge PR %d", d.it.Number), "type yes "+GlyphNone+" enter send "+GlyphNone+" esc cancel"
+	title, hint := fmt.Sprintf("Merge PR %d", d.it.Number), "type "+mergeWord(d.it)+" "+GlyphNone+" enter send "+GlyphNone+" esc cancel"
 	if d.problem {
 		title, hint = fmt.Sprintf("A problem with PR %d", d.it.Number), "enter write "+GlyphNone+" esc cancel"
 		lines = append(lines, nil)
@@ -257,7 +288,8 @@ func (m Model) drawMergeDialog(g *grid) {
 			why = strings.TrimSpace(strings.TrimPrefix(why, ":"))
 			lines = append(lines, Line{S(RoleAttention, "CI not read: "+cmp.Or(why, cmp.Or(it.CIWhy, "unknown"))+".")})
 		}
-		lines = append(lines, Line{S(RoleText, fmt.Sprintf("Merge PR %d (%s)? Type yes", d.it.Number, shortHead(d.it.Head)))})
+		lines = append(lines, guardrailLines(d.it)...)
+		lines = append(lines, Line{S(RoleText, fmt.Sprintf("Merge PR %d (%s)? Type %s", d.it.Number, shortHead(d.it.Head), mergeWord(d.it)))})
 		lines = append(lines, Line{S(RoleMuted, "> "), S(RoleText, d.typed), S(RoleAccent, "▏")})
 		switch {
 		case d.busy:
@@ -273,6 +305,53 @@ func (m Model) drawMergeDialog(g *grid) {
 			drawLine(g, r.X+2, y, r.W-4, FitLine(l, r.W-4), false)
 		}
 	}
+}
+
+// guardrailLabel is a merge row's label (claude-bp §2.3): guardrail change,
+// or why a row whose paths were not classified is treated as one; "" on an
+// ordinary row.
+func guardrailLabel(it bus.MergeItem) string {
+	switch {
+	case !it.Classified:
+		return "paths not classified: treated as guardrail"
+	case len(it.Guardrail) > 0:
+		return "guardrail change"
+	}
+	return ""
+}
+
+// guardrailMax bounds the paths the confirm lists; the row keeps up to
+// guardrail.ShownMax and a "+N".
+const guardrailMax = 6
+
+// guardrailLines are the confirm's lines on a guardrail row: the label, then
+// the paths (at most guardrailMax, then how many more), or why the row is
+// treated as one; none on an ordinary row.
+func guardrailLines(it bus.MergeItem) []Line {
+	if !it.GuardrailChange() {
+		return nil
+	}
+	out := []Line{{S(RoleAttention, "guardrail change: it can weaken the project's own checks")}}
+	if !it.Classified {
+		return append(out, Line{S(RoleMuted, "  "), S(RoleText, guardrailLabel(it))})
+	}
+	paths, more := it.Guardrail, 0
+	if n := len(paths); n > 0 && strings.HasPrefix(paths[n-1], "+") { // the row's own cut: "+N"
+		if k, err := strconv.Atoi(paths[n-1][1:]); err == nil {
+			paths, more = paths[:n-1], k
+		}
+	}
+	shown := paths
+	if len(shown) > guardrailMax {
+		shown, more = shown[:guardrailMax-1], more+len(shown)-guardrailMax+1
+	}
+	if more > 0 {
+		shown = append(append([]string{}, shown...), fmt.Sprintf("… %d more", more))
+	}
+	for _, p := range shown {
+		out = append(out, Line{S(RoleMuted, "  "), S(RoleText, p)})
+	}
+	return out
 }
 
 // shortHead is a head's first 12 characters.

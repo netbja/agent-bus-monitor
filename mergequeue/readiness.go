@@ -27,6 +27,10 @@ const (
 	ConflictUnknown = "unknown" // not judged: ConflictWhy says why
 )
 
+// NoCheckRunReason is the amber reason of a head check.sh never ran on
+// (claude-bp §1.5, Q2 = A).
+const NoCheckRunReason = "check.sh never ran on this head"
+
 // ciState is a PR's CI state from its rollup: read is whether the pass read
 // the rollup at all (gh reads it only for the CI loop).
 func ciState(pr PR, read bool) (state, why string) {
@@ -90,6 +94,9 @@ func Readiness(it bus.MergeItem, base string) Verdict {
 		} else {
 			v.Reasons = append(v.Reasons, "CI not read")
 		}
+	}
+	if it.NoCheckRun && it.CI == CINone { // §1.5: amber, mergeable with the person's yes
+		v.Reasons = append(v.Reasons, NoCheckRunReason)
 	}
 	if r := approvalReason(it); r != "" {
 		block(r)

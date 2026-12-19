@@ -108,6 +108,41 @@ func TestMergeQueueChoreConflictCheck(t *testing.T) {
 	}
 }
 
+// claude-bp §2.3: the pass copies git's classification onto the row, clean
+// or conflicting; a head git could not judge stays unclassified (a guardrail
+// change, fail-closed).
+func TestMergeQueueChoreGuardrailClassification(t *testing.T) {
+	ctx := context.Background()
+	var calls []judgeCall
+	pass := func(c *mergeQueueChore, b *bus.Bus) bus.MergeQueueRecord {
+		t.Helper()
+		if err := c.pass(ctx, "mq"); err != nil {
+			t.Fatal(err)
+		}
+		rec, _ := b.MergeQueue(ctx)
+		return rec
+	}
+	c, b := mqChore(t, "git@github.com:netbja/agent-bus-monitor.git")
+	c.scratch = t.TempDir()
+	c.conflicts = judgeAs(&calls, map[string]mergequeue.Judged{"#309": {Guardrail: []string{".claude/hooks/x"}, Classified: true}}, "")
+	rec := pass(c, b)
+	if len(rec.Items) != 1 || !reflect.DeepEqual(rec.Items[0].Guardrail, []string{".claude/hooks/x"}) || !rec.Items[0].Classified || !rec.Items[0].GuardrailChange() {
+		t.Fatalf("a clean guardrail head: %+v", rec.Items)
+	}
+	c.conflicts = judgeAs(&calls, map[string]mergequeue.Judged{"#309": {Classified: true}}, "")
+	if rec = pass(c, b); len(rec.Items) != 1 || !rec.Items[0].Classified || rec.Items[0].GuardrailChange() {
+		t.Fatalf("a clean ordinary head: %+v", rec.Items)
+	}
+	c.conflicts = judgeAs(&calls, map[string]mergequeue.Judged{"#309": {Conflict: true, Files: []string{"f"}, Guardrail: []string{"REVIEW.md"}, Classified: true}}, "")
+	if rec = pass(c, b); len(rec.Blocked) != 1 || !reflect.DeepEqual(rec.Blocked[0].Guardrail, []string{"REVIEW.md"}) {
+		t.Fatalf("a conflicting guardrail head: %+v", rec.Blocked)
+	}
+	c.conflicts = judgeAs(&calls, map[string]mergequeue.Judged{"#309": {Why: "not checked this pass (time): next pass"}}, "")
+	if rec = pass(c, b); len(rec.Items) != 1 || rec.Items[0].Classified || !rec.Items[0].GuardrailChange() {
+		t.Fatalf("a head not judged: %+v", rec.Items)
+	}
+}
+
 // reviewer-codex: a PR onto another base than the queue's is never judged
 // against the queue's base tip: it stays as the forge said (an approved one
 // an item, a flagged one conflicting with its own base), the reason named.

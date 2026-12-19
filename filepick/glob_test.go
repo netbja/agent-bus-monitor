@@ -26,6 +26,19 @@ func TestMatchGlob(t *testing.T) {
 		{"", "x", false},
 		{"#bus/**", "bus/x.go", false}, // a comment
 		{"[", "[", false},              // unreadable: never matches
+		// a directory line covers what is under it, as git reads it when it
+		// walks (foureyes on claude-bp-2, F1)
+		{"ci/", "ci/deploy.sh", true},
+		{"ci/", "x/ci/deploy.sh", true},
+		{"ci/", "ci", false}, // a file named ci: a directory line never matches a file
+		{".github", ".github/workflows/ci.yml", true},
+		{"docs/", "docs/x/y.md", true},
+		{"/docs", "docs/x/y.md", true},
+		{"/docs", "x/docs/y.md", false},
+		{"docs/x", "docs/x/y.md", true},
+		{"docs/x", "a/docs/x/y.md", false},
+		{"*.d", "conf.d/a", true},
+		{"!ci/", "ci/a", false},
 	} {
 		if got := MatchGlob(c.glob, c.path); got != c.want {
 			t.Errorf("MatchGlob(%q, %q) = %v", c.glob, c.path, got)

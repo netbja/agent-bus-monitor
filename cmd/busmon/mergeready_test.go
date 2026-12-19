@@ -29,12 +29,12 @@ func mrRecord(at time.Time) bus.MergeQueueRecord {
 			Head: mrGreen, Subjects: []string{"request-priority"}, ApprovedAt: at.Add(-time.Hour).UnixMilli(), Approvers: []string{"foureyes", "reviewer-codex"},
 			Approvals: []bus.MergeApproval{{Reviewer: "foureyes", At: at.Add(-time.Hour).UnixMilli(), Message: "full suite and Redis suite pass"},
 				{Reviewer: "reviewer-codex", At: at.Add(-2 * time.Hour).UnixMilli(), Message: "no findings"}},
-			CI: "green", Conflict: "clean", Ready: true, Mergeable: true}},
+			CI: "green", Conflict: "clean", Ready: true, Mergeable: true, Classified: true}},
 		Blocked: []bus.MergeItem{
 			{Number: 903, Title: long, Branch: "coder2/merge-ready-2", Head: mrAmber, Subjects: []string{"merge-ready-ux"},
 				ApprovedAt: at.Add(-3 * time.Hour).UnixMilli(), Approvers: []string{"foureyes", "reviewer-codex"},
 				Approvals: []bus.MergeApproval{{Reviewer: "foureyes", At: at.Add(-3 * time.Hour).UnixMilli(), Message: check}},
-				CI:        "red", CIRed: []string{"build"}, Conflict: "conflict", Reasons: []string{"conflict with dev", "CI red: build"}},
+				CI:        "red", CIRed: []string{"build"}, Conflict: "conflict", Reasons: []string{"conflict with dev", "CI red: build"}, Classified: true},
 			{Number: 904, Title: "older", Branch: "coder/e", Head: mrOlder, Subjects: []string{"task-e"}, ApprovedAt: at.Add(-30 * time.Minute).UnixMilli(),
 				Approvers: []string{"foureyes"}, Approval: "stale", ApprovedHead: mrGreen, Reasons: []string{"stale approval: approved at f98091b, now e1e1e1e"}},
 		}}

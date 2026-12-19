@@ -60,3 +60,52 @@ echo "check.sh: all checks passed"
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
+
+// manifestsByTool are the dependency manifests a Verify command's tool reads
+// (claude-bp §2.1): a change to one can weaken what check.sh runs without
+// touching it, so doctor setup lists them in .agentbus/guardrails.
+var manifestsByTool = map[string][]string{
+	"go":     {"go.mod", "go.sum"},
+	"npm":    {"package.json", "package-lock.json", "npm-shrinkwrap.json"},
+	"npx":    {"package.json", "package-lock.json", "npm-shrinkwrap.json"},
+	"pnpm":   {"package.json", "pnpm-lock.yaml"},
+	"yarn":   {"package.json", "yarn.lock"},
+	"bun":    {"package.json", "bun.lockb", "bun.lock"},
+	"cargo":  {"Cargo.toml", "Cargo.lock"},
+	"pytest": {"pyproject.toml", "setup.cfg", "pytest.ini", "tox.ini"},
+	"python": {"pyproject.toml", "setup.cfg", "requirements*.txt"},
+	"uv":     {"pyproject.toml", "uv.lock"},
+	"poetry": {"pyproject.toml", "poetry.lock"},
+	"tox":    {"tox.ini", "pyproject.toml"},
+	"make":   {"Makefile", "*.mk"},
+	"mvn":    {"pom.xml"},
+	"gradle": {"build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"},
+	"bundle": {"Gemfile", "Gemfile.lock"},
+	"rake":   {"Rakefile", "Gemfile", "Gemfile.lock"},
+	"dotnet": {"*.csproj", "*.sln", "Directory.Build.props"},
+	"mix":    {"mix.exs", "mix.lock"},
+}
+
+// Manifests are the manifests of each tool verify's commands run, from the
+// fixed table above, in order, each once: a command's tool is its first word
+// after any VAR=value assignments, its directory dropped.
+func Manifests(verify []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, c := range verify {
+		for _, w := range strings.Fields(c) {
+			if strings.Contains(w, "=") && !strings.HasPrefix(w, "=") {
+				continue
+			}
+			tool := w[strings.LastIndex(w, "/")+1:]
+			for _, m := range manifestsByTool[tool] {
+				if !seen[m] {
+					seen[m] = true
+					out = append(out, m)
+				}
+			}
+			break
+		}
+	}
+	return out
+}
