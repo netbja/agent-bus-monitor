@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/guardrail"
 )
 
 // The conflict check (spec 2026-11-21-conflict-owner-design r5, §2): an
@@ -29,10 +30,19 @@ type Candidate struct {
 // Judged is a candidate's outcome: Why says it was not judged this pass
 // (absent, git failed, out of time); otherwise Conflict, with the
 // conflicting files (the first conflictFiles).
+//
+// Guardrail and Classified (claude-bp-guardrails-plan §2.3) are the head's
+// changed paths that the base's guardrail list matches, sorted, and whether
+// both the paths and the list were read without error: false is never
+// "no guardrail path" (the queue treats it as a guardrail change). CheckOnBase
+// says scripts/check.sh is at the base's tip, or could not be told (§1.5).
 type Judged struct {
-	Conflict bool
-	Files    []string
-	Why      string
+	Conflict    bool
+	Files       []string
+	Why         string
+	Guardrail   []string
+	Classified  bool
+	CheckOnBase bool
 }
 
 // ConflictCheck is where the check runs: Dir, the services' repository
@@ -119,6 +129,28 @@ func CheckConflicts(ctx context.Context, c ConflictCheck, baseTip string, cands 
 	if !has(baseTip) {
 		return out, "the base tip is absent here"
 	}
+	// The base's guardrail list and check.sh, read once from baseTip's tree
+	// (never from a head): listOK false leaves every head unclassified.
+	globs, listOK := baseGuardrails(func(args ...string) ([]byte, int, error) {
+		return g(isoEnv, iso, append([]string{"--git-dir=" + gitDir}, args...)...)
+	}, baseTip)
+	checkOnBase := baseHasCheck(func(args ...string) ([]byte, int, error) {
+		return g(isoEnv, iso, append([]string{"--git-dir=" + gitDir}, args...)...)
+	}, baseTip)
+	classify := func(j Judged, head string) Judged {
+		j.CheckOnBase = checkOnBase
+		if !listOK {
+			return j
+		}
+		paths, ok := changedPaths(func(args ...string) ([]byte, int, error) {
+			return g(isoEnv, iso, append([]string{"--git-dir=" + gitDir}, args...)...)
+		}, baseTip, head)
+		if !ok {
+			return j
+		}
+		j.Guardrail, j.Classified = guardrail.Cap(cleanAll(guardrail.Match(globs, paths))), true
+		return j
+	}
 	// Absent heads, fetched once for all from origin (no ref written), in
 	// every mode that pushes.
 	var missing []string
@@ -128,7 +160,9 @@ func CheckConflicts(ctx context.Context, c ConflictCheck, baseTip string, cands 
 		}
 	}
 	if c.Fetch && len(missing) > 0 {
-		g(c.Env, c.Dir, append([]string{"fetch", "--quiet", "--no-write-fetch-head", "--no-tags", "--refmap=", "origin"}, missing...)...)
+		// Runs in the services' checkout, whose config an agent can write:
+		// no fsmonitor program and no hook of it runs (claude-bp §2.6).
+		g(c.Env, c.Dir, append([]string{"-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "fetch", "--quiet", "--no-write-fetch-head", "--no-tags", "--refmap=", "origin"}, missing...)...)
 	}
 	for i, cd := range cands {
 		if ctx.Err() != nil {
@@ -155,14 +189,97 @@ func CheckConflicts(ctx context.Context, c ConflictCheck, baseTip string, cands 
 		case err != nil:
 			out[cd.Key] = Judged{Why: "git merge-tree did not finish: " + err.Error()}
 		case code == 0:
-			out[cd.Key] = Judged{}
+			out[cd.Key] = classify(Judged{}, cd.Head)
 		case code == 1:
-			out[cd.Key] = Judged{Conflict: true, Files: conflictNames(string(res))}
+			out[cd.Key] = classify(Judged{Conflict: true, Files: conflictNames(string(res))}, cd.Head)
 		default:
 			out[cd.Key] = Judged{Why: fmt.Sprintf("git merge-tree exited %d", code)}
 		}
 	}
 	return out, ""
+}
+
+// Apply is it with j's classification (claude-bp §2.3, §1.5): Guardrail,
+// Classified, and NoCheckRun when check.sh is on the base and the forge lists
+// no check on the head.
+func (j Judged) Apply(it bus.MergeItem) bus.MergeItem {
+	it.Guardrail, it.Classified = j.Guardrail, j.Classified
+	it.NoCheckRun = j.CheckOnBase && it.CI == CINone
+	return it
+}
+
+// isoGit runs one git call in the isolated repository.
+type isoGit func(args ...string) ([]byte, int, error)
+
+// treeEntry is ls-tree's line for path at rev: "" when the tree has no such
+// entry; ok false when git failed.
+func treeEntry(g isoGit, rev, path string) (string, bool) {
+	out, code, err := g("ls-tree", rev, "--", path)
+	if err != nil || code != 0 {
+		return "", false
+	}
+	return strings.TrimSpace(string(out)), true
+}
+
+// baseGuardrails is the guardrail list at baseTip (guardrail.List: the floor
+// and the file's globs; the floor alone when the base has no file). ok false
+// when the entry is not a regular blob (a directory, a link) or a read failed.
+func baseGuardrails(g isoGit, baseTip string) ([]string, bool) {
+	entry, ok := treeEntry(g, baseTip, guardrail.Path)
+	if !ok {
+		return nil, false
+	}
+	if entry == "" {
+		return guardrail.List(nil), true
+	}
+	meta, _, _ := strings.Cut(entry, "\t")
+	f := strings.Fields(meta)
+	if len(f) != 3 || (f[0] != "100644" && f[0] != "100755") || f[1] != "blob" || !bus.ValidHead(f[2]) {
+		return nil, false
+	}
+	body, code, err := g("cat-file", "blob", f[2])
+	if err != nil || code != 0 {
+		return nil, false
+	}
+	return guardrail.List(body), true
+}
+
+// baseHasCheck: scripts/check.sh is at baseTip, or the read failed (an amber
+// note shown on doubt, never a block).
+func baseHasCheck(g isoGit, baseTip string) bool {
+	entry, ok := treeEntry(g, baseTip, "scripts/check.sh")
+	return !ok || entry != ""
+}
+
+// changedPaths are the paths head changes since its merge base with baseTip:
+// added, modified, deleted, a mode change, and both sides of a rename
+// (--no-renames). ok false when either git call failed.
+func changedPaths(g isoGit, baseTip, head string) ([]string, bool) {
+	mb, code, err := g("merge-base", baseTip, head)
+	base := strings.TrimSpace(string(mb))
+	if err != nil || code != 0 || !bus.ValidHead(base) {
+		return nil, false
+	}
+	out, code, err := g("diff-tree", "-r", "--no-renames", "--name-only", "-z", base, head)
+	if err != nil || code != 0 {
+		return nil, false
+	}
+	var paths []string
+	for _, p := range strings.Split(string(out), "\x00") {
+		if p != "" {
+			paths = append(paths, p)
+		}
+	}
+	return paths, true
+}
+
+// cleanAll is cleanText on each path, for a row a terminal shows.
+func cleanAll(paths []string) []string {
+	out := make([]string, len(paths))
+	for i, p := range paths {
+		out[i] = cleanText(p)
+	}
+	return out
 }
 
 // mergeTreeUsable judges the probe's usage text: an unknown option is a git

@@ -29,6 +29,14 @@ func TestReadiness(t *testing.T) {
 	}{
 		{"every proof", func(*bus.MergeItem) {}, true, true, nil, ""},
 		{"no CI configured", func(it *bus.MergeItem) { it.CI = CINone }, true, true, nil, "no CI"},
+		// claude-bp §1.5 (Q2 = A): check.sh on the base, no CI on the head
+		{"check.sh never ran", func(it *bus.MergeItem) { it.CI, it.NoCheckRun = CINone, true }, false, true,
+			[]string{"check.sh never ran on this head"}, ""},
+		{"check.sh on the base, CI green", func(it *bus.MergeItem) { it.NoCheckRun = true }, true, true, nil, ""},
+		{"check.sh on the base, CI red", func(it *bus.MergeItem) { it.CI, it.CIRed, it.NoCheckRun = CIRed, []string{"test"}, true }, false, false,
+			[]string{"CI red: `test`"}, ""},
+		// a guardrail change is a label, never a reason (§2.3)
+		{"a guardrail change", func(it *bus.MergeItem) { it.Guardrail, it.Classified = []string{"scripts/check.sh"}, true }, true, true, nil, ""},
 		{"CI red", func(it *bus.MergeItem) { it.CI, it.CIRed = CIRed, []string{"test", "lint"} }, false, false,
 			[]string{"CI red: `test`, `lint`"}, ""},
 		{"CI not read", func(it *bus.MergeItem) { it.CI, it.CIWhy = CIUnread, "ci.loop off" }, false, true,
