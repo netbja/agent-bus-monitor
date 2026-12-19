@@ -114,6 +114,9 @@ type boardModel struct {
 	Cols   [boardCols][]boardItem
 	Queued []boardCard // requested, or a plan task waiting on another: "› N queued"
 	Other  []boardCard // a thread with no stage (filter all): "› N other open"
+	// Lifted are the queued and other cards drawn in In progress for their
+	// mark or item (§3.2): counted there, named on the Queue's line.
+	Lifted int
 	// You are the cards with an attention item, in Now's order: in their
 	// columns, or on no column when they have no stage. Not drawn as a
 	// column: the header's count, T and the Plan's count read it (§4.2).
@@ -169,6 +172,7 @@ func boardOf(nm nowModel, in nowInput, all bool) boardModel {
 			if len(card.Marks) > 0 || len(card.Attn) > 0 { // a mark or an item is never hidden in a fold (§3.2)
 				card.Col, card.Queued = boardInProgress, true
 				cols[boardInProgress] = append(cols[boardInProgress], card)
+				b.Lifted++
 				continue
 			}
 			b.Queued = append(b.Queued, card)
@@ -176,6 +180,7 @@ func boardOf(nm nowModel, in nowInput, all bool) boardModel {
 			if len(card.Attn) > 0 { // an item is never hidden in a fold (§3.2)
 				card.Col = boardInProgress
 				cols[boardInProgress] = append(cols[boardInProgress], card)
+				b.Lifted++
 				continue
 			}
 			b.Other = append(b.Other, card)

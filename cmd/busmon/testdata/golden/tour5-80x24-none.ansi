@@ -7,7 +7,7 @@
 [1m│[m[1mDon[m[1m│[m   ◆3  ●3            what waits for you: ◆ the open cards in master's [1m│[m[1m   [m[1m│[m
 [1m│[m[1mIn [m[1m│[m                     chat, ● unread; a click goes to the first        [1m│[m   [1m│[m
 [1m│[m───[1m│[m   ● bus ok          busmon reads the bus                             [1m│[m   [1m│[m
-[1m│[m[7m▌[m[7m› [m[1m│[m   ■ dispatch up     the service that wakes idle agents runs          [1m│[m   [1m│[m
+[1m│[m no[1m│[m   ■ dispatch up     the service that wakes idle agents runs          [1m│[m   [1m│[m
 [1m│[m   [1m│[m   ■ missions armed  the conductor runs, armed: it starts the         [1m│[m   [1m│[m
 [1m│[m   [1m│[m                     missions it is given                             [1m│[m   [1m│[m
 [1m│[m   [1m│[m   health ▲2         two checks only you can fix;[1m F5[m says which       [1m│[m   [1m│[m
@@ -18,7 +18,7 @@
 [1m│[m   [1m│[m                                                                      [1m│[m   [1m│[m
 [1m│[m   [1m│[m ○ ○ ○ ○ ●   [1menter[m next · [1m←[m back · [1mesc[m skip                           [1m│[m   [1m│[m
 [1m│[m   [1m╰──────────────────────────────────────────────────────────────────────╯[m   [1m│[m
-[1m│[m                                                                              [1m│[m
+[1m│[m› [1mQueue[m · 0 queued · 1 other open                                             [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                               
  [1menter[m next   [1m←[m back   [1mesc[m skip                                                 

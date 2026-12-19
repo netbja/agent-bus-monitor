@@ -249,13 +249,13 @@ func TestShuttleInBusmon(t *testing.T) {
 }
 
 // The ghost folds before the card that followed it; with none (the last
-// card, or one that stood in a group), before the column's tail folds
-// (queued, other open), never under them.
+// card, or one that stood in a group), last (the queued cards are the
+// Queue drawer's, board-v3-plan §4).
 func TestShuttleGhostPlace(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 236, 60, nil)
 	key := "task:" + hostileTask
-	rows := []boardLine{{key: "task:x", bar: true}, {key: "task:y", bar: true}, {key: boardFoldQueued, bar: true}, {key: boardFoldOther, bar: true}}
+	rows := []boardLine{{key: "task:x", bar: true}, {key: "task:y", bar: true}}
 	for _, c := range []struct {
 		next string
 		at   int

@@ -129,8 +129,8 @@ func TestMigrationTable(t *testing.T) {
 			for _, k := range rowKeys(w.m) {
 				if r, ok := w.m.nowRowByKey(k); ok && r.Notice {
 					w.m.selectCardKey(k)
-					if w.m = keys(t, w.m); w.m.ui.now.selKey != k || len(w.m.boardV.pane) == 0 { // the detail pane on it (board-redesign §3.2)
-						t.Fatalf("notice %s: selected %q, %d pane lines", k, w.m.ui.now.selKey, len(w.m.boardV.pane))
+					if w.m = keys(t, w.m); w.m.lists.now.Selected() != k || len(w.m.boardV.pane) == 0 { // the detail pane on it (board-redesign §3.2), in the columns or the Queue (board-v3-plan §4)
+						t.Fatalf("notice %s: selected %q, %d pane lines", k, w.m.lists.now.Selected(), len(w.m.boardV.pane))
 					}
 					return
 				}

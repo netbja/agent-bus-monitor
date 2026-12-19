@@ -7,7 +7,7 @@
 [1m│[m[1mDon[m[1m│[m                                                                      [1m│[m[1m   [m[1m│[m
 [1m│[m[1mIn [m[1m│[m   Agents      each agent, its state and how fresh it is              [1m│[m   [1m│[m
 [1m│[m───[1m│[m   1 Board     one card per task in the column of its stage: In       [1m│[m   [1m│[m
-[1m│[m[7m▌[m[7m› [m[1m│[m               progress, Review, Blocked; a warning is a mark on its  [1m│[m   [1m│[m
+[1m│[m no[1m│[m               progress, Review, Blocked; a warning is a mark on its  [1m│[m   [1m│[m
 [1m│[m   [1m│[m               card, what waits for you a card in master's chat       [1m│[m   [1m│[m
 [1m│[m   [1m│[m   2 Plan      the plan's roadmap: now, next, later                   [1m│[m   [1m│[m
 [1m│[m   [1m│[m   3 Activity  everything said on the bus, live                       [1m│[m   [1m│[m
@@ -18,7 +18,7 @@
 [1m│[m   [1m│[m New project? Run agentbus init in your shell: it interviews you and  [1m│[m   [1m│[m
 [1m│[m   [1m│[m drafts a plan.                                                       [1m│[m   [1m│[m
 [1m│[m   [1m│[m                                                                      [1m│[m   [1m│[m
-[1m│[m   [1m│[m ● ○ ○ ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                           [1m│[m   [1m│[m
+[1m│[m› [1mQ[m[1m│[m ● ○ ○ ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                           [1m│[m   [1m│[m
 [1m╰───╰──────────────────────────────────────────────────────────────────────╯───╯[m
 ›                                                                               
  [1menter[m next   [1m←[m back   [1mesc[m skip                                                 

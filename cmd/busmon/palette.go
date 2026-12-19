@@ -84,6 +84,7 @@ func init() {
 		a("health", "the project's measured checks", ActHealth, "f5"),
 		a("help", "every key, and these commands", ActHelp, "f1", "?"),
 		a("plan", "the plan's tasks", ActPlan, "p"),
+		a("queue", "the Board's Queue: requested, waiting and other open tasks, collapsed, open or maximized", ActQueue, "Q"),
 		a("triage", "the chat on master at the oldest open card: what waits for you", ActTriage, "T"),
 		a("tokens", "tokens per project and agent", ActTokens, "U"),
 		a("settings", "the settings page", ActSettings, "C", "config"),

@@ -117,27 +117,25 @@ func TestNowReviewRowWaitsOn(t *testing.T) {
 	}
 }
 
-// (5) what waits on another task folds at In progress's bottom, "› 5
-// queued"; enter unfolds it, each queued task a card (busmon-kanban §3.2).
+// (5) what waits on another task is in the Queue drawer under the
+// columns, "▸ Queue · 5 queued" (board-v3-plan §4, busmon-kanban §3.2 before
+// it); Q opens it, each queued task a row.
 func TestNowWaitingGroups(t *testing.T) {
 	pinLocal(t)
 	m := nowReadShell(t, 160, 45)
 	plain := m.grid().plain()
-	queued := fmt.Sprintf(" %d queued", len(m.board.Queued))
-	if len(m.board.Queued) < 4 || !strings.Contains(plain, GlyphChoiceR+queued) || strings.Contains(plain, "wake on demand") {
-		t.Fatalf("In progress does not fold its queued tasks:\n%s", plain)
+	queued := fmt.Sprintf("Queue %s %d queued", GlyphNone, len(m.board.Queued))
+	if len(m.board.Queued) < 4 || !strings.Contains(plain, GlyphChoiceR+" "+queued) || strings.Contains(plain, "wake on demand") {
+		t.Fatalf("the Queue's line does not count the queued tasks:\n%s", plain)
 	}
-	if !m.selectCardKey(boardFoldQueued) {
-		t.Fatal("no queued fold line")
-	}
-	m = keys(t, m, kEnter)
+	m = keys(t, m, 'Q')
 	for _, key := range []string{"plan:cleaning-6-wake", "plan:cleaning-7-autopark", "plan:cleaning-8-retire", "plan:code-intel-3"} {
 		if !slices.ContainsFunc(m.lists.now.items, func(it ListItem) bool { return it.Key == key }) {
-			t.Errorf("the open fold lacks %s", key)
+			t.Errorf("the open Queue lacks %s", key)
 		}
 	}
-	if plain := m.grid().plain(); !strings.Contains(plain, GlyphDown+queued) {
-		t.Errorf("the open fold's line:\n%s", plain)
+	if plain := m.grid().plain(); !strings.Contains(plain, GlyphDown+" Queue") || !strings.Contains(plain, "wake on demand") {
+		t.Errorf("the open Queue:\n%s", plain)
 	}
 }
 
@@ -178,13 +176,12 @@ func TestNowDrawerLastMessage(t *testing.T) {
 	}
 }
 
-// The person's screenshot at 80, 120 and 160 columns: Waiting unfolded.
+// The person's screenshot at 80, 120 and 160 columns: the Queue open.
 func TestNowReadableGoldens(t *testing.T) {
 	pinLocal(t)
 	for _, size := range [][2]int{{80, 30}, {120, 40}, {160, 45}} {
 		m := nowReadShell(t, size[0], size[1])
-		m.selectCardKey(boardFoldQueued)
-		m = keys(t, m, kEnter)
+		m = keys(t, m, 'Q') // the Queue open (board-v3-plan §4), the focus back on the columns
 		m.selectCardKey("task:acl-sync-3")
 		m.refresh()
 		checkGolden(t, fmt.Sprintf("now-readable-%dx%d.txt", size[0], size[1]), m.grid().plain()+"\n")

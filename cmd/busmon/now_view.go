@@ -35,6 +35,14 @@ type nowUI struct {
 	lastCol boardCol
 	gone    string
 	detail  bool // the narrow tier: the detail over the list, full width (enter; esc returns)
+	// The Queue drawer (board-v3-plan §4): its mode, whether it has the
+	// focus (the list then holds its rows), its filter, its selection by
+	// key and its scroll. Memory only.
+	queue   queueMode
+	qFocus  bool
+	qFilter queueFilter
+	qSel    string
+	qTop    int
 }
 
 // setFilter is f's filter.

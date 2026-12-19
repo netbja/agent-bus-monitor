@@ -7,7 +7,7 @@
 │Don│                                                                      │   │
 │In │ i opens the line at the bottom. Type @name then your text: that      │   │
 │───│ agent is woken and reads it. @all reaches every agent; tab completes │   │
-│▌› │ a name.                                                              │   │
+│ no│ a name.                                                              │   │
 │   │                                                                      │   │
 │   │   i     the line: @coder please rebase                               │   │
 │   │   I ^O  the compose window, several lines; Ctrl+S sends              │   │
@@ -18,7 +18,7 @@
 │   │ ○ ● ○ ○ ○   enter next · ← back · esc skip                           │   │
 │   ╰──────────────────────────────────────────────────────────────────────╯   │
 │                                                                              │
-│                                                                              │
+│› Queue · 0 queued · 1 other open                                             │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

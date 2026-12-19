@@ -24,7 +24,7 @@
 │                                          │ foureyes; asked foureyes         ││
 │                                          │ m merge · v page                 ││
 │                                          │                                  ││
-│                                          ╰──────────────────────────────────╯│
+│› Queue · 1 queued · 0 other open         ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  + - priority   ←→ h l column   d done   T inbox   F1 help   F5 health          

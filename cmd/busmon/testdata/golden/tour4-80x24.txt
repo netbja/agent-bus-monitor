@@ -7,7 +7,8 @@
 │Don│          you                                                         │   │
 │In │   enter  open a line (once: in place; twice: the full text)          │   │
 │───│   u      the next unread line for you                                │   │
-│▌› │   p P    the Plan full screen (esc returns)                          │   │
+│ no│   p P    the Plan full screen (esc returns)                          │   │
+│   │   Q [ ]  the Board's Queue under the columns, and its filter         │   │
 │   │   f      filter Activity                                             │   │
 │   │   + -    Board and Plan: a tracked request's priority; agents take   │   │
 │   │          high first                                                  │   │
@@ -17,8 +18,7 @@
 │   │   q      quit                                                        │   │
 │   │                                                                      │   │
 │   │ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   │
-│   ╰──────────────────────────────────────────────────────────────────────╯   │
-│                                                                              │
+│› Q╰──────────────────────────────────────────────────────────────────────╯   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

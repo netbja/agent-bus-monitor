@@ -15,6 +15,9 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 	l := &m.lists.now
 	key := l.Selected()
 	r, isRow := m.nowRowByKey(key)
+	if m.queueKey(act) { // Q, [ ], and the drawer's own keys while it has the focus (board-v3-plan §4)
+		return nil, true
+	}
 	if m.ui.now.gone != "" { // the selected card left the board (board-redesign §3.2, Q6)
 		switch act {
 		case ActDown, ActUp: // from its empty slot: the card now there, or the one above
@@ -31,7 +34,7 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 		}
 	}
 	switch act {
-	case ActOpen: // enter: a group or a fold line unfolds (busmon-kanban §5); a card's first item's Jump (board-redesign §3.2)
+	case ActOpen: // enter: a group unfolds (busmon-kanban §5); a card's first item's Jump (board-redesign §3.2)
 		if m.boardToggle(key) {
 			return nil, true
 		}
@@ -94,9 +97,9 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 		}
 		m.refresh()
 		return nil, true
-	case ActNowFold: // space: a group card or a fold line, folded or unfolded (§5)
+	case ActNowFold: // space: a group card, folded or unfolded (§5)
 		if !m.boardToggle(key) {
-			m.ui.flash, m.ui.flashErr = "space folds or unfolds a group card or a "+GlyphChoiceR+" queued line", true
+			m.ui.flash, m.ui.flashErr = "space folds or unfolds a group card", true
 		}
 		return nil, true
 	case ActFilter:
@@ -127,7 +130,7 @@ func (m *Model) selectNowRow(ok func(nowRow) bool) bool {
 		for _, it := range b.Cols[c] {
 			cards = append(cards, it.Cards...)
 		}
-		if c == boardInProgress { // its folds under its cards; a card with an item is never in one
+		if c == boardInProgress { // the Queue's cards after its own; a card with an item is never in it
 			cards = append(append(cards, b.Queued...), b.Other...)
 		}
 		for _, card := range cards {
