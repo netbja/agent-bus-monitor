@@ -153,10 +153,10 @@ func TestChatShowsTheThreadWithTheAgent(t *testing.T) {
 		}
 		return ""
 	}
-	if h := who("start step two"); !strings.Contains(h, "you") || markedHead(h) {
+	if h := who("start step two"); !strings.Contains(h, GlyphChatBar+" You ") || markedHead(h) {
 		t.Errorf("busmon's own send: %q", h)
 	}
-	if h := who("skip the tests"); !strings.Contains(h, GlyphChatBar+" you ") || !markedHead(h) {
+	if h := who("skip the tests"); !strings.Contains(h, GlyphChatBar+" You ") || !markedHead(h) {
 		t.Errorf("a person's entry busmon did not send: %q", h)
 	}
 	if h := who("on it"); !strings.Contains(h, GlyphChatBar+" coder ") || !markedHead(h) {
@@ -250,7 +250,7 @@ func TestChatStaysOpenAfterASend(t *testing.T) {
 	if c := m.cacheSnapshot(); !slices.Contains(c.Sent, "1-0") {
 		t.Fatalf("the sent id is not kept: %v", c.Sent)
 	}
-	if h := headOf(t, paneText(m), "next step please"); !strings.Contains(h, GlyphChatBar+" you ") || markedHead(h) {
+	if h := headOf(t, paneText(m), "next step please"); !strings.Contains(h, GlyphChatBar+" You ") || markedHead(h) {
 		t.Fatalf("own send not drawn as you:\n%s", pane)
 	}
 }
@@ -364,7 +364,7 @@ func TestChatOwnEntryFromTheTailIsOneLine(t *testing.T) {
 	}
 	lines := paneText(m)
 	for i, l := range lines {
-		if strings.Contains(l, "only once") && (i == 0 || !strings.Contains(lines[i-1], "you") || markedHead(lines[i-1])) {
+		if strings.Contains(l, "only once") && (i == 0 || !strings.Contains(lines[i-1], GlyphChatBar+" You ") || markedHead(lines[i-1])) {
 			t.Fatalf("not drawn as you:\n%s", pane)
 		}
 	}

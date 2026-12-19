@@ -6,7 +6,7 @@
 │  ♙ master         waiting   12m     —        ━━━━━━ 21%  —    │ ? sender not verified: a bus name is not bound to who wrote it                               │
 │  ▲ sentinel       blocked   30m     —        —           —    │                                                                                              │
 │  ✓ architect      done      40m     —        —           —    │ ──────────────────────────────────────── Mon 10-26 ───────────────────────────────────────── │
-│  ○ coder          paused    2m      —        ━━━━━━ 85%  —    │ │ you  14:50 ?                                                                               │
+│  ○ coder          paused    2m      —        ━━━━━━ 85%  —    │ │ You                                                                                14:50 ? │
 │  ▲ docs           blocked   50m     —        —           —    │ │ review lot 1                                                                               │
 │  ▲ qa             blocked   11m     —        —           —    │                                                                                              │
 │  ○ ui-grok        quota     3m      —        —           —    │                                                                                              │

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,13 @@ import (
 // (mine), one a person entry it did not send, and the agent's reply.
 func messagesChat(t *testing.T, name string, set func(*busmonSettings)) (Model, time.Time) {
 	t.Helper()
+	return messagesChatClient(t, name, set, "")
+}
+
+// messagesChatClient is messagesChat with coder's client as the launcher
+// writes it ("" none), set before the thread is drawn.
+func messagesChatClient(t *testing.T, name string, set func(*busmonSettings), client string) (Model, time.Time) {
+	t.Helper()
 	dir := t.TempDir()
 	pinLocal(t)
 	now := time.Now().In(time.Local)
@@ -34,6 +42,7 @@ func messagesChat(t *testing.T, name string, set func(*busmonSettings)) (Model, 
 	if set != nil {
 		set(&m.cfg.settings)
 	}
+	m.snap.agents["coder"].client = client
 	return openChat(t, m, "coder"), at
 }
 
@@ -57,24 +66,48 @@ func headOf(t *testing.T, lines []string, s string) string {
 	return lines[i-1]
 }
 
-// T§3, T§4: the head is the bar, the name, the time, then the mark: the
-// person's configured name, bare only for an id busmon sent; a dim ? where
-// the old text said (unverified), on every agent line and every person line
-// busmon did not send; empty person.name keeps "you".
+// chat-v3-plan §2.4 (T§3, T§4): the head is the bar, the bold name and its
+// kind, "<person.name> · You" or "<agent> · <client>", then the time at the
+// right edge and the mark after it: a dim ? on every agent line and every
+// person line busmon did not send; empty person.name leaves "You" alone.
 func TestChatMessageHeads(t *testing.T) {
-	for _, c := range []struct{ name, want string }{{"Charlie", "Charlie"}, {"", "you"}} {
+	for _, c := range []struct{ name, want string }{{"Charlie", "Charlie · You"}, {"", "You"}} {
 		m, at := messagesChat(t, c.name, nil)
+		if h := headOf(t, paneText(m), "on it"); strings.Contains(h, "·") { // no client known: the name alone
+			t.Errorf("%q: an agent with no client: %q", c.name, h)
+		}
+		m, _ = messagesChatClient(t, c.name, nil, "claude-code") // as the launcher writes it (chat_header_test.go)
 		lines := paneText(m)
-		clock := at.Format("15:04")
 		bar := GlyphChatBar + " "
-		if h := headOf(t, lines, "start step two"); !strings.Contains(h, bar+c.want+"  "+clock) || strings.Contains(h, "?") || strings.Contains(h, "unverified") {
-			t.Errorf("%q: busmon's own send: %q", c.name, h)
+		client := chatClientOf(m.snap.agents["coder"])
+		for _, h := range []struct {
+			text, who string
+			at        time.Time
+			mark      bool
+		}{
+			{"start step two", c.want, at, false},                 // busmon's own send
+			{"skip the tests", c.want, at.Add(time.Minute), true}, // a person entry busmon did not send
+			{"on it", "coder · " + client, at.Add(2 * time.Minute), true},
+		} {
+			head := headOf(t, lines, h.text)
+			right := h.at.Format("15:04")
+			if h.mark {
+				right += " ?"
+			}
+			row := strings.TrimRight(head, " │")
+			if !strings.Contains(row, bar+h.who+"  ") || !strings.HasSuffix(row, "  "+right) || strings.Contains(head, "unverified") {
+				t.Errorf("%q: head of %q is %q, want %q then %q at the right edge", c.name, h.text, head, bar+h.who, right)
+			}
+			if !h.mark && strings.Contains(head, "?") {
+				t.Errorf("%q: busmon's own send is marked: %q", c.name, head)
+			}
+			if strings.Contains(head, "you · You") {
+				t.Errorf("%q: the default name doubled: %q", c.name, head)
+			}
 		}
-		if h := headOf(t, lines, "skip the tests"); !strings.Contains(h, bar+c.want+"  "+at.Add(time.Minute).Format("15:04")+" ?") || strings.Contains(h, "unverified") {
-			t.Errorf("%q: a person entry busmon did not send: %q", c.name, h)
-		}
-		if h := headOf(t, lines, "on it"); !strings.Contains(h, bar+"coder  "+at.Add(2*time.Minute).Format("15:04")+" ?") || strings.Contains(h, "unverified") {
-			t.Errorf("%q: the agent's line: %q", c.name, h)
+		// The time is right-aligned: its last cell is the thread's last.
+		if a, b := headOf(t, lines, "start step two"), headOf(t, lines, "on it"); len([]rune(strings.TrimRight(a, " │")))+2 != len([]rune(strings.TrimRight(b, " │"))) || len([]rune(a)) != len([]rune(b)) {
+			t.Errorf("%q: the times do not end in one column:\n%q\n%q", c.name, a, b)
 		}
 		// T§4 "keep verification details accessible": the mark is explained.
 		if paneRow(lines, "? sender not verified") < 0 {
@@ -128,7 +161,10 @@ func TestChatMessageColours(t *testing.T) {
 	if st := paneCell(m, i, x+2).st; st.Role != RoleAccent || !st.Bold {
 		t.Errorf("the person's name %+v, want bold RoleAccent", st)
 	}
-	if st := paneCell(m, i, x+2+len("Charlie")+2).st; st.Role != RoleMuted {
+	if st := paneCell(m, i, x+2+len([]rune("Charlie · You"))-3).st; st.Role != RoleAccent || !st.Bold {
+		t.Errorf("the person's kind (· You) %+v, want bold RoleAccent", st)
+	}
+	if st := paneCell(m, i, len([]rune(strings.TrimRight(lines[i], " │")))-1).st; st.Role != RoleMuted {
 		t.Errorf("the time's role %v, want muted", st.Role)
 	}
 	j := paneRow(lines, "skip the tests") - 1
@@ -223,17 +259,17 @@ func TestChatTimestamps(t *testing.T) {
 		mode string
 		want func(time.Time) string
 	}{
-		{"clock", func(at time.Time) string { return "Charlie  " + at.Format("15:04") }},
-		{"", func(at time.Time) string { return "Charlie  " + at.Format("15:04") }}, // unset: the default
-		{"relative", func(at time.Time) string { return "Charlie  " + quota.ResetLabel(at, time.Now(), dateFormat) }},
-		{"off", func(time.Time) string { return GlyphChatBar + " Charlie" }},
+		{"clock", func(at time.Time) string { return "  " + at.Format("15:04") }},
+		{"", func(at time.Time) string { return "  " + at.Format("15:04") }}, // unset: the default
+		{"relative", func(at time.Time) string { return "  " + quota.ResetLabel(at, time.Now(), dateFormat) }},
+		{"off", func(time.Time) string { return GlyphChatBar + " Charlie · You" }},
 	} {
 		m, at := messagesChat(t, "Charlie", func(s *busmonSettings) { s.ChatTimestamps = c.mode })
 		h := headOf(t, paneText(m), "start step two")
-		if !strings.Contains(h, c.want(at)) {
+		if !strings.HasSuffix(strings.TrimRight(h, " │"), c.want(at)) {
 			t.Errorf("chat.timestamps %q: head %q, want %q", c.mode, h, c.want(at))
 		}
-		if c.mode == "off" && (strings.Contains(h, at.Format("15:04")) || strings.TrimRight(h, " │") != "│ "+GlyphChatBar+" Charlie") {
+		if c.mode == "off" && (strings.Contains(h, at.Format("15:04")) || strings.TrimRight(h, " │") != "│ "+GlyphChatBar+" Charlie · You") {
 			t.Errorf("off still has a time: %q", h)
 		}
 	}
@@ -253,10 +289,28 @@ func TestChatMessagesGolden(t *testing.T) {
 				{ID: at(2), Kind: "cmd", Type: bus.CmdReply, From: "master", Target: "charlie", Message: "**Planned**\n\n- @coder: the Board in blue\n- @architect: the specs\n\nFive choices left for the chat."},
 				{ID: at(3), Kind: "cmd", Type: bus.CmdDirective, From: "charlie", Target: "master", Message: "A long line that wraps: " + strings.Repeat("word ", 40)},
 			}})
-			m.paint = newPainter(th)
-			base := fmt.Sprintf("chat-messages-%dx%d-dark", size[0], size[1])
-			checkGolden(t, base+".txt", m.grid().plain()+"\n")
-			checkGolden(t, base+".ansi", m.View().Content+"\n")
+			// chat-v3-plan §8: Dark, Light and 16 colours (the text is one, the
+			// colours three); without colour the kind is still in the words.
+			for _, p := range []struct {
+				name, theme string
+				colors      int
+			}{{"dark", "dark", 1 << 24}, {"light", "light", 1 << 24}, {"16", "dark", 256}} {
+				pt, err := ResolveTheme(p.theme, "", "", false, p.colors)
+				if err != nil {
+					t.Fatal(err)
+				}
+				m.paint = newPainter(pt)
+				base := fmt.Sprintf("chat-messages-%dx%d-%s", size[0], size[1], p.name)
+				if p.name == "dark" {
+					checkGolden(t, base+".txt", m.grid().plain()+"\n")
+				}
+				checkGolden(t, base+".ansi", m.View().Content+"\n")
+			}
+			none, _ := ResolveTheme("dark", "", "", true, 1<<24)
+			m.paint = newPainter(none)
+			if v := regexp.MustCompile("\x1b\\[[0-9;]*m").ReplaceAllString(m.View().Content, ""); !strings.Contains(v, GlyphChatBar+" Charlie · You") || !strings.Contains(v, GlyphChatBar+" master") {
+				t.Errorf("no colour: the person's kind or the bars are gone:\n%s", v)
+			}
 		})
 	}
 }

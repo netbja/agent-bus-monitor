@@ -50,25 +50,45 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string) {
 		role = RoleOK
 	}
 	marked := false // a ? drawn: the legend explains it (T§4)
-	head := func(bar Role, name string, at time.Time, mark bool) Line {
+	// head is a message's head, w wide (chat-v3-plan §2.4): the bar, the bold
+	// name and its kind ("· You", "· <client>"), extra, then the time at the
+	// right edge and after it the ? mark, the identity never shown as verified.
+	head := func(bar Role, name string, at time.Time, mark bool, extra ...Seg) Line {
 		l := Line{{Text: GlyphChatBar, Role: bar}, {Text: " "}, {Text: name, Role: bar, Bold: true}}
+		l = append(l, extra...)
+		var right Line
 		if t := m.chatTime(at); t != "" {
-			l = append(l, Seg{Text: "  " + t, Role: RoleMuted})
+			right = append(right, Seg{Text: t, Role: RoleMuted})
 		}
 		if mark {
 			marked = true
-			l = append(l, Seg{Text: " ?", Role: RoleDim})
+			right = append(right, Seg{Text: " ?", Role: RoleDim})
+		} else if len(right) > 0 {
+			right = append(right, Seg{Text: "  "}) // the mark's cells: every time ends in one column
 		}
-		return l
+		if len(right) == 0 {
+			return FitLine(l, w)
+		}
+		pad := w - l.Width() - right.Width()
+		if pad < 2 { // too narrow: the time and the mark after the name, as before
+			return FitLine(append(append(l, Seg{Text: "  "}), right...), w)
+		}
+		return append(append(l, Seg{Text: strings.Repeat(" ", pad)}), right...)
 	}
-	agentHead := func(at time.Time) Line { return head(role, ch.agent, at, true) }
+	agentName := ch.agent
+	if st := m.snap.agents[ch.agent]; st != nil {
+		if cl := chatClientOf(st); cl != "" {
+			agentName += " · " + cl
+		}
+	}
+	agentHead := func(at time.Time, extra ...Seg) Line { return head(role, agentName, at, true, extra...) }
 	// barred is l under its message's bar, in place of its first two cells.
 	barred := func(bar Role, l Line) Line {
 		return append(Line{{Text: GlyphChatBar, Role: bar}, {Text: " "}}, l...)
 	}
-	person := "you"
+	person := "You" // the kind alone when no person.name is set
 	if n := m.cfg.settings.PersonName; n != "" {
-		person = Preview(n)
+		person = Preview(n) + " · You"
 	}
 	blocks := m.cfg.settings.ChatBackgrounds
 	qs := m.chatAsks(ch.agent)
@@ -158,20 +178,21 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string) {
 			continue
 		}
 		bar, block := role, BlockNone
+		var sending []Seg
+		if e.pending {
+			sending = []Seg{{Text: "  sending" + GlyphEllipsis, Role: RoleDim}}
+		}
 		var h Line
 		switch {
 		case e.person && (e.pending || e.stream == "cmd" && sent[e.id]):
-			bar, h = RoleAccent, head(RoleAccent, person, e.at, false)
+			bar, h = RoleAccent, head(RoleAccent, person, e.at, false, sending...)
 		case e.person: // a person entry busmon did not send: the name is a claim (§5)
-			bar, h = RoleAccent, head(RoleAccent, person, e.at, true)
+			bar, h = RoleAccent, head(RoleAccent, person, e.at, true, sending...)
 		default:
-			h = agentHead(e.at)
+			h = agentHead(e.at, sending...)
 		}
 		if e.person && blocks { // T§3, Q2 A: the person's block on its background
 			block = BlockPerson
-		}
-		if e.pending {
-			h = append(h, Seg{Text: "  sending" + GlyphEllipsis, Role: RoleDim})
 		}
 		var body []Line
 		if e.pending || e.id == "" {

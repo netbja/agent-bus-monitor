@@ -5,13 +5,13 @@
 │▶ ♙ foureyes       waiting   6m      —        —│ ──────────────────────────────────────────────────────────────────── │
 │  ♙ master         waiting   12m     —        ━│                                                                      ▲
 │  ▲ sentinel       blocked   30m     —        —│ ──────────────────────────── Mon 10-26 ───────────────────────────── │
-│  ✓ architect      done      40m     —        —│ │ master  14:52 ?                                                    ┃
+│  ✓ architect      done      40m     —        —│ │ master                                                     14:52 ? ┃
 │  ○ coder          paused    2m      —        ━│ │ please look at the plan                                            ┃
 │  ▲ docs           blocked   50m     —        —│                                                                      ┃
-│  ▲ qa             blocked   11m     —        —│ │ Charlie  15:05                                                     ┃
+│  ▲ qa             blocked   11m     —        —│ │ Charlie · You                                              15:05   ┃
 ╰───────────────────────────────────────────────│ │ Start with the Board. Keep the blue edge as in Agents.             ┃
 ╭─  1 Board   2 Plan   3 Activity · 10 new   ───│                                                                      ┃
-│◆ 4 actions · foureyes waits on its terminal   │ │ master  15:06 ?                                                    ┃
+│◆ 4 actions · foureyes waits on its terminal   │ │ master                                                     15:06 ? ┃
 │Done                                           │ │ Planned                                                            ┃
 │In progress               0 Review             │ │                                                                    ┃
 │─────────────────────────── ───────────────────│ │ · @coder: the Board in blue                                        ┃
@@ -19,7 +19,7 @@
 │                                               │ │                                                                    ┃
 │                                               │ │ Five choices left for the chat.                                    ┃
 │                                               │                                                                      ┃
-│                                               │ │ Charlie  15:07 ?                                                   ┃
+│                                               │ │ Charlie · You                                              15:07 ? ┃
 │                                               │ │ A long line that wraps: word word word word word word word word    ┃
 │                                               │ │ word word word word word word word word word word word word word   ┃
 │                                               │ │ word word word word word word word word word word word word word   ┃

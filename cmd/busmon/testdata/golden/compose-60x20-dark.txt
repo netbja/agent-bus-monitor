@@ -6,7 +6,7 @@
 │ ? sender not verified: a bus name is not bound to who w… │
 │                                                          │
 │ ────────────────────── Mon 10-26 ─────────────────────── │
-│ │ you  14:50 ?                                           │
+│ │ You                                            14:50 ? │
 │ │ review lot 1                                           │
 │                                                          │
 │  ●●● coder · working · 2m ────────────────────────────── │
