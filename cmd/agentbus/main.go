@@ -732,6 +732,8 @@ func main() {
 
 	case "check": // the check gate by hand (claude-bp §1.1): every client's path to a pass
 		os.Exit(cmdCheck(project, os.Environ(), rest, os.Stdout, os.Stderr))
+	case "doctor": // are the guardrails in place (claude-bp §1.4); roles doctor is another verb
+		os.Exit(cmdDoctor(ctx, b, project, rest, os.Stdout, os.Stderr))
 	case "gate":
 		if len(rest) >= 1 && rest[0] == "close" {
 			os.Exit(runGateClose(ctx, b, self, rest[1:], os.Stdout, os.Stderr))

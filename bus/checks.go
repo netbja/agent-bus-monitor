@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	"github.com/redis/go-redis/v9"
 )
@@ -78,6 +79,24 @@ func (b *Bus) Check(ctx context.Context, agent string) (CheckRecord, bool, error
 		return CheckRecord{}, false, errors.New("check record: corrupt: " + err.Error())
 	}
 	return rec, true, nil
+}
+
+// Checks is every agent's record (agentbus doctor hooks). A record that
+// does not decode is an error: unknown, never left out.
+func (b *Bus) Checks(ctx context.Context) (map[string]CheckRecord, error) {
+	all, err := b.r.HGetAll(ctx, ChecksKey(b.project)).Result()
+	if err != nil {
+		return nil, err
+	}
+	m := make(map[string]CheckRecord, len(all))
+	for agent, s := range all {
+		var rec CheckRecord
+		if err := json.Unmarshal([]byte(s), &rec); err != nil {
+			return nil, fmt.Errorf("check record of %s: corrupt: %w", agent, err)
+		}
+		m[agent] = rec
+	}
+	return m, nil
 }
 
 // PutCheck writes agent's record if the stored one still holds expect tries

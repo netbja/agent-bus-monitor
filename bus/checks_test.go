@@ -72,3 +72,28 @@ func TestCheckEpisodeStart(t *testing.T) {
 		t.Fatalf("after a turn start: %+v", got)
 	}
 }
+
+// Checks is every agent's record (agentbus doctor hooks); a corrupt one is
+// an error, never left out.
+func TestChecksAll(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	if m, err := b.Checks(ctx); err != nil || len(m) != 0 {
+		t.Fatalf("none yet: %v %v", m, err)
+	}
+	for _, a := range []string{"coder", "coder2"} {
+		if ok, err := b.PutCheck(ctx, a, NoCheckRecord, CheckRecord{Head: a, Result: CheckPass}); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+	}
+	m, err := b.Checks(ctx)
+	if err != nil || len(m) != 2 || m["coder"].Head != "coder" || m["coder2"].Head != "coder2" || m["coder2"].Result != CheckPass {
+		t.Fatalf("%+v %v", m, err)
+	}
+	if err := b.r.HSet(ctx, ChecksKey(b.project), "docs", "{").Err(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Checks(ctx); err == nil {
+		t.Fatal("a corrupt record left out")
+	}
+}
