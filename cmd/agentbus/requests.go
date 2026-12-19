@@ -157,6 +157,7 @@ func runRequest(ctx context.Context, b *bus.Bus, self string, args []string, out
 	case "done":
 		args, commit := extractFlag(args, "--commit")
 		args, branch := extractFlag(args, "--branch")
+		args, noCode := extractFlag(args, "--no-code")
 		if commit != "" && !commitRE.MatchString(commit) {
 			return fmt.Errorf("request done: --commit wants 7 to 40 lowercase hex digits, got %q", commit)
 		}
@@ -164,13 +165,17 @@ func runRequest(ctx context.Context, b *bus.Bus, self string, args []string, out
 			return fmt.Errorf("request done: --branch %q is not a valid branch name", branch)
 		}
 		if len(args) < 3 {
-			return fmt.Errorf("usage: request done <task> [--commit <sha>] [--branch <b>] <reply>")
+			return fmt.Errorf("usage: request done <task> [--commit <sha> | --no-code <why>] [--branch <b>] <reply>")
+		}
+		suffix, err := checkDone(ctx, b, self, commit, noCode)
+		if err != nil {
+			return fmt.Errorf("request done %s: %w", args[1], err)
 		}
 		steps, _, _, err := judgeDone(ctx, b, self, args[1])
 		if err != nil {
 			return fmt.Errorf("request done: %w", err)
 		}
-		id, err := b.CompleteRequestSteps(ctx, args[1], self, strings.Join(args[2:], " "), commit, branch, steps)
+		id, err := b.CompleteRequestSteps(ctx, args[1], self, strings.Join(args[2:], " ")+suffix, commit, branch, steps)
 		if err != nil {
 			return err
 		}

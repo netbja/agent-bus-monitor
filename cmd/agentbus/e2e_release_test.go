@@ -86,6 +86,9 @@ func TestMain(m *testing.M) {
 	os.Setenv("GIT_CEILING_DIRECTORIES", os.TempDir())
 	// No test reads the live cgroup tree or runs loginctl (roles doctor's host line).
 	doctorHostLine = func(context.Context) string { return "cgroup mode: test" }
+	// The done gate reads roles.toml; the tests that predate it complete as
+	// an ungated role, and donegate_test.go turns it on (claude-bp §1.1).
+	doneGated = func(string) bool { return false }
 	if len(os.Args) > 1 && os.Args[1] == caprun.HelperArg { // the helper run --cap re-executes (the check gate's cappedCheck)
 		os.Exit(caprun.Exec(os.Args[2:], os.Stderr))
 	}

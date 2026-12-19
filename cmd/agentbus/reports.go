@@ -79,6 +79,8 @@ var sendNotice = func(ctx context.Context, b *bus.Bus, from, to, id, text, needs
 type reportArgs struct {
 	auto, done bool
 	task       string
+	commit     string // --done: the commit the check passed at
+	noCode     string // --done: why the task changed no code
 	needs      string
 	to         []string
 	actions    []bus.ReportAction
@@ -94,6 +96,14 @@ func parseReportArgs(rest []string) (reportArgs, error) {
 	}
 	if done && task == "" {
 		return reportArgs{}, errors.New("report: --done needs --task <task>")
+	}
+	rest, commit := extractFlag(rest, "--commit")
+	rest, noCode := extractFlag(rest, "--no-code")
+	if (commit != "" || noCode != "") && !done {
+		return reportArgs{}, errors.New("report: --commit and --no-code go with --done")
+	}
+	if commit != "" && !commitRE.MatchString(commit) {
+		return reportArgs{}, fmt.Errorf("report: --commit wants 7 to 40 lowercase hex digits, got %q", commit)
 	}
 	if task != "" && !bus.ValidName(task) {
 		return reportArgs{}, fmt.Errorf("report: --task %q: invalid task name", task)
@@ -131,7 +141,7 @@ func parseReportArgs(rest []string) (reportArgs, error) {
 	if slices.Contains(rest, "--action") { // no value after it: never a report silently without its action
 		return reportArgs{}, errors.New("report: --action takes <kind>:<arg>: open:<id> or reply:<text>")
 	}
-	return reportArgs{auto: auto, done: done, task: task, needs: needs, to: to, actions: actions, rest: rest}, nil
+	return reportArgs{auto: auto, done: done, task: task, commit: commit, noCode: noCode, needs: needs, to: to, actions: actions, rest: rest}, nil
 }
 
 // sendReport is `agentbus report <agent> [--auto] [--needs answer|read] [--to <name>]...
@@ -156,7 +166,7 @@ func sendReport(ctx context.Context, b *bus.Bus, rest []string, stderr io.Writer
 		return "", err
 	}
 	if len(rest) < 2 {
-		return "", errors.New("usage: report <agent> [--auto] [--needs answer|read] [--to <agent>]... [--task <task> [--done]] [--action open:<id>|reply:<text>]... <message>")
+		return "", errors.New("usage: report <agent> [--auto] [--needs answer|read] [--to <agent>]... [--task <task> [--done [--commit <sha> | --no-code <why>]]] [--action open:<id>|reply:<text>]... <message>")
 	}
 	for _, t := range to {
 		if !bus.ValidName(t) {
@@ -180,9 +190,13 @@ func sendReport(ctx context.Context, b *bus.Bus, rest []string, stderr io.Writer
 			return "", fmt.Errorf("report: --task %s: %w", task, err)
 		}
 	}
-	if done { // its open steps judged before anything is published (sibling-enforce §3.1)
+	var suffix string
+	if done { // its check and open steps judged before anything is published (sibling-enforce §3.1, claude-bp §1.1)
 		var pending, from string
 		var err error
+		if suffix, err = checkDone(ctx, b, rest[0], ra.commit, ra.noCode); err != nil {
+			return "", fmt.Errorf("report: --done %s: %w", task, err)
+		}
 		if steps, pending, from, err = judgeDone(ctx, b, rest[0], task); err != nil {
 			return "", fmt.Errorf("report: --done %s: %w", task, err)
 		}
@@ -210,7 +224,7 @@ func sendReport(ctx context.Context, b *bus.Bus, rest []string, stderr io.Writer
 	}
 	if done {
 		first := strings.TrimSpace(strings.SplitN(msg, "\n", 2)[0])
-		if _, err := b.CompleteRequestSteps(ctx, task, rest[0], first+" (report "+id+")", "", "", steps); err != nil {
+		if _, err := b.CompleteRequestSteps(ctx, task, rest[0], first+" (report "+id+")"+suffix, ra.commit, "", steps); err != nil {
 			return id, fmt.Errorf("report %s published, but request done %s was refused: %w", id, task, err)
 		}
 		auditStepsMerged(ctx, b, rest[0], task, steps)
