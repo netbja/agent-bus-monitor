@@ -223,15 +223,16 @@ func TestMergeProblemWithADraftToAnother(t *testing.T) {
 // first is sent.
 func TestTwoDraftsToOneRecipientQueue(t *testing.T) {
 	m := fixtureShell(t, 140, 40)
+	keepDraft(&m, composeDraft{to: "@docs", body: "to docs"})
+	m.keepMessageDraft(composeDraft{to: "@docs", body: "docs again"}) // held first, for docs
 	keepDraft(&m, composeDraft{to: "@coder", body: "first"})
 	m.keepMessageDraft(composeDraft{to: "@coder", body: "second"})
-	m.keepMessageDraft(composeDraft{to: "@docs", body: "to docs"})
-	if d := m.draftOf("coder"); d.body != "first" || len(m.ui.heldDrafts) != 1 || m.draftOf("docs").body != "to docs" {
+	if d := m.draftOf("coder"); d.body != "first" || len(m.ui.heldDrafts) != 2 || m.draftOf("docs").body != "to docs" {
 		t.Fatalf("slots %+v held %+v", m.ui.drafts, m.ui.heldDrafts)
 	}
 	m.openMessageCompose("", "coder")
 	m.sentCompose()
-	if d := m.draftOf("coder"); d.body != "second" || len(m.ui.heldDrafts) != 0 {
+	if d := m.draftOf("coder"); d.body != "second" || len(m.ui.heldDrafts) != 1 || m.ui.heldDrafts[0].body != "docs again" || m.draftOf("docs").body != "to docs" {
 		t.Errorf("after the send: coder's %+v, held %+v", d, m.ui.heldDrafts)
 	}
 }
@@ -254,6 +255,19 @@ func TestChatWheelScrollsTheThread(t *testing.T) {
 	}
 	if m = wheelAt(t, m, p.X+p.W/2, p.Y+1, false); m.ui.compose.chat.back != 0 {
 		t.Errorf("wheel down: back %d", m.ui.compose.chat.back)
+	}
+}
+
+// (§2.1) Each agent's thread is kept while busmon runs: closed and opened
+// again, the chat with coder is where the person left it.
+func TestChatThreadKeptAcrossReopen(t *testing.T) {
+	m := chatHistoryShell(t)
+	p := m.chatPane()
+	m = wheelAt(t, m, p.X+p.W/2, p.Y+1, true)
+	m = keys(t, m, kEsc)
+	m = openChat(t, m, "coder")
+	if back := m.ui.compose.chat.back; back != 3 {
+		t.Fatalf("reopened at back %d, want 3", back)
 	}
 }
 
