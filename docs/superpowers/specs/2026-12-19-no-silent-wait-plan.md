@@ -97,7 +97,7 @@ gets a waking directive naming the exact command; (2) still stuck after one more
 woken with the exact step; (3) still stuck after another: the person gets one notice, with the exact
 missing step, that rings. Each rung is one `FencedCmdOnce` / `FencedNotifyOnceForPerson` per episode
 (marks in `{p}:quota`, `<mark>:at` for the next rung, `bus/once.go:141, 172-178`): bounded by
-construction, never a loop. The period is the check's existing setting: **no new setting** (§6 Q2).
+construction, never a loop. The period is the check's existing setting: **no new setting** (§6 D2).
 
 ### S1. A cleared agent always resumes (K1)
 
@@ -199,7 +199,7 @@ Sizes: S1 M, S2 L, S3 S, S4 S.
 - Every chat and board step is under `cmd/busmon/`; no S step touches `cmd/busmon/` (the new record
   shows in busmon's Health page through the registry, `health/health.go`). The team-start PR touches
   `cmd/busmon/`, `config/` and docs (`git diff --stat origin/dev...coder/team-start-proposal`): no
-  shared file. No S step touches `config/keys.go` (Q2 A), the hot file of guardrails 4-6 and team-start.
+  shared file. No S step touches `config/keys.go` (§6 D2), the hot file of guardrails 4-6 and team-start.
 - Guardrail item 6 writes `dispatch/health.go`, `internal/dispatchsvc/healthchecks.go`, `bus/health.go`
   (BP§6.2): S2 runs one at a time with it; master orders them.
 - Item 4 edits `roles/reviewer-codex.md` and the gating reference; S2 edits neither.
@@ -224,21 +224,17 @@ Sizes: S1 M, S2 L, S3 S, S4 S.
   does not (unchanged); an entry without the new field and starting `Stall guard: ` is still filtered.
 - Every step: no new line type (`TestLineIsAClosedSet` unchanged); the fake host records no typed text.
 
-## 6. Questions for the person (one ask)
+## 6. Decisions (the person, 2026-12-19, master's directive `1797701738846-0`)
 
-**Q1. Auto-pop for an old open gate.** A reviewer the dispatcher retired as done, with a gate still
-open on it (K2).
-- **A (recommended):** the dispatcher starts it, within auto-pop's caps and your hold; master is told
-  after.
-- B: master is woken with `agentbus pop <role>` and starts it.
+**D1. Auto-pop for an old open gate** (K2). When the dispatcher retired a reviewer as done and a gate is
+still open on it, the dispatcher starts it again, within auto-pop's caps and the person's hold; master
+is told after.
 
-**Q2. The ladder's period.** Each rung waits one period of the check it extends.
-- **A (recommended):** the existing settings: `dispatch.quiet_after` (15 min) for gates,
-  `dispatch.idle_after` (15 min) for accepted requests, `dispatch.clear_stall_after` (15 min) after a clear:
-  the agent at 1×, master at 2×, you at 3×. No new setting.
-- B: one new setting, `dispatch.ladder_after`, for all three.
+**D2. The ladder's period.** Each rung waits one period of the check it extends, from the existing
+settings: `dispatch.quiet_after` (15 min) for gates, `dispatch.idle_after` (15 min) for accepted requests,
+`dispatch.clear_stall_after` (15 min) after a clear: the agent at 1×, master at 2×, the person at 3×.
+No new setting.
 
-**Q3. A reviewer that is working but never answers.** It declares `working` with a gate open past 3
-periods (read-only, sandboxed, stuck).
-- **A (recommended):** master at 2×, you at 3×, as the table says; never a nudge to a working agent.
-- B: a nudge to it at 1× as well.
+**D3. A reviewer that is working but never answers** (declares `working` with a gate open past 3
+periods: read-only, sandboxed, stuck). Master at 2×, the person at 3×, as the table says; never a nudge
+to a working agent.
