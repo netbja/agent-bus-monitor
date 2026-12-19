@@ -506,7 +506,7 @@ func (m *Model) chatBandOn(c *composeState) bool {
 // inboxAct is the send key on an empty input in master's thread on the
 // focused card (§4.1): an ask's options unfold (a typed-proof question opens
 // its ask page or the promotion's dialog, as chatAnswer does); any other
-// card runs nowPage on its row, the chat closing with its draft kept.
+// card runs nowPage on its row, the chat suspended until it is closed.
 // handled false: no open card.
 func (m *Model) inboxAct(c *composeState) (tea.Cmd, bool) {
 	ch := c.chat
@@ -527,17 +527,12 @@ func (m *Model) inboxAct(c *composeState) (tea.Cmd, bool) {
 				return nil, true
 			}
 			if bus.PromoteQuestion(q.qid) {
-				cmd := m.promoteFromAsk(a, q.qid)
-				if m.ui.promote != nil {
-					m.saveMessageCompose()
-					m.ui.compose = nil
-				}
-				return cmd, true
+				m.chatSuspend() // the dialog opens over the chat: the same chat comes back after (chat-v3-plan §2.1)
+				return m.promoteFromAsk(a, q.qid), true
 			}
 		}
 	}
-	m.saveMessageCompose()
-	m.ui.compose = nil
+	m.chatSuspend() // the card's page over the chat; Esc there brings the same chat back
 	return m.nowPage(card.row), true
 }
 
@@ -584,7 +579,8 @@ func (m *Model) openInbox() tea.Cmd {
 	if c == nil || !chatInbox(c.chat) {
 		return cmd
 	}
-	m.chatLayout(c) // a new window, a new thread (chatSync): no focus yet, the oldest card is the focus
+	c.chat.focus = "" // T goes back to the oldest card, even on a kept thread (chat-v3-plan §2.1)
+	m.chatLayout(c)
 	if k := inboxFocus(c.chat, m.inboxOpen()); k != "" {
 		m.chatShow(c, inboxCardKey+k)
 	}

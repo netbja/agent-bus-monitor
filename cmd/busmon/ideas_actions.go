@@ -208,6 +208,7 @@ func (m *Model) openIdeaCompose() {
 	if c := m.ui.compose; c != nil && c.kind == composeMessage {
 		m.saveMessageCompose()
 	}
+	m.chatDropAway()
 	m.ui.compose = &composeState{kind: composeIdea, area: newField(m.ui.ideaDraft, bus.IdeaMaxTitle+1+bus.IdeaMaxText)}
 	m.ui.askDraft, m.ui.broadcastDraft = "", ""
 	if m.ui.line != lineNone {

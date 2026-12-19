@@ -37,6 +37,7 @@ type projectNamesMsg struct{ names []string }
 // silently); then it reads the target's keys and, when it has some, ends
 // busmon with the target set (switchTo): main saves the cache and execs.
 func (m *Model) switchProject(target string) tea.Cmd {
+	m.chatDropAway() // a suspended chat's draft is saved first: the draft check below sees it (chat-v3-plan §2.1)
 	switch {
 	case !bus.ValidName(target):
 		m.ui.flash, m.ui.flashErr = fmt.Sprintf("%q is not a project name", target), true

@@ -62,6 +62,9 @@ func chatShell(t *testing.T, w, h int, f *fakeWriter, dir string, sent ...string
 // thread's load.
 func openChat(t *testing.T, m Model, agent string) Model {
 	t.Helper()
+	if m.ui.compose != nil { // a chat that came back after a page or a dialog (chat-v3-plan §2.1): closed first
+		m = keys(t, m, kEsc)
+	}
 	m = typeText(t, keys(t, m, 'I'), "@"+agent)
 	m, cmd := pressCmd(t, m, kTab)
 	m = chatRun(t, m, cmd)
@@ -381,7 +384,7 @@ func TestChatSendDoneAfterCloseKeepsTheFollowUp(t *testing.T) {
 		t.Fatal("Esc did not close the chat")
 	}
 	m = chatRun(t, m, cmd)
-	if d := m.ui.msgCompose; d.to != "@coder" || d.body != "follow-up" {
+	if d := m.draftOf("coder"); d.to != "@coder" || d.body != "follow-up" {
 		t.Fatalf("the follow-up is lost: %+v", d)
 	}
 	if !slices.Equal(f.sent, []string{"cmd coder first"}) {

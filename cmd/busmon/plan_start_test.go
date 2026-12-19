@@ -101,14 +101,14 @@ func TestPlanTaskStartAction(t *testing.T) {
 	}
 	// An unsent draft is opened as it is, never overwritten by the prefill.
 	d := open("release")
-	d.ui.msgCompose.body = "my own draft"
+	keepDraft(&d, composeDraft{to: "@master", body: "my own draft"})
 	d = keys(t, d, kEnter)
 	if d.ui.compose == nil || d.ui.compose.area.value() != "my own draft" || len(fw.sent) != 0 {
 		t.Fatalf("with a draft: compose %v", d.ui.compose != nil)
 	}
 	// A chip alone is a draft too (status-summary §4.1, reviewer-codex).
 	d = open("release")
-	d.ui.msgCompose.chip = &contextChip{ctx: "pr:841", label: "[PR #841]"}
+	keepDraft(&d, composeDraft{to: "@master", chip: &contextChip{ctx: "pr:841", label: "[PR #841]"}})
 	d = keys(t, d, kEnter)
 	if c := d.ui.compose; c == nil || c.area.value() != "" || c.chip == nil {
 		t.Fatalf("with a chip-only draft: %+v", c)

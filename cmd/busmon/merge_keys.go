@@ -221,14 +221,10 @@ func (m *Model) gotMergeYes(msg mergeYesMsg) {
 
 // mergeProblemCompose opens the compose window for a problem of kind on it:
 // request changes and CI red to the PR's author (its branch's request owner)
-// with master's copy, conflict and other to master. An unsent draft is never
-// overwritten.
+// with master's copy, conflict and other to master. An unsent draft to that
+// recipient is never overwritten; another recipient's stays in its own slot
+// (chat-v3-plan §2.1).
 func (m *Model) mergeProblemCompose(it bus.MergeItem, kind string) {
-	if !m.ui.msgCompose.empty() {
-		m.openMessageCompose("", "")
-		m.ui.flash, m.ui.flashErr = "your unsent draft is open: the problem's text was not put in", false
-		return
-	}
 	to, copyTo := "master", ""
 	if kind == "request changes" || kind == "CI red" {
 		known := map[string]bool{}
@@ -240,6 +236,11 @@ func (m *Model) mergeProblemCompose(it bus.MergeItem, kind string) {
 		}
 	}
 	m.closeReader()
+	if !m.draftOf(to).empty() {
+		m.openMessageCompose("", to)
+		m.ui.flash, m.ui.flashErr = "your unsent draft is open: the problem's text was not put in", false
+		return
+	}
 	m.openMessageCompose("", to)
 	c := m.ui.compose
 	if c == nil {

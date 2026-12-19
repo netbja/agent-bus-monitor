@@ -162,15 +162,10 @@ func (m *Model) chatAnswer(c *composeState, body string) (tea.Cmd, bool) {
 		}
 		if typedProofQuestion(a, q.qid) {
 			if bus.PromoteQuestion(q.qid) {
-				cmd := m.promoteFromAsk(a, q.qid)
-				if m.ui.promote != nil { // the dialog opened: the chat's draft is kept for after
-					m.saveMessageCompose()
-					m.ui.compose = nil
-				}
-				return cmd, true
+				m.chatSuspend() // the dialog opens over the chat: the same chat comes back after (chat-v3-plan §2.1)
+				return m.promoteFromAsk(a, q.qid), true
 			}
-			m.saveMessageCompose()
-			m.ui.compose = nil
+			m.chatSuspend()
 			return m.pushAsk(a.ID), true
 		}
 		unfold(q.key())
@@ -295,13 +290,25 @@ func (m *Model) chatSync() tea.Cmd {
 	if c.chat != nil && c.chat.agent == agent {
 		return nil
 	}
+	m.keepChatView(c.chat) // the thread left, as the person left it (chat-v3-plan §2.1)
 	if agent == "" {
 		c.chat = nil
 		return nil
 	}
+	if ch := m.chatViewOf(agent); ch != nil && ch.loaded && ch.err == "" { // kept: its scroll, unfold, forms and focus; only what arrived since is added
+		c.chat, ch.dirty = ch, true
+		for _, l := range m.feed.feed {
+			if !l.sep && !bus.IDTime(l.ev.ID).Before(m.chatFloor(ch.days)) {
+				m.chatAdd(ch, l.ev)
+			}
+		}
+		m.layoutCompose()
+		return m.chatSeenAdvance()
+	}
 	m.ui.chatSerial++
 	ch := &chatView{agent: agent, serial: m.ui.chatSerial, days: m.chatDays(), dirty: true}
 	c.chat = ch
+	m.keepChatView(ch)
 	floor := m.chatFloor(ch.days)
 	for _, l := range m.feed.feed {
 		if !l.sep && !bus.IDTime(l.ev.ID).Before(floor) {
@@ -616,7 +623,7 @@ func (m *Model) chatSendDone(seq int, msg sendResultMsg, failed bool) {
 	// is open: its input holds what is written since. Closed, the saved draft
 	// is what was written after the send, and stays (keepMessageDraft's rule).
 	if c := m.ui.compose; c != nil && c.kind == composeMessage {
-		m.ui.msgCompose = composeDraft{}
+		delete(m.ui.drafts, draftSlot(c.to.value())) // the chat agent's slot
 	}
 }
 

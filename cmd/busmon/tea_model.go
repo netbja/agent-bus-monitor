@@ -150,8 +150,11 @@ type uiState struct {
 	prioBusy       bool                    // a priority write is in flight: + and - wait for its answer
 	prioSeen       map[string]prioOverride // task -> the level this busmon wrote, until a board read begun after it
 	compose        *composeState           // the compose window, when open (tea_compose.go)
-	msgCompose     composeDraft            // the window's message draft while it is closed
-	heldDrafts     []composeDraft          // message drafts kept after msgCompose, each opening in turn
+	drafts         map[string]composeDraft // message drafts by recipient ("" a broadcast, "all", a name), each with its cursor (chat-v3-plan §2.1)
+	lastDraft      string                  // the recipient whose draft was kept last: i and an opener with no recipient open it
+	heldDrafts     []composeDraft          // a second draft to a recipient whose slot is taken, opening once that slot is spent
+	chatAway       *chatAway               // the chat suspended by the page or dialog it opened (chat_session.go)
+	chats          map[string]*chatView    // each agent's thread as the person left it, while busmon runs
 	askDrafts      map[string]string       // free answers being written, by ask|question
 	chatAnswers   map[string]chatAnswerSent // answers sent from the chat's input, by ask|question, until their result
 	inbox          map[string]inboxSeen      // the inbox's cards this busmon saw open, by key, while it runs (chat_inbox.go)

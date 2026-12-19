@@ -338,7 +338,7 @@ func TestChatAnswerRefusedKeepsItsText(t *testing.T) {
 				}
 				return
 			}
-			kept := m.ui.msgCompose.body == "neither, wait" || slices.ContainsFunc(m.ui.heldDrafts, func(d composeDraft) bool { return d.body == "neither, wait" })
+			kept := draftKept(&m, "neither, wait")
 			if v := m.ui.compose.area.value(); v != "x" || !kept {
 				t.Fatalf("input %q, answer kept as a draft %v", v, kept)
 			}
