@@ -127,14 +127,17 @@ var foreignFlags = []string{
 	"--body-file", "--output", "--source-branch", "--target-branch", "--description", // gh and glab (deliver)
 	"--no-dangling", "--no-progress", // git fsck, the repository check of an automatic restart (reboot-resume §3.1)
 	"--no-renames", "--numstat", // git diff, deliver's size class (single-approval §3.2)
-	"--is-ancestor",     // git merge-base, request review's base check (board-drift §3.2)
-	"--heads",           // git ls-remote, request review's open-step judgement (sibling-enforce §3.1)
-	"--name-only",       // git log, init's mode detection (onboarding §4.1 step 5)
-	"--no-ask-password", // loginctl enable-linger, up's linger line (resource-limits §12.1 item 5)
-	"--porcelain",       // git status, plan draft --from's uncommitted check (plan-lifecycle §A4)
-	"--cached",          // git apply, retro propose's patch check on the base (retro-peer-2)
+	"--is-ancestor",                            // git merge-base, request review's base check (board-drift §3.2)
+	"--heads",                                  // git ls-remote, request review's open-step judgement (sibling-enforce §3.1)
+	"--name-only",                              // git log, init's mode detection (onboarding §4.1 step 5)
+	"--no-ask-password",                        // loginctl enable-linger, up's linger line (resource-limits §12.1 item 5)
+	"--porcelain",                              // git status, plan draft --from's uncommitted check (plan-lifecycle §A4)
+	"--cached",                                 // git apply, retro propose's patch check on the base (retro-peer-2)
+	"--abbrev-ref", "--no-track", "--no-index", // git rev-parse, worktree add and diff, doctor setup's worktree (claude-bp §1.4)
 
 	"--save", "--appendonly", "--port", "--unixsocket", "--unixsocketperm", "--bind", // redis-server, run --test-broker's broker (verdict-inconclusive §7.4)
+
+	"--binary", "--others", "--exclude-standard", // git diff and ls-files, the check gate's tree hash (checkgate.go)
 }
 
 // Every flag an agentbus command reads (a "--x" literal in a non-test file of

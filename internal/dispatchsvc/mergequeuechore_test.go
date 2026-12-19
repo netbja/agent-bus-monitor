@@ -758,3 +758,32 @@ tier = "pop"
 		})
 	}
 }
+
+// claude-bp §1.1: a successful pass records the base tip it judged against,
+// the check gate's only source for the base's check.sh: origin's on the gh
+// path and the git fallback, the local branch's in local mode.
+func TestMergeQueueChoreRecordsTheBaseTip(t *testing.T) {
+	const remoteTip, localTip = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	for _, c := range []struct{ name, url, want string }{
+		{"the gh path", "git@github.com:netbja/agent-bus-monitor.git", remoteTip},
+		{"the git fallback", "git@gitlab.com:netbja/agent-bus-monitor.git", remoteTip},
+		{"local", "/srv/git/r.git", localTip},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ch, b := mqChore(t, c.url)
+			ctx := context.Background()
+			ch.remoteTips = func(context.Context, string, []string, string) ([]mergequeue.Tip, string, error) {
+				return []mergequeue.Tip{{Branch: "feat/request-priority", Head: mqHead}}, remoteTip, nil
+			}
+			ch.localTips = func(context.Context, string, []string, string) ([]mergequeue.Tip, string, error) {
+				return []mergequeue.Tip{{Branch: "feat/request-priority", Head: mqHead}}, localTip, nil
+			}
+			if err := ch.pass(ctx, "mq"); err != nil {
+				t.Fatal(err)
+			}
+			if rec, _ := b.MergeQueue(ctx); rec.BaseTip != c.want || rec.Reason != "" {
+				t.Fatalf("base_tip %q, want %q (%+v)", rec.BaseTip, c.want, rec)
+			}
+		})
+	}
+}

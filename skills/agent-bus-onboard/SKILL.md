@@ -168,7 +168,8 @@ Each DoD item becomes exactly one of these:
 
 - a command: `npm test -- notes`, `pytest tests/test_store.py`;
 - a named test file: `npx playwright test notes.spec.ts`;
-- a scripted scenario: `scripts/check.sh notes`;
+- a scripted scenario: `scripts/e2e.sh notes` (never `scripts/check.sh`, which is rendered from
+  these checks: its part `dod-<k>` runs item k's check);
 - a manual step owned by `person`: "person: open the app on the phone, add a note, see it after a
   restart".
 
@@ -202,15 +203,19 @@ Everything below is on `onboard/<project>`, in your worktree.
 ## How to run
 <the commands, from a fresh clone>
 ## How to verify
-scripts/check.sh
+<one fenced sh block: the fast checks, one command a line, in order>
 ## Risks
 <risks, unknowns, and every topic left unknown>
 ## Decisions
 <what the interview decided, and why>
 ```
 
-`## How to verify` names the command a coder runs first: `scripts/check.sh`, or the repository's
-own (`make check`) in existing mode. `## Grade v0` is added at grade time, never before.
+`## How to verify` holds one fenced `sh` block: its lines are the check's commands, in order
+(`go build ./...`, `go vet ./...`, then the tests; or `npm ci`, `npm test`; in existing mode, the
+repository's own, `make check`). `scripts/check.sh` is rendered from it (below), and
+every gated coder's stop runs it: keep it to the fast checks. A line holding a newline or a NUL is
+refused; a second block is ignored, with a warning. `## Grade v0` is added at grade time, never
+before.
 
 ### NEXT-DIRECTIONS.md
 
@@ -226,25 +231,16 @@ own (`make check`) in existing mode. `## Grade v0` is added at grade time, never
 
 Items here are never planned until the person triages them.
 
-### `scripts/check.sh` (greenfield, or no equivalent in the repository)
+### `scripts/check.sh`: rendered, never written by hand
 
-```sh
-#!/bin/sh
-# The one command that sets up, starts what is needed, and runs the end-to-end check.
-# scripts/check.sh [all|<task>]: exit 0 when every part passes, 1 on a failed check, 2 on a usage
-# or set-up error.
-set -eu
-cd "$(dirname "$0")/.."
-part="${1:-all}"
-case "$part" in
-  all)   "$0" setup && "$0" e2e ;;
-  setup) : # install dependencies, build ;;
-  e2e)   : # start the app, run the scenarios, stop it ;;
-  *)     echo "check.sh: unknown part $part" >&2; exit 2 ;;
-esac
-```
-
-Make it executable, and keep its parts named after the tasks they check.
+Once BUILD.md is committed on `onboard/<project>`, run `agentbus doctor setup --write`. It renders
+`scripts/check.sh` from the How to verify block, in the contract `scripts/check.sh [all|<task>]`:
+exit 0 when every part passes, 1 on a failed check, 2 on a usage error; `all` (the default) runs
+the block's commands and stops at the first that fails, naming it; `dod-<k>` runs that item's
+check. It also proposes the forge's CI job, which runs the base's `check.sh` on a request's head.
+It commits on `setup/guardrails` and never overwrites: a file that exists and differs is left as it
+is, its diff in a proposals file the output names. Bring the commit onto `onboard/<project>`. To change the
+check, edit BUILD.md and run it again; `agentbus doctor hooks` says what is missing.
 
 ### The plan: `docs/plans/<plan>.json` (v0, later v0.1)
 
@@ -256,7 +252,7 @@ Make it executable, and keep its parts named after the tasks they check.
   "groups": [{"id": "api", "title": "API"}],
   "tasks": [
     {"id": "notes-store", "title": "Notes persist across restarts", "owner": "coder",
-     "group": "api", "check": "scripts/check.sh notes"},
+     "group": "api", "check": "scripts/check.sh dod-1"},
     {"id": "phone-check", "title": "The person checks the app on the phone", "owner": "person",
      "after": ["notes-store"], "check": "person: open the app on the phone, add a note, see it after a restart"}
   ]

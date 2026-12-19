@@ -313,7 +313,7 @@ func build(p Profile, rules ToolRules, project, prompt, promptPath, resumeID str
 		if perm := opts["permission"]; perm != "" && perm != "default" {
 			cmd = append(cmd, "--permission-mode", perm)
 		}
-		settings, err := settingsJSON(rules, launchHooks(newEnv(env)))
+		settings, err := settingsJSON(rules, gatedHooks(newEnv(env), p.CheckGate))
 		if err != nil {
 			return nil, err
 		}
@@ -778,7 +778,7 @@ func settingsJSON(r ToolRules, h claudeHooks) (string, error) {
 	hooks := newOrdered()
 	hooks.set("SessionStart", matcher(h.Resume, h.TurnEnd)) // a new session ends a turn left stuck
 	hooks.set("UserPromptSubmit", matcher(h.TurnStart))
-	hooks.set("Stop", matcher(h.TurnEnd))
+	hooks.set("Stop", matcher(h.Stop))
 	// A sub-agent's stop: a fresher reading of the agent's background tasks
 	// (background-work-visible step 1); the turn hook flips nothing for it.
 	hooks.set("SubagentStop", matcher(h.TurnEnd))

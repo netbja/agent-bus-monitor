@@ -234,14 +234,16 @@ func TestLaunchResumeKeepsRoleSettingsAndRejectsOtherClients(t *testing.T) {
 // hookSettings is the --settings of a Claude launch without tool rules.
 // launchSettings: the --settings of a Claude Code launch with no tool_rules:
 // the cross-session denies every launch carries, and the hooks.
+// launchSettings and hookSettings are the fixture role's settings: coder,
+// gated by default (claude-bp §1.1), so its Stop is turn stop.
 func launchSettings(f *launchFixture) string {
-	s, err := settingsJSON(ToolRules{Deny: CrossSessionDenies}, launchHooks(newEnv(f.env)))
+	s, err := settingsJSON(ToolRules{Deny: CrossSessionDenies}, gatedHooks(newEnv(f.env), true))
 	must(f.t, err)
 	return s
 }
 
 func hookSettings(f *launchFixture) string {
-	s, err := settingsJSON(ToolRules{}, launchHooks(newEnv(f.env)))
+	s, err := settingsJSON(ToolRules{}, gatedHooks(newEnv(f.env), true))
 	must(f.t, err)
 	return s
 }

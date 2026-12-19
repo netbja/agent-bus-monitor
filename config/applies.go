@@ -92,7 +92,7 @@ var applies = map[string]Applies{
 	"dispatch.idle_after": AppliesLive, "dispatch.master_idle_after": AppliesLive, "dispatch.checkback_max": AppliesLive,
 	"dispatch.login_expiry_warn": AppliesLive, "dispatch.turn_stale_after": AppliesLive,
 	"run.max_duration": AppliesLive, "run.max_deliveries": AppliesLive, "run.drain_max": AppliesLive,
-	"ci.loop": AppliesLive, "ci.max_handoffs": AppliesLive, "conflict.max_handoffs": AppliesLive, "conflict.escalate_after": AppliesLive,
+	"ci.loop": AppliesLive, "ci.max_handoffs": AppliesLive, "conflict.max_handoffs": AppliesLive, "check.max_tries": AppliesLive, "check.timeout": AppliesLive, "conflict.escalate_after": AppliesLive,
 	"services.unplanned_restart": AppliesLive, "services.unplanned_max": AppliesLive, "services.unplanned_window": AppliesLive,
 	"delivery.forge":  AppliesLive,
 	"backup.schedule": AppliesLive, "backup.dir": AppliesLive, "backup.keep": AppliesLive, "backup.warn_after": AppliesLive,
