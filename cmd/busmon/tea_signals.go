@@ -86,9 +86,14 @@ func (m *Model) bell() tea.Cmd {
 	return tea.Raw("\a")
 }
 
-// animated: the waiting word fades, the U page shimmers, a gauge slides or
-// a notice fades in now.
-func (m *Model) animated() bool {
+// animated: the waiting word fades, the U page shimmers, a gauge slides, a
+// notice fades in or the chat's LEDs pulse now. The pulse needs no true
+// colour: its levels have colours, or glyphs, on every palette.
+func (m *Model) animated() bool { return m.chatPulsing() || m.fadeOthers() }
+
+// fadeOthers: an animation other than the chat's pulse is due, each of them
+// on true colour only.
+func (m *Model) fadeOthers() bool {
 	if !m.cfg.settings.Fade || !th.Animated() {
 		return false
 	}
@@ -145,7 +150,22 @@ func (m *Model) scheduleFade() tea.Cmd {
 		return nil
 	}
 	m.sig.fading = true
-	return fadeTick(m.clockFrame(fadeFrame), func(t time.Time) tea.Msg { return fadeMsg(t) })
+	return fadeTick(m.clockFrame(m.fadeDelay()), func(t time.Time) tea.Msg { return fadeMsg(t) })
+}
+
+// fadeDelay is the next fade frame's delay: fadeFrame, or sooner when the
+// chat's next pulse frame starts first, so each pulse frame is drawn at its
+// start and held its 160 ms.
+func (m *Model) fadeDelay() time.Duration {
+	if !m.chatPulsing() {
+		return fadeFrame
+	}
+	p := pulseFrame.Milliseconds()
+	next := time.Duration(p-m.now.UnixMilli()%p) * time.Millisecond
+	if m.fadeOthers() {
+		return min(fadeFrame, next)
+	}
+	return next
 }
 
 // afterPoll are the signals of a new snapshot.

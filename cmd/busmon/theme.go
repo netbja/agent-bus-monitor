@@ -698,3 +698,34 @@ var UIGlyphs = []string{
 	GlyphSmallDot, GlyphSquare, GlyphEnDash, GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions,
 	GlyphMove, GlyphChallenge, GlyphCapsuleL, GlyphChipCard,
 }
+
+// pulseLevels are the chat pulse's LED levels, in percent, brightest first
+// (chat-pulse-leds: the person's directive 1797701836185-0).
+var pulseLevels = [4]int{100, 70, 40, 15}
+
+// pulseHues are each palette's colours for pulseLevels: dark, the
+// directive's values; light, the same steps from the light OK green towards
+// white; 16 colours, the greens there are and gray for the two dim levels.
+var pulseHues = map[Palette][4]string{
+	PaletteDark:  {"#7EE2A8", "#4EAD7B", "#307553", "#204534"},
+	PaletteLight: {"#1A7F37", "#5FA573", "#A3CCAF", "#DDECE1"},
+	Palette16:    {"lime", "green", "gray", "gray"},
+}
+
+// pulseInk is a chat pulse LED's colour at level percent (one of
+// pulseLevels; another takes the nearest below it, 15 the floor). None
+// without colour: NO_COLOR draws the levels as glyphs (chatPulseGlyph).
+func (t *Theme) pulseInk(level int) Color {
+	hues, ok := pulseHues[t.palette]
+	if !ok {
+		return colorDefault
+	}
+	i := len(pulseLevels) - 1
+	for j, l := range pulseLevels {
+		if level >= l {
+			i = j
+			break
+		}
+	}
+	return getColor(strings.ToLower(hues[i]))
+}
