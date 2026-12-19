@@ -127,8 +127,13 @@ func Need(class Class) Requirement {
 
 // Needed says whether approvers (a head's current independent approvers,
 // bus.CurrentApprovers, the author never among them) are enough for class,
-// and when not, why: what the class needs and what it has.
-func Needed(class Class, approvers []string) (bool, string) {
+// and when not, why: what the class needs and what it has. rejecters are the
+// reviewers whose latest conclusive verdict on the subject is a reject
+// (bus.StandingRejecters): a class needing fewer than two approvals is
+// refused while one stands, one approval being no answer to another
+// reviewer's reject (single-approval §4.3, claude-bp-4 F1); a class needing
+// two keeps the rule of before.
+func Needed(class Class, approvers, rejecters []string) (bool, string) {
 	r := Need(class)
 	what := string(class)
 	if class == None {
@@ -143,6 +148,8 @@ func Needed(class Class, approvers []string) (bool, string) {
 		return false, fmt.Sprintf("%s needs %s, it has %s", what, r, has)
 	case r.Foureyes && !slices.Contains(approvers, Foureyes):
 		return false, fmt.Sprintf("%s needs %s, it has %s", what, r, has)
+	case r.Approvals < 2 && len(rejecters) > 0:
+		return false, fmt.Sprintf("%s needs %s while no reject stands: %s's latest verdict is a reject", what, r, strings.Join(rejecters, "'s, "))
 	}
 	return true, ""
 }

@@ -101,7 +101,7 @@ func Readiness(it bus.MergeItem, base string) Verdict {
 	}
 	if r := approvalReason(it); r != "" {
 		block(r)
-	} else if ok, why := review.Needed(review.Class(it.Class), it.Approvers); !ok {
+	} else if ok, why := review.Needed(review.Class(it.Class), it.Approvers, it.Rejecters); !ok {
 		if it.Class == "" { // no class: two approvals, as before, said as before
 			n := len(it.Approvers)
 			why = fmt.Sprintf("%d %s", n, map[bool]string{true: "approval", false: "approvals"}[n == 1])

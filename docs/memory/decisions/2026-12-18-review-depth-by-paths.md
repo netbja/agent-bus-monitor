@@ -26,7 +26,9 @@ in this order:
 class the dispatcher wrote on the row) both call `review.Needed`, so they cannot disagree.
 `agentbus review class` prints a branch's class and whom to challenge. `review.depth = off`, the
 person's setting, keeps two approvals everywhere; under `paths`, `delivery.single_approval`'s small
-rule is ignored. One fix round, then the merge rules decide: master does not re-challenge a third
+rule is ignored. A class needing one approval is refused while another reviewer's latest verdict on
+the subject is a reject (single-approval §4.3 kept, `bus.StandingRejecters`): one approval never
+answers a reject. One fix round, then the merge rules decide: master does not re-challenge a third
 time without the person.
 
 ## When it applies

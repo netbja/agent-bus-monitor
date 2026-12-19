@@ -56,12 +56,36 @@ func TestNeeded(t *testing.T) {
 		{Risky, []string{"reviewer-codex", "security"}, false},
 		{None, nil, false}, {None, []string{"reviewer-codex"}, false}, {None, []string{"reviewer-codex", "security"}, true},
 	} {
-		ok, why := Needed(c.class, c.approvers)
+		ok, why := Needed(c.class, c.approvers, nil)
 		if ok != c.ok {
 			t.Errorf("Needed(%q, %v) = %v (%s), want %v", c.class, c.approvers, ok, why, c.ok)
 		}
 		if !ok && (why == "" || !strings.Contains(why, Need(c.class).String())) {
 			t.Errorf("Needed(%q, %v): reason %q does not name what is needed (%s)", c.class, c.approvers, why, Need(c.class))
+		}
+	}
+}
+
+// A class needing fewer than two approvals is refused while a reviewer's
+// latest conclusive verdict on the subject is a reject (single-approval
+// §4.3, claude-bp-4 F1); the classes needing two keep the rule of before.
+func TestNeededWhileARejectStands(t *testing.T) {
+	for _, c := range []struct {
+		class     Class
+		approvers []string
+		ok        bool
+	}{
+		{Normal, []string{"foureyes"}, false},
+		{DocsOnly, []string{"foureyes"}, false},
+		{Risky, []string{"foureyes", "reviewer-codex"}, true},
+		{None, []string{"foureyes", "reviewer-codex"}, true},
+	} {
+		ok, why := Needed(c.class, c.approvers, []string{"security"})
+		if ok != c.ok {
+			t.Errorf("Needed(%q, %v, [security]) = %v (%s), want %v", c.class, c.approvers, ok, why, c.ok)
+		}
+		if !ok && !strings.Contains(why, "security's latest verdict is a reject") {
+			t.Errorf("Needed(%q): reason %q does not name the standing reject", c.class, why)
 		}
 	}
 }

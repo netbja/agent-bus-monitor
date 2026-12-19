@@ -405,7 +405,7 @@ func runDeliver(ctx context.Context, d deliverDeps, self string, args []string, 
 	if perr != nil || policy.Depth == review.DepthPaths {
 		c, why := reviewClass(git, baseRef, h)
 		class = review.ClassAt(c, policy.Depth, perr)
-		ok, need := review.Needed(class, reviewers)
+		ok, need := review.Needed(class, reviewers, bus.StandingRejecters(vs))
 		enough = ok
 		if !ok && o.single == "" {
 			if perr != nil {

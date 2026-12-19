@@ -72,6 +72,7 @@ type approved struct {
 	subjects  []string
 	approvals []bus.MergeApproval
 	approvers []string // the head's current approvers, each once
+	rejecters []string // the reviewers whose latest verdict on one of its subjects is a reject (claude-bp-4 F1)
 	other     bool     // a current code approver's approve at the head is of another provider than its author's
 	at        int64
 }
@@ -113,6 +114,11 @@ func candidates(vs []bus.Verdict, code func(string) bool) map[string]*approved {
 				a.approvals = append(a.approvals, bus.MergeApproval{Reviewer: v.Reviewer, At: v.TS, Message: v.Message})
 			}
 		}
+		for _, r := range bus.StandingRejecters(svs) {
+			if !slices.Contains(a.rejecters, r) {
+				a.rejecters = append(a.rejecters, r)
+			}
+		}
 		for _, r := range bus.CurrentApprovers(svs, h) {
 			if !slices.Contains(a.approvers, r) {
 				a.approvers = append(a.approvers, r)
@@ -149,7 +155,7 @@ func Derive(in Input) Result {
 			return
 		}
 		seen[it.Head] = true
-		it.Subjects, it.Approvals, it.Approvers, it.ApprovedAt, it.SameModel = a.subjects, a.approvals, a.approvers, a.at, a.sameModel()
+		it.Subjects, it.Approvals, it.Approvers, it.Rejecters, it.ApprovedAt, it.SameModel = a.subjects, a.approvals, a.approvers, a.rejecters, a.at, a.sameModel()
 		res.Items = append(res.Items, it)
 	}
 	for _, pr := range in.PRs {
@@ -171,7 +177,7 @@ func Derive(in Input) Result {
 		it.CI, it.CIWhy = ciState(pr, in.ChecksRead)
 		if pr.Conflicting {
 			res.Conflicting = append(res.Conflicting, bus.MergeConflict{Number: pr.Number, Base: pr.Base, Branch: pr.Branch, Head: pr.Head})
-			it.Subjects, it.Approvals, it.Approvers, it.ApprovedAt, it.SameModel = a.subjects, a.approvals, a.approvers, a.at, a.sameModel()
+			it.Subjects, it.Approvals, it.Approvers, it.Rejecters, it.ApprovedAt, it.SameModel = a.subjects, a.approvals, a.approvers, a.rejecters, a.at, a.sameModel()
 			res.Flagged = append(res.Flagged, it)
 			continue
 		}

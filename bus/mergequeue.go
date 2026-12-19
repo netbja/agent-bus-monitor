@@ -41,6 +41,11 @@ type MergeItem struct {
 	// repeated ones included, so its length is no count. Empty in a record
 	// written before them.
 	Approvers []string `json:"approvers,omitempty"`
+	// Rejecters are the reviewers whose latest conclusive verdict on a
+	// subject of the head is a reject (StandingRejecters), written with
+	// Approvers from the same verdicts, additive: a class needing one
+	// approval is not ready while one stands (review.Needed, claude-bp-4).
+	Rejecters []string `json:"rejecters,omitempty"`
 	// SameModel: no current approver that reviews code (the manifest's
 	// reviews = "code"; a security or design approve never counts, the
 	// person 1797237803355-0) is of another family than the author's

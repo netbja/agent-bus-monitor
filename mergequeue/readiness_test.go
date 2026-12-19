@@ -58,6 +58,11 @@ func TestReadiness(t *testing.T) {
 		{"risky, two approvals without foureyes", func(it *bus.MergeItem) { it.Class, it.Approvers = "risky", []string{"reviewer-codex", "security"} }, false, false,
 			[]string{"risky needs 2 approvals, one of them foureyes, it has 2 (reviewer-codex, security)"}, ""},
 		{"risky, foureyes and another", func(it *bus.MergeItem) { it.Class = "risky" }, true, true, nil, ""},
+		// claude-bp-4 F1: one approval is not enough while a reject stands
+		{"normal, one approval, a reject stands", func(it *bus.MergeItem) {
+			it.Class, it.Approvers, it.Rejecters = "normal", []string{"foureyes"}, []string{"reviewer-codex"}
+		}, false, false, []string{"normal needs 1 approval while no reject stands: reviewer-codex's latest verdict is a reject"}, ""},
+		{"risky, two approvals, a reject stands", func(it *bus.MergeItem) { it.Class, it.Rejecters = "risky", []string{"security"} }, true, true, nil, ""},
 		{"[wip] in any case", func(it *bus.MergeItem) { it.Title = "[WIP] a fix" }, false, false, []string{"[wip] in the title"}, ""},
 		{"every reason, in order", func(it *bus.MergeItem) {
 			it.Conflict, it.CI, it.CIWhy, it.Approvers, it.Title = ConflictFound, CIUnread, "checks pending", it.Approvers[:1], "x [wip]"

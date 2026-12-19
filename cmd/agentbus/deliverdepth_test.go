@@ -57,6 +57,35 @@ func TestDeliverDepthByPaths(t *testing.T) {
 	}
 }
 
+// One approval is not enough while another reviewer's latest verdict is a
+// reject (single-approval §4.3, claude-bp-4 F1): a reject on H or on an
+// earlier head, then another's approve on H, is refused; the rejecter's own
+// approve on H lifts it.
+func TestDeliverDepthRefusedWhileARejectStands(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		vs   []bus.Verdict
+		want string
+	}{
+		{"reject then approve on H", []bus.Verdict{verdict("reviewer-codex", "reject", dlvH, 1), verdict("foureyes", "approve", dlvH, 2)},
+			"normal needs 1 approval while no reject stands: reviewer-codex's latest verdict is a reject"},
+		{"reject on an earlier head", []bus.Verdict{verdict("reviewer-codex", "reject", dlvH0, 1), verdict("foureyes", "approve", dlvH, 2)},
+			"reviewer-codex's latest verdict is a reject"},
+		{"the rejecter approves H", []bus.Verdict{verdict("reviewer-codex", "reject", dlvH0, 1), verdict("reviewer-codex", "approve", dlvH, 2)}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := depthWorld(t, depthPaths, codeChange, c.vs...)
+			code, _, errw := w.run("master", "coder/x")
+			switch {
+			case c.want == "" && (code != 0 || !w.r.did("git push")):
+				t.Fatalf("exit %d, pushed %v: %s", code, w.r.did("git push"), errw)
+			case c.want != "" && (code != 3 || w.r.did("git push") || !strings.Contains(errw, c.want)):
+				t.Fatalf("exit %d, pushed %v, stderr %q; want %q", code, w.r.did("git push"), errw, c.want)
+			}
+		})
+	}
+}
+
 // Every read the class needs that fails gives risky (§3.2, fail-closed):
 // the merge-base, the diff, the base's guardrail list.
 func TestDeliverDepthReadFailuresAreRisky(t *testing.T) {
