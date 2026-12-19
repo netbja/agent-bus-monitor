@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -72,6 +74,9 @@ func TestTeamStartProposedWhenDown(t *testing.T) {
 	if len(w.runs) != 1 || strings.Join(w.runs[0], " ") != "up demo --resume" || w.logs[0] != "/state/agentbus/demo/suspend.log" {
 		t.Fatalf("runs %v logs %v, want one up demo --resume in demo's log", w.runs, w.logs)
 	}
+	if a := teamAlert(w.m); a != "" {
+		t.Errorf("after Start the alert row says %q", a)
+	}
 }
 
 // One live terminal is a team up: nothing proposed.
@@ -110,6 +115,9 @@ func TestTeamStartNotNowIsOnePerEpisode(t *testing.T) {
 	w, st := teamWorld(t, nil, nil)
 	if !teamProposed(w.m) {
 		t.Fatal("not proposed")
+	}
+	if a := teamAlert(w.m); a != "" {
+		t.Fatalf("the alert row says %q while the question is open", a)
 	}
 	w.press(t, 'n')
 	if len(w.runs) != 0 || w.m.ui.dialog != nil {
@@ -208,13 +216,24 @@ func TestLocalRunStopReadsTheRunRecord(t *testing.T) {
 	}{
 		{"down", func(d string) error { return lifecycle.Stopping(d, "b1", lifecycle.CauseDown, teamNow) }, lifecycle.CauseDown},
 		{"suspend", func(d string) error { return lifecycle.Stopping(d, "b1", lifecycle.CauseSuspend, teamNow) }, lifecycle.CauseSuspend},
-		{"signal", func(d string) error { return lifecycle.Signalled(d, "b1", teamNow) }, ""},
+		{"signal", func(d string) error { // only over a running record of the same boot
+			if err := lifecycle.Started(d, "b1", teamNow); err != nil {
+				return err
+			}
+			return lifecycle.Signalled(d, "b1", teamNow)
+		}, ""},
+		{"running, a cause left", func(d string) error { // only a stop counts, whatever the file says
+			return os.WriteFile(filepath.Join(d, lifecycle.RunFile), []byte(`{"boot":"b1","state":"running","cause":"down","at":"x"}`), 0o600)
+		}, ""},
 		{"running", func(d string) error { return lifecycle.Started(d, "b1", teamNow) }, ""},
 		{"no file", func(string) error { return nil }, ""},
 	} {
 		dir := t.TempDir()
 		if err := c.write(dir); err != nil {
 			t.Fatalf("%s: %v", c.name, err)
+		}
+		if rec, err := lifecycle.ReadRun(dir); c.name == "signal" && (err != nil || rec.Cause != lifecycle.CauseSignal) {
+			t.Fatalf("fixture: run.json %+v %v, want stopped by signal", rec, err)
 		}
 		if got := runStopIn(dir); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
