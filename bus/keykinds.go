@@ -41,7 +41,7 @@ var keyKinds = map[string]KeyClass{
 	"verdicts": KeyRecord, "board": KeyRecord, "asks": KeyRecord, "ideas": KeyRecord, "retros": KeyRecord, "retros:rejected": KeyRecord,
 	"plan": KeyRecord, "plan:facts": KeyRecord, "plan:ignore": KeyRecord, "plan:unplanned": KeyRecord, "plan:next": KeyRecord, "plan:draft": KeyRecord, "gate:*": KeyRecord, "swaps": KeyRecord,
 	"health": KeyRecord, "health:log": KeyRecord, "health:notes": KeyRecord, "quota:hist": KeyRecord,
-	"change:*": KeyRecord, "missions:*": KeyRecord,
+	"change:*": KeyRecord, "missions:*": KeyRecord, "checks": KeyRuntime, // checks: each agent's last check-gate run (claude-bp §1.1)
 	"resume": KeyRecord, // how each agent resumes: it must outlive a reboot (herdr exit 4.7)
 	"park":   KeyRecord, // a parked agent resumes on demand (cleaning-up-agents §4): it outlives a reboot, as resume
 	"events": KeyRecord, // the terminal timeline (herdr exit 6.5): history, like the activity streams
