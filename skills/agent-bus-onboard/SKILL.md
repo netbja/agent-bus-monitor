@@ -239,7 +239,7 @@ exit 0 when every part passes, 1 on a failed check, 2 on a usage error; `all` (t
 the block's commands and stops at the first that fails, naming it; `dod-<k>` runs that item's
 check. It also proposes the forge's CI job, which runs the base's `check.sh` on a request's head.
 It commits on `setup/guardrails` and never overwrites: a file that exists and differs is left as it
-is, the diff in `setup-proposals.md`. Bring the commit onto `onboard/<project>`. To change the
+is, its diff in a proposals file the output names. Bring the commit onto `onboard/<project>`. To change the
 check, edit BUILD.md and run it again; `agentbus doctor hooks` says what is missing.
 
 ### The plan: `docs/plans/<plan>.json` (v0, later v0.1)
