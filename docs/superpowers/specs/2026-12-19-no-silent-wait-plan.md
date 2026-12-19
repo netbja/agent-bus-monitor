@@ -31,7 +31,7 @@
   `clear-end:<agent>` mark for that session (`clear.go:508-523`). From then on `proveClear` returns at
   `:440-445`: **a proof that comes late never sends the resume.** The record is void for
   `handoffPass` ("another session") but kept while a clear is marked (`dispatch/handoff.go:28`), and
-  clear-stall skips void records (`health/stall.go:265, 298`). Nothing else wakes the agent: the wake
+  clear-stall skips void records (`health/stall.go:262, 301`). Nothing else wakes the agent: the wake
   needs a pending or unread entry (`bus/obligation.go:170`, `dispatch/decide.go:168-173`). This is
   K1's most likely path (the dispatch log tells `clear-escalated` from `clear-proved`).
 
@@ -101,17 +101,33 @@ construction, never a loop. The period is the check's existing setting: **no new
 
 ### S1. A cleared agent always resumes (K1)
 
-- `proveClear`: the escalation stops settling the clear. Within `dispatch.clear_stall_after` of the
-  reservation, a proof that comes late sends the same resume directive (same text, same once-mark
-  keyed by session, `clearEnd(a)`), deletes the record and the mark. Only past that window, still
-  unproved, is the clear settled.
-- `clearEscalate` keeps its desktop line at 30 s but its note to master becomes the ladder's rung 2 at
-  `clear_stall_after` (waking), and rung 3 to the person at 2× with the exact step: `<agent>'s pane shows
-  no new session after /clear: in its pane run agentbus reports <id> (look first: agentbus screen <agent>)`.
-  Rung 1 does not exist here: an unproved session cannot be addressed (the wake needs the verified
-  identity, `decide.go`).
-- **Invariant:** a declared hand-off ends in exactly one of: the resume directive sent, the rebuild
-  directive sent (`clearRebuild`), or the person told. Test per path (§5).
+**One owner: `proveClear`** (`dispatch/clear.go:436-482`). It already holds the cleared record, the
+reservation and the marks; clear-stall stops speaking of a cleared record (below), so one wake is sent,
+not two. Let **P** = `dispatch.clear_stall_after` (15 min, read as clear-stall reads it,
+`readStallSettings`, `internal/dispatchsvc/stallchecks.go:28-31`), passed in a new
+`ClearConfig.StallAfter` (`dispatch/clear.go:126-133`, set by `serviceClear`,
+`internal/dispatchsvc/dispatchconfig.go:356-358`). Times count from the reservation's `At`.
+
+| When | Act (once-mark in `{p}:quota`, episode = the cleared session) | Rung (§6 D2) |
+|---|---|---|
+| a proof (same pid and start, a new `IdentSession`, no status after the reservation) at **any** time before the clear is settled | today's resume directive, unchanged text, under `clear-end:<agent>`; record and reservation deleted (`clear.go:458-472`) | 1, the agent's: an unproved session cannot be addressed (the wake needs the verified identity, `decide.go`), so rung 1 is the resume itself, sent the moment it can be, never a timed act |
+| `clearProof()` (30 s) | today's non-waking note and desktop line (`clearEscalate`, `clear.go:508-523`), under a **new** mark `clear-late:<agent>`: it no longer writes `clear-end`, so it no longer settles the clear | (a hint, as today) |
+| 2×P | a **waking** directive to master: `<agent>'s pane shows no new session <age> after /clear: look at it (agentbus screen <agent>); if it is at its prompt, ask the person to type in it: agentbus reports <id>` (mark `clear-master:<agent>`) | 2 |
+| 3×P | one person notice (`FencedNotifyOnceForPerson`, `bus/once.go:181`) with the exact step: `in <agent>'s pane type: agentbus reports <id> (look first: agentbus screen <agent>)`; then the clear is **settled**: `clear-end:<agent>` = the session (`FencedQuotaSet`) | 3 |
+| a status after the reservation, or the record gone or replaced | `clearRebuild`, as today (`clear.go:473-474, 480-481`) | none |
+
+- **What keeps the record past the window:** the reservation `clear:<agent>` (`bus.ClearMark`) stays
+  until the proof, the rebuild or the settle; while it names the record's session, `handoffPass` skips the
+  record (`dispatch/handoff.go:25-29`), and `proveClear` deletes neither before then. After the settle, the
+  existing settled branch (`clear.go:440-445`) forgets the reservation once the record is gone, as today.
+- **clear-stall gives up the cleared record:** `clearStall` (`internal/dispatchsvc/stallchecks.go:113-137`)
+  skips a record whose session a `clear:<agent>` reservation names, the same test as `handoffPass`
+  (`bus.ParseClearMark`). Today an unproved record (the snapshot still on the old session, so
+  `VoidFor` false, `bus/handoff.go:145-157`) also reaches clear-stall's master wake at 1×P
+  (`health/stall.go:255-286`): two owners. A late-proved one is void there (`another session`) and skipped
+  (`stall.go:262, 301`): no owner, K1. With the skip, `proveClear` owns both.
+- **Invariant:** a declared hand-off that was cleared ends in exactly one of: the resume directive, the
+  rebuild directive, or the person told at 3×P. Test per path (§5).
 
 ### S2. An open gate always has a live reviewer (K2, K3) — new check `gate-owed`
 
@@ -124,7 +140,7 @@ on an **unregistered** role is seen. For each gate older than `dispatch.quiet_af
 | retired by master or the person (`retire`, `By≠dispatch`), or `auto_pop = off` | none (a declared departure is never undone automatically, self-repair decision) | master: `agentbus pop <role>` or `agentbus gate close`; then the person |
 | registered, pane dead | none: self-repair's or auto-pop's (pane gone) as today | master, then the person, if the gate is still owed |
 | registered, live, idle, not armed, the challenge delivered | a waking directive to the reviewer: `gate <ref> (<subject>, from <author>) is open since <t>: run agentbus gate <you>, then verdict, or verdict inconclusive with why` (the ordinary wake delivers it: the pane writer is unchanged) | master, then the person |
-| working, or armed | nothing (it is on it) | master, then the person, only past 3× |
+| working (declared), or armed | nothing: never a nudge to a working agent (§6 D3) | master at 2×, the person at 3× (§6 D3), each with S2a's words |
 
 The gate's own record says it is answered: the check ends when the gate closes (a verdict or `gate
 close`). A reviewer that answered `inconclusive` keeps the gate open by design (agent-bus skill): rung 2.
@@ -186,19 +202,41 @@ minutes is this setting, no new one. So, for a reviewer owing a gate:
   detail says `<reviewer>: handed to the stuck rule (screen still since <hh:mm>)`. When the screen moves,
   the stuck episode ends and the ladder goes on from its marks (no rung repeated: the once-marks hold).
 - The screen still past `stuck_after` but `ScreenStuck` false because the observation reads a known
-  state: **idle** (the client is ready) → the "live, idle" row (rung 1, the waking directive), whatever
-  the reviewer declared; **blocked** on a prompt → the prompt rule (`PromptBlocked`, `:141-143`), as
+  state: **idle** (the client is ready) → the row is still chosen by the **declared** state (the table):
+  a reviewer that declares `idle` gets the "live, idle" row's waking directive; one that declares
+  `working` gets none (§6 D3: never a nudge to a working agent) and stays on master 2×, person 3×, with the
+  words `client ready since <hh:mm>, declares working`. For Claude Code the two agree: its turn hook flips
+  a declared `working` to `idle` at the turn's end (`cmd/agentbus/turnhook.go:14-15, 71`,
+  `bus.TurnState`, `bus/turnstate.go:20-30`); a declared `working` with a ready client is a client with no
+  turn hook (Codex, Grok); **blocked** on a prompt → the prompt rule (`PromptBlocked`, `:141-143`), as
   today; **busy** with a still screen cannot reach the hand-over: a client that writes anything (a spinner,
   a seconds counter) is never settled, so it has no hash and `ScreenSince` 0 (`output moving`); a busy
   signature on a settled, silent screen stays on the 2×/3× ladder with the words above.
 
 ### S3. An accepted request never idles silently (K3's cousin)
 
-idle-implementer also reads **accepted** requests (`internal/dispatchsvc/idleimplementer.go:54`): an
-agent idle `dispatch.idle_after`, not armed, holding an accepted request with no status, report or
-commit since, and no hand-off declared, parked, quota-held or `waiting` (a person decision) gets rung 1:
-`you hold <task>, accepted <t>, idle since <t>: continue it, request review <task>, or request block
-<task> <reason>`; then master, then the person. A request in `review` or `blocked` is not idle.
+idle-implementer also reads **accepted** requests (`internal/dispatchsvc/idleimplementer.go:48-58` reads
+`requested` only). An agent holding an accepted request gets rung 1 when all of these hold:
+
+- its request is `accepted` on the board; the accept time is the entry's `Updated` (unix seconds,
+  `bus/board.go:22-31`; every transition rewrites it, so a later `review` or `blocked` changes state and
+  time);
+- it is idle (snapshot `State == "idle"`) since `dispatch.idle_after`, not armed;
+- **no declaration since the accept:** `DeclaredTS()` (`bus/turnstate.go:68-73`) is not newer than
+  `Updated`. A turn hook's flip does **not** count: it writes the snapshot with `Auto = "turn"` and keeps
+  the declaration's time in `DeclTS` (`bus/stream.go:74-78`), which `DeclaredTS` returns. Example: accept
+  at 10:00, the hook's `idle` at 10:01 (`Auto=turn`, `DeclTS` 09:58) → `DeclaredTS` 09:58: no declaration
+  since; a declared `working` at 10:05 → 10:05: moving;
+- **no report or cmd written by it since the accept:** read from the retained `report` and `cmd` history
+  (`Bus.Recent`, the same read and the same latest-id rule, `health.StreamIDLess`, as quiet-agent,
+  `internal/dispatchsvc/stallchecks.go:164-185`), done in `idleimplementer.go` itself so S3 shares no file
+  with S1/S2;
+- no hand-off declared, not parked, not quota-held, not `waiting` (a person decision).
+
+No commit is read: the dispatcher reads no repository (CLAUDE.md: it never runs repository code), so a
+commit without a status or report does not count as moving. The rung-1 text: `you hold <task>, accepted
+<t>, idle since <t>: continue it, request review <task>, or request block <task> <reason>`; then master
+at 2×, the person at 3× (§6 D2). A request in `review` or `blocked` is not idle.
 
 ### S4. The person's notice rings and names the step
 
@@ -243,9 +281,9 @@ by its challenger or a person).
 
 | Step | Files | After |
 |---|---|---|
-| **S1** resume after clear | `dispatch/clear.go`, `dispatch/clear_test.go`, `dispatch/handoffclear_test.go`, `health/stall.go` (clear-stall: an unproved cleared record is its, rung 2-3), `health/stall_test.go`, `docs/operator-notes.d/no-silent-wait-s1.md` | now |
-| **S2** gate-owed | new `health/gateowed.go` (+test), new `internal/dispatchsvc/gateowed.go` (+test), `internal/dispatchsvc/stallchecks.go` (registration), `health/health.go` (its Definition), `dispatch/health.go` (stall-wake list, `:180`), `dispatch/autopop.go` (the gate trigger), `health/reviewqueue.go`, `internal/dispatchsvc/reviewqueue.go` (gate part removed), S2a: `usage/transcript.go`, `usage/agents.go` (+tests, a recorded transcript in `usage/testdata/`), `bus/stream.go` (`UsageSnapshot`'s two fields), operator note | now, beside S1 (no shared file) |
-| **S3** accepted and idle | `health/idleimplementer.go`, `internal/dispatchsvc/idleimplementer.go` (+tests), operator note (idle-implementer is in the stall-wake list already, `dispatch/health.go:180`: no edit there) | now, beside S1, S2 (no shared file) |
+| **S1** resume after clear | `dispatch/clear.go` (`proveClear`, `clearEscalate`, `ClearConfig.StallAfter`), `dispatch/clear_test.go`, `dispatch/handoffclear_test.go`, `internal/dispatchsvc/dispatchconfig.go` (`serviceClear`), `internal/dispatchsvc/stallchecks.go` (`clearStall`'s skip) (+test), `docs/operator-notes.d/no-silent-wait-s1.md` | now |
+| **S2** gate-owed | new `health/gateowed.go` (+test), new `internal/dispatchsvc/gateowed.go` (+test), `internal/dispatchsvc/stallchecks.go` (registration), `health/health.go` (its Definition), `dispatch/health.go` (stall-wake list, `:180`), `dispatch/autopop.go` (the gate trigger), `health/reviewqueue.go`, `internal/dispatchsvc/reviewqueue.go` (gate part removed), S2a: `usage/transcript.go`, `usage/agents.go` (+tests, a recorded transcript in `usage/testdata/`), `bus/stream.go` (`UsageSnapshot`'s two fields), operator note | after S1 (`internal/dispatchsvc/stallchecks.go`: serial) |
+| **S3** accepted and idle | `health/idleimplementer.go`, `internal/dispatchsvc/idleimplementer.go` (+tests), operator note (idle-implementer is in the stall-wake list already, `dispatch/health.go:180`: no edit there) | now, beside S1, S2 (no shared file: its history read is its own) |
 | **S4** notice rings | `internal/dispatchsvc/notifyfacts.go` (+test), `bus/once.go` (the field), `bus/once_test.go`, operator note | now, beside S1 |
 
 Sizes: S1 M, S2 L, S3 S, S4 S.
@@ -254,7 +292,7 @@ Sizes: S1 M, S2 L, S3 S, S4 S.
 
 | | Chat v3 C1-C5 | Board v3 B3 B4 P1 P2 N1 | Guardrails 3 | 4 | 5 | 6 | 7 | team-start |
 |---|---|---|---|---|---|---|---|---|
-| **S1** | — | — | — | — | — | — | — | — |
+| **S1** | — | — | — | — | — | — (`stallchecks.go`, `dispatchconfig.go` are not item 6's `healthchecks.go`) | — | — |
 | **S2** | — | — | — | — | — | `dispatch/health.go`, `internal/dispatchsvc/` health registration: **serial** | — | — |
 | **S3** | — | — | — | — | — | — | — | — |
 | **S4** | — | — | — | — | — | — | — | — |
@@ -269,16 +307,20 @@ Sizes: S1 M, S2 L, S3 S, S4 S.
 
 ## 5. Tests (the disposable broker for every Redis case)
 
-- **S1:** a proof at 20 s → the resume (today's test, kept); a proof at 45 s → the resume, once, and
-  the record and mark gone (the K1 regression: fails at the base); no proof by `clear_stall_after` →
-  master woken (waking entry) with the report id; still none at 2× → one person notice naming the
-  command; a status after the reservation → `clearRebuild` as today; two passes after the resume → no
-  second directive. Invariant test: every path ends in exactly one of the three outcomes.
+- **S1:** a proof at 20 s → the resume (today's test, kept); a proof at 45 s, after the 30 s hint → the
+  resume, once, record and reservation gone (the K1 regression: fails at the base); a proof at 2.5×P →
+  the resume; no proof: the 30 s hint does not write `clear-end` (fails at the base), master's waking
+  directive at 2×P and not before (at 1×P: nothing from S1, nothing from clear-stall), one person notice at
+  3×P naming the command, then `clear-end` set and a proof after it → nothing; a status after the
+  reservation → `clearRebuild` as today; two passes after each act → none repeated. clear-stall: a record
+  under a `clear:` reservation for its session → no wake at 1×P (fails at the base for the unproved
+  case); a record with a reservation for another session → clear-stall as today. Invariant test: every
+  path ends in exactly one of the three outcomes.
 - **S2:** one test per row of the table: a dispatcher-retired reviewer-codex with an old gate is
   auto-popped (the K2 regression); the same with `{p}:pophold` → master woken with `agentbus pop`, no
   start; a role retired by master → no start, master woken; a live idle reviewer with an acked challenge
-  → one waking directive to it, then master, then the person, each once; a working reviewer → nothing
-  before 3×; the gate closed by a verdict between two passes → the episode ends, nothing more. The
+  → one waking directive to it, then master, then the person, each once; a reviewer declaring `working` → no directive ever, master's wake at 2× and not before, the person at 3× (§6 D3); a non-hook reviewer declaring `working` whose client reads ready → the same, never a directive;
+  the gate closed by a verdict between two passes → the episode ends, nothing more. The
   team **busy** in every case (the review-queue gap). review-queue: the half-approved case still fires,
   the gate case no longer does there (one wake, not two).
 - **S2a, one per path:** a rung-2 note for a Claude reviewer carries `last tool Bash at <t>` and `last
@@ -292,8 +334,10 @@ Sizes: S1 M, S2 L, S3 S, S4 S.
   `handed to the stuck rule`, one stuck notice (`stuckNotices`); 120 s → neither; the screen moves after
   → the next rung fires once, none repeated; screen still with state `idle` → the idle row's waking
   directive; with `PromptBlocked` → the prompt rule only.
-- **S3:** accepted + idle → the agent's directive, then master, then the person; `review`, `blocked`,
-  hand-off declared, parked, `waiting` → nothing; a commit or report since → nothing.
+- **S3:** accepted, then the hook's `idle` flip (`Auto=turn`), then nothing for `idle_after` → the
+  agent's directive (F1's case), then master at 2×, the person at 3×; accepted then a declared status, a
+  report, or a cmd from it after `Updated` → nothing; a declaration older than the accept → still fires;
+  `review`, `blocked`, hand-off declared, parked, quota-held, `waiting` → nothing; armed → nothing.
 - **S4:** idle-master's person notice and S2's rung 3 produce a `blocked` notify event; team-stall's
   does not (unchanged); an entry without the new field and starting `Stall guard: ` is still filtered.
 - Every step: no new line type (`TestLineIsAClosedSet` unchanged); the fake host records no typed text.
