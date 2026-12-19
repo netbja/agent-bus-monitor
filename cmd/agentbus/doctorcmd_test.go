@@ -135,6 +135,8 @@ func worktreeOf(r *gateRepo) string { return filepath.Join(r.work, ".worktrees",
 // commits nothing.
 func TestDoctorSetupWrite(t *testing.T) {
 	r := doctorRepo(t, map[string]string{"BUILD.md": doctorSheet(verifyGo)})
+	r.write("local.txt", "not pushed\n") // the checkout is ahead of origin/main: the branch starts at origin/main
+	local := r.commit("local work")
 	code, out, errs := runDoctorOf(t, doctorOf(r, nil, nil), "setup", "--write")
 	if code != 0 {
 		t.Fatalf("code %d\n%s%s", code, out, errs)
@@ -162,7 +164,7 @@ func TestDoctorSetupWrite(t *testing.T) {
 	if got := r.git("ls-remote", "origin", "setup/guardrails"); got != "" {
 		t.Fatalf("doctor pushed: %s", got)
 	}
-	if r.git("rev-parse", "HEAD") != r.tip {
+	if r.git("rev-parse", "HEAD") != local {
 		t.Fatalf("the checkout itself moved")
 	}
 
