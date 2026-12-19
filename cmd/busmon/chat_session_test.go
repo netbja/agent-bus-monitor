@@ -528,3 +528,42 @@ func TestKeptThreadGetsAFannedOutDirective(t *testing.T) {
 		t.Fatalf("kept %v, the @all's copy to coder in the thread: %v", ch == kept, slices.ContainsFunc(ch.entries, func(e chatEntry) bool { return e.id == toCoder.ID }))
 	}
 }
+
+// (F3, foureyes) A report to the person and its notice while the chat was
+// closed: the feed joins them on one line, in either arrival order. The
+// reopened kept thread has the report once and not its notice.
+func TestKeptThreadGetsAFoldedReportNotice(t *testing.T) {
+	for _, noticeFirst := range []bool{false, true} {
+		dir := t.TempDir()
+		m := openChat(t, chatShell(t, 160, 45, &fakeWriter{}, dir), "coder")
+		m = keys(t, m, kEsc)
+		now := time.Now()
+		rid := msID(now.Add(-2 * time.Second))
+		rep := bus.Event{ID: rid, Kind: "report", Agent: "coder", RKind: "note", To: "charlie", Message: "step three done", Full: "step three done"}
+		notice := cmdAt(msID(now.Add(-2*time.Second+50*time.Millisecond)), bus.CmdDirective, "coder", "charlie", rid, reportPrefix(rid)+"step three done")
+		writeArchive(t, dir,
+			history.Entry{Stream: "report", ID: rid, F: map[string]string{"agent": "coder", "kind": "note", "to": "charlie", "message": rep.Message, "full": rep.Full}},
+			history.Entry{Stream: "cmd", ID: notice.ID, F: map[string]string{"from": "coder", "target": "charlie", "type": "directive", "ref": rid, "command": notice.Message}})
+		evs := []bus.Event{rep, notice}
+		if noticeFirst {
+			evs = []bus.Event{notice, rep}
+		}
+		m = step(t, m, tailMsg{events: evs})
+		kept := m.chatViewOf("coder")
+		m, cmd := pressCmd(t, m, 'I')
+		m = chatRun(t, m, cmd)
+		ch := m.ui.compose.chat
+		var reps, notices int
+		for _, e := range ch.entries {
+			switch {
+			case e.stream == "report" && e.id == rid:
+				reps++
+			case e.notice == rid:
+				notices++
+			}
+		}
+		if ch != kept || reps != 1 || notices != 0 {
+			t.Fatalf("notice first %v: kept %v, report %d times, notice %d times", noticeFirst, ch == kept, reps, notices)
+		}
+	}
+}
