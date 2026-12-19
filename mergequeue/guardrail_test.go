@@ -84,8 +84,8 @@ func TestCheckConflictsClassifiesGuardrailPaths(t *testing.T) {
 		t.Fatalf("why %q", why)
 	}
 	want := map[string][]string{
-		"hooks":  {".claude/hooks/x"},
-		"docs":   nil,
+		"hooks": {".claude/hooks/x"},
+		"docs":  nil,
 		// --no-renames lists both paths; the old one is guarded, so a
 		// rename out of the list is flagged (scripts/c2.sh matches no glob)
 		"rename": {"scripts/check.sh"},
@@ -195,7 +195,8 @@ func TestCheckConflictsRunsNoFsmonitor(t *testing.T) {
 		t.Fatalf("hooks: %+v", j)
 	}
 	if _, err := os.Stat(marker); err == nil {
-		b, _ := os.ReadFile(marker); t.Fatalf("core.fsmonitor of the services checkout ran: %s", b)
+		b, _ := os.ReadFile(marker)
+		t.Fatalf("core.fsmonitor of the services checkout ran: %s", b)
 	}
 }
 

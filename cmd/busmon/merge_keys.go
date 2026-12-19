@@ -181,7 +181,7 @@ func (m *Model) mergeYes() tea.Cmd {
 	if strings.TrimSpace(d.typed) != word {
 		d.note = "type " + word + " to merge, esc to cancel"
 		if word == guardrailWord {
-			d.note = "type guardrail to merge a guardrail change (yes is not enough), esc to cancel"
+			d.note = "type guardrail to merge (yes is not enough), esc to cancel"
 		}
 		return nil
 	}

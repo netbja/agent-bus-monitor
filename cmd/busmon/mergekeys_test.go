@@ -292,7 +292,11 @@ func TestMergeKeyGuardrailNeedsTheWord(t *testing.T) {
 			snap.mergeQ, snap.mergeQRead = s.mergeQ, s.mergeQRead
 			m.snap = snap
 			m.refresh()
-			m = keys(t, onMergePage(t, m, mrGreen), 'm')
+			m = onMergePage(t, m, mrGreen)
+			if g := m.grid().plain(); !strings.Contains(g, "Guardrail") || !strings.Contains(g, guardrailLabel(rec.Items[0])) {
+				t.Fatalf("the merge page lacks the guardrail field:\n%s", g)
+			}
+			m = keys(t, m, 'm')
 			if m.ui.merge == nil {
 				t.Fatalf("no confirm: flash %q", m.ui.flash)
 			}
@@ -348,4 +352,3 @@ func TestGuardrailLinesCount(t *testing.T) {
 		t.Fatalf("an ordinary row: %v", got)
 	}
 }
-
