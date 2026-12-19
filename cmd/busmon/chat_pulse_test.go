@@ -1,6 +1,7 @@
 package main
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"strings"
 	"testing"
 	"time"
@@ -290,5 +291,67 @@ func TestChatPulseNoColor(t *testing.T) {
 		if got != want {
 			t.Fatalf("frame %d: %q, want %q", k+1, got, want)
 		}
+	}
+}
+
+// pinKeyClock pins the clock a key's time is read from, at *at.
+func pinKeyClock(t *testing.T, at *time.Time) {
+	t.Helper()
+	old := keyClock
+	t.Cleanup(func() { keyClock = old })
+	keyClock = func() time.Time { return *at }
+}
+
+// The frame delay, master's choice B on compose-input-latency R3
+// (1797702293695-0): with no key in the last second the next frame arms at
+// the next pulse frame's start, 160 ms apart; a key in the last second, R3's
+// one second; a second after the last key, full speed again.
+func TestChatPulseFrameDelay(t *testing.T) {
+	base := cycleStart()
+	clock := base.Add(-2 * time.Second) // the keys that open the chat, two seconds before
+	pinKeyClock(t, &clock)
+	m := pulseChat(t, "dark", false, 256)
+	got := armedTicks(t)
+	arm := func(at time.Time) time.Duration {
+		t.Helper()
+		clock = at
+		*got = (*got)[:0]
+		m = step(t, m, fadeMsg(at))
+		if len(*got) != 1 {
+			t.Fatalf("at +%v: %d frames armed, want 1", at.Sub(base), len(*got))
+		}
+		return (*got)[0]
+	}
+	// idle: no key yet; the next frame's start, from its start and from mid-frame
+	if d := arm(base); d != 160*time.Millisecond {
+		t.Fatalf("idle, at a frame's start: %v, want 160ms", d)
+	}
+	if d := arm(base.Add(100 * time.Millisecond)); d != 60*time.Millisecond {
+		t.Fatalf("idle, mid-frame: %v, want 60ms", d)
+	}
+	// typing: a key in the chat's input, then a frame within the second
+	clock = base.Add(200 * time.Millisecond)
+	m = typeText(t, m, "a")
+	if d := arm(base.Add(700 * time.Millisecond)); d != time.Second {
+		t.Fatalf("typing: %v, want R3's 1s", d)
+	}
+	// resume: a second after the last key, the pulse's own delay again
+	if d := arm(base.Add(1200 * time.Millisecond)); d != 80*time.Millisecond {
+		t.Fatalf("a second after the last key: %v, want 80ms to the next frame", d)
+	}
+}
+
+// A paste counts as a key: R3's second follows it too.
+func TestChatPulseFrameDelayAfterPaste(t *testing.T) {
+	clock := cycleStart().Add(-2 * time.Second)
+	pinKeyClock(t, &clock)
+	m := pulseChat(t, "dark", false, 256)
+	clock = cycleStart()
+	m = step(t, m, tea.PasteMsg{Content: "x"})
+	got := armedTicks(t)
+	clock = clock.Add(500 * time.Millisecond)
+	m = step(t, m, fadeMsg(clock))
+	if len(*got) != 1 || (*got)[0] != time.Second {
+		t.Fatalf("armed %v after a paste, want one frame at 1s", *got)
 	}
 }

@@ -568,6 +568,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		}
 	case tea.KeyPressMsg:
 		m.clearHover() // any key takes the header label away (§7.2)
+		m.keyed()
 		return m.key(msg)
 	case hoverExpireMsg:
 		if msg.seq == m.ui.hover.seq {
@@ -594,6 +595,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return cmd
 	case tea.PasteMsg:
 		m.ui.sawPaste = true
+		m.keyed()
 		pre := m.composeInput() // a pending Enter or Tab becomes text first (compose_enter.go)
 		switch {
 		case m.rd.open() && m.rd.top().kind == ovNotifySetup:
