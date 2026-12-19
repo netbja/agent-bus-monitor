@@ -177,6 +177,10 @@ type uiState struct {
 	palMoved       bool              // ↑↓ moved it since the last edit: Enter runs that row
 	palHidden      bool              // Esc hid the list; the next edit shows it again
 	sleepAsk       *sleepAsk         // a Z waiting for its y
+	// teamAsked: the team-start proposal was made in this episode (the
+	// team down since it was last seen up); teamNotNow: its answer was Not
+	// now (team_start.go).
+	teamAsked, teamNotNow bool
 	dialog         *confirmDialog    // an open yes/no question (busmon-confirm-dialog)
 	about          *aboutModal       // About, open over the view (busmon-about-modal)
 	aboutSeq       int               // the last About's id: an earlier open's read is dropped
@@ -735,6 +739,7 @@ func (m *Model) refresh() {
 	m.nowM = nowOf(in)
 	m.board = boardOf(m.nowM, in, parseNowFilter(m.ui.now.filter).all) // the one For you count (busmon-kanban §3.4)
 	m.inboxSeeOpen(in.now)                                              // master's thread's cards, a cleared one's time (board-redesign §5)
+	m.proposeTeamStart()                                                // team-start-proposal: once per episode, the screen free
 	c := m.counts()
 	m.ro.set(m.readOnly())
 	if m.bannerShown() { // the pause banner, else the stopped project's (pausebanner.go)

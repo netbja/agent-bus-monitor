@@ -58,6 +58,8 @@ type busmonSettings struct {
 	// chat-ui-v2-plan §5); "" draws "you". Not Identity, which --as and
 	// identity.as override.
 	PersonName string
+	// ProposeTeamStart is busmon.propose_team_start (team-start-proposal).
+	ProposeTeamStart bool
 }
 
 // soundSettings are the sound.* keys (busmon-sounds), as sound.go plays them.
@@ -128,6 +130,7 @@ func loadBusmonSettings(getenv func(string) string, flags settingsFlags) busmonS
 	s.ChatWidth, s.ChatTimestamps = r.Int("chat.width"), r.String("chat.timestamps")
 	s.ChatBackgrounds, s.ChatHistoryDays = r.Bool("chat.backgrounds"), r.Int("chat.history_days")
 	s.PersonName = r.String("person.name")
+	s.ProposeTeamStart = r.Bool("busmon.propose_team_start")
 	s.Rendering, s.RenderingBy = resolveRendering(r, getenv)
 	s.Sound = loadSoundSettings(r)
 	raw := func(name string) string { k, _ := config.Lookup(name); return getenv(k.Env) }
