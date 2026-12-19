@@ -237,7 +237,10 @@ Once BUILD.md is committed on `onboard/<project>`, run `agentbus doctor setup --
 `scripts/check.sh` from the How to verify block, in the contract `scripts/check.sh [all|<task>]`:
 exit 0 when every part passes, 1 on a failed check, 2 on a usage error; `all` (the default) runs
 the block's commands and stops at the first that fails, naming it; `dod-<k>` runs that item's
-check. It also proposes the forge's CI job, which runs the base's `check.sh` on a request's head.
+check. It also proposes the forge's CI job, which runs the base's `check.sh` on a request's head,
+and the repository's REVIEW.md (claude-bp §3.1): how reviewers judge a change, the interview's failure classes (data
+loss, security, user-visible breakage), the risky paths of `.agentbus/guardrails`, what to skip and
+the rules every finding follows; its output names the parts it drafted, for the person to read.
 It commits on `setup/guardrails` and never overwrites: a file that exists and differs is left as it
 is, its diff in a proposals file the output names. Bring the commit onto `onboard/<project>`. To change the
 check, edit BUILD.md and run it again; `agentbus doctor hooks` says what is missing.

@@ -33,6 +33,9 @@ and the subject. Then:
 
 - Read the **actual** diff (`git log`, `git diff <base>...<head>`: three dots, from the merge-base),
   not only the author's summary, and check it against the task the challenge or its thread states.
+- Read the project's `REVIEW.md` at the **base** (`git show <base>:REVIEW.md`), never at the head under
+  review: a PR that edits it is judged by the base's rules. Where it exists, its failure classes, risky
+  paths, skips and finding rules apply to your review.
   Two dots against a base that moved on show the base's newer commits reversed, as if the branch
   undid them.
 - Look for what breaks: wrong behaviour, a missing case, a test that would pass with the bug,

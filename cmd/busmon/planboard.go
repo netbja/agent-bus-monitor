@@ -26,7 +26,7 @@ type planSection struct {
 	rows []plan.Row
 }
 
-// planApproved says both reviewers approved the task, waiting for its
+// planApproved says the task has the needed approvals, waiting for its
 // delivery or the person's merge: APPROVED's (views-redesign §4, Q3).
 func planApproved(r plan.Row) bool {
 	return r.State != plan.Done && r.Verdict == plan.Approved && r.Task.Owner != plan.Person &&

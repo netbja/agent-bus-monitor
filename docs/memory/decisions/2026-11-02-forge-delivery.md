@@ -67,6 +67,8 @@ master's, on the person's yes.
 - The amendment: [master-idle](../../superpowers/specs/2026-11-15-master-idle-design.md) §3.1
   and §8 answer 4 (the person, 2026-11-15); code `forge.Resolve` (`None`).
 - Related: the [dogfood team decision](2026-10-20-dogfood-team.md) (4-eyes on the bus).
+- Amended 2026-12-18: [review depth by paths](2026-12-18-review-depth-by-paths.md), the approvals a
+  head needs follow its class (risky two with foureyes, docs-only or normal one).
 - Master's directive `1793653379935-0` (task forge-delivery, this note).
 - Code (built with this decision): `agentbus deliver`, `verdict --head`, `plan link --ref`, the
   roles' rules and `roles draft`/`adopt`.

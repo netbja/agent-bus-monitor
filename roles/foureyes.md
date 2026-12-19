@@ -41,6 +41,10 @@ routine per-task review.
 The diff runs from the merge-base: `git diff <base>...<head>`, three dots. Two dots against a base
 that moved on show its newer commits reversed, as if the branch undid them.
 
+Read the project's `REVIEW.md` at the **base** (`git show <base>:REVIEW.md`), never at the head under
+review: a PR that edits it is judged by the base's rules. Where it exists, its failure classes, risky
+paths, skips and finding rules apply to your review.
+
 Every claim that a module reads a setting or a field (help text, the registry's `ReadBy`, a
 spec's "as built", a doc comment) needs a caller: grep the code outside tests for that read. A
 claim with no non-test caller is a finding: the person can change the setting and nothing

@@ -123,10 +123,11 @@ onboarding from its `state.json`, and `init --replace` drops the draft and resta
    ```
    You can also attach to master and type there.
 2. **master dispatches.** coder takes the task, works test-first on its own branch, then challenges
-   two reviewers.
+   the reviewers `agentbus review class` names: one, or foureyes and one other when the change
+   touches a risky path.
 3. **Watch** the board and the activity in busmon. When an agent needs a decision, master asks you
    with a question you answer in busmon (*For you*).
-4. **Delivery.** Once both reviewers approve the exact commit, master delivers it, and the PR appears in
+4. **Delivery.** Once the needed approvals name the exact commit, master delivers it, and the PR appears in
    your merge queue (section 5).
 
 ### A large change: missions
@@ -252,7 +253,8 @@ until then, and `agentbus -p myapp resume` ends it early.
 
 ## 5. Review, delivery and merging
 
-- **4-eyes.** Every change is reviewed by two reviewers other than its author. A verdict names
+- **4-eyes.** Every change is reviewed by someone other than its author: one reviewer, or two
+  with foureyes for a risky change (`agentbus review class`; `review.depth = off`, two always). A verdict names
   the exact commit it read (`agentbus verdict --head <sha>`); a push after an approval needs a new
   approval. `agentbus -p myapp verdicts --subject <s>` shows the state.
 - **Delivery.** `agentbus deliver <branch>` belongs to master and the docs agent. It pushes the

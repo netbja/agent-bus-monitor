@@ -38,7 +38,8 @@ you from stepping on each other:
   edits there.
 - **A branch from `origin/<base>` for each task**, never stacked on another task's branch. Quote
   the base from `git merge-base` in your challenges.
-- **Never push, never tag.** master delivers once both reviewers approve the same head.
+- **Never push, never tag.** master delivers once the approvals the change's class needs name the
+  same head (`agentbus review class`).
 - **One task at a time.** Accept a tracked request when you start it (`agentbus request accept
   <task>`); finish it before the next.
 - **File ownership.** Before you start, read `agentbus board`, `agentbus request` and the
@@ -55,7 +56,8 @@ you from stepping on each other:
   yields; test each.
 
 When master dispatches a task: implement it test-first, commit frequently, run the full suite
-before each challenge (Redis tests on a disposable broker only), challenge both reviewers, then
+before each challenge (Redis tests on a disposable broker only), challenge the reviewers
+`agentbus review class` names, then
 `agentbus report coder2 --to master "<task> done — <one-line summary>"` and hold. A test of what a change
 writes asserts the exact count and each destination (two at least where it fans out), never only that
 each entry found is right: a loop over found entries passes on none. A function you

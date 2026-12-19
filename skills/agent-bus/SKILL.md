@@ -233,7 +233,8 @@ fails is a reject, unless it fails the same way at the base. Partial evidence is
 To ask a reviewer for a verdict, challenge it with the subject (`agentbus challenge foureyes
 --subject <s> "<what to review>"`); the reviewer answers on that subject and passes the
 challenge's `--ref`. **A verdict on a branch names the commit you read**: `--head <sha>`, the
-full SHA. `agentbus deliver` pushes only when both reviewers approved that exact head; a new
+full SHA. `agentbus deliver` pushes only when the approvals its class needs name that exact head
+(`agentbus review class`: risky, foureyes and one other; docs-only or normal, one); a new
 commit means a new verdict. **Never re-challenge a reviewer that already approved that head**:
 read `agentbus verdicts --subject <s>` first. Its newest conclusive verdict on the subject is the
 one that counts; a run that could not finish (a sandbox, a socket) records inconclusive, never a

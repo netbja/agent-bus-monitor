@@ -2,7 +2,7 @@
   tab, beside Activity, Board and Work (`←`/`→` step across the four); it is no longer an alias to Work's NEXT. `p`
   and `P` still open the same roadmap as a drawer. The tab's frame names the plan and its progress, never a for-you
   count; `d` shows DONE; Enter opens a task, Esc returns to the tab; `r` opened from it returns there. Sections: NOW (in progress, in review, answered,
-  blocked), APPROVED (both reviewers approved, waiting for delivery or the merge; folded when empty), NEXT (not
+  blocked), APPROVED (the needed approvals given, waiting for delivery or the merge; folded when empty), NEXT (not
   started and unblocked, the person's decisions among them, read `decide`), LATER (blocked by another task, then the
   low-priority tasks, blocked or not), DONE as a count. NOW and NEXT sort by priority, then file order. A plan task
   may carry `"priority": "high"` or `"low"` (`"normal"` and absent are the same); the row's first cell is `↑` or `↓`,
