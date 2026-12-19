@@ -14,7 +14,7 @@
 [1m│[m[1mDone                 [m[1m│[m               waits for you a card in master's chat                      [1m│[m[1m                     [m[1m│[m
 [1m│[m[1mIn progress[m          [1m│[m   2 Plan      the plan's roadmap: now, next, later                       [1m│[m                     [1m│[m
 [1m│[m─────────────────────[1m│[m   3 Activity  everything said on the bus, live                           [1m│[m                     [1m│[m
-[1m│[m[7m▌[m[7m› 1 other open      [m[1m│[m                                                                          [1m│[m                     [1m│[m
+[1m│[m nothing here        [1m│[m                                                                          [1m│[m                     [1m│[m
 [1m│[m                     [1m│[m [1mtab[m moves the focus between panels;[1m 1-3[m pick one of the tabs;[1m ←→ h l    [m [1m│[m                     [1m│[m
 [1m│[m                     [1m│[m move between the Board's columns.                                        [1m│[m                     [1m│[m
 [1m│[m                     [1m│[m                                                                          [1m│[m                     [1m│[m
@@ -24,7 +24,7 @@
 [1m│[m                     [1m│[m ● ○ ○ ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                               [1m│[m                     [1m│[m
 [1m│[m                     [1m╰──────────────────────────────────────────────────────────────────────────╯[m                     [1m│[m
 [1m│[m                                                                                                                      [1m│[m
-[1m│[m                                                                                                                      [1m│[m
+[1m│[m› [1mQueue[m · 0 queued · 1 other open                                                                                     [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                       
  [1menter[m next   [1m←[m back   [1mesc[m skip                                                                                         

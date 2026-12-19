@@ -24,7 +24,7 @@
 ││ coder · accepted · in pro… │ │ coder · review             │ │ c reply · r reply here · v page  ││
 │╰────────────────────────────╯ ╰────────────────────────────╯ │                                  ││
 │                                                              │                                  ││
-│ › 2 queued                                                   ╰──────────────────────────────────╯│
+│› Queue · 2 queued · 0 other open                             ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   
  + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   F1 help   F5 health       

@@ -7,7 +7,7 @@
 │Done                           │                                              │
 │In progress                    │ ──────────────── Mon 10-26 ───────────────── │
 │───────────────────────────────│ │ master                             14:52 ? │
-│▌› 1 other open                │ │ please look at the plan                    │
+│ nothing here                  │ │ please look at the plan                    │
 │                               │                                              │
 │                               │                                              │
 │                               │                                              │
@@ -18,7 +18,7 @@
 │                               │ │ ❯ [PR #841] is anything left before I    │ │
 │                               │ │   merge it?                              │ │
 │                               │ ╰──────────────────────────────────────────╯ │
-│                               │ Ctrl+S send   Enter new line   Tab agent     │
+│› Queue · 0 queued · 1 other op│ Ctrl+S send   Enter new line   Tab agent     │
 ╰───────────────────────────────│ Esc draft   Ctrl+O context   Ctrl+N mode     │
 ›                               │                                       1 line │
                                 ╰──────────────────────────────────────────────╯

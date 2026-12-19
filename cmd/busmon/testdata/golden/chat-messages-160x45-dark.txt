@@ -18,7 +18,7 @@
 │Done                                                           │ │ · @coder: the Board in blue                                                                │
 │In progress                           0 Review                 │ │ · @architect: the specs                                                                    │
 │─────────────────────────────────────── ───────────────────────│ │                                                                                            │
-│▌› 1 other open                          nothing here          │ │ Five choices left for the chat.                                                            │
+│ nothing here                            nothing here          │ │ Five choices left for the chat.                                                            │
 │                                                               │                                                                                              │
 │                                                               │ │ Charlie · You                                                                      15:07 ? │
 │                                                               │ │ A long line that wraps: word word word word word word word word word word word word word   │
@@ -39,7 +39,7 @@
 │                                                               │  ◆ master · needs your decision ──────────────────────────────────────────────────────────── │
 │                                                               │ ╭──────────────────────────────────────────────────────────────────────────────────────────╮ │
 │                                                               │ │ ❯  Send a directive to @master…                                                          │ │
-│                                                               │ │                                                                                          │ │
+│› Queue · 0 queued · 1 other open                              │ │                                                                                          │ │
 ╰───────────────────────────────────────────────────────────────│ ╰──────────────────────────────────────────────────────────────────────────────────────────╯ │
 ›                                                               │ Ctrl+S send   Enter new line   Tab agent   Esc draft   Ctrl+O context   Ctrl+N mode  0 lines │
                                                                 ╰──────────────────────────────────────────────────────────────────────────────────────────────╯

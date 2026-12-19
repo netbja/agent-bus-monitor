@@ -15,26 +15,26 @@
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────── 5 cards · 4 actions · 1 ⚠ ─╮
 │◆ 4 actions · foureyes waits on its terminal   T review                                                               │
 │Blocked · held · w nudge coder                                                                                        │
-│In progress               3 Review                   1 Blocked                  1                                     │
-│─────────────────────────── ────────────────────────── ──────────────────────────                                     │
-││ docs-fix             4h │ ╭────────────────────────╮ ╭────────────────────────╮                                     │
-││ coder2 · accepted 1h a… │ │ pr-42               4h │ │ held                4h │                                     │
-│╰─────────────────────────╯ │ coder · review       ⚠ │ │ coder · ✗ blocked      │                                     │
-│                            ╰────────────────────────╯ ╰────────────────────────╯                                     │
-│╭─────────────────────────╮                                                                                           │
-││ lexer                4h │                                                                                           │
-││ coder · accepted 20m a… │                                                                                           │
-│╰─────────────────────────╯                                                                                           │
-│                                                                                                                      │
-│╭─────────────────────────╮                                                                                           │
-││ parser               4h │                                                                                           │
-││ coder · accepted 3h ago │                                                                                           │
-│╰─────────────────────────╯                                                                                           │
-│                                                                                                                      │
-│ › 2 queued                                                                                                           │
-│                                                                                                                      │
-│▌› 1 other open                                                                                                       │
-│                                                                                                                      │
+│In progress               3 Review                   1 Blocked                  1 Task inspector                      │
+│─────────────────────────── ────────────────────────── ────────────────────────── ╭──────────────────────────────────╮│
+│╭─────────────────────────╮ ╭────────────────────────╮ ╭────────────────────────╮ │ docs-fix                         ││
+││ docs-fix             4h │ │ pr-42               4h │ │ held                4h │ │ Owner:        coder2             ││
+││ coder2 · accepted 1h a… │ │ coder · review       ⚠ │ │ coder · ✗ blocked      │ │ Started:      11:04              ││
+│╰─────────────────────────╯ ╰────────────────────────╯ ╰────────────────────────╯ │ Age:          4h                 ││
+│                                                                                  │                                  ││
+│╭─────────────────────────╮                                                       │ accepted 1h ago                  ││
+││ lexer                4h │                                                       │ started 14:04  ·  no estimate y… ││
+││ coder · accepted 20m a… │                                                       │ c reply · r reply here · v page  ││
+│╰─────────────────────────╯                                                       │                                  ││
+│                                                                                  │                                  ││
+│╭─────────────────────────╮                                                       │                                  ││
+││ parser               4h │                                                       │                                  ││
+││ coder · accepted 3h ago │                                                       │                                  ││
+│╰─────────────────────────╯                                                       │                                  ││
+│                                                                                  │                                  ││
+│                                                                                  │                                  ││
+│                                                                                  │                                  ││
+│› Queue · 2 queued · 1 other open                                                 ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- enter unfold   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   F1 help   F5 health           
+ + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   F1 help   F5 health           

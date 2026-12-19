@@ -7,7 +7,7 @@
 │Don│                                                                      │   │
 │In │ An agent that needs your decision asks a question. It is a card in   │   │
 │───│ master's chat (T opens it), and the agent reads waiting.             │   │
-│▌› │                                                                      │   │
+│ no│                                                                      │   │
 │   │   ! F4  open its questions                                           │   │
 │   │   1-9   pick an answer                                               │   │
 │   │   o     Other: write your own answer in the compose window           │   │
@@ -18,7 +18,7 @@
 │   ╰──────────────────────────────────────────────────────────────────────╯   │
 │                                                                              │
 │                                                                              │
-│                                                                              │
+│› Queue · 0 queued · 1 other open                                             │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

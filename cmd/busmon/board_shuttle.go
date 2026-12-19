@@ -129,13 +129,7 @@ func (m *Model) ghostRows(rows []boardLine, f flight, w int) []boardLine {
 	if len(rows) == 1 && rows[0].key == "" && rows[0].ghost == "" { // "nothing here": the ghost is the column
 		return ghost
 	}
-	at := len(rows) // last, but above the column's tail folds (queued, other open)
-	for i, r := range rows {
-		if r.key == boardFoldQueued || r.key == boardFoldOther {
-			at = i
-			break
-		}
-	}
+	at := len(rows) // last (the queued cards are the Queue drawer's, board-v3-plan §4)
 	if f.tr.Next != "" {
 		for i, r := range rows {
 			if r.key == f.tr.Next {

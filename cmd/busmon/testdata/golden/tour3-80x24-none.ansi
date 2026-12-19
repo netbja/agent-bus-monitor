@@ -7,7 +7,7 @@
 [1m│[m[1mDon[m[1m│[m                                                                      [1m│[m[1m   [m[1m│[m
 [1m│[m[1mIn [m[1m│[m An agent that needs your decision asks a question. It is a card in   [1m│[m   [1m│[m
 [1m│[m───[1m│[m master's chat (T opens it), and the agent reads waiting.             [1m│[m   [1m│[m
-[1m│[m[7m▌[m[7m› [m[1m│[m                                                                      [1m│[m   [1m│[m
+[1m│[m no[1m│[m                                                                      [1m│[m   [1m│[m
 [1m│[m   [1m│[m   [1m! F4[m  open its questions                                           [1m│[m   [1m│[m
 [1m│[m   [1m│[m   [1m1-9[m   pick an answer                                               [1m│[m   [1m│[m
 [1m│[m   [1m│[m   [1mo[m     Other: write your own answer in the compose window           [1m│[m   [1m│[m
@@ -18,7 +18,7 @@
 [1m│[m   [1m╰──────────────────────────────────────────────────────────────────────╯[m   [1m│[m
 [1m│[m                                                                              [1m│[m
 [1m│[m                                                                              [1m│[m
-[1m│[m                                                                              [1m│[m
+[1m│[m› [1mQueue[m · 0 queued · 1 other open                                             [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                               
  [1menter[m next   [1m←[m back   [1mesc[m skip                                                 

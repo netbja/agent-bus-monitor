@@ -43,7 +43,7 @@ const (
 	placeMerge
 	placeReview
 	placeInProgress
-	placeQueued // In progress's fold, "› N queued"
+	placeQueued // the Queue drawer's, "▸ Queue · N queued" (board-v3-plan §4)
 	placeOther  // In progress's second fold, "› N other open": a thread with no stage
 	placeDone
 	placeOff  // not on the board: Plan's rows, the alert line's
@@ -109,11 +109,14 @@ type boardItem struct {
 // group says the item is a group card.
 func (it boardItem) group() bool { return len(it.Cards) > 1 }
 
-// boardModel is the board: its columns, and In progress's two folds.
+// boardModel is the board: its columns, and the Queue drawer's two lists.
 type boardModel struct {
 	Cols   [boardCols][]boardItem
-	Queued []boardCard // requested, or a plan task waiting on another: "› N queued"
-	Other  []boardCard // a thread with no stage (filter all): "› N other open"
+	Queued []boardCard // requested, or a plan task waiting on another: the Queue drawer's (board-v3-plan §4)
+	Other  []boardCard // a thread with no stage (filter all): the Queue drawer's Other open
+	// Lifted are the queued and other cards drawn in In progress for their
+	// mark or item (§3.2): counted there, named on the Queue's line.
+	Lifted int
 	// You are the cards with an attention item, in Now's order: in their
 	// columns, or on no column when they have no stage. Not drawn as a
 	// column: the header's count, T and the Plan's count read it (§4.2).
@@ -169,6 +172,7 @@ func boardOf(nm nowModel, in nowInput, all bool) boardModel {
 			if len(card.Marks) > 0 || len(card.Attn) > 0 { // a mark or an item is never hidden in a fold (§3.2)
 				card.Col, card.Queued = boardInProgress, true
 				cols[boardInProgress] = append(cols[boardInProgress], card)
+				b.Lifted++
 				continue
 			}
 			b.Queued = append(b.Queued, card)
@@ -176,6 +180,7 @@ func boardOf(nm nowModel, in nowInput, all bool) boardModel {
 			if len(card.Attn) > 0 { // an item is never hidden in a fold (§3.2)
 				card.Col = boardInProgress
 				cols[boardInProgress] = append(cols[boardInProgress], card)
+				b.Lifted++
 				continue
 			}
 			b.Other = append(b.Other, card)
@@ -286,7 +291,7 @@ func (b *boardModel) place(r nowRow, in nowInput) (boardCard, boardPlace) {
 		p, mark, ok := recordPlace(rec, ask)
 		if !ok {
 			b.Unplaced = append(b.Unplaced, rec.Kind+"/"+rec.Word)
-			p = placeOther // shown, never lost: In progress's other open fold
+			p = placeOther // shown, never lost: the Queue's Other open
 		}
 		if mark != nil {
 			card.Marks = append(card.Marks, *mark)

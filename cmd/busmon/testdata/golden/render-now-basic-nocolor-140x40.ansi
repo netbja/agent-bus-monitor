@@ -15,26 +15,26 @@
 [1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m  [m[1m───────────────────────────────────────────────────────────────────[m 2 cards · 4 actions · 1 ⚠ [1m─╮[m
 [1m│[m[1m◆ 4 actions[m · foureyes waits on its terminal   [1mT[m review                                                                                   [1m│[m
 [1m│[m[1mNo eligible reviewer[m · park-cmd: review asked, no reviewer dispatched · w nudge coder2                                                    [1m│[m
-[1m│[m[1mIn progress[m                     1 [1mReview[m                          1 [1mBlocked[m                         0                                     [1m│[m
-[1m│[m───────────────────────────────── ───────────────────────────────── ─────────────────────────────────                                     [1m│[m
-[1m│[m╭───────────────────────────────╮ ╭───────────────────────────────╮  nothing here                                                         [1m│[m
-[1m│[m│ [1mtag-release              [m 30m │ │ [1mpark-cmd                  [m 2h │                                                                       [1m│[m
-[1m│[m│ release · accepted 30m ago    │ │ coder2 · review             ⚠ │                                                                       [1m│[m
-[1m│[m╰───────────────────────────────╯ ╰───────────────────────────────╯                                                                       [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
-[1m│[m[7m▌[m[7m› 1 other open                  [m                                                                                                         [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
+[1m│[m[1mIn progress[m                     1 [1mReview[m                          1 [1mBlocked[m                         0 [1mTask inspector                      [m[1m│[m
+[1m│[m───────────────────────────────── ───────────────────────────────── ───────────────────────────────── ╭──────────────────────────────────╮[1m│[m
+[1m│[m╭───────────────────────────────╮ ╭───────────────────────────────╮  nothing here                     │ [1mtag-release                     [m │[1m│[m
+[1m│[m│[7m [m[1;7mtag-release              [m[7m 30m [m│ │ [1mpark-cmd                  [m 2h │                                   │ Owner:        release            │[1m│[m
+[1m│[m│[7m [m[7mrelease · [m[7maccepted[m[7m 30m ago    [m│ │ coder2 · review             ⚠ │                                   │ Requested by: master             │[1m│[m
+[1m│[m╰───────────────────────────────╯ ╰───────────────────────────────╯                                   │ Started:      14:34              │[1m│[m
+[1m│[m                                                                                                      │ Age:          30m                │[1m│[m
+[1m│[m                                                                                                      │                                  │[1m│[m
+[1m│[m                                                                                                      │ accepted 30m ago                 │[1m│[m
+[1m│[m                                                                                                      │ started 14:34  ▇▇▇▇▇░░░░░  ~50%… │[1m│[m
+[1m│[m                                                                                                      │ c reply · r reply here · v page  │[1m│[m
+[1m│[m                                                                                                      │                                  │[1m│[m
+[1m│[m                                                                                                      │                                  │[1m│[m
+[1m│[m                                                                                                      │                                  │[1m│[m
+[1m│[m                                                                                                      │                                  │[1m│[m
+[1m│[m                                                                                                      │                                  │[1m│[m
+[1m│[m                                                                                                      │                                  │[1m│[m
+[1m│[m                                                                                                      │                                  │[1m│[m
+[1m│[m                                                                                                      │                                  │[1m│[m
+[1m│[m› [1mQueue[m · 0 queued · 1 other open                                                                     ╰──────────────────────────────────╯[1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                                           
- [1menter[m unfold   [1m←→ h l[m column   [1md[m done   [1mT[m inbox   [1mp P[m plan   [1mtab[m frame   [1m/ ^P[m commands   [1m1-3[m tabs   [1m↑↓ j k[m select   [1mF1[m help   [1mF5[m health    
+ [1m+ -[m priority   [1m←→ h l[m column   [1md[m done   [1mT[m inbox   [1mp P[m plan   [1mtab[m frame   [1m/ ^P[m commands   [1m1-3[m tabs   [1m↑↓ j k[m select   [1mF1[m help   [1mF5[m health    

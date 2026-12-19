@@ -130,21 +130,33 @@ func TestBoardMoves(t *testing.T) {
 	if m.ui.now.col != boardInProgress || m.lists.now.Selected() == "" {
 		t.Fatalf("start: column %v, selected %q", m.ui.now.col, m.lists.now.Selected())
 	}
-	m.selectCardKey("task:busmon-charm-b") // In progress's first card: the start is its other-open fold (the items')
+	m.selectCardKey("task:busmon-charm-b") // In progress's one card: ↓ past it is the Queue's line (board-v3-plan §2.6)
 	first := m.lists.now.Selected()
-	m = keys(t, m, kDown)
-	second := m.lists.now.Selected()
-	if second == first || second == "" {
-		t.Fatalf("↓ stayed on %q", first)
+	if m = keys(t, m, kDown); !m.ui.now.qFocus || m.lists.now.Selected() != queueLineKey {
+		t.Fatalf("↓ past In progress's last card: focus in the Queue %v, selected %q", m.ui.now.qFocus, m.lists.now.Selected())
+	}
+	if m = keys(t, m, kUp); m.ui.now.qFocus || m.lists.now.Selected() != first {
+		t.Fatalf("↑ from the Queue's line: focus in it %v, selected %q, want %q", m.ui.now.qFocus, m.lists.now.Selected(), first)
 	}
 	m = keys(t, m, 'l')
 	if m.ui.now.col != boardReview {
 		t.Fatalf("l: column %v", m.ui.now.col)
 	}
-	m = keys(t, m, 'h')
-	if m.ui.now.col != boardInProgress || m.lists.now.Selected() != second {
-		t.Fatalf("h: column %v selected %q, want In progress's %q again", m.ui.now.col, m.lists.now.Selected(), second)
+	top := m.lists.now.Selected()
+	m = keys(t, m, kDown)
+	second := m.lists.now.Selected()
+	if second == top || second == "" {
+		t.Fatalf("↓ stayed on %q", top)
 	}
+	m = keys(t, m, 'h')
+	if m.ui.now.col != boardInProgress || m.lists.now.Selected() != first {
+		t.Fatalf("h: column %v selected %q, want In progress's %q again", m.ui.now.col, m.lists.now.Selected(), first)
+	}
+	m = keys(t, m, 'l')
+	if m.ui.now.col != boardReview || m.lists.now.Selected() != second {
+		t.Fatalf("l: column %v selected %q, want Review's %q again", m.ui.now.col, m.lists.now.Selected(), second)
+	}
+	m = keys(t, m, 'h')
 	m = keys(t, m, kLeft)
 	if m.ui.now.col != boardInProgress || m.ui.focus != PanelNow {
 		t.Fatalf("← at the edge: column %v focus %v", m.ui.now.col, m.ui.focus)
@@ -173,8 +185,8 @@ func TestBoardDrawerUnderTheBoard(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 160, 45, nil)
 	m.selectCardKey("task:spec-review")
-	inner := m.layout.Lower.H - 2 - m.boardV.y0() // under the bottleneck line
-	if n := len(m.boardV.pane); n == 0 || n > inner || m.boardV.boardH != inner {
+	inner := m.layout.Lower.H - 2 - m.boardV.y0() // under the bottleneck line; the Queue's line under the columns (board-v3-plan §4)
+	if n := len(m.boardV.pane); n == 0 || n > inner || m.boardV.boardH+len(m.boardV.queue) != inner {
 		t.Fatalf("pane %d lines, board %d rows, inside %d", n, m.boardV.boardH, inner)
 	}
 	if row := boardPaneRow(m, 2); !strings.Contains(row, "spec-review") {
@@ -427,8 +439,8 @@ func TestBoardDrawerAtMostHalf(t *testing.T) {
 	if !m.selectCardKey("task:acl-sync-3") {
 		t.Fatal("no acl-sync-3 card")
 	}
-	h := m.layout.Lower.H - 2 - m.boardV.y0() // under the bottleneck line
-	if n := len(m.boardV.pane); n == 0 || n > h || m.boardV.boardH != h {
+	h := m.layout.Lower.H - 2 - m.boardV.y0() // under the bottleneck line; the Queue's line under the columns (board-v3-plan §4)
+	if n := len(m.boardV.pane); n == 0 || n > h || m.boardV.boardH+len(m.boardV.queue) != h {
 		t.Fatalf("pane %d lines, board %d rows, inside %d", n, m.boardV.boardH, h)
 	}
 	found := false
@@ -520,7 +532,7 @@ func TestBoardDrawerFollowsTheSelection(t *testing.T) {
 		m = keys(t, m, k)
 		sel := m.lists.now.Selected()
 		if _, isRow := m.nowRowByKey(sel); !isRow {
-			continue // a fold line: no card
+			continue // the Queue's line: no card
 		}
 		if !drawerNames(t, m, sel) {
 			t.Fatalf("move %d (%c): the pane does not name the selected %q:\n%s", i, k, sel, m.grid().plain())

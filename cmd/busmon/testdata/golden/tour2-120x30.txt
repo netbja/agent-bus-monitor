@@ -14,7 +14,7 @@
 │Done                 │   i     the line: @coder please rebase                                   │                     │
 │In progress          │   I ^O  the compose window, several lines; Ctrl+S sends                  │                     │
 │─────────────────────│                                                                          │                     │
-│▌› 1 other open      │ Text without @name is a broadcast nobody reads: busmon asks for a second │                     │
+│ nothing here        │ Text without @name is a broadcast nobody reads: busmon asks for a second │                     │
 │                     │ enter before it sends one.                                               │                     │
 │                     │                                                                          │                     │
 │                     │ ○ ● ○ ○ ○   enter next · ← back · esc skip                               │                     │
@@ -24,7 +24,7 @@
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-│                                                                                                                      │
+│› Queue · 0 queued · 1 other open                                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  enter next   ← back   esc skip                                                                                         

@@ -17,14 +17,14 @@
 ││ coder · accepted 20m ago              │ │ coder2 → master · 3h             ││
 │╰───────────────────────────────────────╯ │ approved by foureyes             ││
 │                                          │ started 12:04  ·  no estimate y… ││
-│ ▼ 5 queued                               │ w nudge · c reply · r reply here ││
-│                                          │ v page                           ││
-│╭───────────────────────────────────────╮ │                                  ││
-││ cleaning-6-wake wake on demand, as …  │ │                                  ││
-││ coder · waits · after cleaning-5      │ │                                  ││
-│╰───────────────────────────────────────╯ │                                  ││
-│                                          │                                  ││
-│╭───────────────────────────────────────╮ ╰──────────────────────────────────╯│
+│▼ Queue  [ All 5 ]  Requested 1  Waiting… │ w nudge · c reply · r reply here ││
+│ Task    Agent        State       Wa… 1/5 │ v page                           ││
+│ cleani… coder        waiting     cleani… │                                  ││
+│ cleani… coder        waiting     cleani… │                                  ││
+│ cleani… coder        waiting     cleani… │                                  ││
+│ code-i… coder        waiting     code-i… │                                  ││
+│ notes-… docs         requested   —       │                                  ││
+│                                          ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  + - priority   ←→ h l column   d done   T inbox   F1 help   F5 health          

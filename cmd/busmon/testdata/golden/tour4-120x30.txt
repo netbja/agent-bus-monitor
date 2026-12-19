@@ -4,17 +4,17 @@
 ╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
 │    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
 │▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the…┃
-│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot · armed            see my ask             ┃
-│  ▲ sentinel       bl╭─ Useful keys ────────────────────────────────────────────────────── 4/5 ─╮alth ok              │
-│  ✓ architect      do│                                                                          │ec merged            │
-│  ○ coder          pa│   T      the chat on master at the oldest open card: what waits for you  │smon-charm-b: b1 she…▼
-╰─────────────────────│   enter  open a line (once: in place; twice: the full text)              │─────────────────────╯
-╭─  1 Board   2 Plan  │   u      the next unread line for you                                    │0 cards · 4 actions ─╮
-│◆ 4 actions · foureye│   p P    the Plan full screen (esc returns)                              │                     │
+│  ♙ master         wa╭─ Useful keys ────────────────────────────────────────────────────── 4/5 ─╮e my ask             ┃
+│  ▲ sentinel       bl│                                                                          │alth ok              │
+│  ✓ architect      do│   T      the chat on master at the oldest open card: what waits for you  │ec merged            │
+│  ○ coder          pa│   enter  open a line (once: in place; twice: the full text)              │smon-charm-b: b1 she…▼
+╰─────────────────────│   u      the next unread line for you                                    │─────────────────────╯
+╭─  1 Board   2 Plan  │   p P    the Plan full screen (esc returns)                              │0 cards · 4 actions ─╮
+│◆ 4 actions · foureye│   Q [ ]  the Board's Queue under the columns, and its filter             │                     │
 │Done                 │   f      filter Activity                                                 │                     │
 │In progress          │   + -    Board and Plan: a tracked request's priority; agents take high  │                     │
 │─────────────────────│          first                                                           │                     │
-│▌› 1 other open      │   F1 ?   help, every key                                                 │                     │
+│ nothing here        │   F1 ?   help, every key                                                 │                     │
 │                     │   F3     services                                                        │                     │
 │                     │   F5     project health                                                  │                     │
 │                     │   q      quit                                                            │                     │
@@ -24,7 +24,7 @@
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-│                                                                                                                      │
+│› Queue · 0 queued · 1 other open                                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  enter next   ← back   esc skip                                                                                         

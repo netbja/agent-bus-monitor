@@ -7,7 +7,7 @@
 [1m│[m[1mDon[m[1m│[m                                                                      [1m│[m[1m   [m[1m│[m
 [1m│[m[1mIn [m[1m│[m [1mi[m opens the line at the bottom. Type @name then your text: that      [1m│[m   [1m│[m
 [1m│[m───[1m│[m agent is woken and reads it. @all reaches every agent;[1m tab[m completes [1m│[m   [1m│[m
-[1m│[m[7m▌[m[7m› [m[1m│[m a name.                                                              [1m│[m   [1m│[m
+[1m│[m no[1m│[m a name.                                                              [1m│[m   [1m│[m
 [1m│[m   [1m│[m                                                                      [1m│[m   [1m│[m
 [1m│[m   [1m│[m   [1mi[m     the line: @coder please rebase                               [1m│[m   [1m│[m
 [1m│[m   [1m│[m   [1mI[m [1m^O[m  the compose window, several lines;[1m Ctrl+S[m sends              [1m│[m   [1m│[m
@@ -18,7 +18,7 @@
 [1m│[m   [1m│[m ○ ● ○ ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                           [1m│[m   [1m│[m
 [1m│[m   [1m╰──────────────────────────────────────────────────────────────────────╯[m   [1m│[m
 [1m│[m                                                                              [1m│[m
-[1m│[m                                                                              [1m│[m
+[1m│[m› [1mQueue[m · 0 queued · 1 other open                                             [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                               
  [1menter[m next   [1m←[m back   [1mesc[m skip                                                 
