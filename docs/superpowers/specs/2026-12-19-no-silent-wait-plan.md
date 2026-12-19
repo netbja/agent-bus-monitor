@@ -132,6 +132,66 @@ close`). A reviewer that answered `inconclusive` keeps the gate open by design (
 - review-queue keeps its half-approved part (§1.3); its gate part moves to `gate-owed` (one owner per
   fact; a removal: grep the whole repository for its names before the challenge, CLAUDE.md).
 
+#### S2a. What the reviewer is doing (§6 D3's condition)
+
+Every rung 2 and 3 of `gate-owed` for a reviewer with a live pane says what it is doing, from two facts
+the dispatcher already keeps, so master tells a long review from a real block at once:
+
+`<reviewer>: last tool <name> at <hh:mm>; last output <age> ago` — or `output moving`, or the word
+`unknown` for a fact not read, with its reason.
+
+- **Last output: the screen observation, no new read.** `Observation.ScreenSince` (`bus/observed.go:37-40`),
+  the Redis TIME of the first reading of the current screen hash by the same pid, carried by
+  `carryScreen` (`dispatch/observe.go:165-183`): the same pid and hash keep it; a new hash or pid restarts
+  it at this reading; no hash sets it to 0. A hash exists only for a **settled** screen: the terminal's
+  `OutputAt` (its last write) unchanged across the read and older than the settle delay
+  (`dispatch/hostruntime.go:172-173, 189-192`). So `At - ScreenSince` is how long the output has not
+  moved (to within the settle delay), and 0 reads `output moving`. Input example: pid 41, hash `h1` at
+  10:00, `h1` at 10:03 → `ScreenSince` 10:00, "last output 3 min ago"; `h2` at 10:04 → 10:04. Screen text
+  is never written to Redis (`bus/observed.go:33-35`); only this time leaves.
+- **Last tool: the transcript, read where it is read today.** The dispatcher's usage chore
+  (`usageRefresh`, `internal/dispatchsvc/healthchores.go:14-36`, a health-pass chore,
+  `internal/dispatchsvc/healthchecks.go:54`) calls `usage.CollectAgentUsage` (`usage/agents.go:19-49`):
+  for each agent with a proved session (`PID != 0`, `ValidSessionID(IdentSession)`), it reads the
+  session's transcript (`ReadTranscript`, `usage/transcript.go:82`: the last 512 KiB, `:16`, the whole
+  file if no usable turn is there) and keeps the last main-thread assistant turn with usage
+  (`parseEntry`, `:152`: drops a non-`assistant` type, `isSidechain`, no `usage`; keeps model, token
+  sum, timestamp). It is extended, not duplicated: `parseEntry` also reads that turn's
+  `message.content[]` and keeps the **name** of its last `type: "tool_use"` item, and the scan keeps the
+  last turn that had one (a later text-only turn does not erase it). Probe (Claude Code 2.1.353, my own
+  session's transcript, 2026-12-19): an assistant entry's tool item has keys `caller, id, input, name,
+  type`, e.g. `name: "Bash"`, timestamp `2026-12-19T17:38:41.516Z`. Only `name` is read, never `input`;
+  a name that does not match `^[A-Za-z0-9_.:-]{1,80}$` (MCP names included, `mcp__server__tool`) is
+  dropped as `unknown`. `Transcript` gains `LastTool string`, `LastToolTS int64`; `bus.UsageSnapshot`
+  (`bus/stream.go:242-251`) gains `last_tool`, `last_tool_ts`, additive and omitempty, written by the
+  same `FencedSetUsage` (`bus/stream.go:1262`). No hook on every tool call: that sits on the hot path,
+  with a 2-second hook budget (`docs/memory/open-questions/2026-11-19-ci-loop-and-status-ideas.md:157`).
+- **Not covered, each said in the words, each tested:** a client with no transcript reader (Codex,
+  Grok, Kimi, agy: `CollectAgentUsage` skips an agent with no proved session) → `last tool unknown (no
+  transcript for <client>)`; an unproved session → `unknown (session not proved)`; no tool in the read
+  window → `last tool none in the transcript's tail`; a stale observation (`Fresh` false) or another pid
+  → `last output unknown (no fresh reading)`.
+
+**Output still for more than `dispatch.stuck_after`: the stuck rule, not the ladder.** The
+"may be waiting for you" rule is `attention.ScreenStuck` (`attention/attention.go:145-155`): it compares
+`Obs.OwnPID`, `Obs.State == "unknown"`, `ScreenSince` set, `Obs.Fresh(now)`, `At - ScreenSince >
+StuckAfter` (strictly: 120 s shows nothing, 121 s shows it), and the declared state neither `blocked` nor
+`waiting`, with no open ask. Its ring is `stuckNotices` (`dispatch/promptnotify.go:180-233`, the same
+comparisons, once per `pid:ScreenSince` episode); its words, `stuckWords` (`cmd/busmon/agents.go:727`).
+`StuckAfter` is `dispatch.stuck_after`, default **2 minutes** (`config/keys.go:436`): the person's 2
+minutes is this setting, no new one. So, for a reviewer owing a gate:
+
+- `ScreenStuck` holds (the same function is called, not re-derived) → `gate-owed` sends no rung of its
+  own for that reviewer: the stuck rule has already put it in For you and rung the person. Its health
+  detail says `<reviewer>: handed to the stuck rule (screen still since <hh:mm>)`. When the screen moves,
+  the stuck episode ends and the ladder goes on from its marks (no rung repeated: the once-marks hold).
+- The screen still past `stuck_after` but `ScreenStuck` false because the observation reads a known
+  state: **idle** (the client is ready) → the "live, idle" row (rung 1, the waking directive), whatever
+  the reviewer declared; **blocked** on a prompt → the prompt rule (`PromptBlocked`, `:141-143`), as
+  today; **busy** with a still screen cannot reach the hand-over: a client that writes anything (a spinner,
+  a seconds counter) is never settled, so it has no hash and `ScreenSince` 0 (`output moving`); a busy
+  signature on a settled, silent screen stays on the 2×/3× ladder with the words above.
+
 ### S3. An accepted request never idles silently (K3's cousin)
 
 idle-implementer also reads **accepted** requests (`internal/dispatchsvc/idleimplementer.go:54`): an
@@ -169,7 +229,10 @@ repository code.
 It depends on the dispatcher running and holding the lease, and on the health loop's pass (best effort
 on timing: a period is measured between passes). Not covered, each tested as "rung 3 fires": a reviewer
 that answers nothing in a live, working pane (it says working: rung 2-3 only); a role with no profile
-(auto-pop declines, rung 2); `notify.on` off (the notice is in busmon only).
+(auto-pop declines, rung 2); `notify.on` off (the notice is in busmon only). S2a's words depend on the
+observation being fresh and on a transcript reader (Claude Code only); each other case prints
+`unknown` with its reason (tested, §5). The hand-over to the stuck rule is as good as the screen hash:
+a client whose idle screen keeps changing (a clock) never reads stuck and stays on the ladder.
 
 **What stays the person's** (decisions cited): one approval being enough (`delivery.single_approval`
 is PersonOnly, `config/keys.go:805`); relaunching an agent whose departure was declared by master or the
@@ -181,7 +244,7 @@ by its challenger or a person).
 | Step | Files | After |
 |---|---|---|
 | **S1** resume after clear | `dispatch/clear.go`, `dispatch/clear_test.go`, `dispatch/handoffclear_test.go`, `health/stall.go` (clear-stall: an unproved cleared record is its, rung 2-3), `health/stall_test.go`, `docs/operator-notes.d/no-silent-wait-s1.md` | now |
-| **S2** gate-owed | new `health/gateowed.go` (+test), new `internal/dispatchsvc/gateowed.go` (+test), `internal/dispatchsvc/stallchecks.go` (registration), `health/health.go` (its Definition), `dispatch/health.go` (stall-wake list, `:180`), `dispatch/autopop.go` (the gate trigger), `health/reviewqueue.go`, `internal/dispatchsvc/reviewqueue.go` (gate part removed), operator note | now, beside S1 (no shared file) |
+| **S2** gate-owed | new `health/gateowed.go` (+test), new `internal/dispatchsvc/gateowed.go` (+test), `internal/dispatchsvc/stallchecks.go` (registration), `health/health.go` (its Definition), `dispatch/health.go` (stall-wake list, `:180`), `dispatch/autopop.go` (the gate trigger), `health/reviewqueue.go`, `internal/dispatchsvc/reviewqueue.go` (gate part removed), S2a: `usage/transcript.go`, `usage/agents.go` (+tests, a recorded transcript in `usage/testdata/`), `bus/stream.go` (`UsageSnapshot`'s two fields), operator note | now, beside S1 (no shared file) |
 | **S3** accepted and idle | `health/idleimplementer.go`, `internal/dispatchsvc/idleimplementer.go` (+tests), operator note (idle-implementer is in the stall-wake list already, `dispatch/health.go:180`: no edit there) | now, beside S1, S2 (no shared file) |
 | **S4** notice rings | `internal/dispatchsvc/notifyfacts.go` (+test), `bus/once.go` (the field), `bus/once_test.go`, operator note | now, beside S1 |
 
@@ -218,6 +281,17 @@ Sizes: S1 M, S2 L, S3 S, S4 S.
   before 3×; the gate closed by a verdict between two passes → the episode ends, nothing more. The
   team **busy** in every case (the review-queue gap). review-queue: the half-approved case still fires,
   the gate case no longer does there (one wake, not two).
+- **S2a, one per path:** a rung-2 note for a Claude reviewer carries `last tool Bash at <t>` and `last
+  output N min ago` (recorded transcript; observation with `ScreenSince`); `ScreenSince` 0 → `output
+  moving`; a Codex reviewer → `last tool unknown (no transcript for codex)`; unproved session →
+  `unknown (session not proved)`; a transcript whose tail has no `tool_use` → `none in the transcript's
+  tail`; a text-only turn after a tool turn still names the tool; a `tool_use` with `input` holding a
+  secret-looking string → the snapshot holds the name only (grep the written JSON); a name failing the
+  pattern → `unknown`; a stale observation → `last output unknown (no fresh reading)`. Stuck hand-over:
+  screen still 121 s, state `unknown`, gate open, team busy → no `gate-owed` rung, the detail says
+  `handed to the stuck rule`, one stuck notice (`stuckNotices`); 120 s → neither; the screen moves after
+  → the next rung fires once, none repeated; screen still with state `idle` → the idle row's waking
+  directive; with `PromptBlocked` → the prompt rule only.
 - **S3:** accepted + idle → the agent's directive, then master, then the person; `review`, `blocked`,
   hand-off declared, parked, `waiting` → nothing; a commit or report since → nothing.
 - **S4:** idle-master's person notice and S2's rung 3 produce a `blocked` notify event; team-stall's
@@ -237,4 +311,7 @@ No new setting.
 
 **D3. A reviewer that is working but never answers** (declares `working` with a gate open past 3
 periods: read-only, sandboxed, stuck). Master at 2×, the person at 3×, as the table says; never a nudge
-to a working agent.
+to a working agent. **Condition (the person, 2026-12-19, master's directive `1797701799468-0`):** the alert
+says what the reviewer is doing, its last tool and the time of its last output (S2a); if its output
+has not moved for more than 2 minutes (`dispatch.stuck_after`), the existing "may be waiting for you"
+rule applies, not the 2×/3× delay (S2a, the stuck hand-over).
