@@ -80,6 +80,22 @@ func TestQueueLiftRule(t *testing.T) {
 	}
 }
 
+// The other path into the lift rule: an other-open card with an item.
+func TestQueueLiftRuleOtherOpen(t *testing.T) {
+	pinLocal(t)
+	m := queueShell(t, 160, 45, func(s *snapshot) { s.asks = askOn("rep-x", "1700000000000-0") })
+	if col := boardColText(m, boardInProgress); !strings.Contains(col, "rep-x") {
+		t.Fatalf("rep-x with an ask is not drawn in In progress:\n%s", col)
+	}
+	if line := queueText(m); !strings.Contains(line, "0 other open") || !strings.Contains(line, "1 in In progress") {
+		t.Errorf("the collapsed line does not name the lifted card: %q", line)
+	}
+	m = keys(t, m, 'Q', 'Q')
+	if slices.Contains(queueKeys(m), "task:rep-x") {
+		t.Errorf("the lifted card is also a drawer row: %v", queueKeys(m))
+	}
+}
+
 // Each card is counted once, where it is drawn (§4): the three columns'
 // counts plus the drawer's rows equal the distinct card keys the build
 // placed; each filter's count is its rows.

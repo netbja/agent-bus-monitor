@@ -40,8 +40,9 @@ func TestForYouLastCardDetailReachable(t *testing.T) {
 	if c, ok := m.boardColOfKey("task:tag-release"); !ok || c != boardInProgress {
 		t.Fatalf("the fixture has no tag-release card in In progress (%v %v):\n%s", c, ok, m.grid().plain())
 	}
+	m = keys(t, m, kEnd) // the column's last card: its bottom (the fold that started there is the Queue's, board-v3-plan §4)
 	if strings.Contains(m.grid().plain(), detail) {
-		t.Fatal("the column fits: the test needs the overflow:\n" + m.grid().plain())
+		t.Fatal("the column fits: the test needs the overflow")
 	}
 	for i := 0; i < 12 && !strings.Contains(m.lists.now.Selected(), "tag-release"); i++ { // from the column's bottom, up
 		m = keys(t, m, tea.Key{Code: tea.KeyUp})
