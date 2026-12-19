@@ -41,8 +41,8 @@ func reviewCard(s *snapshot, task string, ago time.Duration) {
 			CreatedAt: shellNow.Add(-ago).UnixMilli(), AcceptedAt: shellNow.Add(-ago).UnixMilli()}}
 }
 
-// drawerNames is the detail pane's rule naming key's subject, as drawn
-// (board-redesign §3.2: the drawer's lines, at the right).
+// drawerNames is the inspector's box naming key's subject on its first line, as
+// drawn (board-v3-plan §3.3: the detail pane, at the right).
 func drawerNames(t *testing.T, m Model, key string) bool {
 	t.Helper()
 	return paneNames(t, m, key)
