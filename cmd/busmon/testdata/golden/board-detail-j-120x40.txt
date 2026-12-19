@@ -34,7 +34,7 @@
 │                                                                                  │                                  ││
 │                                                                                  │                                  ││
 │                                                                                  │                                  ││
-│▌ Queue · 1 queued · 0 other open   enter or Q opens                              ╰──────────────────────────────────╯│
+│› Queue · 1 queued · 0 other open   enter or Q opens                              ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  enter open   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   y copy   F1 help   F5 health    
