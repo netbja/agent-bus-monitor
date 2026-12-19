@@ -13,7 +13,7 @@
 │Next to land · 1                                                                                  │
 │In progress                  0 Review                       1 Task inspector                      │
 │────────────────────────────── ────────────────────────────── ╭──────────────────────────────────╮│
-│ › 1 other open                ╭────────────────────────────╮ │ request priority                 ││
+│ nothing here                  ╭────────────────────────────╮ │ request priority                 ││
 │                               │ request priority        1h │ │ Owner:        feat               ││
 │                               │ feat · merge · ready       │ │ Age:          1h                 ││
 │                               ╰────────────────────────────╯ │                                  ││
@@ -24,7 +24,7 @@
 │                                                              │                                  ││
 │                                                              │                                  ││
 │                                                              │                                  ││
-│                                                              ╰──────────────────────────────────╯│
+│› Queue · 0 queued · 1 other open                             ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   
  ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   F1 help   F5 health      

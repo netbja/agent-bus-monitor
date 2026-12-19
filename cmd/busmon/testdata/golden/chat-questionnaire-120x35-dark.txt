@@ -16,7 +16,7 @@
 │Done                                           │                                                                      │
 │In progress               0 Review             │ │ coder  15:14 ?                                                     │
 │─────────────────────────── ───────────────────│ │ ⚠ pending question: "Goldens?"                                     │
-│▌› 1 other open              nothing here      │ │   Enter on an empty input: its options                             │
+│ nothing here                nothing here      │ │   Enter on an empty input: its options                             │
 │                                               │                                                                      │
 │                                               │ │ ▼ Slice C3                                            2/3 answered │
 │                                               │ │   ✓ Base       origin/dev                                          │
@@ -29,7 +29,7 @@
 │                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
 │                                               │ │ ❯  Send a directive to @coder…                                   │ │
 │                                               │ │                                                                  │ │
-│                                               │ ╰──────────────────────────────────────────────────────────────────╯ │
+│› Queue · 0 queued · 1 other open              │ ╰──────────────────────────────────────────────────────────────────╯ │
 ╰───────────────────────────────────────────────│ Ctrl+S send   Enter new line   Tab agent   Esc draft                 │
 ›                                               │ Ctrl+O context   Ctrl+N mode                                 0 lines │
                                                 ╰──────────────────────────────────────────────────────────────────────╯

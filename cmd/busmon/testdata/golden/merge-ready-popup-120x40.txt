@@ -17,7 +17,7 @@
 │Waits on you · feat│                                                                              │                   │
 │In progress        │                                                                              │                   │
 │───────────────────│   PR 903  ▲ conflict with dev  3h                                            │                   │
-│▌› 1 other open    │     busmon: the merge-ready popup row and the merge detail, one verdict for  │                   │
+│ nothing here      │     busmon: the merge-ready popup row and the merge detail, one verdict for  │                   │
 │                   │     both, the title wrapped to two lines and the rest cut, so the person re… │                   │
 │                   │                                                                              │                   │
 │                   │   PR 904  ▲ stale approval: approved at f98091b, now e1e1e1e  30m            │                   │
@@ -34,7 +34,7 @@
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-│                                                                                                                      │
+│› Queue · 0 queued · 1 other open                                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- enter unfold   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   F1 help   F5 health           
+ ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   1-3 tabs   y copy   F1 help   F5 health      

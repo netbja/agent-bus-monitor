@@ -7,7 +7,7 @@
 [38;5;6m│[m[1mDon[m[38;5;6m│[m                                                                      [38;5;6m│[m[1m   [m[38;5;6m│[m
 [38;5;6m│[m[1;38;5;8mIn [m[38;5;6m│[m   [38;5;6mAgents[m      each agent, its state and how fresh it is              [38;5;6m│[m   [38;5;6m│[m
 [38;5;6m│[m[38;5;6m───[m[38;5;6m│[m   [38;5;6m1 Board[m     one card per task in the column of its stage: In       [38;5;6m│[m   [38;5;6m│[m
-[38;5;6m│[m[7;38;5;6m▌[m[7;38;5;8m› [m[38;5;6m│[m [38;5;7m              [mprogress, Review, Blocked; a warning is a mark on its  [38;5;6m│[m   [38;5;6m│[m
+[38;5;6m│[m [38;5;8mno[m[38;5;6m│[m [38;5;7m              [mprogress, Review, Blocked; a warning is a mark on its  [38;5;6m│[m   [38;5;6m│[m
 [38;5;6m│[m   [38;5;6m│[m [38;5;7m              [mcard, what waits for you a card in master's chat       [38;5;6m│[m   [38;5;6m│[m
 [38;5;6m│[m   [38;5;6m│[m   [38;5;13m2 Plan[m      the plan's roadmap: now, next, later                   [38;5;6m│[m   [38;5;6m│[m
 [38;5;6m│[m   [38;5;6m│[m   [38;5;2m3 Activity[m  everything said on the bus, live                       [38;5;6m│[m   [38;5;6m│[m
@@ -18,7 +18,7 @@
 [38;5;6m│[m   [38;5;6m│[m New project? Run agentbus init in your shell: it interviews you and  [38;5;6m│[m   [38;5;6m│[m
 [38;5;6m│[m   [38;5;6m│[m drafts a plan.                                                       [38;5;6m│[m   [38;5;6m│[m
 [38;5;6m│[m   [38;5;6m│[m                                                                      [38;5;6m│[m   [38;5;6m│[m
-[38;5;6m│[m   [38;5;6m│[m [38;5;6m● [m[38;5;7m○ ○ ○ ○ [m  [1;38;5;6menter[m[38;5;7m next · [m[1;38;5;6m←[m[38;5;7m back · [m[1;38;5;6mesc[m[38;5;7m skip                          [m [38;5;6m│[m   [38;5;6m│[m
+[38;5;6m│[m[38;5;8m› [m[1mQ[m[38;5;6m│[m [38;5;6m● [m[38;5;7m○ ○ ○ ○ [m  [1;38;5;6menter[m[38;5;7m next · [m[1;38;5;6m←[m[38;5;7m back · [m[1;38;5;6mesc[m[38;5;7m skip                          [m [38;5;6m│[m   [38;5;6m│[m
 [38;5;6m╰───╰──────────────────────────────────────────────────────────────────────╯───╯[m
 [38;5;6m›                                                                               [m
  [1;38;5;6menter[m[38;5;7m next[m   [1;38;5;6m←[m[38;5;7m back[m   [1;38;5;6mesc[m[38;5;7m skip                                                 [m

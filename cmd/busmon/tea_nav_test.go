@@ -346,6 +346,12 @@ func TestShellWheelScrollsEveryZone(t *testing.T) {
 					Type: "directive", From: "a00", Target: fmt.Sprintf("t%02d", i), Message: "t"})
 			}
 			m.refresh()
+			for _, it := range m.board.Cols[boardInProgress] { // the 30 tasks are one group card: unfolded, the Board scrolls (the queued ones are the Queue's, board-v3-plan §4)
+				if it.group() {
+					m.ui.now.open = map[string]bool{boardGroupKey(it): true}
+				}
+			}
+			m.refresh()
 			l := m.lists.of(p)
 			if l.top = 0; len(l.items) <= l.rows()+3 {
 				t.Fatalf("panel %d has too few rows to scroll: %d", p, len(l.items))

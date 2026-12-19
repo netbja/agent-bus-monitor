@@ -11,7 +11,7 @@
 ││ coder · accepted 20m ago              │ │ Requested by: master             ││
 │╰───────────────────────────────────────╯ │ Started:      14:04              ││
 │                                          │ Age:          1h                 ││
-│ › 1 queued                               │                                  ││
+│                                          │                                  ││
 │                                          │ accepted 20m ago                 ││
 │                                          │ started 14:44  ·  no estimate y… ││
 │                                          │ c reply · r reply here · v page  ││
@@ -24,7 +24,7 @@
 │                                          │                                  ││
 │                                          │                                  ││
 │                                          │                                  ││
-│                                          ╰──────────────────────────────────╯│
+│› Queue · 1 queued · 0 other open         ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  + - priority   ←→ h l column   d done   T inbox   F1 help   F5 health          

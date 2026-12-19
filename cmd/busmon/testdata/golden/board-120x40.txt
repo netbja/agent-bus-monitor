@@ -22,7 +22,7 @@
 ││ coder · accepted 20m a… │ │ coder · review       ⚠ │ │ qa · ✗ blocked · out … │ │ Requested by: master             ││
 │╰─────────────────────────╯ ╰────────────────────────╯ ╰────────────────────────╯ │ Started:      14:04              ││
 │                                                                                  │ Age:          1h                 ││
-│ › 1 queued                 ╭────────────────────────╮                            │                                  ││
+│                            ╭────────────────────────╮                            │                                  ││
 │                            │ spec-review        25m │                            │ accepted 20m ago                 ││
 │                            │ coder · review · wait… │                            │ started 14:44  ·  no estimate y… ││
 │                            ╰────────────────────────╯                            │ c reply · r reply here · v page  ││
@@ -34,7 +34,7 @@
 │                                                                                  │                                  ││
 │                                                                                  │                                  ││
 │                                                                                  │                                  ││
-│                                                                                  ╰──────────────────────────────────╯│
+│› Queue · 1 queued · 0 other open                                                 ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   F1 help   F5 health           

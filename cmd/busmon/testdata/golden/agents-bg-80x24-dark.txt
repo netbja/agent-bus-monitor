@@ -12,13 +12,13 @@
 │Done                                                                          │
 │In progress                             0                                     │
 │─────────────────────────────────────────                                     │
-│▌› 1 other open                                                               │
+│ nothing here                                                                 │
 │                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                                                                              │
+│› Queue · 0 queued · 1 other open                                             │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter agent   d del remove   T inbox   p P plan   F1 help   F5 health          
