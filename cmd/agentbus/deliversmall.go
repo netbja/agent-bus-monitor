@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -32,9 +33,10 @@ type smallClass struct {
 	Small        bool
 	Docs         bool // every path is documentation (docGlobs), none never small, binary or unreadable
 	Lines, Files int
-	Never        string // the first path a never-small glob matched
-	Binary       string // the first binary path
-	Unread       string // why a row could not be read
+	Never        string   // the first path a never-small glob matched
+	Binary       string   // the first binary path
+	Unread       string   // why a row could not be read
+	Paths        []string // each row's path, in the diff's order
 	MaxLines     int
 	MaxFiles     int
 }
@@ -68,6 +70,7 @@ func classify(numstat string, extra []string, maxLines, maxFiles int) smallClass
 			continue
 		}
 		p := f[2]
+		c.Paths = append(c.Paths, p)
 		if sep == "\n" && strings.HasPrefix(p, `"`) {
 			unread("a path git quoted cannot be read")
 		}
@@ -138,7 +141,7 @@ func (c smallClass) Reason() string {
 
 // defaultPolicy is §3.1's defaults: what --dry-run measures with when no
 // settings were read.
-var defaultPolicy = smallPolicy{Mode: "off", MaxLines: 150, MaxFiles: 5, SameProvider: "off"}
+var defaultPolicy = smallPolicy{Mode: "off", MaxLines: 150, MaxFiles: 5, SameProvider: "off", Depth: review.DepthPaths}
 
 // sizeOf classifies H's diff against its merge-base with baseRef under p's
 // limits and globs; why says what could not be read.
@@ -161,4 +164,29 @@ func sizeOf(git func(args ...string) (string, error), baseRef, h string, p small
 		return c, "the guardrail list could not be read: " + err.Error()
 	}
 	return classify(ns, append(append([]string(nil), p.Never...), guards...), p.MaxLines, p.MaxFiles), ""
+}
+
+// reviewClass is the review class of the change merge-base..h against
+// baseRef (claude-bp-guardrails-plan §3.2, review.Classify): the same diff
+// sizeOf reads and the base's guardrail list, never the head's. Any read that
+// fails, the merge-base, the diff, a row, the list, gives risky with why.
+func reviewClass(git func(args ...string) (string, error), baseRef, h string) (review.Class, string) {
+	mb, err := git("merge-base", baseRef, h)
+	mb = strings.TrimSpace(mb)
+	if err != nil || mb == "" {
+		return review.Risky, "no merge-base with " + baseRef
+	}
+	ns, err := git("diff", "--no-renames", "--numstat", "-z", mb, h)
+	if err != nil {
+		return review.Risky, "the diff against the merge-base could not be read"
+	}
+	guards, err := guardrail.Read(git, baseRef)
+	if err != nil {
+		return review.Risky, "the guardrail list could not be read: " + err.Error()
+	}
+	c := classify(ns, nil, math.MaxInt, math.MaxInt)
+	if c.Unread != "" {
+		return review.Risky, c.Unread
+	}
+	return review.Classify(c.Paths, true, append(guards, review.NeverSmall...)), ""
 }

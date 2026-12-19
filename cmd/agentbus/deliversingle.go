@@ -22,6 +22,9 @@ type smallPolicy struct {
 	MaxLines, MaxFiles int
 	Never              []string // delivery.never_small: globs added to the defaults
 	SameProvider       string   // delivery.same_provider_ok: off, docs or small
+	// Depth is review.depth (claude-bp §3.2): paths, the approvals by the
+	// change's class, which ignores Mode's small rule; off, two as before.
+	Depth string
 }
 
 // projectSmallPolicy reads them for project from config.toml: its
@@ -37,7 +40,8 @@ func projectSmallPolicy(getenv func(string) string, project string) (smallPolicy
 	}
 	get := func(name string) any { return config.ProjectValue(f, nil, project, name).Value }
 	p := smallPolicy{Mode: get("delivery.single_approval").(string), MaxLines: get("delivery.small_max_lines").(int),
-		MaxFiles: get("delivery.small_max_files").(int), SameProvider: get("delivery.same_provider_ok").(string)}
+		MaxFiles: get("delivery.small_max_files").(int), SameProvider: get("delivery.same_provider_ok").(string),
+		Depth: get("review.depth").(string)}
 	for _, g := range strings.Split(get("delivery.never_small").(string), ",") {
 		if g != "" {
 			p.Never = append(p.Never, g)

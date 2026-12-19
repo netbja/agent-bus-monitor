@@ -234,11 +234,13 @@ func TestDeliverOneApprovalOfTheSameProvider(t *testing.T) {
 	}
 }
 
-// Two approvals read no settings and no diff, and say nothing of a single
-// approval; the emergency flag still delivers a change that is not small.
+// Two approvals under review.depth = off read no diff and say nothing of a
+// single approval (the settings are read: under paths two approvals may not
+// be enough, claude-bp §3.2); the emergency flag still delivers a change that
+// is not small.
 func TestDeliverTwoApprovalsAndTheEmergencyUnchanged(t *testing.T) {
 	w := newDeliverWorld(t, "git@github.com:o/r.git")
-	w.deps.Policy = func() (smallPolicy, error) { t.Fatal("settings read with two approvals"); return smallPolicy{}, nil }
+	w.deps.Policy = func() (smallPolicy, error) { p := defaultPolicy; p.Depth = "off"; return p, nil }
 	if code, _, errw := w.run("master", "coder/x"); code != 0 || strings.Contains(w.r.body, "single approval") || w.r.did("git diff") {
 		t.Fatalf("exit %d: %s", code, errw)
 	}
@@ -295,7 +297,7 @@ func TestProjectSmallPolicy(t *testing.T) {
 	}
 	env := map[string]string{"XDG_CONFIG_HOME": cfg, "AGENT_BUS_DELIVERY_SINGLE_APPROVAL": "off", "AGENT_BUS_DELIVERY_SAME_PROVIDER_OK": "small"}
 	p, err := projectSmallPolicy(func(k string) string { return env[k] }, "morning")
-	want := smallPolicy{Mode: "small", MaxLines: 40, MaxFiles: 5, Never: []string{"roles/**", "*.sql"}, SameProvider: "docs"}
+	want := smallPolicy{Mode: "small", MaxLines: 40, MaxFiles: 5, Never: []string{"roles/**", "*.sql"}, SameProvider: "docs", Depth: "paths"}
 	if err != nil || !reflect.DeepEqual(p, want) {
 		t.Fatalf("%+v %v", p, err)
 	}
