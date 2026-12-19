@@ -185,8 +185,8 @@ func TestBoardDrawerUnderTheBoard(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 160, 45, nil)
 	m.selectCardKey("task:spec-review")
-	inner := m.layout.Lower.H - 2 - m.boardV.y0() // under the bottleneck line
-	if n := len(m.boardV.pane); n == 0 || n > inner || m.boardV.boardH+len(m.boardV.queue) != inner { // the Queue's line under the columns (board-v3-plan §4)
+	inner := m.layout.Lower.H - 2 - m.boardV.y0() // under the bottleneck line; the Queue's line under the columns (board-v3-plan §4)
+	if n := len(m.boardV.pane); n == 0 || n > inner || m.boardV.boardH+len(m.boardV.queue) != inner {
 		t.Fatalf("pane %d lines, board %d rows, inside %d", n, m.boardV.boardH, inner)
 	}
 	if row := boardPaneRow(m, 2); !strings.Contains(row, "spec-review") {
@@ -439,8 +439,8 @@ func TestBoardDrawerAtMostHalf(t *testing.T) {
 	if !m.selectCardKey("task:acl-sync-3") {
 		t.Fatal("no acl-sync-3 card")
 	}
-	h := m.layout.Lower.H - 2 - m.boardV.y0() // under the bottleneck line
-	if n := len(m.boardV.pane); n == 0 || n > h || m.boardV.boardH+len(m.boardV.queue) != h { // the Queue's line under the columns (board-v3-plan §4)
+	h := m.layout.Lower.H - 2 - m.boardV.y0() // under the bottleneck line; the Queue's line under the columns (board-v3-plan §4)
+	if n := len(m.boardV.pane); n == 0 || n > h || m.boardV.boardH+len(m.boardV.queue) != h {
 		t.Fatalf("pane %d lines, board %d rows, inside %d", n, m.boardV.boardH, h)
 	}
 	found := false
@@ -532,7 +532,7 @@ func TestBoardDrawerFollowsTheSelection(t *testing.T) {
 		m = keys(t, m, k)
 		sel := m.lists.now.Selected()
 		if _, isRow := m.nowRowByKey(sel); !isRow {
-			continue // a fold line: no card
+			continue // the Queue's line: no card
 		}
 		if !drawerNames(t, m, sel) {
 			t.Fatalf("move %d (%c): the pane does not name the selected %q:\n%s", i, k, sel, m.grid().plain())

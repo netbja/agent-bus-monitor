@@ -17,7 +17,8 @@ import (
 // one card per task, as many 26-cell columns as the panel holds (the
 // person's Q3, "as many as fit"), the strip beside the tabs naming the
 // others; the selected card's detail at their right (board-redesign §3.2). The panel's list
-// holds the selected column's entries, one per card, group or fold line:
+// holds the selected column's entries, one per card or group (the Queue
+// drawer's rows while it has the focus, board_queue.go):
 // the keys and the readers of its selection act on them.
 
 const (
@@ -195,10 +196,10 @@ type boardView struct {
 	queue   []queueLine // the Queue drawer's lines under the columns (board-v3-plan §4), nil none
 	queueW  int         // their width, the columns'
 	paneX   int         // the pane's first cell inside the panel
-	paneW   int  // its width, 0 none
-	banner  Line // what waits for the person, over the diagnosis (board-v3-plan §3.4), nil none
-	head    Line // the diagnosis over the columns (diagLine), nil none
-	boardH  int  // the rows the columns have, headers included
+	paneW   int         // its width, 0 none
+	banner  Line        // what waits for the person, over the diagnosis (board-v3-plan §3.4), nil none
+	head    Line        // the diagnosis over the columns (diagLine), nil none
+	boardH  int         // the rows the columns have, headers included
 	focused bool
 }
 
@@ -1183,10 +1184,10 @@ func (m Model) drawQueue(g cellSink, r Rect, v boardView, boardH int, sel string
 		if y >= r.Y+r.H {
 			return
 		}
-		on := m.ui.now.qFocus && v.focused && ql.key != "" && ql.key == sel
-		drawLine(g, r.X, y, v.queueW, ql.line, on && ql.key != queueLineKey)
+		on := m.ui.now.qFocus && v.focused && ql.key != "" && ql.key != queueLineKey && ql.key == sel // the line says its focus by its colour, its ▸ ▾ kept
+		drawLine(g, r.X, y, v.queueW, ql.line, on)
 		if on {
-			drawLine(g, r.X, y, 1, Line{{Text: GlyphCardBar, Role: RoleAccent}}, ql.key != queueLineKey)
+			drawLine(g, r.X, y, 1, Line{{Text: GlyphCardBar, Role: RoleAccent}}, true)
 		}
 	}
 }

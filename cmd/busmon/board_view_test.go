@@ -191,7 +191,7 @@ func unfoldAgents(m Model) Model {
 }
 
 // boardEntryItems are every column's entries as list items: each card,
-// group card and fold line the Board draws, in drawing order.
+// and group card the Board draws, in drawing order.
 func boardEntryItems(m Model) []ListItem {
 	b := m.boardShown(parseBoardFilter(m.ui.now.filter))
 	var out []ListItem

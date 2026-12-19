@@ -43,7 +43,7 @@ const (
 	placeMerge
 	placeReview
 	placeInProgress
-	placeQueued // In progress's fold, "› N queued"
+	placeQueued // the Queue drawer's, "▸ Queue · N queued" (board-v3-plan §4)
 	placeOther  // In progress's second fold, "› N other open": a thread with no stage
 	placeDone
 	placeOff  // not on the board: Plan's rows, the alert line's
@@ -109,11 +109,11 @@ type boardItem struct {
 // group says the item is a group card.
 func (it boardItem) group() bool { return len(it.Cards) > 1 }
 
-// boardModel is the board: its columns, and In progress's two folds.
+// boardModel is the board: its columns, and the Queue drawer's two lists.
 type boardModel struct {
 	Cols   [boardCols][]boardItem
-	Queued []boardCard // requested, or a plan task waiting on another: "› N queued"
-	Other  []boardCard // a thread with no stage (filter all): "› N other open"
+	Queued []boardCard // requested, or a plan task waiting on another: the Queue drawer's (board-v3-plan §4)
+	Other  []boardCard // a thread with no stage (filter all): the Queue drawer's Other open
 	// Lifted are the queued and other cards drawn in In progress for their
 	// mark or item (§3.2): counted there, named on the Queue's line.
 	Lifted int
@@ -291,7 +291,7 @@ func (b *boardModel) place(r nowRow, in nowInput) (boardCard, boardPlace) {
 		p, mark, ok := recordPlace(rec, ask)
 		if !ok {
 			b.Unplaced = append(b.Unplaced, rec.Kind+"/"+rec.Word)
-			p = placeOther // shown, never lost: In progress's other open fold
+			p = placeOther // shown, never lost: the Queue's Other open
 		}
 		if mark != nil {
 			card.Marks = append(card.Marks, *mark)
