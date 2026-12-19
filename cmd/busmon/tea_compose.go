@@ -818,12 +818,8 @@ func (m *Model) sentCompose() {
 	if c := m.ui.compose; c != nil {
 		if c.kind == composeAnswer {
 			delete(m.ui.askDrafts, c.askID+"|"+c.qid)
-		} else if c.kind == composeMessage {
-			key := draftSlot(c.to.value())
-			if c.slot != key {
-				delete(m.ui.drafts, c.slot)
-			}
-			m.spendDraft(key)
+		} else if c.kind == composeMessage && c.slot != heldSlot {
+			m.spendDraft(c.slot) // its own slot only: another draft to the recipient it was moved to stays
 		}
 	}
 	m.ui.compose = nil
@@ -986,12 +982,10 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 	case ActComposeAsk:
 		tgt, body := c.recipient(), normalizeCompose(c.area.value())
 		if c.kind == composeMessage && m.ui.askDraft != "" && m.ui.askDraft == draftKey(tgt, body) {
-			slot := draftSlot(c.to.value())
-			m.chatSuspend(awayAsk) // the ask panel over the chat; the same chat comes back after (chat-v3-plan §2.1)
-			m.saveDraftOf(c)
+			m.chatSuspend(awayAsk) // the ask panel over the chat, its text kept in it; the same chat comes back after (chat-v3-plan §2.1)
 			cmd := m.answerInPanel(tgt, body, tgt != "")
 			if m.ui.askChoose == nil { // answered: the text was the answer, the chat comes back empty
-				m.spendDraft(slot)
+				m.dropOwnSlot(c)
 				c.area.set("")
 			}
 			return cmd

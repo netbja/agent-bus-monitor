@@ -60,6 +60,10 @@ type chatView struct {
 	days    int // how far back it was read (chat.history_days at its open)
 	loaded  bool
 	err     string
+	// feedSeq is the newest Activity line (activityFeed.seq) the thread has
+	// taken in: reopened, lines after it that left the feed (feedCap) are a
+	// gap, and the thread is read again (chat-v3-c1, foureyes F2).
+	feedSeq int
 	entries []chatEntry
 	rows    []Line   // the thread drawn at rowsW, built on the update path
 	keys    []string // each row's message or question (chatRows)
@@ -264,6 +268,19 @@ func (m *Model) chatOf() *chatView {
 	return nil
 }
 
+// chatThread is the open chat's thread, else the suspended one's: what it
+// opened is over the screen, and its thread still takes in what arrives
+// (chat-v3-c1: else the same window comes back without it).
+func (m *Model) chatThread() *chatView {
+	if ch := m.chatOf(); ch != nil {
+		return ch
+	}
+	if a := m.ui.chatAway; a != nil {
+		return a.state.chat
+	}
+	return nil
+}
+
 // chatAgent is the agent the chat talks to: a registered name in the
 // recipient field once it is left, or master's even unregistered (its thread
 // holds the person's cards, board-redesign §4.1); "" none (a broadcast, @all,
@@ -288,6 +305,7 @@ func (m *Model) chatSync() tea.Cmd {
 	}
 	agent := m.chatAgent(c)
 	if c.chat != nil && c.chat.agent == agent {
+		c.chat.feedSeq = m.feed.seq // open, it takes every line in as it arrives
 		return nil
 	}
 	m.keepChatView(c.chat) // the thread left, as the person left it (chat-v3-plan §2.1)
@@ -295,8 +313,8 @@ func (m *Model) chatSync() tea.Cmd {
 		c.chat = nil
 		return nil
 	}
-	if ch := m.chatViewOf(agent); ch != nil && ch.loaded && ch.err == "" { // kept: its scroll, unfold, forms and focus; only what arrived since is added
-		c.chat, ch.dirty = ch, true
+	if ch := m.chatViewOf(agent); ch != nil && ch.loaded && ch.err == "" && !m.feedGap(ch.feedSeq) { // kept: its scroll, unfold, forms and focus; only what arrived since is added
+		c.chat, ch.dirty, ch.feedSeq = ch, true, m.feed.seq
 		for _, l := range m.feed.feed {
 			if !l.sep && !bus.IDTime(l.ev.ID).Before(m.chatFloor(ch.days)) {
 				m.chatAdd(ch, l.ev)
@@ -306,7 +324,7 @@ func (m *Model) chatSync() tea.Cmd {
 		return m.chatSeenAdvance()
 	}
 	m.ui.chatSerial++
-	ch := &chatView{agent: agent, serial: m.ui.chatSerial, days: m.chatDays(), dirty: true}
+	ch := &chatView{agent: agent, serial: m.ui.chatSerial, days: m.chatDays(), dirty: true, feedSeq: m.feed.seq}
 	c.chat = ch
 	m.keepChatView(ch)
 	floor := m.chatFloor(ch.days)
@@ -483,7 +501,7 @@ func (m *Model) chatLoadCmd(serial int, agent string, days int) tea.Cmd {
 
 // gotChatLoad merges a read into the thread it was made for.
 func (m *Model) gotChatLoad(msg chatLoadMsg) {
-	ch := m.chatOf()
+	ch := m.chatThread()
 	if ch == nil || ch.serial != msg.serial || ch.agent != msg.agent {
 		return
 	}
@@ -499,7 +517,7 @@ func (m *Model) gotChatLoad(msg chatLoadMsg) {
 
 // chatTail takes the tail's events into the open thread.
 func (m *Model) chatTail(evs []bus.Event) {
-	ch := m.chatOf()
+	ch := m.chatThread()
 	if ch == nil {
 		return
 	}
@@ -623,7 +641,7 @@ func (m *Model) chatSendDone(seq int, msg sendResultMsg, failed bool) {
 	// is open: its input holds what is written since. Closed, the saved draft
 	// is what was written after the send, and stays (keepMessageDraft's rule).
 	if c := m.ui.compose; c != nil && c.kind == composeMessage {
-		delete(m.ui.drafts, draftSlot(c.to.value())) // the chat agent's slot
+		m.dropOwnSlot(c) // the slot the window owns
 	}
 }
 

@@ -110,8 +110,14 @@ func (m *Model) anyDraft() bool {
 	return len(m.ui.heldDrafts) > 0
 }
 
-// saveDraftOf writes c's message draft to its recipient's slot, with its
-// cursor; a draft moved to another recipient leaves the slot it came from.
+// heldSlot is the slot of a window whose draft went to the held queue: it
+// owns no slot.
+const heldSlot = "\x00held"
+
+// saveDraftOf writes c's message draft to the slot it owns (c.slot, claimed
+// when it opened), with its cursor. A draft moved to another recipient frees
+// the slot it came from; onto a slot that holds another draft it is held,
+// never written over it (§2.1: a draft is never overwritten).
 func (m *Model) saveDraftOf(c *composeState) {
 	if c == nil || c.kind != composeMessage {
 		return
@@ -119,8 +125,15 @@ func (m *Model) saveDraftOf(c *composeState) {
 	d := composeDraft{to: c.to.value(), body: c.area.value(), chip: c.chip, tail: len(c.area.text) - c.area.cur}
 	key := draftSlot(d.to)
 	if c.slot != key {
-		delete(m.ui.drafts, c.slot)
+		if c.slot != heldSlot {
+			m.spendDraft(c.slot)
+		}
 		c.slot = key
+		if _, taken := m.ui.drafts[key]; taken && !d.empty() {
+			m.ui.heldDrafts = append(m.ui.heldDrafts, d)
+			m.ui.lastDraft, c.slot = key, heldSlot
+			return
+		}
 	}
 	if d.empty() {
 		m.spendDraft(key)
@@ -131,6 +144,15 @@ func (m *Model) saveDraftOf(c *composeState) {
 	}
 	m.putDraft(d)
 	m.ui.lastDraft = key // the window closed last: an opener with no recipient opens it again
+}
+
+// dropOwnSlot frees the slot c owns, its draft spent while the window stays
+// open (a chat's send, its text answered in the ask panel): no held draft is
+// brought in, which the window's own save would then write over.
+func (m *Model) dropOwnSlot(c *composeState) {
+	if c.slot != heldSlot {
+		delete(m.ui.drafts, c.slot)
+	}
 }
 
 // chatViewOf is the kept thread with agent, nil when none was open yet.
@@ -145,4 +167,13 @@ func (m *Model) keepChatView(ch *chatView) {
 		m.ui.chats = map[string]*chatView{}
 	}
 	m.ui.chats[ch.agent] = ch
+}
+
+// feedGap: Activity lines after seq have left the feed (feedCap), so a
+// thread that took in lines up to seq misses some.
+func (m *Model) feedGap(seq int) bool {
+	for _, l := range m.feed.feed {
+		return l.seq > seq+1
+	}
+	return false
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/history"
 )
 
 // chat-v3-plan §2.1, §5 and §8, step C1: the chat session, drafts by
@@ -401,5 +403,85 @@ func TestDraftMovedToAnotherRecipient(t *testing.T) {
 	m = keys(t, m, kEsc)
 	if !m.draftOf("coder").empty() || m.draftOf("docs").body != "for whom?" {
 		t.Fatalf("coder %+v, docs %+v", m.draftOf("coder"), m.draftOf("docs"))
+	}
+}
+
+// (F1, foureyes) A draft moved onto a recipient whose slot holds another
+// draft is held, never written over it; the draft it came from is freed.
+func TestDraftMovedOntoATakenSlotIsHeld(t *testing.T) {
+	m := fixtureShell(t, 140, 40)
+	keepDraft(&m, composeDraft{to: "@docs", body: "docs own draft"})
+	keepDraft(&m, composeDraft{to: "@coder", body: "for whom?"})
+	m.openMessageCompose("", "coder")
+	m.ui.compose.to.set("@docs")
+	m = keys(t, m, kEsc)
+	if d := m.draftOf("docs"); d.body != "docs own draft" || !m.draftOf("coder").empty() {
+		t.Fatalf("docs %+v, coder %+v", d, m.draftOf("coder"))
+	}
+	if len(m.ui.heldDrafts) != 1 || m.ui.heldDrafts[0].body != "for whom?" {
+		t.Fatalf("held %+v", m.ui.heldDrafts)
+	}
+	m.openMessageCompose("", "docs")
+	m.sentCompose()
+	if d := m.draftOf("docs"); d.body != "for whom?" || len(m.ui.heldDrafts) != 0 {
+		t.Errorf("after docs' send: docs %+v, held %+v", d, m.ui.heldDrafts)
+	}
+}
+
+// (F1, foureyes) A send of a draft moved to another recipient spends its
+// own slot only: the other recipient's draft stays.
+func TestSendOfAMovedDraftKeepsTheTargetsDraft(t *testing.T) {
+	m := fixtureShell(t, 140, 40)
+	keepDraft(&m, composeDraft{to: "@docs", body: "docs own draft"})
+	keepDraft(&m, composeDraft{to: "@coder", body: "for whom?"})
+	m.openMessageCompose("", "coder")
+	m.ui.compose.to.set("@docs")
+	m.sentCompose()
+	if d := m.draftOf("docs"); d.body != "docs own draft" || !m.draftOf("coder").empty() {
+		t.Errorf("docs %+v, coder %+v", d, m.draftOf("coder"))
+	}
+}
+
+// (F2, foureyes) A kept thread whose newer lines left the feed (feedCap)
+// is read again on reopen: a reply that arrived while it was closed is in
+// it, though the feed no longer holds it.
+func TestKeptThreadPastTheFeedCap(t *testing.T) {
+	f := &fakeWriter{}
+	dir := t.TempDir()
+	m := openChat(t, chatShell(t, 160, 45, f, dir), "coder")
+	m = keys(t, m, kEsc)
+	reply := cmdAt(msID(time.Now().Add(-time.Minute)), bus.CmdReply, "coder", "charlie", "", "the reply while closed")
+	writeArchive(t, dir, history.Entry{Stream: "cmd", ID: reply.ID, F: map[string]string{"from": "coder", "target": "charlie", "type": "reply", "command": reply.Message}}) // as the history service keeps it
+	m = step(t, m, tailMsg{events: []bus.Event{reply}})
+	var noise []bus.Event
+	for i := range feedCap + 100 {
+		noise = append(noise, cmdAt(msID(shellNow.Add(time.Duration(2+i)*time.Second)), bus.CmdDirective, "master", "docs", "", "noise"))
+	}
+	m = step(t, m, tailMsg{events: noise})
+	m, cmd := pressCmd(t, m, 'I') // the window closed last: coder's
+	m = chatRun(t, m, cmd)
+	if c := m.ui.compose; c == nil || c.chat == nil || c.chat.agent != "coder" {
+		t.Fatalf("I did not reopen coder's chat: %+v", c)
+	}
+	if !slices.ContainsFunc(m.ui.compose.chat.entries, func(e chatEntry) bool { return e.id == reply.ID }) {
+		t.Fatalf("the reply is not in the reopened thread (in feed %v)", slices.ContainsFunc(m.feed.feed, func(l feedLine) bool { return l.ev.ID == reply.ID }))
+	}
+}
+
+// A suspended chat's thread still takes in what arrives: the same window
+// comes back with it.
+func TestSuspendedChatTakesInArrivals(t *testing.T) {
+	m := inboxShell(t, inboxCaseNamed(t, "a report --needs"))
+	card, _ := inboxCardOf(&m, "report", "")
+	m = inboxFocusOn(t, m, card.key)
+	m = keys(t, m, kCtrlS)
+	if m.ui.chatAway == nil {
+		t.Fatal("not suspended")
+	}
+	ev := cmdAt(msID(shellNow.Add(time.Second)), bus.CmdReply, "master", "charlie", "", "while the page was open")
+	m = step(t, m, tailMsg{events: []bus.Event{ev}})
+	m = keys(t, m, kEsc)
+	if m.ui.compose == nil || !slices.ContainsFunc(m.ui.compose.chat.entries, func(e chatEntry) bool { return e.id == ev.ID }) {
+		t.Fatalf("the arrival is not in the chat that came back")
 	}
 }
