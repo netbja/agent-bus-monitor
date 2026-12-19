@@ -646,6 +646,9 @@ func main() {
 	case "merge-queue":
 		os.Exit(runMergeQueue(ctx, b, self, rest, os.Stdout))
 	case "review":
+		if len(rest) > 0 && rest[0] == "class" { // claude-bp §3.6
+			os.Exit(runReviewClass(ctx, realReviewClassDeps(b.Project(), os.Getenv), rest, os.Stdout, os.Stderr))
+		}
 		os.Exit(runReviewPick(ctx, realReviewPickDeps(b, os.Getenv), rest, os.Stdout, os.Stderr))
 	case "merge":
 		os.Exit(runMerge(ctx, b, os.Getenv, rest, os.Stdout, os.Stderr))

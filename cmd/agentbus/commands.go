@@ -123,8 +123,8 @@ var commands = []cli.Command{
 	},
 	{
 		Name: "run", Usage: []string{"run", "run reset", "run --cap [--mem <size>] [--time <dur>] [--cpu <pct>] [--test-broker] -- <command...>"},
-		Brief:    "run budget; capped commands",
-		Summary:  "the run budget: the run's state, its time and deliveries against run.max_duration and run.max_deliveries; reset (the person only) starts a new run. run --cap (no project, first on the line) runs a command in its own process group under a memory and a time cap, limits.command_memory and limits.command_time by default; a flag only narrows them; killed at a cap: exit 137 and the reason",
+		Brief:   "run budget; capped commands",
+		Summary: "the run budget: the run's state, its time and deliveries against run.max_duration and run.max_deliveries; reset (the person only) starts a new run. run --cap (no project, first on the line) runs a command in its own process group under a memory and a time cap, limits.command_memory and limits.command_time by default; a flag only narrows them; killed at a cap: exit 137 and the reason",
 		Flags: []cli.Flag{
 			{Long: "cap", Help: "run the command after -- under the caps (no project; first on the line)"},
 			{Long: "mem", Arg: "<size>", Help: "memory cap, at most limits.command_memory (8G); off only where that key is off"},
@@ -157,14 +157,14 @@ var commands = []cli.Command{
 	},
 	{
 		Name: "merge", Usage: []string{"merge approved <pr> <head> <ref>"},
-		Brief:   "check the person's merge yes",
-		Summary: "master's check before merging a PR on the person's typed yes (busmon's m): the yes ref (merge:<pr>:<nonce>) at that head, at most merge.approval_max old (30m), the merge queue current (its last pass succeeded, at most 10 minutes old) and listing the PR mergeable at that head; then the yes is used, once. Exit 0 merge now, 1 refused (push nothing, tell the person why), 2 a usage error. Refused to any caller but master",
+		Brief:    "check the person's merge yes",
+		Summary:  "master's check before merging a PR on the person's typed yes (busmon's m): the yes ref (merge:<pr>:<nonce>) at that head, at most merge.approval_max old (30m), the merge queue current (its last pass succeeded, at most 10 minutes old) and listing the PR mergeable at that head; then the yes is used, once. Exit 0 merge now, 1 refused (push nothing, tell the person why), 2 a usage error. Refused to any caller but master",
 		Examples: []string{"agentbus -p demo merge approved 42 9f1c2e7a5b3d4c6e8f0a1b2c3d4e5f6a7b8c9d0e merge:42:5f0c1d2e3a4b6c7d"},
 	},
 	{
 		Name: "promote", Usage: []string{"promote propose <sha> --check <file>", "promote approved <sha> <ref>"},
-		Brief:   "promote dev to main, typed",
-		Summary: "master's typed promotion (busmon-future §6): propose records the dev sha (a fast-forward of origin/main, counted in this checkout) and the check's lines (the file, at most 12 lines of 200 runes) in {p}:promote:open and asks the person, who types yes in busmon's dialog (no digit approves); approved checks that the argument's sha, the open record's and the yes's proof are one, then uses the yes, once: push that sha to main and nothing newer. Exit 0 done, 1 refused (push nothing, tell the person why), 2 a usage error. Refused to any caller but master",
+		Brief:    "promote dev to main, typed",
+		Summary:  "master's typed promotion (busmon-future §6): propose records the dev sha (a fast-forward of origin/main, counted in this checkout) and the check's lines (the file, at most 12 lines of 200 runes) in {p}:promote:open and asks the person, who types yes in busmon's dialog (no digit approves); approved checks that the argument's sha, the open record's and the yes's proof are one, then uses the yes, once: push that sha to main and nothing newer. Exit 0 done, 1 refused (push nothing, tell the person why), 2 a usage error. Refused to any caller but master",
 		Examples: []string{"agentbus -p demo promote propose 4aa07cdd0123456789abcdef0123456789abcdef --check /tmp/check.txt", "agentbus -p demo promote approved 4aa07cdd0123456789abcdef0123456789abcdef 1796800000000-0"},
 	},
 	{
@@ -276,13 +276,14 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus -p demo verdicts -P 12", "agentbus -p demo verdicts"},
 	},
 	{
-		Name: "review", Usage: []string{"review pick <subject> --author <agent>"},
-		Brief:   "who reviews a change",
-		Summary: "the code reviewer to challenge for <subject> (review-diversity §2): the first available role with reviews = \"code\", in roles.toml's order, of another model family than the author's (its snapshot's provider; a stopped reviewer's current profile), else the first available one with \"same-model review\" and why each other one is not. Available: running (bus.Presence, as agentbus agents judges it: a live terminal in the holder; the holder unread, its declared state, said in the line), or startable by auto-pop, and not quota- or login-held; a stopped or lost reviewer's family is its current profile's. Prints the role on the first line, why on the second; writes nothing (master sends the challenge). Exit 0 a pick, 1 none (a read failed, the author's family unknown, no reviewer available), 2 a usage error",
+		Name: "review", Usage: []string{"review pick <subject> --author <agent>", "review class"},
+		Brief: "who reviews, how many approve",
+		Summary: "the code reviewer to challenge for <subject> (review-diversity §2): the first available role with reviews = \"code\", in roles.toml's order, of another model family than the author's (its snapshot's provider; a stopped reviewer's current profile), else the first available one with \"same-model review\" and why each other one is not. Available: running (bus.Presence, as agentbus agents judges it: a live terminal in the holder; the holder unread, its declared state, said in the line), or startable by auto-pop, and not quota- or login-held; a stopped or lost reviewer's family is its current profile's. Prints the role on the first line, why on the second; writes nothing (master sends the challenge). Exit 0 a pick, 1 none (a read failed, the author's family unknown, no reviewer available), 2 a usage error. " +
+			"review class (claude-bp §3.6): the current branch's review class against the project's base (origin/<base> as last fetched, else the local branch), from the merge-base diff and the base's .agentbus/guardrails as agentbus deliver reads them, under review.depth: risky (a guardrail or never-small path, or a read that failed) needs 2 approvals, one of them foureyes; docs-only and normal need 1; review.depth = off, 2 as before. Prints the class, what it needs and whom to challenge; writes nothing. Exit 0, 1 a read failed before the class (the base, the commit), 2 a usage error",
 		Flags: []cli.Flag{
 			{Long: "author", Arg: "<agent>", Help: "the change's author, whose family the reviewer should not share"},
 		},
-		Examples: []string{"agentbus -p demo review pick review-diversity-1-pick --author coder"},
+		Examples: []string{"agentbus -p demo review pick review-diversity-1-pick --author coder", "agentbus -p demo review class"},
 	},
 	{
 		Name: "gate", Usage: []string{"gate <agent>", "gate close <agent> <ref> --note <text> [--as <person>]",
@@ -1039,7 +1040,7 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus peer --check local"},
 	},
 	{
-		Name: "check",
+		Name:    "check",
 		Usage:   []string{"check [--task <task>]", "check holder-restart [--clients fake|real] [--rounds <n>] [--keep]"},
 		Brief:   "check gate, holder live check",
 		Summary: "check: run the base's scripts/check.sh on this worktree, as a gated role's Stop does (claude-bp §1.1): the base is the commit the dispatcher recorded, never your origin/<base>; it records the result request done reads (exit 0 a pass, 1 otherwise); self-reported, a guard against mistakes, not a proof. check holder-restart (no project): the holder's live check, before a release: on a disposable project of its own (master and coder), kill the holder, time its restart, self-repair's relaunches on their sessions, the wakes and health; removes the project at the end",
@@ -1071,9 +1072,9 @@ var commands = []cli.Command{
 	},
 	{
 		Name: "code-intel", NoProject: true, Internal: true, Text: true, // its words after -- are a backend's argv
-		Usage:    []string{"code-intel mcp --project <p> --agent <a> --role <r>", "code-intel watch --parent <pid>:<start> [--cgroup <dir>] -- <backend argv...>", "code-intel install", "code-intel pins [--changed]"},
-		Brief:    "the code-intel relay, its watchdog",
-		Summary:  "mcp is the code-intel relay, the MCP server the launcher declares (code-intel §3, §7): over stdio, its tools offered only when its parent is the agent's verified client and its role is the agent's own, rename never for a read-only role and only in the agent's own task worktree (its branch the work branch of a request it holds, agentbus request branch), each call's path in one of the project's worktrees; its state in {p}:helpers (on, refused and why, off); its backends are the pinned language servers (gopls today, codeintel/pins.toml), one per worktree, each under watch, stopped after code_intel.idle_stop unused or when one more would pass code_intel.max_backends. watch is what the relay starts per backend (§5): runs the backend in its own process group (and its cgroup in a hard mode), and kills it when the relay dies, SIGKILL included, or the backend exits. install is the person's, at a terminal (§10): it shows each binary of codeintel/pins.toml (version, source, checksum) and builds them, on a typed yes, into <data home>/agentbus/code-intel/<pins version>/bin, keeping each only if its SHA-256 is the pin (a mismatch installs nothing); from an agent (step 3b) it opens an ask in busmon naming the same, and the agent's next run installs on the person's yes, proven by busmon under the broker ACL (refused with the ACL off; a No stands until the pins change). pins shows each pinned binary's state; --changed prints the line agentbus update shows when the pins moved",
+		Usage:   []string{"code-intel mcp --project <p> --agent <a> --role <r>", "code-intel watch --parent <pid>:<start> [--cgroup <dir>] -- <backend argv...>", "code-intel install", "code-intel pins [--changed]"},
+		Brief:   "the code-intel relay, its watchdog",
+		Summary: "mcp is the code-intel relay, the MCP server the launcher declares (code-intel §3, §7): over stdio, its tools offered only when its parent is the agent's verified client and its role is the agent's own, rename never for a read-only role and only in the agent's own task worktree (its branch the work branch of a request it holds, agentbus request branch), each call's path in one of the project's worktrees; its state in {p}:helpers (on, refused and why, off); its backends are the pinned language servers (gopls today, codeintel/pins.toml), one per worktree, each under watch, stopped after code_intel.idle_stop unused or when one more would pass code_intel.max_backends. watch is what the relay starts per backend (§5): runs the backend in its own process group (and its cgroup in a hard mode), and kills it when the relay dies, SIGKILL included, or the backend exits. install is the person's, at a terminal (§10): it shows each binary of codeintel/pins.toml (version, source, checksum) and builds them, on a typed yes, into <data home>/agentbus/code-intel/<pins version>/bin, keeping each only if its SHA-256 is the pin (a mismatch installs nothing); from an agent (step 3b) it opens an ask in busmon naming the same, and the agent's next run installs on the person's yes, proven by busmon under the broker ACL (refused with the ACL off; a No stands until the pins change). pins shows each pinned binary's state; --changed prints the line agentbus update shows when the pins moved",
 		Flags: []cli.Flag{
 			{Long: "agent", Arg: "<a>", Help: "mcp: the agent the launcher started; never read from the environment"},
 			{Long: "role", Arg: "<r>", Help: "mcp: its role, which must be the agent's own name and a role of roles.toml"},
