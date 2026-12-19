@@ -33,7 +33,8 @@ func inspectorField(m Model, label string) (string, bool) {
 
 // A card's inspector: its title "Task inspector", then a rounded box whose
 // first line is the task, and its labelled fields read from the row's
-// request record: who asked, when it started (its acceptance), its age.
+// request record: who asked and when (Started is the record's At, the
+// request's creation, §3.3), then its age.
 // Every line between the box's top and bottom is inside its two sides.
 func TestInspectorIsABoxWithLabelledFields(t *testing.T) {
 	pinLocal(t)
@@ -60,11 +61,11 @@ func TestInspectorIsABoxWithLabelledFields(t *testing.T) {
 			t.Errorf("line %d is not inside the box's sides: %q", i+2, l)
 		}
 	}
-	accepted := shellNow.Add(-20 * time.Minute)
+	created := shellNow.Add(-time.Hour) // accepted 20m ago: Started is not the acceptance
 	for label, want := range map[string]string{
 		"Owner":        "coder",
 		"Requested by": "master",
-		"Started":      startClock(accepted, shellNow),
+		"Started":      startClock(created, shellNow),
 		"Age":          "1h",
 	} {
 		if got, ok := inspectorField(m, label); !ok || got != want {
@@ -73,11 +74,32 @@ func TestInspectorIsABoxWithLabelledFields(t *testing.T) {
 	}
 }
 
+// reviewer-codex r1 (dnolg0yy8bbl): Started is the request record's At,
+// its creation, never its acceptance: a request created 4h ago and accepted
+// 3h ago started 4h ago.
+func TestInspectorStartedIsTheRequestRecordsTime(t *testing.T) {
+	pinLocal(t)
+	created, accepted := shellNow.Add(-4*time.Hour), shellNow.Add(-3*time.Hour)
+	m, _ := boardShell(t, 160, 45, func(s *snapshot) {
+		s.board["four-three"] = bus.BoardEntry{Owner: "coder", State: "accepted", Updated: accepted.Unix(),
+			Request: &bus.RequestInfo{ID: msID(created), From: "architect", Target: "coder", CreatedAt: created.UnixMilli(), AcceptedAt: accepted.UnixMilli()}}
+	})
+	if !m.selectCardKey("task:four-three") {
+		t.Fatal("no four-three card")
+	}
+	if got, ok := inspectorField(m, "Started"); !ok || got != startClock(created, shellNow) {
+		t.Errorf("Started: %q (shown %v), want %q, the creation (not %q, the acceptance)", got, ok, startClock(created, shellNow), startClock(accepted, shellNow))
+	}
+	if got, _ := inspectorField(m, "Requested by"); got != "architect" {
+		t.Errorf("Requested by: %q, want architect", got)
+	}
+}
+
 // A field with no source draws no line (board-v3-plan §7 B2, B§1.7 "only
 // display actual available information"): a card with no request record
 // has no "Requested by" and no "Started", even with another record that
 // has a sender (an ask from master on it); a request not yet accepted has
-// "Requested by" and no "Started".
+// both, read from its record.
 func TestInspectorFieldWithNoSourceDrawsNoLine(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 160, 45, func(s *snapshot) {
@@ -105,8 +127,8 @@ func TestInspectorFieldWithNoSourceDrawsNoLine(t *testing.T) {
 	if got, ok := inspectorField(m, "Requested by"); !ok || got != "master" {
 		t.Errorf("Requested by: %q (shown %v), want master", got, ok)
 	}
-	if got, ok := inspectorField(m, "Started"); ok {
-		t.Errorf("a request never accepted shows Started: %q", got)
+	if got, ok := inspectorField(m, "Started"); !ok || got != startClock(shellNow.Add(-40*time.Minute), shellNow) {
+		t.Errorf("a request never accepted: Started %q (shown %v), want its record's time", got, ok)
 	}
 }
 

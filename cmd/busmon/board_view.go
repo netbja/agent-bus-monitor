@@ -934,8 +934,8 @@ const inspectorLabel = 14
 
 // inspectorBody is the inspector's lines for r in w cells, about most of
 // them (board-v3-plan §3.3): the task, its labelled fields, each drawn only
-// when its source has it (the owner; who asked and when its owner started,
-// from its request; its age), then what the card's two lines leave out
+// when its source has it (the owner; who asked and when, from its request
+// record; its age), then what the card's two lines leave out
 // (its words whole: stage, state, reason and each mark's note, cardText's
 // lines; for a card waiting in its terminal, its last screen lines), then
 // Now's drawer lines (what it needs, its exchange and last message, its
@@ -953,11 +953,11 @@ func (m *Model) inspectorBody(r nowRow, w, most int) []Line {
 	for _, rec := range r.Records { // the row's request record (plan_matrix_model.go reads it the same way)
 		if rec.Kind == "request" {
 			field("Requested by", rec.From)
+			if !rec.At.IsZero() {
+				field("Started", startClock(rec.At, m.now)) // its At, the request's creation (§3.3)
+			}
 			break
 		}
-	}
-	if q := r.request; q != nil && !q.Accepted.IsZero() {
-		field("Started", startClock(q.Accepted, m.now))
 	}
 	if since := cmp.Or(r.since, r.At); !since.IsZero() {
 		field("Age", humanAge(m.now.Sub(since)))
