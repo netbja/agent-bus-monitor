@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -74,15 +75,21 @@ func TestInspectorIsABoxWithLabelledFields(t *testing.T) {
 
 // A field with no source draws no line (board-v3-plan §7 B2, B§1.7 "only
 // display actual available information"): a card with no request record
-// has no "Requested by" and no "Started"; a request not yet accepted has
+// has no "Requested by" and no "Started", even with another record that
+// has a sender (an ask from master on it); a request not yet accepted has
 // "Requested by" and no "Started".
 func TestInspectorFieldWithNoSourceDrawsNoLine(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 160, 45, func(s *snapshot) {
 		s.board["loose-end"] = bus.BoardEntry{Owner: "docs", State: "blocked", Updated: shellNow.Add(-5 * time.Minute).Unix()}
+		s.asks = append(s.asks, bus.Ask{ID: "a7", From: "master", Title: "keep it?", State: "open", Task: "loose-end", Questions: []bus.AskQuestionState{{}}})
 	})
 	if !m.selectCardKey("task:loose-end") {
 		t.Fatal("no loose-end card")
+	}
+	if r, _ := m.nowRowByKey("task:loose-end"); !slices.ContainsFunc(r.Records, func(rec nowRecord) bool { return rec.From != "" }) ||
+		slices.ContainsFunc(r.Records, func(rec nowRecord) bool { return rec.Kind == "request" }) {
+		t.Fatalf("fixture: want a record with a sender and no request record: %+v", r.Records)
 	}
 	if got, ok := inspectorField(m, "Owner"); !ok || got != "docs" {
 		t.Errorf("Owner: %q (shown %v), want docs", got, ok)
@@ -100,5 +107,22 @@ func TestInspectorFieldWithNoSourceDrawsNoLine(t *testing.T) {
 	}
 	if got, ok := inspectorField(m, "Started"); ok {
 		t.Errorf("a request never accepted shows Started: %q", got)
+	}
+}
+
+// A pane too short for the drawer's least lines (drawerMax): the keys stay
+// the box's last line and the cut is said, nothing drawn past the box.
+func TestInspectorShortPaneKeepsTheKeysLast(t *testing.T) {
+	pinLocal(t)
+	huge := strings.Repeat("a long report line that goes on; ", 200)
+	m := drawerShell(t, 120, 24, func(s *snapshot) { s.cmdHistory = append(s.cmdHistory, threadReply(time.Minute, huge)) })
+	inside := len(m.boardV.pane) - 3 // the title, the top and the bottom border
+	d := drawerText(m)
+	if inside >= drawerMax+6 || len(d) > inside {
+		t.Fatalf("fixture: %d rows inside the box, %d drawer lines: want a pane shorter than the drawer", inside, len(d))
+	}
+	all := strings.Join(d, "\n")
+	if !strings.Contains(d[len(d)-1], "v page") || !strings.Contains(all, "more lines: v reads them") {
+		t.Fatalf("the keys are not last, or the cut is not said:\n%s", all)
 	}
 }
