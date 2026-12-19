@@ -1,10 +1,7 @@
 
-█████▒▒▒░░░░░░░░×××·····  2/9? merged   a read failed: values kept
-v0.22-xxxxxxxxxxxxxxxxxxxx · Blocked · blockwwwwwwwwwwwwwwwwwwwwwwwwwww Ti[red]tle Ti[red]tle Ti[…
-For you · nothing · no open question in this plan; it waits on coder, not you
+2/9? done  ██──────────  22%  ·  1 review  ·  3 working  ·  1 blocked  ·  2 ready   a read failed…
 
-                                 merg… 2 merge 0 revi… 1 work… 3 for…* 0 bloc… 1 ready 2 waits 0
-▼ Other              ██▒░░░░×··  2       ·       1       3       ·       1       2       ·
+▼ Other  2/9 merged · 1 review · 3 working · 1 blocked · 2 ready
   3    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  coder  review
   4    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  coder  in progress
   9    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  you    in progress

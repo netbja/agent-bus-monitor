@@ -138,7 +138,7 @@ func TestPlanTabBlankUnderTabBar(t *testing.T) {
 		r := m.layout.rect(PanelPlan)
 		lines := strings.Split(m.grid().plain(), "\n")
 		inner := func(y int) string { return strings.TrimSpace(string([]rune(lines[y])[r.X+1 : r.X+r.W-1])) }
-		if !strings.HasPrefix(inner(r.Y+1), "master") || inner(r.Y+2) != "" || !strings.Contains(inner(r.Y+3), "1/2 merged") { // the release's bar (r7 §B10.1)
+		if !strings.HasPrefix(inner(r.Y+1), "master") || inner(r.Y+2) != "" || !strings.Contains(inner(r.Y+3), "1/2 done") { // the summary line (board-v3-plan §5.1)
 			t.Fatalf("%d: rows %q, %q, %q", w, inner(r.Y+1), inner(r.Y+2), inner(r.Y+3))
 		}
 	}

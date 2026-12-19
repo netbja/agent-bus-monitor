@@ -47,12 +47,19 @@ func diagLines(t *testing.T, st *shared, at time.Time, stall time.Duration) (boa
 	}
 	board = strings.Trim(lines[y], "│ ")
 	m = keys(t, m, '2')
+	// The Plan computes its diagnosis on its own scope; it draws it only as
+	// the attention banner, for a stall (board-v3-plan §5.2).
+	d := planDiagnosis(m.diagInputOf())
+	banner := ""
 	for _, l := range strings.Split(m.grid().plain(), "\n") {
-		if i := strings.Index(l, "v0.29 · "); i >= 0 {
-			return board, strings.TrimRight(l[i:], "│ ")
+		if i := strings.Index(l, GlyphWarn+" v0.29 · "); i >= 0 {
+			banner = l[i:]
 		}
 	}
-	return board, ""
+	if (d.Cause == "Stalled") != (banner != "") {
+		t.Fatalf("the Plan's diagnosis %q, its banner %q: a banner for a stall only", d.Cause, banner)
+	}
+	return board, strings.TrimRight(diagLine(d, 400).text(), " ")
 }
 
 func TestDiagnosisBoardAndPlanAlike(t *testing.T) {
@@ -88,10 +95,9 @@ func TestDiagnosisBoardAndPlanAlike(t *testing.T) {
 			if c.want != "" && board != c.want {
 				t.Fatalf("the Board's line\n %q, want\n %q", board, c.want)
 			}
-			// The same sentence, the scope before it; the Plan's panel may cut
-			// its end with an ellipsis, never change what it says.
-			drawn := strings.TrimSuffix(planLine, "…")
-			if board == "" || len(drawn) < len("v0.29 · ")+20 || !strings.HasPrefix("v0.29 · "+board, drawn) {
+			// The same sentence, the scope before it (diagLines checks that
+			// the Plan draws it as its banner for a stall only).
+			if board == "" || "v0.29 · "+board != planLine {
 				t.Fatalf("the Plan's line\n %q, the Board's\n %q", planLine, board)
 			}
 		})

@@ -260,11 +260,10 @@ func (m *Model) planTabItems(p planState, lower int) []ListItem {
 	rowW, wide := lower, lower+listGutter // a row's width inside the gutter; a wide line's
 	mx := planMatrixOf(p, boardCardsOf(m.board))
 	diag := planDiagnosis(m.diagInputOf())
-	items := []ListItem{{}, {Line: planHeaderBar(p, mx, wide), Wide: true}}
-	if d := diagLine(diag, wide); d != nil { // the Board's sentence, the plan's scope (board-plan-refinements §5)
+	items := []ListItem{{}, {Line: planSummaryLine(p, mx, wide), Wide: true}}
+	if d := planAttentionLine(diag, wide); d != nil { // a stall only (board-v3-plan §5.2); the person's actions are the header's chip
 		items = append(items, ListItem{Line: d, Wide: true})
 	}
-	items = append(items, ListItem{Line: planForYouLine(mx, diag, planOutside(m.board, mx), wide), Wide: true})
 	if l := planIssuesLine(mx, wide); l != nil {
 		items = append(items, ListItem{Line: l, Wide: true})
 	}
@@ -334,11 +333,8 @@ func (m *Model) planTabItems(p planState, lower int) []ListItem {
 	}
 	m.ui.plan.order = order
 	sel := m.planSelectedTask(order)
-	lay := planLayoutOf(planTierOf(m.width), wide)
-	if lay.tier > planTierNarrow {
-		items = append(items, ListItem{Line: planColumnsLine(mx.Counts, lay, planBoldCol(diag), wide), Wide: true})
-	}
-	cols := planRowColsOf(p, mx, m.planFull(), lay.tier == planTierFull || lay.tier == planTierDetailed && rowW >= 150)
+	tier := planTierOf(m.width)
+	cols := planRowColsOf(p, mx, m.planFull(), tier == planTierFull || tier == planTierDetailed && rowW >= 150)
 	named := false // the task columns' names, once, over the first open group (from 120 columns)
 	for _, g := range mx.Groups {
 		ids := shown[g.ID]
@@ -346,7 +342,7 @@ func (m *Model) planTabItems(p planState, lower int) []ListItem {
 			continue // a group with no match is hidden (§B7)
 		}
 		open := len(ids) > 0 && (m.ui.plan.all || slices.Contains(ids, sel))
-		items = append(items, ListItem{Line: planGroupRow(mx, g, lay, open, m.now, wide), Wide: true})
+		items = append(items, ListItem{Line: planGroupRow(mx, g, open, wide), Wide: true})
 		if !open {
 			continue
 		}
@@ -370,27 +366,6 @@ func (m *Model) planTabItems(p planState, lower int) []ListItem {
 func planDoneFold(n int) ListItem {
 	return ListItem{Key: planTabFold + "done", Wide: true,
 		Line: Line{{Text: GlyphSelect + " ", Role: RoleText}, {Text: fmt.Sprintf("DONE %d", n), Role: RoleText}, {Text: "  d shows", Role: RoleDim}}}
-}
-
-// planOutside counts the For you items no task of this plan carries (§6.1:
-// "N outside this plan").
-func planOutside(b boardModel, mx planMatrix) int {
-	in := map[string]bool{}
-	for _, t := range mx.Tasks {
-		for _, a := range t.Attn {
-			in[a.Key] = true
-		}
-	}
-	n := 0
-	for _, c := range b.You {
-		for _, a := range c.Attn {
-			if !in[a.Key] {
-				n++
-				in[a.Key] = true
-			}
-		}
-	}
-	return n
 }
 
 // planSelectedTask is the task the matrix keeps selected, by id (§6.2):

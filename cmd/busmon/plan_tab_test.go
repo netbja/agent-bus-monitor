@@ -336,7 +336,7 @@ func TestPlanTabFilter(t *testing.T) {
 			t.Errorf("f %s set Activity's filter %q", c.f, m.ui.filter.raw)
 		}
 		screen := m.grid().plain()
-		if !strings.Contains(screen, "3/15 merged") || !strings.Contains(screen, "filter: "+c.f) { // the release's counts stay the plan's
+		if !strings.Contains(screen, "3/15 done") || !strings.Contains(screen, "filter: "+c.f) { // the release's counts stay the plan's
 			t.Errorf("f %s: header counts or title:\n%s", c.f, screen)
 		}
 	}
@@ -437,8 +437,16 @@ func TestPlanTabPalette(t *testing.T) {
 				text := strings.TrimSpace(s.Text)
 				switch s.Role {
 				case RoleText, RoleMuted, RoleDim:
+				case RolePlan: // the summary's bar (board-v3-plan §5.1)
+					if strings.Trim(text, planStageGlyph(stageMerged)) != "" {
+						t.Errorf("%d: plan violet on %q", w, s.Text)
+					}
+				case RolePlanReview: // the review counts (§2.3)
+					if !strings.HasSuffix(text, " review") {
+						t.Errorf("%d: plan review on %q", w, s.Text)
+					}
 				case RoleOK:
-					if text != "ready" {
+					if text != "ready" && text != GlyphDone+" all merged" {
 						t.Errorf("%d: OK on %q", w, s.Text)
 					}
 				case RoleAttention: // what waits on the person: a row's ?, the bar's ?N, the For you line (§6.1)

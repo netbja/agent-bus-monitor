@@ -33,7 +33,7 @@ func (s planStageOf) String() string {
 	if s < 0 || s >= planStages {
 		return "?"
 	}
-	return [...]string{"merged", "merge", "review", "working", "blocked", "ready", "waits"}[s]
+	return [...]string{"merged", "merge", "review", "working", "blocked", "ready", "waiting"}[s] // "waiting" as the mock-up (board-v3-plan §5.1)
 }
 
 // planStaged is a task's stage and the attention items its rows carry: a
