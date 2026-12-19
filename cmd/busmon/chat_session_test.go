@@ -516,10 +516,14 @@ func TestKeptThreadGetsAFannedOutDirective(t *testing.T) {
 	now := time.Now()
 	toArch := cmdAt(msID(now.Add(-2*time.Second)), bus.CmdDirective, "charlie", "architect", "", "everyone: freeze")
 	toCoder := cmdAt(msID(now.Add(-2*time.Second+100*time.Millisecond)), bus.CmdDirective, "charlie", "coder", "", "everyone: freeze")
+	toArch.Human, toCoder.Human = true, true // busmon's @all: the feed folds only the person's (sameFanOut)
 	for _, e := range []bus.Event{toArch, toCoder} {
 		writeArchive(t, dir, history.Entry{Stream: "cmd", ID: e.ID, F: map[string]string{"from": "charlie", "target": e.Target, "type": "directive", "command": e.Message, "human": "yes", "typed": "yes"}})
 	}
 	m = step(t, m, tailMsg{events: []bus.Event{toArch, toCoder}})
+	if l := m.feed.feed[len(m.feed.feed)-1]; len(l.to) != 2 {
+		t.Fatalf("the feed did not fold the @all: to %v", l.to)
+	}
 	kept := m.chatViewOf("coder")
 	m, cmd := pressCmd(t, m, 'I')
 	m = chatRun(t, m, cmd)
