@@ -7,6 +7,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/filepick"
 	"github.com/netbja/agent-bus-monitor/guardrail"
+	"github.com/netbja/agent-bus-monitor/review"
 )
 
 // The small-change classifier (spec 2026-11-21-single-approval-design §3.2,
@@ -16,36 +17,15 @@ import (
 // (deliversingle.go) reads it.
 
 // neverSmall is §3.2's default list: a path matching one makes the change
-// not small whatever its size. A setting may add globs, never remove one.
-// The gate's own files are on it, this file and its glob matcher included,
-// so a small PR cannot loosen the classifier and then pass on one approval.
-var neverSmall = []string{
-	// protocol
-	"bus/**",
-	// broker, ACL
-	"docker-compose.yml", "internal/brokerrt/**", "**/*.acl", "setup/redis.go", "setup/rotate.go",
-	// setup, update, rollback
-	"setup.sh", "setup/**", "scripts/bootstrap", "update/**", "cmd/agentbus/updatecmd.go", "backup/**",
-	// secrets
-	"health/health.go", "internal/secretpath/**", "trust/**",
-	// CI
-	".github/workflows/**", ".gitlab-ci.yml", "bitbucket-pipelines.yml",
-	// skills (a path cannot tell a safety rule from other skill text)
-	"skills/**",
-	// the gate itself
-	"cmd/agentbus/deliver.go", "cmd/agentbus/deliversmall.go", "cmd/agentbus/deliversingle.go", "filepick/ignore.go", "filepick/glob.go",
-	"mergequeue/**",
-	// the settings, whole: the keys and their defaults (§6 Q5), their reads
-	// (same_provider_ok's project-only read, ProjectValue) and writes (the
-	// refusal of an agent's write to a PersonOnly key), the validators and
-	// whatever helper the policy calls next (reviewer-codex, foureyes)
-	"config/**",
-}
+// not small whatever its size. It is review.NeverSmall, the list that makes
+// a change risky too (claude-bp-guardrails-plan §3.2), so the two rules
+// cannot drift apart. A setting may add globs, never remove one.
+var neverSmall = review.NeverSmall
 
 // docGlobs is documentation: a change whose every path matches one is
-// docs-only (§4.8's docs class). It is small within the same limits as any
-// other change (§6 Q2, the person's answer), not at any size.
-var docGlobs = []string{"docs/**", "*.md"}
+// docs-only (§4.8's docs class, review.DocGlobs). It is small within the same
+// limits as any other change (§6 Q2, the person's answer), not at any size.
+var docGlobs = review.DocGlobs
 
 // smallClass is what classify found.
 type smallClass struct {
