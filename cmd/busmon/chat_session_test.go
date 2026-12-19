@@ -366,3 +366,40 @@ func TestChatSentSpendsOnlyItsSlot(t *testing.T) {
 		t.Fatalf("sent %q, docs %+v, coder %+v", f.sent, m.draftOf("docs"), m.draftOf("coder"))
 	}
 }
+
+// (§1.1 site 5) The ask hint's Ctrl+T in the chat: the answer window opens
+// on the text, the chat suspended (not dropped), its slot spent; once the
+// answer window and the ask's page are closed, the same chat is back.
+func TestChatAskPanelKeepsTheChat(t *testing.T) {
+	m := fixtureShell(t, 140, 40)
+	m.openMessageCompose("", "master")
+	before := m.ui.compose
+	m = typeText(t, m, "yes")
+	m.ui.askDraft = draftKey("master", "yes")
+	m = keys(t, m, kCtrlT)
+	if c := m.ui.compose; c == nil || c.kind != composeAnswer || c.area.value() != "yes" {
+		t.Fatalf("Ctrl+T: %+v", c)
+	}
+	if m.ui.chatAway == nil || m.ui.chatAway.state != before || !m.draftOf("master").empty() {
+		t.Fatalf("the chat: away %+v, master's slot %+v", m.ui.chatAway, m.draftOf("master"))
+	}
+	for i := 0; i < 4 && m.ui.compose != before; i++ {
+		m = keys(t, m, kEsc)
+	}
+	if m.ui.compose != before || before.area.value() != "" {
+		t.Errorf("the chat did not come back empty: compose %+v", m.ui.compose)
+	}
+}
+
+// (§2.1) A draft whose recipient was changed leaves the slot it came from:
+// opened to coder, sent to docs instead, closed: coder's slot is empty.
+func TestDraftMovedToAnotherRecipient(t *testing.T) {
+	m := fixtureShell(t, 140, 40)
+	keepDraft(&m, composeDraft{to: "@coder", body: "for whom?"})
+	m.openMessageCompose("", "coder")
+	m.ui.compose.to.set("@docs")
+	m = keys(t, m, kEsc)
+	if !m.draftOf("coder").empty() || m.draftOf("docs").body != "for whom?" {
+		t.Fatalf("coder %+v, docs %+v", m.draftOf("coder"), m.draftOf("docs"))
+	}
+}

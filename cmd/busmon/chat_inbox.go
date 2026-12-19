@@ -527,12 +527,12 @@ func (m *Model) inboxAct(c *composeState) (tea.Cmd, bool) {
 				return nil, true
 			}
 			if bus.PromoteQuestion(q.qid) {
-				m.chatSuspend() // the dialog opens over the chat: the same chat comes back after (chat-v3-plan §2.1)
+				m.chatSuspend(awayPromote) // the dialog opens over the chat: the same chat comes back after (chat-v3-plan §2.1)
 				return m.promoteFromAsk(a, q.qid), true
 			}
 		}
 	}
-	m.chatSuspend() // the card's page over the chat; Esc there brings the same chat back
+	m.chatSuspend(awayPage) // the card's page over the chat; Esc there brings the same chat back
 	return m.nowPage(card.row), true
 }
 

@@ -162,10 +162,10 @@ func (m *Model) chatAnswer(c *composeState, body string) (tea.Cmd, bool) {
 		}
 		if typedProofQuestion(a, q.qid) {
 			if bus.PromoteQuestion(q.qid) {
-				m.chatSuspend() // the dialog opens over the chat: the same chat comes back after (chat-v3-plan §2.1)
+				m.chatSuspend(awayPromote) // the dialog opens over the chat: the same chat comes back after (chat-v3-plan §2.1)
 				return m.promoteFromAsk(a, q.qid), true
 			}
-			m.chatSuspend()
+			m.chatSuspend(awayAsk)
 			return m.pushAsk(a.ID), true
 		}
 		unfold(q.key())

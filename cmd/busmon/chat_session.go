@@ -14,19 +14,29 @@ import "strings"
 // scroll, unfold, forms and focus), and the reader's depth when it left.
 type chatAway struct {
 	state *composeState
-	depth int // len(m.rd.pages) when it was suspended: a page above it is the one it opened
+	depth int     // len(m.rd.pages) when it was suspended: a page above it is the one it opened
+	modal awayVia // what it opened
 }
+
+// awayVia is what the suspended chat opened (chat-v3-plan §2.1).
+type awayVia int
+
+const (
+	awayPage    awayVia = iota // a card's page
+	awayPromote                // the promotion's dialog
+	awayAsk                    // the ask's page or panel: an answer window it starts keeps the chat suspended
+)
 
 // chatSuspend keeps the open chat while what it opens is over the screen:
 // called in place of saveMessageCompose and dropping the window, before
 // the page or dialog opens.
-func (m *Model) chatSuspend() {
+func (m *Model) chatSuspend(via awayVia) {
 	c := m.ui.compose
 	if c == nil || c.kind != composeMessage {
 		return
 	}
 	m.chatDropAway() // one suspended chat at most: an older one's draft is saved
-	m.ui.chatAway = &chatAway{state: c, depth: len(m.rd.pages)}
+	m.ui.chatAway = &chatAway{state: c, depth: len(m.rd.pages), modal: via}
 	m.ui.compose = nil
 }
 

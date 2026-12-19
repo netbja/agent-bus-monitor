@@ -722,7 +722,9 @@ func (m *Model) openAnswerCompose(a bus.Ask, q bus.AskQuestionState, text string
 	if c := m.ui.compose; c != nil && c.kind == composeMessage {
 		m.saveMessageCompose()
 	}
-	m.chatDropAway() // another window: a suspended chat's draft is saved first
+	if a := m.ui.chatAway; a == nil || a.modal != awayAsk { // started by the chat (its ask): it stays suspended, else another window
+		m.chatDropAway()
+	}
 	if text == "" {
 		text = m.answerDraft(a.ID, q.ID)
 	}
@@ -985,7 +987,7 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 		tgt, body := c.recipient(), normalizeCompose(c.area.value())
 		if c.kind == composeMessage && m.ui.askDraft != "" && m.ui.askDraft == draftKey(tgt, body) {
 			slot := draftSlot(c.to.value())
-			m.chatSuspend() // the ask panel over the chat; the same chat comes back after (chat-v3-plan §2.1)
+			m.chatSuspend(awayAsk) // the ask panel over the chat; the same chat comes back after (chat-v3-plan §2.1)
 			m.saveDraftOf(c)
 			cmd := m.answerInPanel(tgt, body, tgt != "")
 			if m.ui.askChoose == nil { // answered: the text was the answer, the chat comes back empty
