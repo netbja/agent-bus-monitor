@@ -32,13 +32,13 @@ func pushBases(base string) []string {
 // as is (probed: Claude Code 2.1.353, grok 1.0.92; a * there is any run of
 // characters, spaces included, and the rule matches the whole command): the
 // branch as the last word or followed by more, as a refspec's destination,
-// bare or under refs/heads/; and --all or --mirror, which push every branch.
+// bare, forced (+) or under refs/heads/; and --all or --mirror, which push every branch.
 // A branch whose name only contains the base's (dev-x, coder/dev) matches
 // none.
 func pushDenies(bases []string) []string {
 	var out []string
 	for _, b := range bases {
-		for _, dst := range []string{" " + b, ":" + b, ":refs/heads/" + b, " refs/heads/" + b} {
+		for _, dst := range []string{" " + b, ":" + b, ":refs/heads/" + b, " refs/heads/" + b, " +" + b, " +refs/heads/" + b} {
 			out = append(out, "Bash(git push *"+dst+")", "Bash(git push *"+dst+" *)")
 		}
 	}
@@ -53,7 +53,7 @@ var pushFlags = []string{"", "-u ", "--set-upstream ", "-f ", "--force ", "--for
 
 // pushPrefixDenies are the rules agy can take (agyDeny: an exact prefix,
 // matched word by word, probed agy 1.6.0): for each remote of the launch
-// folder, each usual leading flag, the branch, HEAD:<branch> and +<branch>;
+// folder, each usual leading flag, the branch, HEAD:<branch>, +<branch>, +HEAD:<branch> and <branch>:<branch>;
 // and --all, --mirror. A flag after the remote or a refs/heads/ target is
 // the stated limit: agy has no wildcard inside a rule.
 func pushPrefixDenies(bases, remotes []string) []string {
@@ -61,7 +61,7 @@ func pushPrefixDenies(bases, remotes []string) []string {
 	for _, r := range remotes {
 		for _, f := range pushFlags {
 			for _, b := range bases {
-				for _, dst := range []string{b, "HEAD:" + b, "+" + b} {
+				for _, dst := range []string{b, "HEAD:" + b, "+" + b, "+HEAD:" + b, b + ":" + b} {
 					out = append(out, "Bash(git push "+f+r+" "+dst+")")
 				}
 			}

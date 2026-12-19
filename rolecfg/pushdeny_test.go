@@ -52,6 +52,14 @@ var pushPaths = []struct {
 	{"git push origin HEAD:dev", true},
 	{"git push origin HEAD:refs/heads/main", true},
 	{"git push origin dev --force", true},
+	{"git push origin +dev", true},
+	{"git push origin +main", true},
+	{"git push -f origin +dev", true},
+	{"git push origin +refs/heads/dev", true},
+	{"git push origin +HEAD:dev", true},
+	{"git push origin dev:dev", true},
+	{"git push origin +coder/x", false},
+	{"git push origin coder/x:coder/x", false},
 	{"git push origin coder/x", false},
 	{"git push -u origin coder/x", false},
 	{"git push origin dev-x", false},
@@ -88,7 +96,7 @@ func TestPushDeniesPrefixForm(t *testing.T) {
 	}
 	for _, p := range pushPaths {
 		hit := slices.ContainsFunc(rules, func(r string) bool { return agyRuleMatches(r, p.cmd) })
-		if p.cmd == "git push origin HEAD:refs/heads/main" {
+		if p.cmd == "git push origin HEAD:refs/heads/main" || p.cmd == "git push origin +refs/heads/dev" {
 			continue // not nameable as a prefix of a fixed list: the stated limit
 		}
 		if hit != p.denied {
