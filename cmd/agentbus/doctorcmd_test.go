@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -143,7 +144,7 @@ func TestDoctorSetupWrite(t *testing.T) {
 		t.Fatalf("code %d\n%s%s", code, out, errs)
 	}
 	head := r.git("rev-parse", "setup/guardrails")
-	if got := commitFiles(r, head); strings.Join(got, " ") != ".agentbus/guardrails .github/workflows/check.yml scripts/check.sh" {
+	if got := commitFiles(r, head); strings.Join(got, " ") != ".agentbus/guardrails .github/workflows/check.yml REVIEW.md scripts/check.sh" {
 		t.Fatalf("the commit holds %v", got)
 	}
 	if parent := r.git("rev-parse", head+"^"); parent != r.tip {
@@ -159,6 +160,17 @@ func TestDoctorSetupWrite(t *testing.T) {
 	// block's tool (go: go.mod, go.sum)
 	if list := r.git("show", head+":.agentbus/guardrails") + "\n"; list != string(guardrail.DefaultFile([]string{"go.mod", "go.sum"})) {
 		t.Fatalf("the guardrail list:\n%s", list)
+	}
+	// claude-bp §3.1: REVIEW.md, its risky paths the proposed list (the
+	// base has none), its recent changes the base's subjects (a draft)
+	review := r.git("show", head+":REVIEW.md")
+	for _, want := range []string{"## Risky paths", "- `.agentbus/**`", "- `go.sum`", "## Recent changes (draft", "Every finding cites `file:line`"} {
+		if !strings.Contains(review, want) {
+			t.Fatalf("REVIEW.md lacks %q:\n%s", want, review)
+		}
+	}
+	if !strings.Contains(out, "REVIEW.md drafts to read before it merges: Recent changes") {
+		t.Fatalf("the drafts are not named:\n%s", out)
 	}
 	wf := r.git("show", head+":.github/workflows/check.yml")
 	if !strings.Contains(wf, `git show "origin/$GITHUB_BASE_REF:scripts/check.sh"`) {
@@ -185,7 +197,7 @@ func TestDoctorSetupWrite(t *testing.T) {
 func TestDoctorSetupNeverOverwrites(t *testing.T) {
 	own := "#!/bin/sh\nmake check\n"
 	r := doctorRepo(t, map[string]string{"BUILD.md": doctorSheet(verifyGo), "scripts/check.sh": own, ".github/workflows/check.yml": doctorWorkflow(forge.GitHub),
-		".agentbus/guardrails": string(guardrail.DefaultFile([]string{"go.mod", "go.sum"}))})
+		".agentbus/guardrails": string(guardrail.DefaultFile([]string{"go.mod", "go.sum"})), "REVIEW.md": "# our own rules\n"})
 	code, out, errs := runDoctorOf(t, doctorOf(r, nil, nil), "setup", "--write")
 	if code != 0 {
 		t.Fatalf("code %d\n%s%s", code, out, errs)
@@ -199,7 +211,7 @@ func TestDoctorSetupNeverOverwrites(t *testing.T) {
 		t.Fatalf("check.sh overwritten: %q %v", data, err)
 	}
 	prop, err := os.ReadFile(filepath.Join(wt, "setup-proposals.md"))
-	if err != nil || !strings.Contains(string(prop), "-make check") || !strings.Contains(string(prop), "+    step 'go build ./...'") || strings.Contains(string(prop), "check.yml") {
+	if err != nil || !strings.Contains(string(prop), "## REVIEW.md") || !strings.Contains(string(prop), "-# our own rules") || !strings.Contains(string(prop), "-make check") || !strings.Contains(string(prop), "+    step 'go build ./...'") || strings.Contains(string(prop), "check.yml") {
 		t.Fatalf("setup-proposals.md: %v\n%s", err, prop)
 	}
 	if !strings.Contains(out, filepath.Join(wt, "setup-proposals.md")) || !strings.Contains(out, "differs scripts/check.sh") || !strings.Contains(out, "ok      .github/workflows/check.yml") {
@@ -285,5 +297,33 @@ func TestDoctorSetupPrintsForgeProtection(t *testing.T) {
 	d.Forge = forge.None
 	if _, out, _ := runDoctorOf(t, d, "setup"); strings.Contains(out, "apply it yourself") {
 		t.Errorf("no forge: protection printed\n%s", out)
+	}
+}
+
+// claude-bp §3.1: REVIEW.md's input at the base: the base's own guardrail
+// list over the proposed one, the README's "## " headings, the base's
+// subjects; §3.2: the single-approval note under review.depth = paths.
+func TestDoctorReviewInputAndDepthNote(t *testing.T) {
+	r := doctorRepo(t, map[string]string{"BUILD.md": doctorSheet(verifyGo), ".agentbus/guardrails": "db/**\n",
+		"README.md": "# acme\n\n## Install\n\ntext\n\n## Checkout\n"})
+	in, err := doctorReviewInput(context.Background(), doctorDeps{Dir: r.work, Project: "acme-shop"}, "origin/main", onboard.Build{}, []byte("proposed/**\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(in.Risky, "db/**") || slices.Contains(in.Risky, "proposed/**") || !slices.Contains(in.Risky, "REVIEW.md") {
+		t.Fatalf("risky %q: want the base's list over the floor", in.Risky)
+	}
+	if !slices.Equal(in.Areas, []string{"Install", "Checkout"}) || len(in.Recent) == 0 || in.Project != "acme-shop" {
+		t.Fatalf("input %+v", in)
+	}
+	for _, c := range []struct {
+		p    smallPolicy
+		note bool
+	}{{smallPolicy{Mode: "small", Depth: "paths"}, true}, {smallPolicy{Mode: "off", Depth: "paths"}, false}, {smallPolicy{Mode: "small", Depth: "off"}, false}} {
+		var out strings.Builder
+		doctorDepthNote(doctorDeps{Settings: func() (smallPolicy, error) { return c.p, nil }}, &out)
+		if got := strings.Contains(out.String(), "single_approval = small is ignored while review.depth = paths"); got != c.note {
+			t.Errorf("%+v: note %v, want %v (%q)", c.p, got, c.note, out.String())
+		}
 	}
 }
