@@ -605,6 +605,17 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 		if note != "" {
 			fmt.Fprintln(cfg.Stderr, note)
 		}
+		if p.CheckGate { // claude-bp §2.4: built at launch from the base's guardrail list, never committed
+			gd, note := launchGuardrails(func(k string) string { v, _ := e.get(k); return v }, project, m.manifestPath)
+			for _, d := range gd {
+				if !slices.Contains(rules.Deny, d) {
+					rules.Deny = append(slices.Clip(rules.Deny), d)
+				}
+			}
+			if note != "" {
+				fmt.Fprintln(cfg.Stderr, note)
+			}
+		}
 	}
 	if p.Client == "agy" { // its session settings carry the denies that have a command form (agy-client §4.4)
 		if u := agyUnenforced(rules); u != "" { // roles doctor names it in the same words (LaunchRisk)

@@ -13,6 +13,9 @@ import (
 // is the last schema-1 manifest). Only the summary line a schema-2 dry run
 // adds ("profile=… client=…") differs, and master's derived rules are equal.
 func TestShippedManifestMigrationKeepsEveryLaunch(t *testing.T) {
+	// A launch folder that is no repository: no guardrail denies, which read
+	// the folder's git (claude-bp §2.4, TestLaunchGuardrailDenies).
+	withLaunchDir(t, t.TempDir())
 	v1, err := Load(repoPath(t, "rolecfg/testdata/roles.v1.toml"))
 	if err != nil {
 		t.Fatal(err)
