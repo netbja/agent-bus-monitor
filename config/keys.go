@@ -556,6 +556,14 @@ var Keys = append([]*Key{
 	// per conflicting head, at most conflict.max_handoffs times, then to
 	// master; master too once the conflict is conflict.escalate_after old
 	// (from its first sight, the owner held or not). Both 0: master only.
+	// The check gate (claude-bp §1.1): a gated role's Stop runs the base's
+	// scripts/check.sh; after check.max_tries failing stops in an episode the
+	// stop goes through and master is told. check.timeout caps one run, below
+	// Claude Code's 10-minute hook cancel. Guards, never barriers (§1.2).
+	{Name: "check.max_tries", Env: "AGENT_BUS_CHECK_MAX_TRIES", Kind: Int, Default: 3, ReadBy: "agentbus roles turn stop, agentbus check",
+		env: envPositiveInt, file: fileInt(func(n int) bool { return n >= 1 }, "want a whole number, 1 or more")},
+	{Name: "check.timeout", Env: "AGENT_BUS_CHECK_TIMEOUT", Kind: Duration, Default: 8 * time.Minute, ReadBy: "agentbus roles turn stop, agentbus check",
+		env: envPositiveDuration, file: fileDurationRange(time.Second, 9*time.Minute)},
 	{Name: "conflict.max_handoffs", Env: "AGENT_BUS_CONFLICT_MAX_HANDOFFS", Kind: Int, Default: 3, ReadBy: "dispatch",
 		env: envNonNegativeInt, file: fileInt(func(n int) bool { return n >= 0 }, "want a whole number, 0 to send every conflict to master")},
 	{Name: "conflict.escalate_after", Env: "AGENT_BUS_CONFLICT_ESCALATE_AFTER", Kind: Duration, Default: 2 * time.Hour, ReadBy: "dispatch",

@@ -35,15 +35,30 @@ func hookBin(e *envMap) string {
 
 // claudeHooks are the hooks every Claude Code launch carries: the resume
 // report, and the turn hooks the state follows (auto-state spec): turn start
-// on UserPromptSubmit, turn end on Stop and on a new session.
-type claudeHooks struct{ Resume, TurnStart, TurnEnd string }
+// on UserPromptSubmit, turn end on a new session and a sub-agent's stop, and
+// Stop: turn end, or turn stop for a gated role (claude-bp §1.1: the check
+// gate, then the turn end, in one command).
+type claudeHooks struct{ Resume, TurnStart, TurnEnd, Stop string }
 
-// launchHooks builds them with the same agentbus as the resume hook.
+// launchHooks builds them with the same agentbus as the resume hook; Stop
+// is turn end, as for every client.
 func launchHooks(e *envMap) claudeHooks {
 	bin := hookBin(e)
+	end := ShellJoin([]string{bin, "roles", "turn", "end"})
 	return claudeHooks{Resume: resumeHookCommand(e),
 		TurnStart: ShellJoin([]string{bin, "roles", "turn", "start"}),
-		TurnEnd:   ShellJoin([]string{bin, "roles", "turn", "end"})}
+		TurnEnd:   end, Stop: end}
+}
+
+// gatedHooks are launchHooks with Stop = turn stop when gate (a role with
+// check_gate, Claude Code only: other clients' Stop hooks are not probed,
+// §1.6 item 18, and request done gates them).
+func gatedHooks(e *envMap, gate bool) claudeHooks {
+	h := launchHooks(e)
+	if gate {
+		h.Stop = ShellJoin([]string{hookBin(e), "roles", "turn", "stop"})
+	}
+	return h
 }
 
 // codexHookArgs are the turn hooks of a Codex launch (auto-state step 5,

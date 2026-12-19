@@ -76,9 +76,10 @@ func TestShippedManifestMigrationKeepsEveryLaunch(t *testing.T) {
 	if !reflect.DeepEqual(want, r2) {
 		t.Fatalf("master's rules %+v, want %+v", r2, want)
 	}
+	gate := false // the role at hand's check_gate (claude-bp §1.1): its Stop is turn stop
 	settings := func(r ToolRules) string {
 		r.Deny = append(slices.Clone(r.Deny), CrossSessionDenies...) // every Claude Code launch (timon-deny-tools)
-		s, err := settingsJSON(r, launchHooks(newEnv(env)))
+		s, err := settingsJSON(r, gatedHooks(newEnv(env), gate))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -94,6 +95,7 @@ func TestShippedManifestMigrationKeepsEveryLaunch(t *testing.T) {
 		t.Fatalf("sentinel's rules %+v, want %+v", s2, wantS)
 	}
 	for _, role := range v1.roleOrder {
+		gate = v2.CheckGate(role)
 		a, b := dry(v1, role), dry(v2, role)
 		// Every role gains exactly the shared --as deny (busmon-reload-deny)
 		// and, but docs, the deliver denies (forge-delivery); docs the deliver

@@ -86,9 +86,10 @@ type Profile struct {
 	Skills          []string               `json:"skills"`
 	Manifest        string                 `json:"manifest"`
 	Adapter         string                 `json:"adapter,omitempty"`
-	Pops            bool                   `json:"pops,omitempty"`      // v0.17: pops other roles; spawn rules derived
-	Approval        string                 `json:"approval,omitempty"`  // v0.17: "person" = a popping role's session asks before agentbus pop
-	ToolRules       ToolRules              `json:"tool_rules,omitzero"` // v0.17: declared Claude Code rules
+	Pops            bool                   `json:"pops,omitempty"`       // v0.17: pops other roles; spawn rules derived
+	Approval        string                 `json:"approval,omitempty"`   // v0.17: "person" = a popping role's session asks before agentbus pop
+	ToolRules       ToolRules              `json:"tool_rules,omitzero"`  // v0.17: declared Claude Code rules
+	CheckGate       bool                   `json:"check_gate,omitempty"` // claude-bp §1.1: its Stop runs the base's check.sh first
 }
 
 // Load reads, validates, and resolves every role in a manifest. Callers should
@@ -161,6 +162,11 @@ func Load(path string) (*Manifest, error) {
 		}
 		if tier, ok := info["tier"].(string); !ok || (tier != "boot" && tier != "pop") {
 			return nil, fmt.Errorf("role %s: tier must be boot or pop", role)
+		}
+		if g, exists := info["check_gate"]; exists { // claude-bp §1.1
+			if _, isBool := g.(bool); !isBool {
+				return nil, fmt.Errorf("role %s: check_gate must be true or false", role)
+			}
 		}
 		if req, exists := info["required"]; exists { // self-repair 4.2: a closed tab is recreated
 			b, isBool := req.(bool)
@@ -552,7 +558,7 @@ func (m *Manifest) resolve(role, override string) (Profile, error) {
 		}
 		profile["options"] = options
 	} else {
-		if err := checkKeys(info, set("profile", "tier", "skills", "fallback_profiles", "alt_profiles", "pops", "approval", "delivers", "tool_rules", "required", "auto_pop", "auto_pop_on_approve", "reviews"), "role "+role+" (move execution fields into a profile)"); err != nil {
+		if err := checkKeys(info, set("profile", "tier", "skills", "fallback_profiles", "alt_profiles", "pops", "approval", "delivers", "tool_rules", "required", "auto_pop", "auto_pop_on_approve", "reviews", "check_gate"), "role "+role+" (move execution fields into a profile)"); err != nil {
 			return Profile{}, err
 		}
 		profileNameValue, ok := info["profile"]
@@ -700,6 +706,7 @@ func (m *Manifest) resolve(role, override string) (Profile, error) {
 	if resolved.Pops, resolved.Approval, localRules, err = roleRules(role, info); err != nil {
 		return Profile{}, err
 	}
+	resolved.CheckGate = m.CheckGate(role)
 	if resolved.ToolRules, err = mergeToolRules(role, m.SharedToolRules, localRules); err != nil {
 		return Profile{}, err
 	}
@@ -908,6 +915,25 @@ func (m *Manifest) RoleTier(role string) string {
 	info, _ := asTable(m.Roles[role])
 	tier, _ := info["tier"].(string)
 	return tier
+}
+
+// checkGateDefault are the roles gated when roles.toml says nothing: the
+// roles that write code (claude-bp §1.1).
+var checkGateDefault = map[string]bool{"coder": true, "coder2": true}
+
+// CheckGate is the role's check_gate (claude-bp §1.1): its Stop runs the
+// base's scripts/check.sh before the turn ends, and its request done needs a
+// pass at the commit. Absent, on for coder and coder2 only; a name that is no
+// role is never gated.
+func (m *Manifest) CheckGate(role string) bool {
+	info, ok := asTable(m.Roles[role])
+	if !ok {
+		return false
+	}
+	if g, exists := info["check_gate"].(bool); exists {
+		return g
+	}
+	return checkGateDefault[role]
 }
 
 // RoleRequired is the role's required (self-repair 4.2): its closed tab is
