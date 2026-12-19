@@ -299,7 +299,9 @@ personne d'ici là, et `agentbus -p myapp resume` y met fin plus tôt.
     quand `services.unplanned_restart` le permet, que le dépôt est intact, et dans la limite de
     `services.unplanned_max` (3 relances en 24 h). Sinon il suspend le projet.
   - Vous êtes prévenu une fois par démarrage, et `agentbus -p myapp resume` ramène un projet suspendu.
-  - Sans cela, `agentbus up myapp --resume` ramène l'équipe.
+  - Sans cela, `agentbus up myapp --resume` ramène l'équipe. Quand le holder tourne mais qu'aucun agent n'a de
+    terminal, busmon propose de la lancer pour vous, une fois, sur votre oui (`busmon.propose_team_start`,
+    actif par défaut ; pas après `agentbus down` ni une suspension).
 - **Avant un redémarrage prévu :**
   - `agentbus suspend --reason "OS updates"` met en pause chaque projet, laisse finir les tours en
     cours, enregistre un instantané et arrête les services. `--project <p>` suspend un seul projet.

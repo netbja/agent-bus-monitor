@@ -2,7 +2,7 @@
  paused · resumes in 1h52 (lunch)  ♙ Charlie  claude 5h 62% 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
  1 Board   2 Plan   3 Activity · 7 new   4 Agents           
-╭─ Settings · 2 set here · 1 elsewhere · 89 default ─ esc…─╮
+╭─ Settings · 2 set here · 1 elsewhere · 90 default ─ esc…─╮
 │  focus: keys · ← or tab: the tabs                        ▲
 │ …  Identity   Notifications   Services   Quotas  …       ┃
 │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ ┃

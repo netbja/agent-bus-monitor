@@ -124,6 +124,10 @@ var Keys = append([]*Key{
 	{Name: "waiting.snooze", Kind: Duration, Default: 15 * time.Minute, ReadBy: "busmon", Legacy: true, file: fileDuration(false)},
 	{Name: "waiting.bell", Kind: Bool, Default: true, ReadBy: "busmon", Legacy: true, file: fileBool},
 	{Name: "waiting.fade", Kind: Bool, Default: true, ReadBy: "busmon", Legacy: true, file: fileBool},
+	// team-start-proposal (reboot-resume §4, narrowed): when the holder
+	// answers and no agent of the project has a terminal, busmon proposes
+	// once to start the team (agentbus up <p> --resume, the person's yes).
+	{Name: "busmon.propose_team_start", Kind: Bool, Default: true, ReadBy: "busmon", file: fileBool},
 	// Sounds (busmon-sounds): busmon plays one per event on the person's
 	// machine. AGENT_BUS_SOUND=off mutes it whatever the file says.
 	{Name: "sound.mode", Env: "AGENT_BUS_SOUND", Kind: String, Default: "player", ReadBy: "busmon", MachineOnly: true, Options: values("player", "bell", "off"),

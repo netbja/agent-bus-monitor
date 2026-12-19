@@ -262,6 +262,9 @@ func (m *Model) applySettings(key string) string {
 		cur.ContextKey = ns.ContextKey
 		setContextKey(cur.ContextKey)
 		return "applied and saved"
+	case "busmon.propose_team_start": // team-start-proposal: the next poll
+		cur.ProposeTeamStart = ns.ProposeTeamStart
+		return "applied and saved"
 	case "display.confirm_quit": // busmon-quit-confirm: the next q
 		cur.ConfirmQuit = ns.ConfirmQuit
 		return "applied and saved"
@@ -1268,6 +1271,7 @@ var settingHelps = map[string]string{
 	"waiting.popup_after":          "the reminder opens once a decision has waited this long; 0 turns it off",
 	"waiting.snooze":               "how long a dismissed reminder stays away",
 	"waiting.bell":                 "rings the terminal's bell on a new decision for you",
+	"busmon.propose_team_start":    "when the holder runs but no agent has a terminal (after a reboot), busmon asks once to run agentbus up <project> --resume; never without your yes",
 	"sound.mode":                   "player plays a sound through this machine's player (the bell over SSH or with none), bell rings the terminal, off is silent; AGENT_BUS_SOUND=off mutes whatever this says",
 	"sound.volume":                 "the sounds' volume, 0 to 100",
 	"sound.events":                 "the events that sound: decision (a new decision for you) and prompt (a pane on its client's prompt)",

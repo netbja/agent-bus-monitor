@@ -6,6 +6,7 @@
  ▶   Reminder after                5m
      Reminder snooze               15m
    • Bell                          ○ off
+     Propose starting the team     ● on
      Sounds                        ‹ player ›
      Sound volume                  70
      Events that sound             decision, prompt

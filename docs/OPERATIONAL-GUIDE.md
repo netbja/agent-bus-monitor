@@ -309,7 +309,9 @@ until then, and `agentbus -p myapp resume` ends it early.
     sessions, when `services.unplanned_restart` allows it, the repository is intact, and it is
     within `services.unplanned_max` (3 restarts in 24 h). Otherwise it suspends the project.
   - You are told once per boot, and `agentbus -p myapp resume` brings a suspended project back.
-  - Without it, `agentbus up myapp --resume` brings the team back.
+  - Without it, `agentbus up myapp --resume` brings the team back. When the holder runs but no agent
+    has a terminal, busmon offers to run it for you, once, on your yes (`busmon.propose_team_start`,
+    on by default; not after `agentbus down` or a suspend).
 - **Before a planned reboot:**
   - `agentbus suspend --reason "OS updates"` pauses every project, lets running turns end, records a
     snapshot and stops the services. `--project <p>` suspends one project.

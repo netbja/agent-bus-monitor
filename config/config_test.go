@@ -24,7 +24,7 @@ func writeFile(t *testing.T, name, body string) string {
 // The registry is the spec's table: every row, once, with a default of its kind.
 func TestRegistryRows(t *testing.T) {
 	want := []string{
-		"waiting.popup_after", "waiting.snooze", "waiting.bell", "waiting.fade", "sound.mode", "sound.volume", "sound.events", "sound.quiet",
+		"waiting.popup_after", "waiting.snooze", "waiting.bell", "waiting.fade", "busmon.propose_team_start", "sound.mode", "sound.volume", "sound.events", "sound.quiet",
 		"display.theme", "display.icons", "display.graphs", "display.rendering", "compose.at_path", "compose.context_key", "input.enter_sends", "display.date_format", "display.follow", "display.animations", "chat.width", "chat.timestamps", "chat.backgrounds", "chat.history_days", "display.follow_resume_after", "display.confirm_quit", "display.limit", "display.idle_hint_after", "display.bg_warn_after", "display.idle_view_after", "board.no_accept_after", "board.no_reply_after", "board.stall_after", "identity.as", "person.name", "person.language", "updates.check", "updates.auto", "updates.window", "updates.max_wait", "updates.drain", "updates.drain_timeout", "merge.approval_max",
 		"dispatch.context_alert", "dispatch.context_urgent", "dispatch.background_ignore", "dispatch.background_notice_after", "dispatch.context_handoff_deadline", "dispatch.prompt_grace", "dispatch.stuck_after", "dispatch.focus_notice", "dispatch.quota", "dispatch.quota_warn", "dispatch.quota_drain",
 		"dispatch.quota_hold", "dispatch.quota_max_age", "dispatch.quota_long_hold", "quota.claude.probe", "dispatch.tokens",

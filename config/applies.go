@@ -53,7 +53,7 @@ func (k *Key) Applies() Applies {
 // (stall checks, merge queue, notifications, health, quota readings).
 var applies = map[string]Applies{
 	// busmon, applied at once by Shift+C (cmd/busmon applySetting)
-	"waiting.popup_after": AppliesLive, "waiting.snooze": AppliesLive, "waiting.bell": AppliesLive, "waiting.fade": AppliesLive,
+	"waiting.popup_after": AppliesLive, "busmon.propose_team_start": AppliesLive, "waiting.snooze": AppliesLive, "waiting.bell": AppliesLive, "waiting.fade": AppliesLive,
 	"display.theme": AppliesLive, "display.icons": AppliesLive, "display.graphs": AppliesLive, "display.rendering": AppliesLive,
 	"compose.at_path": AppliesLive, "compose.context_key": AppliesLive, "display.date_format": AppliesLive, "display.follow": AppliesLive, "display.animations": AppliesLive,
 	"chat.width": AppliesLive, "chat.timestamps": AppliesLive, "chat.backgrounds": AppliesLive, "chat.history_days": AppliesLive, // chat-ui-v2-plan §10: the next frame, the next thread opened
