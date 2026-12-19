@@ -687,19 +687,6 @@ func serviceIcon(mode, svc string) string {
 	return ""
 }
 
-// chatSpinFrames are the chat's Neural Wave (chat_status.go, chat v2.1 §2):
-// five cells each, from the sparkline's blocks (* under ASCII).
-var chatSpinFrames = []string{
-	GlyphSpark1 + GlyphSpark2 + GlyphSpark4 + GlyphSpark2 + GlyphSpark1, // ▁▂▄▂▁
-	GlyphSpark2 + GlyphSpark4 + GlyphSpark6 + GlyphSpark4 + GlyphSpark2, // ▂▄▆▄▂
-	GlyphSpark4 + GlyphSpark6 + GlyphBarFull + GlyphSpark6 + GlyphSpark4,
-	GlyphSpark6 + GlyphBarFull + GlyphSpark6 + GlyphSpark4 + GlyphSpark2,
-	GlyphBarFull + GlyphSpark6 + GlyphSpark4 + GlyphSpark2 + GlyphSpark1,
-	GlyphSpark6 + GlyphSpark4 + GlyphSpark2 + GlyphSpark1 + GlyphSpark2,
-	GlyphSpark4 + GlyphSpark2 + GlyphSpark1 + GlyphSpark2 + GlyphSpark4,
-	GlyphSpark2 + GlyphSpark1 + GlyphSpark2 + GlyphSpark4 + GlyphSpark6,
-}
-
 var UIGlyphs = []string{
 	GlyphWorking, GlyphIdle, GlyphBlocked, GlyphDown, GlyphDone, GlyphNone,
 	GlyphSelect, GlyphArrowR, GlyphArrowL, GlyphUp, GlyphDownArrow, GlyphEllipsis,
@@ -710,4 +697,4 @@ var UIGlyphs = []string{
 	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphTreeMid, GlyphTreeLast, GlyphCross,
 	GlyphSmallDot, GlyphSquare, GlyphEnDash, GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions,
 	GlyphMove, GlyphChallenge, GlyphCapsuleL, GlyphChipCard,
-} // the chat's wave is made of GlyphSpark1-6 and GlyphBarFull, listed above
+}
