@@ -40,6 +40,17 @@ func TestMatchSortedAndOnlyMatching(t *testing.T) {
 	}
 }
 
+// A directory line, written as in a .gitignore, flags a file under it
+// (foureyes on claude-bp-2, F1).
+func TestMatchDirectoryLines(t *testing.T) {
+	paths := []string{"ci/deploy.sh", ".github/workflows/ci.yml", "docs/x/y.md", "src/a.go"}
+	for glob, want := range map[string]string{"ci/": "ci/deploy.sh", ".github": ".github/workflows/ci.yml", "docs/": "docs/x/y.md"} {
+		if got := Match([]string{glob}, paths); !reflect.DeepEqual(got, []string{want}) {
+			t.Errorf("Match(%q) = %q, want [%q]", glob, got, want)
+		}
+	}
+}
+
 func TestCapShowsTwentyThenCount(t *testing.T) {
 	var paths []string
 	for i := 0; i < 23; i++ {

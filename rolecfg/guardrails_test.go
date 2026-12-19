@@ -15,12 +15,18 @@ import (
 // glob under the folder and its worktrees, a secret ignored path only, the
 // manifest; a negation and a comment give none.
 func TestGuardrailDenies(t *testing.T) {
-	got := guardrailDenies("/w/p", []string{"REVIEW.md", ".claude/**", "scripts/check.sh", "!docs/**", "# c", ""},
+	got := guardrailDenies("/w/p", []string{"REVIEW.md", ".claude/**", "scripts/check.sh", "!docs/**", "# c", "", "ci/", ".github", "/docs"},
 		[]string{".env", "build/", "keys/id_rsa", "node_modules/", "../x.pem", ""}, "/etc/roles.toml")
 	want := []string{
-		"Edit(//w/p/**/REVIEW.md)",
+		// a line without a trailing ** names a file or a directory: both
+		"Edit(//w/p/**/REVIEW.md)", "Edit(//w/p/**/REVIEW.md/**)",
 		"Edit(//w/p/.claude/**)", "Edit(//w/p/.worktrees/*/.claude/**)",
 		"Edit(//w/p/scripts/check.sh)", "Edit(//w/p/.worktrees/*/scripts/check.sh)",
+		"Edit(//w/p/scripts/check.sh/**)", "Edit(//w/p/.worktrees/*/scripts/check.sh/**)",
+		// a directory line covers what is under it (foureyes F1)
+		"Edit(//w/p/**/ci/**)",
+		"Edit(//w/p/**/.github)", "Edit(//w/p/**/.github/**)",
+		"Edit(//w/p/docs)", "Edit(//w/p/.worktrees/*/docs)", "Edit(//w/p/docs/**)", "Edit(//w/p/.worktrees/*/docs/**)",
 		"Read(//w/p/.env)", "Read(//w/p/keys/id_rsa)",
 		"Edit(//etc/roles.toml)",
 	}

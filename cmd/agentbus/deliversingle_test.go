@@ -61,6 +61,10 @@ func TestDeliverOneApprovalGuardrailNeverSmall(t *testing.T) {
 			w.r.cmds[lsTree] = dlvOut{out: "100644 blob " + blob + "\t.agentbus/guardrails\n"}
 			w.r.cmds["git cat-file blob "+blob] = dlvOut{out: "cmd/busmon/**\n"}
 		}, "not small (cmd/busmon/x.go is never small)"},
+		{"a directory line of the base's list", codeChange, func(w *deliverWorld) { // foureyes F1
+			w.r.cmds[lsTree] = dlvOut{out: "100644 blob " + blob + "\t.agentbus/guardrails\n"}
+			w.r.cmds["git cat-file blob "+blob] = dlvOut{out: "cmd/\n"}
+		}, "not small (cmd/busmon/x.go is never small)"},
 		{"a list that cannot be read", codeChange, func(w *deliverWorld) {
 			w.r.cmds[lsTree] = dlvOut{err: errExit1}
 		}, "its size is unknown"},

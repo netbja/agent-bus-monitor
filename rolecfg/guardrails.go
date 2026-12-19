@@ -33,16 +33,36 @@ func guardrailDenies(dir string, globs, ignored []string, manifest string) []str
 	}
 	root := "/" + strings.TrimSuffix(filepath.ToSlash(filepath.Clean(dir)), "/")
 	for _, g := range globs {
-		g = strings.TrimPrefix(strings.TrimSpace(g), "/")
+		g = strings.TrimSpace(g)
 		if g == "" || strings.HasPrefix(g, "!") || strings.HasPrefix(g, "#") {
 			continue
 		}
-		if !strings.Contains(g, "/") { // a name matches at any depth, the worktrees' included
-			add("Edit(" + root + "/**/" + g + ")")
+		// gitignore: a slash at the start or in the middle anchors the line
+		// to the root; a name alone matches at any depth.
+		anchored := strings.Contains(strings.TrimSuffix(g, "/"), "/")
+		g = strings.TrimPrefix(g, "/")
+		if g == "" {
 			continue
 		}
-		add("Edit(" + root + "/" + g + ")")
-		add("Edit(" + root + "/.worktrees/*/" + g + ")")
+		// A line that names a directory covers what is under it (filepick's
+		// MatchGlob, foureyes F1): "ci/" only a directory, so only below it;
+		// a line without a trailing ** may be a file or a directory, so both.
+		dirOnly := strings.HasSuffix(g, "/")
+		g = strings.TrimSuffix(g, "/")
+		forms := []string{g + "/**"}
+		if strings.HasSuffix(g, "/**") {
+			forms = []string{g}
+		} else if !dirOnly {
+			forms = []string{g, g + "/**"}
+		}
+		for _, f := range forms {
+			if !anchored { // a name matches at any depth, the worktrees' included
+				add("Edit(" + root + "/**/" + f + ")")
+				continue
+			}
+			add("Edit(" + root + "/" + f + ")")
+			add("Edit(" + root + "/.worktrees/*/" + f + ")")
+		}
 	}
 	for _, rel := range ignored {
 		rel = strings.TrimSuffix(strings.TrimSpace(rel), "/")
