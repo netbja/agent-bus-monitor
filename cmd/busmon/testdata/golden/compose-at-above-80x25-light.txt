@@ -15,7 +15,7 @@
 │                               │    │ cmd/busmon/compose.go                │  │
 │                               │    │ cmd/busmon/                          │  │
 │                               │    │ cmd/busmon/tea_compose.go            │  │
-│                               │  ● │ docs/                                │─ │
+│                               │  ●●│ docs/                                │─ │
 │                               │ ╭──│ docs/my notes.md                     │╮ │
 │                               │ │ ❯╰──────────────────────────────────────╯│ │
 │                               │ │    @c                                    │ │
