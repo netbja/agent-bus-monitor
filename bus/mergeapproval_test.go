@@ -40,7 +40,8 @@ func maReady(t *testing.T, b *Bus, items ...MergeItem) {
 }
 
 func maItem(n int, head string, mergeable bool) MergeItem {
-	return MergeItem{Number: n, Branch: "b", Head: head, Subjects: []string{"s"}, Ready: mergeable, Mergeable: mergeable}
+	// Classified with no guardrail path: an ordinary row (claude-bp §2.3)
+	return MergeItem{Number: n, Branch: "b", Head: head, Subjects: []string{"s"}, Ready: mergeable, Mergeable: mergeable, Classified: true}
 }
 
 // maAudit is the audit trail's merge-approval lines, oldest first.

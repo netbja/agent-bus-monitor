@@ -64,6 +64,8 @@ var keyKinds = map[string]KeyClass{
 	"merge:used": KeyRecord,
 	// the proof of each typed merge yes (merge-ready §6): busmon's alone, a day.
 	"mergeyes:*": KeyRuntime,
+	// the guardrail proof beside a typed merge yes (claude-bp §2.2): busmon's alone, a day.
+	"guardyes:*": KeyRuntime,
 	// the proof of the person's typed yes to a drain ask (quiet-update-drain,
 	// security F1): busmon's alone, kept while the drain is pending.
 	"drainyes:*": KeyRuntime,
