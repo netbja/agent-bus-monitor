@@ -1,0 +1,104 @@
+package main
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/netbja/agent-bus-monitor/bus"
+)
+
+// board-v3-plan §3.3, step B2: the detail pane is the Task inspector.
+
+// inspectorText is the pane's lines as plain text.
+func inspectorText(m Model) []string {
+	var out []string
+	for _, l := range m.boardV.pane {
+		out = append(out, plainOf(l))
+	}
+	return out
+}
+
+// inspectorField is the value after label on the pane's line that holds
+// it, "" and false when no line holds the label.
+func inspectorField(m Model, label string) (string, bool) {
+	for _, l := range inspectorText(m) {
+		if _, v, ok := strings.Cut(l, label+":"); ok {
+			return strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(v), glyphVertical)), true
+		}
+	}
+	return "", false
+}
+
+// A card's inspector: its title "Task inspector", then a rounded box whose
+// first line is the task, and its labelled fields read from the row's
+// request record: who asked, when it started (its acceptance), its age.
+// Every line between the box's top and bottom is inside its two sides.
+func TestInspectorIsABoxWithLabelledFields(t *testing.T) {
+	pinLocal(t)
+	m, _ := boardShell(t, 160, 45, nil)
+	if !m.selectCardKey("task:busmon-charm-b") {
+		t.Fatal("no busmon-charm-b card")
+	}
+	text := inspectorText(m)
+	if len(text) < 4 || strings.TrimSpace(text[0]) != "Task inspector" {
+		t.Fatalf("the pane's first line is not the inspector's title:\n%s", strings.Join(text, "\n"))
+	}
+	if !strings.HasPrefix(text[1], glyphTopLeft) || !strings.HasSuffix(text[1], glyphTopRight) {
+		t.Fatalf("no rounded top border under the title: %q", text[1])
+	}
+	if !strings.Contains(text[2], "busmon-charm-b") {
+		t.Errorf("the box's first line is %q, want the task", text[2])
+	}
+	last := text[len(text)-1]
+	if !strings.HasPrefix(last, glyphBottomLeft) || !strings.HasSuffix(last, glyphBottomRight) {
+		t.Errorf("no rounded bottom border last: %q", last)
+	}
+	for i, l := range text[2 : len(text)-1] {
+		if !strings.HasPrefix(l, glyphVertical) || !strings.HasSuffix(l, glyphVertical) {
+			t.Errorf("line %d is not inside the box's sides: %q", i+2, l)
+		}
+	}
+	accepted := shellNow.Add(-20 * time.Minute)
+	for label, want := range map[string]string{
+		"Owner":        "coder",
+		"Requested by": "master",
+		"Started":      startClock(accepted, shellNow),
+		"Age":          "1h",
+	} {
+		if got, ok := inspectorField(m, label); !ok || got != want {
+			t.Errorf("%s: %q (shown %v), want %q", label, got, ok, want)
+		}
+	}
+}
+
+// A field with no source draws no line (board-v3-plan §7 B2, B§1.7 "only
+// display actual available information"): a card with no request record
+// has no "Requested by" and no "Started"; a request not yet accepted has
+// "Requested by" and no "Started".
+func TestInspectorFieldWithNoSourceDrawsNoLine(t *testing.T) {
+	pinLocal(t)
+	m, _ := boardShell(t, 160, 45, func(s *snapshot) {
+		s.board["loose-end"] = bus.BoardEntry{Owner: "docs", State: "blocked", Updated: shellNow.Add(-5 * time.Minute).Unix()}
+	})
+	if !m.selectCardKey("task:loose-end") {
+		t.Fatal("no loose-end card")
+	}
+	if got, ok := inspectorField(m, "Owner"); !ok || got != "docs" {
+		t.Errorf("Owner: %q (shown %v), want docs", got, ok)
+	}
+	for _, label := range []string{"Requested by", "Started"} {
+		if got, ok := inspectorField(m, label); ok {
+			t.Errorf("an untracked card shows %s: %q", label, got)
+		}
+	}
+	if !m.selectCardKey("task:quota-fix") { // requested, blocked, never accepted
+		t.Fatal("no quota-fix card")
+	}
+	if got, ok := inspectorField(m, "Requested by"); !ok || got != "master" {
+		t.Errorf("Requested by: %q (shown %v), want master", got, ok)
+	}
+	if got, ok := inspectorField(m, "Started"); ok {
+		t.Errorf("a request never accepted shows Started: %q", got)
+	}
+}

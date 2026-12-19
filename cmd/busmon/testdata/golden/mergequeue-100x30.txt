@@ -10,21 +10,21 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 0 · Review 1 › Blocked 0 ─── 1 · 4 act ─╮
 │Next to land · 1                                                                                  │
-│In progress                  0 Review                       1 ─ request priority · feat · age 1h ─│
-│────────────────────────────── ──────────────────────────────   merge · ready                     │
-│ › 1 other open                ╭────────────────────────────╮     PR #309 request priority        │
-│                               │ request priority        1h │     m merge · v page                │
-│                               │ feat · merge · ready       │                                     │
-│                               ╰────────────────────────────╯                                     │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
+│In progress                  0 Review                       1 Task inspector                      │
+│────────────────────────────── ────────────────────────────── ╭──────────────────────────────────╮│
+│ › 1 other open                ╭────────────────────────────╮ │ request priority                 ││
+│                               │ request priority        1h │ │ Owner:        feat               ││
+│                               │ feat · merge · ready       │ │ Age:          1h                 ││
+│                               ╰────────────────────────────╯ │                                  ││
+│                                                              │ merge · ready                    ││
+│                                                              │ PR #309 request priority         ││
+│                                                              │ m merge · v page                 ││
+│                                                              │                                  ││
+│                                                              │                                  ││
+│                                                              │                                  ││
+│                                                              │                                  ││
+│                                                              │                                  ││
+│                                                              ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   
  ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   F1 help   F5 health      

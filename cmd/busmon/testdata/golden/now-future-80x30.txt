@@ -4,27 +4,27 @@
 ─ Agents ─ 9 agents · 1 working · 2 blocked · 1 dormant (a shows) ──────────────
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 1 › R… ─ 4 · 4 act ─╮
 │Waits on you · coder needs a merge · m                                        │
-│In progress                             1 ─ busmon-charm-b · coder · age 1h ──│
-│─────────────────────────────────────────   accepted 20m ago                  │
-│╭───────────────────────────────────────╮     started 14:44  ·  no estimate y…│
-││ busmon-charm-b                     1h │     c reply · r reply here · v page │
-││ coder · accepted 20m ago              │                                     │
-│╰───────────────────────────────────────╯                                     │
-│                                                                              │
-│ › 1 queued                                                                   │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
+│In progress                             1 Task inspector                      │
+│───────────────────────────────────────── ╭──────────────────────────────────╮│
+│╭───────────────────────────────────────╮ │ busmon-charm-b                   ││
+││ busmon-charm-b                     1h │ │ Owner:        coder              ││
+││ coder · accepted 20m ago              │ │ Requested by: master             ││
+│╰───────────────────────────────────────╯ │ Started:      14:44              ││
+│                                          │ Age:          1h                 ││
+│ › 1 queued                               │                                  ││
+│                                          │ accepted 20m ago                 ││
+│                                          │ started 14:44  ·  no estimate y… ││
+│                                          │ c reply · r reply here · v page  ││
+│                                          │                                  ││
+│                                          │                                  ││
+│                                          │                                  ││
+│                                          │                                  ││
+│                                          │                                  ││
+│                                          │                                  ││
+│                                          │                                  ││
+│                                          │                                  ││
+│                                          │                                  ││
+│                                          ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  + - priority   ←→ h l column   d done   T inbox   F1 help   F5 health          

@@ -14,27 +14,27 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────── 5 cards · 3 actions · 2 ⚠ ─╮
 │Blocked · quota-fix: out of quota · w nudge qa                                                                        │
-│In progress               2 Review                   2 Blocked                  1 ─ acl-sync-3 · coder2 · age 4h ─────│
-│─────────────────────────── ────────────────────────── ──────────────────────────   ⚠ no reply 3h since accept        │
-│╭─────────────────────────╮ ╭────────────────────────╮ ╭────────────────────────╮     coder2 → master · 3h            │
-││ acl-sync-3           4h │ │ slow-review         5d │ │ quota-fix          40m │     approved by foureyes            │
-││ coder2 · ⚠ stale        │ │ coder · ⚠ review       │ │ qa · ✗ blocked · out … │     started 12:04  ·  no estimate y…│
-│╰─────────────────────────╯ ╰────────────────────────╯ ╰────────────────────────╯     w nudge · c reply · r reply her…│
-│                                                                                                                      │
-│╭─────────────────────────╮ ╭────────────────────────╮                                                                │
-││ busmon-charm-b       1h │ │ spec-review        25m │                                                                │
-││ coder · accepted 20m a… │ │ coder · review · wait… │                                                                │
-│╰─────────────────────────╯ ╰────────────────────────╯                                                                │
-│                                                                                                                      │
-│ ▼ 5 queued                                                                                                           │
-│                                                                                                                      │
-│╭─────────────────────────╮                                                                                           │
-││ cleaning-6-wake wake …  │                                                                                           │
-││ coder · waits · after … │                                                                                           │
-│╰─────────────────────────╯                                                                                           │
-│                                                                                                                      │
-│╭─────────────────────────╮                                                                                           │
-││ cleaning-7-autopark a…  │                                                                                           │
+│In progress               2 Review                   2 Blocked                  1 Task inspector                      │
+│─────────────────────────── ────────────────────────── ────────────────────────── ╭──────────────────────────────────╮│
+│╭─────────────────────────╮ ╭────────────────────────╮ ╭────────────────────────╮ │ acl-sync-3                       ││
+││ acl-sync-3           4h │ │ slow-review         5d │ │ quota-fix          40m │ │ Owner:        coder2             ││
+││ coder2 · ⚠ stale        │ │ coder · ⚠ review       │ │ qa · ✗ blocked · out … │ │ Requested by: master             ││
+│╰─────────────────────────╯ ╰────────────────────────╯ ╰────────────────────────╯ │ Started:      12:04              ││
+│                                                                                  │ Age:          4h                 ││
+│╭─────────────────────────╮ ╭────────────────────────╮                            │                                  ││
+││ busmon-charm-b       1h │ │ spec-review        25m │                            │ ⚠ no reply 3h since accept       ││
+││ coder · accepted 20m a… │ │ coder · review · wait… │                            │ coder2 → master · 3h             ││
+│╰─────────────────────────╯ ╰────────────────────────╯                            │ approved by foureyes             ││
+│                                                                                  │ started 12:04  ·  no estimate y… ││
+│ ▼ 5 queued                                                                       │ w nudge · c reply · r reply here ││
+│                                                                                  │ v page                           ││
+│╭─────────────────────────╮                                                       │                                  ││
+││ cleaning-6-wake wake …  │                                                       │                                  ││
+││ coder · waits · after … │                                                       │                                  ││
+│╰─────────────────────────╯                                                       │                                  ││
+│                                                                                  │                                  ││
+│╭─────────────────────────╮                                                       │                                  ││
+││ cleaning-7-autopark a…  │                                                       ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   F1 help   F5 health           

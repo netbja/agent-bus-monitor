@@ -14,27 +14,27 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────── 4 cards · 3 actions · 1 ⚠ ─╮
 │Blocked · quota-fix: out of quota · w nudge qa                                                                        │
-│In progress               1 Review                   2 Blocked                  1 ─ spec-review · coder · age 3h ─────│
-│─────────────────────────── ────────────────────────── ──────────────────────────   merge · ready                     │
-│╭─────────────────────────╮ ╭────────────────────────╮ ╭────────────────────────╮     coder → master · 5m             │
-││ busmon-charm-b       1h │ │ spec-review        25m │ │ quota-fix          40m │     spec-review r2 fixed: the       │
-││ coder · accepted 20m a… │ │ coder · merge · ready  │ │ qa · ✗ blocked · out … │     folded group has its test, and  │
-│╰─────────────────────────╯ ╰────────────────────────╯ ╰────────────────────────╯     the filter case starts off the  │
-│                                                                                      first card. Both reviewers      │
-│ › 1 queued                 ╭────────────────────────╮                                re-challenged at the new head.  │
-│                            │ evil name[2Jx       3h │                                PR #1234 spec review fixes ·    │
-│                            │ coder · review       ⚠ │                                CI green · 1 approval           │
-│                            ╰────────────────────────╯                                review 1/1: approved by         │
-│                                                                                      foureyes; asked foureyes        │
-│                                                                                      m merge · v page                │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
+│In progress               1 Review                   2 Blocked                  1 Task inspector                      │
+│─────────────────────────── ────────────────────────── ────────────────────────── ╭──────────────────────────────────╮│
+│╭─────────────────────────╮ ╭────────────────────────╮ ╭────────────────────────╮ │ spec-review                      ││
+││ busmon-charm-b       1h │ │ spec-review        25m │ │ quota-fix          40m │ │ Owner:        coder              ││
+││ coder · accepted 20m a… │ │ coder · merge · ready  │ │ qa · ✗ blocked · out … │ │ Requested by: master             ││
+│╰─────────────────────────╯ ╰────────────────────────╯ ╰────────────────────────╯ │ Started:      13:04              ││
+│                                                                                  │ Age:          3h                 ││
+│ › 1 queued                 ╭────────────────────────╮                            │                                  ││
+│                            │ evil name[2Jx       3h │                            │ merge · ready                    ││
+│                            │ coder · review       ⚠ │                            │ coder → master · 5m              ││
+│                            ╰────────────────────────╯                            │ spec-review r2 fixed: the folded ││
+│                                                                                  │ group has its test, and the      ││
+│                                                                                  │ filter case starts off the first ││
+│                                                                                  │ … 2 more lines: v reads it       ││
+│                                                                                  │ PR #1234 spec review fixes · CI  ││
+│                                                                                  │ green · 1 approval               ││
+│                                                                                  │ review 1/1: approved by          ││
+│                                                                                  │ foureyes; asked foureyes         ││
+│                                                                                  │ m merge · v page                 ││
+│                                                                                  │                                  ││
+│                                                                                  ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   F1 help   F5 health           
