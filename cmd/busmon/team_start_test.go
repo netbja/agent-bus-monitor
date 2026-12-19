@@ -130,6 +130,12 @@ func TestTeamStartNotNowIsOnePerEpisode(t *testing.T) {
 	if a := teamAlert(w.m); !strings.Contains(a, "agentbus up demo --resume") {
 		t.Errorf("after Not now the alert row says %q, want the command", a)
 	}
+	w.m.cfg.settings.ProposeTeamStart = false // turned off live: the alert row drops it too
+	w.poll(t, st)
+	if a := teamAlert(w.m); a != "" {
+		t.Errorf("option off after Not now: the alert row says %q", a)
+	}
+	w.m.cfg.settings.ProposeTeamStart = true
 	st.agents["master"].host.live = true
 	w.poll(t, st)
 	if dialogText(w.m) != "" || teamAlert(w.m) != "" {
