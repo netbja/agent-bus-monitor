@@ -485,3 +485,23 @@ func TestSuspendedChatTakesInArrivals(t *testing.T) {
 		t.Fatalf("the arrival is not in the chat that came back")
 	}
 }
+
+// A thread open while the feed rolls past feedCap took every line in as it
+// arrived: reopened, it is the kept one, scroll and all, not read again.
+func TestOpenThreadFollowsTheFeed(t *testing.T) {
+	m := chatHistoryShell(t)
+	p := m.chatPane()
+	m = wheelAt(t, m, p.X+p.W/2, p.Y+1, true)
+	var noise []bus.Event
+	for i := range feedCap + 100 {
+		noise = append(noise, cmdAt(msID(shellNow.Add(time.Duration(2+i)*time.Second)), bus.CmdDirective, "master", "docs", "", "noise"))
+	}
+	m = step(t, m, tailMsg{events: noise})
+	kept := m.ui.compose.chat
+	m = keys(t, m, kEsc)
+	m, cmd := pressCmd(t, m, 'I')
+	m = chatRun(t, m, cmd)
+	if m.ui.compose == nil || m.ui.compose.chat != kept || kept.back != 3 {
+		t.Fatalf("not the kept thread: same %v, back %d", m.ui.compose != nil && m.ui.compose.chat == kept, kept.back)
+	}
+}
