@@ -23,6 +23,12 @@ const (
 	// RoleGauge is an account gauge's low level, below 80 % (usage-green, the
 	// person's choice: a deep green; amber and red keep the alert roles).
 	RoleGauge
+	// The chat's kinds (chat-v3-plan §6): a report cyan, a question violet
+	// (RolePlan's value, kept apart so the Plan can move alone), a merge
+	// orange. Before the providers, so the block contrast loop checks them.
+	RoleChatReport
+	RoleChatAsk
+	RoleChatMerge
 	// The providers' own colours (busmon-llm-colors): their names and models
 	// wherever written. providerHues is the table; providerRole picks one.
 	RoleProvAnthropic
@@ -141,6 +147,7 @@ func ResolveTheme(flagVal, envVal, colorfgbg string, noColor bool, colors int) (
 	t.tags[RoleIdea] = "#8B7FC7"
 	t.tags[RolePlan] = "#A78BFA"
 	t.tags[RolePlanReview] = "#9DA7F5"
+	t.tags[RoleChatReport], t.tags[RoleChatAsk], t.tags[RoleChatMerge] = "#74DCE8", "#A78BFA", "#F0A35E"
 	if name == "light" {
 		t.palette = PaletteLight
 		t.selection = getColor("#DDF4FF")
@@ -152,6 +159,7 @@ func ResolveTheme(flagVal, envVal, colorfgbg string, noColor bool, colors int) (
 		t.tags[RoleIdea] = "#6D5BB5"
 		t.tags[RolePlan] = "#7C3AED"
 		t.tags[RolePlanReview] = "#5A4FCF"
+		t.tags[RoleChatReport], t.tags[RoleChatAsk], t.tags[RoleChatMerge] = "#0E7490", "#7C3AED", "#C2410C"
 	}
 	for r, name := range t.tags {
 		t.hues[r] = getColor(strings.ToLower(name))
@@ -166,6 +174,7 @@ func ResolveTheme(flagVal, envVal, colorfgbg string, noColor bool, colors int) (
 		t.tags[RoleIdea] = "purple"
 		t.tags[RolePlan] = "fuchsia"
 		t.tags[RolePlanReview] = "blue"
+		t.tags[RoleChatReport], t.tags[RoleChatAsk], t.tags[RoleChatMerge] = "aqua", "purple", "yellow"
 	}
 	if noColor {
 		t.palette = PaletteNone
@@ -310,20 +319,31 @@ const (
 	BlockComposer
 )
 
-// blockShades are the pair's true colours, dark and light: a shade of the
-// spec's #233247 and #22262E dark enough that every text and alert role keeps
-// its contrast on it (TestChatBlockBackgrounds; the muted grey at 4.5:1).
+// blockShades are the pair's true colours, dark and light. The person's is
+// chat v3's approved #23456B (chat-v3-plan §6), on which muted and dim take
+// blockInk's foregrounds; light's a tint strong enough to see whose
+// message it is, every role keeping its contrast (TestChatBlockBackgrounds).
 var blockShades = map[Palette][3]Color{
-	PaletteDark:  {colorDefault, getColor("#182332"), getColor("#1d2128")},
-	PaletteLight: {colorDefault, getColor("#eef4fc"), getColor("#f3f4f6")},
+	PaletteDark:  {colorDefault, getColor("#23456b"), getColor("#1d2128")},
+	PaletteLight: {colorDefault, getColor("#e6effa"), getColor("#f3f4f6")},
+}
+
+// blockInk: the foregrounds a role takes on a block whose shade its own
+// colour fails: on dark's person block, muted at 5.13:1 and dim at 3.40:1
+// (theirs, #929AA5 and #717B87, measured 3.46 and 2.29).
+var blockInk = map[Palette]map[Block]map[Role]Color{
+	PaletteDark: {BlockPerson: {RoleMuted: getColor("#b4bcc6"), RoleDim: getColor("#8f99a5")}},
 }
 
 // OnBlock is style on block b's background. Without true colour there is no
 // shade to draw: the style is kept, and the block's left bar marks it.
-func (t *Theme) OnBlock(style Style, b Block) Style {
+func (t *Theme) OnBlock(style Style, r Role, b Block) Style {
 	shades, ok := blockShades[t.palette]
 	if !ok || b <= BlockNone || int(b) >= len(shades) {
 		return style
+	}
+	if ink, ok := blockInk[t.palette][b][r]; ok {
+		style = style.Foreground(ink)
 	}
 	return style.Background(shades[b])
 }
@@ -371,7 +391,7 @@ func (t *Theme) termStyle(c cellStyle) Style {
 		style = t.Selected(c.Role)
 	}
 	if c.Block != BlockNone && !c.Selected { // a chat block's background (C2): the selection's own wins
-		style = t.OnBlock(style, c.Block)
+		style = t.OnBlock(style, c.Role, c.Block)
 	}
 	if c.Fade > 0 {
 		style = style.Foreground(t.Faded(c.Role, c.Fade))
