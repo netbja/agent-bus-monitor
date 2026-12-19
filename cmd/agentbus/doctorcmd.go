@@ -15,6 +15,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/forge"
+	"github.com/netbja/agent-bus-monitor/guardrail"
 	"github.com/netbja/agent-bus-monitor/onboard"
 	"github.com/netbja/agent-bus-monitor/projlist"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
@@ -186,6 +187,45 @@ func doctorHooks(ctx context.Context, d doctorDeps, base string, stdout, stderr 
 	return 1
 }
 
+// doctorProtection is the forge protection the person applies on base
+// (claude-bp §2.5): a direct push or a merge by hand bypasses agentbus merge
+// approved, so the forge is the real barrier on the guardrail paths. Printed,
+// never applied: agentbus calls no forge API with write rights. "" for a
+// project with no forge.
+func doctorProtection(kind forge.Kind, base string) string {
+	paths := strings.Join(guardrail.Default, " ")
+	var steps []string
+	switch kind {
+	case forge.GitHub:
+		steps = []string{
+			"Settings > Branches > Add branch protection rule for " + base + ":",
+			"  Require a pull request before merging; Require approvals (1); Require review from Code Owners",
+			"  Do not allow bypassing the above settings; no force pushes, no deletions",
+			"a .github/CODEOWNERS that names you on: " + paths,
+		}
+	case forge.GitLab:
+		steps = []string{
+			"Settings > Repository > Protected branches: " + base + ": Allowed to merge: Maintainers; Allowed to push and merge: No one",
+			"Settings > Merge requests > Approvals: Code owner approval on " + base,
+			"a CODEOWNERS file that names you on: " + paths,
+		}
+	case forge.Bitbucket:
+		steps = []string{
+			"Repository settings > Branch restrictions on " + base + ": Write access: nobody; Merge via pull request: everyone",
+			"Merge checks on " + base + ": minimum 1 approval; minimum 1 approval from default reviewers (you)",
+			"default reviewers: you, on: " + paths,
+		}
+	case forge.Local:
+		steps = []string{
+			"on the host that serves the repository, refuse a direct push to " + base + " (a pre-receive hook or the server's branch rules)",
+			"and merge into " + base + " only through agentbus merge approved; guarded paths: " + paths,
+		}
+	default:
+		return ""
+	}
+	return "forge protection for " + base + " (apply it yourself: agentbus never changes forge settings):\n  " + strings.Join(steps, "\n  ") + "\n"
+}
+
 // doctorWorkflowPath is the CI file of kind's forge, "" none.
 func doctorWorkflowPath(kind forge.Kind) string {
 	switch kind {
@@ -254,6 +294,12 @@ func doctorSetup(ctx context.Context, d doctorDeps, base string, write bool, std
 	}
 	if p := doctorWorkflowPath(d.Forge); p != "" {
 		files = append(files, doctorFile{p, []byte(doctorWorkflow(d.Forge)), 0o644})
+	}
+	// claude-bp §2.1: the guardrail list, the defaults and the manifests of
+	// the Verify block's tools.
+	files = append(files, doctorFile{guardrail.Path, guardrail.DefaultFile(onboard.Manifests(build.Verify)), 0o644})
+	if p := doctorProtection(d.Forge, base); p != "" {
+		fmt.Fprint(stdout, p)
 	}
 	if !write {
 		todo := false

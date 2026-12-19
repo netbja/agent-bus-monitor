@@ -10,6 +10,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/forge"
+	"github.com/netbja/agent-bus-monitor/guardrail"
 	"github.com/netbja/agent-bus-monitor/onboard"
 )
 
@@ -142,7 +143,7 @@ func TestDoctorSetupWrite(t *testing.T) {
 		t.Fatalf("code %d\n%s%s", code, out, errs)
 	}
 	head := r.git("rev-parse", "setup/guardrails")
-	if got := commitFiles(r, head); strings.Join(got, " ") != ".github/workflows/check.yml scripts/check.sh" {
+	if got := commitFiles(r, head); strings.Join(got, " ") != ".agentbus/guardrails .github/workflows/check.yml scripts/check.sh" {
 		t.Fatalf("the commit holds %v", got)
 	}
 	if parent := r.git("rev-parse", head+"^"); parent != r.tip {
@@ -153,6 +154,11 @@ func TestDoctorSetupWrite(t *testing.T) {
 	}
 	if mode := r.git("ls-tree", head, "scripts/check.sh"); !strings.HasPrefix(mode, "100755") {
 		t.Fatalf("check.sh is not executable: %s", mode)
+	}
+	// claude-bp §2.1: the default list, plus the manifests of the Verify
+	// block's tool (go: go.mod, go.sum)
+	if list := r.git("show", head+":.agentbus/guardrails") + "\n"; list != string(guardrail.DefaultFile([]string{"go.mod", "go.sum"})) {
+		t.Fatalf("the guardrail list:\n%s", list)
 	}
 	wf := r.git("show", head+":.github/workflows/check.yml")
 	if !strings.Contains(wf, `git show "origin/$GITHUB_BASE_REF:scripts/check.sh"`) {
@@ -178,7 +184,8 @@ func TestDoctorSetupWrite(t *testing.T) {
 // untouched too, its diff in setup-proposals.md (untracked).
 func TestDoctorSetupNeverOverwrites(t *testing.T) {
 	own := "#!/bin/sh\nmake check\n"
-	r := doctorRepo(t, map[string]string{"BUILD.md": doctorSheet(verifyGo), "scripts/check.sh": own, ".github/workflows/check.yml": doctorWorkflow(forge.GitHub)})
+	r := doctorRepo(t, map[string]string{"BUILD.md": doctorSheet(verifyGo), "scripts/check.sh": own, ".github/workflows/check.yml": doctorWorkflow(forge.GitHub),
+		".agentbus/guardrails": string(guardrail.DefaultFile([]string{"go.mod", "go.sum"}))})
 	code, out, errs := runDoctorOf(t, doctorOf(r, nil, nil), "setup", "--write")
 	if code != 0 {
 		t.Fatalf("code %d\n%s%s", code, out, errs)
@@ -218,7 +225,8 @@ func gitStatusIn(t *testing.T, dir string) string {
 func TestDoctorSetupDryRunAndNoVerify(t *testing.T) {
 	r := doctorRepo(t, map[string]string{"BUILD.md": doctorSheet("scripts/check.sh")})
 	code, out, _ := runDoctorOf(t, doctorOf(r, nil, nil), "setup")
-	if code != 0 || !strings.Contains(out, "BUILD.md has no How to verify block") || !strings.Contains(out, "missing .github/workflows/check.yml") || !strings.Contains(out, "--write") {
+	if code != 0 || !strings.Contains(out, "BUILD.md has no How to verify block") || !strings.Contains(out, "missing .github/workflows/check.yml") ||
+		!strings.Contains(out, "missing .agentbus/guardrails") || !strings.Contains(out, "--write") {
 		t.Fatalf("code %d\n%s", code, out)
 	}
 	if strings.Contains(out, "missing scripts/check.sh") {
@@ -251,5 +259,31 @@ func TestDoctorUsage(t *testing.T) {
 		if code, _, errs := runDoctorOf(t, doctorOf(r, nil, nil), args...); code != 2 || !strings.Contains(errs, "usage: agentbus doctor") {
 			t.Errorf("%v: code %d %q", args, code, errs)
 		}
+	}
+}
+
+// claude-bp §2.5: setup prints the forge protection the person applies on
+// the base (agentbus never calls a forge API with write rights), per forge,
+// naming the base and the guardrail paths; none for a project with no forge.
+func TestDoctorSetupPrintsForgeProtection(t *testing.T) {
+	r := doctorRepo(t, map[string]string{"BUILD.md": doctorSheet(verifyGo)})
+	for kind, want := range map[forge.Kind]string{
+		forge.GitHub:    "Require a pull request before merging",
+		forge.GitLab:    "Protected branches",
+		forge.Bitbucket: "Branch restrictions",
+		forge.Local:     "on the host that serves the repository",
+	} {
+		d := doctorOf(r, nil, nil)
+		d.Forge = kind
+		code, out, _ := runDoctorOf(t, d, "setup")
+		if code != 0 || !strings.Contains(out, want) || !strings.Contains(out, "main") || !strings.Contains(out, "scripts/check.sh") ||
+			!strings.Contains(out, "apply it yourself") {
+			t.Errorf("%s: code %d\n%s", kind, code, out)
+		}
+	}
+	d := doctorOf(r, nil, nil)
+	d.Forge = forge.None
+	if _, out, _ := runDoctorOf(t, d, "setup"); strings.Contains(out, "apply it yourself") {
+		t.Errorf("no forge: protection printed\n%s", out)
 	}
 }
