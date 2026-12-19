@@ -168,12 +168,3 @@ func (m *Model) keepChatView(ch *chatView) {
 	}
 	m.ui.chats[ch.agent] = ch
 }
-
-// feedGap: Activity lines after seq have left the feed (feedCap), so a
-// thread that took in lines up to seq misses some.
-func (m *Model) feedGap(seq int) bool {
-	for _, l := range m.feed.feed {
-		return l.seq > seq+1
-	}
-	return false
-}

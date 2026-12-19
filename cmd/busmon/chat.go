@@ -60,10 +60,6 @@ type chatView struct {
 	days    int // how far back it was read (chat.history_days at its open)
 	loaded  bool
 	err     string
-	// feedSeq is the newest Activity line (activityFeed.seq) the thread has
-	// taken in: reopened, lines after it that left the feed (feedCap) are a
-	// gap, and the thread is read again (chat-v3-c1, foureyes F2).
-	feedSeq int
 	entries []chatEntry
 	rows    []Line   // the thread drawn at rowsW, built on the update path
 	keys    []string // each row's message or question (chatRows)
@@ -305,7 +301,6 @@ func (m *Model) chatSync() tea.Cmd {
 	}
 	agent := m.chatAgent(c)
 	if c.chat != nil && c.chat.agent == agent {
-		c.chat.feedSeq = m.feed.seq // open, it takes every line in as it arrives
 		return nil
 	}
 	m.keepChatView(c.chat) // the thread left, as the person left it (chat-v3-plan §2.1)
@@ -313,18 +308,21 @@ func (m *Model) chatSync() tea.Cmd {
 		c.chat = nil
 		return nil
 	}
-	if ch := m.chatViewOf(agent); ch != nil && ch.loaded && ch.err == "" && !m.feedGap(ch.feedSeq) { // kept: its scroll, unfold, forms and focus; only what arrived since is added
-		c.chat, ch.dirty, ch.feedSeq = ch, true, m.feed.seq
-		for _, l := range m.feed.feed {
+	if ch := m.chatViewOf(agent); ch != nil && ch.loaded && ch.err == "" { // kept: its scroll, unfold, forms and focus
+		c.chat, ch.dirty = ch, true
+		for _, l := range m.feed.feed { // at once, what the feed still holds
 			if !l.sep && !bus.IDTime(l.ev.ID).Before(m.chatFloor(ch.days)) {
 				m.chatAdd(ch, l.ev)
 			}
 		}
 		m.layoutCompose()
-		return m.chatSeenAdvance()
+		// And the archive and the streams again, merged (chatAdd skips what it
+		// has): a feed line folds events (an @all's copies, a notice joined to
+		// its report) and keeps only feedCap lines (chat-v3-c1, foureyes F2, F3).
+		return tea.Batch(m.chatSeenAdvance(), m.chatLoadCmd(ch.serial, agent, ch.days))
 	}
 	m.ui.chatSerial++
-	ch := &chatView{agent: agent, serial: m.ui.chatSerial, days: m.chatDays(), dirty: true, feedSeq: m.feed.seq}
+	ch := &chatView{agent: agent, serial: m.ui.chatSerial, days: m.chatDays(), dirty: true}
 	c.chat = ch
 	m.keepChatView(ch)
 	floor := m.chatFloor(ch.days)

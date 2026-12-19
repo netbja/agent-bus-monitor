@@ -486,8 +486,8 @@ func TestSuspendedChatTakesInArrivals(t *testing.T) {
 	}
 }
 
-// A thread open while the feed rolls past feedCap took every line in as it
-// arrived: reopened, it is the kept one, scroll and all, not read again.
+// A thread open while the feed rolls past feedCap: reopened, it is the kept
+// one, scroll and all.
 func TestOpenThreadFollowsTheFeed(t *testing.T) {
 	m := chatHistoryShell(t)
 	p := m.chatPane()
@@ -503,5 +503,28 @@ func TestOpenThreadFollowsTheFeed(t *testing.T) {
 	m = chatRun(t, m, cmd)
 	if m.ui.compose == nil || m.ui.compose.chat != kept || kept.back != 3 {
 		t.Fatalf("not the kept thread: same %v, back %d", m.ui.compose != nil && m.ui.compose.chat == kept, kept.back)
+	}
+}
+
+// (F3, foureyes) An @all the person sent while the chat was closed: the
+// feed folds its copies into one line, the reopened thread still has its
+// agent's copy (merged from the archive, one entry per agent).
+func TestKeptThreadGetsAFannedOutDirective(t *testing.T) {
+	dir := t.TempDir()
+	m := openChat(t, chatShell(t, 160, 45, &fakeWriter{}, dir), "coder")
+	m = keys(t, m, kEsc)
+	now := time.Now()
+	toArch := cmdAt(msID(now.Add(-2*time.Second)), bus.CmdDirective, "charlie", "architect", "", "everyone: freeze")
+	toCoder := cmdAt(msID(now.Add(-2*time.Second+100*time.Millisecond)), bus.CmdDirective, "charlie", "coder", "", "everyone: freeze")
+	for _, e := range []bus.Event{toArch, toCoder} {
+		writeArchive(t, dir, history.Entry{Stream: "cmd", ID: e.ID, F: map[string]string{"from": "charlie", "target": e.Target, "type": "directive", "command": e.Message, "human": "yes", "typed": "yes"}})
+	}
+	m = step(t, m, tailMsg{events: []bus.Event{toArch, toCoder}})
+	kept := m.chatViewOf("coder")
+	m, cmd := pressCmd(t, m, 'I')
+	m = chatRun(t, m, cmd)
+	ch := m.ui.compose.chat
+	if ch != kept || !slices.ContainsFunc(ch.entries, func(e chatEntry) bool { return e.id == toCoder.ID }) {
+		t.Fatalf("kept %v, the @all's copy to coder in the thread: %v", ch == kept, slices.ContainsFunc(ch.entries, func(e chatEntry) bool { return e.id == toCoder.ID }))
 	}
 }
