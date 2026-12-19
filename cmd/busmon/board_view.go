@@ -993,6 +993,30 @@ func (m *Model) inspectorBody(r nowRow, w, most int) []Line {
 	if since := cmp.Or(r.since, r.At); !since.IsZero() {
 		field("Age", humanAge(m.now.Sub(since)))
 	}
+	if ids := m.board.PlanOf[r.Key]; len(ids) > 0 { // the plan tasks that claim the card (§3.3, §6.1)
+		p := m.snap.planState
+		task, group := ids[0], ""
+		for _, row := range p.rows {
+			if row.Task.ID == ids[0] {
+				task, group = "#"+row.Task.ID+" "+row.Task.Title, row.Task.Group
+				break
+			}
+		}
+		field("Plan task", task)
+		if len(ids) > 1 { // its own line: a cut title never hides them
+			field("Other tasks", "#"+strings.Join(ids[1:], ", #"))
+		}
+		if group != "" {
+			title := group
+			for _, g := range p.file.Groups {
+				if g.ID == group {
+					title = cmp.Or(g.Title, g.ID)
+				}
+			}
+			field("Group", title)
+		}
+		field("Release", p.file.Plan)
+	}
 	out = append(out, nil)
 	if c, ok := m.boardCardOf(r.Key); ok {
 		word, _, _ := strings.Cut(c.Row.State, " ")
