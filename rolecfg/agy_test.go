@@ -106,7 +106,7 @@ func TestAgySessionSettings(t *testing.T) {
 		if allow, ok := perms["allow"].([]any); !ok || len(allow) != 0 {
 			t.Errorf("%q: allow = %#v, want [] (it replaces the person's allows)", opts, perms["allow"])
 		}
-		if deny, _ := perms["deny"].([]any); !reflect.DeepEqual(deny, []any{"command(agentbus suspend)"}) {
+		if deny, _ := perms["deny"].([]any); !reflect.DeepEqual(deny, append([]any{"command(agentbus suspend)"}, agyPush()...)) {
 			t.Errorf("%q: deny = %#v", opts, perms["deny"])
 		}
 	}
@@ -222,6 +222,7 @@ func TestAgyUntranslatedRulesNamed(t *testing.T) {
 	perms := sessionOf(t, f.execed)["permissions"].(map[string]any)
 	want := []any{"command(agentbus deliver)", "command(agentbus --project demo deliver)",
 		"command(agentbus --project=demo deliver)", "command(agentbus -p demo deliver)"}
+	want = append(want, agyPush()...)
 	if deny, _ := perms["deny"].([]any); !reflect.DeepEqual(deny, want) {
 		t.Fatalf("deny = %#v", deny)
 	}

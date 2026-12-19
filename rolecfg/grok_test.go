@@ -13,7 +13,7 @@ func TestLaunchGrok(t *testing.T) {
 	if _, e, err := f.launch(m, "coder"); err != nil {
 		t.Fatal(err, e)
 	}
-	want := []string{"grok", "--model", "test-model", "--permission-mode", "acceptEdits", "--rules"}
+	want := append(append([]string{"grok", "--model", "test-model", "--permission-mode", "acceptEdits"}, grokPushArgs()...), "--rules")
 	if got := f.execed[1 : len(f.execed)-1]; strings.Join(got, "\x00") != strings.Join(want, "\x00") {
 		t.Fatalf("grok argv = %q", got)
 	}
@@ -28,7 +28,7 @@ func TestLaunchGrok(t *testing.T) {
 	for _, opts := range []string{"", "[profiles.main.options]\npermission = \"default\""} {
 		m = f.config("grok", "", "", opts)
 		out, _, err := f.launch(m, "coder", "AGENT_LAUNCH_DRYRUN=1")
-		if err != nil || !strings.Contains(out, "grok --model test-model --permission-mode default --rules '<role prompt and skill paths>'\n") {
+		if err != nil || !strings.Contains(out, "grok --model test-model --permission-mode default "+ShellJoin(grokPushArgs())+" --rules '<role prompt and skill paths>'\n") {
 			t.Fatalf("dry run (%q) = %q %v", opts, out, err)
 		}
 	}

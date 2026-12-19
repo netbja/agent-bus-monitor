@@ -1,6 +1,7 @@
 package rolecfg
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -73,7 +74,7 @@ func TestCheckGateStopHook(t *testing.T) {
 				}
 				return
 			}
-			want, err := settingsJSON(ToolRules{Deny: CrossSessionDenies}, launchHooks(newEnv(f.env)))
+			want, err := settingsJSON(ToolRules{Deny: append(slices.Clone(CrossSessionDenies), fixturePush()...)}, launchHooks(newEnv(f.env)))
 			if err != nil {
 				t.Fatal(err)
 			}

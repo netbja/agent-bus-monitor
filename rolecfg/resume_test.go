@@ -53,7 +53,7 @@ func TestLaunchSettingsCarryTheResumeHook(t *testing.T) {
 	if _, e, err := f.launch(m, "coder", "AGENTBUS_BIN=/opt/ab/agentbus", "AGENTBUS_REPO=/opt/ab"); err != nil {
 		t.Fatal(err, e)
 	}
-	hook := `{"permissions": {"deny": ["ListAgents", "SendMessage", "SendToProject", "SendToProjectContext", "RemoteTrigger", "PushNotification"]}, "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "/opt/ab/agentbus roles report-resume /opt/ab/scripts/agent-launch"}, {"type": "command", "command": "/opt/ab/agentbus roles turn end"}]}], "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "/opt/ab/agentbus roles turn start"}]}], "Stop": [{"hooks": [{"type": "command", "command": "/opt/ab/agentbus roles turn stop"}]}], "SubagentStop": [{"hooks": [{"type": "command", "command": "/opt/ab/agentbus roles turn end"}]}]}, "disableRemoteControl": true, "crossSessionInbound": "refuse"}`
+	hook := withPushJSON(`{"permissions": {"deny": ["ListAgents", "SendMessage", "SendToProject", "SendToProjectContext", "RemoteTrigger", "PushNotification"]}, "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "/opt/ab/agentbus roles report-resume /opt/ab/scripts/agent-launch"}, {"type": "command", "command": "/opt/ab/agentbus roles turn end"}]}], "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "/opt/ab/agentbus roles turn start"}]}], "Stop": [{"hooks": [{"type": "command", "command": "/opt/ab/agentbus roles turn stop"}]}], "SubagentStop": [{"hooks": [{"type": "command", "command": "/opt/ab/agentbus roles turn end"}]}]}, "disableRemoteControl": true, "crossSessionInbound": "refuse"}`)
 	args := f.execed[1:]
 	i := indexOf(args, "--settings")
 	if i < 0 || args[i+1] != hook {
@@ -65,7 +65,7 @@ func TestLaunchSettingsCarryTheResumeHook(t *testing.T) {
 	}
 	args = f.execed[1:]
 	i = indexOf(args, "--settings")
-	if i < 0 || args[i+1] != strings.TrimSuffix(popsSettings, "}")+", "+hook[strings.Index(hook, `"hooks"`):] {
+	if i < 0 || args[i+1] != strings.TrimSuffix(withPushJSON(popsSettings), "}")+", "+hook[strings.Index(hook, `"hooks"`):] {
 		t.Fatalf("argv with rules = %q", args)
 	}
 	if indexOf(args[i+1:], "--settings") >= 0 {

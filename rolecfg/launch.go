@@ -387,6 +387,9 @@ func build(p Profile, rules ToolRules, project, prompt, promptPath, resumeID str
 			perm = "default"
 		}
 		cmd := []string{"grok", "--model", model, "--permission-mode", perm}
+		for _, d := range rules.Deny { // the push denies (guardrail-push-deny): grok's rule form is Claude Code's
+			cmd = append(cmd, "--deny", d)
+		}
 		// --rules appends to grok's system prompt, like Claude's --append-system-prompt.
 		if dry {
 			return append(cmd, "--rules", "<role prompt and skill paths>"), nil
@@ -475,6 +478,9 @@ func preflight(p Profile, rules ToolRules, resume, mcp bool, e *envMap) error {
 		if mcp {
 			needed = append(needed, "--mcp-config") // the code-intel relay (code-intel §8)
 		}
+	}
+	if p.Client == "grok" && len(rules.Deny) > 0 {
+		needed = append(needed, "--deny")
 	}
 	if p.Client == "kimi-cli" && perm != "" && perm != "default" {
 		needed = append(needed, "--"+perm)
@@ -617,6 +623,26 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 			}
 		}
 	}
+	// guardrail-push-deny: a role that does not deliver never pushes to the
+	// base or main; each client in the form it takes (pushdeny.go).
+	var push, bases []string
+	pushGated := !m.Delivers(role)
+	if pushGated {
+		bases = pushBases(launchBase(func(k string) string { v, _ := e.get(k); return v }, project))
+		switch p.Client {
+		case "claude-code", "grok":
+			push = pushDenies(bases)
+		case "agy":
+			push = pushPrefixDenies(bases, pushRemotes())
+		}
+		if p.Client == "claude-code" || p.Client == "agy" {
+			for _, d := range push {
+				if !slices.Contains(rules.Deny, d) {
+					rules.Deny = append(slices.Clip(rules.Deny), d)
+				}
+			}
+		}
+	}
 	if p.Client == "agy" { // its session settings carry the denies that have a command form (agy-client §4.4)
 		if u := agyUnenforced(rules); u != "" { // roles doctor names it in the same words (LaunchRisk)
 			fmt.Fprintln(cfg.Stderr, "agy: "+u)
@@ -624,6 +650,14 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 	} else if p.Client != "claude-code" && !rules.Empty() { // v0.17 §6: Codex and Kimi have no such rules; their own approval mode applies
 		fmt.Fprintf(cfg.Stderr, "note: tool_rules not applied for %s\n", p.Client)
 		rules = ToolRules{}
+	}
+	switch {
+	case pushGated && p.Client == "grok": // --deny flags, held in every permission mode (probed, grok 1.0.92)
+		rules = ToolRules{Deny: push}
+	case pushGated && (p.Client == "codex" || p.Client == "kimi-cli"):
+		// Their deny rules live in the person's own config or a trusted
+		// project's folder, never in one session (guardrail-push-deny probe).
+		fmt.Fprintf(cfg.Stderr, "note: a push to %s is not denied for %s (no deny it takes for one session): the forge's branch protection stops it\n", strings.Join(bases, " or "), p.Client)
 	}
 	dry := e.or("AGENT_LAUNCH_DRYRUN", "") == "1"
 	relay, note := codeIntelRelay(e, p.Client, project, role)

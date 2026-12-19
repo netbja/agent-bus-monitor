@@ -99,7 +99,9 @@ func TestShippedManifestMigrationKeepsEveryLaunch(t *testing.T) {
 	}
 	for _, role := range v1.roleOrder {
 		gate = v2.CheckGate(role)
-		a, b := dry(v1, role), dry(v2, role)
+		// The push denies (guardrail-push-deny) follow delivers, which
+		// schema 1 has not: pinned in pushdeny_test.go, left out here.
+		a, b := withoutPush(dry(v1, role)), withoutPush(dry(v2, role))
 		// Every role gains exactly the shared --as deny (busmon-reload-deny)
 		// and, but docs, the deliver denies (forge-delivery); docs the deliver
 		// allow; master and sentinel also their checked rules above.
@@ -155,4 +157,12 @@ func TestShippedManifestMigrationKeepsEveryLaunch(t *testing.T) {
 			t.Errorf("%s launches differently:\nschema 1: %s\nschema 2: %s", role, a, b)
 		}
 	}
+}
+
+// withoutPush is a dry launch line without its push denies.
+func withoutPush(s string) string {
+	for _, d := range fixturePush() {
+		s = strings.ReplaceAll(s, `, "`+d+`"`, "")
+	}
+	return s
 }
