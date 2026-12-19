@@ -102,7 +102,9 @@ func TestShellTailFoldsEvents(t *testing.T) {
 }
 
 // Both header badges stay on the first row at every tier, paused or not
-// (busmon Charm spec: "which is why the unread badge stays in the header").
+// (busmon Charm spec: "which is why the unread badge stays in the header"),
+// read on the Plan tab; on the Board the "for you" badge is not drawn
+// exactly when the banner says the count (board-v3-plan §3.4).
 func TestShellHeaderKeepsBothBadges(t *testing.T) {
 	pinLocal(t)
 	for _, size := range goldenSizes {
@@ -112,11 +114,16 @@ func TestShellHeaderKeepsBothBadges(t *testing.T) {
 				m.snap.pause = nil
 				m.refresh()
 			}
-			row := m.grid().rowText(0)
 			decide, unread := GlyphGate+"4", GlyphDotFull+"2" // the queue strip below wide (busmon-queue-triage §3.3)
 			if size[0] >= wideMinWidth {
 				decide, unread = GlyphGate+" 4 for you", GlyphDotFull+" 2 unread" // board-redesign §4.2
 			}
+			board := m.grid().rowText(0)
+			if !strings.Contains(board, unread) || strings.Contains(board, decide) != (len(m.boardV.banner) == 0) {
+				t.Errorf("%v paused=%v: the Board's header row 0 %q, banner %q", size, paused, board, m.boardV.banner.text())
+			}
+			m = keys(t, m, '2')
+			row := m.grid().rowText(0)
 			if !strings.Contains(row, decide) || !strings.Contains(row, unread) {
 				t.Errorf("%v paused=%v: header row 0 lacks a badge: %q", size, paused, row)
 			}

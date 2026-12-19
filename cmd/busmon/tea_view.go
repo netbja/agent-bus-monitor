@@ -165,7 +165,7 @@ func (m Model) headerData() headerData {
 	s := m.snap
 	return headerData{icons: m.cfg.settings.Icons, dev: m.cfg.settings.Dev, project: m.cfg.project, badge: m.now.Before(m.ui.badgeUntil), health: s.health, guardian: s.guardian, dispatch: s.dispatch,
 		missions: s.missions, missionsArmed: s.conductorArmed || s.missionRun != nil, run: s.missionRun, pilot: s.pilot, self: m.cfg.self, update: s.update, codex: s.codexUpdate, note: s.configNote,
-		background: backgroundChip(s.agents, s.pilot, m.now), strip: m.stripOfShell(),
+		background: backgroundChip(s.agents, s.pilot, m.now), strip: m.stripOfShell(), banner: m.inboxBannerShown(),
 		unread: activityUnread(m.feed.feed), pause: s.pause, holds: s.holds, quotaDrain: s.quotaDrain, pace: s.pace, budgets: s.budgets, bars: m.barView(),
 		plan: s.plan, now: m.now, shell: true, others: othersSummary(m.others, m.cfg.project, time.Now())}
 }
@@ -176,6 +176,13 @@ func (m Model) stripOfShell() queueStrip {
 	q := m.inboxStrip(activityUnread(m.feed.feed))
 	q.chat, q.master = m.chatUnseen(), m.masterName()
 	return q
+}
+
+// inboxBannerShown: the Board is the tab and its banner is on the screen
+// (no page over it: the reader takes the lower zone), which says the
+// header's count: the chip is not drawn then (board-v3-plan §3.4).
+func (m Model) inboxBannerShown() bool {
+	return m.ui.tab == PanelNow && len(m.boardV.banner) > 0 && !m.rd.open()
 }
 
 // tabNotes are the tab bar's notes after a tab's name: what came into

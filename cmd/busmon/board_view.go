@@ -200,17 +200,45 @@ type boardView struct {
 	pane    []Line
 	paneX   int  // the pane's first cell inside the panel
 	paneW   int  // its width, 0 none
+	banner  Line // what waits for the person, over the diagnosis (board-v3-plan §3.4), nil none
 	head    Line // the diagnosis over the columns (diagLine), nil none
 	boardH  int  // the rows the columns have, headers included
 	focused bool
 }
 
-// y0 is the columns' first row inside the panel: under the Stuck line.
+// y0 is the columns' first row inside the panel: under the banner and the
+// Stuck line.
 func (v boardView) y0() int {
-	if len(v.head) > 0 {
-		return 1
+	n := 0
+	if len(v.banner) > 0 {
+		n++
 	}
-	return 0
+	if len(v.head) > 0 {
+		n++
+	}
+	return n
+}
+
+// boardBanner is the Board's banner in w cells (board-v3-plan §3.4): the
+// header's count moved, never a second inbox. "◆ N action(s) · <the oldest
+// open card's line>   T review", the card's line cut first; nil when
+// nothing is open. The
+// number is inboxStrip's, the header chip's: no count of its own.
+func (m *Model) boardBanner(w int) Line {
+	q := m.inboxStrip(0)
+	n := q.decide + q.merge
+	open := m.inboxOpen()
+	if n == 0 || len(open) == 0 {
+		return nil
+	}
+	word := "actions"
+	if n == 1 {
+		word = "action"
+	}
+	act := Line{{Text: "   "}, {Text: "T", Role: RoleAccent, Bold: true}, {Text: " review", Role: RoleAttention}}
+	l := Line{{Text: fmt.Sprintf("%s %d %s", GlyphGate, n, word), Role: RoleAttention, Bold: true}}
+	say := Line{{Text: Truncate(" "+GlyphNone+" "+Preview(open[0].say), max(0, w-l.Width()-act.Width())), Role: RoleAttention}}
+	return FitLine(append(append(l, say...), act...), w) // the card's line gives way first: T review stays
 }
 
 // boardColsOf are the Board's columns in drawing order: Done last, with d.
@@ -780,7 +808,10 @@ func (m *Model) fillBoard(width int) {
 
 	h := max(0, l.rect.H-2)
 	v := boardView{counts: counts, active: u.col, focused: m.ui.focus == PanelNow}
-	if h >= 4 { // the line, the headers, their rule and a card row; else the columns keep the panel
+	if h >= 8 { // the banner, the line, the headers, their rule and a whole card's box under them
+		v.banner = m.boardBanner(inner)
+	}
+	if h-v.y0() >= 4 { // the line, the headers, their rule and a card row; else the columns keep the panel
 		v.head = diagLine(boardDiagnosis(m.diagInputOf()), inner) // one diagnosis for the Board and the Plan (board-plan-refinements §5)
 	}
 	avail := h - v.y0() // the columns' and the pane's
@@ -1056,8 +1087,12 @@ func inspectorBox(body []Line, w, rows int) []Line {
 func (m Model) drawBoard(g cellSink, r Rect) {
 	v := m.boardV
 	sel := m.lists.now.Selected()
-	if len(v.head) > 0 && r.H > 0 {
-		drawLine(g, r.X, r.Y, r.W, v.head, false)
+	y := r.Y
+	for _, l := range []Line{v.banner, v.head} {
+		if len(l) > 0 && y < r.Y+r.H {
+			drawLine(g, r.X, y, r.W, l, false)
+			y++
+		}
 	}
 	r.Y += v.y0()
 	r.H -= v.y0()
@@ -1185,6 +1220,9 @@ func (m *Model) boardAt(r Rect, x, y int) (boardCol, string, bool) {
 // selected (its column too); on the selected one, enter's act.
 func (m *Model) boardClick(r Rect, x, y int) tea.Cmd {
 	in := Rect{r.X + 1, r.Y + 1, r.W - 2, r.H - 2}
+	if len(m.boardV.banner) > 0 && y == in.Y && x >= in.X && x < in.X+in.W { // the banner: T's act (board-v3-plan §3.4)
+		return m.forYouJump()
+	}
 	c, key, ok := m.boardAt(in, x, y)
 	if !ok {
 		return nil

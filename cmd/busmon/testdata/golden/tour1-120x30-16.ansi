@@ -1,4 +1,4 @@
- [1magent-bus-monitor[m   [38;5;2m● bus ok[m   [38;5;2m■ dispatch up[m   [38;5;7m□ missions disarmed[m   [38;5;3m◆ 4 for you[m   [38;5;3m● 2 unread[m                 [38;5;7m15:04:05 [m
+ [1magent-bus-monitor[m   [38;5;2m● bus ok[m   [38;5;2m■ dispatch up[m   [38;5;7m□ missions disarmed[m   [38;5;3m● 2 unread[m                               [38;5;7m15:04:05 [m
  [38;5;3mpaused · resumes in 1h52 (lunch)[m   [38;5;11mclaude[m[38;5;7m 5h [m[38;5;2m━━━[m│[38;5;8m─[m [38;5;2m62%[m[38;5;7m │ 7d [m[38;5;2m━━━━[m[38;5;8m──[m│[38;5;8m───[m [38;5;2m41%[m   [1;38;5;9m‖ held by quota grok 100% · resets 15:44  [m
 [1;7;38;5;3m PAUSED[m[1;7;38;5;3m · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    [m
 [38;5;8m╭─[m [38;5;6mAgents[m [38;5;8m───────────────────────────────────────[m [38;5;7m10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10[m [38;5;8m─╮[m
@@ -10,11 +10,11 @@
 [38;5;8m│[m  [38;5;3m○ [mcoder          [38;5;3mpa[m[38;5;6m│[m                                                                          [38;5;6m│[msmon-charm-b: b1 she…[38;5;8m▼[m
 [38;5;8m╰─────────────────────[m[38;5;6m│[m   [38;5;6mAgents[m      each agent, its state and how fresh it is                  [38;5;6m│[m[38;5;8m─────────────────────╯[m
 [38;5;6m╭─[m [1;7;38;5;6m 1 Board [m [38;5;7m 2 Plan [m [38;5;6m│[m   [38;5;6m1 Board[m     one card per task in the column of its stage: In progress, [38;5;6m│[m[38;5;7m0 cards · 4 actions[m [38;5;6m─╮[m
-[38;5;6m│[m[1mDone                 [m[38;5;6m│[m [38;5;7m              [mReview, Blocked; a warning is a mark on its card, what     [38;5;6m│[m[1m                     [m[38;5;6m│[m
-[38;5;6m│[m[1;38;5;8mIn progress[m          [38;5;6m│[m [38;5;7m              [mwaits for you a card in master's chat                      [38;5;6m│[m                     [38;5;6m│[m
-[38;5;6m│[m[38;5;6m─────────────────────[m[38;5;6m│[m   [38;5;13m2 Plan[m      the plan's roadmap: now, next, later                       [38;5;6m│[m                     [38;5;6m│[m
-[38;5;6m│[m[7;38;5;6m▌[m[7;38;5;8m› 1 other open      [m[38;5;6m│[m   [38;5;2m3 Activity[m  everything said on the bus, live                           [38;5;6m│[m                     [38;5;6m│[m
-[38;5;6m│[m                     [38;5;6m│[m                                                                          [38;5;6m│[m                     [38;5;6m│[m
+[38;5;6m│[m[1;38;5;3m◆ 4 actions[m[38;5;3m · foureye[m[38;5;6m│[m [38;5;7m              [mReview, Blocked; a warning is a mark on its card, what     [38;5;6m│[m[38;5;3m                     [m[38;5;6m│[m
+[38;5;6m│[m[1mDone                 [m[38;5;6m│[m [38;5;7m              [mwaits for you a card in master's chat                      [38;5;6m│[m[1m                     [m[38;5;6m│[m
+[38;5;6m│[m[1;38;5;8mIn progress[m          [38;5;6m│[m   [38;5;13m2 Plan[m      the plan's roadmap: now, next, later                       [38;5;6m│[m                     [38;5;6m│[m
+[38;5;6m│[m[38;5;6m─────────────────────[m[38;5;6m│[m   [38;5;2m3 Activity[m  everything said on the bus, live                           [38;5;6m│[m                     [38;5;6m│[m
+[38;5;6m│[m[7;38;5;6m▌[m[7;38;5;8m› 1 other open      [m[38;5;6m│[m                                                                          [38;5;6m│[m                     [38;5;6m│[m
 [38;5;6m│[m                     [38;5;6m│[m [1;38;5;6mtab[m moves the focus between panels;[1;38;5;6m 1-3[m pick one of the tabs;[1;38;5;6m ←→ h l    [m [38;5;6m│[m                     [38;5;6m│[m
 [38;5;6m│[m                     [38;5;6m│[m move between the Board's columns.                                        [38;5;6m│[m                     [38;5;6m│[m
 [38;5;6m│[m                     [38;5;6m│[m                                                                          [38;5;6m│[m                     [38;5;6m│[m

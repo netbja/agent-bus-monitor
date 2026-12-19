@@ -41,7 +41,11 @@ func diagLines(t *testing.T, st *shared, at time.Time, stall time.Duration) (boa
 	m.now = at
 	m = keys(t, m, '1')
 	lines := strings.Split(m.grid().plain(), "\n")
-	board = strings.Trim(lines[m.layout.Lower.Y+1], "│ ")
+	y := m.layout.Lower.Y + 1
+	if len(m.boardV.banner) > 0 { // the diagnosis is under the banner (board-v3-plan §3.4)
+		y++
+	}
+	board = strings.Trim(lines[y], "│ ")
 	m = keys(t, m, '2')
 	for _, l := range strings.Split(m.grid().plain(), "\n") {
 		if i := strings.Index(l, "v0.29 · "); i >= 0 {

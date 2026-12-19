@@ -30,6 +30,7 @@ type headerData struct {
 	background    string            // backgroundChip: agents' background work, "" when none (progress-line §4.3)
 	asks          int               // agents in state waiting: decisions a person owes
 	strip         queueStrip        // the shell's queue strip (busmon-queue-triage §3), shown instead of asks
+	banner        bool              // the Board draws the banner, the count's place there: no "N for you" chip (board-v3-plan §3.4)
 	shell         bool              // the shell's header: badges first (compact under 120 columns), the pause on row 2
 	unread        int               // Activity entries for the person not opened yet (unread.go)
 	pause         *bus.PauseRecord  // the project pause, nil when not paused
@@ -136,6 +137,9 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 	var decideShort Line
 	if d.shell { // the strip is what the person acts on: admitted before anything it could lose to
 		for _, c := range stripChips(d.strip, d.icons, width >= wideMinWidth) {
+			if c.hit == hitInbox && d.banner {
+				continue
+			}
 			add(c.line, 0, 0).hit = c.hit
 			if c.hit == hitInbox && width >= wideMinWidth {
 				decideItem = len(items) - 1

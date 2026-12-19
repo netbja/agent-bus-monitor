@@ -1,13 +1,13 @@
- agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ◆4  ●2        
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ●2   15:04:05 
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
 ╭─  ╭─ The header ─────────────────────────────────────────────────── 5/5 ─╮t ─╮
-│Don│                                                                      │   │
-│In │   ◆3  ●3            what waits for you: ◆ the open cards in master's │   │
-│───│                     chat, ● unread; a click goes to the first        │   │
-│▌› │   ● bus ok          busmon reads the bus                             │   │
-│   │   ■ dispatch up     the service that wakes idle agents runs          │   │
+│◆ 4│                                                                      │   │
+│Don│   ◆3  ●3            what waits for you: ◆ the open cards in master's │   │
+│In │                     chat, ● unread; a click goes to the first        │   │
+│───│   ● bus ok          busmon reads the bus                             │   │
+│▌› │   ■ dispatch up     the service that wakes idle agents runs          │   │
 │   │   ■ missions armed  the conductor runs, armed: it starts the         │   │
 │   │                     missions it is given                             │   │
 │   │   health ▲2         two checks only you can fix; F5 says which       │   │

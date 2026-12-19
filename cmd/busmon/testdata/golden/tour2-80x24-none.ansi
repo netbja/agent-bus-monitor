@@ -1,13 +1,13 @@
- [1magent-bus-monitor[m  ● bus ok  ■ dispatch up  □ missions disarmed  ◆4  ●2        
+ [1magent-bus-monitor[m  ● bus ok  ■ dispatch up  □ missions disarmed  ●2   15:04:05 
  paused · resumes in 1h52 (lunch)  [1m‖ held by quota grok 100% · resets 15:44     [m
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie            [m
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
 [1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m   [m[1m‹ In progress 0 › R…[m[1m [m[1m─[m 0 · 4 act [1m─╮[m
-[1m│[m[1mDon[m[1m╭─[m[1;7m Writing to an agent [m[1m──────────────────────────────────────────[m 2/5 [1m─╮[m[1m   [m[1m│[m
-[1m│[m[1mIn [m[1m│[m                                                                      [1m│[m   [1m│[m
-[1m│[m───[1m│[m [1mi[m opens the line at the bottom. Type @name then your text: that      [1m│[m   [1m│[m
-[1m│[m[7m▌[m[7m› [m[1m│[m agent is woken and reads it. @all reaches every agent;[1m tab[m completes [1m│[m   [1m│[m
-[1m│[m   [1m│[m a name.                                                              [1m│[m   [1m│[m
+[1m│[m[1m◆ 4[m[1m╭─[m[1;7m Writing to an agent [m[1m──────────────────────────────────────────[m 2/5 [1m─╮[m   [1m│[m
+[1m│[m[1mDon[m[1m│[m                                                                      [1m│[m[1m   [m[1m│[m
+[1m│[m[1mIn [m[1m│[m [1mi[m opens the line at the bottom. Type @name then your text: that      [1m│[m   [1m│[m
+[1m│[m───[1m│[m agent is woken and reads it. @all reaches every agent;[1m tab[m completes [1m│[m   [1m│[m
+[1m│[m[7m▌[m[7m› [m[1m│[m a name.                                                              [1m│[m   [1m│[m
 [1m│[m   [1m│[m                                                                      [1m│[m   [1m│[m
 [1m│[m   [1m│[m   [1mi[m     the line: @coder please rebase                               [1m│[m   [1m│[m
 [1m│[m   [1m│[m   [1mI[m [1m^O[m  the compose window, several lines;[1m Ctrl+S[m sends              [1m│[m   [1m│[m
