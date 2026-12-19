@@ -381,8 +381,12 @@ Esc never jumps back across an unrelated move.
 - B1, B4, P2: each state's word or glyph found in a `PaletteNone` drawing (§2.3).
 - B1: goldens at the five sizes, Agents open and folded; a selected card's size equals an
   unselected one's (B§1.3, "no layout shift"); a title of 40 cells ends in `…` inside its border; the
-  ink and the strip still land on the changed line (the existing `board_ink_test.go`,
-  `board_shuttle_test.go`, unchanged).
+  ink and the strip still land on the changed line. `board_shuttle_test.go` stays unchanged. In
+  `board_ink_test.go`, `TestInkStrikesALostRow` (`:331`) and `TestInkOnlyOnTheChangedRow` (`:413`)
+  cannot pass unchanged with a two-line card. B1 adapts both to it: cards stay strictly two lines
+  (master's decision `1797627124775-0`, per the person's brief). They keep their invariants: the ink
+  strikes the lost row, and it lands only on the changed row, read on the card's two lines. Every
+  other test of that file is unchanged.
 - B2: a field with no source draws no line (a card with no request record has no "requested by");
   BR§3.2's left-the-board invariant test still passes.
 - B3: the three tests of §3.4 (one count; the chip on tab 1 and tab 2; `T`, the click and `enter`).
