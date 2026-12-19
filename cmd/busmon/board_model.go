@@ -121,6 +121,9 @@ type boardModel struct {
 	// Unplaced are the records no rule of §3.2 places, "kind/word": a
 	// kind added later must be placed by its PR (the step 3 test fails).
 	Unplaced []string
+	// PlanOf is planCardIndex of the plan: a card key → the plan tasks that
+	// claim it, in plan order (board-v3-plan §6.1); the inspector names them.
+	PlanOf map[string][]string
 }
 
 // forYouCount is the cards with an item: the one "waits for you" every
@@ -149,7 +152,7 @@ func (b boardModel) count(c boardCol) int {
 // boardOf places nm's rows (§3.2). all is Now's filter all: the threads
 // between agents show too (§3.2, filter all).
 func boardOf(nm nowModel, in nowInput, all bool) boardModel {
-	var b boardModel
+	b := boardModel{PlanOf: planCardIndex(in.plan)}
 	var cols [boardCols][]boardCard
 	for _, r := range nm.Rows { // sortNow's order: each column keeps its section's order (§3.2)
 		if r.System || ((r.Hidden || r.Notice) && !all) {

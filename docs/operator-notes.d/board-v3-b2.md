@@ -2,4 +2,5 @@
   title "Task inspector", the task first, then `Owner`, `Requested by`, `Started` (when the
   request was sent) and `Age`, each line drawn only when the card's records have it, then the card's words,
   a waiting agent's screen lines and the drawer as before. The keys line wraps at its separators so
-  every key shows. The plan task, group and release come with the Board ⇄ Plan resolver (step N1).
+  every key shows. On a card a plan task claims (its `plan:<id>` row, its board key or a request it
+  spawned), `Plan task`, `Group` and `Release` follow `Age`, and `Other tasks` when several claim it (B3).

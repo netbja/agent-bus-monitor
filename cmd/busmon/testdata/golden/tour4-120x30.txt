@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 4 for you   ● 2 unread                 15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ● 2 unread                               15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   ‖ held by quota grok 100% · resets 15:44  
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
 ╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
@@ -10,11 +10,11 @@
 │  ○ coder          pa│   T      the chat on master at the oldest open card: what waits for you  │smon-charm-b: b1 she…▼
 ╰─────────────────────│   enter  open a line (once: in place; twice: the full text)              │─────────────────────╯
 ╭─  1 Board   2 Plan  │   u      the next unread line for you                                    │0 cards · 4 actions ─╮
-│Done                 │   p P    the Plan full screen (esc returns)                              │                     │
-│In progress          │   f      filter Activity                                                 │                     │
-│─────────────────────│   + -    Board and Plan: a tracked request's priority; agents take high  │                     │
-│▌› 1 other open      │          first                                                           │                     │
-│                     │   F1 ?   help, every key                                                 │                     │
+│◆ 4 actions · foureye│   p P    the Plan full screen (esc returns)                              │                     │
+│Done                 │   f      filter Activity                                                 │                     │
+│In progress          │   + -    Board and Plan: a tracked request's priority; agents take high  │                     │
+│─────────────────────│          first                                                           │                     │
+│▌› 1 other open      │   F1 ?   help, every key                                                 │                     │
 │                     │   F3     services                                                        │                     │
 │                     │   F5     project health                                                  │                     │
 │                     │   q      quit                                                            │                     │

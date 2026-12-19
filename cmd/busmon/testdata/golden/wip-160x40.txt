@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 4 for you   ● 2 unread                                                         15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ● 2 unread                                                                       15:04:05 
  paused · resumes in 1h52 (lunch)   ♙ Charlie   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44         
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                                            
 ╭─ Agents ─────────────────────────────────────────────────────────────────────────────── 11 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-8 of 11 ─╮
@@ -13,14 +13,14 @@
 │  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed                                                       ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────── 5 cards · 4 actions · 1 ⚠ ─╮
+│◆ 4 actions · foureyes waits on its terminal   T review                                                                                                       │
 │Blocked · held · w nudge coder                                                                                                                                │
 │In progress                           3 Review                                1 Blocked                              1                                        │
 │─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────                                        │
-│╭─────────────────────────────────────╮ ╭─────────────────────────────────────╮ ╭────────────────────────────────────╮                                        │
-││ docs-fix                         4h │ │ pr-42                            4h │ │ held                            4h │                                        │
-││ coder2 · accepted 1h ago            │ │ coder · review                    ⚠ │ │ coder · ✗ blocked                  │                                        │
-│╰─────────────────────────────────────╯ ╰─────────────────────────────────────╯ ╰────────────────────────────────────╯                                        │
-│                                                                                                                                                              │
+││ docs-fix                         4h │ ╭─────────────────────────────────────╮ ╭────────────────────────────────────╮                                        │
+││ coder2 · accepted 1h ago            │ │ pr-42                            4h │ │ held                            4h │                                        │
+│╰─────────────────────────────────────╯ │ coder · review                    ⚠ │ │ coder · ✗ blocked                  │                                        │
+│                                        ╰─────────────────────────────────────╯ ╰────────────────────────────────────╯                                        │
 │╭─────────────────────────────────────╮                                                                                                                       │
 ││ lexer                            4h │                                                                                                                       │
 ││ coder · accepted 20m ago            │                                                                                                                       │

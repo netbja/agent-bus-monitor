@@ -56,7 +56,7 @@ func TestStripChipsOrderWordsAndRoles(t *testing.T) {
 // §4.2: the header's count is master's chat's open cards, and its click is
 // the chat on master at the oldest of them.
 func TestHeaderCountIsTheInbox(t *testing.T) {
-	m := inboxAway(t)
+	m := keys(t, inboxAway(t), '2') // the chip is drawn off the Board (board-v3-plan §3.4)
 	q := m.headerData().strip
 	if n := len(m.inboxOpen()); n != 3 || q.decide+q.merge != n {
 		t.Fatalf("count %d (decide %d, merge %d), open cards %d, want 3", q.decide+q.merge, q.decide, q.merge, n)
@@ -90,7 +90,8 @@ func stripFixture(t *testing.T) Model {
 	s := m.snap
 	s.guardian = tourGuardian()
 	s.mergeQ.Items[0].Mergeable = true // the person's m may merge it: For you's, the merge chip's (busmon-kanban §3.4)
-	return step(t, m, pollMsg{snap: s, at: shellNow})
+	m = step(t, m, pollMsg{snap: s, at: shellNow})
+	return keys(t, m, '2') // the "for you" chip is drawn off the Board, whose banner says the count (board-v3-plan §3.4)
 }
 
 func TestHeaderChipClicks(t *testing.T) {
@@ -165,6 +166,7 @@ func TestHeaderSpansCoverTheirChips(t *testing.T) {
 		s := m.snap
 		s.guardian = tourGuardian()
 		m = step(t, m, pollMsg{snap: s, at: shellNow})
+		m = keys(t, m, '2') // every chip drawn: the Board's banner takes the "for you" one (board-v3-plan §3.4)
 		d := m.headerData()
 		chips := map[headerHit]string{}
 		for _, c := range stripChips(d.strip, d.icons, w >= wideMinWidth) {

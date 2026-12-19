@@ -77,15 +77,7 @@ func boardCardsOf(b boardModel) map[string]boardCard {
 // finds), in the boardPlace order; queued, other, off, none or no card read
 // from the plan row. The cards' items are its For you overlay.
 func planStage(r plan.Row, p planState, cards map[string]boardCard) planStaged {
-	keys := []string{"plan:" + r.Task.ID}
-	if r.Task.Board != "" {
-		keys = append(keys, "task:"+r.Task.Board)
-	}
-	for _, l := range plan.Links(r.Task, p.in.Facts[r.Task.ID], p.in) {
-		if l.Task != "" {
-			keys = append(keys, "task:"+l.Task)
-		}
-	}
+	keys := planCardKeys(r, p)
 	best := placeNone
 	var out planStaged
 	seen := map[string]bool{} // a link to the task's own row is that row once

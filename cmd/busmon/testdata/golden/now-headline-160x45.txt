@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 3 for you   ● 2 unread                                                         15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ● 2 unread                                                                       15:04:05 
  paused · resumes in 1h52 (lunch)   ♙ Charlie   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44         
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie · +2 alerts (F5)                                                                           
 ╭─ Agents ─────────────────────────────────────────────────────────────────────────────────────────── 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─╮
@@ -15,6 +15,7 @@
 │  ○ ui-kimi        paused    9m      —        —           —     —     for you                  charlie: your call on the tabs                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────── 6 cards · 3 actions · 2 ⚠ ─╮
+│◆ 3 actions · foureyes waits on its terminal   T review                                                                                                       │
 │Blocked · quota-fix: out of quota · w nudge qa                                                                                                                │
 │In progress                           2 Review                                2 Blocked                              2 Task inspector                         │
 │─────────────────────────────────────── ─────────────────────────────────────── ────────────────────────────────────── ╭─────────────────────────────────────╮│
@@ -29,7 +30,6 @@
 │╰─────────────────────────────────────╯ ╰─────────────────────────────────────╯ ╰────────────────────────────────────╯ │ c reply · r reply here · v page     ││
 │                                                                                                                       │                                     ││
 │ › 5 queued                                                                                                            │                                     ││
-│                                                                                                                       │                                     ││
 │                                                                                                                       │                                     ││
 │                                                                                                                       │                                     ││
 │                                                                                                                       │                                     ││

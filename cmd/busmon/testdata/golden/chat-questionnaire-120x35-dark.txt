@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 4 for you   ● 3 unread                 15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ● 3 unread                               15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   ‖ held by quota grok 100% · resets 15:44  
  PAUSED · /resume ends it now · resumes in 1h52 ╭──────────────────────────────────────────────────────────────────────╮
 ╭─ Agents ──────────────────────────────────────│  Chat   @coder  │  ctx 85%                               Directive ▼ │
@@ -12,11 +12,11 @@
 │  ▲ qa             blocked   11m     —        —│ │ ▶ Chat configuration · 5/5 answered · 15:06                        │
 ╰───────────────────────────────────────────────│                                                                      │
 ╭─  1 Board   2 Plan   3 Activity · 15 new   ───│ │ coder  15:12 ?                                                     │
-│Done                                           │ │ Noted, five answers.                                               │
-│In progress               0 Review             │                                                                      │
-│─────────────────────────── ───────────────────│ │ coder  15:14 ?                                                     │
-│▌› 1 other open              nothing here      │ │ ⚠ pending question: "Goldens?"                                     │
-│                                               │ │   Enter on an empty input: its options                             │
+│◆ 4 actions · foureyes waits on its terminal   │ │ Noted, five answers.                                               │
+│Done                                           │                                                                      │
+│In progress               0 Review             │ │ coder  15:14 ?                                                     │
+│─────────────────────────── ───────────────────│ │ ⚠ pending question: "Goldens?"                                     │
+│▌› 1 other open              nothing here      │ │   Enter on an empty input: its options                             │
 │                                               │                                                                      │
 │                                               │ │ ▼ Slice C3                                            2/3 answered │
 │                                               │ │   ✓ Base       origin/dev                                          │

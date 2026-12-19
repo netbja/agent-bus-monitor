@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 3 for you   ● 2 unread                 15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ● 2 unread                               15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   ‖ held by quota grok 100% · resets 15:44  
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie · +2 alerts (F5)                                   
 ╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-8 of 10 ─╮
@@ -13,6 +13,7 @@
 │  ○ reviewer-codex idle      —       —        —           —     —                                                     ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────── 5 cards · 3 actions · 2 ⚠ ─╮
+│◆ 3 actions · foureyes waits on its terminal   T review                                                               │
 │Blocked · quota-fix: out of quota · w nudge qa                                                                        │
 │In progress               2 Review                   2 Blocked                  1 Task inspector                      │
 │─────────────────────────── ────────────────────────── ────────────────────────── ╭──────────────────────────────────╮│
@@ -33,8 +34,7 @@
 ││ coder · waits · after … │                                                       │                                  ││
 │╰─────────────────────────╯                                                       │                                  ││
 │                                                                                  │                                  ││
-│╭─────────────────────────╮                                                       │                                  ││
-││ cleaning-7-autopark a…  │                                                       ╰──────────────────────────────────╯│
+│╭─────────────────────────╮                                                       ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   F1 help   F5 health           

@@ -1,4 +1,4 @@
- agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ◆4  ●2                   15:04:05 
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ●2                       15:04:05 
  ♙ Charlie  claude 5h 62% │ 7d 41%  grok 5h 100%  ‖ held by quota grok 100% · resets 15:44          
 ╭─ Agents ─────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-6 of 10 ─╮
 │▶ ♙ foureyes       waiting  6m   —   escalated        need a decision on the width rule           ▲
@@ -9,6 +9,7 @@
 │  ▲ docs           blocked  50m  —   armed            waiting for the PR                          ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 0 · Review 1 › Blocked 0 ─── 1 · 4 act ─╮
+│◆ 4 actions · foureyes waits on its terminal   T review                                           │
 │Next to land · 1                                                                                  │
 │In progress                  0 Review                       1 Task inspector                      │
 │────────────────────────────── ────────────────────────────── ╭──────────────────────────────────╮│
@@ -19,7 +20,6 @@
 │                                                              │ merge · ready                    ││
 │                                                              │ PR #309 request priority         ││
 │                                                              │ m merge · v page                 ││
-│                                                              │                                  ││
 │                                                              │                                  ││
 │                                                              │                                  ││
 │                                                              │                                  ││

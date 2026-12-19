@@ -1,4 +1,4 @@
- agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ◆4  ●2        
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ●2   15:04:05 
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
@@ -8,11 +8,11 @@
 │  ✓ architect      done     40m  —   escalating       spec merged             ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 0 › R… ─ 0 · 4 act ─╮
+│◆ 4 actions · foureyes waits on its terminal   T review                       │
 │Done                                                                          │
 │In progress                             0                                     │
 │─────────────────────────────────────────                                     │
 │▌› 1 other open                                                               │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │
