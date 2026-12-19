@@ -191,8 +191,15 @@ func checkGate(ctx context.Context, g gateDeps) gateResult {
 			text: "check gate: base tip unavailable (" + why + "), no check run; request done will refuse until agentbus check passes"})
 	}
 	next.BaseTip = tip
-	blob, err := gateGit(ctx, g.dir, "show", tip+":scripts/check.sh")
+	// Absent only when the base's tree has no such path; any other failed
+	// read is unknown, never absent, which request done accepts
+	// (reviewer-codex r1).
+	blob, has, err := readAt(ctx, g.dir, tip, "scripts/check.sh")
 	if err != nil {
+		return put(gateResult{code: gateLetStop, result: bus.CheckUnverified,
+			text: "check gate: the base's scripts/check.sh is unreadable (" + err.Error() + "), no check run; request done will refuse until agentbus check passes"})
+	}
+	if !has {
 		return put(gateResult{code: gateLetStop, result: bus.CheckAbsent, text: "check gate: no scripts/check.sh on the base: run agentbus doctor setup"})
 	}
 	if had && prev.Result == bus.CheckStopped && prev.Tries >= g.maxTries {

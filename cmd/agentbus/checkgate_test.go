@@ -385,6 +385,25 @@ func TestCheckGateNoCheckOnTheBase(t *testing.T) {
 	}
 }
 
+// reviewer-codex r1: a check.sh the base holds but git cannot read (its
+// blob gone from the object store) is unknown, never absent: absent would
+// let request done pass with no check run.
+func TestCheckGateUnreadableCheckIsNotAbsent(t *testing.T) {
+	r := newGateRepo(t, passingCheck)
+	b := gateBus(t, r.tip)
+	blob := r.git("rev-parse", r.tip+":scripts/check.sh")
+	if err := os.Remove(filepath.Join(r.work, ".git", "objects", blob[:2], blob[2:])); err != nil {
+		t.Fatal(err)
+	}
+	got := checkGate(context.Background(), gateOf(b, r))
+	if got.code != gateLetStop || got.result != bus.CheckUnverified || !strings.Contains(got.text, "unreadable") {
+		t.Fatalf("an unreadable check.sh: %+v", got)
+	}
+	if rec := checkRecordOf(t, b); rec.Result != bus.CheckUnverified {
+		t.Fatalf("record %+v", rec)
+	}
+}
+
 // §1.6 item 8: the gate's own errors let the stop go through with a
 // warning, never exit 1: a directory git cannot read, a broker gone.
 func TestCheckGateErrorsLetTheStopGoThrough(t *testing.T) {
