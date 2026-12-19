@@ -131,20 +131,25 @@ func CheckConflicts(ctx context.Context, c ConflictCheck, baseTip string, cands 
 	}
 	// The base's guardrail list and check.sh, read once from baseTip's tree
 	// (never from a head): listOK false leaves every head unclassified.
-	globs, listOK := baseGuardrails(func(args ...string) ([]byte, int, error) {
-		return g(isoEnv, iso, append([]string{"--git-dir=" + gitDir}, args...)...)
-	}, baseTip)
-	checkOnBase := baseHasCheck(func(args ...string) ([]byte, int, error) {
-		return g(isoEnv, iso, append([]string{"--git-dir=" + gitDir}, args...)...)
-	}, baseTip)
+	// iso reads the isolated repository's standard output only: a warning on
+	// the error output is never a path or a glob.
+	isoOut := func(args ...string) ([]byte, int, error) {
+		cctx, cancel := ctx, context.CancelFunc(func() {})
+		if c.Call > 0 {
+			cctx, cancel = context.WithTimeout(ctx, c.Call)
+		}
+		defer cancel()
+		out, _, code, err := gitStreams(cctx, iso, isoEnv, append([]string{"--git-dir=" + gitDir}, args...)...)
+		return out, code, err
+	}
+	globs, listOK := baseGuardrails(isoOut, baseTip)
+	checkOnBase := baseHasCheck(isoOut, baseTip)
 	classify := func(j Judged, head string) Judged {
 		j.CheckOnBase = checkOnBase
 		if !listOK {
 			return j
 		}
-		paths, ok := changedPaths(func(args ...string) ([]byte, int, error) {
-			return g(isoEnv, iso, append([]string{"--git-dir=" + gitDir}, args...)...)
-		}, baseTip, head)
+		paths, ok := changedPaths(isoOut, baseTip, head)
 		if !ok {
 			return j
 		}
@@ -221,27 +226,18 @@ func treeEntry(g isoGit, rev, path string) (string, bool) {
 	return strings.TrimSpace(string(out)), true
 }
 
-// baseGuardrails is the guardrail list at baseTip (guardrail.List: the floor
+// baseGuardrails is the guardrail list at baseTip (guardrail.Read: the floor
 // and the file's globs; the floor alone when the base has no file). ok false
-// when the entry is not a regular blob (a directory, a link) or a read failed.
+// when the entry is not a regular file or a read failed.
 func baseGuardrails(g isoGit, baseTip string) ([]string, bool) {
-	entry, ok := treeEntry(g, baseTip, guardrail.Path)
-	if !ok {
-		return nil, false
-	}
-	if entry == "" {
-		return guardrail.List(nil), true
-	}
-	meta, _, _ := strings.Cut(entry, "\t")
-	f := strings.Fields(meta)
-	if len(f) != 3 || (f[0] != "100644" && f[0] != "100755") || f[1] != "blob" || !bus.ValidHead(f[2]) {
-		return nil, false
-	}
-	body, code, err := g("cat-file", "blob", f[2])
-	if err != nil || code != 0 {
-		return nil, false
-	}
-	return guardrail.List(body), true
+	list, err := guardrail.Read(func(args ...string) (string, error) {
+		out, code, err := g(args...)
+		if err == nil && code != 0 {
+			err = fmt.Errorf("git %s exited %d", args[0], code)
+		}
+		return string(out), err
+	}, baseTip)
+	return list, err == nil
 }
 
 // baseHasCheck: scripts/check.sh is at baseTip, or the read failed (an amber

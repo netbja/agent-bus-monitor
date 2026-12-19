@@ -29,7 +29,7 @@ func mrRecord(at time.Time) bus.MergeQueueRecord {
 			Head: mrGreen, Subjects: []string{"request-priority"}, ApprovedAt: at.Add(-time.Hour).UnixMilli(), Approvers: []string{"foureyes", "reviewer-codex"},
 			Approvals: []bus.MergeApproval{{Reviewer: "foureyes", At: at.Add(-time.Hour).UnixMilli(), Message: "full suite and Redis suite pass"},
 				{Reviewer: "reviewer-codex", At: at.Add(-2 * time.Hour).UnixMilli(), Message: "no findings"}},
-			CI: "green", Conflict: "clean", Ready: true, Mergeable: true}},
+			CI: "green", Conflict: "clean", Ready: true, Mergeable: true, Classified: true}},
 		Blocked: []bus.MergeItem{
 			{Number: 903, Title: long, Branch: "coder2/merge-ready-2", Head: mrAmber, Subjects: []string{"merge-ready-ux"},
 				ApprovedAt: at.Add(-3 * time.Hour).UnixMilli(), Approvers: []string{"foureyes", "reviewer-codex"},

@@ -1,6 +1,7 @@
 package guardrail
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -80,4 +81,49 @@ func sorted(s []string) []string {
 		}
 	}
 	return out
+}
+
+// Read takes the list from a revision's tree: the floor alone when the file
+// is absent; an error when the entry is not a regular file or git fails.
+func TestReadAtRevision(t *testing.T) {
+	blob := "1111111111111111111111111111111111111111"
+	for name, c := range map[string]struct {
+		lsTree  string
+		lsErr   error
+		body    string
+		bodyErr error
+		want    []string
+		err     bool
+	}{
+		"absent":       {want: Floor},
+		"a list":       {lsTree: "100644 blob " + blob + "\t.agentbus/guardrails\n", body: "docs/**\n", want: append(append([]string{}, Floor...), "docs/**")},
+		"executable":   {lsTree: "100755 blob " + blob + "\t.agentbus/guardrails\n", body: "", want: Floor},
+		"a directory":  {lsTree: "040000 tree " + blob + "\t.agentbus/guardrails\n", err: true},
+		"a link":       {lsTree: "120000 blob " + blob + "\t.agentbus/guardrails\n", err: true},
+		"ls-tree fail": {lsErr: errors.New("exit 128"), err: true},
+		"blob fail":    {lsTree: "100644 blob " + blob + "\t.agentbus/guardrails\n", bodyErr: errors.New("exit 128"), err: true},
+		"garbled":      {lsTree: "100644 blob\n", err: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var calls []string
+			run := func(args ...string) (string, error) {
+				calls = append(calls, strings.Join(args, " "))
+				switch args[0] {
+				case "ls-tree":
+					return c.lsTree, c.lsErr
+				case "cat-file":
+					return c.body, c.bodyErr
+				}
+				t.Fatalf("unexpected git %v", args)
+				return "", nil
+			}
+			got, err := Read(run, "origin/dev")
+			if (err != nil) != c.err || (!c.err && !reflect.DeepEqual(got, c.want)) {
+				t.Fatalf("Read = %q, %v; want %q, err %v", got, err, c.want, c.err)
+			}
+			if calls[0] != "ls-tree origin/dev -- "+Path {
+				t.Fatalf("first call %q", calls[0])
+			}
+		})
+	}
 }

@@ -126,6 +126,9 @@ func newDeliverWorld(t *testing.T, origin string) *deliverWorld {
 			"git merge-base refs/remotes/origin/main " + dlvH:                       {out: dlvMB + "\n"},
 			"git merge-base refs/heads/main " + dlvH:                                {out: dlvMB + "\n"},
 			"git diff --no-renames --numstat -z " + dlvMB + " " + dlvH:              {out: "10\t2\tcmd/busmon/x.go\x00"},
+			// claude-bp §2.3: the base has no guardrail list, so the floor alone
+			"git ls-tree refs/remotes/origin/main -- .agentbus/guardrails": {},
+			"git ls-tree refs/heads/main -- .agentbus/guardrails":          {},
 			"gh auth status": {},
 			"gh pr create --base main --head coder/x --title first change --body-file <file>": {out: "https://github.com/o/r/pull/12\n"},
 			"glab auth status": {},

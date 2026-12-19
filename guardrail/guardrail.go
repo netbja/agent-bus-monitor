@@ -8,6 +8,7 @@
 package guardrail
 
 import (
+	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -100,4 +101,44 @@ func DefaultFile(extra []string) []byte {
 		w.WriteString(g + "\n")
 	}
 	return []byte(w.String())
+}
+
+// Read is the list at rev (guardrail.List of the file there; the floor alone
+// when rev has no file), through run, a git call in the repository that
+// returns its standard output and an error when git failed or exited
+// non-zero. An entry that is not a regular file (a directory, a link) or any
+// failed read is an error: the caller treats the change as guarded, never as
+// unguarded.
+func Read(run func(args ...string) (string, error), rev string) ([]string, error) {
+	entry, err := run("ls-tree", rev, "--", Path)
+	if err != nil {
+		return nil, fmt.Errorf("%s at %s: %w", Path, rev, err)
+	}
+	entry = strings.TrimSpace(entry)
+	if entry == "" {
+		return List(nil), nil
+	}
+	meta, _, _ := strings.Cut(entry, "\t")
+	f := strings.Fields(meta)
+	if len(f) != 3 || (f[0] != "100644" && f[0] != "100755") || f[1] != "blob" || !isObjectID(f[2]) {
+		return nil, fmt.Errorf("%s at %s is not a regular file", Path, rev)
+	}
+	body, err := run("cat-file", "blob", f[2])
+	if err != nil {
+		return nil, fmt.Errorf("%s at %s: %w", Path, rev, err)
+	}
+	return List([]byte(body)), nil
+}
+
+// isObjectID: a full SHA-1 or SHA-256 object id, lower hex.
+func isObjectID(s string) bool {
+	if len(s) != 40 && len(s) != 64 {
+		return false
+	}
+	for _, c := range s {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }

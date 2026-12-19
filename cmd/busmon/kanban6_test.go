@@ -261,7 +261,7 @@ func TestDrawerGoldens(t *testing.T) {
 			s.cmdHistory = append(s.cmdHistory, threadReply(5*time.Minute,
 				"spec-review r2 fixed: the folded group has its test, and the filter case starts off the first card. Both reviewers re-challenged at the new head."))
 			s.mergeQ = bus.MergeQueueRecord{Items: []bus.MergeItem{{Number: 1234, Title: "spec review fixes", Branch: "coder/spec-review",
-				Head: specHead, Subjects: []string{"spec-review"}, CI: "green", Approvers: []string{"foureyes"}}}}
+				Head: specHead, Subjects: []string{"spec-review"}, CI: "green", Approvers: []string{"foureyes"}, Classified: true}}}
 		})
 		checkGolden(t, fmt.Sprintf("drawer-%dx%d.txt", size[0], size[1]), m.grid().plain()+"\n")
 	}
