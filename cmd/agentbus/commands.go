@@ -1036,11 +1036,12 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus peer --check local"},
 	},
 	{
-		Name: "check", NoProject: true,
-		Usage:   []string{"check holder-restart [--clients fake|real] [--rounds <n>] [--keep]"},
-		Brief:   "the holder's live check",
-		Summary: "the holder's live check, before a release: on a disposable project of its own (master and coder), kill the holder, time its restart, self-repair's relaunches on their sessions, the wakes and health; removes the project at the end",
+		Name: "check",
+		Usage:   []string{"check [--task <task>]", "check holder-restart [--clients fake|real] [--rounds <n>] [--keep]"},
+		Brief:   "check gate, holder live check",
+		Summary: "check: run the base's scripts/check.sh on this worktree, as a gated role's Stop does (claude-bp §1.1): the base is the commit the dispatcher recorded, never your origin/<base>; it records the result request done reads (exit 0 a pass, 1 otherwise); self-reported, a guard against mistakes, not a proof. check holder-restart (no project): the holder's live check, before a release: on a disposable project of its own (master and coder), kill the holder, time its restart, self-repair's relaunches on their sessions, the wakes and health; removes the project at the end",
 		Flags: []cli.Flag{
+			{Long: "task", Short: 't', Arg: "<task>", Help: "check: the request a report to master names, once the episode's tries run out"},
 			{Long: "clients", Arg: "fake|real", Help: "fake (default): agentbus fake-client as claude, no quota; real: Claude Code (a few turns of quota; trust its folder once)"},
 			{Long: "rounds", Arg: "<n>", Help: "crashes in a row (default 1)"},
 			{Long: "keep", Help: "leave the test project running at the end (it says how to remove it)"},

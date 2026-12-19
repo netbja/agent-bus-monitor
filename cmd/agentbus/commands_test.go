@@ -135,6 +135,8 @@ var foreignFlags = []string{
 	"--cached",          // git apply, retro propose's patch check on the base (retro-peer-2)
 
 	"--save", "--appendonly", "--port", "--unixsocket", "--unixsocketperm", "--bind", // redis-server, run --test-broker's broker (verdict-inconclusive §7.4)
+
+	"--binary", "--others", "--exclude-standard", // git diff and ls-files, the check gate's tree hash (checkgate.go)
 }
 
 // Every flag an agentbus command reads (a "--x" literal in a non-test file of

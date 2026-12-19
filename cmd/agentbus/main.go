@@ -274,7 +274,8 @@ func main() {
 		os.Exit(runFakeClient(args[1:], os.Stdin, os.Stdout, os.Stderr))
 	}
 	// check holder-restart is the holder's live check (holder hardening §5): it names its own project.
-	if len(args) >= 1 && args[0] == "check" {
+	// A bare check is the check gate by hand (claude-bp §1.1), below: it needs the project.
+	if len(args) >= 2 && args[0] == "check" && args[1] == "holder-restart" {
 		os.Exit(runCheck(args[1:], os.Getenv, os.Environ(), os.Stdout, os.Stderr))
 	}
 	if len(args) >= 1 && args[0] == "down" {
@@ -729,6 +730,8 @@ func main() {
 			die("pilot: want claim|renew|release|status")
 		}
 
+	case "check": // the check gate by hand (claude-bp §1.1): every client's path to a pass
+		os.Exit(cmdCheck(project, os.Environ(), rest, os.Stdout, os.Stderr))
 	case "gate":
 		if len(rest) >= 1 && rest[0] == "close" {
 			os.Exit(runGateClose(ctx, b, self, rest[1:], os.Stdout, os.Stderr))
