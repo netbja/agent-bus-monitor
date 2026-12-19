@@ -1,6 +1,7 @@
-- **busmon's chat: the agents' LED while an agent works** (chat-led-spinner-2): the status line above
-  the chat's input marks a working agent with the LED its row on the Agents page draws, a mint `●`
-  (`● master · working · 12s`). It fades in and out on the rows' own 3-second breath while the agent
-  is pulsing (declared working and its pane seen running a turn), and stays still otherwise; the chat
-  has no animation of its own. It follows the rows' rules, not `display.animations`: `waiting.fade`
-  off, or a terminal of 16 colours or fewer, keeps it still, and while you type it steps once a second.
+- **busmon's chat: three pulsing LEDs while an agent works** (chat-led-spinner-2, chat-pulse-leds): the
+  status line above the chat's input marks a working agent with three mint `●` (`●●● master · working ·
+  12s`), always 3 cells wide. While the agent is pulsing (declared working and its pane seen running a
+  turn) a glow runs across them, eight frames of 160 ms; otherwise they stay still at full. The Agents
+  page keeps its single LED. `waiting.fade` off keeps them still; 16 colours draw the levels in lime,
+  green and gray, `NO_COLOR` as `●` and `◦`. While you type they step once a second, and run at full
+  speed again a second after your last key.

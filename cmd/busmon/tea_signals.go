@@ -27,6 +27,7 @@ type signalState struct {
 	tourHold      bool              // a bell rang on this update: the tour waits for the next
 	tourShown     bool              // the tour opened by itself this session
 	fading        bool              // a fadeMsg is scheduled
+	keyAt         time.Time         // the person's last key or paste (keyClock): R3's second for the chat pulse
 	visitRecorded bool              // the first poll recorded this visit
 	cache         *busmonCache
 	readDirty     bool      // a read mark waits for the cache's save
@@ -86,9 +87,14 @@ func (m *Model) bell() tea.Cmd {
 	return tea.Raw("\a")
 }
 
-// animated: the waiting word fades, the U page shimmers, a gauge slides or
-// a notice fades in now.
-func (m *Model) animated() bool {
+// animated: the waiting word fades, the U page shimmers, a gauge slides, a
+// notice fades in or the chat's LEDs pulse now. The pulse needs no true
+// colour: its levels have colours, or glyphs, on every palette.
+func (m *Model) animated() bool { return m.chatPulsing() || m.fadeOthers() }
+
+// fadeOthers: an animation other than the chat's pulse is due, each of them
+// on true colour only.
+func (m *Model) fadeOthers() bool {
 	if !m.cfg.settings.Fade || !th.Animated() {
 		return false
 	}
@@ -145,7 +151,34 @@ func (m *Model) scheduleFade() tea.Cmd {
 		return nil
 	}
 	m.sig.fading = true
-	return fadeTick(m.clockFrame(fadeFrame), func(t time.Time) tea.Msg { return fadeMsg(t) })
+	return fadeTick(m.fadeDelay(), func(t time.Time) tea.Msg { return fadeMsg(t) })
+}
+
+// keyClock is the clock a key's time is read from (a test pins it).
+var keyClock = time.Now
+
+// keyed records the person's key or paste: the chat pulse keeps R3's second
+// for a second after it.
+func (m *Model) keyed() { m.sig.keyAt = keyClock() }
+
+// fadeDelay is the next fade frame's delay. The chat's pulse, with no key in
+// the last second, arms the next pulse frame's start, so each frame is drawn
+// at its start and held its 160 ms (fadeFrame's 100 ms too when another
+// animation runs and no field owns the keyboard). Otherwise fadeFrame, or a
+// second while a field owns the keyboard (compose-input-latency R3): master's
+// choice B (1797702293695-0), the pulse at full speed again a second after
+// the last key.
+func (m *Model) fadeDelay() time.Duration {
+	quiet := m.sig.keyAt.IsZero() || keyClock().Sub(m.sig.keyAt) >= time.Second
+	if !m.chatPulsing() || !quiet {
+		return m.clockFrame(fadeFrame)
+	}
+	p := pulseFrame.Milliseconds()
+	next := time.Duration(p-m.now.UnixMilli()%p) * time.Millisecond
+	if !m.typing() && m.fadeOthers() {
+		return min(fadeFrame, next)
+	}
+	return next
 }
 
 // afterPoll are the signals of a new snapshot.

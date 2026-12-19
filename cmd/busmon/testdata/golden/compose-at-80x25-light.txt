@@ -15,7 +15,7 @@
 │                               │    │ cmd/busmon/                          │  │
 │                               │    │ cmd/busmon/tea_compose.go            │  │
 │                               │    │ docs/                                │  │
-│                               │  ● │ docs/my notes.md                     │─ │
+│                               │  ●●│ docs/my notes.md                     │─ │
 │                               │ ╭──╰──────────────────────────────────────╯╮ │
 │                               │ │ ❯ Please read @c                         │ │
 │                               │ │                                          │ │
