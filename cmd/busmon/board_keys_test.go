@@ -167,7 +167,8 @@ func TestBoardMoves(t *testing.T) {
 
 // The detail pane is at the right of the columns, from their first row
 // (board-redesign §3.2, was the drawer under the board, §4.3): the columns
-// keep every row; its rule names the selected task.
+// keep every row; its box's first line names the selected task (the
+// inspector, board-v3-plan §3.3).
 func TestBoardDrawerUnderTheBoard(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 160, 45, nil)
@@ -176,8 +177,8 @@ func TestBoardDrawerUnderTheBoard(t *testing.T) {
 	if n := len(m.boardV.pane); n == 0 || n > inner || m.boardV.boardH != inner {
 		t.Fatalf("pane %d lines, board %d rows, inside %d", n, m.boardV.boardH, inner)
 	}
-	if row := boardPaneRow(m, 0); !strings.Contains(row, "spec-review") {
-		t.Fatalf("the pane's rule does not name the task: %q\n%s", row, m.grid().plain())
+	if row := boardPaneRow(m, 2); !strings.Contains(row, "spec-review") {
+		t.Fatalf("the inspector's box does not name the task: %q\n%s", row, m.grid().plain())
 	}
 }
 

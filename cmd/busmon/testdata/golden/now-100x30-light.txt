@@ -11,20 +11,20 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 2 · Review 2 › Blocked 1 ─── 5 · 4 act ─╮
 │Blocked · quota-fix: out of quota · w nudge qa                                                    │
-│In progress                  2 Review                       2 ─ spec-review · coder · age 3h ─────│
-│────────────────────────────── ──────────────────────────────   review · waits foureyes 25m       │
-│╭────────────────────────────╮ ╭────────────────────────────╮     c reply · r reply here · v page │
-││ busmon-charm-b          1h │ │ spec-review            25m │                                     │
-││ coder · accepted 20m ago   │ │ coder · review · waits fo… │                                     │
-│╰────────────────────────────╯ ╰────────────────────────────╯                                     │
-│                                                                                                  │
-│╭────────────────────────────╮ ╭────────────────────────────╮                                     │
-││ drawer title drawer        │ │ strip title strip          │                                     │
-││ coder · accepted · in pro… │ │ coder · review             │                                     │
-│╰────────────────────────────╯ ╰────────────────────────────╯                                     │
-│                                                                                                  │
-│ › 2 queued                                                                                       │
-│                                                                                                  │
+│In progress                  2 Review                       2 Task inspector                      │
+│────────────────────────────── ────────────────────────────── ╭──────────────────────────────────╮│
+│╭────────────────────────────╮ ╭────────────────────────────╮ │ spec-review                      ││
+││ busmon-charm-b          1h │ │ spec-review            25m │ │ Owner:        coder              ││
+││ coder · accepted 20m ago   │ │ coder · review · waits fo… │ │ Requested by: master             ││
+│╰────────────────────────────╯ ╰────────────────────────────╯ │ Started:      12:04              ││
+│                                                              │ Age:          3h                 ││
+│╭────────────────────────────╮ ╭────────────────────────────╮ │                                  ││
+││ drawer title drawer        │ │ strip title strip          │ │ review · waits foureyes 25m      ││
+││ coder · accepted · in pro… │ │ coder · review             │ │ c reply · r reply here · v page  ││
+│╰────────────────────────────╯ ╰────────────────────────────╯ │                                  ││
+│                                                              │                                  ││
+│ › 2 queued                                                   │                                  ││
+│                                                              ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   
  + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   F1 help   F5 health       

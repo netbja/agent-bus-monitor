@@ -14,27 +14,27 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────── 4 cards · 3 actions · 1 ⚠ ─╮
 │Blocked · quota-fix: out of quota · w nudge qa                                                                        │
-│In progress               1 Review                   2 Blocked                  1 ─ evil name[2Jx · coder · age 3h ───│
-│─────────────────────────── ────────────────────────── ──────────────────────────   review                            │
-│╭─────────────────────────╮ ╭────────────────────────╮ ╭────────────────────────╮   ⚠ review with no gate open        │
-││ busmon-charm-b       1h │ │ evil name[2Jx       3h │ │ quota-fix          40m │     w nudge · c reply · r reply her…│
-││ coder · accepted 20m a… │ │ coder · review       ⚠ │ │ qa · ✗ blocked · out … │                                     │
-│╰─────────────────────────╯ ╰────────────────────────╯ ╰────────────────────────╯                                     │
-│                                                                                                                      │
-│ › 1 queued                 ╭────────────────────────╮                                                                │
-│                            │ spec-review        25m │                                                                │
-│                            │ coder · review · wait… │                                                                │
-│                            ╰────────────────────────╯                                                                │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
+│In progress               1 Review                   2 Blocked                  1 Task inspector                      │
+│─────────────────────────── ────────────────────────── ────────────────────────── ╭──────────────────────────────────╮│
+│╭─────────────────────────╮ ╭────────────────────────╮ ╭────────────────────────╮ │ evil name[2Jx                    ││
+││ busmon-charm-b       1h │ │ evil name[2Jx       3h │ │ quota-fix          40m │ │ Owner:        coder              ││
+││ coder · accepted 20m a… │ │ coder · review       ⚠ │ │ qa · ✗ blocked · out … │ │ Requested by: master             ││
+│╰─────────────────────────╯ ╰────────────────────────╯ ╰────────────────────────╯ │ Started:      12:04              ││
+│                                                                                  │ Age:          3h                 ││
+│ › 1 queued                 ╭────────────────────────╮                            │                                  ││
+│                            │ spec-review        25m │                            │ review                           ││
+│                            │ coder · review · wait… │                            │ ⚠ review with no gate open       ││
+│                            ╰────────────────────────╯                            │ w nudge · c reply · r reply here ││
+│                                                                                  │ v page                           ││
+│                                                                                  │                                  ││
+│                                                                                  │                                  ││
+│                                                                                  │                                  ││
+│                                                                                  │                                  ││
+│                                                                                  │                                  ││
+│                                                                                  │                                  ││
+│                                                                                  │                                  ││
+│                                                                                  │                                  ││
+│                                                                                  ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   F1 help   F5 health           

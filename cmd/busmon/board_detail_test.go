@@ -14,14 +14,15 @@ import (
 
 // board-redesign §3.2, step 2: the detail pane at the right of the columns.
 
-// paneNames: the pane, as drawn, names key's subject on its first row.
+// paneNames: the pane, as drawn, names key's subject on its box's first
+// line, under the inspector's title and the box's top (board-v3-plan §3.3).
 func paneNames(t *testing.T, m Model, key string) bool {
 	t.Helper()
 	r, ok := m.nowRowByKey(key)
 	if !ok || len(m.boardV.pane) == 0 {
 		return false
 	}
-	return strings.Contains(boardPaneRow(m, 0), Preview(nowScrub(r.Subject)))
+	return strings.Contains(boardPaneRow(m, 2), Preview(nowScrub(r.Subject)))
 }
 
 // boardPaneRow is the pane's row i as drawn: its cells only, the columns left out.
@@ -98,7 +99,7 @@ func TestBoardSelectedCardLeftStaysOnSlot(t *testing.T) {
 	if sel := m.lists.now.Selected(); sel != "" {
 		t.Fatalf("A left: %q selected in its place, want none", sel)
 	}
-	if p := boardPaneRow(m, 0) + boardPaneRow(m, 1); !strings.Contains(p, "this card left the board") || !strings.Contains(p, "Review") {
+	if p := boardPaneRow(m, 2) + boardPaneRow(m, 3); !strings.Contains(p, "this card left the board") || !strings.Contains(p, "Review") {
 		t.Fatalf("A left: the pane says %q, want it left and its last stage", p)
 	}
 	if m = poll(m, gone); m.lists.now.Selected() != "" {

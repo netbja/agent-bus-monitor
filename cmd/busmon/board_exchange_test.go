@@ -203,7 +203,7 @@ func TestDrawerExchangeKeepsTheCap(t *testing.T) {
 	d := drawerText(m) // the detail pane on the selected card (board-redesign §3.2)
 	all, i := exchangeOf(m, "you: is the review")
 	_, j := exchangeOf(m, "coder (unverified): yes")
-	if len(d) > paneMost(m)+1 || i < 0 || j != i+1 || !strings.Contains(d[len(d)-2], "v page") {
+	if len(d) > paneMost(m)+1 || i < 0 || j != i+1 || !strings.Contains(d[len(d)-1], "v page") { // the keys line last: the box closes the drawer, no blank under it (board-v3-plan §3.3)
 		t.Fatalf("drawer %d lines (exchange at %d, %d):\n%s", len(d), i, j, all)
 	}
 }

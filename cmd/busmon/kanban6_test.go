@@ -15,11 +15,38 @@ import (
 // needed: the card's age, what it needs from the person, the last message in
 // full, its linked PRs, its plan's done and remaining; at most drawerMax lines.
 
-// drawerText is the open drawer's lines, as drawn.
+// drawerText is the open drawer's lines, as drawn: the inspector box's
+// inside, its sides and its blank rows under the last word left out
+// (board-v3-plan §3.3).
 func drawerText(m Model) []string {
 	var out []string
-	for _, l := range m.boardV.pane {
+	for _, l := range inspectorInside(m.boardV.pane) {
 		out = append(out, l.text())
+	}
+	return out
+}
+
+// inspectorInside is the inspector's box's lines inside its sides, from
+// the task down to the last non-blank line; pane as it is when no box.
+func inspectorInside(pane []Line) []Line {
+	if len(pane) < 3 || !strings.HasPrefix(pane[1].text(), glyphTopLeft) {
+		return pane
+	}
+	var out []Line
+	for _, l := range pane[2:] {
+		if strings.HasPrefix(l.text(), glyphBottomLeft) {
+			break
+		}
+		if len(l) >= 2 {
+			l = l[1 : len(l)-1] // its two sides
+		}
+		for len(l) > 0 && strings.TrimSpace(l[len(l)-1].Text) == "" { // the padding to the right side
+			l = l[:len(l)-1]
+		}
+		out = append(out, l)
+	}
+	for len(out) > 0 && strings.TrimSpace(out[len(out)-1].text()) == "" {
+		out = out[:len(out)-1]
 	}
 	return out
 }
@@ -122,8 +149,8 @@ func TestDrawerAtMostTenLines(t *testing.T) {
 	if !strings.Contains(strings.Join(d, "\n"), "more lines: v reads it") {
 		t.Fatalf("the cut is not said:\n%s", strings.Join(d, "\n"))
 	}
-	if !strings.Contains(d[len(d)-2], "v page") {
-		t.Fatalf("the keys line is not last: %q", d[len(d)-2])
+	if !strings.Contains(d[len(d)-1], "v page") { // the keys line last: the box closes the drawer, no blank under it (board-v3-plan §3.3)
+		t.Fatalf("the keys line is not last: %q", d[len(d)-1])
 	}
 }
 
@@ -146,8 +173,11 @@ func TestDrawerPRsAgeAndPlan(t *testing.T) {
 			}}
 	})
 	d := drawerFlat(m) // a PR's line wraps in the pane
+	// The inspector's Age field (board-v3-plan §3.3), was the rule's "age 3h".
+	if age, ok := inspectorField(m, "Age"); !ok || age != "3h" {
+		t.Errorf("Age: %q (shown %v), want 3h", age, ok)
+	}
 	for _, want := range []string{
-		"age 3h",
 		"PR #1234 spec review fixes " + GlyphNone + " CI green " + GlyphNone + " conflict " + GlyphNone + " 2 approvals",
 		"Kanban: 1 done " + GlyphNone + " 2 remaining " + GlyphNone + " next k3",
 	} {
@@ -187,7 +217,7 @@ func TestDrawerNoRoomForTheMessage(t *testing.T) {
 	d := drawerText(m)
 	all := strings.Join(d, "\n")
 	if len(d) > paneMost(m)+1 || strings.Contains(all, "UNSEEN") || strings.Contains(all, "coder "+GlyphArrowR+" master") ||
-		!strings.Contains(all, "more lines: v reads them") || !strings.Contains(d[len(d)-2], "v page") {
+		!strings.Contains(all, "more lines: v reads them") || !strings.Contains(d[len(d)-1], "v page") { // the keys line last: the box closes the drawer, no blank under it (board-v3-plan §3.3)
 		t.Fatalf("drawer %d lines:\n%s", len(d), all)
 	}
 }
@@ -348,7 +378,7 @@ func TestDrawerLongNeedsKeepsTheCap(t *testing.T) {
 		}
 	}
 	if len(d) > paneMost(m)+1 || needs == 0 || needs > 3 || strings.Contains(all, "QEND?") || !strings.Contains(all, "PR #9") ||
-		!strings.Contains(all, "v0.40: 0 done") || !strings.Contains(d[len(d)-2], "v page") {
+		!strings.Contains(all, "v0.40: 0 done") || !strings.Contains(d[len(d)-1], "v page") { // the keys line last: the box closes the drawer, no blank under it (board-v3-plan §3.3)
 		t.Fatalf("drawer %d lines, needs %d lines:\n%s", len(d), needs, all)
 	}
 }

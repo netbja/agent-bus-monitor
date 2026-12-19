@@ -146,13 +146,14 @@ func TestBoardStrip(t *testing.T) {
 	}
 }
 
-// drawerLines are the open drawer's lines under the Board, its rule left
-// out.
+// drawerLines are the open drawer's lines: the inspector box's inside
+// under the task's line (board-v3-plan §3.3).
 func drawerLines(m Model) []Line {
-	if len(m.boardV.pane) == 0 {
+	in := inspectorInside(m.boardV.pane)
+	if len(in) == 0 {
 		return nil
 	}
-	return m.boardV.pane[1:]
+	return in[1:]
 }
 
 // allCards are every card the Board holds, its folds' included.

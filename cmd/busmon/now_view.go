@@ -181,7 +181,7 @@ func (m *Model) nowRowByKey(key string) (nowRow, bool) {
 const drawerMax = 10
 
 // nowDrawer is the open row's drawer (busmon-kanban PR2), indented under
-// the rule boardDrawer draws: what the card needs from the person, its last
+// the inspector's fields (board-v3-plan §3.3): what the card needs from the person, its last
 // message in full (a dim header "from → to · age", the person "you"), its
 // linked PRs, its plan's done and remaining, what the row knows besides (its
 // own idea, its progress, its review), then the row's keys and a blank line.

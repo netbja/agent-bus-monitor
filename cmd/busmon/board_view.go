@@ -911,63 +911,145 @@ func boardScroll(rows []boardLine, sel string, top, h int) int {
 	return clamp(top, 0, max(0, len(rows)-h))
 }
 
-// boardPane is the detail pane's lines (§3.2): the selected card's drawer,
-// or, the card gone, that it left and the last stage it had.
+// boardPane is the detail pane's lines (§3.2), the Task inspector
+// (board-v3-plan §3.3): its title, then a rounded box the pane's height
+// holding the selected card's words, or, the card gone, that it left and
+// the last stage it had.
 func (m *Model) boardPane(w, rows int) []Line {
-	u := m.ui.now
-	if u.gone != "" {
-		head := Line{{Text: glyphHorizontal + " ", Role: RoleDim}, {Text: "this card left the board", Role: RoleText, Bold: true}, {Text: " ", Role: RoleDim}}
-		head = append(head, Seg{Text: strings.Repeat(glyphHorizontal, max(0, w-head.Width())), Role: RoleDim})
-		return []Line{head, {{Text: "    last stage: " + u.lastCol.String(), Role: RoleDim}}, {{Text: "    j k h l or a click select a card", Role: RoleDim}}}
-	}
-	r, ok := m.nowRowByKey(u.selKey)
-	if !ok {
+	in := max(1, w-4) // two sides, a cell of padding each
+	var body []Line
+	if u := m.ui.now; u.gone != "" {
+		body = []Line{{{Text: "this card left the board", Role: RoleText, Bold: true}},
+			{{Text: "last stage: " + u.lastCol.String(), Role: RoleDim}}, {{Text: "j k h l or a click select a card", Role: RoleDim}}}
+	} else if r, ok := m.nowRowByKey(u.selKey); ok {
+		body = m.inspectorBody(r, in, max(0, rows-3))
+	} else {
 		return nil
 	}
-	// Under the drawer's head, what the card's two lines leave out
-	// (board-v3-plan §3.2): its words whole (its stage, state, reason and
-	// each mark's note, cardText's lines), then, for a card waiting in its
-	// terminal, its last screen lines (board round 2 item 1).
-	var screen []Line
-	if c, ok := m.boardCardOf(u.selKey); ok {
+	return inspectorBox(body, w, rows)
+}
+
+// inspectorLabel is the labels' width: "Requested by:" and a space.
+const inspectorLabel = 14
+
+// inspectorBody is the inspector's lines for r in w cells, about most of
+// them (board-v3-plan §3.3): the task, its labelled fields, each drawn only
+// when its source has it (the owner; who asked and when, from its request
+// record; its age), then what the card's two lines leave out
+// (its words whole: stage, state, reason and each mark's note, cardText's
+// lines; for a card waiting in its terminal, its last screen lines), then
+// Now's drawer lines (what it needs, its exchange and last message, its
+// PRs, its plan, its progress or review, its keys).
+func (m *Model) inspectorBody(r nowRow, w, most int) []Line {
+	out := []Line{FitLine(Line{{Text: Preview(nowScrub(r.Subject)), Role: RoleText, Bold: true}}, w)}
+	field := func(label, value string) {
+		if value == "" {
+			return
+		}
+		l := Line{{Text: Fit(label+":", inspectorLabel), Role: RoleMuted}, {Text: Preview(value), Role: RoleText}}
+		out = append(out, FitLine(l, w))
+	}
+	field("Owner", r.Owner)
+	for _, rec := range r.Records { // the row's request record (plan_matrix_model.go reads it the same way)
+		if rec.Kind == "request" {
+			field("Requested by", rec.From)
+			if !rec.At.IsZero() {
+				field("Started", startClock(rec.At, m.now)) // its At, the request's creation (§3.3)
+			}
+			break
+		}
+	}
+	if since := cmp.Or(r.since, r.At); !since.IsZero() {
+		field("Age", humanAge(m.now.Sub(since)))
+	}
+	out = append(out, nil)
+	if c, ok := m.boardCardOf(r.Key); ok {
 		word, _, _ := strings.Cut(c.Row.State, " ")
 		state := !cardMarked(c) && c.Row.State != "" && m.drawerNeeds(r) == "" // an ask's words are the drawer's "needs you"
 		for i, t := range cardText(c) {
 			if i == len(cardText(c))-len(c.Marks)-1 && !cardMarked(c) && c.Row.State != "" && !state {
 				continue
 			}
-			for _, l := range wrapWords(t, max(1, w-2), 2) {
-				screen = append(screen, append(Line{{Text: "  "}}, cardDetailLine(l, boardStateRole(word))...))
+			for _, l := range wrapWords(t, w, 2) {
+				out = append(out, cardDetailLine(l, boardStateRole(word)))
 			}
 		}
 		if agent := cardWaitAgent(c); agent != "" {
 			for _, l := range m.waitScreenText(agent) {
-				screen = append(screen, Line{{Text: "  "}, {Text: Truncate(l, max(1, w-2)), Role: RoleDim}})
+				out = append(out, Line{{Text: Truncate(l, w), Role: RoleDim}})
 			}
-			screen = append(screen, Line{{Text: "  "}, {Text: "t", Role: RoleAccent, Bold: true}, {Text: " terminal", Role: RoleDim}}) // the key its keys row named
+			out = append(out, Line{{Text: "t", Role: RoleAccent, Bold: true}, {Text: " terminal", Role: RoleDim}}) // the key the card's keys row named
 		}
 	}
-	d := m.boardDrawer(r, w, rows-1-len(screen)) // its blank last line inside the rows
-	if len(screen) == 0 || len(d) == 0 {
-		return d
+	const indent = "    " // nowDrawer's, which the box's padding replaces
+	for _, l := range m.nowDrawer(r, w+listGutter+Width(indent), most-len(out)) {
+		if len(l) > 0 && l[0].Text == indent {
+			l = l[1:]
+		}
+		out = append(out, l)
 	}
-	return append(append([]Line{d[0]}, screen...), d[1:]...)
+	for len(out) > 0 && len(out[len(out)-1]) == 0 { // the drawer's blank last line: the box closes it
+		out = out[:len(out)-1]
+	}
+	var keys []Line // the keys line, wrapped at its separators: every key shown in the box
+	if len(out) > 0 {
+		keys, out = wrapKeys(out[len(out)-1], w), out[:len(out)-1]
+	}
+	if most >= len(keys)+2 && len(out)+len(keys) > most { // nowDrawer keeps drawerMax lines at least: the keys stay last, the cut said
+		cut := len(out) + len(keys) - most + 1
+		out = append(out[:most-len(keys)-1], Line{{Text: fmt.Sprintf("%s %d more lines: v reads them", GlyphEllipsis, cut), Role: RoleDim}})
+	}
+	return append(out, keys...)
 }
 
-// boardDrawer is the selected card's drawer (§4.3): a rule naming the task,
-// its owner and its age (since its oldest record, busmon-kanban PR2), then
-// Now's drawer lines.
-func (m *Model) boardDrawer(r nowRow, w, rows int) []Line {
-	head := Line{{Text: glyphHorizontal + " ", Role: RoleDim}, {Text: Preview(nowScrub(r.Subject)), Role: RoleText, Bold: true}}
-	if r.Owner != "" {
-		head = append(head, Seg{Text: " " + GlyphNone + " " + Preview(r.Owner), Role: RoleDim})
+// wrapKeys is a keys line in lines of w cells, broken before a key after
+// its " · " separator; a key wider than w alone is cut.
+func wrapKeys(l Line, w int) []Line {
+	sep := " " + GlyphNone + " "
+	var out []Line
+	var cur, item Line
+	flush := func() {
+		switch {
+		case len(cur) == 0:
+			cur = item
+		case cur.Width()+Width(sep)+item.Width() <= w:
+			cur = append(append(cur, Seg{Text: sep, Role: RoleDim}), item...)
+		default:
+			out, cur = append(out, FitLine(cur, w)), item
+		}
+		item = nil
 	}
-	if since := cmp.Or(r.since, r.At); !since.IsZero() {
-		head = append(head, Seg{Text: " " + GlyphNone + " age " + humanAge(m.now.Sub(since)), Role: RoleDim})
+	for _, s := range l {
+		if s.Text == sep {
+			flush()
+			continue
+		}
+		item = append(item, s)
 	}
-	head = append(head, Seg{Text: " ", Role: RoleDim})
-	head = append(head, Seg{Text: strings.Repeat(glyphHorizontal, max(0, w-head.Width())), Role: RoleDim})
-	return append([]Line{head}, m.nowDrawer(r, w, rows)...)
+	flush()
+	return append(out, FitLine(cur, w))
+}
+
+// inspectorBox is the inspector's title and its rounded box w cells wide
+// and the pane's rows high, body inside it, cut to the rows it has.
+func inspectorBox(body []Line, w, rows int) []Line {
+	title := Line{{Text: "Task inspector", Role: RoleText, Bold: true}}
+	if rows < 4 || w < 5 { // no room for a box: the words alone
+		return append([]Line{title}, body[:min(len(body), max(0, rows-1))]...)
+	}
+	rule := strings.Repeat(glyphHorizontal, w-2)
+	in := w - 4
+	out := []Line{title, {{Text: glyphTopLeft + rule + glyphTopRight, Role: RoleLine}}}
+	for i := range rows - 3 {
+		var l Line
+		if i < len(body) {
+			l = FitLine(body[i], in)
+		}
+		l = append(Line{{Text: glyphVertical + " ", Role: RoleLine}}, l...)
+		l = append(l, Seg{Text: strings.Repeat(" ", max(0, in-l.Width()+2))}, Seg{Text: " " + glyphVertical, Role: RoleLine})
+		out = append(out, l)
+	}
+	return append(out, Line{{Text: glyphBottomLeft + rule + glyphBottomRight, Role: RoleLine}})
 }
 
 // drawBoard paints the fill's Board inside r, the panel's inside.
