@@ -15,8 +15,8 @@ var rulesVerbs = []string{"verdict", "report", "status", "subscribe", "watch", "
 // a user, a password, a config or a projects folder. A flag added to one of
 // these verbs fails TestRulesVerbFlagsReviewed until it is judged here.
 var rulesVerbFlags = map[string][]string{
-	"verdict":   {"pr", "subject", "as", "ref", "head", "finding"}, // finding: kinds from bus.FindingKinds, checked; reads nothing
-	"report":    {"auto", "needs", "to", "action", "task", "done"},
+	"verdict":   {"pr", "subject", "as", "ref", "head", "finding"},                      // finding: kinds from bus.FindingKinds, checked; reads nothing
+	"report":    {"auto", "needs", "to", "action", "task", "done", "commit", "no-code"}, // commit: a hex sha, checked; no-code: reply text; neither reads a path
 	"status":    nil,
 	"subscribe": {"since", "drain", "brief", "loop"},
 	"gate":      {"note", "subject", "mine", "by", "dry-run", "as"},

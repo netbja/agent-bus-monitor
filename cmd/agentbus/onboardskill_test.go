@@ -51,7 +51,7 @@ func fill(s string) string {
 	for _, r := range [][2]string{
 		{"<project>", "notes"}, {"<base>", "dev"}, {"<ask id>", "1795900000000-0"}, {"<reply id>", "1795900100000-0"},
 		{"hmac-sha256:<64 hex>", "hmac-sha256:" + strings.Repeat("ab", 32)}, {"<sha>", "3f9c2ab"},
-		{"<item>", "notes persist across a restart"}, {"<check>", "scripts/check.sh notes"},
+		{"<item>", "notes persist across a restart"}, {"<check>", "scripts/e2e.sh notes"},
 		{"<a concrete reading>", "keep notes on a phone"}, {"<another>", "share notes"},
 		{"<BUILD.md's goal, one line>", "keep notes on a phone"}, {"<one sentence: what v0 lets its users do>", "keep notes on a phone"},
 	} {
@@ -118,16 +118,17 @@ func TestOnboardSkillTemplatesParse(t *testing.T) {
 	if !slices.Equal(found, []string{"round", "plan", "state"}) {
 		t.Fatalf("templates found %v", found)
 	}
-	// scripts/check.sh: set -eu, a case on its part, its exit codes.
-	var check string
+	// scripts/check.sh is rendered from BUILD.md (claude-bp §1.3: its
+	// contract is RenderCheck's, held by onboard's goldens), never a skeleton
+	// the architect writes by hand.
 	for _, b := range fenced(s, "sh") {
-		if strings.HasPrefix(b, "#!/bin/sh") {
-			check = b
+		if strings.HasPrefix(b, "#!") {
+			t.Errorf("a hand-written check.sh skeleton is back:\n%s", b)
 		}
 	}
-	for _, w := range []string{"set -eu", `case "$part" in`, `part="${1:-all}"`, "exit 2"} {
-		if !strings.Contains(check, w) {
-			t.Errorf("check.sh skeleton lacks %q", w)
+	for _, w := range []string{"agentbus doctor setup --write", "`scripts/check.sh [all|<task>]`", "one fenced `sh` block"} {
+		if !strings.Contains(s, w) {
+			t.Errorf("the skill does not say %q", w)
 		}
 	}
 }

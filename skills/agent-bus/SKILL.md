@@ -328,6 +328,8 @@ agentbus request block  <task> <reason>     # when you cannot proceed — say wh
 agentbus request accept <task>              # to resume after a block, a review or a reject
 agentbus request review <task> [--branch <b>] [--more] [<note>]  # a step's PR waits on its reviewers
 agentbus request done   <task> <reply>      # when finished — the reply is your answer
+agentbus request done   <task> --commit <sha> <reply>   # a check-gated role (coder, coder2): agentbus check passed at <sha>, clean tree
+agentbus request done   <task> --no-code "<why>" <reply> # a check-gated role whose task changed no code
 agentbus request                            # the open tracked requests (--all adds the done ones)
 agentbus request next                       # which one to take next (exit 64: nothing ready)
 ```

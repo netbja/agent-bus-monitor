@@ -98,6 +98,7 @@ ADMIN COMMANDS
   update:         install the latest release
   mem:            the shared memory
   check:          check gate, holder live check
+  doctor:         are the project's guardrails in place
   term:           record a client fixture
   version:        protocol version and build
   help:           help about a command
