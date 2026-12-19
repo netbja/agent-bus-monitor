@@ -241,6 +241,12 @@ type MergeQueueRecord struct {
 	// none is open. nil when the record holds none, or none its last success
 	// wrote (pr_bases_at is not items_at: an older dispatcher's pass).
 	PRBases map[string]int `json:"pr_bases,omitempty"`
+	// BaseTip is the base branch's tip the last success judged against:
+	// origin's, or the local branch's in local mode (claude-bp §1.1). The
+	// check gate runs the scripts/check.sh of this commit, never the
+	// worktree's origin/<base>, which an agent can move. Written by the
+	// dispatcher alone (the record is dispatcher-only); "" before a success.
+	BaseTip string `json:"base_tip,omitempty"`
 }
 
 // Fresh: the record's last pass succeeded, and at most MergeQueueFresh
@@ -256,7 +262,7 @@ func (b *Bus) MergeQueue(ctx context.Context) (MergeQueueRecord, error) {
 	if err != nil {
 		return MergeQueueRecord{}, err
 	}
-	rec := MergeQueueRecord{Source: h["source"], Forge: h["forge"], Base: h["base"], Reason: h["reason"], CI: h["ci"], ConflictCheck: h["conflict_check"]}
+	rec := MergeQueueRecord{Source: h["source"], Forge: h["forge"], Base: h["base"], Reason: h["reason"], CI: h["ci"], ConflictCheck: h["conflict_check"], BaseTip: h["base_tip"]}
 	rec.AttemptedAt, _ = strconv.ParseInt(h["attempted_at"], 10, 64)
 	rec.ItemsAt, _ = strconv.ParseInt(h["items_at"], 10, 64)
 	rec.Unapproved, _ = strconv.Atoi(h["unapproved"])
@@ -294,7 +300,8 @@ func (b *Bus) MergeQueue(ctx context.Context) (MergeQueueRecord, error) {
 // ARGV[9] base, ARGV[10] conflicting (JSON), ARGV[11] undelivered (JSON),
 // ARGV[13] the CI loop's failure, ARGV[14] the conflict check's, ARGV[15]
 // the blocked rows (JSON, merge-ready §4), ARGV[16] the PRs counted by base
-// (JSON, delivery-base-ui §4), stamped pr_bases_at with items_at.
+// (JSON, delivery-base-ui §4), stamped pr_bases_at with items_at, ARGV[17]
+// the base tip judged against (claude-bp §1.1).
 // A failure writes the attempt, the source and the reason only. Either way
 // KEYS[3], the dropped heads, loses each drop older than ARGV[12] ms (a
 // corrupt one too).
@@ -303,7 +310,7 @@ local t = redis.call('TIME')
 local now = tostring(tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000))
 redis.call('HSET', KEYS[2], 'attempted_at', now, 'source', ARGV[3], 'reason', ARGV[4], 'forge', ARGV[8], 'base', ARGV[9], 'ci', ARGV[13], 'conflict_check', ARGV[14])
 if ARGV[2] == '1' then
-  redis.call('HSET', KEYS[2], 'items_at', now, 'items', ARGV[5], 'unapproved', ARGV[6], 'conflicting', ARGV[10], 'undelivered', ARGV[11], 'blocked', ARGV[15], 'pr_bases', ARGV[16], 'pr_bases_at', now)
+  redis.call('HSET', KEYS[2], 'items_at', now, 'items', ARGV[5], 'unapproved', ARGV[6], 'conflicting', ARGV[10], 'undelivered', ARGV[11], 'blocked', ARGV[15], 'pr_bases', ARGV[16], 'pr_bases_at', now, 'base_tip', ARGV[17])
 end
 redis.call('PEXPIRE', KEYS[2], ARGV[7])
 local drops = redis.call('HGETALL', KEYS[3])
@@ -364,5 +371,5 @@ func (b *Bus) FencedPutMergeQueue(ctx context.Context, token string, rec MergeQu
 		ok = "1"
 	}
 	return notHolder(mergeQueuePut.Run(ctx, b.r, []string{DispatchKey(b.project), MergeQueueKey(b.project), MergeQueueDroppedKey(b.project)},
-		token, ok, rec.Source, rec.Reason, string(js), rec.Unapproved, MergeQueueTTL.Milliseconds(), rec.Forge, rec.Base, string(cjs), string(ujs), MergeDropKeep.Milliseconds(), rec.CI, rec.ConflictCheck, string(bjs), string(pjs)).Err())
+		token, ok, rec.Source, rec.Reason, string(js), rec.Unapproved, MergeQueueTTL.Milliseconds(), rec.Forge, rec.Base, string(cjs), string(ujs), MergeDropKeep.Milliseconds(), rec.CI, rec.ConflictCheck, string(bjs), string(pjs), rec.BaseTip).Err())
 }

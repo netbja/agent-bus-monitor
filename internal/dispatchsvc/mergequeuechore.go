@@ -546,7 +546,7 @@ func (c *mergeQueueChore) deriveRun(ctx context.Context) (bus.MergeQueueRecord, 
 		prBases[b]++
 	}
 	return bus.MergeQueueRecord{Source: source, Forge: forgeKind, Base: base, Items: res.Items, Unapproved: res.Unapproved, Conflicting: res.Conflicting,
-		Undelivered: undelivered, ConflictCheck: conflictCheck, Blocked: res.Blocked, PRBases: prBases}, run, ci, cf, mc
+		Undelivered: undelivered, ConflictCheck: conflictCheck, Blocked: res.Blocked, PRBases: prBases, BaseTip: judgeBase}, run, ci, cf, mc
 }
 
 // checkConflicts judges the approved heads and the forge-flagged PRs with
