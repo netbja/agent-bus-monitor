@@ -280,3 +280,16 @@ func pushNote(client string) string {
 func withPushJSON(s string) string {
 	return strings.Replace(s, `"PushNotification"]`, `"PushNotification", "`+strings.Join(fixturePush(), `", "`)+`"]`, 1)
 }
+
+// A grok whose --help has no --deny never starts with its push denies
+// silently dropped: preflight refuses it.
+func TestPreflightGrokNeedsDeny(t *testing.T) {
+	f := newLaunchFixture(t)
+	f.fake("grok", "#!/bin/sh\n[ \"$1\" = --help ] && echo '--model --rules --permission-mode'\nexit 0\n")
+	if _, _, err := f.launch(f.config("grok", "", "", ""), "coder"); err == nil || !strings.Contains(err.Error(), "lacks required launch flags") {
+		t.Fatalf("a grok without --deny launched: %v", err)
+	}
+	if _, e, err := f.launch(f.config("grok", "", "delivers = true", ""), "coder"); err != nil {
+		t.Fatalf("a delivering role needs no --deny: %v %s", err, e)
+	}
+}
